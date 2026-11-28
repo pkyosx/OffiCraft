@@ -905,6 +905,19 @@ export function FileIcon({ size = 16, className }: IconProps) {
   );
 }
 
+export function UnlinkIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="m18.84 12.25 1.72-1.71h-.02a5.004 5.004 0 0 0-.12-7.07 5.006 5.006 0 0 0-6.95 0l-1.72 1.71" />
+      <path d="m5.17 11.75-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71" />
+      <line x1="8" x2="8" y1="2" y2="5" />
+      <line x1="2" x2="5" y1="8" y2="8" />
+      <line x1="16" x2="16" y1="19" y2="22" />
+      <line x1="19" x2="22" y1="16" y2="16" />
+    </svg>
+  );
+}
+
 /** lucide "file-clock": a document's version history, wherever one is offered. */
 export function FileClockIcon({ size = 16, className }: IconProps) {
   return (
@@ -913,6 +926,24 @@ export function FileClockIcon({ size = 16, className }: IconProps) {
       <path d="M14 2v4a2 2 0 0 0 2 2h4" />
       <circle cx="8" cy="16" r="6" />
       <path d="M9.5 17.5 8 16.25V14" />
+    </svg>
+  );
+}
+
+export function InfinityIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 12c-2-2.67-4-4-6-4a4 4 0 1 0 0 8c2 0 4-1.33 6-4Zm0 0c2 2.67 4 4 6 4a4 4 0 0 0 0-8c-2 0-4 1.33-6 4Z" />
+    </svg>
+  );
+}
+
+export function PlusMinusIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M12 3v14" />
+      <path d="M5 10h14" />
+      <path d="M5 21h14" />
     </svg>
   );
 }
