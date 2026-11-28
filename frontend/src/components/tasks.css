@@ -705,6 +705,24 @@ button.task-card__prio-chip:hover {
 .task-card__due-chip.task-card__due-date--soon {
   position: relative;
 }
+/* When the remaining time wraps under the date, the label stays on the date's
+   line: it sits at the top, down by the chip's border and padding. */
+.task-card__due-label {
+  align-self: start;
+  padding-top: 4px;
+}
+/* Declared before the tone classes so a due-soon or overdue tone wins. */
+.task-card__due-remaining {
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+/* The plain declaration is the fallback for Safari before 17.4, which drops
+   the alt-text form and would lose the separator. */
+.task-card__due-remaining::before {
+  content: "· ";
+  content: "· " / "";
+}
 .task-card__due-date--overdue {
   color: var(--color-danger);
 }
@@ -714,8 +732,8 @@ button.task-card__prio-chip:hover {
 .task-card__due-date--unset {
   color: var(--color-text-muted);
 }
-/* Only the colour says due soon or overdue on screen; this carries the words
-   to screen readers. */
+/* Only the colour says due soon on screen; this carries the words to screen
+   readers. */
 .task-card__due-status {
   position: absolute;
   width: 1px;

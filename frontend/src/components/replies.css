@@ -922,7 +922,8 @@
   font-weight: 600;
   color: var(--color-text-strong);
 }
-/* The due date as a line of text, not the task card's chip. */
+/* The due date as a line of text, not the task card's chip: with its remaining
+ * time it is about as wide as a phone card, so it has to be able to wrap. */
 .reply-card__task-due {
   font-size: 12px;
 }
@@ -934,6 +935,11 @@
   background: none;
   font-size: 12px;
 }
+.reply-card__task .task-card__due-remaining {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
 /* ---- 稍後再看 ---- */
 .reply-snooze {
   display: flex;

@@ -33,7 +33,7 @@
 import type { Dict } from "./locales/zh";
 import type { ActivityWait, Effort, MemberActivity } from "../types";
 import { dayStartOf, formatAbsolute, formatClock, formatResetTime } from "../lib/dateFormat";
-import { splitLeadMinutes, type LeadUnit } from "../lib/dueDate";
+import { splitLeadMinutes, type DueRemaining, type LeadUnit } from "../lib/dueDate";
 import { durationParts } from "../lib/duration";
 
 /** The UI languages a wording overlay keys on (mirrors i18n's `Language`;
@@ -56,6 +56,8 @@ export interface Messages {
   taskReassignTitle: (taskNo: string) => string;
   taskDueDate: (tsSeconds: number) => string;
   taskDueDateTime: (tsSeconds: number) => string;
+  taskOverdueDays: (days: number) => string;
+  taskDueRemaining: (remaining: DueRemaining) => string;
   taskDueLead: (minutes: number) => string;
   taskDueLeadWorkspace: (minutes: number) => string;
   taskCountSummary: (overdue: number, dueSoon: number, open: number) => string;
@@ -362,6 +364,18 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       const d = new Date(tsSeconds * 1000);
       const pad = (n: number) => String(n).padStart(2, "0");
       return `${messages.taskDueDate(tsSeconds)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    },
+    taskOverdueDays: (days) =>
+      `${tasks.overdueDaysLead} ${days} ${
+        days === 1 ? tasks.overdueDaysTailOne : tasks.overdueDaysTailMany
+      }`,
+    taskDueRemaining: ({ overdue, amount, unit }) => {
+      if (overdue && unit === "day") return messages.taskOverdueDays(amount);
+      const span = counted(amount, ...leadUnitWords[unit]);
+      const parts = overdue
+        ? [tasks.overdueDaysLead, span]
+        : [tasks.dueRemainingLead, span, tasks.dueRemainingTail];
+      return parts.filter((part) => part !== "").join(" ");
     },
     taskDueLead: (minutes) => {
       const { amount, unit } = splitLeadMinutes(minutes);

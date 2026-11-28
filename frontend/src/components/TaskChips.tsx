@@ -4,7 +4,7 @@
 
 import { useI18n } from "../i18n";
 import { useDueState } from "../hooks/useDueState";
-import { formatDue } from "../lib/dueDate";
+import { dueRemaining, formatDue } from "../lib/dueDate";
 import { JumpToMessageIcon } from "./replyCardActionIcons";
 import { idChipText } from "./IdChips";
 import "./tasks.css";
@@ -72,21 +72,21 @@ export function TaskDueChip({
   leadMinutes: number;
   testId?: string;
 }) {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
   const { nowSec, due } = useDueState(dueTs, leadMinutes);
   const tone = due === null || due.kind === "later" ? "" : ` task-card__due-date--${due.kind}`;
   const text = formatDue(dueTs, nowSec);
+  const remaining = msg.taskDueRemaining(dueRemaining(dueTs, nowSec));
   return (
     <span
       className={`card-meta__chip task-card__due-chip${tone}`}
       data-testid={testId}
-      title={`${t.replies.taskDueLabel} ${text}`}
+      title={`${t.replies.taskDueLabel} ${text} · ${remaining}`}
     >
       {t.replies.taskDueLabel} {text}
-      {due !== null && due.kind !== "later" && (
-        <span className="task-card__due-status">
-          {due.kind === "soon" ? t.tasks.dueSoonHint : t.tasks.dueOverdueHint}
-        </span>
+      <span className={`task-card__due-remaining${tone}`}>{remaining}</span>
+      {due?.kind === "soon" && (
+        <span className="task-card__due-status">{t.tasks.dueSoonHint}</span>
       )}
     </span>
   );

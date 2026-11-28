@@ -1567,7 +1567,7 @@ describe("RepliesPage", () => {
     localStorage.removeItem("oc_replies_sort");
   });
 
-  it("a card naming a task → a box right under the first line: the number chip led by the jump icon (查看任務 → #tasks/<id>, the box's only button) and priority, then the title, then the due date written M/D in its tone", async () => {
+  it("a card naming a task → a box right under the first line: the number chip led by the jump icon (查看任務 → #tasks/<id>, the box's only button) and priority, then the title, then the due date written M/D with the time overdue or left, in its tone", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(
       mkCard({
@@ -1630,8 +1630,11 @@ describe("RepliesPage", () => {
     const date = new Date().getFullYear() === 2026 ? "9/30" : "2026/9/30";
     const shown = [...due.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
     expect(shown).toBe(`到期 ${date}`);
-    expect(due.getAttribute("title")).toBe(`到期 ${date}`);
-    expect(due.textContent).toBe(`到期 ${date}已逾期`);
+    const overdue = due.querySelector(".task-card__due-remaining")!;
+    expect(overdue.textContent).toMatch(/^已逾期 \d+ 天$/);
+    expect(overdue.className).toBe("task-card__due-remaining task-card__due-date--overdue");
+    expect(due.getAttribute("title")).toBe(`到期 ${date} · ${overdue.textContent}`);
+    expect(due.textContent).toBe(`到期 ${date}${overdue.textContent}`);
     expect(over.querySelector('[data-testid="reply-task-due"]')!.className).toBe(
       "card-meta__chip task-card__due-chip task-card__due-date--overdue"
     );
@@ -1650,6 +1653,12 @@ describe("RepliesPage", () => {
       "card-meta__chip task-card__due-chip task-card__due-date--soon"
     );
     expect(tone("rc-short-lead")).toBe("card-meta__chip task-card__due-chip");
+    expect(rowOf("rc-own-lead").querySelector('[data-testid="reply-task-due"]')!.textContent).toMatch(
+      /還有 [45] 小時快到期$/
+    );
+    expect(rowOf("rc-short-lead").querySelector('[data-testid="reply-task-due"]')!.textContent).toMatch(
+      /還有 [45] 小時$/
+    );
     expect(tone("rc-workspace-lead")).toBe(
       "card-meta__chip task-card__due-chip task-card__due-date--soon"
     );
