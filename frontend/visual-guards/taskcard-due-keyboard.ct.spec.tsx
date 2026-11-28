@@ -1,6 +1,7 @@
 // Drives Chromium's real date and time inputs: they take no typing, a picker
 // choice (simulated with fill) is saved only on Enter, blur or an outside
-// click, and the picker fields share one line at phone widths.
+// click, and the picker fields share one line at phone widths unless the
+// popover is too narrow for both (en at 320px); neither text runs under its ✕.
 import { test, expect } from "@playwright/experimental-ct-react";
 import { TaskCardDueStory } from "./stories/TaskCardDueStory";
 
@@ -239,7 +240,13 @@ const isoDay = (ts: number) => {
   return `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const DUE_ROW_CASES = [320, 375, 390].flatMap((width) =>
+const DUE_ROW_CASES = [
+  [320, false],
+  [320, true],
+  [375, false],
+  [375, true],
+  [390, false],
+].flatMap(([width, wider]) =>
   (["zh", "en"] as const).flatMap((language) =>
     (
       [
@@ -247,17 +254,28 @@ const DUE_ROW_CASES = [320, 375, 390].flatMap((width) =>
         ["with 15:41", OVERDUE_2020_1541, "2020/1/1 15:41"],
         ["two hours overdue", TWO_HOURS_OVERDUE, shortStamp(TWO_HOURS_OVERDUE)],
       ] as const
-    ).map(([label, dueTs, text]) => ({ width, language, label, dueTs, text }))
+    ).map(([label, dueTs, text]) => ({ width: width as number, wider: wider as boolean, language, label, dueTs, text }))
   )
 );
 
-for (const { width, language, label, dueTs, text } of DUE_ROW_CASES) {
+const textClearOverlap = (pick: import("@playwright/test").Locator) =>
+  pick.evaluate((el) => {
+    const clear = el.querySelector(".task-card__due-pick-clear");
+    if (!clear) return "no ✕";
+    const range = document.createRange();
+    const shown = el.querySelector("[aria-hidden='true'] > span") ?? el.querySelector("[aria-hidden='true']")!;
+    range.selectNodeContents(shown);
+    return range.getBoundingClientRect().right - clear.getBoundingClientRect().left;
+  });
+
+for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
   {
-    test(`at ${width}px ${language} the 到期日 row with its red date written month/day, and the due popover ${label} with date and time on one line and 「[n] [unit] 前」 on one line, stay inside the card`, async ({
+    test(`at ${width}px ${language}${wider ? ", every character 0.5px wider," : ""} the 到期日 row with its red date written month/day, and the due popover ${label} with the date and the time ${width === 320 && language === "en" ? "each on its own row" : "on one line"}, whole and clear of its ✕, and 「[n] [unit] 前」 on one line, stay inside the card`, async ({
       mount,
       page,
     }) => {
       await page.setViewportSize({ width, height: 700 });
+      if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
       const cmp = await mount(<TaskCardDueStory dueTs={dueTs} language={language} />);
       await expect(cmp.getByTestId("task-due")).toBeVisible();
       await expect(cmp.getByTestId("task-meta-more-toggle")).toHaveCount(0);
@@ -307,11 +325,26 @@ for (const { width, language, label, dueTs, text } of DUE_ROW_CASES) {
       expect(pop.x + pop.width).toBeLessThanOrEqual(content.x + content.width);
       expect(pop.y).toBeGreaterThan(chip.y);
       expect(date.x).toBeGreaterThanOrEqual(pop.x);
-      expect(await datePick.evaluate((el) => el.clientWidth - el.scrollWidth)).toBeGreaterThanOrEqual(0);
-      expect(sameLine(time, date)).toBeLessThan(2);
-      expect(time.x).toBeGreaterThanOrEqual(date.x + date.width);
-      expect(sameLine(last, date)).toBeLessThan(2);
+      const timePick = cmp.getByTestId("task-due-time-pick");
+      for (const [name, pick] of [["date", datePick], ["time", timePick]] as const) {
+        expect.soft(await pick.evaluate((el) => el.clientWidth - el.scrollWidth), `${name} text inside its field`).toBeGreaterThanOrEqual(0);
+        const overlap = await textClearOverlap(pick);
+        if (overlap !== "no ✕") expect.soft(overlap, `${name} text clear of its ✕`).toBeLessThanOrEqual(0);
+      }
+      expect(pop.width, "the popover is as wide as the card's rows").toBeGreaterThanOrEqual(content.width - 1);
+      if (width === 320 && language === "en") {
+        expect(time.y).toBeGreaterThanOrEqual(date.y + date.height);
+        expect(Math.abs(time.x - date.x)).toBeLessThan(1);
+        expect(Math.abs(time.width - date.width)).toBeLessThan(1);
+      } else {
+        expect(sameLine(time, date)).toBeLessThan(2);
+        expect(time.x).toBeGreaterThanOrEqual(date.x + date.width);
+        expect(sameLine(last, date)).toBeLessThan(2);
+        expect(Math.abs(time.x - unit.x)).toBeLessThan(1);
+        expect(Math.abs(time.x + time.width - (before.x + before.width))).toBeLessThan(1);
+      }
       expect(last.x + last.width).toBeLessThanOrEqual(pop.x + pop.width);
+      expect(input.y).toBeGreaterThanOrEqual(time.y + time.height);
       expect(input.width).toBeGreaterThanOrEqual(60);
       expect(unit.x).toBeGreaterThanOrEqual(input.x + input.width);
       expect(before.x).toBeGreaterThanOrEqual(unit.x + unit.width);
@@ -319,8 +352,6 @@ for (const { width, language, label, dueTs, text } of DUE_ROW_CASES) {
       expect(sameLine(before, input)).toBeLessThan(2);
       expect(before.x + before.width).toBeLessThanOrEqual(pop.x + pop.width);
       expect(before.x + before.width).toBeLessThanOrEqual(content.x + content.width);
-      expect(Math.abs(time.x - unit.x)).toBeLessThan(1);
-      expect(Math.abs(time.x + time.width - (before.x + before.width))).toBeLessThan(1);
       const apply = (await cmp.getByTestId("task-due-apply").boundingBox())!;
       const cancel = (await cmp.getByTestId("task-due-cancel").boundingBox())!;
       expect(sameLine(cancel, apply)).toBeLessThan(2);

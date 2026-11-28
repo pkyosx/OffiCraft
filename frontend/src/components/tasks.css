@@ -727,6 +727,7 @@ button.task-card__prio-chip:hover {
 /* A fixed width: left to shrink-to-fit, the date and lead inputs stretch the
    picker across the whole card on desktop. */
 .task-card__due-pop {
+  container: due-pop / inline-size;
   left: 0;
   right: auto;
   width: 280px;
@@ -777,8 +778,22 @@ button.task-card__prio-chip:hover {
   background: var(--color-bg);
   cursor: default;
 }
+/* Room for 「2026/11/28」 beside the ✕ slot even in a wider font (iOS Safari
+   drew the date under its ✕). Where that and the time column do not fit on
+   one line (en, whose time column is as wide as 「minutes before」, at 320px),
+   the date and the time each take a row rather than overlap. */
 .task-card__due-date-pick {
-  min-width: 0;
+  min-width: 9em;
+}
+@container due-pop (max-width: 259px) {
+  .task-card__due-pop:lang(en) .task-card__due-when > .task-card__due-pick {
+    grid-column: 1 / -1;
+  }
+}
+@container due-pop (max-width: 206px) {
+  .task-card__due-when > .task-card__due-pick {
+    grid-column: 1 / -1;
+  }
 }
 /* The ✕ sits in a slot kept free on every field, so showing it never pushes
    the text. */
@@ -2005,11 +2020,11 @@ button.task-card__waiting--dep:focus-visible {
     max-width: 340px;
   }
   /* The value column starts past the label column, so the due picker opens
-     leftward from the card's right edge instead of overflowing it. */
+     leftward from the card's right edge, as wide as the card's rows. */
   .task-card__due-pop {
     left: auto;
     right: 0;
-    max-width: 240px;
+    width: calc(100% + var(--card-meta-label-width) + 12px);
   }
 }
 
