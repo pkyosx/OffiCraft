@@ -1776,7 +1776,7 @@ function ServerParams({
       {error && <div className="set-error">{t.settings.paramsLoadError}</div>}
 
       {settings && (
-        <div className="param-card">
+        <div className="param-card param-card--knobs" data-testid="param-card-knobs">
           {scope === "general" && (
             <>
             {/* T-122: ONE list, ONE row, per message box. The owner ruled 「任務跟

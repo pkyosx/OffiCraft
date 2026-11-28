@@ -55,7 +55,8 @@ async function titlesIntoControl(page: Page) {
     Array.from(document.querySelectorAll<HTMLElement>(".param-row")).flatMap((row) => {
       const icon = row.querySelector(".param-row__name .info-hint")?.getBoundingClientRect();
       const control = row.querySelector(".param-pct, .set-toggle")?.getBoundingClientRect();
-      return icon && control && icon.right > control.left ? [row.querySelector(".param-row__name")!.textContent] : [];
+      const sameLine = icon && control && icon.bottom > control.top && icon.top < control.bottom;
+      return icon && control && sameLine && icon.right > control.left ? [row.querySelector(".param-row__name")!.textContent] : [];
     }),
   );
 }
