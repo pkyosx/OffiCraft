@@ -212,10 +212,10 @@ Each field on the screen, from top to bottom:
 
 Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced) is on:
 
-- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links made by "Copy share link" (for files) and "Copy external link" (for comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
+- **Signing keys** — The keys the server uses to issue login credentials. Login credentials for the console, members, and machines are all signed with a signing key. Share links do not depend on it: each one stops working when it expires or is revoked on the "Sharing" tab. For more, see "Signing keys" in [Protect your studio](security.md).
   - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
   - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
-  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
+  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; share links made before share links had an expiry and signed with this key stop working, and people holding them are not notified (other share links are not affected); machines that have not yet switched to the new key disconnect immediately.
 
 ## Theme
 
@@ -230,7 +230,7 @@ When you add a theme, the system makes a copy based on Office · Dark (no backgr
 - **Fonts** — "Body font" and "Title font" are each picked from a built-in list of safe fonts (including Chinese fonts such as Kaiti, Heiti, Songti, and rounded fonts); choose "Default (theme font)" to keep the original font.
 - **Avatars** — Staff avatar, Outsource avatar, CEO avatar, Assistant avatar; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB).
 - **Studio logo** — The logo at the top left of the top bar (PNG, JPEG, WEBP, max 64 KB).
-- **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
+- **Navigation icons** — Icons for the eight tabs Office, Ask, Tasks, Secret, Sharing, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
 - **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with three layouts:
   - **Tile** — Repeats to fill the frame on both sides of the content column.
   - **Sides** — Places one copy of the same image on each side, without mirroring.
