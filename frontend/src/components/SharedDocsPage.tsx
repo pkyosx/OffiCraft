@@ -779,7 +779,7 @@ function SharedDocList({
                 <CreatorChip id={doc.createdBy} name={actorName(doc.createdBy)} member={actorMember(doc.createdBy)} />
                 <span className="card-meta__label">{d.updatedLabel}</span>
                 <UpdatedButton
-                  text={msg.sharedDocUpdated(actorName(doc.updatedBy), formatAbsolute(doc.updatedTs, nowSecs))}
+                  text={formatAbsolute(doc.updatedTs, nowSecs)}
                   onOpen={() => setHistoryId(doc.id)}
                 />
               </div>

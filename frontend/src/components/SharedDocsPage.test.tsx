@@ -151,7 +151,7 @@ async function updatedAt(id: string): Promise<string> {
 }
 
 describe("SharedDocsPage", () => {
-  it("lists every doc as its own card in the list, no table: the short ID, the kind as an icon named by its tooltip and the actions on the first line, the name with the description under it, then 建立者 and 最後更新 as label/value rows", async () => {
+  it("lists every doc as its own card in the list, no table: the short ID, the kind as an icon named by its tooltip and the actions on the first line, the name with the description under it, then 建立者 and 最後更新 (the time alone) as label/value rows", async () => {
     vi.spyOn(Date, "now").mockReturnValue((1763366700 + 3 * 86400 + 7200) * 1000);
     const boardId = await api.createSharedDoc({
       kind: "link",
@@ -178,7 +178,7 @@ describe("SharedDocsPage", () => {
     expect(cellTexts(api規格)).toEqual([
       "#sd-0c41e9",
       "API 規格GitHub 上的 spec/openapi.json，改 wire 前先讀",
-      `建立者Mira最後更新Mira · ${await updatedAt("sd-0c41e97a2b58")}`,
+      `建立者Mira最後更新${await updatedAt("sd-0c41e97a2b58")}`,
     ]);
     const creator = (id: string) => {
       const chip = within(row(id)).getByTestId("shared-doc-creator");
@@ -193,7 +193,7 @@ describe("SharedDocsPage", () => {
     expect(cellTexts(review)).toEqual([
       "#sd-3f9a2c",
       "Review RulePR 審查時逐項核對的規則與退件標準",
-      `建立者Mira最後更新Mira · ${await updatedAt("sd-3f9a2c71b0e4")}`,
+      `建立者Mira最後更新${await updatedAt("sd-3f9a2c71b0e4")}`,
     ]);
     const head = (id: string) =>
       Array.from(row(id).firstElementChild!.querySelectorAll("[data-testid]")).map((el) => el.getAttribute("data-testid"));
@@ -350,7 +350,7 @@ describe("SharedDocsPage", () => {
     const updated = within(row("sd-3f9a2c71b0e4")).getByTestId("shared-doc-updated");
     expect([updated.tagName, updated.getAttribute("aria-label"), updated.title]).toEqual([
       "BUTTON",
-      `Mira · ${await updatedAt("sd-3f9a2c71b0e4")} · 查看版本紀錄`,
+      `${await updatedAt("sd-3f9a2c71b0e4")} · 查看版本紀錄`,
       "查看版本紀錄",
     ]);
     fireEvent.click(updated);
@@ -360,9 +360,9 @@ describe("SharedDocsPage", () => {
     await waitFor(() => expect(document.body.querySelector("[data-testid='sd-versions-list']")).toBeNull());
     const restored = await api.getSharedDoc("sd-3f9a2c71b0e4");
     expect(restored.attachmentId).toBe("att-5d0c11a2b3b0");
-    await waitFor(() =>
-      expect(within(row("sd-3f9a2c71b0e4")).getByTestId("shared-doc-updated").textContent).toMatch(
-        /^CEO（你） · \d{1,2}\/\d{1,2} \d{2}:\d{2}$/,
+    await waitFor(async () =>
+      expect(within(row("sd-3f9a2c71b0e4")).getByTestId("shared-doc-updated").textContent).toBe(
+        await updatedAt("sd-3f9a2c71b0e4"),
       ),
     );
     expect(window.location.hash).toBe("#shared-docs");
@@ -836,9 +836,9 @@ describe("SharedDocsPage", () => {
       filename: "review-rule.md",
       versionCount: 3,
     });
-    await waitFor(() =>
-      expect(within(review!).getByTestId("shared-doc-updated").textContent).toMatch(
-        /^CEO（你） · \d{1,2}\/\d{1,2} \d{2}:\d{2}$/,
+    await waitFor(async () =>
+      expect(within(review!).getByTestId("shared-doc-updated").textContent).toBe(
+        await updatedAt("sd-3f9a2c71b0e4"),
       ),
     );
     expect(window.location.hash).toBe("#shared-docs");
