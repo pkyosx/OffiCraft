@@ -16,7 +16,7 @@ Only you can add, edit, and delete secrets. Every active member, staff and outso
 - **Value**: the confidential value itself. **Once saved, the console never shows it again**, and even you cannot read the original value back. You can replace it with a new value.
 - **Note**: limits on how it may be used, for example "Only for sending the newsletter; do not use it for anything else." Members read the note before using the secret.
 - **Secret ID**: a code starting with `sec-`. Giving a member the secret ID is the clearest way to assign work, for example "Sign in to the newsletter service with secret sec-aaaaaaaaaaaa and send this week's newsletter." Without a secret ID, a member finds the matching secret by its name and note; if it cannot tell which one, it opens a reply card asking you to specify.
-- **Last accessed**: the last time a member fetched the secret. Use it to confirm a member used the secret you told it to, or to find secrets nobody has used for a long time and that can be deleted. If a secret that should not be in use was fetched recently, revoke it at the matching service and issue a new key, then come back to OffiCraft and update the value.
+- **Accessed**: the last time a member fetched the secret. Use it to confirm a member used the secret you told it to, or to find secrets nobody has used for a long time and that can be deleted. If a secret that should not be in use was fetched recently, revoke it at the matching service and issue a new key, then come back to OffiCraft and update the value.
 
 Deleting a secret **cannot be undone**. Any later attempt by a member to fetch it by that secret ID fails.
 

@@ -398,16 +398,16 @@ Before a member opens a task, it first checks which task manuals apply, then ope
 
 **Fields on the task card**
 
-The first line of the card holds the status icon, the task number, the priority and, during a reassignment, the "Reassigning" marker. Below the title, "Assignee" and "Due date" are always shown, plus "Handed over from" and "Identity key" when they are set. When you open the card, "Type", "Artifacts" and "Creator" also appear, right under "Due date".
+The first line of the card holds the status icon, the task number, the priority and, during a reassignment, the "Reassigning" marker. Below the title, "Assignee" and "Due date" are always shown, plus "Previous" and "Key" when they are set. When you open the card, "Type", "Artifacts" and "Creator" also appear, right under "Due date".
 
 - **Status icon** — The first thing on the card, drawn in the status colour: a dashed circle for Not started, a circle with a thick progress arc for In progress, a person with a clock for Awaiting my reply, a circle with an arrow pointing out of it for Waiting on external, a flag for Ready to close, a green tick in a circle for Done, a cross in a circle for Terminated, and two overlapping squares for Duplicate. Hover over it to see the status name. Clicking (or tapping) it opens a menu headed by the status name: "Show the waiting reply card", "Show the waiting-external step" (when there is one), Mark duplicate, Terminate, Force close.
 - **Task number** — The copy icon in front of it shows that clicking it copies the number ("Copy task number").
 - **Priority** — High, Mid, Low, Frozen.
 - **Reassigning** — A marker shown after a reassignment until the new assignee takes over or the task closes. It is not a status, so a task can be "In progress" and "Reassigning" at the same time.
-- **Assignee** — The member currently working on the task, shown by name only; an outsource member is shown by its code name alone, such as "O-7" ("Handed over from" and "Creator" below are shown the same way). A chat bubble follows the name; clicking the name opens that member's chat. Every person shown this way on a card (task, reply, file and lore cards) has the same bubble and opens the same chat; you yourself have no chat, so your name has no bubble. When there is no assignee yet, it shows "Unassigned".
+- **Assignee** — The member currently working on the task, shown by name only; an outsource member is shown by its code name alone, such as "O-7" ("Previous" and "Creator" below are shown the same way). A chat bubble follows the name; clicking the name opens that member's chat. Every person shown this way on a card (task, reply, file and lore cards) has the same bubble and opens the same chat; you yourself have no chat, so your name has no bubble. When there is no assignee yet, it shows "Unassigned".
 - **Due date** — On the line below "Assignee". Shows the month and day, plus the time when one is set, for example "11/30 09:06" or "11/30"; a date in another year starts with the year ("2027/1/5 09:00"). Every time on the five kinds of card (task, reply, secret, file and lore) is written this way. Due soon is shown in orange-yellow, overdue in red. Closed tasks are not coloured. When none is set, it shows "Not set".
-- **Handed over from** — The previous assignee before the task was reassigned; not shown if it has never been reassigned.
-- **Identity key** — A field the task manual designates to tell whether two tasks are about the same thing; clickable when it is a URL.
+- **Previous** — The previous assignee before the task was reassigned; not shown if it has never been reassigned.
+- **Key** — The identity key: a field the task manual designates to tell whether two tasks are about the same thing; clickable when it is a URL.
 - **Type** (open card only) — "Open task-type settings" links to this type's task manual. A task without a manual shows "Ad-hoc".
 - **Artifacts** (open card only) — How many artifacts the task has; click it to "View artifacts", where you can see versions and diffs. Not shown when there are none.
 - **Creator** (open card only) — The member who opened the task; not shown when it is the same as the assignee.
@@ -458,7 +458,7 @@ The people who can change the due date are the same as for priority: you, the As
 - **Terminate**: the task closes as Terminated and cannot be resumed; the assignee is notified and wraps it up.
 - **Mark duplicate**: in the search box, type the original task's number or part of its title (all tasks are searched, including closed ones), and pick the original from the results. The task closes as Duplicate and cannot be resumed; the card shows "Duplicate of" and you can "Jump to the original". Members do the same when they find that their task duplicates another one.
 - **Reassign**: the task becomes Reassigning, and both the previous and the new assignee receive a handover notice.
-- **Force close**: only you and the Assistant can do this, on any open task. After closing, the card shows "Force-closed by" with who did it (a member's name opens their chat, like the other names on the card) and the reason ("-" if none was entered). This cannot be undone.
+- **Force close**: only you and the Assistant can do this, on any open task. After closing, the card shows "Force-closed" with who did it (a member's name opens their chat, like the other names on the card) and the reason ("-" if none was entered). This cannot be undone.
 - **Artifacts**: "Remove artifact" keeps the current file but permanently deletes its earlier versions. Once the task is closed, artifacts can no longer be added or replaced.
 
 For task statuses, steps, gates and ways of closing, see [Tracking task progress](tasks.md).
@@ -513,7 +513,7 @@ The system adds entries one by one to what the member reads, in the order "pinne
 Clicking an entry's state icon opens the "Change state" menu, with the options Retire, Activate and Pin.
 
 - **Pinned**: only you and the Assistant can pin or unpin an entry.
-- **Retired**: when a member retires an entry, it gives a reason, which is shown on the entry as "Retire reason", and the time of retiring becomes the end of "Effective". A retired entry can be activated again, which clears that end time; retiring it again records a new one.
+- **Retired**: when a member retires an entry, it gives a reason, which is shown on the entry as "Retired", and the time of retiring becomes the end of "Effective". A retired entry can be activated again, which clears that end time; retiring it again records a new one.
 - **Bump to latest**: a member can change an entry's effective time to now, which moves the entry to the first position after the pinned entries; the original creation time does not change. The Lore tab has no button for this.
 - Members can also retire, activate, bump to latest and edit entries they wrote themselves; you and the Assistant can do this to any entry. Once an entry is pinned, only you and the Assistant can retire, activate or edit it.
 - **Message box**: the message box at the bottom of an entry card works like the message box on a task card. You can attach files, and below the box are the "Lore-message suggestions". A message you send begins with this entry's ID, for example "[LoreID=L-212] ". The message goes to the author (staff or outsource), pinned entries included; on entries you wrote, or when the author is no longer on the roster, the card has no message box. The placeholder text in the input box says who the message will go to; an outsource author is named by its code name alone, as on a task card. The author name on an entry is only a label and cannot be clicked.
@@ -551,7 +551,7 @@ Files in "Files" do not belong to any task, and every member can read and update
 
 - **Secret count** — At the left end of the row with "+ Add", above the list: how many secrets there are, for example "3 secrets". The same row as on the Files page.
 - **+ Add** — The button at the top right of the list, where the Files page has its own. Pressing it shows the "Add secret" form at the top of the list; the button cannot be pressed again while the form is open.
-- **Secret card** — The first line has the secret ID (click it to "Copy secret ID") and, at the right, the edit and delete icons. Below are the name in bold and the note (not shown if empty; a note longer than three lines is cut off, and clicking the note shows it in full or cuts it again), then the rows "Last accessed" (shows "-" if the secret has never been retrieved) and "Updated". On every card, a row whose value is missing shows "-", for example a task's "Created by" on an old task.
+- **Secret card** — The first line has the secret ID (click it to "Copy secret ID") and, at the right, the edit and delete icons. Below are the name in bold and the note (not shown if empty; a note longer than three lines is cut off, and clicking the note shows it in full or cuts it again), then the rows "Accessed" (the last time it was retrieved; shows "-" if the secret has never been retrieved) and "Updated". On every card, a row whose value is missing shows "-", for example a task's "Created by" on an old task.
 - **Add secret** — The form "+ Add" opens. Three fields: name, value and note.
 
 **Field rules**
@@ -561,7 +561,7 @@ Files in "Files" do not belong to any task, and every member can read and update
 - **Value**: the secret itself, up to 65536 characters. Once saved, the console never shows it again; you cannot read the value back from either the console or the API.
 - **Note**: usage notes written for members. Optional.
 - **When editing**: leaving the value field blank keeps the existing value; to change the value, enter the full new value. Editing does not reset the last accessed time.
-- **Last accessed**: the last time a member successfully retrieved the value. When a member only views the list or a single secret's information, the value is not retrieved and the last accessed time is not updated.
+- **Accessed**: the last time a member successfully retrieved the value. When a member only views the list or a single secret's information, the value is not retrieved and the last accessed time is not updated.
 
 **Secret reply card**
 

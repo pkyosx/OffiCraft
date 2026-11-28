@@ -122,7 +122,7 @@ export const en: Dict = {
     authorLabel: "Author",
     messageAuthor: "Message the author",
     effectiveLabel: "Effective",
-    retireReasonLabel: "Retire reason",
+    retireReasonLabel: "Retired",
     scopeChangedMid: " now applies to ",
     scopeChangedTail: "",
     scopeMenuLabel: "Scope",
@@ -248,7 +248,7 @@ export const en: Dict = {
     empty: "No secrets yet",
     colNote: "Note",
     colUpdated: "Updated",
-    colLastAccessed: "Last accessed",
+    colLastAccessed: "Accessed",
     copyIdLabel: "Copy secret ID",
     idCopied: "Copied",
     add: "Add",
@@ -326,12 +326,12 @@ export const en: Dict = {
     typeLabel: "Task type",
     assigneeLabel: "Assignee",
     creatorLabel: "Creator",
-    keyLabel: "Identity key",
+    keyLabel: "Key",
     // A pre-column task has no creator → render "—", not clickable.
     typeSettingsLink: "Open task-type settings",
     messageAssignee: "Message the assignee",
     messageCreator: "Message the creator",
-    previousAssigneeLabel: "Handed over from",
+    previousAssigneeLabel: "Previous",
     messagePreviousAssignee: "Message the predecessor",
     status: {
       not_started: "Not started",
@@ -540,7 +540,7 @@ export const en: Dict = {
     forceDoneConfirm: "Force close",
     // How a forced close reads back afterwards. A task closed by force always
     // says so; the reason may be absent, and absent is shown as absent.
-    forcedDoneLabel: "Force-closed by",
+    forcedDoneLabel: "Force-closed",
     messageForcedDoneBy: "Message who force-closed it",
     // Shown when a close is refused: the card says which status the task is
     // ACTUALLY in, because "the action failed" alone does not tell the owner

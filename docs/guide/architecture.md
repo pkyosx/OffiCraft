@@ -160,7 +160,7 @@ ocagent secret run --env NPM_TOKEN=sec-aaaaaaaaaaaa -- npm publish
 
 - `run` accepts at most 16 different secrets at once; if any one ID does not exist, the command is not run.
 - `write` does not overwrite an existing file by default.
-- "Last accessed" on the Secrets tab is the time of the last successful `run` or `write`; `list` and `show` do not fetch the value and do not update it.
+- "Accessed" on the Secrets tab is the time of the last successful `run` or `write`; `list` and `show` do not fetch the value and do not update it.
 - Running `ocagent secret --help` in a member's session lists the full parameters and exit codes of each subcommand.
 
 For how to add secrets and hand them to members, see [Give members your account keys (secrets)](secrets.md).

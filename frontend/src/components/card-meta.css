@@ -5,13 +5,14 @@
  * rows imports this file itself.
  *
  * The label column is one width on every card (owner): the longest label any
- * card shows in that language — zh 「處理時間」 (4 characters), en "Handed over
- * from" — plus room for a wider font, so values start at the same x on every
- * card. ⚠️ Without that room a font a pixel wider (the CI runner's) makes the
- * card with the longest label grow its own column. A longer label (a theme's
- * wording) still widens its own card rather than wrapping. */
+ * card's label column shows in that language — zh 「處理時間」 (4 characters),
+ * en "Created by" — plus room for a wider font, so values start at the same x on
+ * every card. ⚠️ Without that room a font a pixel wider (the CI runner's) makes
+ * the card with the longest label grow its own column. Keep labels short: one
+ * long label pushes every card's short labels away from their values. A longer
+ * label (a theme's wording) still widens its own card rather than wrapping. */
 .card-meta {
-  --card-meta-label-width: 9.1em;
+  --card-meta-label-width: 5.8em;
   display: grid;
   grid-template-columns: minmax(var(--card-meta-label-width), max-content) minmax(0, 1fr);
   align-items: center;
