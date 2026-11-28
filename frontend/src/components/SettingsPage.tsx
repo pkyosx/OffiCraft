@@ -1250,18 +1250,6 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.software}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        <button
-          type="button"
-          className="set-entry"
-          data-testid="settings-security-entry"
-          onClick={() => setView({ kind: "security" })}
-        >
-          <span className="set-entry__icon set-entry__icon--neutral">
-            <ShieldIcon size={18} />
-          </span>
-          <span className="set-entry__name">{t.settings.security}</span>
-          <ChevronRightIcon size={18} className="set-entry__chev" />
-        </button>
         {/* 全域情境 (T-a241) — the boot / lifecycle documents, pulled OUT of
          * 角色誌 into their own section. Position is the point: they describe
          * what every agent is told, which is nearer to 系統更新與備份 than to a
@@ -1332,6 +1320,18 @@ export function SettingsPage({
             <GearIcon size={18} />
           </span>
           <span className="set-entry__name">{t.settings.advanced}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="settings-security-entry"
+          onClick={() => setView({ kind: "security" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <ShieldIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.security}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
         {/* 主題 — theme MANAGEMENT (T-16a1 P3b): add / edit colours (friendly,

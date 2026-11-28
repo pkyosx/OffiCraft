@@ -23,6 +23,7 @@ import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { SettingsPage } from "./SettingsPage";
 import { __resetMock } from "../api/mock";
+import { api } from "../api";
 
 const s = zh.settings;
 
@@ -63,20 +64,24 @@ beforeEach(() => {
 });
 
 describe("T-a241 · 全域情境 as its own settings section", () => {
-  it("landing: the entries run 系統更新與備份, 安全性, 全域情境, 角色 … in this order", () => {
-    const utils = renderSettings();
-    expect(landingRowNames(utils)).toEqual([
-      "系統更新與備份",
-      "安全性",
-      "全域情境",
-      "角色",
-      "任務手冊",
-      "一般設定",
-      "進階設定",
-      "主題",
-      "使用說明",
-    ]);
-  });
+  it.each([false, true])(
+    "landing: the entries run 系統更新與備份, 全域情境, 角色 … 一般設定, 進階設定, 安全性, 主題 in this order (developer mode %s)",
+    async (developerMode) => {
+      await api.patchServerSettings({ developerMode });
+      const utils = renderSettings();
+      expect(landingRowNames(utils)).toEqual([
+        "系統更新與備份",
+        "全域情境",
+        "角色",
+        "任務手冊",
+        "一般設定",
+        "進階設定",
+        "安全性",
+        "主題",
+        "使用說明",
+      ]);
+    },
+  );
 
   it("全域情境 holds the whole 事件程序文件 zone, 使用者自訂 included", async () => {
     const { getByTestId, getByText } = await openGlobalContext();
