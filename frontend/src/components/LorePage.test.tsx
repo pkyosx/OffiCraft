@@ -189,7 +189,7 @@ describe("LorePage — 變灰", () => {
     ]);
   });
 
-  it("every entry starts folded, pinned and in-force ones too; a dropped one is the whole card with its body cut to two lines, 讀不到 after its tags, 編輯 on its first line and no message box; a click or Enter opens it in place and a click on it folds it back", async () => {
+  it("every entry starts folded, pinned and in-force ones too; a dropped one is the whole card with its body cut to two lines, 讀不到 after its tags, 編輯 on its first line and its message box last, as on 任務卡; a click or Enter opens it in place and a click on it folds it back", async () => {
     stubList(page(entries, { capChars: 10000, firstDroppedId: "mid" }));
     const { container } = await renderOpen();
     await waitFor(() => expect(renderedIds(container)).toHaveLength(5));
@@ -218,7 +218,7 @@ describe("LorePage — 變灰", () => {
     const foldedBody = mid.querySelector('[data-testid="lore-body"]')!;
     expect([foldedBody.textContent, foldedBody.classList.contains("lore-row__body--clamped")]).toEqual(["短", true]);
     expect(mid.querySelector('.lore-row__actions [data-testid="lore-edit"]')!.getAttribute("aria-label")).toBe("編輯");
-    expect(mid.querySelector('[data-testid="lore-message-box"]')).toBeNull();
+    expect(mid.lastElementChild!.getAttribute("data-testid")).toBe("lore-message-box");
     expect(mid.querySelector<HTMLElement>('[data-testid="lore-fold-mark"]')!.title).toBe("展開");
 
     fireEvent.click(mid);
@@ -273,7 +273,7 @@ describe("LorePage — 變灰", () => {
     expect(row().dataset.staged).toBe("true");
   });
 
-  it("編輯 on a folded dropped entry opens it straight into its editor; it has no chevron while its editor is open or its message box holds text, and a click on it does not fold it, so neither can be folded away; one with no message box, or whose author leaves with text still in it, folds as usual", async () => {
+  it("編輯 on a folded dropped entry opens it straight into its editor; it has no chevron while its editor is open and a click on it does not fold it; text in its message box does not stop it folding and is still there folded; one whose author leaves loses the box", async () => {
     const eventSinks: ((topic: string) => void)[] = [];
     vi.spyOn(api, "subscribeEvents").mockImplementation((sink) => {
       eventSinks.push(sink);
@@ -298,11 +298,15 @@ describe("LorePage — 變灰", () => {
     fireEvent.click(rowById(container, "mid").querySelector('[data-testid="lore-edit-cancel"]')!);
     expect(collapseOf()).not.toBeNull();
 
-    const box = rowById(container, "mid").querySelector('[data-testid="lore-msg-input"]')!;
-    fireEvent.change(box, { target: { value: "還沒送" } });
-    expect(collapseOf()).toBeNull();
-    fireEvent.change(box, { target: { value: "" } });
+    const box = () => rowById(container, "mid").querySelector<HTMLTextAreaElement>('[data-testid="lore-msg-input"]')!;
+    fireEvent.change(box(), { target: { value: "還沒送" } });
     expect(collapseOf()).not.toBeNull();
+    fireEvent.click(collapseOf()!);
+    expect(rowById(container, "mid").dataset.folded).toBe("true");
+    expect(box().value).toBe("還沒送");
+    fireEvent.click(rowById(container, "mid"));
+    expect(rowById(container, "mid").dataset.folded).toBeUndefined();
+    expect(box().value).toBe("還沒送");
 
     fireEvent.click(rowById(container, "low"));
     const low = rowById(container, "low");
@@ -310,8 +314,6 @@ describe("LorePage — 變灰", () => {
     fireEvent.click(low.querySelector('[data-testid="lore-body"]')!);
     expect(rowById(container, "low").dataset.folded).toBe("true");
 
-    fireEvent.change(box, { target: { value: "還沒送" } });
-    expect(collapseOf()).toBeNull();
     const roster = await api.listMembers();
     vi.spyOn(api, "listMembers").mockResolvedValue(roster.filter((m) => m.id !== "mira"));
     for (const sink of eventSinks) sink("member");
@@ -1068,7 +1070,7 @@ describe("LorePage — 卡片底下的撰寫人與生效期", () => {
 });
 
 describe("LorePage — 卡片收合", () => {
-  it("an entry the server reads starts folded too and a click opens it with its whole body; a click anywhere on the open card that is not a control or the end of a text selection, Enter or Space folds only that card, which keeps its head, title and rows with the body cut to two lines, 編輯 still on its first line and no message box, and the same opens it again", async () => {
+  it("an entry the server reads starts folded too and a click opens it with its whole body; a click anywhere on the open card that is not a control or the end of a text selection, Enter or Space folds only that card, which keeps its head, title and rows with the body cut to two lines, 編輯 still on its first line and its message box, and the same opens it again", async () => {
     stubList(
       page([
         mkEntry({
@@ -1123,7 +1125,7 @@ describe("LorePage — 卡片收合", () => {
     ]);
     expect(
       Array.from(folded.children).map((el) => el.getAttribute("data-testid") ?? el.className),
-    ).toEqual(["lore-row__head", "lore-row__title", "lore-body", "card-meta"]);
+    ).toEqual(["lore-row__head", "lore-row__title", "lore-body", "card-meta", "lore-message-box"]);
     expect(folded.querySelector('[data-testid="lore-entry-id"]')!.textContent).toBe("#L-7");
     expect(folded.querySelector(".lore-row__title")!.textContent).toBe("標題 L-7");
     expect(folded.querySelector('[data-testid="lore-type"]')!.textContent).toBe("Owner 決策");
@@ -1135,7 +1137,6 @@ describe("LorePage — 卡片收合", () => {
     ]);
     expect(document.activeElement).toBe(folded);
     expect(folded.querySelector('.lore-row__actions [data-testid="lore-edit"]')).not.toBeNull();
-    expect(folded.querySelector('[data-testid="lore-message-box"]')).toBeNull();
     expect(renderedIds(container)).toEqual(["L-7", "L-8"]);
     expect(rowById(container, "L-8").dataset.folded).toBe("true");
     expect(rowById(container, "L-8").querySelector('[data-testid="lore-body"]')!.textContent).toBe("內容 L-8");

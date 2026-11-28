@@ -1885,8 +1885,8 @@ function loreTypeLabel(t: ReturnType<typeof useI18n>["t"], lt: LoreType): string
   }
 }
 
-/** ONE 傳承 card. Folded, its body is cut to two lines and it has neither the
- * 編輯 icon nor the message box; open, the body is in full. A click on the card
+/** ONE 傳承 card. Folded, its body is cut to two lines; open, the body is in
+ * full. The message box shows either way, as on 任務卡. A click on the card
  * (not on one of its controls, not ending a text selection), Enter or Space
  * folds or opens it, as on 任務卡; the chevron only marks that state. */
 function LoreRow({
@@ -1915,8 +1915,7 @@ function LoreRow({
   /** The server left it out of what members read: content greyed, 讀不到 tag. */
   dimmed: boolean;
   expanded: boolean;
-  /** Folds or opens the card. It does not fold while its editor is open or its
-   * message box holds unsent input. */
+  /** Folds or opens the card. It does not fold while its editor is open. */
   onToggle: () => void;
   author: AuthorIdentity;
   avatar: { src?: string; kind: AvatarKind } | null;
@@ -1953,8 +1952,7 @@ function LoreRow({
   const [scopeOpen, setScopeOpen] = useState(false);
   const scopeRef = useRef<HTMLSpanElement>(null);
   const [editing, setEditing] = useState(false);
-  const [messageUnsent, setMessageUnsent] = useState(false);
-  const toggle = expanded && (editing || (recipient !== null && messageUnsent)) ? null : onToggle;
+  const toggle = expanded && editing ? null : onToggle;
 
   useEffect(() => {
     if (!scopeOpen) return;
@@ -2342,13 +2340,7 @@ function LoreRow({
           </div>
         )}
       </div>
-      {expanded && recipient !== null && (
-        <LoreMessageBox
-          entryId={entry.id}
-          recipient={recipient}
-          onUnsentChange={setMessageUnsent}
-        />
-      )}
+      {recipient !== null && <LoreMessageBox entryId={entry.id} recipient={recipient} />}
     </article>
   );
 }
@@ -2552,12 +2544,9 @@ function LoreAuthorChip({
 function LoreMessageBox({
   entryId,
   recipient,
-  onUnsentChange,
 }: {
   entryId: string;
   recipient: MessageRecipient;
-  /** Whether typed text or staged files are waiting to be sent. */
-  onUnsentChange: (unsent: boolean) => void;
 }): ReactNode {
   const { t } = useI18n();
   const isMobile = useIsMobile();
@@ -2590,10 +2579,6 @@ function LoreMessageBox({
   useLayoutEffect(() => {
     if (boxRef.current) autosizeTextarea(boxRef.current);
   }, [draft]);
-  const unsent = draft !== "" || pendingAttachments.length > 0;
-  useEffect(() => {
-    onUnsentChange(unsent);
-  }, [unsent, onUnsentChange]);
 
   async function send() {
     if (!canSend) return;

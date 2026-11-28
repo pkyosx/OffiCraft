@@ -8,8 +8,8 @@
 // the chevron) stay inside the head without overlapping them, no open card has
 // a clamped body and a folded one cuts it to two lines, the 撰寫人／生效期
 // (／失效理由) label/value grid stays inside the card, a folded card keeps the
-// same head, title and rows, the message box's 📎, input and 送出 sit on one row
-// inside the card with room to type, the section head's title, bar and legend stay
+// same head, title, rows and message box, the message box's 📎, input and 送出
+// sit on one row under the rows, inside the card with room to type, the section head's title, bar and legend stay
 // inside it, the 適用範圍 menu opens inside the viewport, the inline editor fits,
 // the unsaved-changes bar holds one line on the screen's bottom edge without
 // covering the last card, a staged card never grows (only getting shorter when its tags fit on fewer lines), with its ↺ marks inside
@@ -232,11 +232,13 @@ function assertHeadContained(width: number, row: RowGeom, language: "zh" | "en" 
     }
   }
   if (row.folded) {
-    expect.soft(row.composer, `${tag} folded card has a message box`).toBeNull();
     expect.soft(row.bodyLines, `${tag} body missing`).not.toBeNull();
     expect.soft(Math.round(row.bodyLines ?? 0), `${tag} folded body lines`).toBeLessThanOrEqual(2);
   } else {
     expect.soft(row.composer, `${tag} message box missing`).not.toBeNull();
+    expect.soft(row.bodyOverflows, `${tag} body missing or clipped`).toBe(false);
+  }
+  if (row.composer) {
     expect
       .soft(row.composerItems.map((c) => c.id), `${tag} message box parts`)
       .toEqual(["lore-msg-attach", "lore-msg-input", "lore-msg-send"]);
@@ -253,7 +255,8 @@ function assertHeadContained(width: number, row: RowGeom, language: "zh" | "en" 
       expect.soft(input.box.right - input.box.left, `${tag} message input too narrow`).toBeGreaterThanOrEqual(150);
     const send = row.composerItems.find((c) => c.id === "lore-msg-send");
     if (send) expect.soft(send.box.bottom - send.box.top, `${tag} 送出 wraps`).toBeLessThanOrEqual(40);
-    expect.soft(row.bodyOverflows, `${tag} body missing or clipped`).toBe(false);
+    const lastMeta = row.metaItems[row.metaItems.length - 1];
+    if (lastMeta) expect.soft(row.composer.top, `${tag} message box under the rows`).toBeGreaterThanOrEqual(lastMeta.bottom - 0.5);
   }
   expect.soft(row.toggle, `${tag} card is not the fold toggle`).toBe(true);
   expect.soft(row.actions, `${tag} actions missing`).not.toBeNull();
@@ -426,6 +429,7 @@ for (const width of [320, 390, 1440]) {
       expect(g.keys.length, `[${width}px] sections visited`).toBeGreaterThanOrEqual(4);
       expect(g.rows.length, `[${width}px] rows rendered`).toBeGreaterThanOrEqual(5);
       expect(g.rows.some((r) => r.folded), `[${width}px] a folded card measured`).toBe(true);
+      expect(g.rows.some((r) => r.folded && r.composer !== null), `[${width}px] a folded card's message box measured`).toBe(true);
 
       for (const row of g.rows) {
         assertHeadContained(width, row, language);
