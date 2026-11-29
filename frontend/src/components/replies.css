@@ -509,26 +509,12 @@
   border: 1px solid color-mix(in srgb, var(--color-overlay) 14%, transparent);
   color: var(--color-text-muted);
 }
-/* Shared by the collapsed answered stubs on BOTH inline surfaces (the chat card
- * here + the task card via tasks.css) — lives with the other reply-tag variants
- * since both components import replies.css. */
+/* An opened secret card's 已提供／已取得 tag (ReplyCardBody). */
 .reply-tag--answered {
   color: var(--color-answered);
   border: 1px solid color-mix(in srgb, var(--color-answered) 45%, transparent);
   flex-shrink: 0;
 }
-/* 待回覆 on a collapsed chat stub (T-48, owner 2026-09-04 — every card starts
- * collapsed now, so a card still waiting needs a tag of its own). It reuses the
- * SAME token the waiting_owner task badge uses (--color-dot-waking): "this one
- * is on you" already has a colour in this app and a second one would drift. */
-.reply-tag--waiting {
-  color: var(--color-dot-waking);
-  border: 1px solid color-mix(in srgb, var(--color-dot-waking) 45%, transparent);
-  flex-shrink: 0;
-}
-/* The expired terminal (T-1aa4): a grey tag — deliberately NOT green (an
- * expiry is not an answer) — shared by the 近期已回覆 card and the inline
- * chat/task collapsed stubs. */
 .reply-tag--expired {
   color: var(--color-text-muted);
   border: 1px solid color-mix(in srgb, var(--color-overlay) 18%, transparent);
@@ -667,7 +653,7 @@
   transform: rotate(90deg);
 }
 /* Collapsed stub for a not-yet-expanded card: one low-emphasis clickable row —
- * caret + (on the chat surface) a status tag + the ask summary — that expands,
+ * caret + (on the chat surface) the status icon + the ask summary — that expands,
  * and only then fetches, the full card. Worn by BOTH surfaces: the inline chat
  * card (owner rule 已回覆卡預設不載) and, since owner 2026-09-07, every row of
  * the 等我回覆 page's two panes. */
@@ -1047,10 +1033,3 @@
   cursor: default;
 }
 
-/* 已延後 on an inline stub: still the owner's (the waiting colour), but set
- * aside — a dashed outline and muted text so it does not read as 待回覆. */
-.reply-tag--snoozed {
-  color: var(--color-text-muted);
-  border: 1px dashed color-mix(in srgb, var(--color-dot-waking) 45%, transparent);
-  flex-shrink: 0;
-}

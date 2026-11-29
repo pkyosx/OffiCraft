@@ -575,11 +575,11 @@ describe("ChatArea 進房錨點優先(useChat 的 anchor 參數)", () => {
     ).map((n) => n.getAttribute("data-msg-id"));
     expect(rows.indexOf("a35-card")).toBeGreaterThanOrEqual(0);
     expect(rows.indexOf("a35-card")).toBeLessThan(rows.indexOf("a40"));
-    // 而且它是**收合的待回覆**卡:標籤說待回覆(不是已回覆),但沒有選項、沒有
+    // 而且它是**收合的待回覆**卡:狀態圖示說待回覆(不是已回覆),但沒有選項、沒有
     // 輸入框 —— 也就是沒有東西在等著長出來。
     const card = container.querySelector('[data-reply-card-id="rc-1"]')!;
     expect(card.getAttribute("data-reply-card-status")).toBe("waiting");
-    expect(card.textContent).toContain("待回覆");
+    expect(card.querySelector('[data-testid="reply-status-icon"]')?.getAttribute("aria-label")).toBe("待回覆");
     expect(card.querySelectorAll(".reply-option")).toHaveLength(0);
     expect(card.querySelector(".reply-composer")).toBeNull();
   });

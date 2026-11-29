@@ -7,6 +7,8 @@ import {
 } from "../../src/components/ChatSelectionReply";
 import { __injectMockReplyCard, __resetMock } from "../../src/api/mock";
 import type { ReplyCard } from "../../src/api/adapter";
+import type { ReplyCardState } from "../../src/components/ReplyCardBody";
+import { ReplyCardsProvider } from "../../src/hooks/useReplyCards";
 
 const SUMMARY_LINE = "要現在把這份設定同步到 Jira 嗎？";
 
@@ -31,7 +33,37 @@ const CARD: ReplyCard = {
   answer: null,
 };
 
-function ChatCardMessage({ status }: { status: ReplyCard["status"] }) {
+const LONG_SUMMARY_LINE = SUMMARY_LINE.repeat(12);
+
+function cardInState(state: ReplyCardState): ReplyCard {
+  const now = Date.now() / 1000;
+  const base = { ...CARD, id: `rc-chat-${state}` };
+  switch (state) {
+    case "waiting":
+      return base;
+    case "snoozed":
+      return { ...base, snoozedUntilTs: now + 3600 };
+    case "answered":
+      return {
+        ...base,
+        status: "answered",
+        answeredTs: now - 600,
+        answer: { optionIdxs: [0], text: "", attachments: [] },
+      };
+    case "expired":
+      return { ...base, status: "expired", expiredTs: now - 600 };
+  }
+}
+
+function ChatCardMessage({
+  status,
+  id = CARD.id,
+  summary = SUMMARY_LINE,
+}: {
+  status: ReplyCard["status"];
+  id?: string;
+  summary?: string;
+}) {
   return (
     <div className="chat__msg chat__msg--card" data-testid="chat-card-row">
       <div className="chat__msg-meta">
@@ -40,8 +72,8 @@ function ChatCardMessage({ status }: { status: ReplyCard["status"] }) {
       <div className="chat__msg-line">
         <div className="chat__msg-content">
           <ChatReplyCard
-            replyCardId={CARD.id}
-            fallbackSummary={SUMMARY_LINE}
+            replyCardId={id}
+            fallbackSummary={summary}
             initialStatus={status}
           />
         </div>
@@ -55,13 +87,25 @@ function ChatCardMessage({ status }: { status: ReplyCard["status"] }) {
   );
 }
 
-/** `answered`: the same card, answered ten minutes ago. */
-export function ChatCardTimestampStory({ answered = false }: { answered?: boolean }) {
+/** `answered`: the same card, answered ten minutes ago. `states`: instead,
+ * one folded card per state, each with a summary too long for one line. */
+export function ChatCardTimestampStory({
+  answered = false,
+  states,
+}: {
+  answered?: boolean;
+  states?: ReplyCardState[];
+}) {
   const [seeded, setSeeded] = useState(false);
   const messagesRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     __resetMock();
+    if (states) {
+      for (const state of states) __injectMockReplyCard(cardInState(state));
+      setSeeded(true);
+      return;
+    }
     __injectMockReplyCard(
       answered
         ? {
@@ -73,7 +117,7 @@ export function ChatCardTimestampStory({ answered = false }: { answered?: boolea
         : CARD,
     );
     setSeeded(true);
-  }, [answered]);
+  }, [answered, states]);
 
   if (!seeded) return null;
 
@@ -93,7 +137,20 @@ export function ChatCardTimestampStory({ answered = false }: { answered?: boolea
                       data-testid="chat-messages"
                       ref={messagesRef}
                     >
-                      <ChatCardMessage status={answered ? "answered" : "waiting"} />
+                      {states ? (
+                        <ReplyCardsProvider>
+                          {states.map((state) => (
+                            <ChatCardMessage
+                              key={state}
+                              id={cardInState(state).id}
+                              status={cardInState(state).status}
+                              summary={LONG_SUMMARY_LINE}
+                            />
+                          ))}
+                        </ReplyCardsProvider>
+                      ) : (
+                        <ChatCardMessage status={answered ? "answered" : "waiting"} />
+                      )}
                     </div>
                   </div>
                 </ReplyCardQuoteProvider>

@@ -248,10 +248,10 @@ describe("TaskCard 卡綁 step", () => {
     fireEvent.click(await findByTestId("task-card"));
 
     // Collapsed by default AND NOT fetched (owner 已回覆卡預設不載): the stub
-    // shows the 已回覆 tag + the step-name fallback (no card fetched, so no
+    // shows the 已回覆 icon + the step-name fallback (no card fetched, so no
     // summary/answer yet), and getReplyCard has NOT been called for it.
     const row = await findByTestId("task-reply-card-expand");
-    expect(row.textContent).toContain("已回覆");
+    expect(row.querySelector('[data-testid="reply-status-icon"]')?.getAttribute("aria-label")).toBe("已回覆");
     expect(row.textContent).toContain("approve");
     let embedded = await findByTestId("task-reply-card");
     expect(embedded.querySelector('[data-testid="final-answer"]')).toBeNull();
@@ -309,7 +309,7 @@ describe("TaskCard 卡綁 step", () => {
 
     fireEvent.click(await findByTestId("task-reply-card-collapse"));
     expect((await findByTestId("task-reply-card-expand")).textContent).toBe(
-      "已回覆要現在同步到 Jira 嗎？請 @Mira 舊名 和 @外包 · O-9 處理"
+      "要現在同步到 Jira 嗎？請 @Mira 舊名 和 @外包 · O-9 處理"
     );
 
     fireEvent.click(await findByTestId("task-reply-card-expand"));

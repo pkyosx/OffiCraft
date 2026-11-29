@@ -362,7 +362,7 @@ export function ReplyCardHandledRow({ time }: { time: string }) {
 export type ReplyCardState = "waiting" | "snoozed" | "answered" | "expired";
 
 /** The icon that leads the first line and says where the card stands. */
-export function ReplyCardStatusIcon({ state }: { state: ReplyCardState }) {
+export function ReplyCardStatusIcon({ state, id }: { state: ReplyCardState; id?: string }) {
   const { t } = useI18n();
   const label = {
     waiting: t.tasks.replyWaitingTag,
@@ -372,6 +372,7 @@ export function ReplyCardStatusIcon({ state }: { state: ReplyCardState }) {
   }[state];
   return (
     <span
+      id={id}
       className={`reply-card__status-icon reply-card__status-icon--${state}`}
       role="img"
       aria-label={label}

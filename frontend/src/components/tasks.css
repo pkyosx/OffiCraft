@@ -1518,8 +1518,6 @@ button.task-card__waiting--dep:focus-visible {
   color: var(--color-text-strong);
   font-weight: 600;
 }
-/* .reply-tag--answered moved to replies.css (shared with the chat inline card,
- * next to the other reply-tag variants). */
 /* The first line's chevron, as a button: it folds the settled card back to
    its one line. */
 .task-reply-card__collapse {

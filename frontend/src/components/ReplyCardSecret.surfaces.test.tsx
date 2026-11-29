@@ -533,7 +533,8 @@ describe("collapsed", () => {
         <ChatReplyCard replyCardId={CARD_ID} fallbackSummary="部署金鑰" initialStatus={card.status} />,
       ),
     );
-    const tag = () => u.getByTestId("chat-reply-card").querySelector(".reply-tag")!.textContent;
+    const tag = () =>
+      u.getByTestId("chat-reply-card").querySelector('[data-testid="reply-status-icon"]')!.getAttribute("aria-label");
     expect(tag()).toBe(want);
     fireEvent.click(u.getByTestId("chat-reply-card-expand"));
     await u.findByTestId("secret-face");
@@ -549,7 +550,11 @@ describe("collapsed", () => {
     const card = make();
     __injectMockReplyCard(card);
     const u = render(withBystander(<TaskReplyCard replyCardId={CARD_ID} initialStatus={card.status} />));
-    await waitFor(() => expect(u.container.querySelector(".reply-tag")?.textContent).toBe(want));
+    await waitFor(() =>
+      expect(
+        u.getByTestId("task-reply-card-expand").querySelector('[data-testid="reply-status-icon"]')?.getAttribute("aria-label"),
+      ).toBe(want),
+    );
   });
 });
 

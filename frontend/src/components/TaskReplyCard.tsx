@@ -18,7 +18,7 @@
 // Answering IN this card keeps it expanded (you just acted — you see the
 // result); a card that ARRIVES answered (or is answered elsewhere) collapses.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
 import type { Member } from "../types";
@@ -120,6 +120,7 @@ export function TaskReplyCard({
   const cardRef = useRef(card);
   cardRef.current = card;
   const snoozed = useReplyCardSnoozed(replyCardId);
+  const stubIconId = useId();
 
   const askerId = card?.from ?? "";
   const askerMember = members.find((m) => m.id === askerId);
@@ -298,20 +299,13 @@ export function TaskReplyCard({
           className="task-reply-card__collapsed-row"
           aria-expanded={false}
           aria-label={t.tasks.expandReply}
+          aria-describedby={stubIconId}
           title={t.tasks.expandReply}
           data-testid="task-reply-card-expand"
           onClick={() => setOpen(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
-          <span
-            className={
-              expiredStub
-                ? "reply-tag reply-tag--expired"
-                : "reply-tag reply-tag--answered"
-            }
-          >
-            {expiredStub ? t.replies.expiredTag : t.tasks.replyAnsweredTag}
-          </span>
+          <ReplyCardStatusIcon state={expiredStub ? "expired" : "answered"} id={stubIconId} />
           {card ? (
             <>
               <span className="task-reply-card__collapsed-summary">

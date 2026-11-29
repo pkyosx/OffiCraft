@@ -23,7 +23,7 @@
 // lives. Until T-48 the clearer was a side effect of the listing itself; the
 // dot's rule did not change when the mechanism did.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type {
   ReplyCard,
@@ -43,6 +43,7 @@ import {
   ReplyCardIdChip,
   ReplyCardQuestionAttachments,
   ReplyCardStatusIcon,
+  type ReplyCardState,
   ReplyCardTaskRow,
   ReplyCardWaitingBody,
 } from "./ReplyCardBody";
@@ -132,6 +133,7 @@ export function ChatReplyCard({
   // when the card is answered from another surface.
   const statusRef = useRef<ReplyCard["status"] | null>(initialStatus ?? null);
   const snoozed = useReplyCardSnoozed(replyCardId);
+  const stubIconId = useId();
   const cardRef = useRef(card);
   cardRef.current = card;
 
@@ -361,27 +363,15 @@ export function ChatReplyCard({
   }
 
   // Collapsed stub — what EVERY card shows until it is opened (owner
-  // 2026-09-04): the ask's summary (the carrying message's own body) + a
-  // 待回覆／已回覆／已過期 tag on one clickable row. Nothing here is fetched, so
-  // the row is its final height on the first frame. A waiting card that gets
-  // answered elsewhere refetches on the SSE delta, which is why the tag reads
+  // 2026-09-04): the ask's summary (the carrying message's own body) + the
+  // card's status icon on one clickable row. Nothing here is fetched, so the
+  // row is its final height on the first frame. A waiting card that gets
+  // answered elsewhere refetches on the SSE delta, which is why the icon reads
   // `card` first and the message hint only until then.
   if (!expanded) {
     const stubStatus = card?.status ?? initialStatus ?? "waiting";
-    const stubTag =
-      stubStatus === "expired"
-        ? {
-            cls: "reply-tag reply-tag--expired",
-            label: t.replies.expiredTag,
-          }
-        : stubStatus === "answered"
-          ? {
-              cls: "reply-tag reply-tag--answered",
-              label: t.tasks.replyAnsweredTag,
-            }
-          : snoozed
-            ? { cls: "reply-tag reply-tag--snoozed", label: t.tasks.replySnoozedTag }
-            : { cls: "reply-tag reply-tag--waiting", label: t.tasks.replyWaitingTag };
+    const stubState: ReplyCardState =
+      stubStatus === "waiting" ? (snoozed ? "snoozed" : "waiting") : stubStatus;
     return (
       <div
         className="reply-card reply-card--chat reply-card--collapsed"
@@ -394,12 +384,13 @@ export function ChatReplyCard({
           className="reply-card__collapsed-row"
           aria-expanded={false}
           aria-label={t.tasks.expandReply}
+          aria-describedby={stubIconId}
           title={t.tasks.expandReply}
           data-testid="chat-reply-card-expand"
           onClick={() => setExpanded(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
-          <span className={stubTag.cls}>{stubTag.label}</span>
+          <ReplyCardStatusIcon state={stubState} id={stubIconId} />
           <span className="reply-card__collapsed-summary">
             {fallbackSummary}
           </span>

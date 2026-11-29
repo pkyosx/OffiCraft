@@ -505,6 +505,12 @@ describe("ChatReplyCard", () => {
       </I18nProvider>
     );
   }
+  const stubStatusOf = (id = "rc-1") => {
+    const icon = document.querySelector(
+      `[data-reply-card-id="${id}"] [data-testid="chat-reply-card-expand"] [data-testid="reply-status-icon"]`,
+    );
+    return icon && `${icon.getAttribute("data-state")} ${icon.getAttribute("aria-label")}`;
+  };
 
   it("an ANSWERED-hinted card does NOT fetch on mount — collapsed stub only", async () => {
     __injectMockReplyCard(
@@ -518,10 +524,10 @@ describe("ChatReplyCard", () => {
     const { findByTestId, queryByTestId } = renderHinted("answered");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    // The stub shows the 已回覆 tag + the ask summary (the message body — no
+    // The stub shows the 已回覆 icon + the ask summary (the message body — no
     // card fetched), and NOTHING was fetched.
-    expect(stub.textContent).toContain("已回覆");
-    expect(stub.textContent).toContain("要幫你寄出這封信嗎？");
+    expect(stubStatusOf()).toBe("answered 已回覆");
+    expect(stub.textContent).toBe("要幫你寄出這封信嗎？");
     expect(getSpy).not.toHaveBeenCalled();
     expect(queryByTestId("final-answer")).toBeNull();
   });
@@ -548,7 +554,7 @@ describe("ChatReplyCard", () => {
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("a WAITING-hinted card is COLLAPSED too, tagged 待回覆, and fetches nothing", async () => {
+  it("a WAITING-hinted card is COLLAPSED too, marked 待回覆 by its status icon, and fetches nothing", async () => {
     // 🔴 THE OWNER RULING ITSELF (2026-09-04): 待回覆的卡也跟已回覆一樣先收合.
     // Both halves are load-bearing — the row is one line high on its first
     // frame (so nothing below it moves), and it costs no read, which is what
@@ -559,8 +565,10 @@ describe("ChatReplyCard", () => {
       renderHinted("waiting");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    expect(stub.textContent).toContain("待回覆");
-    expect(stub.textContent).toContain("要幫你寄出這封信嗎？");
+    expect(stubStatusOf()).toBe("waiting 待回覆");
+    expect(within(stub).getByRole("img", { name: "待回覆" })).toHaveProperty("title", "待回覆");
+    expect(screen.getByRole("button", { name: "展開回覆卡", description: "待回覆" })).toBe(stub);
+    expect(stub.textContent, "the status is the icon, not a text tag").toBe("要幫你寄出這封信嗎？");
     expect(
       getSpy,
       "a waiting card read itself on mount — the collapsed row is paying for a card nobody opened",
@@ -585,7 +593,7 @@ describe("ChatReplyCard", () => {
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("a COLLAPSED waiting card answered elsewhere flips its tag 待回覆 → 已回覆 in place", async () => {
+  it("a COLLAPSED waiting card answered elsewhere flips its icon 待回覆 → 已回覆 in place", async () => {
     // 🔴 DELIBERATELY KEPT WHEN THE TERMINAL CARDS' SSE IMMUNITY WAS NOT. A
     // collapsed waiting card still refetches on a reply_card delta, because the
     // 等我回覆 page (or another window) answering it must be visible here
@@ -593,19 +601,14 @@ describe("ChatReplyCard", () => {
     // and a stale 待回覆 on it is a lie.
     __injectMockReplyCard(mkCard({}));
     const { findByTestId, container } = renderHinted("waiting");
-    const stub = await findByTestId("chat-reply-card-expand");
-    expect(stub.textContent).toContain("待回覆");
+    await findByTestId("chat-reply-card-expand");
+    expect(stubStatusOf()).toBe("waiting 待回覆");
 
     await act(async () => {
       await api.answerReplyCard("rc-1", { optionIdxs: [0] });
     });
 
-    await waitFor(() =>
-      expect(
-        container.querySelector('[data-testid="chat-reply-card-expand"]')
-          ?.textContent,
-      ).toContain("已回覆"),
-    );
+    await waitFor(() => expect(stubStatusOf()).toBe("answered 已回覆"));
     // Still collapsed — the flip is a relabel, not an auto-expand.
     expect(
       container.querySelector("[data-reply-card-status]")
@@ -627,32 +630,29 @@ describe("ChatReplyCard", () => {
       </I18nProvider>
     );
   }
-  const tagOf = (id: string) =>
-    document.querySelector(`[data-reply-card-id="${id}"] .reply-tag`)?.textContent ?? null;
-
-  it("a snoozed waiting card is tagged 已延後 beside a plain waiting one tagged 待回覆, and says 待回覆 again once its time is up", async () => {
+  it("a snoozed waiting card shows the 已延後 icon beside a plain waiting one's 待回覆, and shows 待回覆 again once its time is up", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
       __injectMockReplyCard(mkCard({ id: "rc-2" }));
       renderThreadRows();
-      await waitFor(() => expect(tagOf("rc-1")).toBe("已延後"));
-      expect(tagOf("rc-2")).toBe("待回覆");
+      await waitFor(() => expect(stubStatusOf("rc-1")).toBe("snoozed 已延後"));
+      expect(stubStatusOf("rc-2")).toBe("waiting 待回覆");
 
       await act(async () => {
         vi.advanceTimersByTime(3601 * 1000);
       });
-      await waitFor(() => expect(tagOf("rc-1")).toBe("待回覆"));
-      expect(tagOf("rc-2")).toBe("待回覆");
+      await waitFor(() => expect(stubStatusOf("rc-1")).toBe("waiting 待回覆"));
+      expect(stubStatusOf("rc-2")).toBe("waiting 待回覆");
     } finally {
       vi.useRealTimers();
     }
   });
 
   it.each([
-    ["answered", "已回覆"],
-    ["expired", "已過期"],
-  ] as const)("a %s card whose id the provider still lists as snoozed is tagged %s, not 已延後", async (status, tag) => {
+    ["answered", "answered 已回覆"],
+    ["expired", "expired 已過期"],
+  ] as const)("a %s card whose id the provider still lists as snoozed shows %s, not 已延後", async (status, tag) => {
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     render(
       <I18nProvider>
@@ -663,37 +663,37 @@ describe("ChatReplyCard", () => {
       </I18nProvider>
     );
     await waitFor(() => expect(document.querySelector('[data-testid="snoozed-ids"]')?.textContent).toBe("rc-1"));
-    expect(tagOf("rc-1")).toBe(tag);
+    expect(stubStatusOf("rc-1")).toBe(tag);
   });
 
   it("a snoozed card flips to 待回覆 when unsnoozed elsewhere, and to 已回覆 when answered", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2" }));
     renderThreadRows();
-    await waitFor(() => expect(tagOf("rc-1")).toBe("已延後"));
+    await waitFor(() => expect(stubStatusOf("rc-1")).toBe("snoozed 已延後"));
 
     await act(async () => {
       await api.snoozeReplyCard("rc-1", null);
     });
-    await waitFor(() => expect(tagOf("rc-1")).toBe("待回覆"));
+    await waitFor(() => expect(stubStatusOf("rc-1")).toBe("waiting 待回覆"));
 
     await act(async () => {
       await api.snoozeReplyCard("rc-1", Date.now() / 1000 + 3600);
     });
-    await waitFor(() => expect(tagOf("rc-1")).toBe("已延後"));
+    await waitFor(() => expect(stubStatusOf("rc-1")).toBe("snoozed 已延後"));
     await act(async () => {
       await api.answerReplyCard("rc-1", { optionIdxs: [0] });
     });
-    await waitFor(() => expect(tagOf("rc-1")).toBe("已回覆"));
+    await waitFor(() => expect(stubStatusOf("rc-1")).toBe("answered 已回覆"));
   });
 
-  it("an EXPIRED-hinted card is collapsed, tagged 已過期, fetches nothing, and shows 處理時間 once expanded", async () => {
+  it("an EXPIRED-hinted card is collapsed, marked 已過期 by its status icon, fetches nothing, and shows 處理時間 once expanded", async () => {
     __injectMockReplyCard(mkCard({ status: "expired", expiredTs: Date.now() / 1000 - 60 }));
     const getSpy = vi.spyOn(api, "getReplyCard");
     const { findByTestId } = renderHinted("expired");
 
     const stub = await findByTestId("chat-reply-card-expand");
-    expect(stub.textContent).toContain("已過期");
+    expect(stubStatusOf()).toBe("expired 已過期");
     expect(getSpy).not.toHaveBeenCalled();
 
     fireEvent.click(stub);

@@ -117,7 +117,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 `kind: "secret"` 的卡沒有選項：等待中時 `ReplyCardWaitingBody` 在選項的位置畫遮罩框（`-webkit-text-security`，不是 password input，因為 input 會吃掉換行），`ReplyComposer` 原樣不動。三個面的行為都在 `ReplyCardBody`，各面只接寫入。
 
 - `SecretValueInput` 是請示卡與密鑰頁共用的遮罩輸入框：預設隱藏，眼睛切換；顯示中打字不遮回，值清空才遮回，下一個值才不會直接明文顯示。
-- 送出後的卡展開時只顯示狀態（已提供、已取得、已失效）；收合列與近期已處理的時間欄照一般卡顯示已回覆或已過期，且都不帶時間，這是 owner 的裁定。收合列的字只看卡片 status，所以沒讀過卡與讀過後一致。畫面沒有撤回入口；伺服器的標為過期路由仍在，開卡成員用它提早銷毀值，Owner 與 admin agent 也呼叫得到。
+- 送出後的卡展開時只顯示狀態（已提供、已取得、已失效）；收合列（狀態圖示）與近期已處理的時間欄照一般卡顯示已回覆或已過期，且都不帶時間，這是 owner 的裁定。收合列的狀態只看卡片 status，所以沒讀過卡與讀過後一致。畫面沒有撤回入口；伺服器的標為過期路由仍在，開卡成員用它提早銷毀值，Owner 與 admin agent 也呼叫得到。
 - 🔴 內容只活在遮罩框元件的 state：成功清掉、失敗留著讓 owner 重送；不進 store、草稿、log 或錯誤文字，mock 也不存。
 - 🔴 焦點只在 owner 打開卡時給。聊天卡的 body 只有展開後才存在；請示頁用 `secretFocusPendingRef` 記「剛打開、還沒給焦點」，只消耗一次，卡在 pane 之間搬動重新掛載不算打開；任務卡沒有打開的動作（等待中的卡一到就畫出來），所以永遠不給。
 - ⚠️ 寫入收據沒有 `secret` 區塊，`mergeReplyCardWrite` 從收據推出下一個 state（空答案＝提供），期限仍要靠重讀，它決定卡還會不會變。取得與銷毀都不改 status，所以兩個 status 守衛要多問 `secretCardMayStillChange`，請示頁的 `rowVersion` 要帶 secret 的 state 與期限，否則已打開的卡停在舊狀態；用編號篩出來的卡來自一次性查詢，等待中或還可能變動時也要在 reply_card 事件時重讀，舊回應不能蓋新回應，也不能走 lookupNonce（loading 會卸載輸入框）。
@@ -134,7 +134,7 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 - 任務列的狀態／優先序／期限是 server 在回應當下讀任務本身的值（`TaskRefDTO`），卡片不存。⇒ `useReplyCards` 除了 `reply_card` 也要在 `task` delta 重抓，否則改任務的優先序或期限，請示頁要等下一張卡變動才跟上。聊天室裡展開的卡（`ChatReplyCard`）同樣在 `task` delta 重讀自己，不論卡是否已回覆；任務已結案就不再重讀（結案的任務不會再變）。期限顏色走 `TaskDueChip`（`useDueState`，在跨過邊界的那一刻重繪，不是輪詢）。任務畫在 meta 的「相關任務」列；外包的「目前任務」那一行永遠照畫，即使跟「相關任務」是同一個任務。
 - 優先序／期限篩選跟開卡人軸同一套：選項與張數從選中標籤的那份清單算，每一軸的張數只套用**其他**軸；各軸彼此 AND、也跟 id AND。已結案任務的卡不算已逾期也不算快到期，跟卡上的期限只畫日期同一個判準（`TERMINAL_TASK_STATUSES`）。
 - 🔴 稍後再看的卡仍是 waiting：`listReplyCards("waiting")` 照列、帶 `snoozedUntilTs`；provider 依自己的時鐘把它分到 `snoozed`，`waiting`（也就是徽章）不含它。到時間 server 什麼都不寫、不發事件，所以 provider 自己在最早的 `snoozedUntilTs` 設 timer 讓卡回來，並在 `count.waiting_next_change_ts` 重抓一次。
-- 聊天室收合列的標籤：延後中的等待卡標「已延後」（`tasks.replySnoozedTag`，`.reply-tag--snoozed`），其餘等待卡標「待回覆」（`tasks.replyWaitingTag`），跟聊天室標頭徽章不數已延後同一個判準。任務卡內嵌卡（`TaskReplyCard`）的卡頭不標任何狀態（owner：「我覺得都不要顯示好了，包含已延後」）；請示頁的卡同樣沒有。判斷只讀 provider 的 `snoozed`（`useReplyCardSnoozed`），所以時間到、取消延後、回答都由 provider 那份清單帶著翻，卡片自己不設 timer、不另讀；沒有 provider 時答 false（掛裸卡的測試很多，provider 會多出讀取）。`ResumeSummaryCard` 印的是喚醒快照當下的 status 原值，不跟。
+- 聊天室收合列的狀態：箭頭後面是跟卡頭同一個 `ReplyCardStatusIcon`（待回覆＝人＋時鐘、已延後＝時鐘、已回覆＝圓圈勾、已過期＝封存盒），不是文字標籤（T-769，owner `c-e94d25e77f01`「怎麼沒有一起改成圖示」）；狀態名（`tasks.replyWaitingTag`／`replySnoozedTag`／`replyAnsweredTag`、`replies.expiredTag`，這幾個 key 現在只當圖示的名字）在圖示的 `aria-label`／`title`。整列是 `aria-label`＝「展開回覆卡」的按鈕，按鈕的子節點對螢幕閱讀器是平的，所以列用 `aria-describedby` 指向圖示，狀態才念得到。任務卡內嵌卡（`TaskReplyCard`）已回覆／已過期的收合一行也是同一個圖示。延後中的等待卡畫已延後，其餘等待卡畫待回覆，跟聊天室標頭徽章不數已延後同一個判準。`.reply-tag--answered`／`--expired` 只剩展開後卡內的密鑰狀態與已過期說明在用。CT：`chat-card-timestamp-align` 在 320／390／1440 中英量四種狀態的收合列：箭頭、圖示、summary 依序在同一行、圖示名字與 title 是狀態、列的 description 是狀態、沒有 `.reply-tag`、長 summary 一行「…」截斷且不超出列。任務卡內嵌卡（`TaskReplyCard`）的卡頭不標任何狀態（owner：「我覺得都不要顯示好了，包含已延後」）；請示頁的卡同樣沒有。判斷只讀 provider 的 `snoozed`（`useReplyCardSnoozed`），所以時間到、取消延後、回答都由 provider 那份清單帶著翻，卡片自己不設 timer、不另讀；沒有 provider 時答 false（掛裸卡的測試很多，provider 會多出讀取）。`ResumeSummaryCard` 印的是喚醒快照當下的 status 原值，不跟。
 - 🔴 `snooze()` 跟 answer／expire 一樣要「握到快照同意為止」：寫入前就在飛的那支 waiting 讀取會帶著舊的 snooze 回來，直接採用會把剛延後的卡放回待回覆（取消延後則相反）。`heldSnoozeRef` 依 id 握住寫入存下的值，直到快照列出同一個值、卡不在 waiting 了、或握住的時間已過。409 跟回答一樣是「卡已經被處理」，要講清楚並 `refresh()`（延後與取消延後各用自己的句子）；其他失敗留在選單裡（取消延後則在卡上）顯示，不清掉畫面。
 
 ## 聊天室標頭的請示卡跳轉（`#replies/opener/<memberId>`）
