@@ -401,7 +401,7 @@ describe("③b the confirm body is the owner's short sentence — in BOTH locale
     // the direction this ticket was opened to close. The constant assertion is
     // kept beside it because it is what pins the component to the dictionary
     // rather than to a hardcoded string.
-    expect(copy.textContent).toBe("強制結案無法復原，確定要結案嗎？");
+    expect(copy.textContent).toBe("標記完成後無法復原，還沒完成的步驟不會再做。確定要標記完成嗎？");
     expect(copy.textContent).toBe(zh.tasks.forceDoneConfirmBody);
     // …and it is really the zh arm: a locale mix-up fails here rather than
     // passing vacuously against the wrong dictionary.
@@ -413,7 +413,7 @@ describe("③b the confirm body is the owner's short sentence — in BOTH locale
     const copy = await openConfirmCopy("en");
 
     expect(copy.textContent).toBe(
-      "Force-closing cannot be undone. Close this task anyway?"
+      "Marking complete can't be undone, and the unfinished steps won't be done. Mark this task complete?"
     );
     expect(copy.textContent).toBe(en.tasks.forceDoneConfirmBody);
     expect(copy.textContent).not.toContain(zh.tasks.forceDoneConfirmBody);
@@ -532,7 +532,7 @@ describe("④ what the server recorded comes back onto the card", () => {
     const chip = row.querySelector<HTMLElement>('[data-testid="task-forced-done-by-link"]')!;
     expect([chip.tagName, chip.getAttribute("aria-label"), chip.lastElementChild!.tagName]).toEqual([
       "BUTTON",
-      "傳訊息給強制結案的人",
+      "傳訊息給標記完成的人",
       "svg",
     ]);
     fireEvent.click(chip);

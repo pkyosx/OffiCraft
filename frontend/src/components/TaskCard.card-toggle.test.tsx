@@ -355,7 +355,7 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
       plainMenu.querySelector('[data-testid="task-status-jump"]')
     ).toBeNull();
     expect(plainMenu.textContent).toContain("標記重複");
-    expect(plainMenu.textContent).toContain("終止");
+    expect(plainMenu.textContent).toContain("放棄");
 
     // 等我回覆: the badge drops the menu (it does NOT jump on its own — owner's
     // informed two-step ruling), and the extra 查看等我回覆卡 item is present.

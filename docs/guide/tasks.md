@@ -33,7 +33,7 @@ For a full description of each field, see "Task" in [Interface reference](interf
 | Waiting on external | Waiting on a third party, for example access that has not been granted yet, an email that has not been answered yet, or a time that has not arrived yet. |
 | Ready to close | All steps are complete, and the task is waiting for the assignee to wrap it up. |
 | Done | Closed. |
-| Terminated | Closed. The task was stopped and will not be done. |
+| Dropped | Closed. The task was dropped and will not be done. |
 | Duplicate | Closed. The task is the same piece of work as another task. |
 
 When "Reassigning" appears on a task card, the task is being handed to a different assignee.
@@ -55,13 +55,13 @@ Artifacts are results the assignee places on the task card for you to review or 
 ## Ending or changing a task
 
 - **Done**: after all steps are complete and you have accepted the result, the assignee closes the task.
-- **Force close**: steps are not finished, but you decide not to continue. **This cannot be undone.**
-- **Terminate**: stop the task; it will not be done. **This cannot be undone.**
+- **Mark complete**: steps are not finished, but you decide not to continue; the unfinished steps will not be done. **This cannot be undone.**
+- **Drop**: give up on the task; it will not be done. **This cannot be undone.**
 - **Mark duplicate**: search by Task ID or title to point to the original task. This task is closed as "Duplicate". **This cannot be undone.**
 - **Frozen**: pause the task. Before resuming it, the member opens a card to ask you.
 - **Reassign**: hand the task to a different member or to an outsource member.
 
-Force close, Terminate, and Mark duplicate are in the menu that opens when you click the status icon at the start of the task card. Frozen is under "Priority". Reassign is the swap icon at the right end of the assignee, under the first line.
+Mark complete, Drop, and Mark duplicate are in the menu that opens when you click the status icon at the start of the task card. Frozen is under "Priority". Reassign is the swap icon at the right end of the assignee, under the first line.
 
 ## Related pages
 

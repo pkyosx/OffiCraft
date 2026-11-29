@@ -239,7 +239,7 @@ describe("T-c21e ② 沿用既有詞彙與配色,不另發明", () => {
       ["waiting_owner", "等我回覆"],
       ["waiting_external", "等待外部"],
       ["done", "已完成"],
-      ["terminated", "終止"],
+      ["terminated", "已放棄"],
       ["duplicated", "重複"],
     ] as const;
     for (const [status, label] of cases) {

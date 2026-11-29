@@ -643,7 +643,7 @@ describe("TasksPage", () => {
       ["waiting_owner", "等我回覆"],
       ["waiting_external", "等待外部"],
       ["done", "已完成"],
-      ["terminated", "終止"],
+      ["terminated", "已放棄"],
     ];
     for (const [status] of specs) {
       __injectMockTask(
@@ -941,8 +941,8 @@ describe("TasksPage", () => {
     fireEvent.click(await findByTestId("task-terminate"));
     // Second step: the ConfirmModal — cancelling does nothing yet.
     const modal = await findByTestId("terminate-confirm");
-    expect(modal.textContent).toBe("終止「要被終止的」？無法復原。取消確認終止");
-    expect(screen.getByRole("dialog", { name: "終止「要被終止的」？" })).toBe(modal);
+    expect(modal.textContent).toBe("放棄「要被終止的」？無法復原。取消確認放棄");
+    expect(screen.getByRole("dialog", { name: "放棄「要被終止的」？" })).toBe(modal);
     fireEvent.click(await findByTestId("terminate-confirm-btn"));
 
     // Its new 終止 state is excluded by the default filter → the task drops out
@@ -960,7 +960,7 @@ describe("TasksPage", () => {
     )!;
     expect(
       card.querySelector('[data-testid="task-status"]')?.getAttribute("aria-label")
-    ).toBe("終止");
+    ).toBe("已放棄");
     // Terminal task: the badge STILL drops its menu (owner ruling 2026-07-17 —
     // 「照字面永遠出，已結案時兩項變灰不可點」), but 終止 there is now greyed and
     // dead: clicking it opens no confirm modal, so no 409-bound terminate can
@@ -1583,7 +1583,7 @@ describe("TasksPage", () => {
     );
     expect(laneToggle("waiting_owner").textContent).toBe("狀態：等我回覆 · 1");
     expect(laneToggle("done").textContent).toBe("狀態：已完成 · 1");
-    expect(laneToggle("terminated").textContent).toBe("狀態：終止 · 1");
+    expect(laneToggle("terminated").textContent).toBe("狀態：已放棄 · 1");
     await toggleLane("done");
     expect(laneTitles("done")).toEqual(["結掉的"]);
   });

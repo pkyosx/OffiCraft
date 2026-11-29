@@ -139,7 +139,7 @@ for (const width of [320, 390, 1440]) {
       .evaluateAll((els) => els.map((el) => getComputedStyle(el).color));
     expect(
       stepPainted,
-      "進行中／未開始／等我回覆／等待外部 and 完成／標為重複 paint the theme's step colours, 可結案 and 終止 their own"
+      "進行中／未開始／等我回覆／等待外部 and 完成／標為重複 paint the theme's step colours, 可結案 and 已放棄 their own"
     ).toEqual([
       "rgb(201, 202, 203)",
       "rgb(11, 22, 33)",
