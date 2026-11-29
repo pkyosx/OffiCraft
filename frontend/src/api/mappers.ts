@@ -562,12 +562,13 @@ export function toReplyCardOption(w: WireReplyCardOption): ReplyCardOption {
   return { text: w.text, aiPick: w.ai_pick ?? false };
 }
 
-/** The task a reply card names, with the task's current priority and due date. */
+/** The task a reply card names, with the task's current status, priority and due date. */
 export function toTaskRef(w: WireTaskRef): TaskRefView {
   return {
     id: w.id,
     typeKey: w.type_key ?? "",
     title: w.title ?? "",
+    status: w.status ?? "",
     priority: w.priority ?? "",
     dueTs: w.due_ts ?? null,
     dueSoonLeadMinutes: w.due_soon_lead_minutes ?? null,

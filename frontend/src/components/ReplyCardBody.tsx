@@ -68,6 +68,7 @@ import { ExpireActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
 import { CopyIdChip } from "./IdChips";
 import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
 import { effectiveLeadMinutes } from "../lib/dueDate";
+import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
 import { OutsourceTaskLine } from "./OutsourcePanel";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
@@ -421,6 +422,7 @@ export function ReplyCardTaskRow({
             <TaskDueChip
               dueTs={task.dueTs}
               leadMinutes={effectiveLeadMinutes(task.dueSoonLeadMinutes, workspaceLeadMinutes)}
+              closed={TERMINAL_TASK_STATUSES.has(task.status ?? "")}
               testId="reply-task-due"
             />
           </span>

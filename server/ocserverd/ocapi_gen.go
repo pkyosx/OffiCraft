@@ -5226,7 +5226,7 @@ type TaskReassignTargetDTO struct {
 	Runtime *AgentRuntime `json:"runtime,omitempty"`
 }
 
-// TaskRefDTO The light task reference a reply card carries when it names a task — bound to one of its steps, or naming it through “about_task_id“ (請示 → 任務 jump, SPEC §3.6): id (the jump anchor), the type, and the title. “priority“, “due_ts“ and “due_soon_lead_minutes“ are the task's own values read when the response is built, with the same names and meaning as on TaskDTO: a later change to the task shows on the card, and the card stores none of them. Opening a card cannot set them. A card that names no task has no reference, and so no priority or due date.
+// TaskRefDTO The light task reference a reply card carries when it names a task — bound to one of its steps, or naming it through “about_task_id“ (請示 → 任務 jump, SPEC §3.6): id (the jump anchor), the type, and the title. “status“, “priority“, “due_ts“ and “due_soon_lead_minutes“ are the task's own values read when the response is built, with the same names and meaning as on TaskDTO: a later change to the task shows on the card, and the card stores none of them. Opening a card cannot set them. A card that names no task has no reference, and so no status, priority or due date.
 type TaskRefDTO struct {
 	// DueSoonLeadMinutes The task's own due-soon lead in minutes (TaskDTO.due_soon_lead_minutes). ``null`` when the task follows the Due-soon lead time setting (Settings › General, ``task_due_soon_lead_minutes``) (GET /api/settings) or has no due date.
 	DueSoonLeadMinutes *int `json:"due_soon_lead_minutes,omitempty"`
@@ -5237,8 +5237,11 @@ type TaskRefDTO struct {
 
 	// Priority The task's current priority: ``high`` | ``mid`` | ``low`` | ``frozen`` (TaskDTO.priority).
 	Priority *string `json:"priority,omitempty"`
-	Title    *string `json:"title,omitempty"`
-	TypeKey  *string `json:"type_key,omitempty"`
+
+	// Status The task's current status (TaskDTO.status). ``done`` | ``terminated`` | ``duplicated`` mean the task is closed.
+	Status  *string `json:"status,omitempty"`
+	Title   *string `json:"title,omitempty"`
+	TypeKey *string `json:"type_key,omitempty"`
 }
 
 // TaskSopPatchDTO Anchor-addressed PATCH of a type's SOP (MCP “patch_task_sop“): “{edits: [{old, new}], allow_shrink?}“. It exists to stop CONCURRENT OVERWRITE: the only sop_md write face was “update_task_manual.sop_md“, a whole-doc replace, so a caller holding a stale copy silently deletes whatever landed in between — and because the stale copy is usually the LONGER one, the shrink guard never fires and the loss carries no signal at all. An anchor patch cannot express that write: each non-empty “old“ must match the current sop_md EXACTLY ONCE, so a concurrent write that moved or duplicated the anchor turns the batch into a visible refusal. ATOMIC — edits apply sequentially to an in-memory copy and any failing anchor (absent or ambiguous “old“) rejects the ENTIRE batch with a flat 400 and ZERO writes. “allow_shrink“ (default false) must be set explicitly for a patch that empties the doc or shrinks it to under a tenth of its size — the r-76 wipe-guard posture.

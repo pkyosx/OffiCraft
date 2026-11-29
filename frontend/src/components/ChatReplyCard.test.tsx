@@ -130,13 +130,13 @@ afterEach(() => {
 // component's own subscribeEvents callback so a test can fire that unrelated
 // delta directly (i.e. WITHOUT mutating the card under test) and assert
 // whether the component refetches.
-function captureSseCallback(): () => void {
-  let cb: ((topic: string) => void) | undefined;
+function captureSseCallback(): (topic?: string) => void {
+  const cbs = new Set<(topic: string) => void>();
   vi.spyOn(api, "subscribeEvents").mockImplementation((onTopic) => {
-    cb = onTopic;
-    return () => {};
+    cbs.add(onTopic);
+    return () => cbs.delete(onTopic);
   });
-  return () => cb?.("reply_card");
+  return (topic = "reply_card") => cbs.forEach((cb) => cb(topic));
 }
 
 describe("ChatReplyCard", () => {
@@ -450,6 +450,30 @@ describe("ChatReplyCard", () => {
     fireDelta();
     await Promise.resolve();
     expect(getSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("an open answered card re-reads on a task delta while its task is open, and stops once the task is closed", async () => {
+    const task = { id: "T-9", typeKey: "", title: "寄信", priority: "high", dueTs: null, dueSoonLeadMinutes: null };
+    __injectMockReplyCard(
+      mkCard({
+        status: "answered",
+        answeredTs: Date.now() / 1000 - 60,
+        answer: { optionIdxs: [0], text: "", attachments: [] },
+        task: { ...task, status: "in_progress" },
+      })
+    );
+    const fireDelta = captureSseCallback();
+    const getSpy = vi.spyOn(api, "getReplyCard");
+    const { findByTestId } = await renderOpenCard();
+    await findByTestId("final-answer");
+    expect(getSpy).toHaveBeenCalledTimes(1);
+
+    getSpy.mockResolvedValueOnce({ ...(await getSpy.mock.results[0].value), task: { ...task, status: "done" } });
+    fireDelta("task");
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2));
+    fireDelta("task");
+    await Promise.resolve();
+    expect(getSpy).toHaveBeenCalledTimes(2);
   });
 
   it("a still-WAITING card DOES refetch on a reply_card SSE delta (flip path preserved)", async () => {

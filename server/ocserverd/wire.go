@@ -1481,12 +1481,13 @@ type bootstrapDTO struct {
 	Token   *string `json:"token"`
 }
 
-// Priority and the due fields are the task's, read when the card is served;
-// the card stores none of them.
+// Status, priority and the due fields are the task's, read when the card is
+// served; the card stores none of them.
 type taskRefDTO struct {
 	ID                 string   `json:"id"`
 	TypeKey            string   `json:"type_key"`
 	Title              string   `json:"title"`
+	Status             string   `json:"status"`
 	Priority           string   `json:"priority"`
 	DueTS              *float64 `json:"due_ts"`
 	DueSoonLeadMinutes *int     `json:"due_soon_lead_minutes"`

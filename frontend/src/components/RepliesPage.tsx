@@ -152,6 +152,7 @@ import { formatDurationShort } from "../lib/duration";
 import { snoozeBackShort } from "../lib/replySnooze";
 import { formatAbsolute } from "../lib/dateFormat";
 import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
+import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import "./office.css"; // chat composer classes the ReplyComposer reuses, AND
 // the rail's `.outsource-row__*` / `.current-task-title` rules the asker's
 // current-task line is drawn with (T-196) — removing this import as an
@@ -497,11 +498,13 @@ export function RepliesPage({
   }, []);
 
   // The 期限 filter's own clock: woken at the next moment any loaded card's
-  // task crosses into 快到期 or 已逾期, the same boundary its chip changes at.
+  // open task crosses into 快到期 or 已逾期, the same boundary its chip changes at.
   const workspaceLeadMinutes = useDueSoonLeadMinutes();
   const dueNow = useNowSeconds(
     nextDueChangeAmong(
-      [...waiting, ...snoozed, ...handled].flatMap((c) => (c.task ? [c.task] : [])),
+      [...waiting, ...snoozed, ...handled].flatMap((c) =>
+        c.task && !TERMINAL_TASK_STATUSES.has(c.task.status ?? "") ? [c.task] : []
+      ),
       Date.now() / 1000,
       workspaceLeadMinutes
     )
@@ -582,6 +585,7 @@ export function RepliesPage({
   const passesPriority = (c: ReplyCardRow) =>
     priorityFilter.size === 0 || priorityFilter.has(priorityKeyOf(c));
   const dueKeysOf = (c: ReplyCardRow): string[] => {
+    if (TERMINAL_TASK_STATUSES.has(c.task?.status ?? "")) return [];
     const bucket = dueBucketOf(
       c.task?.dueTs,
       dueNow,

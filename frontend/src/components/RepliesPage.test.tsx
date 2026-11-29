@@ -1708,7 +1708,7 @@ describe("RepliesPage", () => {
     localStorage.removeItem("oc_replies_sort");
   });
 
-  it("a card naming a task → a 相關任務 row under the title, before 處理時間: the number chip led by the jump icon (查看任務 → #tasks/<id>, the row's only button), priority, the title, then the due date 「M/D 到期」 with the time overdue or left, in its tone", async () => {
+  it("a card naming a task → a 相關任務 row under the title, before 處理時間: the number chip led by the jump icon (查看任務 → #tasks/<id>, the row's only button), priority, the title, then the due date 「M/D 到期」 with the time overdue or left, in its tone; a closed task's due date is the date alone, in no tone", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(
       mkCard({
@@ -1739,8 +1739,15 @@ describe("RepliesPage", () => {
         task: { id: "T-14", typeKey: "", title: "照全站", priority: "frozen", dueTs: now + 5 * 3600 },
       })
     );
+    __injectMockReplyCard(
+      mkCard({
+        id: "rc-closed",
+        createdTs: now - 300,
+        task: { id: "T-15", typeKey: "", title: "已結案", status: "done", priority: "high", dueTs: 1793375999 - 30 * 86400 },
+      })
+    );
     renderPage();
-    await waitFor(() => expect(paneIds("waiting-card")).toHaveLength(4));
+    await waitFor(() => expect(paneIds("waiting-card")).toHaveLength(5));
     const rowOf = (id: string) =>
       document.querySelector(`[data-reply-card-id="${id}"] [data-testid="reply-task-ref"]`)!;
 
@@ -1796,6 +1803,10 @@ describe("RepliesPage", () => {
     expect(tone("rc-workspace-lead")).toBe(
       "card-meta__chip task-card__due-date task-card__due-chip task-card__due-date--soon"
     );
+    const closedDue = rowOf("rc-closed").querySelector('[data-testid="reply-task-due"]')!;
+    expect(closedDue.className).toBe("card-meta__chip task-card__due-date task-card__due-chip");
+    expect(closedDue.textContent).toBe(`${date} 到期`);
+    expect(closedDue.getAttribute("title")).toBe(`${date} 到期`);
 
     fireEvent.click(jump);
     expect(window.location.hash).toBe("#tasks/T-11");

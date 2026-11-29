@@ -367,7 +367,7 @@ function useReplyCardsState(): UseReplyCards {
       });
 
     const unsubscribe = api.subscribeEvents((topic) => {
-      // `task`: the rows carry their task's title, priority and due date, read
+      // `task`: the rows carry their task's title, status, priority and due date, read
       // when the list is built, so a task edit has to re-read the panes.
       if (topic !== "reply_card" && topic !== "task") return;
       refetchWaiting().catch((e) =>

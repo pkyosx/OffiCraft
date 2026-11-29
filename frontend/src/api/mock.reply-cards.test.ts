@@ -314,7 +314,7 @@ describe("mock reply-card api", () => {
     expect((await mockApi.getReplyCardCount()).waiting).toBe(1);
   });
 
-  it("a card naming a task carries that task's CURRENT title, priority and due date, read at each list", async () => {
+  it("a card naming a task carries that task's CURRENT title, status, priority and due date, read at each list", async () => {
     const task = {
       id: "T-7",
       taskNo: "T-7",
@@ -348,6 +348,7 @@ describe("mock reply-card api", () => {
       id: "T-7",
       typeKey: "",
       title: "舊標題",
+      status: "in_progress",
       priority: "high",
       dueTs: 1793375999,
       dueSoonLeadMinutes: 60,

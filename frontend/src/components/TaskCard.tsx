@@ -161,9 +161,7 @@ import "./card-head.css";
 import "./card-meta.css";
 import "./replies.css";
 import "./card-composer.css";
-
-/** Terminal statuses (已完成/終止/重複) — owner actions and ticking stop here. */
-const TERMINAL = new Set(["done", "terminated", "duplicated"]);
+import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
 
 
 // showPicker() is missing in older browsers and throws without a user
