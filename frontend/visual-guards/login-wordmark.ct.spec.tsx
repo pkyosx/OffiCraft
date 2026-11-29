@@ -8,6 +8,11 @@ const BELOW_WORDMARK = {
   "first-run": ".login__title",
 } as const;
 
+const GAP_BELOW_WORDMARK = {
+  login: 32,
+  "first-run": 16,
+} as const;
+
 async function measure(page: Page, belowSelector: string) {
   return await page.evaluate((belowSelector) => {
     const rect = (s: string) => (document.querySelector(s) as Element).getBoundingClientRect();
@@ -58,6 +63,7 @@ for (const which of ["login", "first-run"] as const) {
       expect(m.letters.top, `${at} the letters are cut off`).toBeGreaterThanOrEqual(m.svg.top - 0.5);
       expect(m.letters.bottom, `${at} the letters are cut off`).toBeLessThanOrEqual(m.svg.bottom + 0.5);
       expect(m.svg.bottom, `${at} the wordmark overlaps the element below it`).toBeLessThanOrEqual(m.belowTop);
+      expect(m.belowTop - m.svg.bottom, `${at} the gap below the wordmark`).toBeCloseTo(GAP_BELOW_WORDMARK[which], 0);
     }
     expect(phone.letters.ratio, "[390px] the wordmark is stretched").toBeCloseTo(desktop.letters.ratio, 1);
   });
