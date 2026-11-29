@@ -1337,15 +1337,14 @@
 :is(.chat__msg--selecting, .reply-card--selecting) :is(a, img) {
   -webkit-touch-callout: none;
 }
-/* A card in the mode is its title and question only: its first line, task
- * box, 開卡人 and settled rows and the line under them, question attachments,
+/* A card in the mode is its title and question only: its first line, meta
+ * rows and the line under them, question attachments,
  * errors and options cannot be quoted, and 標為過期 is not done here (nor is a
  * read still loading shown). Hidden, not unmounted, so a half-written answer
  * is there again after the mode. */
 :is(.chat__msg--selecting, .reply-card--selecting)
   :is(
     .reply-card__answer-side,
-    .reply-card__task,
     button.card-head__icon-btn,
     .reply-card__head, .card-meta,
     .reply-card__divider,
@@ -1519,7 +1518,7 @@
  * the card; whether the card should grow a quote slot of its own is a separate
  * ticket, not this one.
  *
- * Modelled on the 精簡任務資訊 row a task-derived ask wears (.reply-card__task):
+ * Modelled on a reply card's 相關任務 row (.reply-card__task):
  * a truncating identity + text. A hairline under it separates the quote from
  * the message body, so the two never read as one paragraph.
  *

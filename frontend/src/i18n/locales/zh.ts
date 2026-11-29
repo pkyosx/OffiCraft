@@ -779,6 +779,7 @@ export const zh = {
     idCopied: "已複製",
     copyWholeCard: "複製整張卡片內容",
     taskDueLabel: "到期",
+    taskLabel: "相關任務",
     openerLabel: "開卡人",
     messageOpener: "傳訊息給開卡人",
     openTask: "查看任務",

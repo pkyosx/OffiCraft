@@ -744,6 +744,7 @@ export const en: Dict = {
     idCopied: "Copied",
     copyWholeCard: "Copy the whole card",
     taskDueLabel: "Due",
+    taskLabel: "Task",
     openerLabel: "Asked by",
     messageOpener: "Message the asker",
     openTask: "View task",

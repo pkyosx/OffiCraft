@@ -386,10 +386,12 @@ export function ReplyCardStatusIcon({ state }: { state: ReplyCardState }) {
   );
 }
 
-/** The task a card asks about, in a faint box under the first line: its id
- * (the box's only control, it jumps to the task) and priority, then its title
- * on one line, then its due date. */
-export function ReplyCardTaskBox({
+/** 相關任務, as one label/value row of `.card-meta`: the task's id chip (the
+ * row's only control, it jumps to the task), priority, title and due date.
+ * The title takes what the line leaves and ends in 「…」; once even a few
+ * characters of it no longer fit beside the due date, the due date moves to
+ * the next line. */
+export function ReplyCardTaskRow({
   task,
   onJump,
   workspaceLeadMinutes,
@@ -400,25 +402,26 @@ export function ReplyCardTaskBox({
 }) {
   const { t } = useI18n();
   return (
-    <div className="reply-card__task" data-testid="reply-task-ref">
-      <div className="reply-card__task-line">
+    <div className="card-meta__row">
+      <span className="card-meta__label reply-card__task-label">{t.replies.taskLabel}</span>
+      <div className="reply-card__task" data-testid="reply-task-ref">
         <TaskIdChip taskNo={task.id} label={t.replies.openTask} onOpen={onJump} testId="reply-task-no" />
         {task.priority && <TaskPriorityBadge priority={task.priority} testId="reply-task-priority" />}
+        {task.title && (
+          <span className="reply-card__task-title" title={task.title} data-testid="reply-task-title">
+            {task.title}
+          </span>
+        )}
+        {task.dueTs != null && (
+          <span className="reply-card__task-due">
+            <TaskDueChip
+              dueTs={task.dueTs}
+              leadMinutes={effectiveLeadMinutes(task.dueSoonLeadMinutes, workspaceLeadMinutes)}
+              testId="reply-task-due"
+            />
+          </span>
+        )}
       </div>
-      {task.title && (
-        <div className="reply-card__task-title" title={task.title} data-testid="reply-task-title">
-          {task.title}
-        </div>
-      )}
-      {task.dueTs != null && (
-        <div className="reply-card__task-due">
-          <TaskDueChip
-            dueTs={task.dueTs}
-            leadMinutes={effectiveLeadMinutes(task.dueSoonLeadMinutes, workspaceLeadMinutes)}
-            testId="reply-task-due"
-          />
-        </div>
-      )}
     </div>
   );
 }

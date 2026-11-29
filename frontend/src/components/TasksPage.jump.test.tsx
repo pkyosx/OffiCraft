@@ -218,11 +218,9 @@ describe("請示卡的任務資訊 (ChatReplyCard)", () => {
     expect(window.location.hash).toBe("#tasks/t-99");
   });
 
-  // The move to the head of the card (owner 2026-08-14) has to happen on BOTH
-  // surfaces or the shared row has drifted in the one way it exists to prevent.
-  // The Ask page half is asserted in RepliesPage.test.tsx; this is the chat
-  // half. DOM order, not geometry — CSS can paint a later element higher.
-  it("leads the chat inline card with the task row, ahead of the summary", async () => {
+  // Both surfaces draw the task the same way; the Ask page half is asserted in
+  // RepliesPage.test.tsx. DOM order, not geometry.
+  it("puts the task in the chat inline card's 相關任務 meta row, under the summary", async () => {
     __injectMockReplyCard(
       mkCard({
         id: "rc-chat-order",
@@ -241,8 +239,9 @@ describe("請示卡的任務資訊 (ChatReplyCard)", () => {
     const summary = card.querySelector(".reply-card__summary")!;
     expect(summary).toBeTruthy();
     expect(
-      ref.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING
+      summary.compareDocumentPosition(ref) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
+    expect(ref.closest(".card-meta")).toBe(summary.nextElementSibling);
   });
 });
 

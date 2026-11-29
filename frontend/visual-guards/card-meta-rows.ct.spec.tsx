@@ -149,7 +149,12 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [1440, fa
 
       cmp = await mount(<ReplyDeskStory longAskers />);
       await expect(cmp.locator(".reply-card .card-meta").first()).toBeVisible();
-      expectSameRows(await measure(page, ".reply-card"), ref, gap, `${tag} 請示 page`, seen);
+      const desk = await measure(page, ".reply-card");
+      expectSameRows(desk, ref, gap, `${tag} 請示 page`, seen);
+      expect(
+        desk.find((m) => m.rows.length === 2)?.rows.map((r) => r.label),
+        `${tag} 請示 page: 相關任務 is a meta row under 開卡人`,
+      ).toEqual(language === "zh" ? ["開卡人", "相關任務"] : ["Asked by", "Task"]);
       expect.soft(await idChipLook(page), `${tag} 請示 page id chip`).toBe(idChip);
       const deskButtons = await headIconLooks(page, ".reply-card", "card-head__icon-btn");
       expect(deskButtons.length, `${tag} 請示 page head buttons measured`).toBeGreaterThan(0);

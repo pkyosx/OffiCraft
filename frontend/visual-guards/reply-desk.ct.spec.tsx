@@ -169,30 +169,31 @@ async function expectHeadLine(card: Locator, what: string, mode: "touch" | "mous
   return { cut, stamp, fold };
 }
 
-/** The task box right under the first line: the task-number chip (the box's
- * only button, 查看任務, led by the jump icon) and priority on one line, the
- * title on one line under them, cut with 「…」 when long, and the due date
- * under that exactly when the task has one. */
 /** The story's cards whose task has a due date. */
 const CARDS_WITH_DUE = new Set(["rc-desk-1", "rc-desk-2"]);
 
+/** The 相關任務 row in the card's meta rows, under the title: its label
+ * centred on the value's first line; the task-number chip (the row's only
+ * button, 查看任務, led by the jump icon), the priority (dropped on a value
+ * column too narrow to leave any of the title), and the title on that line,
+ * the title one line cut with 「…」; the due date exactly when the task has
+ * one, after the title or starting the second line — never a third line of
+ * chips and title. */
 async function expectTaskRow(card: Locator, cardBox: Box) {
   const row = card.getByTestId("reply-task-ref");
   await row.scrollIntoViewIfNeeded();
   cardBox = await box(card);
   const rowBox = await box(row);
   const id = await card.getAttribute("data-reply-card-id");
-  expect(inside(rowBox, cardBox), `${id}: task box inside the card`).toBe(true);
-  const headBox = await box(card.locator(".reply-card__head"));
-  expect(rowBox.top, `${id}: task box under the first line`).toBeGreaterThanOrEqual(headBox.bottom);
-  expect(Math.abs(rowBox.left - headBox.left), `${id}: task box starts where the first line starts`).toBeLessThanOrEqual(1);
-  expect(Math.abs(rowBox.right - headBox.right), `${id}: task box spans to the first line's right edge`).toBeLessThanOrEqual(1);
-  expect(rowBox.bottom, `${id}: task box above the title`).toBeLessThanOrEqual((await box(card.locator(".reply-card__summary"))).top);
-  for (const part of await row.locator("[data-testid='reply-task-no'], [data-testid='reply-task-priority'], .reply-card__task-title, .reply-card__task-due").all()) {
-    expect(inside(await box(part), rowBox), `${id}: ${await part.textContent()} inside the task box`).toBe(true);
+  expect(inside(rowBox, cardBox), `${id}: task row inside the card`).toBe(true);
+  const metaBox = await box(card.locator(".card-meta"));
+  expect(inside(rowBox, metaBox), `${id}: task row in the meta rows`).toBe(true);
+  expect(rowBox.top, `${id}: task row under the title`).toBeGreaterThanOrEqual((await box(card.locator(".reply-card__summary"))).bottom);
+  for (const part of await row.locator("[data-testid='reply-task-no'], [data-testid='reply-task-priority']:visible, .reply-card__task-title, .reply-card__task-due").all()) {
+    expect(inside(await box(part), rowBox), `${id}: ${await part.textContent()} inside the task row`).toBe(true);
   }
   const jump = row.getByRole("button", { name: "查看任務", exact: true });
-  await expect(row.getByRole("button"), `${id}: the chip is the box's only button`).toHaveCount(1);
+  await expect(row.getByRole("button"), `${id}: the chip is the row's only button`).toHaveCount(1);
   await expect(jump).toHaveAttribute("data-testid", "reply-task-no");
   await expect(jump).toHaveAttribute("title", "查看任務");
   await expect(jump, "named by aria-label, not only by the title fallback").toHaveAttribute("aria-label", "查看任務");
@@ -202,27 +203,36 @@ async function expectTaskRow(card: Locator, cardBox: Box) {
   const svg = await box(jump.locator("svg"));
   expect(svg.right, `${id}: the jump icon left of the number`).toBeLessThanOrEqual(j.left + (j.right - j.left) / 2);
   const jMid = (j.top + j.bottom) / 2;
+  const label = await box(card.locator(".reply-card__task-label"));
+  expect(Math.abs((label.top + label.bottom) / 2 - jMid), `${id}: the label on the task number's line`).toBeLessThanOrEqual(0.5);
   const priority = row.getByTestId("reply-task-priority");
   if ((await priority.count()) > 0) {
-    const p = await box(priority);
-    expect(Math.abs((p.top + p.bottom) / 2 - jMid), `${id}: the priority on the task number's line`).toBeLessThanOrEqual(1);
+    if (rowBox.right - rowBox.left > 200) await expect(priority, `${id}: the priority drawn on a value column wider than 200px`).toBeVisible();
+    if (await priority.isVisible()) {
+      const p = await box(priority);
+      expect(Math.abs((p.top + p.bottom) / 2 - jMid), `${id}: the priority on the task number's line`).toBeLessThanOrEqual(1);
+    }
   }
   const title = row.locator(".reply-card__task-title");
-  let below = j.bottom;
+  let firstLineBottom = j.bottom;
   if ((await title.count()) > 0) {
     const t = await box(title);
-    expect(t.top, `${id}: the title under the task number`).toBeGreaterThanOrEqual(j.bottom - 0.5);
+    expect(Math.abs((t.top + t.bottom) / 2 - jMid), `${id}: the title on the task number's line`).toBeLessThanOrEqual(1);
     expect(await textLines(title), "the task title on one line").toBe(1);
-    if (await isCut(title)) {
-      await expect(title, "the cut task title whole on hover").toHaveAttribute("title", (await title.textContent()) ?? "");
-      expect(await drawsEllipsis(title), `${id}: the cut task title ends in 「…」`).toBe(true);
-    }
-    below = t.bottom;
+    await expect(title, "the task title whole on hover").toHaveAttribute("title", (await title.textContent()) ?? "");
+    if (await isCut(title)) expect(await drawsEllipsis(title), `${id}: the cut task title ends in 「…」`).toBe(true);
+    firstLineBottom = Math.max(firstLineBottom, t.bottom);
   }
   const due = row.locator(".reply-card__task-due");
-  await expect(due, `${id}: a due line exactly when the task has a due date`).toHaveCount(CARDS_WITH_DUE.has(id ?? "") ? 1 : 0);
+  await expect(due, `${id}: a due date exactly when the task has one`).toHaveCount(CARDS_WITH_DUE.has(id ?? "") ? 1 : 0);
   if (CARDS_WITH_DUE.has(id ?? "")) {
-    expect((await box(due)).top, `${id}: the due line under the title`).toBeGreaterThanOrEqual(below - 0.5);
+    const d = await box(due.locator(".task-card__due-text"));
+    if (d.top < firstLineBottom - 1) {
+      expect(d.left, `${id}: the due date after the title`).toBeGreaterThanOrEqual(firstLineBottom === j.bottom ? j.right : (await box(title)).right);
+    } else {
+      expect(Math.abs(d.left - rowBox.left), `${id}: the due date starts the second line`).toBeLessThanOrEqual(0.5);
+      expect(d.top - firstLineBottom, `${id}: the due date on the second line, not further down`).toBeLessThanOrEqual(j.bottom - j.top);
+    }
   }
 }
 
@@ -281,7 +291,7 @@ async function noPageOverflow(page: Page) {
   expect(m.scroll, "the page does not scroll sideways").toBeLessThanOrEqual(m.client);
 }
 
-test("width 1440: 跳到原訊息, 稍後再看, 標為過期 and 複製整張卡片內容 sit together on one line in the head, 34px apart centre to centre (24px buttons, the task card's size, 10px apart), each icon inside its own button, clear of each other and of the waited stamp, and the task box with its task-number chip stays inside its card", async ({
+test("width 1440: 跳到原訊息, 稍後再看, 標為過期 and 複製整張卡片內容 sit together on one line in the head, 34px apart centre to centre (24px buttons, the task card's size, 10px apart), each icon inside its own button, clear of each other and of the waited stamp, and the 相關任務 row with its task-number chip stays inside its card", async ({
   mount,
   page,
 }) => {
@@ -1177,6 +1187,7 @@ async function dueParts(due: Locator) {
     const remaining = el.querySelector(".task-card__due-remaining")!;
     return {
       shown: text.textContent ?? "",
+      srLabel: el.querySelector(".task-card__due-sr-label")?.textContent ?? "",
       text: line(text),
       remaining: line(remaining),
       textColour: getComputedStyle(text).color,
@@ -1186,12 +1197,11 @@ async function dueParts(due: Locator) {
   });
 }
 
-/** The label, date and time on one line, and the remaining time whole either
- * after it on that line or at the start of the next. */
+/** The date and time on one line, and the remaining time whole either after
+ * it on that line or at the start of the next. */
 function expectDueLine(p: Awaited<ReturnType<typeof dueParts>>, what: string, language: "zh" | "en") {
-  expect(p.shown, `${what}: the label before the date`).toMatch(
-    language === "zh" ? /^到期 (\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/ : /^Due (\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/,
-  );
+  expect(p.shown, `${what}: the date, no 「到期」 word (the row is labelled)`).toMatch(/^(\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/);
+  expect(p.srLabel, `${what}: 「到期」 for screen readers`).toBe(language === "zh" ? "到期 " : "Due ");
   expect(p.text.tops.length, `${what}: 「${p.shown}」 on one line`).toBe(1);
   expect(p.remaining.tops.length, `${what}: the remaining time on one line`).toBe(1);
   if (Math.abs(p.remaining.top - p.text.top) <= 1) {
@@ -1204,11 +1214,11 @@ function expectDueLine(p: Awaited<ReturnType<typeof dueParts>>, what: string, la
 
 const within = (l: Line, b: Box) => l.left >= b.left - 0.5 && l.right <= b.right + 0.5;
 
-for (const width of [320, 390]) {
+for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
     for (const wider of [false, true]) {
       const variant = `width ${width}, ${language}${wider ? ", +0.5px letter-spacing" : ""}`;
-      test(`${variant}: the task box's due line leads with 「到期」/"Due", the date and time whole on one line inside the box and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
+      test(`${variant}: the 相關任務 row's due date has no 「到期」/"Due" word on screen, the date and time whole on one line inside the value column and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
@@ -1221,13 +1231,13 @@ for (const width of [320, 390]) {
           const p = await dueParts(due);
           expectDueLine(p, id, language);
           const rowBox = await box(row);
-          expect(within(p.text, rowBox) && within(p.remaining, rowBox), `${id}: due inside the task box`).toBe(true);
+          expect(within(p.text, rowBox) && within(p.remaining, rowBox), `${id}: due inside the value column`).toBe(true);
           expect(p.textColour, `${id}: the date in the remaining time's colour`).toBe(p.remainingColour);
         }
         await noPageOverflow(page);
       });
 
-      test(`${variant}: a last-year due date with a time, 「到期 YYYY/11/27 07:58」, stays whole on one line and the remaining time moves whole to the next line once the box is too narrow for both`, async ({ mount, page }) => {
+      test(`${variant}: a last-year due date with a time, 「YYYY/11/27 07:58」, stays whole on one line and the remaining time moves whole to the next line once its line is too narrow for both`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
@@ -1237,10 +1247,10 @@ for (const width of [320, 390]) {
         const due = row.getByTestId("reply-task-due");
         const year = new Date().getFullYear() - 1;
         const natural = await dueParts(due);
-        expect(natural.shown).toBe(`${language === "zh" ? "到期" : "Due"} ${year}/11/27 07:58`);
+        expect(natural.shown).toBe(`${year}/11/27 07:58`);
         expectDueLine(natural, "as laid out", language);
         const rowBox = await box(row);
-        expect(within(natural.text, rowBox) && within(natural.remaining, rowBox), "due inside the task box").toBe(true);
+        expect(within(natural.text, rowBox) && within(natural.remaining, rowBox), "due inside the value column").toBe(true);
         const narrow = Math.ceil(
           natural.text.right - natural.text.left + (natural.remaining.right - natural.remaining.left) / 2,
         );

@@ -144,7 +144,7 @@ import {
   ReplyCardIdChip,
   ReplyCardQuestionAttachments,
   ReplyCardStatusIcon,
-  ReplyCardTaskBox,
+  ReplyCardTaskRow,
   ReplyCardWaitingBody,
   type ReplyCardState,
 } from "./ReplyCardBody";
@@ -1199,14 +1199,13 @@ export function RepliesPage({
     });
   }
 
-  // §3.6 請示 → 任務: an ask that names a task shows it in a box right under
-  // the first line. The route carries the task id so the tasks page can locate
-  // the card. A pure chat ask renders nothing here.
-  function renderTaskRef(row: ReplyCardRow) {
+  // §3.6 請示 → 任務: the route carries the task id so the tasks page can
+  // locate the card. A pure chat ask has no such row.
+  function renderTaskRow(row: ReplyCardRow) {
     const task = row.task;
     if (!task) return null;
     return (
-      <ReplyCardTaskBox
+      <ReplyCardTaskRow
         task={task}
         onJump={() => setRoute({ page: "tasks", taskId: task.id })}
         workspaceLeadMinutes={workspaceLeadMinutes}
@@ -1464,14 +1463,13 @@ export function RepliesPage({
     );
   }
 
-  /** 開卡人 (an outsource asker's current task under the chip, as on the office
-   * rail), and on a settled card when it was answered or expired. */
-  function renderMeta(row: ReplyCardRow, handled?: ReactNode) {
+  /** 開卡人 with an outsource asker's current task under the chip, as on the
+   * office rail. */
+  function renderAskerRow(row: ReplyCardRow) {
     const who = whoOf(row);
     const asker = members.find((x) => x.id === row.from);
-    const askerTask = renderAskerCurrentTask(row);
     return (
-      <div className="card-meta">
+      <div className="card-meta__row">
         <span className="card-meta__label">{t.replies.openerLabel}</span>
         <MemberChatChip
           name={who.chipName}
@@ -1485,7 +1483,17 @@ export function RepliesPage({
           onOpen={() => setRoute({ page: "office", chatId: row.from })}
           testId="reply-card-opener"
         />
-        {askerTask}
+        {renderAskerCurrentTask(row)}
+      </div>
+    );
+  }
+
+  /** 開卡人, 相關任務, and on a settled card when it was answered or expired. */
+  function renderMeta(row: ReplyCardRow, handled?: ReactNode) {
+    return (
+      <div className="card-meta">
+        {renderAskerRow(row)}
+        {renderTaskRow(row)}
         {handled}
       </div>
     );
@@ -1506,8 +1514,8 @@ export function RepliesPage({
     );
   }
 
-  /** One card. The task row + head are ALWAYS drawn (that is the collapsed
-   * line); opening adds the QUESTION under them. The whole article is the
+  /** One card. The head, title and meta rows are ALWAYS drawn (that is the
+   * collapsed card); opening adds the QUESTION under them. The whole article is the
    * toggle — see `onCardToggleClick`. */
   function renderCard(
     row: ReplyCardRow,
@@ -1531,7 +1539,7 @@ export function RepliesPage({
         id={`reply-card-${row.id}`}
         // 🔴 NOT `reply-card--collapsed`: that modifier zeroes the card's
         // padding for ChatReplyCard's bare one-line stub, and this page's
-        // collapsed card is a REAL card (task row + head) that keeps its box.
+        // collapsed card is a REAL card (head, title, meta) that keeps its box.
         className={
           opts.className +
           (row.id === selectingId ? " reply-card--selecting" : "") +
@@ -1551,7 +1559,6 @@ export function RepliesPage({
             })}
       >
         {renderHead(row, opts.state, open, opts.stamp, opts.expirable, opts.actions)}
-        {renderTaskRef(row)}
         {opts.notice}
         {/* The ask's TITLE, drawn once and in ONE place — always visible, above
           * the fold of a collapsed card. It is the third line of the head strip

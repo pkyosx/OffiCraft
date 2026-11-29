@@ -332,7 +332,7 @@ export function TaskReplyCard({
       : null;
 
   // The same first line, title, meta rows and divider as the 請示 page's card.
-  // No task box: the card already sits inside its task.
+  // No 相關任務 row: the card already sits inside its task.
   return (
     <ReplyCardLinkComments from={card?.from} recipientFor={commentRecipientFor}>
       <div

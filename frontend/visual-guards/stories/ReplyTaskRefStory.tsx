@@ -2,7 +2,7 @@
 //
 // Two shapes, and they answer different questions:
 //
-// `ReplyTaskRefStory` mounts the row on its own, twice: an over-long task title
+// `ReplyTaskRefStory` mounts the 相關任務 row in a `.card-meta` on its own, twice: an over-long task title
 // (the shape that made the truncation guard necessary) and a short one. A guard
 // that only mounts the long title cannot tell "the title is clipped" from
 // "every title is clipped", and the second reading is a different, worse bug.
@@ -20,7 +20,8 @@
 // hand it the full viewport and the overflow would simply not happen.
 import { useEffect, useState } from "react";
 import { I18nProvider } from "../../src/i18n";
-import { ReplyCardTaskBox } from "../../src/components/ReplyCardBody";
+import { ReplyCardTaskRow } from "../../src/components/ReplyCardBody";
+import "../../src/components/card-meta.css";
 import { ChatReplyCard } from "../../src/components/ChatReplyCard";
 import { __resetMock, __injectMockReplyCard } from "../../src/api/mock";
 import type { ReplyCard } from "../../src/api/adapter";
@@ -39,18 +40,22 @@ export function ReplyTaskRefStory() {
     <I18nProvider>
       <div className="replies">
         <article className="reply-card" data-testid="card-long">
-          <ReplyCardTaskBox
-            task={{ id: "t-long", typeKey: "review-pr", title: LONG_TITLE }}
-            onJump={() => {}}
-            workspaceLeadMinutes={24 * 60}
-          />
+          <div className="card-meta">
+            <ReplyCardTaskRow
+              task={{ id: "t-long", typeKey: "review-pr", title: LONG_TITLE }}
+              onJump={() => {}}
+              workspaceLeadMinutes={24 * 60}
+            />
+          </div>
         </article>
         <article className="reply-card" data-testid="card-short">
-          <ReplyCardTaskBox
-            task={{ id: "t-short", typeKey: "", title: SHORT_TITLE }}
-            onJump={() => {}}
-            workspaceLeadMinutes={24 * 60}
-          />
+          <div className="card-meta">
+            <ReplyCardTaskRow
+              task={{ id: "t-short", typeKey: "", title: SHORT_TITLE }}
+              onJump={() => {}}
+              workspaceLeadMinutes={24 * 60}
+            />
+          </div>
         </article>
       </div>
     </I18nProvider>

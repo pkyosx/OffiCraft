@@ -135,22 +135,13 @@ for (const viewport of WIDTHS) {
   });
 }
 
-// T-ee17 acceptance round — the 任務資訊 row LEADS the card (owner 2026-08-14:
-//「這個不能夠放到最一開始嗎？」). Moving a row changes layout, so the narrow
-// widths get their own real-browser witness: the row now shares the top of the
-// card with nothing above it, and it still has to fit and still has to clip its
-// own title rather than push the card sideways.
-//
-// The DOM-order half of the contract is asserted in jsdom
-// (RepliesPage.test.tsx / TasksPage.jump.test.tsx). Here it is asserted as
-// GEOMETRY — where the owner's eye actually lands — because those are two
-// different claims: CSS can paint a later element higher, and a DOM-order
-// assertion cannot see that. Both halves mount the real component, so moving
-// the row back below the summary reddens both.
+// The chat card's own 相關任務 row, measured in the real ChatReplyCard: the row
+// sits in the meta rows under the summary, still fits, and still clips its own
+// title rather than pushing the card sideways.
 const LEAD_WIDTHS = [320, 390];
 
 for (const viewport of LEAD_WIDTHS) {
-  test(`${viewport}px: the first line leads the card with 標為過期 at its right end, and the task box sits right under it, above the summary`, async ({
+  test(`${viewport}px: the first line leads the card with 標為過期 at its right end, and the 相關任務 row sits in the meta rows under the summary`, async ({
     mount,
     page,
   }) => {
@@ -168,27 +159,20 @@ for (const viewport of LEAD_WIDTHS) {
     await expect(row).toBeVisible();
     await expect(summary).toBeVisible();
 
-    // (1) CORE red→green: the row's whole box is ABOVE the summary's first
-    // pixel. Measured, so "it is earlier in the DOM but painted below" cannot
-    // pass here — and so a row moved back under the body fails at both widths.
+    // (1) The row is under the summary, in the card's meta rows.
     const rowBox = (await row.boundingBox())!;
     const summaryBox = (await summary.boundingBox())!;
     const cardBox = (await card.boundingBox())!;
-    expect(
-      rowBox.y + rowBox.height,
-      "the task row must end before the summary starts",
-    ).toBeLessThanOrEqual(summaryBox.y + 1);
+    expect(rowBox.y, "the task row under the summary").toBeGreaterThanOrEqual(summaryBox.y + summaryBox.height - 0.5);
+    await expect(card.locator(".card-meta").getByTestId("reply-task-ref")).toHaveCount(1);
 
-    // (2) Only the first line is above it.
+    // (2) Only the first line is above the summary.
     const headBox = (await card.locator(".reply-card__head").boundingBox())!;
     const cardPaddingTop = await card.evaluate((el) => parseFloat(getComputedStyle(el).paddingTop));
     expect(headBox.y - cardBox.y, "the first line is the first thing in the card").toBeLessThanOrEqual(cardPaddingTop + 1);
-    expect(rowBox.y, "the task box under the first line").toBeGreaterThanOrEqual(headBox.y + headBox.height - 0.5);
+    expect(summaryBox.y, "the summary under the first line").toBeGreaterThanOrEqual(headBox.y + headBox.height - 0.5);
 
-    // (3) The move must not have cost the row its fit. Same contract as the
-    // truncation tests above, re-asserted in its new position and at the
-    // narrowest width the cockpit supports: the title is the element that
-    // gives way, and nothing pans sideways.
+    // (3) The title is the element that gives way, and nothing pans sideways.
     const titleOverflow = await card
       .locator(".reply-card__task-title")
       .evaluate((el) => el.scrollWidth - el.clientWidth);

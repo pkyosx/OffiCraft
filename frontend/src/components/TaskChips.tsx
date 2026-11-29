@@ -83,9 +83,8 @@ export function TaskDueChip({
       data-testid={testId}
       title={`${t.replies.taskDueLabel} ${text} · ${remaining}`}
     >
-      <span className="task-card__due-text">
-        {t.replies.taskDueLabel} {text}
-      </span>{" "}
+      <span className="task-card__due-sr-label">{t.replies.taskDueLabel} </span>
+      <span className="task-card__due-text">{text}</span>{" "}
       <span className={`task-card__due-remaining${tone}`}>{remaining}</span>
       {due?.kind === "soon" && (
         <span className="task-card__due-status">{t.tasks.dueSoonHint}</span>

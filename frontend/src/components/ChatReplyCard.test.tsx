@@ -172,7 +172,7 @@ describe("ChatReplyCard", () => {
     );
   });
 
-  it("renders inline in the chat thread as a card: the first line (state icon, its id, 標為過期, chevron), the task box, the title and the line under it, chips (the ai_pick one tagged) + composer, no close/skip", async () => {
+  it("renders inline in the chat thread as a card: the first line (state icon, its id, 標為過期, chevron), the title, the 相關任務 row and the line under it, chips (the ai_pick one tagged) + composer, no close/skip", async () => {
     __injectMockReplyCard(
       mkCard({ id: "rc-83935a1b2c3d", task: { id: "T-9", typeKey: "", title: "寄信", priority: "high", dueTs: null, dueSoonLeadMinutes: null } }),
     );
@@ -220,11 +220,13 @@ describe("ChatReplyCard", () => {
     ).toEqual(["reply-status-icon", "reply-card-id", "chat-reply-card-expire", "reply-card__fold reply-card__fold--open"]);
     expect(head.querySelector('[data-testid="reply-status-icon"]')!.getAttribute("data-state")).toBe("waiting");
     expect(head.querySelector('[data-testid="reply-card-id"]')!.textContent).toBe("#rc-83935a");
-    expect(head.nextElementSibling!.getAttribute("data-testid")).toBe("reply-task-ref");
-    expect(head.nextElementSibling!.textContent).toBe("#T-9高寄信");
-    const summary = head.nextElementSibling!.nextElementSibling!;
+    const summary = head.nextElementSibling!;
     expect(summary.className).toBe("reply-card__summary doc-md");
-    expect(summary.nextElementSibling!.className).toBe("reply-card__divider");
+    const meta = summary.nextElementSibling!;
+    expect(meta.className).toBe("card-meta");
+    expect(meta.querySelector('[data-testid="reply-task-ref"]')!.textContent).toBe("#T-9高寄信");
+    expect(meta.textContent).toBe("相關任務#T-9高寄信");
+    expect(meta.nextElementSibling!.className).toBe("reply-card__divider");
     // The typed composer rides the card; no close/skip control exists.
     expect(row.querySelector(".reply-composer")).not.toBeNull();
     expect(row.textContent).not.toContain("關閉");

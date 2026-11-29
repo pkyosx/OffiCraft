@@ -1222,6 +1222,7 @@ var messageKeys = map[string]bool{
 	"replies.tabWaitingShort":                          true,
 	"replies.tabsLabel":                                true,
 	"replies.taskDueLabel":                             true,
+	"replies.taskLabel":                                true,
 	"replies.unsnooze":                                 true,
 	"replies.unsnoozeError":                            true,
 	"replies.unsnoozeStale":                            true,

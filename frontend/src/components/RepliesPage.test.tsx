@@ -1177,7 +1177,7 @@ describe("RepliesPage", () => {
   // Judged by DOM order, not by geometry: a rendered-later row can still be
   // painted high by CSS, and then the reading order screen readers and
   // keyboards follow would disagree with the picture.
-  it("leads every card with its first line — the state icon, its own id, the chevron last — then the task box, the title and 開卡人, on waiting, snoozed and handled cards", async () => {
+  it("leads every card with its first line — the state icon, its own id, the chevron last — then the title, then the meta rows 開卡人, 相關任務 and (settled) 處理時間, on waiting, snoozed and handled cards", async () => {
     __injectMockReplyCard(
       mkCard({ id: "rc-w", task: { id: "t-4", typeKey: "review-pr", title: "改設定頁" } }),
     );
@@ -1210,11 +1210,12 @@ describe("RepliesPage", () => {
       const summary = card.querySelector(".reply-card__summary")!;
       const meta = card.querySelector(".card-meta")!;
       expect(card.firstElementChild).toBe(head);
-      expect(head.nextElementSibling).toBe(ref);
-      expect(
-        ref.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBeTruthy();
+      expect(head.nextElementSibling!.contains(summary)).toBe(true);
       expect(summary.nextElementSibling).toBe(meta);
+      expect(ref.closest(".card-meta")).toBe(meta);
+      expect([...meta.querySelectorAll(".card-meta__label")].map((l) => l.textContent)).toEqual(
+        state === "answered" ? ["開卡人", "相關任務", "處理時間"] : ["開卡人", "相關任務"],
+      );
       const status = head.firstElementChild as HTMLElement;
       expect([status.dataset.testid, status.dataset.state]).toEqual(["reply-status-icon", state]);
       expect(status.nextElementSibling?.getAttribute("data-testid")).toBe("reply-card-id");
@@ -1567,7 +1568,7 @@ describe("RepliesPage", () => {
     localStorage.removeItem("oc_replies_sort");
   });
 
-  it("a card naming a task → a box right under the first line: the number chip led by the jump icon (查看任務 → #tasks/<id>, the box's only button) and priority, then the title, then the due date written M/D with the time overdue or left, in its tone", async () => {
+  it("a card naming a task → a 相關任務 row between 開卡人 and 處理時間: the number chip led by the jump icon (查看任務 → #tasks/<id>, the row's only button), priority, the title, then the due date written M/D with the time overdue or left, in its tone, its 到期 word only for screen readers", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(
       mkCard({
@@ -1605,19 +1606,12 @@ describe("RepliesPage", () => {
 
     const over = rowOf("rc-over");
     expect(over.className).toBe("reply-card__task");
-    expect([...over.children].map((el) => el.className)).toEqual([
-      "reply-card__task-line",
-      "reply-card__task-title",
-      "reply-card__task-due",
-    ]);
-    expect(
-      [...over.querySelector(".reply-card__task-line")!.children].map((el) => [
-        el.getAttribute("data-testid"),
-        el.className,
-      ])
-    ).toEqual([
+    expect(over.previousElementSibling!.textContent).toBe("相關任務");
+    expect([...over.children].map((el) => [el.getAttribute("data-testid"), el.className])).toEqual([
       ["reply-task-no", "outsource-row__chip outsource-row__chip--task"],
       ["reply-task-priority", "task-badge task-badge--prio-high"],
+      ["reply-task-title", "reply-card__task-title"],
+      [null, "reply-card__task-due"],
     ]);
     expect(over.querySelector('[data-testid="reply-task-no"]')!.textContent).toBe("#T-11");
     expect(
@@ -1628,12 +1622,14 @@ describe("RepliesPage", () => {
     expect(over.querySelector(".reply-card__task-title")!.textContent).toBe("修好登入");
     const due = over.querySelector<HTMLElement>('[data-testid="reply-task-due"]')!;
     const date = new Date().getFullYear() === 2026 ? "9/30" : "2026/9/30";
-    expect(due.querySelector(".task-card__due-text")!.textContent).toBe(`到期 ${date}`);
+    expect(due.querySelector(".task-card__due-text")!.textContent).toBe(date);
+    expect(due.querySelector(".task-card__due-sr-label")!.textContent).toBe("到期 ");
     const overdue = due.querySelector(".task-card__due-remaining")!;
     expect(overdue.textContent).toMatch(/^已逾期 \d+ 天$/);
     expect(overdue.className).toBe("task-card__due-remaining task-card__due-date--overdue");
     expect(due.getAttribute("title")).toBe(`到期 ${date} · ${overdue.textContent}`);
     expect(due.textContent).toBe(`到期 ${date} ${overdue.textContent}`);
+    expect(over.querySelector(".reply-card__task-title")!.getAttribute("title")).toBe("修好登入");
     expect(over.querySelector('[data-testid="reply-task-due"]')!.className).toBe(
       "card-meta__chip task-card__due-date task-card__due-chip task-card__due-date--overdue"
     );
@@ -1645,7 +1641,7 @@ describe("RepliesPage", () => {
     expect(over.textContent).not.toContain("x");
 
     const card = document.querySelector('[data-reply-card-id="rc-over"]')!;
-    expect(card.querySelector(".reply-card__head")!.nextElementSibling).toBe(over);
+    expect(over.closest(".card-meta")).toBe(card.querySelector(".reply-card__summary")!.nextElementSibling);
 
     const tone = (id: string) => rowOf(id).querySelector('[data-testid="reply-task-due"]')!.className;
     expect(tone("rc-own-lead")).toBe(
@@ -1672,17 +1668,15 @@ describe("RepliesPage", () => {
     expect(window.location.hash).toBe("#replies");
   });
 
-  it("a task box with no priority or due date draws neither, and a card with no task draws no box", async () => {
+  it("a 相關任務 row with no priority or due date draws neither, and a card with no task draws no such row", async () => {
     __injectMockReplyCard(mkCard({ task: { id: "T-20", typeKey: "", title: "沒排期" } }));
     __injectMockReplyCard(mkCard({ id: "rc-none", createdTs: Date.now() / 1000 - 7200, task: null }));
     renderPage();
     await waitFor(() => expect(paneIds("waiting-card")).toHaveLength(2));
     const box = document.querySelector('[data-reply-card-id="rc-1"] [data-testid="reply-task-ref"]')!;
-    expect([...box.children].map((el) => el.className)).toEqual(["reply-card__task-line", "reply-card__task-title"]);
-    expect(
-      [...box.querySelector(".reply-card__task-line")!.children].map((el) => el.getAttribute("data-testid"))
-    ).toEqual(["reply-task-no"]);
+    expect([...box.children].map((el) => el.getAttribute("data-testid"))).toEqual(["reply-task-no", "reply-task-title"]);
     expect(document.querySelector('[data-reply-card-id="rc-none"] [data-testid="reply-task-ref"]')).toBeNull();
+    expect(document.querySelector('[data-reply-card-id="rc-none"] .card-meta')!.textContent).not.toContain("相關任務");
   });
 
   it("稍後再看 → four presets each with its return time, then a custom row; a preset moves the card to 稍後再看 with its time and out of the nav badge", async () => {

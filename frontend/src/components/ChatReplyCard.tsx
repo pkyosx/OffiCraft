@@ -43,7 +43,7 @@ import {
   ReplyCardIdChip,
   ReplyCardQuestionAttachments,
   ReplyCardStatusIcon,
-  ReplyCardTaskBox,
+  ReplyCardTaskRow,
   ReplyCardWaitingBody,
 } from "./ReplyCardBody";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
@@ -445,7 +445,7 @@ export function ChatReplyCard({
             }
           }}
         >
-        {/* The same first line, task box and title as the 請示 page's card
+        {/* The same first line, title and meta rows as the 請示 page's card
          * (shared components). No 開卡人 row: the room is the asker's. */}
           <header className="reply-card__head">
             <ReplyCardStatusIcon state={headState} />
@@ -470,16 +470,18 @@ export function ChatReplyCard({
               </span>
             </div>
           </header>
-          {card?.task && (
-            <ChatReplyCardTaskBox
-              task={card.task}
-              onJump={() => setRoute({ page: "tasks", taskId: card.task!.id })}
-            />
-          )}
           {summaryNode}
-          {handledTs !== null && (
+          {(card?.task || handledTs !== null) && (
             <div className="card-meta">
-              <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
+              {card?.task && (
+                <ChatReplyCardTaskRow
+                  task={card.task}
+                  onJump={() => setRoute({ page: "tasks", taskId: card.task!.id })}
+                />
+              )}
+              {handledTs !== null && (
+                <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
+              )}
             </div>
           )}
           <hr className="reply-card__divider" />
@@ -536,9 +538,9 @@ export function ChatReplyCard({
   );
 }
 
-/** The task box, holding its own read of the workspace's due-soon lead so a
+/** The 相關任務 row, holding its own read of the workspace's due-soon lead so a
  * card with no task, or a folded one, subscribes to nothing. */
-function ChatReplyCardTaskBox({
+function ChatReplyCardTaskRow({
   task,
   onJump,
 }: {
@@ -546,5 +548,5 @@ function ChatReplyCardTaskBox({
   onJump: () => void;
 }) {
   const workspaceLeadMinutes = useDueSoonLeadMinutes();
-  return <ReplyCardTaskBox task={task} onJump={onJump} workspaceLeadMinutes={workspaceLeadMinutes} />;
+  return <ReplyCardTaskRow task={task} onJump={onJump} workspaceLeadMinutes={workspaceLeadMinutes} />;
 }

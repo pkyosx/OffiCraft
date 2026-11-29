@@ -1221,6 +1221,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "replies.tabWaitingShort",
   "replies.tabsLabel",
   "replies.taskDueLabel",
+  "replies.taskLabel",
   "replies.unsnooze",
   "replies.unsnoozeError",
   "replies.unsnoozeStale",
