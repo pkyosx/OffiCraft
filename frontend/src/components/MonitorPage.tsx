@@ -49,6 +49,7 @@ import { DiskUsageBreakdown, DiskUsageCell } from "./DiskUsageCell";
 import { InlineEdit } from "./InlineEdit";
 import { InstantHint } from "./InstantHint";
 import { MemberDetailPanel } from "./MemberDetailPanel";
+import { PresenceAvatar } from "./PresenceAvatar";
 import { PresenceBadge } from "./PresenceBadge";
 import {
   CopyIcon,
@@ -65,7 +66,7 @@ import {
 import { RuntimeActionMenu } from "./RuntimeActionMenu";
 import { RuntimeLoginDialog } from "./RuntimeLoginDialog";
 import { RuntimeUpgradeDialog } from "./RuntimeUpgradeDialog";
-import { WarningMark } from "./RuntimeLoginWarningMark";
+import { RuntimeLoginWarningMark, WarningMark } from "./RuntimeLoginWarningMark";
 // The 歸零 pill on the account card is the SAME control as the one on the member
 // panel — same look, same danger colour, same size — so it wears the `mp` block's
 // class rather than a second copy of those rules under `mon`. Importing the
@@ -2449,7 +2450,7 @@ type SessionSort = { col: SessionSortCol; dir: "asc" | "desc" };
  * (`contextText(pct, …)` and `formatCost(total)` are pure functions of it), so
  * the column orders by magnitude — 100% above 42%, not below it as the printed
  * strings would sort. */
-type SessionCells = {
+export type SessionCells = {
   /** The row's main identity line. */
   member: string;
   machine: string;
@@ -2649,7 +2650,7 @@ export function SessionsTableHead({
  *
  * Every printed column comes from `cells` (see SessionCells): the same object
  * the sort comparator ranked this row by. */
-function SessionRow({
+export function SessionRow({
   session,
   roster,
   cells,
@@ -2699,20 +2700,20 @@ function SessionRow({
     >
       <td className="mon-table__left" data-label={t.monitor.sessionCol.member}>
         <div className="mon-member">
-          <Avatar
-            size={34}
-            kind={roster ? avatarKindForMember(roster) : "staff"}
-            src={roster?.avatarUrl}
-          />
+          {/* No roster match → session-only data has no lifecycle (no real
+           * presence to show): no dot, role only. */}
+          {roster ? (
+            <PresenceAvatar presence={roster.lifecycle}>
+              <Avatar size={34} kind={avatarKindForMember(roster)} src={roster.avatarUrl} />
+            </PresenceAvatar>
+          ) : (
+            <Avatar size={34} kind="staff" />
+          )}
           <div className="mon-member__body">
             <div className="mon-member__name">{cells.member}</div>
             <div className="mon-member__sub">
-              {/* Roster match → the SHARED PresenceBadge (single presence
-               * truth). No roster match → session-only data has no lifecycle
-               * (no real presence to show), so fall back to role ONLY — never a
-               * fake last-seen "Never online". */}
               {roster ? (
-                <PresenceBadge member={roster} />
+                <PresenceBadge member={roster} dot={false} />
               ) : (
                 <span>{roleLabel}</span>
               )}
@@ -2768,7 +2769,7 @@ function SessionRow({
  * Monitor's own `#monitor/member/<id>`; there is no monitor-scoped worker
  * route, so this one crosses to the office page that owns the panel instead
  * of duplicating it here). */
-function OutsourceSessionRow({
+export function OutsourceSessionRow({
   worker,
   session,
   cells,
@@ -2813,10 +2814,16 @@ function OutsourceSessionRow({
     >
       <td className="mon-table__left" data-label={t.monitor.sessionCol.member}>
         <div className="mon-member">
-          <Avatar size={34} kind="outsource" src={worker.avatarUrl} />
+          <PresenceAvatar presence={worker.presence}>
+            <Avatar size={34} kind="outsource" src={worker.avatarUrl} />
+          </PresenceAvatar>
           <div className="mon-member__body">
             <div className="mon-member__name">{cells.member || dash}</div>
             <div className="mon-member__sub">
+              <RuntimeLoginWarningMark
+                warnings={worker.runtimeLoginWarnings}
+                modelCallWarnings={worker.modelCallWarnings}
+              />
               <span>{context}</span>
             </div>
           </div>

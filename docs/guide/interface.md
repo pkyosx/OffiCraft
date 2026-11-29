@@ -591,6 +591,7 @@ For how members retrieve secrets, see "How members fetch secrets" in [Architectu
 **AI Sessions**
 
 - Member, Machine, Account, Model, Memory used, est. $. Outsource members have an extra outsource badge.
+- The status dot is at the bottom right of each avatar, the same dot as in the Office member list, for members and outsource members alike. The line under the name shows the role (for outsource members, the task) and any sign-in warning.
 
 For installing machines and signing in to Claude and Codex, see [Install, upgrade, and uninstall](install.md). For resolving warnings, see [Troubleshooting and FAQ](troubleshooting.md).
 

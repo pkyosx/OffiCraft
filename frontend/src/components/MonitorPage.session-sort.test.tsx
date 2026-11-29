@@ -562,7 +562,28 @@ describe("MonitorPage AI Sessions — column sort", () => {
     expect(memberNames()).toEqual(["Ada Renamed", "Zoe Renamed"]);
   });
 
-  it("under a roster member whose login warnings carry a current Claude pair, its row shows the mark named beta 未登入 Claude and the other row shows none", async () => {
+  it("draws a roster member's presence dot on the avatar corner and none on the role line, and no dot for a session without a roster member", async () => {
+    listMembers.mockResolvedValue([
+      { id: "mem-eva", name: "Eva", kind: "staff", lifecycle: "stopped" } as Member,
+    ]);
+    getMonitoring.mockResolvedValue({
+      accounts: [],
+      machines: [],
+      sessions: [session(), session({ id: "mem-ghost", name: "Ghost" })],
+    });
+    renderMonitor();
+
+    const staffCell = (await screen.findByText("Eva")).closest(".mon-member")!;
+    const dots = staffCell.querySelectorAll(".lifecycle-dot");
+    expect(dots).toHaveLength(1);
+    expect(dots[0].closest(".presence-avatar__dot")).not.toBeNull();
+    expect(dots[0].classList.contains("lifecycle-dot--stopped")).toBe(true);
+    expect(staffCell.querySelector(".mon-member__sub .lifecycle-dot")).toBeNull();
+    const ghostCell = screen.getByText("Ghost").closest(".mon-member")!;
+    expect(ghostCell.querySelector(".lifecycle-dot")).toBeNull();
+  });
+
+  it("a roster member or outsource worker whose login warnings carry a current Claude pair shows the mark named beta 未登入 Claude, and the rows without one show none", async () => {
     listMembers.mockResolvedValue([
       {
         id: "mem-eva",
@@ -582,18 +603,28 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "mem-kai", name: "Kai" }),
       ],
     });
+    listOutsourceWorkers.mockResolvedValue([
+      worker({
+        runtimeLoginWarnings: [
+          { machineId: "m-beta", machineName: "beta", runtime: "claude", pending: false },
+        ],
+      }),
+      worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 500 }),
+    ]);
     renderMonitor();
 
     await screen.findByText("Eva");
+    await screen.findAllByTestId("mon-outsource-row");
     const marks = sessionRows().map((r) =>
       Array.from(r.querySelectorAll('[data-testid="runtime-login-warning"]')).map((m) =>
         m.getAttribute("aria-label")
       )
     );
-    expect(marks).toEqual([["beta 未登入 Claude\n可到「監控」頁的機器資訊，在 Claude 欄按版本號 →「登入」"], []]);
+    const loggedOut = "beta 未登入 Claude\n可到「監控」頁的機器資訊，在 Claude 欄按版本號 →「登入」";
+    expect(marks).toEqual([[loggedOut], [], [loggedOut], []]);
   });
 
-  it("under a roster member with only a model-call warning, its row shows the mark named after that reason and the other row shows none", async () => {
+  it("a roster member or outsource worker with only a model-call warning shows the mark named after that reason, and the rows without one show none", async () => {
     listMembers.mockResolvedValue([
       {
         id: "mem-eva",
@@ -620,14 +651,30 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "mem-kai", name: "Kai" }),
       ],
     });
+    listOutsourceWorkers.mockResolvedValue([
+      worker({
+        modelCallWarnings: [
+          {
+            runtime: "claude",
+            kind: "server",
+            code: "overloaded",
+            resetsAt: null,
+            sinceTs: 1_790_000_000,
+            accountWide: false,
+          },
+        ],
+      }),
+      worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 500 }),
+    ]);
     renderMonitor();
 
     await screen.findByText("Eva");
+    await screen.findAllByTestId("mon-outsource-row");
     const marks = sessionRows().map((r) =>
       Array.from(r.querySelectorAll('[data-testid="runtime-login-warning"]')).map((m) =>
         m.getAttribute("aria-label")
       )
     );
-    expect(marks).toEqual([["Claude 伺服器異常"], []]);
+    expect(marks).toEqual([["Claude 伺服器異常"], [], ["Claude 伺服器異常"], []]);
   });
 });
