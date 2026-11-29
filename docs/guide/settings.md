@@ -212,7 +212,7 @@ Each field on the screen, from top to bottom:
 
 Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced) is on:
 
-- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links made by "Copy share link" (for files) and "Copy external link" (for comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
+- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links copied from the share icon (for files and comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
   - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
   - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
   - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.

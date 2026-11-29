@@ -1644,6 +1644,8 @@ var messageKeys = map[string]bool{
 	"share.hint":                                       true,
 	"share.linkLabel":                                  true,
 	"share.mintFailed":                                 true,
+	"share.titleLead":                                  true,
+	"share.titleTail":                                  true,
 	"sharedDocs.actionFailed":                          true,
 	"sharedDocs.add":                                   true,
 	"sharedDocs.addLink":                               true,

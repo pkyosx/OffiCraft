@@ -26,7 +26,7 @@ paths:
   - "src/components/AttachmentModalHost*"
   - "src/hooks/useAttachmentOpener.tsx"
   - "src/lib/attachmentLink.ts"
-  - "src/components/DiffShareLinkButton*"
+  - "src/components/ShareLinkButton*"
   - "src/components/diff-screen.css"
   - "src/lib/diffLink.ts"
   - "src/components/DocumentHistory*"
@@ -59,7 +59,7 @@ paths:
 
 「這個檔案是什麼」只有一個答案：`lib/contentKind.ts` 的 `contentKindOf(mime, filename)`（markdown、json、xml、yaml、csv、text、html、image、video、pdf、binary）。mime 先說話；mime 是空的、`application/octet-stream` 或 `text/plain`（server 把 .yaml/.py/.sql 存成 text/plain）時才看副檔名，副檔名清單是封閉的。HTML 只認 served mime 是 `text/html`，因為頁面是讓 frame 去載 serve route。`isInlineDisplayableMime` 不併進來：它是 server `isPreviewableAttachment` 的鏡像，回答的是另一個問題。
 
-畫 body 的只有 `ContentView`：markdown 渲染（`.md-preview__md.doc-md`）、JSON 縮排（原生 JSON.parse）、XML 縮排（原生 DOMParser，混排內容與命名空間照寫）、YAML 與其他文字照原樣、CSV 排成表格（RFC 4180；解析失敗或超過 `CSV_MAX_ROWS`／`CSV_MAX_CHARS` 時照原樣加一行說明）、HTML 是 sandbox iframe 載分享連結、PDF 是不帶 sandbox 屬性的 iframe 載分享連結（Chromium 不在 sandbox frame 裡畫 PDF；擋 script 的是 server 對非 HTML 回應一律加的 CSP sandbox）、影片是原生控制列的 `<video>` 載 mint 出來的 `?sig=` 分享連結（不用 `?token=` 位址：投放與 AirPlay 會把媒體位址交給另一台裝置），下方一排播放速度 0.5×／1×／1.25×／1.5×／2×，換來源時回到 1×、在瀏覽器原生控制列改速度時按鈕跟著變，瀏覽器播不了時改顯示宿主的 `unavailable`、overlay 不把影片 bytes 當文字讀（serve route 對每個附件都接 Range 回 206，Safari 播影片與拖動進度條靠它）、其他檔指向「在新頁面顯示」。不加任何語法上色或解析依賴。用它的面：全幅閱覽 overlay、收藏檔案頁、兩個版本閱讀器（經 `VersionContent`）、DocumentHistoryModal 的內容分頁、DocCard 閱讀模式與唯讀上半、任務手冊 SOP、Insight 卡（後三者傳 `padded` 保留 `.doc-md` 自己的 padding）。外殼（下載、分享、註解、縮放、pager、Esc）留在各自的面。class 名沿用 `md-preview__` 前綴，由 md-preview.css 擁有、ContentView 自己 import。
+畫 body 的只有 `ContentView`：markdown 渲染（`.md-preview__md.doc-md`）、JSON 縮排（原生 JSON.parse）、XML 縮排（原生 DOMParser，混排內容與命名空間照寫）、YAML 與其他文字照原樣、CSV 排成表格（RFC 4180；解析失敗或超過 `CSV_MAX_ROWS`／`CSV_MAX_CHARS` 時照原樣加一行說明）、HTML 是 sandbox iframe 載分享連結、PDF 是不帶 sandbox 屬性的 iframe 載分享連結（Chromium 不在 sandbox frame 裡畫 PDF；擋 script 的是 server 對非 HTML 回應一律加的 CSP sandbox）、影片是原生控制列的 `<video>` 載 mint 出來的 `?sig=` 分享連結（不用 `?token=` 位址：投放與 AirPlay 會把媒體位址交給另一台裝置），下方一排播放速度 0.5×／1×／1.25×／1.5×／2×，換來源時回到 1×、在瀏覽器原生控制列改速度時按鈕跟著變，瀏覽器播不了時改顯示宿主的 `unavailable`、overlay 不把影片 bytes 當文字讀（serve route 對每個附件都接 Range 回 206，Safari 播影片與拖動進度條靠它）、其他檔指向「在新頁面顯示」。不加任何語法上色或解析依賴。用它的面：全幅閱覽 overlay、收藏檔案頁、兩個版本閱讀器（經 `VersionContent`）、DocumentHistoryModal 的內容分頁、DocCard 閱讀模式與唯讀上半、任務手冊 SOP、Insight 卡（後三者傳 `padded` 保留 `.doc-md` 自己的 padding）。外殼（下載、分享鈕、註解、縮放、pager、Esc）留在各自的面。class 名沿用 `md-preview__` 前綴，由 md-preview.css 擁有、ContentView 自己 import。
 
 🔴 frame 的位址永遠是 mint 出來的 `?sig=` 分享連結（`hooks/useShareHref.ts`），不是帶 `?token=` 的 `authedAttachmentUrl`——後者會把 owner 的 token 放進 agent 寫的頁面看得到的地方。PDF 也不用 token 位址嵌入。
 
@@ -116,11 +116,11 @@ lineDiff 只負責行結構，wordDiff 只負責相鄰取代列的 token，DiffV
 
 token 標亮只在兩側有共同非空白 token 時做，每側有上限；顏色由真瀏覽器守衛驗，jsdom 只驗 tint 的結構位置。
 
-## 比較的對外連結
+## 分享鈕與比較的對外連結
 
 一份比較有兩種網址：沒有簽章的內部連結要登入才打得開，帶 `?sig=` 的對外連結誰都打得開。簽章只由 server 現鑄（`GET /api/diff/share-link`），回的是 server-relative path，由瀏覽器補 origin——跟附件分享連結同一套 `lib/shareLink.ts`。呼叫端手上原本的 `sig` 一律不回送：簽章是這個呼叫的產出，不是輸入。
 
-複製這條連結的控制項是 `DiffShareLinkButton`，圖示、沒有可見文字，三種狀態三個圖示；成功才說成功，鑄造或剪貼簿失敗要畫成看得出來的失敗，不可以退回閒置圖示。
+檔案（overlay url 模式，要有 attachmentId）與比較（overlay 的 diffParams 模式、未簽章的 /diff 獨立頁）的分享只有一個控制項：`ShareLinkButton`。標題列一顆 share-2 圖示鈕（沿用宿主的圖示鈕 class，跟旁邊的圖示同大小），按了開 ConfirmModal（`dismissOnBackdrop`）：標題「分享「名稱」」、一行「拿到連結的人不用登入就能看。」、唯讀的連結欄（過長以…截斷）、「複製連結」→「已複製」、關閉。開窗就鑄連結，讓按複製時 writeText 落在點擊裡（Safari 不接受 await 之後的剪貼簿寫入）；複製早於鑄好就等那一次鑄造。鑄造失敗是「無法產生連結」、剪貼簿失敗是「複製連結失敗」，不可以退回閒置的樣子；再按複製會重鑄。視窗畫在按鈕旁、沒有 portal：留在 `.md-preview` 的 DOM 裡，Esc 由最內層的它收（overlay 不關），產物 popover 的 click-outside 也認得它。沒有到期選項，連結跟著簽章金鑰走（見 lib/shareLink.ts）。不要為某一個面另做一份「複製分享連結」。CT `share-link-dialog` 在 320／390／1440 中英以長檔名量：頁面與視窗都沒有橫向捲動、標題換行、連結欄截斷、圖示鈕與旁邊的圖示同大小。
 
 **這個控制項只畫在「確定有 session」的地方**，因為 mint route 跟其他 route 一樣要授權：studio 裡的 modal 是結構性的（`DiffModalHost` 在 AuthGate 內，獨立頁不掛這個 overlay）；獨立頁以 `params.sig === undefined` 當閘——main.tsx 把帶簽章的網址掛在 AuthGate 之前，那位讀者可能根本沒有帳號，不能給他一個按了會失敗、又能重鑄連結的按鈕。
 

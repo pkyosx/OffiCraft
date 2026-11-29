@@ -154,8 +154,8 @@ describe("ShareLinkButton", () => {
   });
 
   it("ships the dialog wording in both locales", () => {
-    expect(zh.share.title("a.md")).toBe("分享「a.md」");
-    expect(en.share.title("a.md")).toBe('Share "a.md"');
+    expect(`${zh.share.titleLead}a.md${zh.share.titleTail}`).toBe("分享「a.md」");
+    expect(`${en.share.titleLead}a.md${en.share.titleTail}`).toBe('Share "a.md"');
     expect([zh.share.hint, zh.share.copy, zh.share.copied]).toEqual([
       "拿到連結的人不用登入就能看。",
       "複製連結",

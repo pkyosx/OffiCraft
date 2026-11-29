@@ -1643,6 +1643,8 @@ export const MESSAGE_KEYS: readonly string[] = [
   "share.hint",
   "share.linkLabel",
   "share.mintFailed",
+  "share.titleLead",
+  "share.titleTail",
   "sharedDocs.actionFailed",
   "sharedDocs.add",
   "sharedDocs.addLink",

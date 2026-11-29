@@ -46,7 +46,8 @@ export const zh = {
   // 失敗兩句一定要有：沒拿到或沒複製成功的畫面不可以長得跟成功一樣。
   share: {
     button: "分享",
-    title: (name: string) => `分享「${name}」`,
+    titleLead: "分享「",
+    titleTail: "」",
     hint: "拿到連結的人不用登入就能看。",
     linkLabel: "分享連結",
     copy: "複製連結",

@@ -54,7 +54,7 @@ function ShareLinkDialog({
   mint: () => Promise<string>;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<"mint" | "copy" | null>(null);
   const [copied, setCopied] = useState(false);
@@ -116,7 +116,7 @@ function ShareLinkDialog({
     <ConfirmModal
       testId="share-link-dialog"
       confirmTestId="share-link-copy"
-      title={t.share.title(name)}
+      title={msg.shareTitle(name)}
       body={
         <>
           <p className="share-link__hint">{t.share.hint}</p>

@@ -45,7 +45,8 @@ export const en: Dict = {
   },
   share: {
     button: "Share",
-    title: (name: string) => `Share "${name}"`,
+    titleLead: "Share \"",
+    titleTail: "\"",
     hint: "Anyone with the link can view it without signing in.",
     linkLabel: "Share link",
     copy: "Copy link",
