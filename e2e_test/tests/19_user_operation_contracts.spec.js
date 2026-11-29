@@ -252,6 +252,10 @@ test.describe('user-operation contract · single card draft preservation', () =>
       `[data-testid="task-reply-card"][data-reply-card-id="${card.id}"]`,
     );
     await expect(embedded).toBeVisible();
+    // A reply card in a task step starts collapsed; the answer box mounts on open.
+    await expect(embedded).toHaveAttribute('aria-expanded', 'false');
+    await embedded.locator('.reply-card__summary').click();
+    await expect(embedded).toHaveAttribute('aria-expanded', 'true');
     await embedded.locator('.chat__input').fill(draft);
     await chip(embedded, 1).click();
 

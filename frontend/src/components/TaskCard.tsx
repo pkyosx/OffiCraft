@@ -371,7 +371,7 @@ export function TaskCard({
   ].filter(isUnlisted);
   const unlistedNames = useWorkerCodenames(unlistedIds);
   const unlistedAvatarUrls = useWorkerAvatarUrls(unlistedIds);
-  const member =
+  const staffExecutor =
     task.executorKind === "staff"
       ? members.find((m) => m.id === task.executorId)
       : undefined;
@@ -391,7 +391,7 @@ export function TaskCard({
   const executorHasLeft =
     rosterSettled && !unassigned && isUnlisted(task.executorId);
   const staffExecutorName =
-    member?.name || unlistedNames.get(task.executorId) || task.executorId;
+    staffExecutor?.name || unlistedNames.get(task.executorId) || task.executorId;
   const executorName =
     task.executorKind === "staff"
       ? staffExecutorName
@@ -1935,7 +1935,7 @@ export function TaskCard({
           avatar={unassigned ? null : assigneeAvatar ?? { kind: avatarKindForMember({ id: task.executorId }) }}
           openLabel={t.tasks.messageAssignee}
           onOpen={assigneePeerId ? () => openChat(assigneePeerId) : undefined}
-          sub={unassigned ? undefined : member ? roleLabel(t, member) : task.executorKind === "outsource" ? t.tasks.outsource : undefined}
+          sub={unassigned ? undefined : staffExecutor ? roleLabel(t, staffExecutor) : task.executorKind === "outsource" ? t.tasks.outsource : undefined}
           testId="task-assignee-row"
           avatarTestId={assigneePeerId ? "task-assignee-link" : undefined}
           nameTestId="task-executor"

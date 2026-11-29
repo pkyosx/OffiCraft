@@ -658,6 +658,13 @@ const REGISTRY = [
 
   // ─── Global / conversation-independent ───
   {
+    file: "components/ChatGroupPanel.tsx",
+    kind: "addEventListener",
+    count: 5,
+    verdict:
+      "in the walk only because ReplyCardBody imports `OutsourceTaskLine` from OutsourcePanel, which imports this file; ChatArea never renders the group menus or dialogs that own these. All five are the office chat list's own menu/sheet plumbing: the one-shot capture click/pointerdown pair that swallows the click after an outside press, the visualViewport resize/scroll that sizes a phone sheet, and the outside-press pointerdown that closes a menu. They only close or size that menu, read no server data, carry no conversation's value, and are removed by their own cleanup (the swallow pair by its next press)",
+  },
+  {
     file: "components/InstantHint.tsx",
     kind: "addEventListener",
     count: 3,
@@ -919,6 +926,12 @@ const MODULE_STATE = [
     name: "closeOpenHint",
     verdict:
       "the close callback of the one hint on screen, or null; keyed by nothing because at most one hint shows app-wide. It carries no conversation's value — calling it only closes that mount's own hint — and the mount clears it when its hint closes or it unmounts",
+  },
+  {
+    file: "lib/chatFilter.ts",
+    name: "SECTION_OF",
+    verdict:
+      "a lookup from each chat-list filter option to its section, built once from the constant FILTER_SECTIONS and never written after; keyed by option name, holds no room's value",
   },
   {
     file: "api/http.ts",
