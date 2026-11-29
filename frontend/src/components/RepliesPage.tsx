@@ -1876,9 +1876,10 @@ export function RepliesPage({
         <ConfirmModal
           testId="expire-confirm"
           confirmTestId="expire-confirm-btn"
-          body={msg.replyExpireConfirmBody(expireTarget.summary)}
+          title={msg.replyExpireConfirmTitle(expireTarget.summary)}
+          body={t.replies.expireConfirmBody}
           cancelLabel={t.common.cancel}
-          confirmLabel={t.replies.expireConfirm}
+          confirmLabel={t.replies.expire}
           busy={expireBusy}
           danger
           onCancel={() => setExpireTarget(null)}

@@ -727,10 +727,9 @@ export const zh = {
     // 「近期已處理」副標原本用第一人稱寫「你標的」,而作者自撤的卡也顯示在同一處
     // ——卡上沒有「誰按的」欄位,前端分辨不了,所以措辭改成中性、不宣稱按的人是誰。
     expire: "標為過期",
-    expireConfirm: "確認標為過期",
-    expireConfirmBodyLead: "要把「",
-    expireConfirmBodyTail:
-      "」標為過期嗎?此動作不可復原、也不算回答——成員會收到通知,問題還在的話他會重新開一張新卡。",
+    expireConfirmTitleLead: "將「",
+    expireConfirmTitleTail: "」標為過期？",
+    expireConfirmBody: "無法復原。",
     expireError: "標為過期失敗，請稍後重試",
     expiredTag: "已過期",
     expiredNote: "未被回答、已標為過期;若問題還在,成員會重新開卡",

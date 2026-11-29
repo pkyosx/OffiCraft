@@ -14,6 +14,7 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
  *     to close (success) or surface `error` and keep the modal open.
  */
 export function ConfirmModal({
+  title,
   body,
   error,
   cancelLabel,
@@ -25,6 +26,7 @@ export function ConfirmModal({
   testId,
   confirmTestId,
 }: {
+  title?: string;
   body: ReactNode;
   /** Honest inline failure line; the modal stays open so the user can retry. */
   error?: string | null;
@@ -57,6 +59,7 @@ export function ConfirmModal({
       <div
         className={`confirm-modal__box${danger ? " confirm-modal__box--danger" : ""}`}
       >
+        {title && <div className="confirm-modal__title">{title}</div>}
         <div className="confirm-modal__body">{body}</div>
         {error && <div className="confirm-modal__error">{error}</div>}
         <div className="confirm-modal__actions">

@@ -77,7 +77,7 @@ export interface Messages {
   replyWaitedFull: (seconds: number) => string;
   replyOpenedAt: (time: string) => string;
   replyCopyId: (cardId: string) => string;
-  replyExpireConfirmBody: (summary: string) => string;
+  replyExpireConfirmTitle: (summary: string) => string;
   replySelectedCount: (n: number) => string;
   replyPickedOptions: (options: string[]) => string;
   replySnoozeIn: (amount: number, unit: "hour" | "day") => string;
@@ -445,8 +445,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     },
     replyOpenedAt: (time) => `${replies.openedAtLabel} ${time}`,
     replyCopyId: (cardId) => `${replies.copyIdLabel} ${cardId}`,
-    replyExpireConfirmBody: (summary) =>
-      `${replies.expireConfirmBodyLead}${summary}${replies.expireConfirmBodyTail}`,
+    replyExpireConfirmTitle: (summary) =>
+      `${replies.expireConfirmTitleLead}${summary}${replies.expireConfirmTitleTail}`,
     // How many options are ticked on a multi-select card. LITERAL spaces on
     // both sides of the number — deliberately NOT `sp`: zh writes 「已選 2 項」
     // with the digit spaced off the han characters exactly as en writes

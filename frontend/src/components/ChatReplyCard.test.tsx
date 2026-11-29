@@ -282,8 +282,8 @@ describe("ChatReplyCard", () => {
     const button = await findByRole("button", { name: "標為過期" });
     expect(button.getAttribute("title")).toBe("標為過期");
     fireEvent.click(button);
-    expect((await findByTestId("expire-confirm")).textContent).toContain(
-      "要把「要幫你寄出這封信嗎？」標為過期嗎?",
+    expect((await findByTestId("expire-confirm")).textContent).toBe(
+      "將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期",
     );
     expect(card.getAttribute("aria-expanded")).toBe("true");
     expect(expire).not.toHaveBeenCalled();

@@ -1152,7 +1152,7 @@ describe("RepliesPage", () => {
     // The head's 標為過期 opens the confirm modal; cancel keeps the card.
     fireEvent.click(within(card).getByRole("button", { name: "標為過期" }));
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toContain("要幫你寄出這封信嗎？");
+    expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
     fireEvent.click(modal.querySelector(".confirm-modal__btn")!); // cancel (first button)
     await waitFor(() =>
       expect(queryByTestId("expire-confirm")).toBeNull()

@@ -698,10 +698,9 @@ export const en: Dict = {
     // a card carries no presser field, so the cockpit cannot tell them apart
     // and the wording no longer claims who pressed it.
     expire: "Mark expired",
-    expireConfirm: "Confirm mark expired",
-    expireConfirmBodyLead: 'Mark "',
-    expireConfirmBodyTail:
-      '" as expired? This cannot be undone and does not count as an answer — the member is notified and will open a fresh card if the question still matters.',
+    expireConfirmTitleLead: 'Mark "',
+    expireConfirmTitleTail: '" as expired?',
+    expireConfirmBody: "This can't be undone.",
     expireError: "Marking expired failed. Please try again.",
     expiredTag: "Expired",
     expiredNote:
