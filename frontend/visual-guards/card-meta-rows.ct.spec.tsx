@@ -50,8 +50,8 @@ async function measure(page: Page, cardSelector: string): Promise<Meta[]> {
             const text = document.createRange();
             text.selectNodeContents(label);
             const cs = getComputedStyle(label);
-            // A top-aligned label sits on its value's first line (a due date
-            // whose remaining time may wrap under it), so it is centred on the
+            // A top-aligned label sits on its value's first line (the task
+            // row's due date is on a second line), so it is centred on the
             // value's first box.
             const firstLine = cs.alignSelf === "start";
             const ab = (firstLine ? value.firstElementChild ?? value : value).getBoundingClientRect();

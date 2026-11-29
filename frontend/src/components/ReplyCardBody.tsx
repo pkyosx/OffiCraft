@@ -393,9 +393,8 @@ export function ReplyCardStatusIcon({ state }: { state: ReplyCardState }) {
 
 /** 相關任務, as one label/value row of `.card-meta`: the task's id chip (the
  * row's only control, it jumps to the task), priority, title and due date.
- * The title takes what the line leaves and ends in 「…」; once even a few
- * characters of it no longer fit beside the due date, the due date moves to
- * the next line. */
+ * The title takes what the first line leaves and ends in 「…」; the due date
+ * is always on the second line. */
 export function ReplyCardTaskRow({
   task,
   onJump,

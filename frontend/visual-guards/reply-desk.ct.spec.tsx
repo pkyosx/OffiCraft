@@ -184,8 +184,9 @@ const CARDS_WITH_DUE = new Set(["rc-desk-1", "rc-desk-2"]);
  * button, 查看任務, led by the jump icon), the priority (dropped on a value
  * column too narrow to leave any of the title), and the title on that line,
  * the title one line cut with 「…」; the due date exactly when the task has
- * one, after the title or starting the second line — never a third line of
- * chips and title. */
+ * one, always starting the second line at the value column's left edge (owner
+ * rc-7972210a656e), its date and time on one line and the remaining time after
+ * them or whole on the next line. */
 async function expectTaskRow(card: Locator, cardBox: Box) {
   const row = card.getByTestId("reply-task-ref");
   await row.scrollIntoViewIfNeeded();
@@ -233,13 +234,11 @@ async function expectTaskRow(card: Locator, cardBox: Box) {
   const due = row.locator(".reply-card__task-due");
   await expect(due, `${id}: a due date exactly when the task has one`).toHaveCount(CARDS_WITH_DUE.has(id ?? "") ? 1 : 0);
   if (CARDS_WITH_DUE.has(id ?? "")) {
-    const d = await box(due.locator(".task-card__due-text"));
-    if (d.top < firstLineBottom - 1) {
-      expect(d.left, `${id}: the due date after the title`).toBeGreaterThanOrEqual(firstLineBottom === j.bottom ? j.right : (await box(title)).right);
-    } else {
-      expect(Math.abs(d.left - rowBox.left), `${id}: the due date starts the second line`).toBeLessThanOrEqual(0.5);
-      expect(d.top - firstLineBottom, `${id}: the due date on the second line, not further down`).toBeLessThanOrEqual(j.bottom - j.top);
-    }
+    const p = await dueParts(due);
+    expect(p.text.top, `${id}: the due date under the chips and title`).toBeGreaterThanOrEqual(firstLineBottom - 0.5);
+    expect(p.text.top - firstLineBottom, `${id}: the due date on the second line, not further down`).toBeLessThanOrEqual(j.bottom - j.top);
+    expect(Math.abs(p.text.left - rowBox.left), `${id}: the due date starts the second line`).toBeLessThanOrEqual(0.5);
+    expectDueLine(p, `${id}`, "zh");
   }
 }
 
@@ -1225,7 +1224,7 @@ for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
     for (const wider of [false, true]) {
       const variant = `width ${width}, ${language}${wider ? ", +0.5px letter-spacing" : ""}`;
-      test(`${variant}: the 相關任務 row's due date has no 「到期」/"Due" word on screen, the date and time whole on one line inside the value column and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
+      test(`${variant}: the 相關任務 row's due date has no 「到期」/"Due" word on screen, the date and time whole on one line at the start of the value's second line and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
@@ -1238,6 +1237,8 @@ for (const width of [320, 390, 1440]) {
           const p = await dueParts(due);
           expectDueLine(p, id, language);
           const rowBox = await box(row);
+          expect(p.text.top, `${id}: the due date under the task number's line`).toBeGreaterThanOrEqual((await box(row.getByTestId("reply-task-no"))).bottom - 0.5);
+          expect(Math.abs(p.text.left - rowBox.left), `${id}: the due date starts the second line`).toBeLessThanOrEqual(0.5);
           expect(within(p.text, rowBox) && within(p.remaining, rowBox), `${id}: due inside the value column`).toBe(true);
           expect(p.textColour, `${id}: the date in the remaining time's colour`).toBe(p.remainingColour);
         }
@@ -1257,12 +1258,14 @@ for (const width of [320, 390, 1440]) {
         expect(natural.shown).toBe(`${year}/11/27 07:58`);
         expectDueLine(natural, "as laid out", language);
         const rowBox = await box(row);
+        expect(natural.text.top, "the due date under the task number's line").toBeGreaterThanOrEqual((await box(row.getByTestId("reply-task-no"))).bottom - 0.5);
+        expect(Math.abs(natural.text.left - rowBox.left), "the due date starts the second line").toBeLessThanOrEqual(0.5);
         expect(within(natural.text, rowBox) && within(natural.remaining, rowBox), "due inside the value column").toBe(true);
         const narrow = Math.ceil(
           natural.text.right - natural.text.left + (natural.remaining.right - natural.remaining.left) / 2,
         );
         await due.evaluate((el, w) => {
-          (el.closest(".reply-card__task-due") as HTMLElement).style.width = `${w}px`;
+          (el.closest(".reply-card__task-due") as HTMLElement).style.maxWidth = `${w}px`;
         }, narrow);
         const p = await dueParts(due);
         expectDueLine(p, `${narrow}px wide`, language);

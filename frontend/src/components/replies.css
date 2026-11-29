@@ -890,11 +890,9 @@
   }
 }
 
-/* ---- §3.6 請示 → 任務: the 相關任務 row's value — id chip, priority, title,
- * due date — on one line when it fits, the title giving way first. The
- * title's min-width is what sends the due date to the next line once the
- * title would be cut to a few characters; max-content keeps a short title
- * from pushing the due date away from it. ---- */
+/* ---- §3.6 請示 → 任務: the 相關任務 row's value — id chip, priority and
+ * title on the first line, the due date always on the second, so every card
+ * reads the same whatever the due text's length. ---- */
 .reply-card__task {
   container-type: inline-size;
   display: flex;
@@ -903,8 +901,8 @@
   gap: 4px 6px;
   min-width: 0;
 }
-/* The label sits on the value's first line, not centred on the whole value:
- * the due date may have moved to a second line. Both start at the row's top,
+/* The label sits on the value's first line, not centred on the whole value
+ * (the due date is on a second line). Both start at the row's top,
  * and both carry a zero-width strut as tall as the priority chip (its font
  * size, padding and border), so the first line is one height with or without
  * a priority and the label is centred on it in any font. */
@@ -931,26 +929,28 @@
 .reply-card__task > * {
   flex: none;
 }
+/* A zero basis, not auto: a wrapping flex line breaks on the hypothetical
+ * size, so an auto basis would send a long title to a line of its own instead
+ * of cutting it beside the chips. */
 .reply-card__task > .reply-card__task-title {
   flex: 1 1 0;
-  min-width: min(4em, 100%);
   max-width: max-content;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A 320px phone's value column holds the id chip and the priority with no
- * room left for any of the title, so the priority goes. */
+/* A 320px phone's value column, after the id chip and the priority, leaves
+ * the title two or three characters, so the priority goes. */
 @container (max-width: 200px) {
   .reply-card__task > [data-testid="reply-task-priority"] {
     display: none;
   }
 }
-/* Text, not the task card's chip, so on a line of its own it can wrap — only
+/* Text, not the task card's chip, so on its own line it can still wrap — only
  * at the space before the remaining time, the one break point outside the two
  * nowrap spans. */
 .reply-card__task > .reply-card__task-due {
-  flex: 0 1 auto;
+  flex: 1 0 100%;
   min-width: 0;
 }
 .reply-card__task .task-card__due-text {
