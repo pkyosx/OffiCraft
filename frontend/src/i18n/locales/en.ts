@@ -536,11 +536,11 @@ export const en: Dict = {
     // (worker dismissal, record freeze, expired reply cards, a downstream that
     // may mint a new worker) with one sentence: irreversible, then the question.
     forceDoneConfirmBody:
-      "Marking complete can't be undone, and the unfinished steps won't be done. Mark this task complete?",
+      "Marking complete cannot be undone. Mark this task complete anyway?",
     // Optional since the owner's ruling rc-a92a6252c3bd. The label says so, so
     // that leaving it empty is a visible choice rather than a stuck form.
     forceDoneReasonLabel: "Reason (optional)",
-    forceDoneReasonPlaceholder: "Why is this being marked complete with steps unfinished?",
+    forceDoneReasonPlaceholder: "Why is this being marked complete?",
     forceDoneConfirm: "Mark complete",
     // How a forced close reads back afterwards. A task closed by force always
     // says so; the reason may be absent, and absent is shown as absent.

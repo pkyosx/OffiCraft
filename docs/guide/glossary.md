@@ -74,7 +74,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Reassign**: hands a task to another member or outsource member, optionally with a handover note.
 - **Drop**: ends a task that no longer needs doing.
 - **Mark duplicate**: marks a task as a duplicate of another task; you pick the original.
-- **Mark complete**: closes a task while some steps are not done; the unfinished steps will not be done. A reason is optional. This cannot be undone.
+- **Mark complete**: closes a task while some steps are not done. A reason is optional. This cannot be undone.
 
 ## Letting the studio run itself
 

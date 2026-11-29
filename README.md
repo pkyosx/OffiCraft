@@ -182,7 +182,7 @@ Read these when you are new to OffiCraft, getting ready to install, or have just
 Read these when assigning work, answering reply cards, and checking progress and usage day to day.
 
 - [Assigning work and answering reply cards](docs/guide/daily.md) — chat, attachments, @-mentioning members, grouping members, answering reply cards, and commenting on documents members deliver.
-- [Tracking task progress](docs/guide/tasks.md) — understand task statuses, steps, and gates; accept results or force close.
+- [Tracking task progress](docs/guide/tasks.md) — understand task statuses, steps, and gates; accept results or mark complete.
 - [Manage AI accounts and usage](docs/guide/usage.md) — see each account's usage, estimated cost, and the account and model each member uses in the Monitor tab; sign machines in to accounts and upgrade Claude Code.
 - [Use it on your phone](docs/guide/mobile.md) — connect to the console from your phone, add it to the Home Screen, and turn on push notifications.
 

@@ -569,11 +569,11 @@ export const zh = {
     // owner 裁定 rc-bdfd2fc07305 的逐字文案。先前那段列出四項後果的長文
     // (遣散外包、凍結紀錄、請示卡過期、下游可能再生 worker)已整段撤掉:
     // 這裡只講不可復原並提問,後果不列。
-    forceDoneConfirmBody: "標記完成後無法復原，還沒完成的步驟不會再做。確定要標記完成嗎？",
+    forceDoneConfirmBody: "標記完成無法復原，確定要標記完成嗎？",
     // 自 owner 裁定 rc-a92a6252c3bd 起改為選填。標籤直接寫出「可不填」,
     // 讓留空是一個看得見的選擇,而不是一個卡住的表單。
     forceDoneReasonLabel: "理由(可不填)",
-    forceDoneReasonPlaceholder: "為什麼在步驟還沒完成的情況下標記完成?",
+    forceDoneReasonPlaceholder: "為什麼要標記完成？",
     forceDoneConfirm: "確認標記完成",
     // 強制結案之後怎麼讀回來。被強制結案的票一定說得出來;理由可能沒有,
     // 沒有就顯示成沒有。

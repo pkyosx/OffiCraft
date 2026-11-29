@@ -401,7 +401,7 @@ describe("③b the confirm body is the owner's short sentence — in BOTH locale
     // the direction this ticket was opened to close. The constant assertion is
     // kept beside it because it is what pins the component to the dictionary
     // rather than to a hardcoded string.
-    expect(copy.textContent).toBe("標記完成後無法復原，還沒完成的步驟不會再做。確定要標記完成嗎？");
+    expect(copy.textContent).toBe("標記完成無法復原，確定要標記完成嗎？");
     expect(copy.textContent).toBe(zh.tasks.forceDoneConfirmBody);
     // …and it is really the zh arm: a locale mix-up fails here rather than
     // passing vacuously against the wrong dictionary.
@@ -413,7 +413,7 @@ describe("③b the confirm body is the owner's short sentence — in BOTH locale
     const copy = await openConfirmCopy("en");
 
     expect(copy.textContent).toBe(
-      "Marking complete can't be undone, and the unfinished steps won't be done. Mark this task complete?"
+      "Marking complete cannot be undone. Mark this task complete anyway?"
     );
     expect(copy.textContent).toBe(en.tasks.forceDoneConfirmBody);
     expect(copy.textContent).not.toContain(zh.tasks.forceDoneConfirmBody);
