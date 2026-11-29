@@ -1,7 +1,6 @@
 import type { Effort } from "../../types";
 
 export const zh = {
-  orgName: "AI 工作室",
   user: "CEO（你）",
   common: {
     // 卡片 label:value 列沒有值時寫這個（owner：沒有值就顯示「-」）。
@@ -1111,7 +1110,6 @@ export const zh = {
     },
   },
   login: {
-    title: "登入 AI 工作室",
     passwordPlaceholder: "密碼",
     submit: "登入",
     submitting: "登入中…",
@@ -1149,10 +1147,8 @@ export const zh = {
   // 首設密碼(全新安裝第一次打開座艙;啟用碼 = server 啟動訊息印出的一次性
   // claim token,證明你是這台機器的主人)。
   firstRun: {
-    title: "設定管理密碼",
     intro: "第一次使用，先設定登入這個主控台的密碼。",
     claimPlaceholder: "啟用碼",
-    claimHint: "啟用碼印在伺服器的啟動訊息裡，只有這台機器的主人拿得到。",
     passwordPlaceholder: "新密碼（至少 8 個字）",
     confirmPlaceholder: "再輸入一次新密碼",
     submit: "開始使用",

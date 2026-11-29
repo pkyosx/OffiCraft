@@ -451,37 +451,32 @@ def test_call_empty_arguments_defaults_to_empty_object(client, owner_token) -> N
     assert body["is_default"] is True, body
 
 
-def test_call_get_global_context_carries_org_name(client, owner_token) -> None:
-    """T-d693: the workshop name (org.name setting) now lands server-side and
-    rides get_global_context so an agent reads which workshop it works for. A
-    write→read-back roundtrip through the MCP face: PATCH /api/settings sets it
-    (trim + echo), get_global_context reflects the live value in both its text
-    body and structuredContent (object body, spec §3.3). Restores the original
-    so the shared instance is left as found."""
+def test_call_get_global_context_answers_the_owner_block(client, owner_token) -> None:
+    """get_global_context answers the owner's additions block as an object
+    body, mirrored in structuredContent (spec §3.3). Restores the block so the
+    shared instance is left as found."""
     h = _auth(owner_token)
+    original = client.get("/api/global-context", headers=h).json()
+    try:
+        r = client.post("/api/global-context", json={"text": "house style: ship small"}, headers=h)
+        assert r.status_code == 200, f"{r.status_code} {r.text}"
 
-    def _org_name_via_mcp() -> str:
         result = _call(client, owner_token, "get_global_context")
         assert result["isError"] is False, result
         body = json.loads(_text(result))
-        assert result["structuredContent"] == body, (
-            "structuredContent MUST equal the parsed global-context object body"
-        )
-        assert "org_name" in body, f"global-context MUST carry org_name: {body}"
-        return body["org_name"]
-
-    original = _org_name_via_mcp()
-    try:
-        r = client.patch("/api/settings", json={"org_name": "  伊娃工作室  "}, headers=h)
-        assert r.status_code == 200, f"{r.status_code} {r.text}"
-        assert r.json()["org_name"] == "伊娃工作室", r.text  # trimmed + echoed
-        assert _org_name_via_mcp() == "伊娃工作室", (
-            "get_global_context must reflect the live org_name after the write"
-        )
+        assert body == {
+            "text": "house style: ship small",
+            "owner_id": "owner",
+            "schema_version": 3,
+            "is_default": False,
+        }, body
+        assert result["structuredContent"] == body, result
     finally:
-        r = client.patch("/api/settings", json={"org_name": original}, headers=h)
+        if original["is_default"]:
+            r = client.post("/api/global-context/reset", headers=h)
+        else:
+            r = client.post("/api/global-context", json={"text": original["text"]}, headers=h)
         assert r.status_code == 200, f"restore failed: {r.status_code} {r.text}"
-        assert _org_name_via_mcp() == original, "org_name restore did not take"
 
 
 # ── §6 catalog_hash — recompute the normative algorithm ──────────────────────

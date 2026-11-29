@@ -11,7 +11,7 @@ Right after installation, the studio has only two people: you, and your Assistan
 ## Step 1: Open the console and set a sign-in password
 
 1. On the computer where OffiCraft is installed, open the setup link printed at the end of installation in a browser. The link starts with `http://127.0.0.1:7755/?code=`. If OffiCraft is installed inside WSL2 on Windows, open it in a Windows browser.
-2. The screen is "Set the admin password", and the claim code is already filled in. Enter a new password twice (at least 8 characters) and click "Get started".
+2. The screen says "First time here — pick the password you will sign in with.", and the claim code is already filled in. Enter a new password twice (at least 8 characters) and click "Get started".
 
 After the password is set, the system automatically prepares this computer and wakes Mira. You do not need to do anything else.
 

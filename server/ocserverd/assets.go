@@ -323,7 +323,6 @@ func (s *apiServer) foldUserContextDTO() (*globalContextDTO, error) {
 		OwnerID:       wireOwnerID,
 		SchemaVersion: wireSchemaVersion,
 		IsDefault:     isDefault,
-		OrgName:       s.orgNameSnapshot(),
 	}, nil
 }
 

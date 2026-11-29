@@ -66,10 +66,14 @@ afterEach(() => {
 });
 
 describe("LoginPage — no second factor (the control)", () => {
-  it("renders ONLY a password field and sends no code", async () => {
+  it("renders the OffiCraft wordmark followed directly by ONLY a password field, and sends no code", async () => {
     const calls = stubLogin(() => [200, { token: "tok" }]);
     const utils = renderWall(false);
 
+    const form = utils.getByRole("form", { name: "登入" });
+    const wordmark = utils.getByRole("img", { name: "OffiCraft" });
+    expect(form.firstElementChild).toBe(wordmark);
+    expect(wordmark.nextElementSibling).toBe(utils.getByPlaceholderText("密碼"));
     expect(utils.queryByLabelText(L.codePlaceholder)).toBeNull();
 
     fireEvent.change(utils.getByPlaceholderText(L.passwordPlaceholder), {

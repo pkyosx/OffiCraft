@@ -10,7 +10,7 @@
 // the card's task-type sentences first (useTaskManualSuggestedRepliesContext),
 // then the card author's own chat sentences (useChatSuggestedRepliesContext).
 //
-// Same seam as useOrgName / useOwnerName: the values live on `/api/settings` and
+// Same seam as useOwnerName: the values live on `/api/settings` and
 // are read through `loadServerSettings`, never through a direct settings call of
 // their own (frontend/.claude/rules/data-layer.md: 所有 mount 都經
 // loadServerSettings). Several composers can be on screen at once — every card

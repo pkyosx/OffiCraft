@@ -172,7 +172,7 @@ func (s *apiServer) passkeyLocalhostURL(requestPort string) string {
 func (s *apiServer) passkeyRP(rpID, origin string) (*webauthn.WebAuthn, error) {
 	return webauthn.New(&webauthn.Config{
 		RPID:          rpID,
-		RPDisplayName: s.mfaIssuer(),
+		RPDisplayName: mfaIssuer,
 		RPOrigins:     []string{origin},
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			RequireResidentKey: protocol.ResidentKeyRequired(),

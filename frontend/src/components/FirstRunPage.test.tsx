@@ -102,8 +102,18 @@ describe("FirstRunPage", () => {
     await waitFor(() => expect(utils.onSuccess).toHaveBeenCalled());
   });
 
-  it("keeps the empty claim field focused when the URL carries no code", () => {
+  it("shows the wordmark, the intro and the three fields in that order, with the empty claim field focused when the URL carries no code", () => {
     const utils = renderPage();
+    const form = utils.getByRole("form", { name: "開始使用" });
+    const wordmark = utils.getByRole("img", { name: "OffiCraft" });
+    const intro = utils.getByText("第一次使用，先設定登入這個主控台的密碼。");
+    const claim = utils.getByLabelText("啟用碼");
+    const pwd = utils.getByLabelText("新密碼（至少 8 個字）");
+    expect(form.firstElementChild).toBe(wordmark);
+    expect(wordmark.nextElementSibling).toBe(intro);
+    expect(intro.nextElementSibling).toBe(claim);
+    expect(claim.nextElementSibling).toBe(pwd);
+    expect(pwd.nextElementSibling).toBe(utils.getByLabelText("再輸入一次新密碼"));
     expect(
       (utils.getByLabelText(f.claimPlaceholder) as HTMLInputElement).value
     ).toBe("");

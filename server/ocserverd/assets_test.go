@@ -279,9 +279,8 @@ func TestFoldUserContextDTO(t *testing.T) {
 	if err != nil {
 		t.Fatalf("foldUserContextDTO(default): %v", err)
 	}
-	if got == nil || got.Text != "" || !got.IsDefault || got.OwnerID != wireOwnerID ||
-		got.SchemaVersion != wireSchemaVersion || got.OrgName != api.orgNameSnapshot() {
-		t.Fatalf("default user context dto = %#v", got)
+	if want := (globalContextDTO{Text: "", OwnerID: "owner", SchemaVersion: 3, IsDefault: true}); got == nil || *got != want {
+		t.Fatalf("default user context dto = %#v, want %#v", got, want)
 	}
 
 	if err := d.PutUserContext(UserContext{Text: "studio rule"}); err != nil {

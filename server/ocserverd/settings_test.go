@@ -622,7 +622,7 @@ func TestCmdMFADisable(t *testing.T) {
 			settingTOTPSecret:        secret,
 			settingTOTPPendingSecret: "pending-secret",
 			settingTOTPLastStep:      "123",
-			settingOrgName:           "kept",
+			settingOwnerName:         "kept",
 		} {
 			if err := d.PutSetting(key, value); err != nil {
 				db.Close()
@@ -664,7 +664,7 @@ func TestCmdMFADisable(t *testing.T) {
 					t.Fatalf("GetSetting(%q): want nil, got %v (err=%v)", key, got, err)
 				}
 			}
-			kept, err := read.GetSetting(settingOrgName)
+			kept, err := read.GetSetting(settingOwnerName)
 			if err != nil || kept == nil || *kept != "kept" {
 				t.Fatalf("unrelated setting was changed: %v %v", kept, err)
 			}
@@ -698,7 +698,7 @@ func TestCmdPasskeyReset(t *testing.T) {
 		remote := newSoftPasskey(t, "reset-remote")
 		passkeyTestRegister(t, env, passkeyTestHost, passkeyTestOrigin, local)
 		passkeyTestRegister(t, env, passkeyTestDomain, passkeyTestDomainOrigin, remote)
-		if err := d.PutSetting(settingOrgName, "kept"); err != nil {
+		if err := d.PutSetting(settingOwnerName, "kept"); err != nil {
 			t.Fatalf("PutSetting: %v", err)
 		}
 		configPath := filepath.Join(dir, "absent.toml")
@@ -734,7 +734,7 @@ func TestCmdPasskeyReset(t *testing.T) {
 		if handle, err := d.GetSetting(settingPasskeyUserHandle); err != nil || handle != nil {
 			t.Fatalf("user handle: want cleared, got %v (err=%v)", handle, err)
 		}
-		if kept, err := d.GetSetting(settingOrgName); err != nil || kept == nil || *kept != "kept" {
+		if kept, err := d.GetSetting(settingOwnerName); err != nil || kept == nil || *kept != "kept" {
 			t.Fatalf("unrelated setting was changed: %v %v", kept, err)
 		}
 

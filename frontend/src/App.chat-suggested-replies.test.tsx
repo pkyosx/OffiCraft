@@ -12,9 +12,6 @@ function ListsProbe({ testId }: { testId: string }) {
 vi.mock("./hooks/useChatUnread", () => ({ useChatUnread: () => 0 }));
 vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => 0 }));
-vi.mock("./hooks/useOrgName", () => ({
-  useOrgName: (fallback: string) => ({ orgName: fallback }),
-}));
 vi.mock("./components/OfficePage", () => ({ OfficePage: () => <ListsProbe testId="office-lists" /> }));
 vi.mock("./components/RepliesPage", () => ({ RepliesPage: () => <ListsProbe testId="replies-lists" /> }));
 vi.mock("./components/TasksPage", () => ({ TasksPage: () => <ListsProbe testId="tasks-lists" /> }));

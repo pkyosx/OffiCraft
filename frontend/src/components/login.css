@@ -31,13 +31,11 @@
   color: var(--color-text-strong);
 }
 
-.login__title {
-  margin: 0;
-  text-align: center;
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--color-text-strong);
-  font-family: var(--font-title);
+/* Doubling the card gap gives the wordmark the same band as the card's top
+ * padding. Two classes so it outranks the `margin: 0` of whatever comes next
+ * (.login__hint on the first-run page). */
+.login__card > .login__logo + * {
+  margin-top: 16px;
 }
 
 .login__input {
@@ -104,11 +102,6 @@
   font-size: 13px;
   line-height: 1.6;
   color: var(--color-text-muted);
-}
-.login__hint--field {
-  margin-top: -8px;
-  text-align: left;
-  font-size: 12px;
 }
 .login__link {
   align-self: center;

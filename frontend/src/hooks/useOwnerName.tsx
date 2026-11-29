@@ -3,8 +3,8 @@
 // The nickname lives SERVER-SIDE now (DB owner.name, behind /api/settings) so
 // every device shows the same name. This hook is the profile pill's seam:
 // mount-fetch the stored value, PATCH on commit, and resolve to the localized
-// default when unset. Mirrors useOrgName (T-d693); unlike org.name the nickname
-// is NOT an agent read path (it never enters get_global_context).
+// default when unset. The nickname is NOT an agent read path (it never enters
+// get_global_context).
 //
 // Owner-only surface: the whole cockpit is owner-authed, and /api/settings is
 // owner-gated — a member/agent never reaches this write path. It replaces the
@@ -63,7 +63,7 @@ export function useOwnerName(fallback: string): UseOwnerName {
       api
         .patchServerSettings({ ownerName: trimmed })
         .then((s) => {
-          adoptServerSettings(s); // shared snapshot, see useOrgName (T-8115)
+          adoptServerSettings(s); // shared snapshot, see lib/sharedSnapshot
           setStored(s.ownerName);
         })
         .catch((e) => {

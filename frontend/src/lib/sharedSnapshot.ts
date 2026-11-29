@@ -5,8 +5,8 @@
 // WHY THIS EXISTS. In 2026-07, `GET /api/settings` measured 639,270 bytes
 // uncompressed on the production install — 373 kB gzipped, of which
 // `custom_themes` alone was 626,721 (98%) — and FIVE unrelated consumers each
-// fetched it for themselves on a single cockpit load: the topbar studio name
-// (hooks/useOrgName), the topbar owner nickname (hooks/useOwnerName), the
+// fetched it for themselves on a single cockpit load: the studio name in the
+// browser tab title, the topbar owner nickname (hooks/useOwnerName), the
 // display-pref login reconcile (i18n/index.tsx), the 外包 parallel cap
 // (hooks/useOutsourceWorkers) and the onboarding banner
 // (components/OnboardingBanner). Same URL, same second, five downloads. Nothing

@@ -357,7 +357,7 @@ The install command, run from the root of the repo (the code folder):
 bin/ocserver install
 ```
 
-When it finishes, it prints a one-time **claim code**. The claim code is used on the console's "Set the admin password" screen and sent together with the password; once the password is set, the claim code stops working immediately.
+When it finishes, it prints a one-time **claim code**. The claim code goes in the first field of the console's first-time setup screen and is sent together with the password; once the password is set, the claim code stops working immediately.
 
 ```bash
 bin/ocserver install --dry-run                       # only lists what it would do, changes nothing

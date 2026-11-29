@@ -174,10 +174,10 @@ export function ProfileDropdown({
   // whole dropdown — taking the setup key, the otpauth link AND the disable
   // button with it, which is the opposite of what an owner needs at that moment.
   //
-  // It can genuinely throw: the issuer/account baked into the URI come from the
-  // owner-settable org name and nickname, so a long enough studio name pushes
-  // the payload past what a QR symbol can hold. When that happens the primary
-  // path — the copyable key and the otpauth link — is still right there.
+  // It can genuinely throw: the account baked into the URI is the
+  // owner-settable nickname, so a long enough nickname pushes the payload past
+  // what a QR symbol can hold. When that happens the primary path — the
+  // copyable key and the otpauth link — is still right there.
   //
   // It MUST stay above the `if (!open)` gate below: a hook after an early
   // return changes the hook COUNT between the closed and open renders, which

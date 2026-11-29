@@ -53,7 +53,6 @@ func TestHandleGetGlobalContextApiGlobalContextGet(t *testing.T) {
 			"owner_id":       "owner",
 			"schema_version": 3,
 			"is_default":     true,
-			"org_name":       "",
 		})
 		dashboard.wantFrames()
 	})
@@ -71,7 +70,6 @@ func TestHandleGetGlobalContextApiGlobalContextGet(t *testing.T) {
 			"owner_id":       "owner",
 			"schema_version": 3,
 			"is_default":     false,
-			"org_name":       "",
 		})
 	})
 
@@ -219,7 +217,6 @@ func TestGlobalContextReceiptOf(t *testing.T) {
 			OwnerID:       "owner",
 			SchemaVersion: 3,
 			IsDefault:     true,
-			OrgName:       "Studio",
 		})
 		want := globalContextReceiptDTO{
 			IsDefault: true,

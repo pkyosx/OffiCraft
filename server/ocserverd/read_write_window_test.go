@@ -1331,7 +1331,7 @@ func TestAReadIsNotQueuedBehindAWriteTransactionOverSplitPools(t *testing.T) {
 		{name: "while a signing-key rotation waits for the write connection",
 			writeMethod: "POST", writePath: "/api/auth/signing-keys/rotate"},
 		{name: "while a settings patch waits for the write connection",
-			writeMethod: "PATCH", writePath: "/api/settings", wb: `{"org_name":"Harbour Yard"}`},
+			writeMethod: "PATCH", writePath: "/api/settings", wb: `{"owner_name":"Harbour Yard"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d, _, _ := windowDAL(t, "split pools")

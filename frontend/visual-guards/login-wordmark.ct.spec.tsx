@@ -3,14 +3,24 @@ import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { LoginWordmarkStory } from "./stories/LoginWordmarkStory";
 
-async function measure(page: Page) {
-  return await page.evaluate(() => {
+const BELOW_WORDMARK = {
+  login: ".login__input[type='password']",
+  "first-run": ".login__hint",
+} as const;
+
+const GAP_BELOW_WORDMARK = {
+  login: 32,
+  "first-run": 32,
+} as const;
+
+async function measure(page: Page, belowSelector: string) {
+  return await page.evaluate((belowSelector) => {
     const rect = (s: string) => (document.querySelector(s) as Element).getBoundingClientRect();
     const doc = document.scrollingElement as HTMLElement;
     const card = rect(".login__card");
     const svg = rect(".login__card svg[aria-label='OffiCraft']");
     const letters = rect(".login__card svg[aria-label='OffiCraft'] [data-part='letters']");
-    const title = rect(".login__title");
+    const below = rect(belowSelector);
     return {
       page: { scroll: doc.scrollWidth, client: doc.clientWidth },
       card: { left: card.left, right: card.right },
@@ -22,9 +32,9 @@ async function measure(page: Page) {
         bottom: letters.bottom,
         ratio: letters.width / letters.height,
       },
-      titleTop: title.top,
+      belowTop: below.top,
     };
-  });
+  }, belowSelector);
 }
 
 for (const which of ["login", "first-run"] as const) {
@@ -35,10 +45,10 @@ for (const which of ["login", "first-run"] as const) {
     await page.setViewportSize({ width: 1440, height: 900 });
     const cmp = await mount(<LoginWordmarkStory page={which} />);
     await expect(cmp.getByRole("img", { name: "OffiCraft" })).toBeVisible();
-    const desktop = await measure(page);
+    const desktop = await measure(page, BELOW_WORDMARK[which]);
 
     await page.setViewportSize({ width: 390, height: 844 });
-    const phone = await measure(page);
+    const phone = await measure(page, BELOW_WORDMARK[which]);
     console.log(`${which} wordmark ` + JSON.stringify({ desktop, phone }));
 
     for (const [at, m] of [
@@ -52,7 +62,8 @@ for (const which of ["login", "first-run"] as const) {
       expect(m.letters.right, `${at} the letters are cut off`).toBeLessThanOrEqual(m.svg.right + 0.5);
       expect(m.letters.top, `${at} the letters are cut off`).toBeGreaterThanOrEqual(m.svg.top - 0.5);
       expect(m.letters.bottom, `${at} the letters are cut off`).toBeLessThanOrEqual(m.svg.bottom + 0.5);
-      expect(m.svg.bottom, `${at} the wordmark overlaps the title`).toBeLessThanOrEqual(m.titleTop);
+      expect(m.svg.bottom, `${at} the wordmark overlaps the element below it`).toBeLessThanOrEqual(m.belowTop);
+      expect(m.belowTop - m.svg.bottom, `${at} the gap below the wordmark`).toBeCloseTo(GAP_BELOW_WORDMARK[which], 0);
     }
     expect(phone.letters.ratio, "[390px] the wordmark is stretched").toBeCloseTo(desktop.letters.ratio, 1);
   });

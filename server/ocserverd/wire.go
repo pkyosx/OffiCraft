@@ -141,8 +141,6 @@ type settingsDTO struct {
 
 	DeveloperMode bool `json:"developer_mode"`
 
-	OrgName string `json:"org_name"`
-
 	OwnerName string `json:"owner_name"`
 	// PushContactEmail is the VAPID subject; "" = Web Push is not delivered at all.
 	PushContactEmail string `json:"push_contact_email"`
@@ -765,8 +763,6 @@ type globalContextDTO struct {
 	OwnerID       string `json:"owner_id"`
 	SchemaVersion int    `json:"schema_version"`
 	IsDefault     bool   `json:"is_default"`
-
-	OrgName string `json:"org_name"`
 }
 
 // bootDocDTO: SizeChars/CapChars are served because the cap lives on the

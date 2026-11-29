@@ -97,9 +97,8 @@ export function FirstRunPage({
 
   return (
     <div className="login">
-      <form className="login__card" onSubmit={handleSubmit}>
+      <form className="login__card" aria-label={t.firstRun.submit} onSubmit={handleSubmit}>
         <LoginBrand />
-        <h1 className="login__title">{t.firstRun.title}</h1>
         <p className="login__hint">{t.firstRun.intro}</p>
 
         <input
@@ -116,8 +115,6 @@ export function FirstRunPage({
             if (error) setError("");
           }}
         />
-        <p className="login__hint login__hint--field">{t.firstRun.claimHint}</p>
-
         <input
           className="login__input"
           type="password"

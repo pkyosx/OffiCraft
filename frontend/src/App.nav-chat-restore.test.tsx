@@ -30,11 +30,6 @@ import { zh } from "./i18n/locales/zh";
 vi.mock("./hooks/useChatUnread", () => ({ useChatUnread: () => 0 }));
 vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => ({ open: 0 }) }));
-vi.mock("./hooks/useOrgName", () => ({
-  useOrgName: (fallback: string) => ({
-    orgName: fallback,
-  }),
-}));
 // PARTIAL mock, not a whole-module factory. The real module also exports
 // OwnerNameProvider — App wraps its whole tree in it — and useOwnerDisplayName.
 // A factory mock returning only `useOwnerName` silently drops the other two, and

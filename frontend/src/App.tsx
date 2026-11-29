@@ -35,7 +35,6 @@ import { AttachmentModalHost } from "./components/AttachmentModalHost";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
 import { PushNotifications } from "./components/PushNotifications";
-import { useOrgName } from "./hooks/useOrgName";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { ChatSuggestedRepliesProvider, useChatSuggestedReplies } from "./hooks/useChatSuggestedReplies";
 import {
@@ -75,10 +74,7 @@ function writeLastOfficeChat(id: string | undefined): void {
 
 export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   const { t, msg } = useI18n();
-  // The studio name is server-backed (T-d693); the localized dict string is the
-  // fallback until the fetch lands / when the owner has not named the studio.
-  const { orgName } = useOrgName(t.orgName);
-  // The owner nickname is server-backed too (T-0b41), so the topbar pill syncs
+  // The owner nickname is server-backed (T-0b41), so the topbar pill syncs
   // across devices; t.user is the fallback until the fetch lands / when unset.
   const { ownerName: userName, setOwnerName } = useOwnerName(t.user);
   const chatSuggestedReplies = useChatSuggestedReplies();
@@ -86,14 +82,9 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   // No 備份健康 indicator in the topbar (T-5e71, owner 2026-08-02): the backup
   // verdict now lives in Settings › 系統更新與備份 next to the software update
   // it belongs with. The topbar carries no status lights.
-  // The browser-tab title tracks the studio name (owner ask: "Can title align
-  // with our org name").
-  // orgName already resolves to t.orgName when the server value is empty/unloaded
-  // (see useOrgName), so the fallback flows through here for free. index.html's
-  // static <title> is only the pre-mount / pre-auth first paint.
   useEffect(() => {
-    document.title = orgName;
-  }, [orgName]);
+    document.title = "OffiCraft";
+  }, []);
   // Navigational state (page tab / settings overlay / member selections) lives
   // in the URL hash — a refresh (incl. the top-bar reload button) restores the
   // same view, and every view is deep-linkable. See lib/hashRoute.ts.

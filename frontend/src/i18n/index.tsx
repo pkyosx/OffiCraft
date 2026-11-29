@@ -88,8 +88,8 @@ const DICTS: Record<Locale, Dict> = { zh, en };
 // BEFORE login, and /api/settings is unreachable pre-auth (401). So localStorage
 // is the pre-auth CACHE (zero-flash first paint) and the server is the
 // cross-device TRUTH, reconciled in at login and written back to the cache.
-// NOTE: neither the studio/org name (T-d693) nor the owner nickname (T-0b41) is
-// here — those are server-only (see hooks/useOrgName + hooks/useOwnerName).
+// NOTE: the owner nickname (T-0b41) is not here — it is server-only (see
+// hooks/useOwnerName).
 const LS_LANGUAGE = "oc.language";
 
 // The layout-width pref (T-756f) rides the SAME dual-layer contract. It differs

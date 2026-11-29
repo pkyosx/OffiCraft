@@ -10,7 +10,6 @@ const MONTHS_EN = [
 ];
 
 export const en: Dict = {
-  orgName: "AI Office",
   user: "CEO (You)",
   common: {
     emptyValue: "-",
@@ -1033,7 +1032,6 @@ export const en: Dict = {
     },
   },
   login: {
-    title: "Sign in",
     passwordPlaceholder: "Password",
     submit: "Sign in",
     submitting: "Signing in…",
@@ -1075,11 +1073,8 @@ export const en: Dict = {
     passkeyIpHintTail: "instead",
   },
   firstRun: {
-    title: "Set the admin password",
     intro: "First time here — pick the password you will sign in with.",
     claimPlaceholder: "Claim code",
-    claimHint:
-      "The claim code is printed in the server's startup log — only this machine's owner can read it.",
     passwordPlaceholder: "New password (at least 8 characters)",
     confirmPlaceholder: "Repeat the new password",
     submit: "Get started",

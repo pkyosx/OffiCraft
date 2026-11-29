@@ -1,8 +1,8 @@
 // Mock adapter parity for the owner nickname (settings; T-0b41): "" out of the
 // box, a PATCH trims + persists it within the session (so a reload reads it
 // back), an over-cap value 422s (writing nothing), and an empty value clears
-// it. Mirrors the studio-name (org_name) mock parity. Unlike org_name the
-// nickname never enters the agent read path, so there is no global-context leg.
+// it. The nickname never enters the agent read path, so there is no
+// global-context leg.
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { mockApi, __resetMock } from "./mock";
