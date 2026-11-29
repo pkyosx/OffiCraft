@@ -248,6 +248,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Range.prototype.getBoundingClientRect = originalRangeRect;
   Range.prototype.getClientRects = originalRangeRects;
 });
@@ -799,6 +800,74 @@ describe("RepliesPage", () => {
     );
     expect(line(), "the loaded list's length from then on").toBe("2 張請示卡 · 近 24 小時");
     expect(getByTestId("replies-answered-window").textContent).toBe("近 24 小時");
+  });
+
+  it("each label draws its first 30 cards and 30 more whenever the list's end scrolls near; the count line still counts every matching card", async () => {
+    const observers: { cb: IntersectionObserverCallback; target: Element | null }[] = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        entry: { cb: IntersectionObserverCallback; target: Element | null };
+        constructor(cb: IntersectionObserverCallback) {
+          this.entry = { cb, target: null };
+          observers.push(this.entry);
+        }
+        observe(el: Element) {
+          this.entry.target = el;
+        }
+        disconnect() {
+          observers.splice(observers.indexOf(this.entry), 1);
+        }
+      }
+    );
+    const scrollEndIntoView = () =>
+      act(() => {
+        for (const o of [...observers]) {
+          o.cb([{ isIntersecting: true, target: o.target } as IntersectionObserverEntry], {} as IntersectionObserver);
+        }
+      });
+    const now = Date.now() / 1000;
+    for (let i = 0; i < 70; i++) {
+      __injectMockReplyCard(
+        mkCard({
+          id: `rc-w${i}`,
+          createdTs: now - 60 - i,
+          task: i < 65 ? { id: "T-1", typeKey: "", title: "t", priority: "high" } : null,
+        })
+      );
+    }
+    for (let i = 0; i < 40; i++) {
+      __injectMockReplyCard(
+        mkCard({
+          id: `rc-a${i}`,
+          status: "answered",
+          answeredTs: now - 60 - i,
+          answer: { optionIdxs: [0], text: "", attachments: [] },
+        })
+      );
+    }
+    const { findAllByTestId, getByTestId, queryByTestId } = renderPage();
+    await findAllByTestId("waiting-card");
+    const line = () => getByTestId("replies-count-line").textContent;
+
+    expect(paneIds("waiting-card")).toHaveLength(30);
+    expect(line()).toBe("70 張請示卡");
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(60);
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(70);
+    expect(queryByTestId("replies-more-sentinel"), "control: nothing left to draw").toBeNull();
+
+    toggleFilter("filter-priority", "high");
+    expect(paneIds("waiting-card"), "a filter starts again from the first page").toHaveLength(30);
+    expect(line()).toBe("65 張請示卡");
+    toggleFilter("filter-priority", "high");
+
+    await showHandled();
+    await waitFor(() => expect(paneIds("answered-card")).toHaveLength(30));
+    expect(line()).toBe("40 張請示卡 · 近 24 小時");
+    scrollEndIntoView();
+    expect(paneIds("answered-card")).toHaveLength(40);
   });
 
   it("a count not known yet is left off the line under the toolbar, which stays in place: while the first read is out, and 近期已回覆's under a filter until its list is loaded", async () => {
