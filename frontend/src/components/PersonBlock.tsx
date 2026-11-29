@@ -5,15 +5,14 @@ import "./person-block.css";
 
 /** The person a card is about, under its first line: the asker on a reply
  * card, the assignee on a task card. Avatar, the name in bold, a muted second
- * line (role, or an outsource worker's task), and an optional control at the
- * end (轉派). The avatar opens that person's chat when there is one. */
+ * line (role, or an outsource worker's task). The avatar opens that person's
+ * chat when there is one. */
 export function PersonBlock({
   name,
   avatar,
   openLabel,
   onOpen,
   sub,
-  end,
   testId,
   avatarTestId,
   nameTestId,
@@ -25,7 +24,6 @@ export function PersonBlock({
   /** The avatar button's name and tooltip, e.g. 傳訊息給開卡人. */
   openLabel?: string;
   onOpen?: () => void;
-  end?: ReactNode;
   testId?: string;
   avatarTestId?: string;
   nameTestId?: string;
@@ -64,7 +62,6 @@ export function PersonBlock({
           sub && <div className="person-block__sub">{sub}</div>
         )}
       </div>
-      {end}
     </div>
   );
 }

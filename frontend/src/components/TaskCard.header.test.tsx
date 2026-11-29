@@ -469,14 +469,15 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(previousOf("正職轉派後")).toBe("阿哲");
   });
 
-  it("未指派 assignee block is plain text (no avatar, no chat to open), keeping only 轉派", async () => {
+  it("未指派 assignee block is plain text (no avatar, no chat to open, no button), and 轉派 stays on the first line", async () => {
     __injectMockTask(
       mkTask({ title: "未指派", executorKind: "outsource", executorId: "" })
     );
     const { findByTestId } = renderPage();
     const row = await findByTestId("task-assignee-row");
     expect(row.querySelector(".person-block__avatar")).toBeNull();
-    expect([...row.querySelectorAll("button")].map((b) => b.getAttribute("data-testid"))).toEqual(["task-reassign"]);
+    expect(row.querySelectorAll("button")).toHaveLength(0);
+    expect((await findByTestId("task-reassign")).closest(".task-card__head-top")).not.toBeNull();
     expect(
       row.querySelector('[data-testid="task-executor"]')?.textContent
     ).toBe("未指派");

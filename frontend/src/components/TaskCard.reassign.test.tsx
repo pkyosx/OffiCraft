@@ -103,16 +103,26 @@ describe("TaskCard 轉派 entry + dialog", () => {
     expect(within(dialog).queryByTestId("reassign-member-mira")).toBeNull();
   });
 
-  it("puts the 轉派 icon at the end of the assignee block — never the 狀態 dropdown (owner 2026-07-18)", async () => {
+  it("puts the 轉派 icon at the end of the card's first line, just before the expand mark, and clicking it opens the dialog without toggling the card", async () => {
     __injectMockTask(mkTask({ title: "入口鎖" }));
     const { findByTestId } = renderPage();
 
-    // The owner's ruling that 轉派 lives beside WHO owns the task.
     const reassign = await findByTestId("task-reassign");
-    const block = reassign.closest(".person-block");
-    expect(block).not.toBeNull();
-    expect(block!.lastElementChild).toBe(reassign);
-    expect(block!.querySelector('[data-testid="task-executor"]')).not.toBeNull();
+    const card = await findByTestId("task-card");
+    expect(reassign.parentElement!.className).toBe("task-card__head-top");
+    expect(reassign.nextElementSibling!.getAttribute("data-testid")).toBe("task-expand-mark");
+    expect(reassign.classList.contains("card-head__icon-btn")).toBe(true);
+    expect(within(await findByTestId("task-assignee-row")).queryByTestId("task-reassign")).toBeNull();
+
+    const before = card.getAttribute("aria-expanded");
+    fireEvent.click(reassign);
+    const dialog = await findByTestId("reassign");
+    expect(card.getAttribute("aria-expanded")).toBe(before);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(document.querySelector('[data-testid="reassign"]')).toBeNull());
+    expect(dialog.isConnected).toBe(false);
+    expect(card.getAttribute("aria-expanded")).toBe(before);
 
     // And it is NOT smuggled back into the 狀態 badge dropdown: opening that
     // menu shows only 標記重複 / 終止, never 轉派.

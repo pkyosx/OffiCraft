@@ -13,14 +13,11 @@
 //               the ▸/▾ expand indicator owning the top-right corner (the ⋮
 //               owner menu was deleted once its items moved to that dropdown —
 //               owner 2026-07-17); row 2 is the title; then the label column: 任務類型 /
-//               負責人 / 建立者 / 到期日 / 識別鍵 (URL values open target=_blank). The 負責人
-//               value carries a 轉派 icon button to its right (SwapIcon — a
-//               two-way swap glyph; click → TaskReassignDialog),
-//               owner 2026-07-18: 轉派 is a hand-over-to-a-new-executor action,
-//               so it lives next to WHO owns the task, not in the 狀態 dropdown
-//               (which owner emptied of everything but 標記重複/終止) nor in a
-//               restored ⋮ menu. Shown only while the task is non-terminal —
-//               the server 409s a reassign on a closed task.
+//               負責人 / 建立者 / 到期日 / 識別鍵 (URL values open target=_blank). Row 1
+//               ends with the 轉派 icon button (SwapIcon; click →
+//               TaskReassignDialog) just before the expand indicator, shown
+//               only while the task is non-terminal — the server 409s a
+//               reassign on a closed task.
 
 //   progress  — the SERVER-computed 完成 N／總 N (never recomputed here) + a
 //               bar, and 已歷時 ticking from created_ts (closed tasks freeze
@@ -1900,6 +1897,19 @@ export function TaskCard({
                straight through the closest() interaction filter to the card
                toggle, exactly like a click on the title. aria-expanded on the
                card article already carries this state to AT. ── */}
+          {/* 轉派 is hidden on a closed task: the server 409s a reassign there. */}
+          {!closed && (
+            <button
+              type="button"
+              className="card-head__icon-btn task-card__reassign"
+              title={t.tasks.reassign}
+              aria-label={t.tasks.reassign}
+              data-testid="task-reassign"
+              onClick={() => setReassignOpen(true)}
+            >
+              <SwapIcon size={14} />
+            </button>
+          )}
           <span
             className="task-card__expand-mark"
             data-testid="task-expand-mark"
@@ -1918,30 +1928,12 @@ export function TaskCard({
             capability lives: the MCP tool is now `update_task` (one tool, both
             fields), while POST /api/tasks/{id}/title stays on the HTTP surface
             for this client. */}
-        {/* 轉派 sits at the end of the assignee block (owner 2026-07-18: it
-            hands the task to a new executor, so it belongs beside WHO owns
-            it); shown only while the task is open — the server 409s a
-            reassign on a closed task. */}
         <PersonBlock
           name={executorText}
           avatar={unassigned ? null : assigneeAvatar ?? { kind: avatarKindForMember({ id: task.executorId }) }}
           openLabel={t.tasks.messageAssignee}
           onOpen={assigneePeerId ? () => openChat(assigneePeerId) : undefined}
           sub={unassigned ? undefined : member ? roleLabel(t, member) : task.executorKind === "outsource" ? t.tasks.outsource : undefined}
-          end={
-            !closed && (
-              <button
-                type="button"
-                className="card-head__icon-btn"
-                title={t.tasks.reassign}
-                aria-label={t.tasks.reassign}
-                data-testid="task-reassign"
-                onClick={() => setReassignOpen(true)}
-              >
-                <SwapIcon size={14} />
-              </button>
-            )
-          }
           testId="task-assignee-row"
           avatarTestId={assigneePeerId ? "task-assignee-link" : undefined}
           nameTestId="task-executor"

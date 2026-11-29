@@ -47,6 +47,3 @@ button.person-block__avatar:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.person-block > :last-child:not(.person-block__who) {
-  flex: none;
-}

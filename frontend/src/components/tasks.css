@@ -223,7 +223,7 @@
 }
 
 /* head: the badge row (狀態 icon · ☑ #<task id> · 優先權 · 轉派中) shares row 1
-   with the ▸/▾ expand indicator pinned at the card's top-right; the title sits
+   with the ⇄ 轉派 button and the ▸/▾ expand indicator at the card's top-right; the title sits
    on row 2; then the aligned label column. */
 .task-card__head {
   display: flex;
@@ -911,6 +911,11 @@ button.task-card__status-icon--duplicated {
   left: 0;
   right: auto;
   min-width: 132px;
+}
+
+.task-card__reassign {
+  flex: none;
+  align-self: center;
 }
 
 /* ── ▸/▾ expand indicator (v5) ──
