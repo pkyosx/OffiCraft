@@ -416,6 +416,7 @@ describe("reply-card writes reconcile without any event stream", () => {
         <TaskReplyCard replyCardId="rc-gate" initialStatus={null} />
       </I18nProvider>
     );
+    fireEvent.click(container.querySelector('[data-testid="task-reply-card"]')!);
     await waitFor(() =>
       expect(container.querySelector(".reply-option")).toBeTruthy()
     );

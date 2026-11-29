@@ -57,7 +57,7 @@ const surfaces: {
   name: string;
   mount: () => Utils;
   open: (u: Utils) => Promise<void>;
-  /** Whether opening means a gesture the box may answer with focus. */
+  /** Whether opening the card focuses the box. */
   focusesOnOpen: boolean;
   /** Brings a settled card back into view; the replies page files it under a
    * collapsed pane, as it does any answered card. */
@@ -80,7 +80,9 @@ const surfaces: {
   {
     name: "task",
     mount: () => render(withBystander(<TaskReplyCard replyCardId={CARD_ID} />)),
-    open: async () => {},
+    open: async (u) => {
+      fireEvent.click(u.getByTestId("task-reply-card"));
+    },
     focusesOnOpen: false,
     showSettled: async () => {},
   },
@@ -142,7 +144,7 @@ describe.each(surfaces)("$name", ({ mount, open, focusesOnOpen, showSettled }) =
     expect(u.container.querySelector(".reply-composer")).not.toBeNull();
   });
 
-  it(`${focusesOnOpen ? "focuses the box when opened" : "has no open gesture, so never takes focus"}`, async () => {
+  it(`${focusesOnOpen ? "focuses the box when opened" : "leaves the box unfocused when opened"}`, async () => {
     const u = await opened();
     const input = u.getByTestId("reply-secret-input");
     if (focusesOnOpen) expect(document.activeElement).toBe(input);
@@ -552,14 +554,15 @@ describe("collapsed", () => {
 });
 
 describe("arrival", () => {
-  it("a card that merely arrives on the task surface leaves focus where it was", async () => {
+  it("a card that arrives on the task surface stays shut and takes no focus", async () => {
     const u = render(withBystander(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />));
     const bystander = u.getByTestId("bystander") as HTMLInputElement;
     bystander.focus();
     await act(async () => {
       __injectMockReplyCard(mkCard());
     });
-    await u.findByTestId("reply-secret-box");
+    await waitFor(() => expect(u.container.querySelector(".reply-card__summary")).not.toBeNull());
+    expect(u.queryByTestId("reply-secret-box")).toBeNull();
     expect(document.activeElement).toBe(bystander);
   });
 
