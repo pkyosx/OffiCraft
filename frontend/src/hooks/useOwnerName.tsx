@@ -63,7 +63,7 @@ export function useOwnerName(fallback: string): UseOwnerName {
       api
         .patchServerSettings({ ownerName: trimmed })
         .then((s) => {
-          adoptServerSettings(s); // shared snapshot, see lib/sharedSnapshot (T-8115)
+          adoptServerSettings(s); // shared snapshot, see lib/sharedSnapshot
           setStored(s.ownerName);
         })
         .catch((e) => {

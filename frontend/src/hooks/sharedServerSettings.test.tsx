@@ -123,8 +123,7 @@ describe("shared /api/settings snapshot", () => {
       expect(screen.getByTestId("cap").textContent).toBe("4")
     );
 
-    // 🔴 THE assertion. Five consumers, one round trip. Before the merge this
-    // read 5.
+    // 🔴 THE assertion. Five consumers, one round trip.
     expect(h.getServerSettings).toHaveBeenCalledTimes(1);
     // …and nobody lost their value to the sharing.
     expect(screen.getByTestId("cap-chars").textContent).toBe("20000");
