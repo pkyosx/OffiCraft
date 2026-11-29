@@ -2488,11 +2488,7 @@ export const zh = {
     themeAvatarChoose: "選擇圖片",
     themeAvatarClear: "清除",
     themeAvatarInvalid: "圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。",
-    // ── 工作室 logo + 導覽圖示 (T-ea81) ──
-    themeLogoSection: "工作室 Logo",
-    themeLogoHint:
-      "存在主題裡(PNG / JPEG / WEBP,上限 64 KB),目前畫面上不顯示:頂欄一律顯示 OffiCraft 字樣。",
-    themeLogo: "Logo",
+    // ── 導覽圖示 ──
     themeNavIconsSection: "導覽圖示",
     themeNavIconsHint:
       "可為每個導覽頁籤各上傳一張圖示(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建圖示。",

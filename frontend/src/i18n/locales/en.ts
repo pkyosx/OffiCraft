@@ -2451,11 +2451,7 @@ export const en: Dict = {
     themeAvatarClear: "Clear",
     themeAvatarInvalid:
       "Invalid image — only a PNG / JPEG / WEBP file up to 64 KB is accepted.",
-    // ── studio logo + nav-tab icons (T-ea81) ──
-    themeLogoSection: "Studio logo",
-    themeLogoHint:
-      "Saved with the theme (PNG / JPEG / WEBP, max 64 KB). It is not shown on screen for now: the top bar always shows the OffiCraft wordmark.",
-    themeLogo: "Logo",
+    // ── nav-tab icons ──
     themeNavIconsSection: "Navigation icons",
     themeNavIconsHint:
       "Upload an icon per nav tab (PNG / JPEG / WEBP, max 64 KB). Leave empty to keep the built-in icon.",

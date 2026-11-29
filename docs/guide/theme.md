@@ -37,7 +37,7 @@ For an animated background, you can choose how it plays under "Background animat
 
 "New" in **Settings › Theme** creates a custom theme and opens the editor. The new theme is based on Office · Dark (no background), and its name starts as "New theme".
 
-In the editor you can change the name, colors, wording, fonts, avatars, studio logo, navigation icons, and outer canvas. Everything except colors can be left blank; anything left blank uses the built-in design.
+In the editor you can change the name, colors, wording, fonts, avatars, navigation icons, and outer canvas. Everything except colors can be left blank; anything left blank uses the built-in design.
 
 A saved custom theme is not applied automatically. It is applied only when you choose it in the theme settings or put it into a time slot.
 

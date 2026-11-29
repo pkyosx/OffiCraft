@@ -493,13 +493,14 @@ describe("ThemeSettings · colour editing", () => {
     expect(utils.queryByText("--color-accent")).toBeNull();
   });
 
-  it("round-trips an edited colour value through save", async () => {
+  it("round-trips an edited colour value through save, keeping the theme's logo", async () => {
     setToken("owner-token");
     const utils = await renderManage();
     await importBundle(utils, {
       id: "midnight",
       name: "午夜藍",
       colors: { "--color-accent": "#0b1020" },
+      logo: "data:image/png;base64,iVBORw0KGgoB",
     });
     await openEditor(utils, "午夜藍");
     // The value text field carries the friendly label as its accessible name.
@@ -510,6 +511,7 @@ describe("ThemeSettings · colour editing", () => {
 
     const b = await savedTheme("midnight");
     expect(b?.colors["--color-accent"]).toBe("#ffffff");
+    expect(b?.logo).toBe("data:image/png;base64,iVBORw0KGgoB");
   });
 
   it("saves an edit to a theme the server already stores under a seasonal theme's id", async () => {
@@ -942,7 +944,7 @@ describe("ThemeSettings · outer-canvas background", () => {
     expect(within(canvasBgSlots(utils)).queryByLabelText(s.themeCanvasBgMode)).toBeNull();
   });
 
-  // T-72da. readValidatedImage is shared by FOUR file pickers, and before this
+  // T-72da. readValidatedImage is shared by every image picker, and before this
   // it hard-coded the avatar gate. Relaxing only the server would have produced
   // the worst possible shape: the server accepts the owner's background, and the
   // cockpit still refuses it at the picker with "invalid image" — so the owner

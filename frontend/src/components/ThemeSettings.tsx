@@ -203,18 +203,19 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     owner: useRef<HTMLInputElement>(null),
     assistant: useRef<HTMLInputElement>(null),
   };
-  // Studio logo: a single embedded base64 data URI ("" = none); kept in the
-  // theme but not drawn anywhere. Per-nav-tab icons: key → embedded data URI.
-  // Both go through the SAME image gate as avatars; upload errors surfaced
-  // inline in their own section.
+  // Studio logo: the bundle's embedded data URI ("" = none). Nothing draws or
+  // edits it, but saving must write it back or an edit would silently drop it.
+  // Per-nav-tab icons: key → embedded data URI, through the SAME image gate as
+  // avatars; upload errors surfaced inline in their own section.
   const [editLogo, setEditLogo] = useState<string>("");
   const [editNavIcons, setEditNavIcons] = useState<
     Partial<Record<NavIconKey, string>>
   >({});
   // Outer-canvas background tile (T-081b): a single embedded base64 data URI
-  // ("" = none, the canvas stays the plain --color-bg colour). SAME image gate
-  // as the logo. Only this ONE zone is offered — the topbar / nav / main zones
-  // sit under text and are deliberately colour-only.
+  // ("" = none, the canvas stays the plain --color-bg colour). Same safety gate
+  // as avatars, on the background size caps. Only this ONE zone is offered —
+  // the topbar / nav / main zones sit under text and are deliberately
+  // colour-only.
   const [editCanvasBg, setEditCanvasBg] = useState<string>("");
   // How that tile is laid down (T-081b) — tile (repeat both axes, the historical
   // and default behaviour) or sides (one copy against each viewport edge).
@@ -222,7 +223,6 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     DEFAULT_BACKGROUND_MODE
   );
   const [brandError, setBrandError] = useState("");
-  const logoInputRef = useRef<HTMLInputElement>(null);
   const canvasBgInputRef = useRef<HTMLInputElement>(null);
   const navIconInputRefs = {
     office: useRef<HTMLInputElement>(null),
@@ -508,7 +508,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
   // Read one picked file as a base64 data URI and VALIDATE it through the shared
   // client validator (mime whitelist + size + magic bytes — the same gate the
   // server enforces). `validate` selects WHICH size caps apply and defaults to
-  // the avatar caps (64 KiB), which is what avatars / logo / nav-icons want; the
+  // the avatar caps (64 KiB), which is what avatars / nav-icons want; the
   // canvas background passes isValidBackgroundValue instead (1 MiB).
   // The SAFETY half of the gate — raster mime allowlist, SVG refusal, magic
   // bytes — is identical either way and is never relaxed. If a caller forgets to
@@ -561,20 +561,6 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     setEditError("");
   }
 
-  async function handleLogoPicked(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    setBrandError("");
-    const dataUri = await readValidatedImage(file);
-    if (dataUri === null) {
-      setBrandError(t.settings.themeAvatarInvalid);
-      return;
-    }
-    setEditLogo(dataUri);
-    setEditError("");
-  }
-
   async function handleCanvasBgPicked(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -592,12 +578,6 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
 
   function clearCanvasBg() {
     setEditCanvasBg("");
-    setBrandError("");
-    setEditError("");
-  }
-
-  function clearLogo() {
-    setEditLogo("");
     setBrandError("");
     setEditError("");
   }
@@ -688,9 +668,8 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
 
     // Same for nav-tab icons — keep only the tabs that hold an image (an absent
     // tab keeps its built-in icon). A pack's guide icon is accepted on import
-    // but dropped here: no tab shows it any more. The logo is a single value
-    // (absent = built-in mark). Both already passed the shared image gate at
-    // upload time.
+    // but dropped here: no tab shows it any more. Each icon already passed the
+    // shared image gate at upload time.
     const navIcons: Partial<Record<NavIconKey, string>> = {};
     for (const key of NAV_TAB_KEYS) {
       const v = editNavIcons[key];
@@ -1099,55 +1078,6 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
             })}
           </div>
           {avatarError && <div className="set-error">{avatarError}</div>}
-
-          {/* ── studio logo (工作室 logo) ── */}
-          <div className="ts-section-label">
-            <TitleWithInfo title={t.settings.themeLogoSection} hint={t.settings.themeLogoHint} />
-          </div>
-          <div className="ts-avatar-slots">
-            <div className="ts-avatar-slot">
-              <div className="ts-avatar-label">{t.settings.themeLogo}</div>
-              <div className="ts-avatar-row">
-                <span
-                  className="avatar ts-avatar-preview"
-                  style={{ width: 48, height: 48 }}
-                >
-                  {editLogo ? (
-                    <img
-                      className="avatar__img"
-                      src={editLogo}
-                      alt=""
-                      width={48}
-                      height={48}
-                      draggable={false}
-                    />
-                  ) : (
-                    <UserIcon size={24} className="avatar__glyph" />
-                  )}
-                </span>
-                <input
-                  ref={logoInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  className="ts-file"
-                  aria-label={t.settings.themeLogo}
-                  onChange={handleLogoPicked}
-                />
-                <button
-                  type="button"
-                  className="doc-btn"
-                  onClick={() => logoInputRef.current?.click()}
-                >
-                  {t.settings.themeAvatarChoose}
-                </button>
-                {editLogo && (
-                  <button type="button" className="doc-btn" onClick={clearLogo}>
-                    {t.settings.themeAvatarClear}
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
 
           {/* ── nav-tab icons (導覽圖示) — per-tab icon image upload ── */}
           <div className="ts-section-label">
