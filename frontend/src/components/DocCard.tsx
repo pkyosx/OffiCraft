@@ -519,7 +519,7 @@ export function DocCard({
                 disabled: doc === null,
               }}
               history={
-                history && (
+                history && doc !== null && (
                   <DocumentHistoryEntry
                     {...history}
                     onReset={onReset ? () => void run(() => onReset()) : undefined}

@@ -12,8 +12,8 @@
 // what has not arrived. InsightCard already gates its pencil on
 // `loading || error`; DocDetail was the one editable doc surface that did not.
 //
-// This test hangs getGlobalContext forever, so the 使用者自訂 block stays null
-// for the whole test — the load-pending state, held still.
+// getGlobalContext either hangs forever (the load-pending state, held still) or
+// rejects, so the 使用者自訂 block stays null for the whole test.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, fireEvent } from "@testing-library/react";
@@ -24,8 +24,11 @@ import { __resetMock } from "../api/mock";
 
 const s = zh.settings;
 
-// Everything rides the real mock adapter EXCEPT the global-context read, which
-// never settles. Keeping the rest real means this test exercises the true
+const globalContextRead = vi.hoisted(() => ({
+  impl: (): Promise<never> => new Promise(() => {}),
+}));
+
+// Everything rides the real mock adapter EXCEPT the global-context read. Keeping the rest real means this test exercises the true
 // SettingsPage wiring rather than a hand-built stand-in.
 vi.mock("../api", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../api")>();
@@ -33,7 +36,7 @@ vi.mock("../api", async (importOriginal) => {
     ...mod,
     api: {
       ...mod.api,
-      getGlobalContext: () => new Promise(() => {}),
+      getGlobalContext: () => globalContextRead.impl(),
     },
   };
 });
@@ -43,7 +46,11 @@ beforeEach(() => {
 });
 
 describe("SettingsPage · DocDetail load gate (T-2d99)", () => {
-  it("編輯 is disabled while the doc is still loading, so no blank save can fire", async () => {
+  it.each([
+    ["still loading", (): Promise<never> => new Promise(() => {})],
+    ["unreadable", (): Promise<never> => Promise.reject(new Error("read failed"))],
+  ])("編輯 is disabled and 版本紀錄 is absent while the doc is %s", async (_state, read) => {
+    globalContextRead.impl = read;
     const utils = render(
       <I18nProvider>
         <SettingsPage />
@@ -70,5 +77,6 @@ describe("SettingsPage · DocDetail load gate (T-2d99)", () => {
     // The same null doc must not get a factory-status badge either. No seed
     // status is known until this boot-document read lands.
     expect(utils.queryByTestId("doc-card-status-badge")).toBeNull();
+    expect(utils.queryByTestId("doc-history-entry-global_context")).toBeNull();
   });
 });

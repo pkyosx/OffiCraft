@@ -164,39 +164,41 @@ export function InsightCard({ roleKey }: InsightCardProps) {
               disabled: loading || error,
             }}
             history={
-              /* docKey is the BARE role_key.
-               *
-               * 🔴 THE 預設內容 ROW IS GATED ON hasSeed, NEVER ON isDefault
-               * (T-6501). DocumentHistoryEntry's own rule is that the row may
-               * only appear where a seed PROVABLY exists — a row that 404s is a
-               * dead affordance. `isDefault` answers a DIFFERENT question ("has
-               * this role written yet"), and the state where the two disagree is
-               * the one that matters: a seeded role that has since written its
-               * own reads hasSeed=true / isDefault=false, which is precisely
-               * when the reset is worth offering.
-               *
-               * Also NOT RoleDefDTO.is_seed: that is a fact about the role's
-               * DUTY and is derived from the factory ROLE ROSTER, while
-               * Insight's roster is the SET OF FILES (seeds/insight_<role>.md),
-               * decoupled on purpose. A role can carry a Duty seed and no
-               * Insight seed.
-               *
-               * 🔴 onRestored refetches LOCALLY, which is why the person who
-               * clicked always sees the new value. Every OTHER open surface
-               * depends on the server fanning an `insight` delta from
-               * publishDocumentHistoryRestore — a switch with no default branch.
-               * If that case is ever dropped, this button still returns 200, the
-               * database still changes, nothing logs, and every other tab silently
-               * keeps the old text. */
-              <DocumentHistoryEntry
-                kind="insight"
-                docKey={roleKey}
-                title={t.settings.historyInsightTitle}
-                currentContent={insight ? { text: insight.text } : undefined}
-                onRestored={() => refetch()}
-                onReset={insight?.hasSeed ? () => resetInsight() : undefined}
-                disabled={busy}
-              />
+              !loading && !error && insight && (
+                /* docKey is the BARE role_key.
+                 *
+                 * 🔴 THE 預設內容 ROW IS GATED ON hasSeed, NEVER ON isDefault
+                 * (T-6501). DocumentHistoryEntry's own rule is that the row may
+                 * only appear where a seed PROVABLY exists — a row that 404s is a
+                 * dead affordance. `isDefault` answers a DIFFERENT question ("has
+                 * this role written yet"), and the state where the two disagree is
+                 * the one that matters: a seeded role that has since written its
+                 * own reads hasSeed=true / isDefault=false, which is precisely
+                 * when the reset is worth offering.
+                 *
+                 * Also NOT RoleDefDTO.is_seed: that is a fact about the role's
+                 * DUTY and is derived from the factory ROLE ROSTER, while
+                 * Insight's roster is the SET OF FILES (seeds/insight_<role>.md),
+                 * decoupled on purpose. A role can carry a Duty seed and no
+                 * Insight seed.
+                 *
+                 * 🔴 onRestored refetches LOCALLY, which is why the person who
+                 * clicked always sees the new value. Every OTHER open surface
+                 * depends on the server fanning an `insight` delta from
+                 * publishDocumentHistoryRestore — a switch with no default branch.
+                 * If that case is ever dropped, this button still returns 200, the
+                 * database still changes, nothing logs, and every other tab silently
+                 * keeps the old text. */
+                <DocumentHistoryEntry
+                  kind="insight"
+                  docKey={roleKey}
+                  title={t.settings.historyInsightTitle}
+                  currentContent={{ text: insight.text }}
+                  onRestored={() => refetch()}
+                  onReset={insight.hasSeed ? () => resetInsight() : undefined}
+                  disabled={busy}
+                />
+              )
             }
           />
         )}

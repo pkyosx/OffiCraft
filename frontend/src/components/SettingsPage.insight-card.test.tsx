@@ -29,7 +29,7 @@
 // not prove the cockpit hears an `insight` SSE delta. The server test proves the
 // frame is published; nothing automated joins the two ends.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, within, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
@@ -248,6 +248,22 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     ).toBeGreaterThan(0);
     expect(card.querySelector(".doc-editor")).toBeNull();
     expect(within(card).getByTestId("insight-edit")).toBeTruthy();
+  });
+
+  it("offers no 版本紀錄 while the Insight read is pending or after it fails", async () => {
+    let fail!: (e: Error) => void;
+    const read = vi
+      .spyOn(mockApi, "getInsight")
+      .mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    const utils = await openRolePage(zh.office.role.assistant);
+    const card = insightCard(utils)!;
+    expect(within(card).getByText(mp.insightLoading)).toBeTruthy();
+    expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+
+    fail(new Error("read failed"));
+    await within(card).findByText(mp.insightError);
+    expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+    read.mockRestore();
   });
 
   it("edits from an icon-only 編輯 pencil, and while editing shows only 取消 and 完成編輯 — no 版本紀錄", async () => {

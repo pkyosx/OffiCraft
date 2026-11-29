@@ -269,7 +269,7 @@ describe("BootDocPage", () => {
     await api.saveBootDoc("boot_sequence", "claude", "第二版\n");
 
     const utils = renderClaude();
-    fireEvent.click(await utils.findByRole("button", { name: s.historyTitle }));
+    fireEvent.click(await utils.findByRole("button", { name: `${s.historyTitle} ${s.bootClaudeName}` }));
     const list = await utils.findByTestId("doc-history-list");
     await waitFor(() =>
       expect(within(list).queryByText(s.historyLoading)).toBeNull()
@@ -320,10 +320,10 @@ describe("BootDocPage", () => {
     );
   });
 
-  it("a failed read says so, keeps 編輯 disabled, and still reaches the factory restore through 版本紀錄", async () => {
-    // A broken boot sequence means agents never come online, so there is
-    // nobody left to fix it: the restore must stay reachable from a page whose
-    // read failed, even though editing what never arrived is not.
+  it("a failed read says so and offers neither 編輯 nor 版本紀錄, while a page whose read succeeds reaches the factory restore", async () => {
+    // ⚠️ Owner ruling (rc-f1950f4d286e, 「完全照 insight」): no restore from a
+    // page whose read failed, although a broken boot sequence leaves no agent
+    // online to fix it. The gap is accepted, not a bug.
     vi.spyOn(api, "getBootDoc").mockRejectedValue(new Error("boom"));
     const utils = renderClaude();
 
@@ -331,9 +331,13 @@ describe("BootDocPage", () => {
     expect((utils.getByTestId("doc-card-edit") as HTMLButtonElement).disabled).toBe(
       true
     );
-    fireEvent.click(utils.getByTestId("doc-history-entry-boot_sequence"));
-    expect(await utils.findByTestId("doc-history-seed-open")).toBeTruthy();
-    expect(utils.queryByTestId("doc-card-editor")).toBeNull();
+    expect(utils.queryByTestId("doc-history-entry-boot_sequence")).toBeNull();
+    utils.unmount();
+    vi.restoreAllMocks();
+
+    const ok = renderClaude();
+    fireEvent.click(await ok.findByTestId("doc-history-entry-boot_sequence"));
+    expect(await ok.findByTestId("doc-history-seed-open")).toBeTruthy();
   });
 
   it("editing the claude document never sends the codex key", async () => {
