@@ -1162,8 +1162,7 @@
    shares (subgrid), so every control on the page starts at one x and the
    column is as wide as the widest control, up to a cap past which a long unit
    wraps inside it. On a phone the title takes its own line above the control,
-   as the 建議回覆 rows do: beside a 「[n] [unit] before」 control the title was
-   squeezed to one word per line. */
+   as the 建議回覆 rows do. */
 .param-card--knobs {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(20rem);
