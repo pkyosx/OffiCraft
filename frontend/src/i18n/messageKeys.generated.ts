@@ -1511,6 +1511,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "settings.secretCardUnretrievedTtlSub",
   "settings.security",
   "settings.sessionTtl",
+  "settings.sessionTtlSub",
   "settings.software",
   "settings.stepNoteCap",
   "settings.stepNoteCapSub",

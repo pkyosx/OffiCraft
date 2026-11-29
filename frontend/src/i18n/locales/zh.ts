@@ -2731,10 +2731,12 @@ export const zh = {
     // 搬到設定頁,讓參數集中一處。文案沿用搬家前的 profile.* 白話命名)──
     paramsLoadError: "載入設定失敗，請稍後重試",
     paramsSaveError: "沒存成，請再試一次",
-    sessionTtl: "登入有效期",
+    sessionTtl: "你的登入有效期",
+    sessionTtlSub:
+      "你在瀏覽器登入後多久要重新登入；修改後從下一次登入開始適用。",
     agentTokenTtl: "成員登入有效期",
     agentTokenTtlSub:
-      "新啟動的成員與外包，多久要重新登入一次。",
+      "新啟動的成員與外包登入憑證會有效多久；修改後只影響之後新發出的憑證。",
     ttl12h: "12 小時",
     ttl24h: "24 小時",
     ttl7d: "7 天",
@@ -2764,9 +2766,9 @@ export const zh = {
     reassignHandoverTimeout: "轉派交接逾時秒數",
     reassignHandoverTimeoutSub:
       "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）",
-    wardenCredentialLifetime: "機器憑證壽命",
+    wardenCredentialLifetime: "機器登入有效期",
     wardenCredentialLifetimeSub:
-      "機器的登入多久有效（86400–34560000 秒），機器在線時會自動延長；錯過延長的機器要重新安裝。調小不影響已登入的機器。",
+      "設定機器登入憑證的有效時間（1–400 天）。在線機器會自動續期，並在下一次檢查時取得新設定（最多約 15 分鐘）；已簽發憑證維持原到期時間。錯過續期的機器要重新安裝。",
     runtimeLoginCheckInterval: "登入檢查間隔",
     runtimeLoginCheckIntervalSub:
       "Claude 或 Codex 已登入時，每台機器多久確認一次還在登入（30–3600 秒）。",

@@ -2651,10 +2651,12 @@ export const en: Dict = {
     deleteRoleError: "Delete failed. Please try again.",
     paramsLoadError: "Failed to load settings. Please try again.",
     paramsSaveError: "Didn't save — try again",
-    sessionTtl: "Session length",
+    sessionTtl: "Your login lifetime",
+    sessionTtlSub:
+      "How long you stay signed in to the browser before you need to sign in again. Changes take effect the next time you sign in.",
     agentTokenTtl: "Member login lifetime",
     agentTokenTtlSub:
-      "How long newly started staff and outsource members stay logged in before they have to log in again.",
+      "How long login credentials for newly started staff and outsource members stay valid. Changes apply only to credentials issued after the setting is saved.",
     ttl12h: "12 hours",
     ttl24h: "24 hours",
     ttl7d: "7 days",
@@ -2684,9 +2686,9 @@ export const en: Dict = {
     reassignHandoverTimeout: "Reassign handover timeout",
     reassignHandoverTimeoutSub:
       "After a task is reassigned, how long the previous outsource member may go without updating it before it is stopped; each update restarts the clock, and staff members are not affected. (60–86400 seconds)",
-    wardenCredentialLifetime: "Machine credential lifetime",
+    wardenCredentialLifetime: "Machine login lifetime",
     wardenCredentialLifetimeSub:
-      "How long a machine's login lasts (86400–34560000 seconds); machines extend it automatically while online, and one that misses the extension has to be re-installed. Lowering it doesn't affect machines already logged in.",
+      "How long a machine login credential is valid (1–400 days). Online machines renew automatically and pick up changes at their next check (about 15 minutes at most). Credentials already issued keep their original expiry. A machine that misses renewal must be reinstalled.",
     runtimeLoginCheckInterval: "Login check interval",
     runtimeLoginCheckIntervalSub:
       "While Claude or Codex is logged in, how often each machine checks that it still is (30–3600 seconds).",

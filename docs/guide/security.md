@@ -14,7 +14,7 @@ By default, the console can only be opened on the computer OffiCraft is installe
 
 1. Make sure your sign-in password is hard to guess. Once outside access is open, other people can reach the sign-in page too.
 2. Turn on two-factor authentication. A passkey does not replace two-factor authentication: even with a passkey, you can still sign in with only the password.
-3. Shorten the session length if needed.
+3. Shorten your login lifetime if needed.
 
 **Do not open access from outside without HTTPS.** Tunnel tools such as cloudflared give you a public HTTPS address, and anyone who knows the address can open the sign-in page. The forwarding feature of private networks such as Tailscale (for example `tailscale serve`) can only be reached by your own devices. Tailscale Funnel, on the other hand, makes the address public, and anyone who knows it can open the sign-in page.
 
@@ -60,9 +60,9 @@ For a description of the settings screen, see "Account security and sign-in" in 
 
 ---
 
-## Session length
+## Your login lifetime
 
-How long you stay signed in before you have to sign in again is set in **Settings › Security › Session length**. You can choose 12 hours, 24 hours, 7 days, or 30 days; the default is 24 hours. A new setting takes effect from your next sign-in.
+How long you stay signed in before you have to sign in again is set in **Settings › Security › Your login lifetime**. You can choose 12 hours, 24 hours, 7 days, or 30 days; the default is 24 hours. A new setting takes effect from your next sign-in.
 
 If the console is reached from outside, or you sign in on devices other people can also use, a shorter setting is recommended.
 

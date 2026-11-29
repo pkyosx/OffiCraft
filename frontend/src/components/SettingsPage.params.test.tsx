@@ -22,7 +22,7 @@ const GENERAL_ROWS = [
   "聊天室建議回覆",
   "快到期提醒",
 ];
-const SECURITY_ROWS = ["登入有效期", "成員登入有效期", "機器憑證壽命"];
+const SECURITY_ROWS = ["你的登入有效期", "成員登入有效期", "機器登入有效期"];
 const ADVANCED_ROWS = [
   "Claude 第一次通知",
   "Claude 最後通牒",
@@ -93,11 +93,9 @@ describe("SettingsPage · 參數調整", () => {
     const security = await openParams("security");
     expect((security.getByLabelText(s.sessionTtl) as HTMLSelectElement).value).toBe("86400");
     expect((security.getByLabelText(s.agentTokenTtl) as HTMLSelectElement).value).toBe("604800");
-    // 機器憑證壽命 (T-fc53). The shipped 30 days must be readable HERE: a fleet
-    // renews on this number whether or not anyone ever
-    // opened the API, and since 第二段 the same number is the credential's expiry,
-    // so the page has to show what the machines are actually running on.
-    expect((security.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement).value).toBe("2592000");
+    const wardenLifetime = security.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
+    expect(wardenLifetime.value).toBe("30");
+    expect(wardenLifetime.nextElementSibling?.textContent).toBe("天");
     security.unmount();
 
     const utils = await openParams();
@@ -278,23 +276,50 @@ describe("SettingsPage · 參數調整", () => {
     patch.mockRestore();
   });
 
-  it("persists the 機器憑證壽命 and refuses a value the server would 422", async () => {
+  it("shows the machine login lifetime in days and saves its value in seconds within the existing range", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
+    await api.patchServerSettings({ wardenCredentialLifetimeSecs: 100000 });
+    patch.mockClear();
     const utils = await openParams("security");
-    const secs = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
-    fireEvent.change(secs, { target: { value: "604800" } });
-    fireEvent.blur(secs);
+    const days = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
+    expect(days.value).toBe("1.157407");
+
+    fireEvent.change(days, { target: { value: "1.157407" } });
+    fireEvent.blur(days);
+    expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000);
+    expect(patch).not.toHaveBeenCalled();
+
+    fireEvent.change(days, { target: { value: "7" } });
+    fireEvent.blur(days);
     await waitFor(async () =>
       expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(604800),
     );
-    expect(patch).toHaveBeenCalledWith({ wardenCredentialLifetimeSecs: 604800 });
-    // Below the one-day floor: the local guard mirrors the server's 422 range
-    // exactly, so a number the server would reject never leaves the page.
-    fireEvent.change(secs, { target: { value: "3600" } });
-    fireEvent.blur(secs);
-    await utils.findByText(s.paramsSaveError);
-    expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(604800);
-    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 604800 });
+
+    fireEvent.change(days, { target: { value: "2.25" } });
+    fireEvent.blur(days);
+    await waitFor(async () =>
+      expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(194400),
+    );
+    expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 194400 });
+
+    for (const [value, secs] of [["1", 86400], ["400", 34560000]] as const) {
+      fireEvent.change(days, { target: { value } });
+      fireEvent.blur(days);
+      await waitFor(async () =>
+        expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(secs),
+      );
+      expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: secs });
+    }
+
+    for (const outside of ["0", "400.0001"]) {
+      fireEvent.change(days, { target: { value: outside } });
+      fireEvent.blur(days);
+      await utils.findByText(s.paramsSaveError);
+      expect(days.value).toBe("400");
+    }
+    expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(34560000);
+    expect(patch).toHaveBeenCalledTimes(4);
     patch.mockRestore();
   });
 
@@ -369,14 +394,18 @@ describe("SettingsPage · 參數調整", () => {
 
   it.each([
     [s.reassignHandoverTimeout, "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）"],
-    [s.wardenCredentialLifetime, "機器的登入多久有效（86400–34560000 秒），機器在線時會自動延長；錯過延長的機器要重新安裝。調小不影響已登入的機器。"],
+    [s.sessionTtl, "你在瀏覽器登入後多久要重新登入；修改後從下一次登入開始適用。"],
+    [s.agentTokenTtl, "新啟動的成員與外包登入憑證會有效多久；修改後只影響之後新發出的憑證。"],
+    [s.wardenCredentialLifetime, "設定機器登入憑證的有效時間（1–400 天）。在線機器會自動續期，並在下一次檢查時取得新設定（最多約 15 分鐘）；已簽發憑證維持原到期時間。錯過續期的機器要重新安裝。"],
     [s.secretCardUnretrievedTtl, "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。"],
     [s.secretCardRetention, "成員第一次取得後，內容再保留多久，這段時間內可以再取得（0 秒到 1 天）。時間一到就刪除；填 0 是第一次取得當下就刪除。"],
     [s.loreCapRole, "每位成員開機時最多讀多少字的成員傳承。放不下的整筆不會被讀到，也不會有錯誤訊息。"],
     [s.loreCapTitle, "一筆傳承的標題最多幾個字。超過的話整筆存不進去；已經存好的不受影響。"],
     [s.loreCapBody, "一筆傳承的內容最多幾個字。超過的話整筆存不進去；已經存好的不受影響。"],
   ])("「%s」's ⓘ says what the setting means and what happens because of it", async (label, hint) => {
-    const utils = await openParams(label === s.wardenCredentialLifetime ? "security" : "advanced");
+    const securityLabel =
+      label === s.sessionTtl || label === s.agentTokenTtl || label === s.wardenCredentialLifetime;
+    const utils = await openParams(securityLabel ? "security" : "advanced");
     const row = utils.getByLabelText(label).closest(".param-row") as HTMLElement;
     expect(infoHintText(row)).toBe(hint);
   });

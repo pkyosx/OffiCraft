@@ -1369,11 +1369,12 @@ export function SettingsPage({
 /** The login-TTL choices — the server-side whitelist verbatim
  * (SettingsUpdateDTO: 12h / 24h / 7d / 30d). */
 const TTL_CHOICES = [43200, 86400, 604800, 2592000] as const;
+const WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY = 86400;
 
 /**
  * 參數調整 — the owner-tunable server knobs, shown as three pages: `general`
  * carries only the suggested replies and the due-soon lead (owner's ruling),
- * `security` the login lifetimes and the machine credential lifetime, and
+ * `security` the login lifetimes and the machine login lifetime, and
  * `advanced` every other knob. Durable
  * and live immediately (PATCH echoes the effective values back). The knobs are
  * NOT enumerated in this comment: the rows below are the list, and a prose copy
@@ -1587,17 +1588,11 @@ function ServerParams({
     if (n !== settings.diskUsageIntervalSecs) void onSave({ diskUsageIntervalSecs: n });
   }
 
-  // 機器憑證壽命 (T-fc53). A free-typed number rather than a dropdown of fixed
-  // choices (owner 2026-09-06): the fleets that need this at all need a number
-  // someone picked for their own renewal window, not one of ours. The range
-  // mirrors the server's 422 exactly (86400..34560000) — the floor is one day
-  // because the last third of the lifetime is the retry window, and offering a
-  // value the server rejects would show the owner a 422 for a number this page
-  // handed him.
   function commitWardenCredLifetime() {
     if (!settings || wardenCredLifetimeDraft === null) return;
-    const n = Number(wardenCredLifetimeDraft);
-    if (!Number.isInteger(n) || n < 86400 || n > 34560000) { setRangeError(true); setWardenCredLifetimeDraft(null); return; }
+    const days = Number(wardenCredLifetimeDraft);
+    if (!Number.isFinite(days) || days < 1 || days > 400) { setRangeError(true); setWardenCredLifetimeDraft(null); return; }
+    const n = Math.round(days * WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY);
     setWardenCredLifetimeDraft(null);
     if (n !== settings.wardenCredentialLifetimeSecs) void onSave({ wardenCredentialLifetimeSecs: n });
   }
@@ -2211,9 +2206,9 @@ function ServerParams({
             <>
             <div className="param-row">
               <div className="param-row__body">
-                <label className="param-row__name" htmlFor="param-ttl">
-                  {t.settings.sessionTtl}
-                </label>
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.sessionTtl} hint={t.settings.sessionTtlSub} />
+                </div>
               </div>
               <select
                 id="param-ttl"
@@ -2253,12 +2248,12 @@ function ServerParams({
                 </div>
               </div>
               <div className="param-pct">
-                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={86400} max={34560000}
+                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={1} max={400} step="any"
                   aria-label={t.settings.wardenCredentialLifetime}
-                  value={wardenCredLifetimeDraft ?? String(settings.wardenCredentialLifetimeSecs)}
+                  value={wardenCredLifetimeDraft ?? String(Number((settings.wardenCredentialLifetimeSecs / WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY).toFixed(6)))}
                   onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
                   onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
-                <span className="param-pct__sign">{t.settings.seconds}</span>
+                <span className="param-pct__sign">{t.tasks.dueLeadDayMany}</span>
               </div>
             </div>
             </>

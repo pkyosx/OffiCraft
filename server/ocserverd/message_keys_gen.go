@@ -1512,6 +1512,7 @@ var messageKeys = map[string]bool{
 	"settings.secretCardUnretrievedTtlSub":             true,
 	"settings.security":                                true,
 	"settings.sessionTtl":                              true,
+	"settings.sessionTtlSub":                           true,
 	"settings.software":                                true,
 	"settings.stepNoteCap":                             true,
 	"settings.stepNoteCapSub":                          true,

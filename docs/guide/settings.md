@@ -206,9 +206,9 @@ Each field on the screen, from top to bottom:
 
 | Parameter | Purpose | Range | Default |
 | --- | --- | --- | --- |
-| Session length | How long after you log in before you must enter your password again | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
-| Member login lifetime | How long before newly started staff and outsource members must get a new login credential; lowering it does not affect credentials already issued | 12 hours / 24 hours / 7 days / 30 days | 7 days |
-| Machine credential lifetime | How long a machine's login credential is valid; machines renew it automatically before it expires, and a machine that misses renewal must be reinstalled; lowering it does not affect credentials already issued | 86400–34560000 seconds (1–400 days) | 30 days |
+| Your login lifetime | How long you stay signed in before you must sign in again; a change takes effect at your next sign-in | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
+| Member login lifetime | How long login credentials for newly started staff and outsource members stay valid; changes apply only to credentials issued after the setting is saved | 12 hours / 24 hours / 7 days / 30 days | 7 days |
+| Machine login lifetime | How long a machine login credential is valid; online machines renew automatically and pick up changes at their next check (about 15 minutes at most); credentials already issued keep their original expiry; a machine that misses renewal must be reinstalled | 1–400 days | 30 days |
 
 Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced) is on:
 
