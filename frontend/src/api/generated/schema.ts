@@ -825,6 +825,9 @@ export interface paths {
          *     (``server/ocserverd/attachment_mime_types.json``, case-insensitive, the suffix
          *     after the last dot); any other extension, or none, stays
          *     ``application/octet-stream``. A blob stored with any other mime keeps it.
+         *     A ``text/*`` type that names no ``charset`` is served with ``; charset=utf-8``
+         *     appended, so a page without ``<meta charset>`` is not decoded by the
+         *     browser's guess; a charset the stored mime names is kept.
          *
          *     DISPOSITION SPLIT (M2-3 gallery「開新分頁預覽」 vs 「下載」): a PREVIEWABLE
          *     type (image/*, text/*, video/*, application/pdf, application/json) is served
