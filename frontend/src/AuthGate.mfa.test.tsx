@@ -221,7 +221,8 @@ describe("AuthGate — the wall speaks the station's language", () => {
     localStorage.setItem("oc.language", "en");
     stubProbe(false, false, "zh");
     const utils = renderGate();
-    expect(await utils.findByText(zh.firstRun.title)).toBeTruthy();
+    expect(await utils.findByText("第一次使用，先設定登入這個主控台的密碼。")).toBeTruthy();
+    expect(utils.getByRole("form", { name: "開始使用" })).toBeTruthy();
     expect(localStorage.getItem("oc.language")).toBe("zh");
   });
 

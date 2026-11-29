@@ -5,12 +5,12 @@ import { LoginWordmarkStory } from "./stories/LoginWordmarkStory";
 
 const BELOW_WORDMARK = {
   login: ".login__input[type='password']",
-  "first-run": ".login__title",
+  "first-run": ".login__hint",
 } as const;
 
 const GAP_BELOW_WORDMARK = {
   login: 32,
-  "first-run": 16,
+  "first-run": 32,
 } as const;
 
 async function measure(page: Page, belowSelector: string) {

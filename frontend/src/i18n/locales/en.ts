@@ -1073,11 +1073,8 @@ export const en: Dict = {
     passkeyIpHintTail: "instead",
   },
   firstRun: {
-    title: "Set the admin password",
     intro: "First time here — pick the password you will sign in with.",
     claimPlaceholder: "Claim code",
-    claimHint:
-      "The claim code is printed in the server's startup log — only this machine's owner can read it.",
     passwordPlaceholder: "New password (at least 8 characters)",
     confirmPlaceholder: "Repeat the new password",
     submit: "Get started",
