@@ -78,7 +78,7 @@
   display: block;
   width: auto;
   min-width: 0;
-  height: 30px;
+  height: 20px;
 }
 
 .topbar__actions {
@@ -330,7 +330,7 @@
     display: none;
   }
   .brand-logo {
-    height: 24px;
+    height: 18px;
   }
   /* The segmented frame stays aligned with the content column. Only its
      labels scroll, so the frame never shrinks or disappears on narrow screens. */

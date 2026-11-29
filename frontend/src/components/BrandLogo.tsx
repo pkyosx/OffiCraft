@@ -14,8 +14,8 @@ function BrandLogo() {
     <svg
       className="brand-logo"
       viewBox="2 9 242 52"
-      width="140"
-      height="30"
+      width="93"
+      height="20"
       aria-hidden="true"
       focusable="false"
     >
