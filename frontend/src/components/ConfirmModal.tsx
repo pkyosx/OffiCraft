@@ -11,8 +11,8 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
  *   - Esc or the cancel button closes (both are ignored while `busy` — a
  *     committed action must not lose its pending state mid-flight).
  *   - With `dismissOnBackdrop`, a tap on the scrim closes too, under the same
- *     busy rule. Only a press that STARTED on the scrim counts: a drag that
- *     begins inside the box and is released outside it leaves the modal open.
+ *     busy rule. Only a press that starts AND ends on the scrim counts: a drag
+ *     between the box and the scrim, either way, leaves the modal open.
  *   - The confirm button runs the caller's action; the caller decides whether
  *     to close (success) or surface `error` and keep the modal open.
  */
@@ -67,6 +67,13 @@ export function ConfirmModal({
         dismissOnBackdrop
           ? (e) => {
               downOnBackdrop.current = e.target === e.currentTarget;
+            }
+          : undefined
+      }
+      onPointerUp={
+        dismissOnBackdrop
+          ? (e) => {
+              if (e.target !== e.currentTarget) downOnBackdrop.current = false;
             }
           : undefined
       }

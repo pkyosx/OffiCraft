@@ -137,6 +137,10 @@ describe("TaskCard 轉派 entry + dialog", () => {
     fireEvent.pointerDown(box);
     fireEvent.click(reopened);
     expect(reopened.isConnected).toBe(true);
+    fireEvent.pointerDown(reopened);
+    fireEvent.pointerUp(box);
+    fireEvent.click(reopened);
+    expect(reopened.isConnected).toBe(true);
 
     fireEvent.pointerDown(reopened);
     fireEvent.click(reopened);
