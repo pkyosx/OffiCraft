@@ -136,7 +136,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "taskBlockedBy", ["T-1234"], "等 T-1234"],
     ["zh", "taskBlockedByMissing", ["T-dead"], "等 T-dead(查無此任務)"],
     ["zh", "taskCopyTaskNo", ["T-1234"], "複製任務編號 T-1234"],
-    ["zh", "taskTerminateConfirmTitle", ["修理電梯"], "終止「修理電梯」？"],
+    ["zh", "taskTerminateConfirmTitle", ["修理電梯"], "放棄「修理電梯」？"],
     ["zh", "taskMarkDuplicateBody", ["T-1234"], "把「T-1234」標記為某張原票的重複?任務將結案為重複、無法恢復。請選擇原票:"],
     ["zh", "taskDuplicateOf", ["T-9999"], "重複於 T-9999"],
     ["zh", "taskReassignTitle", ["T-1234"], "轉派 T-1234"],
@@ -367,7 +367,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "taskBlockedBy", ["T-1234"], "Waiting on T-1234"],
     ["en", "taskBlockedByMissing", ["T-dead"], "Waiting on T-dead (task not found)"],
     ["en", "taskCopyTaskNo", ["T-1234"], "Copy task number T-1234"],
-    ["en", "taskTerminateConfirmTitle", ["修理電梯"], "Terminate \"修理電梯\"?"],
+    ["en", "taskTerminateConfirmTitle", ["修理電梯"], "Drop \"修理電梯\"?"],
     ["en", "taskMarkDuplicateBody", ["T-1234"], "Mark “T-1234” a duplicate of another task? It moves to Duplicate and cannot be resumed. Pick the original:"],
     ["en", "taskDuplicateOf", ["T-9999"], "Duplicate of T-9999"],
     ["en", "taskReassignTitle", ["T-1234"], "Reassign T-1234"],
@@ -618,7 +618,7 @@ describe("makeMessages", () => {
     );
     // …and the un-overlaid base is untouched (the overlay copies, never mutates).
     expect(makeMessages(zh, "zh").taskTerminateConfirmTitle("修理電梯")).toBe(
-      "終止「修理電梯」？"
+      "放棄「修理電梯」？"
     );
   });
 

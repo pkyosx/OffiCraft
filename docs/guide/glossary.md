@@ -59,7 +59,7 @@ This page lists what each term in the console and the user guide means, and whic
 ## Tasks
 
 - **Task**: a piece of work split into several steps, each with its own definition of done. See [Tracking task progress](tasks.md).
-- **Task status**: eight in all: Not started, In progress, Awaiting my reply, Waiting on external, Ready to close, Done, Terminated, Duplicate. Done, Terminated, and Duplicate are closed states.
+- **Task status**: eight in all: Not started, In progress, Awaiting my reply, Waiting on external, Ready to close, Done, Dropped, Duplicate. Done, Dropped, and Duplicate are closed states.
 - **Ready to close**: every step is done, and the task is waiting for its owner to wrap it up and close it. A task never moves from Ready to close to Done on its own.
 - **Reassigning**: a marker shown next to the status while a task is being handed to another member or outsource member.
 - **Priority**: High, Mid, Low, Frozen. Frozen tasks are paused.
@@ -72,9 +72,9 @@ This page lists what each term in the console and the user guide means, and whic
 - **Artifacts**: files a task produces and attaches to itself. Versions are kept and can be compared.
 - **Collection**: reference files and links that belong to no task and that every member can read and update; one of the main tabs. Members read them by an ID starting with `sd-`, and the last few old versions are kept. See [Interface reference](interface.md).
 - **Reassign**: hands a task to another member or outsource member, optionally with a handover note.
-- **Terminate**: ends a task that no longer needs doing.
+- **Drop**: ends a task that no longer needs doing.
 - **Mark duplicate**: marks a task as a duplicate of another task; you pick the original.
-- **Force close**: closes a task while some steps are not done. A reason is optional. This cannot be undone.
+- **Mark complete**: closes a task while some steps are not done. A reason is optional. This cannot be undone.
 
 ## Letting the studio run itself
 

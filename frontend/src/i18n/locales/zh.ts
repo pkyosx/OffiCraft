@@ -369,7 +369,7 @@ export const zh = {
       waiting_external: "等待外部",
       ready_for_done: "可結案",
       done: "已完成",
-      terminated: "終止",
+      terminated: "已放棄",
       duplicated: "重複",
     } as Record<string, string>,
     // 轉派中 LOCK 疊加徽章(T-9ca5):與 status 正交 —— 被轉派的任務保有推導狀態
@@ -518,11 +518,11 @@ export const zh = {
     // 這條在 T-c514 移除任務層 reason 顯示後才有必要:reason 現在只活在節點內,
     // 導航到節點就從方便變成必要。
     statusJumpExternal: "查看等待外部節點",
-    terminate: "終止",
-    terminateConfirmTitleLead: "終止「",
+    terminate: "放棄",
+    terminateConfirmTitleLead: "放棄「",
     terminateConfirmTitleTail: "」？",
     terminateConfirmBody: "無法復原。",
-    terminateConfirm: "確認終止",
+    terminateConfirm: "確認放棄",
     // 標記重複(T-02c9):負責人指向原票即可收斂,免 owner 逐張終止
     markDuplicate: "標記重複",
     markDuplicateBodyLead: "把「",
@@ -544,7 +544,7 @@ export const zh = {
     // 或把能力指給了一個必定被拒絕的人。owner 2026-09-14 看過定稿後裁定:那些
     // 句子在解釋權限怎麼切,是寫給開發者的理由,不該出現在卡片上。所以這一行
     // 現在只講兩件事——步驟都完成了、在等負責人收尾——不再提一般結案歸誰、
-    // 這個畫面上有沒有按鈕、也不再指路到「強制結案」。
+    // 這個畫面上有沒有按鈕、也不再指路到「標記完成」。
     //
     // 還活著的那一個約束:等的是誰 = 這張票的「負責人」,而且要用卡片自己
     // 那個詞。一般結案(mark_task_done)的 callerMayMarkTaskDone 逐字是
@@ -565,20 +565,20 @@ export const zh = {
     // 負責人不會再回來的票,只剩這條路出得去。只有 owner 與特助能按——真正
     // 把關的是伺服器那道 route floor,這裡不顯示只是不端出一個按了也不會成功
     // 的按鈕。
-    forceDone: "強制結案",
+    forceDone: "標記完成",
     // owner 裁定 rc-bdfd2fc07305 的逐字文案。先前那段列出四項後果的長文
     // (遣散外包、凍結紀錄、請示卡過期、下游可能再生 worker)已整段撤掉:
     // 這裡只講不可復原並提問,後果不列。
-    forceDoneConfirmBody: "強制結案無法復原，確定要結案嗎？",
+    forceDoneConfirmBody: "標記完成無法復原，確定要標記完成嗎？",
     // 自 owner 裁定 rc-a92a6252c3bd 起改為選填。標籤直接寫出「可不填」,
     // 讓留空是一個看得見的選擇,而不是一個卡住的表單。
     forceDoneReasonLabel: "理由(可不填)",
-    forceDoneReasonPlaceholder: "為什麼在步驟還沒完成的情況下結案?",
-    forceDoneConfirm: "確認強制結案",
+    forceDoneReasonPlaceholder: "為什麼要標記完成？",
+    forceDoneConfirm: "確認標記完成",
     // 強制結案之後怎麼讀回來。被強制結案的票一定說得出來;理由可能沒有,
     // 沒有就顯示成沒有。
-    forcedDoneLabel: "強制結案",
-    messageForcedDoneBy: "傳訊息給強制結案的人",
+    forcedDoneLabel: "已標記完成",
+    messageForcedDoneBy: "傳訊息給標記完成的人",
     // 結案被拒絕時顯示:卡片要說出這張票「現在」在哪個狀態,因為只講「操作
     // 失敗」不足以讓 owner 判斷該重試、該展開卡片、還是什麼都不用做。
     //
@@ -590,7 +590,7 @@ export const zh = {
     // 那個原因:
     closeStateError: "這張票沒有被結案。它現在的狀態是:",
     // 409:它已經結束了,所以「沒有被結案」是錯的說法——要講的是「不必再結
-    // 一次」。狀態夾在中間(已完成/已終止/已標記重複),因為三種終態對讀者
+    // 一次」。狀態夾在中間(已完成/已放棄/已標記重複),因為三種終態對讀者
     // 的下一步不一樣。
     closeAlreadyClosedLead: "這張票已經結束了(",
     closeAlreadyClosedTail: "),不需要再結一次。",

@@ -117,7 +117,7 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
     const dup = within(menu).getByTestId("task-mark-duplicate");
     const term = within(menu).getByTestId("task-terminate");
     expect(dup.textContent).toContain("標記重複");
-    expect(term.textContent).toContain("終止");
+    expect(term.textContent).toContain("放棄");
     // The item really wires the action through (not a dead label).
     fireEvent.click(dup);
     expect(await findByTestId("mark-duplicate")).toBeTruthy();
@@ -129,8 +129,8 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
     fireEvent.click(await findByTestId("task-status"));
     fireEvent.click(await findByTestId("task-terminate"));
     const modal = await findByTestId("terminate-confirm");
-    expect(modal.textContent).toBe("終止「下拉終止」？無法復原。取消確認終止");
-    expect(screen.getByRole("dialog", { name: "終止「下拉終止」？" })).toBe(modal);
+    expect(modal.textContent).toBe("放棄「下拉終止」？無法復原。取消確認放棄");
+    expect(screen.getByRole("dialog", { name: "放棄「下拉終止」？" })).toBe(modal);
   });
 
   it("the 等我回覆 jump item appears ONLY while status = 等我回覆", async () => {
@@ -575,7 +575,7 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
       const dup = within(menu as HTMLElement).getByTestId("task-mark-duplicate");
       const term = within(menu as HTMLElement).getByTestId("task-terminate");
       expect(dup.textContent).toContain("標記重複");
-      expect(term.textContent).toContain("終止");
+      expect(term.textContent).toContain("放棄");
       // A closed card is never 等我回覆 → the menu is these two and no more.
       expect(card.querySelector('[data-testid="task-status-jump"]')).toBeNull();
 

@@ -340,7 +340,7 @@ export const en: Dict = {
       waiting_external: "Waiting on external",
       ready_for_done: "Ready to close",
       done: "Done",
-      terminated: "Terminated",
+      terminated: "Dropped",
       duplicated: "Duplicate",
     } as Record<string, string>,
     // 轉派中 LOCK overlay badge (T-9ca5): orthogonal to status — a reassigned
@@ -475,11 +475,11 @@ export const en: Dict = {
     // T-c514 removed the task-level reason: the reason now lives in the step
     // alone, which turns navigating to it from convenience into a requirement.
     statusJumpExternal: "Show the waiting-external step",
-    terminate: "Terminate",
-    terminateConfirmTitleLead: 'Terminate "',
+    terminate: "Drop",
+    terminateConfirmTitleLead: 'Drop "',
     terminateConfirmTitleTail: '"?',
     terminateConfirmBody: "This can't be undone.",
-    terminateConfirm: "Terminate",
+    terminateConfirm: "Drop",
     // Mark duplicate (T-02c9): the executor points at the original and closes it
     markDuplicate: "Mark duplicate",
     markDuplicateBodyLead: "Mark “",
@@ -507,7 +507,7 @@ export const en: Dict = {
     // developer-facing justification on a user's card. So the line now carries
     // two facts and no mechanism: every step is done, and the assignee is who
     // it is waiting on. Nothing about who may call the ordinary close, nothing
-    // about whether a button is on this screen, no pointer to Force close.
+    // about whether a button is on this screen, no pointer to Mark complete.
     //
     // THE ONE SURVIVING CONSTRAINT is that the waited-for party is the task's
     // ASSIGNEE, in the card's own word. `callerMayMarkTaskDone` is literally
@@ -531,20 +531,21 @@ export const en: Dict = {
     // The way out for a task whose executor is never coming back. Owner and
     // admin assistant only — the server's route floor is the real gate; this
     // menu item only stops offering a button that could not work.
-    forceDone: "Force close",
+    forceDone: "Mark complete",
     // The owner's ruling rc-bdfd2fc07305 replaced the long consequence list
     // (worker dismissal, record freeze, expired reply cards, a downstream that
     // may mint a new worker) with one sentence: irreversible, then the question.
-    forceDoneConfirmBody: "Force-closing cannot be undone. Close this task anyway?",
+    forceDoneConfirmBody:
+      "Marking complete cannot be undone. Mark this task complete anyway?",
     // Optional since the owner's ruling rc-a92a6252c3bd. The label says so, so
     // that leaving it empty is a visible choice rather than a stuck form.
     forceDoneReasonLabel: "Reason (optional)",
-    forceDoneReasonPlaceholder: "Why is this being closed without its steps?",
-    forceDoneConfirm: "Force close",
+    forceDoneReasonPlaceholder: "Why is this being marked complete?",
+    forceDoneConfirm: "Mark complete",
     // How a forced close reads back afterwards. A task closed by force always
     // says so; the reason may be absent, and absent is shown as absent.
-    forcedDoneLabel: "Force-closed",
-    messageForcedDoneBy: "Message who force-closed it",
+    forcedDoneLabel: "Marked complete",
+    messageForcedDoneBy: "Message who marked it complete",
     // Shown when a close is refused: the card says which status the task is
     // ACTUALLY in, because "the action failed" alone does not tell the owner
     // whether to retry, expand the card, or do nothing.

@@ -99,7 +99,7 @@ The working manual for each kind of task, in two groups: "Built-in" and "Custom"
 **Required information and identity keys**
 
 - Each field can be switched to "Required" (otherwise it is optional), and can also be set as a "🔑 Identity key"; a field set as an identity key becomes required automatically.
-- Identity keys are matched only within the same task type, and only against tasks that have not ended. Once the old task is done, terminated, or marked as a duplicate, the same identity key value coming in again opens a new task.
+- Identity keys are matched only within the same task type, and only against tasks that have not ended. Once the old task is done, dropped, or marked as a duplicate, the same identity key value coming in again opens a new task.
 - Values must be exactly the same to count as the same matter. Leading and trailing spaces are ignored; letter case must match.
 - When a match with an existing task is found, the member reuses that task instead of opening a new one.
 - Manuals without an identity key, and ad-hoc tasks, are not deduplicated automatically.
