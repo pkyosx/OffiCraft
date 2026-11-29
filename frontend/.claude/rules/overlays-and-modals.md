@@ -73,7 +73,7 @@ MarkdownPreviewOverlay 是唯一的全幅面，props 是互斥的 url+attachment
 
 單指 touch 交給圖片自己的原生捲動，避免 double-apply；雙指由 overlay 接管，frame 用 touch-action: pan-x pan-y，並以 non-passive touch handler 改 zoom。iOS 的 gesture 事件與 touch 事件用互斥旗標；不可用 user-scalable=no 或 maximum-scale=1 禁掉整頁縮放。
 
-外殼是同檔的 `PreviewShell`（portal、panel、header、×、Esc 層、開關時的 focus），收藏的編輯 overlay 也穿它，不再手抄 `.md-preview` markup。overlay portal 到 document.body，避免宿主 stacking context 困住它；需要 click-outside 的 caller 以 .md-preview 選擇器辨識，不再靠 ancestor contains。render 與 CT 查詢從 document.body/page 找 overlay。圖片、文件都要戴共用 .doc-md；source 開 breaks，url 不開。圖片展開鈕只在有本文的 incoming bubble，位置由 bubble padding 讓位。
+外殼是同檔的 `PreviewShell`（portal、panel、header、×、Esc 層、開關時的 focus），收藏的編輯 overlay 也穿它，不再手抄 `.md-preview` markup。header 在桌面是一行（圖示＋檔名在左、控制鈕在右、× 最右）；≤720px 時控制鈕留在第一行靠右、× 仍在最右，檔名換到第二行佔滿 header 寬、最多兩行後省略（owner：手機上圖示越來越多，檔名被擠到看不到）。所有穿 PreviewShell 的 header（檔案預覽、比較、收藏編輯、傳承編輯）共用這份排法，CT `share-link-dialog` 在 320／390／1440 中英量。overlay portal 到 document.body，避免宿主 stacking context 困住它；需要 click-outside 的 caller 以 .md-preview 選擇器辨識，不再靠 ancestor contains。render 與 CT 查詢從 document.body/page 找 overlay。圖片、文件都要戴共用 .doc-md；source 開 breaks，url 不開。圖片展開鈕只在有本文的 incoming bubble，位置由 bubble padding 讓位。
 
 ### 文件註解
 

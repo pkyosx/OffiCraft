@@ -214,6 +214,31 @@
     gap: 4px;
   }
 }
+/* Phone: the controls keep the first line (× at the far right) and the name
+ * takes a full-width line of its own beneath them, up to two lines before the
+ * ellipsis — beside a full row of icons it was squeezed to a few characters. */
+@media (max-width: 720px) {
+  .md-preview__header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .md-preview__title {
+    order: 1;
+    flex: 1 0 100%;
+    align-items: flex-start;
+    white-space: normal;
+  }
+  .md-preview__title-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+  .md-preview__actions {
+    margin-left: auto;
+  }
+}
 .md-preview__share,
 .md-preview__jump {
   cursor: pointer;

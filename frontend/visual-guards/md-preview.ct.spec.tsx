@@ -575,7 +575,7 @@ for (const size of [NARROW, WIDE]) {
       textOverflow: getComputedStyle(el).textOverflow,
     }));
     expect(cut.textOverflow).toBe("ellipsis");
-    expect(cut.clipped, "the header squeezes the name only at phone width").toBe(size === NARROW);
+    expect(cut.clipped, "a short name is not squeezed by the header icons").toBe(false);
     if (size === NARROW) {
       expect(layout.aside.top).toBeGreaterThanOrEqual(layout.body.bottom);
     } else {

@@ -1,7 +1,8 @@
 // GUARD — the share dialog opened from the preview header fits the screen at
 // every width: nothing scrolls sideways, a long name wraps inside the title,
 // a long link is cut with an ellipsis inside its field, and the share icon is
-// the same size as the icon buttons beside it.
+// the same size as the icon buttons beside it. On a phone the header puts the
+// name on its own line below the icons.
 import { test, expect } from "@playwright/experimental-ct-react";
 import { ShareLinkDialogStory } from "./stories/ShareLinkDialogStory";
 
@@ -45,6 +46,45 @@ for (const width of [320, 390, 1440]) {
         expect(shareBox.width, `share icon width matches ${neighbour}`).toBe(box.width);
         expect(shareBox.height, `share icon height matches ${neighbour}`).toBe(box.height);
         expect(Math.abs(shareBox.y - box.y), `share icon sits on the row of ${neighbour}`).toBeLessThanOrEqual(0.5);
+      }
+
+      const head = await page.evaluate(() => {
+        const header = document.querySelector(".md-preview__header")!;
+        const name = document.querySelector(".md-preview__title-text")!;
+        const r = (el: Element) => el.getBoundingClientRect();
+        const icons = [...document.querySelectorAll(".md-preview__actions > *")].map((el) => r(el).toJSON());
+        const close = r(document.querySelector(".md-preview__close")!);
+        const lh = parseFloat(getComputedStyle(name).lineHeight);
+        return {
+          header: r(header).toJSON(),
+          headerScroll: header.scrollWidth,
+          headerClient: header.clientWidth,
+          name: r(name).toJSON(),
+          nameBox: r(document.querySelector(".md-preview__title")!).toJSON(),
+          nameLines: Math.round(r(name).height / lh),
+          nameClipped: name.scrollHeight > name.clientHeight || name.scrollWidth > name.clientWidth,
+          icons,
+          iconsTop: Math.min(...icons.map((b) => b.top)),
+          iconsBottom: Math.max(...icons.map((b) => b.bottom)),
+          iconsRight: Math.max(...icons.map((b) => b.right)),
+          closeRight: close.right,
+        };
+      });
+      expect(head.headerScroll, "the header does not scroll sideways").toBe(head.headerClient);
+      expect(head.closeRight, "× is the right-most control").toBe(head.iconsRight);
+      for (const icon of head.icons) {
+        expect(icon.left).toBeGreaterThanOrEqual(head.header.left);
+        expect(icon.right).toBeLessThanOrEqual(head.header.right);
+      }
+      if (width <= 720) {
+        expect(head.nameClipped, "control: the name is too long to show in full").toBe(true);
+        expect(head.name.top, "the name sits below the icon row").toBeGreaterThanOrEqual(head.iconsBottom);
+        expect(head.nameBox.width, "the name takes the header's width").toBeGreaterThanOrEqual(head.header.width * 0.9);
+        expect(head.nameLines, "the name wraps to two lines, then ellipsises").toBe(2);
+      } else {
+        expect(head.name.top, "the name stays on the icon row").toBeLessThan(head.iconsBottom);
+        expect(head.name.bottom).toBeGreaterThan(head.iconsTop);
+        expect(head.name.right).toBeLessThanOrEqual(Math.min(...head.icons.map((b) => b.left)));
       }
 
       await share.click();
