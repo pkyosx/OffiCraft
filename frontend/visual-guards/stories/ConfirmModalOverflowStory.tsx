@@ -84,3 +84,23 @@ export function ConfirmModalShortStory() {
     />
   );
 }
+
+export const LONG_TITLE_TESTID = "long-title-confirm";
+
+/** A title carrying one unbreakable run (a summary with no spaces, a pasted
+ * URL or id) — the shape that used to push the box sideways at 320px. */
+export function ConfirmModalLongTitleStory() {
+  return (
+    <ConfirmModal
+      testId={LONG_TITLE_TESTID}
+      confirmTestId="long-title-confirm-btn"
+      danger
+      title={`Mark "${"x".repeat(160)}" as expired?`}
+      body={"y".repeat(160)}
+      cancelLabel="Cancel"
+      confirmLabel="Mark expired"
+      onCancel={() => {}}
+      onConfirm={() => {}}
+    />
+  );
+}

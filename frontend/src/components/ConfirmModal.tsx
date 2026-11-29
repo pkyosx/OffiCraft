@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import "./confirm-modal.css";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 
@@ -53,6 +53,7 @@ export function ConfirmModal({
     if (!busy) onCancel();
   }, rootRef);
   const downOnBackdrop = useRef(false);
+  const titleId = useId();
 
   return (
     <div
@@ -61,6 +62,7 @@ export function ConfirmModal({
       data-testid={testId}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
       onPointerDown={
         dismissOnBackdrop
           ? (e) => {
@@ -81,7 +83,11 @@ export function ConfirmModal({
       <div
         className={`confirm-modal__box${danger ? " confirm-modal__box--danger" : ""}`}
       >
-        {title && <div className="confirm-modal__title">{title}</div>}
+        {title && (
+          <h2 id={titleId} className="confirm-modal__title">
+            {title}
+          </h2>
+        )}
         <div className="confirm-modal__body">{body}</div>
         {error && <div className="confirm-modal__error">{error}</div>}
         <div className="confirm-modal__actions">

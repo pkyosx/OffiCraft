@@ -18,7 +18,7 @@
 //     STABLE top-right anchor): it sits last in the head row, in every state.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, fireEvent, waitFor, within, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { TasksPage } from "./TasksPage";
@@ -130,6 +130,7 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
     fireEvent.click(await findByTestId("task-terminate"));
     const modal = await findByTestId("terminate-confirm");
     expect(modal.textContent).toBe("終止「下拉終止」？無法復原。取消確認終止");
+    expect(screen.getByRole("dialog", { name: "終止「下拉終止」？" })).toBe(modal);
   });
 
   it("the 等我回覆 jump item appears ONLY while status = 等我回覆", async () => {

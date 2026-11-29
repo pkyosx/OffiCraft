@@ -8,7 +8,7 @@
 // delete call goes through the real api seam, spied.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, waitFor, within, act } from "@testing-library/react";
+import { render, fireEvent, waitFor, within, act, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ChatArea } from "./ChatArea";
 import { api } from "../api";
@@ -133,6 +133,7 @@ describe("ChatArea 刪除", () => {
     fireEvent.click(deleteButtonIn(rowOf(container, "c-9"))!);
     const dialog = getByTestId("chat-delete-confirm");
     expect(dialog.textContent).toBe("刪除這則訊息？無法復原。取消刪除");
+    expect(screen.getByRole("dialog", { name: "刪除這則訊息？" })).toBe(dialog);
     expect(chatDelete).not.toHaveBeenCalled();
 
     fireEvent.click(getByTestId("chat-delete-confirm-btn"));

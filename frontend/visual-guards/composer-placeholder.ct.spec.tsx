@@ -82,8 +82,8 @@ for (const width of [320, 390, 1440]) {
           expect(g.placeholderFontPx, "placeholder at card body size").toBe(PLACEHOLDER_PX);
           expect(g.contentHeight, "the empty field's content is one line").toBe(g.lineHeight);
           expect(g.placeholderWhiteSpace, "the placeholder does not wrap").toBe("nowrap");
-          expect(g.placeholderTextOverflow, "the placeholder ends in an ellipsis (WebKit)").toBe("ellipsis");
           expect(g.fieldTextOverflow, "the empty field ends in an ellipsis (Chromium)").toBe("ellipsis");
+          expect(g.placeholderTextOverflow, "the placeholder ends in an ellipsis (WebKit)").toBe("ellipsis");
 
           if (touch) {
             expect(g.fieldFontPx, "typed text ≥16px on touch (iOS focus zoom)").toBeGreaterThanOrEqual(16);

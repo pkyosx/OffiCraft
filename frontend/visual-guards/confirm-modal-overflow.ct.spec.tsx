@@ -43,6 +43,7 @@
 // `.confirm-modal__box` → ① red, ② still green.
 import { test, expect } from "@playwright/experimental-ct-react";
 import {
+  ConfirmModalLongTitleStory,
   ConfirmModalOverflowStory,
   ConfirmModalShortStory,
 } from "./stories/ConfirmModalOverflowStory";
@@ -177,4 +178,20 @@ test("a confirm whose content fits is untouched — no cap, no scrollbar", async
     Math.abs(topGap - bottomGap),
     "a dialog that fits must stay centred"
   ).toBeLessThanOrEqual(2);
+});
+
+test("an unbreakable title and body wrap inside the box at 320px instead of scrolling it sideways", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const cmp = await mount(<ConfirmModalLongTitleStory />);
+
+  const box = cmp.locator(BOX);
+  await expect(box).toBeVisible();
+  const m = await box.evaluate((el) => ({
+    scrollW: el.scrollWidth,
+    clientW: el.clientWidth,
+  }));
+  expect(m.scrollW, "the box must have no sideways scroll range").toBe(m.clientW);
 });

@@ -25,7 +25,7 @@
 //      DISABLED while unassigned.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, fireEvent, waitFor, act, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { TasksPage } from "./TasksPage";
 import {
@@ -942,6 +942,7 @@ describe("TasksPage", () => {
     // Second step: the ConfirmModal — cancelling does nothing yet.
     const modal = await findByTestId("terminate-confirm");
     expect(modal.textContent).toBe("終止「要被終止的」？無法復原。取消確認終止");
+    expect(screen.getByRole("dialog", { name: "終止「要被終止的」？" })).toBe(modal);
     fireEvent.click(await findByTestId("terminate-confirm-btn"));
 
     // Its new 終止 state is excluded by the default filter → the task drops out
