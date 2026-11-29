@@ -29,6 +29,7 @@ import type { ReplyCard, TaskView } from "../api/adapter";
 import {
   toggleFilter,
   clearAllFilters,
+  chooseDueFilter,
   waitForListedCards,
   openFiltersWhenReady,
 } from "../test/tasksFilter";
@@ -462,7 +463,7 @@ describe("TasksPage executor seed (#tasks/executor/<id>, T-dfae)", () => {
 
     // Owner narrows 類型 to review-pr — mira's ad-hoc task is now hidden.
     toggleFilter("filter-type", "review-pr");
-    toggleFilter("filter-due", "overdue");
+    chooseDueFilter("overdue");
     await waitFor(() =>
       expect(document.querySelector('[data-task-id="t-mira-adhoc"]')).toBeNull()
     );
@@ -479,7 +480,7 @@ describe("TasksPage executor seed (#tasks/executor/<id>, T-dfae)", () => {
       ).not.toBeNull()
     );
     expect(document.querySelector('[data-task-id="t-mira-due"]')).not.toBeNull();
-    expect(getByTestId("filter-due").textContent).toBe("所有到期");
+    expect(getByTestId("filter-due-opt-all").getAttribute("aria-checked")).toBe("true");
     // …and the executor axis still bit (this is a filter seed, not a reset).
     expect(document.querySelector('[data-task-id="t-other-review"]')).toBeNull();
   });

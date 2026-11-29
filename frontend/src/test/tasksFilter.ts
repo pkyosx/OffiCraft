@@ -39,6 +39,12 @@ export function toggleFilter(testId: string, value: string) {
   fireEvent.click(checkbox);
 }
 
+/** Pick one 到期 chip (所有／快到期／已逾期) in the head row, outside the
+ * panel; it takes effect on the click. */
+export function chooseDueFilter(value: "all" | "soon" | "overdue") {
+  fireEvent.click(document.querySelector(`[data-testid="filter-due-opt-${value}"]`)!);
+}
+
 /** Type an id into 任務編號 and COMMIT it with Enter — the gesture that turns
  * typed text into a filter. Use `typeIdFilter` when you mean to type WITHOUT
  * committing (that distinction is the point of T-118's guard). */
@@ -139,6 +145,10 @@ export function clearAllFilters() {
   for (const testId of ["filter-executor", "filter-type", "filter-status", "filter-due"]) {
     const trigger = document.querySelector(`[data-testid="${testId}"]`);
     if (!trigger) continue;
+    if (trigger.getAttribute("role") === "radiogroup") {
+      fireEvent.click(document.querySelector(`[data-testid="${testId}-opt-all"]`)!);
+      continue;
+    }
     if (trigger.getAttribute("aria-expanded") !== "true") {
       fireEvent.click(trigger);
     }

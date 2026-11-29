@@ -51,6 +51,7 @@ import {
   openDisplayOptions,
   toggleLane,
   openFiltersWhenReady,
+  chooseDueFilter,
 } from "../test/tasksFilter";
 import { useEnglishLocale } from "../test/effortOptions";
 import type { TaskView, TaskStepView, ReplyCard } from "../api/adapter";
@@ -1246,30 +1247,37 @@ describe("TasksPage", () => {
     }
   });
 
-  it("puts the filter row first on the page, with no count line above it, while overdue and due-soon tasks are listed", async () => {
+  it("puts the head row first on the page — the 到期 choice, then the funnel and 顯示方式, then the count line — while overdue and due-soon tasks are listed", async () => {
     seedDueTasks(Date.now() / 1000);
     const { getByTestId, findByText } = renderPage();
     await findByText("逾期的手冊任務");
     await findByText("快到期的");
-    expect(getByTestId("tasks-filter").previousElementSibling).toBeNull();
+    const head = getByTestId("tasks-head");
+    expect(head.previousElementSibling).toBeNull();
+    expect([...head.children]).toEqual([
+      getByTestId("filter-due"),
+      getByTestId("tasks-filter").parentElement,
+      getByTestId("tasks-count-line"),
+    ]);
+    expect(getByTestId("tasks-filter").contains(getByTestId("display-options"))).toBe(true);
   });
 
-  it("applies the filters before grouping and leaves out a lane the filters emptied, the count left of the funnel adding up every lane, collapsed ones included", async () => {
+  it("applies the filters before grouping and leaves out a lane the filters emptied, the count under the head row adding up every lane, collapsed ones included", async () => {
     seedDueTasks(Date.now() / 1000);
     const { getByTestId } = renderPage();
     await chooseGroupBy("due");
     await waitFor(() =>
       expect(laneKeys()).toEqual(["overdue", "soon", "later", "nodue"])
     );
-    await waitFor(() => expect(getByTestId("tasks-filter-summary").textContent).toBe("8 個任務"));
+    await waitFor(() => expect(getByTestId("tasks-count").textContent).toBe("8 個任務"));
     toggleFilter("filter-type", "deploy");
     await waitFor(() => expect(laneKeys()).toEqual(["overdue"]));
     expect(laneTitles("overdue")).toEqual(["逾期的手冊任務"]);
     expect(laneCount("overdue")).toBe(" · 1");
-    await waitFor(() => expect(getByTestId("tasks-filter-summary").textContent).toBe("1 個任務"));
+    await waitFor(() => expect(getByTestId("tasks-count").textContent).toBe("1 個任務"));
   });
 
-  it("filters by 到期 offering only 已逾期 / 快到期, OR'd, ANDed with the other axes, never counting a closed task as overdue, and 清除篩選 clears it", async () => {
+  it("filters by 到期 with one choice of 所有 / 快到期 / 已逾期 in the head row outside the 篩選 panel, 所有 by default, ANDed with the other axes, never counting a closed task as overdue, neither counted on the badge nor reset by 清除篩選", async () => {
     const now = 1_900_000_000;
     vi.useFakeTimers({ now: now * 1000, toFake: ["Date"] });
     try {
@@ -1277,42 +1285,73 @@ describe("TasksPage", () => {
       __injectMockTask(
         mkTask({ title: "自己提前七天", dueTs: now + 5 * 86_400 + 60, dueSoonLeadMinutes: 10080 })
       );
-      const { findByText, getByTestId } = renderPage();
+      const { findByText, getByTestId, getByRole } = renderPage();
       await findByText("逾期的手冊任務");
       toggleFilter("filter-status", "done");
       await findByText("已完成的逾期");
       const shown = () =>
         [...document.querySelectorAll(".task-card__title")].map((el) => el.textContent).sort();
+      const everything = shown();
+      const badge = () => getByTestId("tasks-filter-count").textContent;
+      const checked = () =>
+        [...getByTestId("filter-due").querySelectorAll('[role="radio"]')]
+          .filter((el) => el.getAttribute("aria-checked") === "true")
+          .map((el) => el.getAttribute("data-testid"));
 
-      fireEvent.click(getByTestId("filter-due"));
+      expect(getByRole("radiogroup", { name: "到期" })).toBe(getByTestId("filter-due"));
+      expect(getByTestId("filter-due").parentElement).toBe(getByTestId("tasks-head"));
       expect(
-        [...document.querySelectorAll('[data-testid^="filter-due-opt-"]')].map(
-          (el) => [el.getAttribute("data-testid"), el.textContent?.trim()]
-        )
+        [...getByTestId("filter-due").querySelectorAll('[role="radio"]')].map((el) => [
+          el.getAttribute("data-testid"),
+          el.textContent,
+        ])
       ).toEqual([
-        ["filter-due-opt-overdue", "已逾期"],
+        ["filter-due-opt-all", "所有"],
         ["filter-due-opt-soon", "快到期"],
+        ["filter-due-opt-overdue", "已逾期"],
       ]);
+      expect(checked()).toEqual(["filter-due-opt-all"]);
+      expect(everything).toContain("還早的");
+      expect(everything).toContain("沒有到期日的");
+      expect(badge()).toBe("1");
 
-      toggleFilter("filter-due", "overdue");
+      chooseDueFilter("overdue");
       await waitFor(() =>
         expect(shown()).toEqual(["剛好到期", "逾期的手冊任務", "逾期的自由代辦"].sort())
       );
-      expect(getByTestId("filter-due").textContent).toContain("已逾期");
+      expect(checked()).toEqual(["filter-due-opt-overdue"]);
+      expect(badge()).toBe("1");
 
-      toggleFilter("filter-due", "soon");
+      chooseDueFilter("soon");
       await waitFor(() =>
-        expect(shown()).toEqual(
-          ["剛好到期", "逾期的手冊任務", "逾期的自由代辦", "快到期的", "整整一天後", "自己提前七天"].sort()
-        )
+        expect(shown()).toEqual(["快到期的", "整整一天後", "自己提前七天"].sort())
       );
+      expect(checked()).toEqual(["filter-due-opt-soon"]);
+      expect(badge()).toBe("1");
 
+      chooseDueFilter("overdue");
+      await findByText("逾期的手冊任務");
       toggleFilter("filter-type", "deploy");
       await waitFor(() => expect(shown()).toEqual(["逾期的手冊任務"]));
       toggleFilter("filter-type", "deploy");
 
+      chooseDueFilter("all");
+      await waitFor(() => expect(shown()).toEqual(everything));
+      expect(badge()).toBe("1");
+
+      chooseDueFilter("soon");
+      await waitFor(() =>
+        expect(shown()).toEqual(["快到期的", "整整一天後", "自己提前七天"].sort())
+      );
       fireEvent.click(getByTestId("tasks-filter-clear"));
-      await waitFor(() => expect(getByTestId("filter-due").textContent).toBe("所有到期"));
+      await waitFor(() =>
+        expect(document.querySelector('[data-testid="tasks-filter-count"]')).toBeNull()
+      );
+      expect(checked()).toEqual(["filter-due-opt-soon"]);
+      expect(document.querySelector('[data-testid="tasks-filter-clear"]')).toBeNull();
+      await waitFor(() =>
+        expect(shown()).toEqual(["快到期的", "整整一天後", "自己提前七天"].sort())
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -1468,7 +1507,7 @@ describe("TasksPage", () => {
     await chooseGroupBy("due");
     await toggleLane("soon");
     expect(queryByText("連結指向的")).toBeNull();
-    toggleFilter("filter-due", "overdue");
+    chooseDueFilter("overdue");
     await findByTestId("tasks-empty-filtered");
 
     act(() => {
@@ -1477,7 +1516,7 @@ describe("TasksPage", () => {
     });
     await findByText("連結指向的");
     expect(laneToggle("soon").getAttribute("aria-expanded")).toBe("true");
-    expect(getByTestId("filter-due").textContent).toBe("所有到期");
+    expect(getByTestId("filter-due-opt-all").getAttribute("aria-checked")).toBe("true");
   });
 
   it("groups by 負責人 in the filter's option order: 外包, 未指派, then each member, closed tasks after the open ones in their owner's lane", async () => {
@@ -1600,14 +1639,14 @@ describe("TasksPage", () => {
     expect(queryByTestId("filter-status")).toBeNull();
   });
 
-  it("opens 篩選任務 with each field under its label, and a tick narrows the list and the count left of the funnel behind it while it stays open", async () => {
+  it("opens 篩選任務 with each field under its label, and a tick narrows the list and the count under the head row behind it while it stays open", async () => {
     const now = Date.now() / 1000;
     __injectMockTask(mkTask({ title: "跑著的", status: "in_progress" }));
     __injectMockTask(mkTask({ title: "收工的", status: "done", closedTs: now - 10 }));
     const { findByText, getByTestId, getByRole, queryByTestId } = renderPage();
-    expect(queryByTestId("tasks-filter-summary")).toBeNull();
+    expect(queryByTestId("tasks-count")).toBeNull();
     await findByText("跑著的");
-    await waitFor(() => expect(getByTestId("tasks-filter-summary").textContent).toBe("1 個任務"));
+    await waitFor(() => expect(getByTestId("tasks-count").textContent).toBe("1 個任務"));
     fireEvent.click(getByTestId("tasks-filter-toggle"));
 
     const dialog = getByRole("dialog", { name: "篩選任務" });
@@ -1618,7 +1657,6 @@ describe("TasksPage", () => {
       "負責人",
       "手冊",
       "狀態",
-      "到期",
     ]);
     expect(fields[0].classList.contains("filter-panel__field--wide")).toBe(true);
     expect(fields[0].contains(getByTestId("filter-task-id"))).toBe(true);
@@ -1635,10 +1673,10 @@ describe("TasksPage", () => {
     );
     toggleFilter("filter-status", "done");
     await act(async () => {});
-    expect(queryByTestId("tasks-filter-summary")).toBeNull();
+    expect(queryByTestId("tasks-count")).toBeNull();
     releaseCount();
     await findByText("收工的");
-    await waitFor(() => expect(getByTestId("tasks-filter-summary").textContent).toBe("2 個任務"));
+    await waitFor(() => expect(getByTestId("tasks-count").textContent).toBe("2 個任務"));
     toggleFilter("filter-type", "adhoc");
     await waitFor(() => expect(getByTestId("tasks-filter-count").textContent).toBe("2"));
     expect(getByTestId("tasks-filter-applied").textContent).toBe("已套用 2 個條件");
@@ -1710,7 +1748,6 @@ describe("TasksPage", () => {
       fireEvent.click(getByTestId("tasks-filter-toggle"));
       expect(getByRole("dialog", { name: "篩選任務" })).toBe(getByTestId("tasks-filter-sheet"));
       expect(queryByTestId("tasks-filter-pop")).toBeNull();
-      expect(getByTestId("tasks-filter-sheet").contains(getByTestId("filter-due"))).toBe(true);
       expect(getByTestId("tasks-filter-done").textContent).toBe("完成");
       fireEvent.click(getByTestId("tasks-filter-done"));
       expect(queryByTestId("tasks-filter-sheet")).toBeNull();

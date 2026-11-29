@@ -324,11 +324,12 @@ export const zh = {
     filterExecutorAll: "所有負責人",
     filterTypeAll: "所有手冊",
     filterStatusAll: "所有狀態",
-    filterDueAll: "所有到期",
+    filterDueAll: "所有",
     // 多選摘要用的量詞 — 選 2 項以上時顯「量詞 · N」(T-be18)
     filterExecutorNoun: "負責人",
     filterTypeNoun: "手冊",
     filterStatusNoun: "狀態",
+    // 頁首到期單選（radiogroup）的無障礙名稱，不是多選摘要的量詞
     filterDueNoun: "到期",
     filterDueOverdue: "已逾期",
     filterDueSoon: "快到期",
