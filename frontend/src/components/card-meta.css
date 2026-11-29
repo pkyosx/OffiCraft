@@ -9,13 +9,19 @@
  * the values line up within a card, not across card types. ⚠️ All of one card's
  * rows must sit on one `.card-meta` grid — a row group of its own is a
  * `grid-template-columns: subgrid` child (the task card's 到期日, 產物/建立者),
- * never a second `.card-meta`, or its labels get a column of their own. */
+ * never a second `.card-meta`, or its labels get a column of their own.
+ *
+ * The rows sit on a faint panel so they read apart from the card's title
+ * (owner rc-8a39d419a90e chose the panel over a divider line). */
 .card-meta {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 7px 12px;
   min-width: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-overlay) 4%, transparent);
   font-size: 12.5px;
   color: var(--color-text);
 }
