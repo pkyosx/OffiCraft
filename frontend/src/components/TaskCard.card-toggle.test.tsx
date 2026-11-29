@@ -309,7 +309,7 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
     expect(follows(badge, prio)).toBeTruthy();
   });
 
-  it("the 等我回覆 jump lives in the status dropdown: badge → 查看等我回覆卡 expands, reopens a folded 工作流程, scrolls to the embedded reply card and opens it", async () => {
+  it("the 等我回覆 jump lives in the status dropdown: badge → 跳到等待處 expands, reopens a folded 工作流程, scrolls to the embedded reply card and opens it", async () => {
     const scrollCalls: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
       scrollCalls.push(this);
@@ -364,7 +364,7 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
     expect(waiting.getAttribute("aria-expanded")).toBe("false");
     const jump = waiting.querySelector('[data-testid="task-status-jump"]')!;
     expect(jump).toBeTruthy();
-    expect(jump.textContent).toContain("查看等我回覆卡");
+    expect(jump.textContent).toContain("跳到等待處");
 
     // Picking it expands (no toggle-back — the closest() filter treats it as an
     // interactive element) and scrolls to the embedded reply card once the

@@ -907,7 +907,7 @@ describe("LorePage — 順序跟任務頁一致", () => {
     expect(idsInDomOrder()).toEqual(fields);
   });
 
-  it("reads 狀態 icon → 編號 → 類型 → 適用範圍 on the row: the state is a pin, a big check or a slashed circle named by the state, and it opens the 變更狀態 menu", async () => {
+  it("reads 狀態 icon → 編號 → 類型 → 適用範圍 on the row: the state is a pin, a big check or a slashed circle named by the state and hinted on hover, and it opens the 變更狀態 menu with the hint gone", async () => {
     stubList(
       page([
         mkEntry({ id: "L-9", state: "pinned" }),
@@ -927,16 +927,21 @@ describe("LorePage — 順序跟任務頁一致", () => {
     const icon = (id: string) => {
       const button = rowById(container, id).querySelector<HTMLElement>('[data-testid="lore-state"]')!;
       const glyph = Array.from(button.querySelectorAll("svg > *")).map((el) => el.getAttribute("d") ?? el.tagName);
-      return [button.textContent, button.getAttribute("aria-label"), button.title, glyph];
+      fireEvent.mouseEnter(button);
+      const hint = document.querySelector("[role='tooltip']")?.textContent;
+      fireEvent.mouseLeave(button);
+      return [button.textContent, button.getAttribute("aria-label"), button.hasAttribute("title"), hint, glyph];
     };
-    expect(icon("L-9")).toEqual(["", "置頂", "置頂", ["M12 17v5", expect.stringMatching(/^M9 10\.76/)]]);
-    expect(icon("L-8")).toEqual(["", "生效中", "生效中", ["M21.801 10A10 10 0 1 1 17 3.335", "m9 11 3 3L22 4"]]);
-    expect(icon("L-7")).toEqual(["", "已失效", "已失效", ["circle", "M9 15 15 9"]]);
+    expect(icon("L-9")).toEqual(["", "置頂", false, "置頂", ["M12 17v5", expect.stringMatching(/^M9 10\.76/)]]);
+    expect(icon("L-8")).toEqual(["", "生效中", false, "生效中", ["M21.801 10A10 10 0 1 1 17 3.335", "m9 11 3 3L22 4"]]);
+    expect(icon("L-7")).toEqual(["", "已失效", false, "已失效", ["circle", "M9 15 15 9"]]);
 
     const state = row.querySelector<HTMLElement>('[data-testid="lore-state"]')!;
     expect([state.getAttribute("aria-haspopup"), state.getAttribute("aria-expanded")]).toEqual(["menu", "false"]);
+    fireEvent.mouseEnter(state);
     fireEvent.click(state);
     expect(state.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector("[role='tooltip']")).toBeNull();
     const menu = row.querySelector<HTMLElement>('[data-testid="lore-state-options"]')!;
     expect([menu.getAttribute("role"), menu.getAttribute("aria-label")]).toEqual(["menu", "變更狀態"]);
     expect(Array.from(menu.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["失效", "生效", "置頂"]);

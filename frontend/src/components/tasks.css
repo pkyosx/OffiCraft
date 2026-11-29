@@ -977,15 +977,6 @@ button.task-card__status-icon--duplicated {
   flex-direction: column;
   gap: 2px;
 }
-.task-card__menu-head {
-  padding: 4px 10px 6px;
-  margin-bottom: 2px;
-  border-bottom: 1px solid color-mix(in srgb, var(--color-overlay) 8%, transparent);
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
 .task-card__menu-item {
   padding: 7px 10px;
   border: none;

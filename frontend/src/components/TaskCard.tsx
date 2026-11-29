@@ -118,6 +118,7 @@ import { useTaskManualSuggestedRepliesContext } from "../hooks/useTaskManualSugg
 import { mergeSuggestedReplies } from "../lib/suggestedReplies";
 import { ConfirmModal } from "./ConfirmModal";
 import { ClampedText } from "./ClampedText";
+import { InstantHint } from "./InstantHint";
 import { Markdown } from "./Markdown";
 import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
 import { TaskArtifactsBadge } from "./TaskArtifactsPopover";
@@ -1602,23 +1603,22 @@ export function TaskCard({
       <header className="task-card__head">
         <div className="task-card__head-top">
           {/* Row 1 — the fixed badge row. The status is a line icon in the
-              status colour (its name is the button's accessible name and the
-              menu's header line); the priority chip edits in place, and a
+              status colour (its name is the button's accessible name and its
+              hover hint); the priority chip edits in place, and a
               closed task's priority is frozen history → plain span. */}
           <div className="task-card__badge-row">
             <div className="task-card__status" ref={statusRef}>
-              <button
-                type="button"
+              <InstantHint
+                hint={statusOpen ? "" : statusName}
+                onActivate={() => setStatusOpen((o) => !o)}
                 className={`card-head__status-icon task-card__status-icon--${task.status}`}
-                title={statusName}
                 aria-label={statusName}
                 aria-haspopup="menu"
                 aria-expanded={statusOpen}
                 data-testid="task-status"
-                onClick={() => setStatusOpen((o) => !o)}
               >
                 <TaskStatusIcon status={task.status} size={18} />
-              </button>
+              </InstantHint>
               {statusOpen && (
                 <div
                   className="task-card__menu-pop task-card__status-pop"
@@ -1626,13 +1626,6 @@ export function TaskCard({
                   aria-label={t.tasks.statusMenuLabel}
                   data-testid="task-status-options"
                 >
-                  <div
-                    className="task-card__menu-head"
-                    aria-hidden="true"
-                    data-testid="task-status-current"
-                  >
-                    {statusName}
-                  </div>
                   {/* ── JUMPS FIRST (T-c514, owner 2026-07-20) ──
                       Both jumps mean "take me to where this is stuck", and both
                       now sit ABOVE 標記重複/終止. Owner's wording: 「跳到等我回覆

@@ -467,7 +467,7 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
   // ready_for_done is DERIVED and NOT terminal (T-182). The name comes from
   // `t.tasks.status[task.status] ?? task.status`, so a missing dictionary entry
   // would print the raw identifier rather than throw — refused outright here.
-  it("every live status renders as its own coloured icon named by the translated status, whose menu is headed by that name", async () => {
+  it("every live status renders as its own coloured icon named by the translated status, shown on hover and absent from its headerless menu", async () => {
     const statuses = [
       "not_started",
       "in_progress",
@@ -491,7 +491,7 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
       )!;
       const icon = within(card).getByRole("button", { name: zh.tasks.status[status] });
       expect(icon).toBe(within(card).getByTestId("task-status"));
-      expect(icon.getAttribute("title")).toBe(zh.tasks.status[status]);
+      expect(icon.hasAttribute("title")).toBe(false);
       expect(icon.getAttribute("aria-label")).not.toMatch(/^[a-z_]+$/);
       expect(icon.textContent).toBe("");
       expect(
@@ -500,14 +500,26 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
       ).toBe(true);
       iconPaths.add(icon.querySelector("svg")!.innerHTML);
 
+      fireEvent.mouseEnter(icon);
+      expect(screen.getByRole("tooltip").textContent).toBe(zh.tasks.status[status]);
+
       fireEvent.click(icon);
+      expect(screen.queryByRole("tooltip")).toBeNull();
       const menu = within(card).getByTestId("task-status-options");
-      expect(menu.firstElementChild).toBe(within(menu).getByTestId("task-status-current"));
-      expect(within(menu).getByTestId("task-status-current").textContent).toBe(
-        zh.tasks.status[status]
+      expect(menu.getAttribute("aria-label")).toBe(zh.tasks.statusMenuLabel);
+      expect(within(menu).queryByText(zh.tasks.status[status])).toBeNull();
+      for (const child of Array.from(menu.children)) {
+        expect(child.getAttribute("role")).toBe("menuitem");
+      }
+      expect(menu.firstElementChild).toBe(
+        within(menu).getAllByRole("menuitem", { hidden: true })[0]
       );
       expect(within(menu).getByTestId("task-mark-duplicate")).toBeTruthy();
+      fireEvent.mouseLeave(icon);
+      fireEvent.mouseEnter(icon);
+      expect(screen.queryByRole("tooltip")).toBeNull();
       fireEvent.click(icon);
+      fireEvent.mouseLeave(icon);
     }
     expect(iconPaths.size).toBe(statuses.length);
   });
@@ -569,9 +581,9 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
       // disabled-ness, not about a scope that is silently empty.
       expect(menu).toBeTruthy();
       expect(badge.getAttribute("aria-expanded")).toBe("true");
-      expect(
-        within(menu as HTMLElement).getByTestId("task-status-current").textContent
-      ).toBe(zh.tasks.status[status]);
+      for (const child of Array.from(menu.children)) {
+        expect(child.getAttribute("role")).toBe("menuitem");
+      }
       const dup = within(menu as HTMLElement).getByTestId("task-mark-duplicate");
       const term = within(menu as HTMLElement).getByTestId("task-terminate");
       expect(dup.textContent).toContain("標記重複");

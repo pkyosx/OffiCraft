@@ -2024,22 +2024,21 @@ function LoreRow({
               LEFT edge (.lore-row__status-pop pins left:0) because a
               right-anchored pop would open off the card. */}
           <div className="lore-row__status" ref={statusRef}>
-            <button
-              type="button"
+            <InstantHint
+              hint={stateOpen ? "" : stateLabel}
+              onActivate={() => setStateOpen((o) => !o)}
               className={`card-head__status-icon lore-row__status-icon--${entry.state}${
                 stagedFrom?.state !== undefined ? " lore-row__status-icon--staged" : ""
               }`}
-              title={stateLabel}
               aria-label={stateLabel}
               aria-haspopup="menu"
               aria-expanded={stateOpen}
               data-testid="lore-state"
               data-state={entry.state}
               disabled={chipsLocked}
-              onClick={() => setStateOpen((o) => !o)}
             >
               <LoreStateIcon state={entry.state} />
-            </button>
+            </InstantHint>
             {stagedFrom?.state !== undefined && (
               <LoreRevertMark
                 field="state"
