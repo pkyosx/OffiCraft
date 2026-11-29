@@ -13,7 +13,6 @@ import {
   LayersIcon,
   KeyIcon,
   MonitorIcon,
-  AlertTriangleIcon,
 } from "./components/icons";
 import { InstantHint, isInHint } from "./components/InstantHint";
 import { dueToneOf } from "./lib/dueDate";
@@ -115,10 +114,15 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   // rules — they never merge).
   const chatUnread = useChatUnread();
   // The 任務 nav badge: OPEN tasks (non-terminal; 已完成/終止 never count —
-  // spec §1), and of those how many are due soon / overdue. Live via
-  // /api/tasks/count + "task" SSE deltas.
+  // spec §1), and of those how many are due soon / overdue (the icon's dot).
+  // Live via /api/tasks/count + "task" SSE deltas.
   const taskCounts = useTaskCount();
   const taskDueTone = dueToneOf(taskCounts);
+  const taskSummary = msg.taskCountSummary(
+    taskCounts.overdue,
+    taskCounts.dueSoon,
+    taskCounts.open,
+  );
   // The gear opens Settings as an OVERLAY route (#settings); clicking a nav
   // tab navigates back to that tab.
   const settingsOpen = route.page === "settings";
@@ -373,41 +377,29 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
             className={`nav-tab${
               !settingsOpen && tab === "tasks" ? " nav-tab--active" : ""
             }`}
-            hint={
-              taskCounts.open > 0
-                ? msg.taskCountSummary(
-                    taskCounts.overdue,
-                    taskCounts.dueSoon,
-                    taskCounts.open,
-                  )
-                : ""
-            }
+            hint={taskCounts.open > 0 ? taskSummary : ""}
             onActivate={() => selectTab("tasks")}
           >
-            <NavIcon tabKey="tasks" fallback={<TasksIcon size={15} />} />
+            <span className="nav-tab__icon-wrap">
+              <NavIcon tabKey="tasks" fallback={<TasksIcon size={15} />} />
+              {taskDueTone && (
+                <span
+                  className={`nav-tab__due-dot nav-tab__due-dot--${taskDueTone}`}
+                  data-testid="tasks-due-dot"
+                  data-hint-pin
+                  aria-hidden="true"
+                />
+              )}
+            </span>
             <span>{t.nav.tasks}</span>
             {taskCounts.open > 0 && (
               <span
                 className="nav-tab__badge"
                 data-testid="tasks-badge"
                 role="img"
-                aria-label={msg.taskCountSummary(
-                  taskCounts.overdue,
-                  taskCounts.dueSoon,
-                  taskCounts.open,
-                )}
+                aria-label={taskSummary}
               >
                 {taskCounts.open > 99 ? "99+" : taskCounts.open}
-              </span>
-            )}
-            {taskDueTone && (
-              <span
-                className={`nav-tab__due-warning nav-tab__due-warning--${taskDueTone}`}
-                data-testid="tasks-due-warning"
-                data-hint-pin
-                aria-hidden="true"
-              >
-                <AlertTriangleIcon size={14} />
               </span>
             )}
           </InstantHint>

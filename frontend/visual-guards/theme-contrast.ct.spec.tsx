@@ -9,8 +9,11 @@
 //      in every theme. It used to be a hard-coded color-mix off --color-text,
 //      which no light theme could lift past ~3.3:1.
 //   ③ each built-in's main text-on-surface token pairs clear AA.
-//   ④ the 任務 nav tab's red / amber due warning triangle stands out (≥3:1, the non-text
-//      threshold) from the tab it sits on, idle and active.
+//   ④ the 任務 nav tab's red / amber due dot stands out (≥3:1, the non-text
+//      threshold) from the tab it sits on, idle and active, in the built-ins
+//      (shipped theme files are measured and logged); in every theme it sits on
+//      the icon's top-right corner and is the topmost thing painted there, a
+//      theme's icon image included.
 //   ⑥ the line under the 狀態 filter's group rows is visible on its dropdown
 //      (≥2.5:1: a hairline, not a control; the border token measures 1:1 in office
 //      and an overlay veil about 1.3:1 in office-light).
@@ -236,28 +239,6 @@ for (const theme of BUILTIN_THEME_IDS) {
 }
 
 for (const theme of BUILTIN_THEME_IDS) {
-  test(`${theme}: the 任務 nav due warning clears 3:1 against an idle and an active tab`, async ({
-    mount,
-    page,
-  }) => {
-    const cmp = await mountUnder(mount, page, theme);
-    const ratios: Record<string, string> = {};
-    for (const tone of ["overdue", "soon"]) {
-      for (const state of ["idle", "active"]) {
-        const s = await sample(cmp.getByTestId(`due-warning-${tone}-${state}`));
-        const zone = foldZone(s.layers);
-        ratios[`${tone}/${state}`] = contrast(over(parseColor(s.color), zone), zone).toFixed(2);
-      }
-    }
-    await expectBuiltinApplied(page, theme);
-    console.log(`${theme} 任務 due warning contrast: ${JSON.stringify(ratios)}`);
-    for (const [which, ratio] of Object.entries(ratios)) {
-      expect(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(3);
-    }
-  });
-}
-
-for (const theme of BUILTIN_THEME_IDS) {
   test(`${theme}: the task card's overdue and due-soon date is red / orange like the time left beside it, and both clear AA (≥4.5:1)`, async ({
     mount,
     page,
@@ -353,11 +334,15 @@ const BUILTIN_FILES = new Set(BUILTIN_THEME_IDS.map((id) => `${id}.theme.json`))
 const OFFICE_COLOURS: Record<string, string> = JSON.parse(
   fs.readFileSync(path.join(THEMES_DIR, "office.theme.json"), "utf8")
 ).colors;
-const PACKS: { id: string; colors: Record<string, string> }[] = fs
+const PACKS: { id: string; colors: Record<string, string>; navIcons?: Record<string, string> }[] = fs
   .readdirSync(THEMES_DIR)
   .filter((f) => f.endsWith(".theme.json") && !BUILTIN_FILES.has(f))
   .sort()
   .map((f) => JSON.parse(fs.readFileSync(path.join(THEMES_DIR, f), "utf8")));
+
+const PACK_TASK_ICONS: Record<string, string | undefined> = Object.fromEntries(
+  PACKS.map((p) => [p.id, p.navIcons?.tasks])
+);
 
 /** Paint a pack the way applyThemeToRoot does: each colour as an inline custom
  * property on <html>, over the office :root. */
@@ -372,6 +357,60 @@ const STEP_THEMES: StepTheme[] = [
   ...BUILTIN_THEME_IDS.map((id) => ({ kind: "builtin" as const, id })),
   ...PACKS.map((p) => ({ kind: "pack" as const, id: p.id, colors: p.colors })),
 ];
+
+for (const theme of STEP_THEMES) {
+  const contrastClaim =
+    theme.kind === "builtin"
+      ? "clears 3:1 against an idle and an active tab"
+      : "has its contrast against an idle and an active tab logged";
+  test(`${theme.id}: the 任務 nav due dot ${contrastClaim}, on the icon's top-right corner`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 600 });
+    if (theme.kind === "builtin") await selectBuiltinTheme(page, theme.id);
+    else await applyPack(page, theme.colors);
+    const iconSrc = theme.kind === "pack" ? PACK_TASK_ICONS[theme.id] : undefined;
+    const cmp = await mount(<ThemeContrastStory tasksIconSrc={iconSrc} />);
+    if (iconSrc) await expect(cmp.locator(".nav-tab__icon-img").first()).toHaveJSProperty("complete", true);
+    const ratios: Record<string, string> = {};
+    for (const tone of ["overdue", "soon"]) {
+      for (const state of ["idle", "active"]) {
+        const dot = cmp.getByTestId(`due-dot-${tone}-${state}`);
+        const s = await sample(dot);
+        const zone = foldZone(s.layers);
+        ratios[`${tone}/${state}`] = contrast(over(parseColor(s.background), zone), zone).toFixed(2);
+
+        const geo = await dot.evaluate((el) => {
+          const icon = el.parentElement!.firstElementChild!.getBoundingClientRect();
+          const d = el.getBoundingClientRect();
+          const tab = el.closest(".nav-tab")!.getBoundingClientRect();
+          const cx = d.left + d.width / 2;
+          const cy = d.top + d.height / 2;
+          return {
+            dx: cx - icon.right,
+            dy: cy - icon.top,
+            insideTab: d.left >= tab.left && d.right <= tab.right && d.top >= tab.top && d.bottom <= tab.bottom,
+            topmost: document.elementFromPoint(cx, cy) === el,
+          };
+        });
+        expect(Math.abs(geo.dx), `${tone}/${state}: dot centre on the icon's right edge`).toBeLessThanOrEqual(2);
+        expect(Math.abs(geo.dy), `${tone}/${state}: dot centre on the icon's top edge`).toBeLessThanOrEqual(2);
+        expect(geo.insideTab, `${tone}/${state}: dot inside the tab`).toBe(true);
+        expect(geo.topmost, `${tone}/${state}: dot painted over the icon`).toBe(true);
+      }
+    }
+    console.log(`${theme.id} 任務 due dot contrast: ${JSON.stringify(ratios)}`);
+    // Several shipped light packs' --color-dot-waking sits at 2.6–3.0:1 on the
+    // tab (the warning triangle before the dot measured the same); whether
+    // those packs change is the owner's call, so packs are logged, not gated.
+    if (theme.kind !== "builtin") return;
+    await expectBuiltinApplied(page, theme.id);
+    for (const [which, ratio] of Object.entries(ratios)) {
+      expect.soft(Number(ratio), `${which}: ${ratio}:1`).toBeGreaterThanOrEqual(3);
+    }
+  });
+}
 
 async function mountAllSteps(
   mount: import("@playwright/experimental-ct-react").ComponentFixtures["mount"],

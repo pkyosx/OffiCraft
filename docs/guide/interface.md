@@ -46,7 +46,7 @@ Seven tabs, from left to right:
 | --- | --- | --- |
 | Office | Total unread chat messages | Member list and chat |
 | Ask | Number of reply cards waiting for your answer | Reply cards members open for you |
-| Task | Number of tasks not yet closed; when any task is overdue, a red warning icon appears next to it, and when tasks are only close to their due date it is orange-yellow. Hovering the mouse over it shows, for example, "1 overdue · 2 due soon · 5 open" | Task board |
+| Task | Number of tasks not yet closed. A small dot at the top right of the icon is red when any open task is overdue and orange-yellow when tasks are only close to their due date; there is no dot when nothing is due. Hovering over the tab shows, for example, "1 overdue · 2 due soon · 5 open"; on a phone, tap the dot to see it | Task board |
 | Secret | None | Account keys for members to use |
 | Collection | None | Reference files and links that do not belong to any task and that all members can read and update |
 | Lore | None | Lore entries accumulated by members and task manuals |

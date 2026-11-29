@@ -1,8 +1,10 @@
 // The nav BAND's box at phone and desktop widths (T-081b round 10).
 //
-// WHAT THIS FILE GUARDS TODAY: one thing — the band that wraps the tab strip
-// keeps symmetric vertical padding and its original height. Nothing here
-// asserts how much of any TAB or LABEL is on screen any more; see below.
+// WHAT THIS FILE GUARDS TODAY: the band that wraps the tab strip keeps
+// symmetric vertical padding and its original height, and the 任務 tab's due
+// dot sits on its icon's top-right corner inside the tab, beside the count pill,
+// with a touch tap area that leaves the icon's centre to navigation. Nothing
+// here asserts how much of any TAB or LABEL is on screen any more; see below.
 //
 // Why a real browser: the band's box is pure layout. jsdom resolves no flex,
 // evaluates no @media and reports every width as 0, so a padding change is
@@ -122,6 +124,120 @@ for (const width of [390, 1280]) {
     );
   });
 }
+
+for (const width of [390, 1440]) {
+  for (const due of ["none", "soon", "overdue"] as const) {
+    test(`任務 tab @${width}, ${due}: the due dot sits on the icon's top-right corner inside the tab, beside the open-count pill`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      const cmp = await mount(<NavTabsNarrowStory due={due} />);
+      await page.waitForFunction(() => (window as unknown as { __taskCountServed?: boolean }).__taskCountServed);
+      const name = {
+        none: "任務 進行中 5",
+        soon: "任務 即將到期 1 · 進行中 5",
+        overdue: "任務 已逾期 2 · 即將到期 1 · 進行中 5",
+      }[due];
+      const tab = cmp.getByRole("button", { name, exact: true });
+      await expect(tab).toBeVisible();
+      await tab.scrollIntoViewIfNeeded();
+      await expect(tab.getByTestId("tasks-badge")).toHaveText("5");
+      const dot = tab.getByTestId("tasks-due-dot");
+      if (due === "none") {
+        await expect(dot).toHaveCount(0);
+        return;
+      }
+      await expect(dot).toHaveClass(`nav-tab__due-dot nav-tab__due-dot--${due}`);
+
+      const geo = await dot.evaluate((el) => {
+        const icon = el.parentElement!.firstElementChild!.getBoundingClientRect();
+        const label = el.parentElement!.nextElementSibling!.getBoundingClientRect();
+        const tabBox = el.closest(".nav-tab")!.getBoundingClientRect();
+        const d = el.getBoundingClientRect();
+        const cx = d.left + d.width / 2;
+        const cy = d.top + d.height / 2;
+        return {
+          dx: cx - icon.right,
+          dy: cy - icon.top,
+          insideTab: d.left >= tabBox.left && d.right <= tabBox.right && d.top >= tabBox.top && d.bottom <= tabBox.bottom,
+          clearOfLabel: d.right < label.left,
+          topmost: document.elementFromPoint(cx, cy) === el,
+        };
+      });
+      console.log(`@${width} ${due} 任務 dot ` + JSON.stringify(geo));
+      expect(Math.abs(geo.dx), "dot centre on the icon's right edge").toBeLessThanOrEqual(2);
+      expect(Math.abs(geo.dy), "dot centre on the icon's top edge").toBeLessThanOrEqual(2);
+      expect(geo.insideTab, "dot inside the tab").toBe(true);
+      expect(geo.clearOfLabel, "dot clear of the label").toBe(true);
+      expect(geo.topmost, "dot painted over the icon").toBe(true);
+
+      const fill = await dot.evaluate((el) => getComputedStyle(el).backgroundColor);
+      await page.emulateMedia({ forcedColors: "active" });
+      await expect(dot, "forced colours keep the dot's fill").toHaveCSS("background-color", fill);
+    });
+  }
+}
+
+test.describe("touch screen", () => {
+  test.use({ hasTouch: true });
+
+  test("任務 tab @390, overdue: the dot's tap area sits in the tab's top-right corner, so a tap on the icon opens the tasks page and a tap on the dot pins the summary", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const cmp = await mount(<NavTabsNarrowStory due="overdue" />);
+    await page.waitForFunction(() => (window as unknown as { __taskCountServed?: boolean }).__taskCountServed);
+    expect(await page.evaluate(() => matchMedia("(hover: none)").matches)).toBe(true);
+    const tab = cmp.getByRole("button", { name: "任務 已逾期 2 · 即將到期 1 · 進行中 5", exact: true });
+    await tab.scrollIntoViewIfNeeded();
+    const dot = tab.getByTestId("tasks-due-dot");
+
+    const geo = await dot.evaluate((el) => {
+      const icon = el.parentElement!.firstElementChild!.getBoundingClientRect();
+      const label = el.parentElement!.nextElementSibling!.getBoundingClientRect();
+      const tabBox = el.closest(".nav-tab")!.getBoundingClientRect();
+      const d = el.getBoundingClientRect();
+      const after = getComputedStyle(el, "::after");
+      const area = {
+        left: d.left + parseFloat(after.left),
+        right: d.right - parseFloat(after.right),
+        top: d.top + parseFloat(after.top),
+        bottom: d.bottom - parseFloat(after.bottom),
+      };
+      const iconCx = icon.left + icon.width / 2;
+      const iconCy = icon.top + icon.height / 2;
+      return {
+        area,
+        width: area.right - area.left,
+        height: area.bottom - area.top,
+        insideTab:
+          area.left >= tabBox.left && area.right <= tabBox.right && area.top >= tabBox.top && area.bottom <= tabBox.bottom,
+        clearOfLabel: area.right < label.left,
+        coversIconCentre: area.left <= iconCx && iconCx <= area.right && area.top <= iconCy && iconCy <= area.bottom,
+        atIconCentre: document.elementFromPoint(iconCx, iconCy) === el,
+        atCorner: document.elementFromPoint(area.right - 1, area.top + 1) === el,
+        iconCentre: { x: iconCx, y: iconCy },
+      };
+    });
+    console.log("@390 touch 任務 dot tap area " + JSON.stringify(geo));
+    expect(geo.insideTab, "tap area inside the tab").toBe(true);
+    expect(geo.clearOfLabel, "tap area clear of the label").toBe(true);
+    expect(geo.coversIconCentre, "tap area covers the icon's centre").toBe(false);
+    expect(geo.atIconCentre, "the dot is what sits under the icon's centre").toBe(false);
+    expect(geo.atCorner, "the tab's top-right corner reaches the dot").toBe(true);
+    expect(geo.width, "tap area width").toBeGreaterThanOrEqual(12);
+    expect(geo.height, "tap area height").toBeGreaterThanOrEqual(14);
+
+    await page.touchscreen.tap(geo.area.right - 1, geo.area.top + 1);
+    await expect(page.getByRole("tooltip")).toHaveText("已逾期 2 · 即將到期 1 · 進行中 5");
+    await expect(tab).not.toHaveClass(/nav-tab--active/);
+
+    await page.touchscreen.tap(geo.iconCentre.x, geo.iconCentre.y);
+    await expect(tab).toHaveClass(/nav-tab--active/);
+  });
+});
 
 // 🔴 NOTHING TYPECHECKS THIS DIRECTORY. `frontend/tsconfig.json` is
 // `"include": ["src"]`, and CI's typecheck step is `npm run typecheck` →
