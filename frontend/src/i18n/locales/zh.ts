@@ -2535,10 +2535,11 @@ export const zh = {
     // ── 系統更新與備份 toggle(receive_beta / auto_update)──
     receiveBeta: "接收 Beta 版本",
     autoUpdate: "自動更新",
-    autoUpdateWarning: "升級完伺服器會自己重啟。",
+    autoUpdateSub:
+      "有新版本時自動升級；升級完會自己重新啟動。",
     updateCheckInterval: "更新檢查間隔",
     updateCheckIntervalSub:
-      "背景多久向 GitHub 確認一次有沒有新版本；按「檢查更新」與升級一律即時查詢，不受這個間隔影響（1–60 分鐘）",
+      "多久自動確認一次有沒有新版本（1–60 分鐘）。按「檢查更新」一律馬上確認。",
     minutes: "分鐘",
     announceFeatures: "讓助理告訴我新版本的功能",
     upgradeFailed: "升級失敗",
@@ -2594,7 +2595,8 @@ export const zh = {
     taskCloseoutName: "任務結案",
     taskReassignPredecessorName: "任務轉派 · 給前任",
     taskTakeoverWithPredecessorName: "任務轉派 · 給接手人",
-    taskTakeoverWithPredecessorSub: "接手任務時給 agent 的指示（有沒有前任都用這份）",
+    taskTakeoverWithPredecessorSub:
+      "成員接手轉派過來的任務時讀到的指示；不管之前有沒有人做過，都用這份。",
     taskUnblockedName: "擋住你任務的任務已解開",
     taskReadyForDoneName: "你手上的任務可以結案了",
     bootDocSaveConfirmAcceleratedStop:
@@ -2755,56 +2757,61 @@ export const zh = {
     paramsSaveError: "沒存成，請再試一次",
     sessionTtl: "登入有效期",
     agentTokenTtl: "成員登入有效期",
-    agentTokenTtlSub: "新啟動的成員與外包，多久需要重新取得登入憑證",
+    agentTokenTtlSub:
+      "新啟動的成員與外包，多久要重新登入一次。",
     ttl12h: "12 小時",
     ttl24h: "24 小時",
     ttl7d: "7 天",
     ttl30d: "30 天",
     notice: "Claude 第一次通知",
-    noticeSub: "記憶用到這個比例，就把〈停止〉送給它，請它收乾淨後自己換手（要比下面的最後通牒小）",
+    noticeSub:
+      "Claude 的對話長到這個比例時，請成員把手上的事收尾、自己交給下一位接手（要比最後通牒小）。",
     handover: "Claude 最後通牒",
-    handoverSub: "到這個比例送最後通牒並自動換手，之後依「加速停止秒數」強制回收（40–90%）",
+    handoverSub:
+      "對話長到這個比例時直接換手；過了「加速停止秒數」成員就會被停下（40–90%）。",
     codexNotice: "Codex 第一次通知",
-    codexNoticeSub: "第幾次記憶壓縮後把〈停止〉送給它（要比下面的回合數小）",
+    codexNoticeSub:
+      "Codex 的對話太長時會自動整理；整理到第幾次時，請成員收尾、自己交給下一位接手（要比最後通牒回合小）。",
     codexHandover: "Codex 最後通牒回合",
-    codexHandoverSub: "完成這麼多次記憶壓縮後自動重新聚焦",
+    codexHandoverSub:
+      "自動整理這麼多次後，工作會自動換到一段新的對話繼續。",
     monitoringRefresh: "監控刷新間隔",
-    monitoringRefreshSub: "收到連續事件時，最多每隔幾秒刷新一次（1–60）",
+    monitoringRefreshSub:
+      "監控畫面有連續變化時，最快每隔幾秒更新一次（1–60）。",
     seconds: "秒",
     dueSoonLead: "快到期提醒",
-    dueSoonLeadSub: "任務在到期前多久開始算「即將到期」（1 分鐘到 30 天）；任務卡上可為個別任務另設",
+    dueSoonLeadSub:
+      "任務到期前多久開始標成「快到期」（1 分鐘到 30 天）。個別任務可以在任務卡上另外設定。",
     acceleratedGrace: "加速停止秒數",
     acceleratedGraceSub:
-      "按下加速停止之後，成員還有多少秒可以收尾。這個時刻會原文告訴成員（10–3600）",
+      "按下「加速停止」後，成員有多少秒可以收尾（10–3600）。",
     reassignHandoverTimeout: "轉派交接逾時秒數",
     reassignHandoverTimeoutSub:
-      "轉派後，外包前任可以多久不更新任務；每次更新任務都會重新計時，正職前任不受影響（60–86400）",
-    reassignHandoverTimeoutWarning: "逾時沒更新任務的外包前任會被回收。",
+      "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）",
     wardenCredentialLifetime: "機器憑證壽命",
     wardenCredentialLifetimeSub:
-      "機器登入憑證的有效期。機器會在到期前自動換新。調小不影響已經發出的憑證。（86400–34560000 秒）",
-    wardenCredentialLifetimeWarning: "錯過換新的機器要重新安裝。",
+      "機器的登入多久有效（86400–34560000 秒），機器在線時會自動延長；錯過延長的機器要重新安裝。調小不影響已登入的機器。",
     runtimeLoginCheckInterval: "登入檢查間隔",
     runtimeLoginCheckIntervalSub:
-      "Claude 或 Codex 已登入時，每台機器多久再檢查一次。改動會在各機器下一次回報時生效（30–3600 秒）",
+      "Claude 或 Codex 已登入時，每台機器多久確認一次還在登入（30–3600 秒）。",
     runtimeLoginRecheckInterval: "未登入時重查間隔",
     runtimeLoginRecheckIntervalSub:
-      "Claude 或 Codex 未登入（或檢查失敗）時，每台機器多久再檢查一次；30 秒即每次回報都檢查。改動會在各機器下一次回報時生效（30–3600 秒）",
+      "Claude 或 Codex 沒有登入時，每台機器多久再確認一次（30–3600 秒）。",
     diskUsageInterval: "磁碟用量量測間隔",
     diskUsageIntervalSub:
-      "warden 多久量一次 OffiCraft 在每台機器佔用的磁碟空間。改動在兩分鐘內套用，下一次量測從上次量完起算（600–86400 秒，10 分鐘到 1 天）",
+      "多久量一次 OffiCraft 在每台機器上佔用的磁碟空間（600–86400 秒，10 分鐘到 1 天）。",
     rounds: "次",
     // T-ae38 起(T-30f1 又拆過一次):上限不再是一個。這些文件被刪掉的成本差很多
     // ——角色定義是常設說明、判準是逐次累積的權衡——所以不再共用同一把尺。
     docCapDuty: "職責字數上限",
     docCapDutySub:
-      "一個角色的職責最多幾個字（100–250000）。調低不會截斷已存的內容，只影響之後的儲存。",
+      "一個角色的職責最多可以寫幾個字（100–250000）。調低不會刪掉已經寫好的內容。",
     docCapInsight: "Insight 字數上限",
     docCapInsightSub:
-      "一個角色的判準最多幾個字（100–250000）。調低不會截斷已存的內容，只影響之後的儲存。",
+      "一個角色的判準最多可以寫幾個字（100–250000）。調低不會刪掉已經寫好的內容。",
     docCapManualSop: "任務手冊 SOP 字數上限",
     docCapManualSopSub:
-      "任務手冊 SOP 最多幾個字（100–250000）。調低不會截斷已存的內容，只影響之後的儲存。",
+      "任務手冊 SOP 最多可以寫幾個字（100–250000）。調低不會刪掉已經寫好的內容。",
     // T-c9b4:喚醒快照的聊天區塊預算。刻意不跟上面那幾格共用一段說明——兩個方向
     // 都能調這件事現在兩邊一樣(owner 2026-09-07 把那幾格的下限一律改成 100),
     // 但上下限的數字不同,而且那幾格管的是存起來的文件、這一格管的是每次重新
@@ -2814,8 +2821,7 @@ export const zh = {
     // 旋鈕的人。「每類各計」只放在 ⓘ,欄位旁的單位只寫「份」(owner)。
     backupRetain: "備份保留份數",
     backupRetainSub:
-      "資料庫備份要保留幾份（1–20）。算的是份數不是天數；日常備份與升級前備份各自保留這個份數，所以磁碟上最多會有兩倍的檔案。",
-    backupRetainWarning: "超過的會在下一次備份時永久刪除。",
+      "要保留幾份資料備份（1–20，算的是份數不是天數），超過的會在下一次備份時永久刪除。日常備份與升級前備份各自保留這麼多份，所以最多會有兩倍。",
     backupRetainUnit: "份",
     // T-122:建議回覆清單(T-33 加上第三份)。刻意是一格一個訊息框而不是共用
     // 一格——請示卡的回覆、任務訊息與傳承條目的訊息是三件不同的對話,同一句話
@@ -2839,38 +2845,34 @@ export const zh = {
     suggestedRepliesFull: "已經有 20 句了。要再加,先刪掉一句。",
     chatBudget: "喚醒聊天字數預算",
     chatBudgetSub:
-      "成員喚醒時最多帶回多少字的近期聊天（1000–13000）。調低只會讓下次帶回的訊息變少。",
+      "成員重新開始工作時，最多帶回多少字的近期聊天（1000–13000）。調低只會讓帶回的訊息變少。",
     // T-119:步驟備註字數上限。說明文字必須講出它「可以調低」與「只管步驟
     // 備註」這兩件事,因為前者是它跟上面五格文件上限相反的地方,後者是轉這個
     // 旋鈕的人最容易誤以為連帶變寬的東西。
     loreCapRole: "成員傳承字數上限",
     loreCapRoleSub:
-      "每位成員開機時最多讀多少字的成員傳承。可以調低，不會影響已寫好的條目。",
-    loreCapRoleWarning: "放不下的整筆不會被讀到，也不會有錯誤訊息。",
+      "每位成員開機時最多讀多少字的成員傳承。放不下的整筆不會被讀到，也不會有錯誤訊息。",
     loreCapManual: "任務傳承字數上限",
     loreCapManualSub:
-      "讀任務手冊時最多附帶多少字的任務傳承。與成員傳承各自計算，可以調低。",
+      "成員讀任務手冊時，最多一起讀多少字的任務傳承。跟成員傳承分開計算。",
     loreCapTitle: "傳承標題字數上限",
     loreCapTitleSub:
-      "一筆傳承的標題最多幾個字。可以調低,調低只擋接下來的寫入,已經存好的條目不受影響。",
+      "一筆傳承的標題最多幾個字。超過的話整筆存不進去；已經存好的不受影響。",
     loreCapBody: "傳承內容字數上限",
     loreCapBodySub:
-      "一筆傳承的內容最多幾個字。可以調低,已經存好的條目不受影響。",
-    loreCapEntryWarning: "超過的寫入會被拒絕，一個字都不會寫進去。",
+      "一筆傳承的內容最多幾個字。超過的話整筆存不進去；已經存好的不受影響。",
     secretCardDurationUnit: "單位",
     secretCardUnretrievedTtl: "Secret 請示卡的等待取得時間",
     secretCardUnretrievedTtlSub:
-      "你提供內容後，等成員取得的時間（1 分鐘到 30 天）。只影響之後提供的內容。",
-    secretCardUnretrievedTtlWarning: "時間到還沒取得，內容就會刪除，這張卡失效。",
+      "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。",
     secretCardUnretrievedTtlRange: "等待取得時間請填 1 分鐘到 30 天之間的整數",
     secretCardRetention: "Secret 請示卡的取得後保留時間",
     secretCardRetentionSub:
-      "成員第一次取得後，內容還保留多久（0 秒到 1 天）；這段時間內成員可以再取得。只影響之後的取得。",
-    secretCardRetentionWarning: "時間一到就刪除；填 0 是第一次取得當下就刪除。",
+      "成員第一次取得後，內容再保留多久，這段時間內可以再取得（0 秒到 1 天）。時間一到就刪除；填 0 是第一次取得當下就刪除。",
     secretCardRetentionRange: "取得後保留時間請填 0 秒到 1 天之間的整數",
     stepNoteCap: "任務步驟備註字數上限",
     stepNoteCapSub:
-      "一個任務步驟的備註可以寫多少字。可以調低,調低不會弄丟已經寫好的內容。",
+      "一個任務步驟的備註最多可以寫幾個字。調低不會刪掉已經寫好的內容。",
     docUsage: "已用字數",
     chars: "字",
     // ── 存檔回讀對帳（T-1c2e，rework 後住在系統更新與備份區：secret 只顯示
@@ -2908,11 +2910,12 @@ export const zh = {
     manualDisplayName: "顯示名稱",
     manualDisplayNamePlaceholder: "取個好懂的名字（留空就顯示內部 ID）…",
     manualQ1: "這是什麼任務？",
-    manualQ1Hint: "接案窗口讀這段，判斷進來的 trigger 該不該收成這類任務。",
+    manualQ1Hint:
+      "負責接案的成員讀這段，判斷收到的要求要不要開成這類任務。",
     manualQ1Placeholder: "描述這類任務的用途…",
     manualQ2: "需要哪些資訊？",
     manualQ2Hint:
-      "執行前一定要有的欄位。把其中一個設成 🔑識別鍵，接案窗口就用它判斷是不是同一個任務（例如同一個 PR 連結 = 同一個任務，後續訊息會併入而非開新任務）。",
+      "開始做之前一定要有的資訊。把其中一項設成 🔑識別鍵，同一個值（例如同一個 PR 連結）的後續訊息就會併進同一個任務，不會另開新任務。",
     manualQ3: "該怎麼做？",
     // 三塊各自編輯（owner 2026-07-31 選定 P1）：每一塊的標頭各有一顆 編輯，
     // 三顆長得一樣，所以無障礙名稱要把區塊名帶進去。

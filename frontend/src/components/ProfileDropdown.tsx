@@ -20,7 +20,7 @@ import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
-import { InfoHint } from "./InfoHint";
+import { InfoHint, TitleWithInfo } from "./InfoHint";
 import "./profile-dropdown.css";
 
 interface ProfileDropdownProps {
@@ -550,7 +550,7 @@ export function ProfileDropdown({
 
           <div className="profile-dd__section">
             <div className="profile-dd__section-label">
-              {t.profile.language}
+              <TitleWithInfo title={t.profile.language} hint={t.profile.languageSub} />
             </div>
             <div className="profile-dd__seg">
               <button
@@ -571,12 +571,6 @@ export function ProfileDropdown({
               >
                 {t.profile.langEn}
               </button>
-            </div>
-            {/* display.language is also the User Language block every
-                member boots with, so the choice reaches members at their next
-                start — say so where the choice is made. */}
-            <div className="profile-dd__section-hint profile-dd__section-hint--below">
-              {t.profile.languageSub}
             </div>
           </div>
 
@@ -926,9 +920,9 @@ export function ProfileDropdown({
         <>
           <button type="button" className="profile-dd__back" onClick={() => setView("main")}><ChevronLeftIcon size={16} /><span>{t.profile.pushContactEmail}</span></button>
           <form className="profile-dd__form" onSubmit={(e) => { e.preventDefault(); void commitPushContactEmail(); }}>
-            <label className="profile-dd__field-label" htmlFor="push-contact-email">{t.profile.pushContactEmail}</label>
-            <div className="profile-dd__section-hint">{t.profile.pushContactEmailUnsetWarning} {t.profile.pushContactEmailPrivacy}</div>
-            <input id="push-contact-email" className="profile-dd__input" type="email" inputMode="email" autoComplete="email" placeholder={t.profile.pushContactEmailPlaceholder} value={pushContactEmail} disabled={!pushEmailLoaded} onChange={(e) => setPushContactEmail(e.target.value)} />
+            <label className="profile-dd__field-label" htmlFor="push-contact-email"><TitleWithInfo title={t.profile.pushContactEmail} hint={t.profile.pushContactEmailPrivacy} /></label>
+            <div className="profile-dd__section-hint">{t.profile.pushContactEmailUnsetWarning}</div>
+            <input id="push-contact-email" className="profile-dd__input" type="email" aria-label={t.profile.pushContactEmail} inputMode="email" autoComplete="email" placeholder={t.profile.pushContactEmailPlaceholder} value={pushContactEmail} disabled={!pushEmailLoaded} onChange={(e) => setPushContactEmail(e.target.value)} />
             {pushEmailError && <div className="profile-dd__error">{t.profile.pushContactEmailError}</div>}
             <button type="submit" className="profile-dd__submit" disabled={!pushEmailLoaded || pushEmailSaving || pushContactEmail === savedPushContactEmail}>{pushEmailSaving ? t.profile.saving : t.profile.save}</button>
           </form>
@@ -939,7 +933,7 @@ export function ProfileDropdown({
 }
 
 /** A menu row's title with its explanation (if any) behind ⓘ; `sub` is a line
- * that must stay visible (a warning). The row button names itself from `${id}`
+ * that must stay visible (current state). The row button names itself from `${id}`
  * and, when there is a hint, is described by `${id}-hint` (and `${id}-sub`). */
 function RowText({ id, title, hint, sub }: { id: string; title: string; hint?: string; sub?: string }) {
   return (

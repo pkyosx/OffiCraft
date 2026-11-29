@@ -1120,11 +1120,6 @@
   font-weight: 600;
   color: var(--color-text-strong);
 }
-.param-row__sub {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-}
 
 .param-select,
 .param-input {

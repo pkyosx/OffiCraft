@@ -15,6 +15,7 @@ import { zh } from "../i18n/locales/zh";
 import { SettingsPage } from "./SettingsPage";
 import { __resetMock } from "../api/mock";
 import { api } from "../api";
+import { infoHintText } from "../test/infoHint";
 import { toVersion } from "../api/mappers";
 
 const s = zh.settings;
@@ -211,11 +212,10 @@ describe("SettingsPage · 系統更新與備份 · 自動更新存檔回讀 (存
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("says on the row that the server restarts, with no ⓘ", async () => {
+  it("says in the ⓘ that it upgrades by itself and then restarts", async () => {
     const utils = await openSoftware();
     const row = utils.getByTestId("settings-auto-update").closest(".param-row") as HTMLElement;
-    expect(row.querySelector(".param-row__sub")?.textContent).toBe("升級完伺服器會自己重啟。");
-    expect(row.querySelector('[data-testid="info-hint"]')).toBeNull();
+    expect(infoHintText(row)).toBe("有新版本時自動升級；升級完會自己重新啟動。");
   });
 
   // ── the read-back verification's FAILURE paths ──
@@ -290,7 +290,6 @@ describe("SettingsPage · 系統更新與備份 · 讓助理告訴我新版本�
     const row = toggle.closest(".param-row") as HTMLElement;
     expect(row.querySelector(".param-row__name")?.textContent).toBe("讓助理告訴我新版本的功能");
     expect(row.querySelector('[data-testid="info-hint"]')).toBeNull();
-    expect(row.querySelector(".param-row__sub")).toBeNull();
     const rows = Array.from(row.parentElement!.querySelectorAll(":scope > .param-row"));
     expect(rows.indexOf(row)).toBe(3);
     expect(rows).toHaveLength(4);

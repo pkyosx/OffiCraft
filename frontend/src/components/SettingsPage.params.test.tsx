@@ -368,20 +368,17 @@ describe("SettingsPage · 參數調整", () => {
   });
 
   it.each([
-    [s.reassignHandoverTimeout, "會被回收", "每次更新任務都會重新計時"],
-    [s.wardenCredentialLifetime, "要重新安裝", "會在到期前自動換新"],
-    [s.secretCardUnretrievedTtl, "內容就會刪除，這張卡失效", "等成員取得的時間"],
-    [s.secretCardRetention, "填 0 是第一次取得當下就刪除", "這段時間內成員可以再取得"],
-    [s.loreCapRole, "不會被讀到", "開機時最多讀多少字"],
-    [s.loreCapTitle, "超過的寫入會被拒絕", "調低只擋接下來的寫入"],
-    [s.loreCapBody, "超過的寫入會被拒絕", "已經存好的條目不受影響"],
-  ])("「%s」keeps its consequence under the title and only the explanation behind ⓘ", async (label, consequence, explanation) => {
+    [s.reassignHandoverTimeout, "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）"],
+    [s.wardenCredentialLifetime, "機器的登入多久有效（86400–34560000 秒），機器在線時會自動延長；錯過延長的機器要重新安裝。調小不影響已登入的機器。"],
+    [s.secretCardUnretrievedTtl, "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。"],
+    [s.secretCardRetention, "成員第一次取得後，內容再保留多久，這段時間內可以再取得（0 秒到 1 天）。時間一到就刪除；填 0 是第一次取得當下就刪除。"],
+    [s.loreCapRole, "每位成員開機時最多讀多少字的成員傳承。放不下的整筆不會被讀到，也不會有錯誤訊息。"],
+    [s.loreCapTitle, "一筆傳承的標題最多幾個字。超過的話整筆存不進去；已經存好的不受影響。"],
+    [s.loreCapBody, "一筆傳承的內容最多幾個字。超過的話整筆存不進去；已經存好的不受影響。"],
+  ])("「%s」's ⓘ says what the setting means and what happens because of it", async (label, hint) => {
     const utils = await openParams(label === s.wardenCredentialLifetime ? "security" : "advanced");
     const row = utils.getByLabelText(label).closest(".param-row") as HTMLElement;
-    expect(row.querySelector(".param-row__sub")?.textContent).toContain(consequence);
-    const info = infoHintText(row);
-    expect(info).toContain(explanation);
-    expect(info).not.toContain(consequence);
+    expect(infoHintText(row)).toBe(hint);
   });
 
   it("ends the 進階設定 card with 開發者模式, carrying its label and help text, off by default", async () => {
@@ -394,7 +391,6 @@ describe("SettingsPage · 參數調整", () => {
     expect(infoHintText(row)).toBe(
       "打開後可以修改全域情境裡的開機文件。使用者語言與使用者自訂隨時都能修改。"
     );
-    expect(row.querySelector(".param-row__sub")).toBeNull();
     const card = utils.getByLabelText(s.handover).closest(".param-card") as HTMLElement;
     const rows = card.querySelectorAll(":scope > .param-row");
     expect(rows[rows.length - 1]).toBe(row);

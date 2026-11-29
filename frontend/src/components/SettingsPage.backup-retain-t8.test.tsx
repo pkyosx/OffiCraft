@@ -56,8 +56,8 @@ async function openParamsPage() {
   return utils;
 }
 
-/** The RENDERED copy of the retention row, in one locale: the line that stays
- * visible under the title, and the explanation behind its ⓘ.
+/** The RENDERED copy of the retention row, in one locale: the explanation
+ * behind its ⓘ and the unit beside the field.
  *
  * 🔴 WHY THIS EXISTS. The English half of these assertions used to read
  * `en.settings.backupRetainSub` — the CONSTANT. That checks the dictionary
@@ -68,7 +68,7 @@ async function openParamsPage() {
  * the provider in `en` and reading the node it actually painted. */
 async function retainCopyIn(
   locale: "zh" | "en",
-): Promise<{ visible: string; info: string; unit: string }> {
+): Promise<{ info: string; unit: string }> {
   window.localStorage.setItem(LS_LANGUAGE, locale);
   const dict = locale === "zh" ? zh : en;
   const utils = render(
@@ -81,7 +81,6 @@ async function retainCopyIn(
     ".param-row",
   )!;
   const copy = {
-    visible: row.querySelector(".param-row__sub")?.textContent ?? "",
     info: infoHintText(row),
     unit: row.querySelector(".param-pct__sign")?.textContent ?? "",
   };
@@ -136,32 +135,17 @@ describe("T-8 — backup retention N is an adjustable setting", () => {
     expect(BACKUP_RETAIN_MIN).toBe(1);
   });
 
-  it("the copy beside the field says N is VERSIONS, not days", async () => {
-    // The failure: a reader sets 5 and believes they bought a fixed number of
-    // days of history. They did not — the same 5 covered under three days on
-    // this machine's busiest day and over a week on a quiet one.
-    expect((await retainCopyIn("zh")).info).toContain("算的是份數不是天數");
-    expect((await retainCopyIn("en")).info).toContain("counts backups, not days");
-  });
-
-  it("the ⓘ says each backup type keeps N, so the disk holds up to twice as many, and the unit beside the field is the bare unit", async () => {
-    // The failure: a reader sets 5 and believes the directory holds 5 files. It
-    // holds up to 10 — routine and pre-migration backups keep separate quotas —
-    // so both the disk cost and the depth are double what they assumed.
-    const zhInfo = (await retainCopyIn("zh")).info;
-    expect(zhInfo).toContain("日常備份與升級前備份各自保留這個份數");
-    expect(zhInfo).toContain("磁碟上最多會有兩倍的檔案");
-    const enInfo = (await retainCopyIn("en")).info;
-    expect(enInfo).toContain("routine backups and pre-upgrade backups each keep this many");
-    expect(enInfo).toContain("up to twice as many files on disk");
-    expect((await retainCopyIn("zh")).unit).toBe("份");
-    expect((await retainCopyIn("en")).unit).toBe("backups");
-  });
-
-  it("the copy says the excess is DELETED, not moved aside, on the row itself rather than behind ⓘ", async () => {
-    // The whole point of the ticket. Someone lowering this number is deleting
-    // backups, and the page must say so before they do it, not after.
-    expect((await retainCopyIn("zh")).visible).toContain("永久刪除");
-    expect((await retainCopyIn("en")).visible).toContain("permanently deleted");
+  it("the ⓘ says N counts backups not days, each backup type keeps N, and the excess is permanently deleted; the unit beside the field is the bare unit", async () => {
+    // The failures: a reader sets 5 and believes they bought 5 days of history,
+    // or 5 files on disk (routine and pre-upgrade backups keep separate quotas),
+    // or that lowering it merely hides backups — it deletes them.
+    expect(await retainCopyIn("zh")).toEqual({
+      info: "要保留幾份資料備份（1–20，算的是份數不是天數），超過的會在下一次備份時永久刪除。日常備份與升級前備份各自保留這麼多份，所以最多會有兩倍。",
+      unit: "份",
+    });
+    expect(await retainCopyIn("en")).toEqual({
+      info: "How many data backups to keep (1–20, counted in backups, not days); anything past this number is permanently deleted at the next backup. Routine and pre-upgrade backups each keep this many, so there can be up to twice as many in all.",
+      unit: "backups",
+    });
   });
 });

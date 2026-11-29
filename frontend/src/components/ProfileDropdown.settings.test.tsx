@@ -69,6 +69,8 @@ beforeEach(() => {
 });
 
 describe("ProfileDropdown · preferences scope", () => {
+  const languageSection = (utils: ReturnType<typeof render>) =>
+    utils.getByRole("button", { name: p.langZh }).closest(".profile-dd__section") as HTMLElement;
   const themeStatus = (utils: ReturnType<typeof render>) => {
     const entry = utils.getByTestId("theme-entry");
     return [
@@ -82,24 +84,19 @@ describe("ProfileDropdown · preferences scope", () => {
   it("renders the theme status and language", async () => {
     const utils = await openPreferences();
     expect(utils.getByText(p.theme)).toBeTruthy();
-    expect(utils.getByText(p.language)).toBeTruthy();
+    expect(languageSection(utils).querySelector(".profile-dd__section-label")?.textContent).toBe(p.language);
   });
 
-  it("tells the owner under 語言 that members follow the choice from their next start, in either language", async () => {
+  it("says in 語言's ⓘ that members follow the choice from their next start, in either language", async () => {
     const utils = await openPreferences();
-    expect(
-      utils.getByText("成員對你使用的語言也跟著換（成員下次開機生效）。"),
-    ).toBeTruthy();
+    expect(infoHintText(languageSection(utils))).toBe("成員對你使用的語言也跟著換（成員下次開機生效）。");
 
     fireEvent.click(utils.getByRole("button", { name: p.langEn }));
-    expect(
-      await utils.findByText(
+    await waitFor(() =>
+      expect(infoHintText(languageSection(utils))).toBe(
         "Also the language members use with you (from their next start).",
       ),
-    ).toBeTruthy();
-    expect(
-      utils.queryByText("成員對你使用的語言也跟著換（成員下次開機生效）。"),
-    ).toBeNull();
+    );
   });
 
   it("names the selected theme in one row; the row closes the menu and opens the dialog that sets it, and closing returns focus to the menu's trigger", async () => {
@@ -359,6 +356,14 @@ describe("ProfileDropdown · menu levels", () => {
     expect(utils.getByRole("tooltip").textContent).toBe("這個信箱會提供給瀏覽器的推播服務，請用可公開的信箱。");
     expect(backText(utils.container)).toBeUndefined();
     expect(utils.getByText("帳號安全")).toBeTruthy();
+  });
+
+  it("the notification email screen says the address is needed above the field and the push-service sentence in the field's ⓘ", () => {
+    const utils = renderMenu();
+    fireEvent.click(utils.getByRole("button", { name: "通知信箱" }));
+    const form = utils.getByRole("textbox", { name: "通知信箱" }).closest("form") as HTMLElement;
+    expect(form.querySelector(".profile-dd__section-hint")?.textContent).toBe("填寫後才會送出通知。");
+    expect(infoHintText(form.querySelector("label") as HTMLElement)).toBe("這個信箱會提供給瀏覽器的推播服務，請用可公開的信箱。");
   });
 
   it("account security opens a sub-list of password, two-step verification and passkeys", () => {

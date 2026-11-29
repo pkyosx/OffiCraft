@@ -5,9 +5,9 @@ import "./info-hint.css";
 
 /** The ⓘ after a title that holds its explanation: hover or focus shows it, a
  * click or tap pins it (the only way to read it on a phone), and the click
- * never reaches the row or label around it. Warnings, consequences and state
- * stay visible on the page; only explanation goes in here. `about` is the title
- * it explains, for the accessible name.
+ * never reaches the row or label around it. A settings row's explanation,
+ * consequences included, goes in here; errors, empty states and current state
+ * stay on the page. `about` is the title it explains, for the accessible name.
  *
  * Inside a button, pass `descriptionId` and point the button's
  * `aria-describedby` at it: a button may not hold a focusable element, so there

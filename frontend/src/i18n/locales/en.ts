@@ -2500,10 +2500,11 @@ export const en: Dict = {
     // ── software-update toggles (receive_beta / auto_update) ──
     receiveBeta: "Receive beta versions",
     autoUpdate: "Automatic updates",
-    autoUpdateWarning: "The server restarts itself after the upgrade.",
+    autoUpdateSub:
+      "Upgrades automatically when a new version is out, then restarts itself.",
     updateCheckInterval: "Update check interval",
     updateCheckIntervalSub:
-      "How often the server asks GitHub in the background whether a newer version exists; Check for updates and upgrading always ask right away (1–60 minutes)",
+      "How often to check for a new version automatically (1–60 minutes). Check for updates always checks right away.",
     minutes: "minutes",
     announceFeatures: "Let the assistant tell me about new-version features",
     upgradeFailed: "Upgrade failed",
@@ -2545,7 +2546,7 @@ export const en: Dict = {
     taskReassignPredecessorName: "Task reassignment · to the predecessor",
     taskTakeoverWithPredecessorName: "Task reassignment · to the successor",
     taskTakeoverWithPredecessorSub:
-      "What a member is told when it takes over a task (the same document with or without a predecessor)",
+      "What a member is told when it takes over a reassigned task, whether or not someone worked on it before.",
     taskUnblockedName: "The task blocking yours is released",
     taskReadyForDoneName: "Your task is ready to be closed",
     bootDocSaveConfirmAcceleratedStop:
@@ -2685,48 +2686,49 @@ export const en: Dict = {
     paramsSaveError: "Didn't save — try again",
     sessionTtl: "Session length",
     agentTokenTtl: "Member login lifetime",
-    agentTokenTtlSub: "How long newly started staff and outsource members stay logged in before they must log in again",
+    agentTokenTtlSub:
+      "How long newly started staff and outsource members stay logged in before they have to log in again.",
     ttl12h: "12 hours",
     ttl24h: "24 hours",
     ttl7d: "7 days",
     ttl30d: "30 days",
     notice: "Claude first notice",
     noticeSub:
-      "At this level the Stop document is sent, and the agent is asked to close out and hand over under its own power (must be below the final call)",
+      "When a Claude conversation reaches this length, the member is asked to wrap up and hand over on its own (must be below the final notice).",
     handover: "Claude final call",
     handoverSub:
-      "At this level the final notice goes out and the handover fires; the session is collected once the Accelerated stop deadline elapses (40–90%)",
+      "At this length the work is handed over right away, and the member is stopped once the Accelerated stop time runs out (40–90%).",
     codexNotice: "Codex first notice",
     codexNoticeSub:
-      "The memory compaction at which the Stop document is sent (must be below the final round)",
+      "Codex tidies a long conversation automatically; after this many tidy-ups the member is asked to wrap up and hand over on its own (must be below the final round).",
     codexHandover: "Codex final round",
     codexHandoverSub:
-      "Automatically refocus after this many memory compactions",
+      "After this many tidy-ups, the work automatically continues in a fresh conversation.",
     monitoringRefresh: "Monitoring refresh interval",
-    monitoringRefreshSub: "Minimum seconds between monitoring refreshes (1–60)",
+    monitoringRefreshSub:
+      "When things keep changing, the fastest the monitoring screen updates, in seconds (1–60).",
     seconds: "seconds",
     dueSoonLead: "Due-soon lead time",
-    dueSoonLeadSub: "How long before its due date a task counts as due soon (1 minute to 30 days); a task card can set its own",
+    dueSoonLeadSub:
+      "How long before its due date a task is marked as due soon (1 minute to 30 days). Each task can set its own on its card.",
     acceleratedGrace: "Accelerated stop deadline",
     acceleratedGraceSub:
-      "How long a member has to wrap up once Accelerated stop is pressed. The member is told this exact instant (10–3600)",
+      "How many seconds a member gets to wrap up after you press Accelerated stop (10–3600).",
     reassignHandoverTimeout: "Reassign handover timeout",
     reassignHandoverTimeoutSub:
-      "How long an outsource predecessor may go without updating the task after a reassign; every task update restarts the clock. Staff predecessors are not affected (60–86400)",
-    reassignHandoverTimeoutWarning: "An outsource predecessor that times out is reclaimed.",
+      "After a task is reassigned, how long the previous outsource member may go without updating it before it is stopped; each update restarts the clock, and staff members are not affected. (60–86400 seconds)",
     wardenCredentialLifetime: "Machine credential lifetime",
     wardenCredentialLifetimeSub:
-      "How long a machine's login credential lasts. Machines renew it automatically before it expires. Lowering it does not affect credentials already issued. (86400–34560000 seconds)",
-    wardenCredentialLifetimeWarning: "A machine that misses its renewal has to be re-installed.",
+      "How long a machine's login lasts (86400–34560000 seconds); machines extend it automatically while online, and one that misses the extension has to be re-installed. Lowering it doesn't affect machines already logged in.",
     runtimeLoginCheckInterval: "Login check interval",
     runtimeLoginCheckIntervalSub:
-      "While Claude or Codex reads as logged in, how often each machine checks it again. A change reaches each machine at its next report (30–3600 seconds)",
+      "While Claude or Codex is logged in, how often each machine checks that it still is (30–3600 seconds).",
     runtimeLoginRecheckInterval: "Logged-out recheck interval",
     runtimeLoginRecheckIntervalSub:
-      "While Claude or Codex reads as logged out (or its check failed), how often each machine checks it again; 30 means at every report. A change reaches each machine at its next report (30–3600 seconds)",
+      "While Claude or Codex is logged out, how often each machine checks again (30–3600 seconds).",
     diskUsageInterval: "Disk usage interval",
     diskUsageIntervalSub:
-      "How often the warden measures the disk space OffiCraft takes on each machine. A change applies within two minutes; the next measurement counts from the last one (600–86400 seconds, 10 minutes to 1 day)",
+      "How often OffiCraft measures the disk space it takes on each machine (600–86400 seconds, 10 minutes to 1 day).",
     rounds: "rounds",
     // T-ae38 (split again by T-30f1): one cap became many. Deleting from these
     // documents costs wildly different amounts — a role definition is a
@@ -2734,13 +2736,13 @@ export const en: Dict = {
     // they no longer share one ruler.
     docCapDuty: "Duty size cap",
     docCapDutySub:
-      "Maximum characters in a role's Duty (100–250000). Lowering it truncates nothing already saved; it only affects later saves.",
+      "The most characters a role's Duty can hold (100–250000). Lowering it doesn't remove anything already written.",
     docCapInsight: "Insight size cap",
     docCapInsightSub:
-      "Maximum characters in a role's Insight (100–250000). Lowering it truncates nothing already saved; it only affects later saves.",
+      "The most characters a role's Insight can hold (100–250000). Lowering it doesn't remove anything already written.",
     docCapManualSop: "Task manual SOP size cap",
     docCapManualSopSub:
-      "Maximum characters in a task manual's SOP (100–250000). Lowering it truncates nothing already saved; it only affects later saves.",
+      "The most characters a task manual's SOP can hold (100–250000). Lowering it doesn't remove anything already written.",
     // T-c9b4: the wake snapshot's chat budget. Deliberately not folded into the
     // doc-cap wording above — both directions are now legal on both sides (owner
     // 2026-09-07 dropped every doc-cap floor to 100), but the numbers differ, and
@@ -2751,8 +2753,7 @@ export const en: Dict = {
     // person who needs them is the one turning the knob.
     backupRetain: "Backups kept",
     backupRetainSub:
-      "How many database backups are kept (1–20). It counts backups, not days; routine backups and pre-upgrade backups each keep this many, so there can be up to twice as many files on disk.",
-    backupRetainWarning: "Anything past this number is permanently deleted on the next backup.",
+      "How many data backups to keep (1–20, counted in backups, not days); anything past this number is permanently deleted at the next backup. Routine and pre-upgrade backups each keep this many, so there can be up to twice as many in all.",
     backupRetainUnit: "backups",
     // T-122 (+ the lore list, T-33): the three suggested-reply lists. One row
     // per box and not one shared row, deliberately — answering a reply card,
@@ -2778,39 +2779,35 @@ export const en: Dict = {
     suggestedRepliesFull: "That is 20 sentences, the maximum. Remove one to add another.",
     chatBudget: "Wake chat budget",
     chatBudgetSub:
-      "How many characters of recent chat a member brings back when it wakes (1000–13000). Lowering it only means fewer messages are brought back next time.",
+      "How many characters of recent chat a member brings back when it starts again (1000–13000). Lowering it only means fewer messages come back.",
     // T-119: the step-note cap. The sub-label has to carry the two things the
     // integer cannot — that it may be lowered, and that it governs the step
     // note alone — because both are what the person turning the knob will
     // otherwise get wrong.
     loreCapRole: "Member lore size cap",
     loreCapRoleSub:
-      "How many characters of member lore each member reads at boot. It can be lowered without affecting any entry already written.",
-    loreCapRoleWarning: "An entry that does not fit is skipped whole, with no error message.",
+      "How many characters of member lore each member reads when it starts. An entry that doesn't fit is skipped whole, with no error message.",
     loreCapManual: "Task manual lore size cap",
     loreCapManualSub:
-      "How many characters of task lore come with a task manual when it is read. Counted separately from member lore. May be lowered.",
+      "How many characters of task lore a member reads along with a task manual. Counted separately from member lore.",
     loreCapTitle: "Lore title size cap",
     loreCapTitleSub:
-      "The longest title one lore entry may carry. May be lowered; it binds the next write only and leaves stored entries untouched.",
+      "The longest title a lore entry may have. A longer one is not saved at all; entries already saved are untouched.",
     loreCapBody: "Lore body size cap",
     loreCapBodySub:
-      "The longest body one lore entry may carry. May be lowered; stored entries are untouched.",
-    loreCapEntryWarning: "An over-cap write is refused and stores nothing.",
+      "The longest body a lore entry may have. A longer one is not saved at all; entries already saved are untouched.",
     secretCardDurationUnit: "unit",
     secretCardUnretrievedTtl: "Secret card: time to retrieve",
     secretCardUnretrievedTtlSub:
-      "How long after you provide a value it waits for the member to retrieve it (1 minute to 30 days). Only affects values provided later.",
-    secretCardUnretrievedTtlWarning: "A value not retrieved in time is deleted and the card lapses.",
+      "After you provide a value, the member has this long to retrieve it (1 minute to 30 days); if it isn't retrieved in time, the value is deleted and the card lapses. Only affects values provided later.",
     secretCardUnretrievedTtlRange: "Time to retrieve must be a whole number between 1 minute and 30 days",
     secretCardRetention: "Secret card: kept after retrieval",
     secretCardRetentionSub:
-      "How long a value stays after the member first retrieves it (0 seconds to 1 day). The member may retrieve it again until then. Only affects later retrievals.",
-    secretCardRetentionWarning: "It is deleted when this runs out; 0 deletes it at the first retrieval.",
+      "How long a value stays after the member first retrieves it, during which it can be retrieved again (0 seconds to 1 day). It is deleted when time runs out; 0 deletes it at the first retrieval.",
     secretCardRetentionRange: "Kept after retrieval must be a whole number between 0 seconds and 1 day",
     stepNoteCap: "Task step note size cap",
     stepNoteCapSub:
-      "How many characters one task step's note may hold. It can be lowered as well as raised, and lowering it loses nothing already written.",
+      "The most characters one task step's note can hold. Lowering it doesn't remove anything already written.",
     docUsage: "Used",
     chars: "characters",
     // ── Verified-save read-back (T-1c2e; lives in the software-update view
@@ -2845,11 +2842,11 @@ export const en: Dict = {
     manualDisplayNamePlaceholder: "A readable name (blank shows the internal ID)…",
     manualQ1: "What is this task?",
     manualQ1Hint:
-      "The intake window reads this to judge whether an incoming trigger becomes a task of this type.",
+      "The member handling intake reads this to decide whether an incoming request becomes a task of this kind.",
     manualQ1Placeholder: "Describe what this task type is for…",
     manualQ2: "What information is needed?",
     manualQ2Hint:
-      "Fields required before execution. Mark one as the 🔑 identity key and the intake window uses it to tell whether it's the same task (e.g. the same PR link = the same task; later messages merge in instead of opening a new one).",
+      "Information needed before work starts. Mark one as the 🔑 identity key, and later messages with the same value (say, the same PR link) join the same task instead of opening a new one.",
     manualQ3: "How is it done?",
     manualEditSectionLead: "Edit “",
     manualEditSectionTail: "”",

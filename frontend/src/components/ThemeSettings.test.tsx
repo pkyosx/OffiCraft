@@ -876,7 +876,10 @@ describe("ThemeSettings · nav icon uploads", () => {
     const navSection = Array.from(
       utils.container.querySelectorAll(".ts-section-label"),
     ).find((section) => section.textContent === "導覽圖示");
-    const navSlots = navSection?.nextElementSibling?.nextElementSibling;
+    expect(infoHintText(navSection as HTMLElement)).toBe(
+      "可為每個導覽頁籤各上傳一張圖示(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建圖示。",
+    );
+    const navSlots = navSection?.nextElementSibling;
     expect(navSlots?.classList.contains("ts-avatar-slots")).toBe(true);
     const uploadLabels = Array.from(
       navSlots?.querySelectorAll<HTMLInputElement>("input.ts-file") ?? [],
