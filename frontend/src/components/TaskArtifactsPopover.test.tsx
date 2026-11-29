@@ -152,11 +152,23 @@ describe("產物 popover — the one list (T-49fb)", () => {
     const { container } = renderBadge(artifacts, { count: 4 });
     fireEvent.click(screen.getByTestId("task-artifacts-badge"));
     await waitFor(() => expect(screen.getByText("design.md")).toBeTruthy());
-    expect(container.querySelectorAll("button.task-artifacts__chip").length).toBe(2);
+    expect(container.querySelectorAll("button.task-artifacts__chip").length).toBe(3);
     const mdChip = screen.getByText("design.md").closest("button.task-artifacts__chip");
     expect(mdChip).not.toBeNull();
     const pdfChip = screen.getByText("report.pdf").closest("button.task-artifacts__chip");
     expect(pdfChip).not.toBeNull();
+
+    const imageChip = screen.getByRole("button", { name: /^shot\.png/ });
+    expect(imageChip.querySelector("img.task-artifacts__thumb")).not.toBeNull();
+    expect(imageChip.querySelectorAll("button, [role=button], [tabindex]").length).toBe(0);
+    fireEvent.click(screen.getByText("shot.png"));
+    const preview = await waitFor(() => {
+      const el = document.body.querySelector(".md-preview");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(preview.querySelector("img.md-preview__image")?.getAttribute("alt")).toBe("shot.png");
+    expect(preview.querySelector("button.md-preview__share")).not.toBeNull();
   });
 
   it("renders the owner 移除 affordance, a borderless danger icon button, only when onRemoveArtifact is wired", async () => {

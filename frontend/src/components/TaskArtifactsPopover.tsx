@@ -8,7 +8,7 @@
 // cost a click to discover a row that would have fitted on screen anyway. One
 // list now shows every artifact at once. What survives is the per-KIND visual
 // distinction, which was never the tabs' job: a file leads with the paperclip
-// chip, an image with its 44px thumbnail, a link with the external-link glyph
+// chip, an image with its thumbnail inside the same chip, a link with the external-link glyph
 // and the navigate hover accent. Within the list the kinds stay grouped in the
 // old tab order (檔案 → 圖片 → 連結) so the eye still reads them as three
 // families without a control to operate.
@@ -325,51 +325,23 @@ function ArtifactsPopover({
   const links = artifacts.filter((a) => a.kind === "link");
   const blobs = [...files, ...images];
 
-  // Per-item extra: the owner un-pin ×. T-7bc2 (owner 2026-07-21): the .md
-  // preview trigger moved OFF this cluster and onto the file chip itself
-  // (click-the-filename-to-preview, the same contract the image thumbnail
-  // already had), so this no longer
-  // renders a separate 眼睛 button. Bound by artifact id (the strip carries
-  // att views).
+  // Per-item extra: the trailing actions column (版本紀錄 + owner un-pin),
+  // bound by artifact id (the strip carries att views). The chip itself — the
+  // file's AND the image's — is the preview trigger.
   const renderExtra = (att: ChatAttachmentView): ReactNode => {
     const art = artifacts.find((a) => a.id === att.id);
-    // An image row is [thumbnail][name chip][actions] — the name chip is added
-    // here rather than inside AttachmentStrip so the image branch (and its
-    // click-to-preview) stays untouched. It gives the image row the SAME
-    // three-part shape as a file/link row, and the same hover-for-full-name.
-    // The chip reads `att.filename`, which on this strip is NOT a blob
-    // filename: `asAttachmentView` fills it from the artifact's `name`, the
-    // only name a live row still carries since T-92. The server guarantees that
-    // name is non-empty (`artifactDisplayName` derives one when the column is
-    // blank), so the `||` below is a guard for an older server or a fixture
-    // that sends none, not for the normal case — kept because an image row must
-    // never lose its chip, or it stops matching the other two kinds.
-    const imageName =
-      art?.kind === "image" ? att.filename || t.tasks.artifacts.imageName : "";
     return (
-      <>
-        {imageName && art && (
-          <span className="task-artifacts__chip" title={imageName}>
-            <span className="task-artifacts__chip-text">
-              <span className="task-artifacts__chip-name">{imageName}</span>
-              <span className="task-artifacts__chip-meta">
-                {artifactMetaLabel(art, nowTs)}
-              </span>
-            </span>
-          </span>
+      <span className="task-artifacts__actions">
+        {art && (
+          <VersionsButton
+            artifact={art}
+            onOpen={() => setVersionsFor(art.id)}
+          />
         )}
-        <span className="task-artifacts__actions">
-          {art && (
-            <VersionsButton
-              artifact={art}
-              onOpen={() => setVersionsFor(art.id)}
-            />
-          )}
-          {onRemoveArtifact && (
-            <RemoveButton taskId={taskId} artifactId={att.id} onRemove={onRemoveArtifact} />
-          )}
-        </span>
-      </>
+        {onRemoveArtifact && (
+          <RemoveButton taskId={taskId} artifactId={att.id} onRemove={onRemoveArtifact} />
+        )}
+      </span>
     );
   };
 
@@ -412,10 +384,16 @@ function ArtifactsPopover({
         ) : (
           <>
             <AttachmentStrip
-              attachments={blobs.map(asAttachmentView)}
+              attachments={blobs.map((a) => {
+                const view = asAttachmentView(a);
+                return view.isImage && !view.filename
+                  ? { ...view, filename: t.tasks.artifacts.imageName }
+                  : view;
+              })}
               className="task-artifacts__strip"
               itemClassName="task-artifacts__item"
               imageClassName="task-artifacts__thumb"
+              imageChipThumbClassName="task-artifacts__thumb-box"
               fileChipClassName="task-artifacts__chip"
               fileNameClassName="task-artifacts__chip-name"
               fileNameColClassName="task-artifacts__chip-text"

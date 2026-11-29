@@ -29,6 +29,7 @@ export function AttachmentStrip({
   fileChipClassName = "chat__msg-file",
   fileNameClassName = "chat__msg-file-name",
   fileNameColClassName,
+  imageChipThumbClassName,
   renderExtra,
   renderMeta,
   docCommentsFor,
@@ -57,6 +58,11 @@ export function AttachmentStrip({
    * filename `<span>` renders bare exactly as before, so every OTHER caller
    * (chat bubble, reply-card strip) stays byte-identical. */
   fileNameColClassName?: string;
+  /** When set, an image renders as the SAME chip button as a file (name +
+   * `renderMeta`), with its thumbnail as the leading visual inside a span of
+   * this class, so the whole row opens the preview — not only the thumbnail.
+   * Absent ⇒ the bare clickable `<img>` every other caller has. */
+  imageChipThumbClassName?: string;
   /** Per-item extra node rendered after the image/chip (the task artifacts
    * popover's row actions). */
   renderExtra?: (att: ChatAttachmentView) => ReactNode;
@@ -94,7 +100,39 @@ export function AttachmentStrip({
 
   if (attachments.length === 0) return null;
 
+  function renderChip(att: ChatAttachmentView, leading: ReactNode, fullName: string) {
+    const meta = renderMeta?.(att);
+    return <Fragment key={itemClassName ? undefined : att.id}>
+      <button
+        type="button"
+        key={itemClassName ? undefined : att.id}
+        className={fileChipClassName}
+        title={fullName}
+        onClick={() => setPreviewId(att.id)}
+      >
+        {leading}
+        {meta ? (
+          <span className={fileNameColClassName}>
+            <span className={fileNameClassName}>{fullName}</span>
+            {meta}
+          </span>
+        ) : (
+          <span className={fileNameClassName}>{fullName}</span>
+        )}
+      </button>
+    </Fragment>;
+  }
+
   function renderOne(att: ChatAttachmentView) {
+    if (att.isImage && imageChipThumbClassName) {
+      return renderChip(
+        att,
+        <span className={imageChipThumbClassName}>
+          <img className={imageClassName} src={authedAttachmentUrl(att.url)} alt="" />
+        </span>,
+        att.filename || t.chat.imageAlt,
+      );
+    }
     if (att.isImage) {
       const src = authedAttachmentUrl(att.url);
       const clickable = {
@@ -125,35 +163,7 @@ export function AttachmentStrip({
     // `title` = the full filename: the chip name truncates with an ellipsis
     // when it outgrows its row, so hovering must still yield the whole name
     // (T-90df). Presentation only — href/download are untouched.
-    const fullName = att.filename || t.chat.downloadAttachment;
-    const meta = renderMeta?.(att);
-    const content = (
-      <>
-        <PaperclipIcon size={15} />
-        {meta ? (
-          <span className={fileNameColClassName}>
-            <span className={fileNameClassName}>{fullName}</span>
-            {meta}
-          </span>
-        ) : (
-          <span className={fileNameClassName}>{fullName}</span>
-        )}
-      </>
-    );
-    // Files with no specialized caller (PDF and opaque binary attachments in
-    // particular) still enter the common shell; it supplies download/share
-    // and an honest non-previewable body instead of navigating away.
-    return <Fragment key={itemClassName ? undefined : att.id}>
-      <button
-        type="button"
-        key={itemClassName ? undefined : att.id}
-        className={fileChipClassName}
-        title={fullName}
-        onClick={() => setPreviewId(att.id)}
-      >
-        {content}
-      </button>
-    </Fragment>;
+    return renderChip(att, <PaperclipIcon size={15} />, att.filename || t.chat.downloadAttachment);
   }
 
   return (

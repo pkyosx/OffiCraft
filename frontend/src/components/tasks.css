@@ -509,7 +509,7 @@
   display: contents;
 }
 /* ONE row shape for all three artifact kinds (T-90df) — file, image and link
-   rows are all `.task-artifacts__item`: [icon-or-thumbnail][name chip][actions].
+   rows are all `.task-artifacts__item`: [chip: icon-or-thumbnail + name][actions].
    The chip takes the remaining width (`flex:1; min-width:0`) rather than a
    hard px width, so every row's chip is the same width and the trailing
    actions all land on one right-aligned column — at any panel width. */
@@ -549,8 +549,8 @@
 .task-artifacts__chip svg {
   flex: none;
 }
-/* A chip that navigates (file download / link) gets the hover accent the chat
-   bubble's chip had; a plain image name chip is not interactive. */
+/* A chip that navigates (link) gets the hover accent the chat bubble's chip
+   had. */
 a.task-artifacts__chip:hover {
   color: var(--color-accent);
   border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
@@ -592,14 +592,25 @@ button.task-artifacts__chip:hover {
   font-size: 11px;
   color: var(--color-text-muted);
 }
-.task-artifacts__thumb {
-  width: 44px;
-  height: 44px;
+/* The image row's thumbnail sits INSIDE its chip, in the paperclip's slot.
+   The box has no content height, so the chip's height comes from the text
+   column exactly as on a file row; the thumbnail stretches to it and bleeds
+   into the chip's vertical padding by the negative margin. */
+.task-artifacts__thumb-box {
+  position: relative;
   flex: none;
-  border-radius: 8px;
+  align-self: stretch;
+  width: 40px;
+  margin-block: -4px;
+}
+.task-artifacts__thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
   object-fit: cover;
   background: color-mix(in srgb, var(--color-overlay) 4%, transparent);
-  cursor: zoom-in;
 }
 .task-artifacts__actions {
   display: inline-flex;
