@@ -270,7 +270,7 @@ for (const theme of BUILTIN_THEME_IDS) {
 }
 
 for (const theme of BUILTIN_THEME_IDS) {
-  test(`${theme}: the task card's red overdue and orange due-soon date, and the time left beside it, clear AA (≥4.5:1)`, async ({
+  test(`${theme}: the task card's overdue and due-soon date is red / orange like the time left beside it, and both clear AA (≥4.5:1)`, async ({
     mount,
     page,
   }) => {
@@ -285,6 +285,12 @@ for (const theme of BUILTIN_THEME_IDS) {
       ["later", now + 30 * 86400],
     ] as const) {
       await cmp.update(<TaskCardDueStory dueTs={dueTs} />);
+      if (tone !== "later") {
+        const colour = (id: string) => cmp.getByTestId(id).evaluate((el) => getComputedStyle(el).color);
+        expect(await colour("task-due"), `${tone}: the date in the remaining time's colour`).toBe(
+          await colour("task-due-remaining"),
+        );
+      }
       for (const [part, loc] of [
         ["date", cmp.getByTestId("task-due")],
         ["left", cmp.getByTestId("task-due-remaining")],
