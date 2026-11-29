@@ -2551,7 +2551,7 @@ export const zh = {
     upgrade: "升級到最新版",
     catalogHash: "MCP 目錄雜湊",
     developerMode: "開發者模式",
-    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 PROMPT 與 RESUME SUMMARY。使用者語言與使用者自訂隨時都能修改。",
+    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 PROMPT 與 RESUME SUMMARY。",
     // ── 角色誌 ──
     // 十份文件依 owner 的讀法分三組（定稿 2026-08-24）：上線 → 下線 → 任務事件。
     // 分組是版面上的分群，不是「能不能改」的真相來源（那是 server 的答案）。
