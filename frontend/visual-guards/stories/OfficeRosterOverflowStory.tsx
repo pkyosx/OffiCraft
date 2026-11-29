@@ -10,7 +10,7 @@
 // what the rail row renders in `.outsource-row__type`. A fixture of short
 // labels goes green on a page the owner sees broken every day.
 import { I18nProvider } from "../../src/i18n";
-import { BrandLogo } from "../../src/components/BrandLogo";
+import { TopbarBrand } from "../../src/components/BrandLogo";
 import { MemberCard } from "../../src/components/MemberCard";
 import { OfficeSidebarTabs } from "../../src/components/OfficeSidebarTabs";
 import { OutsourcePanel } from "../../src/components/OutsourcePanel";
@@ -129,11 +129,7 @@ export function OfficeRosterOverflowStory({
     <I18nProvider>
       <div className="app">
         <header className="topbar">
-          <div className="topbar__brand">
-            <button type="button" className="topbar__logo" aria-label="OffiCraft">
-              <BrandLogo />
-            </button>
-          </div>
+          <TopbarBrand onHome={() => {}} />
         </header>
         <nav className="nav-tabs">
           <div className="nav-tabs__seg">

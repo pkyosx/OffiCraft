@@ -97,15 +97,12 @@ describe("主導覽分頁", () => {
     await waitFor(() => expect(ctx.activeThemeBundle?.id).toBe("branded"));
 
     const home = screen.getByRole("button", { name: "OffiCraft" });
-    expect(home.title).toBe(zh.nav.home);
-    expect(Array.from(home.children).map((el) => el.getAttribute("class"))).toEqual([
-      "brand-logo",
-    ]);
+    expect(Array.from(document.querySelector(".topbar__brand")?.children ?? [])).toEqual([home]);
+    expect(home.title).toBe("回首頁");
+    expect(Array.from(home.children, (el) => el.tagName)).toEqual(["svg"]);
 
     fireEvent.click(home);
-    expect(document.querySelector(".nav-tabs .nav-tab--active")?.textContent).toBe(
-      zh.nav.office,
-    );
+    expect(document.querySelector(".nav-tabs .nav-tab--active")?.textContent).toBe("辦公室");
   });
 
   it("the nav row is 辦公室 / 請示 / 任務 / 密鑰 / 收藏 / 傳承 / 監控, in that order", () => {

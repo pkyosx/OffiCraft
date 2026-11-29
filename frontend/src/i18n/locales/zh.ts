@@ -76,7 +76,7 @@ export const zh = {
     sharedDocs: "收藏",
     secrets: "密鑰",
     monitor: "監控",
-    // 左上 logo = 回首頁的入口(aria-label/title)
+    // 左上 OffiCraft 字樣(回首頁按鈕)的 title
     home: "回首頁",
   },
   // ── 使用說明(產品說明書)──

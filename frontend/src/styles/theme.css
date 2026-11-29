@@ -180,8 +180,8 @@
   --color-callout-warning: #f08a8a;   /* [!WARNING]/[!CAUTION] 紅([!TIP] 直接用 accent) */
 
   /* 裝飾漸層(單用,token 化以利未來主題) */
-  --color-logo-grad-from: #1f5a48; /* topbar logo 綠漸層起 */
-  --color-logo-grad-to: #123a30;   /* topbar logo 綠漸層迄 */
+  --color-logo-grad-from: #1f5a48; /* 標誌漸層起(目前沒有畫面使用) */
+  --color-logo-grad-to: #123a30;   /* 標誌漸層迄(目前沒有畫面使用) */
 
   /* onboarding 首啟失敗 banner(現況為深座艙裡的淺卡;P1 僅 token 化保像素,
    * 是否改深留 owner 後續設計決定,見 T-16a1 收尾摘要) */

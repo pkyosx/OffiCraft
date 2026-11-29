@@ -17,7 +17,7 @@ interface InlineEditProps {
   ariaLabel?: string;
   /** Extra class on the wrapper. */
   className?: string;
-  /** Class for the read-only value span (e.g. topbar__org / profile-dd__name). */
+  /** Class for the read-only value span (e.g. profile-dd__name). */
   displayClassName?: string;
   /** Mount already editing, for a host with its own way in (a menu item).
    * The pencil is still drawn once the field closes, so such a host unmounts

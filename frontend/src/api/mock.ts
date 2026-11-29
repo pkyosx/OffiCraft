@@ -2824,7 +2824,7 @@ const DEFAULT_MOCK_SETTINGS = {
   updater_announce_features: true,
   // OFF out of the box, like a never-set server: the boot documents are locked.
   developer_mode: false,
-  // Studio name (T-d693) — "" out of the box, mirroring the server (the browser
+  // Studio name — "" out of the box, mirroring the server (the browser
   // tab title shows the localized default until the studio is named).
   org_name: "",
   // Owner nickname (T-0b41) — "" out of the box, mirroring the server (the

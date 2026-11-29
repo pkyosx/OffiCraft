@@ -74,7 +74,7 @@ export const en: Dict = {
     sharedDocs: "Collection",
     secrets: "Secret",
     monitor: "Monitor",
-    // Top-left logo = home entry (aria-label/title).
+    // Title of the top-left OffiCraft wordmark (the home button).
     home: "Home",
   },
   // ── User guide (the embedded product docs) ──

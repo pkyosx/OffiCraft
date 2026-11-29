@@ -18,7 +18,7 @@ import {
 import { InstantHint, isInHint } from "./components/InstantHint";
 import { dueToneOf } from "./lib/dueDate";
 import { Avatar } from "./components/Avatar";
-import { BrandLogo } from "./components/BrandLogo";
+import { TopbarBrand } from "./components/BrandLogo";
 import { NavIcon } from "./components/NavIcon";
 import { OfficePage } from "./components/OfficePage";
 import { RepliesPage } from "./components/RepliesPage";
@@ -274,20 +274,10 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     <AttachmentModalHost>
     <div className="app">
       <header className="topbar">
-        <div className="topbar__brand">
-          <button
-            type="button"
-            className="topbar__logo"
-            aria-label="OffiCraft"
-            title={t.nav.home}
-            onClick={() => setRoute({ page: "office" })}
-          >
-            <BrandLogo />
-          </button>
-          {/* No version chip here (T-e9d1 round 3, owner final): the topbar
-              shows no build identity — it lives in Settings › 系統更新與備份 only,
-              as the unified v<yymmdd>-<hhmm>-<shortsha> label. */}
-        </div>
+        {/* No version chip here (T-e9d1 round 3, owner final): the topbar
+            shows no build identity — it lives in Settings › 系統更新與備份 only,
+            as the unified v<yymmdd>-<hhmm>-<shortsha> label. */}
+        <TopbarBrand onHome={() => setRoute({ page: "office" })} />
 
         <div className="topbar__actions">
           <button

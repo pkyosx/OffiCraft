@@ -14,7 +14,7 @@
 // measured — copied here verbatim, so the guard reports a shipped-theme fact,
 // not a synthetic worst case. Do not "tidy" these values: the moment they are
 // hand-tuned, the guard stops measuring anything a user can actually ship.
-import { BrandLogo } from "../../src/components/BrandLogo";
+import { TopbarBrand } from "../../src/components/BrandLogo";
 import { I18nProvider } from "../../src/i18n";
 import { AlertTriangleIcon } from "../../src/components/icons";
 import "../../src/components/login.css";
@@ -45,11 +45,7 @@ export function ThemeContrastStory() {
         light
       </button>
       <header className="topbar">
-        <div className="topbar__brand">
-          <button type="button" className="topbar__logo" aria-label="OffiCraft">
-            <BrandLogo />
-          </button>
-        </div>
+        <TopbarBrand onHome={() => {}} />
       </header>
       <nav className="nav-tabs">
         <div className="nav-tabs__seg">

@@ -1,4 +1,4 @@
-// useOrgName — the studio name seam (T-d693). Black-box pins: the name is
+// useOrgName — the studio name seam. Black-box pins: the name is
 // server-backed (mount-fetch /api/settings) and resolves to the localized
 // fallback until loaded / when unset.
 

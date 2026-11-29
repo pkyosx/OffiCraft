@@ -1493,7 +1493,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     // ⚠️ `?? true`, unlike the two toggles above: a never-set server reads ON.
     updaterAnnounceFeatures: w.updater_announce_features ?? true,
     developerMode: w.developer_mode ?? false,
-    // Studio name (T-d693; schema-optional for DTO-compat — the Go wire always
+    // Studio name (schema-optional for DTO-compat — the Go wire always
     // emits it). "" = never set; useOrgName substitutes the localized default.
     orgName: w.org_name ?? "",
     // Owner nickname (T-0b41; schema-optional for DTO-compat — the Go wire

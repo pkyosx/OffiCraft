@@ -461,7 +461,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [shownBundle]
   );
 
-  // The active custom theme's per-nav-tab icons (T-ea81). Like avatars, these
+  // The active custom theme's per-nav-tab icons. Like avatars, these
   // are IMAGES rendered as <img>, so they ride the context rather than the DOM.
   // Absent → the built-in nav icons (office never degrades).
   const activeNavIcons = useMemo(
