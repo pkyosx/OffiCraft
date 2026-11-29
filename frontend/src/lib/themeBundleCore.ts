@@ -34,8 +34,8 @@ export interface ThemeBundle {
    * assistant (e.g. Mira). Absent → the built-in avatar glyph is used (office
    * never degrades). */
   avatars?: Partial<Record<AvatarKind, string>>;
-  /** Optional studio logo image (T-ea81). A single EMBEDDED base64 `data:` URI
-   * that replaces the built-in top-bar logo mark. Absent → the built-in mark. */
+  /** Optional studio logo image: a single EMBEDDED base64 `data:` URI. Kept
+   * with the theme through export and import; no screen displays it. */
   logo?: string;
   /** Optional per-nav-tab icon images. Each value is an EMBEDDED base64 data:
    * URI replacing that tab's built-in icon. An omitted key keeps the built-in
