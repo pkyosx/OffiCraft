@@ -203,8 +203,8 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     owner: useRef<HTMLInputElement>(null),
     assistant: useRef<HTMLInputElement>(null),
   };
-  // Studio logo: a single embedded base64 data URI ("" = none, falls back to
-  // the built-in mark). Per-nav-tab icons: key → embedded data URI.
+  // Studio logo: a single embedded base64 data URI ("" = none); kept in the
+  // theme but not drawn anywhere. Per-nav-tab icons: key → embedded data URI.
   // Both go through the SAME image gate as avatars; upload errors surfaced
   // inline in their own section.
   const [editLogo, setEditLogo] = useState<string>("");
@@ -1100,7 +1100,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           </div>
           {avatarError && <div className="set-error">{avatarError}</div>}
 
-          {/* ── studio logo (工作室 logo) — single top-bar mark image ── */}
+          {/* ── studio logo (工作室 logo) ── */}
           <div className="ts-section-label">
             <TitleWithInfo title={t.settings.themeLogoSection} hint={t.settings.themeLogoHint} />
           </div>

@@ -33,7 +33,6 @@ vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => ({ open: 0 }) }));
 vi.mock("./hooks/useOrgName", () => ({
   useOrgName: (fallback: string) => ({
     orgName: fallback,
-    setOrgName: () => {},
   }),
 }));
 // PARTIAL mock, not a whole-module factory. The real module also exports

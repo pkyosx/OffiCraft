@@ -229,7 +229,7 @@ When you add a theme, the system makes a copy based on Office · Dark (no backgr
 - **Wording** — A searchable list of interface wording; fill in the "replacement" for the line you want to change to override it, or leave it empty to keep the original.
 - **Fonts** — "Body font" and "Title font" are each picked from a built-in list of safe fonts (including Chinese fonts such as Kaiti, Heiti, Songti, and rounded fonts); choose "Default (theme font)" to keep the original font.
 - **Avatars** — Staff avatar, Outsource avatar, CEO avatar, Assistant avatar; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB).
-- **Studio logo** — The logo at the top left of the top bar (PNG, JPEG, WEBP, max 64 KB).
+- **Studio logo** — Saved with the theme (PNG, JPEG, WEBP, max 64 KB), but not shown anywhere on screen for now: the top left of the top bar always shows the OffiCraft wordmark.
 - **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
 - **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with three layouts:
   - **Tile** — Repeats to fill the frame on both sides of the content column.

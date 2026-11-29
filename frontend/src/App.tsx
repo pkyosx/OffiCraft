@@ -34,7 +34,6 @@ import { DiffModalHost } from "./components/DiffModalHost";
 import { AttachmentModalHost } from "./components/AttachmentModalHost";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
-import { InlineEdit } from "./components/InlineEdit";
 import { PushNotifications } from "./components/PushNotifications";
 import { useOrgName } from "./hooks/useOrgName";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
@@ -78,7 +77,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   const { t, msg } = useI18n();
   // The studio name is server-backed (T-d693); the localized dict string is the
   // fallback until the fetch lands / when the owner has not named the studio.
-  const { orgName, setOrgName } = useOrgName(t.orgName);
+  const { orgName } = useOrgName(t.orgName);
   // The owner nickname is server-backed too (T-0b41), so the topbar pill syncs
   // across devices; t.user is the fallback until the fetch lands / when unset.
   const { ownerName: userName, setOwnerName } = useOwnerName(t.user);
@@ -87,8 +86,8 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   // No 備份健康 indicator in the topbar (T-5e71, owner 2026-08-02): the backup
   // verdict now lives in Settings › 系統更新與備份 next to the software update
   // it belongs with. The topbar carries no status lights.
-  // The browser-tab title tracks the studio name so it matches the org name the
-  // owner sets in the topbar (owner ask: "Can title align with our org name").
+  // The browser-tab title tracks the studio name (owner ask: "Can title align
+  // with our org name").
   // orgName already resolves to t.orgName when the server value is empty/unloaded
   // (see useOrgName), so the fallback flows through here for free. index.html's
   // static <title> is only the pre-mount / pre-auth first paint.
@@ -276,25 +275,15 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     <div className="app">
       <header className="topbar">
         <div className="topbar__brand">
-          {/* The studio logo is the site-wide HOME link: clicking it clears the
-              hash back to root (default office view). The org NAME next to it
-              stays an InlineEdit — only the mark itself navigates. */}
           <button
             type="button"
             className="topbar__logo"
-            aria-label={t.nav.home}
+            aria-label="OffiCraft"
             title={t.nav.home}
             onClick={() => setRoute({ page: "office" })}
           >
-            <BrandLogo size={20} />
+            <BrandLogo />
           </button>
-          <InlineEdit
-            value={orgName}
-            onCommit={setOrgName}
-            placeholder={t.orgName}
-            ariaLabel={t.profile.rename}
-            displayClassName="topbar__org"
-          />
           {/* No version chip here (T-e9d1 round 3, owner final): the topbar
               shows no build identity — it lives in Settings › 系統更新與備份 only,
               as the unified v<yymmdd>-<hhmm>-<shortsha> label. */}

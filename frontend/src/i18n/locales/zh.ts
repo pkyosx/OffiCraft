@@ -2491,7 +2491,7 @@ export const zh = {
     // ── 工作室 logo + 導覽圖示 (T-ea81) ──
     themeLogoSection: "工作室 Logo",
     themeLogoHint:
-      "上傳頂欄 Logo(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建圖示。",
+      "存在主題裡(PNG / JPEG / WEBP,上限 64 KB),目前畫面上不顯示:頂欄一律顯示 OffiCraft 字樣。",
     themeLogo: "Logo",
     themeNavIconsSection: "導覽圖示",
     themeNavIconsHint:

@@ -2,12 +2,9 @@
 // colours (alpha compositing + color-mix), measured against real app CSS under
 // every built-in theme AND a real light pack (see ThemeContrastStory):
 //
-//   ① 頂列 (topbar) input boundary. The field's fill is --color-bg on a bar
-//      painted --color-topbar-bg — a pairing this ticket's three zone tokens
-//      introduced, and one a light theme collapses to ~1.11:1. The field stays
-//      findable because it carries a BORDER, so the border must stay clearly
-//      distinguishable from the bar it sits on (≥3:1, the non-text threshold).
-//      Delete the border and the field becomes an invisible rectangle.
+//   ① the 頂列 (topbar) OffiCraft wordmark's letters (currentColor, inherited
+//      from the home button) clear WCAG AA (≥4.5:1) on the bar in every theme:
+//      the one drawing serves dark and light themes alike.
 //   ② .login__hint on the login card must clear WCAG AA (≥4.5:1) as normal text
 //      in every theme. It used to be a hard-coded color-mix off --color-text,
 //      which no light theme could lift past ~3.3:1.
@@ -151,31 +148,20 @@ async function mountUnder(
 }
 
 for (const theme of THEMES) {
-  test(`${theme}: the topbar input is bounded against the bar it sits on`, async ({
+  test(`${theme}: the topbar wordmark's letters clear WCAG AA (≥4.5:1) on the bar`, async ({
     mount,
     page,
   }) => {
     const cmp = await mountUnder(mount, page, theme);
 
-    await cmp.getByRole("button", { name: "改名" }).click();
-    const input = cmp.locator(".topbar .inline-edit__input");
-    await expect(input).toBeVisible();
+    const letters = cmp.locator('.topbar .brand-logo [data-part="letters"]');
+    await expect(letters).toBeVisible();
 
-    const s = await sample(input);
+    const s = await sample(letters);
     if (theme !== "light pack") await expectBuiltinApplied(page, theme);
     const zone = foldZone(s.layers);
-    const fill = over(parseColor(s.background), zone);
-    const border = over(parseColor(s.borderColor), fill);
-
-    // A border that is not painted is not a boundary.
-    expect(s.borderStyle).not.toBe("none");
-    expect(parseFloat(s.borderWidth)).toBeGreaterThan(0);
-    // The fill alone does NOT separate the field from the bar under a light
-    // theme — this is the pairing the zone tokens introduced, recorded here so
-    // the guard is honest about what it is protecting against.
-    // The BOUNDARY is what must hold, in both directions.
-    expect(contrast(border, zone)).toBeGreaterThanOrEqual(3);
-    expect(contrast(border, fill)).toBeGreaterThanOrEqual(3);
+    const stroke = over(parseColor(await letters.evaluate((el) => getComputedStyle(el).stroke)), zone);
+    expect(contrast(stroke, zone)).toBeGreaterThanOrEqual(4.5);
   });
 
   test(`${theme}: the login hint clears WCAG AA (≥4.5:1)`, async ({ mount, page }) => {

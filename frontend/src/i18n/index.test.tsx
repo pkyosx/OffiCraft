@@ -880,7 +880,7 @@ describe("I18nProvider · the switch window", () => {
 
   it("shows NO part of the old theme while the next one's bundle is in flight", async () => {
     // The colour apply always refused a bundle whose id was not the active
-    // theme; wording, avatars, logo and nav icons each read the fetched bundle
+    // theme; wording, avatars and nav icons each read the fetched bundle
     // directly. So a switch used to render the next theme's (absent) colours
     // over the PREVIOUS theme's images and words — a blend of two themes that
     // never existed, on every switch, for as long as the fetch took.
@@ -890,7 +890,6 @@ describe("I18nProvider · the switch window", () => {
     await activate("aurora");
     // Everything the bundle carries is live…
     expect(ctx.activeAvatars?.staff).toBe(PNG);
-    expect(ctx.activeLogo).toBe(PNG);
     expect(ctx.activeNavIcons?.office).toBe(PNG);
     expect(ctx.t.nav.tasks).toBe("極光榜");
 
@@ -909,7 +908,6 @@ describe("I18nProvider · the switch window", () => {
     // …so NOTHING of aurora may still be on screen. Each of these is a separate
     // consumer that used to read the raw bundle.
     expect(ctx.activeAvatars).toBeUndefined();
-    expect(ctx.activeLogo).toBeUndefined();
     expect(ctx.activeNavIcons).toBeUndefined();
     expect(ctx.t.nav.tasks).toBe(zh.nav.tasks);
 
@@ -1127,7 +1125,6 @@ describe("I18nProvider seasonal theme", () => {
     expect(ctx.theme).toBe("office-light");
     expect(root.dataset.theme).toBe("office-light");
     expect(ctx.t.nav.office).toBe(zh.nav.office);
-    expect(ctx.activeLogo).toBeUndefined();
     expect(localStorage.getItem("oc.seasonalPaint")).toBeNull();
   });
 
@@ -1141,7 +1138,6 @@ describe("I18nProvider seasonal theme", () => {
     expect(root.style.getPropertyValue("--color-bg")).toBe("#15101f");
     expect(root.style.getPropertyValue("--color-accent")).toBe("#ff8c2b");
     expect(ctx.activeAvatars).toEqual({ staff: PNG });
-    expect(ctx.activeLogo).toBe(PNG);
     expect(ctx.activeNavIcons).toEqual({ office: PNG });
     expect(ctx.theme).toBe("office-light");
     expect(localStorage.getItem("oc.theme")).toBe("office-light");
@@ -1194,7 +1190,6 @@ describe("I18nProvider seasonal theme", () => {
     expect(ctx.t.nav.office).toBe(zh.nav.office);
     expect(root.dataset.theme).toBe("office-light");
     expect(root.style.getPropertyValue("--color-bg")).toBe("");
-    expect(ctx.activeLogo).toBeUndefined();
     expect(localStorage.getItem("oc.seasonalPaint")).toBeNull();
   });
 
@@ -1345,7 +1340,6 @@ describe("I18nProvider seasonal theme", () => {
     });
     await waitFor(() => expect(ctx.t.nav.office).toBe("鬼屋辦公室"));
     expect(watch.stop().filter((p) => p !== "office|#15101f")).toEqual([]);
-    expect(ctx.activeLogo).toBe(PNG);
     expect(root.style.getPropertyValue("--color-bg")).toBe("#15101f");
   });
 

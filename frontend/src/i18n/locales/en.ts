@@ -2454,7 +2454,7 @@ export const en: Dict = {
     // ── studio logo + nav-tab icons (T-ea81) ──
     themeLogoSection: "Studio logo",
     themeLogoHint:
-      "Upload a top-bar logo (PNG / JPEG / WEBP, max 64 KB). Leave empty to keep the built-in mark.",
+      "Saved with the theme (PNG / JPEG / WEBP, max 64 KB). It is not shown on screen for now: the top bar always shows the OffiCraft wordmark.",
     themeLogo: "Logo",
     themeNavIconsSection: "Navigation icons",
     themeNavIconsHint:

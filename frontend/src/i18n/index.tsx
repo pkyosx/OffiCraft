@@ -240,9 +240,6 @@ interface I18nContextValue {
    * render a staff/outsource/owner/assistant avatar image, falling back to the
    * built-in glyph when absent. */
   activeAvatars?: Partial<Record<AvatarKind, string>>;
-  /** The shown theme's studio logo image (T-ea81), or undefined when the
-   * shown theme carries none — the top bar then renders its built-in mark. */
-  activeLogo?: string;
   /** The shown theme's per-nav-tab icon images (T-ea81), or undefined
    * when the shown theme carries none — each tab then keeps its built-in icon. */
   activeNavIcons?: Partial<Record<NavIconKey, string>>;
@@ -464,15 +461,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [shownBundle]
   );
 
-  // The active custom theme's studio logo image + per-nav-tab icons (T-ea81).
-  // Like avatars, these are IMAGES rendered as <img> (top-bar logo / nav-tab
-  // icons), so they ride the context rather than the DOM. Absent → the built-in
-  // logo mark / built-in nav icons (office never degrades).
-  const activeLogo = useMemo(
-    () => shownBundle?.logo,
-    [shownBundle]
-  );
-
+  // The active custom theme's per-nav-tab icons (T-ea81). Like avatars, these
+  // are IMAGES rendered as <img>, so they ride the context rather than the DOM.
+  // Absent → the built-in nav icons (office never degrades).
   const activeNavIcons = useMemo(
     () => shownBundle?.navIcons,
     [shownBundle]
@@ -1348,7 +1339,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       shownTheme,
       shownThemeBundle: shownBundle,
       activeAvatars,
-      activeLogo,
       activeNavIcons,
       themeList,
       activeThemeBundle,
@@ -1381,7 +1371,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       shownTheme,
       shownBundle,
       activeAvatars,
-      activeLogo,
       activeNavIcons,
       themeList,
       activeThemeBundle,
@@ -1412,14 +1401,6 @@ export function useI18n(): I18nContextValue {
  * glyph rather than crashing). */
 export function useActiveAvatars(): Partial<Record<AvatarKind, string>> | undefined {
   return useContext(I18nContext)?.activeAvatars;
-}
-
-/** The active theme's studio logo image (T-ea81), or undefined. DEFENSIVE like
- * useActiveAvatars: reads the context WITHOUT throwing when no provider is
- * present, so a logo consumer in an isolated test/story falls back to the
- * built-in mark rather than crashing. */
-export function useActiveLogo(): string | undefined {
-  return useContext(I18nContext)?.activeLogo;
 }
 
 /** The active theme's per-nav-tab icon images (T-ea81), or undefined. DEFENSIVE

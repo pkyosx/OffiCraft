@@ -1494,7 +1494,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     updaterAnnounceFeatures: w.updater_announce_features ?? true,
     developerMode: w.developer_mode ?? false,
     // Studio name (T-d693; schema-optional for DTO-compat — the Go wire always
-    // emits it). "" = never set; the topbar substitutes the localized default.
+    // emits it). "" = never set; useOrgName substitutes the localized default.
     orgName: w.org_name ?? "",
     // Owner nickname (T-0b41; schema-optional for DTO-compat — the Go wire
     // always emits it). "" = never set; the profile pill substitutes t.user.
