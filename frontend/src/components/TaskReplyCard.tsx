@@ -40,8 +40,10 @@ import {
   ReplyCardQuestionAttachments,
   ReplyCardStatusIcon,
   ReplyCardWaitingBody,
+  replyCardAskerTask,
 } from "./ReplyCardBody";
-import { MemberChatChip } from "./MemberChip";
+import { PersonBlock } from "./PersonBlock";
+import { roleLabel } from "./PresenceBadge";
 import type { DocCommentRecipient } from "../lib/docComments";
 import { unlinkMentions } from "../lib/mentionLinks";
 import { ChevronRightIcon } from "./icons";
@@ -331,7 +333,7 @@ export function TaskReplyCard({
       ? (card.status === "expired" ? card.expiredTs : card.answeredTs) ?? null
       : null;
 
-  // The same first line, title, meta rows and divider as the 請示 page's card.
+  // The same first line, asker, title, meta rows and divider as the 請示 page's card.
   // No 相關任務 row: the card already sits inside its task.
   return (
     <ReplyCardLinkComments from={card?.from} recipientFor={commentRecipientFor}>
@@ -372,29 +374,41 @@ export function TaskReplyCard({
           </div>
         </header>
 
+        {card && (
+          <PersonBlock
+            name={askerMember?.name ?? askerWorker?.codename ?? unlistedNames.get(askerId) ?? askerId}
+            avatar={{
+              kind: askerWorker ? "outsource" : avatarKindForMember(askerMember ?? { id: askerId }),
+              src:
+                (askerMember?.kind === "outsource" ? undefined : askerMember?.avatarUrl) ??
+                askerWorker?.avatarUrl ??
+                unlistedAvatars.get(askerId),
+            }}
+            openLabel={t.replies.messageOpener}
+            onOpen={() => setRoute({ page: "office", chatId: askerId })}
+            sub={
+              askerMember && askerMember.kind !== "outsource"
+                ? roleLabel(t, askerMember)
+                : replyCardAskerTask({
+                    t,
+                    worker: askerWorker,
+                    cardTask: card.task,
+                    cardId: replyCardId,
+                    onOpenTask: (taskId) => setRoute({ page: "tasks", taskId }),
+                  })
+            }
+            testId="reply-card-asker"
+            avatarTestId="reply-card-opener"
+            nameTestId="reply-card-asker-name"
+          />
+        )}
         {/* T-a20b: summary is agent-authored free text (markdown), like body. */}
         {card?.summary && (
           <Markdown source={card.summary} className="reply-card__summary doc-md" />
         )}
-        {card && (
+        {handledTs !== null && (
           <div className="card-meta">
-            <span className="card-meta__label">{t.replies.openerLabel}</span>
-            <MemberChatChip
-              name={askerMember?.name ?? askerWorker?.codename ?? unlistedNames.get(askerId) ?? askerId}
-              avatar={{
-                kind: askerWorker ? "outsource" : avatarKindForMember(askerMember ?? { id: askerId }),
-                src:
-                  (askerMember?.kind === "outsource" ? undefined : askerMember?.avatarUrl) ??
-                  askerWorker?.avatarUrl ??
-                  unlistedAvatars.get(askerId),
-              }}
-              label={t.replies.messageOpener}
-              onOpen={() => setRoute({ page: "office", chatId: askerId })}
-              testId="reply-card-opener"
-            />
-            {handledTs !== null && (
-              <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
-            )}
+            <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
           </div>
         )}
         {card && <hr className="reply-card__divider" />}

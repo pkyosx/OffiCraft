@@ -118,11 +118,11 @@ afterEach(() => {
 });
 
 describe("RepliesPage — the asking outsource worker's current task", () => {
-  it("shows the worker's own task under the 開卡人 chip with no label: number, type and title", async () => {
+  it("shows the worker's own task under its name in the asker block: number, type and title", async () => {
     workerRows = [mkWorker({})];
     __injectMockReplyCard(
       mkCard({
-        task: { id: "T-42", typeKey: "", title: "把請示卡列表補上外包正在做的任務" },
+        task: { id: "T-7", typeKey: "", title: "另一張任務" },
       }),
     );
 
@@ -137,15 +137,29 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     expect((await findByTestId("reply-card-task-title-rc-1")).textContent).toBe(
       "把請示卡列表補上外包正在做的任務",
     );
-    const meta = (await findCard()).querySelector(".card-meta")!;
-    expect(
-      Array.from(meta.children).map((el) => [el.getAttribute("data-testid") ?? el.className, el.textContent]),
-      "under the 開卡人 chip with no label of its own, like the office rail's row",
-    ).toEqual([
-      ["card-meta__label", "開卡人"],
-      ["reply-card-opener", "O-9"],
-      ["reply-card__worker-task", "#T-42OffiCraft · 開發把請示卡列表補上外包正在做的任務"],
-    ]);
+    const block = (await findCard()).querySelector('[data-testid="reply-card-asker"]')!;
+    expect(block.querySelector('[data-testid="reply-card-asker-name"]')!.textContent).toBe("O-9");
+    expect(block.querySelector(".person-block__sub")!.textContent).toBe(
+      "#T-42OffiCraft · 開發把請示卡列表補上外包正在做的任務",
+    );
+  });
+
+  it("shows only the task's type under the name when the worker's task is the card's own 相關任務", async () => {
+    workerRows = [mkWorker({})];
+    __injectMockReplyCard(
+      mkCard({
+        task: { id: "T-42", typeKey: "", title: "把請示卡列表補上外包正在做的任務" },
+      }),
+    );
+
+    const { findByTestId } = renderPage();
+
+    await waitFor(async () =>
+      expect((await findCard()).querySelector(".person-block__sub")?.textContent).toBe("OffiCraft · 開發"),
+    );
+    const card = await findCard();
+    expect(card.querySelector('[data-testid="reply-card-task-title-rc-1"]')).toBeNull();
+    expect((await findByTestId("reply-task-ref")).textContent).toContain("#T-42");
   });
 
   it("carries the FULL title on the hover tooltip, like the rail row", async () => {

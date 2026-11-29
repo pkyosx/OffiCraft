@@ -240,9 +240,9 @@
 .reply-card__fold--open svg {
   transform: rotate(90deg);
 }
-/* The asking outsource worker's CURRENT TASK under the 開卡人 chip, in the value
- * column with no label of its own (owner: like the office rail's outsource
- * row): the rail's task line, then the title. The two lines inside are the office rail's own `.outsource-row__task-line` and
+/* The asking outsource worker's CURRENT TASK under their name in the person
+ * block (owner: like the office rail's outsource row): the rail's task line,
+ * then the title. The two lines inside are the office rail's own `.outsource-row__task-line` and
  * `.current-task-title`, drawn by the rail's components and styled by the rail's
  * rules in office.css — including the `+` rule that spaces them. This block only
  * stacks them; it must never restate their appearance, or the two surfaces drift
@@ -250,7 +250,6 @@
  * looks: the task line becomes one line of text that ends in 「…」 (the rule
  * below), and a phone cuts the title to one line (the ≤720px block). */
 .reply-card__worker-task {
-  grid-column: 2;
   display: flex;
   flex-direction: column;
   min-width: 0;

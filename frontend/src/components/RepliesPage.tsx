@@ -96,9 +96,8 @@ import { useHashRoute } from "../lib/hashRoute";
 import { isSyntheticSender } from "../lib/syntheticSender";
 import { docCommentRecipient } from "../lib/docComments";
 import { avatarKindForMember } from "../lib/avatarKind";
-import { MemberChatChip } from "./MemberChip";
-import { CurrentTaskTitle } from "./CurrentTaskTitle";
-import { OutsourceTaskLine } from "./OutsourcePanel";
+import { PersonBlock } from "./PersonBlock";
+import { roleLabel } from "./PresenceBadge";
 import {
   ChevronRightIcon,
   CopyIcon,
@@ -145,6 +144,7 @@ import {
   ReplyCardQuestionAttachments,
   ReplyCardStatusIcon,
   ReplyCardTaskRow,
+  replyCardAskerTask,
   ReplyCardWaitingBody,
   type ReplyCardState,
 } from "./ReplyCardBody";
@@ -1328,80 +1328,14 @@ export function RepliesPage({
     }
   }
 
-  /** The asking OUTSOURCE worker's current task, under its 代號 (T-196).
-   *
-   * owner rc-dce285c5274c, on a card whose weight he could not judge:「我覺得只在
-   * UI 上補上顯示就好 就像在 chat 那邊 使用者列表上 outsource worker 會顯示他在
-   * 進行的工作是哪一個」— so this renders the office rail's own two pieces,
-   * `OutsourceTaskLine` (clickable 任務編號 chip → #tasks/<id>, then the task
-   * type) and `CurrentTaskTitle` (the real title, clamped + hover), NOT a second
-   * rendering of the same fact. The rail's presence dot is left off, exactly as
-   * the worker chat header leaves it off: presence lives in the rail, and this
-   * page never grows a second presence source.
-   *
-   * 🔴 NOT `row.task`: that is the task the CARD is bound to, which the owner
-   * explicitly ruled out of this ticket (the binding logic is untouched) and
-   * which is null on a plain chat ask. This line is the WORKER's, so it shows
-   * even on a card bound to nothing — and also when the card's task row names
-   * the same task — and it shows the SAME task the rail does.
-   *
-   * A staff asker renders nothing here: `MemberDTO` carries no task at all, so
-   * there is no such fact to tell for a member — see the ResumeRoster ruling
-   * (正職給職責, 外包給任務標題). A worker whose id never resolved renders
-   * nothing either: silence is honest, a placeholder would assert "no task" on
-   * evidence we do not have. The placeholder IS shown once the worker resolved
-   * and the task is genuinely empty — an unassigned worker really has none. */
   function renderAskerCurrentTask(row: ReplyCardRow) {
-    const worker = workerTasks.get(row.from);
-    if (!worker) return null;
-    // 🔴 A RELEASED worker has no current task, and its row still CARRIES the
-    // old one: release flips the status and leaves task_id alone
-    // (`dal_tasks.go` ReleaseWorkerByID), while the per-id read serves released
-    // rows in full — which is the very reason this page can resolve them at
-    // all. So the row is not evidence of current work, and drawing it would
-    // say "O-9 is on T-42" about a worker that finished and left, with a live
-    // chip beside it. The rail can't make this mistake because the LIST skips
-    // released workers outright (`api_outsource.go`); this surface has to say
-    // so itself or the two drift in meaning while sharing the components.
-    // Silence, not 「無當前任務」: the placeholder is for a worker we know holds
-    // no task, and neither is this page a place to announce 已釋出 — that
-    // sentence already has one home (the chat header banner) and the repo's own
-    // i18n note forbids a second copy of it.
-    // An ALLOWLIST, not a denylist: only the two statuses that mean "this
-    // worker is on the job" draw the line. Naming the terminal one instead
-    // would be a prediction — the next terminal status added server-side would
-    // reach this surface as a live-looking row, which is precisely the defect
-    // this check exists for. An absent status (an older server) falls on the
-    // silent side too: not knowing is not evidence of current work.
-    if (worker.status !== "assigned" && worker.status !== "active") return null;
-    // An empty taskId is the other honest nothing: the worker holds no task, or
-    // the server could not resolve the one it holds. `OutsourceTaskLine` always
-    // draws its type slot, falling back to 自由代辦 — true on the rail, where a
-    // listed worker always HAS a task and the fallback means "a task with no
-    // type", but a plain lie here, where it would sit above 無當前任務 and the
-    // same row would claim both.
-    // Keyed on `taskNo`, NOT `taskId`: the server writes task_id
-    // unconditionally but fills task_no / task_title / task_type_* only when it
-    // could RESOLVE the task, so a task_id whose task is gone would pass a
-    // taskId test and then render 自由代辦 over 無當前任務 — the contradiction
-    // above, one field later.
-    const bound = Boolean(worker.taskNo);
-    return (
-      <div className="reply-card__worker-task">
-        {bound && (
-          <OutsourceTaskLine
-            worker={worker}
-            onOpenTask={(taskId) => setRoute({ page: "tasks", taskId })}
-            idPrefix={`reply-card-${row.id}`}
-          />
-        )}
-        <CurrentTaskTitle
-          title={worker.taskTitle ?? ""}
-          clamp
-          testid={`reply-card-task-title-${row.id}`}
-        />
-      </div>
-    );
+    return replyCardAskerTask({
+      t,
+      worker: workerTasks.get(row.from),
+      cardTask: row.task,
+      cardId: row.id,
+      onOpenTask: (taskId) => setRoute({ page: "tasks", taskId }),
+    });
   }
 
   /** The card's first line, drawn from the LIGHT ROW so it costs no read:
@@ -1463,36 +1397,36 @@ export function RepliesPage({
     );
   }
 
-  /** 開卡人 with an outsource asker's current task under the chip, as on the
-   * office rail. */
-  function renderAskerRow(row: ReplyCardRow) {
+  /** The asker under the first line: avatar (opens their chat), name, and a
+   * staff asker's role or an outsource asker's current task, as on the office
+   * rail — only its type when that task is the card's own 相關任務. */
+  function renderAsker(row: ReplyCardRow) {
     const who = whoOf(row);
     const asker = members.find((x) => x.id === row.from);
     return (
-      <div className="card-meta__row">
-        <span className="card-meta__label">{t.replies.openerLabel}</span>
-        <MemberChatChip
-          name={who.chipName}
-          avatar={{
-            kind: avatarKindForMember(asker ?? { id: row.from }),
-            src:
-              (asker?.kind === "outsource" ? undefined : asker?.avatarUrl) ??
-              workerAvatarUrls.get(row.from),
-          }}
-          label={t.replies.messageOpener}
-          onOpen={() => setRoute({ page: "office", chatId: row.from })}
-          testId="reply-card-opener"
-        />
-        {renderAskerCurrentTask(row)}
-      </div>
+      <PersonBlock
+        name={who.chipName}
+        avatar={{
+          kind: avatarKindForMember(asker ?? { id: row.from }),
+          src:
+            (asker?.kind === "outsource" ? undefined : asker?.avatarUrl) ??
+            workerAvatarUrls.get(row.from),
+        }}
+        openLabel={t.replies.messageOpener}
+        onOpen={() => setRoute({ page: "office", chatId: row.from })}
+        sub={asker && asker.kind !== "outsource" ? roleLabel(t, asker) : renderAskerCurrentTask(row)}
+        testId="reply-card-asker"
+        avatarTestId="reply-card-opener"
+        nameTestId="reply-card-asker-name"
+      />
     );
   }
 
-  /** 開卡人, 相關任務, and on a settled card when it was answered or expired. */
+  /** 相關任務, and on a settled card when it was answered or expired. */
   function renderMeta(row: ReplyCardRow, handled?: ReactNode) {
+    if (!row.task && !handled) return null;
     return (
       <div className="card-meta">
-        {renderAskerRow(row)}
         {renderTaskRow(row)}
         {handled}
       </div>
@@ -1559,6 +1493,7 @@ export function RepliesPage({
             })}
       >
         {renderHead(row, opts.state, open, opts.stamp, opts.expirable, opts.actions)}
+        {renderAsker(row)}
         {opts.notice}
         {/* The ask's TITLE, drawn once and in ONE place — always visible, above
           * the fold of a collapsed card. It is the third line of the head strip

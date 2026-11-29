@@ -289,21 +289,6 @@
   color: var(--color-text-muted);
 }
 
-/* 負責人 value cell (owner 2026-07-18): the assignee chip + the 轉派 icon
-   button share ONE grid cell. inline-flex so the icon sits to the right of the
-   name; min-width:0 lets the chip shrink and ellipse a long name BEFORE the
-   flex:none icon is ever squeezed. The chip
-   is left on its default flex (0 1 auto) — deliberately NO flex:1, which would
-   force it to grow to fill the row and shove the icon off the edge at 390px. */
-.task-card__assignee-cell {
-  justify-self: start;
-  min-width: 0;
-  max-width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 /* ── status / priority badges (eight states + four priorities) ── */
 .task-badge {
   flex: none;

@@ -103,16 +103,16 @@ describe("TaskCard 轉派 entry + dialog", () => {
     expect(within(dialog).queryByTestId("reassign-member-mira")).toBeNull();
   });
 
-  it("puts the 轉派 icon in the 負責人 cell — never the 狀態 dropdown (owner 2026-07-18)", async () => {
+  it("puts the 轉派 icon at the end of the assignee block — never the 狀態 dropdown (owner 2026-07-18)", async () => {
     __injectMockTask(mkTask({ title: "入口鎖" }));
     const { findByTestId } = renderPage();
 
-    // The icon is a sibling of the 負責人 chip inside the assignee cell — the
-    // owner's ruling that 轉派 lives beside WHO owns the task.
+    // The owner's ruling that 轉派 lives beside WHO owns the task.
     const reassign = await findByTestId("task-reassign");
-    const cell = reassign.closest(".task-card__assignee-cell");
-    expect(cell).not.toBeNull();
-    expect(cell!.querySelector('[data-testid="task-executor"]')).not.toBeNull();
+    const block = reassign.closest(".person-block");
+    expect(block).not.toBeNull();
+    expect(block!.lastElementChild).toBe(reassign);
+    expect(block!.querySelector('[data-testid="task-executor"]')).not.toBeNull();
 
     // And it is NOT smuggled back into the 狀態 badge dropdown: opening that
     // menu shows only 標記重複 / 終止, never 轉派.

@@ -149,7 +149,7 @@ describe("T-17be ① 負責人 == 建立者 時藏掉建立者列", () => {
     const labels = Array.from(
       card.querySelectorAll(".card-meta__label")
     ).map((n) => n.textContent);
-    expect(labels).toEqual(["負責人", "到期日", "類型"]);
+    expect(labels).toEqual(["到期日", "類型"]);
   });
 
   it("keeps the 建立者 row when the ids differ but the DISPLAY NAMES are identical", async () => {
@@ -179,7 +179,7 @@ describe("T-17be ① 負責人 == 建立者 時藏掉建立者列", () => {
     const labels = Array.from(
       document.querySelectorAll(".card-meta__label")
     ).map((n) => n.textContent);
-    expect(labels).toEqual(["負責人", "類型", "建立者"]);
+    expect(labels).toEqual(["類型", "建立者"]);
   });
 
   it('keeps the 「-」 row when creatorId is "" (T-5012-shaped task) — empty is not an identity', async () => {

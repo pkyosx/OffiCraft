@@ -256,7 +256,7 @@ describe("TaskReplyCard", () => {
     }
   });
 
-  it("an expanded card reads its status, own id and 跳到原訊息, then its title, 開卡人, the divider and the question", async () => {
+  it("an expanded card reads its status, own id and 跳到原訊息, then the asker block, its title, the divider and the question", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1a2b3c4d5e6f", body: "信已經寫好了", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2" }));
     const mira = { id: "mira", name: "Mira", kind: "staff" } as unknown as Member;
@@ -284,19 +284,20 @@ describe("TaskReplyCard", () => {
     expect(head.querySelector('[data-testid="reply-card-id"]')!.textContent).toBe("#rc-1a2b3c");
     expect([...first.children].map((c) => c.className.split(" ")[0])).toEqual([
       "reply-card__head",
+      "person-block",
       "reply-card__summary",
-      "card-meta",
       "reply-card__divider",
       "reply-card__body",
       "reply-card__options",
       "reply-composer",
     ]);
-    const meta = first.querySelector(".card-meta")!;
-    expect(meta.textContent).toBe("開卡人Mira");
+    const asker = first.querySelector('[data-testid="reply-card-asker"]')!;
+    expect(asker.querySelector('[data-testid="reply-card-asker-name"]')!.textContent).toBe("Mira");
+    expect(first.querySelector(".card-meta")).toBeNull();
     expect(first.querySelector('[data-testid="reply-card-handled-at"]')).toBeNull();
-    expect(first.querySelector(".reply-card__task")).toBeNull();
+    expect(first.querySelector('[data-testid="reply-task-ref"]')).toBeNull();
 
-    fireEvent.click(meta.querySelector('[data-testid="reply-card-opener"]')!);
+    fireEvent.click(asker.querySelector('[data-testid="reply-card-opener"]')!);
     expect(window.location.hash).toBe("#office/chat/mira");
   });
 

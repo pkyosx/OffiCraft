@@ -1,6 +1,6 @@
 // HOTSPOT — T-196: the asking outsource worker's current-task line, the THIRD
 // surface of `CurrentTaskTitle` (after the office rail row and the worker chat
-// header), under a reply card's 開卡人 chip.
+// header), under the asker's name in a reply card's person block.
 //
 // jsdom resolves no -webkit-line-clamp box, no ellipsis and no layout, so every
 // property below is invisible to the unit tests that pin the line's CONTENT:

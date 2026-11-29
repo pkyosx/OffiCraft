@@ -1337,8 +1337,8 @@
 :is(.chat__msg--selecting, .reply-card--selecting) :is(a, img) {
   -webkit-touch-callout: none;
 }
-/* A card in the mode is its title and question only: its first line, meta
- * rows and the line under them, question attachments,
+/* A card in the mode is its title and question only: its first line, asker,
+ * meta rows and the line under them, question attachments,
  * errors and options cannot be quoted, and 標為過期 is not done here (nor is a
  * read still loading shown). Hidden, not unmounted, so a half-written answer
  * is there again after the mode. */
@@ -1346,7 +1346,7 @@
   :is(
     .reply-card__answer-side,
     button.card-head__icon-btn,
-    .reply-card__head, .card-meta,
+    .reply-card__head, .person-block, .card-meta,
     .reply-card__divider,
     .reply-card__hint,
     .reply-card__question-atts,

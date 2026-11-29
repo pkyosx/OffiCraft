@@ -162,7 +162,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     ).toBe("等 #T-7d40");
   });
 
-  it("shows 負責人 / 到期日 / 識別鍵 under their labels, and adds 類型 / 產物 / 建立者 right under 到期日 only while the card is expanded", async () => {
+  it("shows 到期日 / 識別鍵 under their labels (the assignee is the block above the title), and adds 類型 / 產物 / 建立者 right under 到期日 only while the card is expanded", async () => {
     __injectMockTaskType({ typeKey: "sync-jira", displayName: "", purpose: "" });
     const link = (id: string) =>
       ({ id, kind: "link", url: `https://x.test/${id}`, name: id }) as unknown as TaskArtifactView;
@@ -183,7 +183,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
       Array.from(meta.querySelectorAll(".card-meta__label")).map(
         (n) => n.textContent
       );
-    expect(labels()).toEqual(["負責人", "到期日", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "識別鍵"]);
 
     expect(meta.querySelector('[data-testid="task-meta-more"]')).toBeNull();
     expect(card.querySelector('[data-testid="task-meta-more-toggle"]')).toBeNull();
@@ -191,7 +191,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
 
     fireEvent.click(card);
     expect(card.getAttribute("aria-expanded")).toBe("true");
-    expect(labels()).toEqual(["負責人", "到期日", "類型", "產物", "建立者", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "類型", "產物", "建立者", "識別鍵"]);
     const region = meta.querySelector('[data-testid="task-meta-more"]')!;
     const dueValue = meta.querySelector(".task-card__due")!;
     expect(dueValue.nextElementSibling).toBe(region);
@@ -204,7 +204,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     );
 
     fireEvent.click(card);
-    expect(labels()).toEqual(["負責人", "到期日", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "識別鍵"]);
   });
 
   it("the expanded card leaves out the 產物 row when the task has no artifacts", async () => {
@@ -215,7 +215,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     const labels = Array.from(card.querySelectorAll(".card-meta__label")).map(
       (n) => n.textContent
     );
-    expect(labels).toEqual(["負責人", "到期日", "類型", "建立者"]);
+    expect(labels).toEqual(["到期日", "類型", "建立者"]);
     expect(card.querySelector('[data-testid="task-artifacts-badge"]')).toBeNull();
   });
 
@@ -295,17 +295,21 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(gone.textContent).toBe("gone-type");
   });
 
-  it("負責人 chip shows the bare member name + chat icon, and opens the assignee's chat seeded with the task prefix", async () => {
+  it("the assignee block under the first line shows the bare member name in bold and the role under it, and its avatar opens the assignee's chat seeded with the task prefix", async () => {
     const task = mkTask({ title: "傳給負責人", executorId: "mira" });
     __injectMockTask(task);
     const { findByTestId } = renderPage();
+    const block = await findByTestId("task-assignee-row");
+    const card = await findByTestId("task-card");
+    expect(block.className).toBe("person-block");
+    expect(block.previousElementSibling!.className).toBe("task-card__head-top");
+    expect(block.nextElementSibling!.className).toBe("task-card__title-line");
+    expect(block.querySelector('[data-testid="task-executor"]')?.textContent).toBe("Mira");
+    expect(block.querySelector('[data-testid="task-executor"]')?.className).toBe("person-block__name");
+    expect(block.querySelector(".person-block__sub")?.textContent).not.toBe("");
+    expect(card.querySelector(".card-meta")?.textContent ?? "").not.toContain("負責人");
     const link = await findByTestId("task-assignee-link");
-    // bare name — the 負責人 label carries the role.
-    expect(
-      link.querySelector('[data-testid="task-executor"]')?.textContent
-    ).toBe("Mira");
-    expect(link.classList.contains("card-meta__chip")).toBe(true);
-    expect(link.querySelector("svg")).toBeTruthy(); // chat bubble inside the chip
+    expect([link.tagName, link.getAttribute("aria-label")]).toEqual(["BUTTON", "傳訊息給負責人"]);
     fireEvent.click(link);
     expect(window.location.hash).toBe(
       `#office/chat/mira/compose/${encodeURIComponent(task.taskNo)}`
@@ -327,10 +331,8 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
       taskId: task.id,
     });
     const { findByTestId } = renderPage();
-    const link = await findByTestId("task-assignee-link");
-    expect(
-      link.querySelector('[data-testid="task-executor"]')?.textContent
-    ).toBe("O-7");
+    expect((await findByTestId("task-executor")).textContent).toBe("O-7");
+    expect((await findByTestId("task-assignee-link")).getAttribute("aria-label")).toBe("傳訊息給負責人");
     expect((await findByTestId("task-msg-input")).getAttribute("placeholder")).toBe(
       "傳訊息給 O-7…"
     );
@@ -355,9 +357,8 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
         c.querySelector(".task-card__title")?.textContent?.includes(title)
       )!;
     const executorOf = (title: string) =>
-      byTitle(title).querySelector(
-        '[data-testid="task-assignee-link"] [data-testid="task-executor"]'
-      )?.textContent;
+      byTitle(title).querySelector('[data-testid="task-assignee-link"]') &&
+      byTitle(title).querySelector('[data-testid="task-executor"]')?.textContent;
 
     expect(executorOf("外包已釋出")).toBe("R-2");
     expect(executorOf("正職已離開")).toBe("阿哲");
@@ -467,14 +468,14 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(previousOf("正職轉派後")).toBe("阿哲");
   });
 
-  it("未指派 assignee chip is plain text (no chat to open, no icon)", async () => {
+  it("未指派 assignee block is plain text (no avatar, no chat to open), keeping only 轉派", async () => {
     __injectMockTask(
       mkTask({ title: "未指派", executorKind: "outsource", executorId: "" })
     );
     const { findByTestId } = renderPage();
     const row = await findByTestId("task-assignee-row");
-    expect(row.tagName).not.toBe("BUTTON");
-    expect(row.querySelector("svg")).toBeNull();
+    expect(row.querySelector(".person-block__avatar")).toBeNull();
+    expect([...row.querySelectorAll("button")].map((b) => b.getAttribute("data-testid"))).toEqual(["task-reassign"]);
     expect(
       row.querySelector('[data-testid="task-executor"]')?.textContent
     ).toBe("未指派");

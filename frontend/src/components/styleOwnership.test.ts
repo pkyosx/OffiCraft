@@ -80,6 +80,8 @@ const OWNED_SHEETS = [
   "id-chip.css",
   // The status icon and icon buttons on every card's first line.
   "card-head.css",
+  // The person under the first line of the reply and task cards.
+  "person-block.css",
 ] as const;
 
 /** Sheets whose BEM block is not just the filename. `member-detail.css` owns the

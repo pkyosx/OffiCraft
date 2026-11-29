@@ -92,6 +92,49 @@ async function headIconLooks(page: Page, scope: string, cls: string): Promise<st
   );
 }
 
+/** Every visible person block under `cardSelector`: inside its card, a 34px
+ * avatar, the name on one line, the look of its name and second line, and the
+ * end control (轉派) inside the card. */
+async function personBlocks(page: Page, cardSelector: string) {
+  return page.evaluate((cardSelector: string) => {
+    return [...document.querySelectorAll<HTMLElement>(".person-block")]
+      .filter((b) => b.getClientRects().length > 0)
+      .map((b) => {
+        const card = b.closest(cardSelector)!.getBoundingClientRect();
+        const r = b.getBoundingClientRect();
+        const avatar = b.querySelector(".person-block__avatar")?.getBoundingClientRect();
+        const name = b.querySelector<HTMLElement>(".person-block__name")!;
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        const tops = new Set([...range.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
+        const sub = b.querySelector<HTMLElement>(".person-block__sub");
+        const end = b.querySelector<HTMLElement>(":scope > button")?.getBoundingClientRect();
+        const ns = getComputedStyle(name);
+        return {
+          inside: r.left >= card.left - 0.5 && r.right <= card.right + 0.5,
+          avatar: avatar ? [avatar.width, avatar.height] : null,
+          nameLines: tops.size,
+          nameLook: [ns.fontSize, ns.fontWeight, ns.color].join(" | "),
+          subLook: sub ? [getComputedStyle(sub).fontSize, getComputedStyle(sub).color].join(" | ") : null,
+          endInside: end ? end.right <= card.right + 0.5 && end.left >= r.left : true,
+        };
+      });
+  }, cardSelector);
+}
+
+function expectBlocks(blocks: Awaited<ReturnType<typeof personBlocks>>, ref: Awaited<ReturnType<typeof personBlocks>>[number], tag: string) {
+  expect(blocks.length, `${tag}: person blocks measured`).toBeGreaterThan(0);
+  for (const [i, b] of blocks.entries()) {
+    const what = `${tag} person block ${i}`;
+    expect.soft(b.inside, `${what}: inside its card`).toBe(true);
+    expect.soft(b.avatar, `${what}: the 34px avatar`).toEqual([34, 34]);
+    expect.soft(b.nameLines, `${what}: the name on one line`).toBe(1);
+    expect.soft(b.nameLook, `${what}: the name looks like the task card's`).toBe(ref.nameLook);
+    if (b.subLook && ref.subLook) expect.soft(b.subLook, `${what}: the second line looks like the task card's`).toBe(ref.subLook);
+    expect.soft(b.endInside, `${what}: 轉派 inside the card`).toBe(true);
+  }
+}
+
 function expectSameRows(metas: Meta[], ref: Row, gap: number, tag: string, seen: Meta[]) {
   expect(metas.length, `${tag}: some rows measured`).toBeGreaterThan(0);
   seen.push(...metas);
@@ -112,7 +155,7 @@ function expectSameRows(metas: Meta[], ref: Row, gap: number, tag: string, seen:
   }
 }
 
-for (const [width, wider] of [[320, false], [390, false], [390, true], [1440, false]] as const) {
+for (const [width, wider] of [[320, false], [320, true], [390, false], [390, true], [1440, false], [1440, true]] as const) {
   for (const language of ["zh", "en"] as const) {
     test(`width ${width} ${language}${wider ? ", every character 0.5px wider" : ""}: every card's label/value rows and id chip are the task card's`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 1400 });
@@ -123,11 +166,15 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [1440, fa
 
       let cmp = await mount(<TaskCardReplyCardStory language={language} reassignedFrom="mira" />);
       await cmp.locator(".task-card__title").first().click();
-      await expect(cmp.locator('[data-testid="task-reply-card"] .card-meta')).toBeVisible();
+      await expect(cmp.locator('[data-testid="task-reply-card"] .person-block')).toBeVisible();
       const all = await measure(page, '[data-testid="task-reply-card"], .task-card');
       const task = all.filter((m) => m.card !== "task-reply-card");
-      const embedded = all.filter((m) => m.card === "task-reply-card");
+      expect(all.filter((m) => m.card === "task-reply-card"), `${tag} a waiting reply card in a step has no meta rows`).toEqual([]);
       expect(task.length, `${tag} the task card's rows`).toBe(1);
+      const taskBlocks = await personBlocks(page, '[data-testid="task-reply-card"], .task-card');
+      expect(taskBlocks.length, `${tag} the assignee and the embedded card's asker`).toBe(2);
+      const refBlock = taskBlocks[0];
+      expectBlocks(taskBlocks, refBlock, `${tag} task card`);
       const ref = task[0].rows[0];
       const gap = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".task-card .card-meta")!).columnGap));
       expect(gap, `${tag} the task card's gap`).toBe(12);
@@ -141,10 +188,6 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [1440, fa
       for (const look of await headIconLooks(page, '[data-testid="task-reply-card"]', "card-head__icon-btn")) {
         expect.soft(look, `${tag} reply card in a step: head button`).toBe(taskButton);
       }
-      expectSameRows(embedded, ref, gap, `${tag} reply card in a step`, seen);
-      expect(embedded[0].rows.map((r) => r.label), `${tag} the embedded card's rows`).toEqual([
-        language === "zh" ? "開卡人" : "Asked by",
-      ]);
       await cmp.unmount();
 
       cmp = await mount(<ReplyDeskStory longAskers />);
@@ -152,9 +195,10 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [1440, fa
       const desk = await measure(page, ".reply-card");
       expectSameRows(desk, ref, gap, `${tag} 請示 page`, seen);
       expect(
-        desk.find((m) => m.rows.length === 2)?.rows.map((r) => r.label),
-        `${tag} 請示 page: 相關任務 is a meta row under 開卡人`,
-      ).toEqual(language === "zh" ? ["開卡人", "相關任務"] : ["Asked by", "Task"]);
+        new Set(desk.map((m) => m.rows.map((r) => r.label).join("|"))),
+        `${tag} 請示 page: 相關任務 is the waiting cards' only meta row`,
+      ).toEqual(new Set([language === "zh" ? "相關任務" : "Task"]));
+      expectBlocks(await personBlocks(page, ".reply-card"), refBlock, `${tag} 請示 page`);
       expect.soft(await idChipLook(page), `${tag} 請示 page id chip`).toBe(idChip);
       const deskButtons = await headIconLooks(page, ".reply-card", "card-head__icon-btn");
       expect(deskButtons.length, `${tag} 請示 page head buttons measured`).toBeGreaterThan(0);

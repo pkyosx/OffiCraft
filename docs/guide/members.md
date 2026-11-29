@@ -81,7 +81,7 @@ While a member is offline, you can still leave a message in the chat box. The me
 You do not need to find outsource members one by one. In the three cases below, the system finds an outsource member automatically:
 
 - The "Assigned executor" of a task manual is set to Outsource. The manual also sets the AI runtime, model, and machine the outsource members use, and the "Hire count": the maximum number of outsource members working on this kind of task at the same time. Only you and the Assistant can set a manual's assigned executor. See [Having AI follow an SOP for repeated work (Task manuals)](sop.md).
-- You choose "Reassign…" next to "Assignee" on a task card to hand a task to an outsource member. See [Tracking task progress](tasks.md).
+- You choose "Reassign…" at the right end of the assignee on a task card to hand a task to an outsource member. See [Tracking task progress](tasks.md).
 - A staff member contracts work out to an outsource member, whether or not that work has a task manual.
 
 **"Machine" must be chosen.** An outsource member works only on the chosen machine. If no machine is chosen, or the chosen machine is offline or does not have the chosen AI runtime installed, the outsource member does not start at all and does not move to another machine. The reason is shown on that outsource member.

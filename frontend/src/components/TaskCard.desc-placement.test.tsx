@@ -185,9 +185,9 @@ describe("spec ③ 詳細敘述排在訊息輸入框之後", () => {
     const meta = container.querySelector(".card-meta")!;
     const composer = container.querySelector(".task-card__composer")!;
     const desc = container.querySelector(".task-card__desc")!;
-    // 任務類型 / 負責人 / 建立者 did NOT ride along — they stay in the head,
-    // above the composer, while the desc went below it.
-    expect(meta.textContent).toContain("負責人");
+    // 任務類型 / 建立者 did NOT ride along — they stay in the head, above the
+    // composer, while the desc went below it.
+    expect(meta.textContent).toContain("建立者");
     expect(precedes(meta, composer)).toBe(true);
     expect(precedes(meta, desc)).toBe(true);
     expect(meta.closest(".task-card__head")).toBeTruthy();

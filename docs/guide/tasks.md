@@ -61,7 +61,7 @@ Artifacts are results the assignee places on the task card for you to review or 
 - **Frozen**: pause the task. Before resuming it, the member opens a card to ask you.
 - **Reassign**: hand the task to a different member or to an outsource member.
 
-Force close, Terminate, and Mark duplicate are in the menu that opens when you click the status icon at the start of the task card. Frozen is under "Priority". Reassign is next to "Assignee".
+Force close, Terminate, and Mark duplicate are in the menu that opens when you click the status icon at the start of the task card. Frozen is under "Priority". Reassign is the swap icon at the right end of the assignee, under the first line.
 
 ## Related pages
 

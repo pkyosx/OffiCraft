@@ -81,12 +81,12 @@ async function drawsEllipsis(line: Locator): Promise<boolean> {
 
 const isCut = (l: Locator) => l.evaluate((el) => el.scrollWidth > el.clientWidth + 0.5 || el.scrollHeight > el.clientHeight + 1);
 
-/** Every line of the 開卡人 value — name, an outsource asker's task line
+/** Every line of the asker block — name, role, an outsource asker's task line
  * (chip and type) and task title — that is too long for it ends in 「…」, and
  * its whole text is on hover. Returns the texts that had to be cut. */
 async function expectOpenerCutWithEllipsis(meta: Locator, what: string, oneLine: boolean): Promise<string[]> {
   const cutTexts: string[] = [];
-  for (const line of await meta.locator(".card-meta__chip-name, .outsource-row__task-line, .outsource-row__chip, .outsource-row__type, .current-task-title").all()) {
+  for (const line of await meta.locator(".person-block__name, .person-block__sub--text, .outsource-row__task-line, .outsource-row__chip, .outsource-row__type, .current-task-title").all()) {
     const text = (await line.textContent()) ?? "";
     if (oneLine) expect(await textLines(line), `${what}: 「${text}」 on one line`).toBe(1);
     if (!(await isCut(line))) continue;
@@ -108,8 +108,9 @@ async function expectOpenerCutWithEllipsis(meta: Locator, what: string, oneLine:
  * accessibility tree), the stamp (the 64px pill on a waiting or snoozed card,
  * none on a settled one) and the chevron, last. That right end shares the id's
  * line, or on a card too narrow for both takes a line of its own, whole and
- * still at the right. Under it, the 開卡人 chip and an outsource asker's task
- * stay inside the card, every cut line ending in 「…」. Returns the texts that
+ * still at the right. Under it, the asker block (34px avatar, the name on one
+ * line, the role or an outsource asker's task) stays inside the card, every
+ * cut line ending in 「…」. Returns the texts that
  * had to be cut and the boxes of the stamp (when there is one) and chevron. */
 async function expectHeadLine(card: Locator, what: string, mode: "touch" | "mouse"): Promise<{ cut: string[]; stamp: Box | null; fold: Box }> {
   const head = card.locator(".reply-card__head");
@@ -158,14 +159,20 @@ async function expectHeadLine(card: Locator, what: string, mode: "touch" | "mous
     expect(stamp.right, `${what}: the pill before the chevron`).toBeLessThanOrEqual(fold.left + 0.5);
     if (mode === "mouse") expect(stamp.left, `${what}: the pill after the buttons`).toBeGreaterThanOrEqual(buttonsRight - 0.5);
   }
-  const meta = card.locator(".card-meta");
-  const rows = await box(meta);
-  expect(inside(rows, c), `${what}: the meta rows inside the card`).toBe(true);
-  for (const part of await meta.locator("[data-testid='reply-card-opener'], .reply-card__worker-task").all()) {
-    expect(inside(await box(part), rows), `${what}: ${await part.textContent()} inside the meta rows`).toBe(true);
+  const asker = card.getByTestId("reply-card-asker");
+  const block = await box(asker);
+  expect(inside(block, c), `${what}: the asker block inside the card`).toBe(true);
+  expect(block.top, `${what}: the asker block under the first line`).toBeGreaterThanOrEqual(h.bottom - 0.5);
+  expect(block.bottom, `${what}: the asker block above the title`).toBeLessThanOrEqual((await box(card.locator(".reply-card__summary"))).top + 0.5);
+  const avatar = await box(asker.getByTestId("reply-card-opener"));
+  expect([avatar.right - avatar.left, avatar.bottom - avatar.top], `${what}: the 34px avatar`).toEqual([34, 34]);
+  expect(Math.abs(avatar.left - c.left - (h.left - c.left)), `${what}: the avatar at the first line's left edge`).toBeLessThanOrEqual(0.5);
+  expect(await textLines(asker.getByTestId("reply-card-asker-name")), `${what}: the name on one line`).toBe(1);
+  for (const part of await asker.locator(".person-block__name, .person-block__sub").all()) {
+    expect(inside(await box(part), block), `${what}: ${await part.textContent()} inside the asker block`).toBe(true);
   }
   const phone = (await card.page().viewportSize())!.width <= 720;
-  const cut = await expectOpenerCutWithEllipsis(meta, what, phone);
+  const cut = await expectOpenerCutWithEllipsis(asker, what, phone);
   return { cut, stamp, fold };
 }
 
@@ -347,7 +354,7 @@ const HEAD_SCENES = [
 for (const { width, mode } of HEAD_SCENES) {
   test.describe(() => {
     test.use({ hasTouch: mode === "touch" });
-    test(`width ${width}, ${mode}: every card's first line leads with its state icon and id and ends at the head's right end with the chevron, at the same x on every card — waiting and snoozed cards with the 64px pill before it (an hourglass and one unit, or the clock and MM/DD, the words only in its title), after the buttons with a mouse; the 開卡人 chip and task stay inside the card, their cut lines ending in 「…」`, async ({
+    test(`width ${width}, ${mode}: every card's first line leads with its state icon and id and ends at the head's right end with the chevron, at the same x on every card — waiting and snoozed cards with the 64px pill before it (an hourglass and one unit, or the clock and MM/DD, the words only in its title), after the buttons with a mouse; the asker block and task stay inside the card, their cut lines ending in 「…」`, async ({
       mount,
       page,
     }) => {

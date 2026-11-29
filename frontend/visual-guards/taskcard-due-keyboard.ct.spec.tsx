@@ -301,9 +301,8 @@ for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
         };
         const labels = [...meta.querySelectorAll(":scope > .card-meta__label")];
         return {
-          assigneeLabel: firstLine(labels[0]),
-          assigneeChip: box(meta.querySelector(".task-card__assignee-cell > :first-child")),
-          dueLabel: firstLine(labels[1]),
+          assigneeBlock: box(document.querySelector("[data-testid='task-assignee-row']")),
+          dueLabel: firstLine(labels[0]),
           dueCell: box(meta.querySelector(".task-card__due")),
           dueDateText: firstLine(meta.querySelector("[data-testid='task-due']")!),
           remaining: box(meta.querySelector("[data-testid='task-due-remaining']")),
@@ -311,10 +310,9 @@ for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
       });
       const mid = (b: { top: number; bottom: number }) => (b.top + b.bottom) / 2;
       expect.soft(Math.abs(mid(rows.dueLabel) - mid(rows.dueDateText)), "到期日 label on the date's line").toBeLessThan(2);
-      expect.soft(Math.abs(mid(rows.assigneeLabel) - mid(rows.assigneeChip)), "負責人 label on the chip's line").toBeLessThan(2);
       expect.soft(rows.remaining.left, "relative time stays in the value column").toBeGreaterThanOrEqual(rows.dueCell.left - 0.5);
       expect.soft(rows.remaining.left, "relative time clears the label column").toBeGreaterThan(rows.dueLabel.right);
-      expect.soft(rows.dueCell.top, "到期日 row below 負責人").toBeGreaterThanOrEqual(rows.assigneeChip.bottom);
+      expect.soft(rows.dueCell.top, "到期日 row below the assignee block").toBeGreaterThanOrEqual(rows.assigneeBlock.bottom);
 
       await cmp.getByTestId("task-due").click();
       const pop = (await cmp.getByTestId("task-due-pop").boundingBox())!;

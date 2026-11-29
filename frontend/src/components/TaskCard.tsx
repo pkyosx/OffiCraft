@@ -132,6 +132,8 @@ import { TaskArtifactsBadge } from "./TaskArtifactsPopover";
 import { TaskReassignDialog } from "./TaskReassignDialog";
 import { TaskReplyCard } from "./TaskReplyCard";
 import { MemberChatChip, MemberChip } from "./MemberChip";
+import { roleLabel } from "./PresenceBadge";
+import { PersonBlock } from "./PersonBlock";
 import { avatarKindForMember } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { docCommentRecipient } from "../lib/docComments";
@@ -1841,6 +1843,35 @@ export function TaskCard({
             capability lives: the MCP tool is now `update_task` (one tool, both
             fields), while POST /api/tasks/{id}/title stays on the HTTP surface
             for this client. */}
+        {/* 轉派 sits at the end of the assignee block (owner 2026-07-18: it
+            hands the task to a new executor, so it belongs beside WHO owns
+            it); shown only while the task is open — the server 409s a
+            reassign on a closed task. */}
+        <PersonBlock
+          name={executorText}
+          avatar={unassigned ? null : assigneeAvatar ?? { kind: avatarKindForMember({ id: task.executorId }) }}
+          openLabel={t.tasks.messageAssignee}
+          onOpen={assigneePeerId ? () => openChat(assigneePeerId) : undefined}
+          sub={unassigned ? undefined : member ? roleLabel(t, member) : task.executorKind === "outsource" ? t.tasks.outsource : undefined}
+          end={
+            !closed && (
+              <button
+                type="button"
+                className="card-head__icon-btn"
+                title={t.tasks.reassign}
+                aria-label={t.tasks.reassign}
+                data-testid="task-reassign"
+                onClick={() => setReassignOpen(true)}
+              >
+                <SwapIcon size={14} />
+              </button>
+            )
+          }
+          testId="task-assignee-row"
+          avatarTestId={assigneePeerId ? "task-assignee-link" : undefined}
+          nameTestId="task-executor"
+        />
+
         <div className="task-card__title-line">
           <h3 className="task-card__title">{task.title}</h3>
         </div>
@@ -1892,48 +1923,10 @@ export function TaskCard({
             every label cell the same max-content width so the value chips line
             up across rows and languages. Each row emits two grid children: the
             muted label span and the value chip, which carries the icon and the
-            click. 負責人 / 到期日 (+ 前任 / 識別鍵 when set) are always shown;
+            click. 到期日 (+ 前任 / 識別鍵 when set) is always shown;
             類型 / 產物 / 建立者 join them, right under 到期日, only while the
             card is expanded. */}
         <div className="card-meta">
-          {/* 負責人 (聊天泡泡 in the chip when reachable) + 轉派 icon to its right
-              (owner 2026-07-18): 轉派 is a hand-the-task-to-a-new-executor
-              action, so it belongs beside WHO owns the task. The chip and the
-              icon share the grid's value cell through .task-card__assignee-cell
-              (inline-flex): the chip stays shrinkable so a long name still
-              ellipses, and the icon is flex:none, so at 390px the name
-              wraps/ellipses but the button never clips. The
-              button is a real interactive element (closest() in the card-toggle
-              filter already excludes it), shown only while the task is
-              non-terminal — the server 409s a reassign on a closed task. */}
-          <span className="card-meta__label">{t.tasks.assigneeLabel}</span>
-          <div className="task-card__assignee-cell">
-            {assigneePeerId ? (
-              <MemberChatChip
-                name={executorText}
-                avatar={assigneeAvatar}
-                label={t.tasks.messageAssignee}
-                onOpen={() => openChat(assigneePeerId)}
-                testId="task-assignee-link"
-                nameTestId="task-executor"
-              />
-            ) : (
-              <MemberChip name={executorText} avatar={null} testId="task-assignee-row" nameTestId="task-executor" />
-            )}
-            {!closed && (
-              <button
-                type="button"
-                className="card-head__icon-btn"
-                title={t.tasks.reassign}
-                aria-label={t.tasks.reassign}
-                data-testid="task-reassign"
-                onClick={() => setReassignOpen(true)}
-              >
-                <SwapIcon size={14} />
-              </button>
-            )}
-          </div>
-
           {dueRowShown && (
             <>
               <span className="card-meta__label task-card__due-label">{t.tasks.dueLabel}</span>
