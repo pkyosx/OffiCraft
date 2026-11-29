@@ -1,0 +1,21 @@
+/* ShareLinkButton's dialog body; the box, title and buttons are ConfirmModal's. */
+.share-link__hint {
+  margin: 0 0 10px;
+}
+.share-link__url {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+  background: color-mix(in srgb, var(--color-overlay) 3%, transparent);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

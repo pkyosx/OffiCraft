@@ -22,7 +22,8 @@ import { useEffect } from "react";
 import { useI18n } from "../i18n";
 import type { DiffParams } from "../lib/diffLink";
 import { DiffScreen } from "./DiffScreen";
-import { DiffShareLinkButton } from "./DiffShareLinkButton";
+import { ShareLinkButton } from "./ShareLinkButton";
+import { diffShareLinkUrl } from "../lib/shareLink";
 import "./diff-screen.css";
 
 export function DiffPage({ params }: { params: DiffParams }) {
@@ -56,7 +57,11 @@ export function DiffPage({ params }: { params: DiffParams }) {
           * keeps its actions in. */}
         {params.sig === undefined && (
           <div className="diff-page__actions">
-            <DiffShareLinkButton params={params} className="diff-page__share" />
+            <ShareLinkButton
+              name={t.diff.ariaLabel}
+              mint={() => diffShareLinkUrl(params)}
+              className="diff-page__share"
+            />
           </div>
         )}
         <DiffScreen params={params} />

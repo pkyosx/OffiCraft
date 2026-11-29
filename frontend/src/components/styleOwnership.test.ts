@@ -82,6 +82,7 @@ const OWNED_SHEETS = [
   "card-head.css",
   // The person under the first line of the reply and task cards.
   "person-block.css",
+  "share-link.css",
 ] as const;
 
 /** Sheets whose BEM block is not just the filename. `member-detail.css` owns the

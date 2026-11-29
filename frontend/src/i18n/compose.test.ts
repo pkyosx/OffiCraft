@@ -78,6 +78,8 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "memberActivitySummary", [act({ busySince: T - 180, subagents: SUBS_4, waits: [WAIT_BG, WAIT_CRON] })], "Main agent working, plus 4 sub-agents working, waiting on 2 background checks or schedules"],
     ["zh", "memberActivityDialogTitle", ["Mira"], "Mira · 運行狀況"],
     ["en", "memberActivityDialogTitle", ["Mira"], "Mira · Runtime"],
+    ["zh", "shareTitle", ["報告.md"], "分享「報告.md」"],
+    ["en", "shareTitle", ["report.md"], 'Share "report.md"'],
     ["zh", "memberActivityOpenLabel", ["busy"], "工作中，查看運行狀況"],
     ["en", "memberActivityOpenLabel", ["waiting"], "Waiting, see runtime details"],
     ["zh", "memberActivitySummary", [act({ busySince: T - 180, subagents: SUBS_4.slice(0, 1) })], "主代理工作中，另有 1 個子代理工作中"],

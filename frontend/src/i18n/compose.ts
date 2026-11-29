@@ -172,6 +172,8 @@ export interface Messages {
   memberActivityWaitWhen: (wait: ActivityWait, now: number) => string;
   /** 「Mira · 運行狀況」: the activity dialog's title. */
   memberActivityDialogTitle: (name: string) => string;
+  /** 「分享「報告.md」」: the share dialog's title. */
+  shareTitle: (name: string) => string;
   /** 「工作中，查看運行狀況」: the accessible name of the icon that opens it. */
   memberActivityOpenLabel: (state: MemberActivity["state"]) => string;
   /** `by` is the deadline text, or null when the wind-down is on NO clock —
@@ -624,6 +626,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
           ].join(" · ")
         : "",
     memberActivityDialogTitle: (name) => `${name}${act.dialogTitleSep}${t.mp.runtime}`,
+    shareTitle: (name) => `${t.share.titleLead}${name}${t.share.titleTail}`,
     memberActivityOpenLabel: (state) => `${act.state[state]}${act.openLabelSep}${act.openLabel}`,
     // 「正在收尾以套用你的改動 · 最晚 14:32 生效」 — the deadline is a CEILING
     // (the collect fires as soon as the agent reports stopped), so the wording

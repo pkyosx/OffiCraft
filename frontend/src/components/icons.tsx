@@ -887,6 +887,15 @@ export function CircleCheckBigIcon({ size = 16, className }: IconProps) {
   );
 }
 
+// Hand-drawn to the owner's reference (rc-f2a7a1dd0c8a), not a lucide glyph.
+export function ShareArrowIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M11.1 8.6V3.3L21.5 12L11.1 20.7V15.3C6.6 15.3 3.6 16.4 2.4 19.7C2.6 13.1 4.5 8.6 11.1 8.6Z" />
+    </svg>
+  );
+}
+
 export function LinkIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

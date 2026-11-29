@@ -54,7 +54,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Reply / Reply to this part**: in chat, quotes a whole message, or only a passage you selected, in your reply.
 - **Mention (@)**: type `@` in the input box of chat, a task card, or a reply card to pick a member or outsource member. The person mentioned gets no extra notification.
 - **Document comments**: on a document a member sent you, select text, click an image, click a marked spot on a web page, or comment on the whole document, and send it back to the member who sent the document.
-- **Comparison page**: a page that shows the differences between two pieces of content. "Copy external link" lets someone without an account see it.
+- **Comparison page**: a page that shows the differences between two pieces of content. "Copy link" in its share window lets someone without an account see it.
 
 ## Tasks
 

@@ -3336,7 +3336,7 @@ export interface Api {
    * `params.sig` is IGNORED — a signature is what this call produces, never an
    * input to it. Requires a session: it is gated like every other route here,
    * which is why the control that calls it is only ever drawn where one is
-   * certain (see components/DiffShareLinkButton.tsx).
+   * certain (see components/ShareLinkButton.tsx).
    */
   getDiffShareLink(params: DiffParams): Promise<string>;
   /**

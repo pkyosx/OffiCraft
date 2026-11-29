@@ -344,6 +344,7 @@ Chat attachments, task artifacts, files in the Collection, and their earlier ver
 - **PDF** is shown directly on screen, and "Open in a new tab" and download are still available. If it cannot be shown, the reason is given and a download is offered.
 - **Videos** (`.mp4`, `.webm`, `.mov`) play directly, with play, a progress bar and volume. Below the video you can choose a playback speed of 0.5×, 1×, 1.25×, 1.5× or 2×; it starts at 1× every time you open it. Formats the browser cannot play are offered as a download.
 - Other files that the browser can only download are offered as a download.
+- **Sharing** — The share icon in the title bar opens a small window that says anyone with the link can view the file without signing in, shows the link, and has "Copy link" (it changes to "Copied"). If the link cannot be created or copied, the window says so. The link never expires and cannot be revoked on its own; see "Signing keys" in [Protect your studio](security.md).
 
 ## Document comments
 
@@ -371,7 +372,7 @@ Comparison links that members give you start with `/diff?`. Opening one shows th
 - The heading of each side shows where that side's content comes from: "Revision #N" is a version from the version history; "Default content" is the content that ships with the system; "Current saved content (read … — changes over time)" means that side is the content as it was when read, and it may be different when you open it again later.
 - Click a heading to view that side's original on its own, and press "Back to comparison" to return.
 - When the item on one side has been deleted, the screen says "One side of this comparison is no longer there".
-- By default, you must be signed in to view a comparison link. A link copied with "Copy external link" opens without signing in, never expires, and cannot be revoked on its own. For how to make external links stop working, see "Signing keys" in [Protect your studio](security.md).
+- By default, you must be signed in to view a comparison link. The share icon at the top right opens the same share window as files; a link copied there with "Copy link" opens without signing in, never expires, and cannot be revoked on its own. For how to make external links stop working, see "Signing keys" in [Protect your studio](security.md).
 
 ## Opening a task or reply card by URL
 

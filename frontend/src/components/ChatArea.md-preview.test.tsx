@@ -158,7 +158,7 @@ describe("chat .md preview action (T-a1c4 / T-7bc2)", () => {
     expect(document.body.textContent).not.toContain("A的機密.md");
   });
 
-  it("carries a 複製分享連結 button that mints THIS attachment's share link", async () => {
+  it("carries a 分享 button whose dialog copies THIS attachment's share link", async () => {
     globalThis.fetch = vi.fn(async () => ({
       ok: true,
       text: async () => "# Design",
@@ -185,8 +185,9 @@ describe("chat .md preview action (T-a1c4 / T-7bc2)", () => {
     await waitFor(() => expect(getByRole("heading", { name: "Design" })).toBeTruthy());
 
     const actions = document.body.querySelector(".md-preview__actions") as HTMLElement;
-    const share = within(actions).getByRole("button", { name: "複製分享連結" });
+    const share = within(actions).getByRole("button", { name: "分享" });
     fireEvent.click(share);
+    fireEvent.click(within(actions).getByTestId("share-link-copy"));
     await waitFor(() => expect(mint).toHaveBeenCalledWith("a-md"));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(

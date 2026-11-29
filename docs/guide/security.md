@@ -80,7 +80,7 @@ For the steps to back up and restore the database, see "Backup and restore" in [
 
 ## Signing keys
 
-Signing keys are what OffiCraft uses to prove that sign-ins and share links are valid. Your sign-in, the sign-ins of members and machines, and the links created by "Copy external link" and "Copy share link" are all checked against a signing key.
+Signing keys are what OffiCraft uses to prove that sign-ins and share links are valid. Your sign-in, the sign-ins of members and machines, and the links copied from the share icon on files and comparisons are all checked against a signing key.
 
 If you suspect a sign-in or a share link has leaked:
 

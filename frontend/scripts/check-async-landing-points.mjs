@@ -196,18 +196,6 @@ const REGISTRY = [
   // ⚠️ The key is the ONLY thing saving these: none of them carries a guard of
   // its own. Hoisting any of them above the keyed element reopens R9-1's shape.
   {
-    file: "components/AttachmentStrip.tsx",
-    kind: ".then/.catch/.finally",
-    count: 2,
-    verdict: "share-link copy; keyed row, and the id is globally unique",
-  },
-  {
-    file: "components/AttachmentStrip.tsx",
-    kind: "setTimeout/setInterval",
-    count: 1,
-    verdict: "the 已複製 flash; keyed row, cleared on unmount",
-  },
-  {
     file: "components/ChatMessageCopyButton.tsx",
     kind: "await",
     count: 1,
@@ -523,13 +511,6 @@ const REGISTRY = [
   // the list it was opened from (R11-1).
   {
     file: "components/MarkdownPreviewOverlay.tsx",
-    kind: "await",
-    count: 1,
-    verdict:
-      "share-link copy; writes only this overlay's own state, and the overlay dies with whatever opened it",
-  },
-  {
-    file: "components/MarkdownPreviewOverlay.tsx",
     kind: ".then/.catch/.finally",
     count: 3,
     verdict:
@@ -561,12 +542,6 @@ const REGISTRY = [
     count: 2,
     verdict:
       "share-link mint; writes only the calling surface's own link state, guarded by an `alive` flag reset whenever the attachment id changes",
-  },
-  {
-    file: "components/MarkdownPreviewOverlay.tsx",
-    kind: "setTimeout/setInterval",
-    count: 2,
-    verdict: "the 已複製 flash timers; write only this overlay's own state",
   },
   {
     file: "components/MarkdownPreviewOverlay.tsx",
@@ -642,18 +617,18 @@ const REGISTRY = [
       "the one `GET /api/diff` read's two arms. The screen CAN move on inside it — the hash route can change the peer under the open overlay — and what stops the write landing wrong is the effect's own `alive` flag, set false by the cleanup and re-asked at the top of BOTH arms (the `.catch` also logs unconditionally, which writes nothing). The deps are the five address fields, so a re-addressed comparison tears the old read down rather than racing it, and the only state either arm writes is this mount's own `pair`/`failed`, derived from those deps and from nothing about the conversation",
   },
   {
-    file: "components/DiffShareLinkButton.tsx",
-    kind: "await",
-    count: 1,
+    file: "components/ShareLinkButton.tsx",
+    kind: ".then/.catch/.finally",
+    count: 2,
     verdict:
-      "`copyDiffShareLink(params)` under the click. The link is minted by the server, so the screen can move on inside this await; the button writes only its OWN two booleans (`copied`/`copyFailed`), and `params` was captured by the click — the clipboard therefore gets the link for the comparison the reader clicked on, which is the gesture's own subject and not a room's state. A commit after the host closed lands in a component React has discarded",
+      "the mint started when the share dialog opens (and its swallowed rejection). The `mint` closure was captured from the host when the dialog mounted, so a late resolve can only carry the link for the file or comparison the reader clicked share on; both arms write only this dialog's own `link`/`error`, guarded by its `alive` ref, and the overlay keys the button by attachment id so paging to another file unmounts the dialog rather than reusing it",
   },
   {
-    file: "components/DiffShareLinkButton.tsx",
-    kind: "setTimeout/setInterval",
-    count: 1,
+    file: "components/ShareLinkButton.tsx",
+    kind: "await",
+    count: 2,
     verdict:
-      "the 2s feedback flash clearing those same two booleans. ⚠️ Said exactly rather than flatteringly: the unmount effect clears `timer.current`, and each `onCopy` clears the previous one, but this timer is ARMED AFTER the await — so an unmount that happens inside the await leaves it running and it fires unguarded. That is harmless for the reason above and only for that reason (it sets two booleans on a discarded mount, carrying no room's value), NOT because it is cleared — it is not",
+      "copy: wait for that same mint when it has not landed yet, then `clipboard.writeText`. Same subject as the row above (the clicked file or comparison, never a room's value); writes only `copied`/`error`, guarded by `alive`",
   },
 
   // ─── Global / conversation-independent ───
@@ -828,9 +803,9 @@ const REGISTRY = [
   {
     file: "lib/shareLink.ts",
     kind: "await",
-    count: 6,
+    count: 2,
     verdict:
-      "returns a value to its caller; commits nothing itself. The count was 2 while this census counted LINES — one line here holds two awaits (R10-5 B5). 🔴 3 → 6 (T-59): the comparison pair `copyDiffShareLink`/`diffShareLinkUrl` was added beside the attachment pair, and it is the SAME shape twice over — `…ShareLinkUrl` awaits the server's mint and absolutizes it (1 each), `copy…` awaits `clipboard.writeText(await …ShareLinkUrl(…))` (2 each). Same verdict for the same reason: every one of the six is in a function that RETURNS or throws, none holds React state or a module table, so a resolve after the screen moved on can only hand a value back to a caller that is itself registered here (MarkdownPreviewOverlay, DiffShareLinkButton)",
+      "`attachmentShareLinkUrl` and `diffShareLinkUrl` each await the server's mint and absolutize it; both RETURN or throw, hold no React state or module table, so a resolve after the screen moved on can only hand a value back to a caller that is itself registered here (useShareHref, ShareLinkButton)",
   },
   {
     file: "lib/sharedSnapshot.ts",
