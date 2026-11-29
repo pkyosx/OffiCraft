@@ -309,9 +309,11 @@ export function ChatSelectionReply({
       }
       {...keepSelection}
       onClick={() => {
-        reply();
+        // Cleared before the reply focuses its input: clearing after leaves
+        // WebKit with a focused box that takes no typing.
         window.getSelection()?.removeAllRanges();
         setPicked(null);
+        reply();
       }}
     >
       {!tooLong && <ReplyIcon size={12} aria-hidden="true" />}

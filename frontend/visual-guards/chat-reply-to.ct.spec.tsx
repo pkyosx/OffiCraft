@@ -937,7 +937,7 @@ for (const [width, height] of [
   });
 }
 
-test("live thread 1440: a selection running through a mention and a link offers 回覆這段", async ({
+test("live thread 1440: a selection running through a mention and a link offers 回覆這段, which leaves the composer taking typing", async ({
   mount,
   page,
 }) => {
@@ -953,6 +953,14 @@ test("live thread 1440: a selection running through a mention and a link offers 
   await expect(reply).toBeVisible();
   await reply.click();
   await expect(page.locator(".chat__reply-banner__body")).toHaveText("請 @Mira 先看 這份計畫 再回我");
+  const input = page.locator(".chat__input");
+  await expect(input).toBeFocused();
+  expect(
+    await page.evaluate(() => window.getSelection()!.rangeCount),
+    "the focused composer has no caret: WebKit types nothing into it",
+  ).toBe(1);
+  await page.keyboard.type("ok");
+  await expect(input).toHaveValue("ok");
 });
 
 test("live thread 1440: 複製 on a reply card writes its question, and a failed read writes nothing", async ({

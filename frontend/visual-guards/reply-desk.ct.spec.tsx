@@ -640,7 +640,7 @@ for (const width of [320, 390, 1440]) {
   }
 }
 
-test("width 1440, mouse: 複製 in each card's head writes the whole question and turns into a check without folding the card; a mouse selection still quotes into the answer box", async ({
+test("width 1440, mouse: 複製 in each card's head writes the whole question and turns into a check without folding the card; a mouse selection still quotes into the answer box, which then takes typing", async ({
   mount,
   page,
   context,
@@ -685,7 +685,14 @@ test("width 1440, mouse: 複製 in each card's head writes the whole question an
   expect(r.y + r.height, "回覆這段 docked at the bottom").toBeLessThan(900 - 40);
   await reply.click();
   await expect(card.getByTestId("reply-composer-quote")).toContainText(selected);
-  await expect(card.locator(".reply-composer textarea")).toBeFocused();
+  const answer = card.locator(".reply-composer textarea");
+  await expect(answer).toBeFocused();
+  expect(
+    await page.evaluate(() => window.getSelection()!.rangeCount),
+    "the focused answer box has no caret: WebKit types nothing into it",
+  ).toBe(1);
+  await page.keyboard.type("ok");
+  await expect(answer).toHaveValue("ok");
   await expect(card).toHaveAttribute("aria-expanded", "true");
 
   await page.mouse.move(s.x + 20, s.y + 4);
