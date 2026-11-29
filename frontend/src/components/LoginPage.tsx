@@ -134,9 +134,8 @@ export function LoginPage({
 
   return (
     <div className="login">
-      <form className="login__card" onSubmit={handleSubmit}>
+      <form className="login__card" aria-label={t.login.submit} onSubmit={handleSubmit}>
         <LoginBrand />
-        <h1 className="login__title">{t.login.title}</h1>
 
         <input
           className="login__input"

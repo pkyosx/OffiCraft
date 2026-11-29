@@ -1110,7 +1110,6 @@ export const zh = {
     },
   },
   login: {
-    title: "登入 OffiCraft",
     passwordPlaceholder: "密碼",
     submit: "登入",
     submitting: "登入中…",

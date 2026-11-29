@@ -302,7 +302,6 @@ var messageKeys = map[string]bool{
 	"login.submitting":                                 true,
 	"login.throttledLead":                              true,
 	"login.throttledTail":                              true,
-	"login.title":                                      true,
 	"lore.actionActivate":                              true,
 	"lore.actionEdit":                                  true,
 	"lore.actionFailed":                                true,

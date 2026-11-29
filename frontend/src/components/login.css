@@ -31,6 +31,12 @@
   color: var(--color-text-strong);
 }
 
+/* Only the login wall puts a field straight under the wordmark; doubling the
+ * card gap gives the logo the same band as the card's top padding. */
+.login__logo + .login__input {
+  margin-top: 16px;
+}
+
 .login__title {
   margin: 0;
   text-align: center;

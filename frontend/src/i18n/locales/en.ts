@@ -1032,7 +1032,6 @@ export const en: Dict = {
     },
   },
   login: {
-    title: "Sign in to OffiCraft",
     passwordPlaceholder: "Password",
     submit: "Sign in",
     submitting: "Signing in…",
