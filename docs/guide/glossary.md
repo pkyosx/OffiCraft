@@ -37,7 +37,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Last operation**: the result and reason of the latest wake or stop, in the member details. The reason a wake failed is recorded here.
 - **AI runtime**: whether the member runs on Claude Code or Codex.
 - **Effort**: how much effort the model puts in: Low, Medium, High, X-High, Max.
-- **RESUME SUMMARY**: the wake snapshot the server puts together for a member when it wakes, with recent chat, open tasks, reply cards, the roster, and machines. The member details can preview what the member will get next time.
+- **RESUME SUMMARY**: the wake snapshot the server puts together for a member when it wakes, with recent chat, open tasks, reply cards, the roster, and machines. While developer mode is on, the member details can preview what the member will get next time.
 
 ## Chat and reply cards
 
@@ -117,7 +117,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Advanced**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
 - **Security**: the Settings page for Session length, Member login lifetime and Machine credential lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
-- **Developer mode**: the switch at the bottom of Settings › Advanced, off by default. While it is off, every document in Global context except User Language and User additions is locked and nobody can change it. See [Settings](settings.md).
+- **Developer mode**: the switch at the bottom of Settings › Advanced, off by default. While it is off, every document in Global context except User Language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and RESUME SUMMARY cards. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).
 

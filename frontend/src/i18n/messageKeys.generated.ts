@@ -187,6 +187,8 @@ export const MESSAGE_KEYS: readonly string[] = [
   "chat.send",
   "chat.stoppingQueueHintSuffix",
   "chat.suggestedRepliesClose",
+  "chat.suggestedRepliesEditChip",
+  "chat.suggestedRepliesEditGlyph",
   "chat.suggestedRepliesEmpty",
   "chat.suggestedRepliesLabel",
   "chat.suggestedRepliesLoadError",

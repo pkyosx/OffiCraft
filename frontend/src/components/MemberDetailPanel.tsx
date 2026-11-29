@@ -8,6 +8,7 @@ import type {
   MemberRelocateResult,
 } from "../types";
 import { useMachines } from "../hooks/useMachines";
+import { useDeveloperMode } from "../hooks/useDeveloperMode";
 import {
   AgentDetailPanel,
   runtimeLabel,
@@ -100,6 +101,8 @@ interface MemberDetailPanelProps {
   onRename?: (name: string) => void;
   onUpdateAvatar?: (file: File) => Promise<void>;
   onRemoveAvatar?: () => Promise<void>;
+  /** Open this member's role in Settings › 角色誌. Absent ⇒ the role is plain text. */
+  onOpenRoleSettings?: () => void;
 }
 
 export function MemberDetailPanel({
@@ -116,8 +119,10 @@ export function MemberDetailPanel({
   onRename,
   onUpdateAvatar,
   onRemoveAvatar,
+  onOpenRoleSettings,
 }: MemberDetailPanelProps) {
   const { t, msg } = useI18n();
+  const developerMode = useDeveloperMode();
   const online = member.status === "online";
   // 機器 + Claude Account are RUNTIME facts: outside online/waking they read a
   // bare dash — never a desired_machine residual and never a stale monitoring-
@@ -563,21 +568,10 @@ export function MemberDetailPanel({
                 displayClassName="mp-identity__name"
               />
             </NameWithActivity>
-            {/* The STABLE member id itself — the same string that addresses this
-                member everywhere else (post_chat, resume summary, task rows).
-                It used to render the derived MB-XXX### badge, which gave one
-                person two identities and could not be used to look anything up
-                (owner 2026-08-15, rc-2a6b96d0fb0c). */}
-            <span className="badge mp-identity__id">{member.id}</span>
           </div>
           <div className="mp-identity__status">
             {/* The warning mark and the role; presence is the avatar-corner dot. */}
-            {/* NO role-settings gear here. It landed on the roster row
-                (2faa5ce), moved into this panel (owner's 1st ruling), and
-                owner 2026-07-17 moved it AGAIN — out of the panel entirely,
-                onto the chat window header (ChatArea's 角色設定 button). The
-                panel's status line is back to pure presence. */}
-            <PresenceBadge member={member} dot={false} />
+            <PresenceBadge member={member} dot={false} onOpenRole={onOpenRoleSettings} />
           </div>
         </div>
         {/* State-ized action group replaces the single wake button. Every button
@@ -782,8 +776,9 @@ export function MemberDetailPanel({
 
   // 履歷摘要 lives in its own component because the outsource panel renders
   // the same card (T-4595). See ResumeSummaryCard for the first-expand
-  // fetch contract this panel depends on.
-  const resumeSummaryCard = <ResumeSummaryCard agentId={member.id} />;
+  // fetch contract this panel depends on. It and 初始 PROMPT are developer
+  // tools: both only show while 開發者模式 is on.
+  const resumeSummaryCard = developerMode ? <ResumeSummaryCard agentId={member.id} /> : null;
 
   // The panel's `extraExpandCards` payload: 回呼端點 (webhook) + 定期訊息
   // (schedule) — the inbound-triggered and the clock-triggered halves of the
@@ -854,12 +849,14 @@ export function MemberDetailPanel({
         terminalAttachCommand: member.terminalAttachCommand,
         terminalHint: t.mp.terminalHint,
         terminalUnavailable: t.mp.terminalUnavailable,
-        prompt: {
-          fetch: () => api.getMemberBootContext(member.id),
-          cacheKey: member.id,
-          hint: t.workerDetail.initialPromptHint,
-          note: t.mp.initialPromptNote,
-        },
+        prompt: developerMode
+          ? {
+              fetch: () => api.getMemberBootContext(member.id),
+              cacheKey: member.id,
+              hint: t.workerDetail.initialPromptHint,
+              note: t.mp.initialPromptNote,
+            }
+          : undefined,
       })}
     />
   );

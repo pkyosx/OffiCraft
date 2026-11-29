@@ -126,12 +126,8 @@
   min-width: 0;
   flex-wrap: wrap;
 }
-/* The name yields, the id does not (T-5dab). The badge carries the member's
-   REAL id now — a longer string than the retired MB-XXX### label, and the one
-   thing on this row you cannot truncate without making it useless. So the name
-   half is the shrinkable one: it ellipses, and the id keeps its full width on
-   one line at every width. Without this the badge pushed out of the card at
-   ≤375px (the old label only did so at ≤320px). */
+/* The name ellipses instead of pushing the card open: a long latin name has
+   no break opportunity, and without this it sets the row's min-content width. */
 .mp-identity__line .inline-edit {
   min-width: 0;
 }
@@ -145,33 +141,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mp-identity__id {
-  /* Both are load-bearing, and `nowrap` is the one that states the intent (a
-     fixed-height chip must never take a second line — see
-     .claude/rules/css-layout-traps.md; `flex: none` is not a substitute for it).
-     Honest limit: on THIS card no measured width can force a break today, so
-     identity-real-id.ct.spec.tsx stays green without the nowrap (its M2). It is
-     unguarded, not unnecessary. */
-  white-space: nowrap;
-  flex: none;
-}
 /* The InlineEdit input inherits font via `font: inherit`; give the name row a
    larger, bold baseline so the edit field matches the display name's weight. */
 .mp-identity__line .inline-edit__input {
   font-size: 18px;
   font-weight: 700;
   min-width: 160px;
-}
-.mp-identity__id {
-  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
-  border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent);
-  height: 21px;
-  padding: 0 9px;
 }
 .mp-identity__status {
   display: flex;
@@ -191,6 +166,32 @@
 }
 .presence-badge__sub {
   color: var(--color-text-muted);
+}
+.presence-badge__role {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 8px 2px 9px;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 14%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.presence-badge__role > span {
+  overflow-wrap: anywhere;
+}
+.presence-badge__role > svg {
+  flex: none;
+}
+.presence-badge__role:hover,
+.presence-badge__role:focus-visible {
+  color: var(--color-text-strong);
+  background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
 }
 /* Right-side action cluster. The COLUMN here is for the after-the-fact notices
    (DispatchAlert) that must sit UNDER the button that produced them — not for
@@ -637,7 +638,7 @@
 @media (max-width: 720px) {
   /* Identity card: on a phone the avatar+text row and the action cluster stack
    * vertically instead of wrapping mid-row (which left the buttons crammed
-   * against the right edge and clipped the id badge). Row 1 = avatar + name/
+   * against the right edge). Row 1 = avatar + name/
    * status; row 2 = the action buttons, full-width. */
   .mp-identity {
     flex-wrap: wrap;

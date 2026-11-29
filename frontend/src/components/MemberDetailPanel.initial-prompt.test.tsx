@@ -19,11 +19,13 @@ import { MemberDetailPanel } from "./MemberDetailPanel";
 import type { Member } from "../types";
 
 let bootContext: (memberId: string) => Promise<string>;
+let developerMode: boolean;
 
 vi.mock("../api", () => ({
   api: {
     listMachines: () => Promise.resolve([]),
     getMemberBootContext: (memberId: string) => bootContext(memberId),
+    getServerSettings: () => Promise.resolve({ developerMode }),
     listWebhooks: () => Promise.resolve([]),
     listScheduledMessages: () => Promise.resolve([]),
     subscribeEvents: () => () => {},
@@ -76,9 +78,18 @@ function renderPanel() {
 
 beforeEach(() => {
   bootContext = () => Promise.resolve("");
+  developerMode = true;
 });
 
 describe("MemberDetailPanel — 初始 PROMPT card", () => {
+  it("is hidden while developer mode is off", async () => {
+    developerMode = false;
+    const { findByTestId, queryByTestId } = renderPanel();
+    await findByTestId("mp-webhook-toggle");
+    await act(async () => {});
+    expect(queryByTestId("mp-prompt-toggle")).toBeNull();
+  });
+
   it("expanding the card reads the boot context by the member's id and labels it as a current preview with a boot-time caveat", async () => {
     const ids: string[] = [];
     bootContext = (memberId) => {

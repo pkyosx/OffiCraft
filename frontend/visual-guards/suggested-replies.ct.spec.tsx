@@ -84,14 +84,15 @@ for (const viewport of WIDTHS) {
     // They occupy more than one line — a row that refused to wrap would put
     // them all on one and overflow the card.
     expect(tops.size).toBeGreaterThan(1);
-    // Past the cap the row scrolls, and the overflow is REACHABLE: nothing is
+    // Past the cap the sentences scroll, and the overflow is REACHABLE: nothing is
     // hidden behind a clip.
-    const scroll = await row.evaluate((el) => ({
+    const list = row.locator(".suggested-replies__list");
+    const scroll = await list.evaluate((el) => ({
       client: el.clientHeight,
       content: el.scrollHeight,
     }));
     expect(scroll.content).toBeGreaterThan(scroll.client);
-    const moved = await row.evaluate((el) => {
+    const moved = await list.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
       return el.scrollTop;
     });

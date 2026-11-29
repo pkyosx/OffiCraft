@@ -149,3 +149,14 @@ describe("OfficePage — 返回 from a #from/<page> deep-linked detail panel", (
     expect(window.location.hash).not.toBe("#replies");
   });
 });
+
+describe("OfficePage member detail panel", () => {
+  it("the role pill opens that role in Settings › 角色誌", async () => {
+    window.location.hash = "#office/member/mira";
+    const { findByRole } = renderOffice();
+
+    fireEvent.click(await findByRole("button", { name: zh.mp.roleLink(zh.office.role.assistant) }));
+
+    await waitFor(() => expect(window.location.hash).toBe("#settings/roles/assistant"));
+  });
+});

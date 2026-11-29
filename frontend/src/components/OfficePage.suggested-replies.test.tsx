@@ -55,8 +55,11 @@ const TYPED_TASK = {
   steps: [],
 } satisfies Omit<TaskView, "id">;
 
+const EDIT = "chat-suggested-replies-edit";
 const chips = () =>
-  Array.from(screen.getByTestId("chat-suggested-replies").querySelectorAll("button")).map((b) => b.textContent);
+  Array.from(screen.getByTestId("chat-suggested-replies").querySelectorAll("button"))
+    .filter((b) => b.dataset.testid !== EDIT)
+    .map((b) => b.textContent);
 
 const SAVE_ERROR = "建議回覆沒有存成功，畫面已換回伺服器上的內容。";
 const roomError = () => screen.getByTestId("chat-suggested-replies-error").textContent;
@@ -87,7 +90,7 @@ describe("OfficePage chat 建議回覆", () => {
     openRoom("ow-typed");
     await waitFor(() => expect(chips()).toEqual(["照角色手冊", "繼續", "專屬", "共用"]));
 
-    fireEvent.click(screen.getByTestId("chat-header-suggested-replies"));
+    fireEvent.click(screen.getByTestId(EDIT));
     const inputs = screen.getByTestId("chat-suggested-replies-dialog").querySelectorAll("input");
     expect([...inputs].map((i) => (i as HTMLInputElement).value)).toEqual(["專屬", "照角色手冊"]);
   });
@@ -106,13 +109,14 @@ describe("OfficePage chat 建議回覆", () => {
       await waitFor(() => expect(chips()).toEqual(["專屬", "繼續", "共用"]));
       await act(async () => {});
       expect(chips()).toEqual(["專屬", "繼續", "共用"]);
+      expect(screen.getByTestId("chat-suggested-replies").lastElementChild).toBe(screen.getByTestId(EDIT));
     });
   }
 
   for (const id of ["mira", "ow-a"]) {
     it(`the dialog in the ${id} room saves to that member, and another window's edit shows without a reload`, async () => {
       openRoom(id);
-      fireEvent.click(await screen.findByTestId("chat-header-suggested-replies"));
+      fireEvent.click(await screen.findByTestId(EDIT));
       fireEvent.click(screen.getByRole("button", { name: "新增一句" }));
       const input = screen.getByTestId("chat-suggested-replies-dialog").querySelector("input") as HTMLInputElement;
       fireEvent.change(input, { target: { value: "新的一句" } });
@@ -134,26 +138,26 @@ describe("OfficePage chat 建議回覆", () => {
     vi.spyOn(api, "getChatSuggestedReplies").mockReturnValueOnce(new Promise((res) => (answer = res)));
     openRoom("mira");
     await screen.findByTestId("chat-header-presence");
-    expect(screen.queryByTestId("chat-header-suggested-replies")).toBeNull();
+    expect(screen.queryByTestId(EDIT)).toBeNull();
 
     await act(async () => answer(held));
-    fireEvent.click(await screen.findByTestId("chat-header-suggested-replies"));
+    fireEvent.click(await screen.findByTestId(EDIT));
     expect(dialogInput().value).toBe("繼續");
   });
 
-  it("a failed first read is told in the room, and the header button reads again and then edits", async () => {
+  it("a failed first read is told in the room, and the edit chip reads again and then edits", async () => {
     await mockApi.putChatSuggestedReplies("mira", ["繼續"]);
     const read = vi.spyOn(api, "getChatSuggestedReplies");
     read.mockRejectedValueOnce(new Error("down"));
     openRoom("mira");
-    await waitFor(() => expect(roomError()).toBe("建議回覆載入失敗，再按一次標頭的建議回覆按鈕會重新載入"));
+    await waitFor(() => expect(roomError()).toBe("載入失敗，點輸入框下方的「＋ 常用回覆」重試"));
 
-    fireEvent.click(screen.getByTestId("chat-header-suggested-replies"));
+    fireEvent.click(screen.getByTestId(EDIT));
     await waitFor(() => expect(chips()).toEqual(["繼續"]));
     expect(read).toHaveBeenCalledTimes(2);
     expect(screen.queryByTestId("chat-suggested-replies-error")).toBeNull();
 
-    fireEvent.click(screen.getByTestId("chat-header-suggested-replies"));
+    fireEvent.click(screen.getByTestId(EDIT));
     expect(dialogInput().value).toBe("繼續");
   });
 
@@ -162,7 +166,7 @@ describe("OfficePage chat 建議回覆", () => {
     const put = vi.spyOn(api, "putChatSuggestedReplies");
     put.mockRejectedValueOnce(new Error("no"));
     openRoom("mira");
-    fireEvent.click(await screen.findByTestId("chat-header-suggested-replies"));
+    fireEvent.click(await screen.findByTestId(EDIT));
     dialogInput().focus();
     fireEvent.change(dialogInput(), { target: { value: "沒存到" } });
     fireEvent.keyDown(window, { key: "Escape" });
@@ -173,7 +177,7 @@ describe("OfficePage chat 建議回覆", () => {
 
     await go("ow-a");
     await waitFor(() => expect(document.querySelector(".chat__header-name")?.textContent).toBe("外包 · O-1"));
-    fireEvent.click(await screen.findByTestId("chat-header-suggested-replies"));
+    fireEvent.click(await screen.findByTestId(EDIT));
     const dialog = screen.getByTestId("chat-suggested-replies-dialog");
     expect(dialog.querySelector("h2")?.textContent).toBe("建議回覆 · 外包 · O-1");
     expect(screen.queryAllByRole("alert").map((a) => a.textContent)).toEqual([]);
@@ -182,7 +186,7 @@ describe("OfficePage chat 建議回覆", () => {
     await go("mira");
     await waitFor(() => expect(roomError()).toBe(SAVE_ERROR));
 
-    fireEvent.click(screen.getByTestId("chat-header-suggested-replies"));
+    fireEvent.click(screen.getByTestId(EDIT));
     expect(screen.getByTestId("chat-suggested-replies-dialog").contains(screen.getByRole("alert"))).toBe(true);
     fireEvent.change(dialogInput(), { target: { value: "這次存到" } });
     fireEvent.blur(dialogInput());
@@ -195,7 +199,7 @@ describe("OfficePage chat 建議回覆", () => {
     await mockApi.putChatSuggestedReplies("mira", ["繼續"]);
     vi.spyOn(api, "putChatSuggestedReplies").mockRejectedValueOnce(new Error("no"));
     openRoom("mira");
-    fireEvent.click(await screen.findByTestId("chat-header-suggested-replies"));
+    fireEvent.click(await screen.findByTestId(EDIT));
     dialogInput().focus();
     fireEvent.change(dialogInput(), { target: { value: "沒存到" } });
     fireEvent.keyDown(window, { key: "Escape" });
@@ -220,7 +224,7 @@ describe("OfficePage chat 建議回覆", () => {
     openRoom("ow-gone");
     await screen.findByTestId("released-chat-sub");
     await act(async () => {});
-    expect(screen.queryByTestId("chat-header-suggested-replies")).toBeNull();
+    expect(screen.queryByTestId(EDIT)).toBeNull();
     expect(screen.queryByTestId("chat-suggested-replies")).toBeNull();
   });
 });

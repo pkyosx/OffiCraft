@@ -1,15 +1,15 @@
-// T-dfae 聊天 header 的兩顆跳轉圖示 — 任務 / 角色設定 (owner 2026-07-17, 紅框
-// 指在 header 最右角). This is the home of the role-settings jump.
+// The chat header's jump buttons — 請示卡 / 任務 — beside search and gallery.
+// The role definition lives on the member detail panel's role pill and the
+// suggested-replies editor on the composer's chip row, not here.
 //
 // Locked here:
-//   1. Both buttons render for a roster member, each carrying its label, and
-//      each fires its own callback.
-//   2. Neither click bubbles into the clickable header (open-detail) — the
+//   1. Each jump renders when wired, carrying its label, and fires its own
+//      callback.
+//   2. No click bubbles into the clickable header (open-detail) — the
 //      gallery toggle's stopPropagation pattern, which is load-bearing because
 //      the whole header is a click target.
-//   3. NO prop = NO button, independently per axis: an outsource peer has no
-//      role to define and no separable tasks, so the caller wires neither and
-//      we must not advertise a jump that would lie.
+//   3. NO prop = NO button: an outsource peer has no separable tasks, so the
+//      caller does not wire the task jump and we must not advertise one.
 //   4. The gallery toggle stays UNIQUELY addressable by .chat__gallery-toggle
 //      — ChatArea.gallery.test.tsx reaches for it with querySelector, which
 //      silently returns the FIRST match, so a new header button wearing that
@@ -85,7 +85,6 @@ function mkMember(over: Partial<Member> = {}): Member {
 type Wiring = {
   onOpenDetail?: () => void;
   onOpenTasks?: () => void;
-  onOpenRoleSettings?: () => void;
   onOpenReplies?: () => void;
   waitingReplyCount?: number;
   member?: Member;
@@ -99,7 +98,6 @@ function renderChat(w: Wiring = {}) {
         member={w.member ?? mkMember()}
         onOpenDetail={w.onOpenDetail}
         onOpenTasks={w.onOpenTasks}
-        onOpenRoleSettings={w.onOpenRoleSettings}
         onOpenReplies={w.onOpenReplies}
         waitingReplyCount={w.waitingReplyCount}
         headerSub={w.headerSub}
@@ -108,7 +106,7 @@ function renderChat(w: Wiring = {}) {
   );
 }
 
-describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
+describe("ChatArea header jump buttons", () => {
   beforeEach(() => {
     messages = [];
     localStorage.clear();
@@ -119,20 +117,18 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
     vi.useRealTimers();
   });
 
-  it("a roster member's header grows BOTH buttons, each firing its own jump", () => {
+  it("a roster member's header holds the 請示卡 and task jumps, then search and gallery, and no role or suggested-replies button", () => {
     const onOpenTasks = vi.fn();
-    const onOpenRoleSettings = vi.fn();
-    const { getByLabelText } = renderChat({ onOpenTasks, onOpenRoleSettings });
+    const { getByLabelText, container } = renderChat({ onOpenTasks, onOpenReplies: vi.fn() });
 
     // Addressed by the LIVE aria-label — the exact string MemberCard.click and
     // OutsourcePanel assert the absence of. Same key, both directions.
     fireEvent.click(getByLabelText(zh.chat.tasksLink));
     expect(onOpenTasks).toHaveBeenCalledTimes(1);
-    expect(onOpenRoleSettings).not.toHaveBeenCalled();
 
-    fireEvent.click(getByLabelText(zh.chat.roleSettingsLink));
-    expect(onOpenRoleSettings).toHaveBeenCalledTimes(1);
-    expect(onOpenTasks).toHaveBeenCalledTimes(1); // still just the one
+    expect(
+      [...container.querySelectorAll(".chat__header-actions button")].map((b) => b.getAttribute("aria-label")),
+    ).toEqual([zh.chat.waitingRepliesLink, zh.chat.tasksLink, zh.chat.searchOpen, zh.chat.galleryLabel]);
   });
 
   it("the 請示卡 jump is the first header action, badged with the waiting count, and fires its own jump", () => {
@@ -141,7 +137,6 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
     const { getByLabelText, getByTestId, queryByTestId, rerender } = renderChat({
       onOpenReplies,
       onOpenTasks,
-      onOpenRoleSettings: vi.fn(),
       waitingReplyCount: 3,
     });
     const actions = [...document.querySelectorAll(".chat__header-actions button")];
@@ -371,15 +366,12 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
     const { getByLabelText } = renderChat({
       onOpenDetail,
       onOpenTasks: vi.fn(),
-      onOpenRoleSettings: vi.fn(),
       onOpenReplies: vi.fn(),
     });
 
     fireEvent.click(getByLabelText(zh.chat.waitingRepliesLink));
     expect(onOpenDetail).not.toHaveBeenCalled();
     fireEvent.click(getByLabelText(zh.chat.tasksLink));
-    expect(onOpenDetail).not.toHaveBeenCalled();
-    fireEvent.click(getByLabelText(zh.chat.roleSettingsLink));
     expect(onOpenDetail).not.toHaveBeenCalled();
 
     // Positive control: the header IS live — without it the two negatives above
@@ -388,28 +380,18 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
     expect(onOpenDetail).toHaveBeenCalledTimes(1);
   });
 
-  it("no prop = no button, per axis (the outsource peer's header)", () => {
-    // The outsource case as ChatArea sees it: the caller (OfficePage) wires
-    // NEITHER jump, because an outsource peer has no role to define and its
-    // tasks all collapse to the single "outsource" executor key. Absent props
-    // must render nothing rather than a dead control.
+  it("no prop = no button (the outsource peer's header)", () => {
+    // The outsource case as ChatArea sees it: the caller (OfficePage) does not
+    // wire the task jump, because an outsource peer's tasks all collapse to the
+    // single "outsource" executor key. An absent prop must render nothing
+    // rather than a dead control.
     const { queryByLabelText } = renderChat();
     expect(queryByLabelText(zh.chat.tasksLink)).toBeNull();
-    expect(queryByLabelText(zh.chat.roleSettingsLink)).toBeNull();
     // Positive control: this render DOES produce a header with its gallery
-    // toggle — so the two nulls above mean "these buttons are absent", not
+    // toggle — so the null above means "this button is absent", not
     // "nothing rendered / the label is a typo nothing ever matches".
     expect(document.querySelector(".chat__gallery-toggle")).not.toBeNull();
     expect(queryByLabelText(zh.chat.galleryLabel)).not.toBeNull();
-  });
-
-  it("each axis is independent — one prop wires one button, not both", () => {
-    // Guards the wiring from collapsing into a single "is this a member?" flag.
-    // OfficePage really does pass them separately: a member with an empty role
-    // gets 任務 but NOT 角色設定.
-    const { queryByLabelText } = renderChat({ onOpenTasks: vi.fn() });
-    expect(queryByLabelText(zh.chat.tasksLink)).not.toBeNull();
-    expect(queryByLabelText(zh.chat.roleSettingsLink)).toBeNull();
   });
 
   it("the gallery toggle stays the ONLY .chat__gallery-toggle in the header", () => {
@@ -418,7 +400,7 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
     // class, that suite would drive THIS button while still passing green.
     const { container } = renderChat({
       onOpenTasks: vi.fn(),
-      onOpenRoleSettings: vi.fn(),
+      onOpenReplies: vi.fn(),
     });
     expect(container.querySelectorAll(".chat__gallery-toggle")).toHaveLength(1);
     // …and it is the gallery's own, not one of ours.
@@ -427,7 +409,7 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
         .querySelector(".chat__gallery-toggle")!
         .getAttribute("aria-label")
     ).toBe(zh.chat.galleryLabel);
-    // Positive control on the counting itself: the two new buttons DO exist in
+    // Positive control on the counting itself: the two jump buttons DO exist in
     // this render, under their own class — so the "1" above is a real
     // separation, not an empty header.
     expect(container.querySelectorAll(".chat__header-action")).toHaveLength(2);
@@ -571,7 +553,7 @@ describe("ChatArea header 任務/角色設定 圖示 (T-dfae)", () => {
     const { container } = renderChat({
       member: mkMember({ name: "Eva Rhapsody Inbox" }),
       onOpenTasks: vi.fn(),
-      onOpenRoleSettings: vi.fn(),
+      onOpenReplies: vi.fn(),
     });
     const nameSpan = container.querySelector(".chat__header-name > span:last-child")!;
     expect(nameSpan.textContent).toBe("Eva Rhapsody Inbox");

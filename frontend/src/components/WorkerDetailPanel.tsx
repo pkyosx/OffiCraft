@@ -4,6 +4,7 @@ import { ApiError } from "../api/errors";
 import type { OutsourceWorkerView } from "../api/adapter";
 import type { MonSessionView } from "../types";
 import { useMachines } from "../hooks/useMachines";
+import { useDeveloperMode } from "../hooks/useDeveloperMode";
 import {
   AgentDetailPanel,
   runtimeLabel,
@@ -143,6 +144,7 @@ export function WorkerDetailPanel({
   onRemoveAvatar,
 }: WorkerDetailPanelProps) {
   const { t, msg } = useI18n();
+  const developerMode = useDeveloperMode();
 
   const { machines, loading: machinesLoading } = useMachines();
 
@@ -798,7 +800,7 @@ export function WorkerDetailPanel({
       slots={{
         overlays: slot(settingsDialog),
         extraExpandCards: slot(extraExpandCards),
-        afterPromptCards: slot(<ResumeSummaryCard agentId={worker.id} />),
+        afterPromptCards: slot(developerMode ? <ResumeSummaryCard agentId={worker.id} /> : null),
       }}
       // The vm is BUILT by the shared assembly (lib/agentDetailVm), the SAME
       // call the member panel makes — see the twin literal in
@@ -857,8 +859,9 @@ export function WorkerDetailPanel({
         terminalUnavailable: t.workerDetail.terminalUnavailable,
         // Initial-prompt PREVIEW (boot-context): re-fetched when the viewed
         // worker changes. The honest caveat rides the note (目前版本重組,
-        // 非派工當下逐字版). Hidden when the fetch handler is unwired.
-        prompt: onFetchBootContext
+        // 非派工當下逐字版). Hidden when the fetch handler is unwired or
+        // 開發者模式 is off.
+        prompt: developerMode && onFetchBootContext
           ? {
               fetch: onFetchBootContext,
               cacheKey: worker.id,

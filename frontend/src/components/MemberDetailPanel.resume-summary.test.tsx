@@ -10,7 +10,7 @@
 // contract that IS the requirement here.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { render, fireEvent, waitFor, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { MemberDetailPanel } from "./MemberDetailPanel";
@@ -19,6 +19,7 @@ import type { MemberResumeSummaryView } from "../api/adapter";
 
 let resumeSummary: () => Promise<MemberResumeSummaryView>;
 let resumeSummaryCalls = 0;
+let developerMode: boolean;
 
 vi.mock("../api", () => ({
   api: {
@@ -29,6 +30,7 @@ vi.mock("../api", () => ({
       resumeSummaryCalls += 1;
       return resumeSummary();
     },
+    getServerSettings: () => Promise.resolve({ developerMode }),
     subscribeEvents: () => () => {},
   },
 }));
@@ -142,10 +144,20 @@ function renderPanel() {
 
 beforeEach(() => {
   resumeSummaryCalls = 0;
+  developerMode = true;
   resumeSummary = () => Promise.resolve(mkSnapshot());
 });
 
 describe("MemberDetailPanel — RESUME SUMMARY card", () => {
+  it("is hidden while developer mode is off", async () => {
+    developerMode = false;
+    const { findByTestId, queryByTestId } = renderPanel();
+    await findByTestId("mp-webhook-toggle");
+    await act(async () => {});
+    expect(queryByTestId("mp-resume-toggle")).toBeNull();
+    expect(resumeSummaryCalls).toBe(0);
+  });
+
   it("issues zero requests on the panel's default (collapsed) load", async () => {
     const { findByTestId } = renderPanel();
     // Settle every other mount-fetch on the panel (webhooks/machines/etc.)

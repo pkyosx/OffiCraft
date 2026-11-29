@@ -107,7 +107,7 @@ Every time a member boots (including a new session started after a handover), th
 
 Every member can look up any role's Duty and Insight, but they are only put into the boot content of that role automatically.
 
-The "Initial prompt" section in the member details shows the combination this member reads at boot. It is a preview assembled from the current settings and may differ from what the member actually received when it booted.
+The "Initial prompt" section in the member details shows the combination this member reads at boot. It is a preview assembled from the current settings and may differ from what the member actually received when it booted. It is shown only while developer mode is on.
 
 ## What the executor does before a task closes
 

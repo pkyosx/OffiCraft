@@ -28,6 +28,7 @@
 // geometry regression that only shows up on the outsource panel cannot hide
 // behind the member panel's measurements.
 import { I18nProvider } from "../../src/i18n";
+import { InlineEdit } from "../../src/components/InlineEdit";
 import {
   MemberActionButtons,
   type StopLadderStage,
@@ -41,10 +42,12 @@ export function IdentityActionsRowStory({
   status = "online-awake",
   stage = "none",
   panel = "member",
+  name = "Mira",
 }: {
   status?: "online-awake" | "stopping";
   stage?: StopLadderStage;
   panel?: "member" | "worker";
+  name?: string;
 }) {
   return (
     <I18nProvider>
@@ -56,8 +59,12 @@ export function IdentityActionsRowStory({
         <div className="mp-card mp-identity" data-testid="story-identity">
           <div className="mp-identity__body">
             <div className="mp-identity__line">
-              <span className="mp-identity__name">Mira</span>
-              <span className="badge mp-identity__id">m-0001</span>
+              <InlineEdit
+                value={name}
+                onCommit={() => {}}
+                ariaLabel="改名"
+                displayClassName="mp-identity__name"
+              />
             </div>
           </div>
           <div className="mp-identity__actions">
