@@ -950,8 +950,8 @@ describe("ThemeSettings · outer-canvas background", () => {
     expect(within(canvasBgSlots(utils)).queryByLabelText(s.themeCanvasBgMode)).toBeNull();
   });
 
-  // T-72da. readValidatedImage is shared by every image picker, and before this
-  // it hard-coded the avatar gate. Relaxing only the server would have produced
+  // readValidatedImage is shared by every image picker, and each picker keeps its
+  // own gate. Relaxing only the server would have produced
   // the worst possible shape: the server accepts the owner's background, and the
   // cockpit still refuses it at the picker with "invalid image" — so the owner
   // never gets far enough to find out the server changed its mind.

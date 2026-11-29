@@ -139,7 +139,7 @@ export function parseImportedBundle(
   // the shared validator; dropping them would silently lose an imported theme's
   // per-member-type avatars (the images travel INSIDE the bundle by design).
   if (b.avatars !== undefined) bundle.avatars = b.avatars;
-  // Carry the optional per-nav-tab icons through (T-ea81) — already validated
+  // Carry the optional per-nav-tab icons through — already validated
   // by the shared validator; dropping them would silently lose an imported
   // theme's nav icons (the images travel INSIDE the bundle by design, like
   // avatars).

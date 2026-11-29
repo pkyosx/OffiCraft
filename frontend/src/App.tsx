@@ -273,10 +273,10 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     <DiffModalHost>
     <AttachmentModalHost>
     <div className="app">
+      {/* No version chip in the topbar (owner's final call): the build identity
+          lives in Settings › 系統更新與備份 only, as the unified
+          v<yymmdd>-<hhmm>-<shortsha> label. */}
       <header className="topbar">
-        {/* No version chip here (T-e9d1 round 3, owner final): the topbar
-            shows no build identity — it lives in Settings › 系統更新與備份 only,
-            as the unified v<yymmdd>-<hhmm>-<shortsha> label. */}
         <TopbarBrand onHome={() => setRoute({ page: "office" })} />
 
         <div className="topbar__actions">

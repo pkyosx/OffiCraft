@@ -1,7 +1,8 @@
 // The topbar at phone widths: the OffiCraft wordmark and the right-hand
 // buttons share one row, the page never scrolls sideways, and the wordmark
 // shrinks whole (same proportions, nothing cut off) rather than pushing the
-// buttons out. Mounted on the real App so the measured markup is the shipped
+// buttons out. On a desktop too, the wordmark is never taller than those
+// buttons. Mounted on the real App so the measured markup is the shipped
 // one; jsdom has no layout, so this lives in real Chromium.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
@@ -36,12 +37,13 @@ async function measure(page: Page) {
     const svg = rect(q(".topbar .brand-logo"));
     const letters = rect(q('.topbar .brand-logo [data-part="letters"]'));
     const actions = rect(q(".topbar__actions"));
+    const iconButton = rect(q(".topbar__actions .icon-btn"));
     return {
       page: { scroll: doc.scrollWidth, client: doc.clientWidth },
       topbar: { scroll: topbar.scrollWidth, client: topbar.clientWidth },
       viewport: window.innerWidth,
       button: { left: button.left, right: button.right },
-      svg: { left: svg.left, right: svg.right, top: svg.top, bottom: svg.bottom },
+      svg: { left: svg.left, right: svg.right, top: svg.top, bottom: svg.bottom, height: svg.height },
       letters: {
         left: letters.left,
         right: letters.right,
@@ -51,6 +53,7 @@ async function measure(page: Page) {
       },
       actionsLeft: actions.left,
       actionsRight: actions.right,
+      iconButtonHeight: iconButton.height,
     };
   });
 }
@@ -60,11 +63,15 @@ for (const width of [320, 390]) {
     mount,
     page,
   }) => {
-    await page.setViewportSize({ width: 1280, height: 844 });
+    await page.setViewportSize({ width: 1440, height: 844 });
     await showPushBell(page);
     const cmp = await mount(<NavTabsNarrowStory />);
     await expect(cmp.getByRole("button", { name: "開啟通知" })).toBeVisible();
     const desktop = await measure(page);
+    expect(
+      desktop.svg.height,
+      "[1440px] the wordmark is taller than the right-hand buttons",
+    ).toBeLessThan(desktop.iconButtonHeight);
 
     await page.setViewportSize({ width, height: 844 });
     const m = await measure(page);
@@ -80,6 +87,9 @@ for (const width of [320, 390]) {
       m.actionsLeft,
     );
     expect(m.svg.left, `${at} the wordmark starts off screen`).toBeGreaterThanOrEqual(0);
+    expect(m.svg.height, `${at} the wordmark is taller than the right-hand buttons`).toBeLessThan(
+      m.iconButtonHeight,
+    );
 
     expect(m.svg.left, `${at} the wordmark spills out of its button`).toBeGreaterThanOrEqual(
       m.button.left - 0.5,

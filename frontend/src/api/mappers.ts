@@ -1592,7 +1592,6 @@ export function toThemeBundle(w: WireThemeBundle): ThemeBundle {
     ...(w.fonts !== undefined ? { fonts: w.fonts } : {}),
     // Per-role avatar overlay (T-16a1 P5 / T-ea81).
     ...(w.avatars !== undefined ? { avatars: w.avatars } : {}),
-    // Nav-icon overlay (T-ea81).
     ...(w.navIcons !== undefined ? { navIcons: w.navIcons } : {}),
     // Outer-canvas background image + its display mode (T-081b).
     ...(w.backgrounds !== undefined ? { backgrounds: w.backgrounds } : {}),
