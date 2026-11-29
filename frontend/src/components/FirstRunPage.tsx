@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
-import { LogoMark } from "./icons";
+import { LoginBrand } from "./BrandLogo";
 import "./login.css";
 
 /**
@@ -98,9 +98,7 @@ export function FirstRunPage({
   return (
     <div className="login">
       <form className="login__card" onSubmit={handleSubmit}>
-        <span className="login__logo" aria-hidden>
-          <LogoMark size={32} />
-        </span>
+        <LoginBrand />
         <h1 className="login__title">{t.firstRun.title}</h1>
         <p className="login__hint">{t.firstRun.intro}</p>
 

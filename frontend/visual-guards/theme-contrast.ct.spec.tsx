@@ -2,9 +2,9 @@
 // colours (alpha compositing + color-mix), measured against real app CSS under
 // every built-in theme AND a real light pack (see ThemeContrastStory):
 //
-//   ① the 頂列 (topbar) OffiCraft wordmark's letters (currentColor, inherited
-//      from the home button) clear WCAG AA (≥4.5:1) on the bar in every theme:
-//      the one drawing serves dark and light themes alike.
+//   ① the OffiCraft wordmark's letters (currentColor) clear WCAG AA (≥4.5:1)
+//      on the 頂列 (topbar) and on the login card in every theme: the one
+//      drawing serves dark and light themes alike.
 //   ② .login__hint on the login card must clear WCAG AA (≥4.5:1) as normal text
 //      in every theme. It used to be a hard-coded color-mix off --color-text,
 //      which no light theme could lift past ~3.3:1.
@@ -148,20 +148,22 @@ async function mountUnder(
 }
 
 for (const theme of THEMES) {
-  test(`${theme}: the topbar wordmark's letters clear WCAG AA (≥4.5:1) on the bar`, async ({
+  test(`${theme}: the wordmark's letters clear WCAG AA (≥4.5:1) on the topbar and the login card`, async ({
     mount,
     page,
   }) => {
     const cmp = await mountUnder(mount, page, theme);
-
-    const letters = cmp.locator('.topbar .brand-logo [data-part="letters"]');
-    await expect(letters).toBeVisible();
-
-    const s = await sample(letters);
     if (theme !== "light pack") await expectBuiltinApplied(page, theme);
-    const zone = foldZone(s.layers);
-    const stroke = over(parseColor(await letters.evaluate((el) => getComputedStyle(el).stroke)), zone);
-    expect(contrast(stroke, zone)).toBeGreaterThanOrEqual(4.5);
+
+    for (const where of [".topbar .brand-logo", ".login__card .login__logo"]) {
+      const letters = cmp.locator(`${where} [data-part="letters"]`);
+      await expect(letters).toBeVisible();
+
+      const s = await sample(letters);
+      const zone = foldZone(s.layers);
+      const stroke = over(parseColor(await letters.evaluate((el) => getComputedStyle(el).stroke)), zone);
+      expect(contrast(stroke, zone), where).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test(`${theme}: the login hint clears WCAG AA (≥4.5:1)`, async ({ mount, page }) => {
