@@ -1,4 +1,4 @@
-/* 傳承 page: target sections, the 傳承 row, the inline editor, the 適用範圍 notice, the unsaved-changes bar.
+/* 傳承 page: target sections, the 傳承 row, the edit window's fields, the 適用範圍 notice, the unsaved-changes bar.
  *
  * 🔴 THESE ARE COPIES OF tasks.css RULES, NOT A SHARED SHEET, AND THAT IS
  * DELIBERATE. The 傳承 row wears the 任務卡's design language — same badge pill,
@@ -812,7 +812,7 @@ button.lore-row__status-icon--staged {
 
 
 
-/* ── 編輯 icon and the chevron on the head's first line ── */
+/* ── pencil, version history and the chevron on the head's first line ── */
 .lore-row__actions {
   flex: none;
   display: inline-flex;
@@ -824,30 +824,6 @@ button.lore-row__status-icon--staged {
 }
 .lore-row__effective-part {
   white-space: nowrap;
-}
-button.lore-row__action {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  margin: 0;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  border: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
-  background: transparent;
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: 12.5px;
-  cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-button.lore-row__action:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-button.lore-row__action:hover:not(:disabled) {
-  color: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 
 .lore-row__retire {
@@ -862,7 +838,7 @@ button.lore-row__action:hover:not(:disabled) {
   min-width: 0;
 }
 
-/* ── 編輯: the card's title and body become this, in place ── */
+/* ── 編輯: the title and body fields inside the edit window ── */
 .lore-row__editor {
   display: flex;
   flex-direction: column;
@@ -907,26 +883,5 @@ button.lore-row__action:hover:not(:disabled) {
 .lore-row__message-error {
   font-size: 12px;
   color: var(--color-danger);
-}
-.lore-row__editor-buttons {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-button.lore-row__editor-save {
-  margin: 0;
-  padding: 5px 14px;
-  border-radius: 10px;
-  border: none;
-  background: var(--color-indigo);
-  color: var(--color-text-strong);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-button.lore-row__editor-save:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 

@@ -16,7 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, fireEvent, waitFor, screen } from "@testing-library/react";
+import { render, fireEvent, waitFor, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { __resetHashRouteForTests } from "../lib/hashRoute";
 import { LorePage } from "./LorePage";
@@ -136,6 +136,11 @@ function rowById(container: HTMLElement, id: string): HTMLElement {
   return el;
 }
 
+/** The pencil's edit window is portalled to document.body, outside the card. */
+function editWindow(): HTMLElement {
+  return within(screen.getByTestId("lore-edit-window")).getByTestId("lore-editor");
+}
+
 /** Every entry starts folded; open each rendered one as a reader would. */
 function openAllRows(container: HTMLElement) {
   for (const id of renderedIds(container)) {
@@ -245,7 +250,7 @@ describe("LorePage — 變灰", () => {
     expect(folded("mid")).toBe(false);
   });
 
-  it("a card with a staged change folds and opens like any other: staged while folded it stays folded with its frame and ↺, a click opens it, a click folds it back, and 編輯 on it folded opens it into its editor", async () => {
+  it("a card with a staged change folds and opens like any other: staged while folded it stays folded with its frame and ↺, a click opens it, a click folds it back, and the pencil on it folded opens the edit window with the card left folded", async () => {
     stubList(page(entries, { capChars: 10000, firstDroppedId: "mid" }));
     const { container } = await renderOpen();
     await waitFor(() => expect(renderedIds(container)).toHaveLength(5));
@@ -268,12 +273,13 @@ describe("LorePage — 變灰", () => {
     expect(row().dataset.folded).toBe("true");
 
     fireEvent.click(row().querySelector('[data-testid="lore-edit"]')!);
-    expect(row().dataset.folded).toBeUndefined();
-    expect(row().querySelector<HTMLInputElement>('[data-testid="lore-edit-title"]')!.value).toBe("短");
+    expect(row().dataset.folded).toBe("true");
+    expect(editWindow().querySelector<HTMLInputElement>('[data-testid="lore-edit-title"]')!.value).toBe("短");
     expect(row().dataset.staged).toBe("true");
   });
 
-  it("編輯 on a folded dropped entry opens it straight into its editor; it has no chevron while its editor is open and a click on it does not fold it; text in its message box does not stop it folding and is still there folded; one whose author leaves loses the box", async () => {
+  it("the pencil on a folded dropped entry opens the edit window and leaves the card folded with its chevron; clicks inside the window neither fold nor open the card, 取消 closes it unsaved, and the pencil on an open card keeps it open; text in its message box does not stop it folding and is still there folded; one whose author leaves loses the box", async () => {
+    const edit = vi.spyOn(api, "editLoreEntry").mockResolvedValue(undefined);
     const eventSinks: ((topic: string) => void)[] = [];
     vi.spyOn(api, "subscribeEvents").mockImplementation((sink) => {
       eventSinks.push(sink);
@@ -286,17 +292,27 @@ describe("LorePage — 變灰", () => {
 
     expect(rowById(container, "mid").dataset.folded).toBe("true");
     fireEvent.click(rowById(container, "mid").querySelector('[data-testid="lore-edit"]')!);
-    expect(rowById(container, "mid").dataset.folded).toBeUndefined();
-    fireEvent.change(rowById(container, "mid").querySelector('[data-testid="lore-edit-body"]')!, {
+    expect(rowById(container, "mid").dataset.folded).toBe("true");
+    expect(rowById(container, "mid").querySelector('[data-testid="lore-editor"]')).toBeNull();
+    expect(screen.getByTestId("lore-edit-window").getAttribute("role")).toBe("dialog");
+    fireEvent.change(editWindow().querySelector('[data-testid="lore-edit-body"]')!, {
       target: { value: "改到一半" },
     });
-    expect(collapseOf()).toBeNull();
-    expect(rowById(container, "mid").getAttribute("role")).toBeNull();
-    fireEvent.click(rowById(container, "mid").querySelector('[data-testid="lore-editor"]')!);
-    fireEvent.keyDown(rowById(container, "mid"), { key: "Enter" });
-    expect(rowById(container, "mid").querySelector('[data-testid="lore-editor"]')).not.toBeNull();
-    fireEvent.click(rowById(container, "mid").querySelector('[data-testid="lore-edit-cancel"]')!);
     expect(collapseOf()).not.toBeNull();
+    expect(rowById(container, "mid").getAttribute("role")).toBe("button");
+    fireEvent.click(editWindow());
+    expect(rowById(container, "mid").dataset.folded).toBe("true");
+    fireEvent.click(editWindow().querySelector('[data-testid="lore-edit-cancel"]')!);
+    expect(screen.queryByTestId("lore-edit-window")).toBeNull();
+    expect(edit).not.toHaveBeenCalled();
+    expect(rowById(container, "mid").querySelector('[data-testid="lore-body"]')!.textContent).toBe("短");
+
+    fireEvent.click(rowById(container, "mid"));
+    expect(rowById(container, "mid").dataset.folded).toBeUndefined();
+    fireEvent.click(rowById(container, "mid").querySelector('[data-testid="lore-edit"]')!);
+    expect(rowById(container, "mid").dataset.folded).toBeUndefined();
+    fireEvent.click(editWindow().querySelector('[data-testid="lore-edit-cancel"]')!);
+    expect(screen.queryByTestId("lore-edit-window")).toBeNull();
 
     const box = () => rowById(container, "mid").querySelector<HTMLTextAreaElement>('[data-testid="lore-msg-input"]')!;
     fireEvent.change(box(), { target: { value: "還沒送" } });
@@ -2853,7 +2869,7 @@ describe("LorePage — 目錄與段落頁", () => {
   });
 });
 
-describe("LorePage — 就地編輯", () => {
+describe("LorePage — 編輯視窗", () => {
   const rows = () => [
     mkEntry({ id: "L-1", title: "第一筆", body: "一", dropped: false }),
     mkEntry({ id: "L-2", title: "AAAA", body: "BBBBBBBBBBBBBBBB", dropped: false }),
@@ -2861,7 +2877,7 @@ describe("LorePage — 就地編輯", () => {
   ];
   const cap = { capChars: 1000, firstDroppedId: "L-3" };
 
-  it("saving sends at once, re-reads the whole section with its numbers, and a change staged on another card stays staged", async () => {
+  it("saving sends at once, closes the window, re-reads the whole section with its numbers, and a change staged on another card stays staged", async () => {
     const edit = vi.spyOn(api, "editLoreEntry").mockResolvedValue(undefined);
     const state = vi.spyOn(api, "setLoreEntryState").mockResolvedValue(undefined);
     let edited = false;
@@ -2882,14 +2898,14 @@ describe("LorePage — 就地編輯", () => {
     fireEvent.click(rowById(container, "L-1").querySelector('[data-testid="lore-state-retired"]')!);
 
     fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
-    const editor = rowById(container, "L-2").querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
+    const editor = editWindow();
     expect(editor.querySelector<HTMLInputElement>('[data-testid="lore-edit-title"]')!.value).toBe("AAAA");
     fireEvent.change(editor.querySelector('[data-testid="lore-edit-body"]')!, { target: { value: "BB" } });
     edited = true;
     fireEvent.click(editor.querySelector('[data-testid="lore-edit-save"]')!);
 
     await waitFor(() =>
-      expect(rowById(container, "L-2").querySelector('[data-testid="lore-editor"]')).toBeNull(),
+      expect(screen.queryByTestId("lore-edit-window")).toBeNull(),
     );
     expect(edit.mock.calls).toEqual([["L-2", { body: "BB" }]]);
     expect(rowById(container, "L-2").querySelector('[data-testid="lore-body"]')!.textContent).toBe("BB");
@@ -2905,7 +2921,7 @@ describe("LorePage — 就地編輯", () => {
     expect(container.querySelector('[data-testid="lore-staged-count"]')!.textContent).toBe("1 項變更還沒儲存");
   });
 
-  it("edits title and body only: no type control, no character counters, no effect sentence", async () => {
+  it("edits title and body only, with 取消 and 儲存 and no 版本紀錄: no type control, no character counters, no effect sentence", async () => {
     const edit = vi.spyOn(api, "editLoreEntry").mockResolvedValue(undefined);
     stubList({ ...page(rows(), cap), usedChars: 990, firstDroppedChars: 4 });
     const { container } = await renderOpen();
@@ -2913,10 +2929,16 @@ describe("LorePage — 就地編輯", () => {
 
     fireEvent.click(rowById(container, "L-3"));
     fireEvent.click(rowById(container, "L-3").querySelector('[data-testid="lore-edit"]')!);
-    const editor = rowById(container, "L-3").querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
+    const editor = editWindow();
     expect(
       Array.from(editor.querySelectorAll("input, textarea")).map((el) => el.getAttribute("data-testid")),
     ).toEqual(["lore-edit-title", "lore-edit-body"]);
+    expect(
+      Array.from(editor.querySelectorAll("button")).map((b) => [b.dataset.testid, b.className, b.textContent]),
+    ).toEqual([
+      ["lore-edit-cancel", "secrets__btn", "取消"],
+      ["lore-edit-save", "secrets__btn secrets__submit", "儲存"],
+    ]);
     expect(editor.querySelector('[role="radiogroup"], [data-testid^="lore-edit-type"]')).toBeNull();
     expect(editor.querySelector('[data-testid$="-count"], [data-testid="lore-edit-effect"]')).toBeNull();
     expect(editor.textContent).not.toMatch(/\d+ \/ \d+/);
@@ -2935,7 +2957,7 @@ describe("LorePage — 就地編輯", () => {
     await waitFor(() => expect(renderedIds(container)).toEqual(["L-2"]));
 
     fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
-    const editor = rowById(container, "L-2").querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
+    const editor = editWindow();
     const save = editor.querySelector<HTMLButtonElement>('[data-testid="lore-edit-save"]')!;
     fireEvent.change(editor.querySelector('[data-testid="lore-edit-title"]')!, { target: { value: " BBBB " } });
     expect(save.disabled).toBe(false);
@@ -2963,14 +2985,14 @@ describe("LorePage — 就地編輯", () => {
     await waitFor(() => expect(renderedIds(container)).toEqual(["L-1", "L-2", "L-3"]));
 
     fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
-    const editor = rowById(container, "L-2").querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
+    const editor = editWindow();
     fireEvent.change(editor.querySelector('[data-testid="lore-edit-title"]')!, { target: { value: "新標題" } });
     fireEvent.change(editor.querySelector('[data-testid="lore-edit-body"]')!, { target: { value: "新內容" } });
     edited = true;
     fireEvent.click(editor.querySelector('[data-testid="lore-edit-save"]')!);
 
     await waitFor(() =>
-      expect(rowById(container, "L-2").querySelector('[data-testid="lore-editor"]')).toBeNull(),
+      expect(screen.queryByTestId("lore-edit-window")).toBeNull(),
     );
     expect(container.querySelector('[data-testid="lore-action-error"]')!.textContent).toBe(
       "已儲存，但重新讀取失敗，請重新整理頁面",
@@ -2997,7 +3019,8 @@ describe("LorePage — 就地編輯", () => {
 
     for (const [id, title] of [["L-1", "一改"], ["L-2", "二改"]]) {
       fireEvent.click(rowById(container, id).querySelector('[data-testid="lore-edit"]')!);
-      const editor = rowById(container, id).querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
+      // L-1's window is still up, saving, while its re-read is held.
+      const editor = screen.getAllByTestId("lore-edit-window").at(-1)!;
       fireEvent.change(editor.querySelector('[data-testid="lore-edit-title"]')!, { target: { value: title } });
       fireEvent.click(editor.querySelector('[data-testid="lore-edit-save"]')!);
       await waitFor(() => expect(calls).toBe(id === "L-1" ? 2 : 3));
@@ -3008,7 +3031,7 @@ describe("LorePage — 就地編輯", () => {
     first.reject(new Error("network down"));
 
     await waitFor(() =>
-      expect(rowById(container, "L-1").querySelector('[data-testid="lore-editor"]')).toBeNull(),
+      expect(screen.queryByTestId("lore-edit-window")).toBeNull(),
     );
     expect(container.querySelector('[data-testid="lore-action-error"]')).toBeNull();
     expect(rowById(container, "L-1").querySelector(".lore-row__title")!.textContent).toBe("一改");
@@ -3023,7 +3046,7 @@ describe("LorePage — 就地編輯", () => {
     await waitFor(() => expect(renderedIds(container)).toHaveLength(3));
 
     fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
-    const editor = rowById(container, "L-2").querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
+    const editor = editWindow();
     fireEvent.change(editor.querySelector('[data-testid="lore-edit-title"]')!, { target: { value: "新標題" } });
     fireEvent.click(editor.querySelector('[data-testid="lore-edit-save"]')!);
 
@@ -3134,28 +3157,33 @@ describe("LorePage — 類型選單", () => {
   });
 });
 
-/** An open card's head actions are the borderless 編輯 pencil, named 編輯,
- * then the 收合 chevron, at every width. */
+/** An open card's head actions are the borderless 編輯 pencil and 版本紀錄
+ * icon, then the 收合 chevron, at every width. */
 function expectHeadActions(row: HTMLElement) {
   const actions = row.querySelector<HTMLElement>(".lore-row__actions")!;
+  expect(Array.from(actions.children).map((el) => el.className)).toEqual([
+    "card-head__icons",
+    "lore-row__fold lore-row__fold--open",
+  ]);
+  const parts = Array.from(actions.querySelectorAll('button, [data-testid="lore-fold-mark"]'));
   expect(
-    Array.from(actions.children).map((b) => [
+    parts.map((b) => [
       b.tagName,
       b.getAttribute("data-testid"),
-      b.className,
       b.textContent,
       b.getAttribute("aria-label"),
-      b.getAttribute("aria-hidden"),
+      b.querySelector("svg") !== null,
     ]),
   ).toEqual([
-    ["BUTTON", "lore-edit", "card-head__icon-btn", "", "編輯", null],
-    ["SPAN", "lore-fold-mark", "lore-row__fold lore-row__fold--open", "", null, "true"],
+    ["BUTTON", "lore-edit", "", "編輯", true],
+    ["BUTTON", "doc-history-entry-lore_entry", "", "版本紀錄", true],
+    ["SPAN", "lore-fold-mark", "", null, true],
   ]);
-  expect(Array.from(actions.children).map((b) => b.querySelector("svg") !== null)).toEqual([true, true]);
+  expect(parts.slice(0, 2).map((b) => b.className)).toEqual(["card-head__icon-btn", "card-head__icon-btn"]);
 }
 
 describe("LorePage — 卡片右上的動作", () => {
-  it("on a desktop the head carries 編輯 and 收合, and 編輯 opens the editor", async () => {
+  it("on a desktop the head carries 編輯, 版本紀錄 and 收合, and 編輯 opens the edit window", async () => {
     stubList(
       page([mkEntry({ id: "L-1", scopeKind: "agent", scopeKey: "mira", scopeOptions: ["agent", "everyone"] })]),
     );
@@ -3165,7 +3193,8 @@ describe("LorePage — 卡片右上的動作", () => {
     const row = rowById(container, "L-1");
     expectHeadActions(row);
     fireEvent.click(row.querySelector('[data-testid="lore-edit"]')!);
-    expect(row.querySelector('[data-testid="lore-editor"]')).not.toBeNull();
+    expect(editWindow()).not.toBeNull();
+    expect(row.querySelector('[data-testid="lore-editor"]')).toBeNull();
   });
 });
 
@@ -3190,7 +3219,7 @@ describe("LorePage — 手機寬度", () => {
     delete (window as unknown as { matchMedia?: unknown }).matchMedia;
   });
 
-  it("shows the same 編輯 and 收合 as a desktop, no 「⋯」 menu, and 編輯 opens the editor", async () => {
+  it("shows the same 編輯, 版本紀錄 and 收合 as a desktop, no 「⋯」 menu, and 編輯 opens the edit window", async () => {
     stubList(page([mkEntry({ id: "L-1" })]));
     const { container } = await renderOpen({ canSetScope: true });
     await waitFor(() => expect(renderedIds(container)).toHaveLength(1));
@@ -3198,7 +3227,8 @@ describe("LorePage — 手機寬度", () => {
     const row = rowById(container, "L-1");
     expectHeadActions(row);
     fireEvent.click(row.querySelector('[data-testid="lore-edit"]')!);
-    expect(row.querySelector('[data-testid="lore-editor"]')).not.toBeNull();
+    expect(editWindow()).not.toBeNull();
+    expect(row.querySelector('[data-testid="lore-editor"]')).toBeNull();
   });
 
   it("the scope tag opens the 適用範圍 menu on a phone too", async () => {
@@ -3234,19 +3264,16 @@ describe("LorePage — 版本紀錄", () => {
     return { ...r, list };
   }
 
-  it("is reached from the editor, shows the old title and body, compares them with the card, and a restore leaves edit mode with them back on that card after the section is re-read", async () => {
+  it("is reached from the folded card without editing or unfolding it, shows the old title and body, compares them with the card, and a restore puts them back on that card after the section is re-read", async () => {
     const { container, list } = await openMiraWithEditedL2();
     const titleOf = (id: string) =>
       rowById(container, id).querySelector(".lore-row__title")!.textContent;
     expect(titleOf("L-2")).toBe("改過的標題");
 
-    expect(rowById(container, "L-2").querySelector('[data-testid="doc-history-entry-lore_entry"]')).toBeNull();
-    fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
-    const editor = rowById(container, "L-2").querySelector<HTMLElement>('[data-testid="lore-editor"]')!;
-    expect(
-      Array.from(editor.querySelectorAll(".lore-row__editor-buttons button")).map((b) => b.textContent),
-    ).toEqual(["版本紀錄", "取消", "儲存"]);
-    fireEvent.click(editor.querySelector('[data-testid="doc-history-entry-lore_entry"]')!);
+    expect(rowById(container, "L-2").dataset.folded).toBe("true");
+    fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="doc-history-entry-lore_entry"]')!);
+    expect(rowById(container, "L-2").dataset.folded).toBe("true");
+    expect(screen.queryByTestId("lore-edit-window")).toBeNull();
     const rowOpen = await waitFor(() => {
       const el = document.querySelector<HTMLElement>('[data-testid^="doc-history-open-"]');
       if (!el) throw new Error("no retained version listed");
@@ -3280,7 +3307,7 @@ describe("LorePage — 版本紀錄", () => {
     );
 
     await waitFor(() => expect(titleOf("L-2")).toBe("零命中的預設解讀是查法寫錯了"));
-    expect(rowById(container, "L-2").querySelector('[data-testid="lore-editor"]')).toBeNull();
+    expect(screen.queryByTestId("lore-edit-window")).toBeNull();
     expect(rowById(container, "L-2").querySelector('[data-testid="lore-body"]')!.textContent).toBe(
       "掃描回空的時候先跑一次陽性對照，確認量具本身還會命中，再去解釋那個零。",
     );
@@ -3298,7 +3325,6 @@ describe("LorePage — 版本紀錄", () => {
     chooseStateOn(container, "L-1", "retired");
     list.mockRejectedValue(new Error("network down"));
 
-    fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
     fireEvent.click(
       rowById(container, "L-2").querySelector('[data-testid="doc-history-entry-lore_entry"]')!,
     );
@@ -3326,10 +3352,9 @@ describe("LorePage — 版本紀錄", () => {
     );
 
     await waitFor(() =>
-      expect(rowById(container, "L-2").querySelector('[data-testid="lore-editor"]')).toBeNull(),
-    );
-    expect(container.querySelector('[data-testid="lore-action-error"]')!.textContent).toBe(
-      "已儲存，但重新讀取失敗，請重新整理頁面",
+      expect(container.querySelector('[data-testid="lore-action-error"]')?.textContent).toBe(
+        "已儲存，但重新讀取失敗，請重新整理頁面",
+      ),
     );
     expect(rowById(container, "L-2").querySelector(".lore-row__title")!.textContent).toBe(
       "零命中的預設解讀是查法寫錯了",
@@ -3346,7 +3371,6 @@ describe("LorePage — 版本紀錄", () => {
   it("an entry never edited lists no retained version", async () => {
     const { container } = await openMiraWithEditedL2();
 
-    fireEvent.click(rowById(container, "L-1").querySelector('[data-testid="lore-edit"]')!);
     fireEvent.click(
       rowById(container, "L-1").querySelector('[data-testid="doc-history-entry-lore_entry"]')!,
     );
@@ -3447,8 +3471,8 @@ describe("LorePage — 晚到的回應", () => {
     fireEvent.click(rowById(container, "L-2"));
 
     fireEvent.click(rowById(container, "L-1").querySelector('[data-testid="lore-edit"]')!);
-    fireEvent.change(rowById(container, "L-1").querySelector('[data-testid="lore-edit-body"]')!, { target: { value: "改過" } });
-    fireEvent.click(rowById(container, "L-1").querySelector('[data-testid="lore-edit-save"]')!);
+    fireEvent.change(editWindow().querySelector('[data-testid="lore-edit-body"]')!, { target: { value: "改過" } });
+    fireEvent.click(editWindow().querySelector('[data-testid="lore-edit-save"]')!);
     await waitFor(() => expect(budgetCalls).toBe(2));
     chooseStateOn(container, "L-2", "retired");
     fireEvent.click(container.querySelector('[data-testid="lore-staged-save"]')!);

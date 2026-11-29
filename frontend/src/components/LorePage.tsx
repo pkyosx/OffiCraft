@@ -87,6 +87,8 @@ import { OWNER_ID } from "../lib/ownerUnread";
 import { HeadingBody } from "./ChatGroupHeading";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { DocumentHistoryEntry } from "./DocumentHistoryEntry";
+import { EditHistoryIcons } from "./DocHeadIcons";
+import { PreviewShell } from "./MarkdownPreviewOverlay";
 import { FilterField, FilterPanel } from "./FilterPanel";
 import { IdFilterInput } from "./IdFilterInput";
 import { InstantHint } from "./InstantHint";
@@ -103,7 +105,6 @@ import {
   CircleCheckBigIcon,
   CircleSlashIcon,
   PaperclipIcon,
-  PencilIcon,
   PinIcon,
   RotateCcwIcon,
   SendIcon,
@@ -113,6 +114,8 @@ import { CopyIdChip } from "./IdChips";
 import "./lore.css";
 import "./card-head.css";
 import "./card-meta.css";
+import "./md-preview.css";
+import "./secrets.css";
 // The message box wears the 任務卡 box's classes: .chat__input / .chat__attach
 // and ComposerAttachmentPreview's .chat__preview-* from office.css, the row and
 // 送出 from card-composer.css.
@@ -1952,7 +1955,6 @@ function LoreRow({
   const [scopeOpen, setScopeOpen] = useState(false);
   const scopeRef = useRef<HTMLSpanElement>(null);
   const [editing, setEditing] = useState(false);
-  const toggle = expanded && editing ? null : onToggle;
 
   useEffect(() => {
     if (!scopeOpen) return;
@@ -1992,6 +1994,7 @@ function LoreRow({
   }
 
   return (
+    <>
     <article
       className={`lore-row lore-row--${entry.state}${
         dimmed ? " lore-row--dimmed" : ""
@@ -2001,22 +2004,17 @@ function LoreRow({
       data-dimmed={dimmed ? "true" : "false"}
       data-staged={staged ? "true" : "false"}
       data-folded={expanded ? undefined : "true"}
-      {...(toggle
-        ? {
-            role: "button",
-            tabIndex: 0,
-            "aria-expanded": expanded,
-            "aria-label": expanded ? t.lore.collapseEntry : t.lore.expandEntry,
-            // The message box's padding around its textarea is still the box.
-            onClick: (e: React.MouseEvent<HTMLElement>) => {
-              if (isCardToggleClick(e, ".lore-row__message")) toggle();
-            },
-            onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-              if (isCardToggleKey(e)) toggle();
-            },
-          }
-        : // Focusable from code only: a highlighted entry lands here.
-          { tabIndex: -1 })}
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      aria-label={expanded ? t.lore.collapseEntry : t.lore.expandEntry}
+      // The message box's padding around its textarea is still the box.
+      onClick={(e: React.MouseEvent<HTMLElement>) => {
+        if (isCardToggleClick(e, ".lore-row__message")) onToggle();
+      }}
+      onKeyDown={(e: React.KeyboardEvent<HTMLElement>) => {
+        if (isCardToggleKey(e)) onToggle();
+      }}
     >
       <div className="lore-row__head">
         <div className="lore-row__badges">
@@ -2258,72 +2256,53 @@ function LoreRow({
         </div>
 
         <div className="lore-row__actions">
-          <button
-            type="button"
-            className="card-head__icon-btn"
-            data-testid="lore-edit"
-            aria-label={t.lore.actionEdit}
-            title={t.lore.actionEdit}
-            disabled={expanded && editing}
-            onClick={() => {
-              if (!expanded) onToggle();
-              setEditing(true);
+          <EditHistoryIcons
+            edit={{
+              label: t.lore.actionEdit,
+              testId: "lore-edit",
+              onClick: () => setEditing(true),
             }}
+            history={
+              <DocumentHistoryEntry
+                kind="lore_entry"
+                docKey={entry.id}
+                title={`#${entry.id} ${entry.title}`}
+                currentContent={{ title: entry.title, body: entry.body }}
+                onRestored={(restored) => onRestored(entry.id, restored)}
+              />
+            }
+          />
+          <span
+            className={`lore-row__fold${expanded ? " lore-row__fold--open" : ""}`}
+            data-testid="lore-fold-mark"
+            aria-hidden="true"
+            title={expanded ? t.lore.collapseEntry : t.lore.expandEntry}
           >
-            <PencilIcon size={14} />
-          </button>
-          {toggle ? (
-            <span
-              className={`lore-row__fold${expanded ? " lore-row__fold--open" : ""}`}
-              data-testid="lore-fold-mark"
-              aria-hidden="true"
-              title={expanded ? t.lore.collapseEntry : t.lore.expandEntry}
-            >
-              <ChevronRightIcon size={18} />
-            </span>
-          ) : (
-            // Holds the chevron's width so the tags do not rewrap while the
-            // card cannot fold.
-            <span className="lore-row__fold lore-row__fold--held" aria-hidden="true" />
-          )}
+            <ChevronRightIcon size={18} />
+          </span>
         </div>
       </div>
 
-      {expanded && editing ? (
-        <LoreEntryEditor
-          entry={entry}
-          caps={entryCaps}
-          onRestored={(restored) => onRestored(entry.id, restored)}
-          onCancel={() => setEditing(false)}
-          onSave={async (patch) => {
-            await onSave(entry.id, patch);
-            setEditing(false);
-          }}
-        />
-      ) : (
-        <>
-          <h3 className="lore-row__title">{entry.title}</h3>
+      <h3 className="lore-row__title">{entry.title}</h3>
 
-          {/* 🔴 MARKDOWN GOES THROUGH THE SHARED, XSS-SAFE RENDERER, exactly as the
-              chat bubble does. Never dangerouslySetInnerHTML: a 傳承 body is
-              agent-authored free text. `breaks` for the same reason chat turns it
-              on — this text was WRITTEN as plain text, where Enter meant "new
-              line", and standard markdown's soft-wrap would silently join every
-              such line into one run-on.
+      {/* 🔴 MARKDOWN GOES THROUGH THE SHARED, XSS-SAFE RENDERER, exactly as the
+          chat bubble does. Never dangerouslySetInnerHTML: a 傳承 body is
+          agent-authored free text. `breaks` for the same reason chat turns it
+          on — this text was WRITTEN as plain text, where Enter meant "new
+          line", and standard markdown's soft-wrap would silently join every
+          such line into one run-on.
 
-              ⚠️ Stored bodies were written under a plain-text contract, so
-              characters that are now syntax are read as syntax. This follows chat
-              (one behaviour for one kind of text). The renderer's inline set is
-              only `**bold**`, `` `code` `` and links; `_` is not syntax, so a body
-              carrying `note_size_chars` is unaffected. */}
-          <div
-            className={`lore-row__body${expanded ? "" : " lore-row__body--clamped"}`}
-            data-testid="lore-body"
-          >
-            <Markdown source={entry.body} className="lore-row__body-md doc-md" breaks />
-          </div>
-        </>
-      )}
+          ⚠️ Stored bodies were written under a plain-text contract, so
+          characters that are now syntax are read as syntax. This follows chat
+          (one behaviour for one kind of text). The renderer's inline set is
+          only `**bold**`, `` `code` `` and links; `_` is not syntax, so a body
+          carrying `note_size_chars` is unaffected. */}
+      <div
+        className={`lore-row__body${expanded ? "" : " lore-row__body--clamped"}`}
+        data-testid="lore-body"
+      >
+        <Markdown source={entry.body} className="lore-row__body-md doc-md" breaks />
+      </div>
 
       <div className="card-meta">
         <span className="card-meta__label">{t.lore.authorLabel}</span>
@@ -2342,6 +2321,20 @@ function LoreRow({
       </div>
       {recipient !== null && <LoreMessageBox entryId={entry.id} recipient={recipient} />}
     </article>
+    {/* A sibling of the card, not a child: React events bubble out of a
+        portal along the component tree, and the card is a fold toggle. */}
+    {editing && (
+      <LoreEditWindow
+        entry={entry}
+        caps={entryCaps}
+        onClose={() => setEditing(false)}
+        onSave={async (patch) => {
+          await onSave(entry.id, patch);
+          setEditing(false);
+        }}
+      />
+    )}
+    </>
   );
 }
 
@@ -2386,19 +2379,17 @@ function LoreRevertMark({
   );
 }
 
-/** 編輯 turns the card's title and body into this, in place. */
-function LoreEntryEditor({
+/** 編輯 opens the entry's title and body in a window, framed like the 檔案庫's
+ * edit window; 儲存 writes and returns to the card, 取消／✕／Esc drop the draft. */
+function LoreEditWindow({
   entry,
   caps,
-  onRestored,
-  onCancel,
+  onClose,
   onSave,
 }: {
   entry: LoreEntryView;
   caps: { title: number; body: number };
-  /** Re-reads the card after a 版本紀錄 restore of `restored` has landed. */
-  onRestored: (restored: Record<string, string> | undefined) => Promise<void>;
-  onCancel: () => void;
+  onClose: () => void;
   onSave: (patch: LoreEntryEdit) => Promise<void>;
 }): ReactNode {
   const { t } = useI18n();
@@ -2420,6 +2411,10 @@ function LoreEntryEditor({
   const changed = nextTitle !== entry.title || nextBody !== entry.body;
   const canSave = !saving && changed && !titleBlank && !over;
 
+  const close = () => {
+    if (!saving) onClose();
+  };
+
   async function save() {
     if (!canSave) return;
     const patch: LoreEntryEdit = {};
@@ -2436,73 +2431,66 @@ function LoreEntryEditor({
   }
 
   return (
-    <div className="lore-row__editor" data-testid="lore-editor">
-      <label className="lore-row__editor-field">
-        <span className="lore-row__editor-label">{t.lore.editTitleLabel}</span>
-        <input
-          type="text"
-          className="lore-row__editor-input"
-          data-testid="lore-edit-title"
-          value={title}
-          disabled={saving}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </label>
-      <label className="lore-row__editor-field">
-        <span className="lore-row__editor-label">{t.lore.editBodyLabel}</span>
-        <textarea
-          ref={bodyRef}
-          className="lore-row__editor-input lore-row__editor-body"
-          data-testid="lore-edit-body"
-          rows={3}
-          value={body}
-          disabled={saving}
-          onChange={(e) => setBody(e.target.value)}
-        />
-      </label>
-      {(titleBlank || over || error) && (
-        <div className="lore-row__editor-error" role="status" data-testid="lore-edit-error">
-          {error ?? (titleBlank ? t.lore.editTitleBlank : t.lore.editOverCap)}
+    <PreviewShell
+      title={`#${entry.id} ${entry.title}`}
+      onClose={close}
+      closeLabel={t.lore.editCancel}
+      closeDisabled={saving}
+      dismissOnBackdrop={false}
+      testId="lore-edit-window"
+    >
+      <div className="md-preview__body lore-row__editor" data-testid="lore-editor">
+        <label className="lore-row__editor-field">
+          <span className="lore-row__editor-label">{t.lore.editTitleLabel}</span>
+          <input
+            type="text"
+            className="lore-row__editor-input"
+            data-testid="lore-edit-title"
+            value={title}
+            disabled={saving}
+            autoFocus
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label className="lore-row__editor-field">
+          <span className="lore-row__editor-label">{t.lore.editBodyLabel}</span>
+          <textarea
+            ref={bodyRef}
+            className="lore-row__editor-input lore-row__editor-body"
+            data-testid="lore-edit-body"
+            rows={3}
+            value={body}
+            disabled={saving}
+            onChange={(e) => setBody(e.target.value)}
+          />
+        </label>
+        {(titleBlank || over || error) && (
+          <div className="lore-row__editor-error" role="status" data-testid="lore-edit-error">
+            {error ?? (titleBlank ? t.lore.editTitleBlank : t.lore.editOverCap)}
+          </div>
+        )}
+        <div className="secrets__form-actions">
+          <button
+            type="button"
+            className="secrets__btn"
+            data-testid="lore-edit-cancel"
+            disabled={saving}
+            onClick={close}
+          >
+            {t.lore.editCancel}
+          </button>
+          <button
+            type="button"
+            className="secrets__btn secrets__submit"
+            data-testid="lore-edit-save"
+            disabled={!canSave}
+            onClick={() => void save()}
+          >
+            {saving ? t.lore.editSaving : t.lore.editSave}
+          </button>
         </div>
-      )}
-      <div className="lore-row__editor-buttons">
-        {/* 版本紀錄 lives in edit mode only, left of 取消/儲存, as on DocCard. */}
-        <DocumentHistoryEntry
-          kind="lore_entry"
-          docKey={entry.id}
-          title={`#${entry.id} ${entry.title}`}
-          currentContent={{ title: entry.title, body: entry.body }}
-          disabled={saving}
-          onRestored={async (restored) => {
-            // The restore already landed, so the draft is stale whatever the
-            // re-read does: leave edit mode either way, as DocCard does.
-            try {
-              await onRestored(restored);
-            } finally {
-              onCancel();
-            }
-          }}
-        />
-        <button
-          type="button"
-          className="lore-row__action"
-          data-testid="lore-edit-cancel"
-          disabled={saving}
-          onClick={onCancel}
-        >
-          {t.lore.editCancel}
-        </button>
-        <button
-          type="button"
-          className="lore-row__editor-save"
-          data-testid="lore-edit-save"
-          disabled={!canSave}
-          onClick={() => void save()}
-        >
-          {saving ? t.lore.editSaving : t.lore.editSave}
-        </button>
       </div>
-    </div>
+    </PreviewShell>
   );
 }
 

@@ -117,7 +117,7 @@ async function measure(page: any): Promise<{
           head: r(row.querySelector(".lore-row__head")),
           row: r(row),
           actions: r(row.querySelector(".lore-row__actions")),
-          actionButtons: [...row.querySelectorAll(".lore-row__actions > *")].map((b) => ({
+          actionButtons: [...row.querySelectorAll(".lore-row__actions button, .lore-row__actions > .lore-row__fold")].map((b) => ({
             text: (b.textContent ?? "").trim() || b.getAttribute("title") || "",
             cls: b.className.toString(),
             svg: b.querySelector("svg") !== null,
@@ -186,8 +186,8 @@ const inside = (inner: Box, outer: Box) =>
   inner.bottom <= outer.bottom + 1;
 
 const ACTION_NAMES = {
-  zh: { edit: "編輯", collapse: "收合", expand: "展開" },
-  en: { edit: "Edit", collapse: "Collapse", expand: "Expand" },
+  zh: { edit: "編輯", history: "版本紀錄", collapse: "收合", expand: "展開" },
+  en: { edit: "Edit", history: "Version history", collapse: "Collapse", expand: "Expand" },
 };
 
 function assertHeadContained(width: number, row: RowGeom, language: "zh" | "en" = "zh") {
@@ -260,11 +260,12 @@ function assertHeadContained(width: number, row: RowGeom, language: "zh" | "en" 
   }
   expect.soft(row.toggle, `${tag} card is not the fold toggle`).toBe(true);
   expect.soft(row.actions, `${tag} actions missing`).not.toBeNull();
-  // The borderless 編輯 icon, then the chevron, folded or open (like the task card's actions).
+  // The borderless 編輯 and 版本紀錄 icons, then the chevron, folded or open (like the task card's actions).
   expect
     .soft(row.actionButtons.map((b) => [b.text, b.cls, b.svg]), `${tag} actions`)
     .toEqual([
       [names.edit, "card-head__icon-btn", true],
+      [names.history, "card-head__icon-btn", true],
       row.folded
         ? [names.expand, "lore-row__fold", true]
         : [names.collapse, "lore-row__fold lore-row__fold--open", true],
@@ -876,20 +877,22 @@ for (const width of [390, 1440]) {
     expect(colours.dropped, `[${width}px] 讀不到 badge is in the danger colour`).toBe(colours.danger);
   });
 
-  test(`the inline editor fits its card @${width}px`, async ({ mount, page }) => {
+  test(`the edit window holds its fields and buttons on screen, and the card stays as it was @${width}px`, async ({ mount, page }) => {
     const cmp = await mountAt(mount, page, width, false);
     const row = cmp.locator('[data-entry-id="L-4"]');
+    const foldedBefore = await row.getAttribute("data-folded");
     await row.locator('[data-testid="lore-edit"]').click();
-    await expect(row.locator('[data-testid="lore-editor"]')).toBeVisible();
+    await expect(page.getByTestId("lore-edit-window")).toBeVisible();
+    expect(await row.getAttribute("data-folded"), `[${width}px] pencil folded or opened the card`).toBe(foldedBefore);
     const g = await page.evaluate(() => {
       const r = (el: Element) => {
         const b = el.getBoundingClientRect();
         return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
       };
-      const row = document.querySelector('[data-entry-id="L-4"]')!;
-      const editor = row.querySelector('[data-testid="lore-editor"]')!;
+      const panel = document.querySelector('[data-testid="lore-edit-window"] .md-preview__panel')!;
+      const editor = document.querySelector('[data-testid="lore-editor"]')!;
       return {
-        row: r(row),
+        panel: r(panel),
         editor: r(editor),
         parts: [...editor.querySelectorAll("input, textarea, button, .lore-row__editor-label")].map((c) => ({
           text: (c.textContent ?? "").trim().slice(0, 12) || c.getAttribute("data-testid") || c.tagName,
@@ -898,9 +901,9 @@ for (const width of [390, 1440]) {
         vw: document.documentElement.clientWidth,
       };
     });
-    console.log(`[lore ${width}] editor`, JSON.stringify({ row: g.row, editor: g.editor, vw: g.vw }));
-    expect.soft(inside(g.editor, g.row), `[${width}px] editor outside its card`).toBe(true);
-    expect.soft(g.editor.right, `[${width}px] editor past the viewport`).toBeLessThanOrEqual(g.vw + 1);
+    expect.soft(inside(g.editor, g.panel), `[${width}px] editor outside its window`).toBe(true);
+    expect.soft(g.panel.left, `[${width}px] window past the viewport's left`).toBeGreaterThanOrEqual(-1);
+    expect.soft(g.panel.right, `[${width}px] window past the viewport's right`).toBeLessThanOrEqual(g.vw + 1);
     expect(g.parts.length, `[${width}px] editor parts`).toBeGreaterThanOrEqual(6);
     for (const p of g.parts) {
       expect.soft(inside(p.box, g.editor), `[${width}px] "${p.text}" outside the editor`).toBe(true);
