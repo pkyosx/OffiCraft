@@ -463,6 +463,9 @@ export function MarkdownPreviewOverlay({
       const tag = el?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (el?.isContentEditable) return;
+      // The share dialog sits inside this overlay; paging under it would swap
+      // the file the open dialog is about.
+      if (document.querySelector(".md-preview .confirm-modal")) return;
       const next = e.key === "ArrowLeft" ? pager.index - 1 : pager.index + 1;
       if (next < 0 || next >= pager.total) return;
       e.preventDefault();

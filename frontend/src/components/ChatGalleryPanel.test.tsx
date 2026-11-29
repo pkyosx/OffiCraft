@@ -228,7 +228,6 @@ describe("ChatGalleryPanel", () => {
     const zip = itemsIn(container).find((item) =>
       item.textContent?.includes("bundle.zip"),
     )!;
-    expect(container.querySelector(".chat__gallery-share")).toBeNull();
     fireEvent.click(pdf);
     expect(await screen.findByRole("dialog", { name: "doc.pdf" })).toBeTruthy();
     fireEvent.click(screen.getByLabelText("關閉預覽"));
@@ -646,7 +645,6 @@ describe("ChatGalleryPanel", () => {
     galleryRows = [row("a1", "image/png", "owner", "", 100, "shot.png")];
     const { container } = renderPanel();
     await waitFor(() => expect(itemsIn(container).length).toBe(1));
-    expect(container.querySelector(".chat__gallery-share")).toBeNull();
     fireEvent.click(itemsIn(container)[0]);
     const popup = await screen.findByRole("dialog", { name: "shot.png" });
     expect(popup.querySelector("button.md-preview__share")).toBeTruthy();

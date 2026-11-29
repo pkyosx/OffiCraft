@@ -136,6 +136,12 @@ describe("MarkdownPreviewOverlay", () => {
     expect(onGo).toHaveBeenCalledWith(2);
     fireEvent.keyDown(root, { key: "ArrowLeft" });
     expect(onGo).toHaveBeenLastCalledWith(0);
+
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const dialog = screen.getByTestId("share-link-dialog");
+    fireEvent.keyDown(dialog, { key: "ArrowRight" });
+    expect(onGo).toHaveBeenCalledTimes(2);
+    expect(dialog.isConnected).toBe(true);
   });
 
   it("keeps paging from the arrow keys even while the image is zoomed", () => {
