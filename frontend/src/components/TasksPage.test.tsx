@@ -1530,9 +1530,9 @@ describe("TasksPage", () => {
     await waitFor(() =>
       expect(laneKeys()).toEqual(["audit", "deploy", "adhoc"])
     );
-    expect(laneToggle("audit").textContent).toBe("類型：稽核 · 1");
-    expect(laneToggle("deploy").textContent).toBe("類型：部署 · 1");
-    expect(laneToggle("adhoc").textContent).toBe("類型：自由代辦 · 1");
+    expect(laneToggle("audit").textContent).toBe("手冊：稽核 · 1");
+    expect(laneToggle("deploy").textContent).toBe("手冊：部署 · 1");
+    expect(laneToggle("adhoc").textContent).toBe("手冊：自由代辦 · 1");
   });
 
   it("groups by 優先權 高 → 中 → 低 → 凍結, titled 優先權：高 and so on", async () => {
@@ -1615,7 +1615,7 @@ describe("TasksPage", () => {
     expect(fields.map((f) => f.querySelector(".filter-panel__label")!.textContent)).toEqual([
       "任務編號",
       "負責人",
-      "類型",
+      "手冊",
       "狀態",
       "到期",
     ]);
@@ -1774,7 +1774,7 @@ describe("TasksPage", () => {
       "到期狀態",
       "優先權",
       "負責人",
-      "類型",
+      "手冊",
       "狀態",
     ]);
     expect(panel.contains(select)).toBe(true);
@@ -1818,7 +1818,7 @@ describe("TasksPage", () => {
 
     fireEvent.click(getByTestId("tasks-filter-clear"));
     await waitFor(() =>
-      expect(getByTestId("filter-type").textContent).toBe("所有類型")
+      expect(getByTestId("filter-type").textContent).toBe("所有手冊")
     );
     expect(laneKeys()).toEqual(["in_progress", "waiting_owner"]);
     expect(laneToggle("in_progress").textContent).toBe("狀態：進行中 · 1");

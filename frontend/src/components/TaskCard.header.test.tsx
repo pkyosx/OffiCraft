@@ -183,7 +183,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
       Array.from(meta.querySelectorAll(".card-meta__label")).map(
         (n) => n.textContent
       );
-    expect(labels()).toEqual(["到期日", "類型", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "手冊", "識別鍵"]);
     expect(meta.querySelector('[data-testid="task-type-link"]')).toBeTruthy();
 
     expect(meta.querySelector('[data-testid="task-meta-more"]')).toBeNull();
@@ -192,10 +192,10 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
 
     fireEvent.click(card);
     expect(card.getAttribute("aria-expanded")).toBe("true");
-    expect(labels()).toEqual(["到期日", "類型", "產物", "建立者", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "手冊", "產物", "建立者", "識別鍵"]);
     const region = meta.querySelector('[data-testid="task-meta-more"]')!;
     const typeValue = meta.querySelector('[data-testid="task-type-link"]')!;
-    expect(meta.querySelector(".task-card__due-row")!.nextElementSibling!.textContent).toBe("類型");
+    expect(meta.querySelector(".task-card__due-row")!.nextElementSibling!.textContent).toBe("手冊");
     expect(typeValue.nextElementSibling).toBe(region);
     expect(
       region.querySelector('[data-testid="task-artifacts-badge"]')?.textContent
@@ -205,7 +205,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     );
 
     fireEvent.click(card);
-    expect(labels()).toEqual(["到期日", "類型", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "手冊", "識別鍵"]);
   });
 
   it("the expanded card leaves out the 產物 row when the task has no artifacts", async () => {
@@ -216,7 +216,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     const labels = Array.from(card.querySelectorAll(".card-meta__label")).map(
       (n) => n.textContent
     );
-    expect(labels).toEqual(["到期日", "類型", "建立者"]);
+    expect(labels).toEqual(["到期日", "手冊", "建立者"]);
     expect(card.querySelector('[data-testid="task-artifacts-badge"]')).toBeNull();
   });
 

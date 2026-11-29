@@ -313,14 +313,14 @@ export const zh = {
     // 同類掃描過 en/xian,兩者都不動:en「Everyone」沒有所有權那一讀;
     // xian「眾人」的「眾」只有「多」的意思,也沒有。歧義是中文「所有」這個詞
     // 特有的,不是這三顆 key 共有的毛病 —— filterTypeAll/filterStatusAll 的
-    // 「所有類型」「所有狀態」同理:後面已經接了被篩的名詞,本來就不會誤讀。
+    // 「所有手冊」「所有狀態」同理:後面已經接了被篩的名詞,本來就不會誤讀。
     filterExecutorAll: "所有負責人",
-    filterTypeAll: "所有類型",
+    filterTypeAll: "所有手冊",
     filterStatusAll: "所有狀態",
     filterDueAll: "所有到期",
     // 多選摘要用的量詞 — 選 2 項以上時顯「量詞 · N」(T-be18)
     filterExecutorNoun: "負責人",
-    filterTypeNoun: "類型",
+    filterTypeNoun: "手冊",
     filterStatusNoun: "狀態",
     filterDueNoun: "到期",
     filterDueOverdue: "已逾期",
@@ -347,7 +347,7 @@ export const zh = {
     keyLabel: "識別鍵",
     // 舊任務無建立者資料 → 顯示「—」不可點
     // 任務類型列(齒輪)點了跳該類型的設定頁
-    typeSettingsLink: "開啟任務類型設定",
+    typeSettingsLink: "開啟任務手冊設定",
     // 負責人／建立者列點了開對應聊天視窗、輸入框帶 [任務編號] 前綴
     messageAssignee: "傳訊息給負責人",
     messageCreator: "傳訊息給建立者",
@@ -442,7 +442,7 @@ export const zh = {
     messageError: "訊息送出失敗，請稍後重試",
     // owner 動作:狀態 badge 下拉(標記重複+終止,二次確認 — v5 從 ⋮ 搬過來,
     // ⋮ 本身隨後由 owner 裁示刪除);優先權改卡面 chip 就地編輯(v2)
-    metaTypeLabel: "類型",
+    metaTypeLabel: "手冊",
     statusMenuLabel: "狀態操作",
     priorityLabel: "優先權",
     dueLabel: "到期日",
@@ -473,14 +473,14 @@ export const zh = {
     groupByLabel: "分組依據",
     groupByDue: "到期狀態",
     groupByExecutor: "負責人",
-    groupByType: "類型",
+    groupByType: "手冊",
     groupByStatus: "狀態",
     groupByPriority: "優先權",
     groupByNone: "不分組",
     displayOptions: "顯示方式",
     displayOptionsChangedLead: "顯示方式：已改為",
     laneExecutorLead: "負責人：",
-    laneTypeLead: "類型：",
+    laneTypeLead: "手冊：",
     laneStatusLead: "狀態：",
     lanePriorityLead: "優先權：",
     laneOverdue: "已逾期",

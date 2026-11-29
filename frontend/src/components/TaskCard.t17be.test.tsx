@@ -149,7 +149,7 @@ describe("T-17be ① 負責人 == 建立者 時藏掉建立者列", () => {
     const labels = Array.from(
       card.querySelectorAll(".card-meta__label")
     ).map((n) => n.textContent);
-    expect(labels).toEqual(["到期日", "類型"]);
+    expect(labels).toEqual(["到期日", "手冊"]);
   });
 
   it("keeps the 建立者 row when the ids differ but the DISPLAY NAMES are identical", async () => {
@@ -179,7 +179,7 @@ describe("T-17be ① 負責人 == 建立者 時藏掉建立者列", () => {
     const labels = Array.from(
       document.querySelectorAll(".card-meta__label")
     ).map((n) => n.textContent);
-    expect(labels).toEqual(["類型", "建立者"]);
+    expect(labels).toEqual(["手冊", "建立者"]);
   });
 
   it('keeps the 「-」 row when creatorId is "" (T-5012-shaped task) — empty is not an identity', async () => {
@@ -288,16 +288,16 @@ describe("T-17be ③ 執行者篩選文案「所有負責人」", () => {
     expect(filter.textContent?.trim()).toBe("所有負責人");
   });
 
-  it("leaves 所有類型 / 所有狀態 alone — the ambiguity was 「所有人」's alone", async () => {
+  it("leaves 所有手冊 / 所有狀態 alone — the ambiguity was 「所有人」's alone", async () => {
     // Same-shape scan, written down so a later reader does not "finish the
-    // job" by renaming these too: 所有類型/所有狀態 already name the noun they
+    // job" by renaming these too: 所有手冊/所有狀態 already name the noun they
     // filter, so they never had the 所有人 = 「所有的人」/「所有權人」 double
     // reading.
     __injectMockTask(mkTask({ title: "其它篩選" }));
     const { findByTestId } = renderPage();
     await openFiltersWhenReady();
     expect((await findByTestId("filter-type")).textContent?.trim()).toBe(
-      "所有類型"
+      "所有手冊"
     );
     // 狀態 opens with the 未結案 group preselected, so its trigger names that
     // group rather than the all-label. Emptying every axis makes it fall back to
