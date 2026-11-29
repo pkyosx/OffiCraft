@@ -2485,8 +2485,20 @@ button.chat__msg-file {
   resize: none;
   overflow-y: auto;
 }
+/* The placeholder is one line at card body size, cut with an ellipsis: a long
+ * recipient name must not wrap the empty box onto a second line. Only the
+ * placeholder shrinks — the field's own size stays ≥16px on touch (global.css),
+ * or iOS Safari zooms the page on focus. Chromium draws a textarea placeholder's
+ * ellipsis from the textarea's own text-overflow, WebKit from ::placeholder's. */
+.chat__input:placeholder-shown {
+  text-overflow: ellipsis;
+}
 .chat__input::placeholder {
   color: var(--color-text-muted);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .chat__input:focus {
   border-color: color-mix(in srgb, var(--color-accent) 40%, transparent);
