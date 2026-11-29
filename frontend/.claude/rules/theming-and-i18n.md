@@ -32,6 +32,8 @@ real mode 的 AuthGate：有 token 直接進 App；無 token 先打一次公開 
 
 ## i18n
 
+English labels and headings in Settings use sentence case: capitalize the first word and preserve proper nouns and acronyms. Examples: `Security settings`, `Boot`, `User language`.
+
 Locale 是 zh/en 封閉聯集；xian 是主題，不是語系。出貨的預設語言是英文（`i18n/defaultLanguage.ts`）；vitest（`src/test/setup.ts` 的 vi.mock）與 Playwright CT（`default-language-test-alias.ts`）都把它換成中文，因為大多數測試比對中文字。測預設本身的測試要拿回真的模組（`i18n/index.test.tsx` 的 `importWithShippedDefaultLanguage`）。mobile 的 720 斷點由 useIsMobile.ts 與 CSS media query 各自使用，改動時要兩側同改。
 
 可帶參數的文案要拆成可覆寫的靜態葉子，由 i18n/compose.ts 組裝；不可在 dictionary 直接放 interpolation function。句中參數用 lead/tail，只有空格差異用 sp；狀態映射也用靜態可覆寫葉子。compose 測試要釘住 zh/en 的逐字輸出。

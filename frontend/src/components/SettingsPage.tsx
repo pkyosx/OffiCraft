@@ -1299,6 +1299,18 @@ export function SettingsPage({
         <button
           type="button"
           className="set-entry"
+          data-testid="settings-security-entry"
+          onClick={() => setView({ kind: "security" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <ShieldIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.security}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+        <button
+          type="button"
+          className="set-entry"
           data-testid="settings-params-entry"
           onClick={() => setView({ kind: "params" })}
         >
@@ -1318,18 +1330,6 @@ export function SettingsPage({
             <GearIcon size={18} />
           </span>
           <span className="set-entry__name">{t.settings.advanced}</span>
-          <ChevronRightIcon size={18} className="set-entry__chev" />
-        </button>
-        <button
-          type="button"
-          className="set-entry"
-          data-testid="settings-security-entry"
-          onClick={() => setView({ kind: "security" })}
-        >
-          <span className="set-entry__icon set-entry__icon--neutral">
-            <ShieldIcon size={18} />
-          </span>
-          <span className="set-entry__name">{t.settings.security}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
       </SetEntryGroup>
@@ -1591,6 +1591,7 @@ function ServerParams({
   function commitWardenCredLifetime() {
     if (!settings || wardenCredLifetimeDraft === null) return;
     const days = Number(wardenCredLifetimeDraft);
+    // Keep this range aligned with the server's 422 validation.
     if (!Number.isFinite(days) || days < 1 || days > 400) { setRangeError(true); setWardenCredLifetimeDraft(null); return; }
     const n = Math.round(days * WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY);
     setWardenCredLifetimeDraft(null);
@@ -2253,7 +2254,7 @@ function ServerParams({
                   value={wardenCredLifetimeDraft ?? String(Number((settings.wardenCredentialLifetimeSecs / WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY).toFixed(6)))}
                   onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
                   onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
-                <span className="param-pct__sign">{t.tasks.dueLeadDayMany}</span>
+                <span className="param-pct__sign">{t.tasks.dueLeadDayOne}</span>
               </div>
             </div>
             </>

@@ -2359,7 +2359,7 @@ export const en: Dict = {
   settings: {
     title: "Settings",
     software: "System update & backup",
-    security: "Security",
+    security: "Security settings",
     homeGroupContext: "Context",
     homeGroupSystem: "System",
     homeGroupAppearance: "Appearance",
@@ -2368,8 +2368,8 @@ export const en: Dict = {
     // Settings section now, no longer inside the role journal.
     globalContext: "Global context",
     roles: "Roles",
-    params: "General",
-    advanced: "Advanced",
+    params: "General settings",
+    advanced: "Advanced settings",
     // ── theme management (T-16a1 P3b): moved here from the profile dropdown ──
     themeManage: "Theme",
     themeTabAppearance: "Appearance",
@@ -2484,7 +2484,7 @@ export const en: Dict = {
     catalogHash: "MCP catalog hash",
     developerMode: "Developer mode",
     developerModeSub:
-      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary.",
+      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary. User language and User additions are always editable.",
     userPrefsSection: "User preferences",
     globalSection: "Boot",
     systemName: "System interaction",
@@ -2496,7 +2496,7 @@ export const en: Dict = {
     dutyHeading: "Duty",
     dutyNote:
       "Other members read this to decide what to bring to this role; it appears on the roster every member sees at boot.",
-    userLanguageName: "User Language",
+    userLanguageName: "User language",
     userLanguageSub:
       "The language members write to you in · follows the display language until you edit it",
     termGlossaryName: "Term glossary",
@@ -2524,7 +2524,7 @@ export const en: Dict = {
     bootDocNoteHistoryTail:
       " versions, counted in SAVES rather than in time — a run of small saves pushes the older ones out. Sync to default is never affected and is always available.",
     bootDocSaveConfirmUserLanguage:
-      "Save this User Language document? Every member that boots after the save reads this content.",
+      "Save this User language document? Every member that boots after the save reads this content.",
     bootDocSaveConfirmBoot:
       "Save these boot steps? Broken boot steps stop members booting after this from coming online, with no error message anywhere. Check the preview before saving; if it does go wrong, open Default content in the version history and press Sync to default.",
     bootDocSaveConfirmSystem:
@@ -2540,7 +2540,7 @@ export const en: Dict = {
     docExpand: "Expand this document",
     docCollapse: "Collapse this document",
     historyBootSystemTitle: "System interaction · version history",
-    historyUserLanguageTitle: "User Language · version history",
+    historyUserLanguageTitle: "User language · version history",
     historyTermGlossaryTitle: "Term glossary · version history",
     historyBootClaudeTitle: "Boot steps (Claude Code) · version history",
     historyBootCodexTitle: "Boot steps (Codex CLI) · version history",

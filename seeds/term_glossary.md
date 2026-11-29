@@ -26,10 +26,10 @@ If the user writes one of the Chinese screen names in this table, it means the E
 | Roles | 角色 |
 | Duty | 職責 |
 | Insight | 判準 |
-| General | 一般設定 |
-| Advanced | 進階設定 |
+| General settings | 一般設定 |
+| Advanced settings | 進階設定 |
 | System update & backup | 系統更新與備份 |
-| Security | 安全性 |
+| Security settings | 安全性設定 |
 | Theme | 主題 |
 | Preferences | 偏好設定 |
 | Member | 成員 |

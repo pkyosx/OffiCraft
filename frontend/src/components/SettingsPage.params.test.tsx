@@ -85,7 +85,8 @@ describe("SettingsPage · 參數調整", () => {
       </I18nProvider>
     );
     const text = utils.container.textContent ?? "";
-    expect(text.indexOf(s.params)).toBeGreaterThan(text.indexOf(s.roles));
+    expect(text.indexOf(s.security)).toBeGreaterThan(text.indexOf(s.software));
+    expect(text.indexOf(s.params)).toBeGreaterThan(text.indexOf(s.security));
     expect(text.indexOf(s.advanced)).toBeGreaterThan(text.indexOf(s.params));
   });
 
@@ -118,6 +119,22 @@ describe("SettingsPage · 參數調整", () => {
     const diskUsage = utils.getByLabelText(s.diskUsageInterval) as HTMLInputElement;
     expect(diskUsage.value).toBe("3600");
     expect(rows.indexOf(diskUsage)).toBe(rows.indexOf(loginRecheck) + 1);
+    utils.unmount();
+
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const english = render(
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>
+      );
+      fireEvent.click(english.getByTestId("settings-security-entry"));
+      const wardenLifetime = await english.findByLabelText("Machine login lifetime");
+      expect(wardenLifetime.nextElementSibling?.textContent).toBe("day");
+      english.unmount();
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 
   it("一般設定 holds only the suggested replies and the due-soon reminder, 安全性 the login and machine credential lifetimes, and 進階設定 every other knob", async () => {
@@ -131,7 +148,7 @@ describe("SettingsPage · 參數調整", () => {
     general.unmount();
 
     const security = await openParams("security");
-    expect(security.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
+    expect(security.getByRole("heading", { level: 1 }).textContent).toBe("安全性設定");
     expect(rowNames(security.container)).toEqual(SECURITY_ROWS);
     security.unmount();
 
@@ -284,10 +301,19 @@ describe("SettingsPage · 參數調整", () => {
     const days = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     expect(days.value).toBe("1.157407");
 
+    fireEvent.change(days, { target: { value: "2" } });
+    fireEvent.blur(days);
+    await waitFor(async () =>
+      expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(172800),
+    );
+    expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 172800 });
+
     fireEvent.change(days, { target: { value: "1.157407" } });
     fireEvent.blur(days);
-    expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000);
-    expect(patch).not.toHaveBeenCalled();
+    await waitFor(async () =>
+      expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000),
+    );
+    expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 100000 });
 
     fireEvent.change(days, { target: { value: "7" } });
     fireEvent.blur(days);
@@ -319,7 +345,7 @@ describe("SettingsPage · 參數調整", () => {
       expect(days.value).toBe("400");
     }
     expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(34560000);
-    expect(patch).toHaveBeenCalledTimes(4);
+    expect(patch).toHaveBeenCalledTimes(6);
     patch.mockRestore();
   });
 

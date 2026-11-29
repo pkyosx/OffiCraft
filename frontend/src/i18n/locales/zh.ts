@@ -2406,7 +2406,7 @@ export const zh = {
     title: "設定",
     // landing entries
     software: "系統更新與備份",
-    security: "安全性",
+    security: "安全性設定",
     homeGroupContext: "情境",
     homeGroupSystem: "系統",
     homeGroupAppearance: "外觀",
