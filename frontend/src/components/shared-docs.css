@@ -134,13 +134,12 @@
   align-items: flex-start;
   gap: 16px;
   padding: 18px 20px;
-  flex-wrap: wrap;
 }
 .shared-docs__head-text {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  flex: 1 1 240px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 .shared-docs__title {

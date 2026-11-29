@@ -1,5 +1,6 @@
 // The pencil and version-history icons on a document's first line (files card,
-// lore card, a global-context DocCard, the Insight card): both are the task
+// file page, lore card, a global-context DocCard, the Insight card, task manual
+// §3): both are the task
 // card's 24px icon buttons, side by side in that order, on the header's first
 // line and inside the card, while the title group beside them keeps a real
 // share of the row and never runs under them. A title group squeezed to
@@ -13,11 +14,15 @@
 //     head) → Insight 320: icons drop below the title line
 //   drop `flex: 1 1 auto` from `.doc-card__file` → DocCard 1440: title group
 //     under 40% of the head
+//   `.shared-docs__head { flex-wrap: wrap }` with `.shared-docs__head-text {
+//     flex: 1 1 240px }` → file page 320/390: icons drop below the text
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { DocHeadIconsStory } from "./stories/DocHeadIconsStory";
 import { InsightBadgeNarrowStory } from "./stories/InsightBadgeNarrowStory";
 import { LoreRowHeadStory } from "./stories/LoreRowHeadStory";
+import { ManualDocUsageStory } from "./stories/ManualDocUsageStory";
+import { SharedDocDetailStory } from "./stories/SharedDocDetailStory";
 import { SharedDocsListStory } from "./stories/SharedDocsListStory";
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
@@ -29,6 +34,8 @@ interface Surface {
   titleGroup: string;
   edit: string;
   history: string;
+  /** The title group's least share of the head's width (default 0.4). */
+  minTitleShare?: number;
 }
 
 const FILES: Surface = {
@@ -38,6 +45,26 @@ const FILES: Surface = {
   titleGroup: ".lore-row__badges",
   edit: '[data-testid="shared-doc-edit-info"]',
   history: '[data-testid="shared-doc-history"]',
+};
+const FILE_PAGE: Surface = {
+  name: "file page",
+  card: ".shared-docs__head",
+  head: ".shared-docs__head",
+  titleGroup: ".shared-docs__head-text",
+  edit: '[data-testid="shared-doc-edit"]',
+  history: '[data-testid="shared-doc-versions"]',
+};
+const MANUAL_SOP: Surface = {
+  name: "task manual §3",
+  card: '[data-testid="manual-section-3"]',
+  head: ".manual-sec__head",
+  titleGroup: ".manual-sec__title",
+  edit: '[data-testid="manual-def-edit-3"]',
+  history: '[data-testid="doc-history-entry-task_manual_sop"]',
+  // The §3 head also carries the section number and the size readout, and
+  // its short title keeps its natural width, so a share of the head says
+  // nothing here; overlap and first-line placement still apply.
+  minTitleShare: 0,
 };
 const LORE: Surface = {
   name: "lore card",
@@ -72,11 +99,12 @@ async function measure(page: Page, s: Surface) {
       return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, width: b.width, height: b.height };
     };
     return [...document.querySelectorAll(s.card)].map((card) => {
-      const head = card.querySelector(s.head);
+      const head = card.matches(s.head) ? card : card.querySelector(s.head);
       const group = card.querySelector(s.titleGroup);
       const edit = card.querySelector(s.edit);
       const history = card.querySelector(s.history);
-      const parts = group ? [...group.children].map(r).filter((b) => b.width > 0) : [];
+      const children = group ? [...group.children].map(r).filter((b) => b.width > 0) : [];
+      const parts = group && children.length === 0 ? [r(group)] : children;
       const firstTop = parts.length ? Math.min(...parts.map((p) => p.top)) : NaN;
       const firstLine = parts.filter((p) => p.top < firstTop + 4);
       return {
@@ -130,7 +158,7 @@ async function expectIconPair(page: Page, s: Surface, tag: string) {
     expect.soft(c.history!.left, `${what}: history not right after the pencil`).toBeGreaterThanOrEqual(c.edit!.right - 0.5);
     expect.soft(c.history!.left - c.edit!.right, `${what}: gap between pencil and history`).toBeLessThanOrEqual(8);
     expect.soft(Math.abs(c.history!.top - c.edit!.top), `${what}: pencil and history on one line`).toBeLessThanOrEqual(1);
-    expect.soft(group.width / head.width, `${what}: title group's share of the head`).toBeGreaterThanOrEqual(0.4);
+    expect.soft(group.width / head.width, `${what}: title group's share of the head`).toBeGreaterThanOrEqual(s.minTitleShare ?? 0.4);
   });
 }
 
@@ -159,6 +187,22 @@ for (const [width, wider] of VARIANTS) {
       await expect(cmp.locator(FILES.history).first()).toBeVisible();
       await widen(page);
       await expectIconPair(page, FILES, `[${variant}]`);
+    });
+
+    test(`${variant}: file page pencil and history are 24px, adjacent, on the first line beside an uncollapsed title group`, async ({ mount, page }) => {
+      await setup(page);
+      const cmp = await mount(<SharedDocDetailStory />);
+      await expect(cmp.locator(FILE_PAGE.history)).toBeVisible();
+      await widen(page);
+      await expectIconPair(page, FILE_PAGE, `[${variant}]`);
+    });
+
+    test(`${variant}: task manual §3 pencil and history are 24px, adjacent, on the first line beside an uncollapsed title group`, async ({ mount, page }) => {
+      await setup(page);
+      const cmp = await mount(<ManualDocUsageStory widthPx={width} />);
+      await expect(cmp.locator(MANUAL_SOP.history)).toBeVisible();
+      await widen(page);
+      await expectIconPair(page, MANUAL_SOP, `[${variant}]`);
     });
 
     test(`${variant}: lore card pencil and history are 24px, adjacent, on the first line beside an uncollapsed title group`, async ({ mount, page }) => {
