@@ -1,9 +1,9 @@
 // TaskCard — one M3 任務卡 (spec §3: all information on the card, no detail
 // page). COLLAPSED BY DEFAULT (mockup, owner 2026-07-13): the card head +
-// keys + progress + state notices + message box always show; CLICKING THE
+// keys + progress + message box always show; CLICKING THE
 // CARD (anywhere that is not an interactive element — owner mobile refactor
 // 2026-07-17, the chevron button is gone) expands the workflow timeline +
-// the embedded reply cards + the description. Top to bottom:
+// the embedded reply cards + the description + the state notices. Top to bottom:
 //
 //   head      — row 1 is the fixed badge row (☑ #<task id> badge · 優先權 chip
 //               (click → select-style dropdown, 高/中/低/凍結 incl. freeze) ·
@@ -37,8 +37,7 @@
 //               「task details 應該在回覆訊息的下面」 — only this block moved;
 //               the head's meta column stayed put). Expanded-only.
 //   notices   — task-state notices (可結案 / 重複於 / 強制結案), at the top of
-//               the workflow section, above its foldable body; on a collapsed
-//               card they sit at the card tail where that section would start.
+//               the workflow section, above its foldable body. Expanded-only.
 //   workflow  — the step timeline: status icon + tinted box (name + DoD + 耗時 pill); parallel
 //               stages grouped 「同時進行 · N 項並行」.
 //               Card-bearing steps embed their reply card INSIDE the step row
@@ -1527,9 +1526,8 @@ export function TaskCard({
             .join(" · ");
 
   // Task-state notices live at the top of the 工作流程 section, outside its
-  // foldable body so folding the steps never hides them. A collapsed card has
-  // no section, so they take the slot where it would start (the card tail) —
-  // 可結案 in particular must stay readable while scanning the list.
+  // foldable body so folding the steps never hides them. A collapsed card
+  // shows none of them.
   // 🔴 The 可結案 line carries no 結案 button: mark_task_done admits only the
   // task's own executor, and this cockpit is always the owner, so the button
   // could only ever 403 (TaskCard.force-done.test.tsx holds its absence).
@@ -2642,7 +2640,6 @@ export function TaskCard({
         />
       )}
       {msgError && <div className="task-card__error">{t.tasks.messageError}</div>}
-      {!expanded && stateNotices}
 
       {/* ── description (v5, owner 2026-07-17「task details 應該在回覆訊息的
            下面」): the 詳細敘述 sits BELOW the 傳訊息給 ○○… composer — the

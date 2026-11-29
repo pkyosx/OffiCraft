@@ -131,23 +131,14 @@ for (const width of [390, 1440]) {
 }
 
 for (const width of [390, 1280]) {
-  test(`a ready-to-close card shows its notice at the top of the 工作流程 section, above the steps, and keeps it under the bar when the section is folded @${width}px`, async ({
+  test(`a ready-to-close card shows no notice while collapsed; expanded, it sits at the top of the 工作流程 section, above the steps, and stays under the bar when the section is folded @${width}px`, async ({
     mount,
     page,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 1400 });
     const cmp = await mount(<TaskCardSectionsStory description="short" readyForDone />);
-    const notice = cmp.getByTestId("task-ready-done");
-    await expect(notice).toBeVisible();
-    await expect(notice).toContainText("負責人");
-    const collapsed = await cmp.evaluate((root: HTMLElement) => {
-      const n = root.querySelector('[data-testid="task-ready-done"]')!.getBoundingClientRect();
-      const composer = root.querySelector(".task-card__composer")!.getBoundingClientRect();
-      const c = root.querySelector(".task-card")!.getBoundingClientRect();
-      return { top: n.top, composerBottom: composer.bottom, inCard: n.left >= c.left && n.right <= c.right && n.bottom <= c.bottom };
-    });
-    expect.soft(collapsed.top, `[${width}px] collapsed notice below the composer`).toBeGreaterThanOrEqual(collapsed.composerBottom);
-    expect.soft(collapsed.inCard, `[${width}px] collapsed notice inside the card`).toBe(true);
+    await expect(cmp.locator(".task-card")).toBeVisible();
+    await expect(cmp.getByTestId("task-notices"), `[${width}px] no notice while the card is collapsed`).toHaveCount(0);
 
     await cmp.locator(".task-card__head").first().click();
     await expect(cmp.getByTestId("task-step")).toHaveCount(4);

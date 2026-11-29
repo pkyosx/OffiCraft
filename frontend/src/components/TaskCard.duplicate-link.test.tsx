@@ -2,7 +2,7 @@
 // id), so it never needs the original's row to be loaded.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { TaskCard } from "./TaskCard";
 import type { TaskView } from "../api/adapter";
@@ -53,7 +53,7 @@ function renderCard(task: TaskView) {
         onSetPriority={NOOP as never}
         onReassign={NOOP as never}
         onSendMessage={NOOP as never}
-        onHydrate={NOOP as never}
+        onHydrate={async () => task}
         onRemoveArtifact={NOOP as never}
       />
     </I18nProvider>
@@ -73,6 +73,8 @@ describe("T-c21e S1 重複原票列的編號", () => {
       duplicateOf: LONG_ID,
     });
     const { container } = renderCard(dupe);
+    expect(container.querySelector('[data-testid="task-duplicate-of"]')).toBeNull();
+    fireEvent.click(container.querySelector(".task-card__title")!);
 
     const text = container.textContent ?? "";
     // Was `toContain("T-1d82")` + `not.toContain(LONG_ID)`. The second half is
