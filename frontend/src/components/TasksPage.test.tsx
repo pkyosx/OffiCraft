@@ -1032,6 +1032,8 @@ describe("TasksPage", () => {
     // collapsed) — expand first.
     fireEvent.click(await findByTestId("task-card"));
     const embedded = await findByTestId("task-reply-card");
+    await waitFor(() => expect(embedded.querySelector(".reply-card__summary")).not.toBeNull());
+    fireEvent.click(embedded);
     // The SHARED M2 interior: the ai_pick option carries the AI 建議 tag.
     // Each chip WHOLE — its ordinal, its wording and exactly the tags earned.
     // The tagged

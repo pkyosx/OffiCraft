@@ -108,6 +108,7 @@ describe("TaskReplyCard", () => {
       </I18nProvider>
     );
     const card = await findByTestId("task-reply-card");
+    fireEvent.click(card);
     await waitFor(() =>
       expect(replyChips(card)).toEqual(["照角色手冊", "收到，照這樣做", "Mira 專屬", "先擱著，這週不碰"])
     );
@@ -141,10 +142,9 @@ describe("TaskReplyCard", () => {
     __injectMockReplyCard(mkCard({}));
     const fireDelta = captureSseCallback();
     const getSpy = vi.spyOn(api, "getReplyCard");
-    const { findAllByText } = renderCard();
+    renderCard();
     // Mount's unconditional refetch.
-    await findAllByText("寄出");
-    expect(getSpy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(1));
 
     // A waiting card must still react to the delta (it may have just been
     // answered on another surface and needs to flip in place).
@@ -256,7 +256,7 @@ describe("TaskReplyCard", () => {
     }
   });
 
-  it("an expanded card reads its status, own id and 跳到原訊息, then the asker block, its title, the divider and the question", async () => {
+  it("a card starts collapsed as its first line, asker block and title; opened it reads its status, own id and 跳到原訊息, then the asker block, its title, the divider and the question", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1a2b3c4d5e6f", body: "信已經寫好了", snoozedUntilTs: Date.now() / 1000 + 3600 }));
     __injectMockReplyCard(mkCard({ id: "rc-2" }));
     const mira = { id: "mira", name: "Mira", kind: "staff" } as unknown as Member;
@@ -276,6 +276,12 @@ describe("TaskReplyCard", () => {
     expect(card("rc-2").querySelector('[data-testid="reply-status-icon"]')?.getAttribute("data-state")).toBe("waiting");
 
     const first = card("rc-1a2b3c4d5e6f");
+    expect([...first.children].map((c) => c.className.split(" ")[0])).toEqual([
+      "reply-card__head",
+      "person-block",
+      "reply-card__summary",
+    ]);
+    fireEvent.click(first);
     const head = first.querySelector(".reply-card__head")!;
     expect([...head.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
       "複製完整請示卡 ID rc-1a2b3c4d5e6f",
@@ -301,12 +307,31 @@ describe("TaskReplyCard", () => {
     expect(window.location.hash).toBe("#office/chat/mira");
   });
 
+  it("a reply typed into an open card is still in its answer box after the card is collapsed and opened again", async () => {
+    __injectMockReplyCard(mkCard({}));
+    const { findByTestId } = renderCard();
+    const card = await findByTestId("task-reply-card");
+    fireEvent.click(card);
+    const box = await waitFor(() => {
+      const el = card.querySelector<HTMLTextAreaElement>(".reply-composer textarea");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    fireEvent.change(box, { target: { value: "先等我確認一下" } });
+    fireEvent.click(card.querySelector(".reply-card__summary")!);
+    expect(card.querySelector(".reply-composer")).toBeNull();
+    fireEvent.click(card);
+    await waitFor(() =>
+      expect(card.querySelector<HTMLTextAreaElement>(".reply-composer textarea")?.value).toBe("先等我確認一下"),
+    );
+  });
+
   it("a WAITING-hinted card loads eagerly on mount (waiting 卡照常)", async () => {
     __injectMockReplyCard(mkCard({}));
     const getSpy = vi.spyOn(api, "getReplyCard");
-    const { findAllByText } = renderHinted("waiting");
+    const { findByText } = renderHinted("waiting");
 
-    await findAllByText("寄出");
+    await findByText(mkCard({}).summary);
     expect(getSpy).toHaveBeenCalledTimes(1);
   });
 

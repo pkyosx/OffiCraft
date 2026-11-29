@@ -47,6 +47,7 @@ import { roleLabel } from "./PresenceBadge";
 import type { DocCommentRecipient } from "../lib/docComments";
 import { unlinkMentions } from "../lib/mentionLinks";
 import { ChevronRightIcon } from "./icons";
+import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
 import { JumpToMessageIcon } from "./replyCardActionIcons";
 import "./replies.css";
 import "./card-head.css";
@@ -59,6 +60,7 @@ export function TaskReplyCard({
   commentRecipientFor,
   members = [],
   workers = [],
+  openNonce = 0,
 }: {
   replyCardId: string;
   /** The bound step's read-time `reply_card_status` hint. ANSWERED or EXPIRED
@@ -73,28 +75,38 @@ export function TaskReplyCard({
   /** Who a document linked from the card is commented to, by author id;
    * absent ⇒ such documents open read-only. */
   commentRecipientFor?: (id: string) => DocCommentRecipient | null;
-  /** The rosters the 開卡人 chip names the asker from; an asker in neither is
+  /** The rosters the asker block names the asker from; an asker in neither is
    * read by id. */
   members?: Member[];
   workers?: OutsourceWorkerView[];
+  /** Changing it opens the card (a jump to it). */
+  openNonce?: number;
 }) {
   const { t, msg } = useI18n();
   const [, setRoute] = useHashRoute();
   const [card, setCard] = useState<ReplyCard | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  // Answered-card collapse (owner 2026-07-14): an answered card shows as a
-  // one-line summary unless expanded — or answered right here (doAnswer flips
-  // this true). Default collapsed.
-  const [answeredOpen, setAnsweredOpen] = useState(false);
+  // Every card starts collapsed (owner: 任務中的請示卡預設收合); an answered
+  // or expired one is a one-line summary, a waiting one the 請示 page's
+  // collapsed card. Answering here, or a jump to this card, opens it.
+  const [open, setOpen] = useState(false);
+  // A card that mounts after a jump already happened (its step folded and
+  // reopened) keeps the nonce it was born with and stays shut.
+  const seenNonceRef = useRef(openNonce);
+  useEffect(() => {
+    if (openNonce === seenNonceRef.current) return;
+    seenNonceRef.current = openNonce;
+    setOpen(true);
+  }, [openNonce]);
   // Lazy-load gate: an answered-hinted card does NOT fetch on mount (owner
   // 已回覆卡預設不載) — it loads only once expanded. A waiting/unknown card loads
-  // eagerly, as before. Separating the fetch gate from `answeredOpen` keeps the
+  // eagerly, as before. Separating the fetch gate from `open` keeps the
   // pre-existing "an eagerly-loaded answered card still collapses by default"
   // behaviour for the no-hint path (fixtures / a stale hint).
   const lazyTerminal =
     initialStatus === "answered" || initialStatus === "expired";
-  const shouldLoad = !lazyTerminal || answeredOpen;
+  const shouldLoad = !lazyTerminal || open;
   // Loaded-once guard so re-expanding never re-fires the load (answered cards
   // are terminal; the SSE effect + local re-answer keep a live card fresh).
   const loadedRef = useRef(false);
@@ -185,7 +197,7 @@ export function TaskReplyCard({
     try {
       await api.answerReplyCard(replyCardId, input);
       setActionError(null);
-      setAnsweredOpen(true); // you just answered — show the result, not a stub
+      setOpen(true); // you just answered — show the result, not a stub
       // The answer is IN — the card is one-shot, so a rejection here would show
       // answerError next to an ask that can never be answered again.
       try {
@@ -227,7 +239,7 @@ export function TaskReplyCard({
     try {
       await api.provideReplyCardSecret(replyCardId, value);
       setActionError(null);
-      setAnsweredOpen(true);
+      setOpen(true);
     } catch (e) {
       console.warn("TaskReplyCard: secret provide failed");
       setActionError(t.replies.secretProvideError);
@@ -260,7 +272,7 @@ export function TaskReplyCard({
   // fetches the full card on expand.
   const terminal =
     card?.status === "answered" || card?.status === "expired";
-  if ((lazyTerminal || terminal) && !answeredOpen) {
+  if ((lazyTerminal || terminal) && !open) {
     const expiredStub =
       card?.status === "expired" || statusRef.current === "expired";
     // The collapsed line prints EVERY circled option, joined by the locale's
@@ -288,7 +300,7 @@ export function TaskReplyCard({
           aria-label={t.tasks.expandReply}
           title={t.tasks.expandReply}
           data-testid="task-reply-card-expand"
-          onClick={() => setAnsweredOpen(true)}
+          onClick={() => setOpen(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
           <span
@@ -341,6 +353,16 @@ export function TaskReplyCard({
         className="reply-card task-reply-card"
         data-testid="task-reply-card"
         data-reply-card-id={replyCardId}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        aria-label={open ? t.tasks.collapseReply : t.tasks.expandReply}
+        onClick={(e) => {
+          if (isCardToggleClick(e, ".reply-composer")) setOpen(!open);
+        }}
+        onKeyDown={(e) => {
+          if (isCardToggleKey(e)) setOpen(!open);
+        }}
       >
         <header className="reply-card__head">
           <ReplyCardStatusIcon state={headState} />
@@ -359,17 +381,21 @@ export function TaskReplyCard({
                 </button>
               )}
             </div>
-            {terminal && (
+            {terminal ? (
               <button
                 type="button"
                 className="reply-card__fold reply-card__fold--open task-reply-card__collapse"
                 aria-label={t.tasks.collapseReply}
                 title={t.tasks.collapseReply}
                 data-testid="task-reply-card-collapse"
-                onClick={() => setAnsweredOpen(false)}
+                onClick={() => setOpen(false)}
               >
                 <ChevronRightIcon size={14} />
               </button>
+            ) : (
+              <span className={`reply-card__fold${open ? " reply-card__fold--open" : ""}`} aria-hidden="true">
+                <ChevronRightIcon size={14} />
+              </span>
             )}
           </div>
         </header>
@@ -411,13 +437,13 @@ export function TaskReplyCard({
             <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
           </div>
         )}
-        {card && <hr className="reply-card__divider" />}
-        {card?.body && (
+        {open && card && <hr className="reply-card__divider" />}
+        {open && card?.body && (
           <Markdown source={card.body} className="reply-card__body doc-md" />
         )}
         {/* QUESTION-side attachments (T-5e8a): thumbnails/chips under the body,
          * on every status — click an image to preview in the lightbox. */}
-        {card && (
+        {open && card && (
           <ReplyCardQuestionAttachments card={card} />
         )}
 
@@ -426,10 +452,10 @@ export function TaskReplyCard({
         )}
         {actionError && <div className="reply-card__error">{actionError}</div>}
 
-        {card &&
+        {open && card &&
           (card.status === "waiting" ? (
-            // No autoFocusSecret: a waiting card here is on screen without anyone
-            // opening it, including when it arrives while the task card is open.
+            // No autoFocusSecret: the card may have been opened by a jump, not
+            // by the owner pressing it.
             <ReplyCardWaitingBody card={card} onAnswer={doAnswer} onProvideSecret={doProvideSecret} />
           ) : card.status === "expired" ? (
             <ReplyCardExpiredBody card={card} />

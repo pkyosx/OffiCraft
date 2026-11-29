@@ -10,11 +10,12 @@ type Box = { left: number; right: number; width: number };
 
 for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
-    test(`width ${width} ${language}: a step's waiting reply card keeps its options and answer box readable and inside it`, async ({ mount, page }) => {
+    test(`width ${width} ${language}: a step's waiting reply card, opened, keeps its options and answer box readable and inside it`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 1400 });
       const cmp = await mount(<TaskCardReplyCardStory language={language} />);
       await cmp.locator(".task-card__title").first().click();
       const card = cmp.locator('[data-testid="task-reply-card"]');
+      await card.locator(".reply-card__summary").click();
       await expect(card.locator(".reply-option").first()).toBeVisible();
       const g = await card.evaluate((el) => {
         const b = (e: Element): Box => {

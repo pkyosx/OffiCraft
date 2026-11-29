@@ -251,8 +251,9 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
     fireEvent.click(card); // expand
     expect(card.getAttribute("aria-expanded")).toBe("true");
 
-    // The waiting card hydrates inside its step row; wait for the thumbnail.
+    // The waiting card hydrates inside its step row; open it and wait for the thumbnail.
     const embedded = await findByTestId("task-reply-card");
+    fireEvent.click(embedded);
     const thumb = await waitFor(() => {
       const el = embedded.querySelector('img[role="button"]');
       expect(el).toBeTruthy();
@@ -308,7 +309,7 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
     expect(follows(badge, prio)).toBeTruthy();
   });
 
-  it("the 等我回覆 jump lives in the status dropdown: badge → 查看等我回覆卡 expands, reopens a folded 工作流程 and scrolls to the embedded reply card", async () => {
+  it("the 等我回覆 jump lives in the status dropdown: badge → 查看等我回覆卡 expands, reopens a folded 工作流程, scrolls to the embedded reply card and opens it", async () => {
     const scrollCalls: Element[] = [];
     Element.prototype.scrollIntoView = function (this: Element) {
       scrollCalls.push(this);
@@ -376,6 +377,7 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
       );
       expect(target).toBeTruthy();
       expect(waiting.contains(target!)).toBe(true);
+      expect(target!.getAttribute("aria-expanded")).toBe("true");
     });
 
     // Re-running the jump while already expanded never collapses the card,
@@ -395,7 +397,13 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
       );
       expect(target).toBeTruthy();
       expect(waiting.contains(target!)).toBe(true);
+      expect(target!.getAttribute("aria-expanded")).toBe("true");
     });
+
+    // Folding and reopening 工作流程 without a jump leaves the card shut.
+    fireEvent.click(wfHead);
+    fireEvent.click(wfHead);
+    expect(waiting.querySelector('[data-testid="task-reply-card"]')!.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("with earlier answered cards in the timeline, the 等我回覆 jump scrolls to the WAITING card, not the DOM-first one", async () => {

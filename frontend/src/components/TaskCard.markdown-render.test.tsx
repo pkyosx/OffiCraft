@@ -146,6 +146,7 @@ describe("TaskCard markdown render (T-13af)", () => {
       try {
         const { container, findByTestId } = renderCard(mkTask({}), vi.fn(async () => detail));
         fireEvent.click(await findByTestId("task-card"));
+        fireEvent.click(await findByTestId("task-reply-card"));
         await within(container).findByRole("link", { name: "附錄.md" });
 
         expect(await commentOnLink(container, "規格.md", "att-111111111111")).toBe("Mira");

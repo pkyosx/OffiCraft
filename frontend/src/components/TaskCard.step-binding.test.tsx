@@ -423,7 +423,7 @@ describe("TaskCard 卡綁 step", () => {
     ]);
   });
 
-  it("keeps a WAITING card fully open (the collapse applies to answered cards only)", async () => {
+  it("starts a WAITING card collapsed — first line, asker and title — and a click on it shows the question and options", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-wait" }));
     __injectMockTask(
       mkTask({
@@ -445,9 +445,17 @@ describe("TaskCard 卡綁 step", () => {
     const { findByTestId, queryByTestId } = renderPage();
     fireEvent.click(await findByTestId("task-card"));
     const embedded = await findByTestId("task-reply-card");
-    await waitFor(() => {
-      expect(embedded.querySelectorAll(".reply-option")).toHaveLength(2);
-    });
+    await waitFor(() => expect(embedded.querySelector(".reply-card__summary")).not.toBeNull());
+    expect(embedded.getAttribute("aria-expanded")).toBe("false");
+    expect(embedded.querySelector('[data-testid="reply-card-asker"]')).not.toBeNull();
+    expect(embedded.querySelectorAll(".reply-option")).toHaveLength(0);
+    expect(embedded.querySelector(".reply-composer")).toBeNull();
     expect(queryByTestId("task-reply-card-expand")).toBeNull();
+
+    fireEvent.click(embedded);
+    expect(embedded.getAttribute("aria-expanded")).toBe("true");
+    expect(embedded.querySelectorAll(".reply-option")).toHaveLength(2);
+    fireEvent.click(embedded.querySelector(".reply-card__summary")!);
+    expect(embedded.getAttribute("aria-expanded")).toBe("false");
   });
 });

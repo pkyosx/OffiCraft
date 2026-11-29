@@ -545,6 +545,7 @@ export function TaskCard({
   // below (after the hydrate wiring) fires on every detail/expand change
   // until the card exists.
   const [replyScrollPending, setReplyScrollPending] = useState(false);
+  const [replyJump, setReplyJump] = useState<{ id: string; n: number }>({ id: "", n: 0 });
   // Same pending-flag shape for the 等待外部 step jump (T-c514). Kept as its own
   // flag rather than a shared "scroll to something" one: the two resolve their
   // target differently (reply card id vs step status) and can in principle both
@@ -687,7 +688,8 @@ export function TaskCard({
     expanded && !hasDetail && hydrateError && !hydrating && task.progressTotal > 0;
 
   // 等我回覆 badge jump (v3): once the expanded card has rendered its embedded
-  // reply card (post-hydrate), scroll it into view and clear the pending flag.
+  // reply card (post-hydrate), open it, scroll it into view and clear the
+  // pending flag.
   // The target is the WAITING gate's card, pinned by the step's replyCardId
   // through the data-reply-card-id attribute — a timeline can carry earlier
   // answered (collapsed) cards, and the DOM-first card would be the wrong one
@@ -714,6 +716,7 @@ export function TaskCard({
         )
       : cards[0];
     if (el) {
+      setReplyJump((prev) => ({ id: el.getAttribute("data-reply-card-id") ?? "", n: prev.n + 1 }));
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       setReplyScrollPending(false);
     }
@@ -1489,7 +1492,7 @@ export function TaskCard({
         )}
         {/* The step's reply card lives IN the step (owner 2026-07-14) — the
          * whole timeline only renders while the card is expanded, so no extra
-         * gating here. Answered cards collapse inside TaskReplyCard. */}
+         * gating here. Every card starts collapsed inside TaskReplyCard. */}
         {step.replyCardId !== "" && (
           <TaskReplyCard
             key={step.replyCardId}
@@ -1499,6 +1502,7 @@ export function TaskCard({
             commentRecipientFor={docCommentRecipientFor}
             members={members}
             workers={workers}
+            openNonce={replyJump.id === step.replyCardId ? replyJump.n : 0}
           />
         )}
       </div>
