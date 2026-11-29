@@ -4,7 +4,7 @@
 // seam as before (mock adapter here; validation parity with the server); the
 // PATCH echo is adopted, an invalid % snaps back to the server-confirmed value.
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
@@ -76,6 +76,8 @@ function rowNames(container: HTMLElement): string[] {
 beforeEach(() => {
   __resetMock();
 });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("SettingsPage · 參數調整", () => {
   it("the landing lists the params entry after 角色誌", () => {
@@ -303,7 +305,7 @@ describe("SettingsPage · 參數調整", () => {
     const days = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     expect(days.value).toBe("1.157407");
 
-    fireEvent.change(days, { target: { value: "1.157407" } });
+    fireEvent.change(days, { target: { value: "1.1574070" } });
     fireEvent.blur(days);
     await waitFor(async () =>
       expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000),
