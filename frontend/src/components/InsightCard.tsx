@@ -157,6 +157,7 @@ export function InsightCard({ roleKey }: InsightCardProps) {
           <EditHistoryIcons
             edit={{
               label: t.settings.edit,
+              subject: t.mp.insight,
               testId: "insight-edit",
               onClick: startEdit,
               // Load gate (T-2d99): you cannot edit what has not arrived, or
@@ -191,6 +192,7 @@ export function InsightCard({ roleKey }: InsightCardProps) {
                  * keeps the old text. */
                 <DocumentHistoryEntry
                   kind="insight"
+                  subject={t.mp.insight}
                   docKey={roleKey}
                   title={t.settings.historyInsightTitle}
                   currentContent={{ text: insight.text }}

@@ -11,20 +11,27 @@ interface IconButtonProps {
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  /** Which document the button acts on, appended to its accessible name so a
+   * list of cards does not read as a row of identical buttons. */
+  subject?: string;
 }
+
+const named = (label: string, subject?: string) =>
+  subject ? `${label} ${subject}` : label;
 
 export function EditIconButton({
   label,
   onClick,
   disabled,
   testId,
+  subject,
 }: IconButtonProps & { label: string }) {
   return (
     <button
       type="button"
       className="card-head__icon-btn"
       data-testid={testId}
-      aria-label={label}
+      aria-label={named(label, subject)}
       title={label}
       disabled={disabled}
       onClick={onClick}
@@ -39,6 +46,7 @@ export function HistoryIconButton({
   onClick,
   disabled,
   testId,
+  subject,
 }: IconButtonProps & { label?: string }) {
   const { t } = useI18n();
   const name = label ?? t.settings.historyTitle;
@@ -47,7 +55,7 @@ export function HistoryIconButton({
       type="button"
       className="card-head__icon-btn"
       data-testid={testId}
-      aria-label={name}
+      aria-label={named(name, subject)}
       title={name}
       disabled={disabled}
       onClick={onClick}

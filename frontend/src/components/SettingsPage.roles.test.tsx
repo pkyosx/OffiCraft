@@ -105,7 +105,7 @@ describe("SettingsPage · #settings/roles deep-link (T-f074 正職 ➕👤)", ()
     // (findAll — the localized title renders in both the breadcrumb and the h1)
     const titles = await utils.findAllByText(zh.office.role.assistant);
     expect(titles.length).toBeGreaterThan(0);
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     expect(utils.getByTestId("doc-card-status-badge").textContent).toBe(
       "與預設內容同步"
     );
@@ -394,7 +394,7 @@ describe("SettingsPage · 自訂角色 改名 (custom-only rename)", () => {
   it("offers NO rename on a seed role's detail page", async () => {
     const utils = await openRolesLog();
     fireEvent.click(utils.getByText(zh.office.role.assistant));
-    await utils.findAllByRole("button", { name: zh.settings.edit }); // 編輯 renders (doc + insight cards)
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     expect(utils.queryByLabelText(zh.settings.renameRole)).toBeNull();
   });
 });

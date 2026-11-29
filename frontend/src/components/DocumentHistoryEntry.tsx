@@ -57,6 +57,8 @@ export interface DocumentHistoryEntryProps {
   docKey: string;
   /** Names the document the list belongs to, in the list's own header. */
   title: string;
+  /** Appended to the icon's accessible name (see `HistoryIconButton`). */
+  subject?: string;
   /** Overrides the one-line note under that header (the 任務定義 page needs it:
    * its 用途／識別鍵 edits are not versioned at all). */
   note?: string;
@@ -100,6 +102,7 @@ export function DocumentHistoryEntry(props: DocumentHistoryEntryProps) {
     <>
       <HistoryIconButton
         testId={`doc-history-entry-${props.kind}`}
+        subject={props.subject}
         disabled={props.disabled}
         onClick={() => setOpen(true)}
       />

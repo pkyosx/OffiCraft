@@ -986,6 +986,7 @@ function DefinitionCard({
             <DocumentHistoryEntry
               kind="task_manual_sop"
               docKey={manual.typeKey}
+              subject={t.settings.manualQ3}
               title={t.settings.historySopTitle}
               note={t.settings.historySopSub}
               currentContent={{ sop_md: manual.sopMd }}

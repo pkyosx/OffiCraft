@@ -2259,6 +2259,7 @@ function LoreRow({
           <EditHistoryIcons
             edit={{
               label: t.lore.actionEdit,
+              subject: `#${entry.id} ${entry.title}`,
               testId: "lore-edit",
               onClick: () => setEditing(true),
             }}
@@ -2267,6 +2268,7 @@ function LoreRow({
                 kind="lore_entry"
                 docKey={entry.id}
                 title={`#${entry.id} ${entry.title}`}
+                subject={`#${entry.id} ${entry.title}`}
                 currentContent={{ title: entry.title, body: entry.body }}
                 onRestored={(restored) => onRestored(entry.id, restored)}
               />

@@ -64,7 +64,7 @@ async function openRoleDoc() {
   const utils = openSettings();
   fireEvent.click(utils.getByText(s.roles));
   fireEvent.click(await utils.findByText(zh.office.role.assistant));
-  await utils.findAllByRole("button", { name: s.edit });
+  await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
   return utils;
 }
 
@@ -73,7 +73,7 @@ async function openCustomDoc() {
   const utils = openSettings();
   fireEvent.click(utils.getByText(s.globalContext));
   fireEvent.click(await utils.findByText(s.customName));
-  await utils.findAllByRole("button", { name: s.edit });
+  await utils.findAllByRole("button", { name: `${s.edit} ${s.customName}` });
   return utils;
 }
 
@@ -100,10 +100,10 @@ describe("DocCard", () => {
     await mockApi.saveGlobalContext("第二版");
     const utils = await openCustomDoc();
 
-    const edit = utils.getByRole("button", { name: s.edit });
+    const edit = utils.getByRole("button", { name: `${s.edit} ${s.customName}` });
     expect(edit.getAttribute("data-testid")).toBe("doc-card-edit");
     expect(edit.textContent).toBe("");
-    const history = utils.getByRole("button", { name: s.historyTitle });
+    const history = utils.getByRole("button", { name: `${s.historyTitle} ${s.customName}` });
     expect(history.getAttribute("data-testid")).toBe("doc-history-entry-global_context");
     expect(history.textContent).toBe("");
 

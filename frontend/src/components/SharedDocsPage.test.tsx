@@ -235,14 +235,15 @@ describe("SharedDocsPage", () => {
     ];
     expect(actionStates(api規格)).toEqual(linkActions);
     expect(actionStates(row(boardId))).toEqual(linkActions);
-    const pencil = (id: string) => {
-      const b = within(row(id)).getByTestId("shared-doc-edit-info");
-      return [b.getAttribute("aria-label"), b.title];
-    };
-    expect([pencil("sd-3f9a2c71b0e4"), pencil(shotId), pencil("sd-0c41e97a2b58")]).toEqual([
-      ["編輯名稱與說明 Review Rule", "編輯名稱與說明"],
-      ["編輯名稱與說明 Shot", "編輯名稱與說明"],
-      ["編輯連結 API 規格", "編輯連結"],
+    const names = (id: string) =>
+      ["shared-doc-edit-info", "shared-doc-history"].map((testId) => {
+        const b = within(row(id)).getByTestId(testId);
+        return [b.getAttribute("aria-label"), b.title];
+      });
+    expect([names("sd-3f9a2c71b0e4"), names(shotId), names("sd-0c41e97a2b58")]).toEqual([
+      [["編輯名稱與說明 Review Rule", "編輯名稱與說明"], ["版本紀錄 Review Rule", "版本紀錄"]],
+      [["編輯名稱與說明 Shot", "編輯名稱與說明"], ["版本紀錄 Shot", "版本紀錄"]],
+      [["編輯連結 API 規格", "編輯連結"], ["版本紀錄 API 規格", "版本紀錄"]],
     ]);
   });
 
@@ -355,7 +356,7 @@ describe("SharedDocsPage", () => {
       null,
       await updatedAt("sd-3f9a2c71b0e4"),
     ]);
-    fireEvent.click(within(row("sd-3f9a2c71b0e4")).getByRole("button", { name: "版本紀錄" }));
+    fireEvent.click(within(row("sd-3f9a2c71b0e4")).getByTestId("shared-doc-history"));
     fireEvent.click(await waitFor(() => within(document.body).getByTestId("sd-versions-open-1")));
     fireEvent.click(await waitFor(() => within(document.body).getByTestId("doc-history-modal-restore")));
     fireEvent.click(within(document.body).getByTestId("doc-history-restore-confirm-btn"));

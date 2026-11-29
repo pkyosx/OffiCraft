@@ -507,7 +507,7 @@ function RowActions({
       >
         <PencilIcon size={14} />
       </button>
-      <HistoryIconButton testId="shared-doc-history" onClick={onHistory} />
+      <HistoryIconButton testId="shared-doc-history" subject={doc.name} onClick={onHistory} />
       <button
         type="button"
         className="card-head__icon-btn"

@@ -694,14 +694,16 @@ describe("設定 › 任務手冊 — detail", () => {
     await findByTestId("manual-definition-card");
 
     // Only ③ 該怎麼做? — the SOP is the one versioned document on this page.
-    expect(getAllByRole("button", { name: zh.settings.historyTitle })).toHaveLength(1);
+    expect(
+      getAllByRole("button", { name: `${zh.settings.historyTitle} ${zh.settings.manualQ3}` }),
+    ).toHaveLength(1);
     const entry = getByTestId("doc-history-entry-task_manual_sop");
     expect(getByTestId("manual-section-3").contains(entry)).toBe(true);
     expect(entry.previousElementSibling).toBe(getByTestId("manual-def-edit-3"));
     for (const block of [1, 2]) {
       const section = getByTestId(`manual-section-${block}`);
       expect(within(section).getByTestId(`manual-def-edit-${block}`)).toBeTruthy();
-      expect(within(section).queryByRole("button", { name: zh.settings.historyTitle })).toBeNull();
+      expect(within(section).queryByTestId("doc-history-entry-task_manual_sop")).toBeNull();
     }
 
     fireEvent.click(getByTestId("manual-def-edit-3"));

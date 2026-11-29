@@ -145,13 +145,13 @@ describe("SettingsPage · global-context 4 blocks", () => {
   it("使用者自訂 starts in sync with its empty default, and a save marks it modified", async () => {
     const utils = await openRolesLog();
     fireEvent.click(utils.getByText(s.customName));
-    await utils.findByRole("button", { name: s.edit });
+    await utils.findByRole("button", { name: `${s.edit} ${s.customName}` });
     expect(utils.getByTestId("doc-card-status-badge").textContent).toBe(
       "與預設內容同步"
     );
     expect(utils.container.querySelector(".doc-card__file code")).toBeNull();
 
-    fireEvent.click(utils.getByRole("button", { name: s.edit }));
+    fireEvent.click(utils.getByRole("button", { name: `${s.edit} ${s.customName}` }));
     const editor = utils.container.querySelector("textarea");
     expect(editor).toBeTruthy();
     fireEvent.change(editor!, { target: { value: "多用 emoji 回覆 owner" } });

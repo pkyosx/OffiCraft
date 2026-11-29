@@ -141,7 +141,7 @@ for (const [language, label] of Object.entries(EDIT_LABELS)) {
     await page.setViewportSize({ width: 390, height: 900 });
     const cmp = await mount(<InsightBadgeNarrowStory />);
 
-    const edit = cmp.getByRole("button", { name: label.edit, exact: true });
+    const edit = cmp.getByRole("button", { name: `${label.edit} ${label.title}`, exact: true });
     const editor = cmp.locator("textarea.doc-editor");
     const done = cmp.getByRole("button", { name: label.done, exact: true });
     await edit.click();

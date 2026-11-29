@@ -506,6 +506,7 @@ export function DocCard({
             <EditHistoryIcons
               edit={{
                 label: t.settings.edit,
+                subject: heading?.label ?? title,
                 testId: "doc-card-edit",
                 onClick: startEdit,
                 /* T-2d99: a null doc means the mount fetch has not landed (or
@@ -521,6 +522,7 @@ export function DocCard({
               history={
                 history && doc !== null && (
                   <DocumentHistoryEntry
+                    subject={heading?.label ?? title}
                     {...history}
                     onReset={onReset ? () => void run(() => onReset()) : undefined}
                     disabled={busy}

@@ -44,14 +44,14 @@ async function openUserCustomDoc() {
   fireEvent.click(utils.getByText(s.globalContext));
   await utils.findByText(s.systemName);
   fireEvent.click(utils.getByText(s.customName));
-  await utils.findByRole("button", { name: s.edit });
+  await utils.findByRole("button", { name: `${s.edit} ${s.customName}` });
   return utils;
 }
 
 /** Enter edit mode on the FIRST doc card of the page (the role page's second
  * editor is the insight card, which has its own entry). */
 function startEditing(utils: Utils) {
-  fireEvent.click(utils.getAllByRole("button", { name: s.edit })[0]);
+  fireEvent.click(utils.getAllByTestId("doc-card-edit")[0]);
 }
 
 async function openHistory(utils: Utils, kind: string) {
@@ -329,7 +329,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText("臨時角色"));
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
 
     const [target] = await mockApi.listDocumentHistory(
@@ -673,7 +673,7 @@ describe("SettingsPage · 版本紀錄", () => {
     goSettingsRoot();
     fireEvent.click(utils.getByText(s.globalContext));
     fireEvent.click(await utils.findByText(s.customName));
-    await utils.findByRole("button", { name: s.edit });
+    await utils.findByRole("button", { name: `${s.edit} ${s.customName}` });
     await openHistory(utils, "global_context");
     expect(await probe(s.customName, "global_context")).toEqual({
       surface: s.customName,
@@ -684,7 +684,7 @@ describe("SettingsPage · 版本紀錄", () => {
     goSettingsRoot();
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
     expect(await probe("seed role", "role_definition")).toEqual({
       surface: "seed role",
@@ -696,7 +696,7 @@ describe("SettingsPage · 版本紀錄", () => {
     goSettingsRoot();
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText("臨時角色"));
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
     expect(await probe(customKey, "role_definition")).toEqual({
       surface: customKey,
@@ -891,7 +891,7 @@ describe("SettingsPage · 版本紀錄", () => {
       await utils.findByText(label);
       const deletable = utils.queryByTestId(`role-delete-${roleKey}`) !== null;
       fireEvent.click(utils.getByText(label));
-      await utils.findAllByRole("button", { name: s.edit });
+      await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
       await openHistory(utils, "role_definition");
       return readNote(`${s.roles} › ${label}`, deletable);
     };
@@ -989,7 +989,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
 
     await waitFor(() =>

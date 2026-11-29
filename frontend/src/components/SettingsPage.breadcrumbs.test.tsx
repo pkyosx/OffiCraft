@@ -91,7 +91,7 @@ describe("SettingsPage · unified breadcrumb header (T-8f6e)", () => {
     fireEvent.click(utils.getByText(s.roles));
     await utils.findByText(`+ ${s.addRole}`);
     fireEvent.click(utils.getByText(zh.office.role.assistant));
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     expectHeader(utils, [s.title, s.roles, zh.office.role.assistant]);
   });
 
@@ -222,7 +222,7 @@ describe("SettingsPage · crumb jumps write the hash (lib/hashRoute)", () => {
     fireEvent.click(utils.getByText(s.roles));
     await utils.findByText(`+ ${s.addRole}`);
     fireEvent.click(utils.getByText(zh.office.role.assistant));
-    await utils.findAllByRole("button", { name: s.edit });
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
 
     fireEvent.click(utils.getByRole("button", { name: s.roles }));
     await utils.findByText(`+ ${s.addRole}`); // the roles list is back

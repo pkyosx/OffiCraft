@@ -50,7 +50,7 @@ afterEach(() => {
 /** Render a card, wait for its load to land, and open the editor. */
 async function openEditor(ui: React.ReactElement) {
   const utils = render(<I18nProvider>{ui}</I18nProvider>);
-  const editBtn = await utils.findByRole("button", { name: s.edit });
+  const editBtn = await utils.findByRole("button", { name: `${s.edit} ${mp.insight}` });
   await waitFor(() => expect((editBtn as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(editBtn);
   fireEvent.change(utils.container.querySelector(".doc-editor")!, {

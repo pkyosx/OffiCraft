@@ -222,7 +222,7 @@ describe("LorePage — 變灰", () => {
     expect(mid.querySelector('[data-testid="lore-dropped-tag"]')!.textContent).toBe("讀不到");
     const foldedBody = mid.querySelector('[data-testid="lore-body"]')!;
     expect([foldedBody.textContent, foldedBody.classList.contains("lore-row__body--clamped")]).toEqual(["短", true]);
-    expect(mid.querySelector('.lore-row__actions [data-testid="lore-edit"]')!.getAttribute("aria-label")).toBe("編輯");
+    expect(mid.querySelector('.lore-row__actions [data-testid="lore-edit"]')!.getAttribute("aria-label")).toBe("編輯 #mid 短");
     expect(mid.lastElementChild!.getAttribute("data-testid")).toBe("lore-message-box");
     expect(mid.querySelector<HTMLElement>('[data-testid="lore-fold-mark"]')!.title).toBe("展開");
 
@@ -3167,6 +3167,7 @@ describe("LorePage — 類型選單", () => {
 /** An open card's head actions are the borderless 編輯 pencil and 版本紀錄
  * icon, then the 收合 chevron, at every width. */
 function expectHeadActions(row: HTMLElement) {
+  const subject = `#${row.dataset.entryId} ${row.querySelector(".lore-row__title")!.textContent}`;
   const actions = row.querySelector<HTMLElement>(".lore-row__actions")!;
   expect(Array.from(actions.children).map((el) => el.className)).toEqual([
     "card-head__icons",
@@ -3179,12 +3180,13 @@ function expectHeadActions(row: HTMLElement) {
       b.getAttribute("data-testid"),
       b.textContent,
       b.getAttribute("aria-label"),
+      b.getAttribute("title"),
       b.querySelector("svg") !== null,
     ]),
   ).toEqual([
-    ["BUTTON", "lore-edit", "", "編輯", true],
-    ["BUTTON", "doc-history-entry-lore_entry", "", "版本紀錄", true],
-    ["SPAN", "lore-fold-mark", "", null, true],
+    ["BUTTON", "lore-edit", "", `編輯 ${subject}`, "編輯", true],
+    ["BUTTON", "doc-history-entry-lore_entry", "", `版本紀錄 ${subject}`, "版本紀錄", true],
+    ["SPAN", "lore-fold-mark", "", null, "收合", true],
   ]);
   expect(parts.slice(0, 2).map((b) => b.className)).toEqual(["card-head__icon-btn", "card-head__icon-btn"]);
 }

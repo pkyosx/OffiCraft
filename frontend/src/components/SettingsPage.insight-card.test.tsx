@@ -59,7 +59,7 @@ async function openRolePage(roleLabel: string, dict: typeof zh | typeof en = zh)
   );
   fireEvent.click(utils.getByText(dict.settings.roles));
   fireEvent.click(await utils.findByText(roleLabel));
-  await utils.findAllByRole("button", { name: dict.settings.edit });
+  await utils.findAllByRole("button", { name: `${dict.settings.edit} ${dict.settings.dutyHeading}` });
   return utils;
 }
 
@@ -238,7 +238,8 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const card = insightCard(utils)!;
 
     const history = within(card).getByTestId("doc-history-entry-insight");
-    expect(history.getAttribute("aria-label")).toBe(s.historyTitle);
+    expect(history.getAttribute("aria-label")).toBe(`${s.historyTitle} ${mp.insight}`);
+    expect(history.getAttribute("title")).toBe(s.historyTitle);
     expect(history.textContent).toBe("");
     fireEvent.click(history);
 
@@ -270,7 +271,7 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage(zh.office.role.assistant);
     const card = insightCard(utils)!;
 
-    const edit = within(card).getByRole("button", { name: s.edit });
+    const edit = within(card).getByRole("button", { name: `${s.edit} ${mp.insight}` });
     expect(edit.getAttribute("data-testid")).toBe("insight-edit");
     expect(edit.textContent).toBe("");
     await waitFor(() => expect((edit as HTMLButtonElement).disabled).toBe(false));
