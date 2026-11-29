@@ -245,3 +245,39 @@ for (const vp of VIEWPORTS) for (const panel of PANELS) for (const c of CASES) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+for (const vp of VIEWPORTS) {
+  test(`${vp.name}: an unbreakable long name ellipses instead of pushing the card open`, async ({
+    mount,
+    page,
+  }) => {
+    // A member name is free text the owner types; a long latin one has no
+    // break opportunity, so unless the name half may ellipse it sets the row's
+    // min-content width and the whole card grows past the viewport.
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    const cmp = await mount(
+      <IdentityActionsRowStory name="OffiCraftAutomationTesterLongName" />,
+    );
+    const card = (await cmp.getByTestId("story-identity").boundingBox())!;
+    expect(card.width, `${vp.name}: card width vs viewport`).toBeLessThanOrEqual(vp.width);
+    const name = cmp.locator(".mp-identity__name");
+    const nameBox = (await name.boundingBox())!;
+    expect(
+      nameBox.x + nameBox.width,
+      `${vp.name}: name right edge`,
+    ).toBeLessThanOrEqual(card.x + card.width + 1);
+    expect(nameBox.width, `${vp.name}: name still visible`).toBeGreaterThan(20);
+
+    if (vp.width <= 375) {
+      // The box geometry above is satisfied by `min-width: 0` alone, which
+      // lets the box shrink while the text runs on underneath; a rendered "…"
+      // leaves no geometric trace, so the ellipsis is read off the declaration.
+      const clip = await name.evaluate((el) => ({
+        overflowing: el.scrollWidth - el.clientWidth,
+        textOverflow: getComputedStyle(el).textOverflow,
+      }));
+      expect(clip.overflowing, `${vp.name}: name is actually clipped`).toBeGreaterThan(0);
+      expect(clip.textOverflow, `${vp.name}: truncation shows an ellipsis`).toBe("ellipsis");
+    }
+  });
+}

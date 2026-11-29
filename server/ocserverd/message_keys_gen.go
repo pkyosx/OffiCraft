@@ -188,6 +188,8 @@ var messageKeys = map[string]bool{
 	"chat.send":                                        true,
 	"chat.stoppingQueueHintSuffix":                     true,
 	"chat.suggestedRepliesClose":                       true,
+	"chat.suggestedRepliesEditChip":                    true,
+	"chat.suggestedRepliesEditGlyph":                   true,
 	"chat.suggestedRepliesEmpty":                       true,
 	"chat.suggestedRepliesLabel":                       true,
 	"chat.suggestedRepliesLoadError":                   true,

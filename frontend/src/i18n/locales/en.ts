@@ -1417,7 +1417,9 @@ export const en: Dict = {
     suggestedRepliesLabel: "Suggested replies",
     suggestedRepliesSub: "Sentences you can drop in with one tap when chatting with this member or answering their reply cards.",
     suggestedRepliesEmpty: "No sentences just for this member yet.",
-    suggestedRepliesLoadError: "Couldn't load the suggested replies. Press the Suggested replies button in the header to try again.",
+    suggestedRepliesEditGlyph: "+",
+    suggestedRepliesEditChip: "Suggested replies",
+    suggestedRepliesLoadError: "Couldn't load the suggested replies. Press “+ Suggested replies” below the message box to try again.",
     suggestedRepliesSaveError: "Suggested replies did not save. The list now shows what the server holds.",
     suggestedRepliesClose: "Close",
     galleryTabImages: "Images",
@@ -1625,6 +1627,7 @@ export const en: Dict = {
   },
   mp: {
     back: "Back",
+    roleLink: (role: string) => `Role definition: ${role}`,
     backToReplies: "Back to Ask",
     backToTasks: "Back to Task",
     avatarUpload: "Change avatar",
@@ -2506,7 +2509,7 @@ export const en: Dict = {
     catalogHash: "MCP catalog hash",
     developerMode: "Developer mode",
     developerModeSub:
-      "When on, the boot documents in Global context can be edited. User Language and User additions are always editable.",
+      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and RESUME SUMMARY. User Language and User additions are always editable.",
     userPrefsSection: "User preferences",
     globalSection: "BOOT",
     systemName: "System interaction",

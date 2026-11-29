@@ -95,11 +95,9 @@ import {
   InboxIcon,
   SearchIcon,
   SendIcon,
-  SuggestedRepliesIcon,
   TasksIcon,
   TextCursorIcon,
   TrashIcon,
-  UserGearIcon,
 } from "./icons";
 import { chatDeletable } from "../lib/chatDelete";
 import { useChatDelete } from "../hooks/useChatDelete";
@@ -332,7 +330,6 @@ export function ChatArea({
   rosterSettled = false,
   onOpenDetail,
   onOpenTasks,
-  onOpenRoleSettings,
   waitingReplyCount = 0,
   onOpenReplies,
   suggestedReplies,
@@ -378,9 +375,6 @@ export function ChatArea({
   // tasks. Optional — absent = no button (an outsource peer's tasks are not
   // separable from every other worker's, so the jump would lie).
   onOpenTasks?: () => void;
-  // T-dfae 角色設定圖示: jump to this peer's role definition page. Optional —
-  // absent = no button (an outsource peer has no role to define).
-  onOpenRoleSettings?: () => void;
   /** Waiting 請示卡 this peer opened (snoozed excluded), for the badge. */
   waitingReplyCount?: number;
   /** Jump to the 請示 page narrowed to this peer's waiting cards. */
@@ -398,7 +392,7 @@ export function ChatArea({
   /** Absent where the sentences cannot be edited: a peer off the roster, or
    * before the first read has answered. */
   onSaveSuggestedReplies?: (next: string[]) => void;
-  /** Present after a failed first read: the header button reads again instead. */
+  /** Present after a failed first read: the edit chip reads again instead. */
   onRetrySuggestedReplies?: () => void;
   // T-94c1 就地喚醒: wake this member from the chat itself (calls activateMember
   // in the parent). Optional — absent = no in-chat wake button (an outsource
@@ -2517,12 +2511,7 @@ export function ChatArea({
   }
 
   const showSuggestedReplies = Boolean(onSaveSuggestedReplies || onRetrySuggestedReplies) && !composerLocked;
-  const topActionCount = [
-    Boolean(onOpenReplies),
-    Boolean(onOpenTasks),
-    Boolean(onOpenRoleSettings),
-    showSuggestedReplies,
-  ].filter(Boolean).length;
+  const topActionCount = [Boolean(onOpenReplies), Boolean(onOpenTasks)].filter(Boolean).length;
 
   return (
     // Drag-drop staging surface: dropping files anywhere over the chat window
@@ -2586,10 +2575,9 @@ export function ChatArea({
             </div>
           ) : null}
         </div>
-        {/* T-dfae (owner 2026-07-17, 紅框 on this corner): two jump buttons
-         * beside the gallery toggle. Both are OPTIONAL — the caller wires them
-         * only where the jump is real (a roster member). An outsource / released
-         * peer gets NEITHER: it has no role to define, and its tasks are not
+        {/* The 請示卡 and task jumps beside search and the gallery toggle. Both
+         * are OPTIONAL — the caller wires them only where the jump is real. An
+         * outsource / released peer gets no task jump: its tasks are not
          * separable (every worker collapses to the single "outsource" executor
          * key, so a task jump would show OTHER workers' tasks too). Same
          * no-dead-click rule as onOpenDetail above — we do not advertise a jump
@@ -2637,40 +2625,6 @@ export function ChatArea({
                   onKeyDown={(e) => e.stopPropagation()}
                 >
                   <TasksIcon size={17} />
-                </button>
-              )}
-              {onOpenRoleSettings && (
-                <button
-                  type="button"
-                  className="chat__header-action"
-                  aria-label={t.chat.roleSettingsLink}
-                  title={t.chat.roleSettingsLink}
-                  data-testid="chat-header-role-settings"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenRoleSettings();
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <UserGearIcon size={17} />
-                </button>
-              )}
-              {showSuggestedReplies && (
-                <button
-                  ref={suggestedRepliesButtonRef}
-                  type="button"
-                  className="chat__header-action"
-                  aria-label={t.chat.suggestedRepliesLabel}
-                  title={t.chat.suggestedRepliesLabel}
-                  data-testid="chat-header-suggested-replies"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onSaveSuggestedReplies) setSuggestedRepliesOpen(true);
-                    else onRetrySuggestedReplies?.();
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <SuggestedRepliesIcon size={17} />
                 </button>
               )}
             </div>
@@ -3222,6 +3176,19 @@ export function ChatArea({
                 allMemberSuggestedReplies ?? [],
               )}
               testId="chat-suggested-replies"
+              edit={
+                showSuggestedReplies
+                  ? {
+                      glyph: t.chat.suggestedRepliesEditGlyph,
+                      label: t.chat.suggestedRepliesEditChip,
+                      buttonRef: suggestedRepliesButtonRef,
+                      onClick: () => {
+                        if (onSaveSuggestedReplies) setSuggestedRepliesOpen(true);
+                        else onRetrySuggestedReplies?.();
+                      },
+                    }
+                  : undefined
+              }
               onPick={(suggestion) => {
                 setDraft((cur) => appendSuggestion(cur, suggestion));
                 inputRef.current?.focus();

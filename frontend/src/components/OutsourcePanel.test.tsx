@@ -782,12 +782,10 @@ describe("OutsourcePanel", () => {
     expect(sub.querySelector(".lifecycle-dot")).toBeNull();
     expect(screen.getByTestId("chat-header-activity").getAttribute("aria-label")).toBe("閒置，查看運行狀況");
     expect(screen.getByTestId("chat-header-presence").closest(".presence-avatar")).not.toBeNull();
-    // T-dfae: the chat header's 任務/角色設定 buttons are wired ONLY for roster
-    // members. An outsource peer has no role to define, and its tasks are not
-    // separable from every other worker's (all collapse to the single
-    // "outsource" executor key) — so BOTH jumps must stay absent here rather
-    // than lie. Keyed off the live labels the member header does render.
-    expect(within(sub).queryByLabelText(zh.chat.roleSettingsLink)).toBeNull();
+    // The chat header's task jump is wired ONLY for roster members: an
+    // outsource peer's tasks are not separable from every other worker's (all
+    // collapse to the single "outsource" executor key), so it must stay absent
+    // here rather than lie. Keyed off the live label the member header renders.
     expect(within(sub).queryByLabelText(zh.chat.tasksLink)).toBeNull();
     // The row carries the open-chat highlight.
     const row = await findByTestId("outsource-row-ow-1");

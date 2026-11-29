@@ -143,13 +143,16 @@ beforeEach(() => {
 });
 
 describe("MonitorPage entry — MemberDetailPanel unified Change", () => {
-  it("shows the Change button once an online session's detail is opened", async () => {
+  it("shows the Change button and a role pill that opens the role in Settings once an online session's detail is opened", async () => {
     renderMonitor();
     // Open the member's detail from the Monitor AI-session row.
     fireEvent.click(await screen.findByText("Eva"));
     await waitFor(() => {
       expect(screen.getByTestId("mp-change")).toBeTruthy();
     });
+
+    fireEvent.click(screen.getByRole("button", { name: "角色定義：特助" }));
+    await waitFor(() => expect(window.location.hash).toBe("#settings/roles/assistant"));
   });
 
   it("relocates through relocateMember when Change confirms a new machine", async () => {

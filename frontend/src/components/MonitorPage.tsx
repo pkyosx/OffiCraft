@@ -42,7 +42,7 @@ import {
   findSessionFor,
   isReportingTelemetry,
 } from "../lib/runtime";
-import { useHashRoute } from "../lib/hashRoute";
+import { roleSettingsOpener, useHashRoute } from "../lib/hashRoute";
 import { Avatar } from "./Avatar";
 import { avatarKindForMember } from "../lib/avatarKind";
 import { DiskUsageBreakdown, DiskUsageCell } from "./DiskUsageCell";
@@ -211,6 +211,7 @@ export function MonitorPage() {
       <MemberDetailPanel
         member={detail}
         onBack={() => setDetailId(null)}
+        onOpenRoleSettings={roleSettingsOpener(detail.role)}
         onActivate={async (machineId) => {
           // Return the result (T-7fa1) — the Monitor entry renders the SAME
           // MemberDetailPanel, so it must feed it the same verdict.

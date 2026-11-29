@@ -1490,7 +1490,9 @@ export const zh = {
     suggestedRepliesLabel: "建議回覆",
     suggestedRepliesSub: "與這位成員對話、回覆他開的請示卡時可一鍵帶入的句子。",
     suggestedRepliesEmpty: "這位成員還沒有專屬的句子。",
-    suggestedRepliesLoadError: "建議回覆載入失敗，再按一次標頭的建議回覆按鈕會重新載入",
+    suggestedRepliesEditGlyph: "＋",
+    suggestedRepliesEditChip: "常用回覆",
+    suggestedRepliesLoadError: "載入失敗，點輸入框下方的「＋ 常用回覆」重試",
     suggestedRepliesSaveError: "建議回覆沒有存成功，畫面已換回伺服器上的內容。",
     suggestedRepliesClose: "關閉",
     galleryTabImages: "圖片",
@@ -1680,6 +1682,7 @@ export const zh = {
   },
   mp: {
     back: "返回",
+    roleLink: (role: string) => `角色定義：${role}`,
     backToReplies: "返回請示",
     backToTasks: "返回任務",
     avatarUpload: "更換頭像",
@@ -2547,7 +2550,7 @@ export const zh = {
     upgrade: "升級到最新版",
     catalogHash: "MCP 目錄雜湊",
     developerMode: "開發者模式",
-    developerModeSub: "打開後可以修改全域情境裡的開機文件。使用者語言與使用者自訂隨時都能修改。",
+    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 PROMPT 與 RESUME SUMMARY。使用者語言與使用者自訂隨時都能修改。",
     // ── 角色誌 ──
     // 十份文件依 owner 的讀法分三組（定稿 2026-08-24）：上線 → 下線 → 任務事件。
     // 分組是版面上的分群，不是「能不能改」的真相來源（那是 server 的答案）。

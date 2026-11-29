@@ -19,7 +19,7 @@ import type { ChatTab } from "../lib/chatGroups";
 import { readCollapsed, writeCollapsed } from "../lib/chatGroupCollapse";
 import type { TaskTypeView } from "../api/adapter";
 import { joinSessionRuntime, findSessionFor } from "../lib/runtime";
-import { useHashRoute } from "../lib/hashRoute";
+import { roleSettingsOpener, useHashRoute } from "../lib/hashRoute";
 import { openChatAttachErrorScope } from "../lib/chatDraftStore";
 import {
   updateCachedWorkerAvatar,
@@ -41,7 +41,6 @@ import "./office.css";
 type ChatSlotName =
   | "onOpenDetail"
   | "onOpenTasks"
-  | "onOpenRoleSettings"
   | "waitingReplyCount"
   | "onOpenReplies"
   | "suggestedReplies"
@@ -594,6 +593,7 @@ export function OfficePage({
         member={detail}
         onBack={backFromDetail}
         backLabel={detailBackLabel}
+        onOpenRoleSettings={roleSettingsOpener(detail.role)}
         // Presence contract: activate writes desired_state=online INTENT only; we
         // refetch and let server-driven presence surface waking → online. No
         // optimistic green here.
@@ -773,7 +773,6 @@ export function OfficePage({
         slots: {
           onOpenDetail: undefined,
           onOpenTasks: undefined,
-          onOpenRoleSettings: undefined,
           ...repliesSlots(releasedPeer.id),
           suggestedReplies: undefined,
           allMemberSuggestedReplies: undefined,
@@ -804,7 +803,6 @@ export function OfficePage({
           slots: {
             onOpenDetail: () => setWorkerDetailId(workerPeer.id),
             onOpenTasks: undefined,
-            onOpenRoleSettings: undefined,
             ...repliesSlots(workerPeer.id),
             ...suggestedRepliesSlots(workerPeer.id),
             taskTypeKey: workerPeer.taskTypeKey,
@@ -834,14 +832,6 @@ export function OfficePage({
               onOpenDetail: () => setDetailId(selected.id),
               onOpenTasks: () =>
                 setRoute({ page: "tasks", executorId: selected.id }),
-              onOpenRoleSettings: selected.role
-                ? () =>
-                    setRoute({
-                      page: "settings",
-                      settingsRoles: true,
-                      roleKey: selected.role,
-                    })
-                : undefined,
               ...repliesSlots(selected.id),
               ...suggestedRepliesSlots(selected.id),
               // A staff member can hold several tasks of different types at once.

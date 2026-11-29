@@ -12,8 +12,10 @@
  *     frontend/.claude/rules/css-layout-traps.md).
  *   • MANY SUGGESTIONS — they wrap onto further lines, and the row is capped
  *     so a long list cannot push the composer (and the whole card under it)
- *     down the page. Past the cap the row scrolls, so nothing is unreachable.
- * Both are measured in visual-guards/suggested-replies.ct.spec.tsx. */
+ *     down the page. Past the cap the SENTENCES scroll, so nothing is
+ *     unreachable; the edit chip stays outside that scroll area, so it is
+ *     always in view.
+ * Both are measured in visual-guards/chat-suggested-replies.ct.spec.tsx. */
 
 .suggested-replies {
   display: flex;
@@ -22,17 +24,30 @@
   align-items: flex-start;
   box-sizing: border-box;
   width: 100%;
-  /* 132px is the chat composer's own ceiling, declared at office.css `.chat__input
-   * { max-height: 132px }` — NOT in lib/autosize.ts, which this comment used to
-   * cite and which contains no such number (autosize.ts grows the box UP TO
-   * whatever the stylesheet caps it at). The two
-   * bounded, scrolling boxes that stack here use the SAME number so neither can
-   * quietly grow taller than the other. Measured at 390px with five entries: it
-   * shows four lines and leaves the fifth half-visible, which is the scroll
-   * hint doing its job. */
-  max-height: 132px;
-  overflow-y: auto;
   padding: 6px 0 0;
+}
+
+/* Shrinks to its content, so a short list keeps the edit chip on the same line;
+ * once the sentences need the full width, the chip drops to its own line. */
+.suggested-replies__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: flex-start;
+  flex: 0 1 auto;
+  min-width: 0;
+  /* The whole row keeps to 132px, the chat composer's own ceiling, declared at
+   * office.css `.chat__input { max-height: 132px }`. The two bounded, scrolling
+   * boxes that stack here use the SAME number so neither can quietly grow
+   * taller than the other. 126 = 132 less the row's 6px top padding. */
+  max-height: 126px;
+  overflow-y: auto;
+}
+/* With the edit chip on its own line under the list, also less the 6px gap and
+ * the chip's ~30px line. Two lines show whole and the third half, which is the
+ * scroll hint. */
+.suggested-replies__list:not(:last-child) {
+  max-height: 90px;
 }
 
 /* The chip. Deliberately lighter than `.reply-option` — a reply card's options
@@ -60,6 +75,17 @@
 
 .suggested-replies__chip:hover {
   border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
+/* Same dashed border and muted text as the editor's 「新增一句」
+ * (settings.css `.sugg-edit__add`). */
+.suggested-replies__chip--edit {
+  border: 1px dashed color-mix(in srgb, var(--color-overlay) 18%, transparent);
+  background: transparent;
+  color: var(--color-text-muted);
+}
+.suggested-replies__chip--edit:hover {
+  color: var(--color-text-strong);
 }
 
 .chat-suggested-replies__dialog {

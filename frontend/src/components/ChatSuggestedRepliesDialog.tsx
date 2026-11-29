@@ -8,7 +8,7 @@ import "./chat-groups.css";
 import { InfoHint } from "./InfoHint";
 import "./suggested-replies.css";
 
-/** One member's chat 建議回覆, opened from the chat room's header. */
+/** One member's chat 建議回覆, opened from the chip that ends the composer's suggestion row. */
 export function ChatSuggestedRepliesDialog({
   memberName,
   replies,

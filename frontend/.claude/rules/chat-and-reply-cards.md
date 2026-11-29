@@ -5,6 +5,10 @@ paths:
   - "src/components/RepliesPage*"
   - "src/components/TaskReplyCard*"
   - "src/components/TaskCardMessageBox*"
+  - "src/components/SuggestedReplies*"
+  - "src/components/suggested-replies.css"
+  - "src/components/MemberDetailPanel.tsx"
+  - "visual-guards/identity-role-pill*"
   - "src/components/ScheduledMessagesCard*"
   - "visual-guards/chat-*"
   - "visual-guards/stories/Chat*"
@@ -132,6 +136,12 @@ ChatReplyCard 的 doReanswer 保留單卡 refetch：終態 delta 可能被刻意
 ## 聊天室標頭的請示卡跳轉（`#replies/opener/<memberId>`）
 
 聊天室標頭最左邊那顆（正職、外包、已釋出的對象都有，由 OfficePage 的 `repliesSlots` 接）：徽章是 `useReplyCardWaitingCountFrom`——跟 nav 徽章同一份 waiting 陣列、只數 `from` 是這位的，不另打請求。按下去到 `#replies/opener/<id>`：RepliesPage 選中等待回覆、把開卡人種成那一位、清掉其他欄位與編號（照任務頁 `#tasks/executor/<id>` 的種法），但 hash 留著，重新整理照樣是同一個畫面；畫面上的卡就是徽章數的那幾張，等待回覆的張數也一樣。之後換標籤不動 hash；「清除篩選」導回 `#replies`。route 還在時重新整理會再種一次開卡人與標籤，即使 owner 已經改過（已接受）。`#replies/card/<id>` 進來時反過來清掉開卡人、優先序與期限，查到那張卡後選中它所屬的標籤，那張卡是誰開的、什麼狀態都看得到。空清單：有欄位生效（`narrowing`）時任何標籤都印「沒有符合篩選條件」，否則印該標籤自己的空狀態（等待回覆是 ✓）。測試在 `RepliesPage.id-filter.test.tsx`、`ChatArea.header-actions.test.tsx`、`OfficePage.chat-header-replies.test.tsx`；窄寬的標頭由 `visual-guards/chat-suggested-replies.ct.spec.tsx` 量。
+
+## 聊天室標頭圖示、常用回覆晶片與角色藥丸
+
+聊天室標頭右邊只有請示卡跳轉、任務跳轉（只有名冊成員）、搜尋、檔案與圖片。編輯成員專屬建議回覆的入口是輸入框下方建議回覆列最後一顆虛線晶片「＋ 常用回覆」（`SuggestedReplies` 的 `edit`，虛線與文字色照設定頁「新增一句」`.sugg-edit__add`）；出現條件是 ChatArea 的 `showSuggestedReplies`：正職與在職外包有、已釋出（composer 鎖住）沒有、清單讀到之前沒有；第一次讀取失敗時按它重讀，不開空對話框。晶片在句子的捲動區（`.suggested-replies__list`）外面：句子少時跟在最後一句後面同一行，句子佔滿整行時自己換到下一行；句子多到超過上限時只有句子捲動，整列（含晶片那行）仍不超過 132px，晶片永遠看得到、不用捲。晶片的「＋」`aria-hidden`，可及名稱只有「常用回覆」（`chat.suggestedRepliesEditGlyph` + `chat.suggestedRepliesEditChip`），帶 `aria-haspopup="dialog"`。成員沒有任何句子時這一列只有這顆晶片；其他框（請示卡、任務卡）不傳 `edit`，沒有句子照舊整列不畫。角色定義的入口在成員詳情身分卡（`MemberDetailPanel` 的 `onOpenRoleSettings`，Office 與 Monitor 都用 `hashRoute.ts` 的 `roleSettingsOpener`）：名字下面的角色是有框線、帶齒輪的藥丸鍵，由 `PresenceBadge` 的 `onOpenRole` 畫（不要在別處重刻 PresenceBadge 的 markup），名稱 `mp.roleLink`（「角色定義：特助」），到設定 › 角色誌選中該角色；只有有角色的正職（含特助），外包詳情與已釋出不變。
+
+手機（≤720px）標頭圖示四顆以上分成右對齊、平均的兩列（`chat__header-actions--stacked`，正職 4 → 2+2），三顆以下一列（外包）。一列排四顆在 320px 會把「OffiCraft RD」這種 12 個字母的名字截掉，所以四顆仍分兩列。標頭與晶片列量在 `visual-guards/chat-suggested-replies.ct.spec.tsx`，角色藥丸量在 `visual-guards/identity-role-pill.ct.spec.tsx`。
 
 ## 請示卡頁的 ID 篩選
 

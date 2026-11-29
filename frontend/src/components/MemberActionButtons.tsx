@@ -197,8 +197,8 @@ interface MemberActionButtonsProps {
   /** How far up 停止 → 加速停止 → 強制停止 this actor already is — i.e. WHICH
    * rung the single ladder button currently is. Both panels derive it from the
    * SAME `stopLadderStageOf` over the SAME wire fields.
-   * Defaults to `none`: a caller that knows nothing about wind-downs (the
-   * IdentityRealIdStory fixture) gets the un-escalated row, never a kill button.
+   * Defaults to `none`: a caller that knows nothing about wind-downs gets the
+   * un-escalated row, never a kill button.
    */
   stage?: StopLadderStage;
   onSpawn?: () => void;
