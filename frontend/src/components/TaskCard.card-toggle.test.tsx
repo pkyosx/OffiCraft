@@ -12,7 +12,7 @@
 //   3. An active text selection (drag ending on the card) is not a toggle.
 //   4. The badge row reads 狀態 icon · ☑ #<task id> · 優先權, label-free; the
 //      id badge is not on the title line or in the meta stack.
-//   5. The 等我回覆 jump (v5): the status badge drops a menu whose 查看等我回覆卡
+//   5. The 等我回覆 jump (v5): the status badge drops a menu whose 跳到等待處
 //      item expands + scrolls to the embedded reply card.
 
 import { describe, it, expect, beforeEach } from "vitest";
@@ -358,7 +358,7 @@ describe("TaskCard whole-card toggle (mobile refactor)", () => {
     expect(plainMenu.textContent).toContain("放棄");
 
     // 等我回覆: the badge drops the menu (it does NOT jump on its own — owner's
-    // informed two-step ruling), and the extra 查看等我回覆卡 item is present.
+    // informed two-step ruling), and the extra 跳到等待處 item is present.
     const badge = waiting.querySelector('[data-testid="task-status"]')!;
     fireEvent.click(badge);
     expect(waiting.getAttribute("aria-expanded")).toBe("false");

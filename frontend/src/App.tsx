@@ -113,7 +113,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   // separate signal from the 等我回覆 waiting-card badge (different clearing
   // rules — they never merge).
   const chatUnread = useChatUnread();
-  // The 任務 nav badge: OPEN tasks (non-terminal; 已完成/終止 never count —
+  // The 任務 nav badge: OPEN tasks (non-terminal; 已完成/已放棄 never count —
   // spec §1), and of those how many are due soon / overdue (the icon's dot).
   // Live via /api/tasks/count + "task" SSE deltas.
   const taskCounts = useTaskCount();

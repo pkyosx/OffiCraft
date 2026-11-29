@@ -3,7 +3,7 @@
 //   ② Clicking the 狀態 icon ALWAYS opens a dropdown — whatever the status is,
 //     LIVE or CLOSED (owner's informed ruling, accepting that the old one-click
 //     等我回覆 jump becomes two steps). It carries 標記重複 + 終止, plus the
-//     「查看等我回覆卡」 jump as an EXTRA item only while status = 等我回覆.
+//     「跳到等待處」 jump as an EXTRA item only while status = 等我回覆.
 //   ② On a CLOSED card (已完成 / 已終止 / 已標為重複) the menu still opens and
 //     those two items render GREYED + disabled — owner ruling 2026-07-17
 //     (rc-12d552eed7ce), taken knowing the server 409s both on a closed task.
