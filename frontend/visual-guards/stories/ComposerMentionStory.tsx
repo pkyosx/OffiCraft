@@ -79,7 +79,10 @@ const TASK = mkTask({
   status: "in_progress",
 });
 
-export function TaskCardMentionStory() {
+export function TaskCardMentionStory({ executorName }: { executorName?: string } = {}) {
+  const members = executorName
+    ? MEMBERS.map((m) => (m.id === TASK.executorId ? { ...m, name: executorName } : m))
+    : MEMBERS;
   return (
     <Page>
       <div className="tasks">
@@ -87,7 +90,7 @@ export function TaskCardMentionStory() {
           <div className="tasks__list">
             <TaskCard
               task={TASK}
-              members={MEMBERS}
+              members={members}
               workers={WORKERS}
               nowTs={3000}
               onTerminate={NOOP as never}

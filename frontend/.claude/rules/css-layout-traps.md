@@ -22,6 +22,8 @@ paths:
 
 iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整頁，放大後頁面可以左右拖；owner 在聊天回覆請示卡、請示頁「稍後再看」的自訂數字都踩過。`styles/global.css` 有一條 `@media (hover: none)` 全域規則：欄位 `font-size: max(16px, 1em)`（1em 是繼承來的大小，大欄位不縮），選擇器刻意是 (0,1,1)：蓋過元件單一 class 的 `font: inherit`／小字，讓給兩個 class 以上、刻意指定字級的規則。新元件不用再各自補 16px；但若用兩個 class 以上把欄位設成小於 16px，就會繞過它。舊的逐元件 16px 規則（chat-search、chat-groups 等）仍在，沒有刪。守衛：`chat-reply-to`（回覆後聚焦的輸入框）與 `reply-desk`（稍後再看的數字與單位）在觸控 390 量聚焦欄位的字級 ≥16，桌面維持原字級。Chromium 不會模擬這個放大，量的是字級本身。
 
+訊息框（`.chat__input`：聊天室、任務卡、傳承卡、請示卡）的提示字是 13px、一行、太長以「…」截斷（owner：字太大、太長截斷就好）；只縮 `::placeholder`，欄位本身的字級不動，否則觸控上會掉到 16px 以下、iOS 聚焦放大。textarea 的提示字省略號兩個引擎各取一處：Chromium 讀 textarea 自己的 `text-overflow`（所以 `:placeholder-shown` 要設），WebKit 讀 `::placeholder` 的；只設 `::placeholder` 那份，Chromium 會硬切、沒有「…」。守衛 `composer-placeholder` 在 320／390（觸控）／1440 中英用長名字量畫出來的提示字只佔一行、字級 13，觸控欄位字級 ≥16。
+
 ## 浮層與 CSS ownership
 
 絕對定位浮層不可用以視窗左緣為座標的 vw 夾寬度。讓父容器提供 `left:0; right:0; width:auto`，再以 max-width 收上限；量浮層自己與中間 scroll container，不要只量被壓回視窗寬的 flex parent。`documentElement` 沒橫溢出不代表沒 bug，祖先的 `overflow-y:auto` 可能把溢出吸進自己的 scroll container；CT 也要重現真實祖先鏈，裸掛會多出餘裕而假綠。

@@ -71,7 +71,9 @@ const workers: OutsourceWorkerView[] = [
   },
 ];
 
-export function ChatMentionStory({ withRoster }: { withRoster: boolean }) {
+export function ChatMentionStory({ withRoster, peerName }: { withRoster: boolean; peerName?: string }) {
+  const shown = peerName ? { ...peer, name: peerName } : peer;
+  const roster = peerName ? [shown, ...members.slice(1)] : members;
   return (
     <I18nProvider>
       <div className="app" style={{ height: 844 }}>
@@ -81,8 +83,8 @@ export function ChatMentionStory({ withRoster }: { withRoster: boolean }) {
             <section className="office__chat" data-testid="chat-pane">
               <ChatArea
                 key={peer.id}
-                member={peer}
-                members={members}
+                member={shown}
+                members={roster}
                 workers={workers}
                 rosterSettled
               />
