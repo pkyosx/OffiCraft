@@ -39,8 +39,6 @@
     "--color-indigo": "#dde6f5",
     "--color-knob": "#ffffff",
     "--color-lock-reassigning": "#176b69",
-    "--color-logo-grad-from": "#d63a4c",
-    "--color-logo-grad-to": "#2a55b8",
     "--color-main-bg": "#eff4f79e",
     "--color-nav-bg": "#e9f1f69e",
     "--color-on-accent": "#ffffff",

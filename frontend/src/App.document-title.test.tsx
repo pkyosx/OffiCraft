@@ -1,7 +1,7 @@
-// 瀏覽器分頁標題跟隨 org name (T-a9f1 — owner ask: "Can title align with our
-// org name"). The browser-tab title (document.title) must follow the studio
-// name the owner sets in the topbar, and must fall back to the localized
-// default (t.orgName) when the owner has not named the studio.
+// 瀏覽器分頁標題跟隨 org name (owner ask: "Can title align with our org
+// name"). The browser-tab title (document.title) must follow the studio
+// name, and must fall back to the localized default (t.orgName) when the
+// studio has not been named.
 //
 // useOrgName is the seam: it already resolves orgName to the caller's fallback
 // (t.orgName) when the stored value is empty/unloaded, so the two branches
@@ -26,7 +26,6 @@ let mockStoredName: string | null = null;
 vi.mock("./hooks/useOrgName", () => ({
   useOrgName: (fallback: string) => ({
     orgName: mockStoredName && mockStoredName.length > 0 ? mockStoredName : fallback,
-    setOrgName: () => {},
   }),
 }));
 vi.mock("./components/OfficePage", () => ({ OfficePage: () => null }));

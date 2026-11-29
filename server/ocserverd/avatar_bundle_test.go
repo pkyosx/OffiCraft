@@ -83,20 +83,6 @@ func TestValidateAvatars(t *testing.T) {
 	}
 }
 
-func TestValidateLogo(t *testing.T) {
-	valid := imageDataURI("image/png", []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a})
-	if err := validateLogo(nil, "theme[0]"); err != nil {
-		t.Fatalf("validateLogo(nil): %v", err)
-	}
-	if err := validateLogo(&valid, "theme[0]"); err != nil {
-		t.Fatalf("validateLogo(valid): %v", err)
-	}
-	invalid := "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte("<svg/>"))
-	if err := validateLogo(&invalid, "theme[0]"); err == nil || !strings.Contains(err.Error(), "logo") {
-		t.Fatalf("validateLogo(invalid) = %v, want logo error", err)
-	}
-}
-
 func TestValidateBackgrounds(t *testing.T) {
 	png := []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}
 	large := append(append([]byte{}, png...), bytes.Repeat([]byte{'x'}, maxAvatarBytes-len(png)+1)...)

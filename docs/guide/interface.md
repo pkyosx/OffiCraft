@@ -16,8 +16,7 @@ The console has three parts: the top bar, the tab bar, and the content of the cu
 
 From left to right:
 
-- **Studio logo** — click it to go back to the Office tab.
-- **Studio name** — the pencil icon next to it lets you rename it.
+- **OffiCraft** — the OffiCraft wordmark, the same in every theme; click it to go back to the Office tab.
 - **Reload** — reloads the whole page.
 - **Notification button ("Turn on notifications")** — a bell icon. A slash through the bell means push notifications are not yet turned on for this device; press it to turn them on. No slash means they are on; pressing it again turns them off ("Turn off notifications").
 - **Gear** — opens Settings: the sub-pages, grouped as Context ("Global context", "Roles", "Task manuals"), System ("System update & backup", "General", "Advanced", "Security") and Appearance ("Theme"), then Help ("User guide").

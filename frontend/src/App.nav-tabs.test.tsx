@@ -15,7 +15,7 @@ vi.mock("./hooks/useChatUnread", () => ({ useChatUnread: () => 0 }));
 vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => 0 }));
 vi.mock("./hooks/useOrgName", () => ({
-  useOrgName: (fallback: string) => ({ orgName: fallback, setOrgName: () => {} }),
+  useOrgName: (fallback: string) => ({ orgName: fallback }),
 }));
 vi.mock("./components/OfficePage", () => ({ OfficePage: () => null }));
 vi.mock("./components/RepliesPage", () => ({ RepliesPage: () => null }));
@@ -81,6 +81,27 @@ describe("主導覽分頁", () => {
       SECRETS_IMG,
     );
     expect(tab?.querySelector("svg")).toBeNull();
+  });
+
+  it("the top-left OffiCraft wordmark, drawn the same under a custom theme, returns to 辦公室", async () => {
+    localStorage.setItem(TOKEN_KEY, "live-owner-token");
+    await mockApi.putTheme({
+      id: "branded",
+      name: "自訂",
+      colors: { "--color-bg": "#101018" },
+    });
+    history.replaceState(null, "", window.location.pathname + "#secrets");
+    renderApp();
+    act(() => ctx.setTheme("branded"));
+    await waitFor(() => expect(ctx.activeThemeBundle?.id).toBe("branded"));
+
+    const home = screen.getByRole("button", { name: "OffiCraft" });
+    expect(Array.from(document.querySelector(".topbar__brand")?.children ?? [])).toEqual([home]);
+    expect(home.title).toBe("回首頁");
+    expect(Array.from(home.children, (el) => el.tagName)).toEqual(["svg"]);
+
+    fireEvent.click(home);
+    expect(document.querySelector(".nav-tabs .nav-tab--active")?.textContent).toBe("辦公室");
   });
 
   it("the nav row is 辦公室 / 請示 / 任務 / 密鑰 / 收藏 / 傳承 / 監控, in that order", () => {

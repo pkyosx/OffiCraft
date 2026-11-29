@@ -70,15 +70,21 @@ func TestHandleListThemesApiThemesGet(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
-	t.Run("every saved theme lists as id and name only, in the order they were filed, never the bundle", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
+	t.Run("every saved theme lists as id and name only, in the order they were filed, never the bundle, a stored logo and logo-gradient colours included", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
 		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"}}`)
 		apiPutTheme(t, h, owner, "dawn", `{"id":"dawn","name":"Dawn","colors":{"--color-bg":"#fffdf7","--color-text":"rgb(20, 20, 20)"}}`)
+		if err := d.PutCustomTheme("noon", `{"id":"noon","name":"Noon",`+
+			`"colors":{"--color-bg":"#202020","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"logo":"data:image/png;base64,iVBORw0KGgoB"}`); err != nil {
+			t.Fatalf("PutCustomTheme: %v", err)
+		}
 		dashboard := apiTestListen(t, api, "")
 
 		apiThemeList(t, h, owner,
 			map[string]any{"id": "dusk", "name": "Dusk"},
 			map[string]any{"id": "dawn", "name": "Dawn"},
+			map[string]any{"id": "noon", "name": "Noon"},
 		)
 		dashboard.wantFrames()
 	})
@@ -163,19 +169,26 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 		})
 	})
 
-	t.Run("a wording code this build no longer knows is pruned out of the answer while the recognised one survives", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},"wording":{"zh":{"nav.tasks":"活兒","no.such.code":"gone"}}}`)
+	t.Run("a stored theme's unknown wording code, logo and logo-gradient colours are left out of the answer while everything else survives", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		if err := d.PutCustomTheme("dusk", `{"id":"dusk","name":"Dusk",`+
+			`"colors":{"--color-bg":"#101418","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"wording":{"zh":{"nav.tasks":"活兒","no.such.code":"gone"}},`+
+			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+
+			`"navIcons":{"tasks":"data:image/png;base64,iVBORw0KGgoC"}}`); err != nil {
+			t.Fatalf("PutCustomTheme: %v", err)
+		}
 
 		status, data := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id":      "dusk",
-			"name":    "Dusk",
-			"colors":  map[string]any{"--color-bg": "#101418"},
-			"wording": map[string]any{"zh": map[string]any{"nav.tasks": "活兒"}},
+			"id":       "dusk",
+			"name":     "Dusk",
+			"colors":   map[string]any{"--color-bg": "#101418"},
+			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "活兒"}},
+			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
 		})
 	})
 
@@ -256,12 +269,14 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 		apiThemeList(t, h, owner, map[string]any{"id": "dusk", "name": "Dusk"})
 	})
 
-	t.Run("a first write files the theme and the receipt says it was created", func(t *testing.T) {
+	t.Run("a first write files the theme without an older file's logo and logo-gradient colours, and the receipt says it was created", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "PUT", "/api/themes/dusk", owner,
-			`{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"}}`)
+			`{"id":"dusk","name":"Dusk",`+
+				`"colors":{"--color-bg":"#101418","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+				`"logo":"data:image/png;base64,iVBORw0KGgoB"}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
@@ -604,18 +619,25 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		)
 	})
 
-	t.Run("an unknown wording code is dropped and the known code is kept", func(t *testing.T) {
+	t.Run("an unknown wording code, a logo and the logo-gradient colours are dropped and everything else is kept", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
-		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},`+
-			`"wording":{"zh":{"nav.tasks":"Quests","no.such.code":"gone"}}}`)
+		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk",`+
+			`"colors":{"--color-bg":"#101418","--color-text":"#f0f0f0","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"wording":{"zh":{"nav.tasks":"Quests","no.such.code":"gone"}},`+
+			`"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"},`+
+			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+
+			`"navIcons":{"tasks":"data:image/png;base64,iVBORw0KGgoC"}}`)
 
 		if status, data := apiJSON(t, h, "POST", "/api/themes/import", owner, apiImportBody(id)); status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		_, stored := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
 		apiWantBody(t, stored, map[string]any{
-			"id": "dusk", "name": "Dusk", "colors": map[string]any{"--color-bg": "#101418"},
-			"wording": map[string]any{"zh": map[string]any{"nav.tasks": "Quests"}},
+			"id": "dusk", "name": "Dusk",
+			"colors":   map[string]any{"--color-bg": "#101418", "--color-text": "#f0f0f0"},
+			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "Quests"}},
+			"fonts":    map[string]any{"--font-sans": `"Yuanti TC", "Yuanti SC", sans-serif`},
+			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
 		})
 	})
 
@@ -666,6 +688,9 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		{name: "a colour outside the allowlist answers the shared validator's 422", attachmentID: "att-000000000b09",
 			content: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"url(x)"}}`, status: 422, code: "validation_error",
 			message: `theme "dusk": "--color-bg" has an invalid colour value "url(x)" — only concrete hex / rgb() / rgba() / hsl() / hsla() / transparent are accepted`},
+		{name: "a colour name outside the allowlist answers the shared validator's 422", attachmentID: "att-000000000b11",
+			content: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418","--color-logo-grad-mid":"#1f5a48"}}`, status: 422, code: "validation_error",
+			message: `theme "dusk": "--color-logo-grad-mid" is not a theme colour token (see theme.css)`},
 		{name: "a built-in theme id answers the shared validator's 422", attachmentID: "att-000000000b10",
 			content: `{"id":"office","name":"Mine","colors":{"--color-bg":"#101418"}}`, status: 422, code: "validation_error",
 			message: `theme "office": id "office" is reserved for a built-in theme`},

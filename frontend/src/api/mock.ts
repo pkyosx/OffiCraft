@@ -294,6 +294,7 @@ const MOCK_DIFF_AFTER = [
 ].join("\n");
 import {
   validateThemeBundle,
+  withoutRetiredThemeColors,
   isValidDisplayTheme,
   MAX_CUSTOM_THEMES,
 } from "../lib/themeBundle";
@@ -2824,8 +2825,8 @@ const DEFAULT_MOCK_SETTINGS = {
   updater_announce_features: true,
   // OFF out of the box, like a never-set server: the boot documents are locked.
   developer_mode: false,
-  // Studio name (T-d693) — "" out of the box, mirroring the server (the topbar
-  // shows the localized default until the owner names the studio).
+  // Studio name — "" out of the box, mirroring the server (the browser
+  // tab title shows the localized default until the studio is named).
   org_name: "",
   // Owner nickname (T-0b41) — "" out of the box, mirroring the server (the
   // profile pill shows the localized default until the owner sets a nickname).
@@ -7662,7 +7663,11 @@ const mockApiImpl = {
     // Map.set on an EXISTING key keeps its insertion position — which is
     // exactly the "a replace does not move the theme to the bottom" rule, so
     // nothing here has to re-implement it.
-    mockThemes.set(bundle.id, structuredClone(bundle));
+    const { logo: _logo, ...kept } = bundle as ThemeBundle & { logo?: unknown };
+    mockThemes.set(
+      bundle.id,
+      structuredClone({ ...kept, colors: withoutRetiredThemeColors(bundle.colors) })
+    );
     return {
       id: bundle.id,
       created: !existing,

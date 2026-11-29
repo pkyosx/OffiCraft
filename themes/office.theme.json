@@ -75,8 +75,6 @@
     "--color-callout-important": "#be96f0",
     "--color-callout-note": "#78aff0",
     "--color-callout-warning": "#f08a8a",
-    "--color-logo-grad-from": "#1f5a48",
-    "--color-logo-grad-to": "#123a30",
     "--color-onboarding-bg": "#fff8ec",
     "--color-onboarding-border": "#e0b070",
     "--color-onboarding-fg": "#5a4020"

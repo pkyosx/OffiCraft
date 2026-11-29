@@ -12,6 +12,7 @@ import {
 import {
   isValidColorValue,
   validateThemeBundle,
+  withoutRetiredThemeColors,
   RESERVED_THEME_IDS,
   type BuiltinThemeId,
   type ThemeBundle,
@@ -128,7 +129,7 @@ export function parseImportedBundle(
   // theme's 用詞 pack. `colors`-only bundles keep `wording` absent. The
   // validator has already removed any code outside the whitelist (T-081b), so
   // what is carried here is exactly what will be stored and re-exported.
-  const bundle: ThemeBundle = { id: b.id, name: b.name, colors: b.colors };
+  const bundle: ThemeBundle = { id: b.id, name: b.name, colors: withoutRetiredThemeColors(b.colors) };
   if (b.wording !== undefined) bundle.wording = b.wording;
   // Carry the optional font overlay through (T-16a1 P4) — already validated by
   // the shared validator; dropping it would silently lose an imported theme's
@@ -138,17 +139,16 @@ export function parseImportedBundle(
   // the shared validator; dropping them would silently lose an imported theme's
   // per-member-type avatars (the images travel INSIDE the bundle by design).
   if (b.avatars !== undefined) bundle.avatars = b.avatars;
-  // Carry the optional studio logo + per-nav-tab icons through (T-ea81) —
-  // already validated by the shared validator; dropping them would silently
-  // lose an imported theme's logo / nav icons (the images travel INSIDE the
-  // bundle by design, like avatars).
-  if (b.logo !== undefined) bundle.logo = b.logo;
+  // Carry the optional per-nav-tab icons through — already validated
+  // by the shared validator; dropping them would silently lose an imported
+  // theme's nav icons (the images travel INSIDE the bundle by design, like
+  // avatars).
   if (b.navIcons !== undefined) bundle.navIcons = b.navIcons;
   // Carry the optional outer-canvas background image through (T-081b). It rides
   // its OWN field rather than a --color-* token deliberately: its value is
   // url("data:...") — not a colour — so a token would be dropped on the floor by
   // exportComputedTheme's isValidColorValue filter and rejected by the bundle's
-  // colour grammar. Living beside logo/avatars, it round-trips like they do.
+  // colour grammar. Living beside avatars, it round-trips like they do.
   if (b.backgrounds !== undefined) bundle.backgrounds = b.backgrounds;
   // …and its display mode beside it (T-081b) — dropping it would round-trip a
   // "sides" theme back as a tiled one, i.e. silently change how it looks.

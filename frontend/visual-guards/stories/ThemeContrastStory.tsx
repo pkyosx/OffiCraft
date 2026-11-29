@@ -2,11 +2,8 @@
 // see, because both are computed colours (color-mix / alpha compositing) read
 // off real app CSS (T-081b round 6):
 //
-//   ① the 頂列 (topbar) inline-edit input. Its FILL is --color-bg while the bar
-//      under it is --color-topbar-bg — a pairing that only exists since this
-//      ticket split the shell into three zone tokens, and one a light theme
-//      collapses to ~1.11:1. What keeps the field visible is its BORDER, so the
-//      border is what the guard measures.
+//   ① the 頂列 (topbar) OffiCraft wordmark's letters, which take their colour
+//      from the home button and sit on --color-topbar-bg.
 //   ② the 登入 / 首啟 hint line (.login__hint) on the login card.
 //   ③ the 任務 nav tab's due warning triangle, red and amber, on an idle and an active tab.
 //   ④ the line under the 狀態 filter's 未結案／已結案 group rows, on its dropdown.
@@ -17,7 +14,7 @@
 // measured — copied here verbatim, so the guard reports a shipped-theme fact,
 // not a synthetic worst case. Do not "tidy" these values: the moment they are
 // hand-tuned, the guard stops measuring anything a user can actually ship.
-import { InlineEdit } from "../../src/components/InlineEdit";
+import { TopbarBrand } from "../../src/components/BrandLogo";
 import { I18nProvider } from "../../src/i18n";
 import { AlertTriangleIcon } from "../../src/components/icons";
 import "../../src/components/login.css";
@@ -48,14 +45,7 @@ export function ThemeContrastStory() {
         light
       </button>
       <header className="topbar">
-        <div className="topbar__brand">
-          <InlineEdit
-            value="辦公室"
-            onCommit={() => {}}
-            ariaLabel="改名"
-            displayClassName="topbar__org"
-          />
-        </div>
+        <TopbarBrand onHome={() => {}} />
       </header>
       <nav className="nav-tabs">
         <div className="nav-tabs__seg">

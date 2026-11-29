@@ -39,6 +39,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 14px 22px 10px;
   background: var(--color-topbar-bg);
 }
@@ -46,51 +47,38 @@
 .topbar__brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  min-width: 0;
 }
 
-/* The logo is a BUTTON (home link): clicking it clears the hash back to the
-   default office view. Hover brightens + lifts slightly so it reads clickable. */
+/* The wordmark's letters paint in currentColor: this colour is the word's. */
 .topbar__logo {
-  display: grid;
-  place-items: center;
-  width: 34px;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   height: 34px;
   padding: 0;
   border: none;
-  border-radius: 10px;
-  background: linear-gradient(160deg, var(--color-logo-grad-from), var(--color-logo-grad-to));
-  color: var(--color-accent);
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-strong);
   cursor: pointer;
   transition:
     filter 120ms ease,
     transform 120ms ease;
 }
 .topbar__logo:hover {
-  filter: brightness(1.18);
+  filter: brightness(1.12);
   transform: translateY(-1px);
 }
 .topbar__logo:active {
   transform: none;
 }
 
-/* A custom theme's studio logo image (T-ea81): fills the logo box, clipped to
-   the same rounded corners, shown whole (contain — a logo must not be cropped).
-   The .topbar__logo button already carries the box; the image sits inside it. */
-.topbar__logo-img {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  object-fit: contain;
+.brand-logo {
   display: block;
-}
-
-.topbar__org {
-  font-size: 18px;
-  font-weight: 600;
-  color: var(--color-text-strong);
-  letter-spacing: 0.01em;
-  font-family: var(--font-title);
+  width: auto;
+  min-width: 0;
+  height: 20px;
 }
 
 .topbar__actions {
@@ -338,11 +326,11 @@
 }
 
 @media (max-width: 720px) {
-  .topbar__org {
-    font-size: 16px;
-  }
   .profile-pill__name {
     display: none;
+  }
+  .brand-logo {
+    height: 18px;
   }
   /* The segmented frame stays aligned with the content column. Only its
      labels scroll, so the frame never shrinks or disappears on narrow screens. */

@@ -17,6 +17,13 @@ import (
 
 var themeBundleRequiredFields = []string{"id", "name", "colors"}
 
+// The strict decoder refuses unknown keys; `logo` is a retired key that older
+// theme files carry, so it is decoded here and thrown away.
+type themeBundleInput struct {
+	ThemeBundleDTO
+	Logo json.RawMessage `json:"logo"`
+}
+
 // Returns {id, name} only, never bundles (owner ruling 2026-08-18): bundles
 // embed their images (four themes measured 1.59 MB). ListCustomThemes still
 // reads whole bundles on purpose: extracting the name in SQL would make
@@ -84,11 +91,11 @@ func (s *apiServer) HandlePutThemeApiThemesThemeIdPut(w http.ResponseWriter, r *
 		return
 	}
 	r.Body = io.NopCloser(bytes.NewReader(raw))
-	var body ThemeBundleDTO
+	var body themeBundleInput
 	if !decodeJSONBodyStrict(w, r, &body, themeBundleRequiredFields...) {
 		return
 	}
-	s.saveThemeBundle(w, themeID, body)
+	s.saveThemeBundle(w, themeID, body.ThemeBundleDTO)
 }
 
 func (s *apiServer) HandleImportThemeApiThemesImportPost(w http.ResponseWriter, r *http.Request) {
@@ -117,16 +124,17 @@ func (s *apiServer) HandleImportThemeApiThemesImportPost(w http.ResponseWriter, 
 			"attachment '"+attID+"' not found (upload it first with ocagent upload)")
 		return
 	}
-	var bundle ThemeBundleDTO
+	var bundle themeBundleInput
 	if _, err := decodeJSONStrict(raw, &bundle, themeBundleRequiredFields...); err != nil {
 		writeError(w, http.StatusUnprocessableEntity,
 			"that file is not a theme bundle: "+err.Error())
 		return
 	}
-	s.saveThemeBundle(w, bundle.Id, bundle)
+	s.saveThemeBundle(w, bundle.Id, bundle.ThemeBundleDTO)
 }
 
 func (s *apiServer) saveThemeBundle(w http.ResponseWriter, themeID string, body ThemeBundleDTO) {
+	dropRetiredThemeColors(&body)
 	if err := validateThemeBundle(body, "theme "+strconv.Quote(themeID), nil); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -254,6 +262,7 @@ func decodeStoredThemeBundle(row CustomTheme) (ThemeBundleDTO, error) {
 	if w := b.Wording; w != nil {
 		dropUnknownWordingCodes(*w, "stored theme "+strconv.Quote(row.ID))
 	}
+	dropRetiredThemeColors(&b)
 	return b, nil
 }
 

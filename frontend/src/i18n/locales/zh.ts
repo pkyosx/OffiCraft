@@ -76,7 +76,7 @@ export const zh = {
     sharedDocs: "收藏",
     secrets: "密鑰",
     monitor: "監控",
-    // 左上 logo = 回首頁的入口(aria-label/title)
+    // 左上 OffiCraft 字樣(回首頁按鈕)的 title
     home: "回首頁",
   },
   // ── 使用說明(產品說明書)──
@@ -2488,11 +2488,7 @@ export const zh = {
     themeAvatarChoose: "選擇圖片",
     themeAvatarClear: "清除",
     themeAvatarInvalid: "圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。",
-    // ── 工作室 logo + 導覽圖示 (T-ea81) ──
-    themeLogoSection: "工作室 Logo",
-    themeLogoHint:
-      "上傳頂欄 Logo(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建圖示。",
-    themeLogo: "Logo",
+    // ── 導覽圖示 ──
     themeNavIconsSection: "導覽圖示",
     themeNavIconsHint:
       "可為每個導覽頁籤各上傳一張圖示(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建圖示。",

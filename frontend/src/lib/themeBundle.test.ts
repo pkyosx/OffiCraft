@@ -20,7 +20,6 @@ import {
   isValidFontValue,
   isValidAvatarValue,
   validateAvatars,
-  validateLogo,
   validateNavIcons,
   validateBackgrounds,
   validateBackgroundModes,
@@ -404,30 +403,6 @@ describe("validateAvatars", () => {
   });
 });
 
-describe("validateLogo", () => {
-  it("accepts undefined/null (optional) and a legal raster image", () => {
-    expect(validateLogo(undefined)).toBeNull();
-    expect(validateLogo(null)).toBeNull();
-    expect(validateLogo(okPng)).toBeNull();
-  });
-
-  it("rejects an SVG and any non-image value", () => {
-    expect(validateLogo(avatarURI("image/svg+xml", [0x3c]))).toMatch(
-      /logo is not a valid image/
-    );
-    expect(validateLogo("https://evil/x.png")).toMatch(/logo is not a valid image/);
-    expect(validateLogo(42)).toMatch(/logo is not a valid image/);
-  });
-
-  it("flows through validateThemeBundle", () => {
-    const good = { id: "midnight", name: "Midnight", colors: { [aToken]: "#111111" }, logo: okPng };
-    expect(validateThemeBundle(good)).toBeNull();
-    expect(
-      validateThemeBundle({ ...good, logo: avatarURI("image/svg+xml", [0x3c]) })
-    ).toMatch(/logo is not a valid image/);
-  });
-});
-
 describe("validateNavIcons", () => {
   it("accepts undefined and every allowed key, including guide (no tab, still importable)", () => {
     expect(validateNavIcons(undefined)).toBeNull();
@@ -592,7 +567,7 @@ describe("validateBackgroundModes", () => {
 });
 
 describe("validateThemeBundle backward compatibility", () => {
-  it("accepts a legacy staff/outsource-only bundle with no logo/navIcons/backgrounds", () => {
+  it("accepts a legacy staff/outsource-only bundle with no navIcons/backgrounds", () => {
     expect(
       validateThemeBundle({
         id: "legacy",

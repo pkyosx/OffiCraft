@@ -88,9 +88,10 @@ func TestHandleFetchThemeApiThemeFetchPost(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
-	t.Run("a link that answers a theme hands back the far side's bytes verbatim, and asks for JSON when it fetches them", func(t *testing.T) {
+	t.Run("a link that answers a theme hands back the far side's bytes verbatim, an older file's logo and logo-gradient colours included, and asks for JSON when it fetches them", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
-		const bundle = `{"id":"linked", "name":"Linked",  "colors":{"--color-bg":"#123456"}}`
+		const bundle = `{"id":"linked", "name":"Linked",  "colors":{"--color-bg":"#123456","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},` +
+			`"logo":"data:image/png;base64,iVBORw0KGgoB"}`
 		seen := apiTestFarSide(t, 200, bundle)
 		dashboard := apiTestListen(t, api, "")
 

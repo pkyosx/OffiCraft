@@ -123,24 +123,31 @@ describe("mock themes — the theme resource (T-83ef)", () => {
     expect(again.avatars?.outsource).toBe(pngAvatar);
   });
 
-  it("saves logo + nav-icon overlays and reads them back durably", async () => {
-    const pngLogo = png(0x02);
-    const pngIcon = png(0x03);
-    await mockApi.putTheme({
+  it("saves a nav-icon overlay and reads it back durably, without an older bundle's logo or logo-gradient colours", async () => {
+    const olderBundle = {
+      id: "brand",
+      name: "Brand",
+      colors: {
+        "--color-bg": "#101018",
+        "--color-logo-grad-from": "#1f5a48",
+        "--color-logo-grad-to": "#123a30",
+      },
+      logo: "data:image/png;base64,iVBORw0KGgoB",
+      navIcons: {
+        office: "data:image/png;base64,iVBORw0KGgoC",
+        tasks: "data:image/png;base64,iVBORw0KGgoC",
+      },
+    };
+    await mockApi.putTheme(olderBundle);
+    expect(await mockApi.getTheme("brand")).toEqual({
       id: "brand",
       name: "Brand",
       colors: { "--color-bg": "#101018" },
-      logo: pngLogo,
-      navIcons: { office: pngIcon, tasks: pngIcon },
+      navIcons: {
+        office: "data:image/png;base64,iVBORw0KGgoC",
+        tasks: "data:image/png;base64,iVBORw0KGgoC",
+      },
     });
-    // The regression: a fresh read must still carry logo + navIcons — the
-    // read-back mapper dropping these two fields was the "uploaded logo / nav
-    // icons lost after refresh and missing from export" defect T-ea81 shipped.
-    // Avatars were copied; these two were not.
-    const again = await mockApi.getTheme("brand");
-    expect(again.logo).toBe(pngLogo);
-    expect(again.navIcons?.office).toBe(pngIcon);
-    expect(again.navIcons?.tasks).toBe(pngIcon);
   });
 
   it("422s an illegal wording overlay, writing nothing", async () => {

@@ -45,8 +45,6 @@ var themeColorTokens = map[string]bool{
 	"--color-indigo":                true,
 	"--color-knob":                  true,
 	"--color-lock-reassigning":      true,
-	"--color-logo-grad-from":        true,
-	"--color-logo-grad-to":          true,
 	"--color-main-bg":               true,
 	"--color-nav-bg":                true,
 	"--color-on-accent":             true,

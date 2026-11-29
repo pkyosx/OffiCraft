@@ -74,7 +74,7 @@ export const en: Dict = {
     sharedDocs: "Collection",
     secrets: "Secret",
     monitor: "Monitor",
-    // Top-left logo = home entry (aria-label/title).
+    // Title of the top-left OffiCraft wordmark (the home button).
     home: "Home",
   },
   // ── User guide (the embedded product docs) ──
@@ -2451,11 +2451,7 @@ export const en: Dict = {
     themeAvatarClear: "Clear",
     themeAvatarInvalid:
       "Invalid image — only a PNG / JPEG / WEBP file up to 64 KB is accepted.",
-    // ── studio logo + nav-tab icons (T-ea81) ──
-    themeLogoSection: "Studio logo",
-    themeLogoHint:
-      "Upload a top-bar logo (PNG / JPEG / WEBP, max 64 KB). Leave empty to keep the built-in mark.",
-    themeLogo: "Logo",
+    // ── nav-tab icons ──
     themeNavIconsSection: "Navigation icons",
     themeNavIconsHint:
       "Upload an icon per nav tab (PNG / JPEG / WEBP, max 64 KB). Leave empty to keep the built-in icon.",

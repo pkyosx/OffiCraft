@@ -1,0 +1,110 @@
+// The topbar at phone widths: the OffiCraft wordmark and the right-hand
+// buttons share one row, the page never scrolls sideways, and the wordmark
+// shrinks whole (same proportions, nothing cut off) rather than pushing the
+// buttons out. On a desktop too, the wordmark is never taller than those
+// buttons. Mounted on the real App so the measured markup is the shipped
+// one; jsdom has no layout, so this lives in real Chromium.
+import { test, expect } from "@playwright/experimental-ct-react";
+import type { Page } from "@playwright/test";
+import { NavTabsNarrowStory } from "./stories/NavTabsNarrowStory";
+
+// The notification bell hides when no service worker registers or the browser
+// has refused notifications, which is how headless Chromium starts. Stubbing
+// both keeps the widest right-hand row (refresh, bell, settings, profile) under
+// test.
+async function showPushBell(page: Page) {
+  const stub = () => {
+    Object.defineProperty(navigator.serviceWorker, "register", {
+      configurable: true,
+      value: async () => ({ pushManager: { getSubscription: async () => null } }),
+    });
+    Object.defineProperty(Notification, "permission", {
+      configurable: true,
+      get: () => "default",
+    });
+  };
+  await page.addInitScript(stub);
+  await page.evaluate(stub);
+}
+
+async function measure(page: Page) {
+  return await page.evaluate(() => {
+    const q = (s: string) => document.querySelector(s) as Element;
+    const rect = (el: Element) => el.getBoundingClientRect();
+    const doc = document.scrollingElement as HTMLElement;
+    const topbar = q(".topbar") as HTMLElement;
+    const button = rect(q(".topbar__logo"));
+    const svg = rect(q(".topbar .brand-logo"));
+    const letters = rect(q('.topbar .brand-logo [data-part="letters"]'));
+    const actions = rect(q(".topbar__actions"));
+    const iconButton = rect(q(".topbar__actions .icon-btn"));
+    return {
+      page: { scroll: doc.scrollWidth, client: doc.clientWidth },
+      topbar: { scroll: topbar.scrollWidth, client: topbar.clientWidth },
+      viewport: window.innerWidth,
+      button: { left: button.left, right: button.right },
+      svg: { left: svg.left, right: svg.right, top: svg.top, bottom: svg.bottom, height: svg.height },
+      letters: {
+        left: letters.left,
+        right: letters.right,
+        top: letters.top,
+        bottom: letters.bottom,
+        ratio: letters.width / letters.height,
+      },
+      actionsLeft: actions.left,
+      actionsRight: actions.right,
+      iconButtonHeight: iconButton.height,
+    };
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`the topbar fits the wordmark and its buttons on one row @${width}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await showPushBell(page);
+    const cmp = await mount(<NavTabsNarrowStory />);
+    await expect(cmp.getByRole("button", { name: "開啟通知" })).toBeVisible();
+    const desktop = await measure(page);
+    expect(
+      desktop.svg.height,
+      "[1440px] the wordmark is taller than the right-hand buttons",
+    ).toBeLessThan(desktop.iconButtonHeight);
+
+    await page.setViewportSize({ width, height: 844 });
+    const m = await measure(page);
+    console.log(`@${width} topbar ` + JSON.stringify(m));
+    const at = `[${width}px]`;
+
+    expect(m.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(m.page.client);
+    expect(m.topbar.scroll, `${at} the topbar overflows`).toBeLessThanOrEqual(m.topbar.client);
+    expect(m.actionsRight, `${at} the right-hand buttons run off screen`).toBeLessThanOrEqual(
+      m.viewport,
+    );
+    expect(m.svg.right, `${at} the wordmark runs into the right-hand buttons`).toBeLessThanOrEqual(
+      m.actionsLeft,
+    );
+    expect(m.svg.left, `${at} the wordmark starts off screen`).toBeGreaterThanOrEqual(0);
+    expect(m.svg.height, `${at} the wordmark is taller than the right-hand buttons`).toBeLessThan(
+      m.iconButtonHeight,
+    );
+
+    expect(m.svg.left, `${at} the wordmark spills out of its button`).toBeGreaterThanOrEqual(
+      m.button.left - 0.5,
+    );
+    expect(m.svg.right, `${at} the wordmark spills out of its button`).toBeLessThanOrEqual(
+      m.button.right + 0.5,
+    );
+    expect(m.letters.left, `${at} the letters are cut off`).toBeGreaterThanOrEqual(m.svg.left - 0.5);
+    expect(m.letters.right, `${at} the letters are cut off`).toBeLessThanOrEqual(m.svg.right + 0.5);
+    expect(m.letters.top, `${at} the letters are cut off`).toBeGreaterThanOrEqual(m.svg.top - 0.5);
+    expect(m.letters.bottom, `${at} the letters are cut off`).toBeLessThanOrEqual(m.svg.bottom + 0.5);
+    expect(m.letters.ratio, `${at} the wordmark is stretched`).toBeCloseTo(desktop.letters.ratio, 1);
+    expect(
+      m.letters.bottom - m.letters.top,
+      `${at} the wordmark is drawn as tall as on a desktop`,
+    ).toBeLessThan(desktop.letters.bottom - desktop.letters.top);
+  });
+}

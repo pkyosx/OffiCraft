@@ -20,7 +20,7 @@ You can change the time slots and the theme used for each slot. You can also tur
 
 ## Turning off seasonal themes
 
-During holidays (for example Halloween or Thanksgiving), the console automatically switches to a seasonal theme that replaces the colors, avatars, logo, navigation icons, and background as a set. Some seasonal themes also switch to a daytime, dusk, or night version depending on the time of day. "Office" and the "Staff" and "Outsource" tabs inside Office may be renamed for the holiday. All other wording stays the same as usual, except that a holiday emoji or a short seasonal phrase is added after the navigation, the headings, and the hints in empty lists. When the holiday period ends, the console automatically switches back to the original theme, without a page reload.
+During holidays (for example Halloween or Thanksgiving), the console automatically switches to a seasonal theme that replaces the colors, avatars, navigation icons, and background as a set. Some seasonal themes also switch to a daytime, dusk, or night version depending on the time of day. "Office" and the "Staff" and "Outsource" tabs inside Office may be renamed for the holiday. All other wording stays the same as usual, except that a holiday emoji or a short seasonal phrase is added after the navigation, the headings, and the hints in empty lists. When the holiday period ends, the console automatically switches back to the original theme, without a page reload.
 
 When "Show seasonal theme" in the theme settings is set to "Off", the console does not switch to seasonal themes.
 
@@ -37,7 +37,7 @@ For an animated background, you can choose how it plays under "Background animat
 
 "New" in **Settings › Theme** creates a custom theme and opens the editor. The new theme is based on Office · Dark (no background), and its name starts as "New theme".
 
-In the editor you can change the name, colors, wording, fonts, avatars, studio logo, navigation icons, and outer canvas. Everything except colors can be left blank; anything left blank uses the built-in design.
+In the editor you can change the name, colors, wording, fonts, avatars, navigation icons, and outer canvas. Everything except colors can be left blank; anything left blank uses the built-in design.
 
 A saved custom theme is not applied automatically. It is applied only when you choose it in the theme settings or put it into a time slot.
 

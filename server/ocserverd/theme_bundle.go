@@ -37,6 +37,16 @@ var (
 
 var reservedThemeIDs = displayThemeAllowed
 
+// Older theme files and stored themes still carry these. They are skipped on
+// every way in and out rather than refused, so those files keep importing.
+var retiredThemeColorTokens = []string{"--color-logo-grad-from", "--color-logo-grad-to"}
+
+func dropRetiredThemeColors(b *ThemeBundleDTO) {
+	for _, token := range retiredThemeColorTokens {
+		delete(b.Colors, token)
+	}
+}
+
 // Unicode CATEGORIES, not hand-listed codepoints: a listed set let every
 // unlisted member of the same categories through (SOFT HYPHEN, the TAG block,
 // U+2028/9), and invisible runes make identical-looking names differ in bytes.
@@ -172,9 +182,6 @@ func validateThemeBundle(b ThemeBundleDTO, where string, seen map[string]bool) e
 		return err
 	}
 	if err := validateAvatars(b.Avatars, where); err != nil {
-		return err
-	}
-	if err := validateLogo(b.Logo, where); err != nil {
 		return err
 	}
 	if err := validateNavIcons(b.NavIcons, where); err != nil {

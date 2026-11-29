@@ -303,23 +303,35 @@ describe("parseImportedBundle", () => {
     });
   });
 
-  it("carries a valid logo and navIcons overlay through (T-ea81)", () => {
-    const png =
-      "data:image/png;base64," +
-      btoa(
-        String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01)
-      );
+  it("carries a navIcons overlay through and leaves out an older file's logo and logo-gradient colours", () => {
     const res = parseImportedBundle(
       JSON.stringify({
         id: "branded",
         name: "Branded",
-        colors: { "--color-accent": "#0b1020" },
-        logo: png,
-        navIcons: { office: png, tasks: png },
+        colors: {
+          "--color-accent": "#0b1020",
+          "--color-logo-grad-from": "#1f5a48",
+          "--color-logo-grad-to": "#123a30",
+        },
+        logo: "data:image/png;base64,iVBORw0KGgoB",
+        navIcons: {
+          office: "data:image/png;base64,iVBORw0KGgoC",
+          tasks: "data:image/png;base64,iVBORw0KGgoC",
+        },
       })
     );
-    expect("bundle" in res && res.bundle.logo).toBe(png);
-    expect("bundle" in res && res.bundle.navIcons).toEqual({ office: png, tasks: png });
+    expect(res).toEqual({
+      bundle: {
+        id: "branded",
+        name: "Branded",
+        colors: { "--color-accent": "#0b1020" },
+        navIcons: {
+          office: "data:image/png;base64,iVBORw0KGgoC",
+          tasks: "data:image/png;base64,iVBORw0KGgoC",
+        },
+      },
+      skippedWording: [],
+    });
   });
 
   it("round-trips a canvas background image through serialize → import (T-081b)", () => {

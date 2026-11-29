@@ -43,8 +43,6 @@ export const THEME_COLOR_TOKENS: readonly string[] = [
   "--color-indigo",
   "--color-knob",
   "--color-lock-reassigning",
-  "--color-logo-grad-from",
-  "--color-logo-grad-to",
   "--color-main-bg",
   "--color-nav-bg",
   "--color-on-accent",

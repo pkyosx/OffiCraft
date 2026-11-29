@@ -34,9 +34,6 @@ export interface ThemeBundle {
    * assistant (e.g. Mira). Absent → the built-in avatar glyph is used (office
    * never degrades). */
   avatars?: Partial<Record<AvatarKind, string>>;
-  /** Optional studio logo image (T-ea81). A single EMBEDDED base64 `data:` URI
-   * that replaces the built-in top-bar logo mark. Absent → the built-in mark. */
-  logo?: string;
   /** Optional per-nav-tab icon images. Each value is an EMBEDDED base64 data:
    * URI replacing that tab's built-in icon. An omitted key keeps the built-in
    * icon (office never degrades). */
@@ -89,7 +86,7 @@ export const NAV_TAB_KEYS: readonly NavTabKey[] = NAV_ICON_KEYS.filter(
  * backgroundKeyAllowed set (T-081b). DELIBERATELY just the outermost canvas:
  * the topbar / nav / main zones sit under text, and text over a busy tiled
  * pattern has no readability guarantee, so they are not opened up. Keying on
- * the zone (rather than a bare `logo`-style string) is what makes that rule
+ * the zone (rather than a bare image string) is what makes that rule
  * structural — a bundle asking for `backgrounds.topbar` is rejected by name. */
 export const BACKGROUND_KEYS = ["canvas"] as const;
 export type BackgroundKey = (typeof BACKGROUND_KEYS)[number];
@@ -135,7 +132,7 @@ export const MAX_FONT_VALUE_LEN = 128;
 // pre-filter.
 //
 // The two pairs are deliberately different and must not be tidied back into
-// one: an avatar / logo / nav icon is a 30–40 px glyph, where 64 KiB is already
+// one: an avatar / nav icon is a 30–40 px glyph, where 64 KiB is already
 // generous; a canvas background is stretched or tiled across the WHOLE viewport,
 // where 64 KiB reads as visibly blurry (owner ruling 2026-08-03, overturning the
 // T-081b decision that backgrounds must share the avatar cap — that decision's
@@ -374,7 +371,7 @@ export function isValidImageValue(
   return AVATAR_MIME_MAGIC[mime]?.(bytes) ?? false;
 }
 
-/** The image gate at the AVATAR caps (64 KiB) — for avatars, logo and navIcons,
+/** The image gate at the AVATAR caps (64 KiB) — for avatars and navIcons,
  * i.e. the small glyphs. The twin of validAvatarValue in avatar_bundle.go. */
 export function isValidAvatarValue(v: string): boolean {
   return isValidImageValue(v, MAX_AVATAR_BYTES, MAX_AVATAR_VALUE_LEN);
@@ -413,18 +410,6 @@ export function validateAvatars(avatars: unknown, where = "theme"): string | nul
   return null;
 }
 
-/** Validate a bundle's optional `logo` image (T-ea81) — the twin of the Go
- * validateLogo. Reuses the SAME image gate as avatars (isValidAvatarValue): a
- * whitelisted-raster base64 data URI. Returns an error message, or null when
- * admissible (an absent logo is admissible). */
-export function validateLogo(logo: unknown, where = "theme"): string | null {
-  if (logo === undefined || logo === null) return null;
-  if (typeof logo !== "string" || !isValidAvatarValue(logo)) {
-    return `${where}: logo is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP (≤ 64 KiB) is accepted`;
-  }
-  return null;
-}
-
 /** Validate a bundle's optional `navIcons` overlay (T-ea81) — the twin of the
  * Go validateNavIcons. Keys come from NAV_ICON_KEYS; values use the same
  * whitelisted-raster base64 data-URI gate as avatars. */
@@ -454,7 +439,7 @@ export function validateNavIcons(navIcons: unknown, where = "theme"): string | n
  * overturned that on 2026-08-03: a canvas background covers the whole viewport
  * and at 64 KiB his real background read as blurry. That ruling's premise — one
  * shared gate, so relaxing backgrounds would relax avatars too — no longer
- * holds: the caps are parameters now, and avatars / logo / navIcons keep 64 KiB.
+ * holds: the caps are parameters now, and avatars / navIcons keep 64 KiB.
  *
  * Returns an error message, or null when admissible (an absent overlay is
  * admissible). */
@@ -610,6 +595,22 @@ export type WordingValidator = (
   skipped?: string[]
 ) => string | null;
 
+/** Older theme files, stored themes and cached paint records still carry these
+ * colours. They are skipped rather than refused (the server does the same), so
+ * those files keep importing and those records keep painting. */
+export const RETIRED_THEME_COLOR_TOKENS: ReadonlySet<string> = new Set([
+  "--color-logo-grad-from",
+  "--color-logo-grad-to",
+]);
+
+export function withoutRetiredThemeColors(
+  colors: Record<string, string>
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(colors).filter(([token]) => !RETIRED_THEME_COLOR_TOKENS.has(token))
+  );
+}
+
 export function validateThemeBundleWith(
   b: unknown,
   where: string,
@@ -650,6 +651,7 @@ export function validateThemeBundleWith(
     return `${where}: colors must hold ${MIN_THEME_COLORS}..${MAX_THEME_COLORS} entries`;
   }
   for (const [token, value] of entries) {
+    if (RETIRED_THEME_COLOR_TOKENS.has(token)) continue;
     if (!THEME_TOKEN_SET.has(token)) {
       return `${where}: "${token}" is not a theme colour token (see theme.css)`;
     }
@@ -681,9 +683,6 @@ export function validateThemeBundleWith(
   // avatars (T-16a1 P5; T-ea81) is an optional per-role embedded-image overlay.
   const aErr = validateAvatars((bundle as { avatars?: unknown }).avatars, where);
   if (aErr) return aErr;
-  // logo (T-ea81) is an optional single embedded studio-logo image.
-  const lErr = validateLogo((bundle as { logo?: unknown }).logo, where);
-  if (lErr) return lErr;
   // navIcons (T-ea81) is an optional per-nav-tab embedded-image overlay.
   const nErr = validateNavIcons((bundle as { navIcons?: unknown }).navIcons, where);
   if (nErr) return nErr;

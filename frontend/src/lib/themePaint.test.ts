@@ -136,11 +136,32 @@ describe("readValidatedPaint — rejects the whole record, never throws", () => 
 });
 
 describe("readValidatedPaint — ACCEPTS the valid rich record", () => {
-  it("round-trips colours + fonts + canvas image + canvas mode", () => {
+  it("round-trips colours + fonts + canvas image + canvas mode, and still reads a record cached with the logo-gradient colours", () => {
     seed(paintRecordJSON(VALID_RICH_BUNDLE));
     const got = readValidatedPaint();
     expect(got).not.toBeNull();
     expect(got).toEqual(VALID_RICH_BUNDLE);
+
+    seed(
+      paintRecordJSON({
+        id: "dusk",
+        name: "Dusk",
+        colors: {
+          "--color-bg": "#101418",
+          "--color-logo-grad-from": "#1f5a48",
+          "--color-logo-grad-to": "#123a30",
+        },
+      }),
+    );
+    expect(readValidatedPaint()).toEqual({
+      id: "dusk",
+      name: "Dusk",
+      colors: {
+        "--color-bg": "#101418",
+        "--color-logo-grad-from": "#1f5a48",
+        "--color-logo-grad-to": "#123a30",
+      },
+    });
   });
 
   it("survives paintRecordFor (the writer) → readValidatedPaint (the reader)", () => {

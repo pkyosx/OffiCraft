@@ -69,8 +69,6 @@
     "--color-callout-important": "#6d4d87",
     "--color-callout-note": "#1f6475",
     "--color-callout-warning": "#9e3f36",
-    "--color-logo-grad-from": "#dff1f4",
-    "--color-logo-grad-to": "#f3b27c",
     "--color-onboarding-bg": "#f8e6bd",
     "--color-onboarding-border": "#c98a42",
     "--color-onboarding-fg": "#5a3a16"
