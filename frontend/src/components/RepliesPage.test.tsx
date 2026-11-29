@@ -30,7 +30,7 @@
 // 若日後有人在聊天面單獨加條件（例如聊天面不顯示標題），不會有任何東西變紅。
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, fireEvent, waitFor, act, within } from "@testing-library/react";
+import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { RepliesPage } from "./RepliesPage";
@@ -128,6 +128,33 @@ function paneIds(testId: "waiting-card" | "snoozed-card" | "answered-card"): str
   return [...document.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)].map(
     (el) => el.dataset.replyCardId!
   );
+}
+
+/** Stubs IntersectionObserver; the returned call brings the list's end into view. */
+function stubListEndObserver() {
+  const observers: { cb: IntersectionObserverCallback; target: Element | null }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      entry: { cb: IntersectionObserverCallback; target: Element | null };
+      constructor(cb: IntersectionObserverCallback) {
+        this.entry = { cb, target: null };
+        observers.push(this.entry);
+      }
+      observe(el: Element) {
+        this.entry.target = el;
+      }
+      disconnect() {
+        observers.splice(observers.indexOf(this.entry), 1);
+      }
+    }
+  );
+  return () =>
+    act(() => {
+      for (const o of [...observers]) {
+        o.cb([{ isIntersecting: true, target: o.target } as IntersectionObserverEntry], {} as IntersectionObserver);
+      }
+    });
 }
 
 // 2026-11-05（四） 10:00 Asia/Taipei (the suite's TZ).
@@ -248,6 +275,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   Range.prototype.getBoundingClientRect = originalRangeRect;
   Range.prototype.getClientRects = originalRangeRects;
 });
@@ -801,6 +829,111 @@ describe("RepliesPage", () => {
     expect(getByTestId("replies-answered-window").textContent).toBe("近 24 小時");
   });
 
+  it("each label draws its first 30 cards and 30 more whenever the list's end scrolls near; the count line still counts every matching card", async () => {
+    const scrollEndIntoView = stubListEndObserver();
+    const now = Date.now() / 1000;
+    for (let i = 0; i < 70; i++) {
+      __injectMockReplyCard(
+        mkCard({
+          id: `rc-w${i}`,
+          createdTs: now - 60 - i,
+          task: i < 65 ? { id: "T-1", typeKey: "", title: "t", priority: "high" } : null,
+        })
+      );
+    }
+    for (let i = 0; i < 40; i++) {
+      __injectMockReplyCard(
+        mkCard({
+          id: `rc-a${i}`,
+          status: "answered",
+          answeredTs: now - 60 - i,
+          answer: { optionIdxs: [0], text: "", attachments: [] },
+        })
+      );
+    }
+    const { findAllByTestId, getByTestId, queryByTestId } = renderPage();
+    await findAllByTestId("waiting-card");
+    const line = () => getByTestId("replies-count-line").textContent;
+
+    expect(paneIds("waiting-card")).toHaveLength(30);
+    expect(line()).toBe("70 張請示卡");
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(60);
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(70);
+    expect(queryByTestId("replies-more-sentinel"), "control: nothing left to draw").toBeNull();
+
+    toggleFilter("filter-priority", "high");
+    expect(paneIds("waiting-card"), "a filter starts again from the first page").toHaveLength(30);
+    expect(line()).toBe("65 張請示卡");
+    toggleFilter("filter-priority", "high");
+
+    const chooseSort = (value: string) => {
+      if (!queryByTestId("replies-sort")) fireEvent.click(getByTestId("display-options"));
+      fireEvent.change(getByTestId("replies-sort"), { target: { value } });
+    };
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(60);
+    chooseSort("createdAsc");
+    expect(paneIds("waiting-card"), "a sort starts again from the first page").toHaveLength(30);
+    chooseSort("createdDesc");
+    localStorage.removeItem("oc_replies_sort");
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(60);
+    await selectRepliesTab("snoozed");
+    await selectRepliesTab("waiting");
+    expect(paneIds("waiting-card"), "a label starts again from the first page").toHaveLength(30);
+
+    await showHandled();
+    await waitFor(() => expect(paneIds("answered-card")).toHaveLength(30));
+    expect(line()).toBe("40 張請示卡 · 近 24 小時");
+    scrollEndIntoView();
+    expect(paneIds("answered-card")).toHaveLength(40);
+  });
+
+  it("an open card past the first 30 stays drawn with its draft: one whose snooze runs out under 稍後再看, and one a newer card pushes down under 等待回覆", async () => {
+    stubListEndObserver();
+    const now = Date.now() / 1000;
+    __injectMockReplyCard(mkCard({ id: "rc-held", snoozedUntilTs: now + 1.5 }));
+    for (let i = 0; i < 34; i++) {
+      __injectMockReplyCard(mkCard({ id: `rc-s${i}`, snoozedUntilTs: now + 3600 + i }));
+    }
+    for (let i = 0; i < 30; i++) {
+      __injectMockReplyCard(mkCard({ id: `rc-w${i}`, createdTs: now - 60 - i }));
+    }
+    const { findAllByTestId } = renderPage();
+    await findAllByTestId("waiting-card");
+    const cardEl = (id: string) => document.querySelector<HTMLElement>(`[data-reply-card-id="${id}"]`);
+    const openWithDraft = async (id: string, draft: string) => {
+      if (cardEl(id)!.getAttribute("aria-expanded") === "false") fireEvent.click(cardEl(id)!);
+      const box = await waitFor(() => {
+        const el = cardEl(id)?.querySelector<HTMLTextAreaElement>(".reply-composer textarea");
+        expect(el).toBeTruthy();
+        return el!;
+      });
+      fireEvent.change(box, { target: { value: draft } });
+    };
+    const draftOf = (id: string) =>
+      cardEl(id)?.querySelector<HTMLTextAreaElement>(".reply-composer textarea")?.value;
+
+    expect(paneIds("waiting-card")).toHaveLength(30);
+    await openWithDraft("rc-w29", "等一下再寄");
+    await act(async () => {
+      __injectMockReplyCard(mkCard({ id: "rc-new", createdTs: now }));
+    });
+    await waitFor(() => expect(paneIds("waiting-card")[0]).toBe("rc-new"));
+    expect(paneIds("waiting-card")).toHaveLength(31);
+    expect(paneIds("waiting-card")[30]).toBe("rc-w29");
+    expect(draftOf("rc-w29")).toBe("等一下再寄");
+
+    await selectRepliesTab("snoozed");
+    await waitFor(() => expect(paneIds("snoozed-card")).toHaveLength(30));
+    await openWithDraft("rc-held", "先別寄");
+    await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-held"]), { timeout: 3000 });
+    expect(paneIds("snoozed-card")).toHaveLength(34);
+    expect(draftOf("rc-held")).toBe("先別寄");
+  });
+
   it("a count not known yet is left off the line under the toolbar, which stays in place: while the first read is out, and 近期已回覆's under a filter until its list is loaded", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-wait", task: { id: "T-1", typeKey: "", title: "t", priority: "high" } }));
     __injectMockReplyCard(
@@ -1083,7 +1216,8 @@ describe("RepliesPage", () => {
     // The head's 標為過期 opens the confirm modal; cancel keeps the card.
     fireEvent.click(within(card).getByRole("button", { name: "標為過期" }));
     const modal = await findByTestId("expire-confirm");
-    expect(modal.textContent).toContain("要幫你寄出這封信嗎？");
+    expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
+    expect(screen.getByRole("dialog", { name: "將「要幫你寄出這封信嗎？」標為過期？" })).toBe(modal);
     fireEvent.click(modal.querySelector(".confirm-modal__btn")!); // cancel (first button)
     await waitFor(() =>
       expect(queryByTestId("expire-confirm")).toBeNull()

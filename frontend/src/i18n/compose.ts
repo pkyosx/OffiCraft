@@ -50,7 +50,7 @@ export interface Messages {
   taskBlockedBy: (taskNo: string) => string;
   taskBlockedByMissing: (depId: string) => string;
   taskCopyTaskNo: (taskNo: string) => string;
-  taskTerminateConfirmBody: (title: string) => string;
+  taskTerminateConfirmTitle: (title: string) => string;
   taskMarkDuplicateBody: (taskNo: string) => string;
   taskDuplicateOf: (taskNo: string) => string;
   taskReassignTitle: (taskNo: string) => string;
@@ -77,7 +77,7 @@ export interface Messages {
   replyWaitedFull: (seconds: number) => string;
   replyOpenedAt: (time: string) => string;
   replyCopyId: (cardId: string) => string;
-  replyExpireConfirmBody: (summary: string) => string;
+  replyExpireConfirmTitle: (summary: string) => string;
   replySelectedCount: (n: number) => string;
   replyPickedOptions: (options: string[]) => string;
   replySnoozeIn: (amount: number, unit: "hour" | "day") => string;
@@ -423,8 +423,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     taskBlockedByMissing: (depId) =>
       `${tasks.blockedByLabel} ${depId}${sp}${tasks.blockedByMissingSuffix}`,
     taskCopyTaskNo: (taskNo) => `${tasks.copyTaskNoLabel} ${taskNo}`,
-    taskTerminateConfirmBody: (title) =>
-      `${tasks.terminateConfirmBodyLead}${title}${tasks.terminateConfirmBodyTail}`,
+    taskTerminateConfirmTitle: (title) =>
+      `${tasks.terminateConfirmTitleLead}${title}${tasks.terminateConfirmTitleTail}`,
     taskMarkDuplicateBody: (taskNo) =>
       `${tasks.markDuplicateBodyLead}${taskNo}${tasks.markDuplicateBodyTail}`,
     taskDuplicateOf: (taskNo) => `${tasks.duplicateOfLabel} ${taskNo}`,
@@ -445,8 +445,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     },
     replyOpenedAt: (time) => `${replies.openedAtLabel} ${time}`,
     replyCopyId: (cardId) => `${replies.copyIdLabel} ${cardId}`,
-    replyExpireConfirmBody: (summary) =>
-      `${replies.expireConfirmBodyLead}${summary}${replies.expireConfirmBodyTail}`,
+    replyExpireConfirmTitle: (summary) =>
+      `${replies.expireConfirmTitleLead}${summary}${replies.expireConfirmTitleTail}`,
     // How many options are ticked on a multi-select card. LITERAL spaces on
     // both sides of the number — deliberately NOT `sp`: zh writes 「已選 2 項」
     // with the digit spaced off the han characters exactly as en writes

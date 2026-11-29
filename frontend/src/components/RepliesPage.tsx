@@ -162,6 +162,10 @@ import "./card-meta.css";
 
 const HANDLED_WINDOW_SECONDS = 24 * 3600;
 const SELECTING_CARD = ".reply-card--selecting";
+/** Cards drawn at first and added each time the list's end nears the bottom. */
+const RENDER_PAGE = 30;
+/** The list's end is "near" within this many px of the scrollport's bottom. */
+const NEAR_BOTTOM_PX = 120;
 
 /** Makes everything in `root` but `row` and the elements holding it inert: at
  * each level from the row up, its siblings. Returns the undo. */
@@ -689,6 +693,46 @@ export function RepliesPage({
   useEffect(() => {
     shownInViewRef.current = new Set(listItems.map((item) => item.row.id));
   });
+
+  // Every card is already loaded; only the drawing is paged. A different label,
+  // filter or sort starts again from the first page. An open card, and a card
+  // linked to by id, is always drawn: an open card kept or pushed past the
+  // batch would otherwise unmount and lose its draft.
+  const renderKey = JSON.stringify([
+    view,
+    idQuery,
+    waitingSort,
+    [...openerFilter],
+    [...priorityFilter],
+    [...dueFilter],
+  ]);
+  const [renderLimit, setRenderLimit] = useState(RENDER_PAGE);
+  const [renderLimitKey, setRenderLimitKey] = useState(renderKey);
+  if (renderLimitKey !== renderKey) {
+    setRenderLimitKey(renderKey);
+    setRenderLimit(RENDER_PAGE);
+  }
+  const mustDrawCount = listItems.reduce(
+    (count, item, i) =>
+      expandedIds.has(item.row.id) || item.row.id === replyCardId ? i + 1 : count,
+    0
+  );
+  const renderCount = Math.max(renderLimit, mustDrawCount);
+  const renderedItems = listItems.slice(0, renderCount);
+  const hasMoreToRender = renderCount < listItems.length;
+  const moreSentinelRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const sentinel = moreSentinelRef.current;
+    if (!hasMoreToRender || !sentinel || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setRenderLimit(renderCount + RENDER_PAGE);
+      },
+      { root: pageRef.current, rootMargin: `0px 0px ${NEAR_BOTTOM_PX}px 0px` }
+    );
+    io.observe(sentinel);
+    return () => io.disconnect();
+  }, [hasMoreToRender, renderCount]);
 
   const viewCounts: Record<ListView, number | null> = filtering
     ? {
@@ -1813,13 +1857,18 @@ export function RepliesPage({
               </div>
             )
           ) : (
-            <div className="replies__list">
-              {listItems.map(({ row, status }) =>
-                status === "waiting" || status === "snoozed"
-                  ? renderWaitingCard(row, status === "snoozed")
-                  : renderHandledCard(row)
+            <>
+              <div className="replies__list">
+                {renderedItems.map(({ row, status }) =>
+                  status === "waiting" || status === "snoozed"
+                    ? renderWaitingCard(row, status === "snoozed")
+                    : renderHandledCard(row)
+                )}
+              </div>
+              {hasMoreToRender && (
+                <div ref={moreSentinelRef} aria-hidden="true" data-testid="replies-more-sentinel" />
               )}
-            </div>
+            </>
           )}
         </div>
       </section>
@@ -1828,9 +1877,10 @@ export function RepliesPage({
         <ConfirmModal
           testId="expire-confirm"
           confirmTestId="expire-confirm-btn"
-          body={msg.replyExpireConfirmBody(expireTarget.summary)}
+          title={msg.replyExpireConfirmTitle(expireTarget.summary)}
+          body={t.replies.expireConfirmBody}
           cancelLabel={t.common.cancel}
-          confirmLabel={t.replies.expireConfirm}
+          confirmLabel={t.replies.expire}
           busy={expireBusy}
           danger
           onCancel={() => setExpireTarget(null)}

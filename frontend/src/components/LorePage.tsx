@@ -1303,7 +1303,7 @@ function LoreView({
   function renderSummary(def: SectionDef, sd: SectionData | undefined) {
     const cap = sd?.cap;
     // 所有人 has no boot document of its own (the cap the server reports is a
-    // member's), so its page reads like its directory card.
+    // member's), so its page shows only its size.
     if (def.kind === "everyone" || !sd || !cap || cap.capChars <= 0) return dirUsage(def);
     const own =
       [...cap.budgetSegments].reverse().find((s) => s.scopeKind === def.kind) ?? null;
@@ -1494,8 +1494,8 @@ function LoreView({
     );
   }
 
-  // 所有人 has no cap of its own (it is read inside every member's), so it shows
-  // only its size; a bar there would compare against nothing.
+  // 所有人 has no cap of its own (it is read inside every member's), so its
+  // page shows only its size; a bar there would compare against nothing.
   function dirUsage(def: SectionDef) {
     const b = def.target;
     if (def.kind === "everyone" || b.capChars <= 0) {
@@ -1658,7 +1658,7 @@ function LoreView({
                       <ChevronRightIcon size={14} />
                     </span>
                   </div>
-                  {dirUsage(def)}
+                  {def.kind !== "everyone" && dirUsage(def)}
                 </a>
               ))}
             </div>

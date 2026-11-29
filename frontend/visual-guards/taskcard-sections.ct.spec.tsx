@@ -368,8 +368,15 @@ for (const width of [320, 375, 390, 1440]) {
 
       const progress = await cmp.locator(".task-card__progress").evaluate((el: HTMLElement) => {
         const box = (sel: string) => el.querySelector(sel)!.getBoundingClientRect().toJSON() as Box;
-        return { text: box('[data-testid="task-progress"]'), pill: box('[data-testid="task-elapsed"]'), card: el.closest(".task-card")!.getBoundingClientRect().toJSON() as Box };
+        return {
+          text: box('[data-testid="task-progress"]'),
+          pill: box('[data-testid="task-elapsed"]'),
+          card: el.closest(".task-card")!.getBoundingClientRect().toJSON() as Box,
+          top: el.getBoundingClientRect().top,
+          aboveBottom: el.previousElementSibling!.getBoundingClientRect().bottom,
+        };
       });
+      expect.soft(progress.top - progress.aboveBottom, `${at} progress bar not set apart from the fields above`).toBeGreaterThanOrEqual(19.5);
       const textMid = (progress.text.top + progress.text.bottom) / 2;
       const pillMid = (progress.pill.top + progress.pill.bottom) / 2;
       expect.soft(Math.abs(textMid - pillMid), `${at} task time pill off the 步驟 N/M line`).toBeLessThanOrEqual(1.5);

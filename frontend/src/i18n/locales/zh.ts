@@ -512,9 +512,9 @@ export const zh = {
     // 導航到節點就從方便變成必要。
     statusJumpExternal: "查看等待外部節點",
     terminate: "終止",
-    terminateConfirmBodyLead: "確定要終止「",
-    terminateConfirmBodyTail:
-      "」嗎？任務將結案為終止，無法恢復；負責人會收到通知並收尾。",
+    terminateConfirmTitleLead: "終止「",
+    terminateConfirmTitleTail: "」？",
+    terminateConfirmBody: "無法復原。",
     terminateConfirm: "確認終止",
     // 標記重複(T-02c9):負責人指向原票即可收斂,免 owner 逐張終止
     markDuplicate: "標記重複",
@@ -727,10 +727,9 @@ export const zh = {
     // 「近期已處理」副標原本用第一人稱寫「你標的」,而作者自撤的卡也顯示在同一處
     // ——卡上沒有「誰按的」欄位,前端分辨不了,所以措辭改成中性、不宣稱按的人是誰。
     expire: "標為過期",
-    expireConfirm: "確認標為過期",
-    expireConfirmBodyLead: "要把「",
-    expireConfirmBodyTail:
-      "」標為過期嗎?此動作不可復原、也不算回答——成員會收到通知,問題還在的話他會重新開一張新卡。",
+    expireConfirmTitleLead: "將「",
+    expireConfirmTitleTail: "」標為過期？",
+    expireConfirmBody: "無法復原。",
     expireError: "標為過期失敗，請稍後重試",
     expiredTag: "已過期",
     expiredNote: "未被回答、已標為過期;若問題還在,成員會重新開卡",
@@ -1634,7 +1633,8 @@ export const zh = {
     copySelection: "複製",
     selectionReply: "回覆",
     selectionCancel: "取消",
-    deleteConfirmBody: "刪除這則訊息？對方會收到刪除通知，原文你仍可點開查看。此動作無法復原。",
+    deleteConfirmTitle: "刪除這則訊息？",
+    deleteConfirmBody: "無法復原。",
     deleteConfirm: "刪除",
     deleteFailed: "刪除失敗，請稍後重試",
     deletedPlaceholder: "此訊息已刪除",

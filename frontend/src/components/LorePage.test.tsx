@@ -2134,7 +2134,7 @@ describe("LorePage — 目錄與段落頁", () => {
     await waitFor(() => expect(headerTexts(container)).toHaveLength(4));
     await waitFor(() =>
       expect(headerTexts(container)).toEqual([
-        "所有人14 筆全部讀得到6,240 字・每位成員都會讀",
+        "所有人14 筆全部讀得到",
         "Mira25 筆4 筆讀不到9,640 / 10,000 字",
         "O-17920 筆全部讀得到7,120 / 10,000 字",
         "PR 審查8 筆全部讀得到3,210 / 10,000 字",

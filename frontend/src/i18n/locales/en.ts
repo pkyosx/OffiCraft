@@ -472,9 +472,9 @@ export const en: Dict = {
     // alone, which turns navigating to it from convenience into a requirement.
     statusJumpExternal: "Show the waiting-external step",
     terminate: "Terminate",
-    terminateConfirmBodyLead: "Terminate “",
-    terminateConfirmBodyTail:
-      "”? The task moves to Terminated and cannot be resumed; the executor will be notified to wrap it up.",
+    terminateConfirmTitleLead: 'Terminate "',
+    terminateConfirmTitleTail: '"?',
+    terminateConfirmBody: "This can't be undone.",
     terminateConfirm: "Terminate",
     // Mark duplicate (T-02c9): the executor points at the original and closes it
     markDuplicate: "Mark duplicate",
@@ -698,10 +698,9 @@ export const en: Dict = {
     // a card carries no presser field, so the cockpit cannot tell them apart
     // and the wording no longer claims who pressed it.
     expire: "Mark expired",
-    expireConfirm: "Confirm mark expired",
-    expireConfirmBodyLead: 'Mark "',
-    expireConfirmBodyTail:
-      '" as expired? This cannot be undone and does not count as an answer — the member is notified and will open a fresh card if the question still matters.',
+    expireConfirmTitleLead: 'Mark "',
+    expireConfirmTitleTail: '" as expired?',
+    expireConfirmBody: "This can't be undone.",
     expireError: "Marking expired failed. Please try again.",
     expiredTag: "Expired",
     expiredNote:
@@ -1574,8 +1573,8 @@ export const en: Dict = {
     copySelection: "Copy",
     selectionReply: "Reply",
     selectionCancel: "Cancel",
-    deleteConfirmBody:
-      "Delete this message? The recipient will be told it was deleted; you can still open the original. This can't be undone.",
+    deleteConfirmTitle: "Delete this message?",
+    deleteConfirmBody: "This can't be undone.",
     deleteConfirm: "Delete",
     deleteFailed: "Couldn't delete the message. Try again later.",
     deletedPlaceholder: "This message was deleted",

@@ -18,7 +18,7 @@
 //      claims about the card once it is OPEN, so those tests expand first.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, waitFor, act, within } from "@testing-library/react";
+import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ChatReplyCard } from "./ChatReplyCard";
 import { ChatArea } from "./ChatArea";
@@ -282,9 +282,9 @@ describe("ChatReplyCard", () => {
     const button = await findByRole("button", { name: "標為過期" });
     expect(button.getAttribute("title")).toBe("標為過期");
     fireEvent.click(button);
-    expect((await findByTestId("expire-confirm")).textContent).toContain(
-      "要把「要幫你寄出這封信嗎？」標為過期嗎?",
-    );
+    const modal = await findByTestId("expire-confirm");
+    expect(modal.textContent).toBe("將「要幫你寄出這封信嗎？」標為過期？無法復原。取消標為過期");
+    expect(screen.getByRole("dialog", { name: "將「要幫你寄出這封信嗎？」標為過期？" })).toBe(modal);
     expect(card.getAttribute("aria-expanded")).toBe("true");
     expect(expire).not.toHaveBeenCalled();
 

@@ -55,7 +55,16 @@
 .confirm-modal__box--danger {
   border-color: color-mix(in srgb, var(--color-danger-soft) 35%, transparent);
 }
+.confirm-modal__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--color-text);
+}
 .confirm-modal__body {
+  overflow-wrap: anywhere;
   font-size: 13.5px;
   line-height: 1.55;
   color: var(--color-text);

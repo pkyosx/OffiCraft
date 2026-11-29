@@ -189,7 +189,7 @@ interface I18nContextValue {
   locale: Locale;
   t: Dict;
   /** The PARAMETERISED messages (T-081b), composed from `t`'s overridable
-   * static fragments — `m.taskTerminateConfirmBody(title)` rather than a
+   * static fragments — `m.taskTerminateConfirmTitle(title)` rather than a
    * template leaf a wording overlay could never reach. Rebuilt with `t`, so an
    * active theme's re-worded fragment shows up here too. */
   msg: Messages;

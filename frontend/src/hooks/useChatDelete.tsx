@@ -86,6 +86,7 @@ export function useChatDelete(): ChatDelete {
       <ConfirmModal
         testId="chat-delete-confirm"
         confirmTestId="chat-delete-confirm-btn"
+        title={t.chat.deleteConfirmTitle}
         body={t.chat.deleteConfirmBody}
         error={error}
         cancelLabel={t.common.cancel}

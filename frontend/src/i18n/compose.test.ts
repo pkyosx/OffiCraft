@@ -134,7 +134,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "taskBlockedBy", ["T-1234"], "等 T-1234"],
     ["zh", "taskBlockedByMissing", ["T-dead"], "等 T-dead(查無此任務)"],
     ["zh", "taskCopyTaskNo", ["T-1234"], "複製任務編號 T-1234"],
-    ["zh", "taskTerminateConfirmBody", ["修理電梯"], "確定要終止「修理電梯」嗎？任務將結案為終止，無法恢復；負責人會收到通知並收尾。"],
+    ["zh", "taskTerminateConfirmTitle", ["修理電梯"], "終止「修理電梯」？"],
     ["zh", "taskMarkDuplicateBody", ["T-1234"], "把「T-1234」標記為某張原票的重複?任務將結案為重複、無法恢復。請選擇原票:"],
     ["zh", "taskDuplicateOf", ["T-9999"], "重複於 T-9999"],
     ["zh", "taskReassignTitle", ["T-1234"], "轉派 T-1234"],
@@ -174,7 +174,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "replyWaitedFull", [10], "已等你 1 分"],
     ["zh", "replyOpenedAt", ["7/13 09:05"], "開卡 7/13 09:05"],
     ["zh", "replyCopyId", ["rc-83935a1b2c3d"], "複製完整請示卡 ID rc-83935a1b2c3d"],
-    ["zh", "replyExpireConfirmBody", ["要不要買新的"], "要把「要不要買新的」標為過期嗎?此動作不可復原、也不算回答——成員會收到通知,問題還在的話他會重新開一張新卡。"],
+    ["zh", "replyExpireConfirmTitle", ["要不要買新的"], "將「要不要買新的」標為過期？"],
     ["zh", "filterAppliedCount", [1], "已套用 1 個條件"],
     ["zh", "filterAppliedCount", [3], "已套用 3 個條件"],
     ["zh", "displayOptionsChanged", ["負責人"], "顯示方式：已改為負責人"],
@@ -365,7 +365,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "taskBlockedBy", ["T-1234"], "Waiting on T-1234"],
     ["en", "taskBlockedByMissing", ["T-dead"], "Waiting on T-dead (task not found)"],
     ["en", "taskCopyTaskNo", ["T-1234"], "Copy task number T-1234"],
-    ["en", "taskTerminateConfirmBody", ["修理電梯"], "Terminate “修理電梯”? The task moves to Terminated and cannot be resumed; the executor will be notified to wrap it up."],
+    ["en", "taskTerminateConfirmTitle", ["修理電梯"], "Terminate \"修理電梯\"?"],
     ["en", "taskMarkDuplicateBody", ["T-1234"], "Mark “T-1234” a duplicate of another task? It moves to Duplicate and cannot be resumed. Pick the original:"],
     ["en", "taskDuplicateOf", ["T-9999"], "Duplicate of T-9999"],
     ["en", "taskReassignTitle", ["T-1234"], "Reassign T-1234"],
@@ -398,7 +398,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "replyWaitedFull", [2 * 86400], "Waiting 2 days"],
     ["en", "replyOpenedAt", ["7/13 09:05"], "Opened 7/13 09:05"],
     ["en", "replyCopyId", ["rc-83935a1b2c3d"], "Copy the full reply card ID rc-83935a1b2c3d"],
-    ["en", "replyExpireConfirmBody", ["要不要買新的"], "Mark \"要不要買新的\" as expired? This cannot be undone and does not count as an answer — the member is notified and will open a fresh card if the question still matters."],
+    ["en", "replyExpireConfirmTitle", ["要不要買新的"], "Mark \"要不要買新的\" as expired?"],
     ["en", "filterAppliedCount", [1], "1 filter applied"],
     ["en", "filterAppliedCount", [3], "3 filters applied"],
     ["en", "displayOptionsChanged", ["Assignee"], "Display: changed to Assignee"],
@@ -600,23 +600,23 @@ describe("makeMessages", () => {
     expect([...all].sort()).toEqual([...named].sort());
   });
 
-  it("re-words the task-terminate confirmation body from a theme overlay", () => {
+  it("re-words the task-terminate confirmation title from a theme overlay", () => {
     // The symptom that motivated T-081b: a theme pack could re-word the 終止
     // menu item and the 確認終止 button (plain string leaves) while the dialog
     // BODY — an interpolation function — kept the product's own vocabulary.
     const overlay = {
       "tasks.terminate": "封印",
-      "tasks.terminateConfirmBodyLead": "確定要封印「",
-      "tasks.terminateConfirmBodyTail": "」嗎？此案將移入卷宗庫，無法復原。",
+      "tasks.terminateConfirmTitleLead": "封印「",
+      "tasks.terminateConfirmTitleTail": "」入卷宗庫？",
     };
     const themed = applyWording(zh, overlay);
     expect(themed.tasks.terminate).toBe("封印");
-    expect(makeMessages(themed, "zh").taskTerminateConfirmBody("修理電梯")).toBe(
-      "確定要封印「修理電梯」嗎？此案將移入卷宗庫，無法復原。"
+    expect(makeMessages(themed, "zh").taskTerminateConfirmTitle("修理電梯")).toBe(
+      "封印「修理電梯」入卷宗庫？"
     );
     // …and the un-overlaid base is untouched (the overlay copies, never mutates).
-    expect(makeMessages(zh, "zh").taskTerminateConfirmBody("修理電梯")).toBe(
-      "確定要終止「修理電梯」嗎？任務將結案為終止，無法恢復；負責人會收到通知並收尾。"
+    expect(makeMessages(zh, "zh").taskTerminateConfirmTitle("修理電梯")).toBe(
+      "終止「修理電梯」？"
     );
   });
 
@@ -686,8 +686,8 @@ describe("makeMessages", () => {
       "tasks.blockedByLabel",
       "tasks.blockedByMissingSuffix",
       "tasks.copyTaskNoLabel",
-      "tasks.terminateConfirmBodyLead",
-      "tasks.terminateConfirmBodyTail",
+      "tasks.terminateConfirmTitleLead",
+      "tasks.terminateConfirmTitleTail",
       "tasks.markDuplicateBodyLead",
       "tasks.markDuplicateBodyTail",
       "tasks.duplicateOfLabel",
@@ -696,8 +696,8 @@ describe("makeMessages", () => {
       "replies.waitedLabel",
       "replies.openedAtLabel",
       "replies.handledAtLabel",
-      "replies.expireConfirmBodyLead",
-      "replies.expireConfirmBodyTail",
+      "replies.expireConfirmTitleLead",
+      "replies.expireConfirmTitleTail",
       "office.outsource.title",
       "office.groups.pickedUpLead",
       "office.groups.countSep",
