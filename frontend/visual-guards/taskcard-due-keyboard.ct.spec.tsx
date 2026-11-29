@@ -299,7 +299,7 @@ for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
           range.selectNodeContents(el);
           return plain(range.getClientRects()[0]);
         };
-        const labels = [...meta.querySelectorAll(":scope > .card-meta__label")];
+        const labels = [...meta.querySelectorAll(".card-meta__label")];
         return {
           assigneeBlock: box(document.querySelector("[data-testid='task-assignee-row']")),
           dueLabel: firstLine(labels[0]),
@@ -334,6 +334,7 @@ for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
         const overlap = await textClearOverlap(pick);
         if (overlap !== "no ✕") expect.soft(overlap, `${name} text at least 4px clear of its ✕`).toBeLessThanOrEqual(-4);
       }
+      expect(Math.abs(pop.x - content.x), "the popover starts at the rows' left edge").toBeLessThanOrEqual(1);
       expect(pop.width, "the popover is as wide as the card's rows").toBeGreaterThanOrEqual(content.width - 1);
       if (width === 320 && language === "en") {
         expect(time.y).toBeGreaterThanOrEqual(date.y + date.height);

@@ -257,9 +257,11 @@
   min-width: 0;
 }
 
-/* The expanded-only 產物/建立者 group and the 產物 row are subgrids so
-   their chips stay on the shared label column; the 產物 row is its own box so
-   the artifact popover can anchor to it on phones. */
+/* The 到期日 row, the expanded-only 產物/建立者 group and the 產物 row are
+   subgrids so their chips stay on the card's label column; the 到期日 and 產物
+   rows are boxes of their own so their popovers can anchor to the whole row on
+   phones. */
+.task-card__due-row,
 .task-card__more,
 .task-card__artifacts-row {
   grid-column: 1 / -1;
@@ -1983,12 +1985,18 @@ button.task-card__waiting--dep:focus-visible {
     width: auto;
     max-width: 340px;
   }
-  /* The value column starts past the label column, so the due picker opens
-     leftward from the card's right edge, as wide as the card's rows. */
+  /* The due picker is as wide as the card's rows: anchored to the whole
+     到期日 row, label column included. */
+  .task-card__due-row {
+    position: relative;
+  }
+  .task-card__due {
+    position: static;
+  }
   .task-card__due-pop {
-    left: auto;
+    left: 0;
     right: 0;
-    width: calc(100% + var(--card-meta-label-width) + 12px);
+    width: auto;
   }
 }
 

@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { I18nProvider, useI18n } from "../../src/i18n";
 import { TaskCard } from "../../src/components/TaskCard";
 import { __injectMockReplyCard, __resetMock } from "../../src/api/mock";
-import { mkStep, mkTask, MIRA, NOOP, WORKERS } from "./taskFixtures";
+import { mkStep, mkTask, MIRA, NOOP, WITH_ARTIFACTS, WORKERS } from "./taskFixtures";
 
 const CARD_ID = "rc-5b7152910001";
 
@@ -22,6 +22,13 @@ const TASK = mkTask({
   ],
 });
 
+const EVERY_META_ROW = {
+  dueTs: Date.UTC(2030, 0, 15, 4) / 1000,
+  dedupeKey: "PROJ-1421",
+  artifactCount: WITH_ARTIFACTS.artifactCount,
+  artifacts: WITH_ARTIFACTS.artifacts,
+};
+
 function Lang({ language }: { language: "zh" | "en" }) {
   const { language: current, setLanguage } = useI18n();
   useEffect(() => {
@@ -33,10 +40,14 @@ function Lang({ language }: { language: "zh" | "en" }) {
 export function TaskCardReplyCardStory({
   language = "zh",
   reassignedFrom = "",
+  everyMetaRow = false,
 }: {
   language?: "zh" | "en";
   reassignedFrom?: string;
+  /** Also a due date, a dedupe key and artifacts, so every meta row is drawn. */
+  everyMetaRow?: boolean;
 }) {
+  const overrides = everyMetaRow ? EVERY_META_ROW : {};
   const [ready, setReady] = useState(false);
   useEffect(() => {
     __resetMock();
@@ -69,7 +80,7 @@ export function TaskCardReplyCardStory({
         <main className="app__main">
           <div className="tasks">
             <TaskCard
-              task={{ ...TASK, reassignedFrom }}
+              task={{ ...TASK, ...overrides, reassignedFrom }}
               members={[MIRA]}
               workers={WORKERS}
               nowTs={3000}
@@ -78,7 +89,7 @@ export function TaskCardReplyCardStory({
               onSetPriority={NOOP as never}
               onSendMessage={NOOP as never}
               onReassign={NOOP as never}
-              onHydrate={(async () => ({ ...TASK, reassignedFrom })) as never}
+              onHydrate={(async () => ({ ...TASK, ...overrides, reassignedFrom })) as never}
             />
           </div>
         </main>

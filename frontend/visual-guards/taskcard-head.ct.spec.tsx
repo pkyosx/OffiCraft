@@ -137,7 +137,7 @@ for (const width of [320, 390, 1440]) {
         card.evaluate((el) => {
           const meta = el.querySelector(".card-meta")!;
           const due = meta.querySelector(".task-card__due")!;
-          const typeLabel = due.nextElementSibling!;
+          const typeLabel = meta.querySelector(".task-card__due-row")!.nextElementSibling!;
           const typeValue = typeLabel.nextElementSibling!;
           return {
             typeLabelIsType: typeValue.querySelector("[data-testid='task-type']") !== null,

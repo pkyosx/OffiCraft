@@ -195,7 +195,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(labels()).toEqual(["到期日", "類型", "產物", "建立者", "識別鍵"]);
     const region = meta.querySelector('[data-testid="task-meta-more"]')!;
     const typeValue = meta.querySelector('[data-testid="task-type-link"]')!;
-    expect(meta.querySelector(".task-card__due")!.nextElementSibling!.textContent).toBe("類型");
+    expect(meta.querySelector(".task-card__due-row")!.nextElementSibling!.textContent).toBe("類型");
     expect(typeValue.nextElementSibling).toBe(region);
     expect(
       region.querySelector('[data-testid="task-artifacts-badge"]')?.textContent

@@ -1,20 +1,18 @@
 /* card-meta.css — the label/value rows of every card: 任務卡 (到期日…),
  * 請示卡 (相關任務／處理時間), 金鑰卡, 檔案庫卡 and 傳承卡. One sheet
- * so the five cannot drift apart: a label sits on the same column, in the same
- * colour, centred on its value, on every card. Each component that draws these
+ * so the five cannot drift apart: a label sits in the same colour, centred on
+ * its value, on every card. Each component that draws these
  * rows imports this file itself.
  *
- * The label column is one width on every card (owner): the longest label any
- * card's label column shows in that language — zh 「處理時間」 (4 characters),
- * en "Created by" — plus room for a wider font, so values start at the same x on
- * every card. ⚠️ Without that room a font a pixel wider (the CI runner's) makes
- * the card with the longest label grow its own column. Keep labels short: one
- * long label pushes every card's short labels away from their values. A longer
- * label (a theme's wording) still widens its own card rather than wrapping. */
+ * The label column is as wide as this card's own longest label (owner
+ * c-bdab6c478b65): its longest label sits one column gap from its value, and
+ * the values line up within a card, not across card types. ⚠️ All of one card's
+ * rows must sit on one `.card-meta` grid — a row group of its own is a
+ * `grid-template-columns: subgrid` child (the task card's 到期日, 產物/建立者),
+ * never a second `.card-meta`, or its labels get a column of their own. */
 .card-meta {
-  --card-meta-label-width: 5.8em;
   display: grid;
-  grid-template-columns: minmax(var(--card-meta-label-width), max-content) minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 7px 12px;
   min-width: 0;
@@ -25,9 +23,6 @@
  * must not leave a gap in its parent's flex column. */
 .card-meta:empty {
   display: none;
-}
-.card-meta:lang(zh) {
-  --card-meta-label-width: 4.4em;
 }
 .card-meta__label {
   font-size: 12.5px;

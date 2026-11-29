@@ -102,7 +102,7 @@ const rowText = () => chip().parentElement!.textContent;
 const toneOf = (el: HTMLElement) =>
   el.className.match(/task-card__due-date--(\w+)/)?.[1] ?? null;
 const metaLabels = () =>
-  Array.from(document.querySelectorAll(".card-meta > .card-meta__label")).map(
+  Array.from(document.querySelectorAll(".card-meta .card-meta__label")).map(
     (el) => el.textContent
   );
 

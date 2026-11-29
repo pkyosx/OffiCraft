@@ -1,14 +1,15 @@
 // The label/value rows of the five card types (task, reply — on the 請示 page
 // and inside a task's step —, secret, file, lore) are one style: on every card
 // each label starts at the rows' left edge in the task card's colour, opacity
-// and size, the values start at the same x on every card of one language (the
-// label column is one width, that of the longest label of any card), and a
-// one-line value is centred on its label. The copy id chip on each
-// card's first line is drawn the same way too, and so are the first line's
-// icon buttons and status icon (the task card's size). Measured against the task card's
-// own rows and id chip in the same test, at phone and desktop width in zh and en,
-// and once with every character 0.5px wider (a wider font must not let the card
-// with the longest label grow its own column). jsdom lays nothing out.
+// and size, on one line, and a one-line value is centred on its label. All of
+// one card's rows share one label column as wide as that card's longest label
+// (owner c-bdab6c478b65): the values of one card start at one x, one column gap
+// past its longest label, so a short label sits no further from its value than
+// the longest label's width lets it. The copy id chip on each card's first
+// line is drawn the same way too, and so are the first line's icon buttons and
+// status icon (the task card's size). Measured against the task card in the
+// same test, at phone and desktop width in zh and en, and once with every
+// character 0.5px wider. jsdom lays nothing out.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { TaskCardReplyCardStory } from "./stories/TaskCardReplyCardStory";
@@ -20,7 +21,9 @@ import { LoreRowHeadStory } from "./stories/LoreRowHeadStory";
 type Row = {
   label: string;
   labelX: number;
+  labelRight: number;
   labelWidth: number;
+  labelLines: number;
   valueX: number;
   labelMid: number;
   valueMid: number;
@@ -29,7 +32,7 @@ type Row = {
   opacity: string;
   fontSize: string;
 };
-type Meta = { card: string; rows: Row[] };
+type Meta = { card: string; metasInCard: number; rows: Row[] };
 
 async function measure(page: Page, cardSelector: string): Promise<Meta[]> {
   return page.evaluate((cardSelector: string) => {
@@ -47,20 +50,30 @@ async function measure(page: Page, cardSelector: string): Promise<Meta[]> {
             const text = document.createRange();
             text.selectNodeContents(label);
             const cs = getComputedStyle(label);
+            // A top-aligned label sits on its value's first line (a due date
+            // whose remaining time may wrap under it), so it is centred on the
+            // value's first box.
+            const firstLine = cs.alignSelf === "start";
+            const ab = (firstLine ? value.firstElementChild ?? value : value).getBoundingClientRect();
             return {
               label: label.textContent ?? "",
               labelX: lb.left - mb.left,
+              labelRight: lb.right - mb.left,
               labelWidth: text.getBoundingClientRect().width,
+              labelLines: new Set([...text.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size,
               valueX: vb.left - mb.left,
-              labelMid: (lb.top + lb.bottom) / 2,
-              valueMid: (vb.top + vb.bottom) / 2,
+              labelMid: (lb.top + parseFloat(cs.paddingTop) + lb.bottom - parseFloat(cs.paddingBottom)) / 2,
+              valueMid: (ab.top + ab.bottom) / 2,
               valueHeight: vb.height,
               color: cs.color,
               opacity: cs.opacity,
               fontSize: cs.fontSize,
             };
           });
-        return { card: card?.getAttribute("data-testid") ?? card?.className.split(" ")[0] ?? "?", rows };
+        const metasInCard = card
+          ? [...card.querySelectorAll(".card-meta")].filter((m) => m.getClientRects().length > 0 && m.closest(cardSelector) === card).length
+          : 1;
+        return { card: card?.getAttribute("data-testid") ?? card?.className.split(" ")[0] ?? "?", metasInCard, rows };
       })
       .filter((m) => m.rows.length > 0);
   }, cardSelector);
@@ -135,19 +148,29 @@ function expectBlocks(blocks: Awaited<ReturnType<typeof personBlocks>>, ref: Awa
   }
 }
 
-function expectSameRows(metas: Meta[], ref: Row, gap: number, tag: string, seen: Meta[]) {
+function expectRowsOnOneColumn(metas: Meta[], ref: Row, gap: number, tag: string) {
   expect(metas.length, `${tag}: some rows measured`).toBeGreaterThan(0);
-  seen.push(...metas);
   for (const meta of metas) {
-    const column = Math.max(...meta.rows.map((r) => r.labelWidth));
-    expect.soft(ref.valueX - gap, `${tag} ${meta.card}: the label column holds its widest label`).toBeGreaterThanOrEqual(column - 0.5);
+    expect.soft(meta.metasInCard, `${tag} ${meta.card}: all of the card's rows on one grid`).toBe(1);
+    const widest = meta.rows.reduce((a, r) => (r.labelWidth > a.labelWidth ? r : a));
+    const valueX = meta.rows[0].valueX;
+    expect.soft(
+      Math.abs(valueX - gap - widest.labelWidth),
+      `${tag} ${meta.card}: the values start one gap past the longest label 「${widest.label}」`,
+    ).toBeLessThanOrEqual(1);
     for (const r of meta.rows) {
       const what = `${tag} ${meta.card} 「${r.label}」`;
       expect.soft(r.color, `${what}: label colour`).toBe(ref.color);
       expect.soft(r.opacity, `${what}: label opacity`).toBe(ref.opacity);
       expect.soft(r.fontSize, `${what}: label size`).toBe(ref.fontSize);
+      expect.soft(r.labelLines, `${what}: label on one line`).toBe(1);
       expect.soft(Math.abs(r.labelX), `${what}: label at the rows' left edge`).toBeLessThanOrEqual(0.5);
-      expect.soft(Math.abs(r.valueX - ref.valueX), `${what}: value at the task card's value x`).toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(r.valueX - valueX), `${what}: value at the card's value x`).toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(r.labelRight + gap - r.valueX), `${what}: label column edge one gap before the value`).toBeLessThanOrEqual(0.5);
+      expect.soft(
+        r.valueX - r.labelX - r.labelWidth,
+        `${what}: no further from its value than the gap plus how much shorter it is than 「${widest.label}」`,
+      ).toBeLessThanOrEqual(gap + (widest.labelWidth - r.labelWidth) + 1);
       if (r.valueHeight <= 32) {
         expect.soft(Math.abs(r.labelMid - r.valueMid), `${what}: label centred on its value`).toBeLessThanOrEqual(0.5);
       }
@@ -157,14 +180,13 @@ function expectSameRows(metas: Meta[], ref: Row, gap: number, tag: string, seen:
 
 for (const [width, wider] of [[320, false], [320, true], [390, false], [390, true], [1440, false], [1440, true]] as const) {
   for (const language of ["zh", "en"] as const) {
-    test(`width ${width} ${language}${wider ? ", every character 0.5px wider" : ""}: every card's label/value rows and id chip are the task card's`, async ({ mount, page }) => {
+    test(`width ${width} ${language}${wider ? ", every character 0.5px wider" : ""}: every card's label/value rows share one column as wide as its longest label, and its id chip is the task card's`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 1400 });
       await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
       if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
       const tag = `[${width}px ${language}${wider ? " wider" : ""}]`;
-      const seen: Meta[] = [];
 
-      let cmp = await mount(<TaskCardReplyCardStory language={language} reassignedFrom="mira" />);
+      let cmp = await mount(<TaskCardReplyCardStory language={language} reassignedFrom="mira" everyMetaRow />);
       await cmp.locator(".task-card__title").first().click();
       await expect(cmp.locator('[data-testid="task-reply-card"] .person-block')).toBeVisible();
       const all = await measure(page, '[data-testid="task-reply-card"], .task-card');
@@ -178,7 +200,7 @@ for (const [width, wider] of [[320, false], [320, true], [390, false], [390, tru
       const ref = task[0].rows[0];
       const gap = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector(".task-card .card-meta")!).columnGap));
       expect(gap, `${tag} the task card's gap`).toBe(12);
-      expectSameRows(task, ref, gap, `${tag} task card`, seen);
+      expectRowsOnOneColumn(task, ref, gap, `${tag} task card`);
       const idChip = await idChipLook(page);
       expect(idChip, `${tag} the task card's id chip`).not.toBe("no id chip");
       const [taskButton] = await headIconLooks(page, ".task-card", "card-head__icon-btn");
@@ -193,7 +215,7 @@ for (const [width, wider] of [[320, false], [320, true], [390, false], [390, tru
       cmp = await mount(<ReplyDeskStory longAskers />);
       await expect(cmp.locator(".reply-card .card-meta").first()).toBeVisible();
       const desk = await measure(page, ".reply-card");
-      expectSameRows(desk, ref, gap, `${tag} 請示 page`, seen);
+      expectRowsOnOneColumn(desk, ref, gap, `${tag} 請示 page`);
       expect(
         new Set(desk.map((m) => m.rows.map((r) => r.label).join("|"))),
         `${tag} 請示 page: 相關任務 is the waiting cards' only meta row`,
@@ -212,7 +234,7 @@ for (const [width, wider] of [[320, false], [320, true], [390, false], [390, tru
       ] as const) {
         cmp = await mount(story);
         await expect(cmp.locator(".card-meta").first()).toBeVisible();
-        expectSameRows(await measure(page, card), ref, gap, `${tag} ${name}`, seen);
+        expectRowsOnOneColumn(await measure(page, card), ref, gap, `${tag} ${name}`);
         expect.soft(await idChipLook(page), `${tag} ${name} id chip`).toBe(idChip);
         const buttons = await headIconLooks(page, card, "card-head__icon-btn");
         expect(buttons.length, `${tag} ${name} head buttons measured`).toBeGreaterThan(0);
@@ -224,15 +246,6 @@ for (const [width, wider] of [[320, false], [320, true], [390, false], [390, tru
         }
         await cmp.unmount();
       }
-
-      // The column is a fixed em width: the longest label plus room for a
-      // wider font. One em more than the widest label is a column sized for
-      // some other label.
-      const widest = seen.flatMap((m) => m.rows).reduce((a, r) => (r.labelWidth > a.labelWidth ? r : a));
-      expect(
-        ref.valueX - gap,
-        `${tag} the label column is less than an em wider than the widest label any card shows (「${widest.label}」)`,
-      ).toBeLessThan(widest.labelWidth + parseFloat(ref.fontSize));
     });
   }
 }

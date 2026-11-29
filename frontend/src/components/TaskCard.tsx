@@ -1951,16 +1951,15 @@ export function TaskCard({
           <h3 className="task-card__title">{task.title}</h3>
         </div>
 
-        {/* Below the badge row: an aligned label column. A CSS grid gives
-            every label cell the same max-content width so the value chips line
-            up across rows and languages. Each row emits two grid children: the
-            muted label span and the value chip, which carries the icon and the
-            click. 到期日 and 類型 (+ 前任 / 識別鍵 when set) are always shown;
-            產物 / 建立者 join them, right under 類型, only while the card is
-            expanded. */}
+        {/* Below the badge row: an aligned label column, as wide as this
+            card's longest label, so the value chips line up across its rows.
+            Each row emits two grid children: the muted label span and the
+            value chip, which carries the icon and the click. 到期日 and 類型
+            (+ 前任 / 識別鍵 when set) are always shown; 產物 / 建立者 join
+            them, right under 類型, only while the card is expanded. */}
         <div className="card-meta">
           {dueRowShown && (
-            <>
+            <div className="task-card__due-row">
               <span className="card-meta__label task-card__due-label">{t.tasks.dueLabel}</span>
               <div className="task-card__due" ref={dueRef}>
                 {dueEditable ? (
@@ -2171,7 +2170,7 @@ export function TaskCard({
                   </div>
                 )}
               </div>
-            </>
+            </div>
           )}
 
           <span className="card-meta__label">{t.tasks.metaTypeLabel}</span>
