@@ -79,7 +79,7 @@ export function TaskDueChip({
   const remaining = msg.taskDueRemaining(dueRemaining(dueTs, nowSec));
   return (
     <span
-      className={`card-meta__chip task-card__due-chip${tone}`}
+      className={`card-meta__chip task-card__due-date task-card__due-chip${tone}`}
       data-testid={testId}
       title={`${t.replies.taskDueLabel} ${text} · ${remaining}`}
     >

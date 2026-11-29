@@ -1941,7 +1941,7 @@ export function TaskCard({
                 {dueEditable ? (
                   <button
                     type="button"
-                    className={`card-meta__chip card-meta__chip--link${
+                    className={`card-meta__chip card-meta__chip--link task-card__due-date${
                       dueDateText === null ? " task-card__due-date--unset" : dueToneClass
                     }`}
                     title={t.tasks.dueEditLabel}
@@ -1958,7 +1958,7 @@ export function TaskCard({
                   </button>
                 ) : (
                   <span
-                    className={`card-meta__chip${dueToneClass}`}
+                    className={`card-meta__chip task-card__due-date${dueToneClass}`}
                     aria-describedby={dueDescribedBy}
                     data-testid="task-due"
                   >

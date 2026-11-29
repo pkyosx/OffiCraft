@@ -688,15 +688,15 @@ button.task-card__prio-chip:hover {
   content: "· ";
   content: "· " / "";
 }
-/* Two classes: `.card-meta__chip` and `.task-card__due-remaining` each set a
-   colour of their own, and card-meta.css loads after this file. */
-:is(.card-meta__chip, .task-card__due-remaining).task-card__due-date--overdue {
+/* Two classes: the date chip is also a `.card-meta__chip`, whose colour
+   (card-meta.css loads after this file) would otherwise win. */
+:is(.task-card__due-date, .task-card__due-remaining).task-card__due-date--overdue {
   color: var(--color-danger);
 }
-:is(.card-meta__chip, .task-card__due-remaining).task-card__due-date--soon {
+:is(.task-card__due-date, .task-card__due-remaining).task-card__due-date--soon {
   color: var(--color-dot-waking);
 }
-.card-meta__chip.task-card__due-date--unset {
+.task-card__due-date.task-card__due-date--unset {
   color: var(--color-text-muted);
 }
 /* Only the colour says due soon on screen; this carries the words to screen

@@ -1635,7 +1635,7 @@ describe("RepliesPage", () => {
     expect(due.getAttribute("title")).toBe(`到期 ${date} · ${overdue.textContent}`);
     expect(due.textContent).toBe(`到期 ${date} ${overdue.textContent}`);
     expect(over.querySelector('[data-testid="reply-task-due"]')!.className).toBe(
-      "card-meta__chip task-card__due-chip task-card__due-date--overdue"
+      "card-meta__chip task-card__due-date task-card__due-chip task-card__due-date--overdue"
     );
     const jump = over.querySelector<HTMLElement>('[data-testid="reply-task-no"]')!;
     expect(within(over as HTMLElement).getAllByRole("button")).toEqual([jump]);
@@ -1649,9 +1649,9 @@ describe("RepliesPage", () => {
 
     const tone = (id: string) => rowOf(id).querySelector('[data-testid="reply-task-due"]')!.className;
     expect(tone("rc-own-lead")).toBe(
-      "card-meta__chip task-card__due-chip task-card__due-date--soon"
+      "card-meta__chip task-card__due-date task-card__due-chip task-card__due-date--soon"
     );
-    expect(tone("rc-short-lead")).toBe("card-meta__chip task-card__due-chip");
+    expect(tone("rc-short-lead")).toBe("card-meta__chip task-card__due-date task-card__due-chip");
     expect(rowOf("rc-own-lead").querySelector('[data-testid="reply-task-due"]')!.textContent).toMatch(
       /還有 [45] 小時快到期$/
     );
@@ -1659,7 +1659,7 @@ describe("RepliesPage", () => {
       /還有 [45] 小時$/
     );
     expect(tone("rc-workspace-lead")).toBe(
-      "card-meta__chip task-card__due-chip task-card__due-date--soon"
+      "card-meta__chip task-card__due-date task-card__due-chip task-card__due-date--soon"
     );
 
     fireEvent.click(jump);
