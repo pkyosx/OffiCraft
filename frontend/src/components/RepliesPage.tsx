@@ -498,11 +498,13 @@ export function RepliesPage({
   }, []);
 
   // The 期限 filter's own clock: woken at the next moment any loaded card's
-  // task crosses into 快到期 or 已逾期, the same boundary its chip changes at.
+  // open task crosses into 快到期 or 已逾期, the same boundary its chip changes at.
   const workspaceLeadMinutes = useDueSoonLeadMinutes();
   const dueNow = useNowSeconds(
     nextDueChangeAmong(
-      [...waiting, ...snoozed, ...handled].flatMap((c) => (c.task ? [c.task] : [])),
+      [...waiting, ...snoozed, ...handled].flatMap((c) =>
+        c.task && !TERMINAL_TASK_STATUSES.has(c.task.status ?? "") ? [c.task] : []
+      ),
       Date.now() / 1000,
       workspaceLeadMinutes
     )

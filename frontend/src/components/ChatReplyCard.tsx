@@ -52,6 +52,7 @@ import type { DocCommentRecipient } from "../lib/docComments";
 import { ConfirmModal } from "./ConfirmModal";
 import { ChevronRightIcon } from "./icons";
 import { ExpireActionIcon } from "./replyCardActionIcons";
+import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import "./replies.css";
 import "./card-head.css";
 import "./card-meta.css";
@@ -106,6 +107,8 @@ export function ChatReplyCard({
   // its final height WITHOUT fetching anything, so the cache, the await and the
   // module that enforced the await are all gone.
   const [expanded, setExpanded] = useState(false);
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
   useEffect(() => {
     if (expandWhen) setExpanded(true);
   }, [expandWhen]);
@@ -221,6 +224,14 @@ export function ChatReplyCard({
     // stops the broadcast storm (70+ historical cards no longer each refetch
     // on one unrelated answer).
     const unsubscribe = api.subscribeEvents((topic) => {
+      if (topic === "task") {
+        // The task row is read live from the task, so an open card follows a
+        // task edit or close; a closed task cannot change again.
+        const task = cardRef.current?.task;
+        if (!expandedRef.current || !task || TERMINAL_TASK_STATUSES.has(task.status ?? "")) return;
+        refetch().catch((e) => console.warn("ChatReplyCard: SSE refetch failed", e));
+        return;
+      }
       if (topic !== "reply_card") return;
       if (
         (statusRef.current === "answered" || statusRef.current === "expired") &&
