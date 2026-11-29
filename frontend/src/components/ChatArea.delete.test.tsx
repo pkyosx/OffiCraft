@@ -132,9 +132,7 @@ describe("ChatArea 刪除", () => {
 
     fireEvent.click(deleteButtonIn(rowOf(container, "c-9"))!);
     const dialog = getByTestId("chat-delete-confirm");
-    expect(dialog.querySelector(".confirm-modal__body")!.textContent).toBe(
-      "刪除這則訊息？對方會收到刪除通知，原文你仍可點開查看。此動作無法復原。",
-    );
+    expect(dialog.textContent).toBe("刪除這則訊息？無法復原。取消刪除");
     expect(chatDelete).not.toHaveBeenCalled();
 
     fireEvent.click(getByTestId("chat-delete-confirm-btn"));

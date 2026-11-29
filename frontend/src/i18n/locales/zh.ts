@@ -512,9 +512,9 @@ export const zh = {
     // 導航到節點就從方便變成必要。
     statusJumpExternal: "查看等待外部節點",
     terminate: "終止",
-    terminateConfirmBodyLead: "確定要終止「",
-    terminateConfirmBodyTail:
-      "」嗎？任務將結案為終止，無法恢復；負責人會收到通知並收尾。",
+    terminateConfirmTitleLead: "終止「",
+    terminateConfirmTitleTail: "」？",
+    terminateConfirmBody: "無法復原。",
     terminateConfirm: "確認終止",
     // 標記重複(T-02c9):負責人指向原票即可收斂,免 owner 逐張終止
     markDuplicate: "標記重複",
@@ -1633,7 +1633,8 @@ export const zh = {
     copySelection: "複製",
     selectionReply: "回覆",
     selectionCancel: "取消",
-    deleteConfirmBody: "刪除這則訊息？對方會收到刪除通知，原文你仍可點開查看。此動作無法復原。",
+    deleteConfirmTitle: "刪除這則訊息？",
+    deleteConfirmBody: "無法復原。",
     deleteConfirm: "刪除",
     deleteFailed: "刪除失敗，請稍後重試",
     deletedPlaceholder: "此訊息已刪除",

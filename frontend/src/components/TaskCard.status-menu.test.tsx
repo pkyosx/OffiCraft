@@ -129,7 +129,7 @@ describe("spec ② 狀態 badge → 下拉選單", () => {
     fireEvent.click(await findByTestId("task-status"));
     fireEvent.click(await findByTestId("task-terminate"));
     const modal = await findByTestId("terminate-confirm");
-    expect(modal.textContent).toContain("下拉終止");
+    expect(modal.textContent).toBe("終止「下拉終止」？無法復原。取消確認終止");
   });
 
   it("the 等我回覆 jump item appears ONLY while status = 等我回覆", async () => {

@@ -50,7 +50,7 @@ export interface Messages {
   taskBlockedBy: (taskNo: string) => string;
   taskBlockedByMissing: (depId: string) => string;
   taskCopyTaskNo: (taskNo: string) => string;
-  taskTerminateConfirmBody: (title: string) => string;
+  taskTerminateConfirmTitle: (title: string) => string;
   taskMarkDuplicateBody: (taskNo: string) => string;
   taskDuplicateOf: (taskNo: string) => string;
   taskReassignTitle: (taskNo: string) => string;
@@ -423,8 +423,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     taskBlockedByMissing: (depId) =>
       `${tasks.blockedByLabel} ${depId}${sp}${tasks.blockedByMissingSuffix}`,
     taskCopyTaskNo: (taskNo) => `${tasks.copyTaskNoLabel} ${taskNo}`,
-    taskTerminateConfirmBody: (title) =>
-      `${tasks.terminateConfirmBodyLead}${title}${tasks.terminateConfirmBodyTail}`,
+    taskTerminateConfirmTitle: (title) =>
+      `${tasks.terminateConfirmTitleLead}${title}${tasks.terminateConfirmTitleTail}`,
     taskMarkDuplicateBody: (taskNo) =>
       `${tasks.markDuplicateBodyLead}${taskNo}${tasks.markDuplicateBodyTail}`,
     taskDuplicateOf: (taskNo) => `${tasks.duplicateOfLabel} ${taskNo}`,

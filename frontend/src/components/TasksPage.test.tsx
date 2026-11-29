@@ -941,7 +941,7 @@ describe("TasksPage", () => {
     fireEvent.click(await findByTestId("task-terminate"));
     // Second step: the ConfirmModal — cancelling does nothing yet.
     const modal = await findByTestId("terminate-confirm");
-    expect(modal.textContent).toContain("要被終止的");
+    expect(modal.textContent).toBe("終止「要被終止的」？無法復原。取消確認終止");
     fireEvent.click(await findByTestId("terminate-confirm-btn"));
 
     // Its new 終止 state is excluded by the default filter → the task drops out

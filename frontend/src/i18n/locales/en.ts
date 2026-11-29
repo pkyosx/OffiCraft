@@ -472,9 +472,9 @@ export const en: Dict = {
     // alone, which turns navigating to it from convenience into a requirement.
     statusJumpExternal: "Show the waiting-external step",
     terminate: "Terminate",
-    terminateConfirmBodyLead: "Terminate “",
-    terminateConfirmBodyTail:
-      "”? The task moves to Terminated and cannot be resumed; the executor will be notified to wrap it up.",
+    terminateConfirmTitleLead: 'Terminate "',
+    terminateConfirmTitleTail: '"?',
+    terminateConfirmBody: "This can't be undone.",
     terminateConfirm: "Terminate",
     // Mark duplicate (T-02c9): the executor points at the original and closes it
     markDuplicate: "Mark duplicate",
@@ -1573,8 +1573,8 @@ export const en: Dict = {
     copySelection: "Copy",
     selectionReply: "Reply",
     selectionCancel: "Cancel",
-    deleteConfirmBody:
-      "Delete this message? The recipient will be told it was deleted; you can still open the original. This can't be undone.",
+    deleteConfirmTitle: "Delete this message?",
+    deleteConfirmBody: "This can't be undone.",
     deleteConfirm: "Delete",
     deleteFailed: "Couldn't delete the message. Try again later.",
     deletedPlaceholder: "This message was deleted",

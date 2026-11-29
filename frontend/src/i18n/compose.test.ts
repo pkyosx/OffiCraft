@@ -134,7 +134,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "taskBlockedBy", ["T-1234"], "等 T-1234"],
     ["zh", "taskBlockedByMissing", ["T-dead"], "等 T-dead(查無此任務)"],
     ["zh", "taskCopyTaskNo", ["T-1234"], "複製任務編號 T-1234"],
-    ["zh", "taskTerminateConfirmBody", ["修理電梯"], "確定要終止「修理電梯」嗎？任務將結案為終止，無法恢復；負責人會收到通知並收尾。"],
+    ["zh", "taskTerminateConfirmTitle", ["修理電梯"], "終止「修理電梯」？"],
     ["zh", "taskMarkDuplicateBody", ["T-1234"], "把「T-1234」標記為某張原票的重複?任務將結案為重複、無法恢復。請選擇原票:"],
     ["zh", "taskDuplicateOf", ["T-9999"], "重複於 T-9999"],
     ["zh", "taskReassignTitle", ["T-1234"], "轉派 T-1234"],
@@ -365,7 +365,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "taskBlockedBy", ["T-1234"], "Waiting on T-1234"],
     ["en", "taskBlockedByMissing", ["T-dead"], "Waiting on T-dead (task not found)"],
     ["en", "taskCopyTaskNo", ["T-1234"], "Copy task number T-1234"],
-    ["en", "taskTerminateConfirmBody", ["修理電梯"], "Terminate “修理電梯”? The task moves to Terminated and cannot be resumed; the executor will be notified to wrap it up."],
+    ["en", "taskTerminateConfirmTitle", ["修理電梯"], "Terminate \"修理電梯\"?"],
     ["en", "taskMarkDuplicateBody", ["T-1234"], "Mark “T-1234” a duplicate of another task? It moves to Duplicate and cannot be resumed. Pick the original:"],
     ["en", "taskDuplicateOf", ["T-9999"], "Duplicate of T-9999"],
     ["en", "taskReassignTitle", ["T-1234"], "Reassign T-1234"],
@@ -600,23 +600,23 @@ describe("makeMessages", () => {
     expect([...all].sort()).toEqual([...named].sort());
   });
 
-  it("re-words the task-terminate confirmation body from a theme overlay", () => {
+  it("re-words the task-terminate confirmation title from a theme overlay", () => {
     // The symptom that motivated T-081b: a theme pack could re-word the 終止
     // menu item and the 確認終止 button (plain string leaves) while the dialog
     // BODY — an interpolation function — kept the product's own vocabulary.
     const overlay = {
       "tasks.terminate": "封印",
-      "tasks.terminateConfirmBodyLead": "確定要封印「",
-      "tasks.terminateConfirmBodyTail": "」嗎？此案將移入卷宗庫，無法復原。",
+      "tasks.terminateConfirmTitleLead": "封印「",
+      "tasks.terminateConfirmTitleTail": "」入卷宗庫？",
     };
     const themed = applyWording(zh, overlay);
     expect(themed.tasks.terminate).toBe("封印");
-    expect(makeMessages(themed, "zh").taskTerminateConfirmBody("修理電梯")).toBe(
-      "確定要封印「修理電梯」嗎？此案將移入卷宗庫，無法復原。"
+    expect(makeMessages(themed, "zh").taskTerminateConfirmTitle("修理電梯")).toBe(
+      "封印「修理電梯」入卷宗庫？"
     );
     // …and the un-overlaid base is untouched (the overlay copies, never mutates).
-    expect(makeMessages(zh, "zh").taskTerminateConfirmBody("修理電梯")).toBe(
-      "確定要終止「修理電梯」嗎？任務將結案為終止，無法恢復；負責人會收到通知並收尾。"
+    expect(makeMessages(zh, "zh").taskTerminateConfirmTitle("修理電梯")).toBe(
+      "終止「修理電梯」？"
     );
   });
 
@@ -686,8 +686,8 @@ describe("makeMessages", () => {
       "tasks.blockedByLabel",
       "tasks.blockedByMissingSuffix",
       "tasks.copyTaskNoLabel",
-      "tasks.terminateConfirmBodyLead",
-      "tasks.terminateConfirmBodyTail",
+      "tasks.terminateConfirmTitleLead",
+      "tasks.terminateConfirmTitleTail",
       "tasks.markDuplicateBodyLead",
       "tasks.markDuplicateBodyTail",
       "tasks.duplicateOfLabel",

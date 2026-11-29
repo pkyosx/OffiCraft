@@ -2787,7 +2787,8 @@ export function TaskCard({
         <ConfirmModal
           testId="terminate-confirm"
           confirmTestId="terminate-confirm-btn"
-          body={msg.taskTerminateConfirmBody(task.title)}
+          title={msg.taskTerminateConfirmTitle(task.title)}
+          body={t.tasks.terminateConfirmBody}
           cancelLabel={t.common.cancel}
           confirmLabel={t.tasks.terminateConfirm}
           busy={busy}
