@@ -151,7 +151,7 @@ async function updatedAt(id: string): Promise<string> {
 }
 
 describe("SharedDocsPage", () => {
-  it("lists every doc as its own card in the list, no table: the short ID, the kind as an icon named by its tooltip and the actions (pencil, 版本紀錄, upload, delete) on the first line, the name with the description under it, then 建立者 and 最後更新 (the time alone) as label/value rows", async () => {
+  it("lists every doc as its own card in the list, no table: the short ID and the actions (pencil, 版本紀錄, upload, delete) on the first line with no kind icon, the name with the description under it, then 建立者 and 最後更新 (the time alone) as label/value rows", async () => {
     vi.spyOn(Date, "now").mockReturnValue((1763366700 + 3 * 86400 + 7200) * 1000);
     const boardId = await api.createSharedDoc({
       kind: "link",
@@ -198,18 +198,10 @@ describe("SharedDocsPage", () => {
     const head = (id: string) =>
       Array.from(row(id).firstElementChild!.querySelectorAll("[data-testid]")).map((el) => el.getAttribute("data-testid"));
     const actionIds = ["shared-doc-edit-info", "shared-doc-history", "shared-doc-upload", "shared-doc-delete"];
-    expect(head("sd-3f9a2c71b0e4")).toEqual(["shared-doc-id", "shared-doc-kind-file", ...actionIds]);
-    expect(head("sd-0c41e97a2b58")).toEqual(["shared-doc-id", "shared-doc-kind-link", ...actionIds]);
-    expect(head(shotId)).toEqual(["shared-doc-id", "shared-doc-kind-image", ...actionIds]);
-    const kind = (id: string, k: string) => {
-      const chip = row(id).querySelector<HTMLElement>(`[data-testid="shared-doc-kind-${k}"]`)!;
-      return [chip.textContent, chip.getAttribute("role"), chip.getAttribute("aria-label"), chip.title];
-    };
-    expect(kind(shotId, "image")).toEqual(["", "img", "圖片", "圖片"]);
-    expect(kind("sd-0c41e97a2b58", "link")).toEqual(["", "img", "連結", "連結"]);
-    expect(kind("sd-3f9a2c71b0e4", "file")).toEqual(["", "img", "檔案", "檔案"]);
+    for (const id of ["sd-3f9a2c71b0e4", "sd-0c41e97a2b58", shotId]) {
+      expect(head(id)).toEqual(["shared-doc-id", ...actionIds]);
+    }
     const block = within(review).getByTestId("shared-doc-name");
-    expect(block.querySelector('[data-testid^="shared-doc-kind-"]')).toBeNull();
     expect(Array.from(block.querySelectorAll(".shared-docs__file-text > span")).map((s) => s.textContent)).toEqual([
       "Review Rule",
       "PR 審查時逐項核對的規則與退件標準",

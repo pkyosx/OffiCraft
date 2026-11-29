@@ -39,14 +39,8 @@
 
 /* ── list: one lore card per document ──
  * The card, its head, id badge, icon actions, label/value grid and chips are
- * lore.css's .lore-row vocabulary; this block only adds the kind icon chip and
- * the name drawn as a link. */
-.lore-badge.shared-docs__kind {
-  padding: 3px 7px;
-}
-.lore-badge.shared-docs__kind svg {
-  display: block;
-}
+ * lore.css's .lore-row vocabulary; this block only adds the name drawn as a
+ * link. */
 .shared-docs__file {
   position: relative;
   min-width: 0;

@@ -31,10 +31,7 @@ import { HistoryIconButton } from "./DocHeadIcons";
 import {
   DownloadIcon,
   ExternalLinkIcon,
-  FileIcon,
   FileTextIcon,
-  ImageIcon,
-  LinkIcon,
   PencilIcon,
   TrashIcon,
   UploadIcon,
@@ -81,30 +78,6 @@ export function defaultLinkName(url: string): string {
 function shortDocId(id: string): string {
   const dash = id.indexOf("-");
   return dash < 0 ? id : id.slice(0, dash + 7);
-}
-
-/** The kind as an icon; its name is the tooltip and the accessible name. */
-function KindChip({ doc }: { doc: SharedDocView }) {
-  const { t } = useI18n();
-  const d = t.sharedDocs;
-  const label = doc.kind === "link" ? d.kindLink : doc.kind === "image" ? d.kindImage : d.kindFile;
-  return (
-    <span
-      className="lore-badge shared-docs__kind"
-      role="img"
-      aria-label={label}
-      title={label}
-      data-testid={`shared-doc-kind-${doc.kind}`}
-    >
-      {doc.kind === "link" ? (
-        <LinkIcon size={13} />
-      ) : doc.kind === "image" ? (
-        <ImageIcon size={13} />
-      ) : (
-        <FileIcon size={13} />
-      )}
-    </span>
-  );
 }
 
 /** The card's name block: the name opens the content itself — a link in a new
@@ -739,7 +712,6 @@ function SharedDocList({
                     testId="shared-doc-id"
                     copiedTestId="shared-doc-id-copied"
                   />
-                  <KindChip doc={doc} />
                 </div>
                 <RowActions
                   doc={doc}

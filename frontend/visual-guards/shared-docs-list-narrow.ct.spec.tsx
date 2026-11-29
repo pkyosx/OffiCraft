@@ -1,9 +1,9 @@
 // 檔案庫 list at phone and desktop width, in zh and en: every document is its
 // own card — the lore card (.lore-row) itself, same radius, background, border
 // and padding — with the lore list's gap between consecutive cards, and no
-// table at any width. Inside a card, the first line holds the ID badge and the
-// kind icon at its left and 編輯資訊／版本紀錄／上傳新版本／永久刪除 at its right (a first
-// line too narrow wraps whole badges, never under the actions); then the name
+// table at any width. Inside a card, the first line holds the ID badge at its
+// left — no file-kind icon — and 編輯資訊／版本紀錄／上傳新版本／永久刪除 at its
+// right; then the name
 // across the card's full width, the description, and the 建立者／最後更新
 // label/value rows — with no sideways scroll on the page or the list. Above
 // the list, the count of files sits at the bar's left end on ＋ 新增's line.
@@ -19,9 +19,7 @@ type RowGeom = {
   id: string;
   row: Box;
   look: CardLook;
-  kind: Box | null;
-  kindText: string;
-  kindSvg: boolean;
+  kindChips: number;
   name: Box | null;
   nameCut: boolean;
   description: Box | null;
@@ -78,14 +76,11 @@ async function measure(page: any): Promise<{
       loreGap,
       rows: [...document.querySelectorAll('[data-testid="shared-doc-row"]')].map((row) => {
         const name = row.querySelector(".shared-docs__name");
-        const kind = row.querySelector('[data-testid^="shared-doc-kind-"]');
         return {
           id: row.getAttribute("data-doc-id") ?? "",
           row: r(row)!,
           look: look(row),
-          kind: r(kind),
-          kindText: (kind?.textContent ?? "").trim(),
-          kindSvg: !!kind?.querySelector("svg"),
+          kindChips: row.querySelectorAll('[data-testid^="shared-doc-kind-"], .shared-docs__kind').length,
           name: r(name),
           nameCut: !!name && name.scrollWidth > name.clientWidth + 0.5,
           description: r(row.querySelector(".shared-docs__file-description")),
@@ -109,7 +104,7 @@ const mid = (b: Box) => (b.top + b.bottom) / 2;
 
 for (const width of [320, 375, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
-    test(`at ${width}px ${language} every file is its own lore card, a gap between consecutive cards, each with ID, kind icon and actions on the first line over a full-width name, then the description and 建立者／最後更新 rows, with no table and nothing scrolling sideways`, async ({ mount, page }) => {
+    test(`at ${width}px ${language} every file is its own lore card, a gap between consecutive cards, each with ID and actions on the first line over a full-width name, then the description and 建立者／最後更新 rows, with no table and nothing scrolling sideways`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
       const cmp = await mount(<SharedDocsListStory />);
@@ -131,7 +126,6 @@ for (const width of [320, 375, 390, 1440]) {
           expect.soft(row.row.top - prev.row.bottom, `${tag} gap not the lore list's`).toBeCloseTo(parseFloat(g.loreGap), 0);
         if (g.list) expect.soft(inside(row.row, g.list), `${tag} card outside the list`).toBe(true);
         for (const [part, box] of [
-          ["kind chip", row.kind],
           ["name", row.name],
           ["ID badge", row.idBadge],
           ["actions", row.actions],
@@ -139,10 +133,10 @@ for (const width of [320, 375, 390, 1440]) {
           expect.soft(box, `${tag} ${part} missing`).not.toBeNull();
           if (box) expect.soft(inside(box, row.row), `${tag} ${part} outside the card`).toBe(true);
         }
-        expect.soft([row.kindText, row.kindSvg], `${tag} kind chip is an icon only`).toEqual(["", true]);
+        expect.soft(row.kindChips, `${tag} no file-kind icon`).toBe(0);
         expect.soft(row.buttons.length, `${tag} 編輯資訊 + 版本紀錄 + 上傳新版本 + 永久刪除`).toBe(4);
         for (const b of row.buttons) expect.soft(inside(b, row.row), `${tag} action button outside the card`).toBe(true);
-        if (!row.kind || !row.name || !row.idBadge || !row.actions) return;
+        if (!row.name || !row.idBadge || !row.actions) return;
 
         const padLeft = parseFloat(row.look.padding.split(" ").at(-1)!);
         const padRight = parseFloat(row.look.padding.split(" ")[1] ?? row.look.padding);
@@ -151,14 +145,9 @@ for (const width of [320, 375, 390, 1440]) {
         expect.soft(row.idBadge.left - contentLeft, `${tag} ID badge not at the card's left edge`).toBeLessThanOrEqual(2);
         expect.soft(Math.abs(mid(row.actions) - mid(row.idBadge)), `${tag} actions not on the ID's line`).toBeLessThanOrEqual(4);
         expect.soft(contentRight - row.actions.right, `${tag} actions not at the right edge`).toBeLessThanOrEqual(2);
-        for (const [part, box] of [["ID badge", row.idBadge], ["kind chip", row.kind]] as const)
-          expect.soft(row.actions.left, `${tag} actions overlap the ${part}`).toBeGreaterThanOrEqual(box.right);
-        if (row.kind.top >= row.idBadge.bottom - 1)
-          expect.soft(row.kind.left - contentLeft, `${tag} wrapped kind chip not at the card's left edge`).toBeLessThanOrEqual(2);
-        else
-          expect.soft(Math.abs(mid(row.kind) - mid(row.idBadge)), `${tag} kind chip not on the ID's line`).toBeLessThanOrEqual(4);
+        expect.soft(row.actions.left, `${tag} actions overlap the ID badge`).toBeGreaterThanOrEqual(row.idBadge.right);
 
-        const firstLineBottom = Math.max(row.idBadge.bottom, row.kind.bottom, row.actions.bottom);
+        const firstLineBottom = Math.max(row.idBadge.bottom, row.actions.bottom);
         expect.soft(row.name.top, `${tag} name not under the first line`).toBeGreaterThanOrEqual(firstLineBottom - 1);
         expect.soft(row.name.left - contentLeft, `${tag} name not at the card's left edge`).toBeLessThanOrEqual(2);
         let above = row.name.bottom;
