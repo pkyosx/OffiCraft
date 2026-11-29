@@ -27,8 +27,8 @@ import { kindMismatchMessage, sharedDocKindForFile } from "./SharedDocFormDialog
 import { MarkdownPreviewOverlay, PreviewShell } from "./MarkdownPreviewOverlay";
 import { RuntimeActionMenu } from "./RuntimeActionMenu";
 import { SharedDocVersionsModal } from "./SharedDocVersionsModal";
+import { HistoryIconButton } from "./DocHeadIcons";
 import {
-  ClockIcon,
   DownloadIcon,
   ExternalLinkIcon,
   FileIcon,
@@ -470,27 +470,7 @@ function SharedDocEditOverlay({
   );
 }
 
-/** 最後更新 opens the doc's version history over the list; the doc's own
- * page stays at #shared-docs/<id>. */
-function UpdatedButton({ text, onOpen }: { text: string; onOpen: () => void }) {
-  const { t } = useI18n();
-  const d = t.sharedDocs;
-  return (
-    <button
-      type="button"
-      className="card-meta__chip card-meta__chip--link shared-docs__updated-open"
-      data-testid="shared-doc-updated"
-      aria-label={`${text} · ${d.openHistory}`}
-      title={d.openHistory}
-      onClick={onOpen}
-    >
-      <ClockIcon size={13} />
-      <span className="shared-docs__chip-text">{text}</span>
-    </button>
-  );
-}
-
-/** 編輯資訊 | 上傳新版本 | 永久刪除, in the same places on every card; a link
+/** 編輯資訊 | 版本紀錄 | 上傳新版本 | 永久刪除, in the same places on every card; a link
  * cannot take an upload, so its button stays put, dimmed, with a tooltip
  * saying why. */
 function RowActions({
@@ -498,6 +478,7 @@ function RowActions({
   isOwner,
   busy,
   onEditInfo,
+  onHistory,
   onUpload,
   onDelete,
 }: {
@@ -505,6 +486,7 @@ function RowActions({
   isOwner: boolean;
   busy: boolean;
   onEditInfo: () => void;
+  onHistory: () => void;
   onUpload: () => void;
   onDelete: () => void;
 }) {
@@ -525,6 +507,7 @@ function RowActions({
       >
         <PencilIcon size={14} />
       </button>
+      <HistoryIconButton testId="shared-doc-history" onClick={onHistory} />
       <button
         type="button"
         className="card-head__icon-btn"
@@ -766,6 +749,7 @@ function SharedDocList({
                     setActionError("");
                     setInfoId(doc.id);
                   }}
+                  onHistory={() => setHistoryId(doc.id)}
                   onUpload={() => pick({ mode: "replace", doc })}
                   onDelete={() => {
                     setDeleteError("");
@@ -778,10 +762,9 @@ function SharedDocList({
                 <span className="card-meta__label">{d.createdByLabel}</span>
                 <CreatorChip id={doc.createdBy} name={actorName(doc.createdBy)} member={actorMember(doc.createdBy)} />
                 <span className="card-meta__label">{d.updatedLabel}</span>
-                <UpdatedButton
-                  text={formatAbsolute(doc.updatedTs, nowSecs)}
-                  onOpen={() => setHistoryId(doc.id)}
-                />
+                <span className="shared-docs__updated" data-testid="shared-doc-updated">
+                  {formatAbsolute(doc.updatedTs, nowSecs)}
+                </span>
               </div>
             </div>
           ))}

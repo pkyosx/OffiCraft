@@ -45,12 +45,14 @@ import { formatAbsolute } from "../lib/dateFormat";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { TaskArtifactVersionsModal } from "./TaskArtifactVersionsModal";
+import { HistoryIconButton } from "./DocHeadIcons";
 import {
   CloseIcon,
   ExternalLinkIcon,
   PaperclipIcon,
   TrashIcon,
 } from "./icons";
+import "./card-head.css";
 import "./card-meta.css";
 
 /** Project a file/image artifact onto the ChatAttachmentView the shared
@@ -496,10 +498,10 @@ function ArtifactsPopover({
   );
 }
 
-/** The row's 「N版」 entry — present ONLY when there is more than one version to
- * look at (T-60). `versionCount` counts the LIVE version too, so 1 is "never
- * replaced" and 0 is an older server that never said; both mean there is
- * nothing to open, which is why the test is `> 1` and not `!== 1`. */
+/** The row's 版本紀錄 icon — present ONLY when there is more than one version
+ * to look at (T-60). `versionCount` counts the LIVE version too, so 1 is
+ * "never replaced" and 0 is an older server that never said; both mean there
+ * is nothing to open, which is why the test is `> 1` and not `!== 1`. */
 function VersionsButton({
   artifact,
   onOpen,
@@ -510,16 +512,11 @@ function VersionsButton({
   const { t, msg } = useI18n();
   if (artifact.versionCount <= 1) return null;
   return (
-    <button
-      type="button"
-      className="task-artifacts__action task-artifacts__versions"
-      data-testid={`task-artifact-versions-${artifact.id}`}
-      aria-label={t.tasks.artifacts.versionsEntry}
-      title={t.tasks.artifacts.versionsEntry}
+    <HistoryIconButton
+      testId={`task-artifact-versions-${artifact.id}`}
+      label={`${t.settings.historyTitle} · ${msg.taskArtifactVersionCount(artifact.versionCount)}`}
       onClick={onOpen}
-    >
-      {msg.taskArtifactVersionCount(artifact.versionCount)}
-    </button>
+    />
   );
 }
 
@@ -537,7 +534,8 @@ function RemoveButton({
   return (
     <button
       type="button"
-      className="task-artifacts__action task-artifacts__remove"
+      className="card-head__icon-btn card-head__icon-btn--danger"
+      data-testid={`task-artifact-remove-${artifactId}`}
       aria-label={t.tasks.artifacts.remove}
       title={t.tasks.artifacts.remove}
       disabled={busy}
@@ -547,7 +545,7 @@ function RemoveButton({
         void onRemove(taskId, artifactId).finally(() => setBusy(false));
       }}
     >
-      <TrashIcon size={13} />
+      <TrashIcon size={14} />
     </button>
   );
 }

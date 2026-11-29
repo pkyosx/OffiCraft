@@ -222,7 +222,7 @@ export const zh = {
     back: "檔案庫",
     notFound: "找不到這個檔案",
     updatedLead: "最後修改：",
-    edit: "編輯",
+    editContent: "編輯內容",
     uploadVersion: "上傳新版本",
     editUnavailable: "這種檔案不能在網頁上編輯",
     editInfo: "編輯名稱與說明",
@@ -232,7 +232,6 @@ export const zh = {
     editHintLead: "下載後在電腦上修改，再用「",
     editHintTail: "」換上去。",
     uploadVersionUnavailable: "連結的網址請用「編輯連結」修改",
-    openHistory: "查看版本紀錄",
     createdByLabel: "建立者",
     updatedLabel: "最後更新",
     kindMismatchImage: "這份是圖片，新版本也要是圖片",
@@ -647,7 +646,6 @@ export const zh = {
       // ── T-60: a pinned deliverable can be REPLACED, keeping its id. The row
       // gets a versions entry only when there is more than one version to look
       // at; the reader behind it is read-only (there is no restore verb).
-      versionsEntry: "查看版本",
       versionsCountTail: "版",
       versionsTitle: "產物版本",
       versionsClose: "關閉版本",

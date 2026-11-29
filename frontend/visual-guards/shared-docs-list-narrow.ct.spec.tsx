@@ -2,7 +2,7 @@
 // own card — the lore card (.lore-row) itself, same radius, background, border
 // and padding — with the lore list's gap between consecutive cards, and no
 // table at any width. Inside a card, the first line holds the ID badge and the
-// kind icon at its left and 編輯資訊／上傳新版本／永久刪除 at its right (a first
+// kind icon at its left and 編輯資訊／版本紀錄／上傳新版本／永久刪除 at its right (a first
 // line too narrow wraps whole badges, never under the actions); then the name
 // across the card's full width, the description, and the 建立者／最後更新
 // label/value rows — with no sideways scroll on the page or the list. Above
@@ -140,7 +140,7 @@ for (const width of [320, 375, 390, 1440]) {
           if (box) expect.soft(inside(box, row.row), `${tag} ${part} outside the card`).toBe(true);
         }
         expect.soft([row.kindText, row.kindSvg], `${tag} kind chip is an icon only`).toEqual(["", true]);
-        expect.soft(row.buttons.length, `${tag} 編輯資訊 + 上傳新版本 + 永久刪除`).toBe(3);
+        expect.soft(row.buttons.length, `${tag} 編輯資訊 + 版本紀錄 + 上傳新版本 + 永久刪除`).toBe(4);
         for (const b of row.buttons) expect.soft(inside(b, row.row), `${tag} action button outside the card`).toBe(true);
         if (!row.kind || !row.name || !row.idBadge || !row.actions) return;
 

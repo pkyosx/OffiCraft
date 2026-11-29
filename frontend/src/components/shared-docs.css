@@ -109,13 +109,7 @@
   color: var(--color-text-muted);
   overflow-wrap: anywhere;
 }
-.shared-docs__chip-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.shared-docs__updated-open {
+.shared-docs__updated {
   font-variant-numeric: tabular-nums;
 }
 
@@ -179,11 +173,6 @@
   flex: 1 1 auto;
   min-width: 0;
   resize: vertical;
-}
-.shared-docs__head-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .shared-docs__body {
   padding: 18px 22px;

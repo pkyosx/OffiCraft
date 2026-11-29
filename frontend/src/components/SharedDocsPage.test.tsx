@@ -151,7 +151,7 @@ async function updatedAt(id: string): Promise<string> {
 }
 
 describe("SharedDocsPage", () => {
-  it("lists every doc as its own card in the list, no table: the short ID, the kind as an icon named by its tooltip and the actions on the first line, the name with the description under it, then 建立者 and 最後更新 (the time alone) as label/value rows", async () => {
+  it("lists every doc as its own card in the list, no table: the short ID, the kind as an icon named by its tooltip and the actions (pencil, 版本紀錄, upload, delete) on the first line, the name with the description under it, then 建立者 and 最後更新 (the time alone) as label/value rows", async () => {
     vi.spyOn(Date, "now").mockReturnValue((1763366700 + 3 * 86400 + 7200) * 1000);
     const boardId = await api.createSharedDoc({
       kind: "link",
@@ -197,7 +197,7 @@ describe("SharedDocsPage", () => {
     ]);
     const head = (id: string) =>
       Array.from(row(id).firstElementChild!.querySelectorAll("[data-testid]")).map((el) => el.getAttribute("data-testid"));
-    const actionIds = ["shared-doc-edit-info", "shared-doc-upload", "shared-doc-delete"];
+    const actionIds = ["shared-doc-edit-info", "shared-doc-history", "shared-doc-upload", "shared-doc-delete"];
     expect(head("sd-3f9a2c71b0e4")).toEqual(["shared-doc-id", "shared-doc-kind-file", ...actionIds]);
     expect(head("sd-0c41e97a2b58")).toEqual(["shared-doc-id", "shared-doc-kind-link", ...actionIds]);
     expect(head(shotId)).toEqual(["shared-doc-id", "shared-doc-kind-image", ...actionIds]);
@@ -222,12 +222,14 @@ describe("SharedDocsPage", () => {
     expect(row(shotId).querySelector("img")).toBeNull();
     const fileActions = [
       ["shared-doc-edit-info", "編輯名稱與說明", ""],
+      ["shared-doc-history", "版本紀錄", ""],
       ["shared-doc-upload", "上傳新版本", ""],
       ["shared-doc-delete", "永久刪除", ""],
     ];
     for (const id of ["sd-3f9a2c71b0e4", notesId, shotId, contractId]) expect(actionStates(row(id))).toEqual(fileActions);
     const linkActions = [
       ["shared-doc-edit-info", "編輯連結", ""],
+      ["shared-doc-history", "版本紀錄", ""],
       ["shared-doc-upload", "連結的網址請用「編輯連結」修改", "true"],
       ["shared-doc-delete", "永久刪除", ""],
     ];
@@ -264,7 +266,7 @@ describe("SharedDocsPage", () => {
     ).toEqual(["shared-doc-id"]);
   });
 
-  it("the name opens the content itself, a link in a new tab and a file or image in the preview over the list with the preview's own actions plus 編輯 on any text file, and 最後更新 opens the doc's version history over the list, a restore there showing on the row", async () => {
+  it("the name opens the content itself, a link in a new tab and a file or image in the preview over the list with the preview's own actions plus 編輯 on any text file, and the 版本紀錄 icon (not 最後更新, which is plain text) opens the doc's version history over the list, a restore there showing on the row", async () => {
     vi.spyOn(Date, "now").mockReturnValue((1763366700 + 3 * 86400 + 7200) * 1000);
     const contractId = await createUploaded("file", "Contract", "contract.pdf", "pdf");
     const shotId = await createUploaded("image", "Shot", "shot.png", "png");
@@ -348,12 +350,12 @@ describe("SharedDocsPage", () => {
     expect(window.location.hash).toBe("#shared-docs");
 
     const updated = within(row("sd-3f9a2c71b0e4")).getByTestId("shared-doc-updated");
-    expect([updated.tagName, updated.getAttribute("aria-label"), updated.title]).toEqual([
-      "BUTTON",
-      `${await updatedAt("sd-3f9a2c71b0e4")} · 查看版本紀錄`,
-      "查看版本紀錄",
+    expect([updated.tagName, updated.closest("button"), updated.textContent]).toEqual([
+      "SPAN",
+      null,
+      await updatedAt("sd-3f9a2c71b0e4"),
     ]);
-    fireEvent.click(updated);
+    fireEvent.click(within(row("sd-3f9a2c71b0e4")).getByRole("button", { name: "版本紀錄" }));
     fireEvent.click(await waitFor(() => within(document.body).getByTestId("sd-versions-open-1")));
     fireEvent.click(await waitFor(() => within(document.body).getByTestId("doc-history-modal-restore")));
     fireEvent.click(within(document.body).getByTestId("doc-history-restore-confirm-btn"));
@@ -372,6 +374,7 @@ describe("SharedDocsPage", () => {
     const member = await renderRealModeRow(fakeJwt({ scope: "agent", sub: "kip" }));
     expect(actionStates(member)).toEqual([
       ["shared-doc-edit-info", "編輯名稱與說明", ""],
+      ["shared-doc-history", "版本紀錄", ""],
       ["shared-doc-upload", "上傳新版本", ""],
     ]);
   });

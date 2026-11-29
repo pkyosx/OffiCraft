@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 describe("SharedDocDetail", () => {
-  it("a Markdown doc shows its name, description, last modified, the three buttons and the rendered content", async () => {
+  it("a Markdown doc shows its name, description, last modified, the 編輯內容 / 版本紀錄 / 上傳新版本 icons and the rendered content", async () => {
     const { getByTestId } = renderDetail("sd-3f9a2c71b0e4");
     expect((await title(getByTestId)).textContent).toBe("Review Rule");
     const now = Math.floor(Date.now() / 1000);
@@ -38,9 +38,12 @@ describe("SharedDocDetail", () => {
     expect(getByTestId("shared-doc-updated").textContent).toBe(
       `最後修改：Mira · ${formatAbsolute(1763366700, now)}`,
     );
-    expect(getByTestId("shared-doc-edit").textContent).toBe("編輯");
-    expect(getByTestId("shared-doc-upload-version").textContent).toBe("上傳新版本");
-    expect(getByTestId("shared-doc-versions").textContent).toBe("版本紀錄");
+    const icons = [...getByTestId("shared-doc-edit").parentElement!.querySelectorAll("button")];
+    expect(icons.map((b) => [b.dataset.testid, b.getAttribute("aria-label"), b.textContent])).toEqual([
+      ["shared-doc-edit", "編輯內容", ""],
+      ["shared-doc-versions", "版本紀錄", ""],
+      ["shared-doc-upload-version", "上傳新版本", ""],
+    ]);
     expect(getByTestId("shared-doc-markdown").querySelector("h1")?.textContent).toBe("Review Rule");
   });
 
@@ -53,10 +56,13 @@ describe("SharedDocDetail", () => {
     expect(queryByTestId("shared-doc-edit")).toBeNull();
   });
 
-  it("編輯 then 取消 leaves the text as it was; 編輯 then 儲存 saves it as a new version under the same id", async () => {
+  it("編輯 disables 版本紀錄 and 上傳新版本 while the draft is open; 取消 leaves the text as it was; 編輯 then 儲存 saves it as a new version under the same id", async () => {
     const { getByTestId, queryByTestId } = renderDetail("sd-3f9a2c71b0e4");
     await title(getByTestId);
     fireEvent.click(getByTestId("shared-doc-edit"));
+    for (const id of ["shared-doc-edit", "shared-doc-versions", "shared-doc-upload-version"]) {
+      expect(`${id}: ${(getByTestId(id) as HTMLButtonElement).disabled}`).toBe(`${id}: true`);
+    }
     fireEvent.change(getByTestId("shared-doc-editor"), { target: { value: "discarded" } });
     fireEvent.click(getByTestId("shared-doc-editor-cancel"));
     expect(queryByTestId("shared-doc-editor")).toBeNull();

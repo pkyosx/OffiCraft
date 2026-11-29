@@ -439,7 +439,21 @@ for (const vp of [
 
     // Each row keeps its own delete button (nothing about disambiguation may
     // cost the owner the ability to remove either one).
-    await expect(cmp.locator(".task-artifacts__remove")).toHaveCount(2);
+    const removes = cmp.locator('[data-testid^="task-artifact-remove-"]');
+    await expect(removes).toHaveCount(2);
+    // Frameless 24px, like the 檔案庫 card's trash.
+    for (const look of await removes.evaluateAll((els) =>
+      els.map((b) => {
+        const cs = getComputedStyle(b);
+        const r = b.getBoundingClientRect();
+        return { w: r.width, h: r.height, border: cs.borderTopColor, bg: cs.backgroundColor };
+      }),
+    )) {
+      expect(look.w).toBeCloseTo(24, 0);
+      expect(look.h).toBeCloseTo(24, 0);
+      expect(look.border, "移除 has a visible frame").toBe("rgba(0, 0, 0, 0)");
+      expect(look.bg, "移除 has a fill").toBe("rgba(0, 0, 0, 0)");
+    }
 
     // Still a laid-out panel fully inside the viewport at this width — the
     // second line must not push the popover off-screen.

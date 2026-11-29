@@ -159,13 +159,18 @@ describe("產物 popover — the one list (T-49fb)", () => {
     expect(pdfChip).not.toBeNull();
   });
 
-  it("renders the owner 移除 affordance only when onRemoveArtifact is wired", async () => {
+  it("renders the owner 移除 affordance, a borderless danger icon button, only when onRemoveArtifact is wired", async () => {
     const withRemove = renderBadge(artifacts, { count: 4, onRemove: async () => {} });
     fireEvent.click(screen.getByTestId("task-artifacts-badge"));
     await waitFor(() => expect(screen.getByText("report.pdf")).toBeTruthy());
-    expect(
-      withRemove.container.querySelectorAll('[aria-label="移除產物"]').length,
-    ).toBeGreaterThan(0);
+    const removes = [...withRemove.container.querySelectorAll<HTMLButtonElement>('[aria-label="移除產物"]')];
+    expect(removes.length).toBeGreaterThan(0);
+    for (const b of removes) {
+      expect([b.dataset.testid?.startsWith("task-artifact-remove-"), b.className]).toEqual([
+        true,
+        "card-head__icon-btn card-head__icon-btn--danger",
+      ]);
+    }
     withRemove.unmount();
 
     const noRemove = renderBadge(artifacts, { count: 4 });
@@ -533,20 +538,23 @@ describe("產物 popover — click-outside dismissal (T-49fb)", () => {
   });
 });
 
-// T-60 — the row's 「N版」 entry. `versionCount` counts the LIVE version too, so
-// the entry exists only above 1; 0 is what an older server that never sends the
-// field reads as, and it must be as quiet as 1 rather than as loud as 2.
+// `versionCount` counts the LIVE version too, so the 版本紀錄 icon exists only
+// above 1; 0 is what an older server that never sends the field reads as, and it
+// must be as quiet as 1 rather than as loud as 2.
 describe("產物列的版本入口 (T-60)", () => {
-  it("offers the versions entry only for an artifact that HAS been replaced", async () => {
+  it("offers the 版本紀錄 icon, named with the version count, only for an artifact that HAS been replaced", async () => {
     renderBadge([
       mkArtifact({ id: "ta-replaced", versionCount: 3 }),
       mkArtifact({ id: "ta-untouched", versionCount: 1 }),
       mkArtifact({ id: "ta-oldserver", versionCount: 0 }),
     ]);
     fireEvent.click(screen.getByTestId("task-artifacts-badge"));
-    await waitFor(() =>
-      expect(screen.getByTestId("task-artifact-versions-ta-replaced")).toBeTruthy(),
-    );
+    const entry = await screen.findByTestId("task-artifact-versions-ta-replaced");
+    expect([entry.getAttribute("aria-label"), entry.className, entry.textContent]).toEqual([
+      "版本紀錄 · 3版",
+      "card-head__icon-btn",
+      "",
+    ]);
     expect(screen.queryByTestId("task-artifact-versions-ta-untouched")).toBeNull();
     expect(screen.queryByTestId("task-artifact-versions-ta-oldserver")).toBeNull();
   });
