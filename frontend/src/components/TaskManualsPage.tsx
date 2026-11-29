@@ -57,6 +57,7 @@ import { ContentView } from "./ContentView";
 import { InlineEdit } from "./InlineEdit";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import { DocumentHistoryEntry } from "./DocumentHistoryEntry";
+import { EditHistoryIcons, EditIconButton } from "./DocHeadIcons";
 import { DocUsage } from "./DocUsage";
 import "./stepper.css";
 import { TitleWithInfo } from "./InfoHint";
@@ -66,7 +67,6 @@ import {
   BriefcaseIcon,
   ChevronRightIcon,
   FileTextIcon,
-  PencilIcon,
   TrashIcon,
   UserIcon,
 } from "./icons";
@@ -513,8 +513,8 @@ export function TaskManualDefinitionPage({
           </span>
         )}
       </h1>
-      {/* 版本紀錄 lives in this card's own edit toolbar (T-1f39, owner
-        * 2026-07-31) and covers the SOP ONLY — this page also edits 用途 and
+      {/* 版本紀錄 sits after block ③'s pencil and covers the SOP ONLY — this
+        * page also edits 用途 and
         * 識別鍵, which are not versioned at all, so the list names the SOP in
         * both its heading and its note. */}
       {loadError && (
@@ -559,13 +559,14 @@ function autosize(el: HTMLTextAreaElement | null) {
 type DefBlock = 1 | 2 | 3;
 
 /** One block's edit switch, sitting at the end of that block's own heading:
- * 編輯 while the block is read-only, 取消/完成編輯 while it is open. It knows
- * nothing about the other two blocks — any number of them may be open at once.
+ * the pencil (and, for ③, the 版本紀錄 icon after it) while the block is
+ * read-only, 取消/完成編輯 while it is open. It knows nothing about the other two
+ * blocks — any number of them may be open at once.
  *
  * Module-level on purpose. Declared inside DefinitionCard it would be a new
- * component type on every keystroke, remounting `children` — and block ③'s
- * child is the 版本紀錄 entry, whose open list would close itself the moment the
- * SOP draft changed underneath it. */
+ * component type on every keystroke, remounting `history` — the 版本紀錄
+ * entry, whose open list would close itself the moment a draft changed
+ * underneath it. */
 function SectionEditSwitch({
   block,
   sectionTitle,
@@ -574,25 +575,24 @@ function SectionEditSwitch({
   onEdit,
   onCancel,
   onDone,
-  children,
+  history,
 }: {
   block: DefBlock;
   /** The block's own question — the only thing that tells the three otherwise
-   * identical 編輯 buttons apart for a screen reader. */
+   * identical pencils apart for a screen reader. */
   sectionTitle: string;
   editing: boolean;
   busy: boolean;
   onEdit: () => void;
   onCancel: () => void;
   onDone: () => void;
-  /** Extra controls for this block's edit row (block ③'s 版本紀錄 entry). */
-  children?: ReactNode;
+  /** Block ③'s 版本紀錄 entry, drawn after the pencil. */
+  history?: ReactNode;
 }) {
   const { t, msg } = useI18n();
   if (editing) {
     return (
       <div className="manual-sec__switch doc-card__actions">
-        {children}
         <button
           type="button"
           className="doc-btn"
@@ -615,26 +615,26 @@ function SectionEditSwitch({
     );
   }
   return (
-    <button
-      type="button"
-      className="manual-sec__switch doc-btn doc-btn--edit"
-      aria-label={msg.manualEditSection(sectionTitle)}
-      data-testid={`manual-def-edit-${block}`}
-      onClick={onEdit}
-    >
-      <PencilIcon size={14} />
-      <span>{t.settings.edit}</span>
-    </button>
+    <span className="manual-sec__switch">
+      <EditHistoryIcons
+        edit={{
+          label: msg.manualEditSection(sectionTitle),
+          testId: `manual-def-edit-${block}`,
+          onClick: onEdit,
+        }}
+        history={history}
+      />
+    </span>
   );
 }
 
 /** 任務定義 — the three numbered sections (spec T-8a4a, mockup
  * att-fed0a5a3d1fa). §1「這是什麼任務?」/ §2「需要哪些資訊?」/ §3「該怎麼做?」
  * are edited SEPARATELY (owner 2026-07-31, proposal P1): each block carries its
- * own 編輯 switch in its own heading, and 完成編輯 writes a PATCH holding THAT
+ * own pencil in its own heading, and 完成編輯 writes a PATCH holding THAT
  * BLOCK'S KEY ALONE ({purpose} / {fields} / {sopMd}). The card-wide single
  * switch it replaces is why the 版本紀錄 entry read as the page's: only the SOP
- * is versioned, so the entry now lives in block ③'s edit row and nowhere else.
+ * is versioned, so the entry sits after block ③'s pencil and nowhere else.
  *
  * ALL THREE MAY BE OPEN AT ONCE, each holding its own draft (owner 2026-07-31,
  * superseding the one-block-at-a-time rule this shipped with). That rule
@@ -777,9 +777,8 @@ function DefinitionCard({
         onEdit={() => startEdit(block)}
         onCancel={() => cancelEdit(block)}
         onDone={() => void commit(block)}
-      >
-        {extra}
-      </SectionEditSwitch>
+        history={extra}
+      />
     );
   }
 
@@ -978,7 +977,7 @@ function DefinitionCard({
             testId="manual-sop-usage"
           />
           {/* 版本紀錄 — the ONLY place it appears on this page: only the SOP is
-            * versioned, and this is the SOP's own edit row. Only a built-in
+            * versioned, so it sits after the SOP's own pencil. Only a built-in
             * manual has a 預設內容 row, and going back to it rewrites the whole
             * manual, not just the SOP — hence its own confirmation. */}
           {switchFor(
@@ -1001,24 +1000,7 @@ function DefinitionCard({
                   : undefined
               }
               seedConfirm={t.settings.historyManualSeedConfirm}
-              // A restore rewrote the SOP under the editor — leaving the draft
-              // up would turn 完成編輯 into an undo of the restore.
-              onRestored={async () => {
-                // 🔴 `finally`, not a plain sequence: the restore has ALREADY
-                // landed by the time this runs, so the draft below is stale no
-                // matter what the re-read does. T-91 wrapped the re-read in
-                // DocumentHistoryEntry so a failed re-read stops showing as a
-                // failed restore — but that made a rejection here SKIP the
-                // line below and then get swallowed, which closed the modal
-                // silently and left the editor holding the pre-restore draft.
-                // Leaving edit mode is what the comment above promises; it
-                // must not be conditional on the re-read succeeding.
-                try {
-                  await onRestored?.();
-                } finally {
-                  cancelEdit(3);
-                }
-              }}
+              onRestored={() => onRestored?.()}
               disabled={savingBlock === 3}
             />
           )}
@@ -1257,15 +1239,11 @@ function AssigneeCard({
               {assigneeText()}
             </span>
           </span>
-          <button
-            type="button"
-            className="doc-btn doc-btn--edit"
+          <EditIconButton
+            label={t.settings.edit}
             onClick={startEdit}
-            data-testid="manual-assignee-edit"
-          >
-            <PencilIcon size={14} />
-            <span>{t.settings.edit}</span>
-          </button>
+            testId="manual-assignee-edit"
+          />
         </div>
       ) : (
         <div className="manual-assignee-editor" data-testid="manual-assignee-editor">

@@ -55,7 +55,7 @@ describe("SettingsPage · DocDetail load gate (T-2d99)", () => {
 
     // The affordance still RENDERS (so the owner sees the page is editable),
     // but it must not be actionable until the doc lands.
-    const edit = await utils.findByText(s.edit);
+    const edit = await utils.findByRole("button", { name: s.edit });
     const button = edit.closest("button");
     expect(button).toBeTruthy();
     expect(button!.disabled).toBe(true);

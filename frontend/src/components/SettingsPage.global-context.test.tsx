@@ -135,8 +135,8 @@ describe("SettingsPage · global-context 4 blocks", () => {
     // The live document arrives from the api seam, and the page offers the
     // affordances the read-only card had none of. Since T-c33e it draws them
     // with the SHARED <DocCard> — the same testids as 角色定義, and nothing of
-    // its own: the top-level 還原出廠版 that used to be its one difference went
-    // into edit mode with everything else (owner 2026-08-14, rc-f1950f4d286e).
+    // its own: its factory restore is the 預設內容 row inside 版本紀錄, as on
+    // every other document (owner 2026-08-14, rc-f1950f4d286e).
     await utils.findByTestId("doc-card-usage");
     expect(utils.getByTestId("doc-card-edit")).toBeTruthy();
     expect(utils.container.querySelector(".doc-card__file code")).toBeNull();
@@ -145,13 +145,13 @@ describe("SettingsPage · global-context 4 blocks", () => {
   it("使用者自訂 starts in sync with its empty default, and a save marks it modified", async () => {
     const utils = await openRolesLog();
     fireEvent.click(utils.getByText(s.customName));
-    await utils.findByText(s.edit);
+    await utils.findByRole("button", { name: s.edit });
     expect(utils.getByTestId("doc-card-status-badge").textContent).toBe(
       "與預設內容同步"
     );
     expect(utils.container.querySelector(".doc-card__file code")).toBeNull();
 
-    fireEvent.click(utils.getByText(s.edit));
+    fireEvent.click(utils.getByRole("button", { name: s.edit }));
     const editor = utils.container.querySelector("textarea");
     expect(editor).toBeTruthy();
     fireEvent.change(editor!, { target: { value: "多用 emoji 回覆 owner" } });

@@ -418,8 +418,11 @@
   border-bottom: 1px solid color-mix(in srgb, var(--color-overlay) 5%, transparent);
 }
 /* Head-left slot: optional heading, badge, usage — the filename chip is gone (docs are presented
- * as content, not files; internal .md names are implementation detail). */
+ * as content, not files; internal .md names are implementation detail). It
+ * GROWS as well as shrinks: with only `min-width: 0` a narrow head can squeeze
+ * it to one glyph per line (css-layout-traps.md). */
 .doc-card__file {
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -835,8 +838,18 @@
   .sw-card {
     flex-wrap: wrap;
   }
-  .doc-card__head,
+  /* Reading: the pencil + history pair keeps the first line and the title
+   * group (which grows, see above) wraps inside its own share of the row.
+   * Editing: 取消／完成編輯 never fit beside the title on a phone, so the head
+   * itself wraps. */
+  .doc-card__head {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
   .doc-card__file {
+    flex-wrap: wrap;
+  }
+  .doc-card__head--editing {
     flex-wrap: wrap;
   }
 }

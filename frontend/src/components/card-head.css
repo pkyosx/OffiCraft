@@ -67,3 +67,12 @@
   flex: none;
   display: block;
 }
+
+/* The pencil + version-history pair (DocHeadIcons.tsx), kept together on the
+ * header's first line. */
+.card-head__icons {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

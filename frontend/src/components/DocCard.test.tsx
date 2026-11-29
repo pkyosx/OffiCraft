@@ -64,7 +64,7 @@ async function openRoleDoc() {
   const utils = openSettings();
   fireEvent.click(utils.getByText(s.roles));
   fireEvent.click(await utils.findByText(zh.office.role.assistant));
-  await utils.findAllByText(s.edit);
+  await utils.findAllByRole("button", { name: s.edit });
   return utils;
 }
 
@@ -73,7 +73,7 @@ async function openCustomDoc() {
   const utils = openSettings();
   fireEvent.click(utils.getByText(s.globalContext));
   fireEvent.click(await utils.findByText(s.customName));
-  await utils.findAllByText(s.edit);
+  await utils.findAllByRole("button", { name: s.edit });
   return utils;
 }
 
@@ -93,6 +93,31 @@ describe("DocCard", () => {
       );
       utils.unmount();
     }
+  });
+
+  it("edits from an icon-only 編輯 pencil and opens 版本紀錄 from read mode; while editing only 取消 and 完成編輯 remain", async () => {
+    await mockApi.saveGlobalContext("第一版");
+    await mockApi.saveGlobalContext("第二版");
+    const utils = await openCustomDoc();
+
+    const edit = utils.getByRole("button", { name: s.edit });
+    expect(edit.getAttribute("data-testid")).toBe("doc-card-edit");
+    expect(edit.textContent).toBe("");
+    const history = utils.getByRole("button", { name: s.historyTitle });
+    expect(history.getAttribute("data-testid")).toBe("doc-history-entry-global_context");
+    expect(history.textContent).toBe("");
+
+    fireEvent.click(history);
+    await utils.findByTestId("doc-history-list");
+    expect(utils.queryByTestId("doc-card-editor")).toBeNull();
+    fireEvent.click(utils.getByTestId("doc-history-list-close"));
+
+    fireEvent.click(edit);
+    expect(utils.getByTestId("doc-card-editor")).toBeTruthy();
+    expect(utils.queryByTestId("doc-history-entry-global_context")).toBeNull();
+    expect(utils.queryByTestId("doc-card-edit")).toBeNull();
+    expect(utils.getByRole("button", { name: s.cancel })).toBeTruthy();
+    expect(utils.getByRole("button", { name: s.doneEdit })).toBeTruthy();
   });
 
   it("still lets 完成編輯 through on a draft nobody changed", async () => {

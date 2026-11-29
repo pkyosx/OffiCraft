@@ -240,8 +240,7 @@ describe("版本紀錄 · the list is a picker, the reader fetches (T-1170)", ()
     fireEvent.click(utils.getByText(s.globalContext));
     await utils.findByText(s.systemName);
     fireEvent.click(utils.getByText(s.customName));
-    fireEvent.click(await utils.findByTestId("doc-card-edit"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-global_context"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-global_context"));
     await utils.findByTestId("doc-history-list");
 
     // ① two retained revisions are listed (the first write replaced an empty
@@ -294,8 +293,7 @@ describe("版本紀錄 · the list is a picker, the reader fetches (T-1170)", ()
     fireEvent.click(utils.getByText(s.globalContext));
     await utils.findByText(s.systemName);
     fireEvent.click(utils.getByText(s.customName));
-    fireEvent.click(await utils.findByTestId("doc-card-edit"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-global_context"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-global_context"));
     await utils.findByTestId("doc-history-list");
     const row = await waitFor(() => {
       const found = utils.container.querySelectorAll(

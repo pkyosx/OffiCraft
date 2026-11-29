@@ -42,7 +42,8 @@ import { serverMessageOf } from "../api/errors";
 import { useInsight } from "../hooks/useInsight";
 import { ContentView } from "./ContentView";
 import { DocumentHistoryEntry } from "./DocumentHistoryEntry";
-import { LayersIcon, PencilIcon } from "./icons";
+import { LayersIcon } from "./icons";
+import { EditHistoryIcons } from "./DocHeadIcons";
 import { InfoHint } from "./InfoHint";
 import "./member-detail.css";
 
@@ -103,7 +104,7 @@ export function InsightCard({ roleKey }: InsightCardProps) {
 
   return (
     <div className="mp-card mp-lessons mp-insight">
-      <div className="mp-lessons__head">
+      <div className={`mp-lessons__head${editing ? " mp-lessons__head--editing" : ""}`}>
         <span className="mp-lessons__title">
           <LayersIcon size={15} className="mp-lessons__icon" />
           <span className="mp-lessons__title-label">{t.mp.insight}</span>
@@ -135,68 +136,6 @@ export function InsightCard({ roleKey }: InsightCardProps) {
         </span>
         {editing ? (
           <div className="mp-lessons__actions">
-            {/* 版本紀錄 (T-1f39). docKey is the BARE role_key.
-              *
-              * 🔴 THE 預設內容 ROW IS GATED ON hasSeed, NEVER ON isDefault
-              * (T-6501). DocumentHistoryEntry's own rule is that the row may
-              * only appear where a seed PROVABLY exists — a row that 404s is a
-              * dead affordance. `isDefault` answers a DIFFERENT question ("has
-              * this role written yet"), and the state where the two disagree is
-              * the one that matters: a seeded role that has since written its
-              * own reads hasSeed=true / isDefault=false, which is precisely
-              * when the reset is worth offering. Gating on isDefault would hide
-              * the row exactly there, and show it on every custom role the
-              * server 404s.
-              *
-              * Also NOT RoleDefDTO.is_seed: that is a fact about the role's
-              * DUTY and is derived from the factory ROLE ROSTER, while
-              * Insight's roster is the SET OF FILES (seeds/insight_<role>.md),
-              * decoupled on purpose. A role can carry a Duty seed and no
-              * Insight seed. That conflation misled two people on 2026-08-04
-              * and is the reason this field is named hasSeed.
-              *
-              * The confirm step is NOT wired here on purpose — it lives inside
-              * DocumentHistoryEntry, so the Duty and Insight rows share ONE
-              * implementation that cannot drift into two.
-              *
-              * 🔴 onRestored refetches LOCALLY, which is why the person who
-              * clicked always sees the new value. Every OTHER open surface
-              * depends on the server fanning an `insight` delta from
-              * publishDocumentHistoryRestore — a switch with no default branch.
-              * If that case is ever dropped, this button still returns 200, the
-              * database still changes, nothing logs, and every other tab silently
-              * keeps the old text. */}
-            <DocumentHistoryEntry
-              kind="insight"
-              docKey={roleKey}
-              title={t.settings.historyInsightTitle}
-              currentContent={insight ? { text: insight.text } : undefined}
-              onRestored={async () => {
-                // 🔴 `finally`, not a plain sequence: the restore has ALREADY
-                // landed by the time this runs, so the draft below is stale no
-                // matter what the re-read does. T-91 wrapped the re-read in
-                // DocumentHistoryEntry so a failed re-read stops showing as a
-                // failed restore — but that made a rejection here SKIP the
-                // line below and then get swallowed, which closed the modal
-                // silently and left the editor holding the pre-restore draft.
-                // Leaving edit mode is what the comment above promises; it
-                // must not be conditional on the re-read succeeding.
-                try {
-                  await refetch();
-                } finally {
-                  cancelEdit();
-                }
-              }}
-              onReset={
-                insight?.hasSeed
-                  ? async () => {
-                      await resetInsight();
-                      cancelEdit();
-                    }
-                  : undefined
-              }
-              disabled={busy}
-            />
             <button
               type="button"
               className="doc-btn"
@@ -215,17 +154,51 @@ export function InsightCard({ roleKey }: InsightCardProps) {
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            className="doc-btn doc-btn--edit"
-            onClick={startEdit}
-            // Load gate (T-2d99): you cannot edit what has not arrived, or
-            // the first commit is a whole-doc replace of "".
-            disabled={loading || error}
-          >
-            <PencilIcon size={14} />
-            <span>{t.settings.edit}</span>
-          </button>
+          <EditHistoryIcons
+            edit={{
+              label: t.settings.edit,
+              testId: "insight-edit",
+              onClick: startEdit,
+              // Load gate (T-2d99): you cannot edit what has not arrived, or
+              // the first commit is a whole-doc replace of "".
+              disabled: loading || error,
+            }}
+            history={
+              /* docKey is the BARE role_key.
+               *
+               * 🔴 THE 預設內容 ROW IS GATED ON hasSeed, NEVER ON isDefault
+               * (T-6501). DocumentHistoryEntry's own rule is that the row may
+               * only appear where a seed PROVABLY exists — a row that 404s is a
+               * dead affordance. `isDefault` answers a DIFFERENT question ("has
+               * this role written yet"), and the state where the two disagree is
+               * the one that matters: a seeded role that has since written its
+               * own reads hasSeed=true / isDefault=false, which is precisely
+               * when the reset is worth offering.
+               *
+               * Also NOT RoleDefDTO.is_seed: that is a fact about the role's
+               * DUTY and is derived from the factory ROLE ROSTER, while
+               * Insight's roster is the SET OF FILES (seeds/insight_<role>.md),
+               * decoupled on purpose. A role can carry a Duty seed and no
+               * Insight seed.
+               *
+               * 🔴 onRestored refetches LOCALLY, which is why the person who
+               * clicked always sees the new value. Every OTHER open surface
+               * depends on the server fanning an `insight` delta from
+               * publishDocumentHistoryRestore — a switch with no default branch.
+               * If that case is ever dropped, this button still returns 200, the
+               * database still changes, nothing logs, and every other tab silently
+               * keeps the old text. */
+              <DocumentHistoryEntry
+                kind="insight"
+                docKey={roleKey}
+                title={t.settings.historyInsightTitle}
+                currentContent={insight ? { text: insight.text } : undefined}
+                onRestored={() => refetch()}
+                onReset={insight?.hasSeed ? () => resetInsight() : undefined}
+                disabled={busy}
+              />
+            }
+          />
         )}
       </div>
       <div className="mp-lessons__body">

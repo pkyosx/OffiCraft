@@ -30,7 +30,7 @@
 // frame is published; nothing automated joins the two ends.
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, within } from "@testing-library/react";
+import { render, fireEvent, within, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
@@ -59,7 +59,7 @@ async function openRolePage(roleLabel: string, dict: typeof zh | typeof en = zh)
   );
   fireEvent.click(utils.getByText(dict.settings.roles));
   fireEvent.click(await utils.findByText(roleLabel));
-  await utils.findAllByText(dict.settings.edit);
+  await utils.findAllByRole("button", { name: dict.settings.edit });
   return utils;
 }
 
@@ -226,7 +226,7 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     expect(within(card).getByRole("img", { name: "About Insight (judgement calls)" })).toBeTruthy();
   });
 
-  it("carries a version-history entry keyed on the BARE role_key", async () => {
+  it("opens a version history keyed on the BARE role_key from read mode, without entering edit mode", async () => {
     // 🔴 This entry is the trigger face of the ticket's one silent bug: a
     // restore that publishes no `insight` delta still returns 200 and still
     // writes the database. Keying it on a composite
@@ -237,13 +237,34 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage(zh.office.role.assistant);
     const card = insightCard(utils)!;
 
-    fireEvent.click(within(card).getByText(s.edit));
-    fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
+    const history = within(card).getByTestId("doc-history-entry-insight");
+    expect(history.getAttribute("aria-label")).toBe(s.historyTitle);
+    expect(history.textContent).toBe("");
+    fireEvent.click(history);
 
     const list = await utils.findByTestId("doc-history-list");
     expect(
       list.querySelectorAll(".doc-hist__item:not(.doc-hist__item--seed)").length
     ).toBeGreaterThan(0);
+    expect(card.querySelector(".doc-editor")).toBeNull();
+    expect(within(card).getByTestId("insight-edit")).toBeTruthy();
+  });
+
+  it("edits from an icon-only 編輯 pencil, and while editing shows only 取消 and 完成編輯 — no 版本紀錄", async () => {
+    const utils = await openRolePage(zh.office.role.assistant);
+    const card = insightCard(utils)!;
+
+    const edit = within(card).getByRole("button", { name: s.edit });
+    expect(edit.getAttribute("data-testid")).toBe("insight-edit");
+    expect(edit.textContent).toBe("");
+    await waitFor(() => expect((edit as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(edit);
+
+    expect(card.querySelector(".doc-editor")).toBeTruthy();
+    expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+    expect(within(card).queryByTestId("insight-edit")).toBeNull();
+    expect(within(card).getByRole("button", { name: s.cancel })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: s.doneEdit })).toBeTruthy();
   });
 
   // T-6501: the 預設內容 row is the ONLY way back to the factory insight, and
@@ -261,7 +282,6 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage(zh.office.role.assistant);
     const card = insightCard(utils)!;
 
-    fireEvent.click(within(card).getByText(s.edit));
     fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
 
     const list = await utils.findByTestId("doc-history-list");
@@ -273,7 +293,6 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage("沒有出廠判準的角色");
     const card = insightCard(utils)!;
 
-    fireEvent.click(within(card).getByText(s.edit));
     fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
 
     const list = await utils.findByTestId("doc-history-list");
@@ -301,7 +320,6 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const card = insightCard(utils)!;
     expect(within(card).getByText(written)).toBeTruthy();
 
-    fireEvent.click(within(card).getByText(s.edit));
     fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
     fireEvent.click(await utils.findByTestId("doc-history-seed-open"));
 

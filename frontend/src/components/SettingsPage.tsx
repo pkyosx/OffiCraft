@@ -924,9 +924,8 @@ export function SettingsPage({
         ]}
         onSave={gc.save}
         onReset={gc.reset}
-        // 版本紀錄 (T-1f39): the entry sits in the EDIT toolbar, where 重置
-        // used to. Restoring rewrites the live block, so the visible doc is
-        // re-read from the server rather than assumed.
+        // Restoring rewrites the live block, so the visible doc is re-read
+        // from the server rather than assumed.
         history={{
           kind: "global_context",
           docKey: "global",

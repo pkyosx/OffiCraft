@@ -10,12 +10,12 @@
 //      任務手冊 › <type> › 任務定義, owner 2026-07-20), where the
 //      <type> crumb returns to the hub; never shows a filename.
 //   4. 任務定義 editing (owner 2026-07-31, proposal P1 — 三塊各自編輯): every
-//      block is READ-ONLY by default and carries its OWN 編輯 in its own
+//      block is READ-ONLY by default and carries its OWN 編輯 pencil in its own
 //      heading; 完成編輯 persists THAT BLOCK ALONE ({purpose} / {fields} /
 //      {sopMd}); 取消 discards its draft alone. ALL THREE may be open at once,
 //      each holding its own draft (owner 2026-07-31, superseding the
-//      one-block-at-a-time rule). The 版本紀錄 entry belongs to block ③'s edit
-//      row only (only the SOP is versioned).
+//      one-block-at-a-time rule). The 版本紀錄 icon sits after block ③'s pencil
+//      only (only the SOP is versioned) and is gone while ③ is being edited.
 //      Only a built-in manual has a factory-default history entry, and syncing
 //      it restores the whole manual, 負責成員 included.
 //   5. 負責成員 card: member pick or 外包 (model + effort + copies ×N).
@@ -45,6 +45,7 @@ import {
 } from "../test/effortOptions";
 import type { TaskManualView, TaskView } from "../api/adapter";
 import { en } from "../i18n/locales/en";
+import { zh } from "../i18n/locales/zh";
 import { infoHintText } from "../test/infoHint";
 
 let seq = 0;
@@ -300,8 +301,7 @@ describe("設定 › 任務手冊 — detail", () => {
       await renderManualsList();
     fireEvent.click(await findByTestId("manual-open-builtin-task-manual-design"));
     fireEvent.click(await findByTestId("manual-entry-definition"));
-    fireEvent.click(await findByTestId("manual-def-edit-3"));
-    fireEvent.click(getByTestId("doc-history-entry-task_manual_sop"));
+    fireEvent.click(await findByTestId("doc-history-entry-task_manual_sop"));
     fireEvent.click(await findByTestId("doc-history-seed-open"));
     fireEvent.click(await findByTestId("doc-history-modal-restore"));
     expect(getByTestId("doc-history-restore-confirm").textContent).toContain(
@@ -330,11 +330,10 @@ describe("設定 › 任務手冊 — detail", () => {
   it("a custom manual's SOP history offers no factory-default entry", async () => {
     __injectMockTaskManual(mkManual({ typeKey: "review-pr", sopMd: "v0" }));
     await api.updateTaskManual("review-pr", { sopMd: "v1" });
-    const { findByTestId, getByTestId } = await renderManualsList();
+    const { findByTestId } = await renderManualsList();
     fireEvent.click(await findByTestId("manual-open-review-pr"));
     fireEvent.click(await findByTestId("manual-entry-definition"));
-    fireEvent.click(await findByTestId("manual-def-edit-3"));
-    fireEvent.click(getByTestId("doc-history-entry-task_manual_sop"));
+    fireEvent.click(await findByTestId("doc-history-entry-task_manual_sop"));
     const list = await findByTestId("doc-history-list");
     await waitFor(() =>
       expect(list.querySelectorAll(".doc-hist__item").length).toBeGreaterThan(0)
@@ -611,7 +610,7 @@ describe("設定 › 任務手冊 — detail", () => {
     // Opening another block is a live affordance, never a dead one…
     const third = getByTestId("manual-def-edit-3") as HTMLButtonElement;
     expect(third.disabled).toBe(false);
-    expect(third.getAttribute("title")).toBeNull();
+    expect(third.getAttribute("title")).toBe(third.getAttribute("aria-label"));
     fireEvent.click(third);
     fireEvent.change(await findByTestId("manual-sop-input"), {
       target: { value: "# ③的草稿" },
@@ -642,28 +641,30 @@ describe("設定 › 任務手冊 — detail", () => {
     ).toBe("原本的用途");
   });
 
-  it("keeps block ③'s open 版本紀錄 list up while the SOP draft is typed into", async () => {
+  it("keeps block ③'s open 版本紀錄 list up while block ①'s draft is typed into", async () => {
     // The list is the block switch's CHILD, so it survives only while the
     // switch keeps its component identity across renders — and a render happens
-    // on every keystroke in the SOP. Declared inside DefinitionCard the switch
+    // on every keystroke in any block. Declared inside DefinitionCard the switch
     // would be a NEW component type each time, remounting the entry and closing
     // the list from under the reader. Nothing else in the suite would notice.
-    __injectMockTaskManual(mkManual({ typeKey: "review-pr", sopMd: "# 舊 SOP" }));
+    __injectMockTaskManual(
+      mkManual({ typeKey: "review-pr", purpose: "原本的用途", sopMd: "# 舊 SOP" })
+    );
     const { findByTestId, getByTestId } = await renderManualsList();
     fireEvent.click(await findByTestId("manual-open-review-pr"));
     fireEvent.click(await findByTestId("manual-entry-definition"));
     await findByTestId("manual-definition-card");
-    fireEvent.click(getByTestId("manual-def-edit-3"));
+    fireEvent.click(getByTestId("manual-def-edit-1"));
     fireEvent.click(await findByTestId("doc-history-entry-task_manual_sop"));
     await findByTestId("doc-history-list");
 
-    fireEvent.change(getByTestId("manual-sop-input"), {
-      target: { value: "# 舊 SOP\n改一個字" },
+    fireEvent.change(getByTestId("manual-purpose-input"), {
+      target: { value: "原本的用途，改一個字" },
     });
     expect(getByTestId("doc-history-list")).toBeTruthy();
   });
 
-  it("names the three otherwise identical 編輯 buttons by their block", async () => {
+  it("names the three otherwise identical icon-only 編輯 pencils by their block", async () => {
     __injectMockTaskManual(mkManual({ typeKey: "review-pr" }));
     const { findByTestId, getByTestId } = await renderManualsList();
     fireEvent.click(await findByTestId("manual-open-review-pr"));
@@ -679,29 +680,35 @@ describe("設定 › 任務手冊 — detail", () => {
     expect(getByTestId("manual-def-edit-3").getAttribute("aria-label")).toBe(
       "編輯「該怎麼做？」"
     );
+    for (const block of [1, 2, 3]) {
+      expect(getByTestId(`manual-def-edit-${block}`).textContent).toBe("");
+    }
   });
 
-  it("puts the 版本紀錄 entry in block ③'s edit row and nowhere else (owner 2026-07-31 P1)", async () => {
+  it("puts the 版本紀錄 icon after block ③'s pencil and nowhere else, and drops it while ③ is being edited", async () => {
     __injectMockTaskManual(mkManual({ typeKey: "review-pr", sopMd: "# sop" }));
-    const { findByTestId, getByTestId, queryByTestId } =
+    const { findByTestId, getByTestId, queryByTestId, getAllByRole } =
       await renderManualsList();
     fireEvent.click(await findByTestId("manual-open-review-pr"));
     fireEvent.click(await findByTestId("manual-entry-definition"));
     await findByTestId("manual-definition-card");
 
-    // Read-only: no version entry anywhere on the page.
-    expect(queryByTestId("doc-history-entry-task_manual_sop")).toBeNull();
-
-    // Editing ① or ② — the blocks that are NOT versioned — must not offer one.
-    fireEvent.click(getByTestId("manual-def-edit-1"));
-    fireEvent.click(getByTestId("manual-def-edit-2"));
-    expect(queryByTestId("doc-history-entry-task_manual_sop")).toBeNull();
-
-    // Only ③ 該怎麼做? — the SOP is the one versioned document on this page —
-    // and it sits inside that block's own edit row.
-    fireEvent.click(getByTestId("manual-def-edit-3"));
-    const entry = await findByTestId("doc-history-entry-task_manual_sop");
+    // Only ③ 該怎麼做? — the SOP is the one versioned document on this page.
+    expect(getAllByRole("button", { name: zh.settings.historyTitle })).toHaveLength(1);
+    const entry = getByTestId("doc-history-entry-task_manual_sop");
     expect(getByTestId("manual-section-3").contains(entry)).toBe(true);
+    expect(entry.previousElementSibling).toBe(getByTestId("manual-def-edit-3"));
+    for (const block of [1, 2]) {
+      const section = getByTestId(`manual-section-${block}`);
+      expect(within(section).getByTestId(`manual-def-edit-${block}`)).toBeTruthy();
+      expect(within(section).queryByRole("button", { name: zh.settings.historyTitle })).toBeNull();
+    }
+
+    fireEvent.click(getByTestId("manual-def-edit-3"));
+    expect(queryByTestId("doc-history-entry-task_manual_sop")).toBeNull();
+    expect(queryByTestId("manual-def-edit-3")).toBeNull();
+    expect(getByTestId("manual-def-cancel-3").textContent).toBe(zh.settings.cancel);
+    expect(getByTestId("manual-def-done-3").textContent).toBe(zh.settings.doneEdit);
   });
 
   it("顯示名稱 renames via the hub-title inline-edit pencil (owner T-8a4a: moved out of 任務定義, same affordance as the 角色設定 title)", async () => {
@@ -896,12 +903,15 @@ describe("設定 › 任務手冊 — detail", () => {
     );
   });
 
-  it("負責成員 editor sets a member assignee (roster pick rows)", async () => {
+  it("負責成員 editor opens from an icon-only 編輯 pencil and sets a member assignee (roster pick rows)", async () => {
     __injectMockTaskManual(mkManual({ typeKey: "review-pr" }));
     const { findByTestId, getByTestId } = await renderManualsList();
     fireEvent.click(await findByTestId("manual-open-review-pr"));
 
-    fireEvent.click(await findByTestId("manual-assignee-edit"));
+    const edit = await findByTestId("manual-assignee-edit");
+    expect(edit.getAttribute("aria-label")).toBe(zh.settings.edit);
+    expect(edit.textContent).toBe("");
+    fireEvent.click(edit);
     fireEvent.click(getByTestId("manual-assignee-kind-staff"));
     // The roster pick rows list the real assistants (mock Mira) — pick her.
     const members = await api.listMembers();

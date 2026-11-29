@@ -41,8 +41,8 @@
 // ⚠️ 還原出廠版 used to ALSO stand here as a top-level button, on the argument
 // that a recovery path may not have prerequisites. The owner OVERRODE that on
 // 2026-08-14 (card rc-f1950f4d286e, option 2: "完全照 insight") with the cost
-// spelled out on the card — the restore now lives only inside edit mode, in the
-// history list's 預設內容 row, exactly like every other editable document.
+// spelled out on the card — the restore now lives only in the history list's
+// 預設內容 row, exactly like every other editable document.
 // Do not "restore" it here; that decision was made with the trade-off in view.
 //
 // 🔴 THE READ-ONLY HEAD IS SHOWN AND CANNOT BE SAVED (T-3201). It is passed to

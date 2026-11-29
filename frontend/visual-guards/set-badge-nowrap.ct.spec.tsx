@@ -14,6 +14,10 @@
 // widths, and it is also structurally invisible to the vitest/jsdom suite, which
 // applies no layout engine — `insight-status-badge` is in the DOM either way.
 //
+// The reading-mode 編輯 is a pencil icon now; its geometry is doc-head-icons'
+// job. This file keeps the badge in reading mode and the text buttons in edit
+// mode.
+//
 // WHAT IS ASSERTED IS GEOMETRY THE OWNER CAN SEE, not CSS property strings:
 //   (1) the label occupies exactly ONE line box, and
 //   (2) every one of its line boxes stays INSIDE the element's own border box.
@@ -79,7 +83,7 @@ async function textGeometry(el: Locator) {
 // 1040 = the desktop content column's max width — the control that says the
 // fix did not move the breakage somewhere else.
 for (const width of [320, 375, 390, 1040]) {
-  test(`width ${width}: factory-status badge and 編輯 button keep their labels on one line, inside their own box`, async ({
+  test(`width ${width}: factory-status badge keeps its label on one line, inside its own box`, async ({
     mount,
     page,
   }) => {
@@ -97,19 +101,6 @@ for (const width of [320, 375, 390, 1040]) {
     expect(badgeGeo.lines, "factory-status badge label line boxes").toBe(1);
     expect(badgeGeo.spillAbove, "factory-status label spilling above the pill").toBeLessThanOrEqual(0.5);
     expect(badgeGeo.spillBelow, "factory-status label spilling below the pill").toBeLessThanOrEqual(0.5);
-
-    const editLabel = cmp.locator(".doc-btn--edit span");
-    await expect(editLabel).toHaveText("編輯");
-    const editGeo = await textGeometry(editLabel);
-    expect(editGeo.lines, "編輯 button label line boxes").toBe(1);
-
-    // The button's own 30px box must still contain the label it was sized for.
-    const editBtn = cmp.locator(".doc-btn--edit");
-    const btnBox = (await editBtn.boundingBox())!;
-    const labelBox = (await editLabel.boundingBox())!;
-    expect(labelBox.height, "編輯 label height vs its 30px button").toBeLessThanOrEqual(
-      btnBox.height
-    );
 
     // The no-shrink rules must not have bought the fix with an overflow
     // somewhere else: the header row, the card, and the page all stay put.
@@ -130,15 +121,16 @@ for (const width of [320, 375, 390, 1040]) {
   });
 }
 
-// Edit mode adds 版本紀錄 / 取消 / 完成編輯, which never fit on the title's line at
-// a phone width. If the header stops wrapping, the title group is squeezed to
-// zero width: the title stacks one glyph per line, the count folds, and the
-// badge and count paint over 版本紀錄 — overlap that no overflow check sees,
-// because nothing leaves the card. en is here because its longer title, badge
-// and count only stay apart when the title group wraps as well.
+// Edit mode swaps the icons for 取消 / 完成編輯, which never fit on the title's
+// line at a phone width. If the editing header stops wrapping, the title group
+// is squeezed to zero width: the title stacks one glyph per line, the count
+// folds, and the badge and count paint over the buttons — overlap that no
+// overflow check sees, because nothing leaves the card. en is here because its
+// longer title, badge and count only stay apart when the title group wraps as
+// well.
 const EDIT_LABELS = {
-  zh: { title: "判準(Insight)", modified: "已修改", history: "版本紀錄", cancel: "取消", done: "完成編輯" },
-  en: { title: "Insight (judgement calls)", modified: "Modified", history: "Version history", cancel: "Cancel", done: "Done" },
+  zh: { title: "判準(Insight)", modified: "已修改", edit: "編輯", cancel: "取消", done: "完成編輯" },
+  en: { title: "Insight (judgement calls)", modified: "Modified", edit: "Edit", cancel: "Cancel", done: "Done" },
 };
 for (const [language, label] of Object.entries(EDIT_LABELS)) {
   test(`${language}, 390px, editing an edited seeded insight: title, count, badge and buttons each keep one line and none overlap`, async ({
@@ -149,7 +141,7 @@ for (const [language, label] of Object.entries(EDIT_LABELS)) {
     await page.setViewportSize({ width: 390, height: 900 });
     const cmp = await mount(<InsightBadgeNarrowStory />);
 
-    const edit = cmp.locator(".doc-btn--edit");
+    const edit = cmp.getByRole("button", { name: label.edit, exact: true });
     const editor = cmp.locator("textarea.doc-editor");
     const done = cmp.getByRole("button", { name: label.done, exact: true });
     await edit.click();
@@ -170,7 +162,6 @@ for (const [language, label] of Object.entries(EDIT_LABELS)) {
       title,
       count,
       badge,
-      history: cmp.getByRole("button", { name: label.history, exact: true }),
       cancel: cmp.getByRole("button", { name: label.cancel, exact: true }),
       done,
     };

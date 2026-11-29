@@ -38,7 +38,8 @@ import { useI18n } from "../i18n";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import { InlineEdit } from "./InlineEdit";
 import { ContentView } from "./ContentView";
-import { ChevronDownIcon, ChevronRightIcon, PencilIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon } from "./icons";
+import { EditHistoryIcons } from "./DocHeadIcons";
 import { ConfirmModal } from "./ConfirmModal";
 import {
   DocumentHistoryEntry,
@@ -90,10 +91,10 @@ export interface DocCardProps {
   /** Save/reset are omitted for read-only docs. */
   onSave?: (text: string) => Promise<void> | void;
   onReset?: () => Promise<void> | void;
-  /** The document's 版本紀錄 (T-1f39). Rendered in the EDIT toolbar, in the
-   * slot 重置 used to hold; the reset itself survives as the list's 預設內容
-   * row and is wired from `onReset` here, so a document without a seed simply
-   * does not grow that row. */
+  /** The document's 版本紀錄: the file-clock icon right after the pencil,
+   * shown while the card is NOT being edited. The reset is the list's 預設內容
+   * row, wired from `onReset` here, so a document without a seed simply does
+   * not grow that row. */
   history?: Omit<DocumentHistoryEntryProps, "onReset" | "disabled">;
   /** Optional content rendered BELOW the card (e.g. the persona page's
    * <InsightCard>). */
@@ -329,7 +330,7 @@ export function DocCard({
   }
 
   // No requestReset here any more: the only reset affordance is the 預設內容
-  // row inside DocumentHistoryEntry (edit mode), which runs its OWN confirm.
+  // row inside DocumentHistoryEntry, which runs its OWN confirm.
   // Removed with the top-level button rather than left dangling — a dead
   // private function reads like a path something still takes.
 
@@ -430,9 +431,9 @@ export function DocCard({
         * must be restorable from a page whose read failed. The owner OVERRODE
         * that on 2026-08-14 (card rc-f1950f4d286e, option 2: "完全照 insight")
         * with the trade-off spelled out to him — insight keeps its reset inside
-        * edit mode, and he wants these blocks to look the same. The reset is
+        * its version history, and he wants these blocks to look the same. The reset is
         * therefore reached exactly as insight's is: the 預設內容 row inside
-        * DocumentHistoryEntry, in edit mode. Do not restore this button as a
+        * DocumentHistoryEntry. Do not restore this button as a
         * bug fix; T-791e's ticket carries the superseded red line and says so. */}
 
       {/* Collapsed hides THIS document — its load error included, since the
@@ -444,7 +445,7 @@ export function DocCard({
       {errorNote}
 
       <div className="doc-card">
-        <div className="doc-card__head">
+        <div className={`doc-card__head${editing && !readOnly ? " doc-card__head--editing" : ""}`}>
           {/* No filename chip here — docs are presented as CONTENT, not files
            * (the role page's internal role-….md name was implementation detail
            * the owner should never see). */}
@@ -483,37 +484,6 @@ export function DocCard({
           </span>
           {readOnly ? null : editing ? (
             <div className="doc-card__actions">
-              {/* 版本紀錄 stands where 重置 stood (owner 2026-07-31). The reset
-               * did not disappear — it is the 預設內容 row inside, and only
-               * where a seed exists (onReset omitted ⇒ no such row, e.g. a
-               * custom role whose reset the server refuses as not applicable). */}
-              {history && (
-                <DocumentHistoryEntry
-                  {...history}
-                  // A restore rewrote the document under the editor, so the
-                  // editor's draft is now a pending overwrite of the version
-                  // just restored. Leave edit mode with it — the same exit the
-                  // reset has always made.
-                  onRestored={async () => {
-                    // 🔴 `finally`, not a plain sequence: the restore has ALREADY
-                    // landed by the time this runs, so the draft below is stale no
-                    // matter what the re-read does. T-91 wrapped the re-read in
-                    // DocumentHistoryEntry so a failed re-read stops showing as a
-                    // failed restore — but that made a rejection here SKIP the
-                    // line below and then get swallowed, which closed the modal
-                    // silently and left the editor holding the pre-restore draft.
-                    // Leaving edit mode is what the comment above promises; it
-                    // must not be conditional on the re-read succeeding.
-                    try {
-                      await history.onRestored?.();
-                    } finally {
-                      cancelEdit();
-                    }
-                  }}
-                  onReset={onReset ? () => void run(() => onReset()) : undefined}
-                  disabled={busy}
-                />
-              )}
               <button
                 type="button"
                 className="doc-btn"
@@ -533,24 +503,31 @@ export function DocCard({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              className="doc-btn doc-btn--edit"
-              data-testid="doc-card-edit"
-              onClick={startEdit}
-              /* T-2d99: a null doc means the mount fetch has not landed (or
-               * failed) — NOT "an empty doc". Editing then seeds draft from
-               * text="" and the editor opens blank over content the user has
-               * never seen; committing that sends a whole-doc replace of ""
-               * which, because this call site passes allow_shrink, sails past
-               * the server's wipe guard. Gate the affordance on the load
-               * instead of weakening the guard: you cannot edit what has not
-               * arrived. */
-              disabled={doc === null}
-            >
-              <PencilIcon size={14} />
-              <span>{t.settings.edit}</span>
-            </button>
+            <EditHistoryIcons
+              edit={{
+                label: t.settings.edit,
+                testId: "doc-card-edit",
+                onClick: startEdit,
+                /* T-2d99: a null doc means the mount fetch has not landed (or
+                 * failed) — NOT "an empty doc". Editing then seeds draft from
+                 * text="" and the editor opens blank over content the user has
+                 * never seen; committing that sends a whole-doc replace of ""
+                 * which, because this call site passes allow_shrink, sails past
+                 * the server's wipe guard. Gate the affordance on the load
+                 * instead of weakening the guard: you cannot edit what has not
+                 * arrived. */
+                disabled: doc === null,
+              }}
+              history={
+                history && (
+                  <DocumentHistoryEntry
+                    {...history}
+                    onReset={onReset ? () => void run(() => onReset()) : undefined}
+                    disabled={busy}
+                  />
+                )
+              }
+            />
           )}
         </div>
 
