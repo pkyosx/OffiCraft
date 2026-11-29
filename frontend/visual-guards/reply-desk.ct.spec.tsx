@@ -1225,7 +1225,7 @@ for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
     for (const wider of [false, true]) {
       const variant = `width ${width}, ${language}${wider ? ", +0.5px letter-spacing" : ""}`;
-      test(`${variant}: the 相關任務 row's due date has no 「到期」/"Due" word on screen, the date and time whole on one line at the start of the value's second line and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
+      test(`${variant}: the 相關任務 row's due date reads 「<date> 到期」/「Due <date>」, the date and time whole on one line at the start of the value's second line and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });

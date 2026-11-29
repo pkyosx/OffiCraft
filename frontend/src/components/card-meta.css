@@ -4,15 +4,15 @@
  * its value, on every card. Each component that draws these
  * rows imports this file itself.
  *
- * The label column is as wide as this card's own longest label (owner
- * c-bdab6c478b65): its longest label sits one column gap from its value, and
+ * The label column is as wide as this card's own longest label (owner's
+ * ruling): its longest label sits one column gap from its value, and
  * the values line up within a card, not across card types. ⚠️ All of one card's
  * rows must sit on one `.card-meta` grid — a row group of its own is a
  * `grid-template-columns: subgrid` child (the task card's 到期日, 產物/建立者),
  * never a second `.card-meta`, or its labels get a column of their own.
  *
  * Smaller muted text and a gap above set the rows apart from the card's title
- * (owner c-bebcc9ee0f2a chose this over a divider line or a tinted panel). A
+ * (owner's ruling: not a divider line or a tinted panel). A
  * due date's overdue / due-soon colour is a two-class rule and still wins. */
 .card-meta {
   display: grid;

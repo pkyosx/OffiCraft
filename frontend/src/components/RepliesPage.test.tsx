@@ -742,7 +742,7 @@ describe("RepliesPage", () => {
     expect(workersSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("opens on 等待回覆 with the selected label's count on the line under the toolbar and no number on any label, lists only that label's cards (handled ones with their status icon and 處理時間 under 開卡人), and fetches the handled lists only once 近期已回覆 is selected", async () => {
+  it("opens on 等待回覆 with the selected label's count on the line under the toolbar and no number on any label, lists only that label's cards (handled ones with their status icon and 處理時間 under the title), and fetches the handled lists only once 近期已回覆 is selected", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(mkCard({ id: "rc-wait", createdTs: now - 60 }));
     __injectMockReplyCard(mkCard({ id: "rc-later", createdTs: now - 30, snoozedUntilTs: now + 3600 }));
@@ -1574,7 +1574,7 @@ describe("RepliesPage", () => {
     localStorage.removeItem("oc_replies_sort");
   });
 
-  it("a card naming a task → a 相關任務 row between 開卡人 and 處理時間: the number chip led by the jump icon (查看任務 → #tasks/<id>, the row's only button), priority, the title, then the due date written M/D with the time overdue or left, in its tone, its 到期 word only for screen readers", async () => {
+  it("a card naming a task → a 相關任務 row under the title, before 處理時間: the number chip led by the jump icon (查看任務 → #tasks/<id>, the row's only button), priority, the title, then the due date 「M/D 到期」 with the time overdue or left, in its tone", async () => {
     const now = Date.now() / 1000;
     __injectMockReplyCard(
       mkCard({

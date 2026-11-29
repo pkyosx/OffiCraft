@@ -116,7 +116,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **General**: the Settings page for the suggested-reply lists and the due-soon lead time. See [Settings](settings.md).
 - **Advanced**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
-- **Security**: the Settings page for signing keys. See [Settings](settings.md).
+- **Security**: the Settings page for Session length, Member login lifetime and Machine credential lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
 - **Developer mode**: the switch at the bottom of Settings › Advanced, off by default. While it is off, every document in Global context except User Language and User additions is locked and nobody can change it. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).

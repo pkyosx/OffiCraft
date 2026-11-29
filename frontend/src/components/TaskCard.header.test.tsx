@@ -7,9 +7,9 @@
 //   4. the executor/creator/type/key VALUES are chips (pill), not flat text; a
 //      member is the bare name (no "· 成員" — the 負責人 label already says it).
 //   5. every value row is preceded by its field label in a shared max-content
-//      label column (the .card-meta grid) so the chips line up; 類型 /
-//      產物 / 建立者 appear right under 到期日 only while the card is expanded.
-//   Jump behaviour is unchanged from T-e987 (verified below): 類型 chip →
+//      label column (the .card-meta grid) so the chips line up; 產物 /
+//      建立者 appear right under 手冊 only while the card is expanded.
+//   Jump behaviour is unchanged from T-e987 (verified below): 手冊 chip →
 //   #settings/manuals/<typeKey>; 負責人/建立者 chip → that peer's chat compose.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
@@ -162,7 +162,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     ).toBe("等 #T-7d40");
   });
 
-  it("shows 到期日 / 類型 / 識別鍵 under their labels on the collapsed card (the assignee is the block above the title), and adds 產物 / 建立者 right under 類型 only while the card is expanded", async () => {
+  it("shows 到期日 / 手冊 / 識別鍵 under their labels on the collapsed card (the assignee is the block above the title), and adds 產物 / 建立者 right under 手冊 only while the card is expanded", async () => {
     __injectMockTaskType({ typeKey: "sync-jira", displayName: "", purpose: "" });
     const link = (id: string) =>
       ({ id, kind: "link", url: `https://x.test/${id}`, name: id }) as unknown as TaskArtifactView;
@@ -231,7 +231,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(link.classList.contains("card-meta__chip")).toBe(true);
   });
 
-  it("任務類型 value is a chip with the gear inside on the collapsed card; clicking jumps to the type's settings hub without expanding the card; ad-hoc is plain", async () => {
+  it("the 手冊 value is a chip with the gear inside on the collapsed card; clicking jumps to the type's settings hub without expanding the card; ad-hoc is plain", async () => {
     __injectMockTaskType({ typeKey: "review-pr", displayName: "", purpose: "" });
     __injectMockTask(mkTask({ title: "有類型", typeKey: "review-pr" }));
     __injectMockTask(mkTask({ title: "自由代辦", typeKey: "" }));
@@ -265,7 +265,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(typed.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("任務類型 chip shows the manual's DISPLAY name; a keyless manual / deleted manual falls back to the raw key (T-fa76)", async () => {
+  it("the 手冊 chip shows the manual's DISPLAY name; a keyless manual / deleted manual falls back to the raw key (T-fa76)", async () => {
     __injectMockTaskType({
       typeKey: "tm-aaaabbbbcccc",
       displayName: "審查 PR",

@@ -1509,7 +1509,7 @@ export const zh = {
     // 講的是這個圖庫,這一句講的是這個篩選;篩選在的時候說前者,等於告訴使用者他的
     // 檔案不見了。
     galleryEmptyFiltered: "選取的上傳者在這個分頁沒有檔案",
-    galleryClose: "關閉檔案庫",
+    galleryClose: "關閉檔案與圖片",
     searchOpen: "搜尋這段對話",
     searchPlaceholder: "搜尋這段對話",
     searchPrev: "上一個（較舊的）符合訊息",

@@ -431,29 +431,19 @@ export function ReplyCardTaskRow({
 }
 
 /** The asking OUTSOURCE worker's current task, the second line of the asker
- * block under its 代號 (T-196). When it is the card's own 相關任務 only its type
- * is drawn: the task itself is already on the card.
+ * block under its 代號. When it is the card's own 相關任務 only its type is
+ * drawn: the task itself is already on the card. Built from the office rail's
+ * own `OutsourceTaskLine` and `CurrentTaskTitle`, without the presence dot
+ * (presence lives in the rail).
  *
- * owner rc-dce285c5274c, on a card whose weight he could not judge:「我覺得只在
- * UI 上補上顯示就好 就像在 chat 那邊 使用者列表上 outsource worker 會顯示他在
- * 進行的工作是哪一個」— so this renders the office rail's own two pieces,
- * `OutsourceTaskLine` (clickable 任務編號 chip → #tasks/<id>, then the task
- * type) and `CurrentTaskTitle` (the real title, clamped + hover), NOT a second
- * rendering of the same fact. The rail's presence dot is left off, exactly as
- * the worker chat header leaves it off: presence lives in the rail, and this
- * page never grows a second presence source.
+ * 🔴 NOT `cardTask`: that is the task the CARD is bound to (null on a plain
+ * chat ask). This line is the WORKER's, so it shows even on a card bound to
+ * nothing, and it shows the same task the rail does.
  *
- * 🔴 NOT `cardTask`: that is the task the CARD is bound to, which the owner
- * explicitly ruled out of this ticket (the binding logic is untouched) and
- * which is null on a plain chat ask. This line is the WORKER's, so it shows
- * even on a card bound to nothing, and it shows the SAME task the rail does.
- *
- * A staff asker renders nothing here: `MemberDTO` carries no task at all, so
- * there is no such fact to tell for a member — see the ResumeRoster ruling
- * (正職給職責, 外包給任務標題). A worker whose id never resolved renders
- * nothing either: silence is honest, a placeholder would assert "no task" on
- * evidence we do not have. The placeholder IS shown once the worker resolved
- * and the task is genuinely empty — an unassigned worker really has none. */
+ * A staff asker renders nothing (`MemberDTO` carries no task). A worker whose
+ * id never resolved renders nothing either: a placeholder would assert "no
+ * task" on evidence we do not have. Once resolved, an empty task shows the
+ * placeholder. */
 export function replyCardAskerTask({
   t,
   worker,

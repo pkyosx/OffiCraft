@@ -5,19 +5,12 @@
 // 2026-07-17, the chevron button is gone) expands the workflow timeline +
 // the embedded reply cards + the description + the state notices. Top to bottom:
 //
-//   head      — row 1 is the fixed badge row (☑ #<task id> badge · 優先權 chip
-//               (click → select-style dropdown, 高/中/低/凍結 incl. freeze) ·
-//               狀態 badge (click → owner-action dropdown, ALWAYS — 標記重複 /
-//               終止, greyed + unclickable once the task is closed, with the
-//               等我回覆 jump as an extra item while waiting)) with
-//               the ▸/▾ expand indicator owning the top-right corner (the ⋮
-//               owner menu was deleted once its items moved to that dropdown —
-//               owner 2026-07-17); row 2 is the title; then the label column: 任務類型 /
-//               負責人 / 建立者 / 到期日 / 識別鍵 (URL values open target=_blank). Row 1
-//               ends with the 轉派 icon button (SwapIcon; click →
-//               TaskReassignDialog) just before the expand indicator, shown
-//               only while the task is non-terminal — the server 409s a
-//               reassign on a closed task.
+//   head      — row 1: status icon (click → owner-action dropdown, with the
+//               等我回覆 jump while waiting) · task id · 優先權 dropdown, and at
+//               the right end the 轉派 button (non-terminal only — the server
+//               409s a reassign on a closed task) and the expand indicator.
+//               Then the assignee PersonBlock, the title, and the .card-meta
+//               label column (its rows are described at that block).
 
 //   progress  — the SERVER-computed 完成 N／總 N (never recomputed here) + a
 //               bar, and 已歷時 ticking from created_ts (closed tasks freeze
@@ -1948,9 +1941,9 @@ export function TaskCard({
         {/* Below the badge row: an aligned label column, as wide as this
             card's longest label, so the value chips line up across its rows.
             Each row emits two grid children: the muted label span and the
-            value chip, which carries the icon and the click. 到期日 and 類型
+            value chip, which carries the icon and the click. 到期日 and 手冊
             (+ 前任 / 識別鍵 when set) are always shown; 產物 / 建立者 join
-            them, right under 類型, only while the card is expanded. */}
+            them, right under 手冊, only while the card is expanded. */}
         <div className="card-meta">
           {dueRowShown && (
             <div className="task-card__due-row">
