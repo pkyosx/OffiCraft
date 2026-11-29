@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { ConfirmModal } from "./ConfirmModal";
-import { Share2Icon } from "./icons";
+import { ShareArrowIcon } from "./icons";
 import "./share-link.css";
 
 export function ShareLinkButton({
@@ -38,7 +38,7 @@ export function ShareLinkButton({
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <Share2Icon size={14} />
+        <ShareArrowIcon size={14} />
       </button>
       {open && <ShareLinkDialog name={name} mint={mint} onClose={() => setOpen(false)} />}
     </>
