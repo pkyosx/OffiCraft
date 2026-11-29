@@ -1,4 +1,9 @@
-# OffiCraft
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-officraft-dark.svg">
+    <img src="docs/brand/logo-officraft.svg" alt="OffiCraft" height="64">
+  </picture>
+</h1>
 
 **Craft your own AI office.** OffiCraft is an AI studio that runs on your own computer: you hire a few long-term AI members, hand them **whole** pieces of work, and use a web console to see how far they have got and to answer when they need your go-ahead. What runs is the Claude Code or Codex already on your machine, so the setup you have built on it still applies (your Claude Code skills, plugins, and MCP servers all stay exactly as they are).
 
