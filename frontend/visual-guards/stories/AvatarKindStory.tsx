@@ -17,6 +17,8 @@ import { MemberCard } from "../../src/components/MemberCard";
 import { OutsourcePanel } from "../../src/components/OutsourcePanel";
 import { WorkerDetailPanel } from "../../src/components/WorkerDetailPanel";
 import { ChatArea } from "../../src/components/ChatArea";
+import { PersonBlock } from "../../src/components/PersonBlock";
+import { MemberChip } from "../../src/components/MemberChip";
 import type { OutsourceWorkerView } from "../../src/api/adapter";
 import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG } from "./avatarKindImages";
 import "../../src/components/office.css";
@@ -202,6 +204,37 @@ export function ChatHeaderAssistantStory() {
           </section>
         </div>
       </ThemeSeeder>
+    </I18nProvider>
+  );
+}
+
+// No theme: the office built-in, where the assistant falls back to the
+// octopus logo at every size it is drawn — chip 18, person block 34, chat
+// header 38, rail card 40 — next to a 正職 card that keeps the glyph.
+export function AssistantDefaultStory() {
+  const mira = mkMember({ id: "m1", name: "Mira" });
+  return (
+    <I18nProvider>
+      <div className="office" style={{ height: 640 }}>
+        <aside className="office__members">
+          <div className="office__members-list">
+            <MemberCard member={mira} selected={false} onOpenDetail={() => {}} onChat={() => {}} />
+            <MemberCard
+              member={mkMember({ id: "m2", name: "阿正", role: "developer" })}
+              selected={false}
+              onOpenDetail={() => {}}
+              onChat={() => {}}
+            />
+          </div>
+        </aside>
+        <section className="office__chat">
+          <div data-testid="assistant-person-block">
+            <PersonBlock name="Mira" avatar={{ kind: "assistant" }} />
+          </div>
+          <MemberChip name="Mira" avatar={{ kind: "assistant" }} testId="assistant-chip" />
+          <ChatArea member={mira} />
+        </section>
+      </div>
     </I18nProvider>
   );
 }

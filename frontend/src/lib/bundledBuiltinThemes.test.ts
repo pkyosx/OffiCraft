@@ -33,7 +33,25 @@ describe("bundledBuiltinThemeLoaderFrom", () => {
   });
 });
 
+function pngHeader(dataUrl: string) {
+  const bytes = Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ""), "base64");
+  return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20), colorType: bytes[25] };
+}
+
 describe("the shipped bundled built-in themes", () => {
+  const deskAssistants = BUNDLED_BUILTIN_THEMES.map(
+    ({ id }) =>
+      (JSON.parse(readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")) as ThemeBundle)
+        .avatars?.assistant
+  );
+
+  it("all draw the assistant as one square transparent PNG", () => {
+    expect(new Set(deskAssistants).size).toBe(1);
+    const [assistant] = deskAssistants;
+    expect(assistant).toMatch(/^data:image\/png;base64,/);
+    expect(pngHeader(assistant!)).toEqual({ width: 128, height: 128, colorType: 6 });
+  });
+
   for (const { id } of BUNDLED_BUILTIN_THEMES) {
     const bundle = JSON.parse(
       readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")

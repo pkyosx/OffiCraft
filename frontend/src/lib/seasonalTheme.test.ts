@@ -108,6 +108,15 @@ describe("the shipped themes/ seasonal data", () => {
     schedule?: { start: string; theme: string }[];
   }[];
 
+  it("keeps each window's own assistant picture instead of the desk themes' octopus", () => {
+    const desk = (readThemesFile("modern-office-desk-day.theme.json") as ThemeBundle).avatars
+      ?.assistant;
+    const files = raw.flatMap((e) => (e.schedule ? e.schedule.map((r) => r.theme) : [e.theme!]));
+    for (const file of files) {
+      expect((readThemesFile(file) as ThemeBundle).avatars?.assistant, file).not.toBe(desk);
+    }
+  });
+
   it("is a list of entries, each with one theme file or 2 to 6 day parts", () => {
     expect(Array.isArray(raw)).toBe(true);
     expect(raw.length).toBeGreaterThan(0);

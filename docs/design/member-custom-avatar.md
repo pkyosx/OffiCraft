@@ -12,7 +12,11 @@ roster, chat, member details, monitor, reply cards, and task identity chips:
 
 1. personal image;
 2. the existing role/theme image;
-3. the built-in glyph.
+3. the role's built-in picture — only the assistant has one, the octopus logo
+   (`frontend/src/assets/assistant-avatar.svg`, generated from
+   `frontend/public/logo.svg` by `npm run gen:assistant-avatar`, which also
+   writes it as a PNG into the bundled desk themes);
+4. the built-in glyph.
 
 An image load failure continues down the same chain. Avatar images never draw a
 presence dot; `PresenceBadge` / `LifecycleDot` remain the only presence signal.

@@ -197,7 +197,7 @@ When you use a theme, the icon style may look different; the meaning of each sta
 
 **Avatar**
 
-Only you can change avatars; members cannot change their own avatar or anyone else's. PNG, JPEG and WEBP are supported, and the file must be 64 KiB or smaller. Avatars appear in the member list, chat, tasks, reply cards, details panels and the Monitor page. If a member has no avatar of its own or the image fails to load, the avatar set by the theme is used, and then the built-in icon. An avatar belongs to the member itself, so renaming the member does not affect it.
+Only you can change avatars; members cannot change their own avatar or anyone else's. PNG, JPEG and WEBP are supported, and the file must be 64 KiB or smaller. Avatars appear in the member list, chat, tasks, reply cards, details panels and the Monitor page. If a member has no avatar of its own or the image fails to load, the avatar set by the theme is used, and then the built-in one: the Assistant's is the octopus with headphones from the OffiCraft logo, everyone else's is a person icon. An avatar belongs to the member itself, so renaming the member does not affect it.
 
 ### Scheduled messages
 

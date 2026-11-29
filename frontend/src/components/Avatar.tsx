@@ -3,17 +3,23 @@ import { UserIcon } from "./icons";
 import { useActiveAvatars } from "../i18n";
 import type { AvatarKind } from "../lib/themeBundle";
 import { authedAttachmentUrl } from "../api/http";
+import assistantAvatar from "../assets/assistant-avatar.svg";
+
+const BUILTIN_AVATARS: Partial<Record<AvatarKind, string>> = {
+  assistant: assistantAvatar,
+};
 
 interface AvatarProps {
   size?: number;
   /** The role this avatar stands for (T-16a1 P5; extended per role in T-ea81):
    * 正職 "staff" (the default) / 外包 "outsource" / CEO "owner" / 助理
    * "assistant". Selects which of the active theme's avatar images to render;
-   * when the theme carries none for this kind, the built-in UserIcon glyph is
-   * used (office never degrades). */
+   * when the theme carries none for this kind, the kind's built-in picture
+   * (the assistant's octopus logo) or else the UserIcon glyph is used. */
   kind?: AvatarKind;
   /** Stable-member personal image. It outranks the theme image and falls back
-   * through theme -> glyph if the authenticated blob can no longer load. */
+   * through theme -> built-in picture -> glyph if the authenticated blob can no
+   * longer load. */
   src?: string;
 }
 
@@ -25,8 +31,8 @@ interface AvatarProps {
 // T-16a1 P5 (extended per role in T-ea81): a custom theme MAY carry a per-role
 // avatar IMAGE (an embedded, validated base64 raster). When the active theme provides one for
 // this `kind`, it renders as an <img> inside the same .avatar frame (round
-// clip, same box); otherwise the built-in UserIcon glyph is used — so the
-// office built-in and every avatars-less theme look exactly as before. The
+// clip, same box); otherwise the kind's built-in picture (BUILTIN_AVATARS,
+// only the assistant has one) and finally the UserIcon glyph are used. The
 // image is decorative (alt="" + aria-hidden): callers that need an accessible
 // name label the button/container that wraps the Avatar (e.g.
 // .member-card__avatar), so that wrapper's label stays the only accessible name.
@@ -34,14 +40,12 @@ export function Avatar({ size = 40, kind = "staff", src }: AvatarProps) {
   const avatars = useActiveAvatars();
   const personal = authedAttachmentUrl(src);
   const theme = avatars?.[kind];
+  const builtin = BUILTIN_AVATARS[kind];
   const [failed, setFailed] = useState<string[]>([]);
-  useEffect(() => setFailed([]), [personal, theme]);
-  const selected =
-    personal && !failed.includes(personal)
-      ? personal
-      : theme && !failed.includes(theme)
-        ? theme
-        : undefined;
+  useEffect(() => setFailed([]), [personal, theme, builtin]);
+  const selected = [personal, theme, builtin].find(
+    (url): url is string => !!url && !failed.includes(url)
+  );
   return (
     <span className="avatar" style={{ width: size, height: size }}>
       {selected ? (
