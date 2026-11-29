@@ -923,9 +923,14 @@
   color: var(--color-text-strong);
 }
 /* The due date as a line of text, not the task card's chip: with its remaining
- * time it is about as wide as a phone card, so it has to be able to wrap. */
+ * time it is about as wide as a phone card, so it has to be able to wrap — only
+ * at the space before the remaining time, which is the one break point outside
+ * the two nowrap spans. */
 .reply-card__task-due {
   font-size: 12px;
+}
+.reply-card__task .task-card__due-text {
+  white-space: nowrap;
 }
 .reply-card__task .task-card__due-chip {
   display: inline;
@@ -936,7 +941,6 @@
   font-size: 12px;
 }
 .reply-card__task .task-card__due-remaining {
-  margin-left: 4px;
   font-size: 12px;
 }
 

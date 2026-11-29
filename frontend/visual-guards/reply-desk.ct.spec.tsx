@@ -1156,34 +1156,102 @@ test.describe(() => {
   });
 });
 
+type Line = { tops: number[]; left: number; right: number; top: number; bottom: number };
+
+/** The due line's two parts as drawn: the label with the date (and its time),
+ * and the remaining time after it with its 「· 」, each as its line boxes, plus
+ * their text colours. */
+async function dueParts(due: Locator) {
+  return due.evaluate((el) => {
+    const line = (n: Element) => {
+      const rs = [...n.getClientRects()].filter((r) => r.width > 0);
+      return {
+        tops: [...new Set(rs.map((r) => Math.round(r.top)))],
+        left: Math.min(...rs.map((r) => r.left)),
+        right: Math.max(...rs.map((r) => r.right)),
+        top: Math.min(...rs.map((r) => r.top)),
+        bottom: Math.max(...rs.map((r) => r.bottom)),
+      };
+    };
+    const text = el.querySelector(".task-card__due-text")!;
+    const remaining = el.querySelector(".task-card__due-remaining")!;
+    return {
+      shown: text.textContent ?? "",
+      text: line(text),
+      remaining: line(remaining),
+      textColour: getComputedStyle(text).color,
+      remainingColour: getComputedStyle(remaining).color,
+      lineLeft: el.closest(".reply-card__task-due")!.getBoundingClientRect().left,
+    };
+  });
+}
+
+/** The label, date and time on one line, and the remaining time whole either
+ * after it on that line or at the start of the next. */
+function expectDueLine(p: Awaited<ReturnType<typeof dueParts>>, what: string, language: "zh" | "en") {
+  expect(p.shown, `${what}: the label before the date`).toMatch(
+    language === "zh" ? /^到期 (\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/ : /^Due (\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/,
+  );
+  expect(p.text.tops.length, `${what}: 「${p.shown}」 on one line`).toBe(1);
+  expect(p.remaining.tops.length, `${what}: the remaining time on one line`).toBe(1);
+  if (Math.abs(p.remaining.top - p.text.top) <= 1) {
+    expect(p.remaining.left, `${what}: the remaining time after the date`).toBeGreaterThanOrEqual(p.text.right);
+  } else {
+    expect(p.remaining.top, `${what}: the remaining time under the date`).toBeGreaterThanOrEqual(p.text.bottom - 0.5);
+    expect(Math.abs(p.remaining.left - p.lineLeft), `${what}: the remaining time starts its line`).toBeLessThanOrEqual(0.5);
+  }
+}
+
+const within = (l: Line, b: Box) => l.left >= b.left - 0.5 && l.right <= b.right + 0.5;
+
 for (const width of [320, 390]) {
   for (const language of ["zh", "en"] as const) {
-    test(`width ${width}, ${language}: the task box's due line leads with 「到期」/"Due", whole on one line inside the box, with no page overflow`, async ({ mount, page }) => {
-      await page.setViewportSize({ width, height: 900 });
-      await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
-      const cmp = await mount(<ReplyDeskStory />);
-      await expect(cmp.getByTestId("waiting-card")).toHaveCount(3);
-      for (const id of CARDS_WITH_DUE) {
-        const row = cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("reply-task-ref");
+    for (const wider of [false, true]) {
+      const variant = `width ${width}, ${language}${wider ? ", +0.5px letter-spacing" : ""}`;
+      test(`${variant}: the task box's due line leads with 「到期」/"Due", the date and time whole on one line inside the box and the remaining time after it or at the start of the next line, the date in the remaining time's due-soon / overdue colour, with no page overflow`, async ({ mount, page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
+        if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
+        const cmp = await mount(<ReplyDeskStory />);
+        await expect(cmp.getByTestId("waiting-card")).toHaveCount(3);
+        for (const id of CARDS_WITH_DUE) {
+          const row = cmp.locator(`[data-reply-card-id="${id}"]`).getByTestId("reply-task-ref");
+          await row.scrollIntoViewIfNeeded();
+          const due = row.getByTestId("reply-task-due");
+          const p = await dueParts(due);
+          expectDueLine(p, id, language);
+          const rowBox = await box(row);
+          expect(within(p.text, rowBox) && within(p.remaining, rowBox), `${id}: due inside the task box`).toBe(true);
+          expect(p.textColour, `${id}: the date in the remaining time's colour`).toBe(p.remainingColour);
+        }
+        await noPageOverflow(page);
+      });
+
+      test(`${variant}: a last-year due date with a time, 「到期 YYYY/11/27 07:58」, stays whole on one line and the remaining time moves whole to the next line once the box is too narrow for both`, async ({ mount, page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
+        if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
+        const cmp = await mount(<ReplyDeskStory lastYearDue />);
+        const row = cmp.locator(`[data-reply-card-id="rc-desk-2"]`).getByTestId("reply-task-ref");
         await row.scrollIntoViewIfNeeded();
         const due = row.getByTestId("reply-task-due");
-        const shown = await due.evaluate((el) =>
-          [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join(""),
+        const year = new Date().getFullYear() - 1;
+        const natural = await dueParts(due);
+        expect(natural.shown).toBe(`${language === "zh" ? "到期" : "Due"} ${year}/11/27 07:58`);
+        expectDueLine(natural, "as laid out", language);
+        const rowBox = await box(row);
+        expect(within(natural.text, rowBox) && within(natural.remaining, rowBox), "due inside the task box").toBe(true);
+        const narrow = Math.ceil(
+          natural.text.right - natural.text.left + (natural.remaining.right - natural.remaining.left) / 2,
         );
-        expect(shown, `${id}: the label before the date`).toMatch(language === "zh" ? /^到期 \d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/ : /^Due \d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/);
-        expect(inside(await box(due), await box(row)), `${id}: due inside the task box`).toBe(true);
-        const tops = await due.evaluate((el) =>
-          [...el.childNodes]
-            .filter((n) => n.nodeType === Node.TEXT_NODE)
-            .flatMap((n) => {
-              const r = document.createRange();
-              r.selectNodeContents(n);
-              return [...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top));
-            }),
-        );
-        expect(new Set(tops).size, `${id}: the shown due text on one line`).toBe(1);
-      }
-      await noPageOverflow(page);
-    });
+        await due.evaluate((el, w) => {
+          (el.closest(".reply-card__task-due") as HTMLElement).style.width = `${w}px`;
+        }, narrow);
+        const p = await dueParts(due);
+        expectDueLine(p, `${narrow}px wide`, language);
+        expect(p.remaining.top, `${narrow}px wide: the remaining time on the next line`).toBeGreaterThanOrEqual(p.text.bottom - 0.5);
+        await noPageOverflow(page);
+      });
+    }
   }
 }

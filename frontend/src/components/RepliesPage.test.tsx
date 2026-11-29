@@ -1628,13 +1628,12 @@ describe("RepliesPage", () => {
     expect(over.querySelector(".reply-card__task-title")!.textContent).toBe("修好登入");
     const due = over.querySelector<HTMLElement>('[data-testid="reply-task-due"]')!;
     const date = new Date().getFullYear() === 2026 ? "9/30" : "2026/9/30";
-    const shown = [...due.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("");
-    expect(shown).toBe(`到期 ${date}`);
+    expect(due.querySelector(".task-card__due-text")!.textContent).toBe(`到期 ${date}`);
     const overdue = due.querySelector(".task-card__due-remaining")!;
     expect(overdue.textContent).toMatch(/^已逾期 \d+ 天$/);
     expect(overdue.className).toBe("task-card__due-remaining task-card__due-date--overdue");
     expect(due.getAttribute("title")).toBe(`到期 ${date} · ${overdue.textContent}`);
-    expect(due.textContent).toBe(`到期 ${date}${overdue.textContent}`);
+    expect(due.textContent).toBe(`到期 ${date} ${overdue.textContent}`);
     expect(over.querySelector('[data-testid="reply-task-due"]')!.className).toBe(
       "card-meta__chip task-card__due-chip task-card__due-date--overdue"
     );

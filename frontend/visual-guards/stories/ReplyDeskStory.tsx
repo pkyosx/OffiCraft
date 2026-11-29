@@ -10,6 +10,8 @@
 // than a phone's head line, and one whose task row (number, priority, no due
 // date) has a title longer than the row.
 // `waits` adds plain waiting cards that have waited those many seconds.
+// `lastYearDue` moves rc-desk-2's due date to 11/27 07:58 of last year, the
+// longest date the task box writes (year, date and time).
 import { I18nProvider } from "../../src/i18n";
 import { RepliesPage } from "../../src/components/RepliesPage";
 import { ReplyCardsProvider } from "../../src/hooks/useReplyCards";
@@ -47,7 +49,7 @@ function card(over: Partial<ReplyCard>): ReplyCard {
 }
 
 let seeded = false;
-function seed(questions: boolean, longAskers: boolean, waits: readonly number[]) {
+function seed(questions: boolean, longAskers: boolean, waits: readonly number[], lastYearDue: boolean) {
   if (seeded) return;
   seeded = true;
   for (const [i, ago] of waits.entries()) {
@@ -157,7 +159,9 @@ function seed(questions: boolean, longAskers: boolean, waits: readonly number[])
         typeKey: "",
         title: "短標題",
         priority: "frozen",
-        dueTs: NOW + 3 * 3600 + 17 * 60,
+        dueTs: lastYearDue
+          ? new Date(new Date().getFullYear() - 1, 10, 27, 7, 58).getTime() / 1000
+          : NOW + 3 * 3600 + 17 * 60,
       },
     })
   );
@@ -183,16 +187,18 @@ export function ReplyDeskStory({
   cardReadHangs = false,
   longAskers = false,
   waits = [],
+  lastYearDue = false,
 }: {
   questions?: boolean;
   longAskers?: boolean;
   waits?: readonly number[];
+  lastYearDue?: boolean;
   /** Every one-card read fails: opening a card and 複製 alike. */
   cardReadFails?: boolean;
   /** Every one-card read stays in flight. */
   cardReadHangs?: boolean;
 }) {
-  seed(questions, longAskers, waits);
+  seed(questions, longAskers, waits, lastYearDue);
   if (cardReadFails) api.getReplyCard = failRead;
   if (cardReadHangs) api.getReplyCard = hangRead;
   // Another window's 稍後再看, for a guard that needs a card to change panes
