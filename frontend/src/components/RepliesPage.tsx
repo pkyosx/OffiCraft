@@ -152,6 +152,7 @@ import { formatDurationShort } from "../lib/duration";
 import { snoozeBackShort } from "../lib/replySnooze";
 import { formatAbsolute } from "../lib/dateFormat";
 import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
+import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 import "./office.css"; // chat composer classes the ReplyComposer reuses, AND
 // the rail's `.outsource-row__*` / `.current-task-title` rules the asker's
 // current-task line is drawn with (T-196) — removing this import as an
@@ -582,6 +583,7 @@ export function RepliesPage({
   const passesPriority = (c: ReplyCardRow) =>
     priorityFilter.size === 0 || priorityFilter.has(priorityKeyOf(c));
   const dueKeysOf = (c: ReplyCardRow): string[] => {
+    if (TERMINAL_TASK_STATUSES.has(c.task?.status ?? "")) return [];
     const bucket = dueBucketOf(
       c.task?.dueTs,
       dueNow,

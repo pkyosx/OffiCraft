@@ -756,7 +756,7 @@ describe("請示卡 任務優先序／任務到期 篩選", () => {
     expect(trigger.textContent).toBe("任務優先序 · 2");
   });
 
-  it("任務到期 → 已逾期 and 快到期, as on 任務頁, each keep their cards (快到期 follows the task's own lead, else the workspace's); ticked together they OR", async () => {
+  it("任務到期 → 已逾期 and 快到期, as on 任務頁, each keep their cards (快到期 follows the task's own lead, else the workspace's; a closed task's card is in neither); ticked together they OR", async () => {
     seed();
     const now = Date.now() / 1000;
     __injectMockReplyCard(
@@ -773,8 +773,15 @@ describe("請示卡 任務優先序／任務到期 篩選", () => {
         task: { id: "T-7", typeKey: "", title: "", priority: "mid", dueTs: now + 5 * H, dueSoonLeadMinutes: 60 },
       })
     );
+    __injectMockReplyCard(
+      mkCard({
+        id: "rc-closed-over",
+        createdTs: now - 8 * 60,
+        task: { id: "T-8", typeKey: "", title: "", priority: "mid", status: "done", dueTs: now - 2 * H, dueSoonLeadMinutes: null },
+      })
+    );
     const { findAllByTestId } = renderPage();
-    await waitFor(async () => expect(await findAllByTestId("waiting-card")).toHaveLength(7));
+    await waitFor(async () => expect(await findAllByTestId("waiting-card")).toHaveLength(8));
     await openFiltersWhenReady();
     const trigger = document.querySelector('[data-testid="filter-due"]')!;
     expect(trigger.textContent).toBe("所有任務到期");
