@@ -12,8 +12,8 @@
 //     each status with a workflow-step twin (進行中、未開始、等我回覆、等待外部、
 //     完成、標為重複) paints whatever the theme sets as that step's colour, and
 //     可結案 and 終止 paint their own tokens;
-//   · collapsed, the meta shows only 負責人／到期日 and no 更多 toggle; expanded,
-//     類型／產物／建立者 sit right under 到期日 and stay inside the card at
+//   · collapsed, the meta shows 到期日 then 類型 and no 更多 toggle; expanded,
+//     產物／建立者 sit right under 類型 and stay inside the card at
 //     320 / 390 / 1440 in zh and en.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
@@ -121,7 +121,7 @@ for (const width of [320, 390, 1440]) {
 
 for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
-    test(`width ${width} ${language}: the expanded card shows 類型／產物／建立者 right under 到期日, inside the card`, async ({
+    test(`width ${width} ${language}: 類型 sits right under 到期日 on the collapsed card, and the expanded card adds 產物／建立者 right under 類型, inside the card`, async ({
       mount,
       page,
     }) => {
@@ -131,13 +131,38 @@ for (const width of [320, 390, 1440]) {
       await expect(card.getByTestId("task-assignee-link")).toBeVisible();
       await expect(card.getByTestId("task-meta-more-toggle")).toHaveCount(0);
       await expect(card.getByTestId("task-meta-more")).toHaveCount(0);
-      await expect(card.getByTestId("task-type")).toHaveCount(0);
+      await expect(card.getByTestId("task-type")).toBeVisible();
+
+      const typeGeometry = () =>
+        card.evaluate((el) => {
+          const meta = el.querySelector(".card-meta")!;
+          const due = meta.querySelector(".task-card__due")!;
+          const typeLabel = due.nextElementSibling!;
+          const typeValue = typeLabel.nextElementSibling!;
+          return {
+            typeLabelIsType: typeValue.querySelector("[data-testid='task-type']") !== null,
+            labelLeftGap: Math.abs(
+              typeLabel.getBoundingClientRect().left - due.previousElementSibling!.getBoundingClientRect().left
+            ),
+            typeTop: typeLabel.getBoundingClientRect().top,
+            dueBottom: due.getBoundingClientRect().bottom,
+            typeRight: typeValue.getBoundingClientRect().right,
+            moreFollowsType: typeValue.nextElementSibling === meta.querySelector("[data-testid='task-meta-more']"),
+            cardRight: el.getBoundingClientRect().right,
+          };
+        });
+      const collapsed = await typeGeometry();
+      expect(collapsed.typeLabelIsType, "類型 comes right after 到期日").toBe(true);
+      expect(collapsed.labelLeftGap).toBeLessThan(1);
+      expect(collapsed.typeTop).toBeGreaterThanOrEqual(collapsed.dueBottom);
+      expect(collapsed.typeRight).toBeLessThanOrEqual(collapsed.cardRight + 0.5);
 
       await card.locator(".task-card__title").click();
       await expect(card).toHaveAttribute("aria-expanded", "true");
       await expect(card.getByTestId("task-type")).toBeVisible();
       await expect(card.getByTestId("task-artifacts-badge")).toBeVisible();
       await expect(card.getByTestId("task-creator")).toBeVisible();
+      expect((await typeGeometry()).moreFollowsType, "產物／建立者 come right after 類型").toBe(true);
 
       const g = await card.evaluate((el) => {
         const cardBox = el.getBoundingClientRect();
@@ -153,15 +178,13 @@ for (const width of [320, 390, 1440]) {
           maxRight: Math.max(...rows.map((n) => n.getBoundingClientRect().right)),
           labelLefts: labels,
           dueLabelLeft: due.previousElementSibling!.getBoundingClientRect().left,
-          followsDue: due.nextElementSibling === more,
           dueBottom: due.getBoundingClientRect().bottom,
           moreTop: more.getBoundingClientRect().top,
           cardRight: cardBox.right,
           cardOverflow: (el as HTMLElement).scrollWidth - (el as HTMLElement).clientWidth,
         };
       });
-      expect(g.rowCount).toBeGreaterThanOrEqual(6);
-      expect(g.followsDue, "rows come right after 到期日").toBe(true);
+      expect(g.rowCount).toBeGreaterThanOrEqual(4);
       expect(g.moreTop).toBeGreaterThanOrEqual(g.dueBottom);
       for (const left of g.labelLefts) expect(Math.abs(left - g.dueLabelLeft)).toBeLessThan(1);
       expect(g.maxRight).toBeLessThanOrEqual(g.cardRight + 0.5);

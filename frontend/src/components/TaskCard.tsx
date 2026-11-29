@@ -1957,9 +1957,9 @@ export function TaskCard({
             every label cell the same max-content width so the value chips line
             up across rows and languages. Each row emits two grid children: the
             muted label span and the value chip, which carries the icon and the
-            click. 到期日 (+ 前任 / 識別鍵 when set) is always shown;
-            類型 / 產物 / 建立者 join them, right under 到期日, only while the
-            card is expanded. */}
+            click. 到期日 and 類型 (+ 前任 / 識別鍵 when set) are always shown;
+            產物 / 建立者 join them, right under 類型, only while the card is
+            expanded. */}
         <div className="card-meta">
           {dueRowShown && (
             <>
@@ -2176,30 +2176,30 @@ export function TaskCard({
             </>
           )}
 
-          {expanded && (
-            <div className="task-card__more" data-testid="task-meta-more">
-              <span className="card-meta__label">{t.tasks.metaTypeLabel}</span>
-              {typeClickable ? (
-                <button
-                  type="button"
-                  className="card-meta__chip card-meta__chip--link"
-                  title={t.tasks.typeSettingsLink}
-                  data-testid="task-type-link"
-                  onClick={openTypeSettings}
-                >
-                  <GearIcon size={13} />
-                  <span className="task-card__type" data-testid="task-type">
-                    {typeLabel}
-                  </span>
-                </button>
-              ) : (
-                <span className="card-meta__chip" data-testid="task-type-row">
-                  <span className="task-card__type" data-testid="task-type">
-                    {typeLabel}
-                  </span>
-                </span>
-              )}
+          <span className="card-meta__label">{t.tasks.metaTypeLabel}</span>
+          {typeClickable ? (
+            <button
+              type="button"
+              className="card-meta__chip card-meta__chip--link"
+              title={t.tasks.typeSettingsLink}
+              data-testid="task-type-link"
+              onClick={openTypeSettings}
+            >
+              <GearIcon size={13} />
+              <span className="task-card__type" data-testid="task-type">
+                {typeLabel}
+              </span>
+            </button>
+          ) : (
+            <span className="card-meta__chip" data-testid="task-type-row">
+              <span className="task-card__type" data-testid="task-type">
+                {typeLabel}
+              </span>
+            </span>
+          )}
 
+          {expanded && ((view.artifactCount ?? 0) > 0 || !creatorIsExecutor) && (
+            <div className="task-card__more" data-testid="task-meta-more">
               {(view.artifactCount ?? 0) > 0 && (
                 <div className="task-card__artifacts-row">
                   <span className="card-meta__label">

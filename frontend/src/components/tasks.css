@@ -257,7 +257,7 @@
   min-width: 0;
 }
 
-/* The expanded-only 類型/產物/建立者 group and the 產物 row are subgrids so
+/* The expanded-only 產物/建立者 group and the 產物 row are subgrids so
    their chips stay on the shared label column; the 產物 row is its own box so
    the artifact popover can anchor to it on phones. */
 .task-card__more,

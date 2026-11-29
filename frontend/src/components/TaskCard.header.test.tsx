@@ -162,7 +162,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     ).toBe("等 #T-7d40");
   });
 
-  it("shows 到期日 / 識別鍵 under their labels (the assignee is the block above the title), and adds 類型 / 產物 / 建立者 right under 到期日 only while the card is expanded", async () => {
+  it("shows 到期日 / 類型 / 識別鍵 under their labels on the collapsed card (the assignee is the block above the title), and adds 產物 / 建立者 right under 類型 only while the card is expanded", async () => {
     __injectMockTaskType({ typeKey: "sync-jira", displayName: "", purpose: "" });
     const link = (id: string) =>
       ({ id, kind: "link", url: `https://x.test/${id}`, name: id }) as unknown as TaskArtifactView;
@@ -183,7 +183,8 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
       Array.from(meta.querySelectorAll(".card-meta__label")).map(
         (n) => n.textContent
       );
-    expect(labels()).toEqual(["到期日", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "類型", "識別鍵"]);
+    expect(meta.querySelector('[data-testid="task-type-link"]')).toBeTruthy();
 
     expect(meta.querySelector('[data-testid="task-meta-more"]')).toBeNull();
     expect(card.querySelector('[data-testid="task-meta-more-toggle"]')).toBeNull();
@@ -193,9 +194,9 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(card.getAttribute("aria-expanded")).toBe("true");
     expect(labels()).toEqual(["到期日", "類型", "產物", "建立者", "識別鍵"]);
     const region = meta.querySelector('[data-testid="task-meta-more"]')!;
-    const dueValue = meta.querySelector(".task-card__due")!;
-    expect(dueValue.nextElementSibling).toBe(region);
-    expect(region.querySelector('[data-testid="task-type-link"]')).toBeTruthy();
+    const typeValue = meta.querySelector('[data-testid="task-type-link"]')!;
+    expect(meta.querySelector(".task-card__due")!.nextElementSibling!.textContent).toBe("類型");
+    expect(typeValue.nextElementSibling).toBe(region);
     expect(
       region.querySelector('[data-testid="task-artifacts-badge"]')?.textContent
     ).toBe("2 個");
@@ -204,7 +205,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     );
 
     fireEvent.click(card);
-    expect(labels()).toEqual(["到期日", "識別鍵"]);
+    expect(labels()).toEqual(["到期日", "類型", "識別鍵"]);
   });
 
   it("the expanded card leaves out the 產物 row when the task has no artifacts", async () => {
@@ -230,14 +231,13 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(link.classList.contains("card-meta__chip")).toBe(true);
   });
 
-  it("任務類型 value is a chip with the gear inside; clicking jumps to the type's settings hub; ad-hoc is plain", async () => {
+  it("任務類型 value is a chip with the gear inside on the collapsed card; clicking jumps to the type's settings hub without expanding the card; ad-hoc is plain", async () => {
     __injectMockTaskType({ typeKey: "review-pr", displayName: "", purpose: "" });
     __injectMockTask(mkTask({ title: "有類型", typeKey: "review-pr" }));
     __injectMockTask(mkTask({ title: "自由代辦", typeKey: "" }));
 
     const { findAllByTestId } = renderPage();
     const cards = await findAllByTestId("task-card");
-    expandCards();
     const byTitle = (title: string) =>
       cards.find((c) =>
         c.querySelector(".task-card__title")?.textContent?.includes(title)
@@ -262,6 +262,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(link.querySelector("svg")).toBeTruthy();
     fireEvent.click(link);
     expect(window.location.hash).toBe("#settings/manuals/review-pr");
+    expect(typed.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("任務類型 chip shows the manual's DISPLAY name; a keyless manual / deleted manual falls back to the raw key (T-fa76)", async () => {

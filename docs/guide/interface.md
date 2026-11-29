@@ -398,7 +398,7 @@ Before a member opens a task, it first checks which task manuals apply, then ope
 
 **Fields on the task card**
 
-The first line of the card holds the status icon, the task number, the priority and, during a reassignment, the "Reassigning" marker. Under it is the assignee, then the title. Below the title, "Due date" is always shown, plus "Previous" and "Key" when they are set. When you open the card, "Type", "Artifacts" and "Creator" also appear, right under "Due date".
+The first line of the card holds the status icon, the task number, the priority and, during a reassignment, the "Reassigning" marker. Under it is the assignee, then the title. Below the title, "Due date" and "Type" are always shown, plus "Previous" and "Key" when they are set. When you open the card, "Artifacts" and "Creator" also appear, right under "Type".
 
 - **Status icon** — The first thing on the card, drawn in the status colour: a dashed circle for Not started, a circle with a thick progress arc for In progress, a person with a clock for Awaiting my reply, a circle with an arrow pointing out of it for Waiting on external, a flag for Ready to close, a green tick in a circle for Done, a cross in a circle for Terminated, and two overlapping squares for Duplicate. Hover over it to see the status name. Clicking (or tapping) it opens a menu headed by the status name: "Show the waiting reply card", "Show the waiting-external step" (when there is one), Mark duplicate, Terminate, Force close.
 - **Task number** — The copy icon in front of it shows that clicking it copies the number ("Copy task number").
@@ -409,7 +409,7 @@ The first line of the card holds the status icon, the task number, the priority 
 - **Due date** — The first line under the title. Shows the month and day, plus the time when one is set, for example "11/30 09:06" or "11/30"; a date in another year starts with the year ("2027/1/5 09:00"). Every time on the five kinds of card (task, reply, secret, file and lore) is written this way. On an open task the date is followed by "· 5 days left" or "· Overdue 2 days"; with less than a day left it switches to hours, and with less than an hour to minutes. Due soon is shown in orange-yellow, overdue in red. Closed tasks show only the date, not coloured. When none is set, it shows "Not set".
 - **Previous** — The previous assignee before the task was reassigned; not shown if it has never been reassigned.
 - **Key** — The identity key: a field the task manual designates to tell whether two tasks are about the same thing; clickable when it is a URL.
-- **Type** (open card only) — "Open task-type settings" links to this type's task manual. A task without a manual shows "Ad-hoc".
+- **Type** — "Open task-type settings" links to this type's task manual. A task without a manual shows "Ad-hoc".
 - **Artifacts** (open card only) — How many artifacts the task has; click it to "View artifacts". An artifact that has been replaced at least once has a "Version history" icon (a clock on a page) on its row, next to the trash can, where you can see its versions and diffs. Not shown when there are none.
 - **Creator** (open card only) — The member who opened the task; not shown when it is the same as the assignee.
 - **Step done/total** and the time pill — Progress, and at the right end of the same line the time spent so far as a small pill: an hourglass plus a time in one unit (for example 2h, 1d). Hover over it to see the full "Elapsed 1d 6h". A closed task's time stops at closing.
