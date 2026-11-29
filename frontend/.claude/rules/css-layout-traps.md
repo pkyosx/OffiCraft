@@ -52,7 +52,7 @@ owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、收藏、傳�
 
 ## 頁面工具列（筆數＋新增）
 
-收藏與金鑰頁卡片清單上面那一列是 `PageToolbar.tsx`＋`page-toolbar.css`：左邊筆數（`msg.sharedDocListedCount`／`msg.secretListedCount`，樣子跟任務頁的 `.filter-panel__summary` 一樣），右邊「＋ 新增」（`page-toolbar__btn`），右緣跟卡片右緣對齊（owner `c-0bd2716c5a31`、`c-ad3914549d2e`）。任務頁與傳承頁那一列是 `FilterPanel` 的 `summary`（右邊是篩選漏斗），不是這個元件。守衛：`shared-docs-list-narrow` 與 `secret-note-clamp` 在 320／390／1440 中英量筆數一行、在左緣，新增在卡片右緣、同一行。
+收藏與金鑰頁卡片清單上面那一列是 `PageToolbar.tsx`＋`page-toolbar.css`：左邊筆數（`msg.sharedDocListedCount`／`msg.secretListedCount`，樣子跟傳承頁的 `.filter-panel__summary` 一樣），右邊「＋ 新增」（`page-toolbar__btn`），右緣跟卡片右緣對齊（owner `c-0bd2716c5a31`、`c-ad3914549d2e`）。傳承頁那一列是 `FilterPanel` 的 `summary`（右邊是篩選漏斗），不是這個元件；任務頁與請示頁是 `list-head.css`（單選 chip＋漏斗＋顯示方式一列，筆數在下一行）。守衛：`shared-docs-list-narrow` 與 `secret-note-clamp` 在 320／390／1440 中英量筆數一行、在左緣，新增在卡片右緣、同一行。
 
 ## lazy fetch
 

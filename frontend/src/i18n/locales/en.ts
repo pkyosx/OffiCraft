@@ -299,11 +299,12 @@ export const en: Dict = {
     filterExecutorAll: "Everyone",
     filterTypeAll: "All manuals",
     filterStatusAll: "All statuses",
-    filterDueAll: "Any due date",
+    filterDueAll: "All",
     // Multi-select summary nouns — the "· N" form when 2+ are picked (T-be18).
     filterExecutorNoun: "Assignees",
     filterTypeNoun: "Manuals",
     filterStatusNoun: "Statuses",
+    // The accessible name of the head row's 到期 single choice (radiogroup), not a multi-select noun.
     filterDueNoun: "Due",
     filterDueOverdue: "Overdue",
     filterDueSoon: "Due soon",

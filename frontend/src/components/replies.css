@@ -34,109 +34,13 @@
   flex-direction: column;
   gap: 14px;
 }
-/* The three list labels and the filter / 顯示方式 buttons — always one row: on
- * a phone the labels take whatever the buttons leave (flex-basis 0, so the row
- * never wraps to make room for them) — then the count line on its own line. */
-.replies__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding-top: 6px;
-}
-.replies__head-tools {
-  flex: none;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.replies__head-tools > .filter-panel {
-  margin-left: auto;
-  flex: none;
-}
-/* The funnel's badge room moves from the bar to the whole row (.replies__head
- * padding-top), so the bar lines up with the labels beside it. */
-.replies__head-tools .filter-panel__bar {
-  padding-top: 0;
-}
 .replies__panel {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
-/* Same look as the 任務 page's count (.filter-panel__summary); the height is
- * held while the count is unknown so the list does not move when it lands. */
-.replies__count-line {
-  flex: 1 0 100%;
-  min-width: 0;
-  min-height: 1.4em;
-  line-height: 1.4;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-muted);
-}
-.replies__tabs {
-  display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  gap: 10px;
-}
-.replies__tab {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  justify-content: center;
-  min-width: 0;
-  height: 32px;
-  padding: 0 13px;
-  border: none;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--color-overlay) 4%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-overlay) 10%, transparent);
-  color: var(--color-text-muted);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.replies__tab:hover {
-  color: var(--color-text);
-}
-.replies__tab:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-.replies__tab--active {
-  background: var(--color-indigo);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-strong) 18%, transparent);
-  color: var(--color-text-strong);
-  font-weight: 600;
-}
-.replies__tab-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .replies__tab-label-short {
   display: none;
-}
-@media (max-width: 720px) {
-  .replies__head {
-    column-gap: 8px;
-  }
-  .replies__tabs {
-    flex: 1 1 0;
-    gap: 6px;
-  }
-  .replies__tab {
-    flex: 1 1 auto;
-    padding: 0 8px;
-  }
 }
 /* Short labels below the width where the full ones stop fitting beside the
  * buttons. ⚠️ The thresholds sit well above where the full labels just fit
