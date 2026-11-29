@@ -797,13 +797,9 @@ button.task-card__prio-chip:hover {
   background: var(--color-bg);
   cursor: default;
 }
-/* Room for 「2026/11/28」 beside the ✕ slot even in a wider font (iOS Safari
-   drew the date under its ✕). Where that and the time column do not fit on
-   one line (en, whose time column is as wide as 「minutes before」, at 320px),
-   the date and the time each take a row rather than overlap. */
-.task-card__due-date-pick {
-  min-width: 9em;
-}
+/* Where the date and the time column do not fit on one line (en, whose time
+   column is as wide as 「minutes before」, at 320px), they each take a row
+   rather than run the date under its ✕. */
 @container due-pop (max-width: 259px) {
   .task-card__due-pop:lang(en) .task-card__due-when > .task-card__due-pick {
     grid-column: 1 / -1;
