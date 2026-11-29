@@ -515,6 +515,7 @@ function VersionsButton({
     <HistoryIconButton
       testId={`task-artifact-versions-${artifact.id}`}
       label={`${t.settings.historyTitle} · ${msg.taskArtifactVersionCount(artifact.versionCount)}`}
+      subject={artifactDisplayName(artifact)}
       onClick={onOpen}
     />
   );

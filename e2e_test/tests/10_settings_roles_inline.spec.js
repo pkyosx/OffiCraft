@@ -49,11 +49,8 @@
 //     the role PATCH choke and the roster follows); the 版本紀錄 list carries NO
 //     預設內容 row (the server refuses a custom reset as not applicable — the affordance is honestly
 //     omitted); NO internal `role-….md` filename chip.
-//   • SEED role detail: name LOCKED (no pencil), the 版本紀錄 list DOES carry
-//     預設內容 (a file seed exists to restore).
-//
-// The reset affordance moved at d0c2ea3 (T-1f39): the doc card's standalone
-// 重置 became 版本紀錄, and the reset is that list's last row.
+//   • SEED role detail: name LOCKED (no rename pencil), the 版本紀錄 list DOES
+//     carry 預設內容 (a file seed exists to restore) as its last row.
 //   • 監控「新增機器 / 上線」: the same inline pattern — the machine row is
 //     created under the typed name (no real warden needed; the onboard row
 //     surfaces immediately), Esc collapses without creating.

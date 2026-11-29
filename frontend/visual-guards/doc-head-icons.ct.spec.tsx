@@ -1,7 +1,6 @@
 // The pencil and version-history icons on a document's first line (files card,
 // file page, lore card, a global-context DocCard, the Insight card, task manual
-// §3): both are the task
-// card's 24px icon buttons, side by side in that order, on the header's first
+// §3): both are the task card's 24px icon buttons, side by side in that order, on the header's first
 // line and inside the card, while the title group beside them keeps a real
 // share of the row and never runs under them. A title group squeezed to
 // nothing stacks one glyph per line without overflowing anything, so the

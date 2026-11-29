@@ -256,15 +256,18 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const read = vi
       .spyOn(mockApi, "getInsight")
       .mockReturnValue(new Promise((_, reject) => (fail = reject)));
-    const utils = await openRolePage(zh.office.role.assistant);
-    const card = insightCard(utils)!;
-    expect(within(card).getByText(mp.insightLoading)).toBeTruthy();
-    expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+    try {
+      const utils = await openRolePage(zh.office.role.assistant);
+      const card = insightCard(utils)!;
+      expect(within(card).getByText(mp.insightLoading)).toBeTruthy();
+      expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
 
-    fail(new Error("read failed"));
-    await within(card).findByText(mp.insightError);
-    expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
-    read.mockRestore();
+      fail(new Error("read failed"));
+      await within(card).findByText(mp.insightError);
+      expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("edits from an icon-only 編輯 pencil, and while editing shows only 取消 and 完成編輯 — no 版本紀錄", async () => {

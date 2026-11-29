@@ -542,16 +542,16 @@ describe("產物 popover — click-outside dismissal (T-49fb)", () => {
 // above 1; 0 is what an older server that never sends the field reads as, and it
 // must be as quiet as 1 rather than as loud as 2.
 describe("產物列的版本入口 (T-60)", () => {
-  it("offers the 版本紀錄 icon, named with the version count, only for an artifact that HAS been replaced", async () => {
+  it("offers the 版本紀錄 icon, named with the version count and the artifact, only for an artifact that HAS been replaced", async () => {
     renderBadge([
-      mkArtifact({ id: "ta-replaced", versionCount: 3 }),
+      mkArtifact({ id: "ta-replaced", name: "report.md", versionCount: 3 }),
       mkArtifact({ id: "ta-untouched", versionCount: 1 }),
       mkArtifact({ id: "ta-oldserver", versionCount: 0 }),
     ]);
     fireEvent.click(screen.getByTestId("task-artifacts-badge"));
     const entry = await screen.findByTestId("task-artifact-versions-ta-replaced");
     expect([entry.getAttribute("aria-label"), entry.className, entry.textContent]).toEqual([
-      "版本紀錄 · 3版",
+      "版本紀錄 · 3版 report.md",
       "card-head__icon-btn",
       "",
     ]);
