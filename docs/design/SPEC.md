@@ -26,7 +26,7 @@
 |---|---|---|---|---|
 | 1 | `nav.office` | 辦公室 / Office | 聊天未讀數（`useChatUnread`，>99 顯示 `99+`） | `OfficePage` |
 | 2 | `nav.replies` | 請示 / Ask | 還在等你回覆的卡片數（`useReplyCardCount`） | `RepliesPage` |
-| 3 | `nav.tasks` | 任務 / Task | 還沒結案的任務數（`useTaskCount`） | `TasksPage` |
+| 3 | `nav.tasks` | 任務 / Task | 還沒結案的任務數（`useTaskCount`）；圖示右上角的實心圓點：有未結案任務已逾期時紅（`--color-danger`），只有快到期時橘（`--color-dot-waking`），都沒有就不畫。提示與數字的讀名是「已逾期 N · 即將到期 N · 進行中 N」（0 的到期部分不寫），手機點圓點釘住提示 | `TasksPage` |
 | 4 | `nav.monitor` | 監控 / Monitor | 無 | `MonitorPage` |
 
 - **設定**不是頁籤：齒輪打開的是覆蓋在頁籤之上的 `SettingsPage`（`settingsOpen` 為真時，
