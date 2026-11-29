@@ -1624,6 +1624,8 @@ var messageKeys = map[string]bool{
 	"settings.userPrefsSection":                        true,
 	"settings.viewRelease":                             true,
 	"settings.wardenCredentialLifetime":                true,
+	"settings.wardenCredentialLifetimeDayMany":         true,
+	"settings.wardenCredentialLifetimeDayOne":          true,
 	"settings.wardenCredentialLifetimeSub":             true,
 	"share.button":                                     true,
 	"share.close":                                      true,

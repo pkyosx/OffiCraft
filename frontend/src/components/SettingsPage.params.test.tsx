@@ -55,7 +55,7 @@ const PAGE_ENTRY = {
   security: ["settings-security-entry", s.sessionTtl],
 } as const;
 
-/** Render Settings and open 一般設定, 進階設定 or 安全性 (async settings load). */
+/** Render Settings and open 一般設定, 進階設定 or 安全性設定 (async settings load). */
 async function openParams(page: keyof typeof PAGE_ENTRY = "advanced") {
   const utils = render(
     <I18nProvider>
@@ -130,6 +130,8 @@ describe("SettingsPage · 參數調整", () => {
       );
       fireEvent.click(english.getByTestId("settings-security-entry"));
       const wardenLifetime = await english.findByLabelText("Machine login lifetime");
+      expect(wardenLifetime.nextElementSibling?.textContent).toBe("days");
+      fireEvent.change(wardenLifetime, { target: { value: "1" } });
       expect(wardenLifetime.nextElementSibling?.textContent).toBe("day");
       english.unmount();
     } finally {
@@ -137,7 +139,7 @@ describe("SettingsPage · 參數調整", () => {
     }
   });
 
-  it("一般設定 holds only the suggested replies and the due-soon reminder, 安全性 the login and machine credential lifetimes, and 進階設定 every other knob", async () => {
+  it("一般設定 holds only the suggested replies and the due-soon reminder, 安全性設定 the login and machine credential lifetimes, and 進階設定 every other knob", async () => {
     const general = await openParams("general");
     expect(general.getByRole("heading", { level: 1 }).textContent).toBe("一般設定");
     expect(rowNames(general.container)).toEqual(GENERAL_ROWS);
@@ -301,6 +303,13 @@ describe("SettingsPage · 參數調整", () => {
     const days = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     expect(days.value).toBe("1.157407");
 
+    fireEvent.change(days, { target: { value: "1.157407" } });
+    fireEvent.blur(days);
+    await waitFor(async () =>
+      expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000),
+    );
+    expect(patch).not.toHaveBeenCalled();
+
     fireEvent.change(days, { target: { value: "2" } });
     fireEvent.blur(days);
     await waitFor(async () =>
@@ -338,7 +347,7 @@ describe("SettingsPage · 參數調整", () => {
       expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: secs });
     }
 
-    for (const outside of ["0", "400.0001"]) {
+    for (const outside of ["0", "0.995", "400.0001"]) {
       fireEvent.change(days, { target: { value: outside } });
       fireEvent.blur(days);
       await utils.findByText(s.paramsSaveError);

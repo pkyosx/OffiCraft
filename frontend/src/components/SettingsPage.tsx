@@ -1752,6 +1752,10 @@ function ServerParams({
   }
 
   const shownDueSoonLead = splitLeadMinutes(settings?.taskDueSoonLeadMinutes ?? 0);
+  const wardenCredLifetimeDisplayedDays = settings
+    ? Number((settings.wardenCredentialLifetimeSecs / WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY).toFixed(6))
+    : 0;
+  const wardenCredLifetimeValue = wardenCredLifetimeDraft ?? String(wardenCredLifetimeDisplayedDays);
   const dueLeadUnitText: Record<LeadUnit, string> = {
     day: t.tasks.dueLeadDayMany,
     hour: t.tasks.dueLeadHourMany,
@@ -2251,10 +2255,14 @@ function ServerParams({
               <div className="param-pct">
                 <input id="param-warden-cred-lifetime" className="param-input" type="number" min={1} max={400} step="any"
                   aria-label={t.settings.wardenCredentialLifetime}
-                  value={wardenCredLifetimeDraft ?? String(Number((settings.wardenCredentialLifetimeSecs / WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY).toFixed(6)))}
+                  value={wardenCredLifetimeValue}
                   onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
                   onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
-                <span className="param-pct__sign">{t.tasks.dueLeadDayOne}</span>
+                <span className="param-pct__sign">
+                  {Number(wardenCredLifetimeValue) === 1
+                    ? t.settings.wardenCredentialLifetimeDayOne
+                    : t.settings.wardenCredentialLifetimeDayMany}
+                </span>
               </div>
             </div>
             </>

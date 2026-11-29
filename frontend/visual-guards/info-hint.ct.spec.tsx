@@ -76,7 +76,8 @@ for (const width of [390, 1440]) {
       await page.getByTestId("settings-security-entry").click();
       const icon = page.getByRole("img", { name: `關於 ${s.agentTokenTtl}` });
       await expect(icon).toBeVisible();
-      await expect(page.getByRole("img", { name: `關於 ${s.sessionTtl}` })).toBeVisible();
+      const sessionIcon = page.getByRole("img", { name: `關於 ${s.sessionTtl}` });
+      await expect(sessionIcon).toBeVisible();
       expect(await page.getByRole("tooltip").count()).toBe(0);
       expect(await orphanIcons(page)).toEqual([]);
       expect(await titlesIntoControl(page)).toEqual([]);
@@ -94,6 +95,12 @@ for (const width of [390, 1440]) {
       await expect(page.getByRole("tooltip")).toHaveText(s.agentTokenTtlSub);
       await expect(page.locator("#param-agent-ttl")).not.toBeFocused();
 
+      await tapOutside(page);
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+      await sessionIcon.click();
+      await expectAnchored(page, sessionIcon);
+      await expect(page.getByRole("tooltip")).toHaveText(s.sessionTtlSub);
       await tapOutside(page);
       await expect(page.getByRole("tooltip")).toHaveCount(0);
     });

@@ -2689,6 +2689,8 @@ export const en: Dict = {
     wardenCredentialLifetime: "Machine login lifetime",
     wardenCredentialLifetimeSub:
       "How long a machine login credential is valid (1–400 days). Online machines renew automatically and pick up changes at their next check (about 15 minutes at most). Credentials already issued keep their original expiry. A machine that misses renewal must be reinstalled.",
+    wardenCredentialLifetimeDayOne: "day",
+    wardenCredentialLifetimeDayMany: "days",
     runtimeLoginCheckInterval: "Login check interval",
     runtimeLoginCheckIntervalSub:
       "While Claude or Codex is logged in, how often each machine checks that it still is (30–3600 seconds).",

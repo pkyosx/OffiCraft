@@ -2769,6 +2769,8 @@ export const zh = {
     wardenCredentialLifetime: "機器登入有效期",
     wardenCredentialLifetimeSub:
       "設定機器登入憑證的有效時間（1–400 天）。在線機器會自動續期，並在下一次檢查時取得新設定（最多約 15 分鐘）；已簽發憑證維持原到期時間。錯過續期的機器要重新安裝。",
+    wardenCredentialLifetimeDayOne: "天",
+    wardenCredentialLifetimeDayMany: "天",
     runtimeLoginCheckInterval: "登入檢查間隔",
     runtimeLoginCheckIntervalSub:
       "Claude 或 Codex 已登入時，每台機器多久確認一次還在登入（30–3600 秒）。",
