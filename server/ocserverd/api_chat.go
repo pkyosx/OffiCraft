@@ -1060,8 +1060,12 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 		filename = *att.Filename
 	}
 	mediaType := effectiveAttachmentMime(att.Mime, filename)
-	if _, _, err := mime.ParseMediaType(mediaType); err != nil {
+	if base, params, err := mime.ParseMediaType(mediaType); err != nil {
 		mediaType = attachmentOctetStream
+	} else if strings.HasPrefix(base, "text/") && params["charset"] == "" {
+		// Without a charset the browser guesses windows-1252, so a UTF-8 page
+		// with no <meta charset> renders as mojibake in the reader's frame.
+		mediaType += "; charset=utf-8"
 	}
 	csp := "sandbox"
 	if attachmentMimeBase(mediaType) == "text/html" {

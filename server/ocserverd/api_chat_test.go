@@ -2504,12 +2504,14 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 				`inline; filename="shot.png"; filename*=UTF-8''shot.png`},
 			{"?filename=icon.svg", "<svg/>", "image/svg+xml",
 				`inline; filename="icon.svg"; filename*=UTF-8''icon.svg`},
-			{"?filename=notes.txt&mime=image/png", "hello", "text/plain",
+			{"?filename=notes.txt&mime=image/png", "hello", "text/plain; charset=utf-8",
 				`inline; filename="notes.txt"; filename*=UTF-8''notes.txt`},
 			{"?filename=x.pdf&mime=application/zip", "%PDF-1.7", "application/pdf",
 				`inline; filename="x.pdf"; filename*=UTF-8''x.pdf`},
-			{"?filename=page.html", "<script>1</script>", "text/html",
+			{"?filename=page.html", "<script>1</script>", "text/html; charset=utf-8",
 				`inline; filename="page.html"; filename*=UTF-8''page.html`},
+			{"?filename=notes.md", "# 週報", "text/markdown; charset=utf-8",
+				`inline; filename="notes.md"; filename*=UTF-8''notes.md`},
 			{"?filename=data.json", `{"ok":true}`, "application/json",
 				`inline; filename="data.json"; filename*=UTF-8''data.json`},
 			{"?filename=clip.mp4", "\x00\x00\x00\x18ftypmp42", "video/mp4",
@@ -2674,7 +2676,7 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 			t.Fatalf("follow: want 200, got %d (%s)", rec.Code, rec.Body.String())
 		}
 		apiWantHeaders(t, rec, map[string]string{
-			"Content-Type":            "text/html",
+			"Content-Type":            "text/html; charset=utf-8",
 			"Content-Disposition":     `inline; filename="game.html"; filename*=UTF-8''game.html`,
 			"Content-Security-Policy": "sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox",
 			"Referrer-Policy":         "no-referrer",
@@ -2810,7 +2812,9 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 			{ChatAttachment{ID: "att-legacy00pdf", Mime: "application/octet-stream", Filename: named("legacy.pdf"), Data: []byte("%PDF-1.7 legacy")},
 				"application/pdf", `inline; filename="legacy.pdf"; filename*=UTF-8''legacy.pdf`},
 			{ChatAttachment{ID: "att-legacy000md", Mime: "application/octet-stream", Filename: named("notes.md"), Data: []byte("# hi")},
-				"text/markdown", `inline; filename="notes.md"; filename*=UTF-8''notes.md`},
+				"text/markdown; charset=utf-8", `inline; filename="notes.md"; filename*=UTF-8''notes.md`},
+			{ChatAttachment{ID: "att-legacy0html", Mime: "application/octet-stream", Filename: named("report.html"), Data: []byte("<h1>本週進度</h1>")},
+				"text/html; charset=utf-8", `inline; filename="report.html"; filename*=UTF-8''report.html`},
 			{ChatAttachment{ID: "att-legacy00png", Mime: "", Filename: named("shot.png"), Data: []byte("\x89PNG\r\n\x1a\nold")},
 				"image/png", `inline; filename="shot.png"; filename*=UTF-8''shot.png`},
 			{ChatAttachment{ID: "att-legacy00bin", Mime: "application/octet-stream", Filename: named("legacy.bin"), Data: []byte("opaque")},
@@ -2818,7 +2822,9 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 			{ChatAttachment{ID: "att-oldimage001", Mime: "image/png", Data: []byte("\x89PNG\r\n\x1a\nnoname")},
 				"image/png", `inline; filename="att-oldimage001"; filename*=UTF-8''att-oldimage001`},
 			{ChatAttachment{ID: "att-declared001", Mime: "text/plain", Filename: named("report.pdf"), Data: []byte("plain")},
-				"text/plain", `inline; filename="report.pdf"; filename*=UTF-8''report.pdf`},
+				"text/plain; charset=utf-8", `inline; filename="report.pdf"; filename*=UTF-8''report.pdf`},
+			{ChatAttachment{ID: "att-declared002", Mime: "text/plain; charset=big5", Filename: named("old.txt"), Data: []byte("plain")},
+				"text/plain; charset=big5", `inline; filename="old.txt"; filename*=UTF-8''old.txt`},
 		} {
 			if err := d.PutChatAttachment(tc.att); err != nil {
 				t.Fatalf("PutChatAttachment(%s): %v", tc.att.ID, err)
