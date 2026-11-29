@@ -16,7 +16,7 @@ paths:
 
 重驗 mutant 時，整頁 overflow 那條若先炸，測試會中止，底下的 per-surface 斷言根本沒執行；要證明後者，先暫時放寬整頁斷言再跑 mutant，不能把「整體失敗」誤讀成「後面的斷言也驗過」。
 
-固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）在 ≤720px 讓 header 換行：編輯模式的三顆按鈕在任何手機寬度都跟標題放不進同一列，閱讀模式的「編輯」鈕在窄螢幕也會掉到下一列，多出的列是預期形狀，換來的是標題與字數不折行。不要為了省那一列把斷點縮回去；也不要讓標題群 `min-width: 0` 卻不讓它跟 header 一起換行，那會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。任務卡步驟的標題列（`.task-step__row`）是兩欄 grid：標題 `minmax(0, 1fr)`、右欄是固定 64px 的耗時膠囊，`align-items: start`。標題只在自己那一欄裡換行，膠囊永遠在標題第一行的右端、不會被擠到下一行；改回 flex wrap 會讓膠囊在窄寬掉到標題下面（CT `taskcard-sections` 在 320／375／390／1440 中英量）。時間軸圖示的垂直位置是算出來的（`--task-marker-y`：步驟框上緣到標題第一行中線，並行階段是它的標籤行）；改步驟的 padding、標題字級或行高要一起改它。
+固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）的標題群（`.mp-lessons__title`／`.doc-card__file`）在任何寬度都是 `flex: 1 1 auto; min-width: 0`。≤720px 閱讀模式的 header `flex-wrap: nowrap; align-items: flex-start`：鉛筆＋版本紀錄兩顆 24px 圖示留在第一行，標題群在自己那一份寬度裡 `flex-wrap: wrap`；編輯模式（`--editing`）的 取消／完成編輯 在手機上放不進標題那一列，header 才換行，多出的列是預期形狀。陷阱：標題群只有 `min-width: 0` 而不 grow，或旁邊擺的是放不下的按鈕卻不讓 header 換行，就會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。CT `doc-head-icons` 在 320／390／1440 中英（320／390 另加每字加寬 0.5px）量檔案庫卡、傳承卡、DocCard、Insight：兩顆圖示 24px、相鄰、在標題第一行、在卡內，標題群寬 ≥ header 的 40% 且不壓到圖示。任務卡步驟的標題列（`.task-step__row`）是兩欄 grid：標題 `minmax(0, 1fr)`、右欄是固定 64px 的耗時膠囊，`align-items: start`。標題只在自己那一欄裡換行，膠囊永遠在標題第一行的右端、不會被擠到下一行；改回 flex wrap 會讓膠囊在窄寬掉到標題下面（CT `taskcard-sections` 在 320／375／390／1440 中英量）。時間軸圖示的垂直位置是算出來的（`--task-marker-y`：步驟框上緣到標題第一行中線，並行階段是它的標籤行）；改步驟的 padding、標題字級或行高要一起改它。
 
 ## 輸入欄位 16px（iOS 聚焦放大）
 
@@ -44,7 +44,7 @@ iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整
 
 ## 卡片上重複的樣子只有一份
 
-owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、檔案庫、傳承）重複出現的樣子要抽成共用的一份，免得改一處漏一處。現在共用的：label/value 列與值 chip（`card-meta.css`）、人名 chip（`MemberChip.tsx`）、複製編號 chip（`IdChips.tsx` 的 `CopyIdChip`＋`id-chip.css`；跳轉編號是 `TaskIdChip`，兩者的「#」都由 `idChipText` 加）、時間（`lib/dateFormat.ts` 的 `formatAbsolute`、到期用 `lib/dueDate.ts` 的 `formatDue`）、沒有值的「-」（`t.common.emptyValue`）、整張卡是開關（`lib/cardToggle.ts`）、頁面工具列（`PageToolbar.tsx`）、第一行的狀態圖示與圖示鈕（`card-head.css` 的 `.card-head__status-icon`／`.card-head__icon-btn`，任務卡的大小；各頁只留狀態顏色）。`lore.css` 檔頭列出的其餘幾樣還是拷貝。新卡片或改這些樣子時，先找共用的那一份；CT `card-meta-rows` 以任務卡為基準量另外四種卡的列與編號 chip。
+owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、檔案庫、傳承）重複出現的樣子要抽成共用的一份，免得改一處漏一處。現在共用的：label/value 列與值 chip（`card-meta.css`）、人名 chip（`MemberChip.tsx`）、複製編號 chip（`IdChips.tsx` 的 `CopyIdChip`＋`id-chip.css`；跳轉編號是 `TaskIdChip`，兩者的「#」都由 `idChipText` 加）、時間（`lib/dateFormat.ts` 的 `formatAbsolute`、到期用 `lib/dueDate.ts` 的 `formatDue`）、沒有值的「-」（`t.common.emptyValue`）、整張卡是開關（`lib/cardToggle.ts`）、頁面工具列（`PageToolbar.tsx`）、第一行的狀態圖示與圖示鈕（`card-head.css` 的 `.card-head__status-icon`／`.card-head__icon-btn`，任務卡的大小；各頁只留狀態顏色；刪除鈕是同一顆加 `--danger`，沒有外框，任務產物列的移除也是）、文件的鉛筆＋版本紀錄（`DocHeadIcons.tsx`：`EditIconButton`、`HistoryIconButton`（lucide file-clock，`icons.tsx` 的 `FileClockIcon`）、成對的 `EditHistoryIcons`＝`.card-head__icons`）。`lore.css` 檔頭列出的其餘幾樣還是拷貝。新卡片或改這些樣子時，先找共用的那一份；CT `card-meta-rows` 以任務卡為基準量另外四種卡的列與編號 chip。
 
 ## 頁面工具列（筆數＋新增）
 
@@ -92,3 +92,12 @@ styleOwnership test 防止最後一個間接 importer 消失後 dialog 變成原
 - 放進列按鈕時，按鈕用 `aria-labelledby` 指向標題（與狀態標籤），否則列的讀名會變成「標題 關於 標題」；並傳 `descriptionId`、按鈕用 `aria-describedby` 指向它：按鈕裡不能有可聚焦元素（與 presence-and-badges.md 的圓點同一條），所以列裡的 ⓘ 不進 Tab 順序、`aria-hidden`，說明改成按鈕的 description（隱藏的 span），滑鼠 hover 與手機點一下照舊。代價是看得見畫面的鍵盤使用者 focus 列時看不到泡泡。放進 `<h2>` 時同理給標題自己的名字。`<label>` 裡的 ⓘ 要求欄位自己帶 `aria-label`。
 - 不換行的黏合是 `TitleWithInfo` 把最後一個字（中文是最後一個字元）和 ⓘ 包進 `white-space: nowrap`。不要改回 word joiner 或尾端 padding：Chromium 在 inline-block 前面一定給斷行點，兩種都擋不住 ⓘ 單獨掉到下一行。守衛在 `visual-guards/info-hint.ct.spec.tsx`（含逐寬度掃描），jsdom 看不出來。
 - 會被硬擠窄、而最後一個字很長的地方（磁碟用量分項），容器可以把 `.info-hint__glue` 放回 `white-space: normal`，寧可 ⓘ 換行也不要壓到右邊的數值。
+
+## 文件的編輯與版本紀錄入口
+
+owner `rc-fa64f94a725d`：每個有版本紀錄的地方都一樣——第一行（卡片或列的標題列）鉛筆之後緊接 file-clock 版本紀錄圖示，兩顆都是 `DocHeadIcons.tsx`，不必進編輯模式就能開；編輯入口一律是鉛筆圖示，不是文字鈕。用在：檔案庫卡（鉛筆、版本紀錄、上傳、刪除；「最後更新」是純文字）、檔案頁（編輯內容、版本紀錄、上傳新版本三顆圖示，標題旁的改名小鉛筆另外留著）、傳承卡（鉛筆、版本紀錄、收合箭頭）、DocCard、Insight、任務手冊 §3（§1、§2、負責成員只有鉛筆）、任務產物列（版本 ≥2 才有版本紀錄圖示）。開發者模式鎖住的文件在關著時沒有兩顆圖示。編輯中的 取消／完成編輯（儲存）仍是文字鈕。
+
+未存的草稿與還原：DocCard／Insight／任務手冊的段落在編輯中把兩顆圖示換成 取消／完成編輯，版本紀錄開不了；檔案庫與傳承的編輯是視窗，蓋住卡上的圖示；檔案頁的編輯在頁面裡，編輯中版本紀錄與上傳新版本停用。所以還原或新版本不會在之後被存下的舊草稿蓋回去。不要把版本紀錄放回編輯列。
+
+傳承的編輯是視窗（`LoreEditWindow`，`PreviewShell`，跟檔案庫的 `SharedDocEditOverlay` 同一個外框與按鈕位置），不是把卡片展開成 inline 編輯器；儲存後回到卡片。視窗畫在卡片的兄弟位置，不是 `<article>` 的子元素：portal 裡的 React 事件沿元件樹冒泡，放在卡片裡會被卡片的收合開關接到。
+

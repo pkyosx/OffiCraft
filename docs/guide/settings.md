@@ -130,12 +130,12 @@ For how to write a manual and choose identity keys and gates, see [Having AI fol
 Every Global context document, Duty, Insight, and task manual SOP has a version history:
 
 - System interaction, User Language, Boot steps, Stop, Accelerated stop, and the 5 task event documents each keep the last 10 changes; other documents (User additions, Duty, Insight, SOPs, and so on) keep the last 3. This counts saves, not time: a few small edits in a row push out the older versions, and versions pushed out cannot be recovered.
-- It opens from edit mode: after you press "Edit", the button row gains a "Version history" button.
+- It opens from the clock-on-a-page icon ("Version history") right after the pencil ("Edit") on the document's first line; you do not need to start editing first. While you are editing, the two icons are replaced by "Cancel" and "Done editing", so the history cannot be opened until you finish or cancel: a restore can never be overwritten by saving an older draft afterwards. In a task manual's 任務定義, only "What should be done?" (the SOP) has the history icon; the other two sections and the assigned-executor card have only the pencil.
 - Each row in the list shows when that version was replaced and who changed it. Click a row to open that version, and switch between "Version content" and "Changes vs current"; the comparison uses what is stored on the server and does not include unsaved changes in the editor.
 - "Restore this version" asks you to confirm first, then overwrites the current content; the current content is saved as a new version, so you can go back again after restoring.
 - For documents with default content (for example User additions, the Assistant's Duty and Insight, and built-in task manuals), the last row in the list is "Default content". Open it to view the content and the comparison, then press "Sync to default". The default content of "User additions" is empty, so syncing clears it. When a built-in task manual syncs to its default content, the whole manual (name, purpose, identity keys, SOP, and assigned executor) goes back to its default settings.
 - For task manuals, only the SOP keeps versions; changes to the purpose and identity keys keep none.
-- Lore entry titles and bodies also have a version history, keeping the last 3 changes for each entry. It opens from the entry's edit box on the Lore tab; see "Lore" in [Interface reference](interface.md).
+- Lore entry titles and bodies also have a version history, keeping the last 3 changes for each entry. It opens from the history icon on the entry's first line on the Lore tab; see "Lore" in [Interface reference](interface.md).
 - When a whole role or custom manual is deleted, its version history is deleted too and cannot be restored.
 - A version that is over the current character limit and not shorter than the current content is marked "Cannot restore" in the list, with the reason.
 

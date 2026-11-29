@@ -97,7 +97,7 @@ InstantHint（含 ⓘ）也是一層，以觸發點為 ref：提示開著時 Esc
 
 ## DocCard
 
-DocCard 是設定頁可編輯長文件的共用外殼：標題、字數、版本入口、超上限阻擋、儲存確認與錯誤列；body 由 renderBody 提供。BootDocPage 使用它但保持唯讀，不能長回自己的 editor。新能力一律 optional，不傳就保留既有 caller 行為；不要加回已退場的 above、factoryReset、boot-doc.css 或 reset 分支。還原只在編輯模式的版本紀錄預設內容列提供。
+DocCard 是設定頁可編輯長文件的共用外殼：標題、字數、版本入口、超上限阻擋、儲存確認與錯誤列；body 由 renderBody 提供。BootDocPage 使用它但保持唯讀，不能長回自己的 editor。新能力一律 optional，不傳就保留既有 caller 行為；不要加回已退場的 above、factoryReset、boot-doc.css 或 reset 分支。還原只在版本紀錄的預設內容列提供；版本紀錄是閱讀模式下鉛筆後面的圖示，編輯中不畫。
 
 `doc.readOnlyHead` 是文件本身帶的唯讀上半，由 DocCard 畫在編輯框上方（編輯中也留著），不經 renderBody —— BootDocPage 不准提到那個 prop，它的測試會 grep 原始碼。沒有 readOnlyHead 的文件行為完全不變。
 
@@ -126,7 +126,7 @@ token 標亮只在兩側有共同非空白 token 時做，每側有上限；顏�
 
 ## 產物版本閱讀器
 
-TaskArtifactVersionsModal 是任務產物「被換過幾次、換掉的是什麼」的唯一讀面；內容分頁經 `VersionContent` 走 ContentView（md 渲染、JSON/XML 縮排、CSV 表格、HTML 以那一版自己的分享連結開 frame），讀取在 `hooks/useVersionPayload.ts`，檔案庫的版本紀錄共用同一支，形狀沿用 DocumentHistoryModal（左版本清單、右內容／差異），由產物列在 versionCount > 1 時的入口開啟。它 portal 到 document.body，所以產物 popover 的 click-outside 述詞要認得它的 root，跟 .md-preview 同一格。
+TaskArtifactVersionsModal 是任務產物「被換過幾次、換掉的是什麼」的唯一讀面；內容分頁經 `VersionContent` 走 ContentView（md 渲染、JSON/XML 縮排、CSV 表格、HTML 以那一版自己的分享連結開 frame），讀取在 `hooks/useVersionPayload.ts`，檔案庫的版本紀錄共用同一支，形狀沿用 DocumentHistoryModal（左版本清單、右內容／差異），由產物列在 versionCount > 1 時的版本紀錄圖示（`HistoryIconButton`）開啟。它 portal 到 document.body，所以產物 popover 的 click-outside 述詞要認得它的 root，跟 .md-preview 同一格。
 
 「目前版本」一律在開啟時向 server 讀（listTaskArtifacts——T-92 之後 getTask 只回 artifact_count，一列都不回，拿不到版本讀面要的 kind／url／mime），不得改讀 popover 手上的 SSE 快取——差異說的話必須等於伺服器現在的狀態，這條與文件閱讀器同一條判準。server 說產物已不在任務上就照實講，不拿手上最後知道的那份當現況。
 
