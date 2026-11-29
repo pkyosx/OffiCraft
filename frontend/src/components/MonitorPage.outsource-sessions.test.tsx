@@ -237,6 +237,28 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
     expect(screen.getByText("Eva")).toBeTruthy();
   });
 
+  it("draws each outsource row's presence dot on the avatar corner, offline when unreported, never on the task line", async () => {
+    listOutsourceWorkers.mockResolvedValue([
+      worker({ presence: "waking" }),
+      worker({ id: "ow-2", codename: "O-9", presence: undefined }),
+    ]);
+    renderMonitor();
+
+    const [waking, unreported] = (await screen.findAllByTestId("mon-outsource-row")).map(
+      (r) => r.querySelector(".mon-member")!
+    );
+    for (const [cell, visual] of [
+      [waking, "waking"],
+      [unreported, "offline"],
+    ] as const) {
+      const dots = cell.querySelectorAll(".lifecycle-dot");
+      expect(dots).toHaveLength(1);
+      expect(dots[0].closest(".presence-avatar__dot")).not.toBeNull();
+      expect(dots[0].classList.contains(`lifecycle-dot--${visual}`)).toBe(true);
+      expect(cell.querySelector(".mon-member__sub .lifecycle-dot")).toBeNull();
+    }
+  });
+
   // ── T-e12c: the worker row's telemetry columns come from the SESSION ──────
   // The worker DTO keeps supplying identity; model / effort / context / cost
   // come from the session joined by id. These two are a pair: one proves the

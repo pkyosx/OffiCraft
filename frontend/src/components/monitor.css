@@ -259,6 +259,7 @@
 
 /* session member cell */
 .mon-member {
+  --presence-ring: var(--color-card);
   display: flex;
   align-items: center;
   gap: 11px;
