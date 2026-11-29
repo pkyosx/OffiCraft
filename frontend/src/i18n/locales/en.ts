@@ -370,7 +370,6 @@ export const en: Dict = {
     workflowDone: (done: number, total: number) => `${done}/${total} done`,
     workflowCurrent: (name: string) => `In progress: ${name}`,
     descTitle: "Task description",
-    dod: "DoD",
     parallel: (n: number) => `In parallel · ${n} items`,
     waitingAssign: "Awaiting assignment",
     planningByLead: "Waiting for",

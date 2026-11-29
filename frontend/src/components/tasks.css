@@ -1764,11 +1764,6 @@ button.task-card__waiting--dep:focus-visible {
 .task-step__dod {
   color: var(--color-text-muted);
 }
-.task-step__dod-label {
-  margin-right: 6px;
-  font-weight: 700;
-  color: color-mix(in srgb, var(--color-text-muted) 80%, transparent);
-}
 /* Rendered markdown (T-13af) — same compact-scale reasoning as
    .task-card__desc.doc-md above. */
 .task-step__dod .doc-md {

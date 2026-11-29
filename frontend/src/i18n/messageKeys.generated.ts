@@ -1776,7 +1776,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "tasks.descTitle",
   "tasks.displayOptions",
   "tasks.displayOptionsChangedLead",
-  "tasks.dod",
   "tasks.dueClearLabel",
   "tasks.dueEditLabel",
   "tasks.dueLabel",

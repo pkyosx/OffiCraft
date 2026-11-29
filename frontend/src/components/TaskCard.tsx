@@ -1414,7 +1414,6 @@ export function TaskCard({
         </div>
         {step.dod && (
           <div className="task-step__dod">
-            <span className="task-step__dod-label">{t.tasks.dod}</span>
             <Markdown source={step.dod} className="doc-md" />
           </div>
         )}

@@ -857,8 +857,9 @@ describe("TasksPage", () => {
     fireEvent.click(await findByTestId("task-card"));
     const steps = await findAllByTestId("task-step");
     expect(steps).toHaveLength(5);
-    // DoD renders under the node name; the finished step carries its 耗時 (6m).
+    // DoD renders under the node name with no label; the finished step carries its 耗時 (6m).
     expect(steps[0].textContent).toContain("產出可部署的 build artifact");
+    expect(steps[0].textContent).not.toContain("DoD");
     expect(steps[0].textContent).toContain("6m");
     expect(markerOf(steps[0]).getAttribute("aria-label")).toBe("完成");
     // Parallel stage: one block labelled 同時進行 · 2 項並行.

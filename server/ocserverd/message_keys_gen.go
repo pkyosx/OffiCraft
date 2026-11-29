@@ -1777,7 +1777,6 @@ var messageKeys = map[string]bool{
 	"tasks.descTitle":                                  true,
 	"tasks.displayOptions":                             true,
 	"tasks.displayOptionsChangedLead":                  true,
-	"tasks.dod":                                        true,
 	"tasks.dueClearLabel":                              true,
 	"tasks.dueEditLabel":                               true,
 	"tasks.dueLabel":                                   true,
