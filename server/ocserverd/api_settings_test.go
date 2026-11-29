@@ -80,7 +80,6 @@ func apiTestShippedSettings() map[string]any {
 		"updater_check_interval_secs":          300,
 		"updater_announce_features":            true,
 		"developer_mode":                       false,
-		"org_name":                             "",
 		"owner_name":                           "",
 		"push_contact_email":                   "",
 		"display_theme":                        "modern-office-desk-day",
@@ -899,7 +898,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			"updater_receive_beta":true,
 			"updater_auto_update":true,
 			"developer_mode":true,
-			"org_name":"  Studio Nine  ",
 			"owner_name":"  Eva  ",
 			"push_contact_email":"  eva@example.com  ",
 			"display_theme":"modern-office-desk-night",
@@ -917,7 +915,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["updater_receive_beta"] = true
 		want["updater_auto_update"] = true
 		want["developer_mode"] = true
-		want["org_name"] = "Studio Nine"
 		want["owner_name"] = "Eva"
 		want["push_contact_email"] = "eva@example.com"
 		want["display_theme"] = "modern-office-desk-night"
@@ -962,12 +959,12 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantBody(t, data, want)
 	})
 
-	t.Run("clearing the studio and owner names answers 200 with both empty", func(t *testing.T) {
+	t.Run("clearing the owner name and the other text knobs answers 200 with them empty", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
-		apiJSON(t, h, "PATCH", "/api/settings", owner, `{"org_name":"Studio Nine","owner_name":"Eva"}`)
+		apiJSON(t, h, "PATCH", "/api/settings", owner, `{"owner_name":"Eva"}`)
 
 		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"org_name":"","owner_name":"","push_contact_email":"","display_theme":"","display_language":""}`)
+			`{"owner_name":"","push_contact_email":"","display_theme":"","display_language":""}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
@@ -1236,17 +1233,6 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantError(t, data, "validation_error", "backup_retain must be between 1 and 20 backups per pool")
 	})
 
-	t.Run("an org_name over the character cap answers 422", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-
-		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"org_name":"`+strings.Repeat("x", 81)+`"}`)
-		if status != 422 {
-			t.Fatalf("want 422, got %d (%v)", status, data)
-		}
-		apiWantError(t, data, "validation_error", "org_name must be at most 80 characters")
-	})
-
 	t.Run("an owner_name over the character cap answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
@@ -1303,13 +1289,13 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-					`{"org_name":"Harbor Yard","developer_mode":true,"display_theme_schedule":`+tc.schedule+`}`)
+					`{"owner_name":"Harbor Yard","developer_mode":true,"display_theme_schedule":`+tc.schedule+`}`)
 				if status != 422 {
 					t.Fatalf("want 422, got %d (%v)", status, data)
 				}
 				apiWantError(t, data, "validation_error", tc.want)
 				windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
-				windowWantSetting(t, d, "org.name", nil)
+				windowWantSetting(t, d, "owner.name", nil)
 				windowWantSetting(t, d, settingDeveloperMode, nil)
 			})
 		}
@@ -1415,8 +1401,8 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		t.Run(shape+": a patch whose second row fails to land stores neither row and moves neither value, and the retry lands", func(t *testing.T) {
 			d, _, _ := windowDAL(t, shape)
 			_, h, _, owner := newAPITestServerOn(t, d)
-			lift := windowRefuseSetting(t, d, "owner.name")
-			body := `{"org_name":"Harbor Yard","owner_name":"Quinn"}`
+			lift := windowRefuseSetting(t, d, "push.contact_email")
+			body := `{"owner_name":"Quinn","push_contact_email":"quinn@example.com"}`
 
 			status, data := windowJSON(t, h, "PATCH", "/api/settings", owner, body)
 
@@ -1424,16 +1410,16 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 				t.Fatalf("want 500, got %d (%v)", status, data)
 			}
 			apiWantError(t, data, "internal_error", windowSettingWriteFails)
-			windowWantSetting(t, d, "org.name", nil)
+			windowWantSetting(t, d, "owner.name", nil)
 			_, view := windowJSON(t, h, "GET", "/api/settings", owner, "")
-			if view["org_name"] != "" || view["owner_name"] != "" {
-				t.Fatalf("the served settings moved: org_name=%v owner_name=%v", view["org_name"], view["owner_name"])
+			if view["owner_name"] != "" || view["push_contact_email"] != "" {
+				t.Fatalf("the served settings moved: owner_name=%v push_contact_email=%v", view["owner_name"], view["push_contact_email"])
 			}
 
 			lift()
 			status, data = windowJSON(t, h, "PATCH", "/api/settings", owner, body)
-			if status != http.StatusOK || data["org_name"] != "Harbor Yard" || data["owner_name"] != "Quinn" {
-				t.Fatalf("retry: got %d org_name=%v owner_name=%v", status, data["org_name"], data["owner_name"])
+			if status != http.StatusOK || data["owner_name"] != "Quinn" || data["push_contact_email"] != "quinn@example.com" {
+				t.Fatalf("retry: got %d owner_name=%v push_contact_email=%v", status, data["owner_name"], data["push_contact_email"])
 			}
 		})
 
@@ -1483,14 +1469,14 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			_, h, _, owner := newAPITestServerOn(t, d)
 
 			status, data := windowJSON(t, h, "PATCH", "/api/settings", owner,
-				`{"org_name":"Harbor Yard","onboarding_dismissed":true}`)
+				`{"owner_name":"Harbor Yard","onboarding_dismissed":true}`)
 
 			if status != http.StatusConflict {
 				t.Fatalf("want 409, got %d (%v)", status, data)
 			}
 			apiWantError(t, data, "conflict",
 				"no onboarding banner is up to dismiss — the first-run report is absent or not in a failed state")
-			windowWantSetting(t, d, "org.name", nil)
+			windowWantSetting(t, d, "owner.name", nil)
 		})
 	}
 }
@@ -1531,7 +1517,6 @@ func TestSettingsView(t *testing.T) {
 		UpdaterCheckIntervalSecs:         300,
 		UpdaterAnnounceFeatures:          true,
 		TaskDueSoonLeadMinutes:           1440,
-		OrgName:                          "",
 		OwnerName:                        "",
 		PushContactEmail:                 "",
 		DisplayTheme:                     "modern-office-desk-day",
@@ -1551,9 +1536,9 @@ func TestSettingsView(t *testing.T) {
 		t.Fatalf("settingsView defaults:\n got %+v\nwant %+v", got, want)
 	}
 
-	asPatchSettings(t, h, owner, `{"org_name":"Studio Nine","suggested_replies_reply_card":["yes"]}`)
+	asPatchSettings(t, h, owner, `{"owner_name":"Studio Nine","suggested_replies_reply_card":["yes"]}`)
 	got = api.settingsView()
-	if got.OrgName != "Studio Nine" || !reflect.DeepEqual(got.SuggestedRepliesReplyCard, []string{"yes"}) {
+	if got.OwnerName != "Studio Nine" || !reflect.DeepEqual(got.SuggestedRepliesReplyCard, []string{"yes"}) {
 		t.Fatalf("settingsView did not expose live settings: %+v", got)
 	}
 	got.SuggestedRepliesReplyCard[0] = "changed"

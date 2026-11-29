@@ -143,12 +143,9 @@ const (
 	settingUpdaterCheckIntervalSecs = "updater.check_interval_secs"
 	// An absent row reads true (release_announce.go).
 	settingUpdaterAnnounceFeatures = "updater.announce_features"
-	// org.name reaches every agent via get_global_context; display.language
-	// reaches every member's boot context (userLanguageBlock); owner.name and the
-	// other display.* never enter an agent read path. "" = never set: the
-	// frontend falls back to its localized default / cached value.
-	settingOrgName = "org.name"
-
+	// display.language reaches every member's boot context (userLanguageBlock);
+	// owner.name and the other display.* never enter an agent read path. "" =
+	// never set: the frontend falls back to its localized default / cached value.
 	settingOwnerName = "owner.name"
 	// settingPushContactEmail is the VAPID subject handed to push gateways. ""
 	// means delivery is refused outright rather than attempted with a made-up
@@ -304,7 +301,6 @@ type authSettings struct {
 	updaterAutoUpdate                bool
 	updaterCheckIntervalSecs         int
 	updaterAnnounceFeatures          bool
-	orgName                          string
 	ownerName                        string
 	pushContactEmail                 string
 	displayTheme                     string
@@ -895,11 +891,6 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 			return out, fmt.Errorf("settings %s: %v", settingDisplayThemeSchedule, derr)
 		}
 		out.displayThemeSchedule = list
-	}
-	if v, err := d.GetSetting(settingOrgName); err != nil {
-		return out, err
-	} else if v != nil {
-		out.orgName = *v
 	}
 	if v, err := d.GetSetting(settingOwnerName); err != nil {
 		return out, err

@@ -12,16 +12,13 @@ import (
 	"time"
 )
 
-// Read through the existing snapshot accessors, not a hand-rolled settingsMu
+// Changing the issuer only relabels new enrolments in the authenticator app;
+// verification reads the secret alone.
+const mfaIssuer = "OffiCraft"
+
+// Read through the existing snapshot accessor, not a hand-rolled settingsMu
 // RLock: api_stub.go collects every settingsMu reader in one section for lock
 // audits.
-func (s *apiServer) mfaIssuer() string {
-	if name := s.orgNameSnapshot(); name != "" {
-		return name
-	}
-	return "OffiCraft"
-}
-
 func (s *apiServer) mfaAccount() string {
 	if name := s.ownerNameSnapshot(); name != "" {
 		return name
@@ -106,7 +103,7 @@ func (s *apiServer) HandleMfaOfferApiAuthMfaOfferPost(w http.ResponseWriter, r *
 }
 
 func (s *apiServer) HandleMfaEnrollApiAuthMfaEnrollPost(w http.ResponseWriter, r *http.Request) {
-	issuer, account := s.mfaIssuer(), s.mfaAccount()
+	issuer, account := mfaIssuer, s.mfaAccount()
 
 	s.settingsWriteMu.Lock()
 	defer s.settingsWriteMu.Unlock()

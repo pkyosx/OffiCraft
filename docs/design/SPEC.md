@@ -130,7 +130,7 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 - 其餘 → 上面那個兩欄版面
 
 ### 1.1 頂部列
-- **左**：OffiCraft 全名字樣（`BrandLogo`，`docs/brand/logo-officraft.svg`），所有主題一致：字母跟主題的 `--color-text-strong`，小章魚與耳機保持原色。點擊回辦公室（首頁）。這裡不能改工作室名稱；工作室名稱（`org_name`）仍存在 `/api/settings`，瀏覽器分頁標題跟著它。
+- **左**：OffiCraft 全名字樣（`BrandLogo`，`docs/brand/logo-officraft.svg`），所有主題一致：字母跟主題的 `--color-text-strong`，小章魚與耳機保持原色。點擊回辦公室（首頁）。瀏覽器分頁標題固定為「OffiCraft」，不能更改。
 - **右**：重新整理、設定齒輪、個人檔案下拉。版本號**不在頂列**，在 設定 › 系統更新與備份。
 
 ### 1.2 成員側欄

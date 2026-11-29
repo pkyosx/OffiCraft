@@ -1025,7 +1025,6 @@ func TestHandleRestoreDocumentHistoryApiDocumentHistoryKindKeyIdRestorePost(t *t
 			"owner_id":       "owner",
 			"schema_version": 3,
 			"is_default":     false,
-			"org_name":       "",
 		})
 	})
 
@@ -1048,7 +1047,6 @@ func TestHandleRestoreDocumentHistoryApiDocumentHistoryKindKeyIdRestorePost(t *t
 			"owner_id":       "owner",
 			"schema_version": 3,
 			"is_default":     false,
-			"org_name":       "",
 		})
 	})
 
@@ -1094,7 +1092,6 @@ func TestHandleRestoreDocumentHistoryApiDocumentHistoryKindKeyIdRestorePost(t *t
 			"owner_id":       "owner",
 			"schema_version": 3,
 			"is_default":     false,
-			"org_name":       "",
 		})
 	})
 

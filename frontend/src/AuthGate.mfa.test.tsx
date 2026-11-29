@@ -213,6 +213,7 @@ describe("AuthGate — the wall speaks the station's language", () => {
     stubProbe(true, false, "en");
     const utils = renderGate();
     expect(await utils.findByPlaceholderText(en.login.passwordPlaceholder)).toBeTruthy();
+    expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("Sign in to OffiCraft");
     expect(localStorage.getItem("oc.language")).toBe("en");
   });
 

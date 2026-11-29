@@ -6,9 +6,6 @@ import { api } from "./api";
 vi.mock("./hooks/useChatUnread", () => ({ useChatUnread: () => 0 }));
 vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => 0 }));
-vi.mock("./hooks/useOrgName", () => ({
-  useOrgName: (fallback: string) => ({ orgName: fallback }),
-}));
 vi.mock("./components/OfficePage", async () => {
   const { Markdown } = await import("./components/Markdown");
   return {

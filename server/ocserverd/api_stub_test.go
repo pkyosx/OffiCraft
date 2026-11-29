@@ -671,28 +671,10 @@ func TestBackupRetainSetting(t *testing.T) {
 // asDisplayPrefs is the owner-facing display preferences in one value.
 func asDisplayPrefs(api *apiServer) map[string]any {
 	return map[string]any{
-		"org": api.orgNameSnapshot(), "owner": api.ownerNameSnapshot(),
+		"owner": api.ownerNameSnapshot(),
 		"theme": api.displayThemeSnapshot(), "language": api.displayLanguageSnapshot(),
 		"wide": api.displayWideSnapshot(), "seasonal": api.displaySeasonalThemeSnapshot(),
 	}
-}
-
-func TestOrgNameSnapshot(t *testing.T) {
-	t.Run("an unnamed studio reads empty, a patch names it live, and clearing it empties it again", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
-
-		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "", "owner": "", "theme": "modern-office-desk-day", "language": "", "wide": false, "seasonal": true,
-		}))
-
-		asPatchSettings(t, h, owner, `{"org_name":"  Studio Nine  "}`)
-		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "Studio Nine", "owner": "", "theme": "modern-office-desk-day", "language": "", "wide": false, "seasonal": true,
-		}))
-
-		asPatchSettings(t, h, owner, `{"org_name":""}`)
-		apiWantValue(t, "studio name", any(api.orgNameSnapshot()), any(""))
-	})
 }
 
 func TestOwnerNameSnapshot(t *testing.T) {
@@ -703,7 +685,7 @@ func TestOwnerNameSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"owner_name":"  Eva  "}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "", "owner": "Eva", "theme": "modern-office-desk-day", "language": "", "wide": false, "seasonal": true,
+			"owner": "Eva", "theme": "modern-office-desk-day", "language": "", "wide": false, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"owner_name":""}`)
@@ -719,7 +701,7 @@ func TestDisplayThemeSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_theme":"office"}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "", "owner": "", "theme": "office", "language": "", "wide": false, "seasonal": true,
+			"owner": "", "theme": "office", "language": "", "wide": false, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_theme":""}`)
@@ -735,7 +717,7 @@ func TestDisplayLanguageSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_language":"en"}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "", "owner": "", "theme": "modern-office-desk-day", "language": "en", "wide": false, "seasonal": true,
+			"owner": "", "theme": "modern-office-desk-day", "language": "en", "wide": false, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_language":""}`)
@@ -751,7 +733,7 @@ func TestDisplayWideSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_wide":true}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "", "owner": "", "theme": "modern-office-desk-day", "language": "", "wide": true, "seasonal": true,
+			"owner": "", "theme": "modern-office-desk-day", "language": "", "wide": true, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_wide":false}`)
@@ -767,7 +749,7 @@ func TestDisplaySeasonalThemeSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_seasonal_theme":false}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"org": "", "owner": "", "theme": "modern-office-desk-day", "language": "", "wide": false, "seasonal": false,
+			"owner": "", "theme": "modern-office-desk-day", "language": "", "wide": false, "seasonal": false,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_seasonal_theme":true}`)

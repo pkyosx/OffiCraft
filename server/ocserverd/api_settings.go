@@ -113,8 +113,6 @@ func dueSoonLeadMinutesInRange(n int) bool {
 var dueSoonLeadMinutesRangeMsg = fmt.Sprintf(
 	"must be between %d and %d minutes (30 days)", minDueSoonLeadMinutes, maxDueSoonLeadMinutes)
 
-const maxOrgNameLen = 80
-
 const maxOwnerNameLen = 80
 
 // maxPushContactEmailLen is the RFC 5321 maximum length of an address.
@@ -552,15 +550,6 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 				minBackupRetain, maxBackupRetain))
 		return
 	}
-	var orgName string
-	if body.OrgName != nil {
-		orgName = strings.TrimSpace(*body.OrgName)
-		if utf8.RuneCountInString(orgName) > maxOrgNameLen {
-			writeError(w, http.StatusUnprocessableEntity,
-				"org_name must be at most 80 characters")
-			return
-		}
-	}
 	var ownerName string
 	if body.OwnerName != nil {
 		ownerName = strings.TrimSpace(*body.OwnerName)
@@ -786,9 +775,6 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		v := *body.UpdaterAnnounceFeatures
 		put(settingUpdaterAnnounceFeatures, strconv.FormatBool(v), func() { s.updaterAnnounceFeatures = v })
 	}
-	if body.OrgName != nil && orgName != s.orgName {
-		put(settingOrgName, orgName, func() { s.orgName = orgName })
-	}
 	if body.OwnerName != nil && ownerName != s.ownerName {
 		put(settingOwnerName, ownerName, func() { s.ownerName = ownerName })
 	}
@@ -941,7 +927,6 @@ func (s *apiServer) settingsView() settingsDTO {
 		UpdaterAutoUpdate:                s.updaterAutoUpdate,
 		UpdaterCheckIntervalSecs:         s.updaterCheckIntervalSecs,
 		UpdaterAnnounceFeatures:          s.updaterAnnounceFeatures,
-		OrgName:                          s.orgName,
 		OwnerName:                        s.ownerName,
 		PushContactEmail:                 s.pushContactEmail,
 		DisplayTheme:                     s.displayTheme,

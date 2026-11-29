@@ -1008,7 +1008,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "onboarding.stepInstallWarden",
   "onboarding.stepWakeAssistant",
   "onboarding.titleFailed",
-  "orgName",
   "profile.accountSecurity",
   "profile.back",
   "profile.changePassword",

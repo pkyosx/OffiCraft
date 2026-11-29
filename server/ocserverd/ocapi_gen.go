@@ -1796,16 +1796,13 @@ type ErrorEnvelopeDTO struct {
 // True = never written / reset (empty “text“; the assembled boot context skips
 // the block).
 type GlobalContextDTO struct {
-	IsDefault *bool `json:"is_default,omitempty"`
-
-	// OrgName The studio display name shown in the cockpit topbar (T-d693). The owner sets it via PATCH /api/settings; every agent reads it back here. NOT secret. "" = the owner has not named the studio.
-	OrgName       *string `json:"org_name,omitempty"`
+	IsDefault     *bool   `json:"is_default,omitempty"`
 	OwnerId       *string `json:"owner_id,omitempty"`
 	SchemaVersion *int    `json:"schema_version,omitempty"`
 	Text          *string `json:"text,omitempty"`
 }
 
-// GlobalContextReceiptDTO Bounded receipt returned after replace_global_context and reset_global_context (T-91). Measured on the live station the old shape answered 12,405 bytes, of which “text“ was 5,716 characters - text the replace caller just sent, or the seed a reset restores. There is deliberately NO “cap_chars“ here: unlike the boot documents and each role's Duty and Insight, the global-context block has no “doc_cap_chars_*“ knob, so reporting a ceiling would invent one. GET /api/global-context for the text. TWO KINDS OF FIELD WERE DROPPED HERE AND THEY ARE NOT THE SAME. The pure metadata (named in the sentence that follows this one) has NO consumer anywhere - searched across frontend, Go, conformance, e2e and the ocagent CLI, every zero-hit backed by a positive control on the same query shape. The CONTENT fields were the opposite: they HAD live consumers when this receipt was drafted. The cockpit adopted these write responses straight into rendered state and conformance asserted on them, so dropping the content was not additive - those consumers had to move to a follow-up read FIRST, which is why the frontend change was written up as a hard prerequisite step of this package rather than a cleanup after it. THAT STEP HAS SHIPPED, in this same package: the cockpit writes then re-reads. This paragraph is history, not a condition still outstanding. Owner direction, 2026-09-05: a write answers with identity, the size numbers, and what the write itself decides. “org_name“ additionally belongs to another route's data and was never this write's news.
+// GlobalContextReceiptDTO Bounded receipt returned after replace_global_context and reset_global_context (T-91). Measured on the live station the old shape answered 12,405 bytes, of which “text“ was 5,716 characters - text the replace caller just sent, or the seed a reset restores. There is deliberately NO “cap_chars“ here: unlike the boot documents and each role's Duty and Insight, the global-context block has no “doc_cap_chars_*“ knob, so reporting a ceiling would invent one. GET /api/global-context for the text. TWO KINDS OF FIELD WERE DROPPED HERE AND THEY ARE NOT THE SAME. The pure metadata (named in the sentence that follows this one) has NO consumer anywhere - searched across frontend, Go, conformance, e2e and the ocagent CLI, every zero-hit backed by a positive control on the same query shape. The CONTENT fields were the opposite: they HAD live consumers when this receipt was drafted. The cockpit adopted these write responses straight into rendered state and conformance asserted on them, so dropping the content was not additive - those consumers had to move to a follow-up read FIRST, which is why the frontend change was written up as a hard prerequisite step of this package rather than a cleanup after it. THAT STEP HAS SHIPPED, in this same package: the cockpit writes then re-reads. This paragraph is history, not a condition still outstanding. Owner direction, 2026-09-05: a write answers with identity, the size numbers, and what the write itself decides.
 type GlobalContextReceiptDTO struct {
 	// IsDefault True when the owner has written NOTHING in this block - the row is absent or tombstoned. This block has NO shipped seed (unlike the boot documents): it is ADDITIVE, so default means the assembled boot context skips the block entirely, not that you are reading factory text. reset_global_context tombstones the row and makes it true; replace_global_context stores a row and clears it. The flag tracks whether a row EXISTS, not what the text says - replacing with an empty string still stores a row and still clears it.
 	IsDefault *bool `json:"is_default,omitempty"`
@@ -4253,11 +4250,8 @@ type SettingsDTO struct {
 	NoticePct int `json:"notice_pct"`
 
 	// Onboarding The first-run onboarding report (T-ba62), or null when onboarding never ran on this database. Governance-gated (owner/admin) by virtue of living on GET /api/settings — a failed step's detail can carry local paths, so it must never reach the PUBLIC /api/auth/status probe.
-	Onboarding *OnboardingReportDTO `json:"onboarding,omitempty"`
-
-	// OrgName The studio display name shown in the cockpit topbar (T-d693). "" = never set — the topbar falls back to the localized default string.
-	OrgName              *string `json:"org_name,omitempty"`
-	OutsourceMaxParallel *int    `json:"outsource_max_parallel,omitempty"`
+	Onboarding           *OnboardingReportDTO `json:"onboarding,omitempty"`
+	OutsourceMaxParallel *int                 `json:"outsource_max_parallel,omitempty"`
 
 	// OwnerName The owner's display nickname shown in the cockpit topbar profile pill (T-0b41). "" = never set — the pill falls back to the localized default label.
 	OwnerName *string `json:"owner_name,omitempty"`
@@ -4418,11 +4412,8 @@ type SettingsUpdateDTO struct {
 	NoticePct *int `json:"notice_pct,omitempty"`
 
 	// OnboardingDismissed Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the set-password request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.
-	OnboardingDismissed *bool `json:"onboarding_dismissed,omitempty"`
-
-	// OrgName The studio display name (T-d693) — trimmed, max 80 runes; "" clears it back to the localized default. A value longer than 80 runes is a 422.
-	OrgName              *string `json:"org_name,omitempty"`
-	OutsourceMaxParallel *int    `json:"outsource_max_parallel,omitempty"`
+	OnboardingDismissed  *bool `json:"onboarding_dismissed,omitempty"`
+	OutsourceMaxParallel *int  `json:"outsource_max_parallel,omitempty"`
 
 	// OwnerName The owner's display nickname (T-0b41) — trimmed, max 80 runes; "" clears it back to the localized default. A value longer than 80 runes is a 422.
 	OwnerName     *string `json:"owner_name,omitempty"`
@@ -7003,7 +6994,7 @@ type ServerInterface interface {
 	// - `reassign_handover_timeout_secs`: How long an outsource predecessor under the reassign hold may leave the task unchanged before it is reclaimed. Changes to plan, steps, step notes, priority, dependencies, title/description, or a step-bound reply card restart the clock; artifact changes do not. Staff predecessors are never reclaimed.
 	// - `runtime_login_check_interval_secs`, `runtime_login_recheck_interval_secs`: How often each warden re-checks Claude/Codex login while that runtime last read logged in (check) vs logged out or failed (recheck). Wardens apply a change at their next heartbeat.
 	// - `warden_credential_lifetime_secs`: Machine credential lifetime, also stamped as its expiry; wardens renew at two thirds of it and pick a change up at their next poll (~15 min). Lowering it never shortens issued credentials, but lowering it below the fleet's credential age makes every machine renew on its next poll. A machine offline through the whole last third needs a manual re-install.
-	// - `org_name`, `owner_name`: Studio name and owner nickname; "" restores the localized default.
+	// - `owner_name`: Owner nickname; "" restores the localized default.
 	// - `push_contact_email`: Web Push contact address; "" stops all Web Push delivery.
 	// - `suggested_replies_reply_card`, `suggested_replies_task_message`, `suggested_replies_lore_message`, `suggested_replies_chat`: Each replaces that reply box's whole suggestion list (no append). [] empties it; null or omitted leaves it unchanged.
 	// - `lore_cap_chars_role`: lore characters carried in each member's boot document; `everyone` entries count inside this budget, merged with the member's own into one list (pinned first, then newest effective first).

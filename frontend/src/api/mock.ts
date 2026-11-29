@@ -723,9 +723,6 @@ const MOCK_WIRE_USER_CONTEXT_EMPTY: WireGlobalContext = {
   owner_id: MOCK_OWNER_ID,
   schema_version: 3,
   is_default: true,
-  // Stamped from the live studio name at fold time (foldGlobalContext); the
-  // literal placeholder just satisfies the required wire field.
-  org_name: "",
 };
 
 const MOCK_WIRE_ROLES_SEED: WireRoleDef[] = [
@@ -2215,13 +2212,7 @@ function unreadFrom(peer: string): ChatMessage[] {
 /** Fold the user-custom block: overlay ⊕ the EMPTY seed (a structuredClone so
  * the caller can never mutate our state). Mirrors fold_user_context. */
 function foldGlobalContext(): WireGlobalContext {
-  const folded = structuredClone(
-    globalContextOverlay ?? MOCK_WIRE_USER_CONTEXT_EMPTY
-  );
-  // The studio name is a settings-tier value the agent reads back here (T-d693);
-  // stamp the live mock org name so mock global-context matches the server.
-  folded.org_name = mockServerSettings.org_name;
-  return folded;
+  return structuredClone(globalContextOverlay ?? MOCK_WIRE_USER_CONTEXT_EMPTY);
 }
 
 /** The seed role for `key`, or throw (mirrors a 404 for an unknown role). */
@@ -2513,7 +2504,6 @@ function applyDocumentHistory(
         owner_id: MOCK_OWNER_ID,
         schema_version: 3,
         is_default: false,
-        org_name: "",
       };
       emitTopic("global_context");
       return;
@@ -2825,9 +2815,6 @@ const DEFAULT_MOCK_SETTINGS = {
   updater_announce_features: true,
   // OFF out of the box, like a never-set server: the boot documents are locked.
   developer_mode: false,
-  // Studio name — "" out of the box, mirroring the server (the browser
-  // tab title shows the localized default until the studio is named).
-  org_name: "",
   // Owner nickname (T-0b41) — "" out of the box, mirroring the server (the
   // profile pill shows the localized default until the owner sets a nickname).
   owner_name: "",
@@ -7963,17 +7950,6 @@ const mockApiImpl = {
       }
     }
     if (
-      patch.orgName !== undefined &&
-      [...patch.orgName.trim()].length > 80
-    ) {
-      // Server parity: trimmed, capped at 80 runes (T-d693).
-      throw mockApiError(
-        "http 422 for PATCH /api/settings",
-        422,
-        "org_name must be at most 80 characters"
-      );
-    }
-    if (
       patch.ownerName !== undefined &&
       [...patch.ownerName.trim()].length > 80
     ) {
@@ -8150,9 +8126,6 @@ const mockApiImpl = {
     }
     if (patch.updaterAnnounceFeatures !== undefined) {
       mockServerSettings.updater_announce_features = patch.updaterAnnounceFeatures;
-    }
-    if (patch.orgName !== undefined) {
-      mockServerSettings.org_name = patch.orgName.trim();
     }
     if (patch.ownerName !== undefined) {
       mockServerSettings.owner_name = patch.ownerName.trim();
@@ -8338,8 +8311,6 @@ const mockApiImpl = {
       owner_id: MOCK_OWNER_ID,
       schema_version: 3,
       is_default: false,
-      // Overwritten by foldGlobalContext with the live studio name.
-      org_name: "",
     };
     emitTopic("global_context");
     // T-91: the write answers a RECEIPT, not the object. The mock's own store

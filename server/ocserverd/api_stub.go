@@ -125,8 +125,6 @@ type apiServer struct {
 
 	updaterAnnounceFeatures bool
 
-	orgName string
-
 	ownerName string
 
 	pushContactEmail string
@@ -572,12 +570,6 @@ func (s *apiServer) backupRetainSetting() int {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 	return s.backupRetain
-}
-
-func (s *apiServer) orgNameSnapshot() string {
-	s.settingsMu.RLock()
-	defer s.settingsMu.RUnlock()
-	return s.orgName
 }
 
 func (s *apiServer) ownerNameSnapshot() string {

@@ -1,7 +1,6 @@
 import type { Effort } from "../../types";
 
 export const zh = {
-  orgName: "AI 工作室",
   user: "CEO（你）",
   common: {
     // 卡片 label:value 列沒有值時寫這個（owner：沒有值就顯示「-」）。
@@ -1111,7 +1110,7 @@ export const zh = {
     },
   },
   login: {
-    title: "登入 AI 工作室",
+    title: "登入 OffiCraft",
     passwordPlaceholder: "密碼",
     submit: "登入",
     submitting: "登入中…",

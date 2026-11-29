@@ -66,10 +66,11 @@ afterEach(() => {
 });
 
 describe("LoginPage — no second factor (the control)", () => {
-  it("renders ONLY a password field and sends no code", async () => {
+  it("renders the OffiCraft title and ONLY a password field, and sends no code", async () => {
     const calls = stubLogin(() => [200, { token: "tok" }]);
     const utils = renderWall(false);
 
+    expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("登入 OffiCraft");
     expect(utils.queryByLabelText(L.codePlaceholder)).toBeNull();
 
     fireEvent.change(utils.getByPlaceholderText(L.passwordPlaceholder), {

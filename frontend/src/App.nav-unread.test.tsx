@@ -25,11 +25,6 @@ vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({
   useTaskCount: () => state.taskCount,
 }));
-// Studio-name seam mount-fetches /api/settings — stub it (like the badge hooks)
-// so App mounts without touching the api layer.
-vi.mock("./hooks/useOrgName", () => ({
-  useOrgName: (fallback: string) => ({ orgName: fallback }),
-}));
 vi.mock("./components/OfficePage", () => ({ OfficePage: () => null }));
 vi.mock("./components/RepliesPage", () => ({ RepliesPage: () => null }));
 vi.mock("./components/TasksPage", () => ({ TasksPage: () => null }));

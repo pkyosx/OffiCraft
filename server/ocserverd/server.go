@@ -348,7 +348,6 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.updaterAutoUpdate = auth.updaterAutoUpdate
 	s.updaterCheckIntervalSecs = auth.updaterCheckIntervalSecs
 	s.updaterAnnounceFeatures = auth.updaterAnnounceFeatures
-	s.orgName = auth.orgName
 	s.ownerName = auth.ownerName
 	s.pushContactEmail = auth.pushContactEmail
 	s.displayTheme = auth.displayTheme

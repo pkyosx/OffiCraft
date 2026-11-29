@@ -9,7 +9,7 @@
 //
 // (T-83ef has since moved `custom_themes` off settings entirely — that 98% is
 // history, not the current body. What it did NOT change is the claim below: the
-// remaining fields still have six consumers, and they still must cost ONE GET.)
+// remaining fields still have five consumers, and they still must cost ONE GET.)
 //
 // The subject here is the REQUEST COUNT and the value each consumer ends up
 // showing. "getServerSettings was called" is true in both worlds and would pin
@@ -43,7 +43,6 @@ vi.mock("../api", () => ({
   },
 }));
 
-import { useOrgName } from "./useOrgName";
 import { useOwnerName } from "./useOwnerName";
 import { useOutsourceWorkers } from "./useOutsourceWorkers";
 import { useServerSettings } from "./useServerSettings";
@@ -57,7 +56,6 @@ import {
 import { setToken } from "../api/auth";
 
 const SETTINGS = {
-  orgName: "貨運工作室",
   ownerName: "伊娃",
   outsourceMaxParallel: 4,
   docCapCharsDuty: 1000,
@@ -74,17 +72,15 @@ const SETTINGS = {
   onboarding: null,
 };
 
-/** The five real cockpit-load consumers, mounted together exactly as App +
- * OfficePage + SettingsPage mount them. I18nProvider brings the sixth
+/** The four real cockpit-load consumers, mounted together exactly as App +
+ * OfficePage + SettingsPage mount them. I18nProvider brings the fifth
  * (the display-pref reconcile) with it once a token exists. */
 function Cockpit() {
-  const { orgName } = useOrgName("預設工作室");
   const { ownerName } = useOwnerName("使用者");
   const { maxParallel } = useOutsourceWorkers();
   const { settings } = useServerSettings();
   return (
     <div>
-      <span data-testid="org">{orgName}</span>
       <span data-testid="owner">{ownerName}</span>
       <span data-testid="cap">{String(maxParallel)}</span>
       <span data-testid="cap-chars">{String(settings?.docCapCharsInsight)}</span>
@@ -115,23 +111,22 @@ beforeEach(() => {
 describe("shared /api/settings snapshot", () => {
   it("serves one cockpit load from ONE request — and every consumer still shows its own field", async () => {
     // A token makes the i18n login-reconcile read fire too (it is gated on
-    // hasToken) — the sixth caller, and the one most likely to be forgotten.
+    // hasToken) — the fifth caller, and the one most likely to be forgotten.
     setToken("owner-jwt");
 
     renderCockpit();
 
     await waitFor(() =>
-      expect(screen.getByTestId("org").textContent).toBe("貨運工作室")
+      expect(screen.getByTestId("owner").textContent).toBe("伊娃")
     );
     await waitFor(() =>
       expect(screen.getByTestId("cap").textContent).toBe("4")
     );
 
-    // 🔴 THE assertion. Six consumers, one round trip. Before the merge this
-    // read 6.
+    // 🔴 THE assertion. Five consumers, one round trip. Before the merge this
+    // read 5.
     expect(h.getServerSettings).toHaveBeenCalledTimes(1);
     // …and nobody lost their value to the sharing.
-    expect(screen.getByTestId("owner").textContent).toBe("伊娃");
     expect(screen.getByTestId("cap-chars").textContent).toBe("20000");
   });
 
@@ -155,14 +150,14 @@ describe("shared /api/settings snapshot", () => {
     });
     expect(h.getServerSettings).toHaveBeenCalledTimes(1);
 
-    adoptServerSettings({ ...SETTINGS, orgName: "改過的名字" } as never);
+    adoptServerSettings({ ...SETTINGS, ownerName: "改過的名字" } as never);
 
     // Still no new request, and the next reader sees the SAVED value, not the
-    // pre-save one. A cache that kept serving 貨運工作室 here would be a screen
+    // pre-save one. A cache that kept serving 伊娃 here would be a screen
     // that lies.
     const seen = await loadServerSettings();
     expect(h.getServerSettings).toHaveBeenCalledTimes(1);
-    expect(seen.orgName).toBe("改過的名字");
+    expect(seen.ownerName).toBe("改過的名字");
   });
 
   it("lets a save echo win over a GET that was already in flight (generation guard)", async () => {
@@ -173,16 +168,16 @@ describe("shared /api/settings snapshot", () => {
 
     const slow = loadServerSettings();
     // The owner saves while that GET is still on the wire.
-    adoptServerSettings({ ...SETTINGS, orgName: "剛存的名字" } as never);
+    adoptServerSettings({ ...SETTINGS, ownerName: "剛存的名字" } as never);
     await act(async () => {
-      releaseSlowGet({ ...SETTINGS, orgName: "存檔前的舊名字" });
+      releaseSlowGet({ ...SETTINGS, ownerName: "存檔前的舊名字" });
       await slow;
     });
 
     // The stale answer reached its own caller but must NOT have overwritten the
     // newer truth — otherwise a save silently un-does itself moments later.
     const seen = await loadServerSettings();
-    expect(seen.orgName).toBe("剛存的名字");
+    expect(seen.ownerName).toBe("剛存的名字");
     expect(h.getServerSettings).toHaveBeenCalledTimes(1);
   });
 

@@ -14,9 +14,6 @@ import { TOKEN_KEY } from "./api/auth";
 vi.mock("./hooks/useChatUnread", () => ({ useChatUnread: () => 0 }));
 vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
 vi.mock("./hooks/useTaskCount", () => ({ useTaskCount: () => 0 }));
-vi.mock("./hooks/useOrgName", () => ({
-  useOrgName: (fallback: string) => ({ orgName: fallback }),
-}));
 vi.mock("./components/OfficePage", () => ({ OfficePage: () => null }));
 vi.mock("./components/RepliesPage", () => ({ RepliesPage: () => null }));
 vi.mock("./components/TasksPage", () => ({ TasksPage: () => null }));

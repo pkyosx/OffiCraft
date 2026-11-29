@@ -422,7 +422,7 @@ def test_every_closed_topic_emits(
             "/api/chat/suggested-replies/mira", json={"replies": []},
             headers=_auth(owner_token))),
         ("settings", lambda: client.patch(
-            "/api/settings", json={"org_name": f"Topic Probe {tag}"},
+            "/api/settings", json={"owner_name": f"Topic Probe {tag}"},
             headers=_auth(owner_token))),
         ("reply_card", lambda: client.post(
             "/api/reply-cards",

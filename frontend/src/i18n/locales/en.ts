@@ -10,7 +10,6 @@ const MONTHS_EN = [
 ];
 
 export const en: Dict = {
-  orgName: "AI Office",
   user: "CEO (You)",
   common: {
     emptyValue: "-",
@@ -1033,7 +1032,7 @@ export const en: Dict = {
     },
   },
   login: {
-    title: "Sign in",
+    title: "Sign in to OffiCraft",
     passwordPlaceholder: "Password",
     submit: "Sign in",
     submitting: "Signing in…",

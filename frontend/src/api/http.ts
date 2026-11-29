@@ -3031,7 +3031,6 @@ export const httpApi: Api = {
       developer_mode?: boolean;
       updater_check_interval_secs?: number;
       updater_announce_features?: boolean;
-      org_name?: string;
       owner_name?: string;
       push_contact_email?: string;
       display_theme?: string;
@@ -3132,7 +3131,6 @@ export const httpApi: Api = {
     if (patch.updaterAnnounceFeatures !== undefined) {
       body.updater_announce_features = patch.updaterAnnounceFeatures;
     }
-    if (patch.orgName !== undefined) body.org_name = patch.orgName;
     if (patch.ownerName !== undefined) body.owner_name = patch.ownerName;
     if (patch.pushContactEmail !== undefined)
       body.push_contact_email = patch.pushContactEmail;

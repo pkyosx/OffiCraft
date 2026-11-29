@@ -1009,7 +1009,6 @@ var messageKeys = map[string]bool{
 	"onboarding.stepInstallWarden":                     true,
 	"onboarding.stepWakeAssistant":                     true,
 	"onboarding.titleFailed":                           true,
-	"orgName":                                          true,
 	"profile.accountSecurity":                          true,
 	"profile.back":                                     true,
 	"profile.changePassword":                           true,

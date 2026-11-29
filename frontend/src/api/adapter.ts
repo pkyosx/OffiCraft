@@ -1399,9 +1399,6 @@ export interface ServerSettingsView {
   /** Whether the assistant tells the owner, in chat, what a newly reached
    * official release adds (true = on, the default for a never-set server). */
   updaterAnnounceFeatures: boolean;
-  /** The studio display name shown in the topbar (T-d693). "" = never set —
-   * the caller falls back to the localized default (`t.orgName`). */
-  orgName: string;
   /** The owner's display nickname shown in the topbar profile pill (T-0b41).
    * "" = never set — the caller falls back to the localized default (`t.user`). */
   ownerName: string;
@@ -1550,9 +1547,6 @@ export interface ServerSettingsPatch {
   updaterCheckIntervalSecs?: number;
   /** The assistant's new-release feature announcements on/off; releases reached while off are never announced later. */
   updaterAnnounceFeatures?: boolean;
-  /** The studio display name (T-d693); trimmed server-side, max 80 runes, ""
-   * clears it back to the localized default (server 422s anything longer). */
-  orgName?: string;
   /** The owner's display nickname (T-0b41); trimmed server-side, max 80 runes,
    * "" clears it back to the localized default (server 422s anything longer). */
   ownerName?: string;

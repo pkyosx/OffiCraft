@@ -10,21 +10,6 @@ import (
 	"time"
 )
 
-func TestMfaIssuer(t *testing.T) {
-	t.Run("uses the product fallback until a studio name is configured", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
-
-		if got := api.mfaIssuer(); got != "OffiCraft" {
-			t.Fatalf("default issuer: want OffiCraft, got %q", got)
-		}
-
-		asPatchSettings(t, h, owner, `{"org_name":"Studio Nine"}`)
-		if got := api.mfaIssuer(); got != "Studio Nine" {
-			t.Fatalf("configured issuer: want Studio Nine, got %q", got)
-		}
-	})
-}
-
 func TestMfaAccount(t *testing.T) {
 	t.Run("uses the wire owner id until an owner name is configured", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
@@ -471,9 +456,9 @@ func TestHandleMfaEnrollApiAuthMfaEnrollPost(t *testing.T) {
 		})
 	})
 
-	t.Run("the studio and owner names label the enrolment entry", func(t *testing.T) {
+	t.Run("the owner name labels the enrolment entry under the OffiCraft issuer", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
-		apiJSON(t, h, "PATCH", "/api/settings", owner, `{"org_name":"Studio Nine","owner_name":"Eva"}`)
+		apiJSON(t, h, "PATCH", "/api/settings", owner, `{"owner_name":"Eva"}`)
 		apiJSON(t, h, "POST", "/api/auth/mfa/offer", owner, `{"offered":true}`)
 
 		status, data := apiJSON(t, h, "POST", "/api/auth/mfa/enroll", owner, `{}`)
@@ -485,7 +470,7 @@ func TestHandleMfaEnrollApiAuthMfaEnrollPost(t *testing.T) {
 			"offered":  true,
 			"enrolled": false,
 			"secret":   apiAnyString,
-			"otpauth_uri": "otpauth://totp/Studio%20Nine:Eva?algorithm=SHA1&digits=6&issuer=Studio+Nine" +
+			"otpauth_uri": "otpauth://totp/OffiCraft:Eva?algorithm=SHA1&digits=6&issuer=OffiCraft" +
 				"&period=30&secret=" + secret,
 		})
 	})
