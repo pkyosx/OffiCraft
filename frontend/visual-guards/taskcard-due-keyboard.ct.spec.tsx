@@ -334,7 +334,7 @@ for (const { width, wider, language, label, dueTs, text } of DUE_ROW_CASES) {
       for (const [name, pick] of [["date", datePick], ["time", timePick]] as const) {
         expect.soft(await pick.evaluate((el) => el.clientWidth - el.scrollWidth), `${name} text inside its field`).toBeGreaterThanOrEqual(0);
         const overlap = await textClearOverlap(pick);
-        if (overlap !== "no ✕") expect.soft(overlap, `${name} text clear of its ✕`).toBeLessThanOrEqual(0);
+        if (overlap !== "no ✕") expect.soft(overlap, `${name} text at least 4px clear of its ✕`).toBeLessThanOrEqual(-4);
       }
       expect(pop.width, "the popover is as wide as the card's rows").toBeGreaterThanOrEqual(content.width - 1);
       if (width === 320 && language === "en") {
