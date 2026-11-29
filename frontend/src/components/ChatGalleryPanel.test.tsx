@@ -656,7 +656,7 @@ describe("ChatGalleryPanel", () => {
     const onClose = vi.fn();
     renderPanel(onClose);
     await screen.findByRole("dialog");
-    fireEvent.click(screen.getByLabelText("關閉檔案庫"));
+    fireEvent.click(screen.getByLabelText("關閉檔案與圖片"));
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);

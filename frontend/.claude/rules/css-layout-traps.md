@@ -16,7 +16,7 @@ paths:
 
 重驗 mutant 時，整頁 overflow 那條若先炸，測試會中止，底下的 per-surface 斷言根本沒執行；要證明後者，先暫時放寬整頁斷言再跑 mutant，不能把「整體失敗」誤讀成「後面的斷言也驗過」。
 
-固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）在 ≤720px 讓 header 換行：編輯模式的三顆按鈕在任何手機寬度都跟標題放不進同一列，閱讀模式的「編輯」鈕在窄螢幕也會掉到下一列，多出的列是預期形狀，換來的是標題與字數不折行。不要為了省那一列把斷點縮回去；也不要讓標題群 `min-width: 0` 卻不讓它跟 header 一起換行，那會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。
+固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）的標題群（`.mp-lessons__title`／`.doc-card__file`）在任何寬度都是 `flex: 1 1 auto; min-width: 0`。≤720px 閱讀模式的 header `flex-wrap: nowrap; align-items: flex-start`：鉛筆＋版本紀錄兩顆 24px 圖示留在第一行，標題群在自己那一份寬度裡 `flex-wrap: wrap`；編輯模式（`--editing`）的 取消／完成編輯 在手機上放不進標題那一列，header 才換行，多出的列是預期形狀。陷阱：標題群只有 `min-width: 0` 而不 grow，或旁邊擺的是放不下的按鈕卻不讓 header 換行，就會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。CT `doc-head-icons` 在 320／390／1440 中英（320／390 另加每字加寬 0.5px）量收藏卡、檔案頁、傳承卡、DocCard、Insight、任務手冊 §3：兩顆圖示 24px、相鄰、在標題第一行、在卡內，標題群寬 ≥ header 的 40%（§3 的標題列還有編號與字數，不量這一項）且不壓到圖示。檔案頁的 `.shared-docs__head` 不換行、文字欄 `flex: 1 1 auto`：改回 `flex-wrap: wrap` 加固定 basis，三顆圖示在 320／390 會掉到整段文字下面。任務卡步驟的標題列（`.task-step__row`）是兩欄 grid：標題 `minmax(0, 1fr)`、右欄是固定 64px 的耗時膠囊，`align-items: start`。標題只在自己那一欄裡換行，膠囊永遠在標題第一行的右端、不會被擠到下一行；改回 flex wrap 會讓膠囊在窄寬掉到標題下面（CT `taskcard-sections` 在 320／375／390／1440 中英量）。時間軸圖示的垂直位置是算出來的（`--task-marker-y`：步驟框上緣到標題第一行中線，並行階段是它的標籤行）；改步驟的 padding、標題字級或行高要一起改它。
 
 ## 輸入欄位 16px（iOS 聚焦放大）
 
@@ -34,9 +34,23 @@ iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整
 
 ⇒ 動這幾格的 padding／radius／border／字級時，兩份一起看；只改一份就會讓兩頁的篩選欄位在同一個畫面上長得不一樣，而測試與 lint 都不會叫。
 
-⚠️ 這一段原本寫「三份」，第三份是 `.replies__clear-filters`／`.tasks__clear-filters` 那一對清除鈕。**那一對已經不存在了**：T-93 第二／三輪把兩頁的篩選列換成共用的 `FilterPanel`，清除全部搬到面板的 已篩選 條上；T-118 又把那條摘要列整條拿掉了（owner 2026-09-06 `c-c3d681fe05da`）。
+清除鈕只有一份：`filter-panel.css` 的 `.filter-panel__clear`，長在篩選面板的底部。
 
-**但「清除」這個控制項本身還在，它只是換了第三個位置。** owner 看到摘要列消失的畫面後直接問「清除篩選怎麼不見了？」（`c-16e6fa704246`），並裁定「清除篩選還是要留著」（`c-2423dba8b65b`）⇒ 今天它是 `.filter-panel__clear`，**長在 `.filter-panel__fields` 這一排的最後一格**（不是另外一列，也不是絕對定位），只在真的有東西被篩住時才渲染出來。所以樣式仍然是**一份**在 `filter-panel.css`，不是三份，但**「沒有任何清除控制項」那句話已經不成立了**。數字與位置都會漂移，別再抄一次——動之前用 class 名 grep 回來數。
+請示頁的時間膠囊 `.reply-card__waited-pill`（`replies.css`）沒有拷貝：任務卡的步驟耗時與任務已歷時直接用同一個 class。改它的寬度、高度或字級，請示頁與任務卡一起變，兩邊的守衛（`reply-desk`、`taskcard-sections`）都要跑。
+
+## 卡片的 label/value 列
+
+欄位跟卡片標題靠字級、顏色與間距分開（owner `c-bebcc9ee0f2a`，看過分隔線與淡底面板後選這個）：`.card-meta` 上方 10px、12px 字、`--color-text-muted`，label 與值 chip 也是 12px muted；不加框、不加線。到期日的快到期／逾期顏色是兩個 class 的規則（見 tasks-and-outsource.md），照舊勝過 muted。
+
+任務卡、請示卡（請示頁、聊天室、任務步驟裡；相關任務、處理時間）、金鑰卡、收藏卡、傳承卡的 label/value 列都是 `card-meta.css` 的 `.card-meta`／`.card-meta__label`／`.card-meta__row`，各元件自己 import（styleOwnership 有登記）。曾經請示卡的列比任務卡的低、顏色不同、欄距不同：那是 `replies.css` 自己抄了一份（baseline、10px 欄距、沒有 opacity）。不要在各頁的 stylesheet 再寫一份格線或 label 樣式；值的樣式（chip、時間）才放在各頁。label 欄寬是那張卡自己最長的 label（owner `c-bdab6c478b65`）：`grid-template-columns: max-content minmax(0, 1fr)`，所以每張卡最長的 label 離值正好一個欄距（12px），較短的 label 只差它比最長的短的那一截；值在同一張卡內對齊，不同種卡之間不對齊。一張卡的所有列必須在同一個 `.card-meta` 格線上：要成組或要當定位基準的列是 `grid-template-columns: subgrid` 的子元素（任務卡的到期日列 `task-card__due-row`、展開才有的產物／建立者 `task-card__more`、產物列 `task-card__artifacts-row`），不要再包一個 `.card-meta`，否則那幾列自己一欄、label 跟其他列對不齊。要跟列一樣寬的東西（手機的到期日 popover）以 subgrid 列為定位基準，不要用 label 欄寬去算寬度。label 一律一行（`white-space: nowrap`），較長的 label（主題的用詞）只會撐寬自己那張卡的欄。label 仍要短：同一張卡裡一個長 label 會讓那張卡的短 label 離值很遠（owner：「離好遠」，所以英文是 Previous／Key／Accessed／Retired）。強制結案那列（`task-card__forced-done`）是 flex 列，不在這個欄上。不要加回各卡共用的最小欄寬，也不要在 JS 量寬。請示卡「相關任務」的值有期限時是兩行（期限一律在第二行），所以那一列不是垂直置中：label 與值都貼列頂，兩邊各有一個零寬、跟優先序 chip 同字級同上下內距的撐高元素（`::before`），第一行因此有沒有優先序都一樣高、label 置中在第一行上（換任何字型都成立，不要改成量出來的 padding-top）。CT `card-meta-rows` 在 320／390／1440 中英（各加每字 0.5px）量五種卡（任務卡畫出到期日、手冊、產物、建立者、前任、識別鍵每一列）：每張卡只有一個 `.card-meta`；label 顏色、透明度、字級跟任務卡相同、一行、在列的左緣；同一張卡的值在同一個 x，等於最長 label 的寬加欄距（±1px）；每列 label 欄右緣加欄距就是值的左緣；label 到值的距離不超過欄距加它比最長 label 短的那一截；一行的值跟 label 垂直置中（貼列頂的 label 置中在值的第一個 box 上）。沒有值的列寫 `t.common.emptyValue`（「-」，跟時間同一個樣式，不斜體、不灰）：金鑰卡沒讀過的最後存取、舊任務沒有建立者、沒有撰寫人的傳承、強制結案沒填的理由（owner：沒有值就顯示「-」）。任務卡的負責人與請示卡的開卡人不在這些列裡，是第一行下方的 `PersonBlock`（見〈卡片共用的樣子〉）。任務卡的到期日另有規則：可編輯時寫「未設定」可點、不可編輯時整列不畫；負責人寫「未指派」；傳承的失效理由沒有就不畫那一列——這三處不是「-」。
+
+## 卡片上重複的樣子只有一份
+
+owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、收藏、傳承）重複出現的樣子要抽成共用的一份，免得改一處漏一處。現在共用的：label/value 列與值 chip（`card-meta.css`）、人名 chip（`MemberChip.tsx`）、第一行下方的人（`PersonBlock.tsx`＋`person-block.css`：任務卡負責人與請示卡開卡人，34px 頭像可點開聊天室、粗體名字、灰字職責或外包任務，沒有尾端控制：任務卡的轉派鈕在第一行右端；CT `card-meta-rows` 量它在卡內、頭像 34px、名字一行、字的樣子跟任務卡同一份）、複製編號 chip（`IdChips.tsx` 的 `CopyIdChip`＋`id-chip.css`；跳轉編號是 `TaskIdChip`，兩者的「#」都由 `idChipText` 加）、時間（`lib/dateFormat.ts` 的 `formatAbsolute`、到期用 `lib/dueDate.ts` 的 `formatDue`）、沒有值的「-」（`t.common.emptyValue`）、整張卡是開關（`lib/cardToggle.ts`）、頁面工具列（`PageToolbar.tsx`）、第一行的狀態圖示與圖示鈕（`card-head.css` 的 `.card-head__status-icon`／`.card-head__icon-btn`，任務卡的大小；各頁只留狀態顏色；刪除鈕是同一顆加 `--danger`，沒有外框，任務產物列的移除也是）、文件的鉛筆＋版本紀錄（`DocHeadIcons.tsx`：`EditIconButton`、`HistoryIconButton`（lucide file-clock，`icons.tsx` 的 `FileClockIcon`）、成對的 `EditHistoryIcons`＝`.card-head__icons`）。`lore.css` 檔頭列出的其餘幾樣還是拷貝。新卡片或改這些樣子時，先找共用的那一份；CT `card-meta-rows` 量五種卡的列，並以任務卡為基準量另外四種卡的編號 chip。
+
+## 頁面工具列（筆數＋新增）
+
+收藏與金鑰頁卡片清單上面那一列是 `PageToolbar.tsx`＋`page-toolbar.css`：左邊筆數（`msg.sharedDocListedCount`／`msg.secretListedCount`，樣子跟任務頁的 `.filter-panel__summary` 一樣），右邊「＋ 新增」（`page-toolbar__btn`），右緣跟卡片右緣對齊（owner `c-0bd2716c5a31`、`c-ad3914549d2e`）。任務頁與傳承頁那一列是 `FilterPanel` 的 `summary`（右邊是篩選漏斗），不是這個元件。守衛：`shared-docs-list-narrow` 與 `secret-note-clamp` 在 320／390／1440 中英量筆數一行、在左緣，新增在卡片右緣、同一行。
 
 ## lazy fetch
 
@@ -66,3 +80,30 @@ styleOwnership test 防止最後一個間接 importer 消失後 dialog 變成原
 喚醒先開與更改相同的設定 dialog，預設保留原執行環境、模型、思考強度與已釘機器；落地順序是 model，再一支 activate，機器由那支 activate 的 machine_id 帶著（外包只在選到不同機器時帶）。喚醒不要先 relocate：已停好的外包會把 relocate 當成「停止後的重啟」當場派出 START，接著的 activate 再殺一次、再派一次。睡著的已釘機器照原樣帶，不能 fallback 到第一台線上機器；只有沒有固定機器時才預設第一台線上機器。
 
 兩邊都沒有「只儲存，不喚醒」（owner `rc-baa00a00dbc9`）。released worker 的身分文字與入口共用，依 worker.status 判定；released 不畫生命週期卡或 dead action，offline 對照仍要保留。
+
+## 說明收進 ⓘ
+
+設定列的說明一律放進 ⓘ，包括後果與警告（會刪除、要重新安裝、會被停下、會被別人看到）；設定列的標題底下不放說明文字。留在畫面上的只有四種：錯誤、空狀態、目前狀態（可編輯、開著、還沒填所以不會送出通知）、正在進行的步驟該怎麼做（掃 QR code、輸入驗證碼）。危險操作靠它自己的確認對話框把後果講清楚，不靠列上的字。狀態用標籤或狀態那一句（例如全域情境列的「可編輯」用 `.set-badge`），不要跟著說明一起收進 ⓘ。
+
+ⓘ 只放讀者需要知道、又沒辦法從標題或控制項自己推出來的說明。只是把標題或控制項重講一遍的說明，**刪掉文字**，不留 ⓘ，也不留灰字：
+
+- 要加 ⓘ：單位或語意不明（「Codex 第一次通知」的數字是第幾次自動整理對話，不是百分比）、範圍或生效時機（「機器憑證壽命」調小不影響已登入的機器、「背景動畫」只影響這台裝置）、後果（「備份保留份數」超過的會永久刪除）、標題看不出它是什麼（「系統互動」是每位成員開機都會讀的系統說明）。
+- 不加，刪掉：說明只是換句話重講標題（「任務結案」→「任務結案時給 agent 的收尾指示」）、子頁或控制項已經看得到（「帳號安全」→「修改密碼、兩步驟驗證、通行密鑰」，點進去就是這三列）、選項自己說得清楚（「外包上限設定」→「設為無限則不限制」，旁邊就是「無限」）。
+
+一列一個 ⓘ、一個泡泡：說明與後果寫成同一段（一兩句），中英文各自照自然的語序排，不要把後果另外拆一個 key 掛在標題下面。寫給一般站長看：這個設定對他代表什麼、會發生什麼事，用白話；不寫內部機制與術語（token、憑證換新、warden、前任回收、DB、API、cache、記憶壓縮）或欄位、函式名稱。
+
+說明放在標題後的 ⓘ（`InfoHint`；接在一段標題文字後面用 `TitleWithInfo`）；沒有說明的列不傳 hint，`SetEntryText`、`RowText` 就不畫 ⓘ，列按鈕也不帶 `aria-describedby`。
+
+- ⓘ 是 InstantHint 的 span（`role="img"`、名稱「關於 標題」），不是 button：可以放進列按鈕或 `<label>` 裡，點擊不冒泡、在 label 裡不會聚焦欄位，Esc 走 `useEscapeLayer`，所以對話框裡的 Esc 只收提示。
+- 放進列按鈕時，按鈕用 `aria-labelledby` 指向標題（與狀態標籤），否則列的讀名會變成「標題 關於 標題」；並傳 `descriptionId`、按鈕用 `aria-describedby` 指向它：按鈕裡不能有可聚焦元素（與 presence-and-badges.md 的圓點同一條），所以列裡的 ⓘ 不進 Tab 順序、`aria-hidden`，說明改成按鈕的 description（隱藏的 span），滑鼠 hover 與手機點一下照舊。代價是看得見畫面的鍵盤使用者 focus 列時看不到泡泡。放進 `<h2>` 時同理給標題自己的名字。`<label>` 裡的 ⓘ 要求欄位自己帶 `aria-label`。
+- 不換行的黏合是 `TitleWithInfo` 把最後一個字（中文是最後一個字元）和 ⓘ 包進 `white-space: nowrap`。不要改回 word joiner 或尾端 padding：Chromium 在 inline-block 前面一定給斷行點，兩種都擋不住 ⓘ 單獨掉到下一行。守衛在 `visual-guards/info-hint.ct.spec.tsx`（含逐寬度掃描），jsdom 看不出來。
+- 會被硬擠窄、而最後一個字很長的地方（磁碟用量分項），容器可以把 `.info-hint__glue` 放回 `white-space: normal`，寧可 ⓘ 換行也不要壓到右邊的數值。
+
+## 文件的編輯與版本紀錄入口
+
+owner `rc-fa64f94a725d`：每個有版本紀錄的地方都一樣——第一行（卡片或列的標題列）鉛筆之後緊接 file-clock 版本紀錄圖示，兩顆都是 `DocHeadIcons.tsx`，不必進編輯模式就能開；編輯入口一律是鉛筆圖示，不是文字鈕。用在：收藏卡（鉛筆、版本紀錄、上傳、刪除；「最後更新」是純文字）、檔案頁（編輯內容、版本紀錄、上傳新版本三顆圖示，標題旁的改名小鉛筆另外留著）、傳承卡（鉛筆、版本紀錄、收合箭頭）、DocCard、Insight、任務手冊 §3（§1、§2、負責成員只有鉛筆）、任務產物列（版本 ≥2 才有版本紀錄圖示）。開發者模式鎖住的文件在關著時沒有兩顆圖示；文件還沒讀到（讀取中或讀取失敗）時沒有版本紀錄圖示，鉛筆停用——讀不到的文件不能從這裡還原或回到預設內容（owner 裁定，開機文件也一樣）。兩顆圖示的讀名是「<動作> <文件>」（`subject`：卡片標題、「#編號 標題」、檔名），`title` 只寫動作；一排卡片不能讀成一排同名按鈕。編輯中的 取消／完成編輯（儲存）仍是文字鈕。
+
+未存的草稿與還原：DocCard／Insight／任務手冊的段落在編輯中把兩顆圖示換成 取消／完成編輯，版本紀錄開不了；收藏與傳承的編輯是視窗，蓋住卡上的圖示；檔案頁的編輯在頁面裡，編輯中版本紀錄與上傳新版本停用。所以還原或新版本不會在之後被存下的舊草稿蓋回去。不要把版本紀錄放回編輯列。
+
+傳承的編輯是視窗（`LoreEditWindow`，`PreviewShell`，跟收藏的 `SharedDocEditOverlay` 同一個外框與按鈕位置），不是把卡片展開成 inline 編輯器；儲存後回到卡片。編輯視窗與版本紀錄視窗都畫在卡片的兄弟位置，不是 `<article>` 的子元素：卡片是 `role="button"`，按鈕裡不能套對話框（版本紀錄視窗沒有 portal，放進卡片就真的在按鈕的 DOM 裡；LorePage 測試量它不在 `role="button"` 之內）。視窗裡的點擊不會收合卡片，靠的是 `PreviewShell` 與版本紀錄面板自己的 `stopPropagation`，不是這個位置。
+

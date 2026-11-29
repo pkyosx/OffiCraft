@@ -1,4 +1,4 @@
-// SharedDocVersionsModal — 版本紀錄 of one 檔案庫 document, in the same window
+// SharedDocVersionsModal — 版本紀錄 of one 收藏 document, in the same window
 // the documents' own history uses (HistoryWindow): a list of the retained
 // versions, then one version read on its own — its content by default, the
 // line diff against the current file one toggle away, and 還原 behind a

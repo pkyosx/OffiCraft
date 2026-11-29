@@ -1,18 +1,12 @@
 // components/DocumentHistoryEntry.tsx — 版本紀錄 的唯一入口 (T-1f39, owner
 // 2026-07-31).
 //
-// 前身是 DocumentHistoryCard：一張永遠掛在編輯面下方的清單卡。owner 的裁定把它
-// 收進編輯列——「可以讓版本資訊直接預設在編輯的時候，出現在其中一個就好嘛？可能
-// 是那個重置的位置，可以考慮改個名字…有點選的時候再打 API 就可以，也不會有不知道
-// 版本是對哪一個 section 的狀況，所有頁面都這樣處理」——並在兩個選項裡挑了
-// 「取代：重置鈕改成版本入口，『初始版本』當清單裡的一項」。
-//
-// 三件事因此成立，而且是這支檔案在守的：
-//   1. 版本紀錄只在**編輯模式**出現，就站在 重置 原本的位置（同一顆 `.doc-btn`）。
-//      站在哪一個編輯器裡，就是哪一份文件的歷史——section 的歧義消失在版面上，
-//      不是靠標題文案解釋掉的。
-//   2. **點了才打 API**。`useDocumentHistory` 的 enabled 就是這件事本身；沒點開
-//      的編輯面一通請求都不發。
+// 這支檔案守三件事：
+//   1. 版本紀錄是文件第一行、緊接在鉛筆後面的 file-clock 圖示鈕（DocHeadIcons），
+//      不必進編輯模式就能開。編輯中不畫它（那一格換成 取消／完成編輯），或被編輯
+//      視窗蓋住，所以還原不會被之後存下的舊草稿蓋回去。站在哪一份文件的標題列，就是哪一份的歷史。
+//   2. **點了才打 API**。清單與閱讀器（DocumentHistoryWindows）只在打開時掛上，
+//      卡片上的圖示本身一通請求都不發。
 //   3. **重置變成清單最後一項「預設內容」**。有 seed 預設的文件（`onReset`）才有
 //      這一項；沒有的（自訂角色、自訂任務手冊）不能長出一個按了會被拒絕的入口。它現在
 //      是重置的唯一入口，所以走跟還原一模一樣的破壞性確認框。
@@ -47,6 +41,7 @@ import { documentHasContent } from "../lib/docHistoryFields";
 import { formatAbsolute } from "../lib/dateFormat";
 import { DocumentHistoryModal } from "./DocumentHistoryModal";
 import { HistoryListWindow } from "./HistoryWindow";
+import { HistoryIconButton } from "./DocHeadIcons";
 // The list wears the modal shell (`.doc-hist-modal*`) and the row atoms that
 // still live in the settings sheet (`.doc-hist__*`, `.doc-btn`, `.set-badge`),
 // so it imports BOTH — the styleOwnership rule: draw a sheet's classes, own its
@@ -62,6 +57,8 @@ export interface DocumentHistoryEntryProps {
   docKey: string;
   /** Names the document the list belongs to, in the list's own header. */
   title: string;
+  /** Appended to the icon's accessible name (see `HistoryIconButton`). */
+  subject?: string;
   /** Overrides the one-line note under that header (the 任務定義 page needs it:
    * its 用途／識別鍵 edits are not versioned at all). */
   note?: string;
@@ -99,7 +96,25 @@ export interface DocumentHistoryEntryProps {
   disabled?: boolean;
 }
 
-export function DocumentHistoryEntry({
+export function DocumentHistoryEntry(props: DocumentHistoryEntryProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <HistoryIconButton
+        testId={`doc-history-entry-${props.kind}`}
+        subject={props.subject}
+        disabled={props.disabled}
+        onClick={() => setOpen(true)}
+      />
+      {/* Mounted only while open: the icon sits on every card in read mode,
+        * and the list's hooks (roster, settings, history) must not fire a
+        * request per card just because the card is on screen. */}
+      {open && <DocumentHistoryWindows {...props} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+export function DocumentHistoryWindows({
   kind,
   docKey,
   title,
@@ -109,10 +124,9 @@ export function DocumentHistoryEntry({
   onRestored,
   onReset,
   seedConfirm,
-  disabled,
-}: DocumentHistoryEntryProps) {
+  onClose,
+}: DocumentHistoryEntryProps & { onClose: () => void }) {
   const { t, msg } = useI18n();
-  const [open, setOpen] = useState(false);
   // What the reader is showing: one retained revision, or the shipped default.
   // A discriminated union rather than two booleans — "both at once" is not a
   // state this surface can be in, so it must not be representable.
@@ -123,11 +137,7 @@ export function DocumentHistoryEntry({
   >(null);
 
   // 點了才載入 — 這是 owner 裁定的字面意思，不是效能微調。
-  const { versions, loading, error, restore } = useDocumentHistory(
-    kind,
-    docKey,
-    { enabled: open }
-  );
+  const { versions, loading, error, restore } = useDocumentHistory(kind, docKey);
   // Identity only — this list never shows presence or unread counts, so the
   // light roster is the right pull (no refetch when anyone speaks in chat).
   const { members } = useMembers({ light: true });
@@ -154,10 +164,10 @@ export function DocumentHistoryEntry({
     taskEvent: TASK_EVENT_CAP_CHARS_DEFAULT,
   } : undefined;
   // The shipped default, so the 預設內容 row can be READ and COMPARED like every
-  // other row (T-40f0). Fetched only where that row exists (`onReset`) and only
-  // once the list is open — same 「點了才打 API」 rule the history itself follows.
+  // other row (T-40f0). Fetched only where that row exists (`onReset`); this
+  // component is mounted only while the list is open (「點了才打 API」).
   const seedDoc = useDocumentSeed(kind, docKey, {
-    enabled: open && onReset !== undefined,
+    enabled: onReset !== undefined,
   });
   // T-1170 「要看內文時真的去取內文」: the list carries no text, so the reader's
   // document is fetched for the revision that was actually picked — and only
@@ -187,28 +197,13 @@ export function DocumentHistoryEntry({
   const fieldLabel = (name: string) =>
     (t.settings.historyField as Record<string, string>)[name] ?? name;
 
-  function closeAll() {
-    setOpen(false);
-    setReading(null);
-  }
-
   return (
     <>
-      <button
-        type="button"
-        className="doc-btn"
-        data-testid={`doc-history-entry-${kind}`}
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-      >
-        {t.settings.historyTitle}
-      </button>
-
-      {open && reading === null && (
+      {reading === null && (
         <HistoryListWindow
           title={title}
           note={note ?? t.settings.historySub}
-          onClose={() => setOpen(false)}
+          onClose={onClose}
         >
           {loading && (
             <div className="doc-hist__empty">
@@ -402,7 +397,7 @@ export function DocumentHistoryEntry({
           // Reading one version is a step INTO the list, so there is a step
           // back out of it — closing is what leaves the history altogether.
           onBack={() => setReading(null)}
-          onClose={closeAll}
+          onClose={onClose}
           onRestore={async () => {
             if (reading.kind === "seed") {
               // The reset, unchanged in everything but where its confirmation

@@ -15,7 +15,9 @@ import { contentKindOf, isTextKind } from "../lib/contentKind";
 import { SharedDocFormDialog } from "./SharedDocFormDialog";
 import { SharedDocVersionsModal } from "./SharedDocVersionsModal";
 import { InlineEdit } from "./InlineEdit";
-import { CheckIcon, ChevronLeftIcon, CloseIcon } from "./icons";
+import { CheckIcon, ChevronLeftIcon, CloseIcon, UploadIcon } from "./icons";
+import { EditIconButton, HistoryIconButton } from "./DocHeadIcons";
+import "./card-head.css";
 import "./inline-edit.css";
 import "./secrets.css";
 import "./settings.css";
@@ -330,35 +332,36 @@ export function SharedDocDetail({
             {msg.sharedDocUpdated(actorName(doc.updatedBy), formatAbsolute(doc.updatedTs, nowSecs))}
           </p>
         </div>
-        <div className="shared-docs__head-actions">
-          {editableText(doc) && !editing && (
-            <button
-              type="button"
-              className="secrets__btn"
-              data-testid="shared-doc-edit"
+        {/* While the text is being edited the history and upload stay dead:
+          * either would put a new version under the draft, and saving the draft
+          * afterwards would silently undo it. */}
+        <div className="card-head__icons">
+          {editableText(doc) && (
+            <EditIconButton
+              label={d.editContent}
+              testId="shared-doc-edit"
+              disabled={editing}
               onClick={() => {
                 setDraft(doc.text ?? "");
                 setEditing(true);
               }}
-            >
-              {d.edit}
-            </button>
+            />
           )}
+          <HistoryIconButton
+            testId="shared-doc-versions"
+            disabled={editing}
+            onClick={() => setVersionsOpen(true)}
+          />
           <button
             type="button"
-            className="secrets__btn"
+            className="card-head__icon-btn"
             data-testid="shared-doc-upload-version"
+            aria-label={d.uploadVersion}
+            title={d.uploadVersion}
+            disabled={editing}
             onClick={() => setReplacing(true)}
           >
-            {d.uploadVersion}
-          </button>
-          <button
-            type="button"
-            className="secrets__btn"
-            data-testid="shared-doc-versions"
-            onClick={() => setVersionsOpen(true)}
-          >
-            {d.versions}
+            <UploadIcon size={14} />
           </button>
         </div>
       </section>

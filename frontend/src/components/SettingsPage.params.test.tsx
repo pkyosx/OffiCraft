@@ -11,19 +11,66 @@ import { zh } from "../i18n/locales/zh";
 import { SettingsPage } from "./SettingsPage";
 import { __resetMock } from "../api/mock";
 import { api } from "../api";
+import { infoHintText } from "../test/infoHint";
 
 const s = zh.settings;
 
-/** Render Settings and navigate landing → 參數調整 (async settings load). */
-async function openParams() {
+const GENERAL_ROWS = [
+  "請示卡建議回覆",
+  "任務訊息建議回覆",
+  "傳承訊息建議回覆",
+  "聊天室建議回覆",
+  "快到期提醒",
+];
+const SECURITY_ROWS = ["登入有效期", "成員登入有效期", "機器憑證壽命"];
+const ADVANCED_ROWS = [
+  "Claude 第一次通知",
+  "Claude 最後通牒",
+  "Codex 第一次通知",
+  "Codex 最後通牒回合",
+  "加速停止秒數",
+  "轉派交接逾時秒數",
+  "登入檢查間隔",
+  "未登入時重查間隔",
+  "磁碟用量量測間隔",
+  "監控刷新間隔",
+  "職責字數上限",
+  "Insight 字數上限",
+  "任務手冊 SOP 字數上限",
+  "任務步驟備註字數上限",
+  "Secret 請示卡的等待取得時間",
+  "Secret 請示卡的取得後保留時間",
+  "喚醒聊天字數預算",
+  "成員傳承字數上限",
+  "任務傳承字數上限",
+  "傳承標題字數上限",
+  "傳承內容字數上限",
+  "備份保留份數",
+  "開發者模式",
+];
+
+const PAGE_ENTRY = {
+  general: ["settings-params-entry", s.dueSoonLead],
+  advanced: ["settings-advanced-entry", s.handover],
+  security: ["settings-security-entry", s.sessionTtl],
+} as const;
+
+/** Render Settings and open 一般設定, 進階設定 or 安全性 (async settings load). */
+async function openParams(page: keyof typeof PAGE_ENTRY = "advanced") {
   const utils = render(
     <I18nProvider>
       <SettingsPage />
     </I18nProvider>
   );
-  fireEvent.click(utils.getByTestId("settings-params-entry"));
-  await utils.findByLabelText(s.sessionTtl); // settings loaded
+  fireEvent.click(utils.getByTestId(PAGE_ENTRY[page][0]));
+  await utils.findByLabelText(PAGE_ENTRY[page][1]);
   return utils;
+}
+
+function rowNames(container: HTMLElement): string[] {
+  return Array.from(container.querySelectorAll(".param-card .param-row__name")).map(
+    (el) => el.textContent ?? ""
+  );
 }
 
 beforeEach(() => {
@@ -39,12 +86,21 @@ describe("SettingsPage · 參數調整", () => {
     );
     const text = utils.container.textContent ?? "";
     expect(text.indexOf(s.params)).toBeGreaterThan(text.indexOf(s.roles));
+    expect(text.indexOf(s.advanced)).toBeGreaterThan(text.indexOf(s.params));
   });
 
   it("shows the current settings once the view opens", async () => {
+    const security = await openParams("security");
+    expect((security.getByLabelText(s.sessionTtl) as HTMLSelectElement).value).toBe("86400");
+    expect((security.getByLabelText(s.agentTokenTtl) as HTMLSelectElement).value).toBe("604800");
+    // 機器憑證壽命 (T-fc53). The shipped 30 days must be readable HERE: a fleet
+    // renews on this number whether or not anyone ever
+    // opened the API, and since 第二段 the same number is the credential's expiry,
+    // so the page has to show what the machines are actually running on.
+    expect((security.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement).value).toBe("2592000");
+    security.unmount();
+
     const utils = await openParams();
-    const select = utils.getByLabelText(s.sessionTtl) as HTMLSelectElement;
-    expect(select.value).toBe("86400");
     const pct = utils.getByLabelText(s.handover) as HTMLInputElement;
     expect(pct.value).toBe("50");
     expect((utils.getByLabelText(s.monitoringRefresh) as HTMLInputElement).value).toBe("5");
@@ -56,11 +112,6 @@ describe("SettingsPage · 參數調整", () => {
     expect(handover.value).toBe("1800");
     const rows = Array.from(utils.container.querySelectorAll("input.param-input"));
     expect(rows.indexOf(handover)).toBe(rows.indexOf(utils.getByLabelText(s.acceleratedGrace)) + 1);
-    // 機器憑證壽命 (T-fc53). The shipped 30 days must be readable HERE: a fleet
-    // renews on this number whether or not anyone ever
-    // opened the API, and since 第二段 the same number is the credential's expiry,
-    // so the page has to show what the machines are actually running on.
-    expect((utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement).value).toBe("2592000");
     const loginCheck = utils.getByLabelText(s.runtimeLoginCheckInterval) as HTMLInputElement;
     expect(loginCheck.value).toBe("300");
     const loginRecheck = utils.getByLabelText(s.runtimeLoginRecheckInterval) as HTMLInputElement;
@@ -69,14 +120,30 @@ describe("SettingsPage · 參數調整", () => {
     const diskUsage = utils.getByLabelText(s.diskUsageInterval) as HTMLInputElement;
     expect(diskUsage.value).toBe("3600");
     expect(rows.indexOf(diskUsage)).toBe(rows.indexOf(loginRecheck) + 1);
-    expect((utils.getByLabelText(s.dueSoonLead) as HTMLInputElement).value).toBe("1");
-    const leadUnit = utils.getByLabelText(zh.tasks.dueLeadUnitLabel) as HTMLSelectElement;
+  });
+
+  it("一般設定 holds only the suggested replies and the due-soon reminder, 安全性 the login and machine credential lifetimes, and 進階設定 every other knob", async () => {
+    const general = await openParams("general");
+    expect(general.getByRole("heading", { level: 1 }).textContent).toBe("一般設定");
+    expect(rowNames(general.container)).toEqual(GENERAL_ROWS);
+    expect((general.getByLabelText(s.dueSoonLead) as HTMLInputElement).value).toBe("1");
+    const leadUnit = general.getByLabelText(zh.tasks.dueLeadUnitLabel) as HTMLSelectElement;
     expect(leadUnit.value).toBe("day");
     expect(leadUnit.nextElementSibling!.textContent).toBe("前");
+    general.unmount();
+
+    const security = await openParams("security");
+    expect(security.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
+    expect(rowNames(security.container)).toEqual(SECURITY_ROWS);
+    security.unmount();
+
+    const advanced = await openParams("advanced");
+    expect(advanced.getByRole("heading", { level: 1 }).textContent).toBe("進階設定");
+    expect(rowNames(advanced.container)).toEqual(ADVANCED_ROWS);
   });
 
   it("changing the login TTL patches the server immediately", async () => {
-    const utils = await openParams();
+    const utils = await openParams("security");
     fireEvent.change(utils.getByLabelText(s.sessionTtl), {
       target: { value: "604800" },
     });
@@ -88,7 +155,7 @@ describe("SettingsPage · 參數調整", () => {
   });
 
   it("changing the agent TTL leaves the login TTL unchanged", async () => {
-    const utils = await openParams();
+    const utils = await openParams("security");
     fireEvent.change(utils.getByLabelText(s.agentTokenTtl), { target: { value: "2592000" } });
     await waitFor(async () => {
       const settings = await api.getServerSettings();
@@ -213,7 +280,7 @@ describe("SettingsPage · 參數調整", () => {
 
   it("persists the 機器憑證壽命 and refuses a value the server would 422", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
-    const utils = await openParams();
+    const utils = await openParams("security");
     const secs = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     fireEvent.change(secs, { target: { value: "604800" } });
     fireEvent.blur(secs);
@@ -249,7 +316,7 @@ describe("SettingsPage · 參數調整", () => {
 
   it("persists the 快到期提醒 as minutes through its unit and shows it back in the largest exact unit", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
-    const utils = await openParams();
+    const utils = await openParams("general");
     const amount = utils.getByLabelText(s.dueSoonLead) as HTMLInputElement;
     const unit = utils.getByLabelText(zh.tasks.dueLeadUnitLabel) as HTMLSelectElement;
     const saved = async (minutes: number) => {
@@ -285,7 +352,7 @@ describe("SettingsPage · 參數調整", () => {
 
   it("snaps the 快到期提醒 back without a write outside 1 minute..30 days or when not a whole number", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
-    const utils = await openParams();
+    const utils = await openParams("general");
     const amount = utils.getByLabelText(s.dueSoonLead) as HTMLInputElement;
     const unit = utils.getByLabelText(zh.tasks.dueLeadUnitLabel) as HTMLSelectElement;
     for (const [value, unitValue] of [["0", "minute"], ["43201", "minute"], ["31", "day"], ["2.5", "hour"], ["", "day"]]) {
@@ -300,17 +367,31 @@ describe("SettingsPage · 參數調整", () => {
     patch.mockRestore();
   });
 
-  it("ends the General card with 開發者模式, carrying its label and help text, off by default", async () => {
+  it.each([
+    [s.reassignHandoverTimeout, "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）"],
+    [s.wardenCredentialLifetime, "機器的登入多久有效（86400–34560000 秒），機器在線時會自動延長；錯過延長的機器要重新安裝。調小不影響已登入的機器。"],
+    [s.secretCardUnretrievedTtl, "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。"],
+    [s.secretCardRetention, "成員第一次取得後，內容再保留多久，這段時間內可以再取得（0 秒到 1 天）。時間一到就刪除；填 0 是第一次取得當下就刪除。"],
+    [s.loreCapRole, "每位成員開機時最多讀多少字的成員傳承。放不下的整筆不會被讀到，也不會有錯誤訊息。"],
+    [s.loreCapTitle, "一筆傳承的標題最多幾個字。超過的話整筆存不進去；已經存好的不受影響。"],
+    [s.loreCapBody, "一筆傳承的內容最多幾個字。超過的話整筆存不進去；已經存好的不受影響。"],
+  ])("「%s」's ⓘ says what the setting means and what happens because of it", async (label, hint) => {
+    const utils = await openParams(label === s.wardenCredentialLifetime ? "security" : "advanced");
+    const row = utils.getByLabelText(label).closest(".param-row") as HTMLElement;
+    expect(infoHintText(row)).toBe(hint);
+  });
+
+  it("ends the 進階設定 card with 開發者模式, carrying its label and help text, off by default", async () => {
     const utils = await openParams();
     const toggle = utils.getByRole("switch", { name: s.developerMode });
     expect(toggle).toBe(utils.getByTestId("settings-developer-mode"));
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     const row = toggle.closest(".param-row") as HTMLElement;
     expect(row.querySelector(".param-row__name")?.textContent).toBe("開發者模式");
-    expect(row.querySelector(".param-row__sub")?.textContent).toBe(
+    expect(infoHintText(row)).toBe(
       "打開後可以修改全域情境裡的開機文件。使用者語言與使用者自訂隨時都能修改。"
     );
-    const card = utils.getByLabelText(s.sessionTtl).closest(".param-card") as HTMLElement;
+    const card = utils.getByLabelText(s.handover).closest(".param-card") as HTMLElement;
     const rows = card.querySelectorAll(":scope > .param-row");
     expect(rows[rows.length - 1]).toBe(row);
   });

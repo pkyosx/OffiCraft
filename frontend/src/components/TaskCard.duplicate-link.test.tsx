@@ -2,7 +2,7 @@
 // id), so it never needs the original's row to be loaded.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { TaskCard } from "./TaskCard";
 import type { TaskView } from "../api/adapter";
@@ -53,7 +53,7 @@ function renderCard(task: TaskView) {
         onSetPriority={NOOP as never}
         onReassign={NOOP as never}
         onSendMessage={NOOP as never}
-        onHydrate={NOOP as never}
+        onHydrate={async () => task}
         onRemoveArtifact={NOOP as never}
       />
     </I18nProvider>
@@ -66,18 +66,26 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("T-c21e S1 重複原票列的編號", () => {
-  it("names the original by its id", () => {
+  it("names the original by its id, led by the jump icon", () => {
     const dupe = mkTask({
       title: "重複票",
       status: "duplicated",
       duplicateOf: LONG_ID,
     });
     const { container } = renderCard(dupe);
+    expect(container.querySelector('[data-testid="task-duplicate-of"]')).toBeNull();
+    fireEvent.click(container.querySelector(".task-card__title")!);
 
     const text = container.textContent ?? "";
     // Was `toContain("T-1d82")` + `not.toContain(LONG_ID)`. The second half is
     // deleted rather than relaxed: with the number equal to the id it directly
     // contradicts the first half and could only pass on an empty row.
     expect(text).toContain(LONG_ID);
+    const link = container.querySelector('[data-testid="task-duplicate-link"]')!;
+    expect(
+      Array.from(link.children).map((el) =>
+        el.tagName === "svg" ? el.querySelector("polyline")?.getAttribute("points") : el.textContent,
+      ),
+    ).toEqual(["15 3 21 3 21 9", `重複於 #${LONG_ID}`]);
   });
 });

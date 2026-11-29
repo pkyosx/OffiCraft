@@ -1,4 +1,4 @@
-// 設定 › 系統更新與備份 · 簽章金鑰 (T-62).
+// 設定 › 安全性 · 簽章金鑰 (T-62), shown only with 開發者模式 on.
 //
 // The card's job beyond listing is to make the ASYMMETRY between its two
 // buttons visible, so that is what this file asserts as RENDERED TEXT:
@@ -21,6 +21,7 @@ import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
 import type { SigningKeyView } from "../types";
 import { __resetMock } from "../api/mock";
+import { api } from "../api";
 
 const state = {
   keys: [] as SigningKeyView[],
@@ -53,13 +54,14 @@ function transitioningRing(): SigningKeyView[] {
 }
 
 async function openSection() {
+  await api.patchServerSettings({ developerMode: true });
   const utils = render(
     <I18nProvider>
       <SettingsPage />
     </I18nProvider>,
   );
-  fireEvent.click(utils.getByText(s.software));
-  await utils.findByText(s.currentVersion);
+  fireEvent.click(utils.getByTestId("settings-security-entry"));
+  await utils.findByTestId("set-signing-keys");
   return utils;
 }
 
@@ -72,6 +74,28 @@ beforeEach(() => {
 });
 
 describe("簽章金鑰卡 · 看得出現況", () => {
+  it.each([
+    [true, ["登入有效期", "成員登入有效期", "機器憑證壽命", "簽章金鑰"]],
+    [false, ["登入有效期", "成員登入有效期", "機器憑證壽命"]],
+  ])(
+    "設定 › 安全性 with developer mode %s shows %j",
+    async (developerMode, sections) => {
+      await api.patchServerSettings({ developerMode });
+      const utils = render(
+        <I18nProvider>
+          <SettingsPage />
+        </I18nProvider>,
+      );
+      fireEvent.click(utils.getByTestId("settings-security-entry"));
+      await utils.findByLabelText(s.sessionTtl);
+      expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
+      const shown = Array.from(
+        utils.container.querySelectorAll(".param-card .param-row__name, h2.settings__title"),
+      ).map((el) => el.textContent);
+      expect(shown).toEqual(sections);
+    },
+  );
+
   it("shows how many keys there are, when each was made, and which one signs", async () => {
     await openSection();
     const card = await waitFor(() => screen.getByTestId("set-signing-keys"));

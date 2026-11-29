@@ -1,10 +1,10 @@
 # Settings
 
-After reading this page, you will know what each of the six settings subpages covers, the range and default of every field on the General page, and which settings are not on the settings page and where to find them.
+After reading this page, you will know what each settings subpage covers, the range and default of every field on the General, Advanced and Security pages, and which settings are not on the settings page and where to find them.
 
 ## Opening settings
 
-Settings opens from the gear in the top bar. The settings home page has seven entries, from top to bottom: System update & backup, Global context, Roles, Task manuals, General, Theme, and User guide. The last one, "User guide", opens these guide pages; the other six are the settings subpages. The path at the top of a subpage links back up one level.
+Settings opens from the gear in the top bar. The settings home page lists its entries in four groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, General, Advanced, Security), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
 
 ## Settings outside the settings page
 
@@ -14,7 +14,7 @@ Settings opens from the gear in the top bar. The settings home page has seven en
 - **Outsource hiring cap** — Office tab › Outsource tab › Recruit a member, then open "Outsource cap". It can be set from 0 to 20 or "Unlimited"; the default is 3. Setting it to 0 pauses outsource assignment.
 - **Member-specific suggested replies** — "Suggested replies" in the chat header, one list per member, for both staff and outsource. The chat lists this member's sentences first, then "Chat suggestions" from General; identical sentences are shown only once. When the task an outsource member holds has a type, the suggested replies of that task manual come first. Reply cards this member opens also list these sentences, after the task manual's suggested replies and before "Reply-card suggestions".
 - **Scheduled messages, webhook endpoints** — Member details. See [Doing something on a schedule (Scheduled messages)](schedule.md) and [Send outside events to members automatically (webhooks)](webhook.md).
-- **Secrets** — The Secrets tab. See [Give members your account keys (secrets)](secrets.md).
+- **Secret** — The Secret tab. See [Give members your account keys (secrets)](secrets.md).
 
 ## System update & backup
 
@@ -22,28 +22,23 @@ From top to bottom:
 
 - **Current version** and **Update settings** (Receive beta versions, Automatic updates, Update check interval, Let the assistant tell me about new-version features) — For checking for updates, upgrading, and the purpose and default of each field, see "Advanced: upgrade settings" in [Install, upgrade, and uninstall](install.md).
 - **Backup health** — Whether scheduled backups keep producing restore points: "Backups are healthy", "Backups are failing", "Cannot tell". The card lists the latest scheduled backup, how long the failure has lasted, the freshness window, and the server diagnostic. "Cannot tell" does not mean there is no problem. For what each status means and how backup and restore work, see "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md).
-- **Signing keys** — The keys the server uses to issue login credentials and share links, at the bottom of this page. Login credentials for the console, members, and machines, and the links made by "Copy share link" (for files) and "Copy external link" (for comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
-  - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
-  - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
-  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
-
 ## Global context
 
 All the documents sent to members are on this page; after you save, members read the new content the next time.
 
-The two cards at the top, **User Language** and then **User additions**, can be edited at any time, developer mode or not:
+The two cards at the top, under "User preferences", are **User Language** and then **User additions**. They can be edited at any time, developer mode or not, so they carry no "editable" tag:
 
 - **User Language** tells members which language to write to you in. Every member reads it when it starts, before User additions; its character limit is 37500. Until you edit it, it follows the display language: Chinese gives the Chinese default, English (or not set) gives the English default. Once you edit it, members read your text whatever the display language. If you sync it to default, or save text that matches either default, it follows the display language again.
 - **User additions** has no character limit; every member reads it when it starts.
 
-The other documents are locked while developer mode is off (turn it on in Settings › General › Developer mode). While locked, the document rows are not marked "editable"; you can open a document and read it in full, but there is no edit button. Once developer mode is on, every document can be edited.
+The other documents are locked while developer mode is off (turn it on in Settings › Advanced › Developer mode). While locked, the document rows carry no "editable" tag; you can open a document and read it in full, but there is no edit button. Once developer mode is on, every document can be edited.
 
 The other documents come in three groups:
 
 | Group | Document | When members read it | Character limit |
 | --- | --- | --- | --- |
 | BOOT | System interaction | When each member starts | 150000 |
-| BOOT | Term glossary | When each member starts, right after User Language | — |
+| BOOT | Term glossary | When each member starts, right after User Language | 37500 |
 | BOOT | Boot steps (Claude Code) | Claude Code members follow it when they start | 37500 |
 | BOOT | Boot steps (Codex CLI) | Codex members follow it when they start | 37500 |
 | STOP | Stop | When a member is stopped | 37500 |
@@ -55,8 +50,8 @@ The other documents come in three groups:
 | TASK EVENTS | Your task is ready to be closed | Each time a task becomes ready to close | 37500 |
 
 - "Boot steps" is a single row in the list; open it to see one row per document, "Boot steps (Claude Code)" and "Boot steps (Codex CLI)", each opening its own page.
-- "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that a Chinese screen name from the table means the English term in the same row. Nobody can edit it, even with developer mode on; it changes only with a new release.
-- The character limits are factory values, and these fields are not on the General page. For a document with a limit, the card's title bar shows "current characters / limit".
+- "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that a Chinese screen name from the table means the English term in the same row. Sync to default brings back the table that shipped with this release.
+- The character limits are factory values, and these fields are not on the Advanced page. For a document with a limit, the card's title bar shows "current characters / limit".
 - Some documents begin with a read-only section written by the program (for example the member's name or the deadline), marked "Read-only (written by the program, not editable)"; you can only change the paragraphs after the read-only section. Saving replaces the editable part with the contents of the editor.
 - A document with default content is marked "In sync with default" or "Modified" on its card.
 - You are asked to confirm before saving. Take extra care with the boot steps: a broken version keeps members from coming online the next time they start, with no error message at all. "Default content" in the version history can sync the boot steps back to the factory content.
@@ -99,7 +94,7 @@ The working manual for each kind of task, in two groups: "Built-in" and "Custom"
 - When you add a manual with "Add task manual", the system generates its internal ID automatically; you do not need to fill it in and cannot. A new manual starts empty.
 - The display name can be changed directly in the title on the manual page; when it is left empty, the internal ID is shown.
 - Members can change a manual's purpose, fields, and SOP; when a member wants to change the SOP, it first opens a reply card and waits for your approval.
-- The SOP has a character limit, set by "Task manual SOP size cap" in "General".
+- The SOP has a character limit, set by "Task manual SOP size cap" in "Advanced".
 
 **Required information and identity keys**
 
@@ -135,12 +130,12 @@ For how to write a manual and choose identity keys and gates, see [Having AI fol
 Every Global context document, Duty, Insight, and task manual SOP has a version history:
 
 - System interaction, User Language, Boot steps, Stop, Accelerated stop, and the 5 task event documents each keep the last 10 changes; other documents (User additions, Duty, Insight, SOPs, and so on) keep the last 3. This counts saves, not time: a few small edits in a row push out the older versions, and versions pushed out cannot be recovered.
-- It opens from edit mode: after you press "Edit", the button row gains a "Version history" button.
+- It opens from the clock-on-a-page icon ("Version history") right after the pencil ("Edit") on the document's first line; you do not need to start editing first. While you are editing, the two icons are replaced by "Cancel" and "Done editing", so the history cannot be opened until you finish or cancel: a restore can never be overwritten by saving an older draft afterwards. In a task manual's 任務定義, only "What should be done?" (the SOP) has the history icon; the other two sections and the assigned-executor card have only the pencil.
 - Each row in the list shows when that version was replaced and who changed it. Click a row to open that version, and switch between "Version content" and "Changes vs current"; the comparison uses what is stored on the server and does not include unsaved changes in the editor.
 - "Restore this version" asks you to confirm first, then overwrites the current content; the current content is saved as a new version, so you can go back again after restoring.
 - For documents with default content (for example User additions, the Assistant's Duty and Insight, and built-in task manuals), the last row in the list is "Default content". Open it to view the content and the comparison, then press "Sync to default". The default content of "User additions" is empty, so syncing clears it. When a built-in task manual syncs to its default content, the whole manual (name, purpose, identity keys, SOP, and assigned executor) goes back to its default settings.
 - For task manuals, only the SOP keeps versions; changes to the purpose and identity keys keep none.
-- Lore entry titles and bodies also have a version history, keeping the last 3 changes for each entry. It opens from the entry's edit box on the Lore tab; see "Lore" in [Interface reference](interface.md).
+- Lore entry titles and bodies also have a version history, keeping the last 3 changes for each entry. It opens from the history icon on the entry's first line on the Lore tab; see "Lore" in [Interface reference](interface.md).
 - When a whole role or custom manual is deleted, its version history is deleted too and cannot be restored.
 - A version that is over the current character limit and not shorter than the current content is marked "Cannot restore" in the list, with the reason.
 
@@ -150,15 +145,26 @@ Each field on the screen, from top to bottom:
 
 | Parameter | Purpose | Range | Default |
 | --- | --- | --- | --- |
-| Session length | How long after you log in before you must enter your password again | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
-| Member login lifetime | How long before newly started staff and outsource members must get a new login credential; lowering it does not affect credentials already issued | 12 hours / 24 hours / 7 days / 30 days | 7 days |
+| Reply-card suggestions | Sentences you can insert with one click when answering a reply card, listed after the task manual's sentences and those specific to the member who opened the card | At most 20 sentences, at most 120 characters each | — |
+| Task-message suggestions | Sentences you can insert with one click when sending a message on a task, listed after the task manual's sentences | At most 20 sentences, at most 120 characters each | — |
+| Lore-message suggestions | Sentences you can insert with one click in a lore entry's message box | At most 20 sentences, at most 120 characters each | — |
+| Chat suggestions | Sentences shared by all member chats that you can insert with one click, listed after the member-specific sentences | At most 20 sentences, at most 120 characters each | — |
+| Due-soon lead time | How long before its due time a task starts counting as "Due soon"; individual tasks can set their own on the task card | 1 minute–30 days | 1 day |
+
+**Suggested replies**: the four lists are saved separately. The reply box of a reply card lists, in order: the "Suggested replies" of the task manual of the task the card belongs to, the sentences specific to the member who opened the card, and "Reply-card suggestions". The message box of a task card lists, in order: the "Suggested replies" of this task's task manual, and "Task-message suggestions". The chat with an outsource member lists, in order: the "Suggested replies" of the task manual of the task it holds, the sentences specific to this member, and "Chat suggestions". The message box of a lore card lists "Lore-message suggestions". Identical sentences are shown only once in each box. When there is no matching task, the task is ad-hoc, or a list has no sentences, that list is not shown. Clicking a sentence only puts it into the input box and does not send it for you; if the input box already has text, the sentence is added on a new line after it. A list can be left empty, in which case no suggestions are shown under the matching input box; when the chat or reply card list is empty, the member-specific sentences are still shown. A sentence over the character limit is rejected when saving, not shortened automatically.
+
+## Advanced
+
+Each field on the screen, from top to bottom:
+
+| Parameter | Purpose | Range | Default |
+| --- | --- | --- | --- |
 | Claude first notice | When a Claude member's memory reaches this share, Stop is sent asking it to wrap up and hand over | 1–89%, must be below the final call | 40% |
 | Claude final call | When memory reaches this share, the final call is sent and the handover happens automatically; after that the session is collected forcibly once the Accelerated stop deadline passes | 40–90% | 50% |
 | Codex first notice | After which memory compaction a Codex member is sent Stop | 1–10 rounds, must be below the final round | 1 less than the final round |
 | Codex final round | After this many memory compactions, the member refocuses automatically | 1–10 rounds | 3 rounds |
 | Accelerated stop deadline | How many seconds a member has to wrap up after Accelerated stop is pressed or the Claude final call is reached; the member is told this moment verbatim | 10–3600 seconds | 120 seconds |
 | Reassign handover timeout | After a reassignment, how long an outsource predecessor can go without updating the task before it is collected; every task update restarts the timer, and staff predecessors are not affected | 60–86400 seconds | 1800 seconds |
-| Machine credential lifetime | How long a machine's login credential is valid; machines renew it automatically before it expires, and a machine that misses renewal must be reinstalled; lowering it does not affect credentials already issued | 86400–34560000 seconds (1–400 days) | 30 days |
 | Login check interval | How often each machine checks again while Claude or Codex is signed in | 30–3600 seconds | 300 seconds |
 | Logged-out recheck interval | How often each machine checks again while Claude or Codex is signed out or the check failed | 30–3600 seconds | 30 seconds |
 | Disk usage interval | How often to measure the disk space OffiCraft uses on each machine; it only measures and deletes nothing | 600–86400 seconds | 3600 seconds |
@@ -167,7 +173,6 @@ Each field on the screen, from top to bottom:
 | Insight size cap | The most characters one role's Insight can have | 100–250000 | 37500 |
 | Task manual SOP size cap | The most characters one task manual's SOP can have | 100–250000 | 37500 |
 | Task step note size cap | The most characters one task step's note can have | 1000–100000 | 25000 |
-| Due-soon lead time | How long before its due time a task starts counting as "Due soon"; individual tasks can set their own on the task card | 1 minute–30 days | 1 day |
 | Secret card: time to retrieve | After you provide the content, how long the member has to retrieve it before the content is deleted and the card expires; affects only content provided afterwards | 1 minute–30 days | 24 hours |
 | Secret card: kept after retrieval | After the member first retrieves it, how long the content is kept, during which the member can retrieve it again; 0 means it is deleted on retrieval; affects only later retrievals | 0 seconds–1 day | 10 minutes |
 | Wake chat budget | The most characters of recent chat a member brings back when it wakes | 1000–13000 | 6000 |
@@ -176,10 +181,6 @@ Each field on the screen, from top to bottom:
 | Lore title size cap | The most characters a lore entry's title can have | 10–10000 | 200 |
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
 | Backups kept | How many database backups are kept | 1–20 | 5 |
-| Reply-card suggestions | Sentences you can insert with one click when answering a reply card, listed after the task manual's sentences and those specific to the member who opened the card | At most 20 sentences, at most 120 characters each | — |
-| Task-message suggestions | Sentences you can insert with one click when sending a message on a task, listed after the task manual's sentences | At most 20 sentences, at most 120 characters each | — |
-| Lore-message suggestions | Sentences you can insert with one click in a lore entry's message box | At most 20 sentences, at most 120 characters each | — |
-| Chat suggestions | Sentences shared by all member chats that you can insert with one click, listed after the member-specific sentences | At most 20 sentences, at most 120 characters each | — |
 | Developer mode | While off, every document in Global context except User Language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User Language and User additions are always editable | On / Off | Off |
 
 **Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
@@ -199,7 +200,22 @@ Each field on the screen, from top to bottom:
 - Daily backups and pre-upgrade backups each keep this many, so there can be up to twice as many files on disk.
 - Backups over the count are permanently deleted at the next backup and cannot be recovered.
 
-**Suggested replies**: the four lists are saved separately. The reply box of a reply card lists, in order: the "Suggested replies" of the task manual of the task the card belongs to, the sentences specific to the member who opened the card, and "Reply-card suggestions". The message box of a task card lists, in order: the "Suggested replies" of this task's task manual, and "Task-message suggestions". The chat with an outsource member lists, in order: the "Suggested replies" of the task manual of the task it holds, the sentences specific to this member, and "Chat suggestions". The message box of a lore card lists "Lore-message suggestions". Identical sentences are shown only once in each box. When there is no matching task, the task is ad-hoc, or a list has no sentences, that list is not shown. Clicking a sentence only puts it into the input box and does not send it for you; if the input box already has text, the sentence is added on a new line after it. A list can be left empty, in which case no suggestions are shown under the matching input box; when the chat or reply card list is empty, the member-specific sentences are still shown. A sentence over the character limit is rejected when saving, not shortened automatically.
+## Security
+
+Each field on the screen, from top to bottom:
+
+| Parameter | Purpose | Range | Default |
+| --- | --- | --- | --- |
+| Session length | How long after you log in before you must enter your password again | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
+| Member login lifetime | How long before newly started staff and outsource members must get a new login credential; lowering it does not affect credentials already issued | 12 hours / 24 hours / 7 days / 30 days | 7 days |
+| Machine credential lifetime | How long a machine's login credential is valid; machines renew it automatically before it expires, and a machine that misses renewal must be reinstalled; lowering it does not affect credentials already issued | 86400–34560000 seconds (1–400 days) | 30 days |
+
+Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced) is on:
+
+- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links made by "Copy share link" (for files) and "Copy external link" (for comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
+  - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
+  - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
+  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
 
 ## Theme
 
@@ -214,7 +230,7 @@ When you add a theme, the system makes a copy based on Office · Dark (no backgr
 - **Fonts** — "Body font" and "Title font" are each picked from a built-in list of safe fonts (including Chinese fonts such as Kaiti, Heiti, Songti, and rounded fonts); choose "Default (theme font)" to keep the original font.
 - **Avatars** — Staff avatar, Outsource avatar, CEO avatar, Assistant avatar; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB).
 - **Studio logo** — The logo at the top left of the top bar (PNG, JPEG, WEBP, max 64 KB).
-- **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secrets, Files, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
+- **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
 - **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with three layouts:
   - **Tile** — Repeats to fill the frame on both sides of the content column.
   - **Sides** — Places one copy of the same image on each side, without mirroring.

@@ -2,6 +2,7 @@
 // math is the viewer's LOCAL calendar; every "now" is a parameter.
 
 import type { Dict } from "../i18n/locales/zh";
+import { formatAbsolute, formatAbsoluteDate } from "./dateFormat";
 
 /** The server's shipped `task_due_soon_lead_minutes`. */
 export const DEFAULT_DUE_SOON_LEAD_MINUTES = 1440;
@@ -189,6 +190,12 @@ export function dueTsFromInputs(dateValue: string, timeValue: string): number | 
   const [h, min, sec] = t ? [Number(t[1]), Number(t[2]), 0] : [23, 59, 59];
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), h, min, sec);
   return Math.floor(d.getTime() / 1000);
+}
+
+/** A due moment as the cards write it: "11/30 09:06", or "11/30" when it has no
+ * time of its own; the year leads only in another year. */
+export function formatDue(dueTs: number, nowTs: number): string {
+  return hasDueTime(dueTs) ? formatAbsolute(dueTs, nowTs) : formatAbsoluteDate(dueTs, nowTs);
 }
 
 /** Whether a due moment carries a time of its own, i.e. is not 23:59:59 local. */

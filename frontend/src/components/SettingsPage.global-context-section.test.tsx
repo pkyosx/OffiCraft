@@ -4,9 +4,9 @@
 // of them) were never role definitions; they were printed on the 角色誌 page
 // only because that page existed first. This suite pins the split three ways:
 //
-//   1. POSITION on the landing, not mere presence — 全域情境 sits BETWEEN
-//      系統更新與備份 and 角色誌. Asserting existence would pass with the row
-//      appended last, which is a different page from the one that was asked for.
+//   1. POSITION on the landing, not mere presence — 全域情境 heads the 情境
+//      group, above 角色. Asserting existence would pass with the row appended
+//      last, which is a different page from the one that was asked for.
 //   2. The whole 事件程序文件 zone moved, INCLUDING 使用者自訂 — the one row the
 //      list prints that BOOT_DOC_ROWS does not own (its own route, no cap, its
 //      own allow_shrink). A move that left it behind would strand it under a
@@ -23,6 +23,7 @@ import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { SettingsPage } from "./SettingsPage";
 import { __resetMock } from "../api/mock";
+import { api } from "../api";
 
 const s = zh.settings;
 
@@ -36,11 +37,14 @@ function renderSettings() {
 
 type Utils = ReturnType<typeof renderSettings>;
 
-/** The landing rows' visible names, in DOM order. */
-function landingRowNames(utils: Utils): string[] {
-  return Array.from(
-    utils.container.querySelectorAll(".set-entries .set-entry__name")
-  ).map((el) => el.textContent ?? "");
+/** The landing's group headings, each with its rows' visible names, in DOM order. */
+function landingGroups(utils: Utils): [string, string[]][] {
+  return Array.from(utils.container.querySelectorAll(".set-group-label")).map((label) => [
+    label.textContent ?? "",
+    Array.from(label.nextElementSibling!.querySelectorAll(".set-entry__name")).map(
+      (el) => el.textContent ?? ""
+    ),
+  ]);
 }
 
 /** The breadcrumb's segment labels, in order (separators stripped). */
@@ -63,14 +67,32 @@ beforeEach(() => {
 });
 
 describe("T-a241 · 全域情境 as its own settings section", () => {
-  it("landing: 全域情境 sits between 系統更新與備份 and 角色誌", () => {
-    const utils = renderSettings();
-    const names = landingRowNames(utils);
-    // POSITION, not presence: the three are compared as an ordered slice, so a
-    // row appended at the end of the landing fails here.
-    expect(names.indexOf(s.globalContext)).toBeGreaterThan(-1);
-    expect(names.slice(0, 3)).toEqual([s.software, s.globalContext, s.roles]);
-  });
+  it.each([false, true])(
+    "landing: 情境, 系統, 外觀, 說明 headings, each over its own entries, in this order (developer mode %s)",
+    async (developerMode) => {
+      await api.patchServerSettings({ developerMode });
+      const utils = renderSettings();
+      expect(landingGroups(utils)).toEqual([
+        ["情境", ["全域情境", "角色", "任務手冊"]],
+        ["系統", ["系統更新與備份", "一般設定", "進階設定", "安全性"]],
+        ["外觀", ["主題"]],
+        ["說明", ["使用說明"]],
+      ]);
+      utils.unmount();
+
+      window.localStorage.setItem("oc.language", "en");
+      try {
+        expect(landingGroups(renderSettings())).toEqual([
+          ["Context", ["Global context", "Roles", "Task manuals"]],
+          ["System", ["System update & backup", "General", "Advanced", "Security"]],
+          ["Appearance", ["Theme"]],
+          ["Help", ["User guide"]],
+        ]);
+      } finally {
+        window.localStorage.removeItem("oc.language");
+      }
+    },
+  );
 
   it("全域情境 holds the whole 事件程序文件 zone, 使用者自訂 included", async () => {
     const { getByTestId, getByText } = await openGlobalContext();

@@ -1181,7 +1181,7 @@ export interface PasskeyCeremonyView {
   options: Record<string, unknown>;
 }
 
-/** One secret as the owner's Secrets page sees it. There is no value field:
+/** One secret as the owner's Secret page sees it. There is no value field:
  * no owner route returns a value, masked or otherwise. */
 export interface SecretView {
   id: string;
@@ -1209,7 +1209,7 @@ export interface SecretUpdateInput {
 
 export type SharedDocKind = "file" | "image" | "link";
 
-/** One shared document (檔案庫): not tied to any task, read by every member
+/** One shared document (收藏): not tied to any task, read by every member
  * by its `sd-` id. `url`/`mime`/`filename` describe the CURRENT version's blob;
  * for a link `url` is the external address. */
 export interface SharedDocView {

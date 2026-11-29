@@ -4,7 +4,7 @@
 // embedding sibling (SPEC §3.2 內嵌等我回覆卡 reuses the identical body field).
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { render, waitFor, fireEvent } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { TaskReplyCard } from "./TaskReplyCard";
 import type { ReplyCard } from "../api/adapter";
@@ -52,7 +52,7 @@ describe("TaskReplyCard markdown render (T-13af)", () => {
       mkCard({ body: "**注意**:\n- 會寄到客戶信箱\n- 無法撤回" })
     );
     const { container, findByTestId } = renderCard();
-    await findByTestId("task-reply-card");
+    fireEvent.click(await findByTestId("task-reply-card"));
     await waitFor(() => {
       expect(container.querySelector(".reply-card__body")).not.toBeNull();
     });
@@ -66,7 +66,7 @@ describe("TaskReplyCard markdown render (T-13af)", () => {
   it("sanitizes a malicious card.body — no raw HTML injected", async () => {
     __injectMockReplyCard(mkCard({ body: "<img src=x onerror=alert(1)>" }));
     const { container, findByTestId } = renderCard();
-    await findByTestId("task-reply-card");
+    fireEvent.click(await findByTestId("task-reply-card"));
     await waitFor(() => {
       expect(container.querySelector(".reply-card__body")).not.toBeNull();
     });
@@ -82,7 +82,7 @@ describe("TaskReplyCard markdown render (T-13af)", () => {
       mkCard({ summary: "要不要合 **fms #20054**（`919fe961`）？", body: "內文" })
     );
     const { container, findByTestId } = renderCard();
-    await findByTestId("task-reply-card");
+    fireEvent.click(await findByTestId("task-reply-card"));
     await waitFor(() => {
       expect(container.querySelector(".reply-card__summary")).not.toBeNull();
     });

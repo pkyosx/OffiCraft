@@ -1,6 +1,6 @@
 // ContentView — the body of a stored file, drawn the same way on every surface
 // that shows one: the preview overlay (chat attachments, task artifacts, a
-// 檔案庫 name), the 檔案庫 page, and the version readers. Each host keeps its
+// 收藏 name), the 收藏 page, and the version readers. Each host keeps its
 // own shell (header, download, share, comments, zoom, pager, Esc); this is only
 // what goes inside it.
 //

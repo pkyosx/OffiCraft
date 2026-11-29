@@ -49,11 +49,8 @@
 //     the role PATCH choke and the roster follows); the 版本紀錄 list carries NO
 //     預設內容 row (the server refuses a custom reset as not applicable — the affordance is honestly
 //     omitted); NO internal `role-….md` filename chip.
-//   • SEED role detail: name LOCKED (no pencil), the 版本紀錄 list DOES carry
-//     預設內容 (a file seed exists to restore).
-//
-// The reset affordance moved at d0c2ea3 (T-1f39): the doc card's standalone
-// 重置 became 版本紀錄, and the reset is that list's last row.
+//   • SEED role detail: name LOCKED (no rename pencil), the 版本紀錄 list DOES
+//     carry 預設內容 (a file seed exists to restore) as its last row.
 //   • 監控「新增機器 / 上線」: the same inline pattern — the machine row is
 //     created under the typed name (no real warden needed; the onboard row
 //     surfaces immediately), Esc collapses without creating.
@@ -135,19 +132,16 @@ test.describe('B10 · settings roles + monitor — inline create rows & gating',
       page.locator('.doc-card__file'),
       'the internal role file name must never render',
     ).not.toContainText(/role-.*\.md/);
-    // enter doc edit mode: a CUSTOM role offers 儲存/取消 but NO 重置.
-    // Scope to the ROLE doc card. The Insight card renders as DocCard's `extra`,
-    // a SIBLING of .doc-card, so its own edit affordance is outside this subtree
-    // already. (It used to be the per-role LessonsCard, removed in T-186.)
+    // 版本紀錄 sits on the role doc card's first line beside the pencil, no
+    // edit mode needed. The reset is the list's 預設內容 row
+    // (`doc-history-seed`), rendered only where SettingsPage wires `onReset`,
+    // i.e. for a seed role. The Insight card is DocCard's `extra`, a sibling of
+    // .doc-card, so scoping to the first .doc-card leaves it out.
     const roleDocCard = page.locator('.doc-card').first();
-    await roleDocCard.locator('.doc-btn--edit').click();
-    // d0c2ea3 (T-1f39) removed the standalone 重置 button from the doc card and
-    // put 版本紀錄 in its place; the reset became the version list's LAST row,
-    // 預設內容 (`doc-history-seed`), rendered only where `onReset` is wired.
-    // ⚠ So asserting a MISSING 重置 button here is now vacuously green — that
-    // node no longer exists for ANY document. The seed-only gating is asserted
-    // where it actually lives: open the list and demand the 預設內容 row be
-    // absent for a custom role (SettingsPage passes onReset only when isSeed).
+    await expect(
+      roleDocCard.getByTestId('doc-card-edit'),
+      'the role definition is edited from the pencil on its first line',
+    ).toBeEnabled();
     await roleDocCard.getByTestId('doc-history-entry-role_definition').click();
     const customHistory = roleDocCard.getByTestId('doc-history-list');
     await expect(customHistory, 'the 版本紀錄 list must open').toBeVisible();
@@ -157,7 +151,6 @@ test.describe('B10 · settings roles + monitor — inline create rows & gating',
     ).toHaveCount(0);
     await customHistory.getByTestId('doc-history-list-close').click();
     await expect(customHistory).toHaveCount(0);
-    await roleDocCard.locator('.doc-card__actions .doc-btn', { hasText: '取消' }).click();
     // rename via the title pencil InlineEdit
     await title.locator('.inline-edit__iconbtn').click();
     const nameInput = title.locator('.inline-edit__input');
@@ -166,8 +159,8 @@ test.describe('B10 · settings roles + monitor — inline create rows & gating',
     await expect(title, 'the title must show the committed rename').toContainText(ROLE_RENAMED);
     // roster follows (single truth role.name): the founding member's card in
     // the office roster reads the NEW role name.
-    // T-8f6e removed the ‹返回 back row — navigate up via the shared breadcrumb
-    // (nav.crumbs; the 角色 parent segment jumps back to the roles list).
+    // Navigate up via the shared breadcrumb (nav.crumbs; the 角色 parent
+    // segment jumps back to the roles list).
     await page.locator('nav.crumbs .crumbs__seg', { hasText: '角色' }).click();
     await expect(
       page.locator('.set-entry', { hasText: ROLE_RENAMED }),
@@ -181,12 +174,9 @@ test.describe('B10 · settings roles + monitor — inline create rows & gating',
       "the roster member card's role label must follow the rename",
     ).toContainText(ROLE_RENAMED);
 
-    // ── seed role (特助): locked name (no pencil), 重置 offered ──
-    // Matched on the role's own LABEL. It used to be '助理', which came from the
-    // persona's first body line — the roster row printed a one-line preview of
-    // `definition_md`. T-1170 removed both the field from the list answer and
-    // the preview from the row (owner-approved, card rc-a86771f4476f), so that
-    // text is no longer on this page at all.
+    // ── seed role (特助): locked name (no rename pencil), 預設內容 offered ──
+    // Matched on the role's own label: the roles list shows no preview of the
+    // definition text.
     await openSettings(page);
     await page.locator('.set-entry', { hasText: '角色' }).click();
     await page.locator('.set-entry', { hasText: '特助' }).first().click();
@@ -196,7 +186,6 @@ test.describe('B10 · settings roles + monitor — inline create rows & gating',
       'a seed role name is locked — no rename pencil',
     ).toHaveCount(0);
     const seedDocCard = page.locator('.doc-card').first();
-    await seedDocCard.locator('.doc-btn--edit').click();
     await seedDocCard.getByTestId('doc-history-entry-role_definition').click();
     const seedHistory = seedDocCard.getByTestId('doc-history-list');
     await expect(seedHistory, 'the 版本紀錄 list must open').toBeVisible();

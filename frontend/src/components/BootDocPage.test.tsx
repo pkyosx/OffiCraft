@@ -147,7 +147,6 @@ describe("BootDocPage", () => {
       expect(utils.getByTestId("doc-card-status-badge").textContent).toBe("已修改")
     );
     expect(utils.queryByTestId("doc-card-edit")).toBeNull();
-    expect(utils.queryByTestId("doc-card-replace-note")).toBeNull();
   });
 
   it("an open document locks and unlocks as developer mode is switched elsewhere", async () => {
@@ -201,26 +200,6 @@ describe("BootDocPage", () => {
     await waitFor(() =>
       expect(utils.queryByTestId("doc-card-editor")).toBeNull()
     );
-  });
-
-  it("says on screen that a save replaces the WHOLE document", async () => {
-    // 🔴 T-c33e. The per-section editor made this implicit — a row was the unit,
-    // so nothing else could be at risk. With one box over the whole text, the
-    // failure it prevents (pasting one proposed block over a long document
-    // document and saving the rest away) is silent and only recoverable through
-    // history, so the page has to SAY it. All three blocks, and before the
-    // editor is opened as well as after: the sentence is useless if it only
-    // appears once the paste has already happened.
-    for (const open of [renderSystem, renderClaude, renderCodex]) {
-      const utils = open();
-      const note = await utils.findByTestId("doc-card-replace-note");
-      expect(note.textContent).toBe(s.docReplaceNote);
-      fireEvent.click(await utils.findByTestId("doc-card-edit"));
-      expect(utils.getByTestId("doc-card-replace-note").textContent).toBe(
-        s.docReplaceNote
-      );
-      utils.unmount();
-    }
   });
 
   it("edits the whole editable half in ONE box", async () => {
@@ -290,11 +269,7 @@ describe("BootDocPage", () => {
     await api.saveBootDoc("boot_sequence", "claude", "第二版\n");
 
     const utils = renderClaude();
-    // 版本紀錄 stands in the EDIT toolbar, where 重置 used to — the same place
-    // every other document in 設定 keeps it (T-c33e made these three consistent
-    // with it; before, they had no edit mode to put it behind).
-    fireEvent.click(await utils.findByTestId("doc-card-edit"));
-    fireEvent.click(await utils.findByText(s.historyTitle));
+    fireEvent.click(await utils.findByRole("button", { name: `${s.historyTitle} ${s.bootClaudeName}` }));
     const list = await utils.findByTestId("doc-history-list");
     await waitFor(() =>
       expect(within(list).queryByText(s.historyLoading)).toBeNull()
@@ -324,8 +299,7 @@ describe("BootDocPage", () => {
     const utils = renderClaude();
     await utils.findAllByText(/被改壞的啟動步驟/);
 
-    fireEvent.click(await utils.findByTestId("doc-card-edit"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-boot_sequence"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-boot_sequence"));
     fireEvent.click(await utils.findByTestId("doc-history-seed-open"));
     fireEvent.click(await utils.findByTestId("doc-history-modal-restore"));
     // Destructive, so it is confirmed — moving it must not have made it cheaper.
@@ -346,14 +320,10 @@ describe("BootDocPage", () => {
     );
   });
 
-  it("a failed read says so and offers NO recovery door — the accepted cost of putting the restore behind edit mode", async () => {
-    // ⚠️ This case asserts a COST, not a virtue, and the sentence matters
-    // because the next person will read the gap as a bug and "fix" it. The
-    // restore used to stand outside edit mode precisely because a broken boot
-    // sequence means agents never come online, so there is nobody left to fix
-    // it. The owner was shown that on card rc-f1950f4d286e and chose option 2
-    // ("完全照 insight") anyway. So: read fails ⇒ no editor ⇒ no history entry
-    // ⇒ no restore, and the page says only that the read failed.
+  it("a failed read says so and offers neither 編輯 nor 版本紀錄, while a page whose read succeeds reaches the factory restore", async () => {
+    // ⚠️ Owner ruling (rc-f1950f4d286e, 「完全照 insight」): no restore from a
+    // page whose read failed, although a broken boot sequence leaves no agent
+    // online to fix it. The gap is accepted, not a bug.
     vi.spyOn(api, "getBootDoc").mockRejectedValue(new Error("boom"));
     const utils = renderClaude();
 
@@ -365,13 +335,8 @@ describe("BootDocPage", () => {
     utils.unmount();
     vi.restoreAllMocks();
 
-    // PAIRED CONTROL. Every assertion above is an absence, and a page that
-    // rendered nothing at all would satisfy all of them. So a second page whose
-    // read SUCCEEDS must reach the restore — otherwise this case would stay
-    // green with the recovery path deleted outright rather than merely gated.
     const ok = renderClaude();
-    fireEvent.click(await ok.findByTestId("doc-card-edit"));
-    fireEvent.click(ok.getByTestId("doc-history-entry-boot_sequence"));
+    fireEvent.click(await ok.findByTestId("doc-history-entry-boot_sequence"));
     expect(await ok.findByTestId("doc-history-seed-open")).toBeTruthy();
   });
 
@@ -511,7 +476,6 @@ describe("BootDocPage", () => {
     await api.patchServerSettings({ docCapCharsSystemInteraction: shipped });
 
     const utils = renderSystem();
-    fireEvent.click(await utils.findByTestId("doc-card-edit"));
     fireEvent.click(
       await utils.findByTestId("doc-history-entry-system_interaction")
     );
@@ -586,8 +550,7 @@ describe("BootDocPage", () => {
     // These three documents keep 10 revisions, everything else keeps 3 — and
     // the number is on the surface that USES it.
     const utils = renderSystem();
-    fireEvent.click(await utils.findByTestId("doc-card-edit"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-system_interaction"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-system_interaction"));
     const list = await utils.findByTestId("doc-history-list");
     expect(list.textContent ?? "").toContain("10");
   });

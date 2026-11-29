@@ -50,8 +50,8 @@ afterEach(() => {
 /** Render a card, wait for its load to land, and open the editor. */
 async function openEditor(ui: React.ReactElement) {
   const utils = render(<I18nProvider>{ui}</I18nProvider>);
-  const editBtn = await utils.findByText(s.edit);
-  await waitFor(() => expect(editBtn.closest("button")!.disabled).toBe(false));
+  const editBtn = await utils.findByRole("button", { name: `${s.edit} ${mp.insight}` });
+  await waitFor(() => expect((editBtn as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(editBtn);
   fireEvent.change(utils.container.querySelector(".doc-editor")!, {
     target: { value: "一段新的內容" },

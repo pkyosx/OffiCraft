@@ -10,8 +10,8 @@
 //      recovery path. It was measured on a TOP-LEVEL restore button, and the
 //      owner removed that button on 2026-08-14 (card rc-f1950f4d286e, option 2:
 //      "完全照 insight") with the cost stated on the card. So the geometry
-//      claim now applies to where the restore actually lives: inside edit mode,
-//      in the history list's 預設內容 row. That is what this file measures, and
+//      claim now applies to where the restore actually lives: the history icon
+//      beside the pencil, then the list's 預設內容 row. That is what this file measures, and
 //      it is a WEAKER guarantee than the retired one by exactly the amount the
 //      owner chose to give up — a page whose read failed reaches no restore at
 //      all. Do not add a top-level button back to satisfy this file.
@@ -71,7 +71,6 @@ for (const width of [320, 375, 390, 1040]) {
       const over = (el: Element) => el.scrollWidth - el.clientWidth;
       return {
         head: over(document.querySelector(".doc-card__head")!),
-        note: over(document.querySelector(".doc-card__note")!),
         card: over(document.querySelector(".doc-card")!),
         surface: over(document.querySelector(".settings")!),
         page:
@@ -122,10 +121,10 @@ for (const width of [320, 375, 390, 1040]) {
     for (const [where, o] of Object.entries(editSpill)) {
       expect(o, `${where} horizontal overflow while editing`).toBeLessThanOrEqual(1);
     }
-    // (4) The recovery path is reachable AT THIS WIDTH. It is behind edit mode
-    // now (see the header), so the walk starts here — and the point of doing it
-    // on a phone is that every box on the way must be pressable, not merely
-    // present: the history entry, then the 預設內容 row inside the list.
+    // (4) The recovery path is reachable AT THIS WIDTH: the history icon beside
+    // the pencil (back in reading mode), then the 預設內容 row inside the list.
+    // On a phone every box on the way must be pressable, not merely present.
+    await cmp.getByRole("button", { name: "取消", exact: true }).click();
     const entry = cmp.getByTestId("doc-history-entry-boot_sequence");
     await expect(entry).toBeVisible();
     const entryBox = (await entry.boundingBox())!;
@@ -134,7 +133,7 @@ for (const width of [320, 375, 390, 1040]) {
       entryBox.x + entryBox.width,
       "版本紀錄 right edge vs viewport"
     ).toBeLessThanOrEqual(width + 0.5);
-    expect(entryBox.width, "版本紀錄 tappable width").toBeGreaterThan(40);
+    expect(entryBox.width, "版本紀錄 tappable width").toBeGreaterThanOrEqual(23.5);
 
     await entry.click();
     const seed = cmp.getByTestId("doc-history-seed-open");

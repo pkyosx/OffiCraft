@@ -2,7 +2,7 @@
 
 After reading this page, you can control who gets into the console, prepare before opening access from your phone or from outside, and know which keys and files you need to keep safe.
 
-Behind the console is your entire studio: members have wide permissions on your computer, and the Secrets tab holds the account keys you have handed to members. So set up how you sign in to the console first, and only then think about connecting from outside.
+Behind the console is your entire studio: members have wide permissions on your computer, and the Secret tab holds the account keys you have handed to members. So set up how you sign in to the console first, and only then think about connecting from outside.
 
 ---
 
@@ -62,7 +62,7 @@ For a description of the settings screen, see "Account security and sign-in" in 
 
 ## Session length
 
-How long you stay signed in before you have to sign in again is set in **Settings › General › Session length**. You can choose 12 hours, 24 hours, 7 days, or 30 days; the default is 24 hours. A new setting takes effect from your next sign-in.
+How long you stay signed in before you have to sign in again is set in **Settings › Security › Session length**. You can choose 12 hours, 24 hours, 7 days, or 30 days; the default is 24 hours. A new setting takes effect from your next sign-in.
 
 If the console is reached from outside, or you sign in on devices other people can also use, a shorter setting is recommended.
 
@@ -70,7 +70,7 @@ If the console is reached from outside, or you sign in on devices other people c
 
 ## Secrets and vault.key
 
-The values in the Secrets tab, and the content of Secret reply cards that has not yet been deleted, are encrypted with a file called `vault.key` before being stored in the database. `vault.key`, the database, and the automatic backups all sit in the same folder on the same computer, and normally you do not need to deal with them. Restoring from a backup on the same computer does not require touching `vault.key` either.
+The values in the Secret tab, and the content of Secret reply cards that has not yet been deleted, are encrypted with a file called `vault.key` before being stored in the database. `vault.key`, the database, and the automatic backups all sit in the same folder on the same computer, and normally you do not need to deal with them. Restoring from a backup on the same computer does not require touching `vault.key` either.
 
 You only need to be careful when you copy a database backup to another computer (for example, when you change computers): backups do not include `vault.key`, so take `vault.key` along with them. Otherwise the existing secrets cannot be read and can only be deleted and created again. Leaving `vault.key` out of backups is deliberate: someone who gets hold of only a backup cannot decrypt the secrets inside it.
 
@@ -84,13 +84,13 @@ Signing keys are what OffiCraft uses to prove that sign-ins and share links are 
 
 If you suspect a sign-in or a share link has leaked:
 
-1. Go to the "Signing keys" card at the bottom of **Settings › System update & backup** and press "Create a new key". The new key takes over immediately, and nobody who is signed in is signed out.
+1. Turn on "Developer mode" in **Settings › Advanced**, go to the "Signing keys" card in **Settings › Security** and press "Create a new key". The new key takes over immediately, and nobody who is signed in is signed out.
 2. Wait until every machine has come online at least once, so that it switches to the new key.
 3. Press "Remove" next to the old key.
 
 **Removing cannot be undone and takes effect immediately**: every sign-in and share link signed with the old key stops working, and people holding those links are not notified. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
 
-For a description of the Signing keys card, see "System update & backup" in [Settings](settings.md). For how long members and machines each stay signed in, see "General" in [Settings](settings.md).
+For a description of the Signing keys card, see "Security" in [Settings](settings.md). For how long you, members and machines each stay signed in, see the same "Security" section.
 
 ---
 

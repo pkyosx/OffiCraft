@@ -21,7 +21,7 @@ import { SettingsPage } from "../../src/components/SettingsPage";
 const SENTENCE =
   "收到，這個我看過了。先照你說的做，但倉庫那邊的位子要等他們週一回覆才能確定。";
 
-export function SettingsSuggestedRepliesStory() {
+export function SettingsSuggestedRepliesStory({ developerMode = false }: { developerMode?: boolean }) {
   // 🔴 SEED FIRST, MOUNT SECOND. SettingsPage reads /api/settings once when it
   // mounts and does not re-read; seeding after that leaves the editor showing
   // its empty state and the guard measuring a field that is not on screen.
@@ -32,6 +32,7 @@ export function SettingsSuggestedRepliesStory() {
       suggestedRepliesTaskMessage: [SENTENCE],
       displayTheme: "",
       displayThemeSchedule: [],
+      developerMode,
     });
     setToken("ct-owner-token");
     setReady(true);

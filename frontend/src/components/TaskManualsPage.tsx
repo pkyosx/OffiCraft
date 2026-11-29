@@ -35,7 +35,7 @@
 //                   雇用數量 = −/＋ stepper + 無限 (wire
 //                   copies=0 = unlimited, spec TaskManualDTO).
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
@@ -57,15 +57,16 @@ import { ContentView } from "./ContentView";
 import { InlineEdit } from "./InlineEdit";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import { DocumentHistoryEntry } from "./DocumentHistoryEntry";
+import { EditHistoryIcons, EditIconButton } from "./DocHeadIcons";
 import { DocUsage } from "./DocUsage";
 import "./stepper.css";
+import { TitleWithInfo } from "./InfoHint";
 import { ConfirmModal } from "./ConfirmModal";
 import { CODEX_MODEL_OPTIONS, MODEL_QUICK_PICKS, EFFORTS } from "./ModelEffortEditor";
 import {
   BriefcaseIcon,
   ChevronRightIcon,
   FileTextIcon,
-  PencilIcon,
   TrashIcon,
   UserIcon,
 } from "./icons";
@@ -370,6 +371,7 @@ export function TaskManualHub({
   onOpenDefinition: () => void;
 }) {
   const { t } = useI18n();
+  const defEntryId = useId();
   return (
     <div className="settings">
       <Breadcrumbs items={crumbs} />
@@ -402,6 +404,7 @@ export function TaskManualHub({
           type="button"
           className="set-entry manual-entry"
           data-testid="manual-entry-definition"
+          aria-labelledby={`${defEntryId}-name`}
           onClick={onOpenDefinition}
         >
           <span className="set-entry__icon set-entry__icon--blue">
@@ -409,10 +412,7 @@ export function TaskManualHub({
           </span>
           <span className="set-entry__body">
             <span className="set-entry__name">
-              {t.settings.manualTabDefinition}
-            </span>
-            <span className="set-entry__sub">
-              {t.settings.manualDefEntrySub}
+              <span id={`${defEntryId}-name`}>{t.settings.manualTabDefinition}</span>
             </span>
           </span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
@@ -420,7 +420,10 @@ export function TaskManualHub({
       </div>
 
       <div className="manual-section-label">
-        {t.settings.manualSuggestedRepliesSection}
+        <TitleWithInfo
+          title={t.settings.manualSuggestedRepliesSection}
+          hint={t.settings.manualSuggestedRepliesSub}
+        />
       </div>
       <TaskManualSuggestedRepliesCard typeKey={manual.typeKey} />
     </div>
@@ -433,7 +436,6 @@ function TaskManualSuggestedRepliesCard({ typeKey }: { typeKey: string }) {
     useTaskManualSuggestedRepliesContext();
   return (
     <div className="manual-reply-suggestions-card" data-testid="manual-reply-suggestions">
-      <div className="manual-reply-suggestions-card__sub">{t.settings.manualSuggestedRepliesSub}</div>
       {loaded ? (
         <SuggestedRepliesEditor
           label={t.settings.manualSuggestedRepliesSection}
@@ -511,10 +513,9 @@ export function TaskManualDefinitionPage({
           </span>
         )}
       </h1>
-      {/* 版本紀錄 lives in this card's own edit toolbar (T-1f39, owner
-        * 2026-07-31) and covers the SOP ONLY — this page also edits 用途 and
-        * 識別鍵, which are not versioned at all, so the list names the SOP in
-        * both its heading and its note. */}
+      {/* 版本紀錄 sits after block ③'s pencil and covers the SOP ONLY — this
+        * page also edits 用途 and 識別鍵, which are not versioned at all, so
+        * the list names the SOP in both its heading and its note. */}
       {loadError && (
         <div className="set-error" data-testid="manual-doc-load-error">
           {t.settings.manualsLoadError}
@@ -557,13 +558,14 @@ function autosize(el: HTMLTextAreaElement | null) {
 type DefBlock = 1 | 2 | 3;
 
 /** One block's edit switch, sitting at the end of that block's own heading:
- * 編輯 while the block is read-only, 取消/完成編輯 while it is open. It knows
- * nothing about the other two blocks — any number of them may be open at once.
+ * the pencil (and, for ③, the 版本紀錄 icon after it) while the block is
+ * read-only, 取消/完成編輯 while it is open. It knows nothing about the other two
+ * blocks — any number of them may be open at once.
  *
  * Module-level on purpose. Declared inside DefinitionCard it would be a new
- * component type on every keystroke, remounting `children` — and block ③'s
- * child is the 版本紀錄 entry, whose open list would close itself the moment the
- * SOP draft changed underneath it. */
+ * component type on every keystroke, remounting `history` — the 版本紀錄
+ * entry, whose open list would close itself the moment a draft changed
+ * underneath it. */
 function SectionEditSwitch({
   block,
   sectionTitle,
@@ -572,25 +574,24 @@ function SectionEditSwitch({
   onEdit,
   onCancel,
   onDone,
-  children,
+  history,
 }: {
   block: DefBlock;
   /** The block's own question — the only thing that tells the three otherwise
-   * identical 編輯 buttons apart for a screen reader. */
+   * identical pencils apart for a screen reader. */
   sectionTitle: string;
   editing: boolean;
   busy: boolean;
   onEdit: () => void;
   onCancel: () => void;
   onDone: () => void;
-  /** Extra controls for this block's edit row (block ③'s 版本紀錄 entry). */
-  children?: ReactNode;
+  /** Block ③'s 版本紀錄 entry, drawn after the pencil. */
+  history?: ReactNode;
 }) {
   const { t, msg } = useI18n();
   if (editing) {
     return (
       <div className="manual-sec__switch doc-card__actions">
-        {children}
         <button
           type="button"
           className="doc-btn"
@@ -613,26 +614,26 @@ function SectionEditSwitch({
     );
   }
   return (
-    <button
-      type="button"
-      className="manual-sec__switch doc-btn doc-btn--edit"
-      aria-label={msg.manualEditSection(sectionTitle)}
-      data-testid={`manual-def-edit-${block}`}
-      onClick={onEdit}
-    >
-      <PencilIcon size={14} />
-      <span>{t.settings.edit}</span>
-    </button>
+    <span className="manual-sec__switch">
+      <EditHistoryIcons
+        edit={{
+          label: msg.manualEditSection(sectionTitle),
+          testId: `manual-def-edit-${block}`,
+          onClick: onEdit,
+        }}
+        history={history}
+      />
+    </span>
   );
 }
 
 /** 任務定義 — the three numbered sections (spec T-8a4a, mockup
  * att-fed0a5a3d1fa). §1「這是什麼任務?」/ §2「需要哪些資訊?」/ §3「該怎麼做?」
  * are edited SEPARATELY (owner 2026-07-31, proposal P1): each block carries its
- * own 編輯 switch in its own heading, and 完成編輯 writes a PATCH holding THAT
+ * own pencil in its own heading, and 完成編輯 writes a PATCH holding THAT
  * BLOCK'S KEY ALONE ({purpose} / {fields} / {sopMd}). The card-wide single
  * switch it replaces is why the 版本紀錄 entry read as the page's: only the SOP
- * is versioned, so the entry now lives in block ③'s edit row and nowhere else.
+ * is versioned, so the entry sits after block ③'s pencil and nowhere else.
  *
  * ALL THREE MAY BE OPEN AT ONCE, each holding its own draft (owner 2026-07-31,
  * superseding the one-block-at-a-time rule this shipped with). That rule
@@ -775,9 +776,8 @@ function DefinitionCard({
         onEdit={() => startEdit(block)}
         onCancel={() => cancelEdit(block)}
         onDone={() => void commit(block)}
-      >
-        {extra}
-      </SectionEditSwitch>
+        history={extra}
+      />
     );
   }
 
@@ -813,10 +813,11 @@ function DefinitionCard({
       <section className="manual-sec" data-testid="manual-section-1">
         <div className="manual-sec__head">
           <span className="manual-sec__num">1</span>
-          <span className="manual-sec__title">{t.settings.manualQ1}</span>
+          <span className="manual-sec__title">
+            <TitleWithInfo title={t.settings.manualQ1} hint={t.settings.manualQ1Hint} />
+          </span>
           {switchFor(1, t.settings.manualQ1)}
         </div>
-        <div className="manual-sec__sub">{t.settings.manualQ1Hint}</div>
         {openBlocks.has(1) ? (
           <textarea
             ref={purposeRef}
@@ -844,10 +845,11 @@ function DefinitionCard({
       <section className="manual-sec" data-testid="manual-section-2">
         <div className="manual-sec__head">
           <span className="manual-sec__num">2</span>
-          <span className="manual-sec__title">{t.settings.manualQ2}</span>
+          <span className="manual-sec__title">
+            <TitleWithInfo title={t.settings.manualQ2} hint={t.settings.manualQ2Hint} />
+          </span>
           {switchFor(2, t.settings.manualQ2)}
         </div>
-        <div className="manual-sec__sub">{t.settings.manualQ2Hint}</div>
         {openBlocks.has(2) ? (
           <div className="manual-fields" data-testid="manual-fields-editor">
             {fieldsDraft.map((f, idx) => (
@@ -952,8 +954,9 @@ function DefinitionCard({
       <section className="manual-sec" data-testid="manual-section-3">
         <div className="manual-sec__head">
           <span className="manual-sec__num">3</span>
-          <span className="manual-sec__title">{t.settings.manualQ3}</span>
-          <span className="manual-sec__aside">{t.settings.manualQ3Hint}</span>
+          <span className="manual-sec__title">
+            {t.settings.manualQ3}
+          </span>
           {/* T-100. The SOP has been capped all along and this page showed the
             * number nowhere, so the owner met the cap as a refusal AFTER
             * writing. The cap comes off THIS MANUAL's own answer — the two
@@ -973,7 +976,7 @@ function DefinitionCard({
             testId="manual-sop-usage"
           />
           {/* 版本紀錄 — the ONLY place it appears on this page: only the SOP is
-            * versioned, and this is the SOP's own edit row. Only a built-in
+            * versioned, so it sits after the SOP's own pencil. Only a built-in
             * manual has a 預設內容 row, and going back to it rewrites the whole
             * manual, not just the SOP — hence its own confirmation. */}
           {switchFor(
@@ -982,6 +985,7 @@ function DefinitionCard({
             <DocumentHistoryEntry
               kind="task_manual_sop"
               docKey={manual.typeKey}
+              subject={t.settings.manualQ3}
               title={t.settings.historySopTitle}
               note={t.settings.historySopSub}
               currentContent={{ sop_md: manual.sopMd }}
@@ -996,24 +1000,7 @@ function DefinitionCard({
                   : undefined
               }
               seedConfirm={t.settings.historyManualSeedConfirm}
-              // A restore rewrote the SOP under the editor — leaving the draft
-              // up would turn 完成編輯 into an undo of the restore.
-              onRestored={async () => {
-                // 🔴 `finally`, not a plain sequence: the restore has ALREADY
-                // landed by the time this runs, so the draft below is stale no
-                // matter what the re-read does. T-91 wrapped the re-read in
-                // DocumentHistoryEntry so a failed re-read stops showing as a
-                // failed restore — but that made a rejection here SKIP the
-                // line below and then get swallowed, which closed the modal
-                // silently and left the editor holding the pre-restore draft.
-                // Leaving edit mode is what the comment above promises; it
-                // must not be conditional on the re-read succeeding.
-                try {
-                  await onRestored?.();
-                } finally {
-                  cancelEdit(3);
-                }
-              }}
+              onRestored={() => onRestored?.()}
               disabled={savingBlock === 3}
             />
           )}
@@ -1252,15 +1239,11 @@ function AssigneeCard({
               {assigneeText()}
             </span>
           </span>
-          <button
-            type="button"
-            className="doc-btn doc-btn--edit"
+          <EditIconButton
+            label={t.settings.edit}
             onClick={startEdit}
-            data-testid="manual-assignee-edit"
-          >
-            <PencilIcon size={14} />
-            <span>{t.settings.edit}</span>
-          </button>
+            testId="manual-assignee-edit"
+          />
         </div>
       ) : (
         <div className="manual-assignee-editor" data-testid="manual-assignee-editor">

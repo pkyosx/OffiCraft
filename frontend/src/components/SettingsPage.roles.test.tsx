@@ -105,7 +105,7 @@ describe("SettingsPage · #settings/roles deep-link (T-f074 正職 ➕👤)", ()
     // (findAll — the localized title renders in both the breadcrumb and the h1)
     const titles = await utils.findAllByText(zh.office.role.assistant);
     expect(titles.length).toBeGreaterThan(0);
-    await utils.findAllByText(s.edit);
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     expect(utils.getByTestId("doc-card-status-badge").textContent).toBe(
       "與預設內容同步"
     );
@@ -394,27 +394,24 @@ describe("SettingsPage · 自訂角色 改名 (custom-only rename)", () => {
   it("offers NO rename on a seed role's detail page", async () => {
     const utils = await openRolesLog();
     fireEvent.click(utils.getByText(zh.office.role.assistant));
-    await utils.findAllByText(zh.settings.edit); // 編輯 renders (doc + insight cards)
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     expect(utils.queryByLabelText(zh.settings.renameRole)).toBeNull();
   });
 });
 
 describe("SettingsPage · 角色詳情 版本紀錄", () => {
-  // T-1f39 (owner 2026-07-31): 重置 lost its own button — the slot now holds
-  // 版本紀錄, and the reset survives as the 預設內容 row inside it. The role
-  // page is where the SEED/CUSTOM split still has to hold: a seed role has a
-  // file to go back to, a custom one does not (the server refuses its reset as not applicable), so
+  // The reset is the 預設內容 row inside 版本紀錄. The role page is where the
+  // SEED/CUSTOM split still has to hold: a seed role has a file to go back to,
+  // a custom one does not (the server refuses its reset as not applicable), so
   // the row must be there for one and absent for the other.
-  it("edit mode offers a way back to the seed on a seed role but NOT on a custom role", async () => {
+  it("版本紀錄 offers a way back to the seed on a seed role but NOT on a custom role", async () => {
     const utils = await openRolesLog();
 
-    // Seed assistant: edit mode carries 版本紀錄, whose list ends in 預設內容.
+    // Seed assistant: 版本紀錄's list ends in 預設內容.
     fireEvent.click(utils.getByText(zh.office.role.assistant));
-    fireEvent.click((await utils.findAllByText(zh.settings.edit))[0]);
-    fireEvent.click(utils.getByTestId("doc-history-entry-role_definition"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-role_definition"));
     expect(await utils.findByTestId("doc-history-seed")).toBeTruthy();
     fireEvent.click(utils.getByTestId("doc-history-list-close"));
-    fireEvent.click(utils.getByText(zh.settings.cancel));
     // Back to the list via the 角色誌 breadcrumb (T-8f6e: no back button).
     fireEvent.click(utils.getByRole("button", { name: zh.settings.roles }));
 
@@ -428,14 +425,12 @@ describe("SettingsPage · 角色詳情 版本紀錄", () => {
     await api.saveRole(custom.key, { definitionMd: "第零版定義" });
     await api.saveRole(custom.key, { definitionMd: "第一版定義" });
     fireEvent.click(utils.getByText("研究員"));
-    fireEvent.click((await utils.findAllByText(zh.settings.edit))[0]);
-    fireEvent.click(utils.getByTestId("doc-history-entry-role_definition"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-role_definition"));
     const list = await utils.findByTestId("doc-history-list");
     await waitFor(() =>
       expect(list.querySelectorAll(".doc-hist__item").length).toBeGreaterThan(0)
     );
     expect(utils.queryByTestId("doc-history-seed")).toBeNull();
     fireEvent.click(utils.getByTestId("doc-history-list-close"));
-    expect(utils.getByText(zh.settings.doneEdit)).toBeTruthy(); // still editable
   });
 });

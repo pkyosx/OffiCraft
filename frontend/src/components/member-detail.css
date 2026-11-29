@@ -569,6 +569,7 @@
   gap: 10px;
 }
 .mp-lessons__title {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -589,20 +590,20 @@
   gap: 8px;
 }
 /* Same phone shape as the Duty card head (`.doc-card__head`, settings.css):
- * the row wraps instead of shrinking. Without it the edit row's three buttons
- * squeeze the title group to zero width, the title stacks one glyph per line,
- * and the badge and count paint over 版本紀錄. The title group wraps too, so a
- * long label, badge and count fall to their own lines rather than overflow. */
+ * reading keeps the pencil + history pair on the first line while the title
+ * group (growing, not just shrinking) wraps its label, badge and count; editing
+ * wraps the head, because 取消／完成編輯 never fit beside the title. */
 @media (max-width: 720px) {
-  .mp-lessons__head,
+  .mp-lessons__head {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
   .mp-lessons__title {
     flex-wrap: wrap;
   }
-}
-.mp-lessons__note {
-  margin-top: 4px;
-  font-size: 12px;
-  color: var(--color-text-muted);
+  .mp-lessons__head--editing {
+    flex-wrap: wrap;
+  }
 }
 .mp-lessons__body {
   margin-top: 12px;

@@ -60,7 +60,12 @@
     "--color-select": "#2d4127",
     "--color-shadow": "#3a2c1e",
     "--color-status-duplicated": "#3a3c3a",
-    "--color-step-progress": "#4e3809",
+    "--color-step-done": "#348634",
+    "--color-step-pending": "#857f77",
+    "--color-step-progress": "#16808b",
+    "--color-step-superseded": "#706b64",
+    "--color-step-waiting-external": "#8155b8",
+    "--color-step-waiting-owner": "#ad7212",
     "--color-success": "#22431d",
     "--color-surface-sunken": "#b8ab98",
     "--color-switch-on": "#4f8a3e",
@@ -91,7 +96,7 @@
       "replies.empty": "✓ 目前沒有待處理的請示，2027 輕鬆開局 🎆",
       "settings.historyEmpty": "還沒有保留任何版本 ✨",
       "settings.manualSuggestedRepliesEmpty": "這類任務還沒有專屬的句子。✨",
-      "sharedDocs.empty": "檔案庫裡還沒有檔案 ✨",
+      "sharedDocs.empty": "收藏裡還沒有項目 ✨",
       "tasks.artifacts.empty": "還沒有產物 ✨",
       "tasks.emptyNone": "目前沒有任務，2027 的第一筆從這裡開始 ✨"
     },
@@ -108,7 +113,7 @@
       "replies.empty": "✓ No pending asks — an easy start to 2027 🎆",
       "settings.historyEmpty": "No revisions retained yet ✨",
       "settings.manualSuggestedRepliesEmpty": "This task type has no sentences of its own yet. ✨",
-      "sharedDocs.empty": "No files yet ✨",
+      "sharedDocs.empty": "No items yet ✨",
       "tasks.artifacts.empty": "No artifacts yet ✨",
       "tasks.emptyNone": "No tasks yet — the first one of 2027 starts here ✨"
     }

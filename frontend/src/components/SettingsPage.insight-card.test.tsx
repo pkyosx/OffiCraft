@@ -29,12 +29,13 @@
 // not prove the cockpit hears an `insight` SSE delta. The server test proves the
 // frame is published; nothing automated joins the two ends.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, within } from "@testing-library/react";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { render, fireEvent, within, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
 import { SettingsPage } from "./SettingsPage";
+import { infoHintText } from "../test/infoHint";
 import { __resetMock, mockApi } from "../api/mock";
 import { DOC_CAP_CHARS_DEFAULTS } from "../api/docCap";
 
@@ -58,7 +59,7 @@ async function openRolePage(roleLabel: string, dict: typeof zh | typeof en = zh)
   );
   fireEvent.click(utils.getByText(dict.settings.roles));
   fireEvent.click(await utils.findByText(roleLabel));
-  await utils.findAllByText(dict.settings.edit);
+  await utils.findAllByRole("button", { name: `${dict.settings.edit} ${dict.settings.dutyHeading}` });
   return utils;
 }
 
@@ -80,11 +81,9 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     expect(duty).toBeTruthy();
     const dutyHead = duty!.querySelector(".doc-card__head") as HTMLElement;
     expect(within(dutyHead).getByText("職責（Duty）")).toBeTruthy();
-    expect(
-      within(duty!).getByText(
-        "其他成員看這段，判斷什麼事要找這個角色；會出現在每位成員開機看到的名冊上。"
-      )
-    ).toBeTruthy();
+    expect(infoHintText(dutyHead)).toBe(
+      "其他成員看這段，判斷什麼事要找這個角色；會出現在每位成員開機看到的名冊上。"
+    );
     // Insight goes AFTER Duty (Duty → Insight, owner ruling 2026-08-03).
     expect(
       card!.compareDocumentPosition(duty!) & Node.DOCUMENT_POSITION_PRECEDING
@@ -202,8 +201,8 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     // READ is unrestricted by owner ruling: the sentence says who reads it by
     // default, never that others cannot.
     const utils = await openRolePage(zh.office.role.assistant);
-    const note = within(insightCard(utils)!).getByText(mp.insightShared);
-    expect(note.textContent).toBe(
+    const head = insightCard(utils)!.querySelector<HTMLElement>(".mp-lessons__head")!;
+    expect(infoHintText(head)).toBe(
       "寫給這個角色自己的判斷原則。只有這個角色的成員開機時會讀，其他成員預設不會讀。"
     );
   });
@@ -215,22 +214,19 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const duty = utils.container.querySelector(".doc-card") as HTMLElement;
     const dutyHead = duty.querySelector(".doc-card__head") as HTMLElement;
     expect(within(dutyHead).getByText("Duty")).toBeTruthy();
-    expect(
-      within(duty).getByText(
-        "Other members read this to decide what to bring to this role; it appears on the roster every member sees at boot."
-      )
-    ).toBeTruthy();
+    expect(infoHintText(dutyHead)).toBe(
+      "Other members read this to decide what to bring to this role; it appears on the roster every member sees at boot."
+    );
 
     const card = insightCard(utils)!;
     expect(within(card).getByText("Insight (judgement calls)")).toBeTruthy();
-    expect(
-      within(card).getByText(
-        "Judgement principles this role keeps for its own work. Only this role's members read them at boot; other members don't read them by default."
-      )
-    ).toBeTruthy();
+    expect(infoHintText(card.querySelector<HTMLElement>(".mp-lessons__head")!)).toBe(
+      "Judgement principles this role keeps for its own work. Only this role's members read them at boot; other members don't read them by default."
+    );
+    expect(within(card).getByRole("img", { name: "About Insight (judgement calls)" })).toBeTruthy();
   });
 
-  it("carries a version-history entry keyed on the BARE role_key", async () => {
+  it("opens a version history keyed on the BARE role_key from read mode, without entering edit mode", async () => {
     // 🔴 This entry is the trigger face of the ticket's one silent bug: a
     // restore that publishes no `insight` delta still returns 200 and still
     // writes the database. Keying it on a composite
@@ -241,13 +237,54 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage(zh.office.role.assistant);
     const card = insightCard(utils)!;
 
-    fireEvent.click(within(card).getByText(s.edit));
-    fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
+    const history = within(card).getByTestId("doc-history-entry-insight");
+    expect(history.getAttribute("aria-label")).toBe(`${s.historyTitle} ${mp.insight}`);
+    expect(history.getAttribute("title")).toBe(s.historyTitle);
+    expect(history.textContent).toBe("");
+    fireEvent.click(history);
 
     const list = await utils.findByTestId("doc-history-list");
     expect(
       list.querySelectorAll(".doc-hist__item:not(.doc-hist__item--seed)").length
     ).toBeGreaterThan(0);
+    expect(card.querySelector(".doc-editor")).toBeNull();
+    expect(within(card).getByTestId("insight-edit")).toBeTruthy();
+  });
+
+  it("offers no 版本紀錄 while the Insight read is pending or after it fails", async () => {
+    let fail!: (e: Error) => void;
+    const read = vi
+      .spyOn(mockApi, "getInsight")
+      .mockReturnValue(new Promise((_, reject) => (fail = reject)));
+    try {
+      const utils = await openRolePage(zh.office.role.assistant);
+      const card = insightCard(utils)!;
+      expect(within(card).getByText(mp.insightLoading)).toBeTruthy();
+      expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+
+      fail(new Error("read failed"));
+      await within(card).findByText(mp.insightError);
+      expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("edits from an icon-only 編輯 pencil, and while editing shows only 取消 and 完成編輯 — no 版本紀錄", async () => {
+    const utils = await openRolePage(zh.office.role.assistant);
+    const card = insightCard(utils)!;
+
+    const edit = within(card).getByRole("button", { name: `${s.edit} ${mp.insight}` });
+    expect(edit.getAttribute("data-testid")).toBe("insight-edit");
+    expect(edit.textContent).toBe("");
+    await waitFor(() => expect((edit as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(edit);
+
+    expect(card.querySelector(".doc-editor")).toBeTruthy();
+    expect(within(card).queryByTestId("doc-history-entry-insight")).toBeNull();
+    expect(within(card).queryByTestId("insight-edit")).toBeNull();
+    expect(within(card).getByRole("button", { name: s.cancel })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: s.doneEdit })).toBeTruthy();
   });
 
   // T-6501: the 預設內容 row is the ONLY way back to the factory insight, and
@@ -265,7 +302,6 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage(zh.office.role.assistant);
     const card = insightCard(utils)!;
 
-    fireEvent.click(within(card).getByText(s.edit));
     fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
 
     const list = await utils.findByTestId("doc-history-list");
@@ -277,7 +313,6 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const utils = await openRolePage("沒有出廠判準的角色");
     const card = insightCard(utils)!;
 
-    fireEvent.click(within(card).getByText(s.edit));
     fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
 
     const list = await utils.findByTestId("doc-history-list");
@@ -305,7 +340,6 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const card = insightCard(utils)!;
     expect(within(card).getByText(written)).toBeTruthy();
 
-    fireEvent.click(within(card).getByText(s.edit));
     fireEvent.click(within(card).getByTestId("doc-history-entry-insight"));
     fireEvent.click(await utils.findByTestId("doc-history-seed-open"));
 

@@ -35,6 +35,7 @@ import { codeForStatus } from "../api/errorCodes";
 import type { ThemeBundle } from "../lib/themeBundle";
 import officeLightTheme from "../../../themes/office-light.theme.json" with { type: "json" };
 import { setToken, clearToken } from "../api/auth";
+import { infoHintText } from "../test/infoHint";
 
 /** The 主題庫 block — theme names also appear as options in 外觀's select. */
 function library(utils: ReturnType<typeof render>) {
@@ -868,14 +869,17 @@ describe("ThemeSettings · nav icon uploads", () => {
       "請示圖示",
       "任務圖示",
       "密鑰圖示",
-      "檔案庫圖示",
+      "收藏圖示",
       "傳承圖示",
       "監控圖示",
     ];
     const navSection = Array.from(
       utils.container.querySelectorAll(".ts-section-label"),
     ).find((section) => section.textContent === "導覽圖示");
-    const navSlots = navSection?.nextElementSibling?.nextElementSibling;
+    expect(infoHintText(navSection as HTMLElement)).toBe(
+      "可為每個導覽頁籤各上傳一張圖示(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建圖示。",
+    );
+    const navSlots = navSection?.nextElementSibling;
     expect(navSlots?.classList.contains("ts-avatar-slots")).toBe(true);
     const uploadLabels = Array.from(
       navSlots?.querySelectorAll<HTMLInputElement>("input.ts-file") ?? [],
@@ -1610,7 +1614,7 @@ describe("ThemeSettings · appearance", () => {
       ["still", "靜止"],
     ]);
     expect(bgMotion.value).toBe("auto");
-    expect(bgMotion.closest(".param-row")!.textContent).toContain("只影響這台裝置；自動時手機平板靜止、電腦播放");
+    expect(infoHintText(bgMotion.closest<HTMLElement>(".param-row")!)).toContain("只影響這台裝置；自動時手機平板靜止、電腦播放");
     expect(
       Array.from(appearance.querySelectorAll(".param-row__name")).map((n) => n.textContent)
     ).toEqual(["依時段切換", "主題", "背景動畫", "顯示應景主題"]);

@@ -454,7 +454,7 @@
 .md-preview__csv th {
   white-space: pre-wrap;
 }
-/* An image outside the overlay's zoom viewer (the 檔案庫 page, a version
+/* An image outside the overlay's zoom viewer (the 收藏 page, a version
  * reader): fit the column, never scale past the file. */
 .md-preview__still {
   display: block;

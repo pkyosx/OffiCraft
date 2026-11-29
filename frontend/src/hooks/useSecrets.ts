@@ -1,4 +1,4 @@
-// hooks/useSecrets.ts — the owner's Secrets page data. No SSE topic carries
+// hooks/useSecrets.ts — the owner's Secret page data. No SSE topic carries
 // secrets, so the list is read on mount and re-read after each of this page's
 // own writes.
 

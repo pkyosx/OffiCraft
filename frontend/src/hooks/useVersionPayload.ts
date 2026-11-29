@@ -1,4 +1,4 @@
-// Reading ONE version of a deliverable (a task artifact or a 檔案庫 document)
+// Reading ONE version of a deliverable (a task artifact or a 收藏 document)
 // for the version readers: what its bytes are, and their text when they are
 // text. Both readers and both sides of a diff read through here, so neither
 // side can be measured more generously than the other.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
 import type { Dict } from "../i18n/locales/zh";
@@ -191,6 +191,7 @@ import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import {
   ChevronRightIcon,
   DownloadIcon,
+  ShieldIcon,
   FileTextIcon,
   UsersIcon,
   GlobeIcon,
@@ -224,8 +225,9 @@ import {
  * SERVER's answer, arrives on the document's own read (`readOnly`), and is what
  * BootDocPage acts on. A row's group only decides where it is printed.
  *
- * `user` is not one of the three: its rows sit unlabelled at the top beside
- * 使用者自訂, outside the developer-mode lock (owner: 「可以改的放使用者自訂」). */
+ * `user` is not one of the three: its rows sit under 使用者偏好 at the top beside
+ * 使用者自訂, outside the developer-mode lock (owner: 「可以改的放使用者自訂」), and
+ * carry no 可編輯 tag because they are always editable. */
 type BootDocGroup = "user" | "launch" | "stop" | "task";
 
 type BootDocLockedGroup = Exclude<BootDocGroup, "user">;
@@ -275,7 +277,7 @@ export const BOOT_DOC_ROWS: Record<
   BootDocRowIcon & {
     group: BootDocGroup;
     nameKey: SettingsTextKey;
-    subKey: SettingsTextKey;
+    subKey?: SettingsTextKey;
   } & (
       | {
           /** 啟動步驟 is TWO documents (claude / codex), so its row opens an
@@ -324,16 +326,15 @@ export const BOOT_DOC_ROWS: Record<
   term_glossary: {
     group: "launch",
     nameKey: "termGlossaryName",
-    subKey: "termGlossarySub",
     Icon: BookIcon,
     tone: "blue",
     docKey: "global",
-    readOnly: true,
+    historyKey: "historyTermGlossaryTitle",
+    confirmKey: "bootDocSaveConfirmTermGlossary",
   },
   boot_sequence: {
     group: "launch",
     nameKey: "bootName",
-    subKey: "bootSub",
     Icon: BoltIcon,
     tone: "violet",
     index: true,
@@ -341,7 +342,6 @@ export const BOOT_DOC_ROWS: Record<
   offboard: {
     group: "stop",
     nameKey: "offboardName",
-    subKey: "offboardSub",
     Icon: LogOutIcon,
     tone: "blue",
     docKey: "global",
@@ -351,7 +351,6 @@ export const BOOT_DOC_ROWS: Record<
   accelerated_stop: {
     group: "stop",
     nameKey: "acceleratedStopName",
-    subKey: "acceleratedStopSub",
     Icon: ClockIcon,
     tone: "blue",
     docKey: "global",
@@ -361,7 +360,6 @@ export const BOOT_DOC_ROWS: Record<
   task_closeout: {
     group: "task",
     nameKey: "taskCloseoutName",
-    subKey: "taskCloseoutSub",
     Icon: CheckIcon,
     tone: "purple",
     docKey: "global",
@@ -371,7 +369,6 @@ export const BOOT_DOC_ROWS: Record<
   task_reassign_predecessor: {
     group: "task",
     nameKey: "taskReassignPredecessorName",
-    subKey: "taskReassignPredecessorSub",
     Icon: SwapIcon,
     tone: "purple",
     docKey: "global",
@@ -391,7 +388,6 @@ export const BOOT_DOC_ROWS: Record<
   task_unblocked: {
     group: "task",
     nameKey: "taskUnblockedName",
-    subKey: "taskUnblockedSub",
     Icon: BellIcon,
     tone: "neutral",
     docKey: "global",
@@ -401,7 +397,6 @@ export const BOOT_DOC_ROWS: Record<
   task_ready_for_done: {
     group: "task",
     nameKey: "taskReadyForDoneName",
-    subKey: "taskReadyForDoneSub",
     Icon: CheckIcon,
     tone: "neutral",
     docKey: "global",
@@ -418,36 +413,82 @@ export const BOOT_DOC_ROWS: Record<
 function BootDocEntry({
   kind,
   row,
-  editable,
+  editableTag,
   onOpen,
 }: {
   kind: BootDocKind;
   row: (typeof BOOT_DOC_ROWS)[BootDocKind];
-  editable: boolean;
+  editableTag: boolean;
   onOpen: () => void;
 }) {
   const { t } = useI18n();
   const { Icon } = row;
+  const id = useId();
+  const tag = editableTag
+    ? t.settings.bootDocEditableTag
+    : "readOnly" in row && row.readOnly
+      ? t.settings.bootDocReadOnlyTag
+      : undefined;
+  const hint = row.subKey && t.settings[row.subKey];
   return (
     <button
       type="button"
       className="set-entry"
       data-testid={`boot-doc-entry-${kind}`}
+      aria-labelledby={setEntryLabelledBy(id, tag)}
+      aria-describedby={hint ? `${id}-hint` : undefined}
       onClick={onOpen}
     >
       <span className={`set-entry__icon set-entry__icon--${row.tone}`}>
         <Icon size={18} />
       </span>
-      <span className="set-entry__body">
-        <span className="set-entry__name">{t.settings[row.nameKey]}</span>
-        <span className="set-entry__sub">
-          {t.settings[row.subKey]}
-          {editable && t.settings.bootDocEditableSuffix}
-        </span>
-      </span>
+      <SetEntryText id={id} name={t.settings[row.nameKey]} hint={hint} tag={tag} />
       <ChevronRightIcon size={18} className="set-entry__chev" />
     </button>
   );
+}
+
+/** A settings-list row's title with its explanation (if any) behind ⓘ and its
+ * state as a visible tag. The row button names itself from the title and the tag
+ * (`setEntryLabelledBy`) and, when there is a hint, is described by `${id}-hint`. */
+function SetEntryText({
+  id,
+  name,
+  hint,
+  tag,
+}: {
+  id: string;
+  name: string;
+  hint?: string;
+  tag?: string;
+}) {
+  return (
+    <span className="set-entry__body">
+      <span className="set-entry__name">
+        <span id={`${id}-name`}>{name}</span>
+        {hint && <InfoHint about={name} hint={hint} descriptionId={`${id}-hint`} />}
+        {tag && (
+          <span id={`${id}-tag`} className="set-badge" data-testid="set-entry-tag">
+            {tag}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+}
+
+/** A small heading over a list of settings rows (設定首頁, 全域情境). */
+function SetEntryGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="set-group-label">{label}</div>
+      <div className="set-entries">{children}</div>
+    </div>
+  );
+}
+
+function setEntryLabelledBy(id: string, tag: string | undefined): string {
+  return tag ? `${id}-name ${id}-tag` : `${id}-name`;
 }
 
 /** The rows of one group, in declaration order. */
@@ -464,6 +505,7 @@ function bootDocRowsIn(
 import { ThemeSettings } from "./ThemeSettings";
 import { GuidePage } from "./UserGuidePage";
 import { ConfirmModal } from "./ConfirmModal";
+import { InfoHint, TitleWithInfo } from "./InfoHint";
 import "./settings.css";
 
 // Which settings sub-view is showing. Navigation is internal to the page; the
@@ -477,6 +519,7 @@ import "./settings.css";
 type View =
   | { kind: "landing" }
   | { kind: "software" }
+  | { kind: "security" }
   | { kind: "roles" }
   // 全域情境 (T-a241) — the boot/lifecycle documents' OWN settings section.
   // They were never role definitions; 角色誌 merely happened to exist first, so
@@ -484,6 +527,7 @@ type View =
   // 角色誌 is left with roles.
   | { kind: "globalContext" }
   | { kind: "params" }
+  | { kind: "advanced" }
   | { kind: "theme" }
   | { kind: "custom" }
   // 啟動步驟 is TWO documents. `boot` is the INDEX — two nav rows, one per
@@ -532,6 +576,7 @@ export function SettingsPage({
   initialRoleKey?: string;
 } = {}) {
   const { t } = useI18n();
+  const bootRowsId = useId();
   const [route] = useHashRoute();
   const [view, setView] = useState<View>(
     initialManualKey
@@ -614,6 +659,22 @@ export function SettingsPage({
         onClearSaveError={params.clearSaveError}
         crumbs={[crumbRoot, { label: t.settings.software }]}
       />
+    );
+  }
+
+  if (view.kind === "security") {
+    return (
+      <ServerParams
+        scope="security"
+        settings={params.settings}
+        error={params.error}
+        saveError={params.saveError}
+        onSave={params.save}
+        onClearSaveError={params.clearSaveError}
+        crumbs={[crumbRoot, { label: t.settings.security }]}
+      >
+        {params.settings?.developerMode && <SigningKeysCard />}
+      </ServerParams>
     );
   }
 
@@ -798,15 +859,20 @@ export function SettingsPage({
     );
   }
 
-  if (view.kind === "params") {
+  if (view.kind === "params" || view.kind === "advanced") {
+    const scope = view.kind === "params" ? "general" : "advanced";
     return (
       <ServerParams
+        scope={scope}
         settings={params.settings}
         error={params.error}
         saveError={params.saveError}
         onSave={params.save}
         onClearSaveError={params.clearSaveError}
-        crumbs={[crumbRoot, { label: t.settings.params }]}
+        crumbs={[
+          crumbRoot,
+          { label: scope === "general" ? t.settings.params : t.settings.advanced },
+        ]}
       />
     );
   }
@@ -868,9 +934,8 @@ export function SettingsPage({
         ]}
         onSave={gc.save}
         onReset={gc.reset}
-        // 版本紀錄 (T-1f39): the entry sits in the EDIT toolbar, where 重置
-        // used to. Restoring rewrites the live block, so the visible doc is
-        // re-read from the server rather than assumed.
+        // Restoring rewrites the live block, so the visible doc is re-read
+        // from the server rather than assumed.
         history={{
           kind: "global_context",
           docKey: "global",
@@ -887,6 +952,7 @@ export function SettingsPage({
   }
 
   if (view.kind === "boot") {
+    const bootRuntimeTag = params.settings?.developerMode ? t.settings.bootDocEditableTag : undefined;
     // 🔴 AN INDEX OF TWO, NOT TWO DOCUMENTS STACKED (T-bac4, owner 2026-08-15
     // on rc-08e1e073c293:「我覺得呈現方式不好，可以改成像任務手冊那樣嗎」, with
     // the 任務手冊 hub as the reference picture). Same `.set-entry` rows the
@@ -932,36 +998,34 @@ export function SettingsPage({
             type="button"
             className="set-entry"
             data-testid="boot-entry-claude"
+            aria-labelledby={setEntryLabelledBy(`${bootRowsId}-claude`, bootRuntimeTag)}
             onClick={() => setView({ kind: "bootRuntime", runtime: "claude" })}
           >
             <span className="set-entry__icon set-entry__icon--violet">
               <BoltIcon size={18} />
             </span>
-            <span className="set-entry__body">
-              <span className="set-entry__name">{t.settings.bootClaudeName}</span>
-              <span className="set-entry__sub">
-                {t.settings.bootClaudeSub}
-                {params.settings?.developerMode && t.settings.bootDocEditableSuffix}
-              </span>
-            </span>
+            <SetEntryText
+              id={`${bootRowsId}-claude`}
+              name={t.settings.bootClaudeName}
+              tag={bootRuntimeTag}
+            />
             <ChevronRightIcon size={18} className="set-entry__chev" />
           </button>
           <button
             type="button"
             className="set-entry"
             data-testid="boot-entry-codex"
+            aria-labelledby={setEntryLabelledBy(`${bootRowsId}-codex`, bootRuntimeTag)}
             onClick={() => setView({ kind: "bootRuntime", runtime: "codex" })}
           >
             <span className="set-entry__icon set-entry__icon--blue">
               <MonitorIcon size={18} />
             </span>
-            <span className="set-entry__body">
-              <span className="set-entry__name">{t.settings.bootCodexName}</span>
-              <span className="set-entry__sub">
-                {t.settings.bootCodexSub}
-                {params.settings?.developerMode && t.settings.bootDocEditableSuffix}
-              </span>
-            </span>
+            <SetEntryText
+              id={`${bootRowsId}-codex`}
+              name={t.settings.bootCodexName}
+              tag={bootRuntimeTag}
+            />
             <ChevronRightIcon size={18} className="set-entry__chev" />
           </button>
         </div>
@@ -1090,8 +1154,8 @@ export function SettingsPage({
         heading={{
           label: t.settings.dutyHeading,
           icon: <BriefcaseIcon size={15} />,
+          info: t.settings.dutyNote,
         }}
-        note={t.settings.dutyNote}
         // The Duty doc has had a cap since T-ae38, and this is the only place
         // an owner or an agent sees how close it is to it. Omitted while the
         // role has not loaded — an invented 0/0 would read as a real budget.
@@ -1183,23 +1247,7 @@ export function SettingsPage({
   return (
     <div className="settings">
       <h1 className="settings__title">{t.settings.title}</h1>
-      <div className="set-entries">
-        <button
-          type="button"
-          className="set-entry"
-          onClick={() => setView({ kind: "software" })}
-        >
-          <span className="set-entry__icon set-entry__icon--neutral">
-            <DownloadIcon size={18} />
-          </span>
-          <span className="set-entry__name">{t.settings.software}</span>
-          <ChevronRightIcon size={18} className="set-entry__chev" />
-        </button>
-        {/* 全域情境 (T-a241) — the boot / lifecycle documents, pulled OUT of
-         * 角色誌 into their own section. Position is the point: they describe
-         * what every agent is told, which is nearer to 系統更新與備份 than to a
-         * list of personas, so the row sits directly above 角色誌 rather than
-         * being appended at the end of the landing. */}
+      <SetEntryGroup label={t.settings.homeGroupContext}>
         <button
           type="button"
           className="set-entry"
@@ -1223,8 +1271,6 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.roles}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        {/* 任務手冊 (SPEC §5) — 與角色誌並列: the task-type / playbook
-         * definition surface. */}
         <button
           type="button"
           className="set-entry"
@@ -1237,12 +1283,19 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.manuals}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        {/* 參數調整 — the owner-tunable server knobs. Deliberately NOT named
-         * here: this comment used to list two of them and stayed that way while
-         * the card grew past twenty.
-         * They used to live in the profile dropdown's 偏好設定 sub-view; owner
-         * 2026-07-12 pulled them here so PARAMETERS live together in 設定 and the
-         * avatar menu keeps only appearance + account identity (主題/語言/密碼). */}
+      </SetEntryGroup>
+      <SetEntryGroup label={t.settings.homeGroupSystem}>
+        <button
+          type="button"
+          className="set-entry"
+          onClick={() => setView({ kind: "software" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <DownloadIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.software}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
         <button
           type="button"
           className="set-entry"
@@ -1255,10 +1308,32 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.params}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        {/* 主題 — theme MANAGEMENT (T-16a1 P3b): add / edit colours (friendly,
-         * grouped) / 用詞 overlay / import / export / delete. Moved here from the
-         * profile dropdown, which keeps only the theme SELECTOR + language
-         * (owner IA: 偏好=選擇, 設定=管理). */}
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="settings-advanced-entry"
+          onClick={() => setView({ kind: "advanced" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <GearIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.advanced}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="settings-security-entry"
+          onClick={() => setView({ kind: "security" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <ShieldIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.security}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+      </SetEntryGroup>
+      <SetEntryGroup label={t.settings.homeGroupAppearance}>
         <button
           type="button"
           className="set-entry"
@@ -1271,6 +1346,8 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.themeManage}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
+      </SetEntryGroup>
+      <SetEntryGroup label={t.settings.homeGroupHelp}>
         <button
           type="button"
           className="set-entry"
@@ -1283,7 +1360,7 @@ export function SettingsPage({
           <span className="set-entry__name">{t.guide.title}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-      </div>
+      </SetEntryGroup>
     </div>
   );
 }
@@ -1294,7 +1371,10 @@ export function SettingsPage({
 const TTL_CHOICES = [43200, 86400, 604800, 2592000] as const;
 
 /**
- * 參數調整 — every owner-tunable server knob, durable
+ * 參數調整 — the owner-tunable server knobs, shown as three pages: `general`
+ * carries only the suggested replies and the due-soon lead (owner's ruling),
+ * `security` the login lifetimes and the machine credential lifetime, and
+ * `advanced` every other knob. Durable
  * and live immediately (PATCH echoes the effective values back). The knobs are
  * NOT enumerated in this comment: the rows below are the list, and a prose copy
  * of it goes stale the first time one is added, silently (T-122 added two).
@@ -1313,14 +1393,12 @@ const TTL_CHOICES = [43200, 86400, 604800, 2592000] as const;
  * sends ONE field, which is what keeps "edit one list" from rewriting another. */
 function SuggestedRepliesRow({
   label,
-  sub,
   idPrefix,
   value,
   onCommit,
   onTouch,
 }: {
   label: string;
-  sub: string;
   idPrefix: string;
   value: string[];
   /** Save this list wholesale. Called only when it differs from `value`. */
@@ -1331,8 +1409,9 @@ function SuggestedRepliesRow({
   return (
     <div className="param-row param-row--stacked">
       <div className="param-row__body">
-        <div className="param-row__name">{label}</div>
-        <div className="param-row__sub">{sub}</div>
+        <div className="param-row__name">
+          {label}
+        </div>
       </div>
       <SuggestedRepliesEditor
         label={label}
@@ -1346,19 +1425,23 @@ function SuggestedRepliesRow({
 }
 
 function ServerParams({
+  scope,
   settings,
   error,
   saveError,
   onSave,
   onClearSaveError,
   crumbs,
+  children,
 }: {
+  scope: "general" | "advanced" | "security";
   settings: ServerSettingsView | null;
   error: boolean;
   saveError: boolean;
   onSave: (patch: ServerSettingsPatch) => Promise<void>;
   onClearSaveError: () => void;
   crumbs: Crumb[];
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
 
@@ -1687,479 +1770,499 @@ function ServerParams({
     <div className="settings">
       <Breadcrumbs items={crumbs} />
       <h1 className="settings__title settings__title--doc">
-        {t.settings.params}
+        {{ general: t.settings.params, advanced: t.settings.advanced, security: t.settings.security }[scope]}
       </h1>
 
       {/* Honest load-failure notice — never a fabricated form over a dead fetch. */}
       {error && <div className="set-error">{t.settings.paramsLoadError}</div>}
 
       {settings && (
-        <div className="param-card">
-          <div className="param-row">
-            <div className="param-row__body">
-              <label className="param-row__name" htmlFor="param-ttl">
-                {t.settings.sessionTtl}
-              </label>
-              <div className="param-row__sub">{t.settings.sessionTtlSub}</div>
-            </div>
-            <select
-              id="param-ttl"
-              className="param-select"
-              aria-label={t.settings.sessionTtl}
-              value={settings.ownerTokenTtl}
-              onChange={(e) => {
-                setRangeError(false);
-                void onSave({ ownerTokenTtl: Number(e.target.value) });
-              }}
-            >
-              {TTL_CHOICES.map((secs) => (
-                <option key={secs} value={secs}>
-                  {ttlLabel[secs]}
-                </option>
-              ))}
-            </select>
-          </div>
+        <div className="param-card param-card--knobs" data-testid="param-card-knobs">
+          {scope === "general" && (
+            <>
+            {/* T-122: ONE list, ONE row, per message box. The owner ruled 「任務跟
+                請示卡要是不同的參數設定」 (c-85c28e708b81), and T-33 added the 傳承
+                box on the same ruling, so each row saves its OWN field and a save
+                never carries another one. */}
+            <SuggestedRepliesRow
+              label={t.settings.suggestedRepliesReplyCard}
+              idPrefix="param-suggested-reply-card"
+              value={settings.suggestedRepliesReplyCard}
+              onTouch={() => { setRangeError(false); onClearSaveError(); }}
+              onCommit={(next) => { void onSave({ suggestedRepliesReplyCard: next }); }}
+            />
 
-          <div className="param-row">
-            <div className="param-row__body">
-              <label className="param-row__name" htmlFor="param-agent-ttl">{t.settings.agentTokenTtl}</label>
-              <div className="param-row__sub">{t.settings.agentTokenTtlSub}</div>
-            </div>
-            <select id="param-agent-ttl" className="param-select" aria-label={t.settings.agentTokenTtl}
-              value={settings.agentTokenTtl}
-              onChange={(e) => { setRangeError(false); void onSave({ agentTokenTtl: Number(e.target.value) }); }}>
-              {TTL_CHOICES.map((secs) => <option key={secs} value={secs}>{ttlLabel[secs]}</option>)}
-            </select>
-          </div>
+            <SuggestedRepliesRow
+              label={t.settings.suggestedRepliesTaskMessage}
+              idPrefix="param-suggested-task-message"
+              value={settings.suggestedRepliesTaskMessage}
+              onTouch={() => { setRangeError(false); onClearSaveError(); }}
+              onCommit={(next) => { void onSave({ suggestedRepliesTaskMessage: next }); }}
+            />
 
-          <div className="param-row">
-            <div className="param-row__body">
-              <label className="param-row__name" htmlFor="param-notice">
-                {t.settings.notice}
-              </label>
-              <div className="param-row__sub">{t.settings.noticeSub}</div>
-            </div>
-            <div className="param-pct">
-              <input
-                id="param-notice"
-                className="param-input"
-                type="number"
-                min={1}
-                max={89}
-                aria-label={t.settings.notice}
-                value={noticeDraft ?? String(settings.noticePct)}
-                onChange={(e) => {
-                  setRangeError(false);
-                  onClearSaveError();
-                  setNoticeDraft(e.target.value);
-                }}
-                onBlur={commitNotice}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitNotice();
-                }}
-              />
-              <span className="param-pct__sign">%</span>
-            </div>
-          </div>
+            <SuggestedRepliesRow
+              label={t.settings.suggestedRepliesLoreMessage}
+              idPrefix="param-suggested-lore-message"
+              value={settings.suggestedRepliesLoreMessage}
+              onTouch={() => { setRangeError(false); onClearSaveError(); }}
+              onCommit={(next) => { void onSave({ suggestedRepliesLoreMessage: next }); }}
+            />
+            <SuggestedRepliesRow
+              label={t.settings.suggestedRepliesChat}
+              idPrefix="param-suggested-chat"
+              value={settings.suggestedRepliesChat}
+              onTouch={() => { setRangeError(false); onClearSaveError(); }}
+              onCommit={(next) => { void onSave({ suggestedRepliesChat: next }); }}
+            />
 
-          <div className="param-row">
-            <div className="param-row__body">
-              <label className="param-row__name" htmlFor="param-handover">
-                {t.settings.handover}
-              </label>
-              <div className="param-row__sub">{t.settings.handoverSub}</div>
-            </div>
-            <div className="param-pct">
-              <input
-                id="param-handover"
-                className="param-input"
-                type="number"
-                min={40}
-                max={90}
-                aria-label={t.settings.handover}
-                value={handoverDraft ?? String(settings.handoverPct)}
-                onChange={(e) => {
-                  setRangeError(false);
-                  onClearSaveError();
-                  setHandoverDraft(e.target.value);
-                }}
-                onBlur={commitHandover}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") commitHandover();
-                }}
-              />
-              <span className="param-pct__sign">%</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <label className="param-row__name" htmlFor="param-codex-notice">
-                {t.settings.codexNotice}
-              </label>
-              <div className="param-row__sub">{t.settings.codexNoticeSub}</div>
-            </div>
-            <div className="param-pct">
-              <input
-                id="param-codex-notice"
-                className="param-input"
-                type="number"
-                min={1}
-                max={10}
-                aria-label={t.settings.codexNotice}
-                value={codexNoticeDraft ?? String(settings.codexNoticeRound)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setCodexNoticeDraft(e.target.value); }}
-                onBlur={commitCodexNotice}
-                onKeyDown={(e) => { if (e.key === "Enter") commitCodexNotice(); }}
-              />
-              <span className="param-pct__sign">{t.settings.rounds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.codexHandover}</div>
-              <div className="param-row__sub">{t.settings.codexHandoverSub}</div>
-            </div>
-            <div className="param-pct">
-              <input
-                id="param-codex-handover"
-                className="param-input"
-                type="number"
-                min={1}
-                max={10}
-                aria-label={t.settings.codexHandover}
-                value={codexHandoverDraft ?? String(settings.codexCompactionThreshold)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setCodexHandoverDraft(e.target.value); }}
-                onBlur={commitCodexHandover}
-                onKeyDown={(e) => { if (e.key === "Enter") commitCodexHandover(); }}
-              />
-              <span className="param-pct__sign">{t.settings.rounds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.acceleratedGrace}</div>
-              <div className="param-row__sub">{t.settings.acceleratedGraceSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-accelerated-grace" className="param-input" type="number" min={10} max={3600}
-                aria-label={t.settings.acceleratedGrace}
-                value={acceleratedGraceDraft ?? String(settings.acceleratedGraceSecs)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setAcceleratedGraceDraft(e.target.value); }}
-                onBlur={commitAcceleratedGrace} onKeyDown={(e) => { if (e.key === "Enter") commitAcceleratedGrace(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.reassignHandoverTimeout}</div>
-              <div className="param-row__sub">{t.settings.reassignHandoverTimeoutSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-reassign-handover-timeout" className="param-input" type="number" min={60} max={86400}
-                aria-label={t.settings.reassignHandoverTimeout}
-                value={reassignHandoverTimeoutDraft ?? String(settings.reassignHandoverTimeoutSecs)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setReassignHandoverTimeoutDraft(e.target.value); }}
-                onBlur={commitReassignHandoverTimeout} onKeyDown={(e) => { if (e.key === "Enter") commitReassignHandoverTimeout(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.wardenCredentialLifetime}</div>
-              <div className="param-row__sub">{t.settings.wardenCredentialLifetimeSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-warden-cred-lifetime" className="param-input" type="number" min={86400} max={34560000}
-                aria-label={t.settings.wardenCredentialLifetime}
-                value={wardenCredLifetimeDraft ?? String(settings.wardenCredentialLifetimeSecs)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
-                onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.runtimeLoginCheckInterval}</div>
-              <div className="param-row__sub">{t.settings.runtimeLoginCheckIntervalSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-runtime-login-check-interval" className="param-input" type="number" min={30} max={3600}
-                aria-label={t.settings.runtimeLoginCheckInterval}
-                value={runtimeLoginCheckDraft ?? String(settings.runtimeLoginCheckIntervalSecs)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setRuntimeLoginCheckDraft(e.target.value); }}
-                onBlur={commitRuntimeLoginCheck} onKeyDown={(e) => { if (e.key === "Enter") commitRuntimeLoginCheck(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.runtimeLoginRecheckInterval}</div>
-              <div className="param-row__sub">{t.settings.runtimeLoginRecheckIntervalSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-runtime-login-recheck-interval" className="param-input" type="number" min={30} max={3600}
-                aria-label={t.settings.runtimeLoginRecheckInterval}
-                value={runtimeLoginRecheckDraft ?? String(settings.runtimeLoginRecheckIntervalSecs)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setRuntimeLoginRecheckDraft(e.target.value); }}
-                onBlur={commitRuntimeLoginRecheck} onKeyDown={(e) => { if (e.key === "Enter") commitRuntimeLoginRecheck(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.diskUsageInterval}</div>
-              <div className="param-row__sub">{t.settings.diskUsageIntervalSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-disk-usage-interval" className="param-input" type="number" min={600} max={86400}
-                aria-label={t.settings.diskUsageInterval}
-                value={diskUsageIntervalDraft ?? String(settings.diskUsageIntervalSecs)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setDiskUsageIntervalDraft(e.target.value); }}
-                onBlur={commitDiskUsageInterval} onKeyDown={(e) => { if (e.key === "Enter") commitDiskUsageInterval(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.monitoringRefresh}</div>
-              <div className="param-row__sub">{t.settings.monitoringRefreshSub}</div>
-            </div>
-            <div className="param-pct">
-              <input id="param-monitoring-refresh" className="param-input" type="number" min={1} max={60}
-                aria-label={t.settings.monitoringRefresh}
-                value={monitoringRefreshDraft ?? String(settings.monitoringRefreshSeconds)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setMonitoringRefreshDraft(e.target.value); }}
-                onBlur={commitMonitoringRefresh} onKeyDown={(e) => { if (e.key === "Enter") commitMonitoringRefresh(); }} />
-              <span className="param-pct__sign">{t.settings.seconds}</span>
-            </div>
-          </div>
-
-          {DOC_CAP_ORDER.map((field) => {
-            const spec = DOC_CAP_FIELDS[field];
-            const label = t.settings[spec.labelKey];
-            return (
-              <div className="param-row" key={field}>
-                <div className="param-row__body">
-                  <div className="param-row__name">{label}</div>
-                  <div className="param-row__sub">{t.settings[spec.subKey]}</div>
-                </div>
-                <div className="param-pct">
-                  <input id={spec.inputId} className="param-input" type="number" min={spec.min} max={250000}
-                    aria-label={label}
-                    value={docCapDrafts[field] ?? String(settings[field])}
-                    onChange={(e) => { setRangeError(false); onClearSaveError(); setDocCapDrafts((d) => ({ ...d, [field]: e.target.value })); }}
-                    onBlur={() => commitDocCap(field)} onKeyDown={(e) => { if (e.key === "Enter") commitDocCap(field); }} />
-                  <span className="param-pct__sign">{t.settings.chars}</span>
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.dueSoonLead} hint={t.settings.dueSoonLeadSub} />
                 </div>
               </div>
-            );
-          })}
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.stepNoteCap}</div>
-              <div className="param-row__sub">{t.settings.stepNoteCapSub}</div>
+              <div className="param-pct" ref={dueSoonLeadPairRef}>
+                <input id="param-due-soon-lead" className="param-input" type="number"
+                  min={DUE_SOON_LEAD_MINUTES_MIN}
+                  max={DUE_SOON_LEAD_MINUTES_MAX / LEAD_UNIT_MINUTES[dueSoonLeadUnitDraft ?? shownDueSoonLead.unit]}
+                  aria-label={t.settings.dueSoonLead}
+                  value={dueSoonLeadDraft ?? String(shownDueSoonLead.amount)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setDueSoonLeadDraft(e.target.value); }}
+                  onBlur={commitDueSoonLead} onKeyDown={(e) => { if (e.key === "Enter") commitDueSoonLead(); }} />
+                <select id="param-due-soon-lead-unit" className="param-select param-select--unit"
+                  aria-label={t.tasks.dueLeadUnitLabel}
+                  value={dueSoonLeadUnitDraft ?? shownDueSoonLead.unit}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setDueSoonLeadUnitDraft(e.target.value as LeadUnit); }}
+                  onBlur={commitDueSoonLead} onKeyDown={(e) => { if (e.key === "Enter") commitDueSoonLead(); }}>
+                  {LEAD_UNITS.map((unit) => (
+                    <option key={unit} value={unit}>{dueLeadUnitText[unit]}</option>
+                  ))}
+                </select>
+                <span className="param-pct__sign">{t.tasks.dueLeadBefore}</span>
+              </div>
             </div>
-            <div className="param-pct">
-              <input id="param-step-note-cap" className="param-input" type="number"
-                min={STEP_NOTE_CAP_CHARS_MIN} max={STEP_NOTE_CAP_CHARS_MAX}
-                aria-label={t.settings.stepNoteCap}
-                value={stepNoteCapDraft ?? String(settings.stepNoteCapChars)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setStepNoteCapDraft(e.target.value); }}
-                onBlur={commitStepNoteCap} onKeyDown={(e) => { if (e.key === "Enter") commitStepNoteCap(); }} />
-              <span className="param-pct__sign">{t.settings.chars}</span>
-            </div>
-          </div>
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.dueSoonLead}</div>
-              <div className="param-row__sub">{t.settings.dueSoonLeadSub}</div>
-            </div>
-            <div className="param-pct" ref={dueSoonLeadPairRef}>
-              <input id="param-due-soon-lead" className="param-input" type="number"
-                min={DUE_SOON_LEAD_MINUTES_MIN}
-                max={DUE_SOON_LEAD_MINUTES_MAX / LEAD_UNIT_MINUTES[dueSoonLeadUnitDraft ?? shownDueSoonLead.unit]}
-                aria-label={t.settings.dueSoonLead}
-                value={dueSoonLeadDraft ?? String(shownDueSoonLead.amount)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setDueSoonLeadDraft(e.target.value); }}
-                onBlur={commitDueSoonLead} onKeyDown={(e) => { if (e.key === "Enter") commitDueSoonLead(); }} />
-              <select id="param-due-soon-lead-unit" className="param-select param-select--unit"
-                aria-label={t.tasks.dueLeadUnitLabel}
-                value={dueSoonLeadUnitDraft ?? shownDueSoonLead.unit}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setDueSoonLeadUnitDraft(e.target.value as LeadUnit); }}
-                onBlur={commitDueSoonLead} onKeyDown={(e) => { if (e.key === "Enter") commitDueSoonLead(); }}>
-                {LEAD_UNITS.map((unit) => (
-                  <option key={unit} value={unit}>{dueLeadUnitText[unit]}</option>
-                ))}
-              </select>
-              <span className="param-pct__sign">{t.tasks.dueLeadBefore}</span>
-            </div>
-          </div>
-
-          {settings && (
-            <>
-              <SecretDurationRow
-                id="param-secret-card-ttl"
-                label={t.settings.secretCardUnretrievedTtl}
-                sub={t.settings.secretCardUnretrievedTtlSub}
-                unitLabel={t.settings.secretCardDurationUnit}
-                unitText={durationUnitText}
-                secs={settings.secretCardUnretrievedTtlSecs}
-                onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
-                onCommit={(amount, unit) =>
-                  commitSecretDuration("ttl", durationSecsFromDraft(amount, unit,
-                    SECRET_CARD_UNRETRIEVED_TTL_SECS_MIN, SECRET_CARD_UNRETRIEVED_TTL_SECS_MAX))}
-              />
-              <SecretDurationRow
-                id="param-secret-card-retention"
-                label={t.settings.secretCardRetention}
-                sub={t.settings.secretCardRetentionSub}
-                unitLabel={t.settings.secretCardDurationUnit}
-                unitText={durationUnitText}
-                secs={settings.secretCardRetrievedRetentionSecs}
-                onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
-                onCommit={(amount, unit) =>
-                  commitSecretDuration("retention", durationSecsFromDraft(amount, unit,
-                    SECRET_CARD_RETRIEVED_RETENTION_SECS_MIN, SECRET_CARD_RETRIEVED_RETENTION_SECS_MAX))}
-              />
             </>
           )}
 
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.chatBudget}</div>
-              <div className="param-row__sub">{t.settings.chatBudgetSub}</div>
+          {scope === "advanced" && (
+            <>
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-notice">
+                  <TitleWithInfo title={t.settings.notice} hint={t.settings.noticeSub} />
+                </label>
+              </div>
+              <div className="param-pct">
+                <input
+                  id="param-notice"
+                  className="param-input"
+                  type="number"
+                  min={1}
+                  max={89}
+                  aria-label={t.settings.notice}
+                  value={noticeDraft ?? String(settings.noticePct)}
+                  onChange={(e) => {
+                    setRangeError(false);
+                    onClearSaveError();
+                    setNoticeDraft(e.target.value);
+                  }}
+                  onBlur={commitNotice}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") commitNotice();
+                  }}
+                />
+                <span className="param-pct__sign">%</span>
+              </div>
             </div>
-            <div className="param-pct">
-              <input id="param-chat-budget" className="param-input" type="number"
-                min={CHAT_BUDGET_CHARS_MIN} max={CHAT_BUDGET_CHARS_MAX}
-                aria-label={t.settings.chatBudget}
-                value={chatBudgetDraft ?? String(settings.chatBudgetChars)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setChatBudgetDraft(e.target.value); }}
-                onBlur={commitChatBudget} onKeyDown={(e) => { if (e.key === "Enter") commitChatBudget(); }} />
-              <span className="param-pct__sign">{t.settings.chars}</span>
-            </div>
-          </div>
 
-          {/* T-33 傳承 caps — LAST of the character caps, immediately before the
-              backup row, and NOT up with the doc caps where they started.
-              🔴 SettingsPage.step-note-cap-t119.test.tsx asserts that the
-              step-note row is the IMMEDIATE next sibling of the last document
-              cap row, and its comment records why: the owner reviewed the
-              shipped page and asked for that position by name, so it is an
-              acceptance condition rather than styling. Four rows inserted above
-              it broke that adjacency, and the cheap fix — editing the assertion
-              — would have quietly spent a decision the owner had already made.
-              Sitting here, these four keep every character cap contiguous and
-              leave 備份保留份數 (whose unit is FILES, not characters) last. */}
-          {LORE_CAP_ORDER.map((field) => {
-            const spec = LORE_CAP_FIELDS[field];
-            const label = t.settings[spec.labelKey];
-            return (
-              <div className="param-row" key={field}>
-                <div className="param-row__body">
-                  <div className="param-row__name">{label}</div>
-                  <div className="param-row__sub">{t.settings[spec.subKey]}</div>
-                </div>
-                <div className="param-pct">
-                  <input id={spec.inputId} className="param-input" type="number"
-                    min={spec.min} max={spec.max}
-                    aria-label={label}
-                    value={loreCapDrafts[field] ?? String(settings[field])}
-                    onChange={(e) => { setRangeError(false); onClearSaveError(); setLoreCapDrafts((d) => ({ ...d, [field]: e.target.value })); }}
-                    onBlur={() => commitLoreCap(field)} onKeyDown={(e) => { if (e.key === "Enter") commitLoreCap(field); }} />
-                  <span className="param-pct__sign">{t.settings.chars}</span>
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-handover">
+                  <TitleWithInfo title={t.settings.handover} hint={t.settings.handoverSub} />
+                </label>
+              </div>
+              <div className="param-pct">
+                <input
+                  id="param-handover"
+                  className="param-input"
+                  type="number"
+                  min={40}
+                  max={90}
+                  aria-label={t.settings.handover}
+                  value={handoverDraft ?? String(settings.handoverPct)}
+                  onChange={(e) => {
+                    setRangeError(false);
+                    onClearSaveError();
+                    setHandoverDraft(e.target.value);
+                  }}
+                  onBlur={commitHandover}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") commitHandover();
+                  }}
+                />
+                <span className="param-pct__sign">%</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-codex-notice">
+                  <TitleWithInfo title={t.settings.codexNotice} hint={t.settings.codexNoticeSub} />
+                </label>
+              </div>
+              <div className="param-pct">
+                <input
+                  id="param-codex-notice"
+                  className="param-input"
+                  type="number"
+                  min={1}
+                  max={10}
+                  aria-label={t.settings.codexNotice}
+                  value={codexNoticeDraft ?? String(settings.codexNoticeRound)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setCodexNoticeDraft(e.target.value); }}
+                  onBlur={commitCodexNotice}
+                  onKeyDown={(e) => { if (e.key === "Enter") commitCodexNotice(); }}
+                />
+                <span className="param-pct__sign">{t.settings.rounds}</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.codexHandover} hint={t.settings.codexHandoverSub} />
                 </div>
               </div>
-            );
-          })}
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <div className="param-row__name">{t.settings.backupRetain}</div>
-              <div className="param-row__sub">{t.settings.backupRetainSub}</div>
+              <div className="param-pct">
+                <input
+                  id="param-codex-handover"
+                  className="param-input"
+                  type="number"
+                  min={1}
+                  max={10}
+                  aria-label={t.settings.codexHandover}
+                  value={codexHandoverDraft ?? String(settings.codexCompactionThreshold)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setCodexHandoverDraft(e.target.value); }}
+                  onBlur={commitCodexHandover}
+                  onKeyDown={(e) => { if (e.key === "Enter") commitCodexHandover(); }}
+                />
+                <span className="param-pct__sign">{t.settings.rounds}</span>
+              </div>
             </div>
-            <div className="param-pct">
-              <input id="param-backup-retain" className="param-input" type="number"
-                min={BACKUP_RETAIN_MIN} max={BACKUP_RETAIN_MAX}
-                aria-label={t.settings.backupRetain}
-                value={backupRetainDraft ?? String(settings.backupRetain)}
-                onChange={(e) => { setRangeError(false); onClearSaveError(); setBackupRetainDraft(e.target.value); }}
-                onBlur={commitBackupRetain} onKeyDown={(e) => { if (e.key === "Enter") commitBackupRetain(); }} />
-              <span className="param-pct__sign">{t.settings.backupRetainUnit}</span>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.acceleratedGrace} hint={t.settings.acceleratedGraceSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-accelerated-grace" className="param-input" type="number" min={10} max={3600}
+                  aria-label={t.settings.acceleratedGrace}
+                  value={acceleratedGraceDraft ?? String(settings.acceleratedGraceSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setAcceleratedGraceDraft(e.target.value); }}
+                  onBlur={commitAcceleratedGrace} onKeyDown={(e) => { if (e.key === "Enter") commitAcceleratedGrace(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
             </div>
-          </div>
 
-          {/* T-122: ONE list, ONE row, per message box. The owner ruled 「任務跟
-              請示卡要是不同的參數設定」 (c-85c28e708b81), and T-33 added the 傳承
-              box on the same ruling, so each row saves its OWN field and a save
-              never carries another one. */}
-          <SuggestedRepliesRow
-            label={t.settings.suggestedRepliesReplyCard}
-            sub={t.settings.suggestedRepliesReplyCardSub}
-            idPrefix="param-suggested-reply-card"
-            value={settings.suggestedRepliesReplyCard}
-            onTouch={() => { setRangeError(false); onClearSaveError(); }}
-            onCommit={(next) => { void onSave({ suggestedRepliesReplyCard: next }); }}
-          />
-
-          <SuggestedRepliesRow
-            label={t.settings.suggestedRepliesTaskMessage}
-            sub={t.settings.suggestedRepliesTaskMessageSub}
-            idPrefix="param-suggested-task-message"
-            value={settings.suggestedRepliesTaskMessage}
-            onTouch={() => { setRangeError(false); onClearSaveError(); }}
-            onCommit={(next) => { void onSave({ suggestedRepliesTaskMessage: next }); }}
-          />
-
-          <SuggestedRepliesRow
-            label={t.settings.suggestedRepliesLoreMessage}
-            sub={t.settings.suggestedRepliesLoreMessageSub}
-            idPrefix="param-suggested-lore-message"
-            value={settings.suggestedRepliesLoreMessage}
-            onTouch={() => { setRangeError(false); onClearSaveError(); }}
-            onCommit={(next) => { void onSave({ suggestedRepliesLoreMessage: next }); }}
-          />
-          <SuggestedRepliesRow
-            label={t.settings.suggestedRepliesChat}
-            sub={t.settings.suggestedRepliesChatSub}
-            idPrefix="param-suggested-chat"
-            value={settings.suggestedRepliesChat}
-            onTouch={() => { setRangeError(false); onClearSaveError(); }}
-            onCommit={(next) => { void onSave({ suggestedRepliesChat: next }); }}
-          />
-
-          <div className="param-row">
-            <div className="param-row__body">
-              <span className="param-row__name">{t.settings.developerMode}</span>
-              <div className="param-row__sub">{t.settings.developerModeSub}</div>
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.reassignHandoverTimeout} hint={t.settings.reassignHandoverTimeoutSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-reassign-handover-timeout" className="param-input" type="number" min={60} max={86400}
+                  aria-label={t.settings.reassignHandoverTimeout}
+                  value={reassignHandoverTimeoutDraft ?? String(settings.reassignHandoverTimeoutSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setReassignHandoverTimeoutDraft(e.target.value); }}
+                  onBlur={commitReassignHandoverTimeout} onKeyDown={(e) => { if (e.key === "Enter") commitReassignHandoverTimeout(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.developerMode}
-              aria-label={t.settings.developerMode}
-              className={`set-toggle${settings.developerMode ? " set-toggle--on" : ""}`}
-              onClick={() => {
-                setRangeError(false);
-                onClearSaveError();
-                void onSave({ developerMode: !settings.developerMode });
-              }}
-              data-testid="settings-developer-mode"
-            >
-              <span className="set-toggle__knob" />
-            </button>
-          </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.runtimeLoginCheckInterval} hint={t.settings.runtimeLoginCheckIntervalSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-runtime-login-check-interval" className="param-input" type="number" min={30} max={3600}
+                  aria-label={t.settings.runtimeLoginCheckInterval}
+                  value={runtimeLoginCheckDraft ?? String(settings.runtimeLoginCheckIntervalSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setRuntimeLoginCheckDraft(e.target.value); }}
+                  onBlur={commitRuntimeLoginCheck} onKeyDown={(e) => { if (e.key === "Enter") commitRuntimeLoginCheck(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.runtimeLoginRecheckInterval} hint={t.settings.runtimeLoginRecheckIntervalSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-runtime-login-recheck-interval" className="param-input" type="number" min={30} max={3600}
+                  aria-label={t.settings.runtimeLoginRecheckInterval}
+                  value={runtimeLoginRecheckDraft ?? String(settings.runtimeLoginRecheckIntervalSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setRuntimeLoginRecheckDraft(e.target.value); }}
+                  onBlur={commitRuntimeLoginRecheck} onKeyDown={(e) => { if (e.key === "Enter") commitRuntimeLoginRecheck(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.diskUsageInterval} hint={t.settings.diskUsageIntervalSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-disk-usage-interval" className="param-input" type="number" min={600} max={86400}
+                  aria-label={t.settings.diskUsageInterval}
+                  value={diskUsageIntervalDraft ?? String(settings.diskUsageIntervalSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setDiskUsageIntervalDraft(e.target.value); }}
+                  onBlur={commitDiskUsageInterval} onKeyDown={(e) => { if (e.key === "Enter") commitDiskUsageInterval(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.monitoringRefresh} hint={t.settings.monitoringRefreshSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-monitoring-refresh" className="param-input" type="number" min={1} max={60}
+                  aria-label={t.settings.monitoringRefresh}
+                  value={monitoringRefreshDraft ?? String(settings.monitoringRefreshSeconds)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setMonitoringRefreshDraft(e.target.value); }}
+                  onBlur={commitMonitoringRefresh} onKeyDown={(e) => { if (e.key === "Enter") commitMonitoringRefresh(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+
+            {DOC_CAP_ORDER.map((field) => {
+              const spec = DOC_CAP_FIELDS[field];
+              const label = t.settings[spec.labelKey];
+              return (
+                <div className="param-row" key={field}>
+                  <div className="param-row__body">
+                    <div className="param-row__name">
+                      <TitleWithInfo title={label} hint={t.settings[spec.subKey]} />
+                    </div>
+                  </div>
+                  <div className="param-pct">
+                    <input id={spec.inputId} className="param-input" type="number" min={spec.min} max={250000}
+                      aria-label={label}
+                      value={docCapDrafts[field] ?? String(settings[field])}
+                      onChange={(e) => { setRangeError(false); onClearSaveError(); setDocCapDrafts((d) => ({ ...d, [field]: e.target.value })); }}
+                      onBlur={() => commitDocCap(field)} onKeyDown={(e) => { if (e.key === "Enter") commitDocCap(field); }} />
+                    <span className="param-pct__sign">{t.settings.chars}</span>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.stepNoteCap} hint={t.settings.stepNoteCapSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-step-note-cap" className="param-input" type="number"
+                  min={STEP_NOTE_CAP_CHARS_MIN} max={STEP_NOTE_CAP_CHARS_MAX}
+                  aria-label={t.settings.stepNoteCap}
+                  value={stepNoteCapDraft ?? String(settings.stepNoteCapChars)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setStepNoteCapDraft(e.target.value); }}
+                  onBlur={commitStepNoteCap} onKeyDown={(e) => { if (e.key === "Enter") commitStepNoteCap(); }} />
+                <span className="param-pct__sign">{t.settings.chars}</span>
+              </div>
+            </div>
+
+            {settings && (
+              <>
+                <SecretDurationRow
+                  id="param-secret-card-ttl"
+                  label={t.settings.secretCardUnretrievedTtl}
+                  sub={t.settings.secretCardUnretrievedTtlSub}
+                  unitLabel={t.settings.secretCardDurationUnit}
+                  unitText={durationUnitText}
+                  secs={settings.secretCardUnretrievedTtlSecs}
+                  onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
+                  onCommit={(amount, unit) =>
+                    commitSecretDuration("ttl", durationSecsFromDraft(amount, unit,
+                      SECRET_CARD_UNRETRIEVED_TTL_SECS_MIN, SECRET_CARD_UNRETRIEVED_TTL_SECS_MAX))}
+                />
+                <SecretDurationRow
+                  id="param-secret-card-retention"
+                  label={t.settings.secretCardRetention}
+                  sub={t.settings.secretCardRetentionSub}
+                  unitLabel={t.settings.secretCardDurationUnit}
+                  unitText={durationUnitText}
+                  secs={settings.secretCardRetrievedRetentionSecs}
+                  onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
+                  onCommit={(amount, unit) =>
+                    commitSecretDuration("retention", durationSecsFromDraft(amount, unit,
+                      SECRET_CARD_RETRIEVED_RETENTION_SECS_MIN, SECRET_CARD_RETRIEVED_RETENTION_SECS_MAX))}
+                />
+              </>
+            )}
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.chatBudget} hint={t.settings.chatBudgetSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-chat-budget" className="param-input" type="number"
+                  min={CHAT_BUDGET_CHARS_MIN} max={CHAT_BUDGET_CHARS_MAX}
+                  aria-label={t.settings.chatBudget}
+                  value={chatBudgetDraft ?? String(settings.chatBudgetChars)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setChatBudgetDraft(e.target.value); }}
+                  onBlur={commitChatBudget} onKeyDown={(e) => { if (e.key === "Enter") commitChatBudget(); }} />
+                <span className="param-pct__sign">{t.settings.chars}</span>
+              </div>
+            </div>
+
+            {/* T-33 傳承 caps — LAST of the character caps, immediately before the
+                backup row, and NOT up with the doc caps where they started.
+                🔴 SettingsPage.step-note-cap-t119.test.tsx asserts that the
+                step-note row is the IMMEDIATE next sibling of the last document
+                cap row, and its comment records why: the owner reviewed the
+                shipped page and asked for that position by name, so it is an
+                acceptance condition rather than styling. Four rows inserted above
+                it broke that adjacency, and the cheap fix — editing the assertion
+                — would have quietly spent a decision the owner had already made.
+                Sitting here, these four keep every character cap contiguous and
+                leave 備份保留份數 (whose unit is FILES, not characters) last. */}
+            {LORE_CAP_ORDER.map((field) => {
+              const spec = LORE_CAP_FIELDS[field];
+              const label = t.settings[spec.labelKey];
+              return (
+                <div className="param-row" key={field}>
+                  <div className="param-row__body">
+                    <div className="param-row__name">
+                      <TitleWithInfo title={label} hint={t.settings[spec.subKey]} />
+                    </div>
+                  </div>
+                  <div className="param-pct">
+                    <input id={spec.inputId} className="param-input" type="number"
+                      min={spec.min} max={spec.max}
+                      aria-label={label}
+                      value={loreCapDrafts[field] ?? String(settings[field])}
+                      onChange={(e) => { setRangeError(false); onClearSaveError(); setLoreCapDrafts((d) => ({ ...d, [field]: e.target.value })); }}
+                      onBlur={() => commitLoreCap(field)} onKeyDown={(e) => { if (e.key === "Enter") commitLoreCap(field); }} />
+                    <span className="param-pct__sign">{t.settings.chars}</span>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.backupRetain} hint={t.settings.backupRetainSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-backup-retain" className="param-input" type="number"
+                  min={BACKUP_RETAIN_MIN} max={BACKUP_RETAIN_MAX}
+                  aria-label={t.settings.backupRetain}
+                  value={backupRetainDraft ?? String(settings.backupRetain)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setBackupRetainDraft(e.target.value); }}
+                  onBlur={commitBackupRetain} onKeyDown={(e) => { if (e.key === "Enter") commitBackupRetain(); }} />
+                <span className="param-pct__sign">{t.settings.backupRetainUnit}</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <span className="param-row__name">
+                  <TitleWithInfo title={t.settings.developerMode} hint={t.settings.developerModeSub} />
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={settings.developerMode}
+                aria-label={t.settings.developerMode}
+                className={`set-toggle${settings.developerMode ? " set-toggle--on" : ""}`}
+                onClick={() => {
+                  setRangeError(false);
+                  onClearSaveError();
+                  void onSave({ developerMode: !settings.developerMode });
+                }}
+                data-testid="settings-developer-mode"
+              >
+                <span className="set-toggle__knob" />
+              </button>
+            </div>
+            </>
+          )}
+
+          {scope === "security" && (
+            <>
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-ttl">
+                  {t.settings.sessionTtl}
+                </label>
+              </div>
+              <select
+                id="param-ttl"
+                className="param-select"
+                aria-label={t.settings.sessionTtl}
+                value={settings.ownerTokenTtl}
+                onChange={(e) => {
+                  setRangeError(false);
+                  void onSave({ ownerTokenTtl: Number(e.target.value) });
+                }}
+              >
+                {TTL_CHOICES.map((secs) => (
+                  <option key={secs} value={secs}>
+                    {ttlLabel[secs]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-agent-ttl">
+                  <TitleWithInfo title={t.settings.agentTokenTtl} hint={t.settings.agentTokenTtlSub} />
+                </label>
+              </div>
+              <select id="param-agent-ttl" className="param-select" aria-label={t.settings.agentTokenTtl}
+                value={settings.agentTokenTtl}
+                onChange={(e) => { setRangeError(false); void onSave({ agentTokenTtl: Number(e.target.value) }); }}>
+                {TTL_CHOICES.map((secs) => <option key={secs} value={secs}>{ttlLabel[secs]}</option>)}
+              </select>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.wardenCredentialLifetime} hint={t.settings.wardenCredentialLifetimeSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={86400} max={34560000}
+                  aria-label={t.settings.wardenCredentialLifetime}
+                  value={wardenCredLifetimeDraft ?? String(settings.wardenCredentialLifetimeSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
+                  onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+            </>
+          )}
 
           {secretRangeError && (
             <div className="set-error param-error" data-testid="secret-card-range-error">
@@ -2173,6 +2276,7 @@ function ServerParams({
           )}
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -2214,8 +2318,9 @@ function SecretDurationRow({
   return (
     <div className="param-row">
       <div className="param-row__body">
-        <div className="param-row__name">{label}</div>
-        <div className="param-row__sub">{sub}</div>
+        <div className="param-row__name">
+          <TitleWithInfo title={label} hint={sub} />
+        </div>
       </div>
       <div className="param-pct" ref={pairRef}>
         <input id={id} className="param-input" type="number" min={0}
@@ -2630,8 +2735,9 @@ function SoftwareUpdate({
           {/* ── the two dual-channel toggles ── */}
           <div className="param-row">
             <div className="param-row__body">
-              <span className="param-row__name">{t.settings.receiveBeta}</span>
-              <div className="param-row__sub">{t.settings.receiveBetaSub}</div>
+              <span className="param-row__name">
+                {t.settings.receiveBeta}
+              </span>
             </div>
             <button
               type="button"
@@ -2649,8 +2755,9 @@ function SoftwareUpdate({
           </div>
           <div className="param-row">
             <div className="param-row__body">
-              <span className="param-row__name">{t.settings.autoUpdate}</span>
-              <div className="param-row__sub">{t.settings.autoUpdateSub}</div>
+              <span className="param-row__name">
+                <TitleWithInfo title={t.settings.autoUpdate} hint={t.settings.autoUpdateSub} />
+              </span>
             </div>
             <button
               type="button"
@@ -2675,8 +2782,9 @@ function SoftwareUpdate({
           </div>
           <div className="param-row">
             <div className="param-row__body">
-              <div className="param-row__name">{t.settings.updateCheckInterval}</div>
-              <div className="param-row__sub">{t.settings.updateCheckIntervalSub}</div>
+              <div className="param-row__name">
+                <TitleWithInfo title={t.settings.updateCheckInterval} hint={t.settings.updateCheckIntervalSub} />
+              </div>
             </div>
             <div className="param-pct">
               <input id="param-update-check-interval" className="param-input" type="number" min={1} max={60}
@@ -2689,8 +2797,9 @@ function SoftwareUpdate({
           </div>
           <div className="param-row">
             <div className="param-row__body">
-              <span className="param-row__name">{t.settings.announceFeatures}</span>
-              <div className="param-row__sub">{t.settings.announceFeaturesSub}</div>
+              <span className="param-row__name">
+                {t.settings.announceFeatures}
+              </span>
             </div>
             <button
               type="button"
@@ -2736,12 +2845,6 @@ function SoftwareUpdate({
           HERE, under 系統更新與備份, and nowhere else: it used to sit on the
           monitor page plus a topbar light, which the owner did not want. */}
       <BackupHealthCard />
-
-      {/* ── 簽章金鑰 (T-62) ── the ring, and the two buttons that move it.
-          It sits under 系統更新與備份 rather than in its own section for the
-          same reason 備份健康 does: it is an operational posture the owner
-          checks, not a parameter that is tuned. */}
-      <SigningKeysCard />
     </div>
   );
 }
@@ -2890,6 +2993,7 @@ function GlobalContextSection({
   developerMode: boolean | undefined;
 }) {
   const { t } = useI18n();
+  const customRowId = useId();
   return (
     <div className="settings">
       <Breadcrumbs items={crumbs} />
@@ -2899,58 +3003,54 @@ function GlobalContextSection({
 
       {error && <div className="set-error">{t.settings.loadError}</div>}
 
-      <div>
-        <div className="set-entries">
-          {/* Boot assembly order: User Language is read before 使用者自訂. */}
-          {bootDocRowsIn("user").map(([kind, row]) => (
-            <BootDocEntry
-              key={kind}
-              kind={kind}
-              row={row}
-              editable
-              onOpen={() => !row.index && onOpenBootDoc(kind, row.docKey)}
-            />
-          ))}
-          <button
-            type="button"
-            className="set-entry"
-            data-testid="boot-doc-entry-custom"
-            onClick={onOpenCustom}
-          >
-            <span className="set-entry__icon set-entry__icon--violet">
-              <PencilIcon size={18} />
-            </span>
-            <span className="set-entry__body">
-              <span className="set-entry__name">{t.settings.customName}</span>
-              <span className="set-entry__sub">{t.settings.customSub}</span>
-            </span>
-            <ChevronRightIcon size={18} className="set-entry__chev" />
-          </button>
-        </div>
-      </div>
+      <SetEntryGroup label={t.settings.userPrefsSection}>
+        {/* Boot assembly order: User Language is read before 使用者自訂. */}
+        {bootDocRowsIn("user").map(([kind, row]) => (
+          <BootDocEntry
+            key={kind}
+            kind={kind}
+            row={row}
+            editableTag={false}
+            onOpen={() => !row.index && onOpenBootDoc(kind, row.docKey)}
+          />
+        ))}
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="boot-doc-entry-custom"
+          aria-labelledby={setEntryLabelledBy(customRowId, undefined)}
+          aria-describedby={`${customRowId}-hint`}
+          onClick={onOpenCustom}
+        >
+          <span className="set-entry__icon set-entry__icon--violet">
+            <PencilIcon size={18} />
+          </span>
+          <SetEntryText
+            id={customRowId}
+            name={t.settings.customName}
+            hint={t.settings.customSub}
+          />
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+      </SetEntryGroup>
 
       {/* The boot / lifecycle documents, printed from BOOT_DOC_ROWS — the one
        * table that says which of them the cockpit shows. Groups run in the
        * owner's own reading order (定稿 2026-08-24): 上線 → 下線 → 任務. */}
       {BOOT_DOC_GROUP_ORDER.map((group) => (
-        <div key={group}>
-          <div className="set-group-label">
-            {t.settings[BOOT_DOC_GROUP_LABEL[group]]}
-          </div>
-          <div className="set-entries">
-            {bootDocRowsIn(group).map(([kind, row]) => (
-              <BootDocEntry
-                key={kind}
-                kind={kind}
-                row={row}
-                editable={developerMode === true && (row.index || !row.readOnly)}
-                onOpen={() =>
-                  row.index ? onOpenBootIndex() : onOpenBootDoc(kind, row.docKey)
-                }
-              />
-            ))}
-          </div>
-        </div>
+        <SetEntryGroup key={group} label={t.settings[BOOT_DOC_GROUP_LABEL[group]]}>
+          {bootDocRowsIn(group).map(([kind, row]) => (
+            <BootDocEntry
+              key={kind}
+              kind={kind}
+              row={row}
+              editableTag={developerMode === true && (row.index || !row.readOnly)}
+              onOpen={() =>
+                row.index ? onOpenBootIndex() : onOpenBootDoc(kind, row.docKey)
+              }
+            />
+          ))}
+        </SetEntryGroup>
       ))}
     </div>
   );

@@ -17,6 +17,7 @@ import {
 } from "../api/mock";
 import type { ReplyCard } from "../api/adapter";
 import { watchSecretValue } from "../test/secretValueWatch";
+import { openFilters, openFiltersWhenReady, selectRepliesTab } from "../test/tasksFilter";
 
 const SENTINEL = "dummy-aaaaaaaaaaaa";
 const CARD_ID = "rc-aaaaaaaaaaaa";
@@ -56,7 +57,7 @@ const surfaces: {
   name: string;
   mount: () => Utils;
   open: (u: Utils) => Promise<void>;
-  /** Whether opening means a gesture the box may answer with focus. */
+  /** Whether opening the card focuses the box. */
   focusesOnOpen: boolean;
   /** Brings a settled card back into view; the replies page files it under a
    * collapsed pane, as it does any answered card. */
@@ -79,7 +80,9 @@ const surfaces: {
   {
     name: "task",
     mount: () => render(withBystander(<TaskReplyCard replyCardId={CARD_ID} />)),
-    open: async () => {},
+    open: async (u) => {
+      fireEvent.click(u.getByTestId("task-reply-card"));
+    },
     focusesOnOpen: false,
     showSettled: async () => {},
   },
@@ -102,9 +105,8 @@ const surfaces: {
       fireEvent.click(article);
     },
     focusesOnOpen: true,
-    showSettled: async (u) => {
-      const toggle = await u.findByTestId("answered-toggle");
-      if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+    showSettled: async () => {
+      await selectRepliesTab("answered");
     },
   },
 ];
@@ -142,7 +144,7 @@ describe.each(surfaces)("$name", ({ mount, open, focusesOnOpen, showSettled }) =
     expect(u.container.querySelector(".reply-composer")).not.toBeNull();
   });
 
-  it(`${focusesOnOpen ? "focuses the box when opened" : "has no open gesture, so never takes focus"}`, async () => {
+  it(`${focusesOnOpen ? "focuses the box when opened" : "leaves the box unfocused when opened"}`, async () => {
     const u = await opened();
     const input = u.getByTestId("reply-secret-input");
     if (focusesOnOpen) expect(document.activeElement).toBe(input);
@@ -220,7 +222,8 @@ describe.each(surfaces)("$name", ({ mount, open, focusesOnOpen, showSettled }) =
 
 describe("the replies page's handled pane", () => {
   const openById = async (u: Utils) => {
-    const idField = await u.findByTestId("filter-reply-card-id");
+    await openFiltersWhenReady();
+    const idField = u.getByTestId("filter-reply-card-id");
     fireEvent.change(idField, { target: { value: CARD_ID } });
     fireEvent.keyDown(idField, { key: "Enter" });
     const article = await waitFor(() => {
@@ -364,6 +367,7 @@ describe("the replies page's handled pane", () => {
       () => new Promise<ReplyCard>((resolve) => (releaseOlder = resolve)),
     );
     await anyDelta("rc-aaaaaaaaaaa8");
+    openFilters();
     const idField = u.getByTestId("filter-reply-card-id");
     fireEvent.change(idField, { target: { value: "rc-aaaaaaaaaaa7" } });
     fireEvent.keyDown(idField, { key: "Enter" });
@@ -408,7 +412,7 @@ describe("the replies page's handled pane", () => {
     await waitFor(() => expect(u.getByTestId("secret-face").textContent).toBe("已取得"));
   });
 
-  it("stamps a settled secret card as answered or expired, with no time", async () => {
+  it("a settled secret card shows answered or expired by its status icon, with no 處理時間 row", async () => {
     const ts = Date.now() / 1000 - 60;
     const settled = { status: "answered" as const, answeredTs: ts };
     const answer = { optionIdxs: null, text: "", attachments: [] };
@@ -435,16 +439,69 @@ describe("the replies page's handled pane", () => {
         </ReplyCardsProvider>,
       ),
     );
-    fireEvent.click(await u.findByTestId("answered-toggle"));
+    await selectRepliesTab("answered");
     const stamp = async (id: string) =>
       waitFor(() => {
-        const el = u.container.querySelector(`[data-reply-card-id="${id}"] .reply-card__answered-at`);
-        expect(el).not.toBeNull();
-        return el!.textContent;
+        const card = u.container.querySelector(`[data-reply-card-id="${id}"]`);
+        const icon = card?.querySelector('[data-testid="reply-status-icon"]');
+        expect(icon).toBeTruthy();
+        return [icon!.getAttribute("data-state"), card!.querySelector('[data-testid="reply-card-handled-at"]')];
       });
-    expect(await stamp("rc-aaaaaaaaaaa1")).toBe("已回覆");
-    expect(await stamp("rc-aaaaaaaaaaa2")).toBe("已回覆");
-    expect(await stamp("rc-aaaaaaaaaaa3")).toBe("已過期");
+    expect(await stamp("rc-aaaaaaaaaaa1")).toEqual(["answered", null]);
+    expect(await stamp("rc-aaaaaaaaaaa2")).toEqual(["answered", null]);
+    expect(await stamp("rc-aaaaaaaaaaa3")).toEqual(["expired", null]);
+  });
+});
+
+describe("the chat and task cards' handled row", () => {
+  it("a settled secret card shows answered or expired by its status icon, with no 處理時間 row", async () => {
+    const ts = Date.now() / 1000 - 60;
+    __injectMockReplyCard(
+      mkCard({
+        id: "rc-aaaaaaaaaaa1",
+        status: "answered",
+        answeredTs: ts,
+        answer: { optionIdxs: null, text: "", attachments: [] },
+        secret: { state: "provided", providedTs: ts, retrievedTs: null, expiresTs: ts + 3600 },
+      }),
+    );
+    __injectMockReplyCard(
+      mkCard({
+        id: "rc-aaaaaaaaaaa3",
+        status: "expired",
+        expiredTs: ts,
+        secret: { state: "expired", providedTs: ts, retrievedTs: null, expiresTs: null },
+      }),
+    );
+    const stamp = async (id: string) => {
+      const u = render(
+        withBystander(<ChatReplyCard replyCardId={id} fallbackSummary="部署金鑰" initialStatus="waiting" />),
+      );
+      fireEvent.click(u.getByTestId("chat-reply-card-expand"));
+      await u.findByTestId("secret-face");
+      const shown = [
+        u.getByTestId("reply-status-icon").getAttribute("data-state"),
+        u.queryByTestId("reply-card-handled-at"),
+      ];
+      u.unmount();
+      return shown;
+    };
+    expect(await stamp("rc-aaaaaaaaaaa1")).toEqual(["answered", null]);
+    expect(await stamp("rc-aaaaaaaaaaa3")).toEqual(["expired", null]);
+
+    const taskStamp = async (id: string, status: "answered" | "expired") => {
+      const u = render(withBystander(<TaskReplyCard replyCardId={id} initialStatus={status} />));
+      fireEvent.click(u.getByTestId("task-reply-card-expand"));
+      await u.findByTestId("secret-face");
+      const shown = [
+        u.getByTestId("reply-status-icon").getAttribute("data-state"),
+        u.queryByTestId("reply-card-handled-at"),
+      ];
+      u.unmount();
+      return shown;
+    };
+    expect(await taskStamp("rc-aaaaaaaaaaa1", "answered")).toEqual(["answered", null]);
+    expect(await taskStamp("rc-aaaaaaaaaaa3", "expired")).toEqual(["expired", null]);
   });
 });
 
@@ -497,14 +554,15 @@ describe("collapsed", () => {
 });
 
 describe("arrival", () => {
-  it("a card that merely arrives on the task surface leaves focus where it was", async () => {
+  it("a card that arrives on the task surface stays shut and takes no focus", async () => {
     const u = render(withBystander(<TaskReplyCard replyCardId={CARD_ID} initialStatus="waiting" />));
     const bystander = u.getByTestId("bystander") as HTMLInputElement;
     bystander.focus();
     await act(async () => {
       __injectMockReplyCard(mkCard());
     });
-    await u.findByTestId("reply-secret-box");
+    await waitFor(() => expect(u.container.querySelector(".reply-card__summary")).not.toBeNull());
+    expect(u.queryByTestId("reply-secret-box")).toBeNull();
     expect(document.activeElement).toBe(bystander);
   });
 

@@ -13,8 +13,8 @@
 //      literal is WRITTEN; only a browser proves the written token is the one
 //      that reaches the pixel.
 //   ③ NARROW (360) — the same two panes STACK, the panel stays inside the
-//      viewport, and the row's 「N版」 entry keeps its text instead of being
-//      clipped into the 24px icon square its siblings are.
+//      viewport, and the row's 版本紀錄 is the frameless 24px
+//      `.card-head__icon-btn`.
 //
 // MUTANTS (each RUN and verified red, one assertion each):
 //   drop BOTH overflow rules from .ta-versions__body        → ② red (body scrolls nowhere)
@@ -23,7 +23,6 @@
 //     still declared, the visible axis computes to `auto` on its own. The
 //     declaration is explicitness, not the mechanism — measured, not reasoned.
 //   drop `flex-direction: column` from the 720 query        → ③ red (panes stay side by side)
-//   drop `width: auto` from .task-artifacts__versions       → ③ red (entry clipped to 24px)
 //   hard-code .ta-versions__panel's background              → ④ red (it stops moving)
 //   `position: static` on .ta-versions                      → ① red (page shows through)
 import { test, expect } from "@playwright/experimental-ct-react";
@@ -105,7 +104,7 @@ test("wide: the list sits beside the content, and a long version scrolls inside 
   expect(pageOverX, `page must not scroll sideways (got +${pageOverX}px)`).toBeLessThanOrEqual(1);
 });
 
-test("narrow: the two panes stack, the panel fits, and the 「N版」 entry keeps its text", async ({
+test("narrow: the two panes stack, the panel fits, and the row's 版本紀錄 is a frameless 24px icon", async ({
   mount,
   page,
 }) => {
@@ -113,18 +112,18 @@ test("narrow: the two panes stack, the panel fits, and the 「N版」 entry keep
   const cmp = await mount(<TaskArtifactVersionsStory />);
   await cmp.getByTestId("task-artifacts-badge").click();
 
-  // ③a The entry is a TEXT chip, not one of the 24px icon squares beside it. A
-  // fixed-width square would clip 「2版」 to a sliver.
+  // ③a The entry is the same borderless 24px icon button as every card's
+  // first-line icons (the 移除 beside it is measured in artifacts-badge).
   const entry = cmp.getByTestId("task-artifact-versions-ta-file");
-  const entryBox = (await entry.boundingBox())!;
-  expect(
-    entryBox.width,
-    `the versions entry must fit its own text (got ${entryBox.width}px)`,
-  ).toBeGreaterThan(26);
-  const entryClipped = await entry.evaluate(
-    (el) => el.scrollWidth - el.clientWidth,
-  );
-  expect(entryClipped, "the entry's own text must not be clipped").toBeLessThanOrEqual(1);
+  const look = await entry.evaluate((b) => {
+    const cs = getComputedStyle(b);
+    const r = b.getBoundingClientRect();
+    return { w: r.width, h: r.height, border: cs.borderTopColor, bg: cs.backgroundColor };
+  });
+  expect(look.w, "版本紀錄 width").toBeCloseTo(24, 0);
+  expect(look.h, "版本紀錄 height").toBeCloseTo(24, 0);
+  expect(look.border, "版本紀錄 has a visible frame").toBe("rgba(0, 0, 0, 0)");
+  expect(look.bg, "版本紀錄 has a fill").toBe("rgba(0, 0, 0, 0)");
 
   await entry.click();
   await expect(page.getByTestId("ta-versions-content-text")).toBeVisible();

@@ -14,12 +14,9 @@
 // time, tombstone flag, per-field sizes) and `useDocumentRevision` below, which
 // fetches ONE named revision when the reader opens it.
 //
-// T-1f39 (owner 2026-07-31 「有點選的時候再打 API 就可以」): the history is no
-// longer on screen by default, it is behind a button in the editor's own
-// toolbar. `enabled` is what makes that literal — while it is false NOTHING is
-// requested and NOTHING is subscribed, so merely opening an editor costs no
-// history call. Flipping it to true runs exactly the mount path that was there
-// before, which is why this is one hook with a switch rather than two.
+// Owner ruling 「有點選的時候再打 API 就可以」: no history request until the
+// list is opened. DocumentHistoryEntry meets it by mounting this hook only
+// while its window is open; `enabled: false` requests and subscribes nothing.
 
 import { useCallback, useEffect, useState } from "react";
 import type { DocumentHistoryEntryView, DocumentKind } from "../types";

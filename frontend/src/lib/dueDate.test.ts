@@ -5,6 +5,7 @@ import {
   dueState,
   dueTsFromInputs,
   effectiveLeadMinutes,
+  formatDue,
   isDueSoon,
   leadMinutesFromDraft,
   nextDueChangeAmong,
@@ -152,6 +153,14 @@ describe("nextDueWake", () => {
     expect(nextDueWake(OCT_30_END, NOW, 4320)).toBe(OCT_30_END - 3 * 86_400);
     expect(nextDueWake(OCT_30_END, NOW, 60)).toBe(OCT_30_END - 86_400 + 1);
     expect(nextDueWake(OCT_22_1430, NOW, 60)).toBeNull();
+  });
+});
+
+describe("formatDue", () => {
+  it("writes a due moment with its time, a date-only due without one, the year only in another year", () => {
+    expect(formatDue(OCT_30_1430, NOW)).toBe("10/30 14:30");
+    expect(formatDue(OCT_30_END, NOW)).toBe("10/30");
+    expect(formatDue(OCT_22_1430 - 365 * 86400, NOW)).toBe("2025/10/22 14:30");
   });
 });
 

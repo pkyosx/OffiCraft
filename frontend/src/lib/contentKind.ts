@@ -1,5 +1,5 @@
 // What a stored file IS, for every surface that draws one: the chat / artifact
-// preview overlay, the 檔案庫 page and its edit overlay, and the version
+// preview overlay, the 收藏 page and its edit overlay, and the version
 // readers. One answer, so the same file never reads as a document in one place
 // and as "cannot preview" in another.
 //

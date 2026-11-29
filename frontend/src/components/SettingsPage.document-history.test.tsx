@@ -8,12 +8,11 @@
 //      adapter and refreshes BOTH the visible document and the list;
 //   3. every string comes from the dictionary — no surface holds literals.
 //
-// T-1f39 moved restore off the row and into the modal the row opens. The owner's
-// 2026-07-31 ruling then moved the history ITSELF: it is no longer a card under
-// the editor but a 版本紀錄 button standing where 重置 stood, in the EDIT
-// toolbar, and 重置 survives as the 預設內容 row at the bottom of the list it
-// opens. Three consequences are pinned here on top of everything above:
-//   - the history is not fetched until that button is clicked (「有點選的時候再
+// Restore lives in the modal a row opens, not on the row. The history itself
+// is the 版本紀錄 icon after the document's pencil, reachable without entering
+// edit mode and absent while editing, and 重置 survives as the 預設內容 row at
+// the bottom of the list it opens. Pinned here on top of everything above:
+//   - the history is not fetched until that icon is clicked (「有點選的時候再
 //     打 API 就可以」);
 //   - 預設內容 appears exactly where a file seed exists and nowhere else;
 //   - resetting now goes through that row, and through the same destructive
@@ -45,19 +44,17 @@ async function openUserCustomDoc() {
   fireEvent.click(utils.getByText(s.globalContext));
   await utils.findByText(s.systemName);
   fireEvent.click(utils.getByText(s.customName));
-  await utils.findByText(s.edit);
+  await utils.findByRole("button", { name: `${s.edit} ${s.customName}` });
   return utils;
 }
 
 /** Enter edit mode on the FIRST doc card of the page (the role page's second
  * editor is the insight card, which has its own entry). */
 function startEditing(utils: Utils) {
-  fireEvent.click(utils.getAllByText(s.edit)[0]);
+  fireEvent.click(utils.getAllByTestId("doc-card-edit")[0]);
 }
 
-/** 編輯 → 版本紀錄: the only route to the history since the owner's ruling. */
 async function openHistory(utils: Utils, kind: string) {
-  startEditing(utils);
   fireEvent.click(utils.getByTestId(`doc-history-entry-${kind}`));
   return utils.findByTestId("doc-history-list");
 }
@@ -80,9 +77,6 @@ describe("SettingsPage · 版本紀錄", () => {
     const list = vi.spyOn(mockApi, "listDocumentHistory");
 
     const utils = await openUserCustomDoc();
-    expect(list).not.toHaveBeenCalled();
-    // Not even entering edit mode, which is where the entry lives.
-    startEditing(utils);
     expect(utils.getByTestId("doc-history-entry-global_context")).toBeTruthy();
     expect(list).not.toHaveBeenCalled();
 
@@ -96,7 +90,7 @@ describe("SettingsPage · 版本紀錄", () => {
   // The relocation is only real if the old surface is GONE. A card still
   // mounted under the editor would keep every other test here passing while
   // the owner still met the version list he asked to have moved.
-  it("shows no version history under the editor, in view or in edit mode", async () => {
+  it("shows no version history under the editor, and no 版本紀錄 icon while editing", async () => {
     await mockApi.saveGlobalContext("第零版");
     await mockApi.saveGlobalContext("第一版");
 
@@ -105,6 +99,7 @@ describe("SettingsPage · 版本紀錄", () => {
     expect(utils.container.querySelector(".doc-hist__list")).toBeNull();
     startEditing(utils);
     expect(utils.container.querySelector(".doc-hist__list")).toBeNull();
+    expect(utils.queryByTestId("doc-history-entry-global_context")).toBeNull();
   });
 
   it("says a never-edited document has no retained revisions", async () => {
@@ -221,11 +216,9 @@ describe("SettingsPage · 版本紀錄", () => {
     await waitFor(() =>
       expect(restore).toHaveBeenCalledWith("global_context", "global", target.id)
     );
-    // The visible document is re-read, not assumed — and the editor's draft,
-    // which is now a pending overwrite of the version just restored, is gone
-    // with it. Scoped to the doc body: the restored text is ALSO in the
-    // history preview, and asserting on the page as a whole would pass even if
-    // the editor never refreshed.
+    // The visible document is re-read, not assumed. Scoped to the doc body: the
+    // restored text is ALSO in the history preview, and asserting on the page
+    // as a whole would pass even if the card never refreshed.
     await waitFor(() =>
       expect(
         utils.container.querySelector(".doc-card__body .doc-md")?.textContent
@@ -336,7 +329,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText("臨時角色"));
-    await utils.findAllByText(s.edit);
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
 
     const [target] = await mockApi.listDocumentHistory(
@@ -508,7 +501,6 @@ describe("SettingsPage · 版本紀錄", () => {
 
     const utils = await openUserCustomDoc();
     await utils.findByText("寫壞的內容");
-    startEditing(utils);
 
     fireEvent.click(utils.getByTestId("doc-history-entry-global_context"));
     fireEvent.click(await utils.findByTestId("doc-history-seed-open"));
@@ -528,8 +520,7 @@ describe("SettingsPage · 版本紀錄", () => {
 
     fireEvent.click(utils.getByTestId("doc-history-restore-confirm-btn"));
     await waitFor(() => expect(reset).toHaveBeenCalledTimes(1));
-    // The whole history surface closes with it, and the editor is gone: the
-    // document on screen is the seed again, not the draft that preceded it.
+    // The whole history surface closes with it.
     await waitFor(() =>
       expect(utils.queryByTestId("doc-history-modal")).toBeNull()
     );
@@ -682,7 +673,7 @@ describe("SettingsPage · 版本紀錄", () => {
     goSettingsRoot();
     fireEvent.click(utils.getByText(s.globalContext));
     fireEvent.click(await utils.findByText(s.customName));
-    await utils.findByText(s.edit);
+    await utils.findByRole("button", { name: `${s.edit} ${s.customName}` });
     await openHistory(utils, "global_context");
     expect(await probe(s.customName, "global_context")).toEqual({
       surface: s.customName,
@@ -693,7 +684,7 @@ describe("SettingsPage · 版本紀錄", () => {
     goSettingsRoot();
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    await utils.findAllByText(s.edit);
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
     expect(await probe("seed role", "role_definition")).toEqual({
       surface: "seed role",
@@ -705,7 +696,7 @@ describe("SettingsPage · 版本紀錄", () => {
     goSettingsRoot();
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText("臨時角色"));
-    await utils.findAllByText(s.edit);
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
     expect(await probe(customKey, "role_definition")).toEqual({
       surface: customKey,
@@ -713,23 +704,11 @@ describe("SettingsPage · 版本紀錄", () => {
     });
 
     // Insight and a custom task manual's SOP have no seed either.
-    //
-    // ⚠️ The card is picked BY CARD, not by position. This used to be
-    // `getAllByText(s.edit).at(-1)` with a comment asserting the page's last
-    // 編輯 belonged to a particular card — true only while that card was last
-    // on the persona page, and the selector silently started opening the wrong
-    // document when the order changed.
-    const cardEdit = (cls: string) =>
-      within(
-        utils.container.querySelector(cls) as HTMLElement
-      ).getByText(s.edit);
-
     // Insight (T-3809): NO file seed, deliberately — that is what lets an
     // untouched doc read as genuinely empty and makes "has this role moved
     // anything over yet?" answerable. So it belongs on the negative side of
     // this equivalence, and a seed row appearing here would offer a reset the
     // server has nothing to reset to.
-    fireEvent.click(cardEdit(".mp-insight"));
     fireEvent.click(utils.getByTestId("doc-history-entry-insight"));
     expect(await probe("insight", "insight")).toEqual({
       surface: "insight",
@@ -740,9 +719,7 @@ describe("SettingsPage · 版本紀錄", () => {
     fireEvent.click(utils.getByText(s.manuals));
     fireEvent.click(await utils.findByTestId(`manual-open-${manual.typeKey}`));
     fireEvent.click(await utils.findByTestId("manual-entry-definition"));
-    // The SOP's version entry lives in block ③'s edit row (owner 2026-07-31 P1).
-    fireEvent.click(await utils.findByTestId("manual-def-edit-3"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-task_manual_sop"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-task_manual_sop"));
     expect(await probe("manual SOP", "task_manual_sop")).toEqual({
       surface: "manual SOP",
       seeded: false,
@@ -753,8 +730,7 @@ describe("SettingsPage · 版本紀錄", () => {
     fireEvent.click(utils.getByText(s.manuals));
     fireEvent.click(await utils.findByTestId("manual-open-builtin-role-design"));
     fireEvent.click(await utils.findByTestId("manual-entry-definition"));
-    fireEvent.click(await utils.findByTestId("manual-def-edit-3"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-task_manual_sop"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-task_manual_sop"));
     expect(await probe("built-in manual SOP", "task_manual_sop")).toEqual({
       surface: "built-in manual SOP",
       seeded: true,
@@ -779,14 +755,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    // The INSIGHT card, addressed by its own class rather than by position:
-    // the role page's card order is owner-ruled and has moved once already
-    // (2026-08-03), and an index silently lands on the wrong card when it does.
-    await utils.findAllByText(s.edit);
-    fireEvent.click(
-      within(utils.container.querySelector(".mp-insight")!).getByText(s.edit)
-    );
-    fireEvent.click(utils.getByTestId("doc-history-entry-insight"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-insight"));
 
     const [target] = await mockApi.listDocumentHistory("insight", "assistant");
     expect(target.sizes.text).toBe(runeLength(overCap));
@@ -833,12 +802,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    // The INSIGHT card, addressed by class — see the note above.
-    await utils.findAllByText(s.edit);
-    fireEvent.click(
-      within(utils.container.querySelector(".mp-insight")!).getByText(s.edit)
-    );
-    fireEvent.click(utils.getByTestId("doc-history-entry-insight"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-insight"));
 
     const [target] = await mockApi.listDocumentHistory("insight", "assistant");
     expect(target.sizes.text).toBe(runeLength(overDefault));
@@ -870,12 +834,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    // The INSIGHT card, addressed by class — see the note above.
-    await utils.findAllByText(s.edit);
-    fireEvent.click(
-      within(utils.container.querySelector(".mp-insight")!).getByText(s.edit)
-    );
-    fireEvent.click(utils.getByTestId("doc-history-entry-insight"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-insight"));
 
     const [target] = await mockApi.listDocumentHistory("insight", "assistant");
     fireEvent.click(await utils.findByTestId(`doc-history-open-${target.id}`));
@@ -932,7 +891,7 @@ describe("SettingsPage · 版本紀錄", () => {
       await utils.findByText(label);
       const deletable = utils.queryByTestId(`role-delete-${roleKey}`) !== null;
       fireEvent.click(utils.getByText(label));
-      await utils.findAllByText(s.edit);
+      await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
       await openHistory(utils, "role_definition");
       return readNote(`${s.roles} › ${label}`, deletable);
     };
@@ -947,9 +906,7 @@ describe("SettingsPage · 版本紀錄", () => {
         utils.queryByTestId(`manual-delete-${manual.typeKey}`) !== null;
       fireEvent.click(utils.getByTestId(`manual-open-${manual.typeKey}`));
       fireEvent.click(await utils.findByTestId("manual-entry-definition"));
-      // 任務定義's SOP entry lives in block ③'s edit row (owner 2026-07-31 P1).
-      fireEvent.click(await utils.findByTestId("manual-def-edit-3"));
-      fireEvent.click(utils.getByTestId("doc-history-entry-task_manual_sop"));
+      fireEvent.click(await utils.findByTestId("doc-history-entry-task_manual_sop"));
       // T-91: createTaskManual answers the minted type_key only, so the
       // display name is the one this test passed in.
       return readNote(`${s.manuals} › 週報 › definition`, deletable);
@@ -998,8 +955,7 @@ describe("SettingsPage · 版本紀錄", () => {
     fireEvent.click(utils.getByText(s.manuals));
     fireEvent.click(await utils.findByTestId(`manual-open-${manual.typeKey}`));
     fireEvent.click(await utils.findByTestId("manual-entry-definition"));
-    fireEvent.click(await utils.findByTestId("manual-def-edit-3"));
-    fireEvent.click(utils.getByTestId("doc-history-entry-task_manual_sop"));
+    fireEvent.click(await utils.findByTestId("doc-history-entry-task_manual_sop"));
     const sopRow = await waitFor(() => {
       const rows = utils.container.querySelectorAll(".doc-hist__item");
       expect(rows).toHaveLength(1);
@@ -1033,7 +989,7 @@ describe("SettingsPage · 版本紀錄", () => {
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    await utils.findAllByText(s.edit);
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
     await openHistory(utils, "role_definition");
 
     await waitFor(() =>
@@ -1052,78 +1008,62 @@ describe("SettingsPage · 版本紀錄", () => {
   });
 });
 
-// ── 還原之後的兩個 await (T-91) ──────────────────────────────────────────────
-// A restore that LANDED rewrites the live document server-side. Two things then
-// have to happen on screen: re-read the document, and leave edit mode — the
-// draft in the editor is now a pending overwrite of the version just restored.
-// They are promises about two different things: the re-read may blip (T-91
-// wrapped it so a failed re-read stops being reported as 還原失敗), but leaving
-// edit mode is unconditional. Sequencing them made the blip skip the exit and
-// then get swallowed: the modal closed silently and the editor stayed open on
-// the PRE-restore draft, which the owner's next 完成編輯 writes straight over
-// the content he just restored.
-describe("SettingsPage · 版本紀錄 — 還原後的離開編輯 (T-91)", () => {
-  it("leaves edit mode even when the re-read after a landed restore fails", async () => {
+// A restore that LANDED rewrites the live document server-side, and the
+// re-read behind it may still fail. That failure is not the restore's: the
+// history closes without 還原失敗, exactly one restore is sent, and the card
+// stays in read mode — there is no editor whose draft could be written back
+// over the restored version. Each host wires its own `onRestored`, so each is
+// pinned on its own, mocking only that host's re-read.
+describe("SettingsPage · 版本紀錄 — 還原後重讀失敗", () => {
+  /** Open one card's 版本紀錄, read its newest revision, and press 還原 —
+   * stopping at the confirmation so the caller can break the re-read first. */
+  async function armRestore(
+    utils: Utils,
+    kind: DocumentKind,
+    docKey: string
+  ) {
+    fireEvent.click(await utils.findByTestId(`doc-history-entry-${kind}`));
+    await utils.findByTestId("doc-history-list");
+    const [target] = await mockApi.listDocumentHistory(kind, docKey);
+    fireEvent.click(await utils.findByTestId(`doc-history-open-${target.id}`));
+    fireEvent.click(utils.getByTestId("doc-history-modal-restore"));
+  }
+
+  async function expectQuietLandedRestore(
+    utils: Utils,
+    restore: { mock: { calls: unknown[] } }
+  ) {
+    await waitFor(() => expect(restore.mock.calls).toHaveLength(1));
+    await waitFor(() =>
+      expect(utils.queryByTestId("doc-history-list")).toBeNull()
+    );
+    expect(utils.queryByTestId("doc-history-modal")).toBeNull();
+    expect(utils.queryByText(s.historyRestoreError)).toBeNull();
+    expect(restore.mock.calls).toHaveLength(1);
+  }
+
+  it("a DocCard restore whose re-read fails closes the history quietly and leaves the card in read mode", async () => {
     await mockApi.saveGlobalContext("原本的內容");
     await mockApi.saveGlobalContext("後來改壞的內容");
     const restore = vi.spyOn(mockApi, "restoreDocumentHistory");
 
     const utils = await openUserCustomDoc();
     await utils.findByText("後來改壞的內容");
+    await armRestore(utils, "global_context", "global");
 
-    // Edit mode, holding a draft that is about to be superseded by the restore.
-    startEditing(utils);
-    fireEvent.change(utils.getByTestId("doc-card-editor"), {
-      target: { value: "編輯到一半的草稿" },
-    });
-    fireEvent.click(utils.getByTestId("doc-history-entry-global_context"));
-    await utils.findByTestId("doc-history-list");
-
-    const [target] = await mockApi.listDocumentHistory(
-      "global_context",
-      "global"
-    );
-    fireEvent.click(await utils.findByTestId(`doc-history-open-${target.id}`));
-    fireEvent.click(utils.getByTestId("doc-history-modal-restore"));
-
-    // The document re-read fails from here on. The restore POST itself is
-    // untouched, so it keeps landing — that is the whole premise.
     const read = vi
       .spyOn(mockApi, "getGlobalContext")
       .mockRejectedValue(mockApiError("read failed", 503, ""));
     fireEvent.click(utils.getByTestId("doc-history-restore-confirm-btn"));
 
-    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
-    // 🔴 The assertion this case exists for: the editor is CLOSED. The restore
-    // is already on the server, so the draft above must not survive to be
-    // written back over it by the next 完成編輯.
-    await waitFor(() =>
-      expect(utils.queryByTestId("doc-card-editor")).toBeNull()
-    );
+    await expectQuietLandedRestore(utils, restore);
+    expect(utils.queryByTestId("doc-card-editor")).toBeNull();
     expect(utils.getByTestId("doc-card-edit")).toBeTruthy();
-    expect(utils.queryByText("編輯到一半的草稿")).toBeNull();
-    // …and exactly one restore, with no 還原失敗: the re-read blip is not the
-    // restore's failure (the other half of T-91, pinned above).
-    expect(restore).toHaveBeenCalledTimes(1);
-    expect(utils.queryByText(s.historyRestoreError)).toBeNull();
+    expect(utils.getByTestId("doc-history-entry-global_context")).toBeTruthy();
 
     read.mockRestore();
     restore.mockRestore();
   });
-
-  // The same property on the other hosts that wire `onRestored`. Each one
-  // owns its own exit — 手冊 SOP is `cancelEdit(3)`, the journal card is its
-  // own `setEditing(false)` — so the DocCard case above proves nothing about
-  // either of them: a sequenced re-read reintroduced on any single host is
-  // invisible to every other test in the tree, and its only symptom is the
-  // owner's next 完成編輯 silently writing the pre-restore draft over the
-  // version he just restored.
-  //
-  // 🔴 Each case mocks the host's OWN re-read (getTaskManual / getInsight)
-  // and nothing else: `restoreDocumentHistory` keeps landing, which
-  // is the premise. None of those rejections drops the card from the screen —
-  // the hooks keep the last good document on a failed refetch — so "the editor
-  // is gone" is a real observation about edit mode, not about an unmounted card.
 
   /** 設定 › 任務手冊 › 週報 › 任務定義. */
   async function openManualPage(typeKey: string) {
@@ -1138,32 +1078,13 @@ describe("SettingsPage · 版本紀錄 — 還原後的離開編輯 (T-91)", () 
     return utils;
   }
 
-  /** Open one card's 版本紀錄, read its newest revision, and press 還原 —
-   * stopping at the confirmation so the caller can break the re-read first. */
-  async function armRestore(
-    utils: Utils,
-    kind: DocumentKind,
-    docKey: string
-  ) {
-    fireEvent.click(utils.getByTestId(`doc-history-entry-${kind}`));
-    await utils.findByTestId("doc-history-list");
-    const [target] = await mockApi.listDocumentHistory(kind, docKey);
-    fireEvent.click(await utils.findByTestId(`doc-history-open-${target.id}`));
-    fireEvent.click(utils.getByTestId("doc-history-modal-restore"));
-  }
-
-  it("leaves the manual's SOP block even when the re-read after a landed restore fails", async () => {
+  it("a manual SOP restore whose re-read fails closes the history quietly and leaves block ③ in read mode", async () => {
     const manual = await mockApi.createTaskManual("週報");
     await mockApi.updateTaskManual(manual.typeKey, { sopMd: "第零版 SOP" });
     await mockApi.updateTaskManual(manual.typeKey, { sopMd: "第一版 SOP" });
     const restore = vi.spyOn(mockApi, "restoreDocumentHistory");
 
     const utils = await openManualPage(manual.typeKey);
-    // Block ③ open, holding a draft the restore is about to supersede.
-    fireEvent.click(await utils.findByTestId("manual-def-edit-3"));
-    fireEvent.change(utils.getByTestId("manual-sop-input"), {
-      target: { value: "編輯到一半的 SOP 草稿" },
-    });
     await armRestore(utils, "task_manual_sop", manual.typeKey);
 
     const read = vi
@@ -1171,23 +1092,19 @@ describe("SettingsPage · 版本紀錄 — 還原後的離開編輯 (T-91)", () 
       .mockRejectedValue(mockApiError("read failed", 503, ""));
     fireEvent.click(utils.getByTestId("doc-history-restore-confirm-btn"));
 
-    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
-    // 🔴 Block ③ is CLOSED — its draft cannot survive to be written back over
-    // the revision now on the server.
-    await waitFor(() =>
-      expect(utils.queryByTestId("manual-sop-input")).toBeNull()
-    );
+    await expectQuietLandedRestore(utils, restore);
+    expect(utils.queryByTestId("manual-sop-input")).toBeNull();
     expect(utils.getByTestId("manual-def-edit-3")).toBeTruthy();
-    expect(utils.queryByText("編輯到一半的 SOP 草稿")).toBeNull();
-    expect(restore).toHaveBeenCalledTimes(1);
-    expect(utils.queryByText(s.historyRestoreError)).toBeNull();
 
     read.mockRestore();
     restore.mockRestore();
   });
 
-  /** 設定 › 角色誌 › 助理 — the page that carries the journal cards. */
-  async function openAssistantRolePage() {
+  it("an Insight restore whose re-read fails closes the history quietly and leaves the card in read mode", async () => {
+    await mockApi.saveInsight("assistant", "第零版判準");
+    await mockApi.saveInsight("assistant", "第一版判準");
+    const restore = vi.spyOn(mockApi, "restoreDocumentHistory");
+
     const utils = render(
       <I18nProvider>
         <SettingsPage />
@@ -1195,26 +1112,6 @@ describe("SettingsPage · 版本紀錄 — 還原後的離開編輯 (T-91)", () 
     );
     fireEvent.click(utils.getByText(s.roles));
     fireEvent.click(await utils.findByText(zh.office.role.assistant));
-    await utils.findAllByText(s.edit);
-    return utils;
-  }
-
-  /** The journal cards are picked BY CARD, never by the position of a 編輯
-   * button: Duty and Insight both carry one. */
-  const journalCard = (utils: Utils, cls: string) =>
-    utils.container.querySelector(cls) as HTMLElement;
-
-  it("leaves the Insight editor even when the re-read after a landed restore fails", async () => {
-    await mockApi.saveInsight("assistant", "第零版判準");
-    await mockApi.saveInsight("assistant", "第一版判準");
-    const restore = vi.spyOn(mockApi, "restoreDocumentHistory");
-
-    const utils = await openAssistantRolePage();
-    const card = journalCard(utils, ".mp-insight");
-    fireEvent.click(within(card).getByText(s.edit));
-    fireEvent.change(within(card).getByPlaceholderText(s.editorPlaceholder), {
-      target: { value: "編輯到一半的判準草稿" },
-    });
     await armRestore(utils, "insight", "assistant");
 
     const read = vi
@@ -1222,20 +1119,10 @@ describe("SettingsPage · 版本紀錄 — 還原後的離開編輯 (T-91)", () 
       .mockRejectedValue(mockApiError("read failed", 503, ""));
     fireEvent.click(utils.getByTestId("doc-history-restore-confirm-btn"));
 
-    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
-    await waitFor(() =>
-      expect(
-        within(journalCard(utils, ".mp-insight")).queryByPlaceholderText(
-          s.editorPlaceholder
-        )
-      ).toBeNull()
-    );
-    expect(
-      within(journalCard(utils, ".mp-insight")).getByText(s.edit)
-    ).toBeTruthy();
-    expect(utils.queryByText("編輯到一半的判準草稿")).toBeNull();
-    expect(restore).toHaveBeenCalledTimes(1);
-    expect(utils.queryByText(s.historyRestoreError)).toBeNull();
+    await expectQuietLandedRestore(utils, restore);
+    const card = utils.container.querySelector(".mp-insight") as HTMLElement;
+    expect(within(card).queryByPlaceholderText(s.editorPlaceholder)).toBeNull();
+    expect(within(card).getByTestId("insight-edit")).toBeTruthy();
 
     read.mockRestore();
     restore.mockRestore();

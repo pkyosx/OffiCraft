@@ -370,8 +370,8 @@ const apiTestUserLanguageGlossary = "If the user writes one of the Chinese scree
 	"| Task type | 任務類型 |\n" +
 	"| Step | 步驟 |\n" +
 	"| Task manuals | 任務手冊 |\n" +
-	"| Files | 檔案庫 |\n" +
-	"| Secrets | 密鑰 |\n" +
+	"| Collection | 收藏 |\n" +
+	"| Secret | 密鑰 |\n" +
 	"| Lore | 傳承 |\n" +
 	"| Member lore | 成員傳承 |\n" +
 	"| Task lore | 任務傳承 |\n" +
@@ -389,7 +389,9 @@ const apiTestUserLanguageGlossary = "If the user writes one of the Chinese scree
 	"| Duty | 職責 |\n" +
 	"| Insight | 判準 |\n" +
 	"| General | 一般設定 |\n" +
+	"| Advanced | 進階設定 |\n" +
 	"| System update & backup | 系統更新與備份 |\n" +
+	"| Security | 安全性 |\n" +
 	"| Theme | 主題 |\n" +
 	"| Preferences | 偏好設定 |\n" +
 	"| Member | 成員 |\n" +

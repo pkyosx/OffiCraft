@@ -24,12 +24,12 @@
     "en": "Task manuals"
   },
   {
-    "zh": "檔案庫",
-    "en": "Files"
+    "zh": "收藏",
+    "en": "Collection"
   },
   {
     "zh": "密鑰",
-    "en": "Secrets"
+    "en": "Secret"
   },
   {
     "zh": "傳承",
@@ -100,8 +100,16 @@
     "en": "General"
   },
   {
+    "zh": "進階設定",
+    "en": "Advanced"
+  },
+  {
     "zh": "系統更新與備份",
     "en": "System update & backup"
+  },
+  {
+    "zh": "安全性",
+    "en": "Security"
   },
   {
     "zh": "主題",

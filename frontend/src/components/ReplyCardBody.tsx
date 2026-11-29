@@ -63,8 +63,18 @@ import { ReplyComposer } from "./ReplyComposer";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
 import { useMentionRosterContext } from "../hooks/useMentionComposer";
-import { ChevronRightIcon } from "./icons";
+import { ChevronRightIcon, CircleCheckIcon, UserClockIcon } from "./icons";
+import { ExpireActionIcon, SnoozeActionIcon } from "./replyCardActionIcons";
+import { CopyIdChip } from "./IdChips";
+import { TaskDueChip, TaskIdChip, TaskPriorityBadge } from "./TaskChips";
+import { effectiveLeadMinutes } from "../lib/dueDate";
+import { CurrentTaskTitle } from "./CurrentTaskTitle";
+import { OutsourceTaskLine } from "./OutsourcePanel";
+import { taskTypeLabel } from "../lib/taskTypeLabel";
+import type { Dict } from "../i18n/locales/zh";
+import type { OutsourceWorkerView } from "../api/adapter";
 import "./replies.css";
+import "./card-meta.css";
 import { autosizeTextarea } from "../lib/autosize";
 import { SecretValueInput } from "./SecretValueInput";
 import {
@@ -318,48 +328,184 @@ export function ReplyCardQuestionAttachments({
   );
 }
 
-/** §3.6 請示 → 任務: the task row an ask that names a task wears — the task's
- * own TITLE and the jump to it. A pure chat ask (task absent/null) renders
- * NOTHING: an empty slot reads as "this ask has no task", which is a different
- * claim from "it has one and we would not say which".
- *
- * ONE HOME for both surfaces (the 請示 page and the inline ChatReplyCard), so
- * the title is written once. The 請示 page passes `lead` — the task number,
- * priority and due chips; the chat card shows the title alone. The jump has no
- * visible label so that the title keeps the row's width. The typeKey is never
- * shown. The jump is a callback so this stays presentational (each surface owns
- * its own router). */
-export function ReplyCardTaskRef({
+/** The card's own id as its first-line chip: six characters after `rc-`, a
+ * click copies the whole id. */
+export function ReplyCardIdChip({ id }: { id: string }) {
+  const { t, msg } = useI18n();
+  return (
+    <CopyIdChip
+      value={id}
+      text={id.startsWith("rc-") ? id.slice(0, 9) : id}
+      label={msg.replyCopyId(id)}
+      copiedLabel={t.replies.idCopied}
+      className="reply-card__id"
+      testId="reply-card-id"
+      copiedTestId="reply-card-id-copied"
+    />
+  );
+}
+
+/** 處理時間, as a label/value row of `.card-meta`. Whether the card was
+ * answered or expired is the first line's status icon (owner). A secret card
+ * shows no time (owner), so it has no such row. */
+export function ReplyCardHandledRow({ time }: { time: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="card-meta__row reply-card__handled-at" data-testid="reply-card-handled-at">
+      <span className="card-meta__label">{t.replies.handledAtLabel}</span>{" "}
+      <span className="reply-card__meta-time">{time}</span>
+    </div>
+  );
+}
+
+export type ReplyCardState = "waiting" | "snoozed" | "answered" | "expired";
+
+/** The icon that leads the first line and says where the card stands. */
+export function ReplyCardStatusIcon({ state }: { state: ReplyCardState }) {
+  const { t } = useI18n();
+  const label = {
+    waiting: t.tasks.replyWaitingTag,
+    snoozed: t.tasks.replySnoozedTag,
+    answered: t.tasks.replyAnsweredTag,
+    expired: t.replies.expiredTag,
+  }[state];
+  return (
+    <span
+      className={`reply-card__status-icon reply-card__status-icon--${state}`}
+      role="img"
+      aria-label={label}
+      title={label}
+      data-testid="reply-status-icon"
+      data-state={state}
+    >
+      {state === "waiting" ? (
+        <UserClockIcon size={16} />
+      ) : state === "snoozed" ? (
+        <SnoozeActionIcon size={16} />
+      ) : state === "answered" ? (
+        <CircleCheckIcon size={16} />
+      ) : (
+        <ExpireActionIcon size={16} />
+      )}
+    </span>
+  );
+}
+
+/** 相關任務, as one label/value row of `.card-meta`: the task's id chip (the
+ * row's only control, it jumps to the task), priority, title and due date.
+ * The title takes what the first line leaves and ends in 「…」; the due date
+ * is always on the second line. */
+export function ReplyCardTaskRow({
   task,
   onJump,
-  lead,
+  workspaceLeadMinutes,
 }: {
   task: NonNullable<ReplyCard["task"]>;
   onJump: () => void;
-  lead?: ReactNode;
+  workspaceLeadMinutes: number;
 }) {
   const { t } = useI18n();
   return (
-    <div
-      className={`reply-card__task${lead ? " reply-card__task--row" : ""}`}
-      data-testid="reply-task-ref"
-    >
-      {lead}
-      {task.title && (
-        <span className="reply-card__task-title" title={task.title}>
-          {task.title}
-        </span>
+    <div className="card-meta__row">
+      <span className="card-meta__label reply-card__task-label">{t.replies.taskLabel}</span>
+      <div className="reply-card__task" data-testid="reply-task-ref">
+        <TaskIdChip taskNo={task.id} label={t.replies.openTask} onOpen={onJump} testId="reply-task-no" />
+        {task.priority && <TaskPriorityBadge priority={task.priority} testId="reply-task-priority" />}
+        {task.title && (
+          <span className="reply-card__task-title" title={task.title} data-testid="reply-task-title">
+            {task.title}
+          </span>
+        )}
+        {task.dueTs != null && (
+          <span className="reply-card__task-due">
+            <TaskDueChip
+              dueTs={task.dueTs}
+              leadMinutes={effectiveLeadMinutes(task.dueSoonLeadMinutes, workspaceLeadMinutes)}
+              testId="reply-task-due"
+            />
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The asking OUTSOURCE worker's current task, the second line of the asker
+ * block under its 代號. When it is the card's own 相關任務 only its type is
+ * drawn: the task itself is already on the card. Built from the office rail's
+ * own `OutsourceTaskLine` and `CurrentTaskTitle`, without the presence dot
+ * (presence lives in the rail).
+ *
+ * 🔴 NOT `cardTask`: that is the task the CARD is bound to (null on a plain
+ * chat ask). This line is the WORKER's, so it shows even on a card bound to
+ * nothing, and it shows the same task the rail does.
+ *
+ * A staff asker renders nothing (`MemberDTO` carries no task). A worker whose
+ * id never resolved renders nothing either: a placeholder would assert "no
+ * task" on evidence we do not have. Once resolved, an empty task shows the
+ * placeholder. */
+export function replyCardAskerTask({
+  t,
+  worker,
+  cardTask,
+  cardId,
+  onOpenTask,
+}: {
+  t: Dict;
+  worker: OutsourceWorkerView | undefined;
+  cardTask: ReplyCard["task"] | undefined;
+  cardId: string;
+  onOpenTask: (taskId: string) => void;
+}): ReactNode {
+  if (!worker) return null;
+  // 🔴 A RELEASED worker has no current task, and its row still CARRIES the
+  // old one: release flips the status and leaves task_id alone
+  // (`dal_tasks.go` ReleaseWorkerByID), while the per-id read serves released
+  // rows in full — which is the very reason this page can resolve them at
+  // all. So the row is not evidence of current work, and drawing it would
+  // say "O-9 is on T-42" about a worker that finished and left, with a live
+  // chip beside it. The rail can't make this mistake because the LIST skips
+  // released workers outright (`api_outsource.go`); this surface has to say
+  // so itself or the two drift in meaning while sharing the components.
+  // Silence, not 「無當前任務」: the placeholder is for a worker we know holds
+  // no task, and neither is this page a place to announce 已釋出 — that
+  // sentence already has one home (the chat header banner) and the repo's own
+  // i18n note forbids a second copy of it.
+  // An ALLOWLIST, not a denylist: only the two statuses that mean "this
+  // worker is on the job" draw the line. Naming the terminal one instead
+  // would be a prediction — the next terminal status added server-side would
+  // reach this surface as a live-looking row, which is precisely the defect
+  // this check exists for. An absent status (an older server) falls on the
+  // silent side too: not knowing is not evidence of current work.
+  if (worker.status !== "assigned" && worker.status !== "active") return null;
+  // An empty taskId is the other honest nothing: the worker holds no task, or
+  // the server could not resolve the one it holds. `OutsourceTaskLine` always
+  // draws its type slot, falling back to 自由代辦 — true on the rail, where a
+  // listed worker always HAS a task and the fallback means "a task with no
+  // type", but a plain lie here, where it would sit above 無當前任務 and the
+  // same row would claim both.
+  // Keyed on `taskNo`, NOT `taskId`: the server writes task_id
+  // unconditionally but fills task_no / task_title / task_type_* only when it
+  // could RESOLVE the task, so a task_id whose task is gone would pass a
+  // taskId test and then render 自由代辦 over 無當前任務 — the contradiction
+  // above, one field later.
+  const bound = Boolean(worker.taskNo);
+  if (bound && cardTask && (cardTask.id === worker.taskId || cardTask.id === worker.taskNo))
+    return taskTypeLabel(t, worker.taskTypeKey ?? "", worker.taskTypeName ?? "") || t.tasks.adhoc;
+  return (
+    <div className="reply-card__worker-task">
+      {bound && (
+        <OutsourceTaskLine
+          worker={worker}
+          onOpenTask={onOpenTask}
+          idPrefix={`reply-card-${cardId}`}
+        />
       )}
-      <button
-        type="button"
-        className="reply-card__task-jump"
-        data-testid="reply-task-jump"
-        aria-label={t.replies.openTask}
-        title={t.replies.openTask}
-        onClick={onJump}
-      >
-        <ChevronRightIcon size={14} />
-      </button>
+      <CurrentTaskTitle
+        title={worker.taskTitle ?? ""}
+        clamp
+        testid={`reply-card-task-title-${cardId}`}
+      />
     </div>
   );
 }

@@ -16,8 +16,8 @@
 // under it. Today's callers:
 //   * 角色定義 / 使用者自訂 (SettingsPage) — the original two, unchanged apart
 //     from the over-cap fix below.
-//   * 系統互動 / 啟動步驟 ×2 (BootDocPage) — which pass `confirmSave`,
-//     `replaceNote` and `requireDirty`, and hold no editor state of their own.
+//   * 系統互動 / 啟動步驟 ×2 (BootDocPage) — which pass `confirmSave`
+//     and `requireDirty`, and hold no editor state of their own.
 // InsightCard and the task-manual SOP are NOT migrated here yet (a separate
 // ticket); the shell is shaped so they can be, which is
 // why `renderBody` exists at all.
@@ -38,7 +38,8 @@ import { useI18n } from "../i18n";
 import { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 import { InlineEdit } from "./InlineEdit";
 import { ContentView } from "./ContentView";
-import { ChevronDownIcon, ChevronRightIcon, PencilIcon } from "./icons";
+import { ChevronDownIcon, ChevronRightIcon } from "./icons";
+import { EditHistoryIcons } from "./DocHeadIcons";
 import { ConfirmModal } from "./ConfirmModal";
 import {
   DocumentHistoryEntry,
@@ -46,6 +47,7 @@ import {
 } from "./DocumentHistoryEntry";
 import { serverMessageOf } from "../api/errors";
 import { docCapBlockedBySize, shownDocSize } from "../api/docCap";
+import { InfoHint } from "./InfoHint";
 import "./settings.css";
 
 /** The folded document this card renders. Structural on purpose: the role
@@ -89,10 +91,10 @@ export interface DocCardProps {
   /** Save/reset are omitted for read-only docs. */
   onSave?: (text: string) => Promise<void> | void;
   onReset?: () => Promise<void> | void;
-  /** The document's 版本紀錄 (T-1f39). Rendered in the EDIT toolbar, in the
-   * slot 重置 used to hold; the reset itself survives as the list's 預設內容
-   * row and is wired from `onReset` here, so a document without a seed simply
-   * does not grow that row. */
+  /** The document's 版本紀錄: the file-clock icon right after the pencil,
+   * shown while the card is NOT being edited. The reset is the list's 預設內容
+   * row, wired from `onReset` here, so a document without a seed simply does
+   * not grow that row. */
   history?: Omit<DocumentHistoryEntryProps, "onReset" | "disabled">;
   /** Optional content rendered BELOW the card (e.g. the persona page's
    * <InsightCard>). */
@@ -120,20 +122,12 @@ export interface DocCardProps {
    * refusal below it — follow the draft instead, which is the only way a
    * cockpit-side block can be honest about a document nobody has saved yet. */
   usage?: { size: number; cap: number };
-  /** One line under the card head saying that a save REPLACES THE WHOLE
-   * DOCUMENT. Absent by default: it is a fact about every document here, but
-   * only the pages whose editor used to be per-section owe the sentence, and
-   * adding it under a page that never offered anything else would be noise. */
-  replaceNote?: string;
   /** A heading inside the card head, before the badge — for a page that shows
    * the document under a title that is not the document's own name (the role
    * page's title is the role; the card is its Duty). */
-  heading?: { label: string; icon?: ReactNode };
-  /** One line under the card head that is about THIS document rather than about
-   * saving — why a read-only document has no editor (T-3201), or what belongs
-   * in the document. Separate
-   * from `replaceNote` because the two are never both true: a document nobody
-   * may write cannot be warned that saving replaces it. */
+  heading?: { label: string; icon?: ReactNode; info?: string };
+  /** One line under the card head about THIS document — why a read-only
+   * document has no editor (T-3201), or what belongs in the document. */
   note?: ReactNode;
   /** Ask before saving. The body is the caller's, because the consequence is:
    * a mangled boot sequence means agents never come online and nobody is left
@@ -209,7 +203,6 @@ export function DocCard({
   hasSeed = false,
   isDefault: isDefaultOverride,
   usage,
-  replaceNote,
   heading,
   note,
   confirmSave,
@@ -337,7 +330,7 @@ export function DocCard({
   }
 
   // No requestReset here any more: the only reset affordance is the 預設內容
-  // row inside DocumentHistoryEntry (edit mode), which runs its OWN confirm.
+  // row inside DocumentHistoryEntry, which runs its OWN confirm.
   // Removed with the top-level button rather than left dangling — a dead
   // private function reads like a path something still takes.
 
@@ -438,9 +431,9 @@ export function DocCard({
         * must be restorable from a page whose read failed. The owner OVERRODE
         * that on 2026-08-14 (card rc-f1950f4d286e, option 2: "完全照 insight")
         * with the trade-off spelled out to him — insight keeps its reset inside
-        * edit mode, and he wants these blocks to look the same. The reset is
+        * its version history, and he wants these blocks to look the same. The reset is
         * therefore reached exactly as insight's is: the 預設內容 row inside
-        * DocumentHistoryEntry, in edit mode. Do not restore this button as a
+        * DocumentHistoryEntry. Do not restore this button as a
         * bug fix; T-791e's ticket carries the superseded red line and says so. */}
 
       {/* Collapsed hides THIS document — its load error included, since the
@@ -452,7 +445,7 @@ export function DocCard({
       {errorNote}
 
       <div className="doc-card">
-        <div className="doc-card__head">
+        <div className={`doc-card__head${editing && !readOnly ? " doc-card__head--editing" : ""}`}>
           {/* No filename chip here — docs are presented as CONTENT, not files
            * (the role page's internal role-….md name was implementation detail
            * the owner should never see). */}
@@ -461,6 +454,7 @@ export function DocCard({
               <span className="doc-card__heading">
                 {heading.icon}
                 <span className="doc-card__heading-label">{heading.label}</span>
+                {heading.info && <InfoHint about={heading.label} hint={heading.info} />}
               </span>
             )}
             {badge ? (
@@ -490,37 +484,6 @@ export function DocCard({
           </span>
           {readOnly ? null : editing ? (
             <div className="doc-card__actions">
-              {/* 版本紀錄 stands where 重置 stood (owner 2026-07-31). The reset
-               * did not disappear — it is the 預設內容 row inside, and only
-               * where a seed exists (onReset omitted ⇒ no such row, e.g. a
-               * custom role whose reset the server refuses as not applicable). */}
-              {history && (
-                <DocumentHistoryEntry
-                  {...history}
-                  // A restore rewrote the document under the editor, so the
-                  // editor's draft is now a pending overwrite of the version
-                  // just restored. Leave edit mode with it — the same exit the
-                  // reset has always made.
-                  onRestored={async () => {
-                    // 🔴 `finally`, not a plain sequence: the restore has ALREADY
-                    // landed by the time this runs, so the draft below is stale no
-                    // matter what the re-read does. T-91 wrapped the re-read in
-                    // DocumentHistoryEntry so a failed re-read stops showing as a
-                    // failed restore — but that made a rejection here SKIP the
-                    // line below and then get swallowed, which closed the modal
-                    // silently and left the editor holding the pre-restore draft.
-                    // Leaving edit mode is what the comment above promises; it
-                    // must not be conditional on the re-read succeeding.
-                    try {
-                      await history.onRestored?.();
-                    } finally {
-                      cancelEdit();
-                    }
-                  }}
-                  onReset={onReset ? () => void run(() => onReset()) : undefined}
-                  disabled={busy}
-                />
-              )}
               <button
                 type="button"
                 className="doc-btn"
@@ -540,24 +503,33 @@ export function DocCard({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              className="doc-btn doc-btn--edit"
-              data-testid="doc-card-edit"
-              onClick={startEdit}
-              /* T-2d99: a null doc means the mount fetch has not landed (or
-               * failed) — NOT "an empty doc". Editing then seeds draft from
-               * text="" and the editor opens blank over content the user has
-               * never seen; committing that sends a whole-doc replace of ""
-               * which, because this call site passes allow_shrink, sails past
-               * the server's wipe guard. Gate the affordance on the load
-               * instead of weakening the guard: you cannot edit what has not
-               * arrived. */
-              disabled={doc === null}
-            >
-              <PencilIcon size={14} />
-              <span>{t.settings.edit}</span>
-            </button>
+            <EditHistoryIcons
+              edit={{
+                label: t.settings.edit,
+                subject: heading?.label ?? title,
+                testId: "doc-card-edit",
+                onClick: startEdit,
+                /* T-2d99: a null doc means the mount fetch has not landed (or
+                 * failed) — NOT "an empty doc". Editing then seeds draft from
+                 * text="" and the editor opens blank over content the user has
+                 * never seen; committing that sends a whole-doc replace of ""
+                 * which, because this call site passes allow_shrink, sails past
+                 * the server's wipe guard. Gate the affordance on the load
+                 * instead of weakening the guard: you cannot edit what has not
+                 * arrived. */
+                disabled: doc === null,
+              }}
+              history={
+                history && doc !== null && (
+                  <DocumentHistoryEntry
+                    subject={heading?.label ?? title}
+                    {...history}
+                    onReset={onReset ? () => void run(() => onReset()) : undefined}
+                    disabled={busy}
+                  />
+                )
+              }
+            />
           )}
         </div>
 
@@ -575,11 +547,6 @@ export function DocCard({
         {failed !== null && !pending && (
           <div className="set-error" data-testid="doc-card-save-error">
             {failed || t.settings.docActionFailed}
-          </div>
-        )}
-        {replaceNote && (
-          <div className="doc-card__note" data-testid="doc-card-replace-note">
-            {replaceNote}
           </div>
         )}
         {note && (

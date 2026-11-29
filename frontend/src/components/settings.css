@@ -198,6 +198,12 @@
   font-weight: 600;
   color: var(--color-text-strong);
 }
+.set-entry__name .info-hint {
+  margin-left: -4px;
+}
+.set-entry__name .set-badge {
+  font-weight: 600;
+}
 .set-entry__sub {
   font-size: 12.5px;
   color: var(--color-text-muted);
@@ -412,8 +418,11 @@
   border-bottom: 1px solid color-mix(in srgb, var(--color-overlay) 5%, transparent);
 }
 /* Head-left slot: optional heading, badge, usage — the filename chip is gone (docs are presented
- * as content, not files; internal .md names are implementation detail). */
+ * as content, not files; internal .md names are implementation detail). It
+ * GROWS as well as shrinks: with only `min-width: 0` a narrow head can squeeze
+ * it to one glyph per line (css-layout-traps.md). */
 .doc-card__file {
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -829,8 +838,18 @@
   .sw-card {
     flex-wrap: wrap;
   }
-  .doc-card__head,
+  /* Reading: the pencil + history pair keeps the first line and the title
+   * group (which grows, see above) wraps inside its own share of the row.
+   * Editing: 取消／完成編輯 never fit beside the title on a phone, so the head
+   * itself wraps. */
+  .doc-card__head {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
   .doc-card__file {
+    flex-wrap: wrap;
+  }
+  .doc-card__head--editing {
     flex-wrap: wrap;
   }
 }
@@ -1027,9 +1046,11 @@
  * Pinned by visual-guards/settings-suggested-replies-width.ct.spec.tsx, which
  * measures the rendered width in a real browser — jsdom has no layout engine
  * and cannot see this class of bug at all. */
+/* width 0, not auto: flex sizes it either way, but an input's auto width is its
+ * intrinsic one, which pushed the row 20px past a 320px card. */
 .sugg-edit .sugg-edit__input {
   flex: 1;
-  width: auto;
+  width: 0;
   min-width: 0;
 }
 .sugg-edit__input[aria-invalid="true"] {
@@ -1099,11 +1120,6 @@
   font-weight: 600;
   color: var(--color-text-strong);
 }
-.param-row__sub {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--color-text-muted);
-}
 
 .param-select,
 .param-input {
@@ -1148,6 +1164,39 @@
 .param-input--wide {
   width: 260px;
   max-width: 100%;
+}
+
+/* 一般設定／進階設定: the card is a grid whose second column every knob row
+   shares (subgrid), so every control on the page starts at one x and the
+   column is as wide as the widest control, up to a cap past which a long unit
+   wraps inside it. On a phone the title takes its own line above the control,
+   as the 建議回覆 rows do. */
+.param-card--knobs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(20rem);
+}
+.param-card--knobs > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.param-card--knobs > .param-row:not(.param-row--stacked) {
+  display: grid;
+  grid-template-columns: subgrid;
+  column-gap: 16px;
+  row-gap: 12px;
+}
+.param-card--knobs > .param-row:not(.param-row--stacked) > :last-child {
+  justify-self: start;
+  min-width: 0;
+}
+.param-card--knobs .param-pct {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+@media (max-width: 560px) {
+  .param-card--knobs {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* save/range error line — reuses the .set-error banner inside the card */
@@ -1289,16 +1338,6 @@
   font-weight: 700;
   color: var(--color-text-strong);
 }
-.manual-sec__aside {
-  font-size: 12px;
-  color: var(--color-text-muted);
-}
-.manual-sec__sub {
-  margin: 8px 0 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--color-text-muted);
-}
 .manual-q__hint {
   margin-top: 4px;
   font-size: 12px;
@@ -1436,12 +1475,6 @@
   border-radius: 14px;
   background: var(--color-card);
   padding: 16px 18px;
-}
-
-.manual-reply-suggestions-card__sub {
-  margin-bottom: 10px;
-  font-size: 12.5px;
-  color: var(--color-text-muted);
 }
 
 /* the 負責成員 summary card (hub top) */

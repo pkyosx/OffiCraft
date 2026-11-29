@@ -70,9 +70,8 @@ function artifact(over: Partial<TaskArtifactView>): TaskArtifactView {
     filename: "交付說明.txt",
     // Left at 2 deliberately: `VersionsButton` renders only above 1, and
     // task-artifact-versions.ct.spec.tsx reaches the whole reader through
-    // `getByTestId("task-artifact-versions-ta-file")` and then asserts the
-    // 「2版」 chip is wider than 26px and unclipped. Drop this to 1 and there is
-    // no entry to click.
+    // `getByTestId("task-artifact-versions-ta-file")`. Drop this to 1 and
+    // there is no entry to click.
     versionCount: 2,
     ...over,
   };

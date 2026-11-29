@@ -5,12 +5,13 @@
 // the shortest (5m) to the longest (12d 23h) shape, and a snoozed card whose
 // stamp is a full return date. `questions` adds the newest waiting card, whose
 // question has a body with a mention and a link and runs taller than a phone's
-// room above the selection bar, a waiting secret card, and an answered card in
-// 近期已處理. `longAskers` adds waiting cards from askers whose name, role or
+// room above the selection bar, a waiting secret card, and an answered card. `longAskers` adds waiting cards from askers whose name or
 // (an outsource worker's) current task — number, type and title — is longer
 // than a phone's head line, and one whose task row (number, priority, no due
 // date) has a title longer than the row.
 // `waits` adds plain waiting cards that have waited those many seconds.
+// `lastYearDue` moves rc-desk-2's due date to 11/27 07:58 of last year, the
+// longest date the task box writes (year, date and time).
 import { I18nProvider } from "../../src/i18n";
 import { RepliesPage } from "../../src/components/RepliesPage";
 import { ReplyCardsProvider } from "../../src/hooks/useReplyCards";
@@ -48,7 +49,7 @@ function card(over: Partial<ReplyCard>): ReplyCard {
 }
 
 let seeded = false;
-function seed(questions: boolean, longAskers: boolean, waits: readonly number[]) {
+function seed(questions: boolean, longAskers: boolean, waits: readonly number[], lastYearDue: boolean) {
   if (seeded) return;
   seeded = true;
   for (const [i, ago] of waits.entries()) {
@@ -56,13 +57,6 @@ function seed(questions: boolean, longAskers: boolean, waits: readonly number[])
   }
   if (longAskers) {
     __injectMockMember({ id: "gf-eva", kind: "staff", name: "GF Eva Rhapsody Inbox" });
-    __injectMockMember({
-      id: "long-role",
-      kind: "staff",
-      name: "Iris",
-      role_key: "custom",
-      role_name: "OffiCraft 入門介紹影片（繁中，4 章＋完整版）",
-    });
     __injectMockReplyCard(
       card({ id: "rc-desk-long-name", from: "gf-eva", createdTs: NOW - 40 * 60, task: null })
     );
@@ -101,9 +95,6 @@ function seed(questions: boolean, longAskers: boolean, waits: readonly number[])
       taskId: "t-long",
       taskTitle: "OffiCraft 入門介紹影片（繁中，4 章＋完整版）的旁白、字幕與封面，另含英文與日文版本的字幕翻譯、章節縮圖、配樂授權確認、各平台上架描述撰寫，以及上線後第一週的觀看數據整理與回報，並把觀眾留言中的常見問題整理成下一版的修改清單、附上每一章的平均觀看秒數與跳出點分析",
     });
-    __injectMockReplyCard(
-      card({ id: "rc-desk-long-role", from: "long-role", createdTs: NOW - 50 * 60, task: null })
-    );
     __injectMockReplyCard(
       card({ id: "rc-desk-long-task", from: "ow-long-task", createdTs: NOW - 55 * 60, task: null })
     );
@@ -168,7 +159,9 @@ function seed(questions: boolean, longAskers: boolean, waits: readonly number[])
         typeKey: "",
         title: "短標題",
         priority: "frozen",
-        dueTs: NOW + 3 * 3600 + 17 * 60,
+        dueTs: lastYearDue
+          ? new Date(new Date().getFullYear() - 1, 10, 27, 7, 58).getTime() / 1000
+          : NOW + 3 * 3600 + 17 * 60,
       },
     })
   );
@@ -194,16 +187,18 @@ export function ReplyDeskStory({
   cardReadHangs = false,
   longAskers = false,
   waits = [],
+  lastYearDue = false,
 }: {
   questions?: boolean;
   longAskers?: boolean;
   waits?: readonly number[];
+  lastYearDue?: boolean;
   /** Every one-card read fails: opening a card and 複製 alike. */
   cardReadFails?: boolean;
   /** Every one-card read stays in flight. */
   cardReadHangs?: boolean;
 }) {
-  seed(questions, longAskers, waits);
+  seed(questions, longAskers, waits, lastYearDue);
   if (cardReadFails) api.getReplyCard = failRead;
   if (cardReadHangs) api.getReplyCard = hangRead;
   // Another window's 稍後再看, for a guard that needs a card to change panes

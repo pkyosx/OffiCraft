@@ -20,29 +20,47 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import type { ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
+import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
+import type { Member } from "../types";
 import { api } from "../api";
 import { useHashRoute } from "../lib/hashRoute";
-import { useReplyCardSnoozed } from "../hooks/useReplyCards";
 import { secretCardMayStillChange } from "../lib/replyCardReceipt";
+import { formatAbsolute } from "../lib/dateFormat";
+import { avatarKindForMember } from "../lib/avatarKind";
+import { OWNER_ID } from "../lib/ownerUnread";
+import { useReplyCardSnoozed } from "../hooks/useReplyCards";
+import { useWorkerAvatarUrls, useWorkerCodenames } from "../hooks/useWorkerCodenames";
 import { Markdown } from "./Markdown";
 import {
   ReplyCardAnsweredBody,
   ReplyCardExpiredBody,
+  ReplyCardHandledRow,
+  ReplyCardIdChip,
   ReplyCardLinkComments,
   ReplyCardQuestionAttachments,
+  ReplyCardStatusIcon,
   ReplyCardWaitingBody,
+  replyCardAskerTask,
 } from "./ReplyCardBody";
+import { PersonBlock } from "./PersonBlock";
+import { roleLabel } from "./PresenceBadge";
 import type { DocCommentRecipient } from "../lib/docComments";
 import { unlinkMentions } from "../lib/mentionLinks";
 import { ChevronRightIcon } from "./icons";
+import { isCardToggleClick, isCardToggleKey } from "../lib/cardToggle";
+import { JumpToMessageIcon } from "./replyCardActionIcons";
 import "./replies.css";
+import "./card-head.css";
+import "./card-meta.css";
 
 export function TaskReplyCard({
   replyCardId,
   initialStatus,
   fallbackSummary,
   commentRecipientFor,
+  members = [],
+  workers = [],
+  openNonce = 0,
 }: {
   replyCardId: string;
   /** The bound step's read-time `reply_card_status` hint. ANSWERED or EXPIRED
@@ -57,24 +75,38 @@ export function TaskReplyCard({
   /** Who a document linked from the card is commented to, by author id;
    * absent ⇒ such documents open read-only. */
   commentRecipientFor?: (id: string) => DocCommentRecipient | null;
+  /** The rosters the asker block names the asker from; an asker in neither is
+   * read by id. */
+  members?: Member[];
+  workers?: OutsourceWorkerView[];
+  /** Changing it opens the card (a jump to it). */
+  openNonce?: number;
 }) {
   const { t, msg } = useI18n();
   const [, setRoute] = useHashRoute();
   const [card, setCard] = useState<ReplyCard | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  // Answered-card collapse (owner 2026-07-14): an answered card shows as a
-  // one-line summary unless expanded — or answered right here (doAnswer flips
-  // this true). Default collapsed.
-  const [answeredOpen, setAnsweredOpen] = useState(false);
+  // Every card starts collapsed (owner: 任務中的請示卡預設收合); an answered
+  // or expired one is a one-line summary, a waiting one the 請示 page's
+  // collapsed card. Answering here, or a jump to this card, opens it.
+  const [open, setOpen] = useState(false);
+  // A card that mounts after a jump already happened (its step folded and
+  // reopened) keeps the nonce it was born with and stays shut.
+  const seenNonceRef = useRef(openNonce);
+  useEffect(() => {
+    if (openNonce === seenNonceRef.current) return;
+    seenNonceRef.current = openNonce;
+    setOpen(true);
+  }, [openNonce]);
   // Lazy-load gate: an answered-hinted card does NOT fetch on mount (owner
   // 已回覆卡預設不載) — it loads only once expanded. A waiting/unknown card loads
-  // eagerly, as before. Separating the fetch gate from `answeredOpen` keeps the
+  // eagerly, as before. Separating the fetch gate from `open` keeps the
   // pre-existing "an eagerly-loaded answered card still collapses by default"
   // behaviour for the no-hint path (fixtures / a stale hint).
   const lazyTerminal =
     initialStatus === "answered" || initialStatus === "expired";
-  const shouldLoad = !lazyTerminal || answeredOpen;
+  const shouldLoad = !lazyTerminal || open;
   // Loaded-once guard so re-expanding never re-fires the load (answered cards
   // are terminal; the SSE effect + local re-answer keep a live card fresh).
   const loadedRef = useRef(false);
@@ -82,12 +114,20 @@ export function TaskReplyCard({
   // answered card (not yet fetched) also ignores the reply_card fan-out — else
   // an unrelated delta would wake it into a fetch and defeat lazy-load (this is
   // the T-cdf4 guard extended to the never-fetched case).
-  const snoozed = useReplyCardSnoozed(replyCardId);
   const statusRef = useRef<ReplyCard["status"] | null>(
     lazyTerminal ? initialStatus : null
   );
   const cardRef = useRef(card);
   cardRef.current = card;
+  const snoozed = useReplyCardSnoozed(replyCardId);
+
+  const askerId = card?.from ?? "";
+  const askerMember = members.find((m) => m.id === askerId);
+  const askerWorker = workers.find((w) => w.id === askerId);
+  const askerUnlisted =
+    askerId !== "" && askerId !== OWNER_ID && !askerMember && !askerWorker ? [askerId] : [];
+  const unlistedNames = useWorkerCodenames(askerUnlisted);
+  const unlistedAvatars = useWorkerAvatarUrls(askerUnlisted);
 
   // 🔴 READ GENERATION — the same hazard as ChatReplyCard (see the long note
   // there), found by sweeping for it rather than by a report. This card ALSO
@@ -157,7 +197,7 @@ export function TaskReplyCard({
     try {
       await api.answerReplyCard(replyCardId, input);
       setActionError(null);
-      setAnsweredOpen(true); // you just answered — show the result, not a stub
+      setOpen(true); // you just answered — show the result, not a stub
       // The answer is IN — the card is one-shot, so a rejection here would show
       // answerError next to an ask that can never be answered again.
       try {
@@ -199,7 +239,7 @@ export function TaskReplyCard({
     try {
       await api.provideReplyCardSecret(replyCardId, value);
       setActionError(null);
-      setAnsweredOpen(true);
+      setOpen(true);
     } catch (e) {
       console.warn("TaskReplyCard: secret provide failed");
       setActionError(t.replies.secretProvideError);
@@ -213,7 +253,7 @@ export function TaskReplyCard({
   }
 
   // The ask ALWAYS rides a chat message (card.chatMessageId) — the header's
-  // 在聊天室回覆 link opens that member's chat located on the ask (same
+  // 跳到原訊息 button opens that member's chat located on the ask (same
   // hashRoute contract as RepliesPage's 跳到原訊息).
   function jumpToChat() {
     if (!card) return;
@@ -232,7 +272,7 @@ export function TaskReplyCard({
   // fetches the full card on expand.
   const terminal =
     card?.status === "answered" || card?.status === "expired";
-  if ((lazyTerminal || terminal) && !answeredOpen) {
+  if ((lazyTerminal || terminal) && !open) {
     const expiredStub =
       card?.status === "expired" || statusRef.current === "expired";
     // The collapsed line prints EVERY circled option, joined by the locale's
@@ -260,7 +300,7 @@ export function TaskReplyCard({
           aria-label={t.tasks.expandReply}
           title={t.tasks.expandReply}
           data-testid="task-reply-card-expand"
-          onClick={() => setAnsweredOpen(true)}
+          onClick={() => setOpen(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
           <span
@@ -293,55 +333,117 @@ export function TaskReplyCard({
     );
   }
 
+  const headState =
+    card?.status === "answered" || card?.status === "expired"
+      ? card.status
+      : snoozed
+        ? "snoozed"
+        : "waiting";
+  // A secret card shows no time (owner).
+  const handledTs =
+    card && card.status !== "waiting" && card.kind !== "secret"
+      ? (card.status === "expired" ? card.expiredTs : card.answeredTs) ?? null
+      : null;
+
+  // The same first line, asker, title, meta rows and divider as the 請示 page's card.
+  // No 相關任務 row: the card already sits inside its task.
   return (
     <ReplyCardLinkComments from={card?.from} recipientFor={commentRecipientFor}>
       <div
         className="reply-card task-reply-card"
         data-testid="task-reply-card"
         data-reply-card-id={replyCardId}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        aria-label={open ? t.tasks.collapseReply : t.tasks.expandReply}
+        onClick={(e) => {
+          if (isCardToggleClick(e, ".reply-composer")) setOpen(!open);
+        }}
+        onKeyDown={(e) => {
+          if (isCardToggleKey(e)) setOpen(!open);
+        }}
       >
-        <header className="task-reply-card__head">
-          <span className="task-reply-card__title">{t.tasks.replyHeader}</span>
-          {card?.status === "waiting" &&
-            (snoozed ? (
-              <span className="reply-tag reply-tag--snoozed">{t.tasks.replySnoozedTag}</span>
+        <header className="reply-card__head">
+          <ReplyCardStatusIcon state={headState} />
+          <ReplyCardIdChip id={replyCardId} />
+          <div className="reply-card__head-end">
+            <div className="reply-card__actions">
+              {card && (
+                <button
+                  type="button"
+                  className="card-head__icon-btn"
+                  aria-label={t.replies.jumpToChat}
+                  title={t.replies.jumpToChat}
+                  onClick={jumpToChat}
+                >
+                  <JumpToMessageIcon size={14} />
+                </button>
+              )}
+            </div>
+            {terminal ? (
+              <button
+                type="button"
+                className="reply-card__fold reply-card__fold--open task-reply-card__collapse"
+                aria-label={t.tasks.collapseReply}
+                title={t.tasks.collapseReply}
+                data-testid="task-reply-card-collapse"
+                onClick={() => setOpen(false)}
+              >
+                <ChevronRightIcon size={14} />
+              </button>
             ) : (
-              <span className="reply-tag reply-tag--ai">{t.tasks.replyBadge}</span>
-            ))}
-          {card && (
-            <button
-              type="button"
-              className="task-reply-card__jump"
-              onClick={jumpToChat}
-            >
-              {t.tasks.replyInChat}
-              <ChevronRightIcon size={12} />
-            </button>
-          )}
-          {(card?.status === "answered" || card?.status === "expired") && (
-            <button
-              type="button"
-              className="task-reply-card__collapse"
-              aria-label={t.tasks.collapseReply}
-              title={t.tasks.collapseReply}
-              data-testid="task-reply-card-collapse"
-              onClick={() => setAnsweredOpen(false)}
-            >
-              <ChevronRightIcon size={12} className="reply-card__caret reply-card__caret--open" />
-            </button>
-          )}
+              <span className={`reply-card__fold${open ? " reply-card__fold--open" : ""}`} aria-hidden="true">
+                <ChevronRightIcon size={14} />
+              </span>
+            )}
+          </div>
         </header>
 
+        {card && (
+          <PersonBlock
+            name={askerMember?.name ?? askerWorker?.codename ?? unlistedNames.get(askerId) ?? askerId}
+            avatar={{
+              kind: askerWorker ? "outsource" : avatarKindForMember(askerMember ?? { id: askerId }),
+              src:
+                (askerMember?.kind === "outsource" ? undefined : askerMember?.avatarUrl) ??
+                askerWorker?.avatarUrl ??
+                unlistedAvatars.get(askerId),
+            }}
+            openLabel={t.replies.messageOpener}
+            onOpen={() => setRoute({ page: "office", chatId: askerId })}
+            sub={
+              askerMember && askerMember.kind !== "outsource"
+                ? roleLabel(t, askerMember)
+                : replyCardAskerTask({
+                    t,
+                    worker: askerWorker,
+                    cardTask: card.task,
+                    cardId: replyCardId,
+                    onOpenTask: (taskId) => setRoute({ page: "tasks", taskId }),
+                  })
+            }
+            testId="reply-card-asker"
+            avatarTestId="reply-card-opener"
+            nameTestId="reply-card-asker-name"
+          />
+        )}
         {/* T-a20b: summary is agent-authored free text (markdown), like body. */}
         {card?.summary && (
           <Markdown source={card.summary} className="reply-card__summary doc-md" />
         )}
-        {card?.body && (
+        {handledTs !== null && (
+          <div className="card-meta">
+            <ReplyCardHandledRow time={formatAbsolute(handledTs, Date.now() / 1000)} />
+          </div>
+        )}
+        {open && card && <hr className="reply-card__divider" />}
+        {open && card?.body && (
           <Markdown source={card.body} className="reply-card__body doc-md" />
         )}
         {/* QUESTION-side attachments (T-5e8a): thumbnails/chips under the body,
          * on every status — click an image to preview in the lightbox. */}
-        {card && (
+        {open && card && (
           <ReplyCardQuestionAttachments card={card} />
         )}
 
@@ -350,10 +452,10 @@ export function TaskReplyCard({
         )}
         {actionError && <div className="reply-card__error">{actionError}</div>}
 
-        {card &&
+        {open && card &&
           (card.status === "waiting" ? (
-            // No autoFocusSecret: a waiting card here is on screen without anyone
-            // opening it, including when it arrives while the task card is open.
+            // No autoFocusSecret: the card may have been opened by a jump, not
+            // by the owner pressing it.
             <ReplyCardWaitingBody card={card} onAnswer={doAnswer} onProvideSecret={doProvideSecret} />
           ) : card.status === "expired" ? (
             <ReplyCardExpiredBody card={card} />

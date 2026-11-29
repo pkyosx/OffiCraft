@@ -15,6 +15,7 @@ import { zh } from "../i18n/locales/zh";
 import { SettingsPage } from "./SettingsPage";
 import { __resetMock } from "../api/mock";
 import { api } from "../api";
+import { infoHintText } from "../test/infoHint";
 import { toVersion } from "../api/mappers";
 
 const s = zh.settings;
@@ -211,6 +212,12 @@ describe("SettingsPage · 系統更新與備份 · 自動更新存檔回讀 (存
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   });
 
+  it("says in the ⓘ that it upgrades by itself and then restarts", async () => {
+    const utils = await openSoftware();
+    const row = utils.getByTestId("settings-auto-update").closest(".param-row") as HTMLElement;
+    expect(infoHintText(row)).toBe("有新版本時自動升級；升級完會自己重新啟動。");
+  });
+
   // ── the read-back verification's FAILURE paths ──
   // These two pin that success is decided by the RE-GET + compare, not by the
   // PATCH resolving: strip commitVerified's read-back (report success
@@ -275,16 +282,14 @@ describe("SettingsPage · 系統更新與備份 · 更新檢查間隔 (minutes o
 });
 
 describe("SettingsPage · 系統更新與備份 · 讓助理告訴我新版本的功能", () => {
-  it("is the fourth row of 更新設定, carries its label and help text, and is on by default", async () => {
+  it("is the fourth row of 更新設定, carries its label with no ⓘ, and is on by default", async () => {
     const utils = await openSoftware();
     const toggle = utils.getByRole("switch", { name: s.announceFeatures });
     expect(toggle).toBe(utils.getByTestId("settings-announce-features"));
     expect(toggle.getAttribute("aria-checked")).toBe("true");
     const row = toggle.closest(".param-row") as HTMLElement;
     expect(row.querySelector(".param-row__name")?.textContent).toBe("讓助理告訴我新版本的功能");
-    expect(row.querySelector(".param-row__sub")?.textContent).toBe(
-      "升級到有新功能公告的正式版後，助理會在聊天裡跟你說這版多了什麼"
-    );
+    expect(row.querySelector('[data-testid="info-hint"]')).toBeNull();
     const rows = Array.from(row.parentElement!.querySelectorAll(":scope > .param-row"));
     expect(rows.indexOf(row)).toBe(3);
     expect(rows).toHaveLength(4);

@@ -20,8 +20,8 @@
 // no close button is offered there — so re-adding one reddens this file.
 //
 // Locked here:
-//   ① a ready_for_done card SAYS it is waiting, on the COLLAPSED card, and
-//     offers NO close button. Any other status shows no line at all.
+//   ① an EXPANDED ready_for_done card SAYS it is waiting, and offers NO close
+//     button; a collapsed card shows no line. Any other status shows none.
 //   ② owner / admin assistant get 強制結案 in the 狀態 menu; a viewer the route
 //     floor would refuse does not — the item is absent, not greyed.
 //   ③ the 強制結案 confirm is a SECOND step (the menu item alone closes
@@ -44,7 +44,7 @@
 // other arm stated rather than assumed.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, fireEvent, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
@@ -164,15 +164,16 @@ function theClauseAbout(text: string, sep: RegExp, needle: RegExp): string {
 }
 
 describe("① 可結案: the card says it is waiting — and offers no close button", () => {
-  it("shows the waiting line on a COLLAPSED ready_for_done card — and offers NO close button there", async () => {
+  it("shows no waiting line on a COLLAPSED ready_for_done card; expanded, it says it is waiting — and offers NO close button", async () => {
     __injectMockTask(mkTask({ title: "等人按結案" }));
     const { findByTestId } = renderPage();
 
     const card = await findByTestId("task-card");
-    // Collapsed — nothing was expanded, and the line is still there. This is
-    // the whole complaint: you must be able to see it in the LIST.
     expect(card.getAttribute("aria-expanded")).toBe("false");
-    const banner = within(card).getByTestId("task-ready-done");
+    expect(card.querySelector('[data-testid="task-notices"]')).toBeNull();
+
+    expandCard(card);
+    const banner = await within(card).findByTestId("task-ready-done");
     expect(banner.textContent).toContain(zh.tasks.readyForDoneHint);
 
     // 🔴 THE SENTENCE HAS TO BE TRUE IN THE CASE THIS TICKET EXISTS FOR, and
@@ -204,25 +205,29 @@ describe("① 可結案: the card says it is waiting — and offers no close but
     expect(banner.querySelector("button")).toBeNull();
   });
 
-  it("keeps the waiting line after the card is EXPANDED — it is not a collapsed-only affordance", async () => {
-    // 🔴 THE REVIEWER'S SURVIVING MUTANT M4. Narrowing the banner's condition
-    // to `!expanded` made the line vanish the moment anyone opened the card,
-    // and the whole suite stayed green: every assertion on it was made on a
-    // COLLAPSED card. Opening a ticket to look at its steps is the most likely
-    // way to arrive at the decision to force it closed, so that is precisely
-    // when the sentence has to still be on screen.
+  it("puts the waiting line at the top of the workflow section of an EXPANDED card, still there when that section is folded", async () => {
     __injectMockTask(mkTask({ title: "展開也要看得到" }));
     const { findByTestId } = renderPage();
 
     const card = await findByTestId("task-card");
-    expect(within(card).getByTestId("task-ready-done")).toBeTruthy();
-
     expandCard(card);
     await waitFor(() =>
       expect(card.getAttribute("aria-expanded")).toBe("true")
     );
     const banner = within(card).getByTestId("task-ready-done");
     expect(banner.textContent).toContain(zh.tasks.readyForDoneHint);
+
+    const workflow = within(card).getByTestId("task-workflow-section");
+    expect(workflow.contains(banner)).toBe(true);
+    expect(card.querySelector("header")!.contains(banner)).toBe(false);
+    const steps = workflow.querySelector(".task-card__workflow")!;
+    expect(
+      banner.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(within(card).getByTestId("task-workflow-section-head"));
+    expect(workflow.querySelector(".task-card__workflow")).toBeNull();
+    expect(workflow.contains(within(card).getByTestId("task-ready-done"))).toBe(true);
   });
 
   it("shows no 可結案 line on a status that has not reached the precondition", async () => {
@@ -246,7 +251,8 @@ describe("① 可結案: the card says it is waiting — and offers no close but
     const { findByTestId } = renderPage();
 
     const card = await findByTestId("task-card");
-    const banner = within(card).getByTestId("task-ready-done");
+    expandCard(card);
+    const banner = await within(card).findByTestId("task-ready-done");
     for (const b of banner.querySelectorAll("button")) fireEvent.click(b);
     fireEvent.click(banner);
     expect(spy).not.toHaveBeenCalled();
@@ -416,33 +422,26 @@ describe("③b the confirm body is the owner's short sentence — in BOTH locale
 
 describe("④ what the server recorded comes back onto the card", () => {
   it("🔴 RE-READS the one task after a successful force close — the list row cannot carry the stamp", async () => {
-    // THE REVIEWER'S SURVIVING MUTANT M1: deleting the whole read-back block in
-    // `doForceDone()` left all 3331 tests green. Every other test in ④ expands
-    // the card to read the 強制結案 row, and EXPANDING HYDRATES — so the
-    // read-back was covered by a gesture that would have fetched the data
-    // anyway. Nothing pinned the case the block exists for: the owner forces a
-    // close and looks at the card WITHOUT touching it again.
-    //
-    // The block is not a nicety. `forced_done_by` / `forced_done_reason` are
-    // declared on `TaskDTO` and NOT on `TaskListItemDTO` (spec/openapi.json),
-    // so the refetch `useTasks` does after the write brings back a row that
-    // carries NEITHER. Without the hydrate the dialog closes and the card says
-    // nothing about who forced it — which is precisely what the owner asked to
-    // see.
-    //
-    // Driven on a bare TaskCard so the hydrate seam is the assertion's subject
-    // rather than a side effect of the page: the fake answers with the fields
-    // only the full projection has, and NOTHING in this test expands the card.
+    // `forced_done_by` / `forced_done_reason` are declared on `TaskDTO` and
+    // NOT on `TaskListItemDTO` (spec/openapi.json), so the refetch `useTasks`
+    // does after the write brings back a row that carries NEITHER. The card is
+    // expanded BEFORE the close, so its expand-time hydrate answered with the
+    // pre-close task; only the read-back can bring the stamp in.
+    let closed = false;
     const hydrate = vi.fn(async (id: string) =>
-      mkTask({
-        id,
-        status: "done",
-        closedTs: 1,
-        forcedDoneBy: "owner",
-        forcedDoneReason: "讀回來的理由",
-      })
+      closed
+        ? mkTask({
+            id,
+            status: "done",
+            closedTs: 1,
+            forcedDoneBy: "owner",
+            forcedDoneReason: "讀回來的理由",
+          })
+        : mkTask({ id, status: "in_progress" })
     );
-    const forceDone = vi.fn(async () => {});
+    const forceDone = vi.fn(async () => {
+      closed = true;
+    });
     const { findByTestId, getByTestId } = render(
       <I18nProvider>
         <TaskCard
@@ -462,18 +461,19 @@ describe("④ what the server recorded comes back onto the card", () => {
       </I18nProvider>
     );
 
+    expandCard(getByTestId("task-card"));
+    await waitFor(() => expect(hydrate).toHaveBeenCalledTimes(1));
+    expect(document.querySelector('[data-testid="task-forced-done"]')).toBeNull();
+
     fireEvent.click(await findByTestId("task-status"));
     fireEvent.click(await findByTestId("task-force-done"));
     fireEvent.click(await findByTestId("force-done-confirm-btn"));
 
     await waitFor(() => expect(forceDone).toHaveBeenCalledTimes(1));
-    // The read-back happened, and it read THE TASK THAT WAS JUST CLOSED.
-    await waitFor(() => expect(hydrate).toHaveBeenCalledWith("task-readback"));
-    // …and what it answered is on screen, with the card still COLLAPSED — no
-    // expand gesture anywhere in this test to do the fetching for it.
+    await waitFor(() => expect(hydrate).toHaveBeenCalledTimes(2));
+    expect(hydrate).toHaveBeenLastCalledWith("task-readback");
     const row = await findByTestId("task-forced-done");
     expect(row.textContent).toContain("讀回來的理由");
-    expect(getByTestId("task-card").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("a forced close with a reason shows WHO forced it and WHY", async () => {
@@ -491,7 +491,7 @@ describe("④ what the server recorded comes back onto the card", () => {
     // The card actually moved — the row below is not decoration on an open task.
     await waitFor(() =>
       expect(
-        within(document.body).getByTestId("task-status").textContent?.trim()
+        within(document.body).getByTestId("task-status").getAttribute("aria-label")
       ).toBe(zh.tasks.status.done)
     );
     expandCard(await findByTestId("task-card"));
@@ -499,6 +499,7 @@ describe("④ what the server recorded comes back onto the card", () => {
     const row = await findByTestId("task-forced-done");
     expect(row.textContent).toContain(zh.tasks.forcedDoneLabel);
     expect(row.textContent).toContain("負責人已退場,活早就交付了");
+    expect(within(document.body).getByTestId("task-workflow-section").contains(row)).toBe(true);
   });
 
   it("a forced close by a member since dismissed names them, not their id", async () => {
@@ -525,12 +526,20 @@ describe("④ what the server recorded comes back onto the card", () => {
     const row = await findByTestId("task-forced-done");
     await waitFor(() =>
       expect(
-        row.querySelector(".task-card__forced-done-by")?.textContent
+        row.querySelector('[data-testid="task-forced-done-by"]')?.textContent
       ).toBe("老管")
     );
+    const chip = row.querySelector<HTMLElement>('[data-testid="task-forced-done-by-link"]')!;
+    expect([chip.tagName, chip.getAttribute("aria-label"), chip.lastElementChild!.tagName]).toEqual([
+      "BUTTON",
+      "傳訊息給強制結案的人",
+      "svg",
+    ]);
+    fireEvent.click(chip);
+    expect(window.location.hash).toMatch(/^#office\/chat\/m-admin-left\/compose\/T-/);
   });
 
-  it("a forced close with NO reason says so out loud, rather than showing an empty row", async () => {
+  it("a forced close with NO reason still shows its row, with 「-」 for the reason and the owner who forced it as a plain chip with no chat", async () => {
     __injectMockTask(mkTask({ title: "沒有理由", status: "in_progress" }));
     const { findByTestId } = renderPage();
     showDone();
@@ -541,25 +550,16 @@ describe("④ what the server recorded comes back onto the card", () => {
     await waitForListedCards(1);
     await waitFor(() =>
       expect(
-        within(document.body).getByTestId("task-status").textContent?.trim()
+        within(document.body).getByTestId("task-status").getAttribute("aria-label")
       ).toBe(zh.tasks.status.done)
     );
     expandCard(await findByTestId("task-card"));
 
     const reason = await findByTestId("task-forced-done-reason");
-    // Absent is rendered AS absent. A row that silently dropped the line would
-    // read identically to a row that was never rendered, which is the one thing
-    // an optional field must never be allowed to look like.
-    expect(reason.textContent).toBe(zh.tasks.forcedDoneNoReason);
-    // 🔴 AND THE SAME FACT AGAIN AS A LITERAL — the line above is NOT enough on
-    // its own, because it reads the SAME constant the component renders. Invert
-    // that constant's meaning (「未填理由」→「已填理由」) and the assertion
-    // follows it happily; the reviewer's mutant did exactly that and this whole
-    // file stayed green. A literal is the one anchor that does not move when the
-    // constant does. The constant assertion is KEPT (it still pins that the
-    // component reads the locale rather than hardcoding a string) — this is an
-    // extra anchor, not a replacement.
-    expect(reason.textContent).toBe("未填理由");
+    expect(reason.textContent).toBe("-");
+    const row = await findByTestId("task-forced-done");
+    expect(row.querySelector('[data-testid="task-forced-done-by-link"]')).toBeNull();
+    expect(row.querySelector('[data-testid="task-forced-done-by-row"]')!.tagName).toBe("SPAN");
   });
 
   it("a task closed NORMALLY carries no 強制結案 row — the stamp is what tells the two closes apart", async () => {
@@ -577,12 +577,12 @@ describe("④ what the server recorded comes back onto the card", () => {
     // this is the arm where the absence is evidence rather than ignorance.
     expandCard(await findByTestId("task-card"));
     await waitFor(() =>
-      expect(document.querySelector(".task-card__workflow, .task-card__meta")).toBeTruthy()
+      expect(document.querySelector(".task-card__workflow, .card-meta")).toBeTruthy()
     );
 
     await waitFor(() =>
       expect(
-        within(document.body).getByTestId("task-status").textContent?.trim()
+        within(document.body).getByTestId("task-status").getAttribute("aria-label")
       ).toBe(zh.tasks.status.done)
     );
     expect(document.querySelector('[data-testid="task-forced-done"]')).toBeNull();
@@ -838,7 +838,8 @@ describe("①b the banner's SENTENCE and the screen agree — in BOTH locales", 
     __injectMockTask(mkTask({ title: "文案只講狀態" }));
     const { findByTestId } = renderPageIn("zh");
     const card = await findByTestId("task-card");
-    const text = within(card).getByTestId("task-ready-done").textContent ?? "";
+    expandCard(card);
+    const text = (await within(card).findByTestId("task-ready-done")).textContent ?? "";
 
     // positive control: this IS the zh string, so a locale mix-up fails here
     // rather than vacuously passing the checks below.
@@ -868,7 +869,8 @@ describe("①b the banner's SENTENCE and the screen agree — in BOTH locales", 
     __injectMockTask(mkTask({ title: "en banner subject" }));
     const { findByTestId } = renderPageIn("en");
     const card = await findByTestId("task-card");
-    const text = within(card).getByTestId("task-ready-done").textContent ?? "";
+    expandCard(card);
+    const text = (await within(card).findByTestId("task-ready-done")).textContent ?? "";
 
     expect(text).toContain(en.tasks.readyForDoneHint);
     expect(text).not.toContain(zh.tasks.readyForDoneHint);
@@ -901,7 +903,11 @@ describe("①c the banner reads the HYDRATED status, not the list row's", () => 
   // restarted must stop.
   function renderWithHydrate(taskStatus: string, hydratedStatus: string) {
     const noop = async () => {};
-    return render(
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const utils = render(
       <I18nProvider>
         <TaskCard
           task={mkTask({ id: "t-hydrate", title: "狀態來源", status: taskStatus })}
@@ -913,25 +919,28 @@ describe("①c the banner reads the HYDRATED status, not the list row's", () => 
           onSetPriority={noop}
           onReassign={noop}
           onSendMessage={noop}
-          onHydrate={async (id) => mkTask({ id, status: hydratedStatus })}
+          onHydrate={async (id) => {
+            await answered;
+            return mkTask({ id, status: hydratedStatus });
+          }}
           onForceDone={noop}
           canForceDone
         />
       </I18nProvider>
     );
+    return { ...utils, answerHydrate: () => act(async () => answer()) };
   }
 
   it("the banner APPEARS when the hydrate reports ready_for_done on a row that said in_progress", async () => {
-    const { findByTestId } = renderWithHydrate("in_progress", "ready_for_done");
+    const { findByTestId, answerHydrate } = renderWithHydrate("in_progress", "ready_for_done");
     const card = await findByTestId("task-card");
-    // The list row's status ⇒ no banner yet. (Positive control for the arm: if
-    // the banner were unconditional this would already fail.)
-    expect(card.querySelector('[data-testid="task-ready-done"]')).toBeNull();
-
     expandCard(card);
     await waitFor(() =>
       expect(card.getAttribute("aria-expanded")).toBe("true")
     );
+    expect(card.querySelector('[data-testid="task-ready-done"]')).toBeNull();
+
+    await answerHydrate();
     // Reading `task.status` here leaves the banner absent forever.
     await waitFor(() =>
       expect(card.querySelector('[data-testid="task-ready-done"]')).toBeTruthy()
@@ -939,14 +948,15 @@ describe("①c the banner reads the HYDRATED status, not the list row's", () => 
   });
 
   it("the banner DISAPPEARS when the hydrate reports the task moved off ready_for_done", async () => {
-    const { findByTestId } = renderWithHydrate("ready_for_done", "in_progress");
+    const { findByTestId, answerHydrate } = renderWithHydrate("ready_for_done", "in_progress");
     const card = await findByTestId("task-card");
-    expect(card.querySelector('[data-testid="task-ready-done"]')).toBeTruthy();
-
     expandCard(card);
     await waitFor(() =>
       expect(card.getAttribute("aria-expanded")).toBe("true")
     );
+    expect(card.querySelector('[data-testid="task-ready-done"]')).toBeTruthy();
+
+    await answerHydrate();
     // Reading `task.status` here keeps saying "waiting for a close" about a
     // ticket that is being worked on again.
     await waitFor(() =>

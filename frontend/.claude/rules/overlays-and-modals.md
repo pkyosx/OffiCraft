@@ -43,6 +43,8 @@ paths:
   - "src/components/TaskArtifactVersions*"
   - "src/components/task-artifact-versions.css"
   - "src/lib/escapeLayers.ts"
+  - "src/components/InstantHint*"
+  - "src/components/InfoHint*"
   - "src/lib/useEscapeLayer.ts"
   - "src/lib/escapeLayerOwnership.test.ts"
   - "src/lib/lineDiff.ts"
@@ -57,7 +59,7 @@ paths:
 
 「這個檔案是什麼」只有一個答案：`lib/contentKind.ts` 的 `contentKindOf(mime, filename)`（markdown、json、xml、yaml、csv、text、html、image、video、pdf、binary）。mime 先說話；mime 是空的、`application/octet-stream` 或 `text/plain`（server 把 .yaml/.py/.sql 存成 text/plain）時才看副檔名，副檔名清單是封閉的。HTML 只認 served mime 是 `text/html`，因為頁面是讓 frame 去載 serve route。`isInlineDisplayableMime` 不併進來：它是 server `isPreviewableAttachment` 的鏡像，回答的是另一個問題。
 
-畫 body 的只有 `ContentView`：markdown 渲染（`.md-preview__md.doc-md`）、JSON 縮排（原生 JSON.parse）、XML 縮排（原生 DOMParser，混排內容與命名空間照寫）、YAML 與其他文字照原樣、CSV 排成表格（RFC 4180；解析失敗或超過 `CSV_MAX_ROWS`／`CSV_MAX_CHARS` 時照原樣加一行說明）、HTML 是 sandbox iframe 載分享連結、PDF 是不帶 sandbox 屬性的 iframe 載分享連結（Chromium 不在 sandbox frame 裡畫 PDF；擋 script 的是 server 對非 HTML 回應一律加的 CSP sandbox）、影片是原生控制列的 `<video>` 載 mint 出來的 `?sig=` 分享連結（不用 `?token=` 位址：投放與 AirPlay 會把媒體位址交給另一台裝置），下方一排播放速度 0.5×／1×／1.25×／1.5×／2×，換來源時回到 1×、在瀏覽器原生控制列改速度時按鈕跟著變，瀏覽器播不了時改顯示宿主的 `unavailable`、overlay 不把影片 bytes 當文字讀（serve route 對每個附件都接 Range 回 206，Safari 播影片與拖動進度條靠它）、其他檔指向「在新頁面顯示」。不加任何語法上色或解析依賴。用它的面：全幅閱覽 overlay、檔案庫檔案頁、兩個版本閱讀器（經 `VersionContent`）、DocumentHistoryModal 的內容分頁、DocCard 閱讀模式與唯讀上半、任務手冊 SOP、Insight 卡（後三者傳 `padded` 保留 `.doc-md` 自己的 padding）。外殼（下載、分享、註解、縮放、pager、Esc）留在各自的面。class 名沿用 `md-preview__` 前綴，由 md-preview.css 擁有、ContentView 自己 import。
+畫 body 的只有 `ContentView`：markdown 渲染（`.md-preview__md.doc-md`）、JSON 縮排（原生 JSON.parse）、XML 縮排（原生 DOMParser，混排內容與命名空間照寫）、YAML 與其他文字照原樣、CSV 排成表格（RFC 4180；解析失敗或超過 `CSV_MAX_ROWS`／`CSV_MAX_CHARS` 時照原樣加一行說明）、HTML 是 sandbox iframe 載分享連結、PDF 是不帶 sandbox 屬性的 iframe 載分享連結（Chromium 不在 sandbox frame 裡畫 PDF；擋 script 的是 server 對非 HTML 回應一律加的 CSP sandbox）、影片是原生控制列的 `<video>` 載 mint 出來的 `?sig=` 分享連結（不用 `?token=` 位址：投放與 AirPlay 會把媒體位址交給另一台裝置），下方一排播放速度 0.5×／1×／1.25×／1.5×／2×，換來源時回到 1×、在瀏覽器原生控制列改速度時按鈕跟著變，瀏覽器播不了時改顯示宿主的 `unavailable`、overlay 不把影片 bytes 當文字讀（serve route 對每個附件都接 Range 回 206，Safari 播影片與拖動進度條靠它）、其他檔指向「在新頁面顯示」。不加任何語法上色或解析依賴。用它的面：全幅閱覽 overlay、收藏檔案頁、兩個版本閱讀器（經 `VersionContent`）、DocumentHistoryModal 的內容分頁、DocCard 閱讀模式與唯讀上半、任務手冊 SOP、Insight 卡（後三者傳 `padded` 保留 `.doc-md` 自己的 padding）。外殼（下載、分享、註解、縮放、pager、Esc）留在各自的面。class 名沿用 `md-preview__` 前綴，由 md-preview.css 擁有、ContentView 自己 import。
 
 🔴 frame 的位址永遠是 mint 出來的 `?sig=` 分享連結（`hooks/useShareHref.ts`），不是帶 `?token=` 的 `authedAttachmentUrl`——後者會把 owner 的 token 放進 agent 寫的頁面看得到的地方。PDF 也不用 token 位址嵌入。
 
@@ -71,7 +73,7 @@ MarkdownPreviewOverlay 是唯一的全幅面，props 是互斥的 url+attachment
 
 單指 touch 交給圖片自己的原生捲動，避免 double-apply；雙指由 overlay 接管，frame 用 touch-action: pan-x pan-y，並以 non-passive touch handler 改 zoom。iOS 的 gesture 事件與 touch 事件用互斥旗標；不可用 user-scalable=no 或 maximum-scale=1 禁掉整頁縮放。
 
-外殼是同檔的 `PreviewShell`（portal、panel、header、×、Esc 層、開關時的 focus），檔案庫的編輯 overlay 也穿它，不再手抄 `.md-preview` markup。overlay portal 到 document.body，避免宿主 stacking context 困住它；需要 click-outside 的 caller 以 .md-preview 選擇器辨識，不再靠 ancestor contains。render 與 CT 查詢從 document.body/page 找 overlay。圖片、文件都要戴共用 .doc-md；source 開 breaks，url 不開。圖片展開鈕只在有本文的 incoming bubble，位置由 bubble padding 讓位。
+外殼是同檔的 `PreviewShell`（portal、panel、header、×、Esc 層、開關時的 focus），收藏的編輯 overlay 也穿它，不再手抄 `.md-preview` markup。overlay portal 到 document.body，避免宿主 stacking context 困住它；需要 click-outside 的 caller 以 .md-preview 選擇器辨識，不再靠 ancestor contains。render 與 CT 查詢從 document.body/page 找 overlay。圖片、文件都要戴共用 .doc-md；source 開 breaks，url 不開。圖片展開鈕只在有本文的 incoming bubble，位置由 bubble padding 讓位。
 
 ### 文件註解
 
@@ -89,11 +91,13 @@ url 模式的 markdown 文件把獨立成行的圖片畫出來，走的就是使
 
 只有 lib/escapeLayers.ts 綁 window keydown。useEscapeLayer(onEscape, ref, active) 以 DOM 包含關係找最內層；互不包含的面以後註冊者為 tie-break。被包住的面一定傳自己的 root ref，關閉中的常駐面以 active=false 退出。
 
+InstantHint（含 ⓘ）也是一層，以觸發點為 ref：提示開著時 Esc 只收提示，再按一次才輪到它所在的對話框。document 上的 keydown 也不要綁。
+
 層內要吞 Esc 就在 handler 判斷；input 自己的 Escape handler 也要 preventDefault，否則取消編輯會再關掉宿主面。這套 layer 不是 focus trap；不要在每個 modal 另綁 window listener。
 
 ## DocCard
 
-DocCard 是設定頁可編輯長文件的共用外殼：標題、字數、版本入口、超上限阻擋、儲存確認與錯誤列；body 由 renderBody 提供。BootDocPage 使用它但保持唯讀，不能長回自己的 editor。新能力一律 optional，不傳就保留既有 caller 行為；不要加回已退場的 above、factoryReset、boot-doc.css 或 reset 分支。還原只在編輯模式的版本紀錄預設內容列提供。
+DocCard 是設定頁可編輯長文件的共用外殼：標題、字數、版本入口、超上限阻擋、儲存確認與錯誤列；body 由 renderBody 提供。BootDocPage 使用它但保持唯讀，不能長回自己的 editor。新能力一律 optional，不傳就保留既有 caller 行為；不要加回已退場的 above、factoryReset、boot-doc.css 或 reset 分支。還原只在版本紀錄的預設內容列提供；版本紀錄是閱讀模式下鉛筆後面的圖示，編輯中不畫。
 
 `doc.readOnlyHead` 是文件本身帶的唯讀上半，由 DocCard 畫在編輯框上方（編輯中也留著），不經 renderBody —— BootDocPage 不准提到那個 prop，它的測試會 grep 原始碼。沒有 readOnlyHead 的文件行為完全不變。
 
@@ -122,7 +126,7 @@ token 標亮只在兩側有共同非空白 token 時做，每側有上限；顏�
 
 ## 產物版本閱讀器
 
-TaskArtifactVersionsModal 是任務產物「被換過幾次、換掉的是什麼」的唯一讀面；內容分頁經 `VersionContent` 走 ContentView（md 渲染、JSON/XML 縮排、CSV 表格、HTML 以那一版自己的分享連結開 frame），讀取在 `hooks/useVersionPayload.ts`，檔案庫的版本紀錄共用同一支，形狀沿用 DocumentHistoryModal（左版本清單、右內容／差異），由產物列在 versionCount > 1 時的入口開啟。它 portal 到 document.body，所以產物 popover 的 click-outside 述詞要認得它的 root，跟 .md-preview 同一格。
+TaskArtifactVersionsModal 是任務產物「被換過幾次、換掉的是什麼」的唯一讀面；內容分頁經 `VersionContent` 走 ContentView（md 渲染、JSON/XML 縮排、CSV 表格、HTML 以那一版自己的分享連結開 frame），讀取在 `hooks/useVersionPayload.ts`，收藏的版本紀錄共用同一支，形狀沿用 DocumentHistoryModal（左版本清單、右內容／差異），由產物列在 versionCount > 1 時的版本紀錄圖示（`HistoryIconButton`）開啟。它 portal 到 document.body，所以產物 popover 的 click-outside 述詞要認得它的 root，跟 .md-preview 同一格。
 
 「目前版本」一律在開啟時向 server 讀（listTaskArtifacts——T-92 之後 getTask 只回 artifact_count，一列都不回，拿不到版本讀面要的 kind／url／mime），不得改讀 popover 手上的 SSE 快取——差異說的話必須等於伺服器現在的狀態，這條與文件閱讀器同一條判準。server 說產物已不在任務上就照實講，不拿手上最後知道的那份當現況。
 
@@ -136,6 +140,6 @@ TaskArtifactVersionsModal 是任務產物「被換過幾次、換掉的是什麼
 
 沒有還原面，server 也沒有還原動詞；舊版要回來是往前 replace。它還留著左清單、右內容的 split 外殼（含可選的「目前版本」列與「已不在任務上」狀態），沒有改成下面那個清單→閱讀的視窗。
 
-## 檔案庫版本紀錄
+## 收藏版本紀錄
 
 SharedDocVersionsModal 用的是文件版本紀錄的同一個視窗（`HistoryWindow.tsx`：`HistoryListWindow` 清單、`HistoryReaderWindow` 閱讀；DocumentHistoryEntry／DocumentHistoryModal 也從這裡畫）。清單列保留的舊版本；點一版：內容預設、右上角切逐行差異（兩邊都是文字才有）、底部 返回版本列表／還原。還原一律經 ConfirmModal，失敗顯示 server 的原話、兩層都不關，進行中 Esc 與背景點擊無效。圖片版本只顯示圖與檔名、沒有差異；連結版本列出那一版與目前的網址。「目前」在開啟時向 server 讀。

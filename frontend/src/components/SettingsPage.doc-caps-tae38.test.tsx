@@ -56,7 +56,7 @@ async function openRolePage(roleLabel: string) {
   );
   fireEvent.click(utils.getByText(s.roles));
   fireEvent.click(await utils.findByText(roleLabel));
-  await utils.findAllByText(s.edit);
+  await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
   return utils;
 }
 
@@ -69,7 +69,7 @@ async function openParamsPage() {
       <SettingsPage />
     </I18nProvider>
   );
-  fireEvent.click(utils.getByTestId("settings-params-entry"));
+  fireEvent.click(utils.getByTestId("settings-advanced-entry"));
   await utils.findByLabelText(zh.settings.docCapDuty);
   return utils;
 }
@@ -126,7 +126,7 @@ describe("T-ae38 — the journal blocks each show their OWN budget", () => {
     await mockApi.saveRole("assistant", { definitionMd: "職責：守門" });
 
     const utils = await openRolePage(zh.office.role.assistant);
-    fireEvent.click(utils.getAllByText(s.edit)[0]);
+    fireEvent.click(utils.getByRole("button", { name: `${s.edit} ${s.dutyHeading}` }));
     expect(
       utils.getByTestId("doc-card-usage").textContent?.replace(/\s+/g, " ").trim()
     ).toBe(`5 / ${DUTY_CAP}`);
@@ -143,7 +143,7 @@ describe("T-ae38 — the journal blocks each show their OWN budget", () => {
     );
     fireEvent.click(utils.getByText(s.globalContext));
     fireEvent.click(await utils.findByText(s.customName));
-    await utils.findAllByText(s.edit);
+    await utils.findAllByRole("button", { name: `${s.edit} ${s.customName}` });
     expect(utils.queryByTestId("doc-card-usage")).toBeNull();
   });
 });

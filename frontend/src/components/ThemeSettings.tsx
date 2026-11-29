@@ -53,6 +53,7 @@ import {
 } from "./icons";
 import { ConfirmModal } from "./ConfirmModal";
 import { ThemeAppearancePanel, useThemeScheduleDraft } from "./ThemeAppearanceDialog";
+import { TitleWithInfo } from "./InfoHint";
 import "./settings.css";
 import "./theme-settings.css";
 
@@ -1010,8 +1011,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           ))}
 
           {/* ── fonts (字型) — pick body / title font from a safe allowlist ── */}
-          <div className="ts-section-label">{t.settings.themeFontsSection}</div>
-          <div className="ts-wording-sub">{t.settings.themeFontsHint}</div>
+          <div className="ts-section-label">
+            {t.settings.themeFontsSection}
+          </div>
           {FONT_SLOTS.map(({ token, labelKey }) => (
             <div key={token} className="ts-font-row">
               <label className="ts-font-label" htmlFor={`ts-font-${token}`}>
@@ -1040,8 +1042,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           ))}
 
           {/* ── avatars (頭像) — per-member-type avatar image upload ── */}
-          <div className="ts-section-label">{t.settings.themeAvatarsSection}</div>
-          <div className="ts-wording-sub">{t.settings.themeAvatarsHint}</div>
+          <div className="ts-section-label">
+            <TitleWithInfo title={t.settings.themeAvatarsSection} hint={t.settings.themeAvatarsHint} />
+          </div>
           <div className="ts-avatar-slots">
             {AVATAR_SLOTS.map(({ kind, labelKey }) => {
               const src = editAvatars[kind];
@@ -1098,8 +1101,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           {avatarError && <div className="set-error">{avatarError}</div>}
 
           {/* ── studio logo (工作室 logo) — single top-bar mark image ── */}
-          <div className="ts-section-label">{t.settings.themeLogoSection}</div>
-          <div className="ts-wording-sub">{t.settings.themeLogoHint}</div>
+          <div className="ts-section-label">
+            <TitleWithInfo title={t.settings.themeLogoSection} hint={t.settings.themeLogoHint} />
+          </div>
           <div className="ts-avatar-slots">
             <div className="ts-avatar-slot">
               <div className="ts-avatar-label">{t.settings.themeLogo}</div>
@@ -1146,8 +1150,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           </div>
 
           {/* ── nav-tab icons (導覽圖示) — per-tab icon image upload ── */}
-          <div className="ts-section-label">{t.settings.themeNavIconsSection}</div>
-          <div className="ts-wording-sub">{t.settings.themeNavIconsHint}</div>
+          <div className="ts-section-label">
+            <TitleWithInfo title={t.settings.themeNavIconsSection} hint={t.settings.themeNavIconsHint} />
+          </div>
           <div className="ts-avatar-slots">
             {NAV_ICON_SLOTS.map(({ key, labelKey }) => {
               const src = editNavIcons[key];
@@ -1203,8 +1208,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           </div>
           {/* ── outer-canvas background (外框背景) — the ONE zone that takes an
               image; the topbar/nav/main zones stay colour-only (readability) ── */}
-          <div className="ts-section-label">{t.settings.themeCanvasBgSection}</div>
-          <div className="ts-wording-sub">{t.settings.themeCanvasBgHint}</div>
+          <div className="ts-section-label">
+            <TitleWithInfo title={t.settings.themeCanvasBgSection} hint={t.settings.themeCanvasBgHint} />
+          </div>
           <div className="ts-avatar-slots">
             <div className="ts-avatar-slot">
               <div className="ts-avatar-label">{t.settings.themeCanvasBg}</div>
@@ -1289,12 +1295,11 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
 
           {/* ── wording overlay (用詞) ── */}
           <div className="ts-section-label">
-            {t.settings.themeWordingSection}
+            <TitleWithInfo title={t.settings.themeWordingSection} hint={t.settings.themeWordingHint} />
             {wordingOverrideCount > 0 && (
               <span className="ts-badge">{wordingOverrideCount}</span>
             )}
           </div>
-          <div className="ts-wording-sub">{t.settings.themeWordingHint}</div>
           <div className="ts-wording-tabs" role="tablist">
             {(["zh", "en"] as const).map((lang) => (
               <button

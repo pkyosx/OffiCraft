@@ -118,7 +118,33 @@ afterEach(() => {
 });
 
 describe("RepliesPage — the asking outsource worker's current task", () => {
-  it("shows the worker's own task: number, type and title", async () => {
+  it("shows the worker's own task under its name in the asker block: number, type and title", async () => {
+    workerRows = [mkWorker({})];
+    __injectMockReplyCard(
+      mkCard({
+        task: { id: "T-7", typeKey: "", title: "另一張任務" },
+      }),
+    );
+
+    const { findByTestId } = renderPage();
+
+    expect((await findByTestId("reply-card-rc-1-task-ow-a")).textContent).toBe(
+      "#T-42",
+    );
+    expect((await findByTestId("reply-card-rc-1-type-ow-a")).textContent).toBe(
+      "OffiCraft · 開發",
+    );
+    expect((await findByTestId("reply-card-task-title-rc-1")).textContent).toBe(
+      "把請示卡列表補上外包正在做的任務",
+    );
+    const block = (await findCard()).querySelector('[data-testid="reply-card-asker"]')!;
+    expect(block.querySelector('[data-testid="reply-card-asker-name"]')!.textContent).toBe("O-9");
+    expect(block.querySelector(".person-block__sub")!.textContent).toBe(
+      "#T-42OffiCraft · 開發把請示卡列表補上外包正在做的任務",
+    );
+  });
+
+  it("shows only the task's type under the name when the worker's task is the card's own 相關任務", async () => {
     workerRows = [mkWorker({})];
     __injectMockReplyCard(
       mkCard({
@@ -128,15 +154,12 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
 
     const { findByTestId } = renderPage();
 
-    expect((await findByTestId("reply-card-rc-1-task-ow-a")).textContent).toBe(
-      "T-42",
+    await waitFor(async () =>
+      expect((await findCard()).querySelector(".person-block__sub")?.textContent).toBe("OffiCraft · 開發"),
     );
-    expect((await findByTestId("reply-card-rc-1-type-ow-a")).textContent).toBe(
-      "OffiCraft · 開發",
-    );
-    expect((await findByTestId("reply-card-task-title-rc-1")).textContent).toBe(
-      "把請示卡列表補上外包正在做的任務",
-    );
+    const card = await findCard();
+    expect(card.querySelector('[data-testid="reply-card-task-title-rc-1"]')).toBeNull();
+    expect((await findByTestId("reply-task-ref")).textContent).toContain("#T-42");
   });
 
   it("carries the FULL title on the hover tooltip, like the rail row", async () => {
@@ -165,7 +188,7 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     const { findByTestId, findByText } = renderPage();
 
     expect((await findByTestId("reply-card-rc-1-task-ow-a")).textContent).toBe(
-      "T-42",
+      "#T-42",
     );
     expect((await findByTestId("reply-card-task-title-rc-1")).textContent).toBe(
       "把請示卡列表補上外包正在做的任務",
@@ -181,7 +204,7 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     const { findByTestId } = renderPage();
 
     expect((await findByTestId("reply-card-rc-1-task-ow-a")).textContent).toBe(
-      "T-42",
+      "#T-42",
     );
   });
 
@@ -245,7 +268,7 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     const { findByTestId } = renderPage();
 
     expect((await findByTestId("reply-card-rc-1-task-ow-a")).textContent).toBe(
-      "T-42",
+      "#T-42",
     );
   });
 

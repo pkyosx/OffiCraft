@@ -1,7 +1,7 @@
 // The version-history window: a list of retained versions, and the reader one
 // click deeper (the version's identity top-left, the 內容 / 差異 toggle
 // top-right, 返回版本列表 / 還原 along the foot). The documents'
-// history (DocumentHistoryEntry + DocumentHistoryModal) and the 檔案庫's both
+// history (DocumentHistoryEntry + DocumentHistoryModal) and the 收藏's both
 // draw it from here, so the two cannot grow apart.
 //
 // Restore is DESTRUCTIVE, so it always goes through ConfirmModal; a failure
