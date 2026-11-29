@@ -1875,48 +1875,51 @@ export function TaskCard({
             )}
           </div>
 
-          {/* ── expand indicator (v6, owner 2026-07-17): a ChevronRight
-               (collapsed) / ChevronDown (expanded) ICON at size=18 — the same
-               component + size the settings page uses in all 8 of its
-               drill-in rows (SettingsPage.tsx:362/373/387/403/1125/1135/1145/
-               1183). v5's text glyphs (▸/▾) rendered at 5.27×11px — 1/15 the
-               area of the settings chevron and a different shape, so the same
-               "expand" affordance spoke two visual languages across the app
-               (T-bc90). Icon, not glyph: the font's idea of ▸ is not ours.
-               It still OWNS the card's top-right corner: the ⋮ menu is
-               gone (owner ruling — spec ② emptied it by moving 標記重複/終止 to
-               the 狀態 badge dropdown, and an empty menu button is worse than
-               none). T-70fb behaviour 1 asked for a STABLE top-right anchor,
-               not for that particular button — the triangle inherits the slot,
-               so the corner never goes empty and the head row keeps its shape,
-               closed cards included (the ⋮ used to vanish on !closed; this
-               does not).
-               A pure STATE INDICATOR, never a control — the whole card is
-               still the toggle surface (T-70fb behaviour 3), so this is a
-               plain aria-hidden span with NO role/button: a click on it falls
-               straight through the closest() interaction filter to the card
-               toggle, exactly like a click on the title. aria-expanded on the
-               card article already carries this state to AT. ── */}
-          {/* 轉派 is hidden on a closed task: the server 409s a reassign there. */}
-          {!closed && (
-            <button
-              type="button"
-              className="card-head__icon-btn task-card__reassign"
-              title={t.tasks.reassign}
-              aria-label={t.tasks.reassign}
-              data-testid="task-reassign"
-              onClick={() => setReassignOpen(true)}
+          {/* The end group stays on the first line when the badges wrap. */}
+          <div className="task-card__head-end">
+            {/* 轉派 is hidden on a closed task: the server 409s a reassign there. */}
+            {!closed && (
+              <button
+                type="button"
+                className="card-head__icon-btn"
+                title={t.tasks.reassign}
+                aria-label={t.tasks.reassign}
+                data-testid="task-reassign"
+                onClick={() => setReassignOpen(true)}
+              >
+                <SwapIcon size={14} />
+              </button>
+            )}
+            {/* ── expand indicator (v6, owner 2026-07-17): a ChevronRight
+                 (collapsed) / ChevronDown (expanded) ICON at size=18 — the same
+                 component + size the settings page uses in all 8 of its
+                 drill-in rows (SettingsPage.tsx:362/373/387/403/1125/1135/1145/
+                 1183). v5's text glyphs (▸/▾) rendered at 5.27×11px — 1/15 the
+                 area of the settings chevron and a different shape, so the same
+                 "expand" affordance spoke two visual languages across the app
+                 (T-bc90). Icon, not glyph: the font's idea of ▸ is not ours.
+                 It still OWNS the card's top-right corner: the ⋮ menu is
+                 gone (owner ruling — spec ② emptied it by moving 標記重複/終止 to
+                 the 狀態 badge dropdown, and an empty menu button is worse than
+                 none). T-70fb behaviour 1 asked for a STABLE top-right anchor,
+                 not for that particular button — the triangle inherits the slot,
+                 so the corner never goes empty and the head row keeps its shape,
+                 closed cards included (the ⋮ used to vanish on !closed; this
+                 does not).
+                 A pure STATE INDICATOR, never a control — the whole card is
+                 still the toggle surface (T-70fb behaviour 3), so this is a
+                 plain aria-hidden span with NO role/button: a click on it falls
+                 straight through the closest() interaction filter to the card
+                 toggle, exactly like a click on the title. aria-expanded on the
+                 card article already carries this state to AT. ── */}
+            <span
+              className="task-card__expand-mark"
+              data-testid="task-expand-mark"
+              aria-hidden="true"
             >
-              <SwapIcon size={14} />
-            </button>
-          )}
-          <span
-            className="task-card__expand-mark"
-            data-testid="task-expand-mark"
-            aria-hidden="true"
-          >
-            {expanded ? <ChevronDownIcon size={18} /> : <ChevronRightIcon size={18} />}
-          </span>
+              {expanded ? <ChevronDownIcon size={18} /> : <ChevronRightIcon size={18} />}
+            </span>
+          </div>
         </div>
 
         {/* Row 2 — the title. Demoted under the badges (v4); still the h3,

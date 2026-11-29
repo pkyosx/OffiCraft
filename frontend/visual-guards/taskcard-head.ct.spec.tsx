@@ -1,13 +1,17 @@
 // Task card head line + the expanded card's meta rows, measured in real layout (jsdom has none).
 //
 // Contract:
-//   · the head keeps ONE line — 狀態 icon · #ID · 優先權 · 轉派中 and the ▸
-//     expand mark share a row — at 320 / 390 / 1440, for every status. The one
-//     exception is the rare 轉派中 lock at 320, which has no room (measured:
-//     the four badges need 259px of a 216px row) and wraps to a second line;
-//     狀態 icon · #ID · 優先權 still share the first;
+//   · 狀態 icon · #ID, the ⇄ 轉派 button and the ▸ expand mark always share
+//     the first line, at 320 / 390 / 1440 in zh and en, also with every glyph
+//     0.5px wider, for every status. 優先權 joins that line from 390 up; at 320
+//     the 246px row has no room for it in en (status + #ID + 優先權 + ⇄ + ▸
+//     measure ≥ 250px) and it wraps below. The rare 轉派中 lock joins it only
+//     at 1440 (at 390 en the badges need 312px of a 262px badge row);
 //   · nothing in the head crosses the card's right edge and the page never
 //     scrolls sideways;
+//   · an open card's 轉派 is the 24px head icon button sitting right before
+//     the expand mark, right of every badge on the first line; a closed card
+//     has none;
 //   · every status icon renders at the same size, in its status colour, and
 //     each status with a workflow-step twin (進行中、未開始、等我回覆、等待外部、
 //     完成、標為重複) paints whatever the theme sets as that step's colour, and
@@ -36,30 +40,49 @@ async function headGeometry(card: Locator) {
   return card.evaluate((el: Element) => {
     const box = (n: Element) => n.getBoundingClientRect();
     const row = el.querySelector(".task-card__badge-row")!;
-    const items = [
-      ...row.children,
-      el.querySelector(".task-card__expand-mark")!,
-    ].map((n) => box(n));
+    const mark = el.querySelector(".task-card__expand-mark")!;
+    const reassign = el.querySelector("[data-testid='task-reassign']");
+    const items = [...row.children, ...(reassign ? [reassign] : []), mark].map((n) => box(n));
+    const mid = (n: Element | null) => (n ? box(n).top + box(n).height / 2 : null);
     const icon = el.querySelector(".card-head__status-icon svg")!;
     const cardBox = box(el);
+    const lineTop = box(row.children[0]).top;
     return {
       itemCount: row.children.length,
-      centers: items.map((r) => r.top + r.height / 2),
+      firstLine: [row.children[0], row.children[1], reassign, mark].filter(Boolean).map((n) => mid(n)!),
+      priorityMid: mid(el.querySelector(".task-card__prio")),
+      lockMid: mid(el.querySelector("[data-testid='task-lock']")),
+      statusMid: mid(row.children[0])!,
+      badgesOnFirstLine: [...row.children].filter((n) => Math.abs(box(n).top - lineTop) < 3).map((n) => box(n).right),
       maxRight: Math.max(...items.map((r) => r.right)),
       cardRight: cardBox.right,
       cardOverflow: (el as HTMLElement).scrollWidth - (el as HTMLElement).clientWidth,
       icon: { w: box(icon).width, h: box(icon).height },
+      reassign: reassign
+        ? {
+            w: box(reassign).width,
+            h: box(reassign).height,
+            left: box(reassign).left,
+            beforeMark: reassign.nextElementSibling === mark,
+            gapToMark: box(mark).left - box(reassign).right,
+          }
+        : null,
     };
   });
 }
 
+const CLOSED_CARDS = new Set([5, 6, 7]);
+
 for (const width of [320, 390, 1440]) {
-  test(`width ${width}: every card head stays on one line, inside the card, with a same-size status icon`, async ({
+  for (const language of ["zh", "en"] as const) {
+    for (const wider of [false, true]) {
+  test(`width ${width} ${language}${wider ? " +0.5px" : ""}: every card head stays on one line, inside the card, with a same-size status icon and 轉派 before the expand mark`, async ({
     mount,
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 });
-    const cmp = await mount(<TaskCardHeadStory />);
+    const cmp = await mount(<TaskCardHeadStory language={language} />);
+    if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
     const cards = cmp.locator(".task-card");
     await expect(cards).toHaveCount(8);
 
@@ -68,15 +91,31 @@ for (const width of [320, 390, 1440]) {
 
     for (let i = 0; i < 8; i++) {
       const g = await headGeometry(cards.nth(i));
-      const lockWraps = width === 320 && i === 0;
-      const sameLine = lockWraps ? g.centers.slice(0, 3) : g.centers;
-      const spread = Math.max(...sameLine) - Math.min(...sameLine);
-      expect(spread, `card ${i}: head items share one line`).toBeLessThanOrEqual(3);
+      const spread = Math.max(...g.firstLine) - Math.min(...g.firstLine);
+      expect(spread, `card ${i}: 狀態 · #ID · 轉派 · ▸ share the first line`).toBeLessThanOrEqual(3);
+      if (width >= 390 && g.priorityMid !== null) {
+        expect(Math.abs(g.priorityMid - g.statusMid), `card ${i}: 優先權 on the first line`).toBeLessThanOrEqual(3);
+      }
+      if (width >= 1440 && g.lockMid !== null) {
+        expect(Math.abs(g.lockMid - g.statusMid), `card ${i}: 轉派中 on the first line`).toBeLessThanOrEqual(3);
+      }
       expect(g.maxRight, `card ${i}: head stays inside the card`).toBeLessThanOrEqual(
         g.cardRight + 0.5
       );
       expect(g.cardOverflow, `card ${i}: no sideways overflow`).toBe(0);
       expect(g.icon, `card ${i}: icon size`).toEqual({ w: 18, h: 18 });
+      if (CLOSED_CARDS.has(i)) {
+        expect(g.reassign, `card ${i}: a closed card has no 轉派`).toBeNull();
+      } else {
+        expect(g.reassign, `card ${i}: 轉派 is on the head`).not.toBeNull();
+        const r = g.reassign!;
+        expect([r.w, r.h], `card ${i}: 轉派 is the 24px head icon button`).toEqual([24, 24]);
+        expect(r.beforeMark, `card ${i}: 轉派 sits right before the expand mark`).toBe(true);
+        expect(r.gapToMark, `card ${i}: 轉派 hugs the expand mark`).toBeLessThanOrEqual(8.5);
+        expect(r.left, `card ${i}: 轉派 right of the first line's badges`).toBeGreaterThanOrEqual(
+          Math.max(...g.badgesOnFirstLine)
+        );
+      }
     }
 
     const colours = await cmp
@@ -117,6 +156,8 @@ for (const width of [320, 390, 1440]) {
     expect(overflow.page).toBe(0);
     expect(overflow.tasks).toBe(0);
   });
+    }
+  }
 }
 
 for (const width of [320, 390, 1440]) {

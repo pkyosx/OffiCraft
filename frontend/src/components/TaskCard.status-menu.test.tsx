@@ -672,7 +672,7 @@ describe("spec ④ 右上三角展開指示器", () => {
 
   // T-70fb behaviour 1: a STABLE top-right anchor — the corner must never go
   // empty or wander.
-  it("owns the card's top-right anchor: last in the head row, after the badge row", async () => {
+  it("owns the card's top-right anchor: last in the head row's end group, after the badge row", async () => {
     __injectMockTask(mkTask({ title: "三角釘右上" }));
     const { findByTestId } = renderPage();
     const card = await findByTestId("task-card");
@@ -682,8 +682,8 @@ describe("spec ④ 右上三角展開指示器", () => {
 
     // Anchored in the head-top row (the card's top-right corner)…
     expect(headTop.contains(mark)).toBe(true);
-    // …as its LAST element child — in a flex row that IS the right edge.
-    expect(headTop.lastElementChild).toBe(mark);
+    // …as the LAST element of the row's last child — in a flex row that IS the right edge.
+    expect(headTop.lastElementChild!.lastElementChild).toBe(mark);
     // …with the badge row leading and taking the slack (flex:1) that pushes the
     // indicator to the edge — the v4 swap survives.
     expect(headTop.firstElementChild).toBe(badgeRow);
@@ -691,7 +691,8 @@ describe("spec ④ 右上三角展開指示器", () => {
       badgeRow.compareDocumentPosition(mark) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     // It is not buried inside the badge row / any dropdown.
-    expect(mark.parentElement).toBe(headTop);
+    expect(mark.parentElement!.className).toBe("task-card__head-end");
+    expect(mark.parentElement!.parentElement).toBe(headTop);
   });
 
   it("the anchor is STABLE: the indicator stays put across expand, collapse, and closed cards", async () => {
@@ -716,7 +717,7 @@ describe("spec ④ 右上三角展開指示器", () => {
       for (const _pass of [0, 1]) {
         const mark = card.querySelector('[data-testid="task-expand-mark"]')!;
         expect(mark).toBeTruthy();
-        expect(headTop.lastElementChild).toBe(mark);
+        expect(headTop.lastElementChild!.lastElementChild).toBe(mark);
         expect([...headTop.children]).toHaveLength(2);
         fireEvent.click(card.querySelector(".task-card__title")!);
       }

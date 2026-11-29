@@ -109,7 +109,8 @@ describe("TaskCard 轉派 entry + dialog", () => {
 
     const reassign = await findByTestId("task-reassign");
     const card = await findByTestId("task-card");
-    expect(reassign.parentElement!.className).toBe("task-card__head-top");
+    expect(reassign.parentElement!.className).toBe("task-card__head-end");
+    expect(reassign.parentElement!.parentElement!.className).toBe("task-card__head-top");
     expect(reassign.nextElementSibling!.getAttribute("data-testid")).toBe("task-expand-mark");
     expect(reassign.classList.contains("card-head__icon-btn")).toBe(true);
     expect(within(await findByTestId("task-assignee-row")).queryByTestId("task-reassign")).toBeNull();

@@ -242,6 +242,16 @@
   flex: 1;
   min-width: 0;
 }
+/* align-self: flex-start + the status icon's 26px line keeps 轉派 and the
+   expand mark on the first line when the badges wrap. */
+.task-card__head-end {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+}
 .task-card__title-line {
   display: flex;
   align-items: center;
@@ -913,11 +923,6 @@ button.task-card__status-icon--duplicated {
   min-width: 132px;
 }
 
-.task-card__reassign {
-  flex: none;
-  align-self: center;
-}
-
 /* ── ▸/▾ expand indicator (v5) ──
    A pure state mirror of the card's aria-expanded, NOT a control: no pointer
    cursor, no hover lift, pointer-events pass through to the card so a click
@@ -932,7 +937,6 @@ button.task-card__status-icon--duplicated {
    icon is not a hit target, the card underneath is. */
 .task-card__expand-mark {
   flex: none;
-  align-self: center;
   display: inline-flex;
   pointer-events: none;
   line-height: 1;
@@ -1935,6 +1939,10 @@ button.task-card__waiting--dep:focus-visible {
      themselves, so the row never overflows. */
   .task-card__head-top {
     flex-wrap: wrap;
+    gap: 8px;
+  }
+  .task-card__head-end {
+    gap: 4px;
   }
   .task-card__title {
     word-break: break-word;

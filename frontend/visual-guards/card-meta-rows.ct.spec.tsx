@@ -106,8 +106,8 @@ async function headIconLooks(page: Page, scope: string, cls: string): Promise<st
 }
 
 /** Every visible person block under `cardSelector`: inside its card, a 34px
- * avatar, the name on one line, the look of its name and second line, and the
- * end control (轉派) inside the card. */
+ * avatar, the name on one line, the look of its name and second line, and no
+ * trailing control (轉派 lives on the task card's first line). */
 async function personBlocks(page: Page, cardSelector: string) {
   return page.evaluate((cardSelector: string) => {
     return [...document.querySelectorAll<HTMLElement>(".person-block")]
@@ -121,7 +121,6 @@ async function personBlocks(page: Page, cardSelector: string) {
         range.selectNodeContents(name);
         const tops = new Set([...range.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top)));
         const sub = b.querySelector<HTMLElement>(".person-block__sub");
-        const end = b.querySelector<HTMLElement>(":scope > button")?.getBoundingClientRect();
         const ns = getComputedStyle(name);
         return {
           inside: r.left >= card.left - 0.5 && r.right <= card.right + 0.5,
@@ -129,7 +128,7 @@ async function personBlocks(page: Page, cardSelector: string) {
           nameLines: tops.size,
           nameLook: [ns.fontSize, ns.fontWeight, ns.color].join(" | "),
           subLook: sub ? [getComputedStyle(sub).fontSize, getComputedStyle(sub).color].join(" | ") : null,
-          endInside: end ? end.right <= card.right + 0.5 && end.left >= r.left : true,
+          strayButtons: b.querySelectorAll(":scope > button:not(.person-block__avatar)").length,
         };
       });
   }, cardSelector);
@@ -144,7 +143,7 @@ function expectBlocks(blocks: Awaited<ReturnType<typeof personBlocks>>, ref: Awa
     expect.soft(b.nameLines, `${what}: the name on one line`).toBe(1);
     expect.soft(b.nameLook, `${what}: the name looks like the task card's`).toBe(ref.nameLook);
     if (b.subLook && ref.subLook) expect.soft(b.subLook, `${what}: the second line looks like the task card's`).toBe(ref.subLook);
-    expect.soft(b.endInside, `${what}: 轉派 inside the card`).toBe(true);
+    expect.soft(b.strayButtons, `${what}: no trailing control`).toBe(0);
   }
 }
 

@@ -1,7 +1,6 @@
 // CT story: a live TaskCard whose 負責人 display name is long enough to ellipse
-// at 390px. The 轉派 icon (owner 2026-07-18) shares the 負責人 value cell — this
-// story is the layout the reflow guard measures: the name must shrink/ellipse
-// so the icon stays on the row and fully inside the card, never clipped.
+// at 390px, for the guard that keeps the name inside the card and 轉派 on the
+// head's first line.
 import { I18nProvider } from "../../src/i18n";
 import { TaskCard } from "../../src/components/TaskCard";
 import { LONG_ASSIGNEE, LONG_MEMBER, NOOP, WORKERS } from "./taskFixtures";
