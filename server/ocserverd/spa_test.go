@@ -86,16 +86,18 @@ func TestNewFallbackHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("an existing static asset is served as its own bytes", func(t *testing.T) {
-		rec := request(http.MethodGet, "/assets/app.js")
-		if rec.Code != http.StatusOK {
-			t.Fatalf("want 200, got %d", rec.Code)
-		}
-		if got := rec.Body.String(); got != "APP" {
-			t.Fatalf("body = %q, want %q", got, "APP")
-		}
-		if got := rec.Header().Get("Content-Type"); got != "text/javascript; charset=utf-8" {
-			t.Fatalf("content type = %q, want text/javascript; charset=utf-8", got)
+	t.Run("an existing static asset is served as its own bytes, with or without a version query", func(t *testing.T) {
+		for _, path := range []string{"/assets/app.js", "/assets/app.js?v=1a2b3c4d"} {
+			rec := request(http.MethodGet, path)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%s: want 200, got %d", path, rec.Code)
+			}
+			if got := rec.Body.String(); got != "APP" {
+				t.Fatalf("%s: body = %q, want %q", path, got, "APP")
+			}
+			if got := rec.Header().Get("Content-Type"); got != "text/javascript; charset=utf-8" {
+				t.Fatalf("%s: content type = %q, want text/javascript; charset=utf-8", path, got)
+			}
 		}
 	})
 
