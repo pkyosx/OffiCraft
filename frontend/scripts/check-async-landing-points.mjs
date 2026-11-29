@@ -233,8 +233,9 @@ const REGISTRY = [
   {
     file: "components/ChatReplyCard.tsx",
     kind: ".then/.catch/.finally",
-    count: 2,
-    verdict: "the same three calls' arms; keyed row, unmounted by the switch",
+    count: 3,
+    verdict:
+      "the same three calls' arms plus the task-delta re-read (a refetch of this card only); keyed row, unmounted by the switch",
   },
   {
     file: "components/ChatReplyCard.tsx",
