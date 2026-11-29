@@ -21,22 +21,6 @@ const base = (size: number) => ({
   strokeLinejoin: "round" as const,
 });
 
-export function LogoMark({ size = 20 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <circle cx="12" cy="5" r="2.4" fill="currentColor" />
-      <circle cx="6" cy="16" r="2.4" fill="currentColor" />
-      <circle cx="18" cy="16" r="2.4" fill="currentColor" />
-      <path
-        d="M12 7v3M12 10 7 14M12 10l5 4"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
 export function PencilIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

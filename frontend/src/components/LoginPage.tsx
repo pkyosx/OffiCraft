@@ -8,7 +8,7 @@ import {
   localhostAlternative,
   passkeysSupported,
 } from "../lib/webauthn";
-import { LogoMark } from "./icons";
+import { LoginBrand } from "./BrandLogo";
 import "./login.css";
 
 /** Why a `?login=` link did not log in: refused (throttledFor null) or braked. */
@@ -135,9 +135,7 @@ export function LoginPage({
   return (
     <div className="login">
       <form className="login__card" onSubmit={handleSubmit}>
-        <span className="login__logo" aria-hidden>
-          <LogoMark size={32} />
-        </span>
+        <LoginBrand />
         <h1 className="login__title">{t.login.title}</h1>
 
         <input

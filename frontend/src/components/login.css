@@ -21,15 +21,14 @@
   background: var(--color-card);
 }
 
+/* The wordmark's letters paint in currentColor. */
 .login__logo {
-  display: grid;
-  place-items: center;
+  display: block;
   align-self: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 15px;
-  color: var(--color-accent);
-  background: var(--color-accent-soft);
+  width: auto;
+  max-width: 100%;
+  height: 40px;
+  color: var(--color-text-strong);
 }
 
 .login__title {
