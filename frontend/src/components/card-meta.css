@@ -11,19 +11,30 @@
  * `grid-template-columns: subgrid` child (the task card's 到期日, 產物/建立者),
  * never a second `.card-meta`, or its labels get a column of their own.
  *
- * The rows sit on a faint panel so they read apart from the card's title
- * (owner rc-8a39d419a90e chose the panel over a divider line). */
+ * Smaller muted text and a gap above set the rows apart from the card's title
+ * (owner c-bebcc9ee0f2a chose this over a divider line or a tinted panel). A
+ * due date's overdue / due-soon colour is a two-class rule and still wins. */
 .card-meta {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 7px 12px;
   min-width: 0;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--color-overlay) 4%, transparent);
-  font-size: 12.5px;
-  color: var(--color-text);
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.card-meta :where(
+    .task-card__type,
+    .task-card__key,
+    .secrets__time,
+    .shared-docs__updated,
+    .lore-row__effective-ts,
+    .lore-row__effective-part,
+    .reply-card__meta-time,
+    .reply-card__task-title
+  ) {
+  color: var(--color-text-muted);
 }
 /* A card whose rows are all conditional (a collapsed task with no due date)
  * must not leave a gap in its parent's flex column. */
@@ -31,7 +42,7 @@
   display: none;
 }
 .card-meta__label {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--color-text-muted);
   opacity: 0.75;
   white-space: nowrap;
@@ -55,10 +66,10 @@
   border: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
   background: color-mix(in srgb, var(--color-overlay) 4%, transparent);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   text-align: left;
   text-decoration: none;
-  color: var(--color-text);
+  color: var(--color-text-muted);
 }
 .card-meta__chip svg {
   flex: none;
