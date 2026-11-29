@@ -291,7 +291,10 @@ describe("LorePage — 變灰", () => {
     const collapseOf = () => rowById(container, "mid").querySelector('[data-testid="lore-fold-mark"]');
 
     expect(rowById(container, "mid").dataset.folded).toBe("true");
-    fireEvent.click(rowById(container, "mid").querySelector('[data-testid="lore-edit"]')!);
+    const pencil = rowById(container, "mid").querySelector<HTMLButtonElement>('[data-testid="lore-edit"]')!;
+    pencil.focus();
+    fireEvent.click(pencil);
+    expect(document.activeElement).toBe(editWindow().querySelector('[data-testid="lore-edit-title"]'));
     expect(rowById(container, "mid").dataset.folded).toBe("true");
     expect(rowById(container, "mid").querySelector('[data-testid="lore-editor"]')).toBeNull();
     expect(screen.getByTestId("lore-edit-window").getAttribute("role")).toBe("dialog");
@@ -304,6 +307,7 @@ describe("LorePage — 變灰", () => {
     expect(rowById(container, "mid").dataset.folded).toBe("true");
     fireEvent.click(editWindow().querySelector('[data-testid="lore-edit-cancel"]')!);
     expect(screen.queryByTestId("lore-edit-window")).toBeNull();
+    expect(document.activeElement).toBe(pencil);
     expect(edit).not.toHaveBeenCalled();
     expect(rowById(container, "mid").querySelector('[data-testid="lore-body"]')!.textContent).toBe("短");
 
@@ -2897,7 +2901,9 @@ describe("LorePage — 編輯視窗", () => {
     fireEvent.click(rowById(container, "L-1").querySelector('[data-testid="lore-state"]')!);
     fireEvent.click(rowById(container, "L-1").querySelector('[data-testid="lore-state-retired"]')!);
 
-    fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="lore-edit"]')!);
+    const pencil = rowById(container, "L-2").querySelector<HTMLButtonElement>('[data-testid="lore-edit"]')!;
+    pencil.focus();
+    fireEvent.click(pencil);
     const editor = editWindow();
     expect(editor.querySelector<HTMLInputElement>('[data-testid="lore-edit-title"]')!.value).toBe("AAAA");
     fireEvent.change(editor.querySelector('[data-testid="lore-edit-body"]')!, { target: { value: "BB" } });
@@ -2907,6 +2913,7 @@ describe("LorePage — 編輯視窗", () => {
     await waitFor(() =>
       expect(screen.queryByTestId("lore-edit-window")).toBeNull(),
     );
+    expect(document.activeElement).toBe(pencil);
     expect(edit.mock.calls).toEqual([["L-2", { body: "BB" }]]);
     expect(rowById(container, "L-2").querySelector('[data-testid="lore-body"]')!.textContent).toBe("BB");
     expect(renderedIds(container)).toEqual(["L-1", "L-2", "L-3"]);

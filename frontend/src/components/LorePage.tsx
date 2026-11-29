@@ -2401,6 +2401,11 @@ function LoreEditWindow({
   useLayoutEffect(() => {
     if (bodyRef.current) autosizeTextarea(bodyRef.current);
   }, [body]);
+  const titleRef = useRef<HTMLInputElement>(null);
+  // Not autoFocus: PreviewShell's mount effect records the focused element as
+  // the one to restore on close, and autoFocus would make that the title
+  // input, so closing dropped focus to <body>. This effect runs after it.
+  useEffect(() => titleRef.current?.focus(), []);
 
   const titleBlank = title.trim() === "";
   const nextTitle = title.trim();
@@ -2447,8 +2452,8 @@ function LoreEditWindow({
             className="lore-row__editor-input"
             data-testid="lore-edit-title"
             value={title}
+            ref={titleRef}
             disabled={saving}
-            autoFocus
             onChange={(e) => setTitle(e.target.value)}
           />
         </label>
