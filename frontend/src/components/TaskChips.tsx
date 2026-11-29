@@ -77,14 +77,17 @@ export function TaskDueChip({
   const tone = due === null || due.kind === "later" ? "" : ` task-card__due-date--${due.kind}`;
   const text = formatDue(dueTs, nowSec);
   const remaining = msg.taskDueRemaining(dueRemaining(dueTs, nowSec));
+  // 「11/30 14:12 到期」/「Due 11/30 14:12」: the word's side differs by language.
+  const dueAt = [t.replies.taskDueAtLead, text, t.replies.taskDueAtTail]
+    .filter((part) => part !== "")
+    .join(" ");
   return (
     <span
       className={`card-meta__chip task-card__due-date task-card__due-chip${tone}`}
       data-testid={testId}
-      title={`${t.replies.taskDueLabel} ${text} · ${remaining}`}
+      title={`${dueAt} · ${remaining}`}
     >
-      <span className="task-card__due-sr-label">{t.replies.taskDueLabel} </span>
-      <span className="task-card__due-text">{text}</span>{" "}
+      <span className="task-card__due-text">{dueAt}</span>{" "}
       <span className={`task-card__due-remaining${tone}`}>{remaining}</span>
       {due?.kind === "soon" && (
         <span className="task-card__due-status">{t.tasks.dueSoonHint}</span>

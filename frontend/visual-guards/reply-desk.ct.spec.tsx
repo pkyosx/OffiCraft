@@ -1193,7 +1193,6 @@ async function dueParts(due: Locator) {
     const remaining = el.querySelector(".task-card__due-remaining")!;
     return {
       shown: text.textContent ?? "",
-      srLabel: el.querySelector(".task-card__due-sr-label")?.textContent ?? "",
       text: line(text),
       remaining: line(remaining),
       textColour: getComputedStyle(text).color,
@@ -1206,8 +1205,10 @@ async function dueParts(due: Locator) {
 /** The date and time on one line, and the remaining time whole either after
  * it on that line or at the start of the next. */
 function expectDueLine(p: Awaited<ReturnType<typeof dueParts>>, what: string, language: "zh" | "en") {
-  expect(p.shown, `${what}: the date, no 「到期」 word (the row is labelled)`).toMatch(/^(\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?$/);
-  expect(p.srLabel, `${what}: 「到期」 for screen readers`).toBe(language === "zh" ? "到期 " : "Due ");
+  const date = String.raw`(\d{4}\/)?\d{1,2}\/\d{1,2}( \d{2}:\d{2})?`;
+  expect(p.shown, `${what}: 「<date> 到期」 / 「Due <date>」`).toMatch(
+    new RegExp(language === "zh" ? `^${date} 到期$` : `^Due ${date}$`),
+  );
   expect(p.text.tops.length, `${what}: 「${p.shown}」 on one line`).toBe(1);
   expect(p.remaining.tops.length, `${what}: the remaining time on one line`).toBe(1);
   if (Math.abs(p.remaining.top - p.text.top) <= 1) {
@@ -1245,7 +1246,7 @@ for (const width of [320, 390, 1440]) {
         await noPageOverflow(page);
       });
 
-      test(`${variant}: a last-year due date with a time, 「YYYY/11/27 07:58」, stays whole on one line and the remaining time moves whole to the next line once its line is too narrow for both`, async ({ mount, page }) => {
+      test(`${variant}: a last-year due date with a time, 「YYYY/11/27 07:58 到期」, stays whole on one line and the remaining time moves whole to the next line once its line is too narrow for both`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
         if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
@@ -1255,7 +1256,7 @@ for (const width of [320, 390, 1440]) {
         const due = row.getByTestId("reply-task-due");
         const year = new Date().getFullYear() - 1;
         const natural = await dueParts(due);
-        expect(natural.shown).toBe(`${year}/11/27 07:58`);
+        expect(natural.shown).toBe(language === "zh" ? `${year}/11/27 07:58 到期` : `Due ${year}/11/27 07:58`);
         expectDueLine(natural, "as laid out", language);
         const rowBox = await box(row);
         expect(natural.text.top, "the due date under the task number's line").toBeGreaterThanOrEqual((await box(row.getByTestId("reply-task-no"))).bottom - 0.5);

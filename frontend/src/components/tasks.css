@@ -688,8 +688,7 @@ button.task-card__prio-chip:hover {
 }
 /* Only the colour says due soon on screen; this carries the words to screen
    readers. */
-.task-card__due-status,
-.task-card__due-sr-label {
+.task-card__due-status {
   position: absolute;
   width: 1px;
   height: 1px;
