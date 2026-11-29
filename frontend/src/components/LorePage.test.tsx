@@ -3283,6 +3283,7 @@ describe("LorePage — 版本紀錄", () => {
     fireEvent.click(rowById(container, "L-2").querySelector('[data-testid="doc-history-entry-lore_entry"]')!);
     expect(rowById(container, "L-2").dataset.folded).toBe("true");
     expect(screen.queryByTestId("lore-edit-window")).toBeNull();
+    expect(screen.getByTestId("doc-history-list").closest('[role="button"]')).toBeNull();
     const rowOpen = await waitFor(() => {
       const el = document.querySelector<HTMLElement>('[data-testid^="doc-history-open-"]');
       if (!el) throw new Error("no retained version listed");

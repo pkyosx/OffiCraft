@@ -86,8 +86,8 @@ import { MemberChatChip, MemberChip } from "./MemberChip";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { HeadingBody } from "./ChatGroupHeading";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
-import { DocumentHistoryEntry } from "./DocumentHistoryEntry";
-import { EditHistoryIcons } from "./DocHeadIcons";
+import { DocumentHistoryWindows } from "./DocumentHistoryEntry";
+import { EditHistoryIcons, HistoryIconButton } from "./DocHeadIcons";
 import { PreviewShell } from "./MarkdownPreviewOverlay";
 import { FilterField, FilterPanel } from "./FilterPanel";
 import { IdFilterInput } from "./IdFilterInput";
@@ -1955,6 +1955,7 @@ function LoreRow({
   const [scopeOpen, setScopeOpen] = useState(false);
   const scopeRef = useRef<HTMLSpanElement>(null);
   const [editing, setEditing] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     if (!scopeOpen) return;
@@ -2264,13 +2265,10 @@ function LoreRow({
               onClick: () => setEditing(true),
             }}
             history={
-              <DocumentHistoryEntry
-                kind="lore_entry"
-                docKey={entry.id}
-                title={`#${entry.id} ${entry.title}`}
+              <HistoryIconButton
+                testId="doc-history-entry-lore_entry"
                 subject={`#${entry.id} ${entry.title}`}
-                currentContent={{ title: entry.title, body: entry.body }}
-                onRestored={(restored) => onRestored(entry.id, restored)}
+                onClick={() => setHistoryOpen(true)}
               />
             }
           />
@@ -2323,8 +2321,18 @@ function LoreRow({
       </div>
       {recipient !== null && <LoreMessageBox entryId={entry.id} recipient={recipient} />}
     </article>
-    {/* A sibling of the card, not a child: React events bubble out of a
-        portal along the component tree, and the card is a fold toggle. */}
+    {/* Siblings of the card, not children: the card is role=button, and a
+        dialog must not sit inside a button. */}
+    {historyOpen && (
+      <DocumentHistoryWindows
+        kind="lore_entry"
+        docKey={entry.id}
+        title={`#${entry.id} ${entry.title}`}
+        currentContent={{ title: entry.title, body: entry.body }}
+        onRestored={(restored) => onRestored(entry.id, restored)}
+        onClose={() => setHistoryOpen(false)}
+      />
+    )}
     {editing && (
       <LoreEditWindow
         entry={entry}

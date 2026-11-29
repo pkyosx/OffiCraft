@@ -5,8 +5,8 @@
 //   1. 版本紀錄是文件第一行、緊接在鉛筆後面的 file-clock 圖示鈕（DocHeadIcons），
 //      不必進編輯模式就能開。編輯中不畫它（那一格換成 取消／完成編輯），或被編輯
 //      視窗蓋住，所以還原不會被之後存下的舊草稿蓋回去。站在哪一份文件的標題列，就是哪一份的歷史。
-//   2. **點了才打 API**。`useDocumentHistory` 的 enabled 就是這件事本身；沒點開
-//      的編輯面一通請求都不發。
+//   2. **點了才打 API**。清單與閱讀器（DocumentHistoryWindows）只在打開時掛上，
+//      卡片上的圖示本身一通請求都不發。
 //   3. **重置變成清單最後一項「預設內容」**。有 seed 預設的文件（`onReset`）才有
 //      這一項；沒有的（自訂角色、自訂任務手冊）不能長出一個按了會被拒絕的入口。它現在
 //      是重置的唯一入口，所以走跟還原一模一樣的破壞性確認框。
@@ -114,7 +114,7 @@ export function DocumentHistoryEntry(props: DocumentHistoryEntryProps) {
   );
 }
 
-function DocumentHistoryWindows({
+export function DocumentHistoryWindows({
   kind,
   docKey,
   title,
@@ -137,11 +137,7 @@ function DocumentHistoryWindows({
   >(null);
 
   // 點了才載入 — 這是 owner 裁定的字面意思，不是效能微調。
-  const { versions, loading, error, restore } = useDocumentHistory(
-    kind,
-    docKey,
-    { enabled: true }
-  );
+  const { versions, loading, error, restore } = useDocumentHistory(kind, docKey);
   // Identity only — this list never shows presence or unread counts, so the
   // light roster is the right pull (no refetch when anyone speaks in chat).
   const { members } = useMembers({ light: true });
@@ -200,8 +196,6 @@ function DocumentHistoryWindows({
   const nowSecs = Date.now() / 1000;
   const fieldLabel = (name: string) =>
     (t.settings.historyField as Record<string, string>)[name] ?? name;
-
-  const closeAll = onClose;
 
   return (
     <>
@@ -403,7 +397,7 @@ function DocumentHistoryWindows({
           // Reading one version is a step INTO the list, so there is a step
           // back out of it — closing is what leaves the history altogether.
           onBack={() => setReading(null)}
-          onClose={closeAll}
+          onClose={onClose}
           onRestore={async () => {
             if (reading.kind === "seed") {
               // The reset, unchanged in everything but where its confirmation

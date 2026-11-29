@@ -514,9 +514,8 @@ export function TaskManualDefinitionPage({
         )}
       </h1>
       {/* 版本紀錄 sits after block ③'s pencil and covers the SOP ONLY — this
-        * page also edits 用途 and
-        * 識別鍵, which are not versioned at all, so the list names the SOP in
-        * both its heading and its note. */}
+        * page also edits 用途 and 識別鍵, which are not versioned at all, so
+        * the list names the SOP in both its heading and its note. */}
       {loadError && (
         <div className="set-error" data-testid="manual-doc-load-error">
           {t.settings.manualsLoadError}
