@@ -328,10 +328,8 @@ test("desktop 1024: a short and an overlong name give EQUAL chip widths and one 
   }
 
   // The trailing action columns start at the SAME x — that is 「動作鈕垂直
-  // 對齊成一欄」 in measurable form. Compared between the two FILE rows only:
-  // an image row legitimately starts its actions 44px+gap further right
-  // (the thumbnail sits outside the chip), which is why the cross-kind
-  // contract is stated on the RIGHT edge in the next test, not the left.
+  // 對齊成一欄」 in measurable form, between the two FILE rows; the cross-kind
+  // contract is stated on the RIGHT edge in the next test.
   const actionLefts = await cmp
     .locator(".task-artifacts__item .task-artifacts__actions")
     .evaluateAll((els) =>
@@ -342,9 +340,9 @@ test("desktop 1024: a short and an overlong name give EQUAL chip widths and one 
 });
 
 test("desktop 1024: every kind puts its action column on the same right edge", async ({ mount, page }) => {
-  // Cross-kind consistency (T-90df requirement ①). Chip widths differ by the
-  // 44px thumbnail on an image row — what must agree is the RIGHT edge the
-  // action buttons flush to, since that is what the eye reads as 「對齊」.
+  // Cross-kind consistency (T-90df requirement ①): what must agree is the
+  // RIGHT edge the action buttons flush to, since that is what the eye reads
+  // as 「對齊」.
   // Pre-T-49fb this needed three tab clicks; the one list makes it one shot.
   await page.setViewportSize({ width: 1024, height: 800 });
   const cmp = await mount(<TaskCardRaggedArtifactsStory />);
@@ -470,4 +468,62 @@ for (const vp of [
       expect(right).toBeLessThanOrEqual(box.x + box.width + 1);
     }
   });
+}
+
+for (const width of [320, 390, 1440]) {
+  for (const language of ["zh", "en"] as const) {
+    test(`${width} ${language}: the image row is one chip with its thumbnail inside, as tall as a file row`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
+      const cmp = await mount(<TaskCardRaggedArtifactsStory />);
+      await cmp.locator(".task-card__title").click();
+      await cmp.getByTestId("task-artifacts-badge").click();
+      await expect(cmp.locator(".task-artifacts__item")).toHaveCount(4);
+      await page.evaluate(() => document.fonts.ready);
+
+      const m = await cmp.locator(".task-artifacts").evaluate((panel) => {
+        const rect = (el: Element) => el.getBoundingClientRect();
+        const rows = [...panel.querySelectorAll(".task-artifacts__item")];
+        const imageRow = rows.find((r) => r.querySelector(".task-artifacts__thumb"))!;
+        const fileRow = rows[0];
+        const imageChips = imageRow.querySelectorAll(".task-artifacts__chip");
+        const chip = imageChips[0];
+        const thumb = imageRow.querySelector(".task-artifacts__thumb")!;
+        const c = rect(chip);
+        const th = rect(thumb);
+        const de = document.documentElement;
+        return {
+          imageChipCount: imageChips.length,
+          chipIsButton: chip.tagName,
+          thumbInChip: chip.contains(thumb),
+          thumbInsideBox:
+            th.left >= c.left - 0.5 && th.right <= c.right + 0.5 &&
+            th.top >= c.top - 0.5 && th.bottom <= c.bottom + 0.5,
+          thumbW: th.width,
+          imageChipH: c.height,
+          fileChipH: rect(fileRow.querySelector(".task-artifacts__chip")!).height,
+          imageRowH: rect(imageRow).height,
+          fileRowH: rect(fileRow).height,
+          removeOutside: !chip.contains(imageRow.querySelector('[data-testid^="task-artifact-remove-"]')),
+          pageOverflow: de.scrollWidth - de.clientWidth,
+          panelOverflow: panel.scrollWidth - panel.clientWidth,
+          panelRight: rect(panel).right,
+        };
+      });
+      expect(m.imageChipCount).toBe(1);
+      expect(m.chipIsButton).toBe("BUTTON");
+      expect(m.thumbInChip).toBe(true);
+      expect(m.thumbInsideBox).toBe(true);
+      expect(m.thumbW).toBeGreaterThanOrEqual(32);
+      expect(Math.abs(m.imageChipH - m.fileChipH)).toBeLessThanOrEqual(1);
+      expect(Math.abs(m.imageRowH - m.fileRowH)).toBeLessThanOrEqual(1);
+      expect(m.removeOutside).toBe(true);
+      expect(m.pageOverflow).toBe(0);
+      expect(m.panelOverflow).toBe(0);
+      expect(m.panelRight).toBeLessThanOrEqual(width + 1);
+    });
+  }
 }

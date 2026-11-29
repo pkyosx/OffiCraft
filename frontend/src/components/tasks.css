@@ -542,6 +542,9 @@
   color: var(--color-text);
   text-decoration: none;
   font-size: 13px;
+  /* A fixed line-height so a CJK name and a Latin one give the same row
+     height (`normal` follows the fallback font's metrics). */
+  line-height: 1.4;
   transition:
     color 0.15s,
     border-color 0.15s;
