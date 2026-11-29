@@ -71,8 +71,8 @@ export const en: Dict = {
     // 傳承 (T-33) — between Task and Monitor. What it lists is what the last
     // round learned, which sits closest to the tasks that produced it.
     lore: "Lore",
-    sharedDocs: "Files",
-    secrets: "Secrets",
+    sharedDocs: "Collection",
+    secrets: "Secret",
     monitor: "Monitor",
     // Top-left logo = home entry (aria-label/title).
     home: "Home",
@@ -188,10 +188,10 @@ export const en: Dict = {
     forbidden: "You do not have permission to do that.",
   },
   sharedDocs: {
-    loadFailed: "Could not load the files. Please try again later.",
-    empty: "No files yet",
-    listedCountOne: "file",
-    listedCountMany: "files",
+    loadFailed: "Could not load the collection. Please try again later.",
+    empty: "No items yet",
+    listedCountOne: "item",
+    listedCountMany: "items",
     add: "Add",
     uploadFile: "Upload file",
     addLink: "Add link",
@@ -204,7 +204,7 @@ export const en: Dict = {
     deleteConfirmTail: "\u201d? The file and every version are deleted. This cannot be undone.",
     cancel: "Cancel",
     actionFailed: "That did not work. Please try again later.",
-    back: "Files",
+    back: "Collection",
     notFound: "This file was not found",
     updatedLead: "Last modified: ",
     editContent: "Edit content",
@@ -2460,8 +2460,8 @@ export const en: Dict = {
     themeNavReplies: "Replies icon",
     themeNavTasks: "Tasks icon",
     themeNavLore: "Lore icon",
-    themeNavSharedDocs: "Files icon",
-    themeNavSecrets: "Secrets icon",
+    themeNavSharedDocs: "Collection icon",
+    themeNavSecrets: "Secret icon",
     themeNavMonitor: "Monitor icon",
     // ── outer-canvas background image (T-081b) ──
     themeCanvasBgSection: "Outer canvas",

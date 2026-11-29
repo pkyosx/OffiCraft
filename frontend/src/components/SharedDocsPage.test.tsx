@@ -383,21 +383,21 @@ describe("SharedDocsPage", () => {
     const { getByTestId, findByText } = renderPage();
     expect(getByTestId("shared-docs-count").textContent).toBe("");
     fail(new Error("boom"));
-    await findByText("讀不到檔案庫，請稍後再試");
+    await findByText("讀不到收藏，請稍後再試");
     expect(getByTestId("shared-docs-count").textContent).toBe("");
   });
 
   it("永久刪除 asks first, then removes the doc for good, the count left of ＋ 新增 following", async () => {
     const { container, getByTestId } = renderPage();
     const [, review] = await waitRows(container, 2);
-    expect(getByTestId("shared-docs-count").textContent).toBe("2 份檔案");
+    expect(getByTestId("shared-docs-count").textContent).toBe("2 個項目");
     fireEvent.click(within(review!).getByTestId("shared-doc-delete"));
     expect(getByTestId("shared-doc-delete-confirm").textContent).toContain(
       "要永久刪除「Review Rule」嗎？檔案與所有版本都會刪除，無法復原。",
     );
     fireEvent.click(getByTestId("shared-doc-delete-confirm-btn"));
     await waitRows(container, 1);
-    await waitFor(() => expect(getByTestId("shared-docs-count").textContent).toBe("1 份檔案"));
+    await waitFor(() => expect(getByTestId("shared-docs-count").textContent).toBe("1 個項目"));
     expect((await api.listSharedDocs()).map((d) => d.id)).toEqual(["sd-0c41e97a2b58"]);
   });
 

@@ -66,7 +66,7 @@ OffiCraft's features fall into three groups: giving and tracking work, letting t
 | --- | --- |
 | **Multiple machines** | The console gives you a one-line install command. After you run it on another computer, that computer joins the same studio, and members can be assigned to work on it. |
 | **Claude Code and Codex** | Members use the Claude Code or Codex on your computer, with your existing login and settings. Claude Code skills, plugins, and MCP all work as usual. |
-| **Secrets** | Store keys, tokens, and other confidential values in the "Secrets" tab. Once stored, the original value is no longer shown on screen; members retrieve it when they need it. |
+| **Secrets** | Store keys, tokens, and other confidential values in the "Secret" tab. Once stored, the original value is no longer shown on screen; members retrieve it when they need it. |
 | **Monitoring** | Lists which machine each member is on, which model it uses, and its estimated cost, plus each account's usage in the 5-hour window and the 7-day window. |
 | **Login protection** | The console requires a login. You can add two-factor authentication or use passkeys instead. |
 | **Mobile layout** | You can add the console to your phone's home screen and receive push notifications, so you can answer reply cards and check progress on the go. |
@@ -89,7 +89,7 @@ You (CEO)
 | **Role** | A staff member's position. Each role has its own Duty and Insight (judgement calls). When a different member takes over, this memory stays with the role. |
 | **Task** | A piece of work to track until it is closed, broken into several steps, each with a definition of done. |
 | **Reply card** | A card a member opens when it needs your decision. The member stops at that step and waits for your answer; it does not decide for you. |
-| **Console** | The web page you use to run the studio. Its tabs are Office, Ask, Task, Secrets, Files, Lore, and Monitor. The gear icon in the top right opens Settings, and the User guide is also in Settings. |
+| **Console** | The web page you use to run the studio. Its tabs are Office, Ask, Task, Secret, Collection, Lore, and Monitor. The gear icon in the top right opens Settings, and the User guide is also in Settings. |
 
 Right after installation, the studio has only two people: you, and your Assistant, **Mira**.
 

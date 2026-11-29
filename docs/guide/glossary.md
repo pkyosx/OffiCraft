@@ -70,7 +70,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Gate**: a step that needs your approval, either marked as one when the task is planned or made one for good when a member opens a reply card on it. When the step is reached, the member opens a reply card and waits for you. Gate steps carry an amber shield ("Needs your approval") on the task card. See [Tracking task progress](tasks.md).
 - **In parallel**: a group of steps that do not depend on each other and can be done at the same time. The task card shows "In parallel · N items".
 - **Artifacts**: files a task produces and attaches to itself. Versions are kept and can be compared.
-- **Files**: reference files that belong to no task and that every member can read and update; one of the main tabs. Members read them by an ID starting with `sd-`, and the last few old versions are kept. See [Interface reference](interface.md).
+- **Collection**: reference files and links that belong to no task and that every member can read and update; one of the main tabs. Members read them by an ID starting with `sd-`, and the last few old versions are kept. See [Interface reference](interface.md).
 - **Reassign**: hands a task to another member or outsource member, optionally with a handover note.
 - **Terminate**: ends a task that no longer needs doing.
 - **Mark duplicate**: marks a task as a duplicate of another task; you pick the original.
@@ -91,7 +91,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **User additions**: the document at the top of Global context kept for you to write to all members; developer mode does not affect it.
 - **Default content / Sync to default**: the factory content of a document; Sync to default changes the document back to its factory content.
 - **Version history**: documents in Settings keep their last few edits, which you can compare or restore. See [Settings](settings.md).
-- **Secrets**: secret values handed to members, such as account passwords and API keys; one of the main tabs. Values are stored encrypted, and members fetch them from the server when they need them. See [Give members your account keys (secrets)](secrets.md).
+- **Secret**: a secret value handed to a member, such as an account password or API key; also the main tab that holds them. Values are stored encrypted, and members fetch them from the server when they need them. See [Give members your account keys (secrets)](secrets.md).
 - **vault.key**: the key file used to encrypt secrets, in the same folder as the database. Database backups do not include it; if you move a backup to another computer to restore it without this file, the secrets cannot be read. See [Protect your studio](security.md).
 - **Scheduled message**: a message sent to a member automatically at the frequency, time of day, and time zone you set, configured in the member details. See [Doing something on a schedule (Scheduled messages)](schedule.md).
 - **Webhook endpoint**: a URL that belongs to one member; when an outside service calls it, the content becomes a chat message to that member. See [Send outside events to members automatically (webhooks)](webhook.md).

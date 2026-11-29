@@ -1,5 +1,5 @@
 /* id-chip.css — the copy id chip on every card's first line (任務卡、請示卡、
- * 傳承、金鑰、檔案庫): a bordered mono pill, the copy icon, then 「#」 and the
+ * 傳承、金鑰、收藏): a bordered mono pill, the copy icon, then 「#」 and the
  * id. One sheet so the five cards cannot drift apart. */
 .id-chip {
   flex: none;

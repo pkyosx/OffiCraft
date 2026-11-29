@@ -1,5 +1,5 @@
 // One retained version's content, for the version readers (task artifacts and
-// the 檔案庫). The bytes go through ContentView like everywhere else a file is
+// the 收藏). The bytes go through ContentView like everywhere else a file is
 // shown: markdown rendered, JSON / XML indented, CSV a table, HTML its page in
 // the sandboxed frame at its minted share link, a PDF in a frame at its link.
 // Each reader keeps its own wording for the states that are about the version

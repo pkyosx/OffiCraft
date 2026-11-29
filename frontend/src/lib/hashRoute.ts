@@ -34,9 +34,9 @@
  *   #lore/manual/<typeKey>                        → that manual's section page
  *   #lore/<…section…>/entry/<entryId>             → section page, that entry
  *                                                   highlighted
- *   #shared-docs                                  → 檔案庫 list
+ *   #shared-docs                                  → 收藏 list
  *   #shared-docs/<docId>                          → that shared document
- *   #secrets                                      → Secrets page
+ *   #secrets                                      → Secret page
  *   #monitor                                      → monitor page
  *   #monitor/member/<detailId>                    → monitor's member detail
  *   #settings                                     → settings overlay

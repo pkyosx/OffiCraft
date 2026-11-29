@@ -1,4 +1,4 @@
-// SharedDocsPage — 檔案庫: documents not tied to any task that every member
+// SharedDocsPage — 收藏: documents not tied to any task that every member
 // reads by `sd-` id. The list is one card per document, like 傳承; #shared-docs/<id> opens one document.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";

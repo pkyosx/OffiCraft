@@ -484,8 +484,8 @@ describe("mockApi · User Language block", () => {
     "| Task type | 任務類型 |\n" +
     "| Step | 步驟 |\n" +
     "| Task manuals | 任務手冊 |\n" +
-    "| Files | 檔案庫 |\n" +
-    "| Secrets | 密鑰 |\n" +
+    "| Collection | 收藏 |\n" +
+    "| Secret | 密鑰 |\n" +
     "| Lore | 傳承 |\n" +
     "| Member lore | 成員傳承 |\n" +
     "| Task lore | 任務傳承 |\n" +

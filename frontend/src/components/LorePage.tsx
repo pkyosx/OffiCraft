@@ -2389,7 +2389,7 @@ function LoreRevertMark({
   );
 }
 
-/** 編輯 opens the entry's title and body in a window, framed like the 檔案庫's
+/** 編輯 opens the entry's title and body in a window, framed like the 收藏's
  * edit window; 儲存 writes and returns to the card, 取消／✕／Esc drop the draft. */
 function LoreEditWindow({
   entry,

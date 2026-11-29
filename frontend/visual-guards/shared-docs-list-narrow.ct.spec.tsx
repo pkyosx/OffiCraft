@@ -1,4 +1,4 @@
-// 檔案庫 list at phone and desktop width, in zh and en: every document is its
+// 收藏 list at phone and desktop width, in zh and en: every document is its
 // own card — the lore card (.lore-row) itself, same radius, background, border
 // and padding — with the lore list's gap between consecutive cards, and no
 // table at any width. Inside a card, the first line holds the ID badge at its
@@ -178,7 +178,7 @@ for (const width of [320, 390, 1440]) {
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
       const cmp = await mount(<SharedDocsListStory />);
       const count = cmp.getByTestId("shared-docs-count");
-      await expect(count).toHaveText(language === "zh" ? "3 份檔案" : "3 files");
+      await expect(count).toHaveText(language === "zh" ? "3 個項目" : "3 items");
       const m = await count.evaluate((el: HTMLElement) => {
         const r = (e: Element | Range) => {
           const b = e.getBoundingClientRect();

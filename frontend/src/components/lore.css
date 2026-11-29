@@ -20,7 +20,7 @@
  *   .lore-dir-card__usage / __bar / __bar-fill / __usage-text
  *                            ← .task-card__progress / -bar / -fill / -text
  *
- * The 金鑰 and 檔案庫 cards wear these same .lore-row* classes.
+ * The 金鑰 and 收藏 cards wear these same .lore-row* classes.
  *
  * ⚠️ The owner has since ruled the other way for patterns every card repeats
  * (c-c6bd1f555f89: one shared piece, so no change lands in one place only).

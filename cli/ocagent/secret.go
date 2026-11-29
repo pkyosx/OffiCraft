@@ -40,7 +40,7 @@ func secretUsage(w io.Writer) {
 	fmt.Fprint(w, `usage: ocagent secret <list | show | run | write> [flags]
 
 Uses the secrets the owner stored on the station (the owner manages them in the
-Secrets tab). A secret is addressed by its id (sec-…); the name is only a label
+Secret tab). A secret is addressed by its id (sec-…); the name is only a label
 and need not be unique. Read the note: it is the owner's instruction for how
 that secret may be used.
 

@@ -2,7 +2,7 @@
 
 After reading this page, you can control who gets into the console, prepare before opening access from your phone or from outside, and know which keys and files you need to keep safe.
 
-Behind the console is your entire studio: members have wide permissions on your computer, and the Secrets tab holds the account keys you have handed to members. So set up how you sign in to the console first, and only then think about connecting from outside.
+Behind the console is your entire studio: members have wide permissions on your computer, and the Secret tab holds the account keys you have handed to members. So set up how you sign in to the console first, and only then think about connecting from outside.
 
 ---
 
@@ -70,7 +70,7 @@ If the console is reached from outside, or you sign in on devices other people c
 
 ## Secrets and vault.key
 
-The values in the Secrets tab, and the content of Secret reply cards that has not yet been deleted, are encrypted with a file called `vault.key` before being stored in the database. `vault.key`, the database, and the automatic backups all sit in the same folder on the same computer, and normally you do not need to deal with them. Restoring from a backup on the same computer does not require touching `vault.key` either.
+The values in the Secret tab, and the content of Secret reply cards that has not yet been deleted, are encrypted with a file called `vault.key` before being stored in the database. `vault.key`, the database, and the automatic backups all sit in the same folder on the same computer, and normally you do not need to deal with them. Restoring from a backup on the same computer does not require touching `vault.key` either.
 
 You only need to be careful when you copy a database backup to another computer (for example, when you change computers): backups do not include `vault.key`, so take `vault.key` along with them. Otherwise the existing secrets cannot be read and can only be deleted and created again. Leaving `vault.key` out of backups is deliberate: someone who gets hold of only a backup cannot decrypt the secrets inside it.
 

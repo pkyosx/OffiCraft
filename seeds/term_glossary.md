@@ -8,8 +8,8 @@ If the user writes one of the Chinese screen names in this table, it means the E
 | Task type | 任務類型 |
 | Step | 步驟 |
 | Task manuals | 任務手冊 |
-| Files | 檔案庫 |
-| Secrets | 密鑰 |
+| Collection | 收藏 |
+| Secret | 密鑰 |
 | Lore | 傳承 |
 | Member lore | 成員傳承 |
 | Task lore | 任務傳承 |

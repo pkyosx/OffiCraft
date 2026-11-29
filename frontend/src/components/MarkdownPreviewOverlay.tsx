@@ -973,7 +973,7 @@ export function MarkdownPreviewOverlay({
 /** The full-view shell every in-place reader wears: the portalled backdrop, the
  * panel, the header (icon + title, then the host's controls, then ×), Esc as
  * the top layer, and focus in on open / back on close. MarkdownPreviewOverlay
- * is its main tenant; the 檔案庫 edit overlay is the other, so the two cannot
+ * is its main tenant; the 收藏 edit overlay is the other, so the two cannot
  * drift into two looks.
  */
 export function PreviewShell({

@@ -73,7 +73,7 @@ export const zh = {
     // 傳承 (T-33) — 任務右邊、監控左邊。它讀的是「上一輪學到的東西」,離任務
     // 最近,所以排在任務旁邊而不是被塞進設定。
     lore: "傳承",
-    sharedDocs: "檔案庫",
+    sharedDocs: "收藏",
     secrets: "密鑰",
     monitor: "監控",
     // 左上 logo = 回首頁的入口(aria-label/title)
@@ -200,10 +200,10 @@ export const zh = {
     forbidden: "你沒有權限做這個動作",
   },
   sharedDocs: {
-    loadFailed: "讀不到檔案庫，請稍後再試",
-    empty: "檔案庫裡還沒有檔案",
-    listedCountOne: "份檔案",
-    listedCountMany: "份檔案",
+    loadFailed: "讀不到收藏，請稍後再試",
+    empty: "收藏裡還沒有項目",
+    listedCountOne: "個項目",
+    listedCountMany: "個項目",
     add: "新增",
     uploadFile: "上傳檔案",
     addLink: "新增連結",
@@ -216,7 +216,7 @@ export const zh = {
     deleteConfirmTail: "」嗎？檔案與所有版本都會刪除，無法復原。",
     cancel: "取消",
     actionFailed: "這個動作沒有成功，請稍後再試",
-    back: "檔案庫",
+    back: "收藏",
     notFound: "找不到這個檔案",
     updatedLead: "最後修改：",
     editContent: "編輯內容",
@@ -2496,7 +2496,7 @@ export const zh = {
     themeNavReplies: "請示圖示",
     themeNavTasks: "任務圖示",
     themeNavLore: "傳承圖示",
-    themeNavSharedDocs: "檔案庫圖示",
+    themeNavSharedDocs: "收藏圖示",
     themeNavSecrets: "密鑰圖示",
     themeNavMonitor: "監控圖示",
     // ── 外框背景圖 (T-081b) ──

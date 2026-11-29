@@ -48,8 +48,8 @@ Seven tabs, from left to right:
 | Office | Total unread chat messages | Member list and chat |
 | Ask | Number of reply cards waiting for your answer | Reply cards members open for you |
 | Task | Number of tasks not yet closed; when any task is overdue, a red warning icon appears next to it, and when tasks are only close to their due date it is orange-yellow. Hovering the mouse over it shows, for example, "1 overdue · 2 due soon · 5 open" | Task board |
-| Secrets | None | Account keys for members to use |
-| Files | None | Reference files that do not belong to any task and that all members can read and update |
+| Secret | None | Account keys for members to use |
+| Collection | None | Reference files and links that do not belong to any task and that all members can read and update |
 | Lore | None | Lore entries accumulated by members and task manuals |
 | Monitor | None | Account usage, machines, AI sessions |
 
@@ -333,7 +333,7 @@ For how to answer reply cards, see [Assigning work and answering reply cards](da
 
 ## The file viewer
 
-Chat attachments, task artifacts, files in Files, and their earlier versions are shown the same way everywhere:
+Chat attachments, task artifacts, files in the Collection, and their earlier versions are shown the same way everywhere:
 
 - **Markdown** (`.md`) is shown formatted, including images that sit on their own line in the document.
 - **JSON** and **XML** are indented automatically. If the file itself is malformed, a note at the top says it cannot be formatted, and the file is shown as stored below it.
@@ -521,7 +521,7 @@ Clicking an entry's state icon opens the "Change state" menu, with the options R
 
 **Edit**
 
-"Edit" opens an edit window over the page, framed like the Files edit window, with the entry's title and body as input boxes; "Save" saves and returns to the card, and "Cancel", ✕ or Esc closes it without saving. The type is not changed in the edit window; click the type tag on the entry to change it.
+"Edit" opens an edit window over the page, framed like the Collection edit window, with the entry's title and body as input boxes; "Save" saves and returns to the card, and "Cancel", ✕ or Esc closes it without saving. The type is not changed in the edit window; click the type tag on the entry to change it.
 
 - When the title is blank, or a changed field is over its character cap and is not shorter than before, "Save" cannot be pressed, and the reason is shown below the input box.
 - After saving, the section's characters used and which entries are not read are updated accordingly.
@@ -530,11 +530,11 @@ Clicking an entry's state icon opens the "Change state" menu, with the options R
 
 For how to use lore, see [Making members remember what you taught them (Lore)](lore.md).
 
-## Files
+## Collection
 
-Files in "Files" do not belong to any task, and every member can read and update them. Members read a file by its file ID (starting with `sd-`), and a task manual or a task can point to it by that ID. The ID stays the same when the content is replaced with a new version.
+Files and links in "Collection" do not belong to any task, and every member can read and update them. Members read a file by its file ID (starting with `sd-`), and a task manual or a task can point to it by that ID. The ID stays the same when the content is replaced with a new version.
 
-- **File count** — At the left end of the row with "+ Add": how many files the list holds, for example "4 files".
+- **Item count** — At the left end of the row with "+ Add": how many items the list holds, for example "4 items".
 - **+ Add** — The button at the top right of the list. Pressing it shows two items: "Upload file" and "Add link". "Upload file" opens the file picker. After you pick a file, a small dialog appears where you fill in the name (defaults to the file name without its extension) and a description. The file is uploaded and becomes a new row in the list only when you press "Save"; pressing "Cancel" adds nothing. "Add link" opens the same small dialog, where you fill in the URL, name and description in that order. Press "Save" to add it, or "Cancel" to add nothing. If the name is left blank, it is taken from the URL's site and last path segment (for example `docs.google.com/edit`), up to 128 characters. If the URL is invalid or rejected, the reason is shown in the small dialog. The description can be left blank and changed later with the pencil on the item's card in the list. Once created, an item stays a file, an image or a link; its type cannot change.
 - **List** — Each item is its own card, like task and lore cards, on a phone and a computer alike. The first line starts with the file ID, shortened to its first six characters after `sd-` (for example `#sd-0c41e9`) behind a copy icon; clicking it copies the full ID ("Copy the full file ID"). At the right of the first line are four buttons: "Edit name and description" (a pencil; "Edit link" on a link), "Version history" (a clock on a page), "Upload new version" and "Delete". Below come the name in bold, drawn like a link (a link has an arrow after it), the description, and two rows: "Created by" with the creator's avatar and name (with a chat bubble after it: click it to open their chat; your own name has none), and "Updated" with when the last change was made (for example "11/25 10:00", plain text); who made each change is in the version history. A name too long for its line ends with "…". Click the name to open the content: a link opens in a new tab, and other files open in the viewer above the list. For text files, the viewer's title bar has "Edit", which lets you edit the file as plain text in the same window; saving creates a new version. (If the file is too large to edit on the web, the viewer instead tells you to download it, edit it, and upload a new version.) The pencil on the first line lets you change the name and description, and for a link also the URL. "Version history" on the first line opens this item's version history above the list (the same window as on the file page); after a restore, the list updates. The URL `/#shared-docs/<file ID>` opens this item's file page directly.
 - **Actions** — Every row has the same two buttons in the same position: "Upload new version" and "Delete permanently". A button that does not apply to this kind of file is dimmed, and hovering over it explains why:
@@ -548,10 +548,10 @@ Files in "Files" do not belong to any task, and every member can read and update
 
 **The trash can in the list (Delete permanently) cannot be undone**: only you can see this button. The file and all its versions are deleted. Places in task manuals or tasks that reference this ID are not updated automatically, and will no longer find the file.
 
-## Secrets
+## Secret
 
-- **Secret count** — At the left end of the row with "+ Add", above the list: how many secrets there are, for example "3 secrets". The same row as on the Files page.
-- **+ Add** — The button at the top right of the list, where the Files page has its own. Pressing it shows the "Add secret" form at the top of the list; the button cannot be pressed again while the form is open.
+- **Secret count** — At the left end of the row with "+ Add", above the list: how many secrets there are, for example "3 secrets". The same row as on the Collection page.
+- **+ Add** — The button at the top right of the list, where the Collection page has its own. Pressing it shows the "Add secret" form at the top of the list; the button cannot be pressed again while the form is open.
 - **Secret card** — The first line has the secret ID (click it to "Copy secret ID") and, at the right, the edit and delete icons. Below are the name in bold and the note (not shown if empty; a note longer than three lines is cut off, and clicking the note shows it in full or cuts it again), then the rows "Accessed" (the last time it was retrieved; shows "-" if the secret has never been retrieved) and "Updated". On every card, a row whose value is missing shows "-", for example a task's "Created by" on an old task.
 - **Add secret** — The form "+ Add" opens. Three fields: name, value and note.
 

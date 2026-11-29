@@ -83,14 +83,14 @@ describe("主導覽分頁", () => {
     expect(tab?.querySelector("svg")).toBeNull();
   });
 
-  it("the nav row is 辦公室 / 請示 / 任務 / 密鑰 / 檔案庫 / 傳承 / 監控, in that order", () => {
+  it("the nav row is 辦公室 / 請示 / 任務 / 密鑰 / 收藏 / 傳承 / 監控, in that order", () => {
     renderApp();
     expect(tabLabels()).toEqual([
       "辦公室",
       "請示",
       "任務",
       "密鑰",
-      "檔案庫",
+      "收藏",
       "傳承",
       "監控",
     ]);
@@ -109,7 +109,7 @@ describe("主導覽分頁", () => {
     },
   );
 
-  it("a #shared-docs/<id> deep link opens that shared doc under the 檔案庫 tab", async () => {
+  it("a #shared-docs/<id> deep link opens that shared doc under the 收藏 tab", async () => {
     history.replaceState(null, "", window.location.pathname + "#shared-docs/sd-3f9a2c71b0e4");
     renderApp();
     expect((await screen.findByTestId("shared-doc-title")).textContent).toBe("Review Rule");
@@ -117,14 +117,14 @@ describe("主導覽分頁", () => {
     expect(active?.textContent).toBe(zh.nav.sharedDocs);
   });
 
-  it("selecting 檔案庫 routes to #shared-docs and mounts the list", async () => {
+  it("selecting 收藏 routes to #shared-docs and mounts the list", async () => {
     renderApp();
     fireEvent.click(screen.getByText(zh.nav.sharedDocs));
     expect(window.location.hash).toBe("#shared-docs");
     expect(await screen.findByTestId("shared-docs-page")).toBeTruthy();
   });
 
-  it("a #secrets deep link opens the Secrets page and marks its tab active", async () => {
+  it("a #secrets deep link opens the Secret page and marks its tab active", async () => {
     history.replaceState(null, "", window.location.pathname + "#secrets");
     renderApp();
     expect(await screen.findByTestId("secrets-page")).toBeTruthy();

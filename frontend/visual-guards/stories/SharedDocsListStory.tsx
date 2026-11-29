@@ -1,4 +1,4 @@
-// CT story: the REAL 檔案庫 list against the REAL mock adapter, inside
+// CT story: the REAL 收藏 list against the REAL mock adapter, inside
 // `.app > .app__main` as in App.tsx, with one file and one link whose names and
 // descriptions are too long for a phone line.
 import { useEffect, useState } from "react";

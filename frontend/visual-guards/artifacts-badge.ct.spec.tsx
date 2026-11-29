@@ -441,7 +441,7 @@ for (const vp of [
     // cost the owner the ability to remove either one).
     const removes = cmp.locator('[data-testid^="task-artifact-remove-"]');
     await expect(removes).toHaveCount(2);
-    // Frameless 24px, like the 檔案庫 card's trash.
+    // Frameless 24px, like the 收藏 card's trash.
     for (const look of await removes.evaluateAll((els) =>
       els.map((b) => {
         const cs = getComputedStyle(b);
