@@ -105,7 +105,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Passkeys**: sign in with your device's biometrics or screen lock, without typing a password.
 - **Claim code**: the one-time code needed the first time you set the admin password.
 - **Session length / Member login lifetime**: how long after you sign in to the console you must sign in again; how long before a member must get a new login credential.
-- **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
+- **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security while Developer mode is on. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
 - **Machine credential lifetime**: how long each machine's warden login credential is valid. It is renewed automatically before it expires; a machine that misses the renewal has to be reinstalled.
 - **Preferences**: the place in the avatar menu for adjusting theme, language, and layout.
 - **Notification email**: the email address you must enter before turning on push notifications. See [Use it on your phone](mobile.md).

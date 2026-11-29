@@ -481,6 +481,16 @@ function SetEntryText({
   );
 }
 
+/** A small heading over a list of settings rows (設定首頁, 全域情境). */
+function SetEntryGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <div className="set-group-label">{label}</div>
+      <div className="set-entries">{children}</div>
+    </div>
+  );
+}
+
 function setEntryLabelledBy(id: string, tag: string | undefined): string {
   return tag ? `${id}-name ${id}-tag` : `${id}-name`;
 }
@@ -658,13 +668,17 @@ export function SettingsPage({
 
   if (view.kind === "security") {
     return (
-      <div className="settings">
-        <Breadcrumbs items={[crumbRoot, { label: t.settings.security }]} />
-        <h1 className="settings__title settings__title--doc">
-          {t.settings.security}
-        </h1>
-        <SigningKeysCard />
-      </div>
+      <ServerParams
+        scope="security"
+        settings={params.settings}
+        error={params.error}
+        saveError={params.saveError}
+        onSave={params.save}
+        onClearSaveError={params.clearSaveError}
+        crumbs={[crumbRoot, { label: t.settings.security }]}
+      >
+        {params.settings?.developerMode && <SigningKeysCard />}
+      </ServerParams>
     );
   }
 
@@ -1237,23 +1251,7 @@ export function SettingsPage({
   return (
     <div className="settings">
       <h1 className="settings__title">{t.settings.title}</h1>
-      <div className="set-entries">
-        <button
-          type="button"
-          className="set-entry"
-          onClick={() => setView({ kind: "software" })}
-        >
-          <span className="set-entry__icon set-entry__icon--neutral">
-            <DownloadIcon size={18} />
-          </span>
-          <span className="set-entry__name">{t.settings.software}</span>
-          <ChevronRightIcon size={18} className="set-entry__chev" />
-        </button>
-        {/* 全域情境 (T-a241) — the boot / lifecycle documents, pulled OUT of
-         * 角色誌 into their own section. Position is the point: they describe
-         * what every agent is told, which is nearer to 系統更新與備份 than to a
-         * list of personas, so the row sits directly above 角色誌 rather than
-         * being appended at the end of the landing. */}
+      <SetEntryGroup label={t.settings.homeGroupContext}>
         <button
           type="button"
           className="set-entry"
@@ -1277,8 +1275,6 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.roles}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        {/* 任務手冊 (SPEC §5) — 與角色誌並列: the task-type / playbook
-         * definition surface. */}
         <button
           type="button"
           className="set-entry"
@@ -1291,12 +1287,19 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.manuals}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        {/* 參數調整 — the owner-tunable server knobs. Deliberately NOT named
-         * here: this comment used to list two of them and stayed that way while
-         * the card grew past twenty.
-         * They used to live in the profile dropdown's 偏好設定 sub-view; owner
-         * 2026-07-12 pulled them here so PARAMETERS live together in 設定 and the
-         * avatar menu keeps only appearance + account identity (主題/語言/密碼). */}
+      </SetEntryGroup>
+      <SetEntryGroup label={t.settings.homeGroupSystem}>
+        <button
+          type="button"
+          className="set-entry"
+          onClick={() => setView({ kind: "software" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <DownloadIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.software}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
         <button
           type="button"
           className="set-entry"
@@ -1333,10 +1336,8 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.security}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-        {/* 主題 — theme MANAGEMENT (T-16a1 P3b): add / edit colours (friendly,
-         * grouped) / 用詞 overlay / import / export / delete. Moved here from the
-         * profile dropdown, which keeps only the theme SELECTOR + language
-         * (owner IA: 偏好=選擇, 設定=管理). */}
+      </SetEntryGroup>
+      <SetEntryGroup label={t.settings.homeGroupAppearance}>
         <button
           type="button"
           className="set-entry"
@@ -1349,6 +1350,8 @@ export function SettingsPage({
           <span className="set-entry__name">{t.settings.themeManage}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
+      </SetEntryGroup>
+      <SetEntryGroup label={t.settings.homeGroupHelp}>
         <button
           type="button"
           className="set-entry"
@@ -1361,7 +1364,7 @@ export function SettingsPage({
           <span className="set-entry__name">{t.guide.title}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
-      </div>
+      </SetEntryGroup>
     </div>
   );
 }
@@ -1372,9 +1375,10 @@ export function SettingsPage({
 const TTL_CHOICES = [43200, 86400, 604800, 2592000] as const;
 
 /**
- * 參數調整 — the owner-tunable server knobs, shown as two pages: `general`
- * carries only the suggested replies and the due-soon lead (owner's ruling), and
- * `advanced` carries every other knob. Durable
+ * 參數調整 — the owner-tunable server knobs, shown as three pages: `general`
+ * carries only the suggested replies and the due-soon lead (owner's ruling),
+ * `security` the login lifetimes and the machine credential lifetime, and
+ * `advanced` every other knob. Durable
  * and live immediately (PATCH echoes the effective values back). The knobs are
  * NOT enumerated in this comment: the rows below are the list, and a prose copy
  * of it goes stale the first time one is added, silently (T-122 added two).
@@ -1432,14 +1436,16 @@ function ServerParams({
   onSave,
   onClearSaveError,
   crumbs,
+  children,
 }: {
-  scope: "general" | "advanced";
+  scope: "general" | "advanced" | "security";
   settings: ServerSettingsView | null;
   error: boolean;
   saveError: boolean;
   onSave: (patch: ServerSettingsPatch) => Promise<void>;
   onClearSaveError: () => void;
   crumbs: Crumb[];
+  children?: ReactNode;
 }) {
   const { t } = useI18n();
 
@@ -1768,7 +1774,7 @@ function ServerParams({
     <div className="settings">
       <Breadcrumbs items={crumbs} />
       <h1 className="settings__title settings__title--doc">
-        {scope === "general" ? t.settings.params : t.settings.advanced}
+        {{ general: t.settings.params, advanced: t.settings.advanced, security: t.settings.security }[scope]}
       </h1>
 
       {/* Honest load-failure notice — never a fabricated form over a dead fetch. */}
@@ -1844,43 +1850,6 @@ function ServerParams({
 
           {scope === "advanced" && (
             <>
-            <div className="param-row">
-              <div className="param-row__body">
-                <label className="param-row__name" htmlFor="param-ttl">
-                  {t.settings.sessionTtl}
-                </label>
-              </div>
-              <select
-                id="param-ttl"
-                className="param-select"
-                aria-label={t.settings.sessionTtl}
-                value={settings.ownerTokenTtl}
-                onChange={(e) => {
-                  setRangeError(false);
-                  void onSave({ ownerTokenTtl: Number(e.target.value) });
-                }}
-              >
-                {TTL_CHOICES.map((secs) => (
-                  <option key={secs} value={secs}>
-                    {ttlLabel[secs]}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="param-row">
-              <div className="param-row__body">
-                <label className="param-row__name" htmlFor="param-agent-ttl">
-                  <TitleWithInfo title={t.settings.agentTokenTtl} hint={t.settings.agentTokenTtlSub} />
-                </label>
-              </div>
-              <select id="param-agent-ttl" className="param-select" aria-label={t.settings.agentTokenTtl}
-                value={settings.agentTokenTtl}
-                onChange={(e) => { setRangeError(false); void onSave({ agentTokenTtl: Number(e.target.value) }); }}>
-                {TTL_CHOICES.map((secs) => <option key={secs} value={secs}>{ttlLabel[secs]}</option>)}
-              </select>
-            </div>
-
             <div className="param-row">
               <div className="param-row__body">
                 <label className="param-row__name" htmlFor="param-notice">
@@ -2014,23 +1983,6 @@ function ServerParams({
                   value={reassignHandoverTimeoutDraft ?? String(settings.reassignHandoverTimeoutSecs)}
                   onChange={(e) => { setRangeError(false); onClearSaveError(); setReassignHandoverTimeoutDraft(e.target.value); }}
                   onBlur={commitReassignHandoverTimeout} onKeyDown={(e) => { if (e.key === "Enter") commitReassignHandoverTimeout(); }} />
-                <span className="param-pct__sign">{t.settings.seconds}</span>
-              </div>
-            </div>
-
-            <div className="param-row">
-              <div className="param-row__body">
-                <div className="param-row__name">
-                  <TitleWithInfo title={t.settings.wardenCredentialLifetime} hint={t.settings.wardenCredentialLifetimeSub} />
-                </div>
-                <div className="param-row__sub">{t.settings.wardenCredentialLifetimeWarning}</div>
-              </div>
-              <div className="param-pct">
-                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={86400} max={34560000}
-                  aria-label={t.settings.wardenCredentialLifetime}
-                  value={wardenCredLifetimeDraft ?? String(settings.wardenCredentialLifetimeSecs)}
-                  onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
-                  onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
                 <span className="param-pct__sign">{t.settings.seconds}</span>
               </div>
             </div>
@@ -2264,6 +2216,64 @@ function ServerParams({
             </>
           )}
 
+          {scope === "security" && (
+            <>
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-ttl">
+                  {t.settings.sessionTtl}
+                </label>
+              </div>
+              <select
+                id="param-ttl"
+                className="param-select"
+                aria-label={t.settings.sessionTtl}
+                value={settings.ownerTokenTtl}
+                onChange={(e) => {
+                  setRangeError(false);
+                  void onSave({ ownerTokenTtl: Number(e.target.value) });
+                }}
+              >
+                {TTL_CHOICES.map((secs) => (
+                  <option key={secs} value={secs}>
+                    {ttlLabel[secs]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <label className="param-row__name" htmlFor="param-agent-ttl">
+                  <TitleWithInfo title={t.settings.agentTokenTtl} hint={t.settings.agentTokenTtlSub} />
+                </label>
+              </div>
+              <select id="param-agent-ttl" className="param-select" aria-label={t.settings.agentTokenTtl}
+                value={settings.agentTokenTtl}
+                onChange={(e) => { setRangeError(false); void onSave({ agentTokenTtl: Number(e.target.value) }); }}>
+                {TTL_CHOICES.map((secs) => <option key={secs} value={secs}>{ttlLabel[secs]}</option>)}
+              </select>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.wardenCredentialLifetime} hint={t.settings.wardenCredentialLifetimeSub} />
+                </div>
+                <div className="param-row__sub">{t.settings.wardenCredentialLifetimeWarning}</div>
+              </div>
+              <div className="param-pct">
+                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={86400} max={34560000}
+                  aria-label={t.settings.wardenCredentialLifetime}
+                  value={wardenCredLifetimeDraft ?? String(settings.wardenCredentialLifetimeSecs)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
+                  onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
+                <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+            </>
+          )}
+
           {secretRangeError && (
             <div className="set-error param-error" data-testid="secret-card-range-error">
               {secretRangeError}
@@ -2276,6 +2286,7 @@ function ServerParams({
           )}
         </div>
       )}
+      {children}
     </div>
   );
 }
@@ -3006,62 +3017,54 @@ function GlobalContextSection({
 
       {error && <div className="set-error">{t.settings.loadError}</div>}
 
-      <div>
-        <div className="set-group-label">{t.settings.userPrefsSection}</div>
-        <div className="set-entries">
-          {/* Boot assembly order: User Language is read before 使用者自訂. */}
-          {bootDocRowsIn("user").map(([kind, row]) => (
-            <BootDocEntry
-              key={kind}
-              kind={kind}
-              row={row}
-              editableTag={false}
-              onOpen={() => !row.index && onOpenBootDoc(kind, row.docKey)}
-            />
-          ))}
-          <button
-            type="button"
-            className="set-entry"
-            data-testid="boot-doc-entry-custom"
-            aria-labelledby={setEntryLabelledBy(customRowId, undefined)}
-            aria-describedby={`${customRowId}-hint`}
-            onClick={onOpenCustom}
-          >
-            <span className="set-entry__icon set-entry__icon--violet">
-              <PencilIcon size={18} />
-            </span>
-            <SetEntryText
-              id={customRowId}
-              name={t.settings.customName}
-              hint={t.settings.customSub}
-            />
-            <ChevronRightIcon size={18} className="set-entry__chev" />
-          </button>
-        </div>
-      </div>
+      <SetEntryGroup label={t.settings.userPrefsSection}>
+        {/* Boot assembly order: User Language is read before 使用者自訂. */}
+        {bootDocRowsIn("user").map(([kind, row]) => (
+          <BootDocEntry
+            key={kind}
+            kind={kind}
+            row={row}
+            editableTag={false}
+            onOpen={() => !row.index && onOpenBootDoc(kind, row.docKey)}
+          />
+        ))}
+        <button
+          type="button"
+          className="set-entry"
+          data-testid="boot-doc-entry-custom"
+          aria-labelledby={setEntryLabelledBy(customRowId, undefined)}
+          aria-describedby={`${customRowId}-hint`}
+          onClick={onOpenCustom}
+        >
+          <span className="set-entry__icon set-entry__icon--violet">
+            <PencilIcon size={18} />
+          </span>
+          <SetEntryText
+            id={customRowId}
+            name={t.settings.customName}
+            hint={t.settings.customSub}
+          />
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+      </SetEntryGroup>
 
       {/* The boot / lifecycle documents, printed from BOOT_DOC_ROWS — the one
        * table that says which of them the cockpit shows. Groups run in the
        * owner's own reading order (定稿 2026-08-24): 上線 → 下線 → 任務. */}
       {BOOT_DOC_GROUP_ORDER.map((group) => (
-        <div key={group}>
-          <div className="set-group-label">
-            {t.settings[BOOT_DOC_GROUP_LABEL[group]]}
-          </div>
-          <div className="set-entries">
-            {bootDocRowsIn(group).map(([kind, row]) => (
-              <BootDocEntry
-                key={kind}
-                kind={kind}
-                row={row}
-                editableTag={developerMode === true && (row.index || !row.readOnly)}
-                onOpen={() =>
-                  row.index ? onOpenBootIndex() : onOpenBootDoc(kind, row.docKey)
-                }
-              />
-            ))}
-          </div>
-        </div>
+        <SetEntryGroup key={group} label={t.settings[BOOT_DOC_GROUP_LABEL[group]]}>
+          {bootDocRowsIn(group).map(([kind, row]) => (
+            <BootDocEntry
+              key={kind}
+              kind={kind}
+              row={row}
+              editableTag={developerMode === true && (row.index || !row.readOnly)}
+              onOpen={() =>
+                row.index ? onOpenBootIndex() : onOpenBootDoc(kind, row.docKey)
+              }
+            />
+          ))}
+        </SetEntryGroup>
       ))}
     </div>
   );

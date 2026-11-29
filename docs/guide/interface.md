@@ -595,7 +595,7 @@ For installing machines and signing in to Claude and Codex, see [Install, upgrad
 
 ## Settings
 
-Open it with the gear in the top bar. It opens over the current tab; click any tab to go back to that tab. The home page itself has no path at the top. After you go into an entry, use the path at the top to go back up a level:
+Open it with the gear in the top bar. It opens over the current tab; click any tab to go back to that tab. The home page itself has no path at the top; its entries are grouped under four small headings, Context, System, Appearance and Help, in the order listed below. After you go into an entry, use the path at the top to go back up a level:
 
 - **System update & backup** — Current version, "Check for updates", update settings ("Receive beta versions", "Automatic updates", "Update check interval"), "Backup health".
 - **Global context** — Documents sent to members: "User Language" and "User additions" at the top under "User preferences", and the rest in three groups, BOOT, STOP and TASK EVENTS. While "Developer mode" (in Advanced) is off, every document except "User Language" and "User additions" is locked.
@@ -603,7 +603,7 @@ Open it with the gear in the top bar. It opens over the current tab; click any t
 - **Task manuals** — The manual for each kind of task, split into built-in and custom.
 - **General** — The suggested-reply lists and the due-soon lead time.
 - **Advanced** — Every other site-wide setting, ending with "Developer mode".
-- **Security** — "Signing keys".
+- **Security** — "Session length", "Member login lifetime", "Machine credential lifetime"; with "Developer mode" on, also "Signing keys".
 - **Theme** — Choose a theme, "Switch by time of day", "Background animation", "Show seasonal theme", plus adding, importing, exporting, editing and deleting themes.
 - **User guide** — The guide pages you are reading now. It opens to a list of guide pages; click one to open it. The path at the top of the page is "Settings › User guide › the title of this page", and "User guide" goes back to the list.
 

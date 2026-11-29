@@ -1,4 +1,4 @@
-// 設定 › 安全性 · 簽章金鑰 (T-62).
+// 設定 › 安全性 · 簽章金鑰 (T-62), shown only with 開發者模式 on.
 //
 // The card's job beyond listing is to make the ASYMMETRY between its two
 // buttons visible, so that is what this file asserts as RENDERED TEXT:
@@ -54,6 +54,7 @@ function transitioningRing(): SigningKeyView[] {
 }
 
 async function openSection() {
+  await api.patchServerSettings({ developerMode: true });
   const utils = render(
     <I18nProvider>
       <SettingsPage />
@@ -73,22 +74,25 @@ beforeEach(() => {
 });
 
 describe("簽章金鑰卡 · 看得出現況", () => {
-  it.each([false, true])(
-    "sits on 設定 › 安全性 and not on 系統更新與備份 (developer mode %s)",
-    async (developerMode) => {
+  it.each([
+    [true, ["登入有效期", "成員登入有效期", "機器憑證壽命", "簽章金鑰"]],
+    [false, ["登入有效期", "成員登入有效期", "機器憑證壽命"]],
+  ])(
+    "設定 › 安全性 with developer mode %s shows %j",
+    async (developerMode, sections) => {
       await api.patchServerSettings({ developerMode });
-      const utils = await openSection();
-      expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
-      utils.unmount();
-
-      const software = render(
+      const utils = render(
         <I18nProvider>
           <SettingsPage />
         </I18nProvider>,
       );
-      fireEvent.click(software.getByText(s.software));
-      await software.findByText(s.currentVersion);
-      expect(software.queryByTestId("set-signing-keys")).toBeNull();
+      fireEvent.click(utils.getByTestId("settings-security-entry"));
+      await utils.findByLabelText(s.sessionTtl);
+      expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
+      const shown = Array.from(
+        utils.container.querySelectorAll(".param-card .param-row__name, h2.settings__title"),
+      ).map((el) => el.textContent);
+      expect(shown).toEqual(sections);
     },
   );
 

@@ -1,10 +1,10 @@
 # Settings
 
-After reading this page, you will know what each settings subpage covers, the range and default of every field on the General and Advanced pages, and which settings are not on the settings page and where to find them.
+After reading this page, you will know what each settings subpage covers, the range and default of every field on the General, Advanced and Security pages, and which settings are not on the settings page and where to find them.
 
 ## Opening settings
 
-Settings opens from the gear in the top bar. The settings home page lists, from top to bottom: System update & backup, Global context, Roles, Task manuals, General, Advanced, Security, Theme, and User guide. The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
+Settings opens from the gear in the top bar. The settings home page lists its entries in four groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, General, Advanced, Security), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
 
 ## Settings outside the settings page
 
@@ -159,15 +159,12 @@ Each field on the screen, from top to bottom:
 
 | Parameter | Purpose | Range | Default |
 | --- | --- | --- | --- |
-| Session length | How long after you log in before you must enter your password again | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
-| Member login lifetime | How long before newly started staff and outsource members must get a new login credential; lowering it does not affect credentials already issued | 12 hours / 24 hours / 7 days / 30 days | 7 days |
 | Claude first notice | When a Claude member's memory reaches this share, Stop is sent asking it to wrap up and hand over | 1–89%, must be below the final call | 40% |
 | Claude final call | When memory reaches this share, the final call is sent and the handover happens automatically; after that the session is collected forcibly once the Accelerated stop deadline passes | 40–90% | 50% |
 | Codex first notice | After which memory compaction a Codex member is sent Stop | 1–10 rounds, must be below the final round | 1 less than the final round |
 | Codex final round | After this many memory compactions, the member refocuses automatically | 1–10 rounds | 3 rounds |
 | Accelerated stop deadline | How many seconds a member has to wrap up after Accelerated stop is pressed or the Claude final call is reached; the member is told this moment verbatim | 10–3600 seconds | 120 seconds |
 | Reassign handover timeout | After a reassignment, how long an outsource predecessor can go without updating the task before it is collected; every task update restarts the timer, and staff predecessors are not affected | 60–86400 seconds | 1800 seconds |
-| Machine credential lifetime | How long a machine's login credential is valid; machines renew it automatically before it expires, and a machine that misses renewal must be reinstalled; lowering it does not affect credentials already issued | 86400–34560000 seconds (1–400 days) | 30 days |
 | Login check interval | How often each machine checks again while Claude or Codex is signed in | 30–3600 seconds | 300 seconds |
 | Logged-out recheck interval | How often each machine checks again while Claude or Codex is signed out or the check failed | 30–3600 seconds | 30 seconds |
 | Disk usage interval | How often to measure the disk space OffiCraft uses on each machine; it only measures and deletes nothing | 600–86400 seconds | 3600 seconds |
@@ -204,6 +201,16 @@ Each field on the screen, from top to bottom:
 - Backups over the count are permanently deleted at the next backup and cannot be recovered.
 
 ## Security
+
+Each field on the screen, from top to bottom:
+
+| Parameter | Purpose | Range | Default |
+| --- | --- | --- | --- |
+| Session length | How long after you log in before you must enter your password again | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
+| Member login lifetime | How long before newly started staff and outsource members must get a new login credential; lowering it does not affect credentials already issued | 12 hours / 24 hours / 7 days / 30 days | 7 days |
+| Machine credential lifetime | How long a machine's login credential is valid; machines renew it automatically before it expires, and a machine that misses renewal must be reinstalled; lowering it does not affect credentials already issued | 86400–34560000 seconds (1–400 days) | 30 days |
+
+Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced) is on:
 
 - **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links made by "Copy share link" (for files) and "Copy external link" (for comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
   - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.

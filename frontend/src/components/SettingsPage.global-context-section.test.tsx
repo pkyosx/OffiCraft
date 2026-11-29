@@ -4,9 +4,9 @@
 // of them) were never role definitions; they were printed on the 角色誌 page
 // only because that page existed first. This suite pins the split three ways:
 //
-//   1. POSITION on the landing, not mere presence — 全域情境 sits BETWEEN
-//      系統更新與備份 and 角色誌. Asserting existence would pass with the row
-//      appended last, which is a different page from the one that was asked for.
+//   1. POSITION on the landing, not mere presence — 全域情境 heads the 情境
+//      group, above 角色. Asserting existence would pass with the row appended
+//      last, which is a different page from the one that was asked for.
 //   2. The whole 事件程序文件 zone moved, INCLUDING 使用者自訂 — the one row the
 //      list prints that BOOT_DOC_ROWS does not own (its own route, no cap, its
 //      own allow_shrink). A move that left it behind would strand it under a
@@ -37,11 +37,14 @@ function renderSettings() {
 
 type Utils = ReturnType<typeof renderSettings>;
 
-/** The landing rows' visible names, in DOM order. */
-function landingRowNames(utils: Utils): string[] {
-  return Array.from(
-    utils.container.querySelectorAll(".set-entries .set-entry__name")
-  ).map((el) => el.textContent ?? "");
+/** The landing's group headings, each with its rows' visible names, in DOM order. */
+function landingGroups(utils: Utils): [string, string[]][] {
+  return Array.from(utils.container.querySelectorAll(".set-group-label")).map((label) => [
+    label.textContent ?? "",
+    Array.from(label.nextElementSibling!.querySelectorAll(".set-entry__name")).map(
+      (el) => el.textContent ?? ""
+    ),
+  ]);
 }
 
 /** The breadcrumb's segment labels, in order (separators stripped). */
@@ -65,21 +68,29 @@ beforeEach(() => {
 
 describe("T-a241 · 全域情境 as its own settings section", () => {
   it.each([false, true])(
-    "landing: the entries run 系統更新與備份, 全域情境, 角色 … 一般設定, 進階設定, 安全性, 主題 in this order (developer mode %s)",
+    "landing: 情境, 系統, 外觀, 說明 headings, each over its own entries, in this order (developer mode %s)",
     async (developerMode) => {
       await api.patchServerSettings({ developerMode });
       const utils = renderSettings();
-      expect(landingRowNames(utils)).toEqual([
-        "系統更新與備份",
-        "全域情境",
-        "角色",
-        "任務手冊",
-        "一般設定",
-        "進階設定",
-        "安全性",
-        "主題",
-        "使用說明",
+      expect(landingGroups(utils)).toEqual([
+        ["情境", ["全域情境", "角色", "任務手冊"]],
+        ["系統", ["系統更新與備份", "一般設定", "進階設定", "安全性"]],
+        ["外觀", ["主題"]],
+        ["說明", ["使用說明"]],
       ]);
+      utils.unmount();
+
+      window.localStorage.setItem("oc.language", "en");
+      try {
+        expect(landingGroups(renderSettings())).toEqual([
+          ["Context", ["Global context", "Roles", "Task manuals"]],
+          ["System", ["System update & backup", "General", "Advanced", "Security"]],
+          ["Appearance", ["Theme"]],
+          ["Help", ["User guide"]],
+        ]);
+      } finally {
+        window.localStorage.removeItem("oc.language");
+      }
     },
   );
 

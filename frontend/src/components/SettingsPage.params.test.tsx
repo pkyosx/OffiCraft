@@ -22,16 +22,14 @@ const GENERAL_ROWS = [
   "聊天室建議回覆",
   "快到期提醒",
 ];
+const SECURITY_ROWS = ["登入有效期", "成員登入有效期", "機器憑證壽命"];
 const ADVANCED_ROWS = [
-  "登入有效期",
-  "成員登入有效期",
   "Claude 第一次通知",
   "Claude 最後通牒",
   "Codex 第一次通知",
   "Codex 最後通牒回合",
   "加速停止秒數",
   "轉派交接逾時秒數",
-  "機器憑證壽命",
   "登入檢查間隔",
   "未登入時重查間隔",
   "磁碟用量量測間隔",
@@ -51,17 +49,21 @@ const ADVANCED_ROWS = [
   "開發者模式",
 ];
 
-/** Render Settings and open 一般設定 or 進階設定 (async settings load). */
-async function openParams(page: "general" | "advanced" = "advanced") {
+const PAGE_ENTRY = {
+  general: ["settings-params-entry", s.dueSoonLead],
+  advanced: ["settings-advanced-entry", s.handover],
+  security: ["settings-security-entry", s.sessionTtl],
+} as const;
+
+/** Render Settings and open 一般設定, 進階設定 or 安全性 (async settings load). */
+async function openParams(page: keyof typeof PAGE_ENTRY = "advanced") {
   const utils = render(
     <I18nProvider>
       <SettingsPage />
     </I18nProvider>
   );
-  fireEvent.click(
-    utils.getByTestId(page === "general" ? "settings-params-entry" : "settings-advanced-entry")
-  );
-  await utils.findByLabelText(page === "general" ? s.dueSoonLead : s.sessionTtl);
+  fireEvent.click(utils.getByTestId(PAGE_ENTRY[page][0]));
+  await utils.findByLabelText(PAGE_ENTRY[page][1]);
   return utils;
 }
 
@@ -88,9 +90,17 @@ describe("SettingsPage · 參數調整", () => {
   });
 
   it("shows the current settings once the view opens", async () => {
+    const security = await openParams("security");
+    expect((security.getByLabelText(s.sessionTtl) as HTMLSelectElement).value).toBe("86400");
+    expect((security.getByLabelText(s.agentTokenTtl) as HTMLSelectElement).value).toBe("604800");
+    // 機器憑證壽命 (T-fc53). The shipped 30 days must be readable HERE: a fleet
+    // renews on this number whether or not anyone ever
+    // opened the API, and since 第二段 the same number is the credential's expiry,
+    // so the page has to show what the machines are actually running on.
+    expect((security.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement).value).toBe("2592000");
+    security.unmount();
+
     const utils = await openParams();
-    const select = utils.getByLabelText(s.sessionTtl) as HTMLSelectElement;
-    expect(select.value).toBe("86400");
     const pct = utils.getByLabelText(s.handover) as HTMLInputElement;
     expect(pct.value).toBe("50");
     expect((utils.getByLabelText(s.monitoringRefresh) as HTMLInputElement).value).toBe("5");
@@ -102,11 +112,6 @@ describe("SettingsPage · 參數調整", () => {
     expect(handover.value).toBe("1800");
     const rows = Array.from(utils.container.querySelectorAll("input.param-input"));
     expect(rows.indexOf(handover)).toBe(rows.indexOf(utils.getByLabelText(s.acceleratedGrace)) + 1);
-    // 機器憑證壽命 (T-fc53). The shipped 30 days must be readable HERE: a fleet
-    // renews on this number whether or not anyone ever
-    // opened the API, and since 第二段 the same number is the credential's expiry,
-    // so the page has to show what the machines are actually running on.
-    expect((utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement).value).toBe("2592000");
     const loginCheck = utils.getByLabelText(s.runtimeLoginCheckInterval) as HTMLInputElement;
     expect(loginCheck.value).toBe("300");
     const loginRecheck = utils.getByLabelText(s.runtimeLoginRecheckInterval) as HTMLInputElement;
@@ -117,7 +122,7 @@ describe("SettingsPage · 參數調整", () => {
     expect(rows.indexOf(diskUsage)).toBe(rows.indexOf(loginRecheck) + 1);
   });
 
-  it("一般設定 holds only the suggested replies and the due-soon reminder, and 進階設定 every other knob", async () => {
+  it("一般設定 holds only the suggested replies and the due-soon reminder, 安全性 the login and machine credential lifetimes, and 進階設定 every other knob", async () => {
     const general = await openParams("general");
     expect(general.getByRole("heading", { level: 1 }).textContent).toBe("一般設定");
     expect(rowNames(general.container)).toEqual(GENERAL_ROWS);
@@ -127,13 +132,18 @@ describe("SettingsPage · 參數調整", () => {
     expect(leadUnit.nextElementSibling!.textContent).toBe("前");
     general.unmount();
 
+    const security = await openParams("security");
+    expect(security.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
+    expect(rowNames(security.container)).toEqual(SECURITY_ROWS);
+    security.unmount();
+
     const advanced = await openParams("advanced");
     expect(advanced.getByRole("heading", { level: 1 }).textContent).toBe("進階設定");
     expect(rowNames(advanced.container)).toEqual(ADVANCED_ROWS);
   });
 
   it("changing the login TTL patches the server immediately", async () => {
-    const utils = await openParams();
+    const utils = await openParams("security");
     fireEvent.change(utils.getByLabelText(s.sessionTtl), {
       target: { value: "604800" },
     });
@@ -145,7 +155,7 @@ describe("SettingsPage · 參數調整", () => {
   });
 
   it("changing the agent TTL leaves the login TTL unchanged", async () => {
-    const utils = await openParams();
+    const utils = await openParams("security");
     fireEvent.change(utils.getByLabelText(s.agentTokenTtl), { target: { value: "2592000" } });
     await waitFor(async () => {
       const settings = await api.getServerSettings();
@@ -270,7 +280,7 @@ describe("SettingsPage · 參數調整", () => {
 
   it("persists the 機器憑證壽命 and refuses a value the server would 422", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
-    const utils = await openParams();
+    const utils = await openParams("security");
     const secs = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     fireEvent.change(secs, { target: { value: "604800" } });
     fireEvent.blur(secs);
@@ -366,7 +376,7 @@ describe("SettingsPage · 參數調整", () => {
     [s.loreCapTitle, "超過的寫入會被拒絕", "調低只擋接下來的寫入"],
     [s.loreCapBody, "超過的寫入會被拒絕", "已經存好的條目不受影響"],
   ])("「%s」keeps its consequence under the title and only the explanation behind ⓘ", async (label, consequence, explanation) => {
-    const utils = await openParams();
+    const utils = await openParams(label === s.wardenCredentialLifetime ? "security" : "advanced");
     const row = utils.getByLabelText(label).closest(".param-row") as HTMLElement;
     expect(row.querySelector(".param-row__sub")?.textContent).toContain(consequence);
     const info = infoHintText(row);
@@ -385,7 +395,7 @@ describe("SettingsPage · 參數調整", () => {
       "打開後可以修改全域情境裡的開機文件。使用者語言與使用者自訂隨時都能修改。"
     );
     expect(row.querySelector(".param-row__sub")).toBeNull();
-    const card = utils.getByLabelText(s.sessionTtl).closest(".param-card") as HTMLElement;
+    const card = utils.getByLabelText(s.handover).closest(".param-card") as HTMLElement;
     const rows = card.querySelectorAll(":scope > .param-row");
     expect(rows[rows.length - 1]).toBe(row);
   });

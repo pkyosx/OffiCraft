@@ -2389,6 +2389,10 @@ export const en: Dict = {
     title: "Settings",
     software: "System update & backup",
     security: "Security",
+    homeGroupContext: "Context",
+    homeGroupSystem: "System",
+    homeGroupAppearance: "Appearance",
+    homeGroupHelp: "Help",
     // Global context (T-a241): the boot / lifecycle documents are their own
     // Settings section now, no longer inside the role journal.
     globalContext: "Global context",

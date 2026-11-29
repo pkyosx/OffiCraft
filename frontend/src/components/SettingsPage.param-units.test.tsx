@@ -64,7 +64,7 @@ function readUnitCells(utils: RenderResult): UnitCell[] {
   });
 }
 
-/** 一般設定與進階設定兩頁的參數列都算。 */
+/** 一般設定、進階設定與安全性三頁的參數列都算。 */
 async function readPageUnitCells(
   entryTestId: string,
   loadedLabel: string
@@ -88,7 +88,8 @@ async function openParamsIn(locale: "zh" | "en"): Promise<UnitCell[]> {
   const dict = locale === "zh" ? zh : en;
   return [
     ...(await readPageUnitCells("settings-params-entry", dict.settings.dueSoonLead)),
-    ...(await readPageUnitCells("settings-advanced-entry", dict.settings.sessionTtl)),
+    ...(await readPageUnitCells("settings-advanced-entry", dict.settings.handover)),
+    ...(await readPageUnitCells("settings-security-entry", dict.settings.sessionTtl)),
   ];
 }
 

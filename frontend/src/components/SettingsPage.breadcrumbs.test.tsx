@@ -179,14 +179,14 @@ describe("SettingsPage · unified breadcrumb header (T-8f6e)", () => {
 
     const advanced = renderSettings();
     fireEvent.click(advanced.getByTestId("settings-advanced-entry"));
-    await advanced.findByLabelText(s.sessionTtl);
+    await advanced.findByLabelText(s.handover);
     expectHeader(advanced, ["設定", "進階設定"]);
     expect(advanced.getByRole("heading", { name: "進階設定" })).toBeTruthy();
     advanced.unmount();
 
     const security = renderSettings();
     fireEvent.click(security.getByTestId("settings-security-entry"));
-    await security.findByTestId("set-signing-keys");
+    await security.findByLabelText(s.sessionTtl);
     expectHeader(security, ["設定", "安全性"]);
   });
 });
@@ -209,7 +209,7 @@ describe("SettingsPage · crumb jumps write the hash (lib/hashRoute)", () => {
   it("設定 crumb: back to the landing, hash → #settings", async () => {
     const utils = renderSettings();
     fireEvent.click(utils.getByTestId("settings-advanced-entry"));
-    await utils.findByLabelText(s.sessionTtl);
+    await utils.findByLabelText(s.handover);
 
     fireEvent.click(utils.getByRole("button", { name: s.title }));
     // Landing again (the entries render) and the URL followed the jump.
