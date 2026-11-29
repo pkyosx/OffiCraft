@@ -119,7 +119,7 @@
 | D3 | 強制停止 + 二次確認 | `stopping` 時 Stop 升級為 force-stop，`mp-force-stop-confirm` modal | ~~無此端點~~ **已補（T-ed79，owner 2026-08-21「強制殺移到第三顆按鈕」）**：`POST /api/outsource-workers/{id}/force-stop` ＋ `worker-detail-force-stop-confirm` modal | ~~差~~ **已對齊，而且比 D3 原本問的更多** | ✅ **已完成，不再是開放問題**。正職那邊的形狀本身也變了兩次：`stopping` 先是不再「Stop 升級成 force-stop」而是三顆固定位置的階梯，接著 owner 2026-08-21 又把「三顆固定、變灰」推翻成**按了才出現**——沒輪到的那一顆不 render。外包這一列直接 render **同一個 `MemberActionButtons`**，連「這個成員爬到第幾階」都是同一個 `stopLadderStageOf` 讀同一組 wire 欄位（presence／desired_state／refocus_since／refocus_op／forced_stop_live），所以字、順序、哪一顆存在都是同一份實作，不會再各自漂。外包的 `/stop` 也同時從「當場砍」改成優雅收工（見 `offboard-flow.md`）。護欄：`worker_graceful_stop_ted79_test.go`、`WorkerDetailPanel.test.tsx` 的「停止 → the worker goes 停止中…」與「強制停止 ASKS FIRST…」 |
 | D4 | 「只儲存，不喚醒」 | 無 | 無 | 同 | ✅ owner `rc-baa00a00dbc9`：「拿掉「只儲存，不喚醒」，不改介面」，兩邊都沒有 |
 | D5 | 設定意圖註記 | `mp-settings-intent-note` | `worker-detail-settings-note` | 同 | ✅ owner `rc-71d6a9d0ce54`：依框的種類與狀態只顯示一句（`lib/agentDetailVm` 的 `settingsNoteKey`）——更改框在線 `mp.settingsNoteOnline`、停止中 `mp.settingsNoteAfterStop`、喚醒中 `mp.settingsNoteWaking`；喚醒框 `mp.settingsNoteWake`。有回報模型時兩邊都接 `mp.settingsIntentNoteReported` |
-| D6 | 回呼端點 · WEBHOOK 卡 | `WebhooksCard`，掛在 `extraExpandCards`（列表／啟停／建立／刪除／簽章輪替／事件統計） | 同一個 `WebhooksCard` | 同 | 伺服器 `create`／`update`／`revoke` 吃 `anyMember`（`api_webhooks.go`），`00101_webhook_revoke_on_member_exit.sql` 的 trigger 讓成員一退場（正職 soft remove，含刪角色／外包 release）端點就跟著消失 |
+| D6 | 回呼端點卡 | `WebhooksCard`，掛在 `extraExpandCards`（列表／啟停／建立／刪除／簽章輪替／事件統計） | 同一個 `WebhooksCard` | 同 | 伺服器 `create`／`update`／`revoke` 吃 `anyMember`（`api_webhooks.go`），`00101_webhook_revoke_on_member_exit.sql` 的 trigger 讓成員一退場（正職 soft remove，含刪角色／外包 release）端點就跟著消失 |
 | D7 | 改名 | 有 | 無 | 見 A3 | 同 A3 |
 
 ## E. 共用卡片（已一致，列出以示涵蓋完整）

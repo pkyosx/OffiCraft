@@ -129,7 +129,7 @@ for (const width of [320, 375, 390, 1040]) {
 // longer title, badge and count only stay apart when the title group wraps as
 // well.
 const EDIT_LABELS = {
-  zh: { title: "判準(Insight)", modified: "已修改", edit: "編輯", cancel: "取消", done: "完成編輯" },
+  zh: { title: "判準", modified: "已修改", edit: "編輯", cancel: "取消", done: "完成編輯" },
   en: { title: "Insight (judgement calls)", modified: "Modified", edit: "Edit", cancel: "Cancel", done: "Done" },
 };
 for (const [language, label] of Object.entries(EDIT_LABELS)) {

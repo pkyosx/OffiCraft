@@ -21,7 +21,7 @@ import {
 } from "./icons";
 import "./member-detail.css";
 
-/** 回呼端點 · WEBHOOK — the external inlets bound to one member, staff or
+/** 回呼端點 — the external inlets bound to one member, staff or
  * outsource alike: list, enable/disable, signing-secret rotation, add, delete,
  * and the per-endpoint 事件統計 window. */
 export function WebhooksCard({ memberId }: { memberId: string }) {

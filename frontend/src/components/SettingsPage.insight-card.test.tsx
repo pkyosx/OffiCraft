@@ -80,7 +80,7 @@ describe("SettingsPage · InsightCard (T-3809)", () => {
     const duty = utils.container.querySelector(".doc-card") as HTMLElement | null;
     expect(duty).toBeTruthy();
     const dutyHead = duty!.querySelector(".doc-card__head") as HTMLElement;
-    expect(within(dutyHead).getByText("職責（Duty）")).toBeTruthy();
+    expect(within(dutyHead).getByText("職責")).toBeTruthy();
     expect(infoHintText(dutyHead)).toBe(
       "其他成員看這段，判斷什麼事要找這個角色；會出現在每位成員開機看到的名冊上。"
     );

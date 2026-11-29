@@ -304,7 +304,7 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "themeDeleteConfirm", ["精靈村"], "刪除主題「精靈村」?此動作無法復原。"],
     ["zh", "themeEntryLabel", ["精靈村"], "主題：精靈村，開啟主題設定"],
     ["zh", "themeEntryLabel", ["精靈村", "依時段"], "主題：精靈村（依時段），開啟主題設定"],
-    ["zh", "deleteRoleConfirm", ["研究員"], "確定刪除角色「研究員」？該角色的正職成員會標記為已離開，聊天紀錄保留為唯讀歷史；職責與 Insight 會永久刪除，無法復原。"],
+    ["zh", "deleteRoleConfirm", ["研究員"], "確定刪除角色「研究員」？該角色的正職成員會標記為已離開，聊天紀錄保留為唯讀歷史；職責與判準會永久刪除，無法復原。"],
     ["zh", "docHistoryRestoreConfirm", ["7/29 14:03"], "確定還原「7/29 14:03」這個版本？目前的內容會被覆蓋，但會存成新的版本紀錄。"],
     ["zh", "docHistoryBlockedReason", [["判準", "SOP"], 10000], "「判準、SOP」超過 10000 字上限，而且沒有比目前的內容短，所以無法還原。"],
     ["zh", "deleteManualConfirm", ["review-pr"], "確定刪除任務類型「review-pr」？其手冊（定義、SOP）將一併移除，無法復原。"],
