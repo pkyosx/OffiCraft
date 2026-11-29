@@ -163,19 +163,26 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 		})
 	})
 
-	t.Run("a wording code this build no longer knows is pruned out of the answer while the recognised one survives", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},"wording":{"zh":{"nav.tasks":"活兒","no.such.code":"gone"}}}`)
+	t.Run("a stored theme's unknown wording code, logo and logo-gradient colours are left out of the answer while everything else survives", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		if err := d.PutCustomTheme("dusk", `{"id":"dusk","name":"Dusk",`+
+			`"colors":{"--color-bg":"#101418","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"wording":{"zh":{"nav.tasks":"活兒","no.such.code":"gone"}},`+
+			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+
+			`"navIcons":{"tasks":"data:image/png;base64,iVBORw0KGgoC"}}`); err != nil {
+			t.Fatalf("PutCustomTheme: %v", err)
+		}
 
 		status, data := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id":      "dusk",
-			"name":    "Dusk",
-			"colors":  map[string]any{"--color-bg": "#101418"},
-			"wording": map[string]any{"zh": map[string]any{"nav.tasks": "活兒"}},
+			"id":       "dusk",
+			"name":     "Dusk",
+			"colors":   map[string]any{"--color-bg": "#101418"},
+			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "活兒"}},
+			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
 		})
 	})
 
@@ -604,18 +611,25 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		)
 	})
 
-	t.Run("an unknown wording code is dropped and the known code is kept", func(t *testing.T) {
+	t.Run("an unknown wording code, a logo and the logo-gradient colours are dropped and everything else is kept", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
-		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},`+
-			`"wording":{"zh":{"nav.tasks":"Quests","no.such.code":"gone"}}}`)
+		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk",`+
+			`"colors":{"--color-bg":"#101418","--color-text":"#f0f0f0","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"wording":{"zh":{"nav.tasks":"Quests","no.such.code":"gone"}},`+
+			`"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"},`+
+			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+
+			`"navIcons":{"tasks":"data:image/png;base64,iVBORw0KGgoC"}}`)
 
 		if status, data := apiJSON(t, h, "POST", "/api/themes/import", owner, apiImportBody(id)); status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		_, stored := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
 		apiWantBody(t, stored, map[string]any{
-			"id": "dusk", "name": "Dusk", "colors": map[string]any{"--color-bg": "#101418"},
-			"wording": map[string]any{"zh": map[string]any{"nav.tasks": "Quests"}},
+			"id": "dusk", "name": "Dusk",
+			"colors":   map[string]any{"--color-bg": "#101418", "--color-text": "#f0f0f0"},
+			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "Quests"}},
+			"fonts":    map[string]any{"--font-sans": `"Yuanti TC", "Yuanti SC", sans-serif`},
+			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
 		})
 	})
 

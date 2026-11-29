@@ -294,6 +294,7 @@ const MOCK_DIFF_AFTER = [
 ].join("\n");
 import {
   validateThemeBundle,
+  withoutRetiredThemeColors,
   isValidDisplayTheme,
   MAX_CUSTOM_THEMES,
 } from "../lib/themeBundle";
@@ -7662,7 +7663,11 @@ const mockApiImpl = {
     // Map.set on an EXISTING key keeps its insertion position — which is
     // exactly the "a replace does not move the theme to the bottom" rule, so
     // nothing here has to re-implement it.
-    mockThemes.set(bundle.id, structuredClone(bundle));
+    const { logo: _logo, ...kept } = bundle as ThemeBundle & { logo?: unknown };
+    mockThemes.set(
+      bundle.id,
+      structuredClone({ ...kept, colors: withoutRetiredThemeColors(bundle.colors) })
+    );
     return {
       id: bundle.id,
       created: !existing,

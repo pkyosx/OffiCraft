@@ -11,8 +11,8 @@
 // table, not against a mock of the server (a mock would only prove the mock
 // agrees with itself).
 //
-// The rows are driven through the real validateAvatars / validateLogo /
-// validateNavIcons / validateBackgrounds entry points rather than the bare gate,
+// The rows are driven through the real validateAvatars / validateNavIcons /
+// validateBackgrounds entry points rather than the bare gate,
 // so a cap that is raised but wired to the wrong call site still fails here.
 
 import { describe, it, expect } from "vitest";
@@ -25,7 +25,6 @@ import {
   MAX_BACKGROUND_BYTES,
   MAX_BACKGROUND_VALUE_LEN,
   validateAvatars,
-  validateLogo,
   validateNavIcons,
   validateBackgrounds,
 } from "./themeBundleCore";
@@ -126,8 +125,6 @@ function feedPurpose(purpose: string, value: string): string | null {
   switch (purpose) {
     case "avatar":
       return validateAvatars({ staff: value });
-    case "logo":
-      return validateLogo(value);
     case "navicon":
       return validateNavIcons({ office: value });
     case "background":

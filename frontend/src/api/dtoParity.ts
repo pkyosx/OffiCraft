@@ -75,7 +75,7 @@
 // a strict superset — the direction this file worries about cannot occur.
 //
 // The hazard is the mirror image, so state it plainly: a LIST ROW IS NOT A
-// BUNDLE. Anything that needs colours, wording, avatars, logo, nav icons or
+// BUNDLE. Anything that needs colours, wording, avatars, nav icons or
 // backgrounds must fetch the one theme; treating a row as a bundle loses every
 // one of them. `ThemeListItem` is a separate type with no such fields, so this
 // is a compile error rather than a silent blank theme — that type separation IS

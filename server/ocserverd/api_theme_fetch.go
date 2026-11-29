@@ -21,7 +21,7 @@ var (
 	// Matched to updateCheckTimeout; a var so a test can shrink it.
 	themeFetchTimeout = 8 * time.Second
 	// Generous on purpose: one legitimate bundle carries a 1 MiB background data
-	// URI plus avatars, logo and nav icons.
+	// URI plus avatars and nav icons.
 	themeFileMaxBytes int64 = 4 << 20
 )
 
@@ -85,6 +85,7 @@ func (s *apiServer) HandleFetchThemeApiThemeFetchPost(w http.ResponseWriter, r *
 			"that link's content is not a theme bundle: "+err.Error())
 		return
 	}
+	dropRetiredThemeColors(&bundle)
 	if err := validateThemeBundles([]ThemeBundleDTO{bundle}); err != nil {
 		writeError(w, http.StatusUnprocessableEntity,
 			"that link's content is not a valid theme: "+err.Error())

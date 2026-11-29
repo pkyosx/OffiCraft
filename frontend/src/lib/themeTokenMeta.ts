@@ -74,14 +74,6 @@ const TOKEN_META: Record<string, TokenMeta> = {
     label: { zh: "主色(淡)", en: "Accent (soft)" },
   },
   "--color-indigo": { group: "brand", label: { zh: "靛藍", en: "Indigo" } },
-  "--color-logo-grad-from": {
-    group: "brand",
-    label: { zh: "標誌漸層起", en: "Logo gradient from" },
-  },
-  "--color-logo-grad-to": {
-    group: "brand",
-    label: { zh: "標誌漸層迄", en: "Logo gradient to" },
-  },
   "--color-select": { group: "brand", label: { zh: "選取", en: "Selection" } },
   "--color-knob": {
     group: "brand",

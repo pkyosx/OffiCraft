@@ -160,6 +160,19 @@ describe("readValidatedPaint — ACCEPTS the valid rich record", () => {
     // …and the pruned record passes the wordingFn=null path.
     expect(readValidatedPaint()).toEqual(VALID_RICH_BUNDLE);
   });
+
+  it("still reads a record cached with the logo-gradient colours", () => {
+    const cached = {
+      ...VALID_RICH_BUNDLE,
+      colors: {
+        ...VALID_RICH_BUNDLE.colors,
+        "--color-logo-grad-from": "#1f5a48",
+        "--color-logo-grad-to": "#123a30",
+      },
+    };
+    seed(paintRecordJSON(cached));
+    expect(readValidatedPaint()).toEqual(cached);
+  });
 });
 
 describe("readValidatedSchedulePaint", () => {

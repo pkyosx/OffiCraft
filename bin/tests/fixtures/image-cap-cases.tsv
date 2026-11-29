@@ -42,7 +42,7 @@
 # The two purposes have DELIBERATELY DIFFERENT numbers and must not be tidied
 # back into one:
 #
-#   avatar   64 KiB — avatars / logo / navIcons are 30-40px glyphs in a roster
+#   avatar   64 KiB — avatars / navIcons are 30-40px glyphs in a roster
 #                     row, the top bar, or a tab. Nothing legitimate needs more,
 #                     and this is the real guard against bloating a theme. (It
 #                     said "the single custom_themes JSON row" until T-83ef gave
@@ -83,7 +83,7 @@
 # COLUMNS  case<TAB>purpose<TAB>decoded_bytes<TAB>accepted
 #
 #   case           row name, used in failure messages
-#   purpose        avatar | logo | navicon | background — selects WHICH bundle
+#   purpose        avatar | navicon | background — selects WHICH bundle
 #                  field the value is fed through. imageCap.test.ts drives the
 #                  real validate* entry point for that field, not the bare gate, so a
 #                  cap that is raised but wired to the wrong call site still
@@ -98,8 +98,6 @@ case	purpose	decoded_bytes	accepted
 avatar-small	avatar	1024	true
 avatar-at-cap	avatar	65536	true
 avatar-one-past-cap	avatar	65537	false
-logo-at-cap	logo	65536	true
-logo-one-past-cap	logo	65537	false
 navicon-at-cap	navicon	65536	true
 navicon-one-past-cap	navicon	65537	false
 background-small	background	1024	true
@@ -109,5 +107,4 @@ background-well-past-avatar-cap	background	262144	true
 background-at-cap	background	1048576	true
 background-one-past-cap	background	1048577	false
 avatar-at-background-cap	avatar	1048576	false
-logo-at-background-cap	logo	1048576	false
 navicon-at-background-cap	navicon	1048576	false

@@ -83,13 +83,12 @@ describe("主導覽分頁", () => {
     expect(tab?.querySelector("svg")).toBeNull();
   });
 
-  it("the top-left OffiCraft wordmark, drawn the same under a theme with its own logo, returns to 辦公室", async () => {
+  it("the top-left OffiCraft wordmark, drawn the same under a custom theme, returns to 辦公室", async () => {
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
     await mockApi.putTheme({
       id: "branded",
-      name: "自帶 logo",
+      name: "自訂",
       colors: { "--color-bg": "#101018" },
-      logo: SECRETS_IMG,
     });
     history.replaceState(null, "", window.location.pathname + "#secrets");
     renderApp();

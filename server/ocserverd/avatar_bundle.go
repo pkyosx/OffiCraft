@@ -1,7 +1,7 @@
 package main
 
-// Server-side gate for a theme bundle's embedded images (avatars, logo,
-// navIcons, backgrounds). Values are base64 `data:` URIs so the picture travels
+// Server-side gate for a theme bundle's embedded images (avatars, navIcons,
+// backgrounds). Values are base64 `data:` URIs so the picture travels
 // inside the bundle on export/import (owner ruling). An image the browser
 // renders is an attack surface: only a RASTER whitelist is admitted and the
 // magic bytes must match the declared mime — SVG is rejected (it can carry
@@ -173,16 +173,6 @@ var navIconKeyAllowed = func() map[string]bool {
 
 func navIconAllowedKeys() []string {
 	return append([]string(nil), navIconKeys...)
-}
-
-func validateLogo(logo *string, where string) error {
-	if logo == nil {
-		return nil
-	}
-	if err := validAvatarValue(*logo); err != nil {
-		return fmt.Errorf("%s: logo %v", where, err)
-	}
-	return nil
 }
 
 // Only the outer `canvas` zone: topbar / nav / main sit under text, and text

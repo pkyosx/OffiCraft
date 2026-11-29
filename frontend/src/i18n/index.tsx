@@ -253,7 +253,7 @@ interface I18nContextValue {
    * built-in or its bundle has not been fetched yet.
    *
    * Every consumer inside this provider — the wording overlay, the avatars, the
-   * logo, the nav icons, the colour apply — only ever wanted the active one;
+   * nav icons, the colour apply — only ever wanted the active one;
    * they used to reach it by scanning the whole set. Naming it directly is what
    * lets the set shrink to `themeList`. */
   activeThemeBundle: ThemeBundle | null;
@@ -376,8 +376,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // no gap — the bundle was `customThemes.find(b => b.id === theme)`, resolved
   // synchronously — so nothing had to say what happens in between. Now
   // something does, and the answer must be the SAME for every consumer: the
-  // colour apply already refused a mismatched bundle, but wording, avatars,
-  // logo and nav icons each read the raw state, so for one round trip a switch
+  // colour apply already refused a mismatched bundle, but wording, avatars
+  // and nav icons each read the raw state, so for one round trip a switch
   // rendered the NEXT theme's colours over the PREVIOUS theme's images and
   // words. Not a rare race — every single theme switch, for as long as a
   // several-hundred-KB bundle takes to arrive.

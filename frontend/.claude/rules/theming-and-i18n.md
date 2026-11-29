@@ -48,7 +48,7 @@ themeIdentity 子樹是主題自己的身分名稱，產生 message key 時整�
 
 主題有自己的資源，不搭 settings：清單 `GET /api/themes` **只回 id 與 name**，完整 bundle 一次一套（`GET /api/themes/{id}`），寫入與刪除也是一次一套。理由是量：bundle 內嵌圖片，整組回傳是幾百 KB 到 MB 級，那正是拆家要消滅的東西。
 
-⚠️ **清單列不是 bundle**。需要 colors／wording／avatars／logo／navIcons／backgrounds 的地方一律去取那一套；`ThemeListItem` 與 `ThemeBundle` 是兩個型別，**不要為了少一個型別而合併成「欄位都 optional」的一個**——那會把編譯期錯誤換成一個安靜的空主題。走捷徑用手上已有的 bundle 前，必須先確認它的 id 就是要的那個 id。
+⚠️ **清單列不是 bundle**。需要 colors／wording／avatars／navIcons／backgrounds 的地方一律去取那一套；`ThemeListItem` 與 `ThemeBundle` 是兩個型別，**不要為了少一個型別而合併成「欄位都 optional」的一個**——那會把編譯期錯誤換成一個安靜的空主題。走捷徑用手上已有的 bundle 前，必須先確認它的 id 就是要的那個 id。
 
 wording 值逐字保存，只對「是否為空」做 trim 判斷；句子片段的邊界空白不可被編輯器吃掉。
 
@@ -68,7 +68,7 @@ theme.css 內建主題（office、office-light）的顏色以 repo 根目錄 `th
 
 主題包的 backgrounds 只接受 canvas。圖片仍共用 PNG/JPEG/WEBP MIME、magic bytes 與嚴格 base64 驗證，SVG 永拒；topbar 等有文字的區域不可順手開背景圖。
 
-頭像、logo、導覽圖示沿用 64 KiB decoded / 96 KiB encoded cap；canvas background 是 1 MiB decoded / 1400 KiB encoded cap，兩層都要同步調整。TS 端由 imageCap.test.ts 對 bin/tests/fixtures/image-cap-cases.tsv 驗，Go 端沒有測試讀這張表；ThemeSettings 的背景 picker 必須走 isValidBackgroundValue。CSS 同時保留 background-color 與可選的 --canvas-bg-image，窄版不因背景產生 layout overflow。
+頭像、導覽圖示沿用 64 KiB decoded / 96 KiB encoded cap；canvas background 是 1 MiB decoded / 1400 KiB encoded cap，兩層都要同步調整。TS 端由 imageCap.test.ts 對 bin/tests/fixtures/image-cap-cases.tsv 驗，Go 端沒有測試讀這張表；ThemeSettings 的背景 picker 必須走 isValidBackgroundValue。CSS 同時保留 background-color 與可選的 --canvas-bg-image，窄版不因背景產生 layout overflow。
 
 動態的 canvas（animated WebP、APNG）可以只畫第一格：provider 套上主題後把它轉成一張靜態 blob 圖寫進 `--canvas-bg-image-still`（同一套鋪法、記進 ledger，換主題時一起清），CSS 有它就優先用它。何時轉由外觀卡的「背景動畫」決定：自動（預設）只在觸控裝置（`(hover: none)`，主要輸入無法 hover）轉，不看寬度與方向——手機橫放、平板照樣靜止，用滑鼠的電腦縮到手機寬度照樣播放；版面的 720 斷點與它無關。靜止是任何裝置都轉、播放從不轉。這個選項只存在這台瀏覽器的 localStorage（`oc.bgMotion`），不送 server、不跟著 settings 同步，登出（`resetPreferences`）也不清；provider 以 `bgMotion`／`setBgMotion` 提供、寫到根元素的 `data-bg-motion`，改了立即生效；恢復預設也把它改回自動。選項文字只寫「自動／播放／靜止」，「自動」的意思寫在名稱下的提示行（`themeBgMotionSub`），select 用 `param-select` 依內容定寬、手機寬也跟名稱同一行；不要把說明塞回選項，也不要套 `ts-pick-row`（會把 select 擠到下一行）。「自動」的條件在 TS 只寫在 stillCanvas.ts 的 `AUTO_STILL_QUERY`、CSS 只寫在 global.css 那條 media query，改一邊要改另一邊。pre-paint 不轉，所以開頁到轉好之前會先畫一下動畫；轉檔失敗或第一格全透明就一直畫動畫。`--canvas-bg-image-still` 不可在 theme.css 宣告預設值，否則 fallback 永遠不生效。
 

@@ -1579,7 +1579,7 @@ export function toChatGroupWrite(g: ChatGroupWrite): WireChatGroupWrite {
 /** ThemeBundleDTO → ThemeBundle. Every optional overlay is carried through
  * VERBATIM when present and left ABSENT when absent — never fabricated to an
  * empty object. That distinction is load-bearing: an omitted passthrough here
- * silently empties an uploaded logo / nav icon / background on every read-back
+ * silently empties an uploaded nav icon / background on every read-back
  * (reload + login), and the emptied bundle is then what theme export writes. */
 export function toThemeBundle(w: WireThemeBundle): ThemeBundle {
   return {
@@ -1592,8 +1592,7 @@ export function toThemeBundle(w: WireThemeBundle): ThemeBundle {
     ...(w.fonts !== undefined ? { fonts: w.fonts } : {}),
     // Per-role avatar overlay (T-16a1 P5 / T-ea81).
     ...(w.avatars !== undefined ? { avatars: w.avatars } : {}),
-    // Logo + nav-icon overlays (T-ea81).
-    ...(w.logo !== undefined ? { logo: w.logo } : {}),
+    // Nav-icon overlay (T-ea81).
     ...(w.navIcons !== undefined ? { navIcons: w.navIcons } : {}),
     // Outer-canvas background image + its display mode (T-081b).
     ...(w.backgrounds !== undefined ? { backgrounds: w.backgrounds } : {}),

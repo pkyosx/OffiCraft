@@ -240,7 +240,7 @@ Colors can only be concrete color values, fonts can only be chosen from the safe
 
 **Exporting and importing**
 
-- Exporting a custom theme exports its full content: colors, wording, fonts, avatars, logo, navigation icons, and outer canvas are all in the file. Exporting a built-in theme exports that theme's full set of colors.
+- Exporting a custom theme exports its full content: colors, wording, fonts, avatars, navigation icons, and outer canvas are all in the file. Exporting a built-in theme exports that theme's full set of colors.
 - There are three ways to import: paste the theme file's content into "Paste theme JSON here…"; "Choose .json file"; or paste the theme file's web address into "…or import from a link" and press "Fetch and import". Theme files with a background image are usually large, so pasting the content directly is inconvenient.
 - The content is checked before import, and invalid color values, arbitrary CSS, and oversized content are blocked.
 - When a theme file has wording codes that are not recognized, it is still imported, but the skipped codes are listed.

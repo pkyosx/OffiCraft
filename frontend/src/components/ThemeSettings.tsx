@@ -203,11 +203,8 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     owner: useRef<HTMLInputElement>(null),
     assistant: useRef<HTMLInputElement>(null),
   };
-  // Studio logo: the bundle's embedded data URI ("" = none). Nothing draws or
-  // edits it, but saving must write it back or an edit would silently drop it.
   // Per-nav-tab icons: key → embedded data URI, through the SAME image gate as
   // avatars; upload errors surfaced inline in their own section.
-  const [editLogo, setEditLogo] = useState<string>("");
   const [editNavIcons, setEditNavIcons] = useState<
     Partial<Record<NavIconKey, string>>
   >({});
@@ -494,7 +491,6 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     setEditFonts({ ...(bundle.fonts ?? {}) });
     setEditAvatars({ ...(bundle.avatars ?? {}) });
     setAvatarError("");
-    setEditLogo(bundle.logo ?? "");
     setEditNavIcons({ ...(bundle.navIcons ?? {}) });
     setEditCanvasBg(bundle.backgrounds?.canvas ?? "");
     setEditCanvasBgMode(bundle.backgroundModes?.canvas ?? DEFAULT_BACKGROUND_MODE);
@@ -680,7 +676,6 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     if (Object.keys(wording).length > 0) bundle.wording = wording;
     if (Object.keys(fonts).length > 0) bundle.fonts = fonts;
     if (Object.keys(avatars).length > 0) bundle.avatars = avatars;
-    if (editLogo !== "") bundle.logo = editLogo;
     if (Object.keys(navIcons).length > 0) bundle.navIcons = navIcons;
     // The outer-canvas tile (T-081b) — absent means "no image", i.e. the plain
     // --color-bg canvas an older bundle has always had.

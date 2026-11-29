@@ -863,7 +863,6 @@ describe("I18nProvider · the switch window", () => {
     name: "Aurora",
     colors: { "--color-accent": "#00ffcc" },
     avatars: { staff: PNG },
-    logo: PNG,
     navIcons: { office: PNG },
     wording: { zh: { "nav.tasks": "極光榜" } },
   };
@@ -1077,7 +1076,6 @@ describe("I18nProvider seasonal theme", () => {
     name: "Harvest",
     colors: { "--color-bg": "#15101f", "--color-accent": "#ff8c2b" },
     avatars: { staff: PNG },
-    logo: PNG,
     navIcons: { office: PNG },
     wording: { zh: { "nav.office": "鬼屋辦公室" }, en: { "nav.office": "Haunted Office" } },
   };
