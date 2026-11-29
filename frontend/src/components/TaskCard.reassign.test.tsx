@@ -103,7 +103,7 @@ describe("TaskCard 轉派 entry + dialog", () => {
     expect(within(dialog).queryByTestId("reassign-member-mira")).toBeNull();
   });
 
-  it("puts the 轉派 icon at the end of the card's first line, just before the expand mark, and clicking it opens the dialog without toggling the card", async () => {
+  it("puts the 轉派 icon at the end of the card's first line, just before the expand mark, and clicking it opens the dialog without toggling the card; Esc or a tap on the backdrop closes it without reassigning", async () => {
     __injectMockTask(mkTask({ title: "入口鎖" }));
     const { findByTestId } = renderPage();
 
@@ -123,6 +123,25 @@ describe("TaskCard 轉派 entry + dialog", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(document.querySelector('[data-testid="reassign"]')).toBeNull());
     expect(dialog.isConnected).toBe(false);
+    expect(card.getAttribute("aria-expanded")).toBe(before);
+
+    const reassignTask = vi.spyOn(mockApi, "reassignTask");
+    fireEvent.click(reassign);
+    const reopened = await findByTestId("reassign");
+    const member = within(reopened).getByTestId("reassign-member-mira");
+    fireEvent.pointerDown(member);
+    fireEvent.click(member);
+    const box = reopened.querySelector(".confirm-modal__box")!;
+    fireEvent.pointerDown(box);
+    fireEvent.click(box);
+    fireEvent.pointerDown(box);
+    fireEvent.click(reopened);
+    expect(reopened.isConnected).toBe(true);
+
+    fireEvent.pointerDown(reopened);
+    fireEvent.click(reopened);
+    await waitFor(() => expect(document.querySelector('[data-testid="reassign"]')).toBeNull());
+    expect(reassignTask).not.toHaveBeenCalled();
     expect(card.getAttribute("aria-expanded")).toBe(before);
 
     // And it is NOT smuggled back into the 狀態 badge dropdown: opening that

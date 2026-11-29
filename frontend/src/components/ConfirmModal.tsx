@@ -10,6 +10,9 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
  * Behavior contract:
  *   - Esc or the cancel button closes (both are ignored while `busy` — a
  *     committed action must not lose its pending state mid-flight).
+ *   - With `dismissOnBackdrop`, a tap on the scrim closes too, under the same
+ *     busy rule. Only a press that STARTED on the scrim counts: a drag that
+ *     begins inside the box and is released outside it leaves the modal open.
  *   - The confirm button runs the caller's action; the caller decides whether
  *     to close (success) or surface `error` and keep the modal open.
  */
@@ -21,6 +24,7 @@ export function ConfirmModal({
   confirmLabel,
   busy = false,
   danger = false,
+  dismissOnBackdrop = false,
   onCancel,
   onConfirm,
   testId,
@@ -35,6 +39,7 @@ export function ConfirmModal({
   busy?: boolean;
   /** Red-accented confirm for destructive actions. */
   danger?: boolean;
+  dismissOnBackdrop?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
   testId?: string;
@@ -47,6 +52,7 @@ export function ConfirmModal({
   useEscapeLayer(() => {
     if (!busy) onCancel();
   }, rootRef);
+  const downOnBackdrop = useRef(false);
 
   return (
     <div
@@ -55,6 +61,22 @@ export function ConfirmModal({
       data-testid={testId}
       role="dialog"
       aria-modal="true"
+      onPointerDown={
+        dismissOnBackdrop
+          ? (e) => {
+              downOnBackdrop.current = e.target === e.currentTarget;
+            }
+          : undefined
+      }
+      onClick={
+        dismissOnBackdrop
+          ? (e) => {
+              const fromBackdrop = downOnBackdrop.current;
+              downOnBackdrop.current = false;
+              if (fromBackdrop && e.target === e.currentTarget && !busy) onCancel();
+            }
+          : undefined
+      }
     >
       <div
         className={`confirm-modal__box${danger ? " confirm-modal__box--danger" : ""}`}

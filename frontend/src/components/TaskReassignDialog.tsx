@@ -422,6 +422,7 @@ export function TaskReassignDialog({
       cancelLabel={t.common.cancel}
       confirmLabel={t.tasks.reassignConfirm}
       busy={busy}
+      dismissOnBackdrop
       onCancel={onClose}
       onConfirm={() => void commit()}
     />
