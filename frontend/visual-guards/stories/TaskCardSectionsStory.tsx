@@ -98,19 +98,27 @@ export function TaskCardSectionsStory({
   description,
   steps = "weekly",
   language = "zh",
+  readyForDone = false,
 }: {
   description: StoryDescription;
   steps?: StorySteps;
   language?: "zh" | "en";
+  readyForDone?: boolean;
 }) {
+  const stepList = steps === "all" ? allSteps(language) : steps === "gates" ? GATE_STEPS : STEPS;
   const task = mkTask({
     id: "t-0048a0000002",
     taskNo: "t-0048a0000002",
     title: "第 48 週週報彙整與發佈",
     description: DESCRIPTIONS[description],
-    progressDone: 1,
-    progressTotal: 4,
-    steps: steps === "all" ? allSteps(language) : steps === "gates" ? GATE_STEPS : STEPS,
+    ...(readyForDone
+      ? {
+          status: "ready_for_done",
+          progressDone: 4,
+          progressTotal: 4,
+          steps: stepList.map((s) => ({ ...s, status: "done", startedTs: 1000, finishedTs: 1060 })),
+        }
+      : { progressDone: 1, progressTotal: 4, steps: stepList }),
   });
   return (
     <I18nProvider>

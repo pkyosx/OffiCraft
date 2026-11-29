@@ -130,6 +130,57 @@ for (const width of [390, 1440]) {
   });
 }
 
+for (const width of [390, 1280]) {
+  test(`a ready-to-close card shows its notice at the top of the 工作流程 section, above the steps, and keeps it under the bar when the section is folded @${width}px`, async ({
+    mount,
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 1400 });
+    const cmp = await mount(<TaskCardSectionsStory description="short" readyForDone />);
+    const notice = cmp.getByTestId("task-ready-done");
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText("負責人");
+    const collapsed = await cmp.evaluate((root: HTMLElement) => {
+      const n = root.querySelector('[data-testid="task-ready-done"]')!.getBoundingClientRect();
+      const composer = root.querySelector(".task-card__composer")!.getBoundingClientRect();
+      const c = root.querySelector(".task-card")!.getBoundingClientRect();
+      return { top: n.top, composerBottom: composer.bottom, inCard: n.left >= c.left && n.right <= c.right && n.bottom <= c.bottom };
+    });
+    expect.soft(collapsed.top, `[${width}px] collapsed notice below the composer`).toBeGreaterThanOrEqual(collapsed.composerBottom);
+    expect.soft(collapsed.inCard, `[${width}px] collapsed notice inside the card`).toBe(true);
+
+    await cmp.locator(".task-card__head").first().click();
+    await expect(cmp.getByTestId("task-step")).toHaveCount(4);
+    const geo = async () =>
+      cmp.getByTestId("task-workflow-section").evaluate((sec: HTMLElement) => {
+        const r = (el: Element | null) => (el ? el.getBoundingClientRect().toJSON() : null);
+        return {
+          section: r(sec)!,
+          head: r(sec.querySelector(".task-section__head"))!,
+          notice: r(sec.querySelector('[data-testid="task-ready-done"]')),
+          firstStep: r(sec.querySelector('[data-testid="task-step"]')),
+          headerHasNotice: !!sec.closest(".task-card")!.querySelector('header [data-testid="task-ready-done"]'),
+        };
+      });
+    const open = await geo();
+    expect.soft(open.headerHasNotice, `[${width}px] notice left in the card head`).toBe(false);
+    expect.soft(open.notice, `[${width}px] notice inside the 工作流程 section`).not.toBeNull();
+    expect.soft(open.notice!.top, `[${width}px] notice below the 工作流程 bar`).toBeGreaterThanOrEqual(open.head.bottom);
+    expect.soft(open.notice!.bottom, `[${width}px] notice above the first step`).toBeLessThanOrEqual(open.firstStep!.top);
+    expect.soft(open.notice!.left, `[${width}px] notice inside the section (left)`).toBeGreaterThan(open.section.left);
+    expect.soft(open.notice!.right, `[${width}px] notice inside the section (right)`).toBeLessThan(open.section.right);
+    expect.soft(await pageOverflow(page), `[${width}px] page horizontal scroll`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: testInfo.outputPath(`taskcard-ready-done-expanded-${width}-zh.png`), fullPage: true });
+
+    await cmp.getByTestId("task-workflow-section-head").click();
+    await expect(cmp.getByTestId("task-step")).toHaveCount(0);
+    const folded = await geo();
+    expect.soft(folded.notice, `[${width}px] notice kept on a folded section`).not.toBeNull();
+    expect.soft(folded.notice!.top, `[${width}px] folded notice below the bar`).toBeGreaterThanOrEqual(folded.head.bottom);
+    expect.soft(folded.notice!.bottom, `[${width}px] folded notice inside the section`).toBeLessThan(folded.section.bottom);
+  });
+}
+
 /** The harness page loads no webfonts; step titles wrap by text width, so
  * measure in the ones index.html ships. */
 async function loadProductionFonts(page: Page) {

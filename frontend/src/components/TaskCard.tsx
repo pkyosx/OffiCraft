@@ -1,6 +1,6 @@
 // TaskCard — one M3 任務卡 (spec §3: all information on the card, no detail
 // page). COLLAPSED BY DEFAULT (mockup, owner 2026-07-13): the card head +
-// keys + progress + waiting banner + message box always show; CLICKING THE
+// keys + progress + state notices + message box always show; CLICKING THE
 // CARD (anywhere that is not an interactive element — owner mobile refactor
 // 2026-07-17, the chevron button is gone) expands the workflow timeline +
 // the embedded reply cards + the description. Top to bottom:
@@ -36,6 +36,9 @@
 //   desc      — the 詳細敘述 markdown, BELOW the message box (owner 2026-07-17
 //               「task details 應該在回覆訊息的下面」 — only this block moved;
 //               the head's meta column stayed put). Expanded-only.
+//   notices   — task-state notices (可結案 / 重複於 / 強制結案), at the top of
+//               the workflow section, above its foldable body; on a collapsed
+//               card they sit at the card tail where that section would start.
 //   workflow  — the step timeline: status icon + tinted box (name + DoD + 耗時 pill); parallel
 //               stages grouped 「同時進行 · N 項並行」.
 //               Card-bearing steps embed their reply card INSIDE the step row
@@ -1523,6 +1526,76 @@ export function TaskCard({
             .filter(Boolean)
             .join(" · ");
 
+  // Task-state notices live at the top of the 工作流程 section, outside its
+  // foldable body so folding the steps never hides them. A collapsed card has
+  // no section, so they take the slot where it would start (the card tail) —
+  // 可結案 in particular must stay readable while scanning the list.
+  // 🔴 The 可結案 line carries no 結案 button: mark_task_done admits only the
+  // task's own executor, and this cockpit is always the owner, so the button
+  // could only ever 403 (TaskCard.force-done.test.tsx holds its absence).
+  // forcedDoneBy only arrives with the hydrated detail; undefined there means
+  // "cannot answer", never "not forced", so it gates on truthy only.
+  const readyForDone = view.status === "ready_for_done";
+  const duplicateShown = task.status === "duplicated" && !!task.duplicateOf;
+  const stateNotices =
+    readyForDone || duplicateShown || view.forcedDoneBy ? (
+      <div className="task-card__notices" data-testid="task-notices">
+        {readyForDone && (
+          <div
+            className="task-card__notice task-card__notice--ready-done"
+            data-testid="task-ready-done"
+          >
+            <span className="task-card__notice-text">{t.tasks.readyForDoneHint}</span>
+          </div>
+        )}
+        {duplicateShown && (
+          <div
+            className="task-card__notice task-card__notice--duplicate"
+            data-testid="task-duplicate-of"
+          >
+            <button
+              type="button"
+              className="card-meta__chip card-meta__chip--link"
+              title={t.tasks.duplicateJump}
+              data-testid="task-duplicate-link"
+              onClick={() => navigateHash({ page: "tasks", taskId: task.duplicateOf })}
+            >
+              <ExternalLinkIcon size={11} />
+              <span>{msg.taskDuplicateOf(idChipText(deriveTaskNo(task.duplicateOf)))}</span>
+            </button>
+          </div>
+        )}
+        {view.forcedDoneBy && (
+          <div
+            className="task-card__notice task-card__notice--forced-done"
+            data-testid="task-forced-done"
+          >
+            <span className="task-card__notice-label">{t.tasks.forcedDoneLabel}</span>
+            {forcedDoneByPerson.peerId ? (
+              <MemberChatChip
+                name={forcedDoneByPerson.text}
+                avatar={identityAvatar(forcedDoneBy)}
+                label={t.tasks.messageForcedDoneBy}
+                onOpen={() => openChat(forcedDoneByPerson.peerId)}
+                testId="task-forced-done-by-link"
+                nameTestId="task-forced-done-by"
+              />
+            ) : (
+              <MemberChip
+                name={forcedDoneByPerson.text}
+                avatar={null}
+                testId="task-forced-done-by-row"
+                nameTestId="task-forced-done-by"
+              />
+            )}
+            <span className="task-card__notice-text" data-testid="task-forced-done-reason">
+              {view.forcedDoneReason || t.common.emptyValue}
+            </span>
+          </div>
+        )}
+      </div>
+    ) : null;
+
   const card = (
     <article
       ref={rootRef}
@@ -1879,49 +1952,6 @@ export function TaskCard({
         <div className="task-card__title-line">
           <h3 className="task-card__title">{task.title}</h3>
         </div>
-
-        {/* ── 可結案: the window that used to be invisible (T-192) ──
-            A task whose every step is reported done settles in ready_for_done
-            and STAYS there — the server has no timer and chases nobody. Until
-            this line the card rendered that as one more status word in the
-            badge row, so a ticket parked waiting for a human looked exactly
-            like a ticket being worked on.
-
-            🔴 IT IS OUTSIDE THE `expanded &&` BLOCK ON PURPOSE. The whole
-            complaint is "you cannot tell which tickets are waiting for
-            somebody" — a banner you have to open the card to find answers a
-            different question. It also reads from `view`, so an expanded card
-            whose hydrate has moved the status shows the hydrated truth.
-
-            🔴 THE LINE CARRIES NO 結案 BUTTON, and that is a scope ruling, not
-            an omission. An earlier cut of this ticket put one here wired to
-            `mark_task_done`. Two things were wrong with it. (a) SCOPE: the AC
-            that read「owner 可以直接按下結案」was withdrawn — the ticket now
-            lists 強制結案 and nothing else. (b) IT COULD ONLY EVER FAIL: that
-            route admits the task's OWN EXECUTOR and 403s everyone else, and
-            this cockpit authenticates as exactly one principal, the owner, who
-            is never the executor. So the button was unpressable by
-            construction. The same rule already governs 強制結案 in the 狀態
-            menu (`canForceDone` hides rather than greys it); this line was the
-            one place it had not been applied. Do not re-add the button without
-            a member-scoped cockpit to press it.
-
-            WHAT THE LINE STILL HAS TO DO is say who is being waited for — the
-            AC asks for「看得出來它在等誰做什麼」— and `readyForDoneHint` is
-            where that sentence lives. It names the ASSIGNEE and stops there:
-            the owner ruled on 2026-09-14 that the clauses spelling out who may
-            call the ordinary close, and that no button for it is here, were
-            explaining the permission split to a developer rather than telling a
-            user what is going on. The line is now state only; the absence of
-            the button is held by TaskCard.force-done.test.tsx, not by prose.
-            ── */}
-        {view.status === "ready_for_done" && (
-          <div className="task-card__ready-done" data-testid="task-ready-done">
-            <span className="task-card__ready-done-text">
-              {t.tasks.readyForDoneHint}
-            </span>
-          </div>
-        )}
 
         {/* Below the badge row: an aligned label column. A CSS grid gives
             every label cell the same max-content width so the value chips line
@@ -2510,67 +2540,6 @@ export function TaskCard({
           duplicated REASON text left. Verified before removing that the step
           block really renders (step-waiting-external.ct.spec.tsx) so the
           reason is never homeless. ── */}
-
-      {/* ── duplicated: link to the original it duplicates (§3.6 jump, depth-1
-           so this always resolves in one hop) ── */}
-      {task.status === "duplicated" && task.duplicateOf && (
-        <div className="task-card__duplicate" data-testid="task-duplicate-of">
-          <button
-            type="button"
-            className="card-meta__chip card-meta__chip--link"
-            title={t.tasks.duplicateJump}
-            data-testid="task-duplicate-link"
-            onClick={() =>
-              navigateHash({ page: "tasks", taskId: task.duplicateOf })
-            }
-          >
-            <ExternalLinkIcon size={11} />
-            <span>
-              {msg.taskDuplicateOf(idChipText(deriveTaskNo(task.duplicateOf)))}
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* ── force-closed: who did it, and why if they said ──
-           Rendered on a TRUTHY forcedDoneBy only. The light list declares
-           neither field, so a collapsed, never-hydrated row reads `undefined`
-           here — and `undefined` is "this projection cannot answer", NOT "this
-           close was not forced". Printing a 強制結案 row from it, or printing
-           「不是強制結案」from it, would both be claims the data does not carry.
-           The full task read (getTask) DOES declare both, so an expanded card —
-           and a card that just forced a close, which hydrates itself — shows it.
-
-           The reason may legitimately be empty on a forced close (owner ruling
-           rc-a92a6252c3bd made it optional), and empty is shown AS empty rather
-           than hidden: a row that silently dropped the reason line would read
-           identically to one that was never rendered. ── */}
-      {view.forcedDoneBy && (
-        <div className="task-card__forced-done" data-testid="task-forced-done">
-          <span className="card-meta__label">{t.tasks.forcedDoneLabel}</span>
-          {forcedDoneByPerson.peerId ? (
-            <MemberChatChip
-              name={forcedDoneByPerson.text}
-              avatar={identityAvatar(forcedDoneBy)}
-              label={t.tasks.messageForcedDoneBy}
-              onOpen={() => openChat(forcedDoneByPerson.peerId)}
-              testId="task-forced-done-by-link"
-              nameTestId="task-forced-done-by"
-            />
-          ) : (
-            <MemberChip
-              name={forcedDoneByPerson.text}
-              avatar={null}
-              testId="task-forced-done-by-row"
-              nameTestId="task-forced-done-by"
-            />
-          )}
-          <span className="task-card__forced-done-reason" data-testid="task-forced-done-reason">
-            {view.forcedDoneReason || t.common.emptyValue}
-          </span>
-        </div>
-      )}
-
       {actionError && <div className="task-card__error">{actionError}</div>}
 
       {/* ── message box (owner → executor) ── */}
@@ -2673,6 +2642,7 @@ export function TaskCard({
         />
       )}
       {msgError && <div className="task-card__error">{t.tasks.messageError}</div>}
+      {!expanded && stateNotices}
 
       {/* ── description (v5, owner 2026-07-17「task details 應該在回覆訊息的
            下面」): the 詳細敘述 sits BELOW the 傳訊息給 ○○… composer — the
@@ -2730,6 +2700,7 @@ export function TaskCard({
         open={workflowOpen}
         onToggle={() => setWorkflowOpen((v) => !v)}
         testId="task-workflow-section"
+        lead={stateNotices}
       >
       <div className="task-card__workflow">
         {detailFailed ? (
@@ -3066,6 +3037,7 @@ function TaskCardSection({
   open,
   onToggle,
   testId,
+  lead,
   children,
 }: {
   icon: React.ReactNode;
@@ -3074,6 +3046,7 @@ function TaskCardSection({
   open: boolean;
   onToggle: () => void;
   testId: string;
+  lead?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const bodyId = useId();
@@ -3098,6 +3071,7 @@ function TaskCardSection({
           {open ? <ChevronDownIcon size={14} /> : <ChevronRightIcon size={14} />}
         </span>
       </button>
+      {lead && <div className="task-section__lead">{lead}</div>}
       {open && (
         <div id={bodyId} className="task-section__body">
           {children}

@@ -204,7 +204,7 @@ describe("① 可結案: the card says it is waiting — and offers no close but
     expect(banner.querySelector("button")).toBeNull();
   });
 
-  it("keeps the waiting line after the card is EXPANDED — it is not a collapsed-only affordance", async () => {
+  it("keeps the waiting line after the card is EXPANDED, at the top of the workflow section and still there when that section is folded", async () => {
     // 🔴 THE REVIEWER'S SURVIVING MUTANT M4. Narrowing the banner's condition
     // to `!expanded` made the line vanish the moment anyone opened the card,
     // and the whole suite stayed green: every assertion on it was made on a
@@ -223,6 +223,18 @@ describe("① 可結案: the card says it is waiting — and offers no close but
     );
     const banner = within(card).getByTestId("task-ready-done");
     expect(banner.textContent).toContain(zh.tasks.readyForDoneHint);
+
+    const workflow = within(card).getByTestId("task-workflow-section");
+    expect(workflow.contains(banner)).toBe(true);
+    expect(card.querySelector("header")!.contains(banner)).toBe(false);
+    const steps = workflow.querySelector(".task-card__workflow")!;
+    expect(
+      banner.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    fireEvent.click(within(card).getByTestId("task-workflow-section-head"));
+    expect(workflow.querySelector(".task-card__workflow")).toBeNull();
+    expect(workflow.contains(within(card).getByTestId("task-ready-done"))).toBe(true);
   });
 
   it("shows no 可結案 line on a status that has not reached the precondition", async () => {
@@ -499,6 +511,7 @@ describe("④ what the server recorded comes back onto the card", () => {
     const row = await findByTestId("task-forced-done");
     expect(row.textContent).toContain(zh.tasks.forcedDoneLabel);
     expect(row.textContent).toContain("負責人已退場,活早就交付了");
+    expect(within(document.body).getByTestId("task-workflow-section").contains(row)).toBe(true);
   });
 
   it("a forced close by a member since dismissed names them, not their id", async () => {
