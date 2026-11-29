@@ -162,11 +162,9 @@ import "./card-meta.css";
 
 const HANDLED_WINDOW_SECONDS = 24 * 3600;
 const SELECTING_CARD = ".reply-card--selecting";
-/** Cards drawn at first and added each time the list's end nears the bottom
- * (the 傳承 page's page size). */
+/** Cards drawn at first and added each time the list's end nears the bottom. */
 const RENDER_PAGE = 30;
-/** The list's end is "near" within this many px of the scrollport's bottom
- * (the same margin the 任務 and 傳承 pages use). */
+/** The list's end is "near" within this many px of the scrollport's bottom. */
 const NEAR_BOTTOM_PX = 120;
 
 /** Makes everything in `root` but `row` and the elements holding it inert: at
@@ -697,8 +695,9 @@ export function RepliesPage({
   });
 
   // Every card is already loaded; only the drawing is paged. A different label,
-  // filter or sort starts again from the first page. A card linked to by id is
-  // always drawn, so the landing can find it.
+  // filter or sort starts again from the first page. An open card, and a card
+  // linked to by id, is always drawn: an open card kept or pushed past the
+  // batch would otherwise unmount and lose its draft.
   const renderKey = JSON.stringify([
     view,
     idQuery,
@@ -713,10 +712,12 @@ export function RepliesPage({
     setRenderLimitKey(renderKey);
     setRenderLimit(RENDER_PAGE);
   }
-  const landingIndex = replyCardId
-    ? listItems.findIndex((item) => item.row.id === replyCardId)
-    : -1;
-  const renderCount = Math.max(renderLimit, landingIndex + 1);
+  const mustDrawCount = listItems.reduce(
+    (count, item, i) =>
+      expandedIds.has(item.row.id) || item.row.id === replyCardId ? i + 1 : count,
+    0
+  );
+  const renderCount = Math.max(renderLimit, mustDrawCount);
   const renderedItems = listItems.slice(0, renderCount);
   const hasMoreToRender = renderCount < listItems.length;
   const moreSentinelRef = useRef<HTMLDivElement>(null);

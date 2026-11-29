@@ -130,6 +130,33 @@ function paneIds(testId: "waiting-card" | "snoozed-card" | "answered-card"): str
   );
 }
 
+/** Stubs IntersectionObserver; the returned call brings the list's end into view. */
+function stubListEndObserver() {
+  const observers: { cb: IntersectionObserverCallback; target: Element | null }[] = [];
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      entry: { cb: IntersectionObserverCallback; target: Element | null };
+      constructor(cb: IntersectionObserverCallback) {
+        this.entry = { cb, target: null };
+        observers.push(this.entry);
+      }
+      observe(el: Element) {
+        this.entry.target = el;
+      }
+      disconnect() {
+        observers.splice(observers.indexOf(this.entry), 1);
+      }
+    }
+  );
+  return () =>
+    act(() => {
+      for (const o of [...observers]) {
+        o.cb([{ isIntersecting: true, target: o.target } as IntersectionObserverEntry], {} as IntersectionObserver);
+      }
+    });
+}
+
 // 2026-11-05（四） 10:00 Asia/Taipei (the suite's TZ).
 const THU_10AM = 1793844000;
 
@@ -803,29 +830,7 @@ describe("RepliesPage", () => {
   });
 
   it("each label draws its first 30 cards and 30 more whenever the list's end scrolls near; the count line still counts every matching card", async () => {
-    const observers: { cb: IntersectionObserverCallback; target: Element | null }[] = [];
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        entry: { cb: IntersectionObserverCallback; target: Element | null };
-        constructor(cb: IntersectionObserverCallback) {
-          this.entry = { cb, target: null };
-          observers.push(this.entry);
-        }
-        observe(el: Element) {
-          this.entry.target = el;
-        }
-        disconnect() {
-          observers.splice(observers.indexOf(this.entry), 1);
-        }
-      }
-    );
-    const scrollEndIntoView = () =>
-      act(() => {
-        for (const o of [...observers]) {
-          o.cb([{ isIntersecting: true, target: o.target } as IntersectionObserverEntry], {} as IntersectionObserver);
-        }
-      });
+    const scrollEndIntoView = stubListEndObserver();
     const now = Date.now() / 1000;
     for (let i = 0; i < 70; i++) {
       __injectMockReplyCard(
@@ -863,11 +868,70 @@ describe("RepliesPage", () => {
     expect(line()).toBe("65 張請示卡");
     toggleFilter("filter-priority", "high");
 
+    const chooseSort = (value: string) => {
+      if (!queryByTestId("replies-sort")) fireEvent.click(getByTestId("display-options"));
+      fireEvent.change(getByTestId("replies-sort"), { target: { value } });
+    };
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(60);
+    chooseSort("createdAsc");
+    expect(paneIds("waiting-card"), "a sort starts again from the first page").toHaveLength(30);
+    chooseSort("createdDesc");
+    localStorage.removeItem("oc_replies_sort");
+    scrollEndIntoView();
+    expect(paneIds("waiting-card")).toHaveLength(60);
+    await selectRepliesTab("snoozed");
+    await selectRepliesTab("waiting");
+    expect(paneIds("waiting-card"), "a label starts again from the first page").toHaveLength(30);
+
     await showHandled();
     await waitFor(() => expect(paneIds("answered-card")).toHaveLength(30));
     expect(line()).toBe("40 張請示卡 · 近 24 小時");
     scrollEndIntoView();
     expect(paneIds("answered-card")).toHaveLength(40);
+  });
+
+  it("an open card past the first 30 stays drawn with its draft: one whose snooze runs out under 稍後再看, and one a newer card pushes down under 等待回覆", async () => {
+    stubListEndObserver();
+    const now = Date.now() / 1000;
+    __injectMockReplyCard(mkCard({ id: "rc-held", snoozedUntilTs: now + 1.5 }));
+    for (let i = 0; i < 34; i++) {
+      __injectMockReplyCard(mkCard({ id: `rc-s${i}`, snoozedUntilTs: now + 3600 + i }));
+    }
+    for (let i = 0; i < 30; i++) {
+      __injectMockReplyCard(mkCard({ id: `rc-w${i}`, createdTs: now - 60 - i }));
+    }
+    const { findAllByTestId } = renderPage();
+    await findAllByTestId("waiting-card");
+    const cardEl = (id: string) => document.querySelector<HTMLElement>(`[data-reply-card-id="${id}"]`);
+    const openWithDraft = async (id: string, draft: string) => {
+      if (cardEl(id)!.getAttribute("aria-expanded") === "false") fireEvent.click(cardEl(id)!);
+      const box = await waitFor(() => {
+        const el = cardEl(id)?.querySelector<HTMLTextAreaElement>(".reply-composer textarea");
+        expect(el).toBeTruthy();
+        return el!;
+      });
+      fireEvent.change(box, { target: { value: draft } });
+    };
+    const draftOf = (id: string) =>
+      cardEl(id)?.querySelector<HTMLTextAreaElement>(".reply-composer textarea")?.value;
+
+    expect(paneIds("waiting-card")).toHaveLength(30);
+    await openWithDraft("rc-w29", "等一下再寄");
+    await act(async () => {
+      __injectMockReplyCard(mkCard({ id: "rc-new", createdTs: now }));
+    });
+    await waitFor(() => expect(paneIds("waiting-card")[0]).toBe("rc-new"));
+    expect(paneIds("waiting-card")).toHaveLength(31);
+    expect(paneIds("waiting-card")[30]).toBe("rc-w29");
+    expect(draftOf("rc-w29")).toBe("等一下再寄");
+
+    await selectRepliesTab("snoozed");
+    await waitFor(() => expect(paneIds("snoozed-card")).toHaveLength(30));
+    await openWithDraft("rc-held", "先別寄");
+    await waitFor(() => expect(paneIds("waiting-card")).toEqual(["rc-held"]), { timeout: 3000 });
+    expect(paneIds("snoozed-card")).toHaveLength(34);
+    expect(draftOf("rc-held")).toBe("先別寄");
   });
 
   it("a count not known yet is left off the line under the toolbar, which stays in place: while the first read is out, and 近期已回覆's under a filter until its list is loaded", async () => {
