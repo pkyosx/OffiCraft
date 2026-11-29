@@ -61,8 +61,7 @@ describe("DiffPage", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("diff-screen")).toBeTruthy());
-    expect(screen.queryByTestId("diff-share-link")).toBeNull();
-    expect(screen.queryByRole("button", { name: zh.diff.copyShareLink })).toBeNull();
+    expect(screen.queryByTestId("share-link")).toBeNull();
     expect(mint).not.toHaveBeenCalled();
   });
 
@@ -89,13 +88,15 @@ describe("DiffPage", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("diff-screen")).toBeTruthy());
-    const button = screen.getByRole("button", { name: zh.diff.copyShareLink });
+    const button = screen.getByRole("button", { name: zh.share.button });
     // Icon-only (owner 2026-09-03「1. 用圖示」), and it sits above the
     // comparison rather than inside it.
     expect(button.textContent).toBe("");
     expect(button.compareDocumentPosition(screen.getByTestId("diff-screen")) & 4).toBe(4);
 
     fireEvent.click(button);
+    expect(screen.getByTestId("share-link-dialog").querySelector(".confirm-modal__title")?.textContent).toBe("分享「逐行比對」");
+    fireEvent.click(screen.getByTestId("share-link-copy"));
     await waitFor(() => expect(mint).toHaveBeenCalledWith(internal));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(`${window.location.origin}${minted}`),

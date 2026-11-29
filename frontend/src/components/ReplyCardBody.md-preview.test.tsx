@@ -133,8 +133,9 @@ describe("reply-card question attachments: .md preview (T-7bc2)", () => {
     const dl = document.body.querySelector("a.md-preview__download") as HTMLAnchorElement;
     expect(dl.getAttribute("download")).toBe("design-proposal.md");
     const actions = document.body.querySelector(".md-preview__actions") as HTMLElement;
-    const share = within(actions).getByRole("button", { name: "複製分享連結" });
+    const share = within(actions).getByRole("button", { name: "分享" });
     fireEvent.click(share);
+    fireEvent.click(within(actions).getByTestId("share-link-copy"));
     await waitFor(() => expect(mint).toHaveBeenCalledWith("att-md"));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(

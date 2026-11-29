@@ -41,12 +41,19 @@ export const zh = {
     openSide: (label: string) => `單獨打開「${label}」`,
     tooLargeLead: "內容太長，無法逐行比對（",
     tooLargeTail: " 行）。",
-    // 這份比較的對外連結（server 簽章，沒有帳號的人也打得開）。owner 2026-09-03
-    // 定調「1. 用圖示」，所以這三句就是這個控制項的全部名字；失敗那句一定要
-    // 有——沒複製成功的畫面不可以長得跟複製成功一樣。
-    copyShareLink: "複製對外連結",
-    shareLinkCopied: "已複製對外連結",
-    shareLinkCopyFailed: "複製連結失敗",
+  },
+  // ── 分享（components/ShareLinkButton）：檔案與比較的 ?sig= 連結 ──
+  // 失敗兩句一定要有：沒拿到或沒複製成功的畫面不可以長得跟成功一樣。
+  share: {
+    button: "分享",
+    title: (name: string) => `分享「${name}」`,
+    hint: "拿到連結的人不用登入就能看。",
+    linkLabel: "分享連結",
+    copy: "複製連結",
+    copied: "已複製",
+    mintFailed: "無法產生連結",
+    copyFailed: "複製連結失敗",
+    close: "關閉",
   },
   // ── 即時連線中斷提示（components/ConnectionBanner）──
   // 這條橫幅存在的理由只有一個:連線死掉的畫面跟「沒有新消息」的畫面長得一模
@@ -1526,11 +1533,6 @@ export const zh = {
     searchEmptyTail: "」的訊息",
     galleryPreviewHint: "開新分頁預覽",
     galleryDownloadHint: "下載",
-    // 檔案級分享連結(?sig= HMAC)— 複製到剪貼簿。不會過期,但不是永久:
-    // 它跟著簽章金鑰環走,移除當初簽它的那把金鑰就會讓它失效(T-62)。
-    copyShareLink: "複製分享連結",
-    shareLinkCopied: "已複製連結",
-    shareLinkCopyFailed: "複製連結失敗",
     // .md 附件的座艙內預覽(T-a1c4):與下載分開的動作;overlay 內用
     // Markdown.tsx render(不是開新分頁看原始碼)。
     // T-7bc2: the chip itself is the trigger now — no separate "action" label.

@@ -31,8 +31,8 @@
 //                  (T-59). No blob, so no 下載 and no FILE-level share link —
 //                  there is no blob for one to point at. What it does carry is
 //                  the comparison's OWN external link, minted by
-//                  `GET /api/diff/share-link` and copied by the same icon
-//                  control the file uses (DiffShareLinkButton). The body is
+//                  `GET /api/diff/share-link` and offered by the same share
+//                  control the file uses (ShareLinkButton). The body is
 //                  `DiffScreen` — the same compare screen the standalone /diff
 //                  page draws.
 //
@@ -66,12 +66,12 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import { authedAttachmentUrl } from "../api/http";
-import { copyAttachmentShareLink } from "../lib/shareLink";
+import { attachmentShareLinkUrl, diffShareLinkUrl } from "../lib/shareLink";
 import { useShareHref } from "../hooks/useShareHref";
 import type { DiffParams } from "../lib/diffLink";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { DiffScreen } from "./DiffScreen";
-import { DiffShareLinkButton } from "./DiffShareLinkButton";
+import { ShareLinkButton } from "./ShareLinkButton";
 import { DocCommentPanel } from "./DocComments";
 import type { DocCommentTarget } from "../lib/docComments";
 import { useFrameMessages } from "../lib/docCommentFrame";
@@ -80,13 +80,10 @@ import { contentKindOf, isTextKind } from "../lib/contentKind";
 import "./md-preview.css";
 import "./replies.css";
 import {
-  AlertTriangleIcon,
   ChatBubbleIcon,
-  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
-  CopyIcon,
   DownloadIcon,
   ExternalLinkIcon,
   FileTextIcon,
@@ -216,7 +213,7 @@ type MarkdownPreviewOverlayProps = {
        * There is no blob here at all — a comparison stopped being a file the
        * day it became a url — so there is nothing to download and no
        * FILE-level share link to mint. The comparison's own external link is
-       * a different thing and IS offered, by DiffShareLinkButton. The body is
+       * a different thing and IS offered, by ShareLinkButton. The body is
        * `DiffScreen`, the same compare screen the standalone page draws. */
       diffParams: DiffParams;
       url?: never;
@@ -250,8 +247,6 @@ export function MarkdownPreviewOverlay({
   const { t } = useI18n();
   const [fetched, setFetched] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
   // WHAT THE TYPE DETECTION ASKS, and it is deliberately not `title`: it reads
   // a file EXTENSION whenever the mime cannot answer, and `title` is a display
   // name that need not carry one. `filename` when the caller separated the two,
@@ -649,22 +644,6 @@ export function MarkdownPreviewOverlay({
     wrap.addEventListener("pointercancel", onUp);
   }
 
-  async function onCopyShareLink() {
-    // Only a stored blob has an id to share; the button below is not rendered
-    // for an inline source, so this guard is the type-level echo of that.
-    if (attachmentId === undefined) return;
-    setCopyFailed(false);
-    try {
-      await copyAttachmentShareLink(attachmentId);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch (e) {
-      console.warn("MarkdownPreviewOverlay: copy share link failed", e);
-      setCopyFailed(true);
-      window.setTimeout(() => setCopyFailed(false), 2000);
-    }
-  }
-
   const body = (
     <div className={"md-preview__body" + (framed ? " md-preview__body--frame" : "")} ref={bodyRef}>
       {image && imageBytes !== undefined ? (
@@ -776,7 +755,7 @@ export function MarkdownPreviewOverlay({
       actions={
         <>
           {/* T-59 — the EXTERNAL link to this comparison, in the same slot
-           * and the same skin as the file-level share control below. The
+           * and the same control as the file-level share below. The
            * owner is looking at the comparison here and wants to hand it to
            * someone outside the studio; until now that was a CLI action only.
            *
@@ -791,8 +770,9 @@ export function MarkdownPreviewOverlay({
            * `diffParams` and is dropped by the mint; the server signs the
            * addresses and labels, never a signature. */}
           {diffParams !== undefined && (
-            <DiffShareLinkButton
-              params={diffParams}
+            <ShareLinkButton
+              name={title}
+              mint={() => diffShareLinkUrl(diffParams)}
               className="md-preview__download md-preview__share"
             />
           )}
@@ -835,40 +815,12 @@ export function MarkdownPreviewOverlay({
            * also serves a staged `imageSrc`. An inline text source has
            * neither — nothing is fabricated for it. */}
           {attachmentId !== undefined && (
-            <button
-              type="button"
+            <ShareLinkButton
+              key={attachmentId}
+              name={title}
+              mint={() => attachmentShareLinkUrl(attachmentId)}
               className="md-preview__download md-preview__share"
-              aria-label={
-                copyFailed
-                  ? t.chat.shareLinkCopyFailed
-                  : copied
-                    ? t.chat.shareLinkCopied
-                    : t.chat.copyShareLink
-              }
-              title={
-                copyFailed
-                  ? t.chat.shareLinkCopyFailed
-                  : copied
-                    ? t.chat.shareLinkCopied
-                    : t.chat.copyShareLink
-              }
-              onClick={() => void onCopyShareLink()}
-            >
-              {/* ⚠️ THREE STATES, THREE ICONS. While the button carried its
-                * label, a failed copy said so in words; icon-only, a failure
-                * drawn as the idle icon is indistinguishable from "nothing
-                * happened yet" — and a copy that silently did not happen is
-                * the one outcome the reader must not have to guess at. The
-                * accessible name says the same thing (it already switched on
-                * these three states); this is the half a sighted reader gets. */}
-              {copied ? (
-                <CheckIcon size={14} />
-              ) : copyFailed ? (
-                <AlertTriangleIcon size={14} />
-              ) : (
-                <CopyIcon size={14} />
-              )}
-            </button>
+            />
           )}
           {/* 「在新頁面顯示」 opens the SHARE link (the ?sig= credential), not
            * the ?token= authed URL the download uses — a whole owner session

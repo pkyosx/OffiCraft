@@ -42,13 +42,17 @@ export const en: Dict = {
     openSide: (label: string) => `Open "${label}" on its own`,
     tooLargeLead: "Too long to compare line by line (",
     tooLargeTail: " lines).",
-    // The external, server-signed link to THIS comparison. Icon-only control
-    // (owner 2026-09-03: 「1. 用圖示」), so these three strings are the whole
-    // accessible name — and the failure one has to exist, because a copy that
-    // did not happen must never look like one that did.
-    copyShareLink: "Copy external link",
-    shareLinkCopied: "External link copied",
-    shareLinkCopyFailed: "Could not copy the link",
+  },
+  share: {
+    button: "Share",
+    title: (name: string) => `Share "${name}"`,
+    hint: "Anyone with the link can view it without signing in.",
+    linkLabel: "Share link",
+    copy: "Copy link",
+    copied: "Copied",
+    mintFailed: "Couldn't create the link",
+    copyFailed: "Couldn't copy the link",
+    close: "Close",
   },
   connection: {
     lostTitle: "Live updates disconnected",
@@ -1458,13 +1462,6 @@ export const en: Dict = {
     searchEmptyTail: "”",
     galleryPreviewHint: "Preview in a new tab",
     galleryDownloadHint: "Download",
-    // Single-file share link (?sig= HMAC) — copied to the clipboard. No expiry,
-    // but not permanent: it follows the signing-key ring, so removing the key
-    // that signed it voids it (T-62). Kept in step with its Chinese twin in
-    // zh.ts — the first pass fixed one and not the other.
-    copyShareLink: "Copy share link",
-    shareLinkCopied: "Link copied",
-    shareLinkCopyFailed: "Failed to copy link",
     // In-cockpit preview of a .md attachment (T-a1c4): a separate action from
     // download; the overlay renders via Markdown.tsx (not the raw-source new tab).
     // T-7bc2: the chip itself is the trigger now — no separate "action" label.

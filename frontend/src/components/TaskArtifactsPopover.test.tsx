@@ -431,8 +431,9 @@ describe("任務產物 markdown 預覽的分享連結", () => {
     const mint = vi
       .mocked(api.getChatAttachmentShareLink)
       .mockResolvedValue("/api/chat/attachment/att-backing?sig=test");
+    const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: vi.fn(async () => {}) },
+      value: { writeText },
       configurable: true,
     });
     const { container } = renderBadge(
@@ -467,6 +468,15 @@ describe("任務產物 markdown 預覽的分享連結", () => {
     fireEvent.click(share);
     await waitFor(() => expect(mint).toHaveBeenCalledWith("att-backing"));
     expect(mint).not.toHaveBeenCalledWith("ta-artifact");
+    const copy = screen.getByTestId("share-link-copy");
+    fireEvent.mouseDown(copy);
+    fireEvent.click(copy);
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        `${window.location.origin}/api/chat/attachment/att-backing?sig=test`,
+      ),
+    );
+    expect(container.querySelector(".task-artifacts")).toBeTruthy();
   });
 });
 

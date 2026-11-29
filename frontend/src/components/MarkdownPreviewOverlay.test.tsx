@@ -13,7 +13,6 @@ import { render, fireEvent, waitFor, screen, act, cleanup } from "@testing-libra
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { MarkdownPreviewOverlay } from "./MarkdownPreviewOverlay";
-import { AlertTriangleIcon } from "./icons";
 import { Markdown } from "./Markdown";
 import { zh } from "../i18n/locales/zh";
 import snippet from "../../../cli/ocagent/doc_comments_snippet.html?raw";
@@ -458,11 +457,12 @@ describe("MarkdownPreviewOverlay", () => {
         Array.from(document.body.querySelectorAll(".md-preview__actions > *")).map((el) =>
           el.getAttribute("aria-label"),
         ),
-      ).toEqual(["編輯", "複製分享連結", "在新頁面顯示", "下載", "關閉預覽"]),
+      ).toEqual(["編輯", "分享", "在新頁面顯示", "下載", "關閉預覽"]),
     );
     fireEvent.click(screen.getByRole("button", { name: "編輯" }));
     expect(onEdit).toHaveBeenCalledTimes(1);
     fireEvent.click(document.body.querySelector("button.md-preview__share")!);
+    fireEvent.click(screen.getByTestId("share-link-copy"));
     // The share link is minted for the ATTACHMENT ID, never the serve path.
     await waitFor(() => expect(mint).toHaveBeenCalledWith("att-backing"));
     expect(mint).not.toHaveBeenCalledWith("/api/chat/attachment/att-doc");
@@ -1647,7 +1647,7 @@ describe("MarkdownPreviewOverlay", () => {
   });
 });
 
-describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
+describe("MarkdownPreviewOverlay 分享", () => {
   const realFetch = globalThis.fetch;
   afterEach(() => {
     globalThis.fetch = realFetch;
@@ -1677,7 +1677,7 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
       expect(screen.getByRole("heading", { name: "doc" })).toBeTruthy(),
     );
     const actions = document.body.querySelector(".md-preview__actions")!;
-    const share = screen.getByRole("button", { name: "複製分享連結" });
+    const share = screen.getByRole("button", { name: "分享" });
     // Reached by ACCESSIBLE NAME, not by visible text: T-51 ④ made the header
     // controls icon-only (owner: 「又都有字太多了，可以一起改成圖示就好嘛」), so
     // 下載 is now the `aria-label` and nothing in the header prints it.
@@ -1686,7 +1686,7 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
     expect(share.compareDocumentPosition(dl) & 4).toBe(4);
   });
 
-  it("mints THIS attachment's share link and flashes 已複製連結", async () => {
+  it("opens the share dialog over the preview; copy puts THIS attachment's link on the clipboard", async () => {
     const mint = vi
       .spyOn(api, "getChatAttachmentShareLink")
       .mockResolvedValue("/api/chat/attachment/att-7?sig=test-sig");
@@ -1695,24 +1695,46 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
       value: { writeText },
       configurable: true,
     });
-    renderOverlay();
+    const onClose = vi.fn();
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      text: async () => "# doc",
+    })) as unknown as typeof fetch;
+    render(
+      <I18nProvider>
+        <MarkdownPreviewOverlay
+          title="design.md"
+          url="/api/chat/attachment/att-7"
+          attachmentId="att-7"
+          onClose={onClose}
+        />
+      </I18nProvider>,
+    );
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "doc" })).toBeTruthy(),
     );
-    fireEvent.click(screen.getByRole("button", { name: "複製分享連結" }));
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const dialog = screen.getByTestId("share-link-dialog");
+    expect(document.body.querySelector(".md-preview")!.contains(dialog)).toBe(true);
+    expect(dialog.querySelector(".confirm-modal__title")?.textContent).toBe("分享「design.md」");
+    expect(dialog.querySelector(".share-link__hint")?.textContent).toBe("拿到連結的人不用登入就能看。");
+    const link = `${window.location.origin}/api/chat/attachment/att-7?sig=test-sig`;
+    await waitFor(() =>
+      expect((screen.getByTestId("share-link-url") as HTMLInputElement).value).toBe(link),
+    );
+    expect(mint).toHaveBeenCalledWith("att-7");
 
-    await waitFor(() => expect(mint).toHaveBeenCalledWith("att-7"));
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith(
-        `${window.location.origin}/api/chat/attachment/att-7?sig=test-sig`,
-      ),
-    );
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "已複製連結" })).toBeTruthy(),
-    );
+    fireEvent.click(screen.getByTestId("share-link-copy"));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(link));
+    await waitFor(() => expect(screen.getByTestId("share-link-copy").textContent).toBe("已複製"));
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("share-link-dialog")).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.body.querySelector(".md-preview")).not.toBeNull();
   });
 
-  it("shows 複製連結失敗 with its own glyph when the mint fails instead of faking success", async () => {
+  it("shows 無法產生連結 in the dialog when the mint fails, and copies nothing", async () => {
     vi.spyOn(api, "getChatAttachmentShareLink").mockRejectedValue(
       new Error("boom"),
     );
@@ -1726,23 +1748,17 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "doc" })).toBeTruthy(),
     );
-    const idleGlyph = screen.getByRole("button", {
-      name: "複製分享連結",
-    }).innerHTML;
-    fireEvent.click(screen.getByRole("button", { name: "複製分享連結" }));
-    await waitFor(() => expect(writeText).not.toHaveBeenCalled());
-    expect(screen.queryByRole("button", { name: "已複製連結" })).toBeNull();
-    const failed = screen.getByRole("button", { name: "複製連結失敗" });
-    expect(failed).toBeTruthy();
-    // T-51 ④ made these controls icon-only, so the accessible name above is the
-    // half only a screen reader gets. A sighted reader has the glyph and
-    // nothing else — a failure drawn as the idle copy icon is indistinguishable
-    // from "nothing happened yet". These two assertions are what makes deleting
-    // the copyFailed arm of the icon ternary go red: the name switch survives
-    // it, the glyph does not.
-    expect(failed.innerHTML).not.toBe(idleGlyph);
-    const { container: warning } = render(<AlertTriangleIcon size={14} />);
-    expect(failed.innerHTML).toBe(warning.innerHTML);
+    fireEvent.click(screen.getByRole("button", { name: "分享" }));
+    const dialog = screen.getByTestId("share-link-dialog");
+    await waitFor(() =>
+      expect(dialog.querySelector(".confirm-modal__error")?.textContent).toBe("無法產生連結"),
+    );
+    fireEvent.click(screen.getByTestId("share-link-copy"));
+    await waitFor(() =>
+      expect(dialog.querySelector(".confirm-modal__error")?.textContent).toBe("無法產生連結"),
+    );
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.getByTestId("share-link-copy").textContent).toBe("複製連結");
   });
 
   // T-59 — the COMPARE mode. A comparison stopped being an attachment the day
@@ -1775,7 +1791,7 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
       // No blob, so nothing to download and no FILE-level share link to mint —
       // one here would point at a file that does not exist.
       expect(screen.queryByText(zh.chat.mdPreview.download)).toBeNull();
-      expect(screen.queryByLabelText(zh.chat.copyShareLink)).toBeNull();
+      expect(screen.queryAllByRole("button", { name: zh.share.button })).toHaveLength(1);
       expect(screen.queryByText(zh.chat.mdPreview.openInNewTab)).toBeNull();
     });
 
@@ -1810,7 +1826,7 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
       );
 
       await waitFor(() => expect(screen.getByTestId("diff-screen")).toBeTruthy());
-      const button = screen.getByRole("button", { name: zh.diff.copyShareLink });
+      const button = screen.getByRole("button", { name: zh.share.button });
       // It lives in the header action row, beside the close button — the same
       // slot the file-level share control occupies, not a second place to look.
       expect(
@@ -1822,6 +1838,8 @@ describe("MarkdownPreviewOverlay 複製分享連結 (T-d10b)", () => {
       expect(button.textContent).toBe("");
 
       fireEvent.click(button);
+      expect(screen.getByTestId("share-link-dialog").querySelector(".confirm-modal__title")?.textContent).toBe("分享「逐行比對」");
+      fireEvent.click(screen.getByTestId("share-link-copy"));
       await waitFor(() => expect(mint).toHaveBeenCalledWith(params));
       await waitFor(() =>
         expect(writeText).toHaveBeenCalledWith(
