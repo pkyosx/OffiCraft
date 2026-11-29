@@ -11,6 +11,7 @@ const WIRE_TASK = {
   id: "T-584",
   type_key: "review-pr",
   title: "請示頁改版",
+  status: "done",
   priority: "high",
   due_ts: 1793375999,
   due_soon_lead_minutes: 120,
@@ -31,7 +32,7 @@ const wireRow = (over: Partial<WireReplyCardRow>): WireReplyCardRow =>
   }) as WireReplyCardRow;
 
 describe("toReplyCardRow", () => {
-  it("a snoozed row naming a task → snoozedUntilTs and the task's priority, due date and own lead", () => {
+  it("a snoozed row naming a task → snoozedUntilTs and the task's status, priority, due date and own lead", () => {
     expect(toReplyCardRow(wireRow({ snoozed_until_ts: 1793000000, task: WIRE_TASK }))).toEqual({
       id: "rc-1",
       from: "mira",
@@ -46,6 +47,7 @@ describe("toReplyCardRow", () => {
         id: "T-584",
         typeKey: "review-pr",
         title: "請示頁改版",
+        status: "done",
         priority: "high",
         dueTs: 1793375999,
         dueSoonLeadMinutes: 120,
@@ -62,6 +64,7 @@ describe("toReplyCardRow", () => {
       id: "T-1",
       typeKey: "",
       title: "",
+      status: "",
       priority: "low",
       dueTs: null,
       dueSoonLeadMinutes: null,
@@ -70,7 +73,7 @@ describe("toReplyCardRow", () => {
 });
 
 describe("toReplyCard", () => {
-  it("carries snoozed_until_ts and the task ref's priority and due date", () => {
+  it("carries snoozed_until_ts and the task ref's status, priority and due date", () => {
     const card = toReplyCard({
       ...wireRow({}),
       body: "",
@@ -87,6 +90,7 @@ describe("toReplyCard", () => {
       id: "T-584",
       typeKey: "review-pr",
       title: "請示頁改版",
+      status: "done",
       priority: "high",
       dueTs: 1793375999,
       dueSoonLeadMinutes: 120,

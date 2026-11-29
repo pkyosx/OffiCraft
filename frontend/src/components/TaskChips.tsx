@@ -61,22 +61,26 @@ export function TaskPriorityBadge({
 }
 
 /** The due date with its remaining time, yellow inside the lead and red once
- * passed — re-coloured at the exact moment it crosses either line. */
+ * passed — re-coloured at the exact moment it crosses either line. A closed
+ * task's is the date alone, like its task card's. */
 export function TaskDueChip({
   dueTs,
   leadMinutes,
+  closed = false,
   testId,
 }: {
   dueTs: number;
   /** The task's own lead, else the workspace's (`effectiveLeadMinutes`). */
   leadMinutes: number;
+  closed?: boolean;
   testId?: string;
 }) {
   const { t, msg } = useI18n();
-  const { nowSec, due } = useDueState(dueTs, leadMinutes);
-  const tone = due === null || due.kind === "later" ? "" : ` task-card__due-date--${due.kind}`;
+  const { nowSec, due } = useDueState(dueTs, leadMinutes, !closed);
+  const kind = closed ? null : due?.kind;
+  const tone = kind == null || kind === "later" ? "" : ` task-card__due-date--${kind}`;
   const text = formatDue(dueTs, nowSec);
-  const remaining = msg.taskDueRemaining(dueRemaining(dueTs, nowSec));
+  const remaining = closed ? null : msg.taskDueRemaining(dueRemaining(dueTs, nowSec));
   // 「11/30 14:12 到期」/「Due 11/30 14:12」: the word's side differs by language.
   const dueAt = [t.replies.taskDueAtLead, text, t.replies.taskDueAtTail]
     .filter((part) => part !== "")
@@ -85,11 +89,16 @@ export function TaskDueChip({
     <span
       className={`card-meta__chip task-card__due-date task-card__due-chip${tone}`}
       data-testid={testId}
-      title={`${dueAt} · ${remaining}`}
+      title={remaining === null ? dueAt : `${dueAt} · ${remaining}`}
     >
-      <span className="task-card__due-text">{dueAt}</span>{" "}
-      <span className={`task-card__due-remaining${tone}`}>{remaining}</span>
-      {due?.kind === "soon" && (
+      <span className="task-card__due-text">{dueAt}</span>
+      {remaining !== null && (
+        <>
+          {" "}
+          <span className={`task-card__due-remaining${tone}`}>{remaining}</span>
+        </>
+      )}
+      {kind === "soon" && (
         <span className="task-card__due-status">{t.tasks.dueSoonHint}</span>
       )}
     </span>

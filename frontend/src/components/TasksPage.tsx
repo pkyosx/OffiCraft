@@ -49,8 +49,7 @@ import { ChevronRightIcon } from "./icons";
 import "./office.css"; // chat composer classes the embedded ReplyComposer reuses
 import "./replies.css"; // shared reply-card interior styles (embedded cards)
 import "./tasks.css";
-
-const TERMINAL = new Set(["done", "terminated", "duplicated"]);
+import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
 
 const STATUS_OPTIONS = [
   "not_started",
@@ -70,7 +69,7 @@ const STATUS_OPTIONS = [
   "duplicated",
 ];
 
-// 一進頁面預設排除 TERMINAL 的每一個狀態（清單見上面那個常數，不在這裡抄第二份；
+// 一進頁面預設排除 TERMINAL 的每一個狀態（清單見 lib/taskStatus 那個常數，不在這裡抄第二份；
 // 這一行原本寫「兩個終態 (done / terminated)」，比 TERMINAL 少列一個。它在本 repo
 // 的第一顆 commit 裡就已經是這樣寫，所以是什麼時候開始對不上的，從這裡查不到）
 // — the status filter opens with

@@ -349,8 +349,8 @@ func (s *apiServer) replyCardDTOOf(c ReplyCard) (replyCardDTO, error) {
 }
 
 // The executor is read live rather than stored on the card so that the
-// notifications follow a reassignment, and the priority and due date so that the
-// card shows them as the task has them now. A closed task has no one left to tell.
+// notifications follow a reassignment, and the status, priority and due date so
+// that the card shows them as the task has them now. A closed task has no one left to tell.
 func (s *apiServer) cardTaskRef(c ReplyCard) (*taskRefDTO, string, error) {
 	if c.TaskID == "" {
 		return nil, "", nil
@@ -364,7 +364,7 @@ func (s *apiServer) cardTaskRef(c ReplyCard) (*taskRefDTO, string, error) {
 		executor = actingExecutorOf(s.dal.GetMember, *t)
 	}
 	return &taskRefDTO{
-		ID: t.ID, TypeKey: t.TypeKey, Title: t.Title, Priority: t.Priority,
+		ID: t.ID, TypeKey: t.TypeKey, Title: t.Title, Status: t.Status, Priority: t.Priority,
 		DueTS:              dueTSWire(t.DueTs),
 		DueSoonLeadMinutes: dueSoonLeadMinutesWire(t.DueSoonLeadMinutes),
 	}, executor, nil

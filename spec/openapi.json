@@ -11144,7 +11144,7 @@
       },
       "TaskRefDTO": {
         "additionalProperties": false,
-        "description": "The light task reference a reply card carries when it names a task — bound to one of its steps, or naming it through ``about_task_id`` (請示 → 任務 jump, SPEC §3.6): id (the jump anchor), the type, and the title. ``priority``, ``due_ts`` and ``due_soon_lead_minutes`` are the task's own values read when the response is built, with the same names and meaning as on TaskDTO: a later change to the task shows on the card, and the card stores none of them. Opening a card cannot set them. A card that names no task has no reference, and so no priority or due date.",
+        "description": "The light task reference a reply card carries when it names a task — bound to one of its steps, or naming it through ``about_task_id`` (請示 → 任務 jump, SPEC §3.6): id (the jump anchor), the type, and the title. ``status``, ``priority``, ``due_ts`` and ``due_soon_lead_minutes`` are the task's own values read when the response is built, with the same names and meaning as on TaskDTO: a later change to the task shows on the card, and the card stores none of them. Opening a card cannot set them. A card that names no task has no reference, and so no status, priority or due date.",
         "properties": {
           "due_soon_lead_minutes": {
             "anyOf": [
@@ -11180,6 +11180,12 @@
             "default": "",
             "description": "The task's current priority: ``high`` | ``mid`` | ``low`` | ``frozen`` (TaskDTO.priority).",
             "title": "Priority",
+            "type": "string"
+          },
+          "status": {
+            "default": "",
+            "description": "The task's current status (TaskDTO.status). ``done`` | ``terminated`` | ``duplicated`` mean the task is closed.",
+            "title": "Status",
             "type": "string"
           },
           "title": {

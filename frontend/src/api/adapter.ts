@@ -509,9 +509,10 @@ export interface TaskRefView {
   id: string;
   typeKey: string;
   title: string;
-  /** The task's own priority / due date / due-soon lead, read by the server
-   * when the response was built (a later task change shows on the next read).
-   * OPTIONAL for hand-built fixtures; the mapper always sets them. */
+  /** The task's own status / priority / due date / due-soon lead, read by the
+   * server when the response was built (a later task change shows on the next
+   * read). OPTIONAL for hand-built fixtures; the mapper always sets them. */
+  status?: string;
   priority?: string;
   dueTs?: number | null;
   dueSoonLeadMinutes?: number | null;

@@ -1748,7 +1748,7 @@ function mockSnoozeOf(card: ReplyCard): number | null {
 }
 
 /** Read-time join mirroring the server's TaskRefDTO: the named task's CURRENT
- * title, priority and due date, so a task edit shows on the next card read. A
+ * title, status, priority and due date, so a task edit shows on the next card read. A
  * ref whose task is not in the mock store keeps what it was injected with. */
 function mockTaskRefOf(card: ReplyCard): ReplyCard["task"] {
   const ref = card.task ?? null;
@@ -1757,6 +1757,7 @@ function mockTaskRefOf(card: ReplyCard): ReplyCard["task"] {
   if (!live) {
     return {
       ...ref,
+      status: ref.status ?? "",
       priority: ref.priority ?? "",
       dueTs: ref.dueTs ?? null,
       dueSoonLeadMinutes: ref.dueSoonLeadMinutes ?? null,
@@ -1765,6 +1766,7 @@ function mockTaskRefOf(card: ReplyCard): ReplyCard["task"] {
   return {
     ...ref,
     title: live.title,
+    status: live.status,
     priority: live.priority,
     dueTs: live.dueTs ?? null,
     dueSoonLeadMinutes: live.dueSoonLeadMinutes ?? null,

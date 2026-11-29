@@ -351,7 +351,7 @@ func TestReplyCardDTOOf(t *testing.T) {
 			Options: []ReplyCardOption{{Text: "yes"}}, SelectMode: "single", Status: "waiting", CreatedTS: 12,
 			Attachments: []chatAttachmentDTO{}, ChatMessageID: "c-1",
 			Task: &taskRefDTO{
-				ID: "T-1", TypeKey: "type-alpha", Title: "reconcile the yard ledger", Priority: "high",
+				ID: "T-1", TypeKey: "type-alpha", Title: "reconcile the yard ledger", Status: TaskStatusInProgress, Priority: "high",
 				DueTS: floatPtr(1700000006), DueSoonLeadMinutes: apiTestIntPtr(4),
 			},
 		}
@@ -1213,7 +1213,7 @@ func TestReplyCardListItemOf(t *testing.T) {
 			ReplyExcerpt: strings.Repeat("段", replyCardAnswerTextPreview) + "…",
 		},
 		Task: &taskRefDTO{
-			ID: "T-1", TypeKey: "type-alpha", Title: "reconcile the yard ledger", Priority: "high",
+			ID: "T-1", TypeKey: "type-alpha", Title: "reconcile the yard ledger", Status: TaskStatusInProgress, Priority: "high",
 			DueTS: floatPtr(1700000006), DueSoonLeadMinutes: apiTestIntPtr(4),
 		},
 	}
@@ -1284,7 +1284,7 @@ func TestHandleListReplyCardsApiReplyCardsGet(t *testing.T) {
 				"answered_ts":      nil,
 				"expired_ts":       nil,
 				"answer":           nil,
-				"task":             map[string]any{"id": "T-1", "type_key": "", "title": "Ship it", "priority": "mid", "due_ts": nil, "due_soon_lead_minutes": nil},
+				"task":             map[string]any{"id": "T-1", "type_key": "", "title": "Ship it", "status": "in_progress", "priority": "mid", "due_ts": nil, "due_soon_lead_minutes": nil},
 				"task_executor":    "kip",
 				"snoozed_until_ts": nil,
 			},
@@ -1308,7 +1308,7 @@ func TestHandleListReplyCardsApiReplyCardsGet(t *testing.T) {
 			"expired_ts":       nil,
 			"chat_message_id":  apiAnyString,
 			"answer":           nil,
-			"task":             map[string]any{"id": "T-1", "type_key": "", "title": "Ship it", "priority": "mid", "due_ts": nil, "due_soon_lead_minutes": nil},
+			"task":             map[string]any{"id": "T-1", "type_key": "", "title": "Ship it", "status": "in_progress", "priority": "mid", "due_ts": nil, "due_soon_lead_minutes": nil},
 			"task_executor":    "kip",
 			"snoozed_until_ts": nil,
 		})
@@ -1592,7 +1592,7 @@ func TestHandleListReplyCardsApiReplyCardsGet(t *testing.T) {
 		apiWantValue(t, "waiting pane", any(apiTestReplyCardPane(t, h, owner, "")), any([]any{}))
 	})
 
-	t.Run("a row naming a task carries the task's priority and due date as they are now, on the row and on the card", func(t *testing.T) {
+	t.Run("a row naming a task carries the task's status, priority and due date as they are now, on the row and on the card", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		apiTestTwoStepTask(t, api, h, owner)
 		asker := apiTestAgentToken(t, api, "joey", "")
@@ -1606,7 +1606,7 @@ func TestHandleListReplyCardsApiReplyCardsGet(t *testing.T) {
 			t.Fatalf("set due: %d %v", status, data)
 		}
 		wantTask := map[string]any{
-			"id": "T-1", "type_key": "", "title": "Ship it",
+			"id": "T-1", "type_key": "", "title": "Ship it", "status": "in_progress",
 			"priority": "high", "due_ts": 1790000000, "due_soon_lead_minutes": 90,
 		}
 
@@ -1623,9 +1623,15 @@ func TestHandleListReplyCardsApiReplyCardsGet(t *testing.T) {
 		}
 		_, card = apiJSON(t, h, "GET", "/api/reply-cards/"+cardID, owner, "")
 		apiWantValue(t, "card.task", card["task"], any(map[string]any{
-			"id": "T-1", "type_key": "", "title": "Ship it",
+			"id": "T-1", "type_key": "", "title": "Ship it", "status": "in_progress",
 			"priority": "high", "due_ts": nil, "due_soon_lead_minutes": nil,
 		}))
+
+		if status, data := apiJSON(t, h, "POST", "/api/tasks/T-1/force-done", owner, `{"reason":"shipped"}`); status != 200 {
+			t.Fatalf("force done: %d %v", status, data)
+		}
+		_, card = apiJSON(t, h, "GET", "/api/reply-cards/"+cardID, owner, "")
+		apiWantValue(t, "card.task.status", card["task"].(map[string]any)["status"], any("done"))
 	})
 
 	t.Run("a snoozed card keeps its oldest-first place in the waiting pane with its time, and a limit still cuts after that order", func(t *testing.T) {
