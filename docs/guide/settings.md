@@ -8,7 +8,7 @@ Settings opens from the gear in the top bar. The settings home page lists its en
 
 ## Settings outside the settings page
 
-- **Theme, language, layout** — Avatar menu › Preferences. "Theme" in Preferences opens the theme settings, where you can choose a theme, set switching by time of day, the background animation, and showing seasonal themes; adding, editing, importing, and exporting themes is in "Settings › Theme". Language also decides what language members use to reply to you and write reports: after you change it, members switch the next time they start, and members already working are not notified.
+- **Theme, language, layout** — Avatar menu › Preferences. "Theme" in Preferences opens the theme settings, where you can choose a theme, set switching by time of day, animation, and showing seasonal themes; adding, editing, importing, and exporting themes is in "Settings › Theme". Language also decides what language members use to reply to you and write reports: after you change it, members switch the next time they start, and members already working are not notified.
 - **Notification email** — Avatar menu › Notification email. Push notifications can only be turned on after you fill in this field; this email is given to the push service run by the browser vendor and does not stay only on your server. Push is turned on with the bell button in the top bar, separately on each device.
 - **Password, two-factor authentication, passkeys** — Avatar menu › Account security. See [Protect your studio](security.md).
 - **Outsource hiring cap** — Office tab › Outsource tab › Recruit a member, then open "Outsource cap". It can be set from 0 to 20 or "Unlimited"; the default is 3. Setting it to 0 pauses outsource assignment.
@@ -219,7 +219,7 @@ Each field on the screen, from top to bottom:
 
 ## Theme
 
-"Settings › Theme" has two areas: "Appearance" chooses which theme to use, sets switching by time of day, the background animation (saved only on this device), turns seasonal themes on or off, and restores the default; "Theme library" lets you add, import, export, edit, and delete themes. "Theme" in Avatar menu › Preferences opens the same appearance settings. For what each appearance setting means, see [Themes (look and wording)](theme.md).
+"Settings › Theme" has two areas: "Appearance" chooses which theme to use, sets switching by time of day, animation of the background and avatars (saved only on this device), turns seasonal themes on or off, and restores the default; "Theme library" lets you add, import, export, edit, and delete themes. "Theme" in Avatar menu › Preferences opens the same appearance settings. For what each appearance setting means, see [Themes (look and wording)](theme.md).
 
 **Editor sections**
 
@@ -228,7 +228,7 @@ When you add a theme, the system makes a copy based on Office · Dark (no backgr
 - **Colours** — Seventy-odd named colors, grouped by use: Brand & accent, Background & surface, Text, Status, Presence dots, Icons, Dependencies, Decoration, Other. Each one is labeled with a readable name; click it to pick a color with the color picker, and you can also adjust its opacity.
 - **Wording** — A searchable list of interface wording; fill in the "replacement" for the line you want to change to override it, or leave it empty to keep the original.
 - **Fonts** — "Body font" and "Title font" are each picked from a built-in list of safe fonts (including Chinese fonts such as Kaiti, Heiti, Songti, and rounded fonts); choose "Default (theme font)" to keep the original font.
-- **Avatars** — Staff avatar, Outsource avatar, Assistant avatar; one image can be uploaded for each (PNG, JPEG, WEBP, GIF, max 256 KB). Older theme files may still carry a CEO avatar; they import as usual, without it. A theme with no Assistant avatar shows the Assistant as the octopus with headphones from the OffiCraft logo, on a solid deep sea-blue background (#12557c).
+- **Avatars** — Rows Staff avatar, Outsource avatar, Assistant avatar, each with four images: Default, Idle, Waiting, Working (PNG, JPEG, WEBP, GIF, max 256 KB; animated images play). A member who is online and working shows the Working image, waiting shows Waiting, idle shows Idle; a member who is offline, waking, stopping or stopped, or whose status is unknown, shows Default. An empty state image falls back to Default. A member's own avatar comes before the theme's (see [Interface reference](interface.md), Member details › Avatar). Older theme files may still carry a CEO avatar; they import as usual, without it. A theme with no Assistant avatar shows the Assistant as the octopus with headphones from the OffiCraft logo, on a solid deep sea-blue background (#12557c).
 - **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
 - **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with three layouts:
   - **Tile** — Repeats to fill the frame on both sides of the content column.

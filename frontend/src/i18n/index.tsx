@@ -208,8 +208,10 @@ interface I18nContextValue {
    * it. */
   seasonalTheme: boolean;
   setSeasonalTheme: (next: boolean) => void;
-  /** This device's 背景動畫 choice for an animated canvas: "auto" shows the
-   * still first frame on touch devices, "play" always animates, "still" never does. */
+  /** This device's 動畫 (Animation) choice for an animated canvas and animated
+   * avatars: "auto" shows the still first frame on touch devices, "play" always
+   * animates, "still" never does. The stored key keeps its old name (oc.bgMotion)
+   * so existing choices survive. */
   bgMotion: BgMotion;
   setBgMotion: (next: BgMotion) => void;
   /** display_theme_schedule, sorted by start; [] = off. Below the seasonal
@@ -237,7 +239,7 @@ interface I18nContextValue {
    * seasonal theme's inside its window, else the active custom theme's — or
    * undefined when the shown theme carries none (the built-in office, or a
    * custom theme with no avatars overlay). The Avatar component reads this to
-   * render a staff/outsource/owner/assistant avatar image, falling back to the
+   * render a staff/outsource/assistant avatar image, falling back to the
    * built-in glyph when absent. */
   activeAvatars?: Partial<Record<AvatarKind, string>>;
   /** The shown theme's per-nav-tab icon images (T-ea81), or undefined
@@ -1401,6 +1403,17 @@ export function useI18n(): I18nContextValue {
  * glyph rather than crashing). */
 export function useActiveAvatars(): Partial<Record<AvatarKind, string>> | undefined {
   return useContext(I18nContext)?.activeAvatars;
+}
+
+/** The shown theme's per-state role images, defensive like useActiveAvatars. */
+export function useActiveAvatarStates(): ThemeBundle["avatarStates"] {
+  return useContext(I18nContext)?.shownThemeBundle?.avatarStates;
+}
+
+/** This device's Animation setting, defensive like useActiveAvatars: without a
+ * provider it reads as the shipped "auto". */
+export function useMotionSetting(): BgMotion {
+  return useContext(I18nContext)?.bgMotion ?? "auto";
 }
 
 /** The active theme's per-nav-tab icon images (T-ea81), or undefined. DEFENSIVE

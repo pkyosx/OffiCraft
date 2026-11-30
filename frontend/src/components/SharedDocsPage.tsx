@@ -6,7 +6,7 @@ import { useI18n } from "../i18n";
 import { api, viewerIsOwner } from "../api";
 import { authedAttachmentUrl } from "../api/http";
 import { useActors } from "../hooks/useActorName";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { memberAvatar } from "../lib/avatarKind";
 import { useSharedDoc, useSharedDocAction, useSharedDocs } from "../hooks/useSharedDocs";
 import { navigateHash, useHashRoute } from "../lib/hashRoute";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
@@ -514,7 +514,7 @@ function RowActions({
  * wears the profile pill's avatar and has no chat. */
 function CreatorChip({ id, name, member }: { id: string; name: string; member: Member | undefined }) {
   const { t } = useI18n();
-  const avatar = member ? { kind: avatarKindForMember(member), src: member.avatarUrl } : null;
+  const avatar = member ? memberAvatar(member) : null;
   if (id === "owner") {
     return <MemberChip name={name} avatar={{ kind: null }} testId="shared-doc-creator" />;
   }

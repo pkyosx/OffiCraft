@@ -9,7 +9,7 @@
 // The theme is driven straight through the REAL i18n context (T-83ef: setTheme
 // + saveTheme, the same two setters ThemeSettings uses), so activeAvatars
 // resolves exactly as in production; no test-only backdoor into Avatar.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { I18nProvider, useI18n } from "../../src/i18n";
 import type { ThemeBundle } from "../../src/lib/themeBundle";
 import type { Member } from "../../src/types";
@@ -20,7 +20,7 @@ import { ChatArea } from "../../src/components/ChatArea";
 import { PersonBlock } from "../../src/components/PersonBlock";
 import { MemberChip } from "../../src/components/MemberChip";
 import type { OutsourceWorkerView } from "../../src/api/adapter";
-import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG } from "./avatarKindImages";
+import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG, ANIMATED_GIF } from "./avatarKindImages";
 import "../../src/components/office.css";
 
 const THEME: ThemeBundle = {
@@ -51,15 +51,21 @@ const THEME: ThemeBundle = {
 // mount, and pre-auth there is no server to ask. `saveTheme` is what puts a
 // real bundle in the provider's hands, which is also exactly what happens in
 // production the moment the owner saves the theme they are wearing.)
-function ThemeSeeder({ children }: { children: React.ReactNode }) {
+function ThemeSeeder({
+  children,
+  bundle = THEME,
+}: {
+  children: React.ReactNode;
+  bundle?: ThemeBundle;
+}) {
   const { theme, setTheme, saveTheme } = useI18n();
   useEffect(() => {
-    setTheme(THEME.id);
-  }, [setTheme]);
+    setTheme(bundle.id);
+  }, [setTheme, bundle.id]);
   useEffect(() => {
-    if (theme !== THEME.id) return;
-    void saveTheme(THEME);
-  }, [theme, saveTheme]);
+    if (theme !== bundle.id) return;
+    void saveTheme(bundle);
+  }, [theme, saveTheme, bundle]);
   return <>{children}</>;
 }
 
@@ -235,6 +241,85 @@ export function AssistantDefaultStory() {
           <ChatArea member={mira} />
         </section>
       </div>
+    </I18nProvider>
+  );
+}
+
+const STATE_THEME: ThemeBundle = {
+  ...THEME,
+  id: "moods",
+  name: "心情",
+  avatarStates: {
+    staff: { busy: ANIMATED_GIF },
+    outsource: { waiting: ASSISTANT_IMG },
+  },
+};
+
+const activityOf = (state: "busy" | "waiting" | "idle") => ({
+  state,
+  busySince: null,
+  subagents: [],
+  waits: [],
+});
+
+function MotionSetter({ motion }: { motion: "play" | "still" }) {
+  const { setBgMotion } = useI18n();
+  useEffect(() => setBgMotion(motion), [motion, setBgMotion]);
+  return null;
+}
+
+// Rail under a theme with per-state images: a busy member (the theme's busy
+// image, an animated GIF), an offline member whose last activity was busy (the
+// default image), and a waiting worker (the theme's waiting image). The button
+// moves the first member busy → idle → busy the way a member delta would.
+export function AvatarStateRailStory({ motion = "play" }: { motion?: "play" | "still" }) {
+  const [busy, setBusy] = useState(true);
+  return (
+    <I18nProvider>
+      <ThemeSeeder bundle={STATE_THEME}>
+        <MotionSetter motion={motion} />
+        <button type="button" data-testid="toggle-state" onClick={() => setBusy((b) => !b)}>
+          toggle
+        </button>
+        <div className="office" style={{ height: 480 }}>
+          <aside className="office__members">
+            <div className="office__members-list">
+              <div data-testid="busy-member">
+                <MemberCard
+                  member={mkMember({ id: "m2", name: "阿正", role: "developer", activity: activityOf(busy ? "busy" : "idle") })}
+                  selected={false}
+                  onOpenDetail={() => {}}
+                  onChat={() => {}}
+                />
+              </div>
+              <div data-testid="offline-member">
+                <MemberCard
+                  member={mkMember({
+                    id: "m3",
+                    name: "阿離",
+                    role: "developer",
+                    status: "offline",
+                    lifecycle: "offline",
+                    activity: activityOf("busy"),
+                  })}
+                  selected={false}
+                  onOpenDetail={() => {}}
+                  onChat={() => {}}
+                />
+              </div>
+            </div>
+            <OutsourcePanel
+              workers={[{ ...worker, activity: activityOf("waiting") }]}
+              error={false}
+              maxParallel={10}
+              selectedId=""
+              onOpenChat={() => {}}
+              onOpenDetail={() => {}}
+              onOpenTask={() => {}}
+            />
+          </aside>
+        </div>
+      </ThemeSeeder>
     </I18nProvider>
   );
 }

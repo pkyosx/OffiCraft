@@ -65,9 +65,8 @@ import {
   useWorkerAvatarUrls,
   useWorkerCodenames,
 } from "../hooks/useWorkerCodenames";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { avatarKindForMember, memberAvatar, type AvatarSource } from "../lib/avatarKind";
 import { isSyntheticSender } from "../lib/syntheticSender";
-import type { AvatarKind } from "../lib/themeBundle";
 import { formatAbsolute } from "../lib/dateFormat";
 import { autosizeTextarea } from "../lib/autosize";
 import { registerUnsavedWork } from "../lib/unsavedInput";
@@ -809,13 +808,13 @@ function LoreView({
   );
 
   const authorAvatar = useCallback(
-    (id: string) => {
+    (id: string): AvatarSource | null => {
       const m = members.find((x) => x.id === id);
-      if (m) return { src: m.avatarUrl, kind: avatarKindForMember(m) } as const;
+      if (m) return memberAvatar(m);
       const w = workers.find((x) => x.id === id);
-      if (w) return { src: w.avatarUrl, kind: "outsource" } as const;
+      if (w) return memberAvatar(w);
       if (id.startsWith("ow-")) {
-        return { src: releasedAvatarUrls.get(id), kind: "outsource" } as const;
+        return { src: releasedAvatarUrls.get(id), kind: "outsource" };
       }
       return null;
     },
@@ -1438,7 +1437,7 @@ function LoreView({
   function dirLead(def: SectionDef) {
     if (def.kind === "agent") {
       const a = authorAvatar(def.scopeKey);
-      return <Avatar size={28} kind={a?.kind ?? "staff"} src={a?.src} />;
+      return <Avatar size={28} {...(a ?? { kind: "staff" })} />;
     }
     return (
       <span className="lore-dir-card__glyph" aria-hidden="true">
@@ -1450,7 +1449,7 @@ function LoreView({
   function sectionLead(def: SectionDef) {
     if (def.kind === "agent") {
       const a = authorAvatar(def.scopeKey);
-      return <Avatar size={28} kind={a?.kind ?? "staff"} src={a?.src} />;
+      return <Avatar size={28} {...(a ?? { kind: "staff" })} />;
     }
     return (
       <span className="lore-section__glyph" aria-hidden="true">
@@ -1880,7 +1879,7 @@ function LoreRow({
   /** Folds or opens the card. It does not fold while its editor is open. */
   onToggle: () => void;
   author: AuthorIdentity;
-  avatar: { src?: string; kind: AvatarKind } | null;
+  avatar: AvatarSource | null;
   /** 屬於, already resolved (resolveScope). `manualKey` non-empty offers the
    * manual jump inside the 適用範圍 menu. */
   scope: { kind: "" | LoreScopeKind; label: string; manualKey: string };
@@ -2476,7 +2475,7 @@ function LoreAuthorChip({
 }: {
   authorId: string;
   author: AuthorIdentity;
-  avatar: { src?: string; kind: AvatarKind } | null;
+  avatar: AvatarSource | null;
 }): ReactNode {
   const { t } = useI18n();
   const shown = author.peerId !== "" && avatar ? avatar : null;

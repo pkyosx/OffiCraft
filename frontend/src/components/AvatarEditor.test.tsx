@@ -1,12 +1,14 @@
-import { fireEvent, render, waitFor } from "@testing-library/react";
+import { fireEvent, render, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import { AvatarEditor } from "./AvatarEditor";
+import type { MemberAvatarStateUrls } from "../types";
 
 function renderEditor(
-  onUpload = vi.fn(async () => {}),
-  onRemove = vi.fn(async () => {}),
+  onUpload = vi.fn(async (_file: File, _state?: string) => {}),
+  onRemove = vi.fn(async (_state?: string) => {}),
   src = "",
+  stateSrcs?: MemberAvatarStateUrls,
 ) {
   return {
     ...render(
@@ -14,6 +16,7 @@ function renderEditor(
         <AvatarEditor
           kind="staff"
           src={src}
+          stateSrcs={stateSrcs}
           onUpload={onUpload}
           onRemove={onRemove}
         />
@@ -24,23 +27,48 @@ function renderEditor(
   };
 }
 
-describe("AvatarEditor", () => {
-  it("uploads an allowed image and removes an existing personal image", async () => {
-    const view = renderEditor(undefined, undefined, "blob:personal");
-    const input = view.getByLabelText("更換頭像") as HTMLInputElement;
-    const file = new File([new Uint8Array([0x89, 0x50])], "me.png", {
-      type: "image/png",
-    });
-    fireEvent.change(input, { target: { files: [file] } });
-    await waitFor(() => expect(view.onUpload).toHaveBeenCalledWith(file));
+function slot(view: ReturnType<typeof renderEditor>, label: string) {
+  return within(view.getByRole("group", { name: label }));
+}
 
-    fireEvent.click(view.getByRole("button", { name: "移除頭像" }));
-    await waitFor(() => expect(view.onRemove).toHaveBeenCalledOnce());
+describe("AvatarEditor", () => {
+  it("shows the default slot and one slot per activity state, empty state slots saying they use the default", () => {
+    const view = renderEditor(undefined, undefined, "blob:personal", { waiting: "blob:waiting" });
+    const slots = Array.from(view.container.querySelectorAll(".avatar-editor__slot")).map((el) => ({
+      label: el.querySelector(".avatar-editor__label")?.textContent,
+      image: el.querySelector("img.avatar__img")?.getAttribute("src") ?? null,
+      empty: el.querySelector(".avatar-editor__empty") !== null,
+      hint: el.querySelector(".avatar-editor__hint")?.textContent ?? null,
+      buttons: Array.from(el.querySelectorAll("button")).map((b) => b.textContent),
+    }));
+    expect(slots).toEqual([
+      { label: "預設", image: "blob:personal", empty: false, hint: null, buttons: ["更換", "移除"] },
+      { label: "閒置", image: null, empty: true, hint: "沿用預設", buttons: ["上傳"] },
+      { label: "等待中", image: "blob:waiting", empty: false, hint: null, buttons: ["更換", "移除"] },
+      { label: "工作中", image: null, empty: true, hint: "沿用預設", buttons: ["上傳"] },
+    ]);
+  });
+
+  it("uploads to and removes from the slot it was used on", async () => {
+    const view = renderEditor(undefined, undefined, "blob:personal", { busy: "blob:busy" });
+    const file = new File([new Uint8Array([0x89, 0x50])], "me.png", { type: "image/png" });
+
+    fireEvent.change(slot(view, "工作中").getByLabelText("更換頭像"), { target: { files: [file] } });
+    await waitFor(() => expect(view.onUpload).toHaveBeenLastCalledWith(file, "busy"));
+    fireEvent.change(slot(view, "預設").getByLabelText("更換頭像"), { target: { files: [file] } });
+    await waitFor(() => expect(view.onUpload).toHaveBeenLastCalledWith(file));
+    fireEvent.change(slot(view, "閒置").getByLabelText("更換頭像"), { target: { files: [file] } });
+    await waitFor(() => expect(view.onUpload).toHaveBeenLastCalledWith(file, "idle"));
+
+    fireEvent.click(slot(view, "工作中").getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(view.onRemove).toHaveBeenLastCalledWith("busy"));
+    fireEvent.click(slot(view, "預設").getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(view.onRemove).toHaveBeenLastCalledWith());
   });
 
   it("rejects unsupported and oversized files before calling the API, and passes a GIF of exactly 256 KiB on", async () => {
     const view = renderEditor();
-    const input = view.getByLabelText("更換頭像");
+    const input = slot(view, "預設").getByLabelText("更換頭像");
     fireEvent.change(input, {
       target: {
         files: [new File(["<svg/>"], "x.svg", { type: "image/svg+xml" })],
@@ -70,37 +98,20 @@ describe("AvatarEditor", () => {
     await waitFor(() => expect(view.onUpload).toHaveBeenCalledWith(gif));
   });
 
-  it("keeps the visually hidden input out of the keyboard tab order", () => {
+  it("keeps the visually hidden inputs out of the keyboard tab order", () => {
     const view = renderEditor();
-    expect(view.getByLabelText("更換頭像").getAttribute("tabindex")).toBe("-1");
+    const tabIndexes = view.getAllByLabelText("更換頭像").map((el) => el.getAttribute("tabindex"));
+    expect(tabIndexes).toEqual(["-1", "-1", "-1", "-1"]);
   });
 
-  it("returns focus to the stable upload action after removal", async () => {
-    const view = renderEditor(undefined, undefined, "blob:personal");
-    const remove = view.getByRole("button", { name: "移除頭像" });
+  it("returns focus to the same slot's upload action after removal", async () => {
+    const view = renderEditor(undefined, undefined, "", { idle: "blob:idle" });
+    const idle = slot(view, "閒置");
+    const remove = idle.getByRole("button", { name: "移除" });
     remove.focus();
     fireEvent.click(remove);
-    await waitFor(() => expect(view.onRemove).toHaveBeenCalledOnce());
-    const upload = view.container.querySelector<HTMLButtonElement>(
-      "button.avatar-editor__button:not(.avatar-editor__button--remove)",
-    );
+    await waitFor(() => expect(view.onRemove).toHaveBeenCalledWith("idle"));
+    const upload = idle.getByRole("button", { name: "更換" });
     await waitFor(() => expect(document.activeElement).toBe(upload));
-  });
-
-  it("with a presence, puts the dot on the avatar image and not beside the upload button", () => {
-    const view = render(
-      <I18nProvider>
-        <AvatarEditor
-          kind="staff"
-          onUpload={vi.fn(async () => {})}
-          onRemove={vi.fn(async () => {})}
-          presence={{ status: "online", dotTestId: "editor-dot" }}
-        />
-      </I18nProvider>,
-    );
-    const corner = view.getByTestId("editor-dot").closest(".presence-avatar")!;
-    expect(view.getByTestId("editor-dot").getAttribute("aria-label")).toBe("線上");
-    expect(corner.querySelector(".avatar")).not.toBeNull();
-    expect(corner.querySelector(".avatar-editor__button")).toBeNull();
   });
 });

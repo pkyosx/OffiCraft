@@ -1,12 +1,13 @@
-// T-c826 browser fixture for the owner-only personal avatar editor. The four
-// panels expose the states the owner sees without replacing the real component:
-// empty, successful upload, in-flight upload, and API failure.
+// Browser fixture for the owner-only personal avatar editor (a default slot and
+// one per activity state). The panels expose the states the owner sees without
+// replacing the real component: empty, successful upload, in-flight upload, API
+// failure — plus one editor in a detail-panel-wide card for the grid layout.
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { AvatarEditor } from "../../src/components/AvatarEditor";
 import "../../src/components/member-detail.css";
 import { I18nProvider } from "../../src/i18n";
-import { MEMBER_IMG, OUTSOURCE_IMG } from "./avatarKindImages";
+import { ASSISTANT_IMG, MEMBER_IMG, OUTSOURCE_IMG } from "./avatarKindImages";
 
 const neverSettles = () => new Promise<void>(() => {});
 
@@ -54,6 +55,24 @@ function SuccessEditor() {
   );
 }
 
+/** The editor at the width it gets in a detail panel card. */
+export function AvatarEditorGridStory() {
+  return (
+    <I18nProvider>
+      <div className="mp-card" data-testid="avatar-editor-card" style={{ maxWidth: 560, margin: 16 }}>
+        <div className="mp-card__title">頭像</div>
+        <AvatarEditor
+          kind="staff"
+          src={MEMBER_IMG}
+          stateSrcs={{ waiting: OUTSOURCE_IMG, busy: ASSISTANT_IMG }}
+          onUpload={async () => {}}
+          onRemove={async () => {}}
+        />
+      </div>
+    </I18nProvider>
+  );
+}
+
 export function AvatarEditorStory() {
   return (
     <I18nProvider>
@@ -61,7 +80,7 @@ export function AvatarEditorStory() {
         data-testid="avatar-editor-matrix"
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
           gap: 12,
           width: "100%",
           maxWidth: 920,

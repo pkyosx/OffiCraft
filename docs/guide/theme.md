@@ -1,6 +1,6 @@
 # Themes (look and wording)
 
-After reading this page, you will know which built-in themes exist, how switching by time of day and seasonal themes work, how background animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
+After reading this page, you will know which built-in themes exist, how switching by time of day and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
 
 A theme changes only the look and the wording. It does not change where things are on the screen, and it does not change the language. Themes and language are independent of each other; for example, you can use "Office · Light (no background)" with English.
 
@@ -10,7 +10,7 @@ There are two ways into the theme settings: "Theme" under avatar menu › Prefer
 
 There are five built-in themes: "Office · Morning light", "Office · Dusk", and "Office · Night lamp" have an office background; "Office · Dark (no background)" and "Office · Light (no background)" have colors only. The theme does not switch automatically to follow your computer's dark or light mode setting.
 
-Pressing "Restore default" changes back to the default appearance of a new studio, and also changes background animation on this device back to "Auto". Custom themes are not deleted.
+Pressing "Restore default" changes back to the default appearance of a new studio, and also changes "Animation" on this device back to "Auto". Custom themes are not deleted.
 
 ## Changing themes automatically by time of day
 
@@ -24,14 +24,16 @@ During holidays (for example Halloween or Thanksgiving), the console automatical
 
 When "Show seasonal theme" in the theme settings is set to "Off", the console does not switch to seasonal themes.
 
-## Stopping the background animation
+## Stopping animation
 
-For an animated background, you can choose how it plays under "Background animation" in the theme settings:
+"Animation" in the theme settings decides whether an animated background and animated avatars move:
 
-- **Auto** (default): touch devices such as phones and tablets show a still image of the background's first frame; computers used with a mouse or trackpad play the animation.
+- **Auto** (default): touch devices such as phones and tablets show a still image of each one's first frame; computers used with a mouse or trackpad play them.
 - **Play**, **Still**: always play, or always stay still, on every device.
 
-"Background animation" is stored only in this device's browser. It does not sync to other devices with your account.
+When a still image cannot be made from an animated image, that image keeps playing. Until the still image is ready, the animation shows for a moment.
+
+"Animation" is stored only in this device's browser. It does not sync to other devices with your account.
 
 ## Making your own theme
 

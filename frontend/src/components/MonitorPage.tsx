@@ -44,7 +44,7 @@ import {
 } from "../lib/runtime";
 import { roleSettingsOpener, useHashRoute } from "../lib/hashRoute";
 import { Avatar } from "./Avatar";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { memberAvatar } from "../lib/avatarKind";
 import { DiskUsageBreakdown, DiskUsageCell } from "./DiskUsageCell";
 import { InlineEdit } from "./InlineEdit";
 import { InstantHint } from "./InstantHint";
@@ -326,8 +326,8 @@ export function MonitorPage() {
             );
           }
         }}
-        onUpdateAvatar={async (file) => {
-          await api.updateMemberAvatar(detail.id, file);
+        onUpdateAvatar={async (file, state) => {
+          await api.updateMemberAvatar(detail.id, file, state);
           // The avatar is uploaded whatever the roster read does next.
           try {
             await refetchMembers();
@@ -338,8 +338,8 @@ export function MonitorPage() {
             );
           }
         }}
-        onRemoveAvatar={async () => {
-          await api.removeMemberAvatar(detail.id);
+        onRemoveAvatar={async (state) => {
+          await api.removeMemberAvatar(detail.id, state);
           // And the removal is equally done before this read is sent.
           try {
             await refetchMembers();
@@ -2704,7 +2704,7 @@ export function SessionRow({
            * presence to show): no dot, role only. */}
           {roster ? (
             <PresenceAvatar presence={roster.lifecycle}>
-              <Avatar size={34} kind={avatarKindForMember(roster)} src={roster.avatarUrl} />
+              <Avatar size={34} {...memberAvatar(roster)} />
             </PresenceAvatar>
           ) : (
             <Avatar size={34} kind="staff" />
@@ -2815,7 +2815,7 @@ export function OutsourceSessionRow({
       <td className="mon-table__left" data-label={t.monitor.sessionCol.member}>
         <div className="mon-member">
           <PresenceAvatar presence={worker.presence}>
-            <Avatar size={34} kind="outsource" src={worker.avatarUrl} />
+            <Avatar size={34} {...memberAvatar(worker)} />
           </PresenceAvatar>
           <div className="mon-member__body">
             <div className="mon-member__name">{cells.member || dash}</div>

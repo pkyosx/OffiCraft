@@ -112,7 +112,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Theme**: the look of the console (colors, fonts, avatars, icons) plus optional wording overrides. Five are built in: Office · Morning light, Office · Dusk, Office · Night lamp, Office · Dark (no background), Office · Light (no background); a new studio switches among the first three by time of day by default. See [Themes (look and wording)](theme.md).
 - **Switch by time of day**: changes the theme automatically at the times you set, based on your device's local time. See [Themes (look and wording)](theme.md).
 - **Seasonal theme**: a theme applied automatically during holidays; some also switch to different versions by time of day. It can be turned off with "Show seasonal theme" in the theme settings.
-- **Background animation**: whether the theme background plays an animation. The options are Auto, Play, and Still, saved only on this device; with "Auto", phones and tablets show a still image. See [Themes (look and wording)](theme.md).
+- **Animation**: whether an animated theme background and animated avatars play. The options are Auto, Play, and Still, saved only on this device; with "Auto", phones and tablets show a still image. See [Themes (look and wording)](theme.md).
 - **General settings**: the Settings page for the suggested-reply lists and the due-soon lead time. See [Settings](settings.md).
 - **Advanced settings**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.

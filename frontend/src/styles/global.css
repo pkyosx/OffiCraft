@@ -34,7 +34,7 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-/* The first frame of an animated canvas, for 背景動畫 "still" everywhere and
+/* The first frame of an animated canvas, for 動畫 (Animation) "still" everywhere and
    for "auto" on touch devices at any width (decoding the loop keeps a phone or
    tablet busy and hot); "play" never gets the token. The media query is
    stillCanvas.ts's AUTO_STILL_QUERY; change both together. --canvas-bg-image-still is written only for animated

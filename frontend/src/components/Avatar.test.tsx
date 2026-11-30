@@ -11,7 +11,7 @@
 // at all (`setTheme` is token-gated), and the paint lands one round trip after
 // the switch — hence the token in beforeEach and the waits below.
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act, waitFor, fireEvent } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { I18nProvider, useI18n } from "../i18n";
@@ -20,6 +20,12 @@ import type { ThemeBundle } from "../lib/themeBundle";
 import { TOKEN_KEY } from "../api/auth";
 import { Avatar } from "./Avatar";
 import assistantLogo from "../assets/assistant-avatar.svg";
+
+const stillFrames = vi.hoisted(() => new Map<string, string>());
+vi.mock("../lib/stillCanvas", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/stillCanvas")>()),
+  stillFrameUrl: async (url: string) => stillFrames.get(url) ?? null,
+}));
 
 // Two tiny-but-valid base64 rasters (magic bytes only — enough to pass the
 // shared validator, which the ThemeSettings upload path enforces before these
@@ -239,5 +245,128 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     fireEvent.error(logo!);
     expect(container.querySelector("img.avatar__img")).toBeNull();
     expect(container.querySelector("svg")).not.toBeNull();
+  });
+
+  it("draws the image of the state it is given, and the default without one", async () => {
+    const stateSrcs = { idle: "blob:idle", waiting: "blob:waiting", busy: "blob:busy" };
+    const { getByTestId } = await mount(
+      <>
+        {(["busy", "waiting", "idle", null] as const).map((state) => (
+          <div key={String(state)} data-testid={String(state)}>
+            <Avatar size={40} kind="staff" src="blob:default" stateSrcs={stateSrcs} state={state} />
+          </div>
+        ))}
+      </>
+    );
+    const shown = ["busy", "waiting", "idle", "null"].map((id) =>
+      getByTestId(id).querySelector("img.avatar__img")?.getAttribute("src")
+    );
+    expect(shown).toEqual(["blob:busy", "blob:waiting", "blob:idle", "blob:default"]);
+  });
+
+  it("falls from the member's state image to the member's default, then the theme's state image, then the theme's role image", async () => {
+    await seed({
+      id: "states",
+      name: "States",
+      colors: { "--color-bg": "#101018" },
+      avatars: { staff: MEMBER_IMG },
+      avatarStates: { staff: { busy: ASSISTANT_IMG } },
+    });
+    const { container } = await mount(
+      <Avatar
+        size={40}
+        kind="staff"
+        src="blob:default"
+        stateSrcs={{ busy: "blob:busy" }}
+        state="busy"
+      />
+    );
+    await activate("states");
+    const seen: (string | null | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      const img = container.querySelector("img.avatar__img");
+      seen.push(img?.getAttribute("src"));
+      if (img) fireEvent.error(img);
+    }
+    expect(seen).toEqual(["blob:busy", "blob:default", ASSISTANT_IMG, MEMBER_IMG]);
+    expect(container.querySelector("img.avatar__img")).toBeNull();
+  });
+
+  it("shows the theme's state image over its role image when the member has no image, and the role image for a state the theme lacks", async () => {
+    await seed({
+      id: "themestates",
+      name: "ThemeStates",
+      colors: { "--color-bg": "#101018" },
+      avatars: { outsource: OUTSOURCE_IMG },
+      avatarStates: { outsource: { waiting: ASSISTANT_IMG } },
+    });
+    const { getByTestId } = await mount(
+      <>
+        <div data-testid="waiting">
+          <Avatar size={40} kind="outsource" state="waiting" />
+        </div>
+        <div data-testid="idle">
+          <Avatar size={40} kind="outsource" state="idle" />
+        </div>
+      </>
+    );
+    await activate("themestates");
+    expect(getByTestId("waiting").querySelector("img.avatar__img")?.getAttribute("src")).toBe(
+      ASSISTANT_IMG
+    );
+    expect(getByTestId("idle").querySelector("img.avatar__img")?.getAttribute("src")).toBe(
+      OUTSOURCE_IMG
+    );
+  });
+});
+
+describe("Avatar under the Animation setting", () => {
+  beforeEach(() => {
+    __resetMock();
+    __setMockNoAppearance();
+    localStorage.clear();
+    stillFrames.clear();
+    stillFrames.set("blob:animated", "blob:first-frame");
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  function stubTouch(touch: boolean) {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q === "(hover: none)" && touch,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  }
+
+  const shownSrc = (c: HTMLElement) => c.querySelector("img.avatar__img")?.getAttribute("src");
+
+  it("shows the first frame of an animated image when set to still, and the image itself when set to play", async () => {
+    stubTouch(false);
+    const { container } = await mount(<Avatar size={40} kind="staff" src="blob:animated" />);
+    expect(shownSrc(container)).toBe("blob:animated");
+    act(() => ctx.setBgMotion("still"));
+    await waitFor(() => expect(shownSrc(container)).toBe("blob:first-frame"));
+    act(() => ctx.setBgMotion("play"));
+    expect(shownSrc(container)).toBe("blob:animated");
+  });
+
+  it("on auto, shows the first frame on a touch device and the image on a computer", async () => {
+    stubTouch(true);
+    const touch = await mount(<Avatar size={40} kind="staff" src="blob:animated" />);
+    await waitFor(() => expect(shownSrc(touch.container)).toBe("blob:first-frame"));
+    touch.unmount();
+
+    stubTouch(false);
+    const computer = await mount(<Avatar size={40} kind="staff" src="blob:animated" />);
+    await act(async () => {});
+    expect(shownSrc(computer.container)).toBe("blob:animated");
+  });
+
+  it("keeps an image with no first frame to show (not animated, or the conversion failed) as it is when still", async () => {
+    stubTouch(false);
+    const { container } = await mount(<Avatar size={40} kind="staff" src="blob:still-image" />);
+    act(() => ctx.setBgMotion("still"));
+    await act(async () => {});
+    expect(shownSrc(container)).toBe("blob:still-image");
   });
 });

@@ -31,12 +31,15 @@ function ascii(bytes: Uint8Array, from: number, to: number): string {
   return String.fromCharCode(...bytes.subarray(from, to));
 }
 
+/** `length` bytes from offset `start`, or null past the end. */
+type ByteReader = (start: number, length: number) => Uint8Array | null;
+
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
-function isAnimatedPng(b64: string): boolean {
+function isAnimatedPng(read: ByteReader): boolean {
   let at = PNG_SIGNATURE.length;
   for (;;) {
-    const head = decodeBytes(b64, at, 8);
+    const head = read(at, 8);
     if (!head) return false;
     const type = ascii(head, 4, 8);
     if (type === "acTL") return true;
@@ -46,19 +49,66 @@ function isAnimatedPng(b64: string): boolean {
   }
 }
 
-/** True for an animated WebP (VP8X with the animation flag) or an APNG
- * (acTL before the first IDAT); false for everything else, including input
- * that is not a base64 data URI. */
-export function isAnimatedImage(dataUri: string): boolean {
-  const b64 = base64Payload(dataUri);
-  if (!b64) return false;
-  const head = decodeBytes(b64, 0, 21);
+/** Skips a run of GIF data sub-blocks starting at `at`; the offset after the
+ * terminator, or null past the end. */
+function skipGifSubBlocks(read: ByteReader, at: number): number | null {
+  for (;;) {
+    const size = read(at, 1);
+    if (!size) return null;
+    at += 1 + size[0];
+    if (size[0] === 0) return at;
+  }
+}
+
+/** A GIF is animated when it holds more than one image (frame). */
+function isAnimatedGif(read: ByteReader): boolean {
+  const screen = read(6, 7);
+  if (!screen) return false;
+  let at = 13 + (screen[4] & 0x80 ? 3 << ((screen[4] & 0x07) + 1) : 0);
+  let frames = 0;
+  for (;;) {
+    const block = read(at, 1);
+    if (!block) return false;
+    if (block[0] === 0x2c) {
+      if (++frames > 1) return true;
+      const desc = read(at + 1, 9);
+      if (!desc) return false;
+      at += 10 + (desc[8] & 0x80 ? 3 << ((desc[8] & 0x07) + 1) : 0) + 1;
+    } else if (block[0] === 0x21) {
+      at += 2;
+    } else {
+      return false;
+    }
+    const next = skipGifSubBlocks(read, at);
+    if (next === null) return false;
+    at = next;
+  }
+}
+
+function isAnimated(read: ByteReader): boolean {
+  const head = read(0, 21);
   if (!head) return false;
   if (ascii(head, 0, 4) === "RIFF" && ascii(head, 8, 12) === "WEBP") {
     return ascii(head, 12, 16) === "VP8X" && (head[20] & 0x02) !== 0;
   }
-  if (PNG_SIGNATURE.every((b, i) => head[i] === b)) return isAnimatedPng(b64);
+  if (PNG_SIGNATURE.every((b, i) => head[i] === b)) return isAnimatedPng(read);
+  if (ascii(head, 0, 6) === "GIF87a" || ascii(head, 0, 6) === "GIF89a") return isAnimatedGif(read);
   return false;
+}
+
+/** True for an animated WebP (VP8X with the animation flag), an APNG (acTL
+ * before the first IDAT) or a GIF with more than one frame; false for
+ * everything else, including input that is not a base64 data URI. */
+export function isAnimatedImage(dataUri: string): boolean {
+  const b64 = base64Payload(dataUri);
+  if (!b64) return false;
+  return isAnimated((start, length) => decodeBytes(b64, start, length));
+}
+
+function isAnimatedBytes(bytes: Uint8Array): boolean {
+  return isAnimated((start, length) =>
+    start + length <= bytes.length ? bytes.subarray(start, start + length) : null
+  );
 }
 
 const STILL_TYPE = "image/webp";
@@ -98,8 +148,12 @@ function isBlank(frame: ImageBitmap): boolean {
   return true;
 }
 
-async function convertToStill(dataUri: string): Promise<string | null> {
-  const frame = await createImageBitmap(await (await fetch(dataUri)).blob());
+async function convertToStill(url: string): Promise<string | null> {
+  const response = await fetch(url);
+  if (!response.ok) return null;
+  const image = await response.blob();
+  if (!isAnimatedBytes(new Uint8Array(await image.arrayBuffer()))) return null;
+  const frame = await createImageBitmap(image);
   try {
     if (isBlank(frame)) return null;
     const { ctx, encode } = canvas2d(frame.width, frame.height);
@@ -112,14 +166,15 @@ async function convertToStill(dataUri: string): Promise<string | null> {
 
 const stills = new Map<string, Promise<string | null>>();
 
-/** A blob: URL of the image's first frame, converted once per page per image;
- * null when the browser cannot decode or re-encode it, or the frame is fully
- * transparent. Never rejects. */
-export function stillFrameUrl(dataUri: string): Promise<string | null> {
-  let still = stills.get(dataUri);
+/** A blob: URL of the first frame of the animated image at `url` (a data: URI
+ * or a same-origin URL), converted once per page per URL; null when the image
+ * is not animated, cannot be fetched, decoded or re-encoded, or its first frame
+ * is fully transparent. Never rejects. */
+export function stillFrameUrl(url: string): Promise<string | null> {
+  let still = stills.get(url);
   if (!still) {
-    still = convertToStill(dataUri).catch(() => null);
-    stills.set(dataUri, still);
+    still = convertToStill(url).catch(() => null);
+    stills.set(url, still);
   }
   return still;
 }

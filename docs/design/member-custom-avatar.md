@@ -9,21 +9,32 @@ Owner gate: only the owner may upload, replace, or remove a member avatar.
 Every staff member and live outsource worker may have one personal default
 image bound to its stable member id, plus one image for each activity state
 `idle`, `waiting` and `busy`. Display resolution is deliberately uniform across the
-roster, chat, member details, monitor, reply cards, and task identity chips:
+roster, chat, member details, monitor, reply cards, task identity chips, lore and
+the collection. The state is the member's activity state while its presence is
+`online`; any other presence, or no reported activity, is no state:
 
-1. personal image;
-2. the existing role/theme image;
-3. the role's built-in picture — only the assistant has one, the octopus logo
+1. personal image for the state;
+2. personal default image;
+3. the theme's role image for the state (`avatarStates`);
+4. the theme's role image (`avatars`);
+5. the role's built-in picture — only the assistant has one, the octopus logo
    on a solid deep sea-blue background, `#12557c`, the same in every theme
    (`frontend/src/assets/assistant-avatar.svg`, generated from
    `frontend/public/logo.svg` by `npm run gen:assistant-avatar`, which also
    writes it as a PNG into the bundled desk themes);
-4. the built-in glyph.
+6. the built-in glyph.
 
 An image load failure continues down the same chain. Avatar images never draw a
 presence dot; `PresenceBadge` / `LifecycleDot` remain the only presence signal.
-The editor lives in the staff or outsource detail panel and remains usable at
-the existing 390 px, 768 px, and desktop layouts.
+Every display point draws the row a live roster hook already holds
+(`useMembers` / `useOutsourceWorkers` / the per-id worker read, all refetched on
+the `member` SSE topic), through `memberAvatar()` in
+`frontend/src/lib/avatarKind.ts`, so the picture follows the state without a
+reload. The device's Animation setting also covers avatars: when it asks for
+stills, an animated image shows its first frame (a failed conversion keeps the
+animation). The editor is its own card under the identity card of the staff or
+outsource detail panel: four slots (Default, Idle, Waiting, Working), four
+columns on a computer and two at phone width.
 
 ## Contract and authorization
 

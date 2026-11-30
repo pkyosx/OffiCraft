@@ -13,6 +13,7 @@ import {
 } from "./seasonalSchedule";
 import { NAV_TAB_KEYS, validateThemeBundleWith, type ThemeBundle } from "./themeBundleCore";
 import { validateWording } from "./themeWording";
+import { validateBundleAvatars } from "./themeAvatars";
 import { readDictMessage } from "../i18n/wording";
 import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
@@ -180,7 +181,7 @@ describe("the shipped themes/ seasonal data", () => {
     it(`${file} exists, passes the bundle grammar whole, wording included, and carries the id ${id}`, () => {
       const bundle = readThemesFile(file);
       const skipped: string[] = [];
-      expect(validateThemeBundleWith(bundle, file, skipped, validateWording)).toBeNull();
+      expect(validateThemeBundleWith(bundle, file, skipped, validateWording, validateBundleAvatars)).toBeNull();
       expect(skipped, "wording codes the app does not know").toEqual([]);
       expect((bundle as ThemeBundle).id).toBe(id);
     });
@@ -222,7 +223,7 @@ describe("the shipped themes/ seasonal data", () => {
 
     it(`${file} still validates once pruned to the pre-paint record`, () => {
       const bundle = readThemesFile(file) as ThemeBundle;
-      expect(validateThemeBundleWith(paintRecordFor(bundle).bundle, file, undefined, null)).toBeNull();
+      expect(validateThemeBundleWith(paintRecordFor(bundle).bundle, file, undefined, null, null)).toBeNull();
     });
   }
 });

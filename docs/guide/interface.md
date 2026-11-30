@@ -125,7 +125,7 @@ A mention only marks a person in the message. The mentioned member is not notifi
 
 Click the avatar on a member's row to open "Member details"; for an outsource member it opens "Outsource details". "Outsource details" has the same wake, change, stop, refocus and avatar actions as "Member details", and also shows the machine, memory used, estimated $, last operation and the "Terminal · TMUX" command. Fields:
 
-- **Avatar, name** — "Change avatar", "Remove avatar"; "Rename".
+- **Avatar, name** — the avatar, "Rename". Below the card, "Avatar" holds the four images described under "Avatar" below, each with "Upload" (or "Replace") and "Remove".
 - **Role** — the role under a staff member's name is a bordered button with a gear; pressing it opens that role in Settings › Roles.
 - **Wake / Stop** — one button that changes with the member's status to Wake, Stop, Accelerated stop or Force stop; Force stop asks you to confirm first.
 - **Model, AI runtime, Effort · Thinking** — the values this member reported the last time it started; "—" if it has never reported them. Model shows the full name of the model actually in use.
@@ -196,7 +196,7 @@ When you use a theme, the icon style may look different; the meaning of each sta
 
 **Avatar**
 
-Only you can change avatars; members cannot change their own avatar or anyone else's. PNG, JPEG, WEBP and GIF are supported (animated ones play), and the file must be 256 KiB or smaller. Avatars appear in the member list, chat, tasks, reply cards, details panels and the Monitor page. If a member has no avatar of its own or the image fails to load, the avatar set by the theme is used, and then the built-in one: the Assistant's is the octopus with headphones from the OffiCraft logo on a solid deep sea-blue background, everyone else's is a person icon. An avatar belongs to the member itself, so renaming the member does not affect it.
+Only you can change avatars; members cannot change their own avatar or anyone else's. Each member has four images: "Default", "Idle", "Waiting" and "Working". PNG, JPEG, WEBP and GIF are supported (animated ones play, unless "Animation" in the theme settings keeps them still), and each file must be 256 KiB or smaller. Avatars appear in the member list, chat, tasks, reply cards, lore, the collection, details panels and the Monitor page, and change with the member's status without reloading the page: online and working shows "Working", waiting shows "Waiting", idle shows "Idle"; offline, waking, stopping, stopped, or a status that is not known shows "Default". An empty "Idle", "Waiting" or "Working" slot shows "Default". The order is: the member's image for that status, the member's default, the theme's image for that status, the theme's avatar, then the built-in one: the Assistant's is the octopus with headphones from the OffiCraft logo on a solid deep sea-blue background, everyone else's is a person icon. An image that fails to load is skipped. An avatar belongs to the member itself, so renaming the member does not affect it.
 
 ### Scheduled messages
 
@@ -606,7 +606,7 @@ Open it with the gear in the top bar. It opens over the current tab; click any t
 - **Security settings** — "Your login lifetime", "Member login lifetime", "Machine login lifetime"; with "Developer mode" on, also "Signing keys".
 - **General settings** — The suggested-reply lists and the due-soon lead time.
 - **Advanced settings** — Every other site-wide setting, ending with "Developer mode".
-- **Theme** — Choose a theme, "Switch by time of day", "Background animation", "Show seasonal theme", plus adding, importing, exporting, editing and deleting themes.
+- **Theme** — Choose a theme, "Switch by time of day", "Animation", "Show seasonal theme", plus adding, importing, exporting, editing and deleting themes.
 - **User guide** — The guide pages you are reading now. It opens to a list of guide pages; click one to open it. The path at the top of the page is "Settings › User guide › the title of this page", and "User guide" goes back to the list.
 
 For the contents of each page and every setting, see [Settings](settings.md). For themes, see [Themes (look and wording)](theme.md).
@@ -618,7 +618,7 @@ In Settings, the avatar menu and their dialogs, a row or a setting whose title d
 ## Avatar menu
 
 - **Profile** — Your name, which you can "Rename".
-- **Preferences** — "Theme" (opens the theme settings: choose a theme, "Switch by time of day", "Background animation", "Show seasonal theme"), "Language" (中文 / English), "Layout" ("Narrow" / "Wide"). Until a language is chosen the console is in English. The login page and the first-time setup page use the station's language once one is chosen, otherwise the language this browser last used; logging out keeps the language.
+- **Preferences** — "Theme" (opens the theme settings: choose a theme, "Switch by time of day", "Animation", "Show seasonal theme"), "Language" (中文 / English), "Layout" ("Narrow" / "Wide"). Until a language is chosen the console is in English. The login page and the first-time setup page use the station's language once one is chosen, otherwise the language this browser last used; logging out keeps the language.
 - **Notification email** — A notification email is required to send notifications. The address is shared with the browser's push service, so use one that can be public; the ⓘ explains this too.
 - **Account security** — "Change password", "Two-factor authentication", "Passkeys". See "Account security and sign-in" on this page and [Protect your studio](security.md).
 - **Log out**

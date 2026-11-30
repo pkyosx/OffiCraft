@@ -35,8 +35,9 @@ import {
   ChatHeaderMemberStory,
   ChatHeaderAssistantStory,
   AssistantDefaultStory,
+  AvatarStateRailStory,
 } from "./stories/AvatarKindStory";
-import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG } from "./stories/avatarKindImages";
+import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG, ANIMATED_GIF } from "./stories/avatarKindImages";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DESK_ASSISTANT: string = JSON.parse(
@@ -61,6 +62,44 @@ function samplePixels({ src, size, points }: { src: string; size: number; points
 
 function expectColorNear(actual: number[], expected: number[], tolerance: number) {
   actual.forEach((channel, i) => expect(Math.abs(channel - expected[i]!)).toBeLessThanOrEqual(tolerance));
+}
+
+for (const viewport of [
+  { width: 1440, height: 790 },
+  { width: 390, height: 844 },
+]) {
+  test(`width ${viewport.width} · rail: each avatar paints its member's state image, the default when offline, and switches without a remount`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const cmp = await mount(<AvatarStateRailStory />);
+    const busy = cmp.locator('[data-testid="busy-member"] .member-card__avatar .avatar__img');
+    await expect(busy).toHaveAttribute("src", ANIMATED_GIF);
+    await expect(
+      cmp.locator('[data-testid="offline-member"] .member-card__avatar .avatar__img'),
+    ).toHaveAttribute("src", MEMBER_IMG);
+    await expect(
+      cmp.locator('[data-testid="outsource-detail-ow-1"] .avatar__img'),
+    ).toHaveAttribute("src", ASSISTANT_IMG);
+    await cmp.getByTestId("toggle-state").click();
+    await expect(busy).toHaveAttribute("src", MEMBER_IMG);
+    await cmp.getByTestId("toggle-state").click();
+    await expect(busy).toHaveAttribute("src", ANIMATED_GIF);
+  });
+
+  test(`width ${viewport.width} · Animation set to still: an animated GIF avatar shows its first frame`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const cmp = await mount(<AvatarStateRailStory motion="still" />);
+    const busy = cmp.locator('[data-testid="busy-member"] .member-card__avatar .avatar__img');
+    await expect(busy).toHaveAttribute("src", /^blob:/);
+    const src = (await busy.getAttribute("src"))!;
+    const [first] = await page.evaluate(samplePixels, { src, size: 1, points: [[0, 0]] as [number, number][] });
+    expectColorNear(first!, [255, 0, 0], 8);
+  });
 }
 
 for (const width of [1280, 390]) {

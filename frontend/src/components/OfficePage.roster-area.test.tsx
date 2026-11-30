@@ -10,7 +10,7 @@
 //     正職 → #settings/roles/new (角色誌 create mode), 外包 → the cap popover.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, waitFor, fireEvent, screen, within } from "@testing-library/react";
+import { act, render, waitFor, fireEvent, screen, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { OfficePage } from "./OfficePage";
@@ -21,6 +21,7 @@ import {
   __injectMockMember,
   __injectMockOutsourceWorker,
   __injectMockTask,
+  __updateMockMember,
 } from "../api/mock";
 import type { TaskView } from "../api/adapter";
 
@@ -334,5 +335,98 @@ describe("OfficePage — chat groups", () => {
     expect(
       Array.from(container.querySelectorAll('[role="option"]'), (o) => o.textContent),
     ).toEqual(["Mira特助", "Beto後端", "Clara前端", "O-2", "O-1"]);
+  });
+});
+
+describe("OfficePage — avatars follow each member's activity", () => {
+  const wireActivity = (state: "busy" | "waiting" | "idle") => ({
+    state,
+    busy_since: null,
+    main_state: "idle",
+    subagents: [],
+    waits: [],
+    ts: 1_700_000_000,
+  });
+
+  it("switches the roster card, the chat header and the outsource row with the activity a member delta brings, and shows the default when not online", async () => {
+    __updateMockMember("mira", {
+      presence: "online",
+      activity: wireActivity("busy"),
+      avatar_url: "/api/chat/attachment/mira-default",
+      avatar_state_urls: {
+        idle: "/api/chat/attachment/mira-idle",
+        waiting: "",
+        busy: "/api/chat/attachment/mira-busy",
+      },
+    });
+    const worker = {
+      id: "ow-mood",
+      codename: "O-7",
+      model: "opus",
+      effort: "high",
+      taskId: "t-mood",
+      presence: "online" as const,
+      avatarUrl: "/api/chat/attachment/ow-default",
+      avatarStateUrls: { waiting: "/api/chat/attachment/ow-waiting" },
+      activity: { state: "waiting" as const, busySince: null, subagents: [], waits: [] },
+    };
+    __injectMockOutsourceWorker(worker);
+    window.location.hash = "#office/chat/mira";
+
+    const { container, findByTestId } = renderOffice();
+    const shown = () => ({
+      card: container.querySelector(".member-card__avatar .avatar__img")?.getAttribute("src"),
+      header: container.querySelector(".chat__header .avatar__img")?.getAttribute("src"),
+    });
+    await waitFor(() =>
+      expect(shown()).toEqual({
+        card: "/api/chat/attachment/mira-busy",
+        header: "/api/chat/attachment/mira-busy",
+      }),
+    );
+
+    act(() => __updateMockMember("mira", { activity: wireActivity("waiting") }));
+    await waitFor(() =>
+      expect(shown()).toEqual({
+        card: "/api/chat/attachment/mira-default",
+        header: "/api/chat/attachment/mira-default",
+      }),
+    );
+    act(() => __updateMockMember("mira", { activity: wireActivity("idle") }));
+    await waitFor(() => expect(shown().card).toBe("/api/chat/attachment/mira-idle"));
+    act(() => __updateMockMember("mira", { presence: "stopping" }));
+    await waitFor(() => expect(shown().card).toBe("/api/chat/attachment/mira-default"));
+
+    fireEvent.click(await findByTestId("office-tab-outsource"));
+    const row = () =>
+      container.querySelector('[data-testid="outsource-row-ow-mood"] .avatar__img')?.getAttribute("src");
+    await waitFor(() => expect(row()).toBe("/api/chat/attachment/ow-waiting"));
+    worker.presence = "offline" as never;
+    act(() => __updateMockMember("mira", {}));
+    await waitFor(() => expect(row()).toBe("/api/chat/attachment/ow-default"));
+  });
+});
+
+describe("OfficePage — the member detail's avatar editor", () => {
+  it("stores an upload in the slot it was made in and a removal clears only that slot", async () => {
+    window.location.hash = "#office/member/mira";
+    const { findByTestId } = renderOffice();
+    const editor = await findByTestId("avatar-editor");
+    const images = () =>
+      Array.from(editor.querySelectorAll(".avatar-editor__slot")).map(
+        (slot) => !!slot.querySelector("img.avatar__img") && !slot.querySelector(".avatar-editor__empty"),
+      );
+    const slot = (name: string) => within(within(editor).getByRole("group", { name }));
+    const png = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "busy.png", { type: "image/png" });
+
+    fireEvent.change(slot("工作中").getByLabelText("更換頭像"), { target: { files: [png] } });
+    await waitFor(() => expect(slot("工作中").queryByRole("button", { name: "移除" })).not.toBeNull());
+    expect(slot("閒置").queryByRole("button", { name: "移除" })).toBeNull();
+    expect(slot("等待中").queryByRole("button", { name: "移除" })).toBeNull();
+    expect(images().slice(1)).toEqual([false, false, true]);
+
+    fireEvent.click(slot("工作中").getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(slot("工作中").queryByRole("button", { name: "移除" })).toBeNull());
+    expect(images().slice(1)).toEqual([false, false, false]);
   });
 });

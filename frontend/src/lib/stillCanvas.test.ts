@@ -33,6 +33,16 @@ function riff(fourcc: string, payload: number[]): number[] {
   return [..."RIFF"].map((c) => c.charCodeAt(0)).concat([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24], body);
 }
 
+const GIF_HEADER = [..."GIF89a"].map((c) => c.charCodeAt(0));
+// 1×1 screen with a 2-colour global table.
+const GIF_SCREEN = [1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 255, 255, 255];
+const GIF_FRAME = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0x02, 0x02, 0x44, 0x01, 0x00];
+const GIF_LOOP = [0x21, 0xff, 0x0b, ..."NETSCAPE2.0"].map((c) => (typeof c === "string" ? c.charCodeAt(0) : c)).concat([0x03, 0x01, 0, 0, 0x00]);
+const GIF_DELAY = [0x21, 0xf9, 0x04, 0x04, 0x0a, 0x00, 0x00, 0x00];
+// A local colour table on the second frame, so the walk must skip it.
+const GIF_FRAME_LCT = [0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0x80, 0, 0, 0, 9, 9, 9, 0x02, 0x02, 0x44, 0x01, 0x00];
+const GIF_END = [0x3b];
+
 describe("isAnimatedImage", () => {
   it("is true for an animated WebP, including the shipped desk and seasonal canvases", () => {
     expect(isAnimatedImage(realCanvas("modern-office-desk-day.theme.json"))).toBe(true);
@@ -43,6 +53,25 @@ describe("isAnimatedImage", () => {
   it("is true for an APNG, also when another chunk sits between IHDR and acTL", () => {
     expect(isAnimatedImage(dataUri("image/png", [...PNG_SIG, ...IHDR, ...ACTL, ...IDAT, ...IEND]))).toBe(true);
     expect(isAnimatedImage(dataUri("image/png", [...PNG_SIG, ...IHDR, ...TEXT, ...ACTL, ...IDAT, ...IEND]))).toBe(true);
+  });
+
+  it("is true for a GIF with more than one frame, with or without the loop extension", () => {
+    expect(
+      isAnimatedImage(
+        dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_LOOP, ...GIF_DELAY, ...GIF_FRAME, ...GIF_DELAY, ...GIF_FRAME_LCT, ...GIF_END])
+      )
+    ).toBe(true);
+    expect(
+      isAnimatedImage(dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_FRAME, ...GIF_FRAME, ...GIF_END]))
+    ).toBe(true);
+  });
+
+  it("is false for a one-frame GIF, also one carrying the loop extension, and for a cut-off GIF", () => {
+    expect(isAnimatedImage(dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_FRAME, ...GIF_END]))).toBe(false);
+    expect(
+      isAnimatedImage(dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_LOOP, ...GIF_DELAY, ...GIF_FRAME, ...GIF_END]))
+    ).toBe(false);
+    expect(isAnimatedImage(dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_FRAME.slice(0, 12)]))).toBe(false);
   });
 
   it("is false for still PNG, JPEG and WebP images", () => {
@@ -110,6 +139,16 @@ describe("stillFrameUrl", () => {
     expect(b).toBe("blob:still-1");
     expect(await stillFrameUrl(uri)).toBe("blob:still-1");
     expect(enc.convertedFrames()).toBe(1);
+  });
+
+  it("resolves null for an image that is not animated without converting it, and a blob URL for an animated GIF", async () => {
+    const enc = stubFrameEncoder();
+    expect(await stillFrameUrl(dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_FRAME, ...GIF_END]))).toBeNull();
+    expect(await stillFrameUrl(dataUri("image/png", [...PNG_SIG, ...IHDR, ...IDAT, ...IEND]))).toBeNull();
+    expect(enc.convertedFrames()).toBe(0);
+    expect(
+      await stillFrameUrl(dataUri("image/gif", [...GIF_HEADER, ...GIF_SCREEN, ...GIF_FRAME, ...GIF_FRAME, ...GIF_END]))
+    ).toBe("blob:still-1");
   });
 
   it("resolves null when the browser cannot decode the image, and a blob URL once it can", async () => {

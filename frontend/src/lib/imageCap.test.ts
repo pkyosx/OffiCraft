@@ -26,11 +26,10 @@ import {
   MAX_NAV_ICON_VALUE_LEN,
   MAX_BACKGROUND_BYTES,
   MAX_BACKGROUND_VALUE_LEN,
-  validateAvatars,
-  validateAvatarStates,
   validateNavIcons,
   validateBackgrounds,
 } from "./themeBundleCore";
+import { validateAvatars, validateAvatarStates } from "./themeAvatars";
 
 const CASES_PATH = join(
   dirname(fileURLToPath(import.meta.url)),

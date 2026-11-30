@@ -370,15 +370,29 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     expect(screen.getByRole("tooltip").textContent).toBe("離線");
   });
 
-  it("with the owner's avatar editor, the identity card keeps the presence dot on the avatar image, not beside the upload button", () => {
-    const { getByTestId } = renderPanel(mkMember({ status: "online", lifecycle: "online" }), {
-      onUpdateAvatar: async () => {},
-      onRemoveAvatar: async () => {},
-    });
+  it("with the owner's avatar editor, the identity card shows the avatar for the member's state with the presence dot on it, and the four-slot editor sits in its own card", () => {
+    const { getByTestId } = renderPanel(
+      mkMember({
+        status: "online",
+        lifecycle: "online",
+        avatarUrl: "/a/default",
+        avatarStateUrls: { busy: "/a/busy" },
+        activity: { state: "busy", busySince: null, subagents: [], waits: [] },
+      }),
+      {
+        onUpdateAvatar: async () => {},
+        onRemoveAvatar: async () => {},
+      },
+    );
     const corner = getByTestId("mp-identity-presence").closest(".presence-avatar")!;
-    expect(corner.querySelector(".avatar")).not.toBeNull();
-    expect(corner.querySelector(".avatar-editor__button")).toBeNull();
+    expect(corner.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/busy");
+    expect(corner.closest(".mp-identity")!.querySelector(".avatar-editor")).toBeNull();
     expect(getByTestId("mp-identity-presence").getAttribute("aria-label")).toBe("線上");
+    const editorCard = getByTestId("avatar-editor").parentElement!;
+    expect(editorCard.querySelector(".mp-card__title")?.textContent).toBe("頭像");
+    expect(
+      Array.from(editorCard.querySelectorAll(".avatar-editor__label")).map((l) => l.textContent),
+    ).toEqual(["預設", "閒置", "等待中", "工作中"]);
   });
 
   it("the identity card carries the presence dot on the avatar corner and the status icon right before the name, which pins its hint instead of opening a dialog", () => {

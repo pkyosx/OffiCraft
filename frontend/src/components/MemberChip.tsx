@@ -1,9 +1,9 @@
 import { Avatar } from "./Avatar";
 import { ChatBubbleIcon } from "./icons";
-import type { AvatarKind } from "../lib/themeBundle";
+import type { AvatarSource } from "../lib/avatarKind";
 import "./card-meta.css";
 
-type ChipAvatar = { kind: AvatarKind | null; src?: string } | null;
+type ChipAvatar = AvatarSource | null;
 
 /** A person on a card's label/value row (負責人、建立者、前任、開卡人、撰寫人):
  * avatar and name. The CT guard (MemberChatChipStory) mounts this component. */
@@ -20,7 +20,7 @@ export function MemberChip({
 }) {
   return (
     <span className="card-meta__chip" data-testid={testId}>
-      {avatar ? <Avatar size={18} kind={avatar.kind} src={avatar.src} /> : null}
+      {avatar ? <Avatar size={18} {...avatar} /> : null}
       <span className="card-meta__chip-name" data-testid={nameTestId} title={name}>
         {name}
       </span>
@@ -56,7 +56,7 @@ export function MemberChatChip({
       data-testid={testId}
       onClick={onOpen}
     >
-      {avatar ? <Avatar size={18} kind={avatar.kind} src={avatar.src} /> : null}
+      {avatar ? <Avatar size={18} {...avatar} /> : null}
       <span className="card-meta__chip-name" data-testid={nameTestId} title={name}>
         {name}
       </span>

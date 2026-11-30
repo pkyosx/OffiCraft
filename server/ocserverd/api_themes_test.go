@@ -334,6 +334,18 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 			message: `invalid request body: json: unknown field "offline"`,
 		},
 		{
+			name: "a null state image",
+			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
+				`"avatarStates":{"staff":{"idle":null}}}`,
+			message: `invalid request body: avatarStates: state "idle" must be an image, not null`,
+		},
+		{
+			name: "a null role in avatarStates",
+			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
+				`"avatarStates":{"staff":null}}`,
+			message: `invalid request body: avatarStates: a role's state images must be an object, not null`,
+		},
+		{
 			name: "an SVG state image",
 			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
 				`"avatarStates":{"staff":{"busy":"data:image/svg+xml;base64,PHN2Zy8+"}}}`,

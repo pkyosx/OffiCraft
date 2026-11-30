@@ -21,6 +21,7 @@ import {
   __injectMockTask,
   __injectMockTaskType,
   __injectMockOutsourceWorker,
+  __updateMockMember,
 } from "../api/mock";
 import type { TaskArtifactView } from "../api/adapter";
 import type { MockTaskRow } from "../api/mock";
@@ -315,6 +316,24 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     expect(window.location.hash).toBe(
       `#office/chat/mira/compose/${encodeURIComponent(task.taskNo)}`
     );
+  });
+
+  it("the assignee's avatar is the one for their activity state, and switches when a member delta changes it", async () => {
+    __updateMockMember("mira", {
+      presence: "online",
+      activity: { state: "busy", busy_since: null, main_state: "idle", subagents: [], waits: [], ts: 1 },
+      avatar_url: "/api/chat/attachment/mira",
+      avatar_state_urls: { idle: "/api/chat/attachment/mira-idle", waiting: "", busy: "/api/chat/attachment/mira-busy" },
+    });
+    __injectMockTask(mkTask({ title: "看狀態", executorId: "mira" }));
+    const { findByTestId } = renderPage();
+    const link = await findByTestId("task-assignee-link");
+    const shown = () => link.querySelector(".avatar__img")?.getAttribute("src");
+    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira-busy"));
+    __updateMockMember("mira", {
+      activity: { state: "idle", busy_since: null, main_state: "idle", subagents: [], waits: [], ts: 2 },
+    });
+    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira-idle"));
   });
 
   it("外包 executor chip shows the bare 代號 — no 外包 prefix, model or effort — and so does the message box", async () => {

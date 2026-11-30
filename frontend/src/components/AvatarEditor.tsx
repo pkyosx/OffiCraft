@@ -1,35 +1,46 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import {
   AVATAR_MIME_WHITELIST,
+  AVATAR_STATES,
   MAX_AVATAR_BYTES,
   type AvatarKind,
+  type AvatarState,
 } from "../lib/themeBundle";
-import type { MemberLifecycle } from "../types";
+import type { MemberAvatarStateUrls } from "../types";
 import { Avatar } from "./Avatar";
-import { PresenceAvatar } from "./PresenceAvatar";
+import "./member-detail.css";
 
 const AVATAR_MIMES = new Set<string>(AVATAR_MIME_WHITELIST);
+const SLOT_SIZE = 52;
 
 interface AvatarEditorProps {
-  size?: number;
   kind: AvatarKind;
+  /** The personal default image. */
   src?: string;
-  onUpload: (file: File) => Promise<void>;
-  onRemove: () => Promise<void>;
-  presence?: { status: MemberLifecycle | undefined; dotTestId?: string };
+  stateSrcs?: MemberAvatarStateUrls;
+  /** `state` undefined = the default image. */
+  onUpload: (file: File, state?: AvatarState) => Promise<void>;
+  onRemove: (state?: AvatarState) => Promise<void>;
 }
 
-/** Owner-only editor for one stable member id's personal image. */
-export function AvatarEditor({
-  size = 52,
-  kind,
-  src,
+function AvatarSlot({
+  label,
+  hint,
+  picture,
+  filled,
   onUpload,
   onRemove,
-  presence,
-}: AvatarEditorProps) {
+}: {
+  label: string;
+  hint: string;
+  picture: React.ReactNode;
+  filled: boolean;
+  onUpload: (file: File) => Promise<void>;
+  onRemove: () => Promise<void>;
+}) {
   const { t } = useI18n();
+  const labelId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const uploadButtonRef = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
@@ -66,24 +77,20 @@ export function AvatarEditor({
       setError(t.mp.avatarSaveError);
     } finally {
       setBusy(false);
-      // Removing src unmounts the focused remove button. Return keyboard focus
-      // to the stable visible action instead of dropping it to <body>. Defer
-      // until React has committed disabled=false; browsers ignore focus() on a
-      // disabled button.
+      // Removing the image unmounts the focused remove button; focus goes back
+      // to this slot's upload button once it is enabled again (browsers ignore
+      // focus() on a disabled button).
       window.setTimeout(() => uploadButtonRef.current?.focus(), 0);
     }
   }
 
   return (
-    <div className="avatar-editor">
-      {/* The dot wraps the image only: around the whole editor it lands beside the upload button. */}
-      {presence ? (
-        <PresenceAvatar presence={presence.status} dotTestId={presence.dotTestId}>
-          <Avatar size={size} kind={kind} src={src} />
-        </PresenceAvatar>
-      ) : (
-        <Avatar size={size} kind={kind} src={src} />
-      )}
+    <div className="avatar-editor__slot" role="group" aria-labelledby={labelId}>
+      <span className="avatar-editor__label" id={labelId}>
+        {label}
+      </span>
+      {picture}
+      {hint ? <span className="avatar-editor__hint">{hint}</span> : null}
       <div className="avatar-editor__actions">
         <input
           ref={inputRef}
@@ -102,16 +109,16 @@ export function AvatarEditor({
           disabled={busy}
           onClick={() => inputRef.current?.click()}
         >
-          {busy ? t.mp.avatarBusy : t.mp.avatarUpload}
+          {busy ? t.mp.avatarBusy : filled ? t.mp.avatarSlotReplace : t.mp.avatarSlotUpload}
         </button>
-        {src ? (
+        {filled ? (
           <button
             type="button"
             className="avatar-editor__button avatar-editor__button--remove"
             disabled={busy}
             onClick={() => void remove()}
           >
-            {t.mp.avatarRemove}
+            {t.mp.avatarSlotRemove}
           </button>
         ) : null}
         {error ? (
@@ -120,6 +127,48 @@ export function AvatarEditor({
           </span>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** Owner-only editor for one stable member id's personal images: the default
+ * one and one per activity state. */
+export function AvatarEditor({ kind, src, stateSrcs, onUpload, onRemove }: AvatarEditorProps) {
+  const { t } = useI18n();
+  return (
+    <div className="avatar-editor" data-testid="avatar-editor">
+      <AvatarSlot
+        label={t.mp.avatarSlotDefault}
+        hint={src ? "" : t.mp.avatarSlotThemeHint}
+        picture={<Avatar size={SLOT_SIZE} kind={kind} src={src} />}
+        filled={!!src}
+        onUpload={(file) => onUpload(file)}
+        onRemove={() => onRemove()}
+      />
+      {AVATAR_STATES.map((state) => {
+        const url = stateSrcs?.[state];
+        return (
+          <AvatarSlot
+            key={state}
+            label={t.activity.state[state]}
+            hint={url ? "" : t.mp.avatarSlotDefaultHint}
+            picture={
+              url ? (
+                <Avatar size={SLOT_SIZE} kind={kind} src={url} />
+              ) : (
+                <span
+                  className="avatar-editor__empty"
+                  style={{ width: SLOT_SIZE, height: SLOT_SIZE }}
+                  aria-hidden="true"
+                />
+              )
+            }
+            filled={!!url}
+            onUpload={(file) => onUpload(file, state)}
+            onRemove={() => onRemove(state)}
+          />
+        );
+      })}
     </div>
   );
 }

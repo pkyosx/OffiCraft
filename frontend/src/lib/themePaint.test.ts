@@ -170,16 +170,23 @@ describe("readValidatedPaint — ACCEPTS the valid rich record", () => {
     expect(readValidatedPaint()).toEqual(VALID_RICH_BUNDLE);
   });
 
-  it("paintRecordFor prunes wording, so a wording-bearing bundle is still writable", () => {
+  it("paintRecordFor prunes wording and avatars, so such a bundle is still writable — and a record carrying avatars reads as nothing", () => {
+    const png = "data:image/png;base64,iVBORw0KGgo=";
     const withWording = {
       ...VALID_RICH_BUNDLE,
       wording: { "zh-Hant": { "app.title": "x" } },
+      avatars: { staff: png },
+      avatarStates: { staff: { busy: png } },
     };
     const rec = paintRecordFor(withWording);
     expect(rec.bundle.wording).toBeUndefined();
+    expect(rec.bundle.avatars).toBeUndefined();
+    expect(rec.bundle.avatarStates).toBeUndefined();
     seed(JSON.stringify(rec));
-    // …and the pruned record passes the wordingFn=null path.
     expect(readValidatedPaint()).toEqual(VALID_RICH_BUNDLE);
+
+    seed(JSON.stringify({ ...rec, bundle: { ...rec.bundle, avatarStates: { staff: { busy: png } } } }));
+    expect(readValidatedPaint()).toBeNull();
   });
 });
 

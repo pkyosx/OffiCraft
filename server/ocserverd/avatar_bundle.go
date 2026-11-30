@@ -14,7 +14,10 @@ package main
 // so a bundle rejected offline is rejected online for the identical reason.
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -303,9 +306,31 @@ func validateNavIcons(navIcons *map[string]string, where string) error {
 	return nil
 }
 
-// Unknown state keys are not checked here: the theme write paths decode
-// ThemeAvatarStateImagesDTO strictly (422), and /api/theme/fetch hands back
-// raw text that the cockpit's validator refuses.
+// UnmarshalJSON refuses null where the generated *string fields would read it
+// as "absent": the cockpit validator refuses it, as both sides do for avatars.
+// It decodes strictly itself, because a custom unmarshaler does not inherit the
+// caller's DisallowUnknownFields.
+func (d *ThemeAvatarStateImagesDTO) UnmarshalJSON(raw []byte) error {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return errors.New("avatarStates: a role's state images must be an object, not null")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	for state, value := range fields {
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return fmt.Errorf("avatarStates: state %q must be an image, not null", state)
+		}
+	}
+	type plain ThemeAvatarStateImagesDTO
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode((*plain)(d))
+}
+
+// Unknown state keys and null values never reach here: UnmarshalJSON above
+// refuses them on every path that decodes a bundle.
 func validateAvatarStates(states *map[string]ThemeAvatarStateImagesDTO, where string) error {
 	if states == nil {
 		return nil

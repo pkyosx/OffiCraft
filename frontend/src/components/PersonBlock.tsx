@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Avatar } from "./Avatar";
-import type { AvatarKind } from "../lib/themeBundle";
+import type { AvatarSource } from "../lib/avatarKind";
 import "./person-block.css";
 
 /** The person a card is about, under its first line: the asker on a reply
@@ -18,7 +18,7 @@ export function PersonBlock({
   nameTestId,
 }: {
   name: string;
-  avatar: { kind: AvatarKind; src?: string } | null;
+  avatar: AvatarSource | null;
   /** A string is one line cut with 「…」; a node lays out its own lines. */
   sub?: ReactNode;
   /** The avatar button's name and tooltip, e.g. 傳訊息給開卡人. */
@@ -28,7 +28,7 @@ export function PersonBlock({
   avatarTestId?: string;
   nameTestId?: string;
 }) {
-  const glyph = avatar ? <Avatar size={34} kind={avatar.kind} src={avatar.src} /> : null;
+  const glyph = avatar ? <Avatar size={34} {...avatar} /> : null;
   return (
     <div className="person-block" data-testid={testId}>
       {glyph &&

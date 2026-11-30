@@ -83,4 +83,16 @@ describe("useMembers light (T-cf91)", () => {
     // And each of those refetches keeps the light flag.
     expect(h.listMembers.mock.calls[2][0]).toEqual({ light: true });
   });
+
+  it("with activity, reads the full projection on the light topics only", async () => {
+    renderHook(() => useMembers({ light: true, activity: true }));
+    await waitFor(() => expect(h.listMembers).toHaveBeenCalledTimes(1));
+    emit("chat");
+    emit("chat_read");
+    await Promise.resolve();
+    expect(h.listMembers).toHaveBeenCalledTimes(1);
+    emit("member");
+    await waitFor(() => expect(h.listMembers).toHaveBeenCalledTimes(2));
+    expect(h.listMembers.mock.calls).toEqual([[undefined], [undefined]]);
+  });
 });

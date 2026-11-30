@@ -435,6 +435,7 @@ describe("validateAvatarStates", () => {
       'theme: avatarStates kind "boss" is not allowed (only assistant, outsource, staff)',
     ],
     ["a role mapped to a string", { staff: okPng }, "theme: avatarStates[staff] must be an object"],
+    ["a role mapped to null", { staff: null }, "theme: avatarStates[staff] must be an object"],
     [
       "a state no member reports",
       { staff: { offline: okPng } },

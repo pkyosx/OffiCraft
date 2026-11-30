@@ -1,10 +1,9 @@
-import type { AvatarKind } from "./themeBundle";
+import type { AvatarKind, AvatarState } from "./themeBundle";
+import type { MemberActivity, MemberAvatarStateUrls, MemberLifecycle } from "../types";
 
-/** Resolve the per-role avatar kind for a 正職 render point from a member-like
- * object (T-ea81). An outsource worker (id "ow-…", the codebase's outsource-id
- * convention, or kind "outsource") → "outsource"; an assistant-role member →
- * "assistant"; anything else → "staff". The owner has no member object and no
- * role avatar, so it never routes through here. */
+/** The role avatar kind of a member-like row: an outsource worker (id "ow-…"
+ * or kind "outsource") → "outsource"; an assistant-role member → "assistant";
+ * anyone else → "staff". The owner has no role avatar and never routes here. */
 export function avatarKindForMember(m: {
   id?: string;
   kind?: string;
@@ -13,4 +12,43 @@ export function avatarKindForMember(m: {
   if (m.id?.startsWith("ow-") || m.kind === "outsource") return "outsource";
   if (m.role === "assistant") return "assistant";
   return "staff";
+}
+
+/** Everything Avatar needs to draw one person. `state` picks the per-state
+ * images; null or absent draws the default ones. */
+export interface AvatarSource {
+  kind: AvatarKind | null;
+  src?: string;
+  stateSrcs?: MemberAvatarStateUrls;
+  state?: AvatarState | null;
+}
+
+/** The activity state whose image a member shows: only an online member with a
+ * reported activity has one. Waking, stopping, offline, stopped and "status
+ * unknown" all show the default image (owner ruling). */
+export function avatarStateFor(
+  presence: MemberLifecycle | string | undefined,
+  activity: MemberActivity | null | undefined,
+): AvatarState | null {
+  return presence === "online" && activity ? activity.state : null;
+}
+
+/** The avatar of a member row (staff `lifecycle` or worker `presence`). Pass
+ * the row a live roster hook keeps, so the picture follows the member's state. */
+export function memberAvatar(m: {
+  id?: string;
+  kind?: string;
+  role?: string;
+  avatarUrl?: string;
+  avatarStateUrls?: MemberAvatarStateUrls;
+  activity?: MemberActivity | null;
+  lifecycle?: MemberLifecycle;
+  presence?: MemberLifecycle | string;
+}): AvatarSource {
+  return {
+    kind: avatarKindForMember(m),
+    src: m.avatarUrl,
+    stateSrcs: m.avatarStateUrls,
+    state: avatarStateFor(m.lifecycle ?? m.presence, m.activity),
+  };
 }
