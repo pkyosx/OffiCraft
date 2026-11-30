@@ -24,7 +24,7 @@ paths:
 
 ## 首設與伺服器設定
 
-real mode 的 AuthGate：有 token 直接進 App；無 token 先打一次公開 auth/status，未設密碼進 FirstRunPage，已設密碼進 LoginPage。auth/status 帶站台的 `display_language`：zh／en 就採用並寫進語言快取（跟登入 reconcile 一樣，站台的值蓋過快取），""（沒選過）保留快取，沒有快取就是預設的英文。登出（`resetPreferences`）不動語言。啟用碼可由 query 預填，set-password 成功後直接保存新 token，並以 history.replaceState 移除網址中的 code。網址帶 `?login=`（host 上 `ocserverd login-link` 印的一次性登入連結）時，掛載當下就移除它，並在 "checking" 兌換——已有 token 也照樣兌換（手機上殘留的舊 token 不可默默吞掉有效連結）：成功換上新 token 進 App；失敗時原本有 token 就保留它進 App、不顯示提示，沒有 token 才回登入牆並顯示失效提示（429 顯示節流訊息）。兌換一次頁面載入只送一次——碼是一次性的，StrictMode 重跑 effect 再送一次會把好連結變成拒絕。mock mode 不走這面牆。
+real mode 的 AuthGate：有 token 直接進 App；無 token 先打一次公開 auth/status，未設密碼進 FirstRunPage，已設密碼進 LoginPage。auth/status 帶站台的 `display_language`：zh／en 就採用並寫進語言快取（跟登入 reconcile 一樣，站台的值蓋過快取），""（沒選過）保留快取，沒有快取就是預設的英文。登出（`resetPreferences`）不動語言。啟用碼可由 query 預填，set-password 成功後直接保存新 token，並以 history.replaceState 移除網址中的 code。網址帶 `?login=`（host 上 `ocserverd login-link` 印的一次性登入連結）時，掛載當下就移除它，並在 "checking" 兌換——已有 token 也照樣兌換（手機上殘留的舊 token 不可默默吞掉有效連結）：成功換上新 token 進 App；失敗時原本有 token 就保留它進 App、不顯示提示，沒有 token 才回登入牆並顯示失效提示（429 顯示節流訊息）。兌換一次頁面載入只送一次——碼是一次性的，StrictMode 重跑 effect 再送一次會把好連結變成拒絕。遠端 http 頁面不會走到兌換（見 pre-paint）。mock mode 不走這面牆。
 
 設定 › 主題沒有分頁，是上下兩張帶標題列的卡（`.doc-card__head` 的外框）：「外觀」（標題列右邊是恢復預設，先確認）與「主題庫」（右邊是匯入、新增；列表不畫縮圖，免得為了縮圖下載主題包）。外觀這張卡就是 `ThemeAppearancePanel`（選主題、時間表、背景動畫、應景主題開關、恢復預設），兩個宿主：設定頁直接展開它（owner：「直接展開好了，不用再另外跳」），沒存的列由 ThemeSettings 持有、進出匯入／編輯畫面仍在，離開頁面才丟；ProfileDropdown 的 preferences（「主題」標籤下）放一整列可點的 `ThemeEntryRow`（畫面上那套的縮圖、名稱、名稱下一行的小標——時間表那一格「依時段」、應景主題蓋過時「應景」——與箭頭），點了開「主題設定」對話框（`ThemeAppearanceDialog`，裡面就是這張卡，標題列只留恢復預設，不重複「外觀」）。preferences 另有語言與版面。主題庫的列不能點選套用（owner 2026-11-05）。對話框 portal 到 body；從 preferences 開時選單同時收起（不然它疊在對話框上），對話框由 ProfileDropdown 在收起狀態下繼續 render，關閉時焦點回到頭像按鈕。settings 經 getServerSettings/patchServerSettings 即時生效，載入失敗就不渲染設定區，不捏預設。settings 只帶「現在選哪一套主題」（display_theme）、是否顯示應景主題（display_seasonal_theme）與依時間切換的時間表（display_theme_schedule），主題本身不在其中——見「主題編輯與清單」。密碼 set/change 不走會把 401 轉成登出的 typed client，而走 credentialPost；成功後換上 server 新 token。
 
@@ -75,6 +75,8 @@ theme.css 內建主題（office、office-light）的顏色以 repo 根目錄 `th
 動態的 canvas（animated WebP、APNG）可以只畫第一格：provider 套上主題後把它轉成一張靜態 blob 圖寫進 `--canvas-bg-image-still`（同一套鋪法、記進 ledger，換主題時一起清），CSS 有它就優先用它。何時轉由外觀卡的「背景動畫」決定：自動（預設）只在觸控裝置（`(hover: none)`，主要輸入無法 hover）轉，不看寬度與方向——手機橫放、平板照樣靜止，用滑鼠的電腦縮到手機寬度照樣播放；版面的 720 斷點與它無關。靜止是任何裝置都轉、播放從不轉。這個選項只存在這台瀏覽器的 localStorage（`oc.bgMotion`），不送 server、不跟著 settings 同步，登出（`resetPreferences`）也不清；provider 以 `bgMotion`／`setBgMotion` 提供、寫到根元素的 `data-bg-motion`，改了立即生效；恢復預設也把它改回自動。選項文字只寫「自動／播放／靜止」，「自動」的意思寫在名稱下的提示行（`themeBgMotionSub`），select 用 `param-select` 依內容定寬、手機寬也跟名稱同一行；不要把說明塞回選項，也不要套 `ts-pick-row`（會把 select 擠到下一行）。「自動」的條件在 TS 只寫在 stillCanvas.ts 的 `AUTO_STILL_QUERY`、CSS 只寫在 global.css 那條 media query，改一邊要改另一邊。pre-paint 不轉，所以開頁到轉好之前會先畫一下動畫；轉檔失敗或第一格全透明就一直畫動畫。`--canvas-bg-image-still` 不可在 theme.css 宣告預設值，否則 fallback 永遠不生效。
 
 ## pre-paint
+
+pre-paint 最先做的事是把遠端（localhost／127.0.0.1 以外）的 http 頁面以 `location.replace` 換成同一網址的 https；這時 main.tsx 也呼叫同一個 replace 並且不 render，所以 `?login=` 的碼不會在遠端 http 上兌換。判斷本機的規則在 `lib/httpsRedirect.ts`，必須與 server/ocserverd/base_scheme_t78.go 的 `isLoopbackHost` 完全一致（JS 的測試表抄 Go 的案例），改一邊要改另一邊。
 
 pre-React 上色的三道守衛分工固定：記錄驗證、build artifact 形狀、真實瀏覽器逐幀載入。fixtures 由 paintFixtures.ts 統一，stub server 使用的 JSON twin 要由測試 deep-compare。
 

@@ -4,6 +4,7 @@ import { I18nProvider } from "./i18n";
 import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
 import { diffRouteFromLocation } from "./lib/diffLink";
+import { httpsRedirectTarget } from "./lib/httpsRedirect";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -25,16 +26,25 @@ import "./styles/global.css";
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <I18nProvider>
-      {diffRoute === null ? (
-        <AuthGate />
-      ) : diffRoute.sig !== undefined ? (
-        <DiffPage params={diffRoute} />
-      ) : (
-        <AuthGate authed={<DiffPage params={diffRoute} />} />
-      )}
-    </I18nProvider>
-  </StrictMode>
-);
+// Rendering on a remote http page would put the login wall on screen and could
+// redeem a one-time ?login= code over plain http. prePaint has normally already
+// started this replace; repeating it keeps a failed pre-paint from leaving a
+// blank page.
+const httpsTarget = httpsRedirectTarget(window.location);
+if (httpsTarget !== null) {
+  window.location.replace(httpsTarget);
+} else {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <I18nProvider>
+        {diffRoute === null ? (
+          <AuthGate />
+        ) : diffRoute.sig !== undefined ? (
+          <DiffPage params={diffRoute} />
+        ) : (
+          <AuthGate authed={<DiffPage params={diffRoute} />} />
+        )}
+      </I18nProvider>
+    </StrictMode>
+  );
+}

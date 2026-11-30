@@ -101,6 +101,46 @@ describe("prePaint", () => {
     expect(root.style.getPropertyValue("color-scheme")).toBe("dark");
   });
 
+  describe("on the page's address", () => {
+    const original = window.location;
+    afterEach(() => {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    });
+    function at(url: string) {
+      const replace = vi.fn();
+      const u = new URL(url);
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: { protocol: u.protocol, host: u.host, href: u.href, replace },
+      });
+      return replace;
+    }
+
+    it("a remote http address is replaced by its https twin, query and hash intact", async () => {
+      const replace = at("http://officraft-x.hardcoretech.link/?login=abc#tasks/T-1");
+
+      await runPrePaint();
+
+      expect(replace.mock.calls).toEqual([["https://officraft-x.hardcoretech.link/?login=abc#tasks/T-1"]]);
+    });
+
+    it("a remote http address without a query is replaced by its https twin too", async () => {
+      const replace = at("http://station.example.com/#tasks");
+
+      await runPrePaint();
+
+      expect(replace.mock.calls).toEqual([["https://station.example.com/#tasks"]]);
+    });
+
+    it("a local http address is left where it is", async () => {
+      const replace = at("http://127.0.0.1:7755/?code=xyz");
+
+      await runPrePaint();
+
+      expect(replace).not.toHaveBeenCalled();
+    });
+  });
+
   it("an unknown stored id leaves the document untouched", async () => {
     localStorage.setItem(LS_THEME, "ghost");
 

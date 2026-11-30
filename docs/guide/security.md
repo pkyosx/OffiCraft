@@ -18,6 +18,8 @@ By default, the console can only be opened on the computer OffiCraft is installe
 
 **Do not open access from outside without HTTPS.** Tunnel tools such as cloudflared give you a public HTTPS address, and anyone who knows the address can open the sign-in page. The forwarding feature of private networks such as Tailscale (for example `tailscale serve`) can only be reached by your own devices. Tailscale Funnel, on the other hand, makes the address public, and anyone who knows it can open the sign-in page.
 
+If someone opens a forwarded address with `http://`, the console moves the browser to the same address on `https://` before the sign-in page appears, and tells the browser to use only `https://` for that address for the next day. Addresses on the computer OffiCraft is installed on (`http://127.0.0.1` and `http://localhost`) stay on `http://`. **A forwarding setup that only offers `http://` (for example a reverse proxy on your home network, or a private network's IP address) cannot be used to open the console**: the browser is moved to `https://` and fails to connect. The page that does the moving is itself loaded over `http://`, so it could still be altered on the way; to close that gap, the forwarding service has to send `http://` visitors to `https://` itself.
+
 Once a public address is open, your webhook endpoint addresses (URLs other services call to send events in) are exposed along with it. A webhook address needs no sign-in; anyone who has it can send events to a member. So only enter webhook addresses in the services you are connecting. For what to do if an address leaks, see [Send outside events to members automatically (webhooks)](webhook.md).
 
 ---

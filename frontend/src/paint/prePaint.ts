@@ -15,6 +15,7 @@ import {
 import { isBuiltinTheme } from "../lib/themeBundleCore";
 import { SEASONAL_SCHEDULE, activeSeasonalWindow, seasonalPickAt } from "../lib/seasonalSchedule";
 import { activeScheduleEntry } from "../lib/themeSchedule";
+import { httpsRedirectTarget } from "../lib/httpsRedirect";
 
 declare global {
   interface Window {
@@ -29,6 +30,9 @@ function readKey(key: string): string | null {
     return null;
   }
 }
+
+const httpsTarget = httpsRedirectTarget(window.location);
+if (httpsTarget !== null) window.location.replace(httpsTarget);
 
 try {
   const now = new Date();
