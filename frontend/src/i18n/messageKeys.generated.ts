@@ -352,7 +352,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "lore.kindManual",
   "lore.kindOutsource",
   "lore.kindStaff",
-  "lore.legendCapLead",
   "lore.listedCountMany",
   "lore.listedCountOne",
   "lore.loadError",

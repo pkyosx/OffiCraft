@@ -185,7 +185,6 @@ export const zh = {
     sectionLoadError: "這一段載入失敗，收合再展開可以重試",
     sectionEmpty: "這一段沒有要顯示的傳承",
     // 段落頁上方用量條下的說明
-    legendCapLead: "上限 ",
     // 讀不到的條目縮成一列
     droppedTag: "讀不到",
     // 條目卡片收合成一列、再展開

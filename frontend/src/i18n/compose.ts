@@ -97,8 +97,6 @@ export interface Messages {
   loreDirectorySectionGone: (id: string) => string;
   loreHighlightMissing: (id: string) => string;
   loreHighlightLoadFailed: (id: string) => string;
-  loreLegendNumber: (n: number) => string;
-  loreLegendCap: (cap: number) => string;
   loreLegendFit: (fitted: number, count: number) => string;
   loreScopeChanged: (entryId: string, scope: string) => string;
   loreStagedChanges: (n: number) => string;
@@ -506,8 +504,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     loreDirectorySectionGone: (id) => `${t.lore.dirSectionGoneLead}${id}${t.lore.dirSectionGoneTail}`,
     loreHighlightMissing: (id) => `${t.lore.highlightMissingLead}${id}${t.lore.highlightMissingTail}`,
     loreHighlightLoadFailed: (id) => `${t.lore.highlightFailedLead}${id}${t.lore.highlightFailedTail}`,
-    loreLegendNumber: (n) => num(n),
-    loreLegendCap: (cap) => `${t.lore.legendCapLead}${num(cap)}`,
     loreLegendFit: (fitted, count) => `${num(fitted)}/${num(count)}`,
     loreScopeChanged: (entryId, scope) =>
       `${entryId}${t.lore.scopeChangedMid}${scope}${t.lore.scopeChangedTail}`,

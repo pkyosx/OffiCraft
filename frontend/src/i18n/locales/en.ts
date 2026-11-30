@@ -175,7 +175,6 @@ export const en: Dict = {
     allFit: "All read",
     sectionLoadError: "This section failed to load. Collapse and reopen it to retry.",
     sectionEmpty: "Nothing to show in this section",
-    legendCapLead: "Cap ",
     droppedTag: "Not read",
     collapseEntry: "Collapse",
     expandEntry: "Expand",

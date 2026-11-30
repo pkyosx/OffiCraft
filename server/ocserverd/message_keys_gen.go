@@ -353,7 +353,6 @@ var messageKeys = map[string]bool{
 	"lore.kindManual":                                  true,
 	"lore.kindOutsource":                               true,
 	"lore.kindStaff":                                   true,
-	"lore.legendCapLead":                               true,
 	"lore.listedCountMany":                             true,
 	"lore.listedCountOne":                              true,
 	"lore.loadError":                                   true,
