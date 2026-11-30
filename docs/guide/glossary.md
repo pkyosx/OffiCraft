@@ -31,7 +31,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Stop / Accelerated stop / Force stop**: three stages of the same button. Stop asks the member to wrap up and then end; Accelerated stop gives the wrap-up a deadline; Force stop ends it immediately, and unsaved work is lost.
 - **Refocus**: asks an online member to write its progress into a handover, end its current session, and start a new session that continues from the handover.
 - **Handover**: the member ends its current session and a new session takes over. It happens when memory use reaches a threshold, on Refocus, when settings change, when the member asks for it itself, and when its login credential is about to expire. See [Architecture and how it works](architecture.md).
-- **First notice / Final call**: the two memory-use thresholds that trigger a handover. Claude members are measured by percentage, Codex members by the number of memory compactions. Under Settings › Advanced.
+- **First notice / Final call**: the two memory-use thresholds that trigger a handover. Claude members are measured by percentage, Codex members by the number of memory compactions. Under Settings › Advanced settings.
 - **Memory used**: how much memory capacity the member's current session has used. Codex members also show the number of memory compactions.
 - **Runtime**: the section in the member details that shows the current status, sub-agents, and background waits. A sub-agent is an extra AI worker a member opens to split up work and handle part of it; a background wait means the member is waiting on a command or schedule running in the background.
 - **Last operation**: the result and reason of the latest wake or stop, in the member details. The reason a wake failed is recorded here.
@@ -104,20 +104,20 @@ This page lists what each term in the console and the user guide means, and whic
 - **Two-factor authentication**: at sign-in, besides the password, you also enter a 6-digit code from an authenticator app.
 - **Passkeys**: sign in with your device's biometrics or screen lock, without typing a password.
 - **Claim code**: the one-time code needed the first time you set the admin password.
-- **Session length / Member login lifetime**: how long after you sign in to the console you must sign in again; how long before a member must get a new login credential.
-- **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security while Developer mode is on. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
-- **Machine credential lifetime**: how long each machine's warden login credential is valid. It is renewed automatically before it expires; a machine that misses the renewal has to be reinstalled.
+- **Your login lifetime / Member login lifetime**: how long your browser login stays active before you log in again; how long login credentials for newly started members stay valid.
+- **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security settings while Developer mode is on. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
+- **Machine login lifetime**: how long each machine's warden login credential is valid. It is renewed automatically while the machine is online; a machine that misses renewal has to be reinstalled.
 - **Preferences**: the place in the avatar menu for adjusting theme, language, and layout.
 - **Notification email**: the email address you must enter before turning on push notifications. See [Use it on your phone](mobile.md).
 - **Theme**: the look of the console (colors, fonts, avatars, icons) plus optional wording overrides. Five are built in: Office · Morning light, Office · Dusk, Office · Night lamp, Office · Dark (no background), Office · Light (no background); a new studio switches among the first three by time of day by default. See [Themes (look and wording)](theme.md).
 - **Switch by time of day**: changes the theme automatically at the times you set, based on your device's local time. See [Themes (look and wording)](theme.md).
 - **Seasonal theme**: a theme applied automatically during holidays; some also switch to different versions by time of day. It can be turned off with "Show seasonal theme" in the theme settings.
 - **Background animation**: whether the theme background plays an animation. The options are Auto, Play, and Still, saved only on this device; with "Auto", phones and tablets show a still image. See [Themes (look and wording)](theme.md).
-- **General**: the Settings page for the suggested-reply lists and the due-soon lead time. See [Settings](settings.md).
-- **Advanced**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
+- **General settings**: the Settings page for the suggested-reply lists and the due-soon lead time. See [Settings](settings.md).
+- **Advanced settings**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
-- **Security**: the Settings page for Session length, Member login lifetime and Machine credential lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
-- **Developer mode**: the switch at the bottom of Settings › Advanced, off by default. While it is off, every document in Global context except User Language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. See [Settings](settings.md).
+- **Security settings**: the Settings page for Your login lifetime, Member login lifetime and Machine login lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
+- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).
 

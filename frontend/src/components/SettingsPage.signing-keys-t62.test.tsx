@@ -1,4 +1,4 @@
-// 設定 › 安全性 · 簽章金鑰 (T-62), shown only with 開發者模式 on.
+// 設定 › 安全性設定 · 簽章金鑰 (T-62), shown only with 開發者模式 on.
 //
 // The card's job beyond listing is to make the ASYMMETRY between its two
 // buttons visible, so that is what this file asserts as RENDERED TEXT:
@@ -75,10 +75,10 @@ beforeEach(() => {
 
 describe("簽章金鑰卡 · 看得出現況", () => {
   it.each([
-    [true, ["登入有效期", "成員登入有效期", "機器憑證壽命", "簽章金鑰"]],
-    [false, ["登入有效期", "成員登入有效期", "機器憑證壽命"]],
+    [true, ["你的登入有效期", "成員登入有效期", "機器登入有效期", "簽章金鑰"]],
+    [false, ["你的登入有效期", "成員登入有效期", "機器登入有效期"]],
   ])(
-    "設定 › 安全性 with developer mode %s shows %j",
+    "設定 › 安全性設定 with developer mode %s shows %j",
     async (developerMode, sections) => {
       await api.patchServerSettings({ developerMode });
       const utils = render(
@@ -88,7 +88,7 @@ describe("簽章金鑰卡 · 看得出現況", () => {
       );
       fireEvent.click(utils.getByTestId("settings-security-entry"));
       await utils.findByLabelText(s.sessionTtl);
-      expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("安全性");
+      expect(utils.getByRole("heading", { level: 1 }).textContent).toBe("安全性設定");
       const shown = Array.from(
         utils.container.querySelectorAll(".param-card .param-row__name, h2.settings__title"),
       ).map((el) => el.textContent);

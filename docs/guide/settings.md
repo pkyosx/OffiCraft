@@ -1,10 +1,10 @@
 # Settings
 
-After reading this page, you will know what each settings subpage covers, the range and default of every field on the General, Advanced and Security pages, and which settings are not on the settings page and where to find them.
+After reading this page, you will know what each settings subpage covers, the range and default of every field on the Security settings, General settings, and Advanced settings pages, and which settings are not on the settings page and where to find them.
 
 ## Opening settings
 
-Settings opens from the gear in the top bar. The settings home page lists its entries in four groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, General, Advanced, Security), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
+Settings opens from the gear in the top bar. The settings home page lists its entries in four groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
 
 ## Settings outside the settings page
 
@@ -12,7 +12,7 @@ Settings opens from the gear in the top bar. The settings home page lists its en
 - **Notification email** — Avatar menu › Notification email. Push notifications can only be turned on after you fill in this field; this email is given to the push service run by the browser vendor and does not stay only on your server. Push is turned on with the bell button in the top bar, separately on each device.
 - **Password, two-factor authentication, passkeys** — Avatar menu › Account security. See [Protect your studio](security.md).
 - **Outsource hiring cap** — Office tab › Outsource tab › Recruit a member, then open "Outsource cap". It can be set from 0 to 20 or "Unlimited"; the default is 3. Setting it to 0 pauses outsource assignment.
-- **Member-specific suggested replies** — the dashed "+ Suggested replies" button at the end of the suggested replies below the chat input box, one list per member, for both staff and outsource. The chat lists this member's sentences first, then "Chat suggestions" from General; identical sentences are shown only once. When the task an outsource member holds has a type, the suggested replies of that task manual come first. Reply cards this member opens also list these sentences, after the task manual's suggested replies and before "Reply-card suggestions".
+- **Member-specific suggested replies** — the dashed "+ Suggested replies" button at the end of the suggested replies below the chat input box, one list per member, for both staff and outsource. The chat lists this member's sentences first, then "Chat suggestions" from General settings; identical sentences are shown only once. When the task an outsource member holds has a type, the suggested replies of that task manual come first. Reply cards this member opens also list these sentences, after the task manual's suggested replies and before "Reply-card suggestions".
 - **Scheduled messages, webhook endpoints** — Member details. See [Doing something on a schedule (Scheduled messages)](schedule.md) and [Send outside events to members automatically (webhooks)](webhook.md).
 - **Secret** — The Secret tab. See [Give members your account keys (secrets)](secrets.md).
 
@@ -26,19 +26,19 @@ From top to bottom:
 
 All the documents sent to members are on this page; after you save, members read the new content the next time.
 
-The two cards at the top, under "User preferences", are **User Language** and then **User additions**. They can be edited at any time, developer mode or not, so they carry no "editable" tag:
+The two cards at the top, under "User preferences", are **User language** and then **User additions**. They can be edited at any time, developer mode or not, so they carry no "editable" tag:
 
-- **User Language** tells members which language to write to you in. Every member reads it when it starts, before User additions; its character limit is 37500. Until you edit it, it follows the display language: Chinese gives the Chinese default, English (or not set) gives the English default. Once you edit it, members read your text whatever the display language. If you sync it to default, or save text that matches either default, it follows the display language again.
+- **User language** tells members which language to write to you in. Every member reads it when it starts, before User additions; its character limit is 37500. Until you edit it, it follows the display language: Chinese gives the Chinese default, English (or not set) gives the English default. Once you edit it, members read your text whatever the display language. If you sync it to default, or save text that matches either default, it follows the display language again.
 - **User additions** has no character limit; every member reads it when it starts.
 
-The other documents are locked while developer mode is off (turn it on in Settings › Advanced › Developer mode). While locked, the document rows carry no "editable" tag; you can open a document and read it in full, but there is no edit button. Once developer mode is on, every document can be edited.
+The other documents are locked while developer mode is off (turn it on in Settings › Advanced settings › Developer mode). While locked, the document rows carry no "editable" tag; you can open a document and read it in full, but there is no edit button. Once developer mode is on, every document can be edited.
 
 The other documents come in three groups:
 
 | Group | Document | When members read it | Character limit |
 | --- | --- | --- | --- |
 | Boot | System interaction | When each member starts | 150000 |
-| Boot | Term glossary | When each member starts, right after User Language | 37500 |
+| Boot | Term glossary | When each member starts, right after User language | 37500 |
 | Boot | Boot steps (Claude Code) | Claude Code members follow it when they start | 37500 |
 | Boot | Boot steps (Codex CLI) | Codex members follow it when they start | 37500 |
 | Stop | Stop | When a member is stopped | 37500 |
@@ -51,7 +51,7 @@ The other documents come in three groups:
 
 - "Boot steps" is a single row in the list; open it to see one row per document, "Boot steps (Claude Code)" and "Boot steps (Codex CLI)", each opening its own page.
 - "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that a Chinese screen name from the table means the English term in the same row. Sync to default brings back the table that shipped with this release.
-- The character limits are factory values, and these fields are not on the Advanced page. For a document with a limit, the card's title bar shows "current characters / limit".
+- The character limits are factory values, and these fields are not on the Advanced settings page. For a document with a limit, the card's title bar shows "current characters / limit".
 - Some documents begin with a read-only section written by the program (for example the member's name or the deadline), marked "Read-only (written by the program, not editable)"; you can only change the paragraphs after the read-only section. Saving replaces the editable part with the contents of the editor.
 - A document with default content is marked "In sync with default" or "Modified" on its card.
 - You are asked to confirm before saving. Take extra care with the boot steps: a broken version keeps members from coming online the next time they start, with no error message at all. "Default content" in the version history can sync the boot steps back to the factory content.
@@ -94,7 +94,7 @@ The working manual for each kind of task, in two groups: "Built-in" and "Custom"
 - When you add a manual with "Add task manual", the system generates its internal ID automatically; you do not need to fill it in and cannot. A new manual starts empty.
 - The display name can be changed directly in the title on the manual page; when it is left empty, the internal ID is shown.
 - Members can change a manual's purpose, fields, and SOP; when a member wants to change the SOP, it first opens a reply card and waits for your approval.
-- The SOP has a character limit, set by "Task manual SOP size cap" in "Advanced".
+- The SOP has a character limit, set by "Task manual SOP size cap" in "Advanced settings".
 
 **Required information and identity keys**
 
@@ -129,7 +129,7 @@ For how to write a manual and choose identity keys and gates, see [Having AI fol
 
 Every Global context document, Duty, Insight, and task manual SOP has a version history:
 
-- System interaction, User Language, Boot steps, Stop, Accelerated stop, and the 5 task event documents each keep the last 10 changes; other documents (User additions, Duty, Insight, SOPs, and so on) keep the last 3. This counts saves, not time: a few small edits in a row push out the older versions, and versions pushed out cannot be recovered.
+- System interaction, User language, Boot steps, Stop, Accelerated stop, and the 5 task event documents each keep the last 10 changes; other documents (User additions, Duty, Insight, SOPs, and so on) keep the last 3. This counts saves, not time: a few small edits in a row push out the older versions, and versions pushed out cannot be recovered.
 - It opens from the clock-on-a-page icon ("Version history") right after the pencil ("Edit") on the document's first line; you do not need to start editing first. While you are editing, the two icons are replaced by "Cancel" and "Done editing", so the history cannot be opened until you finish or cancel: a restore can never be overwritten by saving an older draft afterwards. In a task manual's 任務定義, only "What should be done?" (the SOP) has the history icon; the other two sections and the assigned-executor card have only the pencil.
 - Each row in the list shows when that version was replaced and who changed it. Click a row to open that version, and switch between "Version content" and "Changes vs current"; the comparison uses what is stored on the server and does not include unsaved changes in the editor.
 - "Restore this version" asks you to confirm first, then overwrites the current content; the current content is saved as a new version, so you can go back again after restoring.
@@ -139,7 +139,24 @@ Every Global context document, Duty, Insight, and task manual SOP has a version 
 - When a whole role or custom manual is deleted, its version history is deleted too and cannot be restored.
 - A version that is over the current character limit and not shorter than the current content is marked "Cannot restore" in the list, with the reason.
 
-## General
+## Security settings
+
+Each field on the screen, from top to bottom:
+
+| Parameter | Purpose | Range | Default |
+| --- | --- | --- | --- |
+| Your login lifetime | How long your browser login stays active before you need to log in again; a change takes effect the next time you log in | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
+| Member login lifetime | How long login credentials for newly started staff and outsource members stay valid | 12 hours / 24 hours / 7 days / 30 days | 7 days |
+| Machine login lifetime | How long a machine login credential is valid; online machines renew automatically and pick up changes at their next check (about 15 minutes at most); credentials already issued keep their original expiry; a machine that misses renewal must be reinstalled | 1–400 days | 30 days |
+
+Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced settings) is on:
+
+- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links copied from the share icon (for files and comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
+  - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
+  - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
+  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
+
+## General settings
 
 Each field on the screen, from top to bottom:
 
@@ -153,7 +170,7 @@ Each field on the screen, from top to bottom:
 
 **Suggested replies**: the four lists are saved separately. The reply box of a reply card lists, in order: the "Suggested replies" of the task manual of the task the card belongs to, the sentences specific to the member who opened the card, and "Reply-card suggestions". The message box of a task card lists, in order: the "Suggested replies" of this task's task manual, and "Task-message suggestions". The chat with an outsource member lists, in order: the "Suggested replies" of the task manual of the task it holds, the sentences specific to this member, and "Chat suggestions". The message box of a lore card lists "Lore-message suggestions". Identical sentences are shown only once in each box. When there is no matching task, the task is ad-hoc, or a list has no sentences, that list is not shown. Clicking a sentence only puts it into the input box and does not send it for you; if the input box already has text, the sentence is added on a new line after it. A list can be left empty, in which case no suggestions are shown under the matching input box; when the chat or reply card list is empty, the member-specific sentences are still shown. A sentence over the character limit is rejected when saving, not shortened automatically.
 
-## Advanced
+## Advanced settings
 
 Each field on the screen, from top to bottom:
 
@@ -181,7 +198,7 @@ Each field on the screen, from top to bottom:
 | Lore title size cap | The most characters a lore entry's title can have | 10–10000 | 200 |
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
 | Backups kept | How many database backups are kept | 1–20 | 5 |
-| Developer mode | While off, every document in Global context except User Language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User Language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
+| Developer mode | While off, every document in Global context except User language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
 
 **Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
 
@@ -199,23 +216,6 @@ Each field on the screen, from top to bottom:
 - It counts backups, not days. How far back you can go depends on how many backups were actually made in that period.
 - Daily backups and pre-upgrade backups each keep this many, so there can be up to twice as many files on disk.
 - Backups over the count are permanently deleted at the next backup and cannot be recovered.
-
-## Security
-
-Each field on the screen, from top to bottom:
-
-| Parameter | Purpose | Range | Default |
-| --- | --- | --- | --- |
-| Session length | How long after you log in before you must enter your password again | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
-| Member login lifetime | How long before newly started staff and outsource members must get a new login credential; lowering it does not affect credentials already issued | 12 hours / 24 hours / 7 days / 30 days | 7 days |
-| Machine credential lifetime | How long a machine's login credential is valid; machines renew it automatically before it expires, and a machine that misses renewal must be reinstalled; lowering it does not affect credentials already issued | 86400–34560000 seconds (1–400 days) | 30 days |
-
-Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced) is on:
-
-- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links copied from the share icon (for files and comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
-  - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
-  - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
-  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
 
 ## Theme
 

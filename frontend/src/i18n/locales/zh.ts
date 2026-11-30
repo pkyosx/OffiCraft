@@ -2406,7 +2406,7 @@ export const zh = {
     title: "設定",
     // landing entries
     software: "系統更新與備份",
-    security: "安全性",
+    security: "安全性設定",
     homeGroupContext: "情境",
     homeGroupSystem: "系統",
     homeGroupAppearance: "外觀",
@@ -2731,10 +2731,12 @@ export const zh = {
     // 搬到設定頁,讓參數集中一處。文案沿用搬家前的 profile.* 白話命名)──
     paramsLoadError: "載入設定失敗，請稍後重試",
     paramsSaveError: "沒存成，請再試一次",
-    sessionTtl: "登入有效期",
+    sessionTtl: "你的登入有效期",
+    sessionTtlSub:
+      "你在瀏覽器登入後多久要重新登入；修改後從下一次登入開始適用。",
     agentTokenTtl: "成員登入有效期",
     agentTokenTtlSub:
-      "新啟動的成員與外包，多久要重新登入一次。",
+      "新啟動的成員與外包登入憑證會有效多久。",
     ttl12h: "12 小時",
     ttl24h: "24 小時",
     ttl7d: "7 天",
@@ -2755,6 +2757,7 @@ export const zh = {
     monitoringRefreshSub:
       "監控畫面有連續變化時，最快每隔幾秒更新一次（1–60）。",
     seconds: "秒",
+    secondOne: "秒",
     dueSoonLead: "快到期提醒",
     dueSoonLeadSub:
       "任務到期前多久開始標成「快到期」（1 分鐘到 30 天）。個別任務可以在任務卡上另外設定。",
@@ -2764,9 +2767,9 @@ export const zh = {
     reassignHandoverTimeout: "轉派交接逾時秒數",
     reassignHandoverTimeoutSub:
       "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）",
-    wardenCredentialLifetime: "機器憑證壽命",
+    wardenCredentialLifetime: "機器登入有效期",
     wardenCredentialLifetimeSub:
-      "機器的登入多久有效（86400–34560000 秒），機器在線時會自動延長；錯過延長的機器要重新安裝。調小不影響已登入的機器。",
+      "設定機器登入憑證的有效時間（1–400 天）。在線機器會自動續期，並在下一次檢查時取得新設定（最多約 15 分鐘）；已簽發憑證維持原到期時間。錯過續期的機器要重新安裝。",
     runtimeLoginCheckInterval: "登入檢查間隔",
     runtimeLoginCheckIntervalSub:
       "Claude 或 Codex 已登入時，每台機器多久確認一次還在登入（30–3600 秒）。",
@@ -2837,7 +2840,7 @@ export const zh = {
     loreCapBody: "傳承內容字數上限",
     loreCapBodySub:
       "一筆傳承的內容最多幾個字。超過的話整筆存不進去；已經存好的不受影響。",
-    secretCardDurationUnit: "單位",
+    durationUnit: "單位",
     secretCardUnretrievedTtl: "Secret 請示卡的等待取得時間",
     secretCardUnretrievedTtlSub:
       "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。",

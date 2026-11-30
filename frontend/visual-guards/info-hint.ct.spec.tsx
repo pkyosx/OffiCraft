@@ -71,12 +71,13 @@ for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
     });
 
-    test("安全性: a tap opens the bubble at the icon, the page does not overflow, a tap elsewhere closes it, no icon wraps alone, and no title runs into its control", async ({ mount, page }) => {
+    test("安全性設定: a tap opens the bubble at the icon, the page does not overflow, a tap elsewhere closes it, no icon wraps alone, and no title runs into its control", async ({ mount, page }) => {
       await mount(<InfoHintStory mode="settings" />);
       await page.getByTestId("settings-security-entry").click();
       const icon = page.getByRole("img", { name: `關於 ${s.agentTokenTtl}` });
       await expect(icon).toBeVisible();
-      await expect(page.getByRole("img", { name: `關於 ${s.sessionTtl}` })).toHaveCount(0);
+      const sessionIcon = page.getByRole("img", { name: `關於 ${s.sessionTtl}` });
+      await expect(sessionIcon).toBeVisible();
       expect(await page.getByRole("tooltip").count()).toBe(0);
       expect(await orphanIcons(page)).toEqual([]);
       expect(await titlesIntoControl(page)).toEqual([]);
@@ -94,6 +95,12 @@ for (const width of [390, 1440]) {
       await expect(page.getByRole("tooltip")).toHaveText(s.agentTokenTtlSub);
       await expect(page.locator("#param-agent-ttl")).not.toBeFocused();
 
+      await tapOutside(page);
+      await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+      await sessionIcon.click();
+      await expectAnchored(page, sessionIcon);
+      await expect(page.getByRole("tooltip")).toHaveText(s.sessionTtlSub);
       await tapOutside(page);
       await expect(page.getByRole("tooltip")).toHaveCount(0);
     });

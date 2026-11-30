@@ -1299,6 +1299,18 @@ export function SettingsPage({
         <button
           type="button"
           className="set-entry"
+          data-testid="settings-security-entry"
+          onClick={() => setView({ kind: "security" })}
+        >
+          <span className="set-entry__icon set-entry__icon--neutral">
+            <ShieldIcon size={18} />
+          </span>
+          <span className="set-entry__name">{t.settings.security}</span>
+          <ChevronRightIcon size={18} className="set-entry__chev" />
+        </button>
+        <button
+          type="button"
+          className="set-entry"
           data-testid="settings-params-entry"
           onClick={() => setView({ kind: "params" })}
         >
@@ -1318,18 +1330,6 @@ export function SettingsPage({
             <GearIcon size={18} />
           </span>
           <span className="set-entry__name">{t.settings.advanced}</span>
-          <ChevronRightIcon size={18} className="set-entry__chev" />
-        </button>
-        <button
-          type="button"
-          className="set-entry"
-          data-testid="settings-security-entry"
-          onClick={() => setView({ kind: "security" })}
-        >
-          <span className="set-entry__icon set-entry__icon--neutral">
-            <ShieldIcon size={18} />
-          </span>
-          <span className="set-entry__name">{t.settings.security}</span>
           <ChevronRightIcon size={18} className="set-entry__chev" />
         </button>
       </SetEntryGroup>
@@ -1369,11 +1369,14 @@ export function SettingsPage({
 /** The login-TTL choices — the server-side whitelist verbatim
  * (SettingsUpdateDTO: 12h / 24h / 7d / 30d). */
 const TTL_CHOICES = [43200, 86400, 604800, 2592000] as const;
+const WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY = 86400;
+const WARDEN_CREDENTIAL_LIFETIME_SECS_MIN = WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY;
+const WARDEN_CREDENTIAL_LIFETIME_SECS_MAX = 400 * WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY;
 
 /**
  * 參數調整 — the owner-tunable server knobs, shown as three pages: `general`
  * carries only the suggested replies and the due-soon lead (owner's ruling),
- * `security` the login lifetimes and the machine credential lifetime, and
+ * `security` the login lifetimes and the machine login lifetime, and
  * `advanced` every other knob. Durable
  * and live immediately (PATCH echoes the effective values back). The knobs are
  * NOT enumerated in this comment: the rows below are the list, and a prose copy
@@ -1454,7 +1457,6 @@ function ServerParams({
   const [monitoringRefreshDraft, setMonitoringRefreshDraft] = useState<string | null>(null);
   const [acceleratedGraceDraft, setAcceleratedGraceDraft] = useState<string | null>(null);
   const [reassignHandoverTimeoutDraft, setReassignHandoverTimeoutDraft] = useState<string | null>(null);
-  const [wardenCredLifetimeDraft, setWardenCredLifetimeDraft] = useState<string | null>(null);
   const [runtimeLoginCheckDraft, setRuntimeLoginCheckDraft] = useState<string | null>(null);
   const [runtimeLoginRecheckDraft, setRuntimeLoginRecheckDraft] = useState<string | null>(null);
   const [diskUsageIntervalDraft, setDiskUsageIntervalDraft] = useState<string | null>(null);
@@ -1587,18 +1589,13 @@ function ServerParams({
     if (n !== settings.diskUsageIntervalSecs) void onSave({ diskUsageIntervalSecs: n });
   }
 
-  // 機器憑證壽命 (T-fc53). A free-typed number rather than a dropdown of fixed
-  // choices (owner 2026-09-06): the fleets that need this at all need a number
-  // someone picked for their own renewal window, not one of ours. The range
-  // mirrors the server's 422 exactly (86400..34560000) — the floor is one day
-  // because the last third of the lifetime is the retry window, and offering a
-  // value the server rejects would show the owner a 422 for a number this page
-  // handed him.
-  function commitWardenCredLifetime() {
-    if (!settings || wardenCredLifetimeDraft === null) return;
-    const n = Number(wardenCredLifetimeDraft);
-    if (!Number.isInteger(n) || n < 86400 || n > 34560000) { setRangeError(true); setWardenCredLifetimeDraft(null); return; }
-    setWardenCredLifetimeDraft(null);
+  function commitWardenCredLifetime(amount: string, unit: DurationUnit) {
+    if (!settings) return;
+    // The one-day floor leaves the final third of the lifetime for renewal retries.
+    // Keep this range aligned with the server's 422 validation.
+    const n = durationSecsFromDraft(amount, unit,
+      WARDEN_CREDENTIAL_LIFETIME_SECS_MIN, WARDEN_CREDENTIAL_LIFETIME_SECS_MAX);
+    if (n === null) { setRangeError(true); return; }
     if (n !== settings.wardenCredentialLifetimeSecs) void onSave({ wardenCredentialLifetimeSecs: n });
   }
 
@@ -1761,9 +1758,11 @@ function ServerParams({
     hour: t.tasks.dueLeadHourMany,
     minute: t.tasks.dueLeadMinuteMany,
   };
-  const durationUnitText: Record<DurationUnit, string> = {
-    ...dueLeadUnitText,
-    second: t.settings.seconds,
+  const durationUnitText: Record<DurationUnit, { one: string; many: string }> = {
+    day: { one: t.tasks.dueLeadDayOne, many: t.tasks.dueLeadDayMany },
+    hour: { one: t.tasks.dueLeadHourOne, many: t.tasks.dueLeadHourMany },
+    minute: { one: t.tasks.dueLeadMinuteOne, many: t.tasks.dueLeadMinuteMany },
+    second: { one: t.settings.secondOne, many: t.settings.seconds },
   };
 
   return (
@@ -2087,11 +2086,11 @@ function ServerParams({
 
             {settings && (
               <>
-                <SecretDurationRow
+                <DurationRow
                   id="param-secret-card-ttl"
                   label={t.settings.secretCardUnretrievedTtl}
                   sub={t.settings.secretCardUnretrievedTtlSub}
-                  unitLabel={t.settings.secretCardDurationUnit}
+                  unitLabel={t.settings.durationUnit}
                   unitText={durationUnitText}
                   secs={settings.secretCardUnretrievedTtlSecs}
                   onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
@@ -2099,11 +2098,11 @@ function ServerParams({
                     commitSecretDuration("ttl", durationSecsFromDraft(amount, unit,
                       SECRET_CARD_UNRETRIEVED_TTL_SECS_MIN, SECRET_CARD_UNRETRIEVED_TTL_SECS_MAX))}
                 />
-                <SecretDurationRow
+                <DurationRow
                   id="param-secret-card-retention"
                   label={t.settings.secretCardRetention}
                   sub={t.settings.secretCardRetentionSub}
-                  unitLabel={t.settings.secretCardDurationUnit}
+                  unitLabel={t.settings.durationUnit}
                   unitText={durationUnitText}
                   secs={settings.secretCardRetrievedRetentionSecs}
                   onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
@@ -2211,9 +2210,9 @@ function ServerParams({
             <>
             <div className="param-row">
               <div className="param-row__body">
-                <label className="param-row__name" htmlFor="param-ttl">
-                  {t.settings.sessionTtl}
-                </label>
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.sessionTtl} hint={t.settings.sessionTtlSub} />
+                </div>
               </div>
               <select
                 id="param-ttl"
@@ -2246,21 +2245,16 @@ function ServerParams({
               </select>
             </div>
 
-            <div className="param-row">
-              <div className="param-row__body">
-                <div className="param-row__name">
-                  <TitleWithInfo title={t.settings.wardenCredentialLifetime} hint={t.settings.wardenCredentialLifetimeSub} />
-                </div>
-              </div>
-              <div className="param-pct">
-                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={86400} max={34560000}
-                  aria-label={t.settings.wardenCredentialLifetime}
-                  value={wardenCredLifetimeDraft ?? String(settings.wardenCredentialLifetimeSecs)}
-                  onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
-                  onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
-                <span className="param-pct__sign">{t.settings.seconds}</span>
-              </div>
-            </div>
+            <DurationRow
+              id="param-warden-cred-lifetime"
+              label={t.settings.wardenCredentialLifetime}
+              sub={t.settings.wardenCredentialLifetimeSub}
+              unitLabel={t.settings.durationUnit}
+              unitText={durationUnitText}
+              secs={settings.wardenCredentialLifetimeSecs}
+              onTouch={() => { setRangeError(false); onClearSaveError(); }}
+              onCommit={commitWardenCredLifetime}
+            />
             </>
           )}
 
@@ -2283,7 +2277,7 @@ function ServerParams({
 
 /** A duration knob: the number and its unit are one value, so moving between the
  * two is not leaving the field. */
-function SecretDurationRow({
+function DurationRow({
   id,
   label,
   sub,
@@ -2297,7 +2291,7 @@ function SecretDurationRow({
   label: string;
   sub: string;
   unitLabel: string;
-  unitText: Record<DurationUnit, string>;
+  unitText: Record<DurationUnit, { one: string; many: string }>;
   secs: number;
   onTouch: () => void;
   onCommit: (amount: string, unit: DurationUnit) => void;
@@ -2306,10 +2300,10 @@ function SecretDurationRow({
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
   const [unitDraft, setUnitDraft] = useState<DurationUnit | null>(null);
   const pairRef = useRef<HTMLDivElement>(null);
+  const amount = amountDraft ?? String(shown.amount);
   function commit(e?: FocusEvent<HTMLElement>) {
     if (e && pairRef.current?.contains(e.relatedTarget as Node)) return;
     if (amountDraft === null && unitDraft === null) return;
-    const amount = amountDraft ?? String(shown.amount);
     const unit = unitDraft ?? shown.unit;
     setAmountDraft(null);
     setUnitDraft(null);
@@ -2325,7 +2319,7 @@ function SecretDurationRow({
       <div className="param-pct" ref={pairRef}>
         <input id={id} className="param-input" type="number" min={0}
           aria-label={label}
-          value={amountDraft ?? String(shown.amount)}
+          value={amount}
           onChange={(e) => { onTouch(); setAmountDraft(e.target.value); }}
           onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
         <select id={`${id}-unit`} className="param-select param-select--unit"
@@ -2334,7 +2328,7 @@ function SecretDurationRow({
           onChange={(e) => { onTouch(); setUnitDraft(e.target.value as DurationUnit); }}
           onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}>
           {DURATION_UNITS.map((unit) => (
-            <option key={unit} value={unit}>{unitText[unit]}</option>
+            <option key={unit} value={unit}>{unitText[unit][Number(amount) === 1 ? "one" : "many"]}</option>
           ))}
         </select>
       </div>

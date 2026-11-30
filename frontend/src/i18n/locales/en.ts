@@ -2359,7 +2359,7 @@ export const en: Dict = {
   settings: {
     title: "Settings",
     software: "System update & backup",
-    security: "Security",
+    security: "Security settings",
     homeGroupContext: "Context",
     homeGroupSystem: "System",
     homeGroupAppearance: "Appearance",
@@ -2368,8 +2368,8 @@ export const en: Dict = {
     // Settings section now, no longer inside the role journal.
     globalContext: "Global context",
     roles: "Roles",
-    params: "General",
-    advanced: "Advanced",
+    params: "General settings",
+    advanced: "Advanced settings",
     // ── theme management (T-16a1 P3b): moved here from the profile dropdown ──
     themeManage: "Theme",
     themeTabAppearance: "Appearance",
@@ -2496,7 +2496,7 @@ export const en: Dict = {
     dutyHeading: "Duty",
     dutyNote:
       "Other members read this to decide what to bring to this role; it appears on the roster every member sees at boot.",
-    userLanguageName: "User Language",
+    userLanguageName: "User language",
     userLanguageSub:
       "The language members write to you in · follows the display language until you edit it",
     termGlossaryName: "Term glossary",
@@ -2524,7 +2524,7 @@ export const en: Dict = {
     bootDocNoteHistoryTail:
       " versions, counted in SAVES rather than in time — a run of small saves pushes the older ones out. Sync to default is never affected and is always available.",
     bootDocSaveConfirmUserLanguage:
-      "Save this User Language document? Every member that boots after the save reads this content.",
+      "Save this User language document? Every member that boots after the save reads this content.",
     bootDocSaveConfirmBoot:
       "Save these boot steps? Broken boot steps stop members booting after this from coming online, with no error message anywhere. Check the preview before saving; if it does go wrong, open Default content in the version history and press Sync to default.",
     bootDocSaveConfirmSystem:
@@ -2540,7 +2540,7 @@ export const en: Dict = {
     docExpand: "Expand this document",
     docCollapse: "Collapse this document",
     historyBootSystemTitle: "System interaction · version history",
-    historyUserLanguageTitle: "User Language · version history",
+    historyUserLanguageTitle: "User language · version history",
     historyTermGlossaryTitle: "Term glossary · version history",
     historyBootClaudeTitle: "Boot steps (Claude Code) · version history",
     historyBootCodexTitle: "Boot steps (Codex CLI) · version history",
@@ -2651,10 +2651,12 @@ export const en: Dict = {
     deleteRoleError: "Delete failed. Please try again.",
     paramsLoadError: "Failed to load settings. Please try again.",
     paramsSaveError: "Didn't save — try again",
-    sessionTtl: "Session length",
+    sessionTtl: "Your login lifetime",
+    sessionTtlSub:
+      "How long your browser login stays active before you need to log in again. Changes take effect the next time you log in.",
     agentTokenTtl: "Member login lifetime",
     agentTokenTtlSub:
-      "How long newly started staff and outsource members stay logged in before they have to log in again.",
+      "How long login credentials for newly started staff and outsource members stay valid.",
     ttl12h: "12 hours",
     ttl24h: "24 hours",
     ttl7d: "7 days",
@@ -2675,6 +2677,7 @@ export const en: Dict = {
     monitoringRefreshSub:
       "When things keep changing, the fastest the monitoring screen updates, in seconds (1–60).",
     seconds: "seconds",
+    secondOne: "second",
     dueSoonLead: "Due-soon lead time",
     dueSoonLeadSub:
       "How long before its due date a task is marked as due soon (1 minute to 30 days). Each task can set its own on its card.",
@@ -2684,9 +2687,9 @@ export const en: Dict = {
     reassignHandoverTimeout: "Reassign handover timeout",
     reassignHandoverTimeoutSub:
       "After a task is reassigned, how long the previous outsource member may go without updating it before it is stopped; each update restarts the clock, and staff members are not affected. (60–86400 seconds)",
-    wardenCredentialLifetime: "Machine credential lifetime",
+    wardenCredentialLifetime: "Machine login lifetime",
     wardenCredentialLifetimeSub:
-      "How long a machine's login lasts (86400–34560000 seconds); machines extend it automatically while online, and one that misses the extension has to be re-installed. Lowering it doesn't affect machines already logged in.",
+      "How long a machine login credential is valid (1–400 days). Online machines renew automatically and pick up changes at their next check (about 15 minutes at most). Credentials already issued keep their original expiry. A machine that misses renewal must be reinstalled.",
     runtimeLoginCheckInterval: "Login check interval",
     runtimeLoginCheckIntervalSub:
       "While Claude or Codex is logged in, how often each machine checks that it still is (30–3600 seconds).",
@@ -2763,7 +2766,7 @@ export const en: Dict = {
     loreCapBody: "Lore body size cap",
     loreCapBodySub:
       "The longest body a lore entry may have. A longer one is not saved at all; entries already saved are untouched.",
-    secretCardDurationUnit: "unit",
+    durationUnit: "unit",
     secretCardUnretrievedTtl: "Secret card: time to retrieve",
     secretCardUnretrievedTtlSub:
       "After you provide a value, the member has this long to retrieve it (1 minute to 30 days); if it isn't retrieved in time, the value is deleted and the card lapses. Only affects values provided later.",

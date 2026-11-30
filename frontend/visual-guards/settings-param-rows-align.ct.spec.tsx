@@ -1,4 +1,4 @@
-// 設定 home: the grouped entries fit the page. 設定 › 一般設定／進階設定／安全性: every
+// 設定 home: the grouped entries fit the page. 設定 › 一般設定／進階設定／安全性設定: every
 // knob row's control starts at one x on the page.
 // On a phone (≤560px) the title has its own line above the control, at the
 // 建議回覆 rows' left edge, so a 「[n] [unit] before」 control can no longer
@@ -43,7 +43,7 @@ for (const [width, wider] of [[320, false], [390, false], [390, true], [768, fal
     });
 
     for (const entry of ["settings-params-entry", "settings-advanced-entry", "settings-security-entry"] as const) {
-      const pageName = { "settings-params-entry": "一般設定", "settings-advanced-entry": "進階設定", "settings-security-entry": "安全性" }[entry];
+      const pageName = { "settings-params-entry": "一般設定", "settings-advanced-entry": "進階設定", "settings-security-entry": "安全性設定" }[entry];
       test(`${pageName} @${width}px ${language}${wider ? ", every character 0.5px wider" : ""}: every knob row's control starts at one x, ${width <= 560 ? "under a title with the row's width" : "number inputs lined up at one width"}, nothing overflows`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 1400 });
         await page.evaluate((l) => localStorage.setItem("oc.language", l), language);

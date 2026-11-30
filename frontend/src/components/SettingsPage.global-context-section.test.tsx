@@ -74,7 +74,7 @@ describe("T-a241 · 全域情境 as its own settings section", () => {
       const utils = renderSettings();
       expect(landingGroups(utils)).toEqual([
         ["情境", ["全域情境", "角色", "任務手冊"]],
-        ["系統", ["系統更新與備份", "一般設定", "進階設定", "安全性"]],
+        ["系統", ["系統更新與備份", "安全性設定", "一般設定", "進階設定"]],
         ["外觀", ["主題"]],
         ["說明", ["使用說明"]],
       ]);
@@ -82,12 +82,23 @@ describe("T-a241 · 全域情境 as its own settings section", () => {
 
       window.localStorage.setItem("oc.language", "en");
       try {
-        expect(landingGroups(renderSettings())).toEqual([
+        const english = renderSettings();
+        expect(landingGroups(english)).toEqual([
           ["Context", ["Global context", "Roles", "Task manuals"]],
-          ["System", ["System update & backup", "General", "Advanced", "Security"]],
+          ["System", ["System update & backup", "Security settings", "General settings", "Advanced settings"]],
           ["Appearance", ["Theme"]],
           ["Help", ["User guide"]],
         ]);
+        fireEvent.click(english.getByText("Global context"));
+        await english.findByTestId("boot-doc-entry-user_language");
+        expect(
+          Array.from(english.container.querySelectorAll(".set-group-label")).map((el) => el.textContent)
+        ).toEqual(["User preferences", "Boot", "Stop", "Task events"]);
+        expect(english.getByTestId("boot-doc-entry-user_language").textContent).toContain("User language");
+        fireEvent.click(english.getByTestId("boot-doc-entry-user_language"));
+        await english.findByRole("heading", { name: "User language" });
+        expect(crumbSegs(english)).toEqual(["Settings", "Global context", "User language"]);
+        english.unmount();
       } finally {
         window.localStorage.removeItem("oc.language");
       }

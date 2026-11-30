@@ -169,7 +169,7 @@ describe("SettingsPage · unified breadcrumb header (T-8f6e)", () => {
     expectHeader(utils, [s.title, s.manuals]);
   });
 
-  it("一般設定, 進階設定 and 安全性: 設定 › <page> + title, no back button", async () => {
+  it("一般設定, 進階設定 and 安全性設定: 設定 › <page> + title, no back button", async () => {
     const general = renderSettings();
     fireEvent.click(general.getByTestId("settings-params-entry"));
     await general.findByLabelText(s.dueSoonLead);
@@ -187,7 +187,29 @@ describe("SettingsPage · unified breadcrumb header (T-8f6e)", () => {
     const security = renderSettings();
     fireEvent.click(security.getByTestId("settings-security-entry"));
     await security.findByLabelText(s.sessionTtl);
-    expectHeader(security, ["設定", "安全性"]);
+    expectHeader(security, ["設定", "安全性設定"]);
+    expect(security.getByRole("heading", { name: "安全性設定" })).toBeTruthy();
+
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const english = renderSettings();
+      fireEvent.click(english.getByTestId("settings-security-entry"));
+      await english.findByRole("heading", { name: "Security settings" });
+      expectHeader(english, ["Settings", "Security settings"]);
+
+      fireEvent.click(english.getByRole("button", { name: "Settings" }));
+      fireEvent.click(english.getByTestId("settings-params-entry"));
+      await english.findByRole("heading", { name: "General settings" });
+      expectHeader(english, ["Settings", "General settings"]);
+
+      fireEvent.click(english.getByRole("button", { name: "Settings" }));
+      fireEvent.click(english.getByTestId("settings-advanced-entry"));
+      await english.findByRole("heading", { name: "Advanced settings" });
+      expectHeader(english, ["Settings", "Advanced settings"]);
+      english.unmount();
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 });
 
