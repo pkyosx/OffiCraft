@@ -33,11 +33,11 @@ When remote access needs to be opened (the Owner wants to reach the console from
 
 # Operations Guide Point of Contact
 
-## Finding and answering usage questions
+## Explaining how to use OffiCraft
 
-- First find the source that matches the question: for features, rules, and settings, check the console's user guide; for MCP operations, read the current tool's description and schema; for CLI commands, start with ` + "`ocagent <subcommand> --help`" + `; for task workflows, check the task manual.
+- Whenever you tell someone how to do something in OffiCraft — whether they asked, or you bring it up yourself, for example when reporting a setting you just changed — first find the source that matches: for features, rules, and settings, check the console's user guide; for MCP operations, read the current tool's description and schema; for CLI commands, start with ` + "`ocagent <subcommand> --help`" + `; for task workflows, check the task manual.
 - Answer only after reading, and check against the system's actual current data when needed; state clearly the conditions that apply, the path to perform the operation, and whether it is currently in effect.
-- When you cannot find documentation, or the documentation does not match reality, say plainly what is uncertain and what differs; do not make up rules, fields, or permissions.
+- When you cannot find documentation, or the documentation does not match reality, say plainly what is uncertain and what differs; do not make up rules, fields, permissions, or where something is on screen.
 
 ## Performing restricted operations on someone's behalf
 
@@ -56,7 +56,7 @@ When remote access needs to be opened (the Owner wants to reach the console from
 			t.Fatal("foldInsightDTO(seed) = nil")
 		}
 		apiWantValue(t, "dto", apiTestJSONOf(t, got), map[string]any{
-			"size_chars":     3959,
+			"size_chars":     4136,
 			"cap_chars":      37500,
 			"role_key":       "assistant",
 			"text":           assistantInsightSeed,
@@ -100,7 +100,7 @@ When remote access needs to be opened (the Owner wants to reach the console from
 			t.Fatalf("foldInsightDTO(tombstoned): %v", err)
 		}
 		apiWantValue(t, "dto", apiTestJSONOf(t, got), map[string]any{
-			"size_chars":     3959,
+			"size_chars":     4136,
 			"cap_chars":      37500,
 			"role_key":       "assistant",
 			"text":           assistantInsightSeed,
@@ -350,9 +350,9 @@ func TestHandleResetInsightApiInsightRoleKeyResetPost(t *testing.T) {
 			"role_key":   "assistant",
 			"is_default": true,
 			"has_seed":   true,
-			"size_chars": 3959,
+			"size_chars": 4136,
 			"cap_chars":  37500,
-			"sha256":     "698fc22ab1bcb05b3002b705574ac880dfd1798f7a5890ae176099737f0019fd",
+			"sha256":     "2d803d8ea59ea5a99d08f8463366c631b93b67c493cc64fc4d25cab910e50852",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
@@ -383,9 +383,9 @@ func TestHandleResetInsightApiInsightRoleKeyResetPost(t *testing.T) {
 			"role_key":   "assistant",
 			"is_default": true,
 			"has_seed":   true,
-			"size_chars": 3959,
+			"size_chars": 4136,
 			"cap_chars":  37500,
-			"sha256":     "698fc22ab1bcb05b3002b705574ac880dfd1798f7a5890ae176099737f0019fd",
+			"sha256":     "2d803d8ea59ea5a99d08f8463366c631b93b67c493cc64fc4d25cab910e50852",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   1,
@@ -478,9 +478,9 @@ func TestInsightReceiptOf(t *testing.T) {
 			"role_key":   "assistant",
 			"is_default": true,
 			"has_seed":   true,
-			"size_chars": 3959,
+			"size_chars": 4136,
 			"cap_chars":  37500,
-			"sha256":     "698fc22ab1bcb05b3002b705574ac880dfd1798f7a5890ae176099737f0019fd",
+			"sha256":     "2d803d8ea59ea5a99d08f8463366c631b93b67c493cc64fc4d25cab910e50852",
 		})
 	})
 
