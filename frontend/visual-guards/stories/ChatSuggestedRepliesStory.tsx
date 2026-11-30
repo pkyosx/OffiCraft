@@ -38,6 +38,7 @@ export function ChatSuggestedRepliesStory({
   name = MEMBER.name,
   thread = [],
   waitingReplies,
+  openTasks,
   outsource = false,
 }: {
   /** Leave out for a peer without the suggested-replies button. */
@@ -48,6 +49,8 @@ export function ChatSuggestedRepliesStory({
   thread?: ChatMessage[];
   /** The 請示卡 jump with this many waiting cards; left out = no jump button. */
   waitingReplies?: number;
+  /** The task jump's open-task count (staff with allHeaderButtons only). */
+  openTasks?: number;
   /** An outsource peer: no task jump, whatever allHeaderButtons says. */
   outsource?: boolean;
 }) {
@@ -63,6 +66,7 @@ export function ChatSuggestedRepliesStory({
           onOpenTasks={allHeaderButtons && !outsource ? noop : undefined}
           onOpenReplies={waitingReplies === undefined ? undefined : noop}
           waitingReplyCount={waitingReplies}
+          openTaskCount={openTasks}
         />
       </div>
     </I18nProvider>

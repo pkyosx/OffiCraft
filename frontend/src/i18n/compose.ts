@@ -136,6 +136,8 @@ export interface Messages {
   chatWakeQueueHint: (name: string) => string;
   chatStoppingQueueHint: (name: string) => string;
   chatInterAgentExpand: (count: number) => string;
+  /** The chat header 任務 button's name with its open-task count. */
+  chatTasksLinkCounted: (n: number) => string;
   chatSearchEmpty: (query: string) => string;
   chatSearchCount: (position: number, total: number) => string;
   // ── member panel ──
@@ -559,6 +561,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Only the plural BRANCH is code; both branches' words are overridable.
     chatInterAgentExpand: (count) =>
       `${count} ${count === 1 ? chat.interAgentExpandOne : chat.interAgentExpandMany}`,
+    chatTasksLinkCounted: (n) =>
+      `${chat.tasksLink}${tasks.countSep}${countedNum(n, tasks.listedCountOne, tasks.listedCountMany)}`,
     chatSearchEmpty: (query) =>
       `${chat.searchEmptyLead}${query}${chat.searchEmptyTail}`,
     chatSearchCount: (position, total) =>

@@ -10,6 +10,7 @@ import { useMembers } from "../hooks/useMembers";
 import { useMonitoring } from "../hooks/useMonitoring";
 import { useOutsourceWorkers } from "../hooks/useOutsourceWorkers";
 import { useReplyCardWaitingCountFrom } from "../hooks/useReplyCards";
+import { useOpenTaskCountsByExecutor } from "../hooks/useTaskCount";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useChatGroups } from "../hooks/useChatGroups";
 import { useChatSuggestedRepliesContext } from "../hooks/useChatSuggestedReplies";
@@ -42,6 +43,7 @@ type ChatSlotName =
   | "onOpenDetail"
   | "onOpenTasks"
   | "waitingReplyCount"
+  | "openTaskCount"
   | "onOpenReplies"
   | "suggestedReplies"
   | "allMemberSuggestedReplies"
@@ -502,6 +504,7 @@ export function OfficePage({
 
   const chatPeerId = releasedPeer?.id ?? workerPeer?.id ?? selected?.id ?? "";
   const peerWaitingReplies = useReplyCardWaitingCountFrom(chatPeerId);
+  const openTaskCounts = useOpenTaskCountsByExecutor();
 
   if (workerDetail) {
     return (
@@ -771,6 +774,7 @@ export function OfficePage({
         slots: {
           onOpenDetail: undefined,
           onOpenTasks: undefined,
+          openTaskCount: undefined,
           ...repliesSlots(releasedPeer.id),
           suggestedReplies: undefined,
           allMemberSuggestedReplies: undefined,
@@ -801,6 +805,7 @@ export function OfficePage({
           slots: {
             onOpenDetail: () => setWorkerDetailId(workerPeer.id),
             onOpenTasks: undefined,
+            openTaskCount: undefined,
             ...repliesSlots(workerPeer.id),
             ...suggestedRepliesSlots(workerPeer.id),
             taskTypeKey: workerPeer.taskTypeKey,
@@ -830,6 +835,7 @@ export function OfficePage({
               onOpenDetail: () => setDetailId(selected.id),
               onOpenTasks: () =>
                 setRoute({ page: "tasks", executorId: selected.id }),
+              openTaskCount: openTaskCounts[selected.id] ?? 0,
               ...repliesSlots(selected.id),
               ...suggestedRepliesSlots(selected.id),
               // A staff member can hold several tasks of different types at once.

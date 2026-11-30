@@ -87,6 +87,7 @@ type Wiring = {
   onOpenTasks?: () => void;
   onOpenReplies?: () => void;
   waitingReplyCount?: number;
+  openTaskCount?: number;
   member?: Member;
   headerSub?: React.ReactNode;
 };
@@ -100,6 +101,7 @@ function renderChat(w: Wiring = {}) {
         onOpenTasks={w.onOpenTasks}
         onOpenReplies={w.onOpenReplies}
         waitingReplyCount={w.waitingReplyCount}
+        openTaskCount={w.openTaskCount}
         headerSub={w.headerSub}
       />
     </I18nProvider>
@@ -117,7 +119,7 @@ describe("ChatArea header jump buttons", () => {
     vi.useRealTimers();
   });
 
-  it("a roster member's header holds the 請示卡 and task jumps, then search and gallery, and no role or suggested-replies button", () => {
+  it("a roster member's header reads 請示卡, tasks, gallery, search, with no role or suggested-replies button", () => {
     const onOpenTasks = vi.fn();
     const { getByLabelText, container } = renderChat({ onOpenTasks, onOpenReplies: vi.fn() });
 
@@ -128,39 +130,53 @@ describe("ChatArea header jump buttons", () => {
 
     expect(
       [...container.querySelectorAll(".chat__header-actions button")].map((b) => b.getAttribute("aria-label")),
-    ).toEqual([zh.chat.waitingRepliesLink, zh.chat.tasksLink, zh.chat.searchOpen, zh.chat.galleryLabel]);
+    ).toEqual([zh.chat.waitingRepliesLink, zh.chat.tasksLink, zh.chat.galleryLabel, zh.chat.searchOpen]);
   });
 
-  it("the 請示卡 jump is the first header action, badged with the waiting count, and fires its own jump", () => {
+  it("the 請示卡 and task jumps are badged with their counts, named with the task count, and fire their own jumps", () => {
     const onOpenReplies = vi.fn();
     const onOpenTasks = vi.fn();
     const { getByLabelText, getByTestId, queryByTestId, rerender } = renderChat({
       onOpenReplies,
       onOpenTasks,
       waitingReplyCount: 3,
+      openTaskCount: 4,
     });
-    const actions = [...document.querySelectorAll(".chat__header-actions button")];
-    expect(actions[0]).toBe(getByLabelText(zh.chat.waitingRepliesLink));
-    expect(actions[0].getAttribute("title")).toBe("這位成員還沒回的請示卡");
+    const replies = getByTestId("chat-header-replies");
+    expect(replies.getAttribute("title")).toBe("這位成員還沒回的請示卡");
     expect(getByTestId("chat-header-replies-badge").textContent).toBe("3");
+    const tasks = getByTestId("chat-header-tasks");
+    expect(tasks.getAttribute("aria-label")).toBe("查看這位成員未完成的任務 · 4 個任務");
+    expect(tasks.getAttribute("title")).toBe(zh.chat.tasksLink);
+    expect(tasks.classList.contains("chat__header-action--badged")).toBe(true);
+    expect(getByTestId("chat-header-tasks-badge").className).toBe("nav-tab__badge");
+    expect(getByTestId("chat-header-tasks-badge").textContent).toBe("4");
 
     fireEvent.click(getByLabelText(zh.chat.waitingRepliesLink));
     expect(onOpenReplies).toHaveBeenCalledTimes(1);
     expect(onOpenTasks).not.toHaveBeenCalled();
+    fireEvent.click(tasks);
+    expect(onOpenTasks).toHaveBeenCalledTimes(1);
 
-    const again = (waitingReplyCount: number) =>
+    const again = (waitingReplyCount: number, openTaskCount: number) =>
       rerender(
         <I18nProvider>
-          <ChatArea member={mkMember()} onOpenReplies={onOpenReplies} waitingReplyCount={waitingReplyCount} />
+          <ChatArea
+            member={mkMember()}
+            onOpenReplies={onOpenReplies}
+            onOpenTasks={onOpenTasks}
+            waitingReplyCount={waitingReplyCount}
+            openTaskCount={openTaskCount}
+          />
         </I18nProvider>
       );
-    again(120);
+    again(120, 150);
     expect(getByTestId("chat-header-replies-badge").textContent).toBe("99+");
-    again(0);
+    expect(getByTestId("chat-header-tasks-badge").textContent).toBe("99+");
+    again(0, 0);
     expect(queryByTestId("chat-header-replies-badge")).toBeNull();
-    expect(document.querySelector(".chat__header-actions button")).toBe(
-      getByLabelText(zh.chat.waitingRepliesLink)
-    );
+    expect(queryByTestId("chat-header-tasks-badge")).toBeNull();
+    expect(getByTestId("chat-header-tasks").getAttribute("aria-label")).toBe(zh.chat.tasksLink);
   });
 
   it("under a runtime login warning, the header's presence line carries the exclamation whose hint shows on keyboard focus, and without one it does not", () => {
@@ -385,8 +401,11 @@ describe("ChatArea header jump buttons", () => {
     // wire the task jump, because an outsource peer's tasks all collapse to the
     // single "outsource" executor key. An absent prop must render nothing
     // rather than a dead control.
-    const { queryByLabelText } = renderChat();
+    const { queryByLabelText, container } = renderChat({ onOpenReplies: vi.fn() });
     expect(queryByLabelText(zh.chat.tasksLink)).toBeNull();
+    expect(
+      [...container.querySelectorAll(".chat__header-actions button")].map((b) => b.getAttribute("aria-label")),
+    ).toEqual([zh.chat.waitingRepliesLink, zh.chat.galleryLabel, zh.chat.searchOpen]);
     // Positive control: this render DOES produce a header with its gallery
     // toggle — so the null above means "this button is absent", not
     // "nothing rendered / the label is a typo nothing ever matches".
@@ -415,14 +434,12 @@ describe("ChatArea header jump buttons", () => {
     expect(container.querySelectorAll(".chat__header-action")).toHaveLength(2);
   });
 
-  it("the search toggle sits right before the gallery toggle and turns search mode on and off — a search row under the header with its input focused — without opening the member detail", () => {
+  it("the search toggle ends the header actions and turns search mode on and off — a search row under the header with its input focused — without opening the member detail", () => {
     const onOpenDetail = vi.fn();
     const { container, getByLabelText } = renderChat({ onOpenDetail });
     const toggle = getByLabelText(zh.chat.searchOpen);
     expect(toggle.getAttribute("title")).toBe("搜尋這段對話");
-    expect(toggle.nextElementSibling).toBe(
-      container.querySelector(".chat__gallery-toggle"),
-    );
+    expect(container.querySelector(".chat__header-actions")!.lastElementChild).toBe(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(toggle);

@@ -1981,10 +1981,10 @@
  * Header icon toggle + a right-side overlay panel listing EVERY attachment of
  * the member's conversations (owner↔member both directions + inter-agent),
  * newest→oldest, split into 圖片/檔案 tabs, sender + time per row. */
-/* The header's right-hand button cluster: 任務 / 角色設定 (T-dfae) + the gallery
- * toggle. One shared shape so the three read as siblings — same 34px square,
- * same muted-until-hover weight. `flex: none` on all three is what keeps the
- * TEXT column (flex:1, min-width:0) the only thing that shrinks. */
+/* The header's right-hand button cluster: 請示卡, 任務, gallery, search. One
+ * shared shape so they read as siblings — same 34px square, same
+ * muted-until-hover weight. `flex: none` on all of them is what keeps the TEXT
+ * column (flex:1, min-width:0) the only thing that shrinks. */
 .chat__header-action,
 .chat__search-toggle,
 .chat__gallery-toggle {
@@ -2018,9 +2018,6 @@
   gap: 12px;
   flex: none;
 }
-.chat__header-actions-row {
-  display: contents;
-}
 /* The badge stays inside its own button: the neighbouring button is 2px away on
  * a phone, so a badge hanging past the edge would sit on it. */
 .chat__header-action--badged {
@@ -2036,21 +2033,18 @@
   font-size: 10px;
 }
 @media (max-width: 720px) {
-  .chat__header-actions,
-  .chat__header-actions-row {
+  .chat__header-actions {
     gap: 2px;
   }
-  /* Four or more buttons: two right-aligned rows split evenly (4 → 2+2,
-   * 5 → 3+2) so the name gets the width — one row of four leaves a 12-letter
-   * name ellipsized at 320px. The box is exactly ceil(n/2)
-   * buttons (32px + 2px gap) wide and wraps. The negative block margins sink
-   * the rows into the header's padding so the header does not grow:
-   * `.chat__gallery` and `.chat-search__panel` hardcode their top offset onto
-   * its height. */
+  /* Four buttons (staff): two right-aligned rows of two, so the name gets the
+   * width — one row of four leaves a 12-letter name ellipsized at 320px. The
+   * negative block margins sink the rows into the header's padding so the
+   * header does not grow: `.chat__gallery` and `.chat-search__panel` hardcode
+   * their top offset onto its height. */
   .chat__header-actions--stacked {
     flex-wrap: wrap;
     justify-content: flex-end;
-    width: calc(var(--chat-header-action-cols) * 34px - 2px);
+    width: calc(2 * 34px - 2px);
     margin: -5px 0 -18px;
   }
   .chat__header-action,
