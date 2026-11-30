@@ -144,4 +144,14 @@ test("390px: the real worker detail panel holds the avatar editor without overfl
     defaultSlot(editor).locator("button.avatar-editor__button--remove"),
   ).toBeVisible();
   await expectNoHorizontalOverflow(page, editor, width);
+
+  const card = editor.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' mp-card ')][1]");
+  const cardBox = await card.boundingBox();
+  const titleBox = await card.locator(".mp-card__title").boundingBox();
+  const editorBox = await editor.boundingBox();
+  if (!cardBox || !titleBox || !editorBox) throw new Error("avatar card not laid out");
+  expect(titleBox.x - cardBox.x).toBeGreaterThanOrEqual(16);
+  expect(titleBox.y - cardBox.y).toBeGreaterThanOrEqual(12);
+  expect(editorBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height + 8);
+  expect(cardBox.x + cardBox.width - (editorBox.x + editorBox.width)).toBeGreaterThanOrEqual(16);
 });

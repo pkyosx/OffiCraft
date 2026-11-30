@@ -637,7 +637,7 @@ export function WorkerDetailPanel({
         )}
       </div>
       {onUpdateAvatar && onRemoveAvatar ? (
-        <div className="mp-card">
+        <div className="mp-card mp-avatars">
           <div className="mp-card__title">{t.mp.avatarsTitle}</div>
           <AvatarEditor
             kind="outsource"

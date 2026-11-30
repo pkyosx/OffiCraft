@@ -67,6 +67,12 @@
   flex: 1;
   min-width: 0;
 }
+.mp-avatars {
+  padding: 16px 20px 18px;
+}
+.mp-avatars .avatar-editor {
+  margin-top: 12px;
+}
 .avatar-editor {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
