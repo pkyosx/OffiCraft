@@ -531,7 +531,7 @@ func TestBuildHandler(t *testing.T) {
 				if rec.Code != tc.wantStatus {
 					t.Fatalf("status = %d, want %d (%q)", rec.Code, tc.wantStatus, rec.Body.String())
 				}
-				if got := rec.Header().Values("Strict-Transport-Security"); strings.Join(got, "|") != tc.wantHSTS {
+				if got := rec.Result().Header.Values("Strict-Transport-Security"); strings.Join(got, "|") != tc.wantHSTS {
 					t.Fatalf("Strict-Transport-Security = %q, want %q", got, tc.wantHSTS)
 				}
 			})

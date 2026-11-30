@@ -86,4 +86,33 @@ describe("the app root's compare route", () => {
     await waitFor(() => expect(screen.getByTestId("wall")).toBeTruthy());
     expect(screen.queryByTestId("diff-page")).toBeNull();
   });
+
+  describe("on a remote http page", () => {
+    const original = window.location;
+    afterEach(() => {
+      Object.defineProperty(window, "location", { configurable: true, value: original });
+    });
+
+    it("renders nothing and replaces the page with its https twin", async () => {
+      const replace = vi.fn();
+      const u = new URL("http://station.example.com/?login=abc#tasks/T-1");
+      Object.defineProperty(window, "location", {
+        configurable: true,
+        value: {
+          protocol: u.protocol,
+          host: u.host,
+          href: u.href,
+          pathname: u.pathname,
+          search: u.search,
+          hash: u.hash,
+          replace,
+        },
+      });
+
+      await boot("/?login=abc#tasks/T-1");
+
+      expect(replace.mock.calls).toEqual([["https://station.example.com/?login=abc#tasks/T-1"]]);
+      expect(document.getElementById("root")!.innerHTML).toBe("");
+    });
+  });
 });

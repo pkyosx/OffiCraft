@@ -124,6 +124,14 @@ describe("prePaint", () => {
       expect(replace.mock.calls).toEqual([["https://officraft-x.hardcoretech.link/?login=abc#tasks/T-1"]]);
     });
 
+    it("a remote http address without a query is replaced by its https twin too", async () => {
+      const replace = at("http://station.example.com/#tasks");
+
+      await runPrePaint();
+
+      expect(replace.mock.calls).toEqual([["https://station.example.com/#tasks"]]);
+    });
+
     it("a local http address is left where it is", async () => {
       const replace = at("http://127.0.0.1:7755/?code=xyz");
 

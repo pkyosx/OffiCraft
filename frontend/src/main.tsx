@@ -26,10 +26,14 @@ import "./styles/global.css";
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
 
-// prePaint has already started the move to https. Rendering anyway would put
-// the login wall on screen and could redeem a one-time ?login= code over plain
-// http before the navigation lands.
-if (httpsRedirectTarget(window.location) === null) {
+// Rendering on a remote http page would put the login wall on screen and could
+// redeem a one-time ?login= code over plain http. prePaint has normally already
+// started this replace; repeating it keeps a failed pre-paint from leaving a
+// blank page.
+const httpsTarget = httpsRedirectTarget(window.location);
+if (httpsTarget !== null) {
+  window.location.replace(httpsTarget);
+} else {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <I18nProvider>
