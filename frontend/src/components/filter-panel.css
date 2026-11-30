@@ -31,12 +31,13 @@
 }
 
 /* Basis 0, so a long count shrinks to an ellipsis instead of wrapping the
- * funnel onto a second line; the top padding matches the bar's badge room so
- * the text sits on the funnel's centre line. */
+ * funnel onto a second line. On the row's lower edge, with the results below
+ * it rather than with the funnel (the 傳承 page closes its gap to 8px). */
 .filter-panel__summary {
   flex: 1 1 0;
   min-width: 0;
-  padding-top: 6px;
+  align-self: flex-end;
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

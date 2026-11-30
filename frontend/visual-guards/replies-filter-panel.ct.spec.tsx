@@ -30,17 +30,19 @@
 //       on any chip; at the threshold the full labels still fit with every
 //       character 0.5px wider (a wider font) — and the selected label's count
 //       (「N 張請示卡」, 近期已回覆's with 「· 近 24 小時」) on one muted line under
-//       the row at every width, its height held before the count is known, and
-//       no sort wording in the row;
+//       the row at every width, nearer the list than the row, its height held
+//       before the count is known, and no sort wording in the row;
 //   (7) on a 傳承 section page the row's count (「5 筆傳承」) sits at its left
-//       end on the funnel's centre line, whole and on one line, at 320, 390
-//       and 1440 in both languages;
+//       end on the funnel's line, on the row's lower edge and nearer the first
+//       entry than the row's top, whole and on one line, at 320, 390 and 1440
+//       in both languages;
 //   (8) on 任務頁 the 到期 choice (所有／快到期／已逾期) is the 請示頁's head
 //       row: its three chips, the funnel and 顯示方式 on one row inside the
 //       column at 320, 360, 375, 390 and 1440 in both languages (at 320 also
 //       with every character 0.5px wider), labels whole, the chosen chip in the
 //       active fill, the chips styled and spaced exactly like the 請示頁's at
-//       the same width, and 「N 個任務」 on one muted line under the row.
+//       the same width, and 「N 個任務」 on one muted line under the row,
+//       nearer the list than the row.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { BUILTIN_THEME_IDS, expectBuiltinApplied } from "./builtinThemes";
@@ -351,6 +353,7 @@ test("the 篩選 shell adds no spacing of its own: the gap below the label row i
     const headBottom = head.getBoundingClientRect().bottom;
     return {
       hostGap: parseFloat(getComputedStyle(head.parentElement!).rowGap || "0"),
+      headMargin: parseFloat(getComputedStyle(head).marginBottom),
       actual: list.getBoundingClientRect().top - headBottom,
       rowBottomInHead:
         headBottom -
@@ -365,7 +368,7 @@ test("the 篩選 shell adds no spacing of its own: the gap below the label row i
   expect(m.hostGap, "the host must own a real rhythm for this test to mean anything").toBeGreaterThan(0);
   expect(m.panelMargins, "the shell's own vertical margins").toEqual(["0px", "0px"]);
   expect(m.rowBottomInHead, "the head ends at the lowest of the labels, the shell and the count line").toBeCloseTo(0, 0);
-  expect(m.actual, "gap under the label row").toBeCloseTo(m.hostGap, 0);
+  expect(m.actual, "gap under the label row").toBeCloseTo(m.hostGap + m.headMargin, 0);
 });
 
 /** Below these widths the labels are the short ones (待回覆／稍後／已回覆,
@@ -521,6 +524,9 @@ for (const cards of [[4, 1, 3], [99, 18, 23]] as const) {
           expect(c.line.right).toBeLessThanOrEqual(m.column.right + 0.5);
           expect(c.line.top, `${v}: the count under the row`).toBeGreaterThanOrEqual(Math.max(c.list.bottom, c.funnel.bottom));
           expect(c.line.bottom, `${v}: the count above the list`).toBeLessThanOrEqual(c.panel.top);
+          expect(c.panel.top - c.line.bottom, `${v}: the count nearer the list than the row`).toBeLessThan(
+            c.line.top - Math.max(c.list.bottom, c.funnel.bottom)
+          );
           expect(Math.abs(c.funnel.top - m.funnel.top), "the line moves no button").toBeLessThanOrEqual(0.5);
           expect(Math.abs(c.display.left - m.display.left), "the line moves no button").toBeLessThanOrEqual(0.5);
           if (firstLine) {
@@ -616,7 +622,7 @@ const COUNT_WORDING = {
 for (const pageName of ["lore"] as const) {
   for (const width of [320, 390, 1440]) {
     for (const language of ["zh", "en"] as const) {
-      test(`${pageName} width ${width}, ${language}: the count sits whole on one line at the 篩選 row's left end, on the funnel's centre line, inside the column`, async ({
+      test(`${pageName} width ${width}, ${language}: the count sits whole on one line at the 篩選 row's left end, on the funnel's line at the row's lower edge, nearer the first entry than the row's top, inside the column`, async ({
         mount,
         page,
       }) => {
@@ -640,18 +646,22 @@ for (const pageName of ["lore"] as const) {
             row: r(row),
             main: r(el.closest(".app__main")!),
             funnel: r(row.querySelector(".filter-panel__trigger")!),
+            first: r(document.querySelector('[data-testid="lore-row"]')!),
             lines: new Set(Array.from(range.getClientRects()).map((x) => Math.round(x.top))).size,
             cut: el.scrollWidth > el.clientWidth + 0.5,
             page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           };
         });
-        const mid = (b: { top: number; bottom: number }) => (b.top + b.bottom) / 2;
         expect(m.page, "page horizontal overflow").toBeLessThanOrEqual(0);
         expect(m.lines, "the count on one line").toBe(1);
         expect(m.cut, "the count whole").toBe(false);
         expect(Math.abs(m.count.left - m.row.left), "the count at the row's left end").toBeLessThanOrEqual(1);
         expect(m.count.right, "the count left of the funnel").toBeLessThanOrEqual(m.funnel.left);
-        expect(Math.abs(mid(m.text) - mid(m.funnel)), "the count's text on the funnel's centre line").toBeLessThanOrEqual(2);
+        expect(m.text.top, "the count's text on the funnel's line").toBeGreaterThanOrEqual(m.funnel.top);
+        expect(m.text.bottom, "the count's text on the funnel's line").toBeLessThanOrEqual(m.funnel.bottom);
+        expect(Math.abs(m.count.bottom - m.row.bottom), "the count on the row's lower edge").toBeLessThanOrEqual(0.5);
+        expect(m.first.top - m.count.bottom, "the count nearer the first entry than the row's top").toBeLessThan(m.count.top - m.row.top);
+        expect(m.first.top - m.count.bottom, "the count clear of the first entry").toBeGreaterThanOrEqual(6);
         expect(m.row.left).toBeGreaterThanOrEqual(m.main.left - 0.5);
         expect(m.row.right).toBeLessThanOrEqual(m.main.right + 0.5);
       });
@@ -784,6 +794,9 @@ for (const width of [320, 360, 375, 390, 1440]) {
           expect(Math.abs(m.line.left - m.column.left), "the count at the column's left").toBeLessThanOrEqual(0.5);
           expect(m.line.top, "the count under the row").toBeGreaterThanOrEqual(Math.max(m.group.bottom, m.funnel.bottom));
           expect(m.line.bottom, "the count above what follows the row").toBeLessThanOrEqual(m.list.top);
+          expect(m.list.top - m.line.bottom, "the count nearer the list than the row").toBeLessThan(
+            m.line.top - Math.max(m.group.bottom, m.funnel.bottom)
+          );
         }
       });
     }

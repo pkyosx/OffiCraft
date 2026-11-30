@@ -51,6 +51,10 @@
    * browser's own anchoring picks a node of its choosing. */
   overflow-anchor: none;
 }
+/* The page's 22px gap less 14: the toolbar's count sits 8px above the list. */
+.lore > .filter-panel {
+  margin-bottom: -14px;
+}
 
 a.lore__back {
   align-self: flex-start;
