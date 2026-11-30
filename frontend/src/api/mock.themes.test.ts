@@ -109,18 +109,21 @@ describe("mock themes — the theme resource (T-83ef)", () => {
     expect(again.wording?.en["nav.office"]).toBe("Office Mode");
   });
 
-  it("saves an avatar overlay and reads it back durably", async () => {
+  it("saves avatar and per-state overlays and reads them back durably, without an older bundle's CEO avatar", async () => {
     const pngAvatar = png(0x01);
+    const olderAvatars: Record<string, string> = { outsource: pngAvatar, owner: png(0x02) };
     await mockApi.putTheme({
       id: "faced",
       name: "Faced",
       colors: { "--color-bg": "#101018" },
-      avatars: { outsource: pngAvatar },
+      avatars: olderAvatars,
+      avatarStates: { staff: { busy: pngAvatar } },
     });
     // The regression: a fresh read must still carry avatars — the read-back
     // mapper dropping this field was the "avatar lost after refresh" defect.
     const again = await mockApi.getTheme("faced");
-    expect(again.avatars?.outsource).toBe(pngAvatar);
+    expect(again.avatars).toEqual({ outsource: pngAvatar });
+    expect(again.avatarStates).toEqual({ staff: { busy: pngAvatar } });
   });
 
   it("saves a nav-icon overlay and reads it back durably, without an older bundle's logo or logo-gradient colours", async () => {

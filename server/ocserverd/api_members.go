@@ -261,14 +261,31 @@ func (s *apiServer) publishMemberAvatarChanged(m Member, trigger string) {
 	s.publishMemberPatch(m, trigger)
 }
 
-func memberAvatarResult(m Member, mime string, filename *string) MemberAvatarDTO {
-	url := memberAvatarURL(m.AvatarAttachmentID)
+func memberAvatarResult(m Member, state, attachmentID, mime string, filename *string) MemberAvatarDTO {
+	url := memberAvatarURL(attachmentID)
 	result := MemberAvatarDTO{MemberId: m.ID, AvatarUrl: &url}
 	if mime != "" {
 		result.Mime = &mime
 	}
+	if state != "" {
+		result.State = &state
+	}
 	result.Filename = filename
 	return result
+}
+
+// avatarStateParam answers "" for the default image. ok=false means the
+// refusal has been written.
+func avatarStateParam(w http.ResponseWriter, state *string) (string, bool) {
+	if state == nil {
+		return "", true
+	}
+	if !isAvatarState(*state) {
+		writeError(w, http.StatusUnprocessableEntity,
+			fmt.Sprintf("state must be one of %s (got %q)", strings.Join(avatarStates, ", "), *state))
+		return "", false
+	}
+	return *state, true
 }
 
 // A fresh ava- id makes every replacement cache-safe.
@@ -287,6 +304,15 @@ func (s *apiServer) HandlePutMemberAvatarApiMembersMemberIdAvatarPut(
 		writeError(w, http.StatusUnprocessableEntity, "a machine cannot have a personal avatar")
 		return
 	}
+	var rawState *string
+	if params.State != nil {
+		v := string(*params.State)
+		rawState = &v
+	}
+	state, ok := avatarStateParam(w, rawState)
+	if !ok {
+		return
+	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxAvatarBytes+1))
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "could not read avatar image")
@@ -302,9 +328,9 @@ func (s *apiServer) HandlePutMemberAvatarApiMembersMemberIdAvatarPut(
 		return
 	}
 	actualMime := sniffAttachmentMime(raw)
-	if _, ok := avatarMimeMagic[actualMime]; !ok {
+	if !avatarMimeAllowed(actualMime) {
 		writeError(w, http.StatusUnprocessableEntity,
-			"avatar must be PNG, JPEG, or WEBP raster bytes")
+			"avatar must be PNG, JPEG, WEBP or GIF raster bytes")
 		return
 	}
 	if params.Mime != nil {
@@ -328,19 +354,25 @@ func (s *apiServer) HandlePutMemberAvatarApiMembersMemberIdAvatarPut(
 		Data:     raw,
 		Filename: filename,
 	}
-	if err := s.dal.ReplaceMemberAvatar(m.ID, avatar); err != nil {
+	if state == "" {
+		err = s.dal.ReplaceMemberAvatar(m.ID, avatar)
+		m.AvatarAttachmentID = avatar.ID
+	} else {
+		err = s.dal.ReplaceMemberAvatarState(m.ID, state, avatar)
+	}
+	if err != nil {
 		internalError(w, err)
 		return
 	}
-	m.AvatarAttachmentID = avatar.ID
 	s.publishMemberAvatarChanged(*m, requestTrigger(r))
-	writeJSON(w, http.StatusOK, memberAvatarResult(*m, actualMime, filename))
+	writeJSON(w, http.StatusOK, memberAvatarResult(*m, state, avatar.ID, actualMime, filename))
 }
 
 func (s *apiServer) HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(
 	w http.ResponseWriter,
 	r *http.Request,
 	memberID string,
+	params HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParams,
 ) {
 	m, err := s.resolveAvatarMember(memberID)
 	if err != nil {
@@ -351,13 +383,27 @@ func (s *apiServer) HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(
 		writeError(w, http.StatusUnprocessableEntity, "a machine cannot have a personal avatar")
 		return
 	}
-	if err := s.dal.DeleteMemberAvatar(m.ID); err != nil {
+	var rawState *string
+	if params.State != nil {
+		v := string(*params.State)
+		rawState = &v
+	}
+	state, ok := avatarStateParam(w, rawState)
+	if !ok {
+		return
+	}
+	if state == "" {
+		err = s.dal.DeleteMemberAvatar(m.ID)
+		m.AvatarAttachmentID = ""
+	} else {
+		err = s.dal.DeleteMemberAvatarState(m.ID, state)
+	}
+	if err != nil {
 		internalError(w, err)
 		return
 	}
-	m.AvatarAttachmentID = ""
 	s.publishMemberAvatarChanged(*m, requestTrigger(r))
-	writeJSON(w, http.StatusOK, memberAvatarResult(*m, "", nil))
+	writeJSON(w, http.StatusOK, memberAvatarResult(*m, state, "", "", nil))
 }
 
 // ?fields=light: unread_count, presence, machine, last_op*,
@@ -365,6 +411,11 @@ func (s *apiServer) HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(
 // consumer must not read them as known values.
 func (s *apiServer) HandleListMembersApiMembersGet(w http.ResponseWriter, r *http.Request, params HandleListMembersApiMembersGetParams) {
 	members, err := s.dal.ListMembers()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	avatarStates, err := s.dal.MemberAvatarStates("")
 	if err != nil {
 		internalError(w, err)
 		return
@@ -416,7 +467,9 @@ func (s *apiServer) HandleListMembersApiMembersGet(w http.ResponseWriter, r *htt
 			return
 		}
 		if light {
-			out = append(out, s.newMemberLightDTO(m, roleName))
+			dto := s.newMemberLightDTO(m, roleName)
+			dto.AvatarStateURLs = memberAvatarStateURLs(avatarStates[m.ID])
+			out = append(out, dto)
 			continue
 		}
 		if m.Kind == KindOutsource {
@@ -428,11 +481,13 @@ func (s *apiServer) HandleListMembersApiMembersGet(w http.ResponseWriter, r *htt
 			}
 			dto := s.projectWorker(worker, task, unread[m.ID], now, tele, gauge, machines, accountDisplay, typeNames, calls)
 			dto.Activity = s.ownerActivity(isOwner, m, dto.Presence)
+			dto.AvatarStateURLs = memberAvatarStateURLs(avatarStates[m.ID])
 			out = append(out, dto)
 			continue
 		}
 		dto := s.newMemberDTO(m, roleName, s.observedHost(m), unread[m.ID], machines, calls)
 		dto.Activity = s.ownerActivity(isOwner, m, dto.Presence)
+		dto.AvatarStateURLs = memberAvatarStateURLs(avatarStates[m.ID])
 		out = append(out, dto)
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -562,6 +617,11 @@ func (s *apiServer) HandleGetMemberApiMembersMemberIdGet(w http.ResponseWriter, 
 		internalError(w, err)
 		return
 	}
+	avatarStates, err := s.dal.MemberAvatarStates(m.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
 	if m.Kind == KindOutsource {
 		worker := workerFromMember(*m)
 		task, err := s.dal.GetTask(worker.TaskID)
@@ -578,11 +638,13 @@ func (s *apiServer) HandleGetMemberApiMembersMemberIdGet(w http.ResponseWriter, 
 		}
 		dto := s.projectWorker(worker, task, unread[m.ID], nowSecs(), tele, gauge, machines, accountDisplay, s.taskTypeDisplayNames(), calls)
 		dto.Activity = s.ownerActivity(s.callerIsOwner(r), *m, dto.Presence)
+		dto.AvatarStateURLs = memberAvatarStateURLs(avatarStates[m.ID])
 		writeJSON(w, http.StatusOK, dto)
 		return
 	}
 	dto := s.newMemberDTO(*m, roleName, s.observedHost(*m), unread[m.ID], machines, calls)
 	dto.Activity = s.ownerActivity(s.callerIsOwner(r), *m, dto.Presence)
+	dto.AvatarStateURLs = memberAvatarStateURLs(avatarStates[m.ID])
 	writeJSON(w, http.StatusOK, dto)
 }
 

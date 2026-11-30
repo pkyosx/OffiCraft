@@ -12,11 +12,12 @@ const BUILTIN_AVATARS: Partial<Record<AvatarKind, string>> = {
 interface AvatarProps {
   size?: number;
   /** The role this avatar stands for (T-16a1 P5; extended per role in T-ea81):
-   * 正職 "staff" (the default) / 外包 "outsource" / CEO "owner" / 助理
-   * "assistant". Selects which of the active theme's avatar images to render;
-   * when the theme carries none for this kind, the kind's built-in picture
-   * (the assistant's octopus logo) or else the UserIcon glyph is used. */
-  kind?: AvatarKind;
+   * 正職 "staff" (the default) / 外包 "outsource" / 助理 "assistant". Selects
+   * which of the active theme's avatar images to render; when the theme
+   * carries none for this kind, the kind's built-in picture (the assistant's
+   * octopus logo) or else the UserIcon glyph is used. null = a person with no
+   * role avatar (the owner): no theme image, straight to the glyph. */
+  kind?: AvatarKind | null;
   /** Stable-member personal image. It outranks the theme image and falls back
    * through theme -> built-in picture -> glyph if the authenticated blob can no
    * longer load. */
@@ -39,8 +40,8 @@ interface AvatarProps {
 export function Avatar({ size = 40, kind = "staff", src }: AvatarProps) {
   const avatars = useActiveAvatars();
   const personal = authedAttachmentUrl(src);
-  const theme = avatars?.[kind];
-  const builtin = BUILTIN_AVATARS[kind];
+  const theme = kind ? avatars?.[kind] : undefined;
+  const builtin = kind ? BUILTIN_AVATARS[kind] : undefined;
   const [failed, setFailed] = useState<string[]>([]);
   useEffect(() => setFailed([]), [personal, theme, builtin]);
   const selected = [personal, theme, builtin].find(

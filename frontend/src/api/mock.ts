@@ -295,10 +295,11 @@ const MOCK_DIFF_AFTER = [
 import {
   validateThemeBundle,
   withoutRetiredThemeColors,
+  withoutRetiredAvatarKind,
   isValidDisplayTheme,
   MAX_CUSTOM_THEMES,
 } from "../lib/themeBundle";
-import type { ThemeBundle } from "../lib/themeBundle";
+import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import { isBuiltinTheme, isBundledBuiltinTheme } from "../lib/themeBundleCore";
 import {
   DEFAULT_DISPLAY_THEME,
@@ -3514,6 +3515,40 @@ function mockSecretOrThrow(method: string, id: string): WireSecret {
   return row;
 }
 
+/** Server parity for PUT/DELETE /api/members/{id}/avatar: one slot per
+ * (member, state), the replaced blob URL revoked, and an emptied state map
+ * dropped like the wire omits `avatar_state_urls`. */
+function setMockAvatar(id: string, state: AvatarState | undefined, url: string): void {
+  const worker = outsourceWorkers.find((item) => item.id === id);
+  if (worker) {
+    if (state === undefined) {
+      revokeBlobUrl(worker.avatarUrl);
+      worker.avatarUrl = url;
+      return;
+    }
+    const urls = { ...worker.avatarStateUrls };
+    revokeBlobUrl(urls[state]);
+    if (url) urls[state] = url;
+    else delete urls[state];
+    worker.avatarStateUrls = Object.keys(urls).length > 0 ? urls : undefined;
+    return;
+  }
+  const member = findWire(id);
+  if (state === undefined) {
+    revokeBlobUrl(member.avatar_url);
+    member.avatar_url = url;
+    return;
+  }
+  const urls = { idle: "", waiting: "", busy: "", ...member.avatar_state_urls };
+  revokeBlobUrl(urls[state]);
+  urls[state] = url;
+  member.avatar_state_urls = Object.values(urls).some(Boolean) ? urls : undefined;
+}
+
+function revokeBlobUrl(url: string | undefined): void {
+  if (url?.startsWith("blob:")) URL.revokeObjectURL(url);
+}
+
 const mockApiImpl = {
   async listMembers(_opts?: { light?: boolean }): Promise<Member[]> {
     // Mirror the backend roster: dismissed (status="removed") rows are excluded.
@@ -3544,41 +3579,19 @@ const mockApiImpl = {
     return mapWithExtras({ ...w, unread_count: unreadCountOf(id) });
   },
 
-  async updateMemberAvatar(id: string, file: File): Promise<string> {
+  async updateMemberAvatar(
+    id: string,
+    file: File,
+    state?: AvatarState,
+  ): Promise<string> {
     const url = URL.createObjectURL(file);
-    const worker = outsourceWorkers.find((item) => item.id === id);
-    if (worker) {
-      if (worker.avatarUrl?.startsWith("blob:")) {
-        URL.revokeObjectURL(worker.avatarUrl);
-      }
-      worker.avatarUrl = url;
-      emitTopic("member");
-      return url;
-    }
-    const member = findWire(id);
-    if (member.avatar_url?.startsWith("blob:")) {
-      URL.revokeObjectURL(member.avatar_url);
-    }
-    member.avatar_url = url;
+    setMockAvatar(id, state, url);
     emitTopic("member");
     return url;
   },
 
-  async removeMemberAvatar(id: string): Promise<void> {
-    const worker = outsourceWorkers.find((item) => item.id === id);
-    if (worker) {
-      if (worker.avatarUrl?.startsWith("blob:")) {
-        URL.revokeObjectURL(worker.avatarUrl);
-      }
-      worker.avatarUrl = "";
-      emitTopic("member");
-      return;
-    }
-    const member = findWire(id);
-    if (member.avatar_url?.startsWith("blob:")) {
-      URL.revokeObjectURL(member.avatar_url);
-    }
-    member.avatar_url = "";
+  async removeMemberAvatar(id: string, state?: AvatarState): Promise<void> {
+    setMockAvatar(id, state, "");
     emitTopic("member");
   },
 
@@ -7646,10 +7659,15 @@ const mockApiImpl = {
     // Map.set on an EXISTING key keeps its insertion position — which is
     // exactly the "a replace does not move the theme to the bottom" rule, so
     // nothing here has to re-implement it.
-    const { logo: _logo, ...kept } = bundle as ThemeBundle & { logo?: unknown };
+    const { logo: _logo, avatars, ...kept } = bundle as ThemeBundle & { logo?: unknown };
+    const keptAvatars = withoutRetiredAvatarKind(avatars);
     mockThemes.set(
       bundle.id,
-      structuredClone({ ...kept, colors: withoutRetiredThemeColors(bundle.colors) })
+      structuredClone({
+        ...kept,
+        colors: withoutRetiredThemeColors(bundle.colors),
+        ...(keptAvatars === undefined ? {} : { avatars: keptAvatars }),
+      })
     );
     return {
       id: bundle.id,

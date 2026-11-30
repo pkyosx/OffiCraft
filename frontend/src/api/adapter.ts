@@ -8,11 +8,12 @@
 // DTOs: the wire→view mapping is the adapter's job (see mappers.ts).
 
 import type { DiffParams } from "../lib/diffLink";
-import type { ThemeBundle } from "../lib/themeBundle";
+import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type { ThemeScheduleEntry } from "../lib/themeSchedule";
 import type {
   Member,
   MemberActivity,
+  MemberAvatarStateUrls,
   RuntimeLoginWarning,
   ModelCallWarning,
   MemberLifecycle,
@@ -926,6 +927,8 @@ export interface OutsourceWorkerView {
   id: string;
   /** Personal image URL bound to this stable worker id. */
   avatarUrl?: string;
+  /** Absent when the worker has no per-state personal image. */
+  avatarStateUrls?: MemberAvatarStateUrls;
   /** Model-flavoured anonymous codename (O-7 / S-3 / H-1 …). */
   codename: string;
   /** The owner-CONFIGURED launch trio — what the settings dialog round-trips. */
@@ -2127,10 +2130,11 @@ export interface Api {
    */
   listMembers(opts?: { light?: boolean }): Promise<Member[]>;
   getMember(id: string): Promise<Member>;
-  /** Owner-only personal avatar mutation; raw PNG/JPEG/WEBP, max 64 KiB. */
-  updateMemberAvatar(id: string, file: File): Promise<string>;
-  /** Owner-only removal; returns the member to the theme/glyph fallback. */
-  removeMemberAvatar(id: string): Promise<void>;
+  /** Owner-only personal avatar mutation; raw PNG/JPEG/WEBP/GIF, max 256 KiB.
+   * No `state` = the default image; otherwise the image for that activity state. */
+  updateMemberAvatar(id: string, file: File, state?: AvatarState): Promise<string>;
+  /** Owner-only removal of the default image, or of one state's image. */
+  removeMemberAvatar(id: string, state?: AvatarState): Promise<void>;
   /**
    * Write desired_state=online INTENT — and, when `machineId` is given, BIND the agent
    * to that machine (sent as `{machine_id}` in the activate body; the field was

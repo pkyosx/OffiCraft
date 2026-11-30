@@ -1010,6 +1010,39 @@ describe("ThemeSettings · outer-canvas background", () => {
       ).toBe(s.themeAvatarInvalid)
     );
   });
+
+  it("takes a GIF past 64 KiB as an avatar — and refuses it as a nav icon", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    await importBundle(utils, {
+      id: "midnight",
+      name: "午夜藍",
+      colors: { "--color-accent": "#0b1020" },
+    });
+    await openEditor(utils, "午夜藍");
+    const bytes = new Uint8Array(65537);
+    bytes.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+    const gif = new File([bytes], "wave.gif", { type: "image/gif" });
+
+    const avatarInput = imageSlots(utils, s.themeAvatarMember).querySelector(".ts-file")!;
+    fireEvent.change(avatarInput, { target: { files: [gif] } });
+    await waitFor(() =>
+      expect(imageSlots(utils, s.themeAvatarMember).querySelector("img.avatar__img")).not.toBeNull()
+    );
+    await clickSave(utils);
+    expect((await savedTheme("midnight"))?.avatars?.staff?.startsWith("data:image/gif;base64,")).toBe(
+      true
+    );
+
+    await openEditor(utils, "午夜藍");
+    const navInput = imageSlots(utils, s.themeNavOffice).querySelector(".ts-file")!;
+    fireEvent.change(navInput, { target: { files: [gif] } });
+    await waitFor(() =>
+      expect(
+        imageSlots(utils, s.themeNavOffice).parentElement?.querySelector(".set-error")?.textContent
+      ).toBe("圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。")
+    );
+  });
 });
 
 describe("ThemeSettings · delete", () => {

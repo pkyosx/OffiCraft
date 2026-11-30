@@ -14,6 +14,8 @@ import {
   NAV_TAB_KEYS,
   isValidAvatarValue,
   isValidBackgroundValue,
+  isValidNavIconValue,
+  AVATAR_MIME_WHITELIST,
   validateThemeBundle,
   BACKGROUND_MODES,
   DEFAULT_BACKGROUND_MODE,
@@ -99,19 +101,17 @@ const FONT_SLOTS = [
   { token: "--font-title", labelKey: "themeFontTitle" },
 ] as const;
 
-// The four avatar slots the editor offers: 正職 staff /
-// 外包 outsource / owner CEO / assistant 助理. Each accepts one uploaded image
+// The avatar slots the editor offers: 正職 staff / 外包 outsource /
+// assistant 助理. Each accepts one uploaded image
 // (validated client-side, embedded as a base64 data URI so it travels inside
 // the bundle).
 type AvatarLabelKey =
   | "themeAvatarMember"
   | "themeAvatarOutsource"
-  | "themeAvatarOwner"
   | "themeAvatarAssistant";
 const AVATAR_SLOTS: { kind: AvatarKind; labelKey: AvatarLabelKey }[] = [
   { kind: "staff", labelKey: "themeAvatarMember" },
   { kind: "outsource", labelKey: "themeAvatarOutsource" },
-  { kind: "owner", labelKey: "themeAvatarOwner" },
   { kind: "assistant", labelKey: "themeAvatarAssistant" },
 ];
 
@@ -503,9 +503,10 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
 
   // Read one picked file as a base64 data URI and VALIDATE it through the shared
   // client validator (mime whitelist + size + magic bytes — the same gate the
-  // server enforces). `validate` selects WHICH size caps apply and defaults to
-  // the avatar caps (64 KiB), which is what avatars / nav-icons want; the
-  // canvas background passes isValidBackgroundValue instead (1 MiB).
+  // server enforces). `validate` selects WHICH caps and formats apply and
+  // defaults to the avatar gate (256 KiB, GIF allowed); nav icons pass
+  // isValidNavIconValue (64 KiB) and the canvas background
+  // isValidBackgroundValue (1 MiB).
   // The SAFETY half of the gate — raster mime allowlist, SVG refusal, magic
   // bytes — is identical either way and is never relaxed. If a caller forgets to
   // pass its validator the cockpit would reject an image the server accepts, and
@@ -586,9 +587,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     e.target.value = "";
     if (!file) return;
     setBrandError("");
-    const dataUri = await readValidatedImage(file);
+    const dataUri = await readValidatedImage(file, isValidNavIconValue);
     if (dataUri === null) {
-      setBrandError(t.settings.themeAvatarInvalid);
+      setBrandError(t.settings.themeNavIconInvalid);
       return;
     }
     setEditNavIcons((prev) => ({ ...prev, [key]: dataUri }));
@@ -1046,7 +1047,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                     <input
                       ref={avatarInputRefs[kind]}
                       type="file"
-                      accept="image/png,image/jpeg,image/webp"
+                      accept={AVATAR_MIME_WHITELIST.join(",")}
                       className="ts-file"
                       aria-label={t.settings[labelKey]}
                       onChange={(e) => handleAvatarPicked(kind, e)}

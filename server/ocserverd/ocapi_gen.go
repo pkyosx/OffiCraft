@@ -743,6 +743,48 @@ func (e WebhookEndpointDTOPlatform) Valid() bool {
 	}
 }
 
+// Defines values for HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState.
+const (
+	HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateBusy    HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState = "busy"
+	HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateIdle    HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState = "idle"
+	HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateWaiting HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState enum.
+func (e HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState) Valid() bool {
+	switch e {
+	case HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateBusy:
+		return true
+	case HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateIdle:
+		return true
+	case HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState.
+const (
+	HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsStateBusy    HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState = "busy"
+	HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsStateIdle    HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState = "idle"
+	HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsStateWaiting HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState = "waiting"
+)
+
+// Valid indicates whether the value is a known member of the HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState enum.
+func (e HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState) Valid() bool {
+	switch e {
+	case HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsStateBusy:
+		return true
+	case HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsStateIdle:
+		return true
+	case HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsStateWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // AccountCostResetDTO Receipt of an account cost reset (`POST /api/accounts/cost/reset`, owner-gated): the account's accumulated spend as it stood immediately BEFORE the write.
 //
 // 🔴 It carries the PRE-reset figure on purpose, for the same reason the per-actor receipt does: nothing else holds the discarded number, so this response is the LAST MOMENT it exists. It is a receipt, NOT an undo — nothing is retained and no route puts it back.
@@ -2523,6 +2565,16 @@ type MemberAvatarDTO struct {
 	Filename  *string `json:"filename,omitempty"`
 	MemberId  string  `json:"member_id"`
 	Mime      *string `json:"mime,omitempty"`
+
+	// State Which image of the member this mutation touched: `idle` / `waiting` / `busy`, or empty for the default image.
+	State *string `json:"state,omitempty"`
+}
+
+// MemberAvatarStateUrlsDTO Authenticated URLs of a member's per-activity personal avatars. Each key is an activity state of `MemberDTO.activity.state`; an empty or absent value means no image for that state, and the client falls back to `MemberDTO.avatar_url`, then to the theme avatar for the same state, then to the theme's default avatar.
+type MemberAvatarStateUrlsDTO struct {
+	Busy    *string `json:"busy,omitempty"`
+	Idle    *string `json:"idle,omitempty"`
+	Waiting *string `json:"waiting,omitempty"`
 }
 
 // MemberBootContextDTO A staff member's boot-context PREVIEW (GET /api/members/{member_id}/boot-context): the text buildBootContext assembles for THIS member right now, which is the context the start path would hand the warden at this moment. It carries the member's lore block (“everyone“ entries and the member's own merged into one list — pinned first, then newest “effective_ts“ first — under one “lore_cap_chars_role“ budget), the User Language block (the “user_language“ boot document — the owner's edit, or while unedited the shipped default for “display.language“: Traditional Chinese when it is “zh“, English otherwise — followed by the “term_glossary“ document, the Chinese↔English feature-name table, which developer mode unlocks like the other boot documents), and the Boot steps for the member's own runtime; it excludes the header the warden prepends for its runtime. Nothing is stored and no token is minted.
@@ -2564,7 +2616,10 @@ type MemberDTO struct {
 	// ActualRuntime The AI CLI runtime the member's session is REPORTED to be running, from its own live telemetry (``AgentTelemetryIngestDTO.runtime``) — durably persisted alongside ``actual_model``. Empty means nothing has ever reported a runtime for this member; it is separate from, and NEVER falls back to, the owner-configured ``runtime`` launch setting. WAS: the reported runtime was ingested and then discarded on every read path — every wire that carried a ``runtime`` re-served the roster's CONFIGURED value, so the detail panel flipped the instant the owner changed the setting and a not-yet-applied change was indistinguishable from a live one (T-7f28).
 	ActualRuntime *string `json:"actual_runtime,omitempty"`
 
-	// AvatarUrl Authenticated URL of this stable member id's personal raster avatar. Empty means no personal image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
+	// AvatarStateUrls Authenticated URLs of a member's per-activity personal avatars. Each key is an activity state of `MemberDTO.activity.state`; an empty or absent value means no image for that state, and the client falls back to `MemberDTO.avatar_url`, then to the theme avatar for the same state, then to the theme's default avatar.
+	AvatarStateUrls *MemberAvatarStateUrlsDTO `json:"avatar_state_urls,omitempty"`
+
+	// AvatarUrl Authenticated URL of this stable member id's default personal raster avatar, shown when the member has no image for its current activity state or reports no activity (offline, waking, stopping, stopped, status unknown). Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
 	AvatarUrl        *string  `json:"avatar_url,omitempty"`
 	BankedCost       *float64 `json:"banked_cost,omitempty"`
 	CompactionCount  *int     `json:"compaction_count,omitempty"`
@@ -5464,9 +5519,19 @@ type TaskWriteReceiptDTO struct {
 	Title *string `json:"title,omitempty"`
 }
 
+// ThemeAvatarStateImagesDTO One role's per-activity avatar images inside a theme bundle. Each value is an embedded `data:image/<mime>;base64,<...>` URI under the same rules as `ThemeBundleDTO.avatars`. An absent key means that state shows the role's `avatars` image.
+type ThemeAvatarStateImagesDTO struct {
+	Busy    *string `json:"busy,omitempty"`
+	Idle    *string `json:"idle,omitempty"`
+	Waiting *string `json:"waiting,omitempty"`
+}
+
 // ThemeBundleDTO One owner-authored theme colour bundle (T-16a1 P2). `id` is a client-generated stable slug (`^[a-z0-9][a-z0-9-]{1,63}$`), unique within the owner's set and never a built-in id (`office` / `office-light` / `modern-office-desk-day` / `-dusk` / `-night`). `name` is the display label (trimmed, 1..80 runes). `colors` maps `--color-*` token names — each MUST be a token defined in styles/theme.css — to CONCRETE colour values (hex / rgb() / rgba() / hsl() / hsla() / transparent only; no var(), no color-mix(), no arbitrary CSS). 1..200 pairs. The server 422s any bundle that violates the shape, the token whitelist, or the colour grammar, with two exceptions that are skipped rather than refused and are never stored or returned: a top-level `logo` key, and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to`. `wording` (optional, T-16a1 P3) carries per-language message-key text overrides; see its own description. `fonts` (optional, T-16a1 P4) carries font-family choices; see its own description.
 type ThemeBundleDTO struct {
-	// Avatars Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `owner` (the human CEO / owner) / `assistant` (a member whose role is `assistant`, e.g. Mira). Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
+	// AvatarStates Optional per-activity avatar images. Keys are the member roles of `avatars` (`staff` / `outsource` / `assistant`; `owner` is refused, as there is no CEO avatar). A member whose current activity state has an image here shows it; any other case shows that role's `avatars` image. Each value follows the same image rules and cap as `avatars`. A bundle without this key behaves exactly as before.
+	AvatarStates *map[string]ThemeAvatarStateImagesDTO `json:"avatarStates,omitempty"`
+
+	// Avatars Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `assistant` (a member whose role is `assistant`, e.g. Mira). An `owner` key (the CEO avatar, from before it was removed) is skipped rather than refused: it is never stored or returned. Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp` / `image/gif`) is accepted; animated PNG, WEBP and GIF play as animations. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=256 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`, GIF `GIF87a` / `GIF89a`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
 	Avatars *map[string]string `json:"avatars,omitempty"`
 
 	// BackgroundModes Optional per-zone DISPLAY MODE for the images in `backgrounds` (T-081b). Same CLOSED zone-key set as `backgrounds` (today: `canvas`); each value is one of a CLOSED set of three: `tile` — repeat the image in both axes over the whole canvas (the ONLY behaviour before this field existed, and the default for any zone this map omits, so an older bundle renders identically); `sides` — do NOT repeat at all: pin ONE copy of the image against the LEFT viewport edge and one against the RIGHT, both at natural size, aligned to the viewport bottom, with `--color-bg` filling whatever the image does not reach; `cover` — ONE copy scaled (`background-size: cover`) to fill the whole viewport, centred. `sides` exists for art that reads as a pair of standing objects (e.g. a tree either side) rather than a texture; the product does NOT mirror the right-hand copy — a theme wanting left/right symmetry bakes it into the image (owner 2026-07-27). `sides` and `cover` are pinned to the VIEWPORT (`background-attachment: fixed`) because the canvas background otherwise scrolls with the document, which would bring a second copy into view down a long page. `cover` is only VISIBLE where the theme also gives the chrome zone colours (`--color-topbar-bg` / `--color-nav-bg` / `--color-main-bg`) translucent values — the colour grammar already admits `#RRGGBBAA` and `rgba()` — and that is also where its risk lives: those zones sit under text, so the image's contrast against that text is the theme's own responsibility (owner accepted this trade-off on 2026-07-27). A mode for a zone that carries no image is a 422 (a mode alone paints nothing, so it is a mistake worth naming rather than ignoring). Absent = every zone tiles, exactly as before this field existed. NOTE both modes are invisible at viewport widths where the content column leaves no gutter (phones, narrow windows) — that is a property of the outer canvas, not of the mode.
@@ -5803,11 +5868,23 @@ type HandleListMembersApiMembersGetParams struct {
 	Fields *string `form:"fields,omitempty" json:"fields,omitempty"`
 }
 
+// HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParams defines parameters for HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete.
+type HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParams struct {
+	State *HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState `form:"state,omitempty" json:"state,omitempty"`
+}
+
+// HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState defines parameters for HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete.
+type HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParamsState string
+
 // HandlePutMemberAvatarApiMembersMemberIdAvatarPutParams defines parameters for HandlePutMemberAvatarApiMembersMemberIdAvatarPut.
 type HandlePutMemberAvatarApiMembersMemberIdAvatarPutParams struct {
-	Filename *string `form:"filename,omitempty" json:"filename,omitempty"`
-	Mime     *string `form:"mime,omitempty" json:"mime,omitempty"`
+	Filename *string                                                      `form:"filename,omitempty" json:"filename,omitempty"`
+	Mime     *string                                                      `form:"mime,omitempty" json:"mime,omitempty"`
+	State    *HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState `form:"state,omitempty" json:"state,omitempty"`
 }
+
+// HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState defines parameters for HandlePutMemberAvatarApiMembersMemberIdAvatarPut.
+type HandlePutMemberAvatarApiMembersMemberIdAvatarPutParamsState string
 
 // HandleGetMemberResumeSummaryApiMembersMemberIdResumeSummaryGetParams defines parameters for HandleGetMemberResumeSummaryApiMembersMemberIdResumeSummaryGet.
 type HandleGetMemberResumeSummaryApiMembersMemberIdResumeSummaryGetParams struct {
@@ -6762,7 +6839,7 @@ type ServerInterface interface {
 	HandleActivateMemberApiMembersMemberIdActivatePost(w http.ResponseWriter, r *http.Request, memberId string)
 	// Remove a member's personal avatar (owner only).
 	// (DELETE /api/members/{member_id}/avatar)
-	HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(w http.ResponseWriter, r *http.Request, memberId string)
+	HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(w http.ResponseWriter, r *http.Request, memberId string, params HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParams)
 	// Upload or replace a member's personal avatar (owner only).
 	// (PUT /api/members/{member_id}/avatar)
 	HandlePutMemberAvatarApiMembersMemberIdAvatarPut(w http.ResponseWriter, r *http.Request, memberId string, params HandlePutMemberAvatarApiMembersMemberIdAvatarPutParams)
@@ -9911,8 +9988,24 @@ func (siw *ServerInterfaceWrapper) HandleDeleteMemberAvatarApiMembersMemberIdAva
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params HandleDeleteMemberAvatarApiMembersMemberIdAvatarDeleteParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(w, r, memberId)
+		siw.Handler.HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(w, r, memberId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9962,6 +10055,19 @@ func (siw *ServerInterfaceWrapper) HandlePutMemberAvatarApiMembersMemberIdAvatar
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mime"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mime", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
 		}
 		return
 	}

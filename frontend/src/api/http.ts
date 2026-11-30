@@ -69,7 +69,7 @@ import type {
   MemberActivateResult,
   MemberRelocateResult,
 } from "../types";
-import type { ThemeBundle } from "../lib/themeBundle";
+import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type {
   Api,
   ChatCursor,
@@ -1034,7 +1034,11 @@ export const httpApi: Api = {
     return toMember(wire);
   },
 
-  async updateMemberAvatar(id: string, file: File): Promise<string> {
+  async updateMemberAvatar(
+    id: string,
+    file: File,
+    state?: AvatarState,
+  ): Promise<string> {
     // Materialize the bytes before crossing openapi-fetch's schema boundary.
     // Passing a File object through a generated `string` body type is
     // cross-realm fragile (and can stringify to "[object File]"); ArrayBuffer
@@ -1053,6 +1057,7 @@ export const httpApi: Api = {
           query: {
             filename: file.name || undefined,
             mime: file.type || undefined,
+            state,
           },
         },
         headers: { "Content-Type": "application/octet-stream" },
@@ -1066,10 +1071,10 @@ export const httpApi: Api = {
     return wire.avatar_url ?? "";
   },
 
-  async removeMemberAvatar(id: string): Promise<void> {
+  async removeMemberAvatar(id: string, state?: AvatarState): Promise<void> {
     unwrap(
       await client.DELETE("/api/members/{member_id}/avatar", {
-        params: { path: { member_id: id } },
+        params: { path: { member_id: id }, query: { state } },
       }),
     );
   },

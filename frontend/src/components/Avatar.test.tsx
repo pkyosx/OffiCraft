@@ -32,8 +32,6 @@ const MEMBER_IMG =
 const OUTSOURCE_IMG =
   "data:image/webp;base64," +
   b64([0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0]);
-const OWNER_IMG =
-  "data:image/png;base64," + b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 const ASSISTANT_IMG =
   "data:image/png;base64," + b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
 
@@ -85,17 +83,17 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
   });
 
-  it("renders the glyph for staff / outsource / owner and the octopus logo for the assistant under the office theme", async () => {
+  it("renders the glyph for staff / outsource and the octopus logo for the assistant under the office theme", async () => {
     const { getByTestId } = await mount(
       <>
-        {(["staff", "outsource", "owner", "assistant"] as const).map((kind) => (
+        {(["staff", "outsource", "assistant"] as const).map((kind) => (
           <div key={kind} data-testid={kind}>
             <Avatar size={40} kind={kind} />
           </div>
         ))}
       </>
     );
-    for (const kind of ["staff", "outsource", "owner"]) {
+    for (const kind of ["staff", "outsource"]) {
       expect(getByTestId(kind).querySelector("img.avatar__img")).toBeNull();
       expect(getByTestId(kind).querySelector("svg")).not.toBeNull();
     }
@@ -132,17 +130,17 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     ).toBe(OUTSOURCE_IMG);
   });
 
-  it("selects the owner image for kind=owner and the assistant image for kind=assistant", async () => {
+  it("selects the assistant image for kind=assistant and draws the glyph for a null kind beside a staff image", async () => {
     await seed({
       id: "roles",
       name: "Roles",
       colors: { "--color-bg": "#101018" },
-      avatars: { owner: OWNER_IMG, assistant: ASSISTANT_IMG },
+      avatars: { staff: MEMBER_IMG, assistant: ASSISTANT_IMG },
     });
     const { getByTestId } = await mount(
       <>
         <div data-testid="owner">
-          <Avatar size={40} kind="owner" />
+          <Avatar size={40} kind={null} />
         </div>
         <div data-testid="assistant">
           <Avatar size={40} kind="assistant" />
@@ -150,9 +148,8 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
       </>
     );
     await activate("roles");
-    expect(
-      getByTestId("owner").querySelector("img.avatar__img")?.getAttribute("src")
-    ).toBe(OWNER_IMG);
+    expect(getByTestId("owner").querySelector("img.avatar__img")).toBeNull();
+    expect(getByTestId("owner").querySelector("svg")).not.toBeNull();
     expect(
       getByTestId("assistant")
         .querySelector("img.avatar__img")
@@ -160,7 +157,7 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     ).toBe(ASSISTANT_IMG);
   });
 
-  it("falls back to the glyph for owner and to the octopus logo for assistant when the theme carries none", async () => {
+  it("falls back to the glyph for outsource and to the octopus logo for assistant when the theme carries none", async () => {
     await seed({
       id: "memberonly",
       name: "MemberOnly",
@@ -169,8 +166,8 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     });
     const { getByTestId } = await mount(
       <>
-        <div data-testid="owner">
-          <Avatar size={40} kind="owner" />
+        <div data-testid="outsource">
+          <Avatar size={40} kind="outsource" />
         </div>
         <div data-testid="assistant">
           <Avatar size={40} kind="assistant" />
@@ -178,8 +175,8 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
       </>
     );
     await activate("memberonly");
-    expect(getByTestId("owner").querySelector("img.avatar__img")).toBeNull();
-    expect(getByTestId("owner").querySelector("svg")).not.toBeNull();
+    expect(getByTestId("outsource").querySelector("img.avatar__img")).toBeNull();
+    expect(getByTestId("outsource").querySelector("svg")).not.toBeNull();
     expect(
       getByTestId("assistant").querySelector("img.avatar__img")?.getAttribute("src")
     ).toBe(assistantLogo);

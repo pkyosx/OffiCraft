@@ -3,7 +3,7 @@ import { ChatBubbleIcon } from "./icons";
 import type { AvatarKind } from "../lib/themeBundle";
 import "./card-meta.css";
 
-type ChipAvatar = { kind: AvatarKind; src?: string } | null;
+type ChipAvatar = { kind: AvatarKind | null; src?: string } | null;
 
 /** A person on a card's label/value row (負責人、建立者、前任、開卡人、撰寫人):
  * avatar and name. The CT guard (MemberChatChipStory) mounts this component. */

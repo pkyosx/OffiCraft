@@ -2157,7 +2157,8 @@ export interface paths {
         /**
          * Upload or replace a member's personal avatar (owner only).
          * @description - The request body is the raw image bytes — not base64 and not multipart.
-         *     - PNG, JPEG or WEBP only, at most 64 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.
+         *     - `state` absent stores the default image; `idle` / `waiting` / `busy` stores the image shown while the member is in that activity state.
+         *     - PNG, JPEG, WEBP or GIF only (animated PNG, WEBP and GIF play as animations), at most 256 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.
          *     - Owner only: agents and machine tokens cannot change anyone's avatar.
          *     - Emits a `member` event; a client holding the stream learns of this without polling.
          */
@@ -2165,7 +2166,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a member's personal avatar (owner only).
-         * @description - Removes the personal avatar and returns the member to the fallback chain: the active theme's role avatar, then the built-in glyph.
+         * @description - Removes one personal avatar: the default image when `state` is absent, otherwise that activity state's image. The member returns to the fallback chain for that image.
          *     - Owner only: admins, ordinary agents and machine tokens cannot alter another actor's appearance.
          *     - Idempotent when there is no personal avatar.
          *     - Emits a `member` event; a client holding the stream learns of this without polling.
@@ -7458,6 +7459,33 @@ export interface components {
              * @default
              */
             mime: string;
+            /**
+             * State
+             * @description Which image of the member this mutation touched: `idle` / `waiting` / `busy`, or empty for the default image.
+             * @default
+             */
+            state: string;
+        };
+        /**
+         * MemberAvatarStateUrlsDTO
+         * @description Authenticated URLs of a member's per-activity personal avatars. Each key is an activity state of `MemberDTO.activity.state`; an empty or absent value means no image for that state, and the client falls back to `MemberDTO.avatar_url`, then to the theme avatar for the same state, then to the theme's default avatar.
+         */
+        MemberAvatarStateUrlsDTO: {
+            /**
+             * Busy
+             * @default
+             */
+            busy: string;
+            /**
+             * Idle
+             * @default
+             */
+            idle: string;
+            /**
+             * Waiting
+             * @default
+             */
+            waiting: string;
         };
         /**
          * MemberBootContextDTO
@@ -7516,9 +7544,11 @@ export interface components {
              * @default
              */
             actual_runtime: string;
+            /** @description Per-activity personal avatars. Absent when the member has none. Additive-optional for older clients. */
+            avatar_state_urls?: components["schemas"]["MemberAvatarStateUrlsDTO"];
             /**
              * Avatar Url
-             * @description Authenticated URL of this stable member id's personal raster avatar. Empty means no personal image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
+             * @description Authenticated URL of this stable member id's default personal raster avatar, shown when the member has no image for its current activity state or reports no activity (offline, waking, stopping, stopped, status unknown). Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
              */
             avatar_url?: string;
             /** Account */
@@ -12543,16 +12573,35 @@ export interface components {
             title: string;
         };
         /**
+         * ThemeAvatarStateImagesDTO
+         * @description One role's per-activity avatar images inside a theme bundle. Each value is an embedded `data:image/<mime>;base64,<...>` URI under the same rules as `ThemeBundleDTO.avatars`. An absent key means that state shows the role's `avatars` image.
+         */
+        ThemeAvatarStateImagesDTO: {
+            /** Busy */
+            busy?: string;
+            /** Idle */
+            idle?: string;
+            /** Waiting */
+            waiting?: string;
+        };
+        /**
          * ThemeBundleDTO
          * @description One owner-authored theme colour bundle (T-16a1 P2). `id` is a client-generated stable slug (`^[a-z0-9][a-z0-9-]{1,63}$`), unique within the owner's set and never a built-in id (`office` / `office-light` / `modern-office-desk-day` / `-dusk` / `-night`). `name` is the display label (trimmed, 1..80 runes). `colors` maps `--color-*` token names — each MUST be a token defined in styles/theme.css — to CONCRETE colour values (hex / rgb() / rgba() / hsl() / hsla() / transparent only; no var(), no color-mix(), no arbitrary CSS). 1..200 pairs. The server 422s any bundle that violates the shape, the token whitelist, or the colour grammar, with two exceptions that are skipped rather than refused and are never stored or returned: a top-level `logo` key, and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to`. `wording` (optional, T-16a1 P3) carries per-language message-key text overrides; see its own description. `fonts` (optional, T-16a1 P4) carries font-family choices; see its own description.
          */
         ThemeBundleDTO: {
             /**
              * Avatars
-             * @description Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `owner` (the human CEO / owner) / `assistant` (a member whose role is `assistant`, e.g. Mira). Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
+             * @description Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `assistant` (a member whose role is `assistant`, e.g. Mira). An `owner` key (the CEO avatar, from before it was removed) is skipped rather than refused: it is never stored or returned. Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp` / `image/gif`) is accepted; animated PNG, WEBP and GIF play as animations. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=256 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`, GIF `GIF87a` / `GIF89a`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
              */
             avatars?: {
                 [key: string]: string;
+            };
+            /**
+             * Avatar States
+             * @description Optional per-activity avatar images. Keys are the member roles of `avatars` (`staff` / `outsource` / `assistant`; `owner` is refused, as there is no CEO avatar). A member whose current activity state has an image here shows it; any other case shows that role's `avatars` image. Each value follows the same image rules and cap as `avatars`. A bundle without this key behaves exactly as before.
+             */
+            avatarStates?: {
+                [key: string]: components["schemas"]["ThemeAvatarStateImagesDTO"];
             };
             /**
              * Background Modes
@@ -18131,6 +18180,7 @@ export interface operations {
             query?: {
                 filename?: string | null;
                 mime?: string | null;
+                state?: "idle" | "waiting" | "busy";
             };
             header?: never;
             path: {
@@ -18153,7 +18203,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberAvatarDTO"];
                 };
             };
-            /** @description Image exceeds the 64 KiB cap. */
+            /** @description Image exceeds the 256 KiB cap. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18193,7 +18243,9 @@ export interface operations {
     };
     handle_delete_member_avatar_api_members__member_id__avatar_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                state?: "idle" | "waiting" | "busy";
+            };
             header?: never;
             path: {
                 member_id: string;

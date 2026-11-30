@@ -41,10 +41,11 @@ var reservedThemeIDs = displayThemeAllowed
 // every way in and out rather than refused, so those files keep importing.
 var retiredThemeColorTokens = []string{"--color-logo-grad-from", "--color-logo-grad-to"}
 
-func dropRetiredThemeColors(b *ThemeBundleDTO) {
+func dropRetiredThemeEntries(b *ThemeBundleDTO) {
 	for _, token := range retiredThemeColorTokens {
 		delete(b.Colors, token)
 	}
+	dropRetiredAvatarKind(b)
 }
 
 // Unicode CATEGORIES, not hand-listed codepoints: a listed set let every
@@ -182,6 +183,9 @@ func validateThemeBundle(b ThemeBundleDTO, where string, seen map[string]bool) e
 		return err
 	}
 	if err := validateAvatars(b.Avatars, where); err != nil {
+		return err
+	}
+	if err := validateAvatarStates(b.AvatarStates, where); err != nil {
 		return err
 	}
 	if err := validateNavIcons(b.NavIcons, where); err != nil {

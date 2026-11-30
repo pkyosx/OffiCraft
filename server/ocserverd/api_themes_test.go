@@ -134,7 +134,9 @@ func TestHandleListThemesApiThemesGet(t *testing.T) {
 func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 	t.Run("the stored bundle comes back whole, carrying exactly the fields it was filed with", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
-		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418","--color-text":"rgba(255, 255, 255, 0.9)"},"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"}}`)
+		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418","--color-text":"rgba(255, 255, 255, 0.9)"},"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"},`+
+			`"avatars":{"staff":"data:image/gif;base64,R0lGODlh"},`+
+			`"avatarStates":{"staff":{"busy":"data:image/gif;base64,R0lGODlh"},"assistant":{"idle":"data:image/png;base64,iVBORw0KGgoD","waiting":"data:image/webp;base64,UklGRgAAAABXRUJQ"}}}`)
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
@@ -148,7 +150,15 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 				"--color-bg":   "#101418",
 				"--color-text": "rgba(255, 255, 255, 0.9)",
 			},
-			"fonts": map[string]any{"--font-sans": `"Yuanti TC", "Yuanti SC", sans-serif`},
+			"fonts":   map[string]any{"--font-sans": `"Yuanti TC", "Yuanti SC", sans-serif`},
+			"avatars": map[string]any{"staff": "data:image/gif;base64,R0lGODlh"},
+			"avatarStates": map[string]any{
+				"staff": map[string]any{"busy": "data:image/gif;base64,R0lGODlh"},
+				"assistant": map[string]any{
+					"idle":    "data:image/png;base64,iVBORw0KGgoD",
+					"waiting": "data:image/webp;base64,UklGRgAAAABXRUJQ",
+				},
+			},
 		})
 		dashboard.wantFrames()
 	})
@@ -169,10 +179,11 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 		})
 	})
 
-	t.Run("a stored theme's unknown wording code, logo and logo-gradient colours are left out of the answer while everything else survives", func(t *testing.T) {
+	t.Run("a stored theme's unknown wording code, logo, CEO avatar and logo-gradient colours are left out of the answer while everything else survives", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		if err := d.PutCustomTheme("dusk", `{"id":"dusk","name":"Dusk",`+
 			`"colors":{"--color-bg":"#101418","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"avatars":{"owner":"data:image/png;base64,iVBORw0KGgoD","assistant":"data:image/png;base64,iVBORw0KGgoE"},`+
 			`"wording":{"zh":{"nav.tasks":"活兒","no.such.code":"gone"}},`+
 			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+
 			`"navIcons":{"tasks":"data:image/png;base64,iVBORw0KGgoC"}}`); err != nil {
@@ -189,6 +200,7 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 			"colors":   map[string]any{"--color-bg": "#101418"},
 			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "活兒"}},
 			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
+			"avatars":  map[string]any{"assistant": "data:image/png;base64,iVBORw0KGgoE"},
 		})
 	})
 
@@ -254,28 +266,29 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 		small := `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"}}`
 
 		status, data := apiJSON(t, h, "PUT", "/api/themes/dusk", owner,
-			small+strings.Repeat(" ", int(1<<22)-len(small)))
+			small+strings.Repeat(" ", int(1<<23)-len(small)))
 		if status != 200 {
 			t.Fatalf("at the limit: want 200, got %d (%v)", status, data)
 		}
 
 		status, data = apiJSON(t, h, "PUT", "/api/themes/dawn", owner,
-			strings.Replace(small, "dusk", "dawn", 1)+strings.Repeat(" ", int(1<<22)-len(small)+1))
+			strings.Replace(small, "dusk", "dawn", 1)+strings.Repeat(" ", int(1<<23)-len(small)+1))
 		if status != 413 {
 			t.Fatalf("one byte over: want 413, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "client_error", "that bundle is larger than the 4194304-byte limit for a theme")
+		apiWantError(t, data, "client_error", "that bundle is larger than the 8388608-byte limit for a theme")
 		apiThemeAbsent(t, h, owner, "dawn")
 		apiThemeList(t, h, owner, map[string]any{"id": "dusk", "name": "Dusk"})
 	})
 
-	t.Run("a first write files the theme without an older file's logo and logo-gradient colours, and the receipt says it was created", func(t *testing.T) {
+	t.Run("a first write files the theme without an older file's logo, CEO avatar and logo-gradient colours, and the receipt says it was created", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "PUT", "/api/themes/dusk", owner,
 			`{"id":"dusk","name":"Dusk",`+
 				`"colors":{"--color-bg":"#101418","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+				`"avatars":{"owner":"data:image/png;base64,iVBORw0KGgoD","staff":"data:image/png;base64,iVBORw0KGgoE"},`+
 				`"logo":"data:image/png;base64,iVBORw0KGgoB"}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
@@ -288,8 +301,59 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 		_, stored := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
 		apiWantBody(t, stored, map[string]any{
 			"id": "dusk", "name": "Dusk", "colors": map[string]any{"--color-bg": "#101418"},
+			"avatars": map[string]any{"staff": "data:image/png;base64,iVBORw0KGgoE"},
 		})
 	})
+
+	t.Run("a bundle whose only avatar is the CEO's is filed with no avatars at all", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+
+		status, data := apiJSON(t, h, "PUT", "/api/themes/dusk", owner,
+			`{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},`+
+				`"avatars":{"owner":"data:image/png;base64,iVBORw0KGgoD"}}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		_, stored := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
+		apiWantBody(t, stored, map[string]any{
+			"id": "dusk", "name": "Dusk", "colors": map[string]any{"--color-bg": "#101418"},
+		})
+	})
+
+	avatarStateRefusals := []struct{ name, body, message string }{
+		{
+			name: "per-state images for the owner",
+			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
+				`"avatarStates":{"owner":{"idle":"data:image/png;base64,iVBORw0KGgoD"}}}`,
+			message: `theme "dusk": avatarStates kind "owner" is not allowed (only assistant, outsource, staff)`,
+		},
+		{
+			name: "a state no member reports",
+			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
+				`"avatarStates":{"staff":{"offline":"data:image/png;base64,iVBORw0KGgoD"}}}`,
+			message: `invalid request body: json: unknown field "offline"`,
+		},
+		{
+			name: "an SVG state image",
+			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
+				`"avatarStates":{"staff":{"busy":"data:image/svg+xml;base64,PHN2Zy8+"}}}`,
+			message: `theme "dusk": avatarStates[staff][busy] mime "image/svg+xml" is not an allowed image type (only image/png, image/jpeg, image/webp, image/gif)`,
+		},
+	}
+	for _, tc := range avatarStateRefusals {
+		t.Run(tc.name+" is refused 422 and nothing is filed", func(t *testing.T) {
+			api, h, _, owner := newAPITestServer(t)
+			dashboard := apiTestListen(t, api, "")
+
+			status, data := apiJSON(t, h, "PUT", "/api/themes/dusk", owner, tc.body)
+			if status != 422 {
+				t.Fatalf("want 422, got %d (%v)", status, data)
+			}
+			apiWantError(t, data, "validation_error", tc.message)
+			dashboard.wantFrames()
+			apiThemeAbsent(t, h, owner, "dusk")
+		})
+	}
 
 	t.Run("a second write replaces the bundle in place, keeps the theme's list position and says it was not created", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
@@ -536,8 +600,8 @@ func apiImportBody(attachmentID string) string {
 	return `{"attachment_id":` + strconv.Quote(attachmentID) + `}`
 }
 
-// apiLargeThemeBundle is a legal bundle past 1.6 MB: one background at its 1 MiB
-// cap plus three avatars at their 64 KiB cap.
+// apiLargeThemeBundle is a legal bundle past 4 MiB: one background at its 1 MiB
+// cap plus three avatars and nine state images at their 256 KiB cap.
 func apiLargeThemeBundle(t *testing.T) (string, map[string]any) {
 	t.Helper()
 	png := func(size int) string {
@@ -551,15 +615,20 @@ func apiLargeThemeBundle(t *testing.T) (string, map[string]any) {
 		"backgrounds":     map[string]any{"canvas": png(1 << 20)},
 		"backgroundModes": map[string]any{"canvas": "cover"},
 		"avatars": map[string]any{
-			"staff": png(64 << 10), "outsource": png(64 << 10), "owner": png(64 << 10),
+			"staff": png(256 << 10), "outsource": png(256 << 10), "assistant": png(256 << 10),
+		},
+		"avatarStates": map[string]any{
+			"staff":     map[string]any{"idle": png(256 << 10), "waiting": png(256 << 10), "busy": png(256 << 10)},
+			"outsource": map[string]any{"idle": png(256 << 10), "waiting": png(256 << 10), "busy": png(256 << 10)},
+			"assistant": map[string]any{"idle": png(256 << 10), "waiting": png(256 << 10), "busy": png(256 << 10)},
 		},
 	}
 	raw, err := json.Marshal(want)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(raw) < 1600*1000 {
-		t.Fatalf("bundle is only %d bytes, want past 1.6 MB", len(raw))
+	if len(raw) <= 4<<20 {
+		t.Fatalf("bundle is only %d bytes, want past 4 MiB", len(raw))
 	}
 	return string(raw), want
 }
@@ -567,7 +636,7 @@ func apiLargeThemeBundle(t *testing.T) (string, map[string]any) {
 func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 	const small = `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"}}`
 
-	t.Run("a 1.6 MB file imports by id alone, the receipt carries no theme content, and it reads back identical", func(t *testing.T) {
+	t.Run("a file past 4 MiB imports by id alone, the receipt carries no theme content, and it reads back identical", func(t *testing.T) {
 		api, h, d, _ := newAPITestServer(t)
 		admin := apiTestAgentToken(t, api, "mira", "")
 		dashboard := apiTestListen(t, api, "")
@@ -619,13 +688,14 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		)
 	})
 
-	t.Run("an unknown wording code, a logo and the logo-gradient colours are dropped and everything else is kept", func(t *testing.T) {
+	t.Run("an unknown wording code, a logo, the CEO avatar and the logo-gradient colours are dropped and everything else is kept", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk",`+
 			`"colors":{"--color-bg":"#101418","--color-text":"#f0f0f0","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
 			`"wording":{"zh":{"nav.tasks":"Quests","no.such.code":"gone"}},`+
 			`"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"},`+
 			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+
+			`"avatars":{"owner":"data:image/png;base64,iVBORw0KGgoD","outsource":"data:image/png;base64,iVBORw0KGgoE"},`+
 			`"navIcons":{"tasks":"data:image/png;base64,iVBORw0KGgoC"}}`)
 
 		if status, data := apiJSON(t, h, "POST", "/api/themes/import", owner, apiImportBody(id)); status != 200 {
@@ -638,6 +708,7 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "Quests"}},
 			"fonts":    map[string]any{"--font-sans": `"Yuanti TC", "Yuanti SC", sans-serif`},
 			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
+			"avatars":  map[string]any{"outsource": "data:image/png;base64,iVBORw0KGgoE"},
 		})
 	})
 
@@ -671,8 +742,8 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		{name: "a member avatar id answers 400 even though that blob exists", attachmentID: "ava-000000000b02", content: small, status: 400, code: "validation_error",
 			message: "attachment 'ava-000000000b02' is reserved for a member avatar"},
 		{name: "one byte over the size limit answers 422", attachmentID: "att-000000000b03",
-			content: small + strings.Repeat(" ", int(1<<22)-len(small)+1), status: 422, code: "validation_error",
-			message: "that file is larger than the 4194304-byte limit for a theme"},
+			content: small + strings.Repeat(" ", int(1<<23)-len(small)+1), status: 422, code: "validation_error",
+			message: "that file is larger than the 8388608-byte limit for a theme"},
 		{name: "a file that is not JSON answers 422", attachmentID: "att-000000000b04", content: "not json", status: 422, code: "validation_error",
 			message: "that file is not a theme bundle: invalid character 'o' in literal null (expecting 'u')"},
 		{name: "an empty file answers 422 naming the first required field", attachmentID: "att-000000000b05", content: "", status: 422, code: "validation_error",

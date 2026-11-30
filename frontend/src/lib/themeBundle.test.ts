@@ -20,6 +20,7 @@ import {
   isValidFontValue,
   isValidAvatarValue,
   validateAvatars,
+  validateAvatarStates,
   validateNavIcons,
   validateBackgrounds,
   validateBackgroundModes,
@@ -319,6 +320,7 @@ const WEBP_MAGIC = [0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x5
 const okPng = avatarURI("image/png", PNG_MAGIC);
 const okJpeg = avatarURI("image/jpeg", JPEG_MAGIC);
 const okWebp = avatarURI("image/webp", WEBP_MAGIC);
+const okGif = avatarURI("image/gif", [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
 
 describe("isValidAvatarValue", () => {
   it("accepts a valid PNG / JPEG / WEBP base64 data URI", () => {
@@ -353,17 +355,22 @@ describe("isValidAvatarValue", () => {
 });
 
 describe("validateAvatars", () => {
-  it("accepts undefined (optional) and a legal staff/outsource/owner/assistant overlay", () => {
+  it("accepts undefined (optional) and a legal staff/outsource/assistant overlay, a GIF included", () => {
     expect(validateAvatars(undefined)).toBeNull();
-    expect(
-      validateAvatars({ staff: okPng, outsource: okWebp, owner: okJpeg, assistant: okPng })
-    ).toBeNull();
+    expect(validateAvatars({ staff: okPng, outsource: okGif, assistant: okJpeg })).toBeNull();
+  });
+
+  it("skips an older bundle's CEO avatar instead of refusing the bundle", () => {
+    expect(validateAvatars({ owner: okJpeg, staff: okPng })).toBeNull();
+    expect(validateAvatars({ owner: okJpeg, staff: "not-an-image" })).toBe(
+      "theme: avatars[staff] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP / GIF (≤ 256 KiB) is accepted"
+    );
   });
 
   it("rejects a non-object, an unknown kind, and an invalid image", () => {
     expect(validateAvatars([])).toMatch(/must be an object/);
     expect(validateAvatars({ boss: okPng })).toMatch(
-      /not allowed \(only assistant, outsource, owner, staff\)/
+      /not allowed \(only assistant, outsource, staff\)/
     );
     // T-57: the list in that message is DERIVED from AVATAR_KINDS, so this
     // assertion is what catches a future edit to the set that forgets the prose.
@@ -403,6 +410,60 @@ describe("validateAvatars", () => {
   });
 });
 
+describe("validateAvatarStates", () => {
+  it("accepts undefined and per-state images for every member role", () => {
+    expect(validateAvatarStates(undefined)).toBeNull();
+    expect(
+      validateAvatarStates({
+        staff: { idle: okPng, waiting: okGif, busy: okWebp },
+        outsource: { busy: okGif },
+        assistant: {},
+      })
+    ).toBeNull();
+  });
+
+  it.each([
+    ["a non-object", [], "theme: avatarStates must be an object"],
+    [
+      "the owner",
+      { owner: { idle: okPng } },
+      'theme: avatarStates kind "owner" is not allowed (only assistant, outsource, staff)',
+    ],
+    [
+      "an unknown role",
+      { boss: { idle: okPng } },
+      'theme: avatarStates kind "boss" is not allowed (only assistant, outsource, staff)',
+    ],
+    ["a role mapped to a string", { staff: okPng }, "theme: avatarStates[staff] must be an object"],
+    [
+      "a state no member reports",
+      { staff: { offline: okPng } },
+      'theme: avatarStates[staff] state "offline" is not allowed (only idle, waiting, busy)',
+    ],
+    [
+      "an SVG",
+      { assistant: { busy: avatarURI("image/svg+xml", [0x3c]) } },
+      "theme: avatarStates[assistant][busy] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP / GIF (≤ 256 KiB) is accepted",
+    ],
+    [
+      "a null image",
+      { staff: { idle: null } },
+      "theme: avatarStates[staff][idle] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP / GIF (≤ 256 KiB) is accepted",
+    ],
+  ])("refuses %s with a message naming it", (_name, states, want) => {
+    expect(validateAvatarStates(states)).toBe(want);
+  });
+
+  it("flows through validateThemeBundle, and a bundle without it is unaffected", () => {
+    const plain = { id: "midnight", name: "Midnight", colors: { [aToken]: "#111111" } };
+    expect(validateThemeBundle(plain)).toBeNull();
+    expect(validateThemeBundle({ ...plain, avatarStates: { staff: { busy: okGif } } })).toBeNull();
+    expect(validateThemeBundle({ ...plain, avatarStates: { owner: { busy: okGif } } })).toBe(
+      'theme: avatarStates kind "owner" is not allowed (only assistant, outsource, staff)'
+    );
+  });
+});
+
 describe("validateNavIcons", () => {
   it("accepts undefined and every allowed key, including guide (no tab, still importable)", () => {
     expect(validateNavIcons(undefined)).toBeNull();
@@ -427,6 +488,9 @@ describe("validateNavIcons", () => {
     expect(
       validateNavIcons({ office: avatarURI("image/svg+xml", [0x3c]) })
     ).toMatch(/not a valid image/);
+    expect(validateNavIcons({ office: okGif })).toBe(
+      "theme: navIcons[office] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP (≤ 64 KiB) is accepted"
+    );
   });
 
   it("flows through validateThemeBundle", () => {

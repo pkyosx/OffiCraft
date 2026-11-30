@@ -1664,8 +1664,8 @@ export const zh = {
     avatarUpload: "更換頭像",
     avatarRemove: "移除頭像",
     avatarBusy: "處理中…",
-    avatarTypeError: "只支援 PNG、JPEG 或 WEBP",
-    avatarTooLarge: "圖片不可超過 64 KiB",
+    avatarTypeError: "只支援 PNG、JPEG、WEBP 或 GIF",
+    avatarTooLarge: "圖片不可超過 256 KiB",
     avatarSaveError: "頭像儲存失敗，請稍後重試",
     rename: "改名",
     renamePlaceholder: "輸入名字",
@@ -2458,14 +2458,13 @@ export const zh = {
     // ── 頭像 (T-16a1 P5):依成員類型上傳頭像圖 ──
     themeAvatarsSection: "頭像",
     themeAvatarsHint:
-      "可依成員類型各上傳一張頭像(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建頭像。",
+      "可依成員類型各上傳一張頭像(PNG / JPEG / WEBP / GIF,上限 256 KB);留空則沿用內建頭像。",
     themeAvatarMember: "正職頭像",
     themeAvatarOutsource: "外包頭像",
-    themeAvatarOwner: "CEO 頭像",
     themeAvatarAssistant: "助理頭像",
     themeAvatarChoose: "選擇圖片",
     themeAvatarClear: "清除",
-    themeAvatarInvalid: "圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。",
+    themeAvatarInvalid: "圖片無效——僅接受 256 KB 以內的 PNG / JPEG / WEBP / GIF 檔。",
     // ── 導覽圖示 ──
     themeNavIconsSection: "導覽圖示",
     themeNavIconsHint:
@@ -2477,12 +2476,12 @@ export const zh = {
     themeNavSharedDocs: "收藏圖示",
     themeNavSecrets: "密鑰圖示",
     themeNavMonitor: "監控圖示",
+    themeNavIconInvalid: "圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。",
     // ── 外框背景圖 (T-081b) ──
     themeCanvasBgSection: "外框背景",
     themeCanvasBgHint:
       "上傳疊在底色之上的圖(PNG / JPEG / WEBP,上限 1 MB),留空則只有純底色。平鋪與貼邊只畫在內容欄兩側的外框,因此在手機、窄視窗與寬版版面都看不到;滿版則畫滿整個視窗。",
-    // 背景圖有自己的上限(1 MB),所以不能沿用共用的 themeAvatarInvalid
-    // ——那句寫著 64 KB,對背景圖是假的(T-72da)。
+    // 每一種圖片各寫自己的上限與格式,不能沿用別種的。
     themeCanvasBgInvalid: "圖片無效——僅接受 1 MB 以內的 PNG / JPEG / WEBP 檔。",
     themeCanvasBg: "外框底圖",
     themeCanvasBgMode: "鋪法",

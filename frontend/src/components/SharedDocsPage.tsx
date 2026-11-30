@@ -516,7 +516,7 @@ function CreatorChip({ id, name, member }: { id: string; name: string; member: M
   const { t } = useI18n();
   const avatar = member ? { kind: avatarKindForMember(member), src: member.avatarUrl } : null;
   if (id === "owner") {
-    return <MemberChip name={name} avatar={{ kind: "owner" }} testId="shared-doc-creator" />;
+    return <MemberChip name={name} avatar={{ kind: null }} testId="shared-doc-creator" />;
   }
   return (
     <MemberChatChip

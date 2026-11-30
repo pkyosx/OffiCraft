@@ -134,7 +134,7 @@ func (s *apiServer) HandleImportThemeApiThemesImportPost(w http.ResponseWriter, 
 }
 
 func (s *apiServer) saveThemeBundle(w http.ResponseWriter, themeID string, body ThemeBundleDTO) {
-	dropRetiredThemeColors(&body)
+	dropRetiredThemeEntries(&body)
 	if err := validateThemeBundle(body, "theme "+strconv.Quote(themeID), nil); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -262,7 +262,7 @@ func decodeStoredThemeBundle(row CustomTheme) (ThemeBundleDTO, error) {
 	if w := b.Wording; w != nil {
 		dropUnknownWordingCodes(*w, "stored theme "+strconv.Quote(row.ID))
 	}
-	dropRetiredThemeColors(&b)
+	dropRetiredThemeEntries(&b)
 	return b, nil
 }
 

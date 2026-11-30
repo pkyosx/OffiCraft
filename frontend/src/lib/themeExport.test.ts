@@ -284,22 +284,46 @@ describe("parseImportedBundle", () => {
     expect("bundle" in res && res.skippedWording).toEqual([]);
   });
 
-  it("carries a valid avatars overlay through (bb2e3b4)", () => {
+  it("carries the avatars and avatarStates overlays through and leaves out an older file's CEO avatar", () => {
     const pngAvatar =
       "data:image/png;base64," +
       btoa(
         String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01)
       );
+    const gifAvatar = "data:image/gif;base64,R0lGODlhAQ==";
     const res = parseImportedBundle(
       JSON.stringify({
         id: "faced",
         name: "Faced",
         colors: { "--color-accent": "#0b1020" },
-        avatars: { outsource: pngAvatar },
+        avatars: { outsource: pngAvatar, owner: pngAvatar },
+        avatarStates: { staff: { busy: gifAvatar }, assistant: { idle: pngAvatar } },
       })
     );
-    expect("bundle" in res && res.bundle.avatars).toEqual({
-      outsource: pngAvatar,
+    expect(res).toEqual({
+      bundle: {
+        id: "faced",
+        name: "Faced",
+        colors: { "--color-accent": "#0b1020" },
+        avatars: { outsource: pngAvatar },
+        avatarStates: { staff: { busy: gifAvatar }, assistant: { idle: pngAvatar } },
+      },
+      skippedWording: [],
+    });
+  });
+
+  it("imports a file whose only avatar is the CEO's without an avatars overlay", () => {
+    const res = parseImportedBundle(
+      JSON.stringify({
+        id: "solo",
+        name: "Solo",
+        colors: { "--color-accent": "#0b1020" },
+        avatars: { owner: "data:image/png;base64,iVBORw0KGgoAAQ==" },
+      })
+    );
+    expect(res).toEqual({
+      bundle: { id: "solo", name: "Solo", colors: { "--color-accent": "#0b1020" } },
+      skippedWording: [],
     });
   });
 

@@ -80,13 +80,13 @@ describe("主導覽分頁", () => {
     expect(tab?.querySelector("svg")).toBeNull();
   });
 
-  it("under a custom theme with its own Owner picture, the top bar still draws the OffiCraft wordmark and the line-icon account button, and the wordmark returns to 辦公室", async () => {
+  it("under a custom theme with its own staff picture, the top bar still draws the OffiCraft wordmark and the line-icon account button, and the wordmark returns to 辦公室", async () => {
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
     await mockApi.putTheme({
       id: "branded",
       name: "自訂",
       colors: { "--color-bg": "#101018" },
-      avatars: { owner: SECRETS_IMG },
+      avatars: { staff: SECRETS_IMG },
     });
     history.replaceState(null, "", window.location.pathname + "#secrets");
     renderApp();

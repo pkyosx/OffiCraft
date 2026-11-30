@@ -1,12 +1,15 @@
 import { useRef, useState } from "react";
 import { useI18n } from "../i18n";
-import type { AvatarKind } from "../lib/themeBundle";
+import {
+  AVATAR_MIME_WHITELIST,
+  MAX_AVATAR_BYTES,
+  type AvatarKind,
+} from "../lib/themeBundle";
 import type { MemberLifecycle } from "../types";
 import { Avatar } from "./Avatar";
 import { PresenceAvatar } from "./PresenceAvatar";
 
-const MAX_AVATAR_BYTES = 64 * 1024;
-const AVATAR_MIMES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const AVATAR_MIMES = new Set<string>(AVATAR_MIME_WHITELIST);
 
 interface AvatarEditorProps {
   size?: number;
@@ -86,7 +89,7 @@ export function AvatarEditor({
           ref={inputRef}
           className="avatar-editor__input"
           type="file"
-          accept="image/png,image/jpeg,image/webp"
+          accept={AVATAR_MIME_WHITELIST.join(",")}
           aria-label={t.mp.avatarUpload}
           tabIndex={-1}
           disabled={busy}

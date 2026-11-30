@@ -6,8 +6,9 @@ Owner gate: only the owner may upload, replace, or remove a member avatar.
 
 ## Product behavior
 
-Every staff member and live outsource worker may have one personal image bound
-to its stable member id. Display resolution is deliberately uniform across the
+Every staff member and live outsource worker may have one personal default
+image bound to its stable member id, plus one image for each activity state
+`idle`, `waiting` and `busy`. Display resolution is deliberately uniform across the
 roster, chat, member details, monitor, reply cards, and task identity chips:
 
 1. personal image;
@@ -28,11 +29,16 @@ the existing 390 px, 768 px, and desktop layouts.
 
 - `PUT /api/members/{member_id}/avatar` accepts a raw image body. Optional
   `filename` and `mime` query parameters preserve source metadata.
+- Both routes take an optional `state` query (`idle` / `waiting` / `busy`);
+  without it they act on the default image, any other value is `422`.
 - `DELETE /api/members/{member_id}/avatar` is idempotent.
 - Both routes require the owner principal and are excluded from MCP exposure.
 - `MemberDTO.avatar_url` is optional for both staff and outsource members, so
   old records and clients preserve the existing fallback behavior.
-- Uploads accept PNG, JPEG, or WebP up to 64 KiB. The server checks magic bytes
+  `MemberDTO.avatar_state_urls` carries the state images and is omitted when
+  the member has none.
+- Uploads accept PNG, JPEG, WebP or GIF up to 256 KiB; animated images are
+  stored as uploaded. The server checks magic bytes
   and rejects an SVG, arbitrary data, or a declared MIME mismatch with `422`;
   an oversized body receives `413`.
 - A successful mutation returns a narrow `MemberAvatarDTO`.
@@ -43,12 +49,14 @@ permission boundary.
 
 ## Persistence and lifecycle
 
-`member.avatar_attachment_id` is the single ownership pointer. Image bytes
+`member.avatar_attachment_id` is the default image's single ownership pointer;
+each state image's is its `member_avatar_state` row (`member_id`, `state`,
+`attachment_id`, migration 00132). Image bytes
 reuse `chat_attachment`, with a dedicated fresh `ava-...` id on every upload.
 The new id also cache-busts browsers after replacement.
 
 Replacement is one database transaction: insert the new blob, point the member
-at it, delete the previous blob, then commit. Removal clears the pointer and
+(or the state row) at it, delete the previous blob, then commit. Removal clears the pointer and
 deletes the owned blob in one transaction. Hard member deletion and migration
 rollback also remove the owned blob so no orphan remains. Display names are
 never storage keys. The `ava-` namespace is single-owner: chat/reply/task
@@ -65,7 +73,8 @@ Existing consumers refetch their lightweight DTOs; image bytes never enter SSE.
 The migration adds a non-null column with an empty default, making existing
 rows resolve to the old theme/glyph fallback without a backfill or deployment
 ordering constraint. Rollback deletes only blobs referenced by the avatar
-column before dropping it.
+column before dropping it; rolling back 00132 deletes the state images' blobs
+and drops their table, leaving default avatars untouched.
 
 Regression coverage pins upload, persistence, replacement cache busting, old
 blob cleanup, idempotent removal, validation failures,

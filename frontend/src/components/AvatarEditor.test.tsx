@@ -38,7 +38,7 @@ describe("AvatarEditor", () => {
     await waitFor(() => expect(view.onRemove).toHaveBeenCalledOnce());
   });
 
-  it("rejects unsupported and oversized files before calling the API", async () => {
+  it("rejects unsupported and oversized files before calling the API, and passes a GIF of exactly 256 KiB on", async () => {
     const view = renderEditor();
     const input = view.getByLabelText("更換頭像");
     fireEvent.change(input, {
@@ -47,23 +47,27 @@ describe("AvatarEditor", () => {
       },
     });
     expect((await view.findByRole("alert")).textContent).toBe(
-      "只支援 PNG、JPEG 或 WEBP",
+      "只支援 PNG、JPEG、WEBP 或 GIF",
     );
     expect(view.onUpload).not.toHaveBeenCalled();
 
     fireEvent.change(input, {
       target: {
         files: [
-          new File([new Uint8Array(64 * 1024 + 1)], "big.png", {
+          new File([new Uint8Array(262145)], "big.png", {
             type: "image/png",
           }),
         ],
       },
     });
     expect((await view.findByRole("alert")).textContent).toBe(
-      "圖片不可超過 64 KiB",
+      "圖片不可超過 256 KiB",
     );
     expect(view.onUpload).not.toHaveBeenCalled();
+
+    const gif = new File([new Uint8Array(262144)], "wave.gif", { type: "image/gif" });
+    fireEvent.change(input, { target: { files: [gif] } });
+    await waitFor(() => expect(view.onUpload).toHaveBeenCalledWith(gif));
   });
 
   it("keeps the visually hidden input out of the keyboard tab order", () => {

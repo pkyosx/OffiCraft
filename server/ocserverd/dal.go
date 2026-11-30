@@ -1017,6 +1017,7 @@ func collectSurvivingBlobRefs(tx *writeTx, into map[string]bool) error {
 	memberRows.Close()
 
 	for _, query := range []string{
+		`SELECT attachment_id FROM member_avatar_state`,
 		`SELECT attachment_id FROM task_artifact_history`,
 		`SELECT attachment_id FROM shared_doc`,
 		`SELECT attachment_id FROM shared_doc_history`,
@@ -1275,6 +1276,105 @@ func (d *DAL) DeleteMemberAvatar(memberID string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// ReplaceMemberAvatarState has ReplaceMemberAvatar's semantics for one
+// activity state's image: the new blob, the pointer and the deletion of the
+// replaced blob commit together.
+func (d *DAL) ReplaceMemberAvatarState(memberID, state string, avatar ChatAttachment) error {
+	return d.inTx(func(tx *writeTx) error {
+		if err := requireMemberRowOn(tx, memberID); err != nil {
+			return err
+		}
+		previous, err := memberAvatarStateIDOn(tx, memberID, state)
+		if err != nil {
+			return err
+		}
+		if err := putChatAttachmentOn(tx, avatar); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(
+			`INSERT INTO member_avatar_state (member_id, state, attachment_id) VALUES (?, ?, ?)
+			 ON CONFLICT (member_id, state) DO UPDATE SET attachment_id = excluded.attachment_id`,
+			memberID, state, avatar.ID,
+		); err != nil {
+			return err
+		}
+		if previous != "" && previous != avatar.ID {
+			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, previous); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (d *DAL) DeleteMemberAvatarState(memberID, state string) error {
+	return d.inTx(func(tx *writeTx) error {
+		if err := requireMemberRowOn(tx, memberID); err != nil {
+			return err
+		}
+		previous, err := memberAvatarStateIDOn(tx, memberID, state)
+		if err != nil || previous == "" {
+			return err
+		}
+		if _, err := tx.Exec(
+			`DELETE FROM member_avatar_state WHERE member_id = ? AND state = ?`, memberID, state,
+		); err != nil {
+			return err
+		}
+		_, err = tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, previous)
+		return err
+	})
+}
+
+func requireMemberRowOn(tx *writeTx, memberID string) error {
+	var id string
+	err := tx.QueryRow(`SELECT id FROM member WHERE id = ?`, memberID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errNotFound
+	}
+	return err
+}
+
+func memberAvatarStateIDOn(tx *writeTx, memberID, state string) (string, error) {
+	var id string
+	err := tx.QueryRow(
+		`SELECT attachment_id FROM member_avatar_state WHERE member_id = ? AND state = ?`,
+		memberID, state,
+	).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return id, err
+}
+
+// MemberAvatarStates maps member id → activity state → attachment id. An empty
+// memberID reads every member's.
+func (d *DAL) MemberAvatarStates(memberID string) (map[string]map[string]string, error) {
+	query := `SELECT member_id, state, attachment_id FROM member_avatar_state`
+	args := []any{}
+	if memberID != "" {
+		query += ` WHERE member_id = ?`
+		args = append(args, memberID)
+	}
+	rows, err := d.rdb.Query(query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]string{}
+	for rows.Next() {
+		var member, state, attachmentID string
+		if err := rows.Scan(&member, &state, &attachmentID); err != nil {
+			return nil, err
+		}
+		if out[member] == nil {
+			out[member] = map[string]string{}
+		}
+		out[member][state] = attachmentID
+	}
+	return out, rows.Err()
 }
 
 type ChatRead struct {
