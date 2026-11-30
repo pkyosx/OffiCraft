@@ -129,7 +129,7 @@ Click the avatar on a member's row to open "Member details"; for an outsource me
 - **Avatar, name** — "Change avatar", "Remove avatar"; "Rename".
 - **Role** — the role under a staff member's name is a bordered button with a gear; pressing it opens that role in Settings › Roles.
 - **Wake / Stop** — one button that changes with the member's status to Wake, Stop, Accelerated stop or Force stop; Force stop asks you to confirm first.
-- **Model, AI runtime, EFFORT · Thinking** — the values this member reported the last time it started; "—" if it has never reported them. Model shows the full name of the model actually in use.
+- **Model, AI runtime, Effort · Thinking** — the values this member reported the last time it started; "—" if it has never reported them. Model shows the full name of the model actually in use.
 - **Claude Account / Codex Account** — the account this member uses.
 - **Last successful model call** — shown as "X ago".
 - **Machine** — the machine the member runs on; while it is moving, this shows "→ Moving to <machine name>", and the label disappears once the move is done.
@@ -140,9 +140,9 @@ Click the avatar on a member's row to open "Member details"; for an outsource me
 - **est. $** — accumulated estimated spend. You can "Reset" it; once reset, it cannot be recovered.
 - **Terminal · TMUX** — "Copy command", then paste it into your own terminal to attach to this member's session.
 - **Initial prompt** — the startup content rebuilt from the current settings. It may differ from what the member actually received when it started. Shown only while "Developer mode" (Settings › Advanced) is on.
-- **WEBHOOK ENDPOINTS** — see "Webhook endpoints" on this page.
-- **SCHEDULED MESSAGES** — see "Scheduled messages" on this page.
-- **RESUME SUMMARY** — the wake snapshot the member will receive the next time it is woken. Shown only while "Developer mode" is on.
+- **Webhook endpoints** — see "Webhook endpoints" on this page.
+- **Scheduled messages** — see "Scheduled messages" on this page.
+- **Resume summary** — the wake snapshot the member will receive the next time it is woken. Shown only while "Developer mode" is on.
 
 If an action fails, "Action failed, please retry" appears below the button.
 
@@ -152,12 +152,12 @@ When you click "Wake" in "Member details", a launch settings form opens first; t
 
 - **AI runtime**: Claude Code or Codex.
 - **Model**: Claude Code has quick picks for fable, opus, sonnet and haiku; Codex has quick picks for four model families: astra, sol, terra and luna. You can also type a full model name in the input box, and it is used exactly as typed; leave it empty to use the machine's default model.
-- **EFFORT · Thinking**: Low / Medium / High / X-High / Max.
+- **Effort · Thinking**: Low / Medium / High / X-High / Max.
 - **Machine**: the machine to run on.
 
 When you pick a Codex model family, each time the member starts it uses the newest model in that family that the machine's Codex recognizes. So after a machine change or a Codex upgrade, the actual model may be different. If the machine's Codex has no model in that family, the member does not start, and "Last operation" shows that Codex's version and its available models.
 
-The same setting has different labels on different screens: in "Member details" and the launch settings it is "EFFORT · Thinking"; in a task manual's "Assigned executor" setting, in "Outsource details" and on task cards it is "Effort" (for example "high effort").
+The same setting has different labels on different screens: in "Member details" and the launch settings it is "Effort · Thinking"; in a task manual's "Assigned executor" setting, in "Outsource details" and on task cards it is "Effort" (for example "high effort").
 
 Newly added staff members and the built-in Mira start with no AI runtime selected. The "Claude Code" shown in the launch settings is only a default display value; submitting it unchanged does not save it. Which runtime is actually used is decided the first time the member is sent to a machine; see "Whether a member uses Claude Code or Codex" in [Architecture and how it works](architecture.md). Only a runtime you explicitly picked in the launch settings is saved.
 
@@ -201,7 +201,7 @@ Only you can change avatars; members cannot change their own avatar or anyone el
 
 ### Scheduled messages
 
-Both "Member details" and "Outsource details" have a "SCHEDULED MESSAGES" card. The card lists all of this member's scheduled messages; when there are none yet, it shows "No scheduled messages yet". You and the Assistant Mira can set up scheduled messages; other members cannot.
+Both "Member details" and "Outsource details" have a "Scheduled messages" card. The card lists all of this member's scheduled messages; when there are none yet, it shows "No scheduled messages yet". You and the Assistant Mira can set up scheduled messages; other members cannot.
 
 **Fields when adding one**
 
@@ -246,7 +246,7 @@ For what scheduled messages are good for, see [Doing something on a schedule (Sc
 
 ### Webhook endpoints
 
-Both "Member details" and "Outsource details" have a "WEBHOOK ENDPOINTS" card. The card lists all of this member's webhook endpoints; when there are none yet, it shows "No webhook endpoints yet".
+Both "Member details" and "Outsource details" have a "Webhook endpoints" card. The card lists all of this member's webhook endpoints; when there are none yet, it shows "No webhook endpoints yet".
 
 **Platform type**
 
@@ -267,7 +267,7 @@ https://<address you opened the console at>/in?t=<token>
 The URL uses the address you opened the console at when you copied it. The token in the URL is the only credential for the generic type.
 
 - The first time you set the URL in Slack, Slack sends a verification request. The system answers it automatically, and it is recorded in recent requests as "Challenge".
-- The test event GitHub sends after you create a webhook is recorded in recent requests as "PING" and is not sent to the member.
+- The test event GitHub sends after you create a webhook is recorded in recent requests as "Ping" and is not sent to the member.
 - When the system responds to an external service, it does not reveal whether the endpoint exists: whether the request was delivered, dropped, or the token does not exist at all, the external service gets the same response (except for request bodies over 1 MiB and Slack's verification handshake).
 - If a request body is over 1 MiB, the system rejects the whole request and responds to the external service with 413; it does not truncate and forward it. It is recorded in recent requests as "Dropped · oversize".
 
@@ -284,7 +284,7 @@ Once a Signing Secret is saved, it is not shown again. "Rotate secret" saves a n
   - **hit while disabled**: a request received while the endpoint was disabled.
   - **member gone**: the member this endpoint belongs to no longer exists.
   - **oversize**: the request body is over 1 MiB. This reason is shown on screen as the raw code `oversize`.
-- **Recent requests**: the last 5 requests, newest first. Each one is marked with its result: "Delivered", "Dropped" (with the reason), "Challenge" or "PING". Click one to see its "HEADERS" and "BODY"; if the content is too long, only the beginning is kept and it is marked "truncated".
+- **Recent requests**: the last 5 requests, newest first. Each one is marked with its result: "Delivered", "Dropped" (with the reason), "Challenge" or "Ping". Click one to see its "Headers" and "Body"; if the content is too long, only the beginning is kept and it is marked "truncated".
 
 For what webhook endpoints are good for and how members handle what they receive, see [Send outside events to members automatically (webhooks)](webhook.md); for how to add members, use outsource members, and choose models and machines, see [Adding members and hiring outsource](members.md).
 
@@ -601,7 +601,7 @@ For installing machines and signing in to Claude and Codex, see [Install, upgrad
 Open it with the gear in the top bar. It opens over the current tab; click any tab to go back to that tab. The home page itself has no path at the top; its entries are grouped under four small headings, Context, System, Appearance and Help, in the order listed below. After you go into an entry, use the path at the top to go back up a level:
 
 - **System update & backup** — Current version, "Check for updates", update settings ("Receive beta versions", "Automatic updates", "Update check interval"), "Backup health".
-- **Global context** — Documents sent to members: "User Language" and "User additions" at the top under "User preferences", and the rest in three groups, BOOT, STOP and TASK EVENTS. While "Developer mode" (in Advanced) is off, every document except "User Language" and "User additions" is locked.
+- **Global context** — Documents sent to members: "User Language" and "User additions" at the top under "User preferences", and the rest in three groups, Boot, Stop and Task events. While "Developer mode" (in Advanced) is off, every document except "User Language" and "User additions" is locked.
 - **Roles** — Each role's Duty and Insight.
 - **Task manuals** — The manual for each kind of task, split into built-in and custom.
 - **General** — The suggested-reply lists and the due-soon lead time.

@@ -1,4 +1,4 @@
-// MemberDetailPanel · 初始 PROMPT 卡的載入生命週期 (T-7526).
+// MemberDetailPanel · 初始 prompt 卡的載入生命週期 (T-7526).
 //
 // The card lives in the SHARED AgentDetailPanel, so the same defect hit both
 // detail pages: `vm.prompt.fetch` is an inline arrow rebuilt on every render, it
@@ -81,7 +81,7 @@ beforeEach(() => {
   developerMode = true;
 });
 
-describe("MemberDetailPanel — 初始 PROMPT card", () => {
+describe("MemberDetailPanel — 初始 prompt card", () => {
   it("is hidden while developer mode is off", async () => {
     developerMode = false;
     const { findByTestId, queryByTestId } = renderPanel();

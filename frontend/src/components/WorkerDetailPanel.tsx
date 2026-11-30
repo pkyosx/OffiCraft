@@ -115,7 +115,7 @@ interface WorkerDetailPanelProps {
  * The outsource-worker detail view. Since T-ba6b it renders through the SAME
  * AgentDetailPanel the member detail page uses (owner constitution:「外包只是
  * 一個系統會幫我產生跟刪除的正職員工」) — the shared cards (模型/思考強度、機器/
- * Claude Account、運行狀況、最近操作、終端、初始 PROMPT) read the ONE unified
+ * Claude Account、運行狀況、最近操作、終端、初始 prompt) read the ONE unified
  * view model, and the worker-specific bits (外包角色頭像身分, and the chat
  * header's task line + full task title on the identity card) plug in through
  * the identity slot. Since T-7526 the shared

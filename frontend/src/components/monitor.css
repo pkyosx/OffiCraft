@@ -230,8 +230,6 @@
   padding: 0 0.35em;
   border-radius: 3px;
   font-size: 0.75em;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--color-text-muted);
   /* Drawn in the muted text colour, not --color-border: that token is nearly
    * the card's own colour, so the chip read as frameless next to the amber

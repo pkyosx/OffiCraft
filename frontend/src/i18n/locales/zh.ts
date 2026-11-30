@@ -1032,7 +1032,7 @@ export const zh = {
     copied: "已複製",
     terminalHint: "在你自己的終端機貼上這行，即可接上這位外包的工作階段。",
     terminalUnavailable: "目前的伺服器版本不支援連線指令，請更新伺服器。",
-    // 初始 PROMPT 預覽（boot-context）：外包沒存派工當下的逐字 persona，伺服器
+    // 初始 prompt 預覽（boot-context）：外包沒存派工當下的逐字 persona，伺服器
     // 用同一套組裝即時重組，故 hint 與 note 都要誠實標明「目前版本」。
     // T-4595 起這份就是正職那份扣掉整個 persona——角色說明、判準
     // （外包沒有角色，這兩份都跟著沒有）——裡面不含任務也不含手冊 —— 舊文案寫
@@ -1777,9 +1777,9 @@ export const zh = {
     copied: "已複製",
     terminalHint: "在你自己的終端機貼上執行，即可接上這個成員的 session。",
     terminalUnavailable: "目前的伺服器版本不支援連線指令，請更新伺服器。",
-    initialPrompt: "初始 PROMPT",
+    initialPrompt: "初始 prompt",
     promptLoading: "載入中…",
-    promptError: "讀取初始 PROMPT 失敗",
+    promptError: "讀取初始 prompt 失敗",
     promptRetry: "重試",
     initialPromptNote:
       "這是依目前設定組裝的預覽，可能與這位成員實際開機時收到的內容不同。",
@@ -1842,9 +1842,9 @@ export const zh = {
       outcomeDelivered: "已送達",
       outcomeDropped: "丟棄",
       outcomeChallenge: "驗證握手",
-      outcomePing: "PING",
-      requestHeaders: "HEADERS",
-      requestBody: "BODY",
+      outcomePing: "Ping",
+      requestHeaders: "Headers",
+      requestBody: "Body",
       requestBodyEmpty: "(空)",
       requestTruncated: "已截斷",
     },
@@ -1938,9 +1938,9 @@ export const zh = {
       lastFiredLabel: "上次送出",
       lastFiredNever: "尚未送出",
     },
-    // ── RESUME SUMMARY（T-8b0d，同 resume_summary 的喚醒快照，供 owner 查看）──
+    // ── Resume summary（T-8b0d，同 resume_summary 的喚醒快照，供 owner 查看）──
     resumeSummary: {
-      title: "RESUME SUMMARY",
+      title: "Resume summary",
       loading: "載入中…",
       error: "讀取喚醒快照失敗",
       retry: "重試",
@@ -2543,7 +2543,7 @@ export const zh = {
     upgrade: "升級到最新版",
     catalogHash: "MCP 目錄雜湊",
     developerMode: "開發者模式",
-    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 PROMPT 與 RESUME SUMMARY。",
+    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 prompt 與 Resume summary。",
     // ── 角色誌 ──
     // 十份文件依 owner 的讀法分三組（定稿 2026-08-24）：上線 → 下線 → 任務事件。
     // 分組是版面上的分群，不是「能不能改」的真相來源（那是 server 的答案）。

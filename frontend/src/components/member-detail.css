@@ -1003,8 +1003,6 @@
 .mp-webhook__statlabel {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .mp-webhook__statvalue {
@@ -1025,8 +1023,6 @@
   margin-bottom: 8px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .mp-webhook__requestsnote {
@@ -1663,7 +1659,7 @@
   opacity: 0.5;
 }
 
-/* ---- resume summary card (RESUME SUMMARY, T-8b0d) ---- */
+/* ---- resume summary card (Resume summary, T-8b0d) ---- */
 /* The snapshot's own reading contract, drawn for the human with the SAME text
  * the agent receives. It goes through `Markdown`, so this block styles a
  * document, not a text node: the outer margins are collapsed away so the note
@@ -1696,8 +1692,6 @@
 .mp-resume__statlabel {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .mp-resume__statvalue {
@@ -1713,8 +1707,6 @@
   margin-bottom: 6px;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .mp-resume__empty {
@@ -1889,8 +1881,6 @@
 .mp-resume__generatedlabel {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .mp-resume__sectionhead {
@@ -2046,8 +2036,6 @@
 }
 .mp-resume__cardtag {
   font-size: 10px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-text-muted);
 }
 .mp-resume__cardtag--picked {

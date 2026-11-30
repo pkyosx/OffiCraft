@@ -2234,7 +2234,7 @@ export function toScheduledMessage(w: WireScheduledMessage): ScheduledMessage {
   };
 }
 
-// ── Resume summary (RESUME SUMMARY panel section, T-8b0d) ─────────────────────
+// ── Resume summary (Resume summary panel section, T-8b0d) ─────────────────────
 
 const EMPTY_RESUME_OVERVIEW: ResumeOverviewView = {
   chatCount: 0,

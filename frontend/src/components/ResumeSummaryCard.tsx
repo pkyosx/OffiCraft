@@ -15,7 +15,7 @@ import { ChevronDownIcon, ChevronRightIcon, ClockIcon } from "./icons";
 import "./member-detail.css";
 
 // ResumeSummaryCard — 履歷摘要, the wake snapshot the cockpit shows for ONE
-// agent, under 初始 PROMPT (afterPromptCards, the panel's last slot).
+// agent, under 初始 prompt (afterPromptCards, the panel's last slot).
 //
 // It lives in its own file because BOTH detail panels render it: the staff
 // panel always did, and the outsource panel gained it once the owner released

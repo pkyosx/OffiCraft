@@ -776,7 +776,7 @@ export function MemberDetailPanel({
 
   // 履歷摘要 lives in its own component because the outsource panel renders
   // the same card (T-4595). See ResumeSummaryCard for the first-expand
-  // fetch contract this panel depends on. It and 初始 PROMPT are developer
+  // fetch contract this panel depends on. It and 初始 prompt are developer
   // tools: both only show while 開發者模式 is on.
   const resumeSummaryCard = developerMode ? <ResumeSummaryCard agentId={member.id} /> : null;
 

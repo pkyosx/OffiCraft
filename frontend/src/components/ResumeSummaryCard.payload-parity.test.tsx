@@ -274,7 +274,7 @@ const WIRE: WireResumeSummary = {
     {
       id: "t-1",
       task_no: "T-9001",
-      title: "整理 RESUME SUMMARY 面板",
+      title: "整理 Resume summary 面板",
       type_key: "frontend",
       status: "in_progress",
       priority: "medium",

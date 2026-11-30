@@ -1,10 +1,10 @@
-// MemberDetailPanel · RESUME SUMMARY card (T-8b0d).
+// MemberDetailPanel · Resume summary card (T-8b0d).
 //
 // 🔴 HARD REQUIREMENT (owner-approved 2026-08-02): the panel's default load
 // must not issue ANY request for this section — the fetch fires ONLY when the
 // owner expands it, and expanding must cost exactly ONE request (the content
 // AND its size figures ride the same `getMemberResumeSummary` response). This
-// mirrors the 初始 PROMPT lazy-fetch pattern (T-7526) — see
+// mirrors the 初始 prompt lazy-fetch pattern (T-7526) — see
 // MemberDetailPanel.initial-prompt.test.tsx for the repaint-mid-flight defect
 // class this shape guards against; this file focuses on the request-count
 // contract that IS the requirement here.
@@ -80,7 +80,7 @@ function mkSnapshot(): MemberResumeSummaryView {
       {
         id: "t-1",
         taskNo: "T-9001",
-        title: "整理 RESUME SUMMARY 面板",
+        title: "整理 Resume summary 面板",
         typeKey: "frontend",
         status: "in_progress",
         priority: "medium",
@@ -148,7 +148,7 @@ beforeEach(() => {
   resumeSummary = () => Promise.resolve(mkSnapshot());
 });
 
-describe("MemberDetailPanel — RESUME SUMMARY card", () => {
+describe("MemberDetailPanel — Resume summary card", () => {
   it("is hidden while developer mode is off", async () => {
     developerMode = false;
     const { findByTestId, queryByTestId } = renderPanel();
@@ -180,7 +180,7 @@ describe("MemberDetailPanel — RESUME SUMMARY card", () => {
     expect(resumeSummaryCalls).toBe(1);
     // content parity
     expect(body.textContent).toContain("已完成 T-8b0d 的後端組裝");
-    expect(body.textContent).toContain("整理 RESUME SUMMARY 面板");
+    expect(body.textContent).toContain("整理 Resume summary 面板");
     expect(body.textContent).toContain("T-9001");
     // size figures — from the SAME response, not a second request. Each
     // assertion is scoped to ITS OWN field's testid (not the parent

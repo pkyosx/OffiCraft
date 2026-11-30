@@ -37,17 +37,17 @@ The other documents come in three groups:
 
 | Group | Document | When members read it | Character limit |
 | --- | --- | --- | --- |
-| BOOT | System interaction | When each member starts | 150000 |
-| BOOT | Term glossary | When each member starts, right after User Language | 37500 |
-| BOOT | Boot steps (Claude Code) | Claude Code members follow it when they start | 37500 |
-| BOOT | Boot steps (Codex CLI) | Codex members follow it when they start | 37500 |
-| STOP | Stop | When a member is stopped | 37500 |
-| STOP | Accelerated stop | When a member is asked to wrap up early, with a deadline | 37500 |
-| TASK EVENTS | Task close-out | When a task is judged finished | 37500 |
-| TASK EVENTS | Task reassignment · to the predecessor | When a task the member holds is reassigned to someone else | 37500 |
-| TASK EVENTS | Task reassignment · to the successor | When taking over a task (the same document is used whether or not there is a predecessor) | 37500 |
-| TASK EVENTS | The task blocking yours is released | When a task it depends on is released | 37500 |
-| TASK EVENTS | Your task is ready to be closed | Each time a task becomes ready to close | 37500 |
+| Boot | System interaction | When each member starts | 150000 |
+| Boot | Term glossary | When each member starts, right after User Language | 37500 |
+| Boot | Boot steps (Claude Code) | Claude Code members follow it when they start | 37500 |
+| Boot | Boot steps (Codex CLI) | Codex members follow it when they start | 37500 |
+| Stop | Stop | When a member is stopped | 37500 |
+| Stop | Accelerated stop | When a member is asked to wrap up early, with a deadline | 37500 |
+| Task events | Task close-out | When a task is judged finished | 37500 |
+| Task events | Task reassignment · to the predecessor | When a task the member holds is reassigned to someone else | 37500 |
+| Task events | Task reassignment · to the successor | When taking over a task (the same document is used whether or not there is a predecessor) | 37500 |
+| Task events | The task blocking yours is released | When a task it depends on is released | 37500 |
+| Task events | Your task is ready to be closed | Each time a task becomes ready to close | 37500 |
 
 - "Boot steps" is a single row in the list; open it to see one row per document, "Boot steps (Claude Code)" and "Boot steps (Codex CLI)", each opening its own page.
 - "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that a Chinese screen name from the table means the English term in the same row. Sync to default brings back the table that shipped with this release.
@@ -181,7 +181,7 @@ Each field on the screen, from top to bottom:
 | Lore title size cap | The most characters a lore entry's title can have | 10–10000 | 200 |
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
 | Backups kept | How many database backups are kept | 1–20 | 5 |
-| Developer mode | While off, every document in Global context except User Language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User Language and User additions are always editable. The member details show the Initial prompt and RESUME SUMMARY cards only while it is on | On / Off | Off |
+| Developer mode | While off, every document in Global context except User Language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User Language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
 
 **Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
 

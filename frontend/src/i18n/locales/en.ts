@@ -1650,7 +1650,7 @@ export const en: Dict = {
     forceStopBusy: "Stopping…",
     model: "Model",
     agentRuntime: "AI runtime",
-    effort: "EFFORT · Thinking",
+    effort: "Effort · Thinking",
     effortOf: {
       low: "Low",
       medium: "Medium",
@@ -1736,7 +1736,7 @@ export const en: Dict = {
     insightSaveError: "Failed to save insight",
     // ── Webhook endpoints (M4) ──
     webhook: {
-      title: "WEBHOOK ENDPOINTS",
+      title: "Webhook endpoints",
       enabled: "Enabled",
       disabled: "Disabled",
       add: "Add webhook",
@@ -1788,16 +1788,16 @@ export const en: Dict = {
       outcomeDelivered: "Delivered",
       outcomeDropped: "Dropped",
       outcomeChallenge: "Challenge",
-      outcomePing: "PING",
-      requestHeaders: "HEADERS",
-      requestBody: "BODY",
+      outcomePing: "Ping",
+      requestHeaders: "Headers",
+      requestBody: "Body",
       requestBodyEmpty: "(empty)",
       requestTruncated: "truncated",
     },
     // ── scheduled messages (T-f059 — the webhook's twin, triggered by the
     // clock instead of an inbound call) ──
     schedmsg: {
-      title: "SCHEDULED MESSAGES",
+      title: "Scheduled messages",
       enabled: "Enabled",
       disabled: "Disabled",
       add: "Add scheduled message",
@@ -1891,10 +1891,10 @@ export const en: Dict = {
       lastFiredLabel: "Last sent",
       lastFiredNever: "Not sent yet",
     },
-    // ── RESUME SUMMARY (T-8b0d — the same wake snapshot resume_summary
+    // ── Resume summary (T-8b0d — the same wake snapshot resume_summary
     // returns, here for the owner to view) ──
     resumeSummary: {
-      title: "RESUME SUMMARY",
+      title: "Resume summary",
       loading: "Loading…",
       error: "Failed to load the wake snapshot",
       retry: "Retry",
@@ -2500,9 +2500,9 @@ export const en: Dict = {
     catalogHash: "MCP catalog hash",
     developerMode: "Developer mode",
     developerModeSub:
-      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and RESUME SUMMARY.",
+      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary.",
     userPrefsSection: "User preferences",
-    globalSection: "BOOT",
+    globalSection: "Boot",
     systemName: "System interaction",
     systemSub: "How the system works, read by every member at boot",
     customName: "User additions",
@@ -2522,8 +2522,8 @@ export const en: Dict = {
     bootClaudeName: "Boot steps (Claude Code)",
     bootCodexName: "Boot steps (Codex CLI)",
     offboardName: "Stop",
-    stopSection: "STOP",
-    taskEventSection: "TASK EVENTS",
+    stopSection: "Stop",
+    taskEventSection: "Task events",
     acceleratedStopName: "Accelerated stop",
     taskCloseoutName: "Task close-out",
     taskReassignPredecessorName: "Task reassignment · to the predecessor",
