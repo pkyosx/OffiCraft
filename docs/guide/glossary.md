@@ -37,7 +37,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Last operation**: the result and reason of the latest wake or stop, in the member details. The reason a wake failed is recorded here.
 - **AI runtime**: whether the member runs on Claude Code or Codex.
 - **Effort**: how much effort the model puts in: Low, Medium, High, X-High, Max.
-- **RESUME SUMMARY**: the wake snapshot the server puts together for a member when it wakes, with recent chat, open tasks, reply cards, the roster, and machines. The member details can preview what the member will get next time.
+- **Resume summary**: the wake snapshot the server puts together for a member when it wakes, with recent chat, open tasks, reply cards, the roster, and machines. While developer mode is on, the member details can preview what the member will get next time.
 
 ## Chat and reply cards
 
@@ -87,7 +87,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Member lore / Task lore / Everyone**: the scope a lore entry applies to: one member, one task manual, or all members.
 - **Lore type**: Instruction conflict, Instruction supplement, Owner decision, Owner preference, Other.
 - **Pinned / Active / Retired**: the states of a lore entry. Entries collapsed to one line and tagged "Not read" on the Lore tab cannot be read by members.
-- **Global context**: documents every member reads, in three groups, BOOT, STOP, and TASK EVENTS, under Settings › Global context. See [Settings](settings.md).
+- **Global context**: documents every member reads, in three groups, Boot, Stop, and Task events, under Settings › Global context. See [Settings](settings.md).
 - **User additions**: the document at the top of Global context kept for you to write to all members; developer mode does not affect it.
 - **Default content / Sync to default**: the factory content of a document; Sync to default changes the document back to its factory content.
 - **Version history**: documents in Settings keep their last few edits, which you can compare or restore. See [Settings](settings.md).
@@ -117,7 +117,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Advanced**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
 - **Security**: the Settings page for Session length, Member login lifetime and Machine credential lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
-- **Developer mode**: the switch at the bottom of Settings › Advanced, off by default. While it is off, every document in Global context except User Language and User additions is locked and nobody can change it. See [Settings](settings.md).
+- **Developer mode**: the switch at the bottom of Settings › Advanced, off by default. While it is off, every document in Global context except User Language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).
 

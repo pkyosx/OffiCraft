@@ -45,7 +45,7 @@ function renderApp() {
 
 function tabLabels(): string[] {
   return Array.from(document.querySelectorAll(".nav-tabs .nav-tab")).map((el) =>
-    (el.querySelector("span:not(.nav-tab__badge)")?.textContent ?? "").trim(),
+    (el.querySelector(":scope > span:not(.nav-tab__badge):not(.nav-tab__icon-wrap)")?.textContent ?? "").trim(),
   );
 }
 

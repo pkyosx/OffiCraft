@@ -53,7 +53,7 @@ describe("SettingsPage · global-context 4 blocks", () => {
     const text = container.textContent ?? "";
     expect(
       Array.from(container.querySelectorAll(".set-group-label")).map((el) => el.textContent)
-    ).toEqual(["使用者偏好", "上線（BOOT）", "下線（STOP）", "任務事件（TASK）"]);
+    ).toEqual(["使用者偏好", "上線", "下線", "任務事件"]);
     const iUserPrefs = text.indexOf("使用者偏好");
     const iUserLanguage = text.indexOf(s.userLanguageName);
     const iCustom = text.indexOf(s.customName);

@@ -21,6 +21,7 @@ import type { Member } from "../types";
 import { LifecycleDot, presenceVisual } from "./LifecycleDot";
 import type { LifecycleVisualStatus } from "./LifecycleDot";
 import { RuntimeLoginWarningMark } from "./RuntimeLoginWarningMark";
+import { UserGearIcon } from "./icons";
 
 /** Map the REAL five-state lifecycle onto the one-per-state visual union the
  * lifecycle dot consumes. Thin member-shaped wrapper over the ONE shared
@@ -38,8 +39,17 @@ export function roleLabel(t: Dict, member: Pick<Member, "role" | "roleName">): s
 }
 
 /** `dot={false}` on the surfaces whose avatar carries the dot (PresenceAvatar):
- * the badge is then only the warning mark and the role. */
-export function PresenceBadge({ member, dot = true }: { member: Member; dot?: boolean }) {
+ * the badge is then only the warning mark and the role. `onOpenRole` turns the
+ * role into a bordered pill button that opens its definition. */
+export function PresenceBadge({
+  member,
+  dot = true,
+  onOpenRole,
+}: {
+  member: Member;
+  dot?: boolean;
+  onOpenRole?: () => void;
+}) {
   const { t } = useI18n();
   const visual = lifecycleVisual(member);
   const role = roleLabel(t, member);
@@ -53,7 +63,21 @@ export function PresenceBadge({ member, dot = true }: { member: Member; dot?: bo
       {/* Role only — presence itself is carried entirely by the dot's colour.
        * No status word, no last-seen (that was the triple-expressed-presence
        * redundancy + the "online yet Never online" bug). */}
-      <span className="presence-badge__sub">{role}</span>
+      {onOpenRole ? (
+        <button
+          type="button"
+          className="presence-badge__role"
+          aria-label={t.mp.roleLink(role)}
+          title={t.chat.roleSettingsLink}
+          data-testid="mp-role-settings"
+          onClick={onOpenRole}
+        >
+          <span>{role}</span>
+          <UserGearIcon size={13} />
+        </button>
+      ) : (
+        <span className="presence-badge__sub">{role}</span>
+      )}
     </span>
   );
 }

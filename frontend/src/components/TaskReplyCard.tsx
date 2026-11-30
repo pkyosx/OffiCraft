@@ -18,7 +18,7 @@
 // Answering IN this card keeps it expanded (you just acted — you see the
 // result); a card that ARRIVES answered (or is answered elsewhere) collapses.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
 import type { Member } from "../types";
@@ -60,7 +60,6 @@ export function TaskReplyCard({
   commentRecipientFor,
   members = [],
   workers = [],
-  openNonce = 0,
 }: {
   replyCardId: string;
   /** The bound step's read-time `reply_card_status` hint. ANSWERED or EXPIRED
@@ -79,8 +78,6 @@ export function TaskReplyCard({
    * read by id. */
   members?: Member[];
   workers?: OutsourceWorkerView[];
-  /** Changing it opens the card (a jump to it). */
-  openNonce?: number;
 }) {
   const { t, msg } = useI18n();
   const [, setRoute] = useHashRoute();
@@ -89,16 +86,8 @@ export function TaskReplyCard({
   const [actionError, setActionError] = useState<string | null>(null);
   // Every card starts collapsed (owner: 任務中的請示卡預設收合); an answered
   // or expired one is a one-line summary, a waiting one the 請示 page's
-  // collapsed card. Answering here, or a jump to this card, opens it.
+  // collapsed card. Answering here opens it.
   const [open, setOpen] = useState(false);
-  // A card that mounts after a jump already happened (its step folded and
-  // reopened) keeps the nonce it was born with and stays shut.
-  const seenNonceRef = useRef(openNonce);
-  useEffect(() => {
-    if (openNonce === seenNonceRef.current) return;
-    seenNonceRef.current = openNonce;
-    setOpen(true);
-  }, [openNonce]);
   // Lazy-load gate: an answered-hinted card does NOT fetch on mount (owner
   // 已回覆卡預設不載) — it loads only once expanded. A waiting/unknown card loads
   // eagerly, as before. Separating the fetch gate from `open` keeps the
@@ -120,6 +109,7 @@ export function TaskReplyCard({
   const cardRef = useRef(card);
   cardRef.current = card;
   const snoozed = useReplyCardSnoozed(replyCardId);
+  const stubIconId = useId();
 
   const askerId = card?.from ?? "";
   const askerMember = members.find((m) => m.id === askerId);
@@ -298,20 +288,13 @@ export function TaskReplyCard({
           className="task-reply-card__collapsed-row"
           aria-expanded={false}
           aria-label={t.tasks.expandReply}
+          aria-describedby={stubIconId}
           title={t.tasks.expandReply}
           data-testid="task-reply-card-expand"
           onClick={() => setOpen(true)}
         >
           <ChevronRightIcon size={12} className="reply-card__caret" />
-          <span
-            className={
-              expiredStub
-                ? "reply-tag reply-tag--expired"
-                : "reply-tag reply-tag--answered"
-            }
-          >
-            {expiredStub ? t.replies.expiredTag : t.tasks.replyAnsweredTag}
-          </span>
+          <ReplyCardStatusIcon state={expiredStub ? "expired" : "answered"} id={stubIconId} />
           {card ? (
             <>
               <span className="task-reply-card__collapsed-summary">
@@ -454,8 +437,6 @@ export function TaskReplyCard({
 
         {open && card &&
           (card.status === "waiting" ? (
-            // No autoFocusSecret: the card may have been opened by a jump, not
-            // by the owner pressing it.
             <ReplyCardWaitingBody card={card} onAnswer={doAnswer} onProvideSecret={doProvideSecret} />
           ) : card.status === "expired" ? (
             <ReplyCardExpiredBody card={card} />

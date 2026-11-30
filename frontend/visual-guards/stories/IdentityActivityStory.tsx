@@ -234,7 +234,6 @@ export function IdentityActivityStory({
                       <NameWithActivity activity={m.activity} presence={m.lifecycle} testId="mp-identity-activity" layout="group">
                         <InlineEdit value={m.name} onCommit={noop} ariaLabel="rename" displayClassName="mp-identity__name" />
                       </NameWithActivity>
-                      <span className="badge mp-identity__id">{m.id}</span>
                     </div>
                     <div className="mp-identity__status">
                       <PresenceBadge member={m} dot={false} />

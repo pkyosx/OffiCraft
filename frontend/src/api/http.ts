@@ -1494,7 +1494,7 @@ export const httpApi: Api = {
   ): Promise<MemberResumeSummaryView> {
     // GET /api/members/{id}/resume-summary -> ResumeSummaryDTO (owner /
     // admin-agent only — an ordinary agent token gets 403). Called ONLY when
-    // the panel's RESUME SUMMARY section is expanded (never on panel mount).
+    // the panel's Resume summary section is expanded (never on panel mount).
     const wire = unwrap(
       await client.GET("/api/members/{member_id}/resume-summary", {
         params: { path: { member_id: memberId } },

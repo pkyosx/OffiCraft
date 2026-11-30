@@ -12,7 +12,7 @@ Settings opens from the gear in the top bar. The settings home page lists its en
 - **Notification email** — Avatar menu › Notification email. Push notifications can only be turned on after you fill in this field; this email is given to the push service run by the browser vendor and does not stay only on your server. Push is turned on with the bell button in the top bar, separately on each device.
 - **Password, two-factor authentication, passkeys** — Avatar menu › Account security. See [Protect your studio](security.md).
 - **Outsource hiring cap** — Office tab › Outsource tab › Recruit a member, then open "Outsource cap". It can be set from 0 to 20 or "Unlimited"; the default is 3. Setting it to 0 pauses outsource assignment.
-- **Member-specific suggested replies** — "Suggested replies" in the chat header, one list per member, for both staff and outsource. The chat lists this member's sentences first, then "Chat suggestions" from General; identical sentences are shown only once. When the task an outsource member holds has a type, the suggested replies of that task manual come first. Reply cards this member opens also list these sentences, after the task manual's suggested replies and before "Reply-card suggestions".
+- **Member-specific suggested replies** — the dashed "+ Suggested replies" button at the end of the suggested replies below the chat input box, one list per member, for both staff and outsource. The chat lists this member's sentences first, then "Chat suggestions" from General; identical sentences are shown only once. When the task an outsource member holds has a type, the suggested replies of that task manual come first. Reply cards this member opens also list these sentences, after the task manual's suggested replies and before "Reply-card suggestions".
 - **Scheduled messages, webhook endpoints** — Member details. See [Doing something on a schedule (Scheduled messages)](schedule.md) and [Send outside events to members automatically (webhooks)](webhook.md).
 - **Secret** — The Secret tab. See [Give members your account keys (secrets)](secrets.md).
 
@@ -37,17 +37,17 @@ The other documents come in three groups:
 
 | Group | Document | When members read it | Character limit |
 | --- | --- | --- | --- |
-| BOOT | System interaction | When each member starts | 150000 |
-| BOOT | Term glossary | When each member starts, right after User Language | 37500 |
-| BOOT | Boot steps (Claude Code) | Claude Code members follow it when they start | 37500 |
-| BOOT | Boot steps (Codex CLI) | Codex members follow it when they start | 37500 |
-| STOP | Stop | When a member is stopped | 37500 |
-| STOP | Accelerated stop | When a member is asked to wrap up early, with a deadline | 37500 |
-| TASK EVENTS | Task close-out | When a task is judged finished | 37500 |
-| TASK EVENTS | Task reassignment · to the predecessor | When a task the member holds is reassigned to someone else | 37500 |
-| TASK EVENTS | Task reassignment · to the successor | When taking over a task (the same document is used whether or not there is a predecessor) | 37500 |
-| TASK EVENTS | The task blocking yours is released | When a task it depends on is released | 37500 |
-| TASK EVENTS | Your task is ready to be closed | Each time a task becomes ready to close | 37500 |
+| Boot | System interaction | When each member starts | 150000 |
+| Boot | Term glossary | When each member starts, right after User Language | 37500 |
+| Boot | Boot steps (Claude Code) | Claude Code members follow it when they start | 37500 |
+| Boot | Boot steps (Codex CLI) | Codex members follow it when they start | 37500 |
+| Stop | Stop | When a member is stopped | 37500 |
+| Stop | Accelerated stop | When a member is asked to wrap up early, with a deadline | 37500 |
+| Task events | Task close-out | When a task is judged finished | 37500 |
+| Task events | Task reassignment · to the predecessor | When a task the member holds is reassigned to someone else | 37500 |
+| Task events | Task reassignment · to the successor | When taking over a task (the same document is used whether or not there is a predecessor) | 37500 |
+| Task events | The task blocking yours is released | When a task it depends on is released | 37500 |
+| Task events | Your task is ready to be closed | Each time a task becomes ready to close | 37500 |
 
 - "Boot steps" is a single row in the list; open it to see one row per document, "Boot steps (Claude Code)" and "Boot steps (Codex CLI)", each opening its own page.
 - "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that a Chinese screen name from the table means the English term in the same row. Sync to default brings back the table that shipped with this release.
@@ -181,7 +181,7 @@ Each field on the screen, from top to bottom:
 | Lore title size cap | The most characters a lore entry's title can have | 10–10000 | 200 |
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
 | Backups kept | How many database backups are kept | 1–20 | 5 |
-| Developer mode | While off, every document in Global context except User Language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User Language and User additions are always editable | On / Off | Off |
+| Developer mode | While off, every document in Global context except User Language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User Language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
 
 **Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
 
@@ -228,7 +228,7 @@ When you add a theme, the system makes a copy based on Office · Dark (no backgr
 - **Colours** — Seventy-odd named colors, grouped by use: Brand & accent, Background & surface, Text, Status, Presence dots, Icons, Dependencies, Decoration, Other. Each one is labeled with a readable name; click it to pick a color with the color picker, and you can also adjust its opacity.
 - **Wording** — A searchable list of interface wording; fill in the "replacement" for the line you want to change to override it, or leave it empty to keep the original.
 - **Fonts** — "Body font" and "Title font" are each picked from a built-in list of safe fonts (including Chinese fonts such as Kaiti, Heiti, Songti, and rounded fonts); choose "Default (theme font)" to keep the original font.
-- **Avatars** — Staff avatar, Outsource avatar, CEO avatar, Assistant avatar; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB).
+- **Avatars** — Staff avatar, Outsource avatar, CEO avatar, Assistant avatar; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). A theme with no Assistant avatar shows the Assistant as the octopus with headphones from the OffiCraft logo.
 - **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
 - **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with three layouts:
   - **Tile** — Repeats to fill the frame on both sides of the content column.

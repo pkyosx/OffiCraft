@@ -19,8 +19,12 @@
 //
 // Empty list ⇒ this renders NOTHING (not an empty row, not a heading). That is
 // the state every install is in until the owner configures some, and the reply
-// box has to look untouched in it.
+// box has to look untouched in it. The one exception is a caller that passes
+// `edit`: its dashed chip always ends the row, so the row is there even with no
+// sentences. The chip sits OUTSIDE the sentences' scroll area: it is the only
+// way into the editor, so a long list must never scroll it out of sight.
 
+import type { RefObject } from "react";
 import "./suggested-replies.css";
 
 /** Fold a suggestion into a draft. Empty draft ⇒ the suggestion alone; a draft
@@ -34,6 +38,7 @@ export function SuggestedReplies({
   replies,
   onPick,
   testId,
+  edit,
 }: {
   /** The owner's configured sentences (hooks/useSuggestedReplies).
    *
@@ -47,6 +52,9 @@ export function SuggestedReplies({
   onPick: (suggestion: string) => void;
   /** Distinguishes the two boxes on a page that shows both. */
   testId: string;
+  /** A dashed chip after the sentences that opens the caller's editor. The
+   * glyph is drawn but not read, so the accessible name is `label` alone. */
+  edit?: { glyph: string; label: string; onClick: () => void; buttonRef?: RefObject<HTMLButtonElement> };
 }) {
   // 🔴 EVERY BAD SHAPE ANSWERS "NO SUGGESTIONS", WHICH RENDERS NOTHING.
   //
@@ -72,20 +80,36 @@ export function SuggestedReplies({
         .map((v) => v.trim())
         .filter((v) => v.length > 0)
     : [];
-  if (list.length === 0) return null;
+  if (list.length === 0 && !edit) return null;
   return (
     <div className="suggested-replies" data-testid={testId}>
-      {list.map((text, i) => (
+      {list.length > 0 && (
+        <div className="suggested-replies__list">
+          {list.map((text, i) => (
+            <button
+              key={`${i}-${text}`}
+              type="button"
+              className="suggested-replies__chip"
+              title={text}
+              onClick={() => onPick(text)}
+            >
+              {text}
+            </button>
+          ))}
+        </div>
+      )}
+      {edit && (
         <button
-          key={`${i}-${text}`}
+          ref={edit.buttonRef}
           type="button"
-          className="suggested-replies__chip"
-          title={text}
-          onClick={() => onPick(text)}
+          className="suggested-replies__chip suggested-replies__chip--edit"
+          aria-haspopup="dialog"
+          data-testid={`${testId}-edit`}
+          onClick={edit.onClick}
         >
-          {text}
+          <span aria-hidden="true">{edit.glyph}</span> {edit.label}
         </button>
-      ))}
+      )}
     </div>
   );
 }

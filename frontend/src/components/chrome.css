@@ -297,25 +297,60 @@
   outline: 1px solid var(--color-danger-badge-ring);
 }
 
-/* 任務 tab: beside the open count, the chat list's warning triangle when any
- * open task is overdue (red) or, failing that, due soon (amber). Same colour
- * tokens as the card's due-date warning; visual-guards/theme-contrast measures
- * them on the nav. */
-.nav-tab__due-warning {
-  flex: none;
+/* 任務 tab: a solid dot on the icon's top-right corner, red when any open task
+ * is overdue, else amber when any is due soon. The ring around the dot is a
+ * hole masked out of the icon, not a painted colour, so whatever is behind the
+ * tab (idle, active, a translucent nav over a canvas image) shows through it.
+ * visual-guards/theme-contrast measures the dot against the tab, idle and
+ * active. */
+.nav-tab__icon-wrap {
+  position: relative;
   display: inline-flex;
-  /* Tapping the triangle pins the summary on phones; the padding widens that
-   * tap target and the negative margin keeps the tab's layout unchanged. */
-  padding: 6px;
-  margin: -6px -6px -6px -10px;
+  flex: none;
 }
 
-.nav-tab__due-warning--overdue {
-  color: var(--color-danger);
+/* Centre (100%, 1px) and radius 4px + 1.5px ring match .nav-tab__due-dot. */
+.nav-tab__icon-wrap:has(> .nav-tab__due-dot) > :first-child {
+  -webkit-mask-image: radial-gradient(circle at 100% 1px, transparent 5.5px, black 6px);
+  mask-image: radial-gradient(circle at 100% 1px, transparent 5.5px, black 6px);
 }
 
-.nav-tab__due-warning--soon {
-  color: var(--color-dot-waking);
+.nav-tab__due-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.nav-tab__due-dot--overdue {
+  background: var(--color-danger);
+}
+
+.nav-tab__due-dot--soon {
+  background: var(--color-dot-waking);
+}
+
+@media (forced-colors: active) {
+  .nav-tab__due-dot {
+    forced-color-adjust: none;
+  }
+}
+
+/* A tap on the dot pins the summary on phones. The touch area grows up and
+ * right into the tab's corner, stopping at the tab's top, short of the label,
+ * and above and right of the icon's centre, so a tap on the icon still opens
+ * the tasks page. That leaves about 13x15px, half the old triangle's 26px. */
+@media (hover: none) {
+  .nav-tab__due-dot::after {
+    content: "";
+    position: absolute;
+    top: -6px;
+    right: -3px;
+    bottom: -1.5px;
+    left: -2px;
+  }
 }
 
 .app__main {

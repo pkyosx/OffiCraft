@@ -24,12 +24,14 @@
 //   * The 正職 tests stay green under those mutants and redden only if a
 //     staff site is flipped to outsource — so no assertion masks another.
 import { test, expect } from "@playwright/experimental-ct-react";
+import type { Locator } from "@playwright/test";
 import {
   AvatarRailStory,
   WorkerDetailStory,
   ChatHeaderOutsourceStory,
   ChatHeaderMemberStory,
   ChatHeaderAssistantStory,
+  AssistantDefaultStory,
 } from "./stories/AvatarKindStory";
 import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG } from "./stories/avatarKindImages";
 
@@ -101,5 +103,40 @@ for (const width of [1280, 390]) {
       "src",
       ASSISTANT_IMG,
     );
+  });
+
+  test(`width ${width} · no theme: the assistant paints the octopus logo whole inside its frame at every size`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const cmp = await mount(<AssistantDefaultStory />);
+    const sites: [Locator, number][] = [
+      [cmp.getByTestId("assistant-chip").locator(".avatar"), 18],
+      [cmp.getByTestId("assistant-person-block").locator(".avatar"), 34],
+      [cmp.locator(".chat__header .avatar"), 38],
+      [cmp.locator(".member-card__avatar .avatar").first(), 40],
+    ];
+    for (const [frame, size] of sites) {
+      const img = frame.locator(".avatar__img");
+      await expect(img).toHaveAttribute("src", /^data:image\/svg\+xml,/);
+      await expect
+        .poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0))
+        .toBe(true);
+      const outer = (await frame.boundingBox())!;
+      const inner = (await img.boundingBox())!;
+      expect(outer.width).toBeCloseTo(size, 0);
+      expect(outer.height).toBeCloseTo(size, 0);
+      expect(inner).toEqual(outer);
+      expect(
+        await img.evaluate((el: HTMLImageElement) => {
+          const { objectFit, padding } = getComputedStyle(el);
+          return { objectFit, padding };
+        }),
+      ).toEqual({ objectFit: "cover", padding: "0px" });
+    }
+    await expect(
+      cmp.locator(".member-card__avatar .avatar").nth(1).locator(".avatar__img"),
+    ).toHaveCount(0);
   });
 }

@@ -1895,6 +1895,23 @@ describe("WorkerDetailPanel — cost 口徑 = live + banked (T-ba6b, member pari
 });
 
 describe("WorkerDetailPanel — initial-prompt preview (T-ba6b)", () => {
+  beforeEach(async () => {
+    await api.patchServerSettings({ developerMode: true });
+  });
+
+  it("hides the initial-prompt and resume summary cards while developer mode is off", async () => {
+    await api.patchServerSettings({ developerMode: false });
+    __injectMockTask(mkTask({ id: "t-1", taskNo: "T-9c21", title: "查帳單對帳" }));
+    __injectMockOutsourceWorker(
+      mkWorker({ id: "ow-1", codename: "O-42", taskId: "t-1", taskTitle: "查帳單對帳", presence: "online" }),
+    );
+    const { findByTestId, queryByTestId } = renderOfficeAt("#office/worker/ow-1");
+    await findByTestId("mp-webhook-toggle");
+    await act(async () => {});
+    expect(queryByTestId("worker-detail-prompt-toggle")).toBeNull();
+    expect(queryByTestId("mp-resume-toggle")).toBeNull();
+  });
+
   it("expands to the boot-context preview and says it may differ from what was dispatched", async () => {
     __injectMockTask(
       mkTask({ id: "t-1", taskNo: "T-9c21", title: "查帳單對帳" }),
@@ -2435,6 +2452,10 @@ describe("WorkerDetailPanel — pending launch changes (T-7f28)", () => {
 // and they pin the worker's OWN numbers (its own chat line, its own bound task)
 // rather than a shape any snapshot would satisfy.
 describe("WorkerDetailPanel · 履歷摘要", () => {
+  beforeEach(async () => {
+    await api.patchServerSettings({ developerMode: true });
+  });
+
   it("renders the shared resume summary card, and fetches only on expand", async () => {
     __injectMockTask(
       mkTask({

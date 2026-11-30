@@ -174,7 +174,7 @@ No. Windows only keeps WSL2's Ubuntu running while there is still a Linux progra
 
 ### The outside service sent an event, but the member did not receive it
 
-The outside service showing success does not mean the member received it: whether the request was delivered, dropped, or sent to a token that does not exist, the outside service gets the same response (except when the request body is larger than 1 MiB, in which case the outside service gets a 413 error; Slack's verification handshake also gets a different response). The reason for a drop is recorded in "Event stats" on that endpoint's row in the "WEBHOOK ENDPOINTS" card in Member details:
+The outside service showing success does not mean the member received it: whether the request was delivered, dropped, or sent to a token that does not exist, the outside service gets the same response (except when the request body is larger than 1 MiB, in which case the outside service gets a 413 error; Slack's verification handshake also gets a different response). The reason for a drop is recorded in "Event stats" on that endpoint's row in the "Webhook endpoints" card in Member details:
 
 - **signature failed**: the Signing Secret on the Slack or GitHub side does not match the one here. Setting both sides to the same secret fixes it.
 - **hit while disabled**: the endpoint was disabled, and the event was dropped when it arrived. Turning the "Enabled" switch on fixes it.

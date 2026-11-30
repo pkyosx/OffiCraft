@@ -181,7 +181,7 @@ export interface Messages {
    * no-clock sentence must not contain any time at all. */
   agentWindDownForChange: (by: string | null) => string;
   agentWindDownOnDeadline: (by: string | null) => string;
-  // ── RESUME SUMMARY · the COLLAPSE marker (T-8b0d follow-up) ──
+  // ── Resume summary · the COLLAPSE marker (T-8b0d follow-up) ──
   // 🔴 There is deliberately NO composer for the TRUNCATION marker beside it.
   // A shared composer is exactly how the two would drift into sharing a word,
   // and "this message is folded" vs "older messages are not here at all" are

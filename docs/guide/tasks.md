@@ -12,7 +12,7 @@ A task is a piece of work divided into several steps, with clear acceptance crit
 
 ![Task card](assets/cockpit-task.png)
 
-The "Task" tab lists all tasks. The number on the tab is the number of tasks that are not yet closed. Each task card shows:
+The "Task" tab lists all tasks. The number on the tab is the number of tasks that are not yet closed; a red dot on the tab's icon means an open task is overdue, an orange-yellow dot means one is due soon. Each task card shows:
 
 - **Status**: which stage the task has reached, shown as an icon at the start of the card; hover over it to see the status name. See the next section.
 - **Assignee**: the member currently working on the task.

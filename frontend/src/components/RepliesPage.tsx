@@ -158,6 +158,8 @@ import "./office.css"; // chat composer classes the ReplyComposer reuses, AND
 // current-task line is drawn with (T-196) — removing this import as an
 // unused-looking tidy-up unstyles that line, and no vitest test can see it.
 import "./replies.css";
+import "./choice-chip.css";
+import "./list-head.css";
 import "./card-head.css";
 import "./card-meta.css";
 
@@ -1724,7 +1726,7 @@ export function RepliesPage({
       )}
 
       <section className="replies__section">
-        <div className="replies__head">
+        <div className="list-head replies__head">
           <ReplyListTabs
             views={LIST_VIEWS}
             selected={view}
@@ -1735,7 +1737,7 @@ export function RepliesPage({
             idPrefix={tabsId}
             onSelect={setView}
           />
-          <div className="replies__head-tools">
+          <div className="list-head__tools">
             <FilterPanel
               testId="replies-filter"
               clearLabel={t.replies.clearFilters}
@@ -1798,7 +1800,7 @@ export function RepliesPage({
               </FilterField>
             </FilterPanel>
           </div>
-          <div className="replies__count-line" data-testid="replies-count-line">
+          <div className="list-head__count" data-testid="replies-count-line">
             {listedCount !== null && (
               <span data-testid="replies-count">{msg.replyListedCount(listedCount)}</span>
             )}
@@ -1974,7 +1976,7 @@ function ReplyListTabs({
   }
   return (
     <div
-      className="replies__tabs"
+      className="list-head__choices replies__tabs"
       role="tablist"
       aria-label={ariaLabel}
       data-testid="replies-tabs"
@@ -1996,11 +1998,11 @@ function ReplyListTabs({
             aria-selected={active}
             aria-controls={`${idPrefix}-panel`}
             tabIndex={active ? 0 : -1}
-            className={`replies__tab${active ? " replies__tab--active" : ""}`}
+            className={`choice-chip${active ? " choice-chip--active" : ""}`}
             data-testid={`replies-tab-${v}`}
             onClick={() => onSelect(v)}
           >
-            <span className="replies__tab-label" title={labels[v]}>
+            <span className="choice-chip__label replies__tab-label" title={labels[v]}>
               {shortLabels[v] === labels[v] ? (
                 labels[v]
               ) : (

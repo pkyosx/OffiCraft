@@ -214,3 +214,70 @@ for (const width of [320, 390, 1440]) {
     });
   }
 }
+
+const STATUS_NAMES = {
+  zh: { waiting: "待回覆", snoozed: "已延後", answered: "已回覆", expired: "已過期" },
+  en: { waiting: "Pending", snoozed: "Snoozed", answered: "Answered", expired: "Expired" },
+} as const;
+
+for (const width of [320, 390, 1440]) {
+  for (const language of ["zh", "en"] as const) {
+    test(`${width}px ${language}: every folded chat card is one line of chevron, its status icon named for the state, and a summary cut off with 「…」 inside the row`, async ({
+      mount,
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
+      const states = ["waiting", "snoozed", "answered", "expired"] as const;
+      const cmp = await mount(<ChatCardTimestampStory states={[...states]} />);
+      if (width === 1440) {
+        await page.evaluate(() => {
+          document.documentElement.dataset.layout = "wide";
+        });
+      }
+      for (const state of states) {
+        const tag = `${width} ${language} ${state}`;
+        const name = STATUS_NAMES[language][state];
+        const row = cmp.locator(`[data-reply-card-id="rc-chat-${state}"] [data-testid="chat-reply-card-expand"]`);
+        await expect(row, tag).toBeVisible();
+        const icon = row.getByTestId("reply-status-icon");
+        await expect(icon, `${tag}: the icon shows the card's state`).toHaveAttribute("data-state", state);
+        await expect(row.getByRole("img", { name, exact: true }), `${tag}: the icon is named ${name}`).toHaveCount(1);
+        await expect(icon, `${tag}: hovering the icon names the state`).toHaveAttribute("title", name);
+        await expect(row, `${tag}: the row's description is the state`).toHaveAccessibleDescription(name);
+        await expect(row.locator(".reply-tag"), `${tag}: no text tag`).toHaveCount(0);
+
+        const g = await row.evaluate((el) => {
+          const box = (sel: string) => {
+            const b = el.querySelector(sel)!.getBoundingClientRect();
+            return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, mid: (b.top + b.bottom) / 2 };
+          };
+          const summary = el.querySelector(".reply-card__collapsed-summary") as HTMLElement;
+          const cs = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          return {
+            row: { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight), top: r.top, bottom: r.bottom },
+            caret: box(".reply-card__caret"),
+            icon: box('[data-testid="reply-status-icon"] svg'),
+            summary: box(".reply-card__collapsed-summary"),
+            summaryLines: summary.getClientRects().length,
+            truncated: summary.scrollWidth > summary.clientWidth,
+            ellipsis: getComputedStyle(summary).textOverflow,
+            pageOver: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          };
+        });
+        expect(g.caret.left, `${tag}: the chevron leads the row`).toBeGreaterThanOrEqual(g.row.left - 1);
+        expect(g.icon.left - g.caret.right, `${tag}: the icon follows the chevron`).toBeGreaterThanOrEqual(4);
+        expect(g.summary.left - g.icon.right, `${tag}: the summary follows the icon`).toBeGreaterThanOrEqual(4);
+        for (const [what, b] of [["icon", g.icon], ["summary", g.summary]] as const) {
+          expect(Math.abs(b.mid - g.caret.mid), `${tag}: the ${what} is on the chevron's line`).toBeLessThanOrEqual(1.5);
+        }
+        expect(g.summaryLines, `${tag}: the summary is one line`).toBe(1);
+        expect(g.truncated, `${tag}: the long summary is cut off`).toBe(true);
+        expect(g.ellipsis, `${tag}: …with 「…」`).toBe("ellipsis");
+        expect(g.summary.right, `${tag}: the summary ends inside the row`).toBeLessThanOrEqual(g.row.right + 1);
+        expect(g.pageOver, `${tag}: no sideways page scroll`).toBeLessThanOrEqual(0);
+      }
+    });
+  }
+}

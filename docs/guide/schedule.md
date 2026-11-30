@@ -6,7 +6,7 @@ This page explains what a scheduled message is and what each setting of a schedu
 
 A scheduled message is a schedule set on one member. When the time comes, the message you wrote is sent to that member exactly as written, as if you had sent it in chat, and the member does what the message says. Scheduled messages suit routine work done every day or every week, for example summarizing the previous day's customer emails every morning, or writing a summary of last week's progress every Monday.
 
-Scheduled messages are set up in the "SCHEDULED MESSAGES" card in "Member details". Only you and the Assistant, Mira, can set them up. Members do not schedule messages for themselves.
+Scheduled messages are set up in the "Scheduled messages" card in "Member details". Only you and the Assistant, Mira, can set them up. Members do not schedule messages for themselves.
 
 ## What each scheduled message has
 

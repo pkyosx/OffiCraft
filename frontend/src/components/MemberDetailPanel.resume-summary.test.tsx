@@ -1,16 +1,16 @@
-// MemberDetailPanel · RESUME SUMMARY card (T-8b0d).
+// MemberDetailPanel · Resume summary card (T-8b0d).
 //
 // 🔴 HARD REQUIREMENT (owner-approved 2026-08-02): the panel's default load
 // must not issue ANY request for this section — the fetch fires ONLY when the
 // owner expands it, and expanding must cost exactly ONE request (the content
 // AND its size figures ride the same `getMemberResumeSummary` response). This
-// mirrors the 初始 PROMPT lazy-fetch pattern (T-7526) — see
+// mirrors the 初始 prompt lazy-fetch pattern (T-7526) — see
 // MemberDetailPanel.initial-prompt.test.tsx for the repaint-mid-flight defect
 // class this shape guards against; this file focuses on the request-count
 // contract that IS the requirement here.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { render, fireEvent, waitFor, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { MemberDetailPanel } from "./MemberDetailPanel";
@@ -19,6 +19,7 @@ import type { MemberResumeSummaryView } from "../api/adapter";
 
 let resumeSummary: () => Promise<MemberResumeSummaryView>;
 let resumeSummaryCalls = 0;
+let developerMode: boolean;
 
 vi.mock("../api", () => ({
   api: {
@@ -29,6 +30,7 @@ vi.mock("../api", () => ({
       resumeSummaryCalls += 1;
       return resumeSummary();
     },
+    getServerSettings: () => Promise.resolve({ developerMode }),
     subscribeEvents: () => () => {},
   },
 }));
@@ -78,7 +80,7 @@ function mkSnapshot(): MemberResumeSummaryView {
       {
         id: "t-1",
         taskNo: "T-9001",
-        title: "整理 RESUME SUMMARY 面板",
+        title: "整理 Resume summary 面板",
         typeKey: "frontend",
         status: "in_progress",
         priority: "medium",
@@ -142,10 +144,20 @@ function renderPanel() {
 
 beforeEach(() => {
   resumeSummaryCalls = 0;
+  developerMode = true;
   resumeSummary = () => Promise.resolve(mkSnapshot());
 });
 
-describe("MemberDetailPanel — RESUME SUMMARY card", () => {
+describe("MemberDetailPanel — Resume summary card", () => {
+  it("is hidden while developer mode is off", async () => {
+    developerMode = false;
+    const { findByTestId, queryByTestId } = renderPanel();
+    await findByTestId("mp-webhook-toggle");
+    await act(async () => {});
+    expect(queryByTestId("mp-resume-toggle")).toBeNull();
+    expect(resumeSummaryCalls).toBe(0);
+  });
+
   it("issues zero requests on the panel's default (collapsed) load", async () => {
     const { findByTestId } = renderPanel();
     // Settle every other mount-fetch on the panel (webhooks/machines/etc.)
@@ -168,7 +180,7 @@ describe("MemberDetailPanel — RESUME SUMMARY card", () => {
     expect(resumeSummaryCalls).toBe(1);
     // content parity
     expect(body.textContent).toContain("已完成 T-8b0d 的後端組裝");
-    expect(body.textContent).toContain("整理 RESUME SUMMARY 面板");
+    expect(body.textContent).toContain("整理 Resume summary 面板");
     expect(body.textContent).toContain("T-9001");
     // size figures — from the SAME response, not a second request. Each
     // assertion is scoped to ITS OWN field's testid (not the parent

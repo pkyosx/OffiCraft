@@ -48,7 +48,7 @@ export function ChatSuggestedRepliesStory({
   thread?: ChatMessage[];
   /** The 請示卡 jump with this many waiting cards; left out = no jump button. */
   waitingReplies?: number;
-  /** An outsource peer: no tasks or role jump, whatever allHeaderButtons says. */
+  /** An outsource peer: no task jump, whatever allHeaderButtons says. */
   outsource?: boolean;
 }) {
   useState(() => thread.forEach(__injectMockChat));
@@ -61,7 +61,6 @@ export function ChatSuggestedRepliesStory({
           suggestedReplies={saved}
           onSaveSuggestedReplies={replies ? setSaved : undefined}
           onOpenTasks={allHeaderButtons && !outsource ? noop : undefined}
-          onOpenRoleSettings={allHeaderButtons && !outsource ? noop : undefined}
           onOpenReplies={waitingReplies === undefined ? undefined : noop}
           waitingReplyCount={waitingReplies}
         />

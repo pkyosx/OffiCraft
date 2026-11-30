@@ -776,8 +776,6 @@ describe("⑥ no generic set-status entry (ticket DoD)", () => {
     expect(menu.querySelector("select")).toBeNull();
     expect(menu.querySelectorAll("input")).toHaveLength(0);
     const known = new Set([
-      "task-status-jump",
-      "task-status-jump-external",
       "task-mark-duplicate",
       "task-terminate",
       "task-force-done",

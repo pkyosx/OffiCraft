@@ -4,6 +4,7 @@ import { ApiError } from "../api/errors";
 import type { OutsourceWorkerView } from "../api/adapter";
 import type { MonSessionView } from "../types";
 import { useMachines } from "../hooks/useMachines";
+import { useDeveloperMode } from "../hooks/useDeveloperMode";
 import {
   AgentDetailPanel,
   runtimeLabel,
@@ -114,7 +115,7 @@ interface WorkerDetailPanelProps {
  * The outsource-worker detail view. Since T-ba6b it renders through the SAME
  * AgentDetailPanel the member detail page uses (owner constitution:「外包只是
  * 一個系統會幫我產生跟刪除的正職員工」) — the shared cards (模型/思考強度、機器/
- * Claude Account、運行狀況、最近操作、終端、初始 PROMPT) read the ONE unified
+ * Claude Account、運行狀況、最近操作、終端、初始 prompt) read the ONE unified
  * view model, and the worker-specific bits (外包角色頭像身分, and the chat
  * header's task line + full task title on the identity card) plug in through
  * the identity slot. Since T-7526 the shared
@@ -143,6 +144,7 @@ export function WorkerDetailPanel({
   onRemoveAvatar,
 }: WorkerDetailPanelProps) {
   const { t, msg } = useI18n();
+  const developerMode = useDeveloperMode();
 
   const { machines, loading: machinesLoading } = useMachines();
 
@@ -798,7 +800,7 @@ export function WorkerDetailPanel({
       slots={{
         overlays: slot(settingsDialog),
         extraExpandCards: slot(extraExpandCards),
-        afterPromptCards: slot(<ResumeSummaryCard agentId={worker.id} />),
+        afterPromptCards: slot(developerMode ? <ResumeSummaryCard agentId={worker.id} /> : null),
       }}
       // The vm is BUILT by the shared assembly (lib/agentDetailVm), the SAME
       // call the member panel makes — see the twin literal in
@@ -857,8 +859,9 @@ export function WorkerDetailPanel({
         terminalUnavailable: t.workerDetail.terminalUnavailable,
         // Initial-prompt PREVIEW (boot-context): re-fetched when the viewed
         // worker changes. The honest caveat rides the note (目前版本重組,
-        // 非派工當下逐字版). Hidden when the fetch handler is unwired.
-        prompt: onFetchBootContext
+        // 非派工當下逐字版). Hidden when the fetch handler is unwired or
+        // 開發者模式 is off.
+        prompt: developerMode && onFetchBootContext
           ? {
               fetch: onFetchBootContext,
               cacheKey: worker.id,

@@ -6,7 +6,8 @@
 //      from the home button and sit on --color-topbar-bg.
 //   ② the 登入 / 首啟 hint line (.login__hint) and the wordmark's letters on
 //      the login card.
-//   ③ the 任務 nav tab's due warning triangle, red and amber, on an idle and an active tab.
+//   ③ the 任務 nav tab's due dot, red and amber, on an idle and an active tab,
+//      over the built-in icon or a theme's icon image (`tasksIconSrc`).
 //   ④ the line under the 狀態 filter's 未結案／已結案 group rows, on its dropdown.
 //
 // A theme is applied the way the product applies one: --color-* custom
@@ -17,7 +18,7 @@
 // hand-tuned, the guard stops measuring anything a user can actually ship.
 import { LoginBrand, TopbarBrand } from "../../src/components/BrandLogo";
 import { I18nProvider } from "../../src/i18n";
-import { AlertTriangleIcon } from "../../src/components/icons";
+import { TasksIcon } from "../../src/components/icons";
 import "../../src/components/login.css";
 import "../../src/components/tasks.css";
 
@@ -35,7 +36,7 @@ export const LIGHT_PACK: Record<string, string> = {
   "--color-overlay": "#241f0d",
 };
 
-export function ThemeContrastStory() {
+export function ThemeContrastStory({ tasksIconSrc }: { tasksIconSrc?: string }) {
   const applyLight = () => {
     for (const [k, v] of Object.entries(LIGHT_PACK))
       document.documentElement.style.setProperty(k, v);
@@ -50,23 +51,28 @@ export function ThemeContrastStory() {
       </header>
       <nav className="nav-tabs">
         <div className="nav-tabs__seg">
-          {(["idle", "active"] as const).map((state) => (
-            <button
-              key={state}
-              type="button"
-              className={state === "active" ? "nav-tab nav-tab--active" : "nav-tab"}
-            >
-              {(["overdue", "soon"] as const).map((tone) => (
-                <span
-                  key={tone}
-                  className={`nav-tab__due-warning nav-tab__due-warning--${tone}`}
-                  data-testid={`due-warning-${tone}-${state}`}
-                >
-                  <AlertTriangleIcon size={14} />
+          {(["idle", "active"] as const).flatMap((state) =>
+            (["overdue", "soon"] as const).map((tone) => (
+              <button
+                key={`${state}-${tone}`}
+                type="button"
+                className={state === "active" ? "nav-tab nav-tab--active" : "nav-tab"}
+              >
+                <span className="nav-tab__icon-wrap" data-testid={`due-icon-${tone}-${state}`}>
+                  {tasksIconSrc ? (
+                    <img className="nav-tab__icon-img" src={tasksIconSrc} alt="" width={15} height={15} />
+                  ) : (
+                    <TasksIcon size={15} />
+                  )}
+                  <span
+                    className={`nav-tab__due-dot nav-tab__due-dot--${tone}`}
+                    data-testid={`due-dot-${tone}-${state}`}
+                  />
                 </span>
-              ))}
-            </button>
-          ))}
+                <span>任務</span>
+              </button>
+            )),
+          )}
         </div>
       </nav>
       <div style={{ position: "relative", height: 40 }}>

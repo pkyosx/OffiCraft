@@ -224,8 +224,6 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin-top: 6px;
 }
 .ts-color-row {

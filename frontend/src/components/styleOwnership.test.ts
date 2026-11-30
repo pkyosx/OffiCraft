@@ -69,6 +69,10 @@ const OWNED_SHEETS = [
   "chat-groups.css",
   // The 顯示方式 button sits on both list pages.
   "display-options.css",
+  // The 請示頁 list labels and the 任務頁 到期 filter.
+  "choice-chip.css",
+  // The chips, funnel and count row above the 請示頁 and 任務頁 lists.
+  "list-head.css",
   // ConnectionBanner and BuildUpdateBanner.
   "status-banner.css",
   "chat-search.css",

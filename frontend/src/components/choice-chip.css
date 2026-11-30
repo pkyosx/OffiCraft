@@ -1,0 +1,40 @@
+/* The single-choice chip: the 請示頁's list labels (ReplyListTabs) and the
+ * 任務頁's 到期 choice (SegmentedChoice). The row they sit in is
+ * list-head.css; this sheet is the look. */
+.choice-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 32px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--color-overlay) 4%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-overlay) 10%, transparent);
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.choice-chip:hover {
+  color: var(--color-text);
+}
+.choice-chip:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+.choice-chip--active {
+  background: var(--color-indigo);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-text-strong) 18%, transparent);
+  color: var(--color-text-strong);
+  font-weight: 600;
+}
+.choice-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

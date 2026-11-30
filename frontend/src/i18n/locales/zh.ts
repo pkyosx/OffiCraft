@@ -324,11 +324,12 @@ export const zh = {
     filterExecutorAll: "所有負責人",
     filterTypeAll: "所有手冊",
     filterStatusAll: "所有狀態",
-    filterDueAll: "所有到期",
+    filterDueAll: "所有",
     // 多選摘要用的量詞 — 選 2 項以上時顯「量詞 · N」(T-be18)
     filterExecutorNoun: "負責人",
     filterTypeNoun: "手冊",
     filterStatusNoun: "狀態",
+    // 頁首到期單選（radiogroup）的無障礙名稱，不是多選摘要的量詞
     filterDueNoun: "到期",
     filterDueOverdue: "已逾期",
     filterDueSoon: "快到期",
@@ -510,14 +511,6 @@ export const zh = {
     // (帶顯示號),taskNoCopied 是複製成功後的短暫提示文字。
     copyTaskNoLabel: "複製任務編號",
     taskNoCopied: "已複製",
-    // 等我回覆:跳到卡內嵌的等我回覆卡。v5 起這是狀態下拉裡的一個選項(owner 明示
-    // 知情裁示:原本點 badge 一步到位跳卡,現在收進下拉變兩步)。
-    statusJump: "查看等我回覆卡",
-    // 等待外部:跳到那個 waiting_external 的節點(T-c514, owner 2026-07-20)。
-    // 與 statusJump 同一族——兩者都是「帶我去卡住的地方」,所以並列在選單最前。
-    // 這條在 T-c514 移除任務層 reason 顯示後才有必要:reason 現在只活在節點內,
-    // 導航到節點就從方便變成必要。
-    statusJumpExternal: "查看等待外部節點",
     terminate: "放棄",
     terminateConfirmTitleLead: "放棄「",
     terminateConfirmTitleTail: "」？",
@@ -1039,7 +1032,7 @@ export const zh = {
     copied: "已複製",
     terminalHint: "在你自己的終端機貼上這行，即可接上這位外包的工作階段。",
     terminalUnavailable: "目前的伺服器版本不支援連線指令，請更新伺服器。",
-    // 初始 PROMPT 預覽（boot-context）：外包沒存派工當下的逐字 persona，伺服器
+    // 初始 prompt 預覽（boot-context）：外包沒存派工當下的逐字 persona，伺服器
     // 用同一套組裝即時重組，故 hint 與 note 都要誠實標明「目前版本」。
     // T-4595 起這份就是正職那份扣掉整個 persona——角色說明、判準
     // （外包沒有角色，這兩份都跟著沒有）——裡面不含任務也不含手冊 —— 舊文案寫
@@ -1490,7 +1483,9 @@ export const zh = {
     suggestedRepliesLabel: "建議回覆",
     suggestedRepliesSub: "與這位成員對話、回覆他開的請示卡時可一鍵帶入的句子。",
     suggestedRepliesEmpty: "這位成員還沒有專屬的句子。",
-    suggestedRepliesLoadError: "建議回覆載入失敗，再按一次標頭的建議回覆按鈕會重新載入",
+    suggestedRepliesEditGlyph: "＋",
+    suggestedRepliesEditChip: "常用回覆",
+    suggestedRepliesLoadError: "載入失敗，點輸入框下方的「＋ 常用回覆」重試",
     suggestedRepliesSaveError: "建議回覆沒有存成功，畫面已換回伺服器上的內容。",
     suggestedRepliesClose: "關閉",
     galleryTabImages: "圖片",
@@ -1680,6 +1675,7 @@ export const zh = {
   },
   mp: {
     back: "返回",
+    roleLink: (role: string) => `角色定義：${role}`,
     backToReplies: "返回請示",
     backToTasks: "返回任務",
     avatarUpload: "更換頭像",
@@ -1708,7 +1704,7 @@ export const zh = {
     forceStopBusy: "停止中…",
     model: "模型",
     agentRuntime: "AI 執行環境",
-    effort: "EFFORT · 思考強度",
+    effort: "思考強度",
     effortOf: {
       low: "低",
       medium: "中",
@@ -1781,14 +1777,14 @@ export const zh = {
     copied: "已複製",
     terminalHint: "在你自己的終端機貼上執行，即可接上這個成員的 session。",
     terminalUnavailable: "目前的伺服器版本不支援連線指令，請更新伺服器。",
-    initialPrompt: "初始 PROMPT",
+    initialPrompt: "初始 prompt",
     promptLoading: "載入中…",
-    promptError: "讀取初始 PROMPT 失敗",
+    promptError: "讀取初始 prompt 失敗",
     promptRetry: "重試",
     initialPromptNote:
       "這是依目前設定組裝的預覽，可能與這位成員實際開機時收到的內容不同。",
     // ── 判準 Insight（T-3809）——角色誌的第二塊。──
-    insight: "判準(Insight)",
+    insight: "判準",
     insightLoading: "載入中…",
     insightError: "讀取判準失敗",
     insightEmpty:
@@ -1796,9 +1792,9 @@ export const zh = {
     insightShared:
       "寫給這個角色自己的判斷原則。只有這個角色的成員開機時會讀，其他成員預設不會讀。",
     insightSaveError: "儲存判準失敗",
-    // ── 回呼端點 · WEBHOOK（M4）──
+    // ── 回呼端點（M4）──
     webhook: {
-      title: "回呼端點 · WEBHOOK",
+      title: "回呼端點",
       enabled: "啟用中",
       disabled: "已停用",
       add: "新增回呼",
@@ -1820,7 +1816,7 @@ export const zh = {
       platformGeneric: "通用（僅 URL token）",
       platformSlack: "Slack",
       platformGithub: "GitHub",
-      signingSecretLabel: "簽章密鑰 Signing Secret",
+      signingSecretLabel: "簽章密鑰",
       signingSecretPlaceholder: "用於 HMAC 驗證的共享密鑰",
       signingSecretRequired: "Slack／GitHub 需填簽章密鑰",
       helperSlack: "Slack:填 App 的 Basic Information 頁面上的 Signing Secret。",
@@ -1846,15 +1842,15 @@ export const zh = {
       outcomeDelivered: "已送達",
       outcomeDropped: "丟棄",
       outcomeChallenge: "驗證握手",
-      outcomePing: "PING",
-      requestHeaders: "HEADERS",
-      requestBody: "BODY",
+      outcomePing: "Ping",
+      requestHeaders: "Headers",
+      requestBody: "Body",
       requestBodyEmpty: "(空)",
       requestTruncated: "已截斷",
     },
     // ── 定期訊息（T-f059，webhook 的孿生兄弟:觸發者換成時鐘）──
     schedmsg: {
-      title: "定期訊息 · SCHEDULE",
+      title: "定期訊息",
       enabled: "啟用中",
       disabled: "已停用",
       add: "新增定期訊息",
@@ -1942,9 +1938,9 @@ export const zh = {
       lastFiredLabel: "上次送出",
       lastFiredNever: "尚未送出",
     },
-    // ── RESUME SUMMARY（T-8b0d，同 resume_summary 的喚醒快照，供 owner 查看）──
+    // ── Resume summary（T-8b0d，同 resume_summary 的喚醒快照，供 owner 查看）──
     resumeSummary: {
-      title: "RESUME SUMMARY",
+      title: "Resume summary",
       loading: "載入中…",
       error: "讀取喚醒快照失敗",
       retry: "重試",
@@ -2547,7 +2543,7 @@ export const zh = {
     upgrade: "升級到最新版",
     catalogHash: "MCP 目錄雜湊",
     developerMode: "開發者模式",
-    developerModeSub: "打開後可以修改全域情境裡的開機文件。使用者語言與使用者自訂隨時都能修改。",
+    developerModeSub: "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 prompt 與 Resume summary。",
     // ── 角色誌 ──
     // 十份文件依 owner 的讀法分三組（定稿 2026-08-24）：上線 → 下線 → 任務事件。
     // 分組是版面上的分群，不是「能不能改」的真相來源（那是 server 的答案）。
@@ -2555,14 +2551,14 @@ export const zh = {
     // 組裝順序排：系統互動 → 啟動步驟（那一列開的是 claude / codex 兩份文件的索引）。
     // UI 不露檔名。
     userPrefsSection: "使用者偏好",
-    globalSection: "上線（BOOT）",
+    globalSection: "上線",
     systemName: "系統互動",
     systemSub: "每位成員開機時都會讀到的系統運作說明",
     customName: "使用者自訂",
     customSub: "每位成員開機時都會讀到的自訂內容",
     bootDocEditableTag: "可編輯",
     bootDocReadOnlyTag: "不能編輯",
-    dutyHeading: "職責（Duty）",
+    dutyHeading: "職責",
     dutyNote:
       "其他成員看這段，判斷什麼事要找這個角色；會出現在每位成員開機看到的名冊上。",
     userLanguageName: "使用者語言",
@@ -2584,8 +2580,8 @@ export const zh = {
     offboardName: "停止",
     // ── T-3201：其餘六份生命週期文件 ──
     // 分組標題。上線那組沿用既有的 globalSection；下線、任務是另外兩組。
-    stopSection: "下線（STOP）",
-    taskEventSection: "任務事件（TASK）",
+    stopSection: "下線",
+    taskEventSection: "任務事件",
     acceleratedStopName: "加速停止",
     taskCloseoutName: "任務結案",
     taskReassignPredecessorName: "任務轉派 · 給前任",
@@ -2709,7 +2705,7 @@ export const zh = {
     // 「版本紀錄」看不出管的是哪一份——卡片得自己講清楚。owner 2026-07-31 實際
     // 在畫面上踩到這件事。
     historyRoleDefTitle: "職責的版本紀錄",
-    historyInsightTitle: "判準(Insight)的版本紀錄",
+    historyInsightTitle: "判準的版本紀錄",
     historyGlobalTitle: "全域情境的版本紀錄",
     // 任務定義頁：purpose／識別鍵已經不再留版本，卡片得說清楚它只代表 SOP。
     historySopTitle: "SOP 版本紀錄",
@@ -2742,7 +2738,7 @@ export const zh = {
     deleteRole: "刪除",
     deleteRoleConfirmLead: "確定刪除角色「",
     deleteRoleConfirmTail:
-      "」？該角色的正職成員會標記為已離開，聊天紀錄保留為唯讀歷史；職責與 Insight 會永久刪除，無法復原。",
+      "」？該角色的正職成員會標記為已離開，聊天紀錄保留為唯讀歷史；職責與判準會永久刪除，無法復原。",
     deleteRoleConfirmAction: "確認刪除",
     deleteRoleOnline: "有成員在線上，無法刪除",
     deleteRoleError: "刪除失敗，請稍後重試",
@@ -2801,7 +2797,7 @@ export const zh = {
     docCapDuty: "職責字數上限",
     docCapDutySub:
       "一個角色的職責最多可以寫幾個字（100–250000）。調低不會刪掉已經寫好的內容。",
-    docCapInsight: "Insight 字數上限",
+    docCapInsight: "判準字數上限",
     docCapInsightSub:
       "一個角色的判準最多可以寫幾個字（100–250000）。調低不會刪掉已經寫好的內容。",
     docCapManualSop: "任務手冊 SOP 字數上限",

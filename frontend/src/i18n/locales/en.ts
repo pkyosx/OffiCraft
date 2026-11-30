@@ -299,11 +299,12 @@ export const en: Dict = {
     filterExecutorAll: "Everyone",
     filterTypeAll: "All manuals",
     filterStatusAll: "All statuses",
-    filterDueAll: "Any due date",
+    filterDueAll: "All",
     // Multi-select summary nouns — the "· N" form when 2+ are picked (T-be18).
     filterExecutorNoun: "Assignees",
     filterTypeNoun: "Manuals",
     filterStatusNoun: "Statuses",
+    // The accessible name of the head row's 到期 single choice (radiogroup), not a multi-select noun.
     filterDueNoun: "Due",
     filterDueOverdue: "Overdue",
     filterDueSoon: "Due soon",
@@ -465,16 +466,6 @@ export const en: Dict = {
     // Click-to-copy task-no chip (owner 2026-07-19).
     copyTaskNoLabel: "Copy task number",
     taskNoCopied: "Copied",
-    // Jump to the embedded 等我回覆 reply card. Since v5 this is an ITEM in the
-    // status dropdown (owner's informed ruling — the old one-click badge jump
-    // is now two steps).
-    statusJump: "Show the waiting reply card",
-    // Jump to the waiting_external STEP (T-c514, owner 2026-07-20). Same family
-    // as statusJump — both mean "take me to where this is stuck" — so the two
-    // sit together at the TOP of the menu. This one only became necessary once
-    // T-c514 removed the task-level reason: the reason now lives in the step
-    // alone, which turns navigating to it from convenience into a requirement.
-    statusJumpExternal: "Show the waiting-external step",
     terminate: "Drop",
     terminateConfirmTitleLead: 'Drop "',
     terminateConfirmTitleTail: '"?',
@@ -1417,7 +1408,9 @@ export const en: Dict = {
     suggestedRepliesLabel: "Suggested replies",
     suggestedRepliesSub: "Sentences you can drop in with one tap when chatting with this member or answering their reply cards.",
     suggestedRepliesEmpty: "No sentences just for this member yet.",
-    suggestedRepliesLoadError: "Couldn't load the suggested replies. Press the Suggested replies button in the header to try again.",
+    suggestedRepliesEditGlyph: "+",
+    suggestedRepliesEditChip: "Suggested replies",
+    suggestedRepliesLoadError: "Couldn't load the suggested replies. Press “+ Suggested replies” below the message box to try again.",
     suggestedRepliesSaveError: "Suggested replies did not save. The list now shows what the server holds.",
     suggestedRepliesClose: "Close",
     galleryTabImages: "Images",
@@ -1625,6 +1618,7 @@ export const en: Dict = {
   },
   mp: {
     back: "Back",
+    roleLink: (role: string) => `Role definition: ${role}`,
     backToReplies: "Back to Ask",
     backToTasks: "Back to Task",
     avatarUpload: "Change avatar",
@@ -1656,7 +1650,7 @@ export const en: Dict = {
     forceStopBusy: "Stopping…",
     model: "Model",
     agentRuntime: "AI runtime",
-    effort: "EFFORT · Thinking",
+    effort: "Effort · Thinking",
     effortOf: {
       low: "Low",
       medium: "Medium",
@@ -1742,7 +1736,7 @@ export const en: Dict = {
     insightSaveError: "Failed to save insight",
     // ── Webhook endpoints (M4) ──
     webhook: {
-      title: "WEBHOOK ENDPOINTS",
+      title: "Webhook endpoints",
       enabled: "Enabled",
       disabled: "Disabled",
       add: "Add webhook",
@@ -1794,16 +1788,16 @@ export const en: Dict = {
       outcomeDelivered: "Delivered",
       outcomeDropped: "Dropped",
       outcomeChallenge: "Challenge",
-      outcomePing: "PING",
-      requestHeaders: "HEADERS",
-      requestBody: "BODY",
+      outcomePing: "Ping",
+      requestHeaders: "Headers",
+      requestBody: "Body",
       requestBodyEmpty: "(empty)",
       requestTruncated: "truncated",
     },
     // ── scheduled messages (T-f059 — the webhook's twin, triggered by the
     // clock instead of an inbound call) ──
     schedmsg: {
-      title: "SCHEDULED MESSAGES",
+      title: "Scheduled messages",
       enabled: "Enabled",
       disabled: "Disabled",
       add: "Add scheduled message",
@@ -1897,10 +1891,10 @@ export const en: Dict = {
       lastFiredLabel: "Last sent",
       lastFiredNever: "Not sent yet",
     },
-    // ── RESUME SUMMARY (T-8b0d — the same wake snapshot resume_summary
+    // ── Resume summary (T-8b0d — the same wake snapshot resume_summary
     // returns, here for the owner to view) ──
     resumeSummary: {
-      title: "RESUME SUMMARY",
+      title: "Resume summary",
       loading: "Loading…",
       error: "Failed to load the wake snapshot",
       retry: "Retry",
@@ -2506,9 +2500,9 @@ export const en: Dict = {
     catalogHash: "MCP catalog hash",
     developerMode: "Developer mode",
     developerModeSub:
-      "When on, the boot documents in Global context can be edited. User Language and User additions are always editable.",
+      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary.",
     userPrefsSection: "User preferences",
-    globalSection: "BOOT",
+    globalSection: "Boot",
     systemName: "System interaction",
     systemSub: "How the system works, read by every member at boot",
     customName: "User additions",
@@ -2528,8 +2522,8 @@ export const en: Dict = {
     bootClaudeName: "Boot steps (Claude Code)",
     bootCodexName: "Boot steps (Codex CLI)",
     offboardName: "Stop",
-    stopSection: "STOP",
-    taskEventSection: "TASK EVENTS",
+    stopSection: "Stop",
+    taskEventSection: "Task events",
     acceleratedStopName: "Accelerated stop",
     taskCloseoutName: "Task close-out",
     taskReassignPredecessorName: "Task reassignment · to the predecessor",

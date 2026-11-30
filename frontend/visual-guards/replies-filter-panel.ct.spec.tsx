@@ -32,9 +32,15 @@
 //       (「N 張請示卡」, 近期已回覆's with 「· 近 24 小時」) on one muted line under
 //       the row at every width, its height held before the count is known, and
 //       no sort wording in the row;
-//   (7) on 任務頁 and a 傳承 section page the row's count (「5 個任務」) sits at
-//       its left end on the funnel's centre line, whole and on one line, at
-//       320, 390 and 1440 in both languages.
+//   (7) on a 傳承 section page the row's count (「5 筆傳承」) sits at its left
+//       end on the funnel's centre line, whole and on one line, at 320, 390
+//       and 1440 in both languages;
+//   (8) on 任務頁 the 到期 choice (所有／快到期／已逾期) is the 請示頁's head
+//       row: its three chips, the funnel and 顯示方式 on one row inside the
+//       column at 320, 360, 375, 390 and 1440 in both languages (at 320 also
+//       with every character 0.5px wider), labels whole, the chosen chip in the
+//       active fill, the chips styled and spaced exactly like the 請示頁's at
+//       the same width, and 「N 個任務」 on one muted line under the row.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
 import { BUILTIN_THEME_IDS, expectBuiltinApplied } from "./builtinThemes";
@@ -99,7 +105,7 @@ async function applyId(cmp: Locator, page: Page, id: string) {
   await expect(cmp.getByTestId("replies-empty")).toBeVisible();
 }
 
-const FIELD_COUNT = { tasks: 5, replies: 4, lore: 3 };
+const FIELD_COUNT = { tasks: 4, replies: 4, lore: 3 };
 const DROPDOWN = {
   tasks: ["filter-status", "狀態"],
   replies: ["filter-priority", "任務優先序"],
@@ -604,11 +610,10 @@ for (const language of ["zh", "en"] as const) {
 
 
 const COUNT_WORDING = {
-  tasks: { zh: /^\d+ 個任務$/, en: /^\d+ tasks?$/ },
   lore: { zh: /^\d+ 筆傳承$/, en: /^\d+ (entry|entries)$/ },
 };
 
-for (const pageName of ["tasks", "lore"] as const) {
+for (const pageName of ["lore"] as const) {
   for (const width of [320, 390, 1440]) {
     for (const language of ["zh", "en"] as const) {
       test(`${pageName} width ${width}, ${language}: the count sits whole on one line at the 篩選 row's left end, on the funnel's centre line, inside the column`, async ({
@@ -649,6 +654,137 @@ for (const pageName of ["tasks", "lore"] as const) {
         expect(Math.abs(mid(m.text) - mid(m.funnel)), "the count's text on the funnel's centre line").toBeLessThanOrEqual(2);
         expect(m.row.left).toBeGreaterThanOrEqual(m.main.left - 0.5);
         expect(m.row.right).toBeLessThanOrEqual(m.main.right + 0.5);
+      });
+    }
+  }
+}
+
+/** The look a head-row chip and its row take from list-head.css /
+ * choice-chip.css; the 任務頁 must match the 請示頁 property for property. */
+async function headChipStyle(root: Locator, chipSelector: string) {
+  return root.evaluate((el: HTMLElement, sel: string) => {
+    const chips = Array.from(el.querySelectorAll<HTMLElement>(sel));
+    const cs = getComputedStyle(chips[1]);
+    const row = getComputedStyle(chips[1].parentElement!);
+    const head = getComputedStyle(chips[1].closest(".list-head")!);
+    return {
+      height: cs.height,
+      padding: [cs.paddingLeft, cs.paddingRight],
+      radius: cs.borderRadius,
+      font: [cs.fontSize, cs.fontWeight],
+      fill: cs.backgroundColor,
+      ring: cs.boxShadow,
+      color: cs.color,
+      chipGap: row.columnGap,
+      headGap: [head.rowGap, head.columnGap],
+      headPadTop: head.paddingTop,
+    };
+  }, chipSelector);
+}
+
+const DUE_LABELS = { zh: ["所有", "快到期", "已逾期"], en: ["All", "Due soon", "Overdue"] };
+const TASK_COUNT = { zh: /^\d+ 個任務$/, en: /^\d+ tasks?$/ };
+
+for (const width of [320, 360, 375, 390, 1440]) {
+  for (const language of ["zh", "en"] as const) {
+    for (const wider of width === 320 ? [false, true] : [false]) {
+      test(`tasks width ${width}, ${language}${wider ? ", every character 0.5px wider" : ""}: the 到期 chips, the 篩選 and 顯示方式 buttons hold one row inside the column like the 請示頁's labels, each label whole, the chosen one in the active fill, and the count on one line under the row`, async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
+        const replies = await mount(<AppPageStory page="replies" theme="office" wide={width > 1040} />);
+        await expect(replies.getByRole("tab")).toHaveCount(3);
+        const replyStyle = await headChipStyle(replies, '[role="tab"]');
+        await replies.unmount();
+
+        const cmp = await mount(<AppPageStory page="tasks" theme="office" wide={width > 1040} />);
+        await expect(cmp.getByTestId("tasks-count")).toHaveText(TASK_COUNT[language]);
+        if (wider) await page.addStyleTag({ content: "* { letter-spacing: 0.5px !important; }" });
+        expect(await headChipStyle(cmp, '[role="radio"]'), "the chips look and sit like the 請示頁's").toEqual(replyStyle);
+
+        const measure = () =>
+          cmp.evaluate((root: HTMLElement) => {
+            const r = (el: Element) => {
+              const b = el.getBoundingClientRect();
+              return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+            };
+            const paint = (prop: "background" | "color", value: string) => {
+              const probe = document.createElement("div");
+              probe.style[prop] = value;
+              root.appendChild(probe);
+              const c = getComputedStyle(probe)[prop === "background" ? "backgroundColor" : "color"];
+              probe.remove();
+              return c;
+            };
+            const group = root.querySelector('[data-testid="filter-due"]') as HTMLElement;
+            const column = root.querySelector(".tasks") as HTMLElement;
+            const line = root.querySelector('[data-testid="tasks-count-line"]') as HTMLElement;
+            const lineRange = document.createRange();
+            lineRange.selectNodeContents(line);
+            return {
+              group: r(group),
+              column: r(column),
+              chips: Array.from(group.querySelectorAll<HTMLElement>('[role="radio"]')).map((b) => {
+                const l = b.querySelector<HTMLElement>(".choice-chip__label")!;
+                const range = document.createRange();
+                range.selectNodeContents(l);
+                return {
+                  box: r(b),
+                  text: l.innerText,
+                  checked: b.getAttribute("aria-checked") === "true",
+                  lines: new Set(Array.from(range.getClientRects()).map((x) => Math.round(x.top))).size,
+                  cut: l.scrollWidth > l.clientWidth + 0.5,
+                  fill: getComputedStyle(b).backgroundColor,
+                };
+              }),
+              activeFill: paint("background", "var(--color-indigo)"),
+              muted: paint("color", "var(--color-text-muted)"),
+              funnel: r(root.querySelector('[data-testid="tasks-filter-toggle"]')!),
+              display: r(root.querySelector('[data-testid="display-options"]')!),
+              line: r(line),
+              lineLines: new Set(Array.from(lineRange.getClientRects()).map((x) => Math.round(x.top))).size,
+              lineCut: line.scrollWidth > line.clientWidth + 0.5,
+              lineFont: getComputedStyle(line).fontSize,
+              lineColor: getComputedStyle(line).color,
+              list: r(root.querySelector('[data-testid="tasks-head"]')!.nextElementSibling!),
+              page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+              columnOverflow: column.scrollWidth - column.clientWidth,
+            };
+          });
+
+        const mid = (b: { top: number; bottom: number }) => (b.top + b.bottom) / 2;
+        for (const pick of ["all", "overdue"] as const) {
+          if (pick !== "all") await cmp.getByTestId(`filter-due-opt-${pick}`).click();
+          await expect(cmp.getByTestId(`filter-due-opt-${pick}`)).toHaveAttribute("aria-checked", "true");
+          const m = await measure();
+          expect(m.page, "page horizontal overflow").toBeLessThanOrEqual(0);
+          expect(m.columnOverflow, "column horizontal overflow").toBeLessThanOrEqual(0);
+          expect(m.group.left).toBeGreaterThanOrEqual(m.column.left - 0.5);
+          expect(m.chips.map((c) => c.text)).toEqual(DUE_LABELS[language]);
+          for (const b of [...m.chips.map((c) => c.box), m.funnel, m.display]) {
+            expect(Math.abs(mid(b) - mid(m.funnel)), "chips and buttons on one row").toBeLessThanOrEqual(2);
+            expect(b.right).toBeLessThanOrEqual(m.column.right + 0.5);
+          }
+          expect(m.funnel.left, "the buttons after the chips").toBeGreaterThanOrEqual(m.group.right);
+          m.chips.forEach((c, i) => {
+            expect(c.lines, `${c.text} on one line`).toBe(1);
+            expect(c.cut, `${c.text} whole`).toBe(false);
+            if (i < m.chips.length - 1) {
+              expect(m.chips[i + 1].box.left - c.box.right, "a visible gap between chips").toBeGreaterThanOrEqual(6);
+            }
+            expect(c.fill === m.activeFill, `${c.text} wears the active fill only when chosen`).toBe(c.checked);
+          });
+          expect(m.chips.filter((c) => c.checked)).toHaveLength(1);
+          expect(m.lineLines, "the count on one line").toBe(1);
+          expect(m.lineCut, "the count whole").toBe(false);
+          expect(m.lineFont).toBe("12.5px");
+          expect(m.lineColor, "the count muted").toBe(m.muted);
+          expect(Math.abs(m.line.left - m.column.left), "the count at the column's left").toBeLessThanOrEqual(0.5);
+          expect(m.line.top, "the count under the row").toBeGreaterThanOrEqual(Math.max(m.group.bottom, m.funnel.bottom));
+          expect(m.line.bottom, "the count above what follows the row").toBeLessThanOrEqual(m.list.top);
+        }
       });
     }
   }

@@ -46,7 +46,7 @@ Seven tabs, from left to right:
 | --- | --- | --- |
 | Office | Total unread chat messages | Member list and chat |
 | Ask | Number of reply cards waiting for your answer | Reply cards members open for you |
-| Task | Number of tasks not yet closed; when any task is overdue, a red warning icon appears next to it, and when tasks are only close to their due date it is orange-yellow. Hovering the mouse over it shows, for example, "1 overdue · 2 due soon · 5 open" | Task board |
+| Task | Number of tasks not yet closed. A small dot at the top right of the icon is red when any open task is overdue and orange-yellow when tasks are only close to their due date; there is no dot when nothing is due. Hovering over the tab shows, for example, "1 overdue · 2 due soon · 5 open"; on a phone, tap the dot to see it | Task board |
 | Secret | None | Account keys for members to use |
 | Collection | None | Reference files and links that do not belong to any task and that all members can read and update |
 | Lore | None | Lore entries accumulated by members and task manuals |
@@ -93,7 +93,7 @@ After a task is closed, the outsource member is released and disappears from the
 
 **Chat**
 
-- **Chat header** — the other party's name and status, plus the activity status icon (Working, Waiting, Idle; when online but nothing has been reported yet, it shows "Status unknown"). Click the activity status to "see runtime details". In an outsource member's chat, the header also shows its task title on at most two lines; a longer title is cut off with "…", and hovering over it shows the full title. The icons on the right of the header are, in order: "Asks from this member still waiting on you", "See this member's unfinished tasks", "Open this role's definition settings", "Suggested replies", "Search this conversation", and "Files & images". Staff and outsource members both have the first one. Its red number is how many reply cards this member opened that are still waiting for your answer (cards set to "Later" are not counted); when there are none, no number is shown. Pressing it opens the Ask page on "Awaiting" with "Opener" set to this member.
+- **Chat header** — the other party's name and status, plus the activity status icon (Working, Waiting, Idle; when online but nothing has been reported yet, it shows "Status unknown"). Click the activity status to "see runtime details". In an outsource member's chat, the header also shows its task title on at most two lines; a longer title is cut off with "…", and hovering over it shows the full title. The icons on the right of the header are, in order: "Asks from this member still waiting on you", "See this member's unfinished tasks" (staff only), "Search this conversation", and "Files & images". On a phone, a staff member's four icons sit in two rows of two so the name keeps its width; an outsource member's three sit in one row. Staff and outsource members both have the first one. Its red number is how many reply cards this member opened that are still waiting for your answer (cards set to "Later" are not counted); when there are none, no number is shown. Pressing it opens the Ask page on "Awaiting" with "Opener" set to this member.
 - **Message area** — date dividers, the "Unread messages below" divider, conversations between members, and reply cards embedded in messages. When you scroll up to read older messages, "Jump to the latest message" appears; press it to go back to the bottom.
 - **Conversations between members** — messages that members send to each other also appear in the chat. Several in a row are collapsed into one line, "N messages between agents · expand". Press it to expand; press "Collapse agent-to-agent messages" to collapse them again.
 - **Input box** — on the left is "Attach a file"; on the right is "Send". On a computer, Enter also sends and Shift+Enter starts a new line; on a phone, Enter starts a new line and you must press "Send". You can also paste a screenshot directly. Each image can be up to 20 MB; the number of files you can attach to one message is limited, and when you exceed it the screen states the limit.
@@ -103,7 +103,7 @@ After a task is closed, the outsource member is released and disappears from the
 - **Message actions** — on a computer, when you move the mouse over a message (or move to its buttons with the keyboard), a row of small buttons appears at the top-right edge of the message: for the other party's messages, "Reply", "Copy message" and "Open full view"; for your own messages, "Reply", "Copy message" and "Delete"; for reply cards, "Reply" and "Copy message". They disappear when you move away, and the message text does not shift. When you press with a finger (touch), long-pressing a message or reply card opens a menu that rises from the bottom of the screen, listing the same actions plus "Select text". The message you are pressing gets an outline; tap the darkened area above the menu to close it. Touch-only phones and tablets do not have the row of small buttons; devices with both a mouse and a touch screen can use both.
 - **Deleting a message** — for ordinary chat messages you sent within the last 24 hours, the message actions include "Delete". After deletion, the other party is notified and the original position shows "This message was deleted"; clicking it still shows the original text. Deletion cannot be undone. The member may already have started working on the original text before you deleted it. Task messages and reply cards cannot be deleted.
 - **Copy message** — for messages with text, the message actions include "Copy message", which copies the whole message's original text: Markdown formatting is kept, member mentions become `@name`, and attachments and quoted messages are not included. For a reply card, it copies the question: the title, a blank line, and the question text, without options, answers or attachments. When you press it with a mouse, the copy button briefly changes to ✓ on success; when you copy from the menu after a long press with a finger, the menu closing means the copy is done, and nothing else is shown. If the copy fails, "Copy failed" appears above the message. Messages with only attachments and deleted messages do not have this action.
-- **Suggested replies** — a button in the chat header that sets sentences for this member that you can insert with one click; it works the same for staff and outsource members. The sentences are listed below the input box; clicking one only fills it into the input box, and you press Send. The "Chat suggestions" in "Settings › General" is one list shared by all members and is listed after the member's own sentences; identical sentences are shown only once. When an outsource member's task has a type, that task manual's suggested replies are listed first; staff members do not have this list. For reply cards this member opens, the reply box also lists the member's own sentences, after the suggested replies of the task manual for the card's task and before "Reply-card suggestions". When a member leaves the roster, their own sentences are deleted too.
+- **Suggested replies** — sentences for this member that you can insert with one click; it works the same for staff and outsource members. The sentences are listed below the input box, and the last item of that row is a dashed "+ Suggested replies" button that opens the editor for this member's own sentences (a member with no sentences yet shows just this button). A long list scrolls inside the row, and the button stays in view after it. The button does not appear in the chat of a released outsource member, or before the lists have loaded; if loading failed, pressing it loads them again. Clicking a sentence only fills it into the input box, and you press Send. The "Chat suggestions" in "Settings › General" is one list shared by all members and is listed after the member's own sentences; identical sentences are shown only once. When an outsource member's task has a type, that task manual's suggested replies are listed first; staff members do not have this list. For reply cards this member opens, the reply box also lists the member's own sentences, after the suggested replies of the task manual for the card's task and before "Reply-card suggestions". When a member leaves the roster, their own sentences are deleted too.
 
 **Replying to a message or part of it**
 
@@ -127,8 +127,9 @@ A mention only marks a person in the message. The mentioned member is not notifi
 Click the avatar on a member's row to open "Member details"; for an outsource member it opens "Outsource details". "Outsource details" has the same wake, change, stop, refocus and avatar actions as "Member details", and also shows the machine, memory used, estimated $, last operation and the "Terminal · TMUX" command. Fields:
 
 - **Avatar, name** — "Change avatar", "Remove avatar"; "Rename".
+- **Role** — the role under a staff member's name is a bordered button with a gear; pressing it opens that role in Settings › Roles.
 - **Wake / Stop** — one button that changes with the member's status to Wake, Stop, Accelerated stop or Force stop; Force stop asks you to confirm first.
-- **Model, AI runtime, EFFORT · Thinking** — the values this member reported the last time it started; "—" if it has never reported them. Model shows the full name of the model actually in use.
+- **Model, AI runtime, Effort · Thinking** — the values this member reported the last time it started; "—" if it has never reported them. Model shows the full name of the model actually in use.
 - **Claude Account / Codex Account** — the account this member uses.
 - **Last successful model call** — shown as "X ago".
 - **Machine** — the machine the member runs on; while it is moving, this shows "→ Moving to <machine name>", and the label disappears once the move is done.
@@ -138,10 +139,10 @@ Click the avatar on a member's row to open "Member details"; for an outsource me
 - **Last operation** — the result of the most recent wake or stop, with "View log". Reasons a start failed (for example "<machine name> is not logged in to Claude") are also shown here.
 - **est. $** — accumulated estimated spend. You can "Reset" it; once reset, it cannot be recovered.
 - **Terminal · TMUX** — "Copy command", then paste it into your own terminal to attach to this member's session.
-- **Initial prompt** — the startup content rebuilt from the current settings. It may differ from what the member actually received when it started.
-- **WEBHOOK ENDPOINTS** — see "Webhook endpoints" on this page.
-- **SCHEDULED MESSAGES** — see "Scheduled messages" on this page.
-- **RESUME SUMMARY** — the wake snapshot the member will receive the next time it is woken.
+- **Initial prompt** — the startup content rebuilt from the current settings. It may differ from what the member actually received when it started. Shown only while "Developer mode" (Settings › Advanced) is on.
+- **Webhook endpoints** — see "Webhook endpoints" on this page.
+- **Scheduled messages** — see "Scheduled messages" on this page.
+- **Resume summary** — the wake snapshot the member will receive the next time it is woken. Shown only while "Developer mode" is on.
 
 If an action fails, "Action failed, please retry" appears below the button.
 
@@ -151,12 +152,12 @@ When you click "Wake" in "Member details", a launch settings form opens first; t
 
 - **AI runtime**: Claude Code or Codex.
 - **Model**: Claude Code has quick picks for fable, opus, sonnet and haiku; Codex has quick picks for four model families: astra, sol, terra and luna. You can also type a full model name in the input box, and it is used exactly as typed; leave it empty to use the machine's default model.
-- **EFFORT · Thinking**: Low / Medium / High / X-High / Max.
+- **Effort · Thinking**: Low / Medium / High / X-High / Max.
 - **Machine**: the machine to run on.
 
 When you pick a Codex model family, each time the member starts it uses the newest model in that family that the machine's Codex recognizes. So after a machine change or a Codex upgrade, the actual model may be different. If the machine's Codex has no model in that family, the member does not start, and "Last operation" shows that Codex's version and its available models.
 
-The same setting has different labels on different screens: in "Member details" and the launch settings it is "EFFORT · Thinking"; in a task manual's "Assigned executor" setting, in "Outsource details" and on task cards it is "Effort" (for example "high effort").
+The same setting has different labels on different screens: in "Member details" and the launch settings it is "Effort · Thinking"; in a task manual's "Assigned executor" setting, in "Outsource details" and on task cards it is "Effort" (for example "high effort").
 
 Newly added staff members and the built-in Mira start with no AI runtime selected. The "Claude Code" shown in the launch settings is only a default display value; submitting it unchanged does not save it. Which runtime is actually used is decided the first time the member is sent to a machine; see "Whether a member uses Claude Code or Codex" in [Architecture and how it works](architecture.md). Only a runtime you explicitly picked in the launch settings is saved.
 
@@ -196,11 +197,11 @@ When you use a theme, the icon style may look different; the meaning of each sta
 
 **Avatar**
 
-Only you can change avatars; members cannot change their own avatar or anyone else's. PNG, JPEG and WEBP are supported, and the file must be 64 KiB or smaller. Avatars appear in the member list, chat, tasks, reply cards, details panels and the Monitor page. If a member has no avatar of its own or the image fails to load, the avatar set by the theme is used, and then the built-in icon. An avatar belongs to the member itself, so renaming the member does not affect it.
+Only you can change avatars; members cannot change their own avatar or anyone else's. PNG, JPEG and WEBP are supported, and the file must be 64 KiB or smaller. Avatars appear in the member list, chat, tasks, reply cards, details panels and the Monitor page. If a member has no avatar of its own or the image fails to load, the avatar set by the theme is used, and then the built-in one: the Assistant's is the octopus with headphones from the OffiCraft logo, everyone else's is a person icon. An avatar belongs to the member itself, so renaming the member does not affect it.
 
 ### Scheduled messages
 
-Both "Member details" and "Outsource details" have a "SCHEDULED MESSAGES" card. The card lists all of this member's scheduled messages; when there are none yet, it shows "No scheduled messages yet". You and the Assistant Mira can set up scheduled messages; other members cannot.
+Both "Member details" and "Outsource details" have a "Scheduled messages" card. The card lists all of this member's scheduled messages; when there are none yet, it shows "No scheduled messages yet". You and the Assistant Mira can set up scheduled messages; other members cannot.
 
 **Fields when adding one**
 
@@ -245,7 +246,7 @@ For what scheduled messages are good for, see [Doing something on a schedule (Sc
 
 ### Webhook endpoints
 
-Both "Member details" and "Outsource details" have a "WEBHOOK ENDPOINTS" card. The card lists all of this member's webhook endpoints; when there are none yet, it shows "No webhook endpoints yet".
+Both "Member details" and "Outsource details" have a "Webhook endpoints" card. The card lists all of this member's webhook endpoints; when there are none yet, it shows "No webhook endpoints yet".
 
 **Platform type**
 
@@ -266,7 +267,7 @@ https://<address you opened the console at>/in?t=<token>
 The URL uses the address you opened the console at when you copied it. The token in the URL is the only credential for the generic type.
 
 - The first time you set the URL in Slack, Slack sends a verification request. The system answers it automatically, and it is recorded in recent requests as "Challenge".
-- The test event GitHub sends after you create a webhook is recorded in recent requests as "PING" and is not sent to the member.
+- The test event GitHub sends after you create a webhook is recorded in recent requests as "Ping" and is not sent to the member.
 - When the system responds to an external service, it does not reveal whether the endpoint exists: whether the request was delivered, dropped, or the token does not exist at all, the external service gets the same response (except for request bodies over 1 MiB and Slack's verification handshake).
 - If a request body is over 1 MiB, the system rejects the whole request and responds to the external service with 413; it does not truncate and forward it. It is recorded in recent requests as "Dropped · oversize".
 
@@ -283,7 +284,7 @@ Once a Signing Secret is saved, it is not shown again. "Rotate secret" saves a n
   - **hit while disabled**: a request received while the endpoint was disabled.
   - **member gone**: the member this endpoint belongs to no longer exists.
   - **oversize**: the request body is over 1 MiB. This reason is shown on screen as the raw code `oversize`.
-- **Recent requests**: the last 5 requests, newest first. Each one is marked with its result: "Delivered", "Dropped" (with the reason), "Challenge" or "PING". Click one to see its "HEADERS" and "BODY"; if the content is too long, only the beginning is kept and it is marked "truncated".
+- **Recent requests**: the last 5 requests, newest first. Each one is marked with its result: "Delivered", "Dropped" (with the reason), "Challenge" or "Ping". Click one to see its "Headers" and "Body"; if the content is too long, only the beginning is kept and it is marked "truncated".
 
 For what webhook endpoints are good for and how members handle what they receive, see [Send outside events to members automatically (webhooks)](webhook.md); for how to add members, use outsource members, and choose models and machines, see [Adding members and hiring outsource](members.md).
 
@@ -316,7 +317,7 @@ Reply cards appear in three places. Answering in any one of them has the same ef
 
 - The "Ask" tab. The number on the tab is the count of cards still waiting for your answer, not counting snoozed cards.
 - In a member's chat, between messages. In chat, reply cards are collapsed into a single row by default, labeled "Pending", "Snoozed", "Answered" or "Expired". "Snoozed" is a card you pressed "Later" on whose time has not come yet; when the time comes, or when you bring it back, it changes back to "Pending" by itself. Click the collapsed row to expand it; once expanded, click an empty area of the card to collapse it again. Expanded, it has the same first line (with only "Mark expired" as a button), title and "Task" line as on the Ask tab, but not the person who asked: the chat is with them. An answered or expired card has the same "Handled at" line (except a secret card). The thin line comes under the last of these lines, or under the title when there is none.
-- Inside a task card's step. Opened, it is laid out like a card on the Ask tab: the same first line (the status icon, the card's ID and "View in chat"), the person who asked, the title, "Handled at" on an answered or expired card (except a secret card), the thin line, then the question. It has no "Task" line: the card is already inside its task. Every card starts collapsed. A waiting card collapsed shows its first line, the person who asked and the title, like a collapsed card on the Ask tab; click it to open the question, options and answer box, and click an empty part of it to close it again (a reply you have started stays in the box). An answered or expired card is a single row, and the arrow at the right of its first line folds it back to that row. "Show the waiting reply card" in the task's status menu opens the card it scrolls to.
+- Inside a task card's step. Opened, it is laid out like a card on the Ask tab: the same first line (the status icon, the card's ID and "View in chat"), the person who asked, the title, "Handled at" on an answered or expired card (except a secret card), the thin line, then the question. It has no "Task" line: the card is already inside its task. Every card starts collapsed. A waiting card collapsed shows its first line, the person who asked and the title, like a collapsed card on the Ask tab; click it to open the question, options and answer box, and click an empty part of it to close it again (a reply you have started stays in the box). An answered or expired card is a single row, and the arrow at the right of its first line folds it back to that row.
 
 When a card relates to a task, the Ask tab and chat show it on a "Task" line under the title, before "Handled at": the task number, its priority, its title and its due date with the time left or overdue ("Due 11/30 14:12 · Overdue 10 hours", in yellow when due soon and red when overdue). The task number, priority and title share one row, with the title cut with "…" when it does not fit; the due date is always on a second row. On the narrowest phones the priority is left out. Clicking the task number ("View task") takes you to the task, the same tag as an outsource member's task. On a task card the reply card sits inside its step; on a phone its options and answer box take the full width, with the "AI pick" tag under the option's text and the answer box on its own line above the paper clip and send buttons. "View in chat" takes you to the message in chat where the card was opened.
 
@@ -386,10 +387,10 @@ Task and reply-card links that members give you in chat use this format; clickin
 ## Task
 
 - **Task list** — Open tasks come first, closed tasks after. 50 tasks are listed at first; when you scroll near the bottom, 50 more load, and "Loading…" briefly appears at the bottom.
-- **Task count** — At the left end of the row with the funnel button: how many tasks the current filters list, for example "5 tasks". When tasks are grouped, it adds up every group, collapsed ones included.
-- **Filters** — The funnel button ("Filters") to the left of "Display". The number on it is how many conditions are in force. It opens "Filter tasks": a panel that drops down under the funnel on a computer, or a panel rising from the bottom of the screen on a phone, closed with "Done". The fields are "Task ID", "Assignees", "Manuals", "Statuses" and "Due". A drop-down takes effect as soon as you choose; there is no apply button. The ID field takes effect only when you press Enter or click outside the field. "Clear filters" is at the bottom of the panel. It closes the same way as on the Ask page.
-  - "Statuses" checks only the not-yet-closed statuses by default, and the button reads "Open". The "Open" and "Closed" rows at the top of the menu check or uncheck a whole group of statuses at once. Because statuses are filtered by default, the funnel button shows 1 and "Clear filters" is shown from the start. Pressing it clears every condition, including status, so done and dropped tasks are listed as well.
-  - "Due" lets you check "Overdue" and "Due soon" to list only the open tasks that match.
+- **Due** — Above the list, at the left of the row with the funnel button, are three choices that look like the Ask page's labels: "All" (the default), "Due soon" and "Overdue". Pick one and the list shows only the open tasks that match; "All" sets no due condition. Use the arrow keys to move between them. The page opens on "All" every time. The choices, the funnel and "Display" always stay on one line.
+- **Task count** — On its own line under that row: how many tasks the current filters list, for example "5 tasks". When tasks are grouped, it adds up every group, collapsed ones included.
+- **Filters** — The funnel button ("Filters") to the left of "Display". The number on it is how many conditions are in force in the panel. It opens "Filter tasks": a panel that drops down under the funnel on a computer, or a panel rising from the bottom of the screen on a phone, closed with "Done". The fields are "Task ID", "Assignees", "Manuals" and "Statuses". A drop-down takes effect as soon as you choose; there is no apply button. The ID field takes effect only when you press Enter or click outside the field. "Clear filters" is at the bottom of the panel. It closes the same way as on the Ask page.
+  - "Statuses" checks only the not-yet-closed statuses by default, and the button reads "Open". The "Open" and "Closed" rows at the top of the menu check or uncheck a whole group of statuses at once. Because statuses are filtered by default, the funnel button shows 1 and "Clear filters" is shown from the start. Pressing it clears every condition in the panel, including status, so done and dropped tasks are listed as well. Like the Ask page's labels, the "Due" choice is not in the panel: the funnel button does not count it and "Clear filters" leaves it as it is. Opening a task link, or a member's tasks from a chat header, sets it back to "All".
 - **Display** — To the right of the funnel button. Its "Group by" can be None, Due state, Priority, Assignee, Manual or Status. With "Due state", tasks are split into the groups "Overdue", "Due soon", "Due later" and "No due date", sorted within each group by due date, soonest first; closed tasks are grouped by due date too. Each group can be collapsed; by default only the first group is expanded. The grouping is remembered in this browser. When it is not "None", a small dot appears at the top right of the "Display" button. "Display" opens and closes the same way as on the Ask page.
 - **When a task cannot be found** — "No tasks match the current filters" means there really is no matching task. "Could not confirm whether "T-…" exists right now. Please try again shortly." means the lookup failed.
 
@@ -401,7 +402,7 @@ Before a member opens a task, it first checks which task manuals apply, then ope
 
 The first line of the card holds the status icon, the task number, the priority and, during a reassignment, the "Reassigning" marker; at its right end are the reassign icon (only while the task is open) and the expand arrow. Under it is the assignee, then the title. Below the title, "Due date" and "Manual" are always shown, plus "Previous" and "Key" when they are set. When you open the card, "Artifacts" and "Creator" also appear, right under "Manual".
 
-- **Status icon** — The first thing on the card, drawn in the status colour: a dashed circle for Not started, a circle with a thick progress arc for In progress, a person with a clock for Awaiting my reply, a circle with an arrow pointing out of it for Waiting on external, a flag for Ready to close, a green tick in a circle for Done, a cross in a circle for Dropped, and two overlapping squares for Duplicate. Hover over it to see the status name. Clicking (or tapping) it opens a menu headed by the status name: "Show the waiting reply card", "Show the waiting-external step" (when there is one), Mark duplicate, Drop, Mark complete.
+- **Status icon** — The first thing on the card, drawn in the status colour: a dashed circle for Not started, a circle with a thick progress arc for In progress, a person with a clock for Awaiting my reply, a circle with an arrow pointing out of it for Waiting on external, a flag for Ready to close, a green tick in a circle for Done, a cross in a circle for Dropped, and two overlapping squares for Duplicate. Hover over it to see the status name. Clicking (or tapping) it opens a menu: Mark duplicate, Drop, Mark complete.
 - **Task number** — The copy icon in front of it shows that clicking it copies the number ("Copy task number").
 - **Priority** — High, Mid, Low, Frozen.
 - **Reassigning** — A marker shown after a reassignment until the new assignee takes over or the task closes. It is not a status, so a task can be "In progress" and "Reassigning" at the same time.
@@ -591,6 +592,7 @@ For how members retrieve secrets, see "How members fetch secrets" in [Architectu
 **AI Sessions**
 
 - Member, Machine, Account, Model, Memory used, est. $. Outsource members have an extra outsource badge.
+- The status dot is at the bottom right of each avatar, the same dot as in the Office member list, for members and outsource members alike. The line under the name shows the role (for outsource members, the task) and any sign-in warning.
 
 For installing machines and signing in to Claude and Codex, see [Install, upgrade, and uninstall](install.md). For resolving warnings, see [Troubleshooting and FAQ](troubleshooting.md).
 
@@ -599,7 +601,7 @@ For installing machines and signing in to Claude and Codex, see [Install, upgrad
 Open it with the gear in the top bar. It opens over the current tab; click any tab to go back to that tab. The home page itself has no path at the top; its entries are grouped under four small headings, Context, System, Appearance and Help, in the order listed below. After you go into an entry, use the path at the top to go back up a level:
 
 - **System update & backup** — Current version, "Check for updates", update settings ("Receive beta versions", "Automatic updates", "Update check interval"), "Backup health".
-- **Global context** — Documents sent to members: "User Language" and "User additions" at the top under "User preferences", and the rest in three groups, BOOT, STOP and TASK EVENTS. While "Developer mode" (in Advanced) is off, every document except "User Language" and "User additions" is locked.
+- **Global context** — Documents sent to members: "User Language" and "User additions" at the top under "User preferences", and the rest in three groups, Boot, Stop and Task events. While "Developer mode" (in Advanced) is off, every document except "User Language" and "User additions" is locked.
 - **Roles** — Each role's Duty and Insight.
 - **Task manuals** — The manual for each kind of task, split into built-in and custom.
 - **General** — The suggested-reply lists and the due-soon lead time.

@@ -570,6 +570,11 @@ function snapshot(): string {
   return restoring && acceptedHash !== null ? acceptedHash : window.location.hash;
 }
 
+/** A jump to this role in Settings › 角色誌, or undefined for a member with no role. */
+export function roleSettingsOpener(roleKey: string | undefined): (() => void) | undefined {
+  return roleKey ? () => navigateHash({ page: "settings", settingsRoles: true, roleKey }) : undefined;
+}
+
 /** The current route (re-rendering on every hash change) + the setter. */
 export function useHashRoute(): [HashRoute, (route: HashRoute) => void] {
   const hash = useSyncExternalStore(subscribe, snapshot);

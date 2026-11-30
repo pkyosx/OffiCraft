@@ -219,7 +219,7 @@ export function toTimeInputValue(tsSeconds: number): string {
 
 export type DueTone = "overdue" | "soon";
 
-/** The most urgent due state among the open tasks (the 任務 tab's clock). */
+/** The most urgent due state among the open tasks (the 任務 tab's dot). */
 export function dueToneOf(counts: { overdue: number; dueSoon: number }): DueTone | null {
   if (counts.overdue > 0) return "overdue";
   if (counts.dueSoon > 0) return "soon";

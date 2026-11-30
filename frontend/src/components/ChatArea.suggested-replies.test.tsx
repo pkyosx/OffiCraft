@@ -69,9 +69,10 @@ function SavingChat({ initial }: { initial: string[] }) {
   );
 }
 const SAVE_ERROR = "建議回覆沒有存成功，畫面已換回伺服器上的內容。";
-const LOAD_ERROR = "建議回覆載入失敗，再按一次標頭的建議回覆按鈕會重新載入";
+const LOAD_ERROR = "載入失敗，點輸入框下方的「＋ 常用回覆」重試";
+const EDIT = "chat-suggested-replies-edit";
 const chip = (text: string) => screen.getByRole("button", { name: text });
-const openDialog = () => fireEvent.click(screen.getByTestId("chat-header-suggested-replies"));
+const openDialog = () => fireEvent.click(screen.getByTestId(EDIT));
 
 beforeEach(() => {
   send.mockClear();
@@ -79,17 +80,27 @@ beforeEach(() => {
 });
 
 describe("ChatArea 建議回覆", () => {
-  it("without sentences the composer has no chip row", () => {
-    const { container } = renderChat({ suggestedReplies: [], onSaveSuggestedReplies: vi.fn() });
+  it("without sentences the row holds only the edit chip, and without an editor either there is no row", () => {
+    const editable = renderChat({ suggestedReplies: [], onSaveSuggestedReplies: vi.fn() });
+    expect(Array.from(screen.getByTestId("chat-suggested-replies").querySelectorAll("button"))).toEqual([
+      screen.getByTestId(EDIT),
+    ]);
+    editable.unmount();
+
+    const { container } = renderChat({ suggestedReplies: [] });
     expect(screen.queryByTestId("chat-suggested-replies")).toBeNull();
     expect(container.querySelector(".chat__composer-row")).not.toBeNull();
   });
 
-  it("the chips hang under the composer row, in the order given", () => {
-    const { container } = renderChat({ suggestedReplies: ["繼續", "先放著"] });
+  it("the chips hang under the composer row, in the order given, and the edit chip ends the row, named after the editor it opens", () => {
+    const { container } = renderChat({ suggestedReplies: ["繼續", "先放著"], onSaveSuggestedReplies: vi.fn() });
     const row = screen.getByTestId("chat-suggested-replies");
     expect(row.previousElementSibling).toBe(container.querySelector(".chat__composer-row"));
-    expect(Array.from(row.querySelectorAll("button")).map((b) => b.textContent)).toEqual(["繼續", "先放著"]);
+    const buttons = Array.from(row.querySelectorAll("button"));
+    expect(buttons.map((b) => b.textContent)).toEqual(["繼續", "先放著", "＋ 常用回覆"]);
+    expect(buttons[2]).toBe(screen.getByTestId(EDIT));
+    expect(buttons[2]).toBe(screen.getByRole("button", { name: "常用回覆" }));
+    expect(buttons[2].getAttribute("aria-haspopup")).toBe("dialog");
   });
 
   it("a click fills the box, focuses it and sends nothing", async () => {
@@ -125,21 +136,21 @@ describe("ChatArea 建議回覆", () => {
 
   it("the all-member sentences alone draw the row, and the dialog still edits only the member's own", () => {
     renderChat({ suggestedReplies: [], allMemberSuggestedReplies: ["共用"], onSaveSuggestedReplies: vi.fn() });
-    expect(screen.getByTestId("chat-suggested-replies").textContent).toBe("共用");
+    expect(screen.getByTestId("chat-suggested-replies").textContent).toBe("共用＋ 常用回覆");
     openDialog();
     const dialog = screen.getByTestId("chat-suggested-replies-dialog");
     expect(dialog.querySelectorAll("input").length).toBe(0);
     expect(dialog.textContent).toContain("這位成員還沒有專屬的句子。");
   });
 
-  it("offers no editor without a save handler", () => {
+  it("offers no editor until the lists have loaded", () => {
     renderChat({ suggestedReplies: ["繼續"] });
-    expect(screen.queryByTestId("chat-header-suggested-replies")).toBeNull();
+    expect(screen.queryByTestId(EDIT)).toBeNull();
   });
 
   it("a locked composer offers neither the editor nor the chips", () => {
     renderChat({ member: member({ lifecycle: "offline" }), onWake: undefined, suggestedReplies: ["繼續"], onSaveSuggestedReplies: vi.fn() });
-    expect(screen.queryByTestId("chat-header-suggested-replies")).toBeNull();
+    expect(screen.queryByTestId(EDIT)).toBeNull();
     expect(screen.queryByTestId("chat-suggested-replies")).toBeNull();
   });
 
@@ -148,7 +159,7 @@ describe("ChatArea 建議回覆", () => {
     expect(screen.getByTestId("chat-suggested-replies-error").textContent).toBe(SAVE_ERROR);
   });
 
-  it("a locked room says nothing about a failed first read, because its button is hidden", () => {
+  it("a locked room says nothing about a failed first read, because its edit chip is hidden", () => {
     renderChat({ member: member({ lifecycle: "offline" }), onWake: undefined, suggestedRepliesError: "load", onRetrySuggestedReplies: vi.fn() });
     expect(screen.queryAllByRole("alert").map((a) => a.textContent)).toEqual([]);
   });
@@ -160,12 +171,12 @@ describe("ChatArea 建議回覆", () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("a failed first read has no close button, because the header button is its way out", () => {
+  it("a failed first read has no close button, because the edit chip is its way out", () => {
     renderChat({ suggestedRepliesError: "load", onRetrySuggestedReplies: vi.fn() });
     expect(screen.getByRole("alert").querySelectorAll("button").length).toBe(0);
   });
 
-  it("after a failed first read the header button stays and reads again instead of opening an empty dialog", () => {
+  it("after a failed first read the edit chip stays and reads again instead of opening an empty dialog", () => {
     const onRetry = vi.fn();
     renderChat({ suggestedRepliesError: "load", onRetrySuggestedReplies: onRetry });
     expect(screen.getByRole("alert").textContent).toBe(LOAD_ERROR);
@@ -177,7 +188,7 @@ describe("ChatArea 建議回覆", () => {
   it("an outsource room gets the same chips and editor as a staff room", () => {
     renderChat({ member: member({ kind: "outsource" }), suggestedReplies: ["繼續"], onSaveSuggestedReplies: vi.fn() });
     expect(screen.getByTestId("chat-suggested-replies")).toBeTruthy();
-    expect(screen.getByTestId("chat-header-suggested-replies")).toBeTruthy();
+    expect(screen.getByTestId(EDIT)).toBeTruthy();
   });
 
   describe("the dialog", () => {
@@ -302,7 +313,7 @@ describe("ChatArea 建議回覆", () => {
       expect(input.value).toBe("句".repeat(121));
     });
 
-    it("closing with Esc saves the sentence still being typed and returns focus to the header button", () => {
+    it("closing with Esc saves the sentence still being typed and returns focus to the edit chip", () => {
       const onSave = vi.fn();
       renderChat({ suggestedReplies: ["a"], onSaveSuggestedReplies: onSave });
       openDialog();
@@ -312,7 +323,7 @@ describe("ChatArea 建議回覆", () => {
       fireEvent.keyDown(window, { key: "Escape" });
       expect(onSave.mock.calls).toEqual([[["ab"]]]);
       expect(screen.queryByTestId("chat-suggested-replies-dialog")).toBeNull();
-      expect(document.activeElement).toBe(screen.getByTestId("chat-header-suggested-replies"));
+      expect(document.activeElement).toBe(screen.getByTestId(EDIT));
     });
 
     it("a press on the backdrop saves and closes; a press inside the box does not close", () => {

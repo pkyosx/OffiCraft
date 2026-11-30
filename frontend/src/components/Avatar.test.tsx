@@ -19,6 +19,7 @@ import { mockApi, __resetMock, __setMockNoAppearance } from "../api/mock";
 import type { ThemeBundle } from "../lib/themeBundle";
 import { TOKEN_KEY } from "../api/auth";
 import { Avatar } from "./Avatar";
+import assistantLogo from "../assets/assistant-avatar.svg";
 
 // Two tiny-but-valid base64 rasters (magic bytes only — enough to pass the
 // shared validator, which the ThemeSettings upload path enforces before these
@@ -84,11 +85,23 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
   });
 
-  it("renders the built-in glyph (no <img>) under the office theme", async () => {
-    const { container } = await mount(<Avatar size={40} kind="staff" />);
-    expect(container.querySelector("img.avatar__img")).toBeNull();
-    // the fallback UserIcon is an <svg>
-    expect(container.querySelector("svg")).not.toBeNull();
+  it("renders the glyph for staff / outsource / owner and the octopus logo for the assistant under the office theme", async () => {
+    const { getByTestId } = await mount(
+      <>
+        {(["staff", "outsource", "owner", "assistant"] as const).map((kind) => (
+          <div key={kind} data-testid={kind}>
+            <Avatar size={40} kind={kind} />
+          </div>
+        ))}
+      </>
+    );
+    for (const kind of ["staff", "outsource", "owner"]) {
+      expect(getByTestId(kind).querySelector("img.avatar__img")).toBeNull();
+      expect(getByTestId(kind).querySelector("svg")).not.toBeNull();
+    }
+    expect(
+      getByTestId("assistant").querySelector("img.avatar__img")?.getAttribute("src")
+    ).toBe(assistantLogo);
   });
 
   it("selects the 正職 image for kind=staff and the outsource image for kind=outsource", async () => {
@@ -147,7 +160,7 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     ).toBe(ASSISTANT_IMG);
   });
 
-  it("falls back to the glyph for owner / assistant when the theme carries none", async () => {
+  it("falls back to the glyph for owner and to the octopus logo for assistant when the theme carries none", async () => {
     await seed({
       id: "memberonly",
       name: "MemberOnly",
@@ -167,8 +180,9 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     await activate("memberonly");
     expect(getByTestId("owner").querySelector("img.avatar__img")).toBeNull();
     expect(getByTestId("owner").querySelector("svg")).not.toBeNull();
-    expect(getByTestId("assistant").querySelector("img.avatar__img")).toBeNull();
-    expect(getByTestId("assistant").querySelector("svg")).not.toBeNull();
+    expect(
+      getByTestId("assistant").querySelector("img.avatar__img")?.getAttribute("src")
+    ).toBe(assistantLogo);
   });
 
   it("falls back per-kind: a theme with only a staff image keeps the glyph for outsource", async () => {
@@ -214,5 +228,19 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     expect(
       container.querySelector("img.avatar__img")?.getAttribute("src")
     ).toBe(MEMBER_IMG);
+  });
+
+  it("prefers the assistant's uploaded image, then the octopus logo, then the glyph as each fails to load", async () => {
+    const { container } = await mount(
+      <Avatar size={40} kind="assistant" src="blob:personal-avatar" />
+    );
+    const personal = container.querySelector("img.avatar__img");
+    expect(personal?.getAttribute("src")).toBe("blob:personal-avatar");
+    fireEvent.error(personal!);
+    const logo = container.querySelector("img.avatar__img");
+    expect(logo?.getAttribute("src")).toBe(assistantLogo);
+    fireEvent.error(logo!);
+    expect(container.querySelector("img.avatar__img")).toBeNull();
+    expect(container.querySelector("svg")).not.toBeNull();
   });
 });

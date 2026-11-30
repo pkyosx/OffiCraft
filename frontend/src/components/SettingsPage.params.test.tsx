@@ -35,7 +35,7 @@ const ADVANCED_ROWS = [
   "磁碟用量量測間隔",
   "監控刷新間隔",
   "職責字數上限",
-  "Insight 字數上限",
+  "判準字數上限",
   "任務手冊 SOP 字數上限",
   "任務步驟備註字數上限",
   "Secret 請示卡的等待取得時間",
@@ -389,7 +389,7 @@ describe("SettingsPage · 參數調整", () => {
     const row = toggle.closest(".param-row") as HTMLElement;
     expect(row.querySelector(".param-row__name")?.textContent).toBe("開發者模式");
     expect(infoHintText(row)).toBe(
-      "打開後可以修改全域情境裡的開機文件。使用者語言與使用者自訂隨時都能修改。"
+      "打開後可以修改全域情境裡的開機文件，成員詳情也會顯示初始 prompt 與 Resume summary。"
     );
     const card = utils.getByLabelText(s.handover).closest(".param-card") as HTMLElement;
     const rows = card.querySelectorAll(":scope > .param-row");

@@ -8,7 +8,7 @@
 // answer.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent, waitFor, act } from "@testing-library/react";
+import { render, fireEvent, waitFor, act, within, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { TaskReplyCard } from "./TaskReplyCard";
 import type { ReplyCard } from "../api/adapter";
@@ -182,9 +182,13 @@ describe("TaskReplyCard", () => {
     const { findByTestId } = renderHinted("answered");
 
     const stub = await findByTestId("task-reply-card-expand");
-    // The stub WHOLE: the 已回覆 tag plus the step-name fallback — no card was
+    // The stub WHOLE: the 已回覆 icon plus the step-name fallback — no card was
     // fetched, so none of the card's own wording can be in this row.
-    expect(stub.textContent).toBe("已回覆核准步驟");
+    expect(stub.textContent).toBe("核准步驟");
+    const icon = within(stub).getByRole("img", { name: "已回覆" });
+    expect(icon.getAttribute("data-state")).toBe("answered");
+    expect(icon.getAttribute("title")).toBe("已回覆");
+    expect(screen.getByRole("button", { name: "展開回覆卡", description: "已回覆" })).toBe(stub);
     expect(getSpy).not.toHaveBeenCalled();
   });
 
@@ -208,7 +212,7 @@ describe("TaskReplyCard", () => {
     );
     const { findByTestId } = renderCard();
     const stub = await findByTestId("task-reply-card-expand");
-    expect(stub.textContent).toBe("已回覆要幫你寄出這封信嗎？走海運、先擱著");
+    expect(stub.textContent).toBe("要幫你寄出這封信嗎？走海運、先擱著");
   });
 
   it("expanding an ANSWERED-hinted card fetches it once and shows the answer", async () => {

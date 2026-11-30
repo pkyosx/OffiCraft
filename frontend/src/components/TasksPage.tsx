@@ -1,13 +1,16 @@
 // TasksPage — the 任務 page (M3, SPEC §2): 篩選列 → 任務清單.
 //
-//   篩選列   — a collapsed FilterPanel: a funnel (badge = fields holding a
-//             condition) opens the five fields in a dialog / phone sheet. Each
+//   篩選列   — the 請示頁's head row: the 到期 choice (所有／快到期／已逾期)
+//             where that page has its list labels, then a collapsed
+//             FilterPanel: a funnel (badge = fields holding a condition)
+//             opens the four other fields in a dialog / phone sheet. Each
 //             takes effect as soon as it is set, with the dialog still open.
 //             🔴 ONE axis still does not commit on keystroke: 任務編號 waits for
 //             Enter or blur, because it changes a SERVER request. That is the
 //             surviving half of 「每次都要全部都撈回來才濾不合理」 and the one
-//             timing owner named this round. The dropdowns commit at once — a
-//             tick is already a whole condition.
+//             timing owner named this round. The dropdowns and the 到期
+//             chips commit at once — a tick or a pick is already a whole
+//             condition. The count is on its own line under the row.
 //             Every axis is asked of the SERVER (`useTasks`): the page holds the
 //             applied sets and renders what comes back.
 //   任務清單 — one list, no 未結案 / 已結案 sections: which side shows is the
@@ -27,7 +30,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
-import { DUE_FILTER_KEYS, dueFilterLabel } from "../lib/dueDate";
+import { dueFilterLabel, type DueFilterKey } from "../lib/dueDate";
 import { PRIORITIES } from "../lib/taskPriority";
 import { readStoredChoice, writeStoredChoice } from "../lib/storedChoice";
 import type { TaskGroupBy, TaskView } from "../api/adapter";
@@ -44,10 +47,12 @@ import {
   type MultiSelectOption,
 } from "./MultiSelectFilter";
 import { FilterField, FilterPanel } from "./FilterPanel";
+import { SegmentedChoice } from "./SegmentedChoice";
 import { DisplayOptions } from "./DisplayOptions";
 import { ChevronRightIcon } from "./icons";
 import "./office.css"; // chat composer classes the embedded ReplyComposer reuses
 import "./replies.css"; // shared reply-card interior styles (embedded cards)
+import "./list-head.css";
 import "./tasks.css";
 import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
 
@@ -90,6 +95,9 @@ const DUPLICATE_TARGET_STATUSES = STATUS_OPTIONS.filter(
 
 const NEAR_BOTTOM_PX = 120;
 
+const DUE_CHOICES = ["all", "soon", "overdue"] as const;
+type DueChoice = "all" | DueFilterKey;
+
 interface Lane {
   key: string;
   title: string;
@@ -129,7 +137,10 @@ export function TasksPage() {
   //   executor keys: "outsource" | "unassigned" | <member id>
   //   type keys:     "adhoc" | <type_key>
   //   status keys:   <one of STATUS_OPTIONS>
-  //   due keys:      "overdue" | "soon", OR'd together
+  //
+  // 到期 is single-choice (owner rc-dd5335152621): "all" = no constraint. It
+  // sits outside the panel (owner rc-362948796f92), like the 請示頁's list
+  // labels, so the badge does not count it and 清除篩選 does not reset it.
   //
   // 狀態 opens at DEFAULT_STATUS — EXCEPT when the page opens on a #tasks/<id>
   // link: a jump means 「給我看這一張」, so it lands with no other axis narrowing
@@ -138,7 +149,7 @@ export function TasksPage() {
     () => new Set()
   );
   const [appliedType, setAppliedType] = useState<Set<string>>(() => new Set());
-  const [appliedDue, setAppliedDue] = useState<Set<string>>(() => new Set());
+  const [appliedDue, setAppliedDue] = useState<DueChoice>("all");
   const [appliedStatus, setAppliedStatus] = useState<Set<string>>(() =>
     taskIdFilter ? new Set<string>() : new Set(DEFAULT_STATUS)
   );
@@ -171,7 +182,7 @@ export function TasksPage() {
     setDraftId(taskIdFilter);
     setAppliedExecutor(new Set());
     setAppliedType(new Set());
-    setAppliedDue(new Set());
+    setAppliedDue("all");
     setAppliedStatus(new Set());
   }, [taskIdFilter]);
 
@@ -185,7 +196,7 @@ export function TasksPage() {
     if (!executorSeed) return;
     setAppliedExecutor(new Set([executorSeed]));
     setAppliedType(new Set());
-    setAppliedDue(new Set());
+    setAppliedDue("all");
     setAppliedStatus(new Set(DEFAULT_STATUS));
     setAppliedId("");
     // 🔴 THE BOX TOO: the field commits on blur, so a stale draft would
@@ -195,11 +206,11 @@ export function TasksPage() {
   }, [executorSeed, setRoute]);
 
   // 清除篩選 (owner c-2423dba8b65b:「清除篩選還是要留著」) = 顯示全部 (T-50bb):
-  // every axis to "no constraint" — status EMPTIES too, NOT back to the default.
+  // every panel axis to "no constraint" — status EMPTIES too, NOT back to the
+  // default.
   function clearFilters() {
     setAppliedExecutor(new Set());
     setAppliedType(new Set());
-    setAppliedDue(new Set());
     setAppliedStatus(new Set());
     setAppliedId("");
     setDraftId("");
@@ -210,13 +221,11 @@ export function TasksPage() {
   const anyFilter =
     appliedExecutor.size > 0 ||
     appliedType.size > 0 ||
-    appliedDue.size > 0 ||
     appliedStatus.size > 0 ||
     appliedId !== "";
   const activeFilterCount = [
     appliedExecutor.size > 0,
     appliedType.size > 0,
-    appliedDue.size > 0,
     appliedStatus.size > 0,
     appliedId !== "",
   ].filter(Boolean).length;
@@ -248,7 +257,7 @@ export function TasksPage() {
     statuses: sorted(appliedStatus),
     executors: sorted(appliedExecutor),
     types: sorted(appliedType),
-    due: sorted(appliedDue),
+    due: appliedDue === "all" ? [] : [appliedDue],
     ids: appliedId === "" ? [] : [appliedId],
     groupBy,
   };
@@ -338,9 +347,9 @@ export function TasksPage() {
     ...typeOptions.map((k) => ({ value: k, label: typeNames.get(k) ?? k })),
     { value: "adhoc", label: t.tasks.adhoc },
   ];
-  const dueFilterOptions: MultiSelectOption[] = DUE_FILTER_KEYS.map((k) => ({
+  const dueChoiceOptions = DUE_CHOICES.map((k) => ({
     value: k,
-    label: dueFilterLabel(t.tasks, k),
+    label: k === "all" ? t.tasks.filterDueAll : dueFilterLabel(t.tasks, k),
   }));
   const statusGroups: MultiSelectGroup[] = [
     { value: "open", label: t.tasks.openTitle, members: DEFAULT_STATUS },
@@ -583,77 +592,82 @@ export function TasksPage() {
         </div>
       )}
 
-      <FilterPanel
-        testId="tasks-filter"
-        clearLabel={t.tasks.clearFilters}
-        onClear={anyFilter ? clearFilters : undefined}
-        collapse={{ title: t.tasks.filterDialogTitle, activeCount: activeFilterCount }}
-        summary={listedCount === null ? undefined : msg.taskListedCount(listedCount)}
-        actions={
-          <DisplayOptions
-            label={t.tasks.groupByLabel}
-            value={groupBy}
-            defaultValue={DEFAULT_GROUP_BY}
-            options={GROUP_BY_OPTIONS.map((g) => ({ value: g, label: groupByLabels[g] }))}
-            onChange={setGroupBy}
-            selectTestId="group-by"
-          />
-        }
-      >
-        <FilterField label={t.tasks.filterIdLabel} wide>
-          <IdFilterInput
-            value={draftId}
-            onChange={setDraftId}
-            onCommit={commitId}
-            label={t.tasks.filterIdLabel}
-            testId="filter-task-id"
-            // 「T-」 + up to five digits (owner `rc-b2beb7b1fd3c`「任務可先假設到
-            // 萬位數」).
-            widthCh={7}
-          />
-        </FilterField>
-        <FilterField label={t.tasks.filterExecutorNoun}>
-          <MultiSelectFilter
-            noun={t.tasks.filterExecutorNoun}
-            allLabel={t.tasks.filterExecutorAll}
-            options={executorOptions}
-            selected={appliedExecutor}
-            onChange={setAppliedExecutor}
-            testId="filter-executor"
-          />
-        </FilterField>
-        <FilterField label={t.tasks.filterTypeNoun}>
-          <MultiSelectFilter
-            noun={t.tasks.filterTypeNoun}
-            allLabel={t.tasks.filterTypeAll}
-            options={typeFilterOptions}
-            selected={appliedType}
-            onChange={setAppliedType}
-            testId="filter-type"
-          />
-        </FilterField>
-        <FilterField label={t.tasks.filterStatusNoun}>
-          <MultiSelectFilter
-            noun={t.tasks.filterStatusNoun}
-            allLabel={t.tasks.filterStatusAll}
-            options={statusFilterOptions}
-            groups={statusGroups}
-            selected={appliedStatus}
-            onChange={setAppliedStatus}
-            testId="filter-status"
-          />
-        </FilterField>
-        <FilterField label={t.tasks.filterDueNoun}>
-          <MultiSelectFilter
-            noun={t.tasks.filterDueNoun}
-            allLabel={t.tasks.filterDueAll}
-            options={dueFilterOptions}
-            selected={appliedDue}
-            onChange={setAppliedDue}
-            testId="filter-due"
-          />
-        </FilterField>
-      </FilterPanel>
+      <div className="list-head" data-testid="tasks-head">
+        <SegmentedChoice
+          label={t.tasks.filterDueNoun}
+          options={dueChoiceOptions}
+          value={appliedDue}
+          onChange={setAppliedDue}
+          testId="filter-due"
+        />
+        <div className="list-head__tools">
+          <FilterPanel
+            testId="tasks-filter"
+            clearLabel={t.tasks.clearFilters}
+            onClear={anyFilter ? clearFilters : undefined}
+            collapse={{ title: t.tasks.filterDialogTitle, activeCount: activeFilterCount }}
+            actions={
+              <DisplayOptions
+                label={t.tasks.groupByLabel}
+                value={groupBy}
+                defaultValue={DEFAULT_GROUP_BY}
+                options={GROUP_BY_OPTIONS.map((g) => ({ value: g, label: groupByLabels[g] }))}
+                onChange={setGroupBy}
+                selectTestId="group-by"
+              />
+            }
+          >
+            <FilterField label={t.tasks.filterIdLabel} wide>
+              <IdFilterInput
+                value={draftId}
+                onChange={setDraftId}
+                onCommit={commitId}
+                label={t.tasks.filterIdLabel}
+                testId="filter-task-id"
+                // 「T-」 + up to five digits (owner `rc-b2beb7b1fd3c`「任務可先假設到
+                // 萬位數」).
+                widthCh={7}
+              />
+            </FilterField>
+            <FilterField label={t.tasks.filterExecutorNoun}>
+              <MultiSelectFilter
+                noun={t.tasks.filterExecutorNoun}
+                allLabel={t.tasks.filterExecutorAll}
+                options={executorOptions}
+                selected={appliedExecutor}
+                onChange={setAppliedExecutor}
+                testId="filter-executor"
+              />
+            </FilterField>
+            <FilterField label={t.tasks.filterTypeNoun}>
+              <MultiSelectFilter
+                noun={t.tasks.filterTypeNoun}
+                allLabel={t.tasks.filterTypeAll}
+                options={typeFilterOptions}
+                selected={appliedType}
+                onChange={setAppliedType}
+                testId="filter-type"
+              />
+            </FilterField>
+            <FilterField label={t.tasks.filterStatusNoun}>
+              <MultiSelectFilter
+                noun={t.tasks.filterStatusNoun}
+                allLabel={t.tasks.filterStatusAll}
+                options={statusFilterOptions}
+                groups={statusGroups}
+                selected={appliedStatus}
+                onChange={setAppliedStatus}
+                testId="filter-status"
+              />
+            </FilterField>
+          </FilterPanel>
+        </div>
+        <div className="list-head__count" data-testid="tasks-count-line">
+          {listedCount !== null && (
+            <span data-testid="tasks-count">{msg.taskListedCount(listedCount)}</span>
+          )}
+        </div>
+      </div>
 
       {/* ── empty states ×2 ── */}
       {nothingAtAll && (

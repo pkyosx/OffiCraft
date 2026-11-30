@@ -14,6 +14,7 @@ import { I18nProvider } from "./i18n";
 // The office badge rides useChatUnread; drive it per-test via a hoisted stub.
 const state = vi.hoisted(() => ({
   chatUnread: 0,
+  replyCount: 0,
   taskCount: { open: 0, total: 0, overdue: 0, dueSoon: 0, dueNextChangeTs: null },
 }));
 vi.mock("./hooks/useChatUnread", () => ({
@@ -21,7 +22,7 @@ vi.mock("./hooks/useChatUnread", () => ({
 }));
 // The sibling count hooks and the heavy page bodies are irrelevant to the nav
 // badge under test — stub them so App mounts without touching the api layer.
-vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => 0 }));
+vi.mock("./hooks/useReplyCardCount", () => ({ useReplyCardCount: () => state.replyCount }));
 vi.mock("./hooks/useTaskCount", () => ({
   useTaskCount: () => state.taskCount,
 }));
@@ -72,41 +73,48 @@ describe("任務 nav badge", () => {
   beforeEach(() => {
     window.location.hash = "";
     state.chatUnread = 0;
+    state.replyCount = 0;
   });
 
   const tasksTab = () => screen.getByRole("button", { name: /^任務/ });
 
-  it("shows the open count in the plain red pill, labelled with all three counts", () => {
+  it("shows the open count in the plain red pill, labelled with all three counts, leaving the other tabs' badges alone", () => {
+    state.chatUnread = 3;
+    state.replyCount = 2;
     state.taskCount = { open: 12, total: 15, overdue: 2, dueSoon: 1, dueNextChangeTs: null };
     renderApp();
     const badge = screen.getByTestId("tasks-badge");
     expect(badge.textContent).toBe("12");
     expect(badge.className).toBe("nav-tab__badge");
     expect(screen.getByRole("button", { name: "任務 已逾期 2 · 即將到期 1 · 進行中 12" })).toBe(tasksTab());
+    expect(screen.getByTestId("office-unread-badge").textContent).toBe("3");
+    expect(screen.getByTestId("replies-badge").textContent).toBe("2");
   });
 
-  it("shows the chat list's warning triangle in red when any task is overdue", () => {
+  it("paints a red dot on the icon's corner when any task is overdue, with no warning triangle", () => {
     state.taskCount = { open: 12, total: 15, overdue: 2, dueSoon: 1, dueNextChangeTs: null };
     renderApp();
-    const warning = screen.getByTestId("tasks-due-warning");
-    expect(warning.className).toBe("nav-tab__due-warning nav-tab__due-warning--overdue");
-    expect(warning.querySelector("path")!.getAttribute("d")).toBe("M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z");
+    const dot = screen.getByTestId("tasks-due-dot");
+    expect(dot.className).toBe("nav-tab__due-dot nav-tab__due-dot--overdue");
+    expect(dot.parentElement!.className).toBe("nav-tab__icon-wrap");
+    expect(dot.childElementCount).toBe(0);
+    expect(tasksTab().querySelector(".nav-tab__due-warning")).toBeNull();
   });
 
-  it("paints the warning triangle amber when tasks are due soon but none is overdue", () => {
+  it("paints the dot amber when tasks are due soon but none is overdue", () => {
     state.taskCount = { open: 4, total: 4, overdue: 0, dueSoon: 3, dueNextChangeTs: null };
     renderApp();
-    expect(screen.getByTestId("tasks-due-warning").className).toBe(
-      "nav-tab__due-warning nav-tab__due-warning--soon",
+    expect(screen.getByTestId("tasks-due-dot").className).toBe(
+      "nav-tab__due-dot nav-tab__due-dot--soon",
     );
     expect(screen.getByRole("button", { name: "任務 即將到期 3 · 進行中 4" })).toBe(tasksTab());
   });
 
-  it("shows no warning triangle when nothing is overdue or due soon", () => {
+  it("shows no dot when nothing is overdue or due soon", () => {
     state.taskCount = { open: 4, total: 4, overdue: 0, dueSoon: 0, dueNextChangeTs: null };
     renderApp();
     expect(screen.getByTestId("tasks-badge").textContent).toBe("4");
-    expect(screen.queryByTestId("tasks-due-warning")).toBeNull();
+    expect(screen.queryByTestId("tasks-due-dot")).toBeNull();
   });
 
   it("hovering the tab shows the three counts, leaving out a zero due part", () => {
@@ -116,11 +124,11 @@ describe("任務 nav badge", () => {
     expect(screen.getByRole("tooltip").textContent).toBe("已逾期 3 · 進行中 4");
   });
 
-  it("renders no pill, warning triangle or tooltip when no task is open", () => {
+  it("renders no pill, dot or tooltip when no task is open", () => {
     state.taskCount = { open: 0, total: 6, overdue: 0, dueSoon: 0, dueNextChangeTs: null };
     renderApp();
     expect(screen.queryByTestId("tasks-badge")).toBeNull();
-    expect(screen.queryByTestId("tasks-due-warning")).toBeNull();
+    expect(screen.queryByTestId("tasks-due-dot")).toBeNull();
     fireEvent.mouseEnter(tasksTab());
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
@@ -142,20 +150,20 @@ describe("任務 nav badge", () => {
     expect(window.location.hash).toBe("#tasks");
   });
 
-  it("tapping the warning triangle pins the three counts open instead of opening the 任務 page, while a mouse click on it opens the page", () => {
+  it("tapping the dot pins the three counts open instead of opening the 任務 page, while a mouse click on it opens the page", () => {
     window.location.hash = "#office";
     state.taskCount = { open: 4, total: 4, overdue: 3, dueSoon: 0, dueNextChangeTs: null };
     renderApp();
-    const warning = screen.getByTestId("tasks-due-warning");
+    const dot = screen.getByTestId("tasks-due-dot");
     // jsdom has no PointerEvent, so fireEvent.pointerDown drops pointerType.
     const pointerDown = (pointerType: string) => {
       const ev = new MouseEvent("pointerdown", { bubbles: true });
       Object.defineProperty(ev, "pointerType", { value: pointerType });
-      fireEvent(warning, ev);
+      fireEvent(dot, ev);
     };
     const tap = () => {
       pointerDown("touch");
-      fireEvent.click(warning);
+      fireEvent.click(dot);
     };
     fireEvent.mouseEnter(tasksTab());
     tap();
@@ -166,7 +174,7 @@ describe("任務 nav badge", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     pointerDown("mouse");
-    fireEvent.click(warning);
+    fireEvent.click(dot);
     expect(window.location.hash).toBe("#tasks");
   });
 });

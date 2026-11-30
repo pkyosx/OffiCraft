@@ -107,7 +107,7 @@ Every time a member boots (including a new session started after a handover), th
 
 Every member can look up any role's Duty and Insight, but they are only put into the boot content of that role automatically.
 
-The "Initial prompt" section in the member details shows the combination this member reads at boot. It is a preview assembled from the current settings and may differ from what the member actually received when it booted.
+The "Initial prompt" section in the member details shows the combination this member reads at boot. It is a preview assembled from the current settings and may differ from what the member actually received when it booted. It is shown only while developer mode is on.
 
 ## What the executor does before a task closes
 
@@ -179,7 +179,7 @@ The memory capacity of one Claude Code or Codex session is limited; once it is f
 - **The member asks to start over itself**: for example, after finishing a large piece of work, to start again with organized memory.
 - **The member's login credential is about to expire**: triggered automatically by the server in the last hour, with no separate notice on screen.
 
-**How the wrap-up works:** the wrap-up steps are written in the "Stop" document under Settings › Global context › STOP; while developer mode is on, you edit this document. The server sends this document to the member at the moment it asks the member to wrap up. Following the document, the member writes its task progress and step notes back to the server, sends itself a message with its handover state, and then reports that it has stopped.
+**How the wrap-up works:** the wrap-up steps are written in the "Stop" document under Settings › Global context › Stop; while developer mode is on, you edit this document. The server sends this document to the member at the moment it asks the member to wrap up. Following the document, the member writes its task progress and step notes back to the server, sends itself a message with its handover state, and then reports that it has stopped.
 
 **Which cases have a time limit:** only two are timed: memory use reaching "Final call", and you pressing "Accelerated stop". Both share the "Accelerated stop deadline" (120 seconds by default, adjustable under Settings › Advanced); if the wrap-up is not finished in time, the server has the warden force the session to end. No other case has a time limit; the server keeps waiting until the member reports that it has finished. The stop button in the member details is a single button that changes in order: "Stop → Accelerated stop → Force stop". "Accelerated stop" sets a deadline for the wrap-up; "Force stop" ends the session immediately (unsaved work is lost).
 

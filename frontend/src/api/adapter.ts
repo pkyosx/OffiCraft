@@ -1848,7 +1848,7 @@ export interface ScheduledMessageUpdate {
   status?: "enabled" | "disabled";
 }
 
-// ── Resume summary (RESUME SUMMARY panel section, T-8b0d) ─────────────────────
+// ── Resume summary (Resume summary panel section, T-8b0d) ─────────────────────
 
 /** The size/概要 block of a resume snapshot (view model of
  * `ResumeOverviewDTO`) — the peek-then-decide counts/sizes: `chatCount`/
@@ -1992,7 +1992,7 @@ export interface ResumeTaskView {
   blocking: string[];
 }
 
-/** The RESUME SUMMARY panel section's snapshot for a TARGET member — the SAME
+/** The Resume summary panel section's snapshot for a TARGET member — the SAME
  * bounded wake snapshot `resume_summary` returns for the caller (view model of
  * `ResumeSummaryDTO`, `GET /api/members/{member_id}/resume-summary`). */
 export interface MemberResumeSummaryView {
@@ -2314,12 +2314,12 @@ export interface Api {
    * (`DELETE /api/members/{id}/scheduled-messages/{scheduleId}`) — distinct
    * from `status: disabled`, which is the reversible suspend. */
   deleteScheduledMessage(memberId: string, scheduleId: string): Promise<void>;
-  /** The target member's bounded wake snapshot (RESUME SUMMARY panel section,
+  /** The target member's bounded wake snapshot (Resume summary panel section,
    * T-8b0d) — the SAME `resumeSnapshotParts` assembly `resume_summary` uses for
    * the caller, here for `memberId`
    * (`GET /api/members/{member_id}/resume-summary`, owner/admin-agent only —
    * an ordinary agent token → 403). LAZY by contract: the panel calls this
-   * only when its RESUME SUMMARY section is expanded, never on panel mount. */
+   * only when its Resume summary section is expanded, never on panel mount. */
   getMemberResumeSummary(memberId: string): Promise<MemberResumeSummaryView>;
   /** List the conversation with `withId`, oldest→newest. `limit` mirrors the
    * server's `?limit=` param: omitted → the server's recent window (default

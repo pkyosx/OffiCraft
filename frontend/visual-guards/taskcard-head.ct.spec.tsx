@@ -16,6 +16,9 @@
 //     each status with a workflow-step twin (進行中、未開始、等我回覆、等待外部、
 //     完成、標為重複) paints whatever the theme sets as that step's colour, and
 //     可結案 and 終止 paint their own tokens;
+//   · hovering a status icon shows its status name on the next frame (an
+//     InstantHint, not a native title); opening the menu by click or tap drops
+//     the hint and it stays gone while the menu is open;
 //   · collapsed, the meta shows 到期日 then 類型 and no 更多 toggle; expanded,
 //     產物／建立者 sit right under 類型 and stay inside the card at
 //     320 / 390 / 1440 in zh and en.
@@ -238,3 +241,77 @@ for (const width of [320, 390, 1440]) {
     });
   }
 }
+
+async function tooltipAfterOneFrame(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<{ text: string; visible: boolean } | null>((resolve) =>
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            const tip = document.querySelector<HTMLElement>("[role='tooltip']");
+            if (!tip) return resolve(null);
+            const r = tip.getBoundingClientRect();
+            resolve({
+              text: tip.textContent ?? "",
+              visible: getComputedStyle(tip).visibility !== "hidden" && r.width > 0 && r.height > 0,
+            });
+          })
+        )
+      )
+  );
+}
+
+for (const language of ["zh", "en"] as const) {
+  test(`width 390 ${language}: hovering a status icon names its status at once, and opening the menu drops the hint so it never covers the menu`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<TaskCardHeadStory language={language} />);
+    const card = cmp.locator(".task-card").nth(2);
+    const icon = card.getByTestId("task-status");
+    const name = await icon.getAttribute("aria-label");
+    expect(name).toBeTruthy();
+    expect(await icon.getAttribute("title"), "no native title tooltip").toBeNull();
+
+    const box = (await icon.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await tooltipAfterOneFrame(page), "hint shows on the next frame").toEqual({
+      text: name,
+      visible: true,
+    });
+
+    await page.mouse.down();
+    await page.mouse.up();
+    const menu = card.getByTestId("task-status-options");
+    await expect(menu).toBeVisible();
+    expect(await tooltipAfterOneFrame(page), "the hint closes as the menu opens").toBeNull();
+
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height + 120);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    expect(await tooltipAfterOneFrame(page), "re-hovering an open menu's icon shows no hint").toBeNull();
+
+    const firstItem = menu.getByRole("menuitem").first();
+    const hit = await firstItem.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+    });
+    expect(hit, "the menu's first item takes the click at its centre").toBe(true);
+  });
+}
+
+test.describe(() => {
+  test.use({ hasTouch: true });
+  test("width 390, touch: tapping the status icon opens the menu and leaves no hint behind", async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 900 });
+    const cmp = await mount(<TaskCardHeadStory language="zh" />);
+    const card = cmp.locator(".task-card").nth(2);
+    await card.getByTestId("task-status").tap();
+    await expect(card.getByTestId("task-status-options")).toBeVisible();
+    expect(await tooltipAfterOneFrame(page)).toBeNull();
+    await expect(card).toHaveAttribute("aria-expanded", "false");
+  });
+});

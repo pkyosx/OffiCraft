@@ -403,7 +403,7 @@ export type WireSharedDoc = components["schemas"]["SharedDocDTO"];
 export type WireSharedDocDetail = components["schemas"]["SharedDocDetailDTO"];
 export type WireSharedDocVersion = components["schemas"]["SharedDocVersionDTO"];
 
-// ── Resume summary (RESUME SUMMARY panel section, T-8b0d) ─────────────────────
+// ── Resume summary (Resume summary panel section, T-8b0d) ─────────────────────
 
 /** Mirrors `ResumeOverviewDTO`: the size/概要 block of a resume snapshot — the
  * peek-then-decide counts/sizes (chat_count/chat_chars/tasks_returned/
