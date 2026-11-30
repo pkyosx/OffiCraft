@@ -1073,7 +1073,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "profile.pushContactEmailError",
   "profile.pushContactEmailPlaceholder",
   "profile.pushContactEmailPrivacy",
-  "profile.pushContactEmailUnsetWarning",
   "profile.pwdChanged",
   "profile.pwdErrorCurrent",
   "profile.pwdErrorMismatch",

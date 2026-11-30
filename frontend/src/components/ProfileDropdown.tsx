@@ -457,9 +457,9 @@ export function ProfileDropdown({
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
-          <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-push`} aria-describedby={`${rowsId}-push-sub ${rowsId}-push-hint`} onClick={openNotifications}>
+          <button type="button" className="profile-dd__row" aria-labelledby={`${rowsId}-push`} aria-describedby={`${rowsId}-push-hint`} onClick={openNotifications}>
             <span className="profile-dd__row-icon"><BellIcon size={16} /></span>
-            <RowText id={`${rowsId}-push`} title={t.profile.pushContactEmail} hint={t.profile.pushContactEmailPrivacy} sub={t.profile.pushContactEmailUnsetWarning} />
+            <RowText id={`${rowsId}-push`} title={t.profile.pushContactEmail} hint={t.profile.pushContactEmailPrivacy} />
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
 
@@ -921,7 +921,6 @@ export function ProfileDropdown({
           <button type="button" className="profile-dd__back" onClick={() => setView("main")}><ChevronLeftIcon size={16} /><span>{t.profile.pushContactEmail}</span></button>
           <form className="profile-dd__form" onSubmit={(e) => { e.preventDefault(); void commitPushContactEmail(); }}>
             <label className="profile-dd__field-label" htmlFor="push-contact-email"><TitleWithInfo title={t.profile.pushContactEmail} hint={t.profile.pushContactEmailPrivacy} /></label>
-            <div className="profile-dd__section-hint">{t.profile.pushContactEmailUnsetWarning}</div>
             <input id="push-contact-email" className="profile-dd__input" type="email" aria-label={t.profile.pushContactEmail} inputMode="email" autoComplete="email" placeholder={t.profile.pushContactEmailPlaceholder} value={pushContactEmail} disabled={!pushEmailLoaded} onChange={(e) => setPushContactEmail(e.target.value)} />
             {pushEmailError && <div className="profile-dd__error">{t.profile.pushContactEmailError}</div>}
             <button type="submit" className="profile-dd__submit" disabled={!pushEmailLoaded || pushEmailSaving || pushContactEmail === savedPushContactEmail}>{pushEmailSaving ? t.profile.saving : t.profile.save}</button>

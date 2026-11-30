@@ -334,7 +334,7 @@ describe("ProfileDropdown · menu levels", () => {
     const utils = renderMenu();
     expect(rowTexts(utils.container)).toEqual([
       ["偏好設定", ""],
-      ["通知信箱填寫後才會送出通知。", "這個信箱會提供給瀏覽器的推播服務，請用可公開的信箱。"],
+      ["通知信箱", "必須填寫此信箱才能寄送通知；此信箱會提供給瀏覽器的推播服務，請使用可公開的信箱。"],
       ["帳號安全", ""],
       ["登出", ""],
     ]);
@@ -342,7 +342,7 @@ describe("ProfileDropdown · menu levels", () => {
     expect(
       utils.getByRole("button", {
         name: "通知信箱",
-        description: "填寫後才會送出通知。 這個信箱會提供給瀏覽器的推播服務，請用可公開的信箱。",
+        description: "必須填寫此信箱才能寄送通知；此信箱會提供給瀏覽器的推播服務，請使用可公開的信箱。",
       }),
     ).toBeTruthy();
     expect(utils.getByRole("button", { name: "帳號安全", description: "" })).toBeTruthy();
@@ -353,17 +353,16 @@ describe("ProfileDropdown · menu levels", () => {
     const utils = renderMenu();
     const icon = within(utils.getByRole("button", { name: "通知信箱" })).getByTestId("info-hint");
     fireEvent.click(icon);
-    expect(utils.getByRole("tooltip").textContent).toBe("這個信箱會提供給瀏覽器的推播服務，請用可公開的信箱。");
+    expect(utils.getByRole("tooltip").textContent).toBe("必須填寫此信箱才能寄送通知；此信箱會提供給瀏覽器的推播服務，請使用可公開的信箱。");
     expect(backText(utils.container)).toBeUndefined();
     expect(utils.getByText("帳號安全")).toBeTruthy();
   });
 
-  it("the notification email screen says the address is needed above the field and the push-service sentence in the field's ⓘ", () => {
+  it("the notification email field's ⓘ explains the address requirement and sharing", () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByRole("button", { name: "通知信箱" }));
     const form = utils.getByRole("textbox", { name: "通知信箱" }).closest("form") as HTMLElement;
-    expect(form.querySelector(".profile-dd__section-hint")?.textContent).toBe("填寫後才會送出通知。");
-    expect(infoHintText(form.querySelector("label") as HTMLElement)).toBe("這個信箱會提供給瀏覽器的推播服務，請用可公開的信箱。");
+    expect(infoHintText(form.querySelector("label") as HTMLElement)).toBe("必須填寫此信箱才能寄送通知；此信箱會提供給瀏覽器的推播服務，請使用可公開的信箱。");
   });
 
   it("account security opens a sub-list of password, two-step verification and passkeys", () => {

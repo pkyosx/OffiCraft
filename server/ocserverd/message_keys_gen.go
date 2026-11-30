@@ -1074,7 +1074,6 @@ var messageKeys = map[string]bool{
 	"profile.pushContactEmailError":                    true,
 	"profile.pushContactEmailPlaceholder":              true,
 	"profile.pushContactEmailPrivacy":                  true,
-	"profile.pushContactEmailUnsetWarning":             true,
 	"profile.pwdChanged":                               true,
 	"profile.pwdErrorCurrent":                          true,
 	"profile.pwdErrorMismatch":                         true,
