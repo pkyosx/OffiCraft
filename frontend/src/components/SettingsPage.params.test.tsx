@@ -138,6 +138,8 @@ describe("SettingsPage · 參數調整", () => {
       expect(wardenLifetimeUnit.selectedOptions[0].textContent).toBe("day");
       fireEvent.change(wardenLifetimeUnit, { target: { value: "second" } });
       expect(wardenLifetimeUnit.selectedOptions[0].textContent).toBe("second");
+      fireEvent.change(wardenLifetime, { target: { value: "2" } });
+      expect(wardenLifetimeUnit.selectedOptions[0].textContent).toBe("seconds");
       english.unmount();
     } finally {
       window.localStorage.removeItem("oc.language");

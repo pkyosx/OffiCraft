@@ -600,8 +600,8 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
   從 SOP 版本紀錄的「預設內容」按「同步預設內容」——這會把內容與負責成員一起還原。
   內建手冊的名稱沒改過時，各處依目前介面語言顯示翻譯；改名之後一律照存的名稱顯示。
 
-### 6.5 一般設定、進階設定與安全性設定
-麵包屑 `設定 › 一般設定`／`設定 › 進階設定`／`設定 › 安全性設定`。owner 可調的 server 旋鈕分三頁（owner 裁定）：
+### 6.5 安全性設定、一般設定與進階設定
+麵包屑 `設定 › 安全性設定`／`設定 › 一般設定`／`設定 › 進階設定`。owner 可調的 server 旋鈕分三頁（owner 裁定）：
 **一般設定只有四格建議回覆與快到期提醒**，**安全性設定是你的登入有效期、成員登入有效期、機器登入有效期三格**（開發者模式開著時底下再接簽章金鑰卡，見 §6.1），其餘全部在進階設定，依畫面順序。需要說明的列（單位、範圍、生效時機、後果）說明在名稱後的 ⓘ 裡，名稱底下沒有說明文字；四格建議回覆沒有 ⓘ。
 
 安全性設定：
@@ -611,6 +611,16 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 | 你的登入有效期 | `sessionTtl` |
 | 成員登入有效期 | `agentTokenTtl` |
 | 機器登入有效期 | `wardenCredentialLifetime` |
+
+一般設定：
+
+| 參數 | key |
+|---|---|
+| 請示卡建議回覆 | `suggestedRepliesReplyCard` |
+| 任務訊息建議回覆 | `suggestedRepliesTaskMessage` |
+| 傳承訊息建議回覆 | `suggestedRepliesLoreMessage` |
+| 聊天室建議回覆 | `suggestedRepliesChat` |
+| 快到期提醒 | `dueSoonLead` |
 
 進階設定：
 
@@ -627,16 +637,6 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 | 喚醒聊天字數預算 | `chatBudget` |
 | 備份保留份數 | `backupRetain` |
 | 開發者模式 | `developerMode` |
-
-一般設定：
-
-| 參數 | key |
-|---|---|
-| 請示卡建議回覆 | `suggestedRepliesReplyCard` |
-| 任務訊息建議回覆 | `suggestedRepliesTaskMessage` |
-| 傳承訊息建議回覆 | `suggestedRepliesLoreMessage` |
-| 聊天室建議回覆 | `suggestedRepliesChat` |
-| 快到期提醒 | `dueSoonLead` |
 
 ⚠️ **五個字數上限是五個獨立的格子**（`DOC_CAP_ORDER`），不是一個共用值；
 喚醒聊天字數預算與備份保留份數刻意**不在**那張表裡（單位與上下限都不同，各走各的 commit）。
