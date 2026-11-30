@@ -98,7 +98,7 @@ describe("SettingsPage · 參數調整", () => {
     expect((security.getByLabelText(s.agentTokenTtl) as HTMLSelectElement).value).toBe("604800");
     const wardenLifetime = security.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     expect(wardenLifetime.value).toBe("30");
-    expect((security.getByLabelText(`${s.wardenCredentialLifetime} · ${s.secretCardDurationUnit}`) as HTMLSelectElement).value).toBe("day");
+    expect((security.getByLabelText(`${s.wardenCredentialLifetime} · ${s.durationUnit}`) as HTMLSelectElement).value).toBe("day");
     security.unmount();
 
     const utils = await openParams();
@@ -298,15 +298,22 @@ describe("SettingsPage · 參數調整", () => {
     patch.mockRestore();
   });
 
-  it("preserves exact seconds when displaying and editing machine login lifetime", async () => {
+  it("preserves exact seconds, skips unchanged saves, and rejects out-of-range machine lifetime values", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
     await api.patchServerSettings({ wardenCredentialLifetimeSecs: 100000 });
     patch.mockClear();
     const utils = await openParams("security");
     const amount = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
-    const unit = utils.getByLabelText(`${s.wardenCredentialLifetime} · ${s.secretCardDurationUnit}`) as HTMLSelectElement;
+    const unit = utils.getByLabelText(`${s.wardenCredentialLifetime} · ${s.durationUnit}`) as HTMLSelectElement;
     expect(amount.value).toBe("100000");
     expect(unit.value).toBe("second");
+
+    fireEvent.blur(amount);
+    expect(patch).not.toHaveBeenCalled();
+    fireEvent.change(unit, { target: { value: "day" } });
+    fireEvent.change(unit, { target: { value: "second" } });
+    fireEvent.blur(unit);
+    expect(patch).not.toHaveBeenCalled();
 
     fireEvent.change(amount, { target: { value: "2" } });
     fireEvent.change(unit, { target: { value: "day" } });

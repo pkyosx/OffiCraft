@@ -1591,6 +1591,8 @@ function ServerParams({
 
   function commitWardenCredLifetime(amount: string, unit: DurationUnit) {
     if (!settings) return;
+    // Keep the amount user-entered so a fleet can choose its own renewal window.
+    // The one-day floor leaves the final third of the lifetime for renewal retries.
     // Keep this range aligned with the server's 422 validation.
     const n = durationSecsFromDraft(amount, unit,
       WARDEN_CREDENTIAL_LIFETIME_SECS_MIN, WARDEN_CREDENTIAL_LIFETIME_SECS_MAX);
@@ -2089,7 +2091,7 @@ function ServerParams({
                   id="param-secret-card-ttl"
                   label={t.settings.secretCardUnretrievedTtl}
                   sub={t.settings.secretCardUnretrievedTtlSub}
-                  unitLabel={t.settings.secretCardDurationUnit}
+                  unitLabel={t.settings.durationUnit}
                   unitText={durationUnitText}
                   secs={settings.secretCardUnretrievedTtlSecs}
                   onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
@@ -2101,7 +2103,7 @@ function ServerParams({
                   id="param-secret-card-retention"
                   label={t.settings.secretCardRetention}
                   sub={t.settings.secretCardRetentionSub}
-                  unitLabel={t.settings.secretCardDurationUnit}
+                  unitLabel={t.settings.durationUnit}
                   unitText={durationUnitText}
                   secs={settings.secretCardRetrievedRetentionSecs}
                   onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
@@ -2248,7 +2250,7 @@ function ServerParams({
               id="param-warden-cred-lifetime"
               label={t.settings.wardenCredentialLifetime}
               sub={t.settings.wardenCredentialLifetimeSub}
-              unitLabel={t.settings.secretCardDurationUnit}
+              unitLabel={t.settings.durationUnit}
               unitText={durationUnitText}
               secs={settings.wardenCredentialLifetimeSecs}
               onTouch={() => { setRangeError(false); onClearSaveError(); }}

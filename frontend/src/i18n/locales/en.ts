@@ -2765,7 +2765,7 @@ export const en: Dict = {
     loreCapBody: "Lore body size cap",
     loreCapBodySub:
       "The longest body a lore entry may have. A longer one is not saved at all; entries already saved are untouched.",
-    secretCardDurationUnit: "unit",
+    durationUnit: "unit",
     secretCardUnretrievedTtl: "Secret card: time to retrieve",
     secretCardUnretrievedTtlSub:
       "After you provide a value, the member has this long to retrieve it (1 minute to 30 days); if it isn't retrieved in time, the value is deleted and the card lapses. Only affects values provided later.",

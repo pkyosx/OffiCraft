@@ -2839,7 +2839,7 @@ export const zh = {
     loreCapBody: "傳承內容字數上限",
     loreCapBodySub:
       "一筆傳承的內容最多幾個字。超過的話整筆存不進去；已經存好的不受影響。",
-    secretCardDurationUnit: "單位",
+    durationUnit: "單位",
     secretCardUnretrievedTtl: "Secret 請示卡的等待取得時間",
     secretCardUnretrievedTtlSub:
       "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。",

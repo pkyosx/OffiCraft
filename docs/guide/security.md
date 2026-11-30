@@ -90,7 +90,7 @@ If you suspect a sign-in or a share link has leaked:
 
 **Removing cannot be undone and takes effect immediately**: every sign-in and share link signed with the old key stops working, and people holding those links are not notified. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
 
-For a description of the Signing keys card, see "Security settings" in [Settings](settings.md). For how long you, members and machines each stay signed in, see the same "Security settings" section.
+For a description of the Signing keys card, see "Security settings" in [Settings](settings.md). For how long your browser login, member logins and machine logins stay active, see the same "Security settings" section.
 
 ---
 

@@ -206,7 +206,7 @@ Each field on the screen, from top to bottom:
 
 | Parameter | Purpose | Range | Default |
 | --- | --- | --- | --- |
-| Your login lifetime | How long you stay signed in before you must sign in again; a change takes effect at your next sign-in | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
+| Your login lifetime | How long your browser login stays active before you need to log in again; a change takes effect the next time you log in | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
 | Member login lifetime | How long login credentials for newly started staff and outsource members stay valid; changes apply only to credentials issued after the setting is saved | 12 hours / 24 hours / 7 days / 30 days | 7 days |
 | Machine login lifetime | How long a machine login credential is valid; online machines renew automatically and pick up changes at their next check (about 15 minutes at most); credentials already issued keep their original expiry; a machine that misses renewal must be reinstalled | 1–400 days | 30 days |
 
