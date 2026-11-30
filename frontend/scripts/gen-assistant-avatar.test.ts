@@ -22,11 +22,12 @@ function check(asset?: string): number {
 }
 
 describe("gen-assistant-avatar --check", () => {
-  it("passes on the committed asset", () => {
+  it("passes on the committed asset, which carries the deep sea-blue background", () => {
     expect(check()).toBe(0);
+    expect(readFileSync(ASSET, "utf8")).toMatch(/<rect [^>]*fill="#12557c"\/>/);
   });
 
-  it("fails when the asset no longer matches the logo with its margin", () => {
+  it("fails when the asset no longer matches the logo with its margin and background", () => {
     const dir = mkdtempSync(join(tmpdir(), "gen-assistant-avatar-"));
     try {
       const copy = join(dir, "assistant-avatar.svg");

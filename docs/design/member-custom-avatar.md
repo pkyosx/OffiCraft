@@ -13,6 +13,7 @@ roster, chat, member details, monitor, reply cards, and task identity chips:
 1. personal image;
 2. the existing role/theme image;
 3. the role's built-in picture — only the assistant has one, the octopus logo
+   on a solid deep sea-blue background, `#12557c`, the same in every theme
    (`frontend/src/assets/assistant-avatar.svg`, generated from
    `frontend/public/logo.svg` by `npm run gen:assistant-avatar`, which also
    writes it as a PNG into the bundled desk themes);

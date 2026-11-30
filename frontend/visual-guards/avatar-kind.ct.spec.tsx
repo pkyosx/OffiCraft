@@ -23,6 +23,9 @@
 //     → hard `"staff"` reddens ONLY "chat header: outsource peer …".
 //   * The 正職 tests stay green under those mutants and redden only if a
 //     staff site is flipped to outsource — so no assertion masks another.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator } from "@playwright/test";
 import {
@@ -34,6 +37,31 @@ import {
   AssistantDefaultStory,
 } from "./stories/AvatarKindStory";
 import { MEMBER_IMG, OUTSOURCE_IMG, ASSISTANT_IMG } from "./stories/avatarKindImages";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const DESK_ASSISTANT: string = JSON.parse(
+  fs.readFileSync(path.join(here, "../../themes/modern-office-desk-day.theme.json"), "utf8"),
+).avatars.assistant;
+const DEEP_SEA_BLUE = [0x12, 0x55, 0x7c];
+
+function samplePixels({ src, size, points }: { src: string; size: number; points: [number, number][] }) {
+  return new Promise<number[][]>((done, fail) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, size, size);
+      done(points.map(([x, y]) => Array.from(ctx.getImageData(x, y, 1, 1).data.slice(0, 3))));
+    };
+    img.onerror = fail;
+    img.src = src;
+  });
+}
+
+function expectColorNear(actual: number[], expected: number[], tolerance: number) {
+  actual.forEach((channel, i) => expect(Math.abs(channel - expected[i]!)).toBeLessThanOrEqual(tolerance));
+}
 
 for (const width of [1280, 390]) {
   test(`width ${width} · rail: outsource row paints the outsource image`, async ({
@@ -105,7 +133,7 @@ for (const width of [1280, 390]) {
     );
   });
 
-  test(`width ${width} · no theme: the assistant paints the octopus logo whole inside its frame at every size`, async ({
+  test(`width ${width} · no theme: the assistant paints the octopus logo whole on its deep sea-blue inside its frame at every size, the same picture as the desk themes' PNG`, async ({
     mount,
     page,
   }) => {
@@ -134,7 +162,22 @@ for (const width of [1280, 390]) {
           return { objectFit, padding };
         }),
       ).toEqual({ objectFit: "cover", padding: "0px" });
+      const src = (await img.getAttribute("src"))!;
+      const [top, bottom, corner] = await page.evaluate(samplePixels, {
+        src,
+        size,
+        points: [[Math.floor(size / 2), 0], [Math.floor(size / 2), size - 1], [0, 0]] as [number, number][],
+      });
+      expectColorNear(top!, DEEP_SEA_BLUE, 16);
+      expectColorNear(bottom!, DEEP_SEA_BLUE, 16);
+      expectColorNear(corner!, DEEP_SEA_BLUE, 16);
     }
+    const builtin = (await cmp.locator(".chat__header .avatar__img").getAttribute("src"))!;
+    const points: [number, number][] = [[64, 0], [64, 127], [0, 64], [127, 64], [64, 64], [20, 64], [40, 20]];
+    const [fromSvg, fromPng] = await Promise.all(
+      [builtin, DESK_ASSISTANT].map((src) => page.evaluate(samplePixels, { src, size: 128, points })),
+    );
+    fromSvg!.forEach((pixel, i) => expectColorNear(pixel, fromPng![i]!, 6));
     await expect(
       cmp.locator(".member-card__avatar .avatar").nth(1).locator(".avatar__img"),
     ).toHaveCount(0);
