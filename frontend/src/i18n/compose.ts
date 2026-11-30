@@ -114,7 +114,6 @@ export interface Messages {
   sharedDocEditHint: () => string;
   sharedDocUpdated: (by: string, when: string) => string;
   // ── office ──
-  outsourceLabel: (codename: string) => string;
   groupHeading: (name: string, count: number) => string;
   groupDeleteConfirm: (name: string) => string;
   groupOptions: (name: string) => string;
@@ -532,11 +531,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     sharedDocEditHint: () =>
       `${t.sharedDocs.editHintLead}${t.sharedDocs.uploadVersion}${t.sharedDocs.editHintTail}`,
     sharedDocUpdated: (by, when) => `${by} · ${when}`,
-    // The outsource identity label has ONE source of the word 外包 now: the
-    // section title. It used to have two (a title leaf and an identically
-    // worded template), so a theme could re-word one and not the other.
-    outsourceLabel: (codename) =>
-      `${t.office.outsource.title} · ${codename}`,
 
     groupHeading: (name, count) => `${name}${t.office.groups.countSep}${count}`,
     groupDeleteConfirm: (name) => `${t.office.groups.deleteConfirmLead}${name}${t.office.groups.deleteConfirmTail}`,

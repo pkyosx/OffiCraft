@@ -54,10 +54,6 @@ import {
 // the button, which is not a defect, and would stay green if the label were
 // swapped for a different key, which is.
 import { zh } from "../i18n/locales/zh";
-// The composed (function-valued) half of the same dictionary — `outsourceLabel`
-// is 「外包 · 代號」 in one place and this test must not spell it a second time.
-import { makeMessages } from "../i18n/compose";
-const zhMsg = makeMessages(zh, "zh");
 
 let messages: ChatMessage[] = [];
 const send = vi.fn(() => Promise.resolve());
@@ -1432,7 +1428,7 @@ describe("ChatArea 回覆這則", () => {
     // 🔴 ONE MEMBER, TWO IDENTITIES. `unknownOwIds` — the list fed to the lazy
     // codename lookup — was built from `m.from` / `m.to` only, and the quote row
     // renders a THIRD id: `nameOf(m.replyToChat.from)`. So a released worker
-    // whose own row said 「外包 · R-2」 was printed as the raw `ow-rel` the
+    // whose own row said 「R-2」 was printed as the raw `ow-rel` the
     // moment someone quoted it, and the row's accessible name degraded with it
     // (「引用 ow-rel」). Both halves are asserted, because the aria-label is the
     // only thing a screen-reader user gets.
@@ -1457,14 +1453,14 @@ describe("ChatArea 回覆這則", () => {
 
     const quote = rowOf(container, "c-2").querySelector(".chat__msg-quote")!;
     expect(quote.querySelector(".chat__msg-quote__who")?.textContent).toBe(
-      `${zhMsg.outsourceLabel("R-2")} → ${zh.user}`,
+      `R-2 → ${zh.user}`,
     );
     expect(
       quote.querySelector(".chat__msg-quote__who")?.textContent,
       "never the raw id the roster could not resolve",
     ).not.toBe("ow-rel");
     expect(quote.getAttribute("aria-label")).toBe(
-      zh.chat.replyQuoteRoleWho(`${zhMsg.outsourceLabel("R-2")} → ${zh.user}`),
+      zh.chat.replyQuoteRoleWho(`R-2 → ${zh.user}`),
     );
   });
 

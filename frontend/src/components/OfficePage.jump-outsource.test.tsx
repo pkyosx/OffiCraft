@@ -315,7 +315,7 @@ describe("OfficePage — a released worker says the same thing from either entry
     expect(panelSentence).toBe(zh.office.outsource.releasedSub);
   });
 
-  it("under a released worker the per-id read names it 外包 · 代號 in the chat header, on its own messages and in the detail panel", async () => {
+  it("under a released worker the per-id read names it by codename in the chat header, on its own messages and in the detail panel", async () => {
     __injectMockMember({
       id: workerId,
       kind: "outsource",
@@ -338,13 +338,13 @@ describe("OfficePage — a released worker says the same thing from either entry
     await waitFor(() =>
       expect(
         chat.container.querySelector(".chat__header-name")?.textContent,
-      ).toBe("外包 · O-9"),
+      ).toBe("O-9"),
     );
     expect(
       Array.from(chat.container.querySelectorAll(".chat__msg-name")).map(
         (n) => n.textContent,
       ),
-    ).toEqual(["外包 · O-9"]);
+    ).toEqual(["O-9"]);
     expect(
       (await chat.findByTestId("released-chat-sub")).textContent,
     ).toBe(zh.office.outsource.releasedSub);
@@ -359,7 +359,7 @@ describe("OfficePage — a released worker says the same thing from either entry
     await waitFor(() =>
       expect(
         released.querySelector(".outsource-row__codename")?.textContent,
-      ).toBe("外包 · O-9"),
+      ).toBe("O-9"),
     );
   });
 

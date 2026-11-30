@@ -624,7 +624,7 @@ export function MonitorPage() {
         kind: "outsource",
         worker: w,
         session: s,
-        cells: outsourceSessionCells(w, s, msg.outsourceLabel),
+        cells: outsourceSessionCells(w, s),
       };
     }),
   ];
@@ -2436,8 +2436,8 @@ type SessionSort = { col: SessionSortCol; dir: "asc" | "desc" };
 /** The six values the AI-session table actually PUTS ON SCREEN for one row.
  *
  * Why this type exists: the two lanes reach those six values by different
- * routes (the 成員 cell genuinely differs — roster name vs the 外包 · 代號
- * label — and the other five read the same `MonSessionView` through `session`
+ * routes (the 成員 cell genuinely differs — roster name vs the outsource
+ * codename — and the other five read the same `MonSessionView` through `session`
  * vs `session?`). Deriving them ONCE here and handing the same object to both
  * the sort comparator and the row's own JSX is what stops a column from being
  * ordered by one ruler and rendered by another. A row component must render
@@ -2506,11 +2506,10 @@ function memberSessionCells(
 
 function outsourceSessionCells(
   worker: OutsourceWorkerView,
-  session: MonSessionView | undefined,
-  outsourceLabel: (codename: string) => string
+  session: MonSessionView | undefined
 ): SessionCells {
   return {
-    member: worker.codename ? outsourceLabel(worker.codename) : "",
+    member: worker.codename,
     // 機器 / 帳號 come off the SESSION, exactly like the member row. The worker
     // DTO's own machine is the spawn DISPATCH TARGET (server projectWorker
     // prefers it over the observed host), i.e. where the worker was SENT — an

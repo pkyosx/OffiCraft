@@ -532,12 +532,12 @@ describe("ChatGalleryPanel", () => {
       row("a1", "image/png", "ow-533c0c4f9dba", "", 100, "work.png"),
     ];
     const { container } = renderPanel(undefined, (id) =>
-      id === "ow-533c0c4f9dba" ? "外包 · X-1" : id,
+      id === "ow-533c0c4f9dba" ? "X-1" : id,
     );
     await waitFor(() => expect(itemsIn(container).length).toBe(1));
-    expect(itemsIn(container)[0].textContent).toContain("外包 · X-1");
+    expect(itemsIn(container)[0].textContent).toContain("X-1");
     openFilter();
-    expect(optionLabels()).toEqual(["外包 · X-1"]);
+    expect(optionLabels()).toEqual(["X-1"]);
     expect(container.textContent).not.toContain("ow-533c0c4f9dba");
   });
 

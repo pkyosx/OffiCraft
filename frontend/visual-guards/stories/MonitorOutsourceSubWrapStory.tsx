@@ -101,7 +101,7 @@ export function MonitorOutsourceSubWrapStory() {
                     <div className="mon-member">
                       <Avatar size={34} />
                       <div className="mon-member__body">
-                        <div className="mon-member__name">外包 · O-7</div>
+                        <div className="mon-member__name">O-7</div>
                         <div
                           className="mon-member__sub"
                           data-testid="mon-outsource-sub"

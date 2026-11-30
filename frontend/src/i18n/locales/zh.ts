@@ -918,15 +918,12 @@ export const zh = {
     chatUnavailableSub: "此成員已不在辦公室,以下為歷史對話(唯讀)",
     // ── 外包面板（SPEC §4：左欄成員列下方的可摺疊區塊）──
     // 每列只顯示「代號 · 任務狀態」＋任務標題（代號已隱含模型，不另寫模型;
-    // 不顯示識別鍵與任務 ID）；點列＝開聊天頻道（標題「外包 · 代號」）。
+    // 不顯示識別鍵與任務 ID）；點列＝開聊天頻道（標題為代號）。
     outsource: {
       title: "外包",
       // tab 下小字計數:外包「N 人」+「· 上限 M」後綴(cap 未載到則省略後綴)。
       workerSub: (n: number) => `${n} 人`,
       capSuffix: (cap: string) => ` · 上限 ${cap}`,
-      // 外包身分標籤「外包 · 代號」的單一來源是 compose.ts 的 outsourceLabel(直接組
-      // 上面的 title,不另存同字模板):聊天 header/寄件者標籤、監控頁 session
-      // 全走它。例外(owner 裁定):側欄外包分頁的列與卡片上的人名 chip 只顯示代號。
       // 並行上限;0 ＝ 暫停指派（要註明）
       paused: "已暫停指派",
       // 上限 popover（照 seth-member-2 mockup，owner 2026-07-13）；

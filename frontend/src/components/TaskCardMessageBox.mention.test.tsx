@@ -96,14 +96,14 @@ describe("task card message box @mention", () => {
     expect(options()).toEqual([
       "Mira特助",
       "Family Money Eva財務",
-      "外包 · O-7T-492Fix chat mention list",
+      "O-7T-492Fix chat mention list",
     ]);
   });
 
   it("bare task digits after @ → only the worker on that task", async () => {
     const { options, type } = await renderBox();
     type("@492");
-    expect(options()).toEqual(["外包 · O-7T-492Fix chat mention list"]);
+    expect(options()).toEqual(["O-7T-492Fix chat mention list"]);
   });
 
   it("Enter while the list is open → picks the row and sends nothing", async () => {
@@ -123,7 +123,7 @@ describe("task card message box @mention", () => {
     const expandedBefore = card.getAttribute("aria-expanded");
     type("@");
     fireEvent.click(container.querySelectorAll('[role="option"]')[2]);
-    expect(input.value).toBe("@外包 · O-7 ");
+    expect(input.value).toBe("@O-7 ");
     expect(card.getAttribute("aria-expanded")).toBe(expandedBefore);
   });
 
@@ -155,13 +155,13 @@ describe("task card message box @mention", () => {
   it("send with the list closed → the message body carries the mentions as links", async () => {
     const post = vi.spyOn(api, "postTaskMessage");
     const { input, type } = await renderBox();
-    type("@Family Money Eva 跟 @外包 · O-7 對一下");
+    type("@Family Money Eva 跟 @O-7 對一下");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
     expect(post).toHaveBeenCalledTimes(1);
     expect(post.mock.calls[0][1].body).toBe(
-      "[@Family Money Eva](/#office/member/m-eva) 跟 [@外包 · O-7](/#office/worker/ow-7) 對一下",
+      "[@Family Money Eva](/#office/member/m-eva) 跟 [@O-7](/#office/worker/ow-7) 對一下",
     );
   });
 

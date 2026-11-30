@@ -199,10 +199,10 @@ beforeEach(() => {
 
 describe("OfficePage — an outsource worker's chat room", () => {
   it.each<[MemberLifecycle, boolean, string]>([
-    ["offline", true, "外包 · O-128 目前離線中 — 訊息會排隊，或立即喚醒上線"],
-    ["stopped", true, "外包 · O-128 目前離線中 — 訊息會排隊，或立即喚醒上線"],
-    ["waking", true, "外包 · O-128 目前離線中 — 訊息會排隊，或立即喚醒上線"],
-    ["stopping", false, "外包 · O-128 正在停止 — 訊息會排隊"],
+    ["offline", true, "O-128 目前離線中 — 訊息會排隊，或立即喚醒上線"],
+    ["stopped", true, "O-128 目前離線中 — 訊息會排隊，或立即喚醒上線"],
+    ["waking", true, "O-128 目前離線中 — 訊息會排隊，或立即喚醒上線"],
+    ["stopping", false, "O-128 正在停止 — 訊息會排隊"],
   ])(
     "%s worker → the SAME unlocked composer + queue notice a 正職 gets, ⚡喚醒 shown: %s, notice %s",
     async (presence, wakeShown, notice) => {

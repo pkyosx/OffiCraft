@@ -282,7 +282,7 @@ describe("WorkerDetailPanel — aligned real info (T-f190 item 1)", () => {
     expect(dot.closest(".presence-avatar")!.querySelector(".avatar-editor__button")).toBeNull();
     expect(queryTestId(document.body, "worker-detail-task-line-ow-1")!.querySelector(".lifecycle-dot")).toBeNull();
     const icon = await first.findByTestId("worker-detail-identity-activity");
-    expect(icon.nextElementSibling!.textContent).toBe("外包 · O-7");
+    expect(icon.nextElementSibling!.textContent).toBe("O-7");
     expect(icon.getAttribute("aria-label")).toBe("等待中");
     first.unmount();
 
@@ -303,7 +303,7 @@ describe("WorkerDetailPanel — aligned real info (T-f190 item 1)", () => {
 
     const third = renderOfficeAt("#office/worker/ow-3");
     const moon = await third.findByTestId("worker-detail-identity-activity-offline");
-    expect(moon.nextElementSibling!.textContent).toBe("外包 · O-9");
+    expect(moon.nextElementSibling!.textContent).toBe("O-9");
     expect(moon.hasAttribute("tabindex")).toBe(false);
     expect(queryTestId(document.body, "worker-detail-identity-activity")).toBeNull();
   });
@@ -853,9 +853,7 @@ describe("WorkerDetailPanel — identity card matches the worker chat header", (
     );
     const { findByTestId, findByText, unmount } = renderOfficeAt("#office/worker/ow-1");
     const header = await findByTestId("worker-detail-task-line-ow-1");
-    // The codename line shows the full outsource identity label 「外包 · 代號」
-    // (only the sidebar row drops the 外包 prefix).
-    await findByText("外包 · O-19");
+    await findByText("O-19");
     expect((await findByTestId("worker-detail-task-ow-1")).textContent).toBe("#T-e9f4");
     // The task line is the chat header's: chip then the short type label.
     expect(header.textContent).toBe("#T-e9f4OffiCraft 開發");

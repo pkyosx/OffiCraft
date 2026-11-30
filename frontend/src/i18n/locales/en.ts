@@ -865,10 +865,6 @@ export const en: Dict = {
       // (omitted when settings are not loaded).
       workerSub: (n: number) => `${n} ${n === 1 ? "person" : "people"}`,
       capSuffix: (cap: string) => ` · cap ${cap}`,
-      // compose.ts's outsourceLabel composes THIS title into the one outsource
-      // identity label 「Outsource · 代號」 (chat header / sender label,
-      // monitor session row). Owner rulings: the sidebar 外包 tab's rows and
-      // the person chips on cards show the bare codename.
       paused: "Assignment paused",
       capTitle: "Outsource cap",
       capMaxLabel: "Max hires",

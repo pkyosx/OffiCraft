@@ -286,7 +286,7 @@ describe("TaskCard 卡綁 step", () => {
         answeredTs: Date.now() / 1000 - 120,
         answer: {
           optionIdxs: [],
-          text: "請 [@Mira 舊名](/#office/member/mira) 和 [@外包 · O-9](/#office/worker/ow-9) 處理",
+          text: "請 [@Mira 舊名](/#office/member/mira) 和 [@O-9](/#office/worker/ow-9) 處理",
           attachments: [],
         },
       })
@@ -303,13 +303,13 @@ describe("TaskCard 卡綁 step", () => {
     fireEvent.click(await findByTestId("task-card"));
     fireEvent.click(await findByTestId("task-reply-card-expand"));
     const final = await findByTestId("final-answer");
-    expect(final.textContent).toBe("你選的請 @Mira 和 @外包 · O-9 處理");
+    expect(final.textContent).toBe("你選的請 @Mira 和 @O-9 處理");
     const buttons = final.querySelectorAll("button.md-mention");
     expect(Array.from(buttons, (b) => b.textContent)).toEqual(["@Mira"]);
 
     fireEvent.click(await findByTestId("task-reply-card-collapse"));
     expect((await findByTestId("task-reply-card-expand")).textContent).toBe(
-      "要現在同步到 Jira 嗎？請 @Mira 舊名 和 @外包 · O-9 處理"
+      "要現在同步到 Jira 嗎？請 @Mira 舊名 和 @O-9 處理"
     );
 
     fireEvent.click(await findByTestId("task-reply-card-expand"));

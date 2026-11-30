@@ -1025,8 +1025,8 @@ test("1280px: 自動加入… opens a 400px dialog centred in the window, titled
   ).toEqual({
     title: "要把目前的「OffiCraft · PR 審查（含外部 PR 接待）」外包搬進「前端外包」嗎？",
     rows: [
-      ["外包 · O-158", "未分組", "true", 10],
-      ["外包 · O-154", "未分組", "true", 10],
+      ["O-158", "未分組", "true", 10],
+      ["O-154", "未分組", "true", 10],
     ],
   });
   // A click outside lands over a worker row: it only answers 都不搬.

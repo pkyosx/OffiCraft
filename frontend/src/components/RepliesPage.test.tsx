@@ -745,7 +745,7 @@ describe("RepliesPage", () => {
         answeredTs: now - 60,
         answer: {
           optionIdxs: [],
-          text: "交給 [@外包 · O-7](/#office/worker/ow-7)",
+          text: "交給 [@O-7](/#office/worker/ow-7)",
           attachments: [],
         },
       })

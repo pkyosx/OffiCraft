@@ -114,7 +114,7 @@ After a task is closed, the outsource member is released and disappears from the
 
 When you type `@` in the chat input box, a task card's message box or a reply card's reply box, the "Mention a member" list appears:
 
-- Staff members show their name and role; outsource members show "Outsource · code name", together with the task number and title when they have a task.
+- Staff members show their name and role; outsource members show their code name, together with the task number and title when they have a task.
 - You can filter by name, role, task number or task title. Move with the up and down keys, select with Enter, Tab or a click, and close the list with Esc.
 - In the box, an `@name` that matches a member is highlighted, and after sending it becomes a clickable name; `@` text that is not highlighted is sent as typed.
 - A highlighted name is treated as one unit: pressing Backspace after the name, or Delete before it, deletes the whole name; pressing the left or right key moves past the whole name at once.

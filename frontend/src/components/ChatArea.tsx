@@ -616,10 +616,8 @@ export function ChatArea({
     const rosterName = members.find((m) => m.id === id)?.name;
     if (rosterName !== undefined) return rosterName;
     const liveCodename = workers.find((w) => w.id === id)?.codename;
-    if (liveCodename !== undefined) return msg.outsourceLabel(liveCodename);
-    const unlistedName = unlistedNames.get(id);
-    if (unlistedName === undefined) return id;
-    return id.startsWith("ow-") ? msg.outsourceLabel(unlistedName) : unlistedName;
+    if (liveCodename !== undefined) return liveCodename;
+    return unlistedNames.get(id) ?? id;
   };
   // 「寄件者 → 收件者」 — the ONE spelling of a message's direction in this
   // component. The message rows have written it this way for inter-agent
@@ -630,8 +628,6 @@ export function ChatArea({
     to: string,
     name: (id: string) => string = nameOf,
   ): string => `${name(from)} → ${name(to)}`;
-  // The composer already says it is addressing someone, so an outsource member
-  // is named there by codename alone, without the 「外包 · 」 identity label.
   const recipientNameOf = (id: string): string => {
     const codename =
       workers.find((w) => w.id === id)?.codename ??

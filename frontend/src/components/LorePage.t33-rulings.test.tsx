@@ -288,12 +288,12 @@ describe("LorePage — 外包條目的適用範圍選單", () => {
 
     await waitFor(() =>
       expect(readMenu(container, "L-1")).toBe(
-        "適用範圍任務：PR 審查建立者：外包 · O-1預設所有人",
+        "適用範圍任務：PR 審查建立者：O-1預設所有人",
       ),
     );
     await waitFor(() =>
       expect(readMenu(container, "L-2")).toBe(
-        "適用範圍任務：PR 審查建立者：外包 · O-9預設所有人",
+        "適用範圍任務：PR 審查建立者：O-9預設所有人",
       ),
     );
   });

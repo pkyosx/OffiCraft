@@ -114,7 +114,7 @@ export function OfficePage({
    * fall back to the roster. Never raised for an explicitly requested chat. */
   onRestoredChatGone?: () => void;
 } = {}) {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   // T-66a8: the sidebar switches 正職/外包 by a top text tab (owner mockup
   // 2026-07-18), replacing the old two-stacked-groups rail. Plain component
   // state (not persisted) — the tab is a view toggle, not a route.
@@ -370,7 +370,7 @@ export function OfficePage({
     ? {
         ...blankChatPeer(
           workerPeer.id,
-          msg.outsourceLabel(workerPeer.codename),
+          workerPeer.codename,
           "outsource",
         ),
         status: toStatus(workerPresence),
@@ -439,9 +439,7 @@ export function OfficePage({
           ? isReleasedWorkerId
             ? t.office.outsource.releasedTitle
             : t.office.chatUnavailableTitle
-          : isReleasedWorkerId
-            ? msg.outsourceLabel(departedPeerName)
-            : departedPeerName,
+          : departedPeerName,
         isReleasedWorkerId ? "outsource" : "staff",
       )
     : undefined;

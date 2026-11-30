@@ -396,6 +396,6 @@ describe("OfficePage — chat groups", () => {
     fireEvent.change(input, { target: { value: "@" } });
     expect(
       Array.from(container.querySelectorAll('[role="option"]'), (o) => o.textContent),
-    ).toEqual(["Mira特助", "Beto後端", "Clara前端", "外包 · O-2", "外包 · O-1"]);
+    ).toEqual(["Mira特助", "Beto後端", "Clara前端", "O-2", "O-1"]);
   });
 });

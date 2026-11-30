@@ -165,7 +165,7 @@ export function ChatHeaderOutsourceStory() {
         <div className="office">
           <section className="office__chat">
             <ChatArea
-              member={mkMember({ id: "ow-1", name: "外包 · O-67", kind: "outsource" })}
+              member={mkMember({ id: "ow-1", name: "O-67", kind: "outsource" })}
               workers={[worker]}
             />
           </section>

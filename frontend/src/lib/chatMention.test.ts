@@ -9,8 +9,6 @@ import {
   type MentionCandidate,
 } from "./chatMention";
 
-const label = (codename: string) => `外包 · ${codename}`;
-
 function staff(id: string, name: string, roleName: string, kind = "staff", role = "custom"): Member {
   return { id, name, roleName, kind, role } as Member;
 }
@@ -32,15 +30,14 @@ describe("mentionCandidates", () => {
         worker({ id: "ow-b", codename: "S-3", status: "released", taskNo: "T-100", taskTitle: "舊票" }),
         worker({ id: "ow-c", codename: "H-1", status: "assigned", taskNo: "", taskTitle: "" }),
       ],
-      label,
       roleLabel,
     );
     expect(got).toEqual([
       { kind: "member", id: "m-1", name: "Mira", roleName: "特助" },
       { kind: "member", id: "m-2", name: "Atlas", roleName: "記帳員" },
-      { kind: "worker", id: "ow-a", name: "外包 · O-7", taskNo: "T-492", taskTitle: "修聊天" },
-      { kind: "worker", id: "ow-b", name: "外包 · S-3" },
-      { kind: "worker", id: "ow-c", name: "外包 · H-1" },
+      { kind: "worker", id: "ow-a", name: "O-7", taskNo: "T-492", taskTitle: "修聊天" },
+      { kind: "worker", id: "ow-b", name: "S-3" },
+      { kind: "worker", id: "ow-c", name: "H-1" },
     ]);
   });
 });
@@ -62,9 +59,9 @@ describe("activeMentionQuery", () => {
 describe("filterMentionCandidates", () => {
   const pool: MentionCandidate[] = [
     { kind: "member", id: "m-1", name: "Kye", roleName: "Developer" },
-    { kind: "worker", id: "ow-1", name: "外包 · O-7", taskNo: "T-492", taskTitle: "Fix chat mention list" },
+    { kind: "worker", id: "ow-1", name: "O-7", taskNo: "T-492", taskTitle: "Fix chat mention list" },
     { kind: "member", id: "m-2", name: "Mira", roleName: "Assistant" },
-    { kind: "worker", id: "ow-2", name: "外包 · S-3", taskNo: "T-1049", taskTitle: "Ship release" },
+    { kind: "worker", id: "ow-2", name: "S-3", taskNo: "T-1049", taskTitle: "Ship release" },
     { kind: "member", id: "m-3", name: "Amira", roleName: "Reviewer" },
   ];
   const ids = (q: string) => filterMentionCandidates(pool, q).map((c) => c.id);
