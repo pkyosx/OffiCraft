@@ -74,7 +74,7 @@ describe("TaskCard duplicated 終態 + 原票指向 (T-02c9)", () => {
     // the 重複 status badge …
     expect(within(card).getByTestId("task-status").getAttribute("aria-label")).toContain("重複");
     // … and a link naming the original by its id, which is its number.
-    const link = within(card).getByTestId("task-duplicate-link");
+    const link = await within(card).findByTestId("task-duplicate-link");
     expect(link.textContent).toBe(`重複於 #${original.id}`);
 
     fireEvent.click(link);
