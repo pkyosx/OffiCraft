@@ -429,7 +429,7 @@ for (const [width, reach] of [
   [1280, 13],
   [375, 21],
 ] as const) {
-  test(`${width}px: the toolbar is a frameless 32px row between the tabs and the first heading (${width < 720 ? 44 : 36}px apart), 篩選's icon on the group labels' edge at its left and 全部收合 and 新增群組 at its right, each drawn 28px tall and answering taps ${reach * 2 + 2}px tall`, async ({
+  test(`${width}px: the toolbar is a frameless 32px row between the tabs and the first heading (${width < 720 ? 44 : 36}px apart) with 全部收合 and 新增群組 at its right, each drawn 28px tall and answering taps ${reach * 2 + 2}px tall`, async ({
     mount,
     page,
   }) => {
@@ -461,11 +461,7 @@ for (const [width, reach] of [
             wideTaps: !icon || (answers(b, cx - reach, cy) && answers(b, cx + reach, cy)),
           };
         }),
-        iconPitch: Math.round(r(buttons[2]).left - r(buttons[1]).left),
-        filterIconToLabel: Math.round(
-          r(bar.querySelector('[data-testid="chat-filter"] svg')!).left -
-            r(document.querySelector(".chat-groups__heading-label")!).left,
-        ),
+        iconPitch: Math.round(r(buttons[1]).left - r(buttons[0]).left),
         newRightToList: Math.round(
           r(document.querySelector(".office__members-list")!).right -
             r(bar.querySelector('[data-testid="chat-group-new"]')!).right,
@@ -485,73 +481,14 @@ for (const [width, reach] of [
     expect(m).toEqual({
       tabsToHeading: width < 720 ? 44 : 36,
       height: 32,
-      controls: [control("篩選", "h28", 14), control("全部收合", "28×28", 16), control("新增群組", "28×28", 16)],
+      controls: [control("全部收合", "28×28", 16), control("新增群組", "28×28", 16)],
       iconPitch: width < 720 ? 44 : 30,
-      filterIconToLabel: 0,
       newRightToList: 0,
       frame: ["0px", "rgba(0, 0, 0, 0)"],
       pageOver: 0,
     });
   });
 }
-
-test("1280px: while 篩選 is on, a press-and-drag lifts nothing and the matching groups stay as they are, but a heading's 「⋯」 still opens its menu", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const cmp = await mount(<OfficeChatGroupsStory initialGroups={sampleGroups} />);
-  await cmp.getByTestId("chat-filter").click();
-  await page.getByTestId("chat-filter-menu-unread").click();
-  await page.keyboard.press("Escape");
-  await expect(cmp.getByTestId("chat-filter")).toHaveText("篩選 · 1");
-  expect(await headings(cmp)).toEqual(["核心 · 1", "未分組 · 1"]);
-
-  const from = await grip(row(cmp, "Clara"));
-  const to = await grip(row(cmp, "EvaRhapsody"));
-  await page.mouse.move(from.x, from.y);
-  await page.mouse.down();
-  await page.mouse.move(from.x, to.y, { steps: 12 });
-  await page.waitForTimeout(300);
-  await expect(cmp.getByTestId("chat-groups-lifted")).toHaveCount(0);
-  await page.mouse.up();
-  await page.waitForTimeout(300);
-  expect(await sectionNames(cmp, "g-lead")).toEqual(["Clara"]);
-  expect(await writes(cmp)).toBe("0");
-
-  await cmp.getByTestId("chat-group-more-g-lead").click();
-  await expect(page.getByRole("menu", { name: "核心" })).toBeVisible();
-});
-
-test("375px: 篩選 opens as the bottom sheet with its search field first but not focused, and ticking an item there filters the list behind it", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
-  await cmp.getByTestId("chat-filter").click();
-  const sheet = page.getByTestId("chat-filter-menu-sheet");
-  await expect(sheet).toBeVisible();
-  await expect(sheet).toBeFocused();
-  expect(await sheet.locator(".chat-groups__menu-item").allTextContents()).toEqual([
-    "有未讀2",
-    "線上3",
-    "喚醒中1",
-    "停止中0",
-    "已停止0",
-    "離線2",
-    "工作中0",
-    "等待中0",
-    "閒置0",
-  ]);
-  await sheet.getByTestId("chat-filter-search").fill("後端");
-  expect(await headings(cmp)).toEqual(["工程 · 1"]);
-  expect(await sectionNames(cmp, "g-eng")).toEqual(["Beto"]);
-  await sheet.getByTestId("chat-filter-search").fill("");
-  await sheet.getByTestId("chat-filter-menu-online-awake").click();
-  expect(await headings(cmp)).toEqual(["核心 · 2", "工程 · 1"]);
-  await expect(cmp.getByTestId("chat-filter")).toHaveText("篩選 · 1");
-});
 
 const sheetBoxes = (page: Page) =>
   page.evaluate(() => {
@@ -564,64 +501,11 @@ const sheetBoxes = (page: Page) =>
     return {
       sheet: box(".chat-groups__sheet"),
       done: box("[data-testid$='-done']"),
-      clear: box("[data-testid='chat-filter-menu-clear']"),
       bodyScrolled: document.querySelector(".chat-groups__sheet-body")?.scrollTop ?? null,
     };
   });
 
-for (const [height, sheetTop, bodyEnd] of [
-  [667, 200, 129],
-  [812, 244, 27],
-] as const) {
-  test(`375×${height} touch: the 篩選 sheet stops at 70% of the window (top ${sheetTop}) under a dimmed strip, with 清除 and 完成 in its header 12px down, staying there while the list scrolls inside the sheet; 完成 closes it, and a tap on the strip over a heading only closes it`, async ({
-    mount,
-    page,
-  }) => {
-    await page.setViewportSize({ width: 375, height });
-    const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
-    const t = await touch(page);
-    const tap = async (x: number, y: number) => {
-      await t("touchStart", x, y);
-      await t("touchEnd");
-    };
-    const openFilter = async () => {
-      const b = (await cmp.getByTestId("chat-filter").boundingBox())!;
-      await tap(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(page.getByTestId("chat-filter-menu-sheet")).toBeVisible();
-    };
-
-    await openFilter();
-    await page.getByTestId("chat-filter-menu-unread").click();
-    expect(await sheetBoxes(page)).toEqual({
-      sheet: { top: sheetTop, bottom: height },
-      done: { top: sheetTop + 12, bottom: sheetTop + 52 },
-      clear: { top: sheetTop + 12, bottom: sheetTop + 52 },
-      bodyScrolled: 0,
-    });
-    await expect(page.locator(".chat-groups__sheet-backdrop")).toHaveCSS("background-color", "color(srgb 0 0 0 / 0.45)");
-    await page.mouse.move(187, sheetTop + 150);
-    await page.mouse.wheel(0, 1000);
-    await expect.poll(async () => (await sheetBoxes(page)).bodyScrolled).toBe(bodyEnd);
-    expect((await sheetBoxes(page)).done).toEqual({ top: sheetTop + 12, bottom: sheetTop + 52 });
-    await page.getByTestId("chat-filter-menu-clear").click();
-    await expect(cmp.getByTestId("chat-filter")).toHaveText("篩選");
-    await page.getByTestId("chat-filter-menu-done").click();
-    await expect(page.getByTestId("chat-filter-menu-sheet")).toHaveCount(0);
-
-    await openFilter();
-    const lead = cmp.getByTestId("chat-group-heading-g-lead");
-    const spot = (await lead.boundingBox())!;
-    expect(spot.y + spot.height / 2).toBeLessThan(sheetTop);
-    await tap(spot.x + spot.width * 0.4, spot.y + spot.height / 2);
-    await expect(page.getByTestId("chat-filter-menu-sheet")).toHaveCount(0);
-    await page.waitForTimeout(200);
-    await expect(lead).toHaveAttribute("aria-expanded", "true");
-    await tap(spot.x + spot.width * 0.4, spot.y + spot.height / 2);
-    await expect(lead).toHaveAttribute("aria-expanded", "false");
-  });
-}
-
-test("375×667 touch: opening 篩選 focuses the sheet, not its search field, whose text is 16px; while it is open neither the page nor the list behind it scrolls, and after 完成 both are where they were and scroll again", async ({
+test("375×667 touch: while a group's 「⋯」 sheet is open neither the page nor the list behind it scrolls, and after 完成 both are where they were and scroll again", async ({
   mount,
   page,
 }) => {
@@ -635,12 +519,11 @@ test("375×667 touch: opening 篩選 focuses the sheet, not its search field, wh
   await page.evaluate(() => window.scrollTo(0, 60));
   expect(await scrolled()).toEqual({ page: 60, list: 40 });
 
-  const f = (await cmp.getByTestId("chat-filter").boundingBox())!;
+  const f = (await cmp.getByTestId("chat-group-more-g-eng").boundingBox())!;
   await t("touchStart", f.x + f.width / 2, f.y + f.height / 2);
   await t("touchEnd");
-  const sheet = page.getByTestId("chat-filter-menu-sheet");
-  await expect(sheet).toBeFocused();
-  await expect(page.getByTestId("chat-filter-search")).toHaveCSS("font-size", "16px");
+  const sheet = page.getByTestId("chat-group-menu-sheet");
+  await expect(sheet).toBeVisible();
 
   await page.mouse.move(180, 60);
   await page.mouse.wheel(0, 300);
@@ -653,7 +536,7 @@ test("375×667 touch: opening 篩選 focuses the sheet, not its search field, wh
   await page.waitForTimeout(200);
   expect(await scrolled()).toEqual({ page: 60, list: 40 });
 
-  await page.getByTestId("chat-filter-menu-done").click();
+  await page.getByTestId("chat-group-menu-done").click();
   await expect(sheet).toHaveCount(0);
   expect(await scrolled()).toEqual({ page: 60, list: 40 });
   expect(
@@ -665,51 +548,6 @@ test("375×667 touch: opening 篩選 focuses the sheet, not its search field, wh
   await page.mouse.move(180, 60);
   await page.mouse.wheel(0, -300);
   await expect.poll(scrolled).toEqual({ page: 60, list: 0 });
-});
-
-test("375×667 with the on-screen part of the page cut to 222px (as by a keyboard) and panned down 50px: with the search field focused, the 篩選 sheet fits that part and its 完成 stays inside it", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 375, height: 667 });
-  const cmp = await mount(<OfficeChatGroupsStory mobile initialGroups={sampleGroups} />);
-  await cmp.getByTestId("chat-filter").click();
-  await page.getByTestId("chat-filter-search").focus();
-  await page.getByTestId("chat-filter-search").fill("後端");
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 3 });
-  const onScreen = () =>
-    page.evaluate(() => {
-      const vv = window.visualViewport!;
-      const box = (sel: string) => {
-        const b = document.querySelector(sel)!.getBoundingClientRect();
-        return { top: Math.round(b.top - vv.offsetTop), bottom: Math.round(b.bottom - vv.offsetTop) };
-      };
-      return {
-        pan: Math.round(vv.offsetTop),
-        height: Math.round(vv.height),
-        sheet: box(".chat-groups__sheet"),
-        done: box("[data-testid='chat-filter-menu-done']"),
-        clear: box("[data-testid='chat-filter-menu-clear']"),
-      };
-    });
-  // The sheet follows visualViewport's resize and scroll events, which
-  // Chromium fires at its next frame.
-  const fitted = {
-    height: 222,
-    sheet: { top: 67, bottom: 222 },
-    done: { top: 79, bottom: 119 },
-    clear: { top: 79, bottom: 119 },
-  };
-  await expect.poll(async () => ({ ...(await onScreen()), pan: undefined })).toEqual({ ...fitted, pan: undefined });
-  const before = (await onScreen()).pan;
-  await page.mouse.move(60, 20);
-  await page.mouse.wheel(0, 150);
-  await expect.poll(onScreen).toEqual({ ...fitted, pan: before + 50 });
-  await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
-  await page.getByTestId("chat-filter-menu-done").click();
-  await expect(page.getByTestId("chat-filter-menu-sheet")).toHaveCount(0);
-  expect(await headings(cmp)).toEqual(["工程 · 1"]);
 });
 
 test("375×667: the 「⋯」 sheet and the 自動加入 sheet each keep 完成 in their header 12px below their top, and 完成 closes them", async ({
@@ -787,61 +625,6 @@ test("375×667 touch: 新增群組 and 重新命名 focus a 16px name box on a 4
     page: 0,
     list: 0,
   });
-});
-
-for (const [height, scrolls] of [
-  [800, false],
-  [360, true],
-] as const) {
-  test(`1280×${height}: the 篩選 dropdown stays inside the window${scrolls ? ", scrolling inside itself" : " without scrolling"}`, async ({ mount, page }) => {
-    await page.setViewportSize({ width: 1280, height });
-    const cmp = await mount(<OfficeChatGroupsStory initialGroups={sampleGroups} />);
-    await cmp.getByTestId("chat-filter").click();
-    const m = await page.getByTestId("chat-filter-menu-panel").evaluate((panel) => {
-      const r = panel.getBoundingClientRect();
-      return {
-        inside: r.top >= 8 && r.bottom <= window.innerHeight - 8,
-        scrolls: panel.scrollHeight > panel.clientHeight,
-        sections: Array.from(panel.querySelectorAll(".chat-groups__menu-section"), (h) => h.textContent),
-      };
-    });
-    expect(m).toEqual({ inside: true, scrolls, sections: ["未讀", "連線", "狀態"] });
-  });
-}
-
-test("1280px: in the 篩選 dropdown Tab moves from the search field through the options, and Tab past the last one closes it", async ({
-  mount,
-  page,
-}) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const cmp = await mount(<OfficeChatGroupsStory initialGroups={sampleGroups} />);
-  await cmp.getByTestId("chat-filter").click();
-  await expect(page.getByTestId("chat-filter-search")).toBeFocused();
-  await page.keyboard.press("Tab");
-  await expect(page.getByTestId("chat-filter-menu-unread")).toBeFocused();
-  await page.getByTestId("chat-filter-menu-idle").focus();
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("dialog", { name: "篩選" })).toHaveCount(0);
-});
-
-test("1280px: on the 外包 tab 篩選 reads each worker's own unread, presence dot and task type", async ({ mount, page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  const cmp = await mount(<OfficeChatGroupsStory initialGroups={sampleGroups} initialTab="outsource" />);
-  await cmp.getByTestId("chat-filter").click();
-  const menu = page.getByRole("menu", { name: "篩選" });
-  expect(await menu.locator(".chat-groups__menu-item").allTextContents()).toEqual([
-    "有未讀1",
-    "線上3",
-    "喚醒中1",
-    "停止中0",
-    "已停止0",
-    "離線1",
-    "工作中0",
-    "等待中0",
-    "閒置0",
-  ]);
-  await page.getByTestId("chat-filter-search").fill("lessons");
-  expect(await cmp.locator(".outsource-row__codename").allTextContents()).toEqual(["O-153"]);
 });
 
 test("1280px English: a grouped outsource row names the worker by its codename alone", async ({

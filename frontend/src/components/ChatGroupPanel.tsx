@@ -9,7 +9,6 @@ import {
   createGroup,
   deleteGroup,
   groupNameProblem,
-  layoutTab,
   moveMember,
   renameGroup,
   reorderGroup,
@@ -27,10 +26,7 @@ import {
   ChevronsDownUpIcon,
   ChevronsUpDownIcon,
   FolderPlusIcon,
-  FunnelIcon,
 } from "./icons";
-import { FILTER_SECTIONS, matchesCheck, matchesFilter, readFilterChecks, writeFilterChecks } from "../lib/chatFilter";
-import type { FilterCheck, FilterSection, RowFacts } from "../lib/chatFilter";
 import { InfoHint } from "./InfoHint";
 import "./chat-groups.css";
 
@@ -143,8 +139,6 @@ interface MenuItem {
   key: string;
   label: string;
   hint?: string;
-  /** A number at the row's end (the filter's per-item match count). */
-  count?: number;
   /** A small heading shown above the first item of each section; an item
    * without one after a section starts below a divider. */
   section?: string;
@@ -195,12 +189,9 @@ function MenuList({
   items,
   testId,
   boxRef,
-  lead,
 }: {
   label: string;
   items: MenuItem[];
-  /** Above the items (the filter's name search). */
-  lead?: ReactNode;
   testId: string;
   boxRef?: React.RefObject<HTMLDivElement>;
 }) {
@@ -212,7 +203,7 @@ function MenuList({
       e.stopPropagation();
       const step = e.key === "ArrowDown" ? 1 : -1;
       list[(at + step + list.length) % list.length]?.focus();
-    } else if ((e.key === "Home" || e.key === "End") && !(e.target instanceof HTMLInputElement)) {
+    } else if (e.key === "Home" || e.key === "End") {
       e.preventDefault();
       (e.key === "Home" ? list[0] : list[list.length - 1])?.focus();
     }
@@ -240,20 +231,10 @@ function MenuList({
               </span>
             )}
             <span className="chat-groups__menu-text">{it.label}</span>
-            {it.count !== undefined && <span className="chat-groups__menu-count">{it.count}</span>}
           </button>
         </Fragment>
       ));
-  // A text field cannot sit inside a menu: with one, the panel holds the field
-  // and a menu of the items.
-  return lead ? (
-    <div ref={boxRef} className="chat-groups__menu-panel" data-testid={`${testId}-panel`} onKeyDown={onKeyDown}>
-      {lead}
-      <div role="menu" aria-label={label}>
-        {list}
-      </div>
-    </div>
-  ) : (
+  return (
     <div
       ref={boxRef}
       role="menu"
@@ -317,8 +298,6 @@ function Menu({
   confirm,
   onClose,
   testId,
-  lead,
-  sheetActions,
 }: {
   anchor: MenuAnchor;
   mobile: boolean;
@@ -328,10 +307,6 @@ function Menu({
   confirm: ReactNode | null;
   onClose: (refocus: boolean) => void;
   testId: string;
-  /** Above the main items; its text field takes focus and Tab stays inside. */
-  lead?: ReactNode;
-  /** On a phone sheet, before 完成 in its header (the filter's 清除). */
-  sheetActions?: ReactNode;
 }) {
   const { t } = useI18n();
   const visible = useVisibleBox(mobile);
@@ -355,11 +330,7 @@ function Menu({
   const onTab = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab") return;
     if (!confirming) {
-      // With a text field, Tab moves between it and the items, and closes the
-      // menu only when it leaves them.
-      const stops = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("input, button") ?? []);
-      const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
-      if (!lead || document.activeElement === edge) onClose(false);
+      onClose(false);
       return;
     }
     const buttons = Array.from(rootRef.current?.querySelectorAll<HTMLElement>(".chat-groups__confirm button") ?? []);
@@ -372,12 +343,8 @@ function Menu({
       rootRef.current?.querySelector<HTMLElement>(".chat-groups__confirm button")?.focus();
       return;
     }
-    const target = mainRef.current;
-    const input = target?.querySelector("input");
-    // On a phone a focused field brings the keyboard up before the owner asks.
-    if (input && mobile) rootRef.current?.focus();
-    else (input ?? focusItems(target)[0])?.focus();
-  }, [pos, confirming, mobile]);
+    focusItems(mainRef.current)[0]?.focus();
+  }, [pos, confirming]);
 
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
@@ -389,7 +356,7 @@ function Menu({
     return () => document.removeEventListener("pointerdown", onDown, true);
   }, [onClose]);
 
-  const body = confirm ?? <MenuList label={title} items={main} testId={testId} boxRef={mainRef} lead={lead} />;
+  const body = confirm ?? <MenuList label={title} items={main} testId={testId} boxRef={mainRef} />;
 
   return createPortal(
     mobile ? (
@@ -408,7 +375,6 @@ function Menu({
         >
           <div className="chat-groups__sheet-head">
             <div className="chat-groups__sheet-title">{title}</div>
-            {sheetActions}
             <button
               type="button"
               className="chat-groups__entry-btn chat-groups__entry-btn--primary"
@@ -424,8 +390,6 @@ function Menu({
     ) : (
       <div
         ref={rootRef}
-        role={lead ? "dialog" : undefined}
-        aria-label={lead ? title : undefined}
         className="chat-groups__menu"
         style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
         onKeyDown={(e) => {
@@ -647,7 +611,6 @@ export function ChatGroupPanel({
   newGroupId,
   nameOf,
   unreadOf,
-  factsOf,
   renderRow,
   renderOverlay,
   collapsed,
@@ -665,9 +628,6 @@ export function ChatGroupPanel({
   newGroupId: () => string;
   nameOf: (id: string) => string;
   unreadOf: (id: string) => number;
-  /** What the 篩選 reads for a row besides its unread count: the same
-   * presence and activity the row shows, and the names it is searched by. */
-  factsOf: (id: string) => Omit<RowFacts, "unread">;
   renderRow: (id: string, row: ChatGroupRow) => ReactNode;
   renderOverlay: (id: string) => ReactNode;
   collapsed: Readonly<Record<string, boolean>>;
@@ -698,38 +658,8 @@ export function ChatGroupPanel({
   const bringInFrom = useRef<HTMLElement | null>(null);
   const mine = tabGroups(groups, tab);
 
-  const [checks, setChecks] = useState<FilterCheck[]>(() => readFilterChecks(tab));
-  const [query, setQuery] = useState("");
-  const [filterAt, setFilterAt] = useState<MenuAnchor | null>(null);
-  const filterRef = useRef<HTMLButtonElement>(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const changeChecks = (next: FilterCheck[]) => {
-    setChecks(next);
-    writeFilterChecks(tab, next);
-  };
-  const facts = (id: string): RowFacts => ({ unread: unreadOf(id) > 0, ...factsOf(id) });
-  const activeFilters = checks.length + (query.trim() === "" ? 0 : 1);
-  const filtering = activeFilters > 0;
-  const shownIds = filtering ? ids.filter((id) => matchesFilter(facts(id), checks, query)) : ids;
-  const checkLabel: Record<FilterCheck, string> = {
-    unread: t.office.groups.filterUnread,
-    ...t.office.presence,
-    ...t.activity.state,
-  };
-  const sectionLabel: Record<FilterSection, string> = {
-    unread: t.office.groups.filterSectionUnread,
-    presence: t.office.groups.filterSectionPresence,
-    activity: t.office.groups.filterSectionActivity,
-  };
-
-  const shown = layoutTab(groups, tab, shownIds, (x) => x);
-  // While filtering, 全部收合／展開 acts on the groups on screen only.
-  const sectionKeys = filtering
-    ? [
-        ...shown.sections.filter((x) => x.items.length > 0).map((x) => x.group.id),
-        ...(shown.ungrouped.length > 0 ? [UNGROUPED] : []),
-      ]
-    : [...mine.map((g) => g.id), UNGROUPED];
+  const sectionKeys = [...mine.map((g) => g.id), UNGROUPED];
   const anyExpanded = sectionKeys.some((k) => collapsed[k] !== true);
 
   const openMenu = (target: MenuTarget, anchor: MenuAnchor) => {
@@ -807,7 +737,7 @@ export function ChatGroupPanel({
       };
     });
   const autoJoinGroup = autoJoin ? mine.find((g) => g.id === autoJoin) : undefined;
-  useScrollLock(mobile && (menu !== null || filterAt !== null || autoJoinGroup !== undefined), toolbarRef);
+  useScrollLock(mobile && (menu !== null || autoJoinGroup !== undefined), toolbarRef);
 
   let menuNode: ReactNode = null;
   if (menu) {
@@ -891,86 +821,17 @@ export function ChatGroupPanel({
     }
   }
 
-  const clearFilter = () => {
-    changeChecks([]);
-    setQuery("");
-  };
-  const filterMenu = filterAt && (
-    <Menu
-      anchor={filterAt}
-      mobile={mobile}
-      title={t.office.groups.filter}
-      lead={
-        <input
-          type="search"
-          className="chat-groups__menu-search"
-          data-testid="chat-filter-search"
-          placeholder={t.office.groups.filterSearch}
-          aria-label={t.office.groups.filterSearch}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-      }
-      main={[
-        ...(Object.keys(FILTER_SECTIONS) as FilterSection[]).flatMap((s) =>
-          FILTER_SECTIONS[s].map((c) => ({
-            key: c,
-            section: sectionLabel[s],
-            label: checkLabel[c],
-            checked: checks.includes(c),
-            count: ids.filter((id) => matchesCheck(facts(id), c)).length,
-            onSelect: () => changeChecks(checks.includes(c) ? checks.filter((x) => x !== c) : [...checks, c]),
-          })),
-        ),
-        ...(filtering && !mobile ? [{ key: "clear", label: t.office.groups.filterClear, onSelect: clearFilter }] : []),
-      ]}
-      sheetActions={
-        filtering && (
-          <button
-            type="button"
-            className="chat-groups__entry-btn"
-            data-testid="chat-filter-menu-clear"
-            onClick={clearFilter}
-          >
-            {t.office.groups.filterClear}
-          </button>
-        )
-      }
-      confirm={null}
-      onClose={(refocus) => {
-        setFilterAt(null);
-        if (refocus) filterRef.current?.focus();
-      }}
-      testId="chat-filter-menu"
-    />
-  );
   const collapseLabel = anyExpanded ? t.office.groups.collapseAll : t.office.groups.expandAll;
 
   return (
     <>
       <div ref={toolbarRef} className="chat-groups__toolbar" data-testid="chat-groups-toolbar">
         <button
-          ref={filterRef}
-          type="button"
-          className={`chat-groups__tool chat-groups__filter${filtering ? " chat-groups__filter--on" : ""}`}
-          aria-haspopup="menu"
-          aria-expanded={filterAt !== null}
-          data-testid="chat-filter"
-          onClick={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            setFilterAt(filterAt ? null : { x: r.left, y: r.bottom + 4 });
-          }}
-        >
-          <FunnelIcon size={14} />
-          <span>{msg.groupFilterLabel(activeFilters)}</span>
-        </button>
-        <span className="chat-groups__toolbar-gap" />
-        <button
           type="button"
           className="chat-groups__tool chat-groups__tool--icon"
           aria-label={collapseLabel}
           title={collapseLabel}
-          disabled={mine.length === 0 || sectionKeys.length === 0}
+          disabled={mine.length === 0}
           data-testid="chat-groups-collapse-all"
           onClick={() => {
             const next = { ...collapsed };
@@ -989,25 +850,14 @@ export function ChatGroupPanel({
           aria-label={t.office.groups.newGroup}
           title={t.office.groups.newGroup}
           data-testid="chat-group-new"
-          onClick={() => {
-            // A new group has no rows, so a filter would hide it at once.
-            changeChecks([]);
-            setQuery("");
-            setCreating({});
-          }}
+          onClick={() => setCreating({})}
         >
           <FolderPlusIcon size={16} />
         </button>
       </div>
       <ChatGroupList
         tab={tab}
-        ids={shownIds}
-        filtering={filtering}
-        empty={
-          <div className="chat-groups__empty" data-testid="chat-groups-empty">
-            {t.office.groups.filterEmpty}
-          </div>
-        }
+        ids={ids}
         groups={groups}
         nameOf={nameOf}
         unreadOf={unreadOf}
@@ -1059,7 +909,6 @@ export function ChatGroupPanel({
         }
       />
       {menuNode}
-      {filterMenu}
       {autoJoinGroup && (
         <AutoJoinDialog
           title={msg.groupAutoJoinTitle(autoJoinGroup.name)}
