@@ -305,7 +305,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
               onClick={() => setProfileOpen((o) => !o)}
             >
               <span className="profile-pill__avatar">
-                <CircleUserIcon size={16} />
+                <CircleUserIcon size={18} />
               </span>
               <span className="profile-pill__name">{userName}</span>
               <ChevronDownIcon size={15} className="profile-pill__chevron" />

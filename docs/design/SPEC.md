@@ -663,7 +663,7 @@ DB 四個 key（`suggested_replies.reply_card` / `suggested_replies.task_message
 
 ## 7. 個人檔案（Profile）
 
-右上角按鈕＝圓圈裡的線條人形（`CircleUserIcon`，與旁邊三顆圖示按鈕同尺寸、同線寬、同顏色，不用主題的 Owner 圖片）＋ 使用者名稱（預設「CEO（你）」；手機不顯示）＋ 展開箭頭。點了展開下拉。
+右上角按鈕＝圓圈裡的線條人形（`CircleUserIcon`，18px，比旁邊三顆圖示按鈕的 16px 大一點，與它們同線寬、同顏色，不用主題的 Owner 圖片）＋ 使用者名稱（預設「CEO（你）」；手機不顯示）＋ 展開箭頭。點了展開下拉。
 
 **主選單**（`ProfileDropdown`，依 DOM 順序）
 - 頂部：`個人檔案` ＋ 使用者名稱 ＋ **編輯名稱**（鉛筆 → 內嵌輸入）
