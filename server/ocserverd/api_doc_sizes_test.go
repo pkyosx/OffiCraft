@@ -24,7 +24,7 @@ func apiSeededAssistantRow() map[string]any {
 	return map[string]any{
 		"role_key": "assistant",
 		"duty":     map[string]any{"size_chars": 539, "cap_chars": 2500},
-		"insight":  map[string]any{"size_chars": 3959, "cap_chars": 37500},
+		"insight":  map[string]any{"size_chars": 4136, "cap_chars": 37500},
 	}
 }
 
@@ -137,7 +137,7 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 			"roles": []any{map[string]any{
 				"role_key": "assistant",
 				"duty":     map[string]any{"size_chars": 539, "cap_chars": 2500},
-				"insight":  map[string]any{"size_chars": 3959, "cap_chars": 20000},
+				"insight":  map[string]any{"size_chars": 4136, "cap_chars": 20000},
 			}},
 			"task_manuals": []any{
 				map[string]any{

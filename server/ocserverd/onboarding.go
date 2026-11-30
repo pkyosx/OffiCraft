@@ -391,10 +391,11 @@ const settingOnboardingLanguagePrompt = "onboarding.language_prompt_sent"
 
 // English because the station has no language yet and English is the default
 // wording; the card itself is bilingual.
-const onboardingLanguagePromptBody = "This station has just been set up, and the owner has not chosen a display language yet. Please do these three things, in order:\n" +
+const onboardingLanguagePromptBody = "This station has just been set up, and the owner has not chosen a display language yet. Please do these four things, in order:\n" +
 	"1. Greet the owner in chat, in both Chinese and English.\n" +
-	"2. Then open a decision reply card asking which language the owner wants to use. Write the card in both Chinese and English, with exactly two options: \"中文\" and \"English\".\n" +
-	"3. When the owner answers, set the display language with update_settings: display_language \"zh\" for 中文, \"en\" for English."
+	"2. Then open a decision reply card asking which language the owner wants to use. Write the card in both Chinese and English, with exactly two options: \"繁體中文\" and \"English\".\n" +
+	"3. When the owner answers, set the display language with update_settings: display_language \"zh\" for 繁體中文, \"en\" for English.\n" +
+	"4. Then tell the owner, in the language they chose, that the display language is set and what else it affects. Tell them that if they want to change it later, they can just ask you and you will change it for them; also mention where they can change it themselves if they prefer."
 
 // sendOnboardingLanguagePrompt: the check, the message and the sent marker
 // commit in one transaction, so two runs cannot both send and a crash cannot
