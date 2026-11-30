@@ -695,7 +695,7 @@ func TestReport(t *testing.T) {
 	t.Run("nil monitor reports that watching is disabled", func(t *testing.T) {
 		var monitor *backupHealthMonitor
 		got := monitor.report()
-		want := `{"code":"","detail":"backup health is not being watched on this server","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":21600,"code":"","detail":"backup health is not being watched on this server","stale_after_secs":43200,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -704,7 +704,7 @@ func TestReport(t *testing.T) {
 	t.Run("absent verdict reports an unevaluated watchdog", func(t *testing.T) {
 		store := newBackupHealthTestStore()
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":21600,"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":43200,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -715,7 +715,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, `{"code":"","detail":"","since_ts":0,"checked_ts":1788868800,"newest_backup_ts":0}`)
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"checked_ts":1788868800,"code":"","detail":"no scheduled backup has landed yet","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":21600,"checked_ts":1788868800,"code":"","detail":"no scheduled backup has landed yet","stale_after_secs":43200,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -730,7 +730,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, `{"code":"","detail":"","since_ts":0,"checked_ts":1788868800,"newest_backup_ts":1788865200}`)
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"checked_ts":1788868800,"code":"","detail":"","newest_backup_age_secs":3600,"newest_backup_ts":1788865200,"stale_after_secs":43200,"status":"healthy"}`
+		want := `{"backup_interval_secs":21600,"checked_ts":1788868800,"code":"","detail":"","newest_backup_age_secs":3600,"newest_backup_ts":1788865200,"stale_after_secs":43200,"status":"healthy"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -745,7 +745,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, `{"code":"failed","detail":"disk full","since_ts":1788861600,"checked_ts":1788868800,"newest_backup_ts":0}`)
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"checked_ts":1788868800,"code":"failed","detail":"disk full","since_ts":1788861600,"stale_after_secs":43200,"status":"unhealthy"}`
+		want := `{"backup_interval_secs":21600,"checked_ts":1788868800,"code":"failed","detail":"disk full","since_ts":1788861600,"stale_after_secs":43200,"status":"unhealthy"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -760,7 +760,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, "not-json")
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":21600,"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":43200,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -769,6 +769,58 @@ func TestReport(t *testing.T) {
 			[]string{settingBackupHealth},
 			nil,
 		)
+	})
+}
+
+func TestEstimatedNextScheduledBackupTS(t *testing.T) {
+	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
+
+	t.Run("uses the next interval when the schedule is not due yet", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
+			t.Fatalf("make backup directory: %v", err)
+		}
+		newest := now.Add(-time.Hour)
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(newest, backupReasonScheduled)))
+
+		got := estimatedNextScheduledBackupTS(dbPath, now)
+		want := float64(newest.Add(backupInterval + backupCadence/2).Unix())
+		if got == nil || *got != want {
+			t.Errorf("estimatedNextScheduledBackupTS = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("estimates the next check when a scheduled backup is already due", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
+			t.Fatalf("make backup directory: %v", err)
+		}
+		newest := now.Add(-8 * time.Hour)
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(newest, backupReasonScheduled)))
+
+		got := estimatedNextScheduledBackupTS(dbPath, now)
+		want := float64(now.Add(backupCadence / 2).Unix())
+		if got == nil || *got != want {
+			t.Errorf("estimatedNextScheduledBackupTS = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("estimates the first attempt when no scheduled backup exists", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		got := estimatedNextScheduledBackupTS(dbPath, now)
+		want := float64(now.Add(backupCadence / 2).Unix())
+		if got == nil || *got != want {
+			t.Errorf("estimatedNextScheduledBackupTS = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("does not estimate an attempt when the backup directory cannot be read", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		backupTestWriteFile(t, backupDirFor(dbPath))
+
+		if got := estimatedNextScheduledBackupTS(dbPath, now); got != nil {
+			t.Errorf("estimatedNextScheduledBackupTS = %v, want nil", got)
+		}
 	})
 }
 

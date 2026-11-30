@@ -21,7 +21,7 @@ Settings opens from the gear in the top bar. The settings home page lists its en
 From top to bottom:
 
 - **Current version** and **Update settings** (Receive beta versions, Automatic updates, Update check interval, Let the assistant tell me about new-version features) — For checking for updates, upgrading, and the purpose and default of each field, see "Advanced: upgrade settings" in [Install, upgrade, and uninstall](install.md).
-- **Backup health** — Whether scheduled backups keep producing restore points: "Backups are healthy", "Backups are failing", "Cannot tell". The card lists the latest scheduled backup, how long the failure has lasted, the freshness window, and the server diagnostic. "Cannot tell" does not mean there is no problem. For what each status means and how backup and restore work, see "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md).
+- **Backup health** — Whether scheduled backups keep producing restore points: "Backups are healthy", "Backups are failing", "Cannot tell". The card shows the six-hour schedule and the approximate next run; the server checks every 15 minutes whether a backup is due. It also shows how long a failure has lasted, the time without a new scheduled backup before it is marked failing, and the server diagnostic. For each pool, the card shows the current backup count and oldest backup time, using "Backups kept" in Advanced as the limit. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Backups over the limit are permanently deleted when the next backup finishes. "Cannot tell" does not mean there is no problem. For what each status means and how backup and restore work, see "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md).
 ## Global context
 
 All the documents sent to members are on this page; after you save, members read the new content the next time.
@@ -214,8 +214,8 @@ Each field on the screen, from top to bottom:
 **Backups kept** is the only parameter where lowering the value deletes something:
 
 - It counts backups, not days. How far back you can go depends on how many backups were actually made in that period.
-- Daily backups and pre-upgrade backups each keep this many, so there can be up to twice as many files on disk.
-- Backups over the count are permanently deleted at the next backup and cannot be recovered.
+- Scheduled and manual backups share one pool; pre-upgrade backups use a separate pool. Each pool keeps this many, so there can be up to twice as many files on disk.
+- Backups over the count are permanently deleted when the next backup finishes and cannot be recovered.
 
 ## Theme
 

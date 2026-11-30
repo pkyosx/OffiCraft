@@ -42,6 +42,12 @@ function healthy(): BackupHealthView {
     newestBackupTs: 1785600000,
     newestBackupAgeSecs: 3600,
     staleAfterSecs: 43200,
+    backupIntervalSecs: 21600,
+    nextScheduledBackupTs: 1785626100,
+    backupPools: [
+      { pool: "routine", backupCount: 3, oldestBackupTs: 1785340800 },
+      { pool: "premigration", backupCount: 2, oldestBackupTs: 1785254400 },
+    ],
     sinceTs: null,
     checkedTs: 1785603600,
   };
@@ -114,6 +120,48 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     expect(screen.queryByTestId("set-backup-reason")).toBeNull();
     // But it must name the backup it is standing on, or it is a bare assertion.
     expect(screen.getByTestId("set-backup-newest").textContent).not.toBe("—");
+  });
+
+  it("shows the schedule, per-pool retention and current backup history", async () => {
+    await openSection();
+    await waitFor(() =>
+      expect(screen.getByTestId("set-backup-retention").textContent).toContain(
+        b.retentionSummary(5),
+      ),
+    );
+
+    expect(screen.getByTestId("set-backup-interval").textContent).toContain("6h");
+    expect(screen.getByText(b.retentionCleanupHint)).toBeTruthy();
+    expect(screen.getByTestId("set-backup-next").textContent?.trim()).not.toBe(
+      b.nextScheduledUnavailable,
+    );
+    expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain("3");
+    expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain(
+      b.oldestLabel,
+    );
+    expect(screen.getByTestId("set-backup-pool-premigration").textContent).toContain("2");
+    expect(screen.getByTestId("set-backup-threshold").textContent).toContain("12h");
+    expect(screen.getByText(b.failureThresholdHint)).toBeTruthy();
+  });
+
+  it("opens the Backups kept setting from the card and keeps unavailable inventory distinct from empty", async () => {
+    state.health = {
+      ...healthy(),
+      backupPools: [
+        { pool: "routine", backupCount: null, oldestBackupTs: null },
+        { pool: "premigration", backupCount: 0, oldestBackupTs: null },
+      ],
+    };
+    await openSection();
+
+    expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain(
+      b.poolInventoryUnavailable,
+    );
+    expect(screen.getByTestId("set-backup-pool-premigration").textContent).toContain(
+      b.poolEmpty,
+    );
+    fireEvent.click(screen.getByTestId("set-backup-retention-settings"));
+    expect(await screen.findByLabelText(s.backupRetain)).toBeTruthy();
   });
 
   it("shows a STALE backup — a previous one exists, but the schedule went quiet", async () => {

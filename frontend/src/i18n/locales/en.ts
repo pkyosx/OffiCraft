@@ -2365,7 +2365,7 @@ export const en: Dict = {
     statusUnknown: "Cannot tell",
     reasonNeverRan: "No scheduled backup has ever produced a retreat point.",
     reasonStale:
-      "The newest scheduled backup is past its freshness window \u2014 the schedule may have stopped.",
+      "The newest scheduled backup is older than the failure threshold \u2014 the schedule may have stopped.",
     reasonFailed:
       "The most recent scheduled backup failed or was skipped, so no new retreat point was created.",
     reasonUnknown:
@@ -2374,8 +2374,26 @@ export const en: Dict = {
       "The backup status could not be loaded from the server, so whether you have a retreat point is unknown.",
     newestLabel: "Newest scheduled backup",
     newestNever: "never",
+    scheduleIntervalLabel: "Scheduled backup interval",
+    scheduleUnavailable: "Not available",
+    nextScheduledLabel: "Next scheduled backup (approx.)",
+    nextScheduledUnavailable: "Not available",
+    retentionLabel: "Retention per pool",
+    retentionSummary: (count: number) => `Up to ${count} backups per pool`,
+    retentionUnavailable: "Retention setting could not be read",
+    retentionCleanupHint:
+      "Backups above the limit are permanently deleted when the next backup finishes.",
+    routinePoolLabel: "Scheduled and manual backups",
+    preMigrationPoolLabel: "Pre-upgrade backups",
+    poolInventoryUnavailable: "The backup list is not available",
+    poolCount: (count: number) => `${count} currently stored`,
+    poolEmpty: "No backups stored",
+    oldestLabel: "Oldest",
+    oldestUnavailable: "Time unavailable",
     sinceLabel: "Failing for",
-    staleAfterLabel: "Freshness window",
+    failureThresholdLabel: "Failure threshold",
+    failureThresholdHint:
+      "The status changes to failing when the newest scheduled backup is older than this.",
     detailLabel: "Server diagnostic",
     ago: "ago",
     loading: "Loading\u2026",

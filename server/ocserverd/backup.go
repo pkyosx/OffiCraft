@@ -143,6 +143,48 @@ func backupFilesIn(dir string) ([]os.DirEntry, error) {
 	return mine, nil
 }
 
+func backupPoolInventory(dbPath string) []BackupPoolInventoryDTO {
+	files, err := backupFilesIn(backupDirFor(dbPath))
+	if errors.Is(err, os.ErrNotExist) {
+		files, err = nil, nil
+	}
+
+	pools := []backupPool{backupPoolRoutine, backupPoolPreMigration}
+	if err != nil {
+		return []BackupPoolInventoryDTO{
+			{Pool: BackupPoolInventoryDTOPool(pools[0])},
+			{Pool: BackupPoolInventoryDTOPool(pools[1])},
+		}
+	}
+
+	filesByPool := map[backupPool][]os.DirEntry{}
+	for _, file := range files {
+		pool := backupPoolOf(file.Name())
+		filesByPool[pool] = append(filesByPool[pool], file)
+	}
+
+	result := make([]BackupPoolInventoryDTO, 0, len(pools))
+	for _, pool := range pools {
+		poolFiles := filesByPool[pool]
+		count := len(poolFiles)
+		var oldest *float64
+		for _, file := range poolFiles {
+			stamp, ok := parseBackupStamp(file.Name())
+			if !ok || (oldest != nil && !stamp.Before(time.Unix(int64(*oldest), 0))) {
+				continue
+			}
+			value := epochOf(stamp)
+			oldest = &value
+		}
+		result = append(result, BackupPoolInventoryDTO{
+			Pool:           BackupPoolInventoryDTOPool(pool),
+			BackupCount:    &count,
+			OldestBackupTs: oldest,
+		})
+	}
+	return result
+}
+
 func newestBackupTime(dir string) (time.Time, bool) {
 	files, err := backupFilesIn(dir)
 	if err != nil || len(files) == 0 {

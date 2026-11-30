@@ -264,17 +264,51 @@ func (m *backupHealthMonitor) noteScheduledOutcomeOnce(res backupResult, runErr 
 	return m.save(st)
 }
 
+func estimatedNextScheduledBackupTS(dbPath string, now time.Time) *float64 {
+	files, err := backupFilesIn(backupDirFor(dbPath))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	next := now
+	for _, file := range files {
+		if backupReasonIn(file.Name()) != backupReasonScheduled {
+			continue
+		}
+		newest, ok := parseBackupStamp(file.Name())
+		if !ok || newest.After(now) {
+			continue
+		}
+		next = newest.Add(backupInterval)
+		if next.Before(now) {
+			next = now
+		}
+		break
+	}
+	// The scheduler polls every 15 minutes, so estimate the next check at the midpoint.
+	next = next.Add(backupCadence / 2)
+	ts := epochOf(next)
+	return &ts
+}
+
 // report serves the DURABLE verdict only and never re-derives health from the
 // filesystem, so the indicator, the monitor card and the watchdog cannot
 // disagree.
 func (m *backupHealthMonitor) report() BackupHealthDTO {
+	backupIntervalSecs := int(backupInterval.Seconds())
 	dto := BackupHealthDTO{
-		Status:         backupHealthUnknown,
-		StaleAfterSecs: backupStaleAfter().Seconds(),
+		BackupIntervalSecs: &backupIntervalSecs,
+		Status:             backupHealthUnknown,
+		StaleAfterSecs:     backupStaleAfter().Seconds(),
 	}
 	if m == nil {
 		dto.Detail = "backup health is not being watched on this server"
 		return dto
+	}
+	if m.dbPath != "" {
+		pools := backupPoolInventory(m.dbPath)
+		dto.BackupPools = &pools
+		dto.NextScheduledBackupTs = estimatedNextScheduledBackupTS(m.dbPath, time.Now())
 	}
 	st, _ := m.load()
 	if st == nil {

@@ -216,6 +216,66 @@ func TestBackupFilesIn(t *testing.T) {
 	}
 }
 
+func TestBackupPoolInventory(t *testing.T) {
+	t.Run("counts engine backups by pool and reports the oldest parseable timestamp", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
+			t.Fatalf("make backup directory: %v", err)
+		}
+		for _, name := range []string{
+			"officraft-20260908-120000-scheduled.db",
+			"officraft-20260908-110000-manual.db",
+			"officraft-invalid-scheduled.db",
+			"officraft-20260908-100000-premigration.db",
+			"legacy-backup.db",
+		} {
+			backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), name))
+		}
+
+		got := backupPoolInventory(dbPath)
+		if len(got) != 2 {
+			t.Fatalf("backupPoolInventory returned %d pools, want 2", len(got))
+		}
+		if got[0].Pool != BackupPoolInventoryDTOPool(backupPoolRoutine) || got[1].Pool != BackupPoolInventoryDTOPool(backupPoolPreMigration) {
+			t.Fatalf("pool order = %q, %q", got[0].Pool, got[1].Pool)
+		}
+		if got[0].BackupCount == nil || *got[0].BackupCount != 3 {
+			t.Errorf("routine backup count = %v, want 3", got[0].BackupCount)
+		}
+		wantRoutineOldest := float64(time.Date(2026, 9, 8, 11, 0, 0, 0, time.UTC).Unix())
+		if got[0].OldestBackupTs == nil || *got[0].OldestBackupTs != wantRoutineOldest {
+			t.Errorf("routine oldest timestamp = %v, want %v", got[0].OldestBackupTs, wantRoutineOldest)
+		}
+		if got[1].BackupCount == nil || *got[1].BackupCount != 1 {
+			t.Errorf("premigration backup count = %v, want 1", got[1].BackupCount)
+		}
+		wantPremigrationOldest := float64(time.Date(2026, 9, 8, 10, 0, 0, 0, time.UTC).Unix())
+		if got[1].OldestBackupTs == nil || *got[1].OldestBackupTs != wantPremigrationOldest {
+			t.Errorf("premigration oldest timestamp = %v, want %v", got[1].OldestBackupTs, wantPremigrationOldest)
+		}
+	})
+
+	t.Run("a missing backup directory is an empty inventory", func(t *testing.T) {
+		got := backupPoolInventory(filepath.Join(t.TempDir(), "officraft.db"))
+		for _, pool := range got {
+			if pool.BackupCount == nil || *pool.BackupCount != 0 || pool.OldestBackupTs != nil {
+				t.Errorf("pool %q = %+v, want empty inventory", pool.Pool, pool)
+			}
+		}
+	})
+
+	t.Run("a non-directory backup path leaves inventory counts unknown", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		backupTestWriteFile(t, backupDirFor(dbPath))
+		got := backupPoolInventory(dbPath)
+		for _, pool := range got {
+			if pool.BackupCount != nil || pool.OldestBackupTs != nil {
+				t.Errorf("pool %q = %+v, want unknown inventory", pool.Pool, pool)
+			}
+		}
+	})
+}
+
 func TestNewestBackupTime(t *testing.T) {
 	t.Run("uses the newest filename timestamp instead of file modification time", func(t *testing.T) {
 		dir := t.TempDir()

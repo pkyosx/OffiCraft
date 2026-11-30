@@ -1952,6 +1952,7 @@
 .sw-backup__row {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   gap: 10px;
   font-size: 12.5px;
 }
@@ -1968,6 +1969,14 @@
   padding: 1px 6px;
   border-radius: 6px;
   background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
+}
+.sw-backup__hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+.sw-backup__settings-link {
+  align-self: flex-start;
 }
 
 /* ── 簽章金鑰 (T-62) ───────────────────────────────────────────────────────────

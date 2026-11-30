@@ -3,7 +3,12 @@
 
 package main
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+)
 
 func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 	t.Run("a server whose watchdog was never armed reports unknown rather than an error", func(t *testing.T) {
@@ -15,17 +20,18 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"status":           "unknown",
-			"code":             "",
-			"detail":           "backup health is not being watched on this server",
-			"stale_after_secs": 43200,
+			"backup_interval_secs": 21600,
+			"status":               "unknown",
+			"code":                 "",
+			"detail":               "backup health is not being watched on this server",
+			"stale_after_secs":     43200,
 		})
 		dashboard.wantFrames()
 	})
 
 	t.Run("an armed watchdog that has not evaluated yet is still unknown, and says which kind of unknown", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
-		api.backupHealth = newBackupHealthMonitor(d, t.TempDir()+"/backup.db")
+		api.backupHealth = newBackupHealthMonitor(d, "")
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "GET", "/api/backup-health", owner, "")
@@ -33,17 +39,18 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"status":           "unknown",
-			"code":             "",
-			"detail":           "the backup watchdog has not reported yet",
-			"stale_after_secs": 43200,
+			"backup_interval_secs": 21600,
+			"status":               "unknown",
+			"code":                 "",
+			"detail":               "the backup watchdog has not reported yet",
+			"stale_after_secs":     43200,
 		})
 		dashboard.wantFrames()
 	})
 
 	t.Run("a durable healthy verdict is served through with its stamps and the age derived from them", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
-		api.backupHealth = newBackupHealthMonitor(d, t.TempDir()+"/backup.db")
+		api.backupHealth = newBackupHealthMonitor(d, "")
 		if err := api.backupHealth.save(backupHealthState{
 			CheckedTS: 1788000000, NewestBackupTS: 1787990000,
 		}); err != nil {
@@ -56,6 +63,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
+			"backup_interval_secs":   21600,
 			"status":                 "healthy",
 			"code":                   "",
 			"detail":                 "",
@@ -69,7 +77,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 
 	t.Run("a durable incident is served as unhealthy, carrying its code, its detail and when it started", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
-		api.backupHealth = newBackupHealthMonitor(d, t.TempDir()+"/backup.db")
+		api.backupHealth = newBackupHealthMonitor(d, "")
 		if err := api.backupHealth.save(backupHealthState{
 			Code: "stale", Detail: "the newest scheduled backup is too old",
 			SinceTS: 1787900000, CheckedTS: 1788000000, NewestBackupTS: 1787990000,
@@ -83,6 +91,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
+			"backup_interval_secs":   21600,
 			"status":                 "unhealthy",
 			"code":                   "stale",
 			"detail":                 "the newest scheduled backup is too old",
@@ -91,6 +100,69 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			"newest_backup_ts":       1787990000,
 			"newest_backup_age_secs": 10000,
 			"stale_after_secs":       43200,
+		})
+		dashboard.wantFrames()
+	})
+
+	t.Run("a configured health endpoint includes both backup pools and their oldest times", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
+			t.Fatalf("make backup directory: %v", err)
+		}
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-110000-manual.db"))
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-100000-premigration.db"))
+		api.backupHealth = newBackupHealthMonitor(d, dbPath)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "GET", "/api/backup-health", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"backup_interval_secs":     21600,
+			"next_scheduled_backup_ts": apiAnyNumber,
+			"backup_pools": []any{
+				map[string]any{
+					"pool":             "routine",
+					"backup_count":     1,
+					"oldest_backup_ts": float64(time.Date(2026, 9, 8, 11, 0, 0, 0, time.UTC).Unix()),
+				},
+				map[string]any{
+					"pool":             "premigration",
+					"backup_count":     1,
+					"oldest_backup_ts": float64(time.Date(2026, 9, 8, 10, 0, 0, 0, time.UTC).Unix()),
+				},
+			},
+			"status":           "unknown",
+			"code":             "",
+			"detail":           "the backup watchdog has not reported yet",
+			"stale_after_secs": 43200,
+		})
+		dashboard.wantFrames()
+	})
+
+	t.Run("an unreadable backup directory reports unavailable inventory", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		backupTestWriteFile(t, backupDirFor(dbPath))
+		api.backupHealth = newBackupHealthMonitor(d, dbPath)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "GET", "/api/backup-health", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"backup_interval_secs": 21600,
+			"backup_pools": []any{
+				map[string]any{"pool": "routine", "backup_count": nil, "oldest_backup_ts": nil},
+				map[string]any{"pool": "premigration", "backup_count": nil, "oldest_backup_ts": nil},
+			},
+			"status":           "unknown",
+			"code":             "",
+			"detail":           "the backup watchdog has not reported yet",
+			"stale_after_secs": 43200,
 		})
 		dashboard.wantFrames()
 	})
@@ -128,10 +200,11 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"status":           "unknown",
-			"code":             "",
-			"detail":           "backup health is not being watched on this server",
-			"stale_after_secs": 43200,
+			"backup_interval_secs": 21600,
+			"status":               "unknown",
+			"code":                 "",
+			"detail":               "backup health is not being watched on this server",
+			"stale_after_secs":     43200,
 		})
 	})
 }

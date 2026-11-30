@@ -716,6 +716,12 @@ const MOCK_WIRE_BACKUP_HEALTH: WireBackupHealth = {
   newest_backup_ts: 1785600000,
   newest_backup_age_secs: 720,
   stale_after_secs: 43200,
+  backup_interval_secs: 21600,
+  next_scheduled_backup_ts: null,
+  backup_pools: [
+    { pool: "routine", backup_count: 3, oldest_backup_ts: 1785340800 },
+    { pool: "premigration", backup_count: 2, oldest_backup_ts: 1785254400 },
+  ],
   since_ts: null,
   checked_ts: 1785600720,
 };
@@ -7144,6 +7150,12 @@ const mockApiImpl = {
     const wire = structuredClone(MOCK_WIRE_BACKUP_HEALTH);
     wire.newest_backup_ts = now - (wire.newest_backup_age_secs ?? 0);
     wire.checked_ts = now;
+    const nextDue =
+      (wire.newest_backup_ts ?? now) + (wire.backup_interval_secs ?? 0);
+    wire.next_scheduled_backup_ts = Math.max(nextDue, now) + 450;
+    wire.backup_pools?.forEach((pool) => {
+      pool.oldest_backup_ts = now - (pool.pool === "routine" ? 259200 : 518400);
+    });
     return toBackupHealth(wire);
   },
 

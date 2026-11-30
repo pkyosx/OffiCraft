@@ -5588,6 +5588,18 @@ export interface components {
          *     dead schedule look alive, so they are not counted here even though they sit in
          *     the same directory.
          *
+         *     `backup_interval_secs` is the nominal interval between scheduled backups.
+         *     `next_scheduled_backup_ts` estimates the next scheduled attempt from that
+         *     interval and the scheduler's next check; it can be delayed until the next
+         *     15-minute check.
+         *
+         *     `backup_pools` reports the current files in the routine pool (scheduled and
+         *     manual) and the pre-migration pool. Each pool includes its actual file count
+         *     and oldest file timestamp. A null count means the directory could not be read;
+         *     a null oldest timestamp means the pool is empty or its oldest timestamp is
+         *     unavailable. The configured retention limit is already available as
+         *     `backup_retain` from `GET /api/settings` and applies to both pools.
+         *
          *     `stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a
          *     second hand-written duration; the cockpit displays the server's number rather
          *     than recomputing one.
@@ -5598,6 +5610,16 @@ export interface components {
          *     (null = never, which is exactly the `unknown` case).
          */
         BackupHealthDTO: {
+            /**
+             * Backup Interval Secs
+             * @description Nominal interval between scheduled backups, in seconds.
+             */
+            backup_interval_secs?: number;
+            /**
+             * Backup Pools
+             * @description When present, contains one entry for each pool. Retention limits come from backup_retain in GET /api/settings.
+             */
+            backup_pools?: components["schemas"]["BackupPoolInventoryDTO"][];
             /** Checked Ts */
             checked_ts?: number | null;
             /** Code */
@@ -5608,6 +5630,11 @@ export interface components {
             newest_backup_age_secs?: number | null;
             /** Newest Backup Ts */
             newest_backup_ts?: number | null;
+            /**
+             * Next Scheduled Backup Ts
+             * @description Estimated next scheduled backup attempt as a Unix timestamp in seconds; null when it cannot be estimated.
+             */
+            next_scheduled_backup_ts?: number | null;
             /** Since Ts */
             since_ts?: number | null;
             /**
@@ -5617,6 +5644,28 @@ export interface components {
             stale_after_secs: number;
             /** Status */
             status: string;
+        };
+        /**
+         * BackupPoolInventoryDTO
+         * @description The current files in one backup pool. backup_count is null when the pool could not be read; oldest_backup_ts is null when the pool is empty or no backup timestamp is available.
+         */
+        BackupPoolInventoryDTO: {
+            /**
+             * Backup Count
+             * @description Number of current backup files, or null when the pool could not be read.
+             */
+            backup_count: number | null;
+            /**
+             * Oldest Backup Ts
+             * @description Oldest backup's Unix timestamp in seconds, or null when the pool is empty or its timestamp is unavailable.
+             */
+            oldest_backup_ts: number | null;
+            /**
+             * Pool
+             * @description routine includes scheduled and manual backups; premigration contains pre-upgrade backups.
+             * @enum {string}
+             */
+            pool: "routine" | "premigration";
         };
         /**
          * BootCommandResultDTO

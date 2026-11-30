@@ -32,6 +32,24 @@ func (e AgentRuntime) Valid() bool {
 	}
 }
 
+// Defines values for BackupPoolInventoryDTOPool.
+const (
+	Premigration BackupPoolInventoryDTOPool = "premigration"
+	Routine      BackupPoolInventoryDTOPool = "routine"
+)
+
+// Valid indicates whether the value is a known member of the BackupPoolInventoryDTOPool enum.
+func (e BackupPoolInventoryDTOPool) Valid() bool {
+	switch e {
+	case Premigration:
+		return true
+	case Routine:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BootDocKind.
 const (
 	AcceleratedStop             BootDocKind = "accelerated_stop"
@@ -1085,6 +1103,18 @@ type AuthStatusDTO struct {
 // dead schedule look alive, so they are not counted here even though they sit in
 // the same directory.
 //
+// `backup_interval_secs` is the nominal interval between scheduled backups.
+// `next_scheduled_backup_ts` estimates the next scheduled attempt from that
+// interval and the scheduler's next check; it can be delayed until the next
+// 15-minute check.
+//
+// `backup_pools` reports the current files in the routine pool (scheduled and
+// manual) and the pre-migration pool. Each pool includes its actual file count
+// and oldest file timestamp. A null count means the directory could not be read;
+// a null oldest timestamp means the pool is empty or its oldest timestamp is
+// unavailable. The configured retention limit is already available as
+// `backup_retain` from `GET /api/settings` and applies to both pools.
+//
 // `stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a
 // second hand-written duration; the cockpit displays the server's number rather
 // than recomputing one.
@@ -1094,15 +1124,38 @@ type AuthStatusDTO struct {
 // still reads red on day three. `checked_ts` is when the watchdog last evaluated
 // (null = never, which is exactly the `unknown` case).
 type BackupHealthDTO struct {
-	CheckedTs           *float64 `json:"checked_ts,omitempty"`
-	Code                string   `json:"code"`
-	Detail              string   `json:"detail"`
-	NewestBackupAgeSecs *float64 `json:"newest_backup_age_secs,omitempty"`
-	NewestBackupTs      *float64 `json:"newest_backup_ts,omitempty"`
-	SinceTs             *float64 `json:"since_ts,omitempty"`
-	StaleAfterSecs      float64  `json:"stale_after_secs"`
-	Status              string   `json:"status"`
+	// BackupIntervalSecs Nominal interval between scheduled backups, in seconds.
+	BackupIntervalSecs *int `json:"backup_interval_secs,omitempty"`
+
+	// BackupPools When present, contains one entry for each pool. Retention limits come from backup_retain in GET /api/settings.
+	BackupPools         *[]BackupPoolInventoryDTO `json:"backup_pools,omitempty"`
+	CheckedTs           *float64                  `json:"checked_ts,omitempty"`
+	Code                string                    `json:"code"`
+	Detail              string                    `json:"detail"`
+	NewestBackupAgeSecs *float64                  `json:"newest_backup_age_secs,omitempty"`
+	NewestBackupTs      *float64                  `json:"newest_backup_ts,omitempty"`
+
+	// NextScheduledBackupTs Estimated next scheduled backup attempt as a Unix timestamp in seconds; null when it cannot be estimated.
+	NextScheduledBackupTs *float64 `json:"next_scheduled_backup_ts,omitempty"`
+	SinceTs               *float64 `json:"since_ts,omitempty"`
+	StaleAfterSecs        float64  `json:"stale_after_secs"`
+	Status                string   `json:"status"`
 }
+
+// BackupPoolInventoryDTO The current files in one backup pool. backup_count is null when the pool could not be read; oldest_backup_ts is null when the pool is empty or no backup timestamp is available.
+type BackupPoolInventoryDTO struct {
+	// BackupCount Number of current backup files, or null when the pool could not be read.
+	BackupCount *int `json:"backup_count"`
+
+	// OldestBackupTs Oldest backup's Unix timestamp in seconds, or null when the pool is empty or its timestamp is unavailable.
+	OldestBackupTs *float64 `json:"oldest_backup_ts"`
+
+	// Pool routine includes scheduled and manual backups; premigration contains pre-upgrade backups.
+	Pool BackupPoolInventoryDTOPool `json:"pool"`
+}
+
+// BackupPoolInventoryDTOPool routine includes scheduled and manual backups; premigration contains pre-upgrade backups.
+type BackupPoolInventoryDTOPool string
 
 // BootCommandResultDTO A machine's boot command, re-fetchable anytime
 // (“GET /api/machines/{machine_id}/boot-command“).
