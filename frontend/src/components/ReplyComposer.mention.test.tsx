@@ -85,14 +85,14 @@ describe("ReplyComposer @mention", () => {
     expect(options()).toEqual([
       "Mira特助",
       "Family Money Eva財務",
-      "外包 · O-7T-492Fix chat mention list",
+      "O-7T-492Fix chat mention list",
     ]);
   });
 
   it("bare task digits after @ → only the worker on that task", () => {
     const { options, type } = renderComposer();
     type("@492");
-    expect(options()).toEqual(["外包 · O-7T-492Fix chat mention list"]);
+    expect(options()).toEqual(["O-7T-492Fix chat mention list"]);
   });
 
   it("Enter while the list is open → picks the row and answers nothing", () => {
@@ -132,13 +132,13 @@ describe("ReplyComposer @mention", () => {
 
   it("answer sent with the list closed → the answer text carries the mentions as links", async () => {
     const { input, type } = renderComposer();
-    type("請 @Family Money Eva 和 @外包 · O-7 處理");
+    type("請 @Family Money Eva 和 @O-7 處理");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
     expect(onSend).toHaveBeenCalledTimes(1);
     expect(onSend.mock.calls[0][0]).toBe(
-      "請 [@Family Money Eva](/#office/member/m-eva) 和 [@外包 · O-7](/#office/worker/ow-7) 處理",
+      "請 [@Family Money Eva](/#office/member/m-eva) 和 [@O-7](/#office/worker/ow-7) 處理",
     );
   });
 

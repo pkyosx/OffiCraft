@@ -27,7 +27,6 @@ export function mentionOptionId(listId: string, index: number): string {
 export function mentionCandidates(
   members: Member[],
   workers: OutsourceWorkerView[],
-  outsourceLabel: (codename: string) => string,
   roleLabel: (member: Member) => string,
 ): MentionCandidate[] {
   const staff: MentionCandidate[] = members
@@ -46,7 +45,7 @@ export function mentionCandidates(
     return {
       kind: "worker",
       id: w.id,
-      name: outsourceLabel(w.codename),
+      name: w.codename,
       ...(onTask ? { taskNo: w.taskNo, taskTitle: w.taskTitle ?? "" } : {}),
     };
   });

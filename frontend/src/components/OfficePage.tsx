@@ -10,6 +10,7 @@ import { useMembers } from "../hooks/useMembers";
 import { useMonitoring } from "../hooks/useMonitoring";
 import { useOutsourceWorkers } from "../hooks/useOutsourceWorkers";
 import { useReplyCardWaitingCountFrom } from "../hooks/useReplyCards";
+import { useOpenTaskCountsByExecutor } from "../hooks/useTaskCount";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useChatGroups } from "../hooks/useChatGroups";
 import { useChatSuggestedRepliesContext } from "../hooks/useChatSuggestedReplies";
@@ -42,6 +43,7 @@ type ChatSlotName =
   | "onOpenDetail"
   | "onOpenTasks"
   | "waitingReplyCount"
+  | "openTaskCount"
   | "onOpenReplies"
   | "suggestedReplies"
   | "allMemberSuggestedReplies"
@@ -114,7 +116,7 @@ export function OfficePage({
    * fall back to the roster. Never raised for an explicitly requested chat. */
   onRestoredChatGone?: () => void;
 } = {}) {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   // T-66a8: the sidebar switches 正職/外包 by a top text tab (owner mockup
   // 2026-07-18), replacing the old two-stacked-groups rail. Plain component
   // state (not persisted) — the tab is a view toggle, not a route.
@@ -370,7 +372,7 @@ export function OfficePage({
     ? {
         ...blankChatPeer(
           workerPeer.id,
-          msg.outsourceLabel(workerPeer.codename),
+          workerPeer.codename,
           "outsource",
         ),
         status: toStatus(workerPresence),
@@ -439,9 +441,7 @@ export function OfficePage({
           ? isReleasedWorkerId
             ? t.office.outsource.releasedTitle
             : t.office.chatUnavailableTitle
-          : isReleasedWorkerId
-            ? msg.outsourceLabel(departedPeerName)
-            : departedPeerName,
+          : departedPeerName,
         isReleasedWorkerId ? "outsource" : "staff",
       )
     : undefined;
@@ -504,6 +504,7 @@ export function OfficePage({
 
   const chatPeerId = releasedPeer?.id ?? workerPeer?.id ?? selected?.id ?? "";
   const peerWaitingReplies = useReplyCardWaitingCountFrom(chatPeerId);
+  const openTaskCounts = useOpenTaskCountsByExecutor();
 
   if (workerDetail) {
     return (
@@ -773,6 +774,7 @@ export function OfficePage({
         slots: {
           onOpenDetail: undefined,
           onOpenTasks: undefined,
+          openTaskCount: undefined,
           ...repliesSlots(releasedPeer.id),
           suggestedReplies: undefined,
           allMemberSuggestedReplies: undefined,
@@ -803,6 +805,7 @@ export function OfficePage({
           slots: {
             onOpenDetail: () => setWorkerDetailId(workerPeer.id),
             onOpenTasks: undefined,
+            openTaskCount: undefined,
             ...repliesSlots(workerPeer.id),
             ...suggestedRepliesSlots(workerPeer.id),
             taskTypeKey: workerPeer.taskTypeKey,
@@ -832,6 +835,7 @@ export function OfficePage({
               onOpenDetail: () => setDetailId(selected.id),
               onOpenTasks: () =>
                 setRoute({ page: "tasks", executorId: selected.id }),
+              openTaskCount: openTaskCounts[selected.id] ?? 0,
               ...repliesSlots(selected.id),
               ...suggestedRepliesSlots(selected.id),
               // A staff member can hold several tasks of different types at once.

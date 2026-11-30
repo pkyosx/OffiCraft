@@ -102,8 +102,8 @@ describe("ChatArea @mention picker", () => {
     expect(options()).toEqual([
       "Mira特助",
       "Family Money Eva財務",
-      "外包 · O-7T-492Fix chat mention list",
-      "外包 · S-3",
+      "O-7T-492Fix chat mention list",
+      "S-3",
     ]);
     const first = list()!.querySelector('[role="option"]')!;
     expect(input.getAttribute("aria-activedescendant")).toBe(first.id);
@@ -115,11 +115,11 @@ describe("ChatArea @mention picker", () => {
     type("@eva");
     expect(options()).toEqual(["Family Money Eva財務"]);
     type("@T-492");
-    expect(options()).toEqual(["外包 · O-7T-492Fix chat mention list"]);
+    expect(options()).toEqual(["O-7T-492Fix chat mention list"]);
     type("@492");
-    expect(options()).toEqual(["外包 · O-7T-492Fix chat mention list"]);
+    expect(options()).toEqual(["O-7T-492Fix chat mention list"]);
     type("@mention");
-    expect(options()).toEqual(["外包 · O-7T-492Fix chat mention list"]);
+    expect(options()).toEqual(["O-7T-492Fix chat mention list"]);
     type("@財務");
     expect(options()).toEqual(["Family Money Eva財務"]);
   });
@@ -149,14 +149,14 @@ describe("ChatArea @mention picker", () => {
     type("@");
     fireEvent.keyDown(input, { key: "ArrowUp" });
     fireEvent.keyDown(input, { key: "Tab" });
-    expect(input.value).toBe("@外包 · S-3 ");
+    expect(input.value).toBe("@S-3 ");
   });
 
   it("clicking a row → picks it", () => {
     const { container, input, type } = renderChat();
     type("@");
     fireEvent.click(container.querySelectorAll('[role="option"]')[2]);
-    expect(input.value).toBe("@外包 · O-7 ");
+    expect(input.value).toBe("@O-7 ");
   });
 
   it("Esc while open → list closes, text unchanged, event consumed so the host layer stays open", () => {
@@ -201,13 +201,13 @@ describe("ChatArea @mention picker", () => {
     const { input, type } = renderChat();
     type("@Fam");
     fireEvent.keyDown(input, { key: "Enter" });
-    type("@Family Money Eva 和 @外包 · O-7 看一下 `cc @Mira`");
+    type("@Family Money Eva 和 @O-7 看一下 `cc @Mira`");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0][0]).toBe(
-      "[@Family Money Eva](/#office/member/m-eva) 和 [@外包 · O-7](/#office/worker/ow-7) 看一下 `cc @Mira`",
+      "[@Family Money Eva](/#office/member/m-eva) 和 [@O-7](/#office/worker/ow-7) 看一下 `cc @Mira`",
     );
   });
 
@@ -244,7 +244,7 @@ describe("ChatArea mention links in message bodies", () => {
         id: "c-1",
         from: "m1",
         to: "owner",
-        body: "問 [@Eva 舊名](/#office/member/m-eva) 和 [@外包 · O-9](/#office/worker/ow-9)",
+        body: "問 [@Eva 舊名](/#office/member/m-eva) 和 [@O-9](/#office/worker/ow-9)",
         ts: 1000,
         attachments: [],
         replyCardId: null,
@@ -252,7 +252,7 @@ describe("ChatArea mention links in message bodies", () => {
     ];
     const { container } = renderChat();
     const body = container.querySelector(".chat__msg-text")!;
-    expect(body.textContent).toBe("問 @Family Money Eva 和 @外包 · O-9");
+    expect(body.textContent).toBe("問 @Family Money Eva 和 @O-9");
     expect(body.querySelector("a")).toBeNull();
     const buttons = body.querySelectorAll("button.md-mention");
     expect(Array.from(buttons, (b) => b.textContent)).toEqual(["@Family Money Eva"]);
@@ -274,7 +274,7 @@ describe("ChatArea mention links in message bodies", () => {
     ];
     const { container } = renderChat();
     const button = container.querySelector("button.md-mention")!;
-    expect(button.textContent).toBe("@外包 · O-7");
+    expect(button.textContent).toBe("@O-7");
     fireEvent.click(button);
     expect(window.location.hash).toBe("#office/chat/m1/worker/ow-7");
   });

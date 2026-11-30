@@ -387,11 +387,7 @@ export function TaskCard({
   const executorName =
     task.executorKind === "staff"
       ? staffExecutorName
-      : worker
-        ? msg.outsourceLabel(worker.codename)
-        : releasedExecutorCodename
-          ? msg.outsourceLabel(releasedExecutorCodename)
-          : t.tasks.outsource;
+      : worker?.codename || releasedExecutorCodename || t.tasks.outsource;
   const executorText = unassigned
     ? t.tasks.unassigned
     : task.executorKind === "staff"
@@ -410,7 +406,7 @@ export function TaskCard({
     const live = workers.find((w) => w.id === id);
     const name =
       members.find((m) => m.id === id)?.name ??
-      (live ? msg.outsourceLabel(live.codename) : unlistedNames.get(id) ?? id);
+      (live?.codename ?? unlistedNames.get(id) ?? id);
     return docCommentRecipient(id, name, !isUnlisted(id), rosterSettled);
   };
 
@@ -2535,9 +2531,7 @@ export function TaskCard({
               {msg.taskPlanningBy(
                 task.executorKind === "staff"
                   ? staffExecutorName
-                  : worker
-                    ? msg.outsourceLabel(worker.codename)
-                    : t.tasks.outsource
+                  : worker?.codename || t.tasks.outsource
               )}
             </div>
           )

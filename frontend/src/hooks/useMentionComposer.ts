@@ -66,7 +66,6 @@ export function useMentionRoster(
       mentionCandidates(
         members,
         workers,
-        msg.outsourceLabel,
         (m) => (t.office.role as Record<string, string>)[m.role] ?? (m.roleName || ""),
       ),
     [members, workers, msg, t],
@@ -78,7 +77,7 @@ export function useMentionRoster(
       const name =
         target.kind === "member"
           ? members.find((m) => m.id === target.id)?.name
-          : worker && msg.outsourceLabel(worker.codename);
+          : worker?.codename;
       if (name === undefined) return null;
       return {
         name,

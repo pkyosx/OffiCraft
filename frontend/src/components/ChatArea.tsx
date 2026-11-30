@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
 } from "react";
 import { flushSync } from "react-dom";
 import { useI18n } from "../i18n";
@@ -331,6 +330,7 @@ export function ChatArea({
   onOpenDetail,
   onOpenTasks,
   waitingReplyCount = 0,
+  openTaskCount = 0,
   onOpenReplies,
   suggestedReplies,
   allMemberSuggestedReplies,
@@ -375,6 +375,8 @@ export function ChatArea({
   // tasks. Optional — absent = no button (an outsource peer's tasks are not
   // separable from every other worker's, so the jump would lie).
   onOpenTasks?: () => void;
+  /** This peer's open tasks — what onOpenTasks lists — for its badge. */
+  openTaskCount?: number;
   /** Waiting 請示卡 this peer opened (snoozed excluded), for the badge. */
   waitingReplyCount?: number;
   /** Jump to the 請示 page narrowed to this peer's waiting cards. */
@@ -616,10 +618,8 @@ export function ChatArea({
     const rosterName = members.find((m) => m.id === id)?.name;
     if (rosterName !== undefined) return rosterName;
     const liveCodename = workers.find((w) => w.id === id)?.codename;
-    if (liveCodename !== undefined) return msg.outsourceLabel(liveCodename);
-    const unlistedName = unlistedNames.get(id);
-    if (unlistedName === undefined) return id;
-    return id.startsWith("ow-") ? msg.outsourceLabel(unlistedName) : unlistedName;
+    if (liveCodename !== undefined) return liveCodename;
+    return unlistedNames.get(id) ?? id;
   };
   // 「寄件者 → 收件者」 — the ONE spelling of a message's direction in this
   // component. The message rows have written it this way for inter-agent
@@ -630,8 +630,6 @@ export function ChatArea({
     to: string,
     name: (id: string) => string = nameOf,
   ): string => `${name(from)} → ${name(to)}`;
-  // The composer already says it is addressing someone, so an outsource member
-  // is named there by codename alone, without the 「外包 · 」 identity label.
   const recipientNameOf = (id: string): string => {
     const codename =
       workers.find((w) => w.id === id)?.codename ??
@@ -2511,7 +2509,6 @@ export function ChatArea({
   }
 
   const showSuggestedReplies = Boolean(onSaveSuggestedReplies || onRetrySuggestedReplies) && !composerLocked;
-  const topActionCount = [Boolean(onOpenReplies), Boolean(onOpenTasks)].filter(Boolean).length;
 
   return (
     // Drag-drop staging surface: dropping files anywhere over the chat window
@@ -2575,96 +2572,96 @@ export function ChatArea({
             </div>
           ) : null}
         </div>
-        {/* The 請示卡 and task jumps beside search and the gallery toggle. Both
-         * are OPTIONAL — the caller wires them only where the jump is real. An
-         * outsource / released peer gets no task jump: its tasks are not
-         * separable (every worker collapses to the single "outsource" executor
-         * key, so a task jump would show OTHER workers' tasks too). Same
-         * no-dead-click rule as onOpenDetail above — we do not advertise a jump
-         * that would lie. Own classes, NOT chat__gallery-toggle: that class is a
-         * querySelector handle in ChatArea.gallery.test.tsx and a second element
-         * wearing it would be silently picked up instead. */}
+        {/* The 請示卡 jump, the task jump, the gallery, then search. The two
+         * jumps are OPTIONAL — the caller wires them only where the jump is
+         * real. An outsource / released peer gets no task jump: its tasks are
+         * not separable (every worker collapses to the single "outsource"
+         * executor key, so a task jump would show OTHER workers' tasks too).
+         * Same no-dead-click rule as onOpenDetail above. Own classes, NOT
+         * chat__gallery-toggle: that class is a querySelector handle in
+         * ChatArea.gallery.test.tsx and a second element wearing it would be
+         * silently picked up instead. */}
         <div
-          className={`chat__header-actions${topActionCount > 1 ? " chat__header-actions--stacked" : ""}`}
-          style={{ "--chat-header-action-cols": Math.ceil((topActionCount + 2) / 2) } as CSSProperties}
+          className={`chat__header-actions${
+            onOpenReplies && onOpenTasks ? " chat__header-actions--stacked" : ""
+          }`}
         >
-          {topActionCount > 0 && (
-            <div className="chat__header-actions-row">
-              {onOpenReplies && (
-                <button
-                  type="button"
-                  className="chat__header-action chat__header-action--badged"
-                  aria-label={t.chat.waitingRepliesLink}
-                  title={t.chat.waitingRepliesLink}
-                  data-testid="chat-header-replies"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenReplies();
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <InboxIcon size={17} />
-                  {waitingReplyCount > 0 && (
-                    <span className="nav-tab__badge" data-testid="chat-header-replies-badge">
-                      {waitingReplyCount > 99 ? "99+" : waitingReplyCount}
-                    </span>
-                  )}
-                </button>
+          {onOpenReplies && (
+            <button
+              type="button"
+              className="chat__header-action chat__header-action--badged"
+              aria-label={t.chat.waitingRepliesLink}
+              title={t.chat.waitingRepliesLink}
+              data-testid="chat-header-replies"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenReplies();
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <InboxIcon size={17} />
+              {waitingReplyCount > 0 && (
+                <span className="nav-tab__badge" data-testid="chat-header-replies-badge">
+                  {waitingReplyCount > 99 ? "99+" : waitingReplyCount}
+                </span>
               )}
-              {onOpenTasks && (
-                <button
-                  type="button"
-                  className="chat__header-action"
-                  aria-label={t.chat.tasksLink}
-                  title={t.chat.tasksLink}
-                  data-testid="chat-header-tasks"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenTasks();
-                  }}
-                  onKeyDown={(e) => e.stopPropagation()}
-                >
-                  <TasksIcon size={17} />
-                </button>
-              )}
-            </div>
+            </button>
           )}
-          <div className="chat__header-actions-row">
+          {onOpenTasks && (
             <button
               type="button"
-              className="chat__search-toggle"
-              aria-label={t.chat.searchOpen}
-              title={t.chat.searchOpen}
-              aria-expanded={searchMode}
-              data-testid="chat-header-search"
+              className="chat__header-action chat__header-action--badged"
+              aria-label={openTaskCount > 0 ? msg.chatTasksLinkCounted(openTaskCount) : t.chat.tasksLink}
+              title={t.chat.tasksLink}
+              data-testid="chat-header-tasks"
               onClick={(e) => {
                 e.stopPropagation();
-                if (searchMode) exitSearch();
-                else setSearchMode(true);
+                onOpenTasks();
               }}
               onKeyDown={(e) => e.stopPropagation()}
             >
-              <SearchIcon size={17} />
+              <TasksIcon size={17} />
+              {openTaskCount > 0 && (
+                <span className="nav-tab__badge" data-testid="chat-header-tasks-badge">
+                  {openTaskCount > 99 ? "99+" : openTaskCount}
+                </span>
+              )}
             </button>
-            {/* M2-3: the conversation's file & image gallery toggle. The header
-             * itself may be clickable (open detail) — stopPropagation keeps the
-             * gallery click/keys from bubbling into that. */}
-            <button
-              type="button"
-              className="chat__gallery-toggle"
-              aria-label={t.chat.galleryLabel}
-              title={t.chat.galleryLabel}
-              aria-expanded={galleryOpen}
-              onClick={(e) => {
-                e.stopPropagation();
-                setGalleryOpen((v) => !v);
-                setSearchListOpen(false);
-              }}
-              onKeyDown={(e) => e.stopPropagation()}
-            >
-              <ImageIcon size={17} />
-            </button>
-          </div>
+          )}
+          {/* M2-3: the conversation's file & image gallery toggle. The header
+           * itself may be clickable (open detail) — stopPropagation keeps the
+           * gallery click/keys from bubbling into that. */}
+          <button
+            type="button"
+            className="chat__gallery-toggle"
+            aria-label={t.chat.galleryLabel}
+            title={t.chat.galleryLabel}
+            aria-expanded={galleryOpen}
+            onClick={(e) => {
+              e.stopPropagation();
+              setGalleryOpen((v) => !v);
+              setSearchListOpen(false);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <ImageIcon size={17} />
+          </button>
+          <button
+            type="button"
+            className="chat__search-toggle"
+            aria-label={t.chat.searchOpen}
+            title={t.chat.searchOpen}
+            aria-expanded={searchMode}
+            data-testid="chat-header-search"
+            onClick={(e) => {
+              e.stopPropagation();
+              if (searchMode) exitSearch();
+              else setSearchMode(true);
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <SearchIcon size={17} />
+          </button>
         </div>
       </header>
       {searchMode && (

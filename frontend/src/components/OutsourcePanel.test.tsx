@@ -11,7 +11,7 @@
 //      sub-line; there is no more per-panel head/collapse toggle.
 //   4. Clicking a row opens a CHAT CHANNEL with that worker: the worker id
 //      rides the SAME chatId hash slot (#office/chat/<ow-id>) and the chat
-//      header shows 「外包 · 代號」 (the member ChatArea, reused) over the
+//      header shows the codename (the member ChatArea, reused) over the
 //      SAME task line as the rail row ([task-id chip → type], shared
 //      OutsourceTaskLine, no dot — owner 2026-07-16: 兩邊顯示一樣的東西);
 //      a task-id chip (row or header) instead jumps to the task card
@@ -139,7 +139,6 @@ describe("OutsourcePanel", () => {
 
     const { findByTestId, unmount } = renderOutsource();
     const row = await findByTestId("outsource-row-ow-a");
-    // line 1 is the bare codename; the activity dialog and chat header keep 「外包 · 代號」.
     expect(row.querySelector(".outsource-row__codename")!.textContent).toBe("O-7");
     // The PRESENCE dot is on the avatar's corner (PresenceAvatar, the same on
     // every identity surface), beside the detail button rather than inside it;
@@ -314,7 +313,7 @@ describe("OutsourcePanel", () => {
     const icon = await findByTestId("activity-icon-ow-dlg");
     fireEvent.click(icon);
     expect(window.location.hash).toBe(before);
-    const dialog = screen.getByRole("dialog", { name: "外包 · D-1 · 運行狀況" });
+    const dialog = screen.getByRole("dialog", { name: "D-1 · 運行狀況" });
     expect(dialog.querySelector(".activity-dialog__head > .mp-activity__state-icon")!.getAttribute("aria-label")).toBe("等待中");
     expect(dialog.querySelector(".mp-activity__head")).toBeNull();
     expect(dialog.querySelector(".mp-activity__summary")).toBeNull();
@@ -766,10 +765,10 @@ describe("OutsourcePanel", () => {
 
     // The worker id rides the SAME chatId hash slot as a member chat.
     expect(window.location.hash).toBe("#office/chat/ow-1");
-    // ChatArea header: 「外包 · 代號」 + the SAME task line the rail row shows
+    // ChatArea header: the codename + the SAME task line the rail row shows
     // (owner 2026-07-16: 兩邊顯示一樣的東西 — [task-id chip → type]), and NO dot
     // (presence lives only in the rail row).
-    await findByText("外包 · H-3");
+    await findByText("H-3");
     const sub = await findByTestId("outsource-chat-sub");
     const chip = within(sub).getByTestId("outsource-chat-task-ow-1");
     const typeLine = within(sub).getByTestId("outsource-chat-type-ow-1");

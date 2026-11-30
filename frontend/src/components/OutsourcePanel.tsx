@@ -132,7 +132,7 @@ export function OutsourcePanel({
   /** The owner's groups for this tab; without it the list is plain rows. */
   grouping?: ChatGrouping;
 }) {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   const byId = new Map(workers.map((w) => [w.id, w]));
   const rowProps = (w: OutsourceWorkerView) => ({
     worker: w,
@@ -164,7 +164,7 @@ export function OutsourcePanel({
           testId="outsource-list"
           ids={workers.map((w) => w.id)}
           workers={workers}
-          nameOf={(id) => msg.outsourceLabel(byId.get(id)?.codename ?? id)}
+          nameOf={(id) => byId.get(id)?.codename ?? id}
           unreadOf={(id) => byId.get(id)?.unreadCount ?? 0}
           factsOf={(id) => {
             const w = byId.get(id)!;
@@ -172,7 +172,7 @@ export function OutsourcePanel({
               presence: presenceVisual(w.presence),
               activity: shownActivity(w.activity, w.presence)?.state ?? null,
               names: [
-                msg.outsourceLabel(w.codename),
+                w.codename,
                 taskTypeLabel(t, w.taskTypeKey ?? "", w.taskTypeName ?? "") || t.tasks.adhoc,
               ],
             };
@@ -208,7 +208,7 @@ function OutsourceRow({
   onOpenTask: (taskId: string) => void;
   sortable?: ChatGroupRow;
 }) {
-  const { t, msg } = useI18n();
+  const { t } = useI18n();
   // Badge suppression parity with MemberCard: the open, WATCHED conversation
   // consumes reads immediately, so its row never accumulates a badge — but a
   // backgrounded window genuinely accumulates unread and must show it.
@@ -260,12 +260,11 @@ function OutsourceRow({
           </button>
         </PresenceAvatar>
         <span className="outsource-row__body">
-          {/* line 1 — the bare codename; other surfaces keep msg.outsourceLabel. */}
           <span className="outsource-row__line">
             <NameWithActivity
               activity={w.activity}
               presence={w.presence}
-              memberName={msg.outsourceLabel(w.codename)}
+              memberName={w.codename}
               testId={`activity-icon-${w.id}`}
               layout="list"
             >

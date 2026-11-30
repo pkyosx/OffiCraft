@@ -123,7 +123,7 @@ export function MonitorSessionPresenceStory() {
                     key={w.id}
                     worker={w}
                     session={mkSession(w.id, w.codename)}
-                    cells={cells(`外包 · ${w.codename}`)}
+                    cells={cells(w.codename)}
                     dash="—"
                     onOpen={noop}
                   />

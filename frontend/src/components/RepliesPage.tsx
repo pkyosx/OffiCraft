@@ -1158,27 +1158,19 @@ export function RepliesPage({
 
   // Resolve the initiating member for a card. A card can outlive its member
   // (removed roster row) — fall back to the name the per-id read serves, then
-  // the raw id, never fabricate. `name` is the label lists use (外包 · 代號);
-  // the opener chip shows `chipName`, the bare name (owner).
-  function whoOfId(fromId: string): { name: string; chipName: string } {
+  // the raw id, never fabricate.
+  function whoOfId(fromId: string): string {
     const m = members.find((x) => x.id === fromId);
-    if (!m || m.kind === "outsource") {
-      const name = askerNames.get(fromId);
-      if (name === undefined) return { name: fromId, chipName: fromId };
-      return {
-        name: fromId.startsWith("ow-") ? msg.outsourceLabel(name) : name,
-        chipName: name,
-      };
-    }
-    return { name: m.name, chipName: m.name };
+    if (!m || m.kind === "outsource") return askerNames.get(fromId) ?? fromId;
+    return m.name;
   }
-  function whoOf(card: ReplyCardRow): { name: string; chipName: string } {
+  function whoOf(card: ReplyCardRow): string {
     return whoOfId(card.from);
   }
   const docCommentRecipientFor = (id: string) =>
     docCommentRecipient(
       id,
-      whoOfId(id).name,
+      whoOfId(id),
       members.some((m) => m.id === id),
       rosterLoaded,
     );
@@ -1202,7 +1194,7 @@ export function RepliesPage({
   const openerOptions: MultiSelectOption[] = [...openerCounts.keys()]
     .map((id) => ({
       value: id,
-      label: whoOfId(id).name,
+      label: whoOfId(id),
       count: openerCounts.get(id) ?? 0,
     }))
     .concat(
@@ -1210,7 +1202,7 @@ export function RepliesPage({
         .filter((id) => !openerCounts.has(id))
         .map((id) => ({
           value: id,
-          label: whoOfId(id).name,
+          label: whoOfId(id),
           count: 0,
         }))
     )
@@ -1451,11 +1443,10 @@ export function RepliesPage({
    * staff asker's role or an outsource asker's current task, as on the office
    * rail — only its type when that task is the card's own 相關任務. */
   function renderAsker(row: ReplyCardRow) {
-    const who = whoOf(row);
     const asker = members.find((x) => x.id === row.from);
     return (
       <PersonBlock
-        name={who.chipName}
+        name={whoOf(row)}
         avatar={{
           kind: avatarKindForMember(asker ?? { id: row.from }),
           src:

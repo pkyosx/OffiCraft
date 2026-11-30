@@ -486,7 +486,7 @@ export function WorkerDetailPanel({
         <div className="mp-identity__line">
           <NameWithActivity activity={worker.activity} presence={worker.presence} testId="worker-detail-identity-activity" layout="group">
             <span className="outsource-row__codename">
-              {msg.outsourceLabel(worker.codename)}
+              {worker.codename}
             </span>
           </NameWithActivity>
         </div>
@@ -772,7 +772,7 @@ export function WorkerDetailPanel({
                   fabricated codename for an id we can no longer resolve. */}
               <span className="outsource-row__codename">
                 {worker.codename
-                  ? msg.outsourceLabel(worker.codename)
+                  ? worker.codename
                   : t.office.outsource.releasedTitle}
               </span>
             </div>

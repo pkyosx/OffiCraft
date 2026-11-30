@@ -134,9 +134,9 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
 
     const row = await screen.findByTestId("mon-outsource-row");
     const cells = within(row);
-    // outsource identity label 「外包 · 代號」 (T-3ed8) + task-context sub-line
+    // codename + task-context sub-line
     // (so the reader sees WHAT it does)
-    expect(cells.getByText("外包 · O-7")).toBeTruthy();
+    expect(cells.getByText("O-7")).toBeTruthy();
     expect(cells.getByText("Migrate the billing importer")).toBeTruthy();
     // machine / account / model — all three off the SESSION. The worker DTO's
     // own "mbp5" / "pool@example.test" are the dispatch target and the DTO's
@@ -198,7 +198,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
 
     const row = await screen.findByTestId("mon-outsource-row");
     // codename still shows; every unreported column is a dash (never fabricated)
-    expect(within(row).getByText("外包 · O-9")).toBeTruthy();
+    expect(within(row).getByText("O-9")).toBeTruthy();
     const dashCells = within(row).getAllByText("—");
     // machine, account, model, context, est.$, and the task-context sub-line
     expect(dashCells.length).toBeGreaterThanOrEqual(5);
@@ -373,7 +373,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
 
     const row = await screen.findByTestId("mon-outsource-row");
     // identity survives; every telemetry column is the honest dash
-    expect(within(row).getByText("外包 · O-7")).toBeTruthy();
+    expect(within(row).getByText("O-7")).toBeTruthy();
     expect(within(row).queryByText("high")).toBeNull();
     expect(within(row).queryByText("opus-4.8")).toBeNull();
     expect(within(row).queryByText("$7")).toBeNull();

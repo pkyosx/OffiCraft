@@ -67,9 +67,9 @@ describe("OfficePage — 返回 from a #from/<page> deep-linked detail panel", (
     const { container, findAllByText } = renderOffice();
 
     // We actually reached the worker panel (not a self-healed roster view) —
-    // codename renders combined as "外包 · O-77" (t.office.outsource.label,
-    // matched in more than one place, e.g. panel + terminal-attach snippet).
-    expect((await findAllByText("外包 · O-77")).length).toBeGreaterThan(0);
+    // the codename is matched in more than one place, e.g. panel +
+    // terminal-attach snippet.
+    expect((await findAllByText("O-77")).length).toBeGreaterThan(0);
 
     const back = container.querySelector(".mp__back")!;
     expect(back.textContent).toContain(zh.mp.backToReplies);
@@ -123,7 +123,7 @@ describe("OfficePage — 返回 from a #from/<page> deep-linked detail panel", (
     window.location.hash = `#office/worker/${workerId}/from/tasks/task-worker`;
     const { container, findAllByText } = renderOffice();
 
-    expect((await findAllByText("外包 · O-78")).length).toBeGreaterThan(0);
+    expect((await findAllByText("O-78")).length).toBeGreaterThan(0);
 
     const back = container.querySelector(".mp__back")!;
     expect(back.textContent).toContain(zh.mp.backToTasks);

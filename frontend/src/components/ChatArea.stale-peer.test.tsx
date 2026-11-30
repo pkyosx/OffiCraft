@@ -109,7 +109,7 @@ function mkMember(id: string, name: string, kind: Member["kind"]): Member {
 }
 
 const kyle = mkMember(KYLE, "Kyle", "assistant");
-const worker = mkMember(WORKER, "外包 · O-148", "outsource");
+const worker = mkMember(WORKER, "O-148", "outsource");
 
 function view(m: Member) {
   return (
@@ -201,7 +201,7 @@ describe("ChatArea — a stale post-send refetch never repaints this window", ()
     expect(container.textContent).not.toContain("KYLE-DM");
     expect(container.textContent).not.toContain("TO-KYLE");
     expect(container.querySelector(".chat__header-name")?.textContent).toBe(
-      "外包 · O-148",
+      "O-148",
     );
   });
 

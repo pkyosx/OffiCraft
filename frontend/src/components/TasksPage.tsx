@@ -54,33 +54,11 @@ import "./office.css"; // chat composer classes the embedded ReplyComposer reuse
 import "./replies.css"; // shared reply-card interior styles (embedded cards)
 import "./list-head.css";
 import "./tasks.css";
-import { TERMINAL_TASK_STATUSES as TERMINAL } from "../lib/taskStatus";
-
-const STATUS_OPTIONS = [
-  "not_started",
-  "in_progress",
-  "waiting_owner",
-  "waiting_external",
-  // 可結案 — DERIVED and NOT terminal, so it sits with the other work states and
-  // is checked by DEFAULT_STATUS below: a task nobody has closed yet is exactly
-  // what the page opens on.
-  "ready_for_done",
-  // "reassigning" is NO LONGER a status (T-9ca5) — it moved to the orthogonal
-  // `task.lock`. It stays a 狀態-filter row for continuity, but its predicate
-  // keys off task.lock (on the server) and its label off lockReassigning.
-  "reassigning",
-  "done",
-  "terminated",
-  "duplicated",
-];
-
-// 一進頁面預設排除 TERMINAL 的每一個狀態（清單見 lib/taskStatus 那個常數，不在這裡抄第二份；
-// 這一行原本寫「兩個終態 (done / terminated)」，比 TERMINAL 少列一個。它在本 repo
-// 的第一顆 commit 裡就已經是這樣寫，所以是什麼時候開始對不上的，從這裡查不到）
-// — the status filter opens with
-// every NON-terminal status checked, so the page shows only live tasks and the
-// exclusion is visible (and undoable) right there in the 狀態 dropdown (T-be18).
-const DEFAULT_STATUS = STATUS_OPTIONS.filter((s) => !TERMINAL.has(s));
+import {
+  TERMINAL_TASK_STATUSES as TERMINAL,
+  TASK_STATUS_FILTER_OPTIONS as STATUS_OPTIONS,
+  OPEN_TASK_STATUS_FILTER as DEFAULT_STATUS,
+} from "../lib/taskStatus";
 
 const GROUP_BY_OPTIONS = ["none", "due", "priority", "executor", "type", "status"] as const;
 type GroupBy = (typeof GROUP_BY_OPTIONS)[number] & TaskGroupBy;
@@ -352,7 +330,7 @@ export function TasksPage() {
     label: k === "all" ? t.tasks.filterDueAll : dueFilterLabel(t.tasks, k),
   }));
   const statusGroups: MultiSelectGroup[] = [
-    { value: "open", label: t.tasks.openTitle, members: DEFAULT_STATUS },
+    { value: "open", label: t.tasks.openTitle, members: [...DEFAULT_STATUS] },
     { value: "closed", label: t.tasks.closedTitle, members: [...TERMINAL] },
   ];
   const statusFilterOptions: MultiSelectOption[] = STATUS_OPTIONS.map((s) => ({

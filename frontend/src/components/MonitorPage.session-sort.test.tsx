@@ -231,9 +231,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
       accounts: [],
       machines: [],
       // Zoe BEFORE Ada: the member lane keeps the order the feed gave it. A
-      // default that is secretly "sorted by 成員" would swap these two — and
-      // could not be caught by the member-vs-worker split alone, because the
-      // 外包 · prefix is CJK and sorts after Latin names anyway.
+      // default that is secretly "sorted by 成員" would swap these two.
       sessions: [
         session({ id: "mem-zoe", name: "Zoe" }),
         session({ id: "mem-ada", name: "Ada" }),
@@ -249,8 +247,8 @@ describe("MonitorPage AI Sessions — column sort", () => {
     expect(memberNames()).toEqual([
       "Zoe",
       "Ada",
-      "外包 · O-7",
-      "外包 · O-9",
+      "O-7",
+      "O-9",
     ]);
   });
 
@@ -264,7 +262,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
     renderMonitor();
 
     await screen.findAllByTestId("mon-outsource-row");
-    expect(memberNames()).toEqual(["外包 · O-9", "外包 · O-7"]);
+    expect(memberNames()).toEqual(["O-9", "O-7"]);
   });
 
   // ── A2: two states, and the merge a click produces ───────────────────────

@@ -80,8 +80,8 @@ for (const language of ["zh", "en"] as const) {
       const expected: [string, string][] = [
         ["Seth", "seth"],
         ["Mira", "mira"],
-        ["外包 · O-581", "O-581"],
-        ["外包 · O-582", "O-582"],
+        ["O-581", "O-581"],
+        ["O-582", "O-582"],
       ];
       expect(new Set(Object.values(probe.office)).size, "fixture must cover distinct states").toBe(3);
 

@@ -20,6 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import type { TaskCountView } from "../api/adapter";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
+import { OPEN_TASK_STATUS_FILTER } from "../lib/taskStatus";
 
 // A client clock ahead of the server's sees the change moment as already past
 // while the server still answers the same moment; without a floor that is a
@@ -73,6 +74,59 @@ export function useTaskCount(): TaskCountView {
     const timer = setTimeout(() => refetchRef.current(), delay);
     return () => clearTimeout(timer);
   }, [counts]);
+
+  return counts;
+}
+
+const NO_COUNTS: Readonly<Record<string, number>> = {};
+
+/** Each staff member's open-task count, keyed by member id — the chat header's
+ * 任務 badge. It is the 任務頁 executor filter's own count asked with the
+ * default 未結案 status set, so the badge counts exactly the tasks the button
+ * opens. One request for everyone, refetched on "task" deltas; an event that
+ * lands while a read is in flight queues one more read, since that read was
+ * sent before the change. A failed read shows no counts. */
+export function useOpenTaskCountsByExecutor(): Readonly<Record<string, number>> {
+  const [counts, setCounts] = useState<Readonly<Record<string, number>>>(NO_COUNTS);
+
+  useEffect(() => {
+    let alive = true;
+    let inFlight = false;
+    let again = false;
+
+    const refetch = () => {
+      if (inFlight) {
+        again = true;
+        return;
+      }
+      inFlight = true;
+      api
+        .getTaskPageCount({ statuses: [...OPEN_TASK_STATUS_FILTER] })
+        .then((c) => {
+          if (alive) setCounts(c.executorCounts);
+        })
+        .catch((e) => {
+          console.warn("useOpenTaskCountsByExecutor: fetch failed", e);
+          if (alive) setCounts(NO_COUNTS);
+        })
+        .finally(() => {
+          inFlight = false;
+          if (alive && again) {
+            again = false;
+            refetch();
+          }
+        });
+    };
+
+    refetch();
+    const unsubscribe = api.subscribeEvents((topic) => {
+      if (topic === "task") refetch();
+    });
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, []);
 
   return counts;
 }

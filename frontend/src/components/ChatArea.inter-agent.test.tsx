@@ -293,8 +293,8 @@ describe("ChatArea inter-agent thread", () => {
     const names = Array.from(
       container.querySelectorAll(".chat__msg-name"),
     ).map((n) => n.textContent);
-    expect(names).toContain("外包 · X-1");
-    expect(names).toContain("Alma → 外包 · X-1");
+    expect(names).toContain("X-1");
+    expect(names).toContain("Alma → X-1");
     expect(names.join()).not.toContain("ow-533c0c4f9dba");
   });
 
@@ -308,7 +308,7 @@ describe("ChatArea inter-agent thread", () => {
     const names = Array.from(
       container.querySelectorAll(".chat__msg-name"),
     ).map((n) => n.textContent);
-    expect(names).toEqual(["外包 · R-2"]);
+    expect(names).toEqual(["R-2"]);
   });
 
   it("under a dismissed staff sender the label is its lazily-resolved plain name, not the raw id", () => {

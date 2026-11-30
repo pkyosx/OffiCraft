@@ -114,169 +114,193 @@ for (const width of [390, 1280]) {
   });
 }
 
-async function headerBoxes(cmp: import("@playwright/test").Locator) {
-  const box = async (sel: string) => (await cmp.locator(sel).boundingBox())!;
-  return {
-    header: await box(".chat__header"),
-    name: await box(".chat__header-text"),
-    top: [await box("[data-testid=chat-header-replies]"), await box("[data-testid=chat-header-tasks]")],
-    bottom: [await box("[data-testid=chat-header-search]"), await box(".chat__gallery-toggle")],
-  };
-}
+type HeaderBox = { x: number; y: number; width: number; height: number };
 
-const inside = (b: { x: number; y: number; width: number; height: number }, h: typeof b) => {
+const inside = (b: HeaderBox, h: HeaderBox) => {
   expect(b.x).toBeGreaterThanOrEqual(h.x);
   expect(b.x + b.width).toBeLessThanOrEqual(h.x + h.width);
   expect(b.y).toBeGreaterThanOrEqual(h.y);
   expect(b.y + b.height).toBeLessThanOrEqual(h.y + h.height);
 };
 
-const rowTops = async (cmp: import("@playwright/test").Locator) =>
+const headerButtons = async (cmp: import("@playwright/test").Locator) =>
   cmp.locator(".chat__header-actions button").evaluateAll((els) =>
-    els.map((el) => ({
-      id: el.getAttribute("data-testid") ?? el.className,
-      top: Math.round(el.getBoundingClientRect().top),
-      right: Math.round(el.getBoundingClientRect().right),
-    })),
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        id: el.getAttribute("data-testid") ?? el.className,
+        box: { x: r.x, y: r.y, width: r.width, height: r.height },
+        top: Math.round(r.top),
+        right: Math.round(r.right),
+      };
+    }),
   );
-const splitRows = (buttons: { id: string; top: number; right: number }[]) => {
+type HeaderButton = Awaited<ReturnType<typeof headerButtons>>[number];
+const splitRows = (buttons: HeaderButton[]) => {
   const tops = [...new Set(buttons.map((b) => b.top))].sort((a, b) => a - b);
   return tops.map((t) => buttons.filter((b) => b.top === t));
 };
 
-for (const width of [320, 375, 390]) {
-  test(`${width}px: the staff header's four buttons wrap into two right-aligned rows of two, leaving a long name whole without growing the header; an outsource header's three sit in one row`, async ({ mount, page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    const name = "GF Eva Slack Inbox";
-    const bare = await mount(<ChatSuggestedRepliesStory name={name} />);
-    const bareHeight = (await bare.locator(".chat__header").boundingBox())!.height;
-    await bare.unmount();
+const SEARCH = "chat-header-search";
+const REPLIES = "chat-header-replies";
+const TASKS = "chat-header-tasks";
+const GALLERY = "chat__gallery-toggle";
 
-    const cmp = await mount(<ChatSuggestedRepliesStory replies={["繼續"]} allHeaderButtons waitingReplies={3} name={name} />);
-    const { header, name: text, top, bottom } = await headerBoxes(cmp);
-    [...top, ...bottom].forEach((b) => {
-      inside(b, header);
-      expect(b.width).toBeGreaterThanOrEqual(30);
-      expect(b.height).toBeGreaterThanOrEqual(30);
-    });
-    const rows = splitRows(await rowTops(cmp));
-    expect(rows.map((r) => r.map((b) => b.id))).toEqual([
-      ["chat-header-replies", "chat-header-tasks"],
-      ["chat-header-search", "chat__gallery-toggle"],
-    ]);
-    expect(rows[0][1].right).toBe(rows[1][1].right);
-    for (const row of [top, bottom]) {
-      row.forEach((b, i) => {
-        if (i > 0) expect(b.x).toBeGreaterThanOrEqual(row[i - 1].x + row[i - 1].width);
+for (const width of [320, 375, 390, 1440]) {
+  for (const language of ["zh", "en"] as const) {
+    for (const outsource of [false, true]) {
+      const who = outsource ? "outsource" : "staff";
+      const desktop = width > 720;
+      const oneRow = desktop || outsource;
+      test(`${width}px ${language} ${who} header: ${
+        oneRow
+          ? `one row — 請示卡${outsource ? "" : ", 任務"}, files, search${desktop ? " — 12px apart" : ""}`
+          : "請示卡 + 任務 on top, files + search under them, right-aligned"
+      }, inside the header, ${
+        outsource && !desktop ? "a long name ellipsized" : "a long name whole"
+      }, without growing the header`, async ({ mount, page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
+        const name = "GF Eva Slack Inbox";
+        const bare = await mount(<ChatSuggestedRepliesStory name={name} outsource={outsource} />);
+        const bareHeight = (await bare.locator(".chat__header").boundingBox())!.height;
+        await bare.unmount();
+
+        const cmp = await mount(
+          <ChatSuggestedRepliesStory
+            replies={["繼續"]}
+            allHeaderButtons
+            outsource={outsource}
+            waitingReplies={3}
+            openTasks={5}
+            name={name}
+          />,
+        );
+        const header = (await cmp.locator(".chat__header").boundingBox())!;
+        const text = (await cmp.locator(".chat__header-text").boundingBox())!;
+        const buttons = await headerButtons(cmp);
+        expect(buttons.map((b) => b.id)).toEqual(outsource ? [REPLIES, GALLERY, SEARCH] : [REPLIES, TASKS, GALLERY, SEARCH]);
+        for (const b of buttons) {
+          inside(b.box, header);
+          expect(b.box.width).toBeGreaterThanOrEqual(30);
+          expect(b.box.height).toBeGreaterThanOrEqual(30);
+        }
+        const rows = splitRows(buttons);
+        if (oneRow) {
+          expect(rows).toHaveLength(1);
+          buttons.forEach((b, i) => {
+            if (i > 0) {
+              const gap = b.box.x - (buttons[i - 1].box.x + buttons[i - 1].box.width);
+              if (desktop) expect(gap).toBeCloseTo(12, 0);
+              else expect(gap).toBeGreaterThanOrEqual(0);
+            }
+          });
+        } else {
+          expect(rows.map((r) => r.map((b) => b.id))).toEqual([
+            [REPLIES, TASKS],
+            [GALLERY, SEARCH],
+          ]);
+          expect(rows[0][1].right).toBe(rows[1][1].right);
+          for (const row of rows) {
+            row.forEach((b, i) => {
+              if (i > 0) expect(b.box.x).toBeGreaterThanOrEqual(row[i - 1].box.x + row[i - 1].box.width);
+            });
+          }
+        }
+        const leftmost = Math.min(...buttons.map((b) => b.box.x));
+        expect(text.x + text.width).toBeLessThanOrEqual(leftmost);
+        const nameSpan = cmp.locator(".chat__header-name > span:last-child");
+        if (outsource && !desktop) {
+          expect(await nameSpan.evaluate((el) => getComputedStyle(el).textOverflow)).toBe("ellipsis");
+        } else {
+          expect(await nameSpan.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+        }
+        expect(header.height).toBeCloseTo(bareHeight, 0);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       });
     }
-    expect(text.x + text.width).toBeLessThanOrEqual(top[0].x);
-    const nameSpan = cmp.locator(".chat__header-name > span:last-child");
-    expect(await nameSpan.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    expect(header.height).toBeCloseTo(bareHeight, 0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await cmp.unmount();
-
-    const bareOutsource = await mount(<ChatSuggestedRepliesStory outsource name={name} />);
-    const bareOutsourceHeight = (await bareOutsource.locator(".chat__header").boundingBox())!.height;
-    await bareOutsource.unmount();
-    const outsource = await mount(
-      <ChatSuggestedRepliesStory replies={["繼續"]} allHeaderButtons outsource waitingReplies={3} name={name} />,
-    );
-    const outsourceRows = splitRows(await rowTops(outsource));
-    expect(outsourceRows.map((r) => r.map((b) => b.id))).toEqual([
-      ["chat-header-replies", "chat-header-search", "chat__gallery-toggle"],
-    ]);
-    expect((await outsource.locator(".chat__header").boundingBox())!.height).toBeCloseTo(bareOutsourceHeight, 0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  });
+  }
 }
 
-test("390px: with three or fewer buttons, they sit in one row at the header's right edge without growing the header", async ({ mount, page }) => {
+test("390px: with no jump button, files and search sit in one row at the header's right edge", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  const name = "GF Eva Slack Inbox";
-  const heights: number[] = [];
-  for (const waitingReplies of [undefined, 3]) {
-    const cmp = await mount(<ChatSuggestedRepliesStory replies={["繼續"]} waitingReplies={waitingReplies} name={name} />);
-    const header = (await cmp.locator(".chat__header").boundingBox())!;
-    const text = (await cmp.locator(".chat__header-name").boundingBox())!;
-    const row = [
-      ...(waitingReplies ? [(await cmp.getByTestId("chat-header-replies").boundingBox())!] : []),
-      (await cmp.getByTestId("chat-header-search").boundingBox())!,
-      (await cmp.locator(".chat__gallery-toggle").boundingBox())!,
-    ];
-    row.forEach((b, i) => {
-      inside(b, header);
-      expect(b.y).toBeCloseTo(row[0].y, 0);
-      if (i > 0) expect(b.x).toBeGreaterThanOrEqual(row[i - 1].x + row[i - 1].width);
-    });
-    const last = row[row.length - 1];
-    expect(header.x + header.width - (last.x + last.width)).toBeLessThanOrEqual(12);
-    expect(text.x + text.width).toBeLessThanOrEqual(row[0].x);
-    heights.push(header.height);
-    await cmp.unmount();
-  }
-  expect(heights[1]).toBeCloseTo(heights[0], 0);
-});
-
-test("1280px: all four header buttons stay in one row, 12px apart", async ({ mount, page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const cmp = await mount(<ChatSuggestedRepliesStory replies={["繼續"]} allHeaderButtons waitingReplies={3} name="GF Eva Slack Inbox" />);
-  const { header, top, bottom } = await headerBoxes(cmp);
-  const row = [...top, ...bottom];
+  const cmp = await mount(<ChatSuggestedRepliesStory replies={["繼續"]} name="GF Eva Slack Inbox" />);
+  const header = (await cmp.locator(".chat__header").boundingBox())!;
+  const text = (await cmp.locator(".chat__header-name").boundingBox())!;
+  const row = [
+    (await cmp.locator(".chat__gallery-toggle").boundingBox())!,
+    (await cmp.getByTestId(SEARCH).boundingBox())!,
+  ];
   row.forEach((b, i) => {
     inside(b, header);
     expect(b.y).toBeCloseTo(row[0].y, 0);
-    if (i > 0) expect(b.x - (row[i - 1].x + row[i - 1].width)).toBeCloseTo(12, 0);
+    if (i > 0) expect(b.x).toBeGreaterThanOrEqual(row[i - 1].x + row[i - 1].width);
   });
+  const last = row[row.length - 1];
+  expect(header.x + header.width - (last.x + last.width)).toBeLessThanOrEqual(12);
+  expect(text.x + text.width).toBeLessThanOrEqual(row[0].x);
 });
 
-for (const width of [390, 430]) {
+for (const width of [390, 430, 1440]) {
   for (const outsource of [false, true]) {
-    test(`${width}px ${outsource ? "outsource" : "staff"} header: the 請示卡 jump is the left-most action, its 99+ badge inside it, nothing overlapping`, async ({ mount, page }) => {
+    test(`${width}px ${outsource ? "outsource" : "staff"} header: each 99+ badge sits inside its own button, on top, nothing overlapping`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 800 });
       const cmp = await mount(
-        <ChatSuggestedRepliesStory replies={["繼續"]} allHeaderButtons outsource={outsource} waitingReplies={120} name="GF Eva Slack Inbox" />
+        <ChatSuggestedRepliesStory
+          replies={["繼續"]}
+          allHeaderButtons
+          outsource={outsource}
+          waitingReplies={120}
+          openTasks={150}
+          name="GF Eva Slack Inbox"
+        />
       );
       await expect(cmp.getByTestId("chat-header-replies-badge")).toHaveText("99+");
+      if (!outsource) await expect(cmp.getByTestId("chat-header-tasks-badge")).toHaveText("99+");
       const m = await cmp.locator(".chat__header").evaluate((header) => {
         const box = (el: Element) => {
           const r = el.getBoundingClientRect();
           return { x: r.x, y: r.y, w: r.width, h: r.height };
         };
         const buttons = [...header.querySelectorAll(".chat__header-actions button")];
-        const badge = header.querySelector("[data-testid=chat-header-replies-badge]")!;
-        const b = badge.getBoundingClientRect();
-        const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+        const badges = [...header.querySelectorAll(".chat__header-actions .nav-tab__badge")].map((badge) => {
+          const b = badge.getBoundingClientRect();
+          const hit = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+          return {
+            owner: badge.closest("button")!.getAttribute("data-testid")!,
+            ...box(badge),
+            onTop: hit !== null && badge.contains(hit),
+          };
+        });
         return {
           header: box(header),
           name: box(header.querySelector(".chat__header-text")!),
           buttons: buttons.map((el) => ({ id: el.getAttribute("data-testid") ?? el.className, ...box(el) })),
-          badge: box(badge),
-          badgeOnTop: hit !== null && badge.contains(hit),
+          badges,
           pageFits: document.documentElement.scrollWidth <= window.innerWidth,
         };
       });
-      console.log(`@${width} ${outsource ? "outsource" : "staff"} ` + JSON.stringify(m));
 
-      const [replies, ...others] = m.buttons;
-      expect(replies.id).toBe("chat-header-replies");
-      expect(others).toHaveLength(outsource ? 2 : 3);
-      for (const o of others) expect(replies.x).toBeLessThanOrEqual(o.x + 0.5);
+      expect(m.badges.map((b) => b.owner)).toEqual(outsource ? [REPLIES] : [REPLIES, TASKS]);
       type Box = { x: number; y: number; w: number; h: number };
       const overlaps = (a: Box, b: Box) =>
         a.x < b.x + b.w - 0.5 && b.x < a.x + a.w - 0.5 && a.y < b.y + b.h - 0.5 && b.y < a.y + a.h - 0.5;
       m.buttons.forEach((a, i) => m.buttons.slice(i + 1).forEach((b) => expect(overlaps(a, b), `${a.id} × ${b.id}`).toBe(false)));
-      for (const b of [...m.buttons, m.badge]) {
+      for (const b of [...m.buttons, ...m.badges]) {
         expect(b.x).toBeGreaterThanOrEqual(m.header.x);
         expect(b.x + b.w).toBeLessThanOrEqual(m.header.x + m.header.w);
         expect(b.y).toBeGreaterThanOrEqual(m.header.y);
         expect(b.y + b.h).toBeLessThanOrEqual(m.header.y + m.header.h);
       }
-      expect(m.badge.x + m.badge.w).toBeLessThanOrEqual(replies.x + replies.w + 0.5);
-      for (const o of others) expect(overlaps(m.badge, o), `badge × ${o.id}`).toBe(false);
-      expect(m.badgeOnTop).toBe(true);
-      expect(m.name.x + m.name.w).toBeLessThanOrEqual(replies.x);
+      for (const badge of m.badges) {
+        const own = m.buttons.find((b) => b.id === badge.owner)!;
+        expect(badge.x).toBeGreaterThanOrEqual(own.x - 0.5);
+        expect(badge.x + badge.w).toBeLessThanOrEqual(own.x + own.w + 0.5);
+        expect(badge.y).toBeGreaterThanOrEqual(own.y - 0.5);
+        for (const o of m.buttons) if (o.id !== badge.owner) expect(overlaps(badge, o), `${badge.owner} badge × ${o.id}`).toBe(false);
+        expect(badge.onTop).toBe(true);
+      }
+      expect(m.name.x + m.name.w).toBeLessThanOrEqual(Math.min(...m.buttons.map((b) => b.x)));
       expect(m.pageFits).toBe(true);
     });
   }

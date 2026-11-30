@@ -62,7 +62,7 @@ for (const width of [390, 1280]) {
     );
     expect(hit).toContain("T-492");
     await page.mouse.click(geo.option.left + geo.option.width / 2, geo.option.top + geo.option.height / 2);
-    await expect(input).toHaveValue(/^@.+ · O-7 $/);
+    await expect(input).toHaveValue(/^@O-7 $/);
     await expect(list).toHaveCount(0);
   });
 }
@@ -142,7 +142,7 @@ for (const c of midPageComposers) {
       );
       expect(hit).toContain("T-492");
       await page.mouse.click(geo.option.left + geo.option.width / 2, geo.option.top + geo.option.height / 2);
-      await expect(input).toHaveValue(/^@.+ · O-7 $/);
+      await expect(input).toHaveValue(/^@O-7 $/);
       await expect(list).toHaveCount(0);
     });
   }

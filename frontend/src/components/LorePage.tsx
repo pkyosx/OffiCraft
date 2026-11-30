@@ -194,9 +194,6 @@ function writeDirCollapsed(collapsed: ReadonlySet<DirGroupKind>): void {
 /** How one author id resolves against the LIVE roster. `peerId === ""` means
  * "not reachable": the entry then has no message box. */
 interface AuthorIdentity {
-  /** The label lists and badges use (外包 · 代號). */
-  text: string;
-  /** The 撰寫人 chip's bare name (owner): no 外包 prefix. */
   name: string;
   peerId: string;
 }
@@ -768,9 +765,9 @@ function LoreView({
 
   const resolveAuthor = useCallback(
     (id: string): AuthorIdentity => {
-      if (id === "") return { text: t.common.emptyValue, name: t.common.emptyValue, peerId: "" };
+      if (id === "") return { name: t.common.emptyValue, peerId: "" };
       const m = members.find((x) => x.id === id);
-      if (m) return { text: m.name, name: m.name, peerId: id };
+      if (m) return { name: m.name, peerId: id };
       if (id.startsWith("ow-")) {
         // 🔴 The codename and the reachability come from different lists: a
         // released worker still wrote this entry and keeps his name, but only
@@ -778,17 +775,13 @@ function LoreView({
         // message to someone no longer on it.
         const live = workers.find((x) => x.id === id);
         const cn = live?.codename ?? unlistedNames.get(id);
-        return {
-          text: cn ? msg.outsourceLabel(cn) : id,
-          name: cn || id,
-          peerId: live ? id : "",
-        };
+        return { name: cn || id, peerId: live ? id : "" };
       }
       // Not on the roster: the entry stays, only the live affordance goes.
       const name = unlistedNames.get(id) ?? id;
-      return { text: name, name, peerId: "" };
+      return { name, peerId: "" };
     },
-    [members, workers, unlistedNames, msg, t.common.emptyValue]
+    [members, workers, unlistedNames, t.common.emptyValue]
   );
 
   /** Which scope this ONE entry rides, for the badge. An unresolved key falls
@@ -801,7 +794,7 @@ function LoreView({
       manualKey: string;
     } => {
       if (entry.scopeKind === "agent") {
-        return { kind: "agent", label: resolveAuthor(entry.scopeKey).text, manualKey: "" };
+        return { kind: "agent", label: resolveAuthor(entry.scopeKey).name, manualKey: "" };
       }
       if (entry.scopeKind === "manual") {
         const m = manuals.find((x) => x.typeKey === entry.scopeKey);
@@ -826,7 +819,7 @@ function LoreView({
         entry.taskTypeKey,
         manuals.find((x) => x.typeKey === entry.taskTypeKey)?.displayName ?? ""
       );
-      const authorName = resolveAuthor(entry.authorId).text;
+      const authorName = resolveAuthor(entry.authorId).name;
       const choices = entry.scopeOptions.map(
         (kind): ScopeChoice => ({
           kind,
@@ -869,7 +862,7 @@ function LoreView({
               def.scopeKey,
               manuals.find((x) => x.typeKey === def.scopeKey)?.displayName ?? ""
             )
-          : resolveAuthor(def.scopeKey).text,
+          : resolveAuthor(def.scopeKey).name,
     [manuals, resolveAuthor, t]
   );
 
@@ -1440,8 +1433,7 @@ function LoreView({
     if (membersError) return { id: "", name: "", roster: "error" };
     const author = resolveAuthor(entry.authorId);
     if (author.peerId === "") return null;
-    const codename = workers.find((w) => w.id === author.peerId)?.codename;
-    return { id: author.peerId, name: codename ?? author.text };
+    return { id: author.peerId, name: author.name };
   }
 
   function openManual(typeKey: string) {

@@ -1,17 +1,24 @@
-// The chat header's 請示卡 jump as OfficePage wires it: the badge counts the
-// waiting cards THIS peer opened, staff and outsource alike, and the jump
-// lands on the 請示 page narrowed to that peer.
+// The chat header's 請示卡 and 任務 jumps as OfficePage wires them: the 請示卡
+// badge counts the waiting cards THIS peer opened, staff and outsource alike,
+// and its jump lands on the 請示 page narrowed to that peer; the 任務 badge
+// counts the staff member's unfinished tasks, exactly what its jump lists.
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { OfficePage } from "./OfficePage";
 import { RepliesPage } from "./RepliesPage";
+import { TasksPage } from "./TasksPage";
 import { useHashRoute } from "../lib/hashRoute";
 import { ReplyCardsProvider } from "../hooks/useReplyCards";
 import { __resetWorkerCodenameCache } from "../hooks/useWorkerCodenames";
 import { resetAllSharedSnapshots } from "../lib/sharedSnapshot";
-import { __injectMockOutsourceWorker, __injectMockReplyCard, __resetMock } from "../api/mock";
-import type { OutsourceWorkerView, ReplyCard } from "../api/adapter";
+import {
+  __injectMockOutsourceWorker,
+  __injectMockReplyCard,
+  __injectMockTask,
+  __resetMock,
+} from "../api/mock";
+import type { OutsourceWorkerView, ReplyCard, TaskView } from "../api/adapter";
 
 const worker = {
   id: "ow-a",
@@ -46,9 +53,38 @@ function card(from: string, over: Partial<ReplyCard> = {}): ReplyCard {
   };
 }
 
+function task(executorId: string, over: Partial<TaskView> = {}): TaskView {
+  seq += 1;
+  return {
+    id: `task-hdr-${seq}`,
+    taskNo: `T-${9000 + seq}`,
+    title: `任務 ${seq}`,
+    typeKey: "",
+    description: "",
+    status: "in_progress",
+    priority: "mid",
+    executorKind: "staff",
+    executorId,
+    creatorId: "",
+    dedupeKey: "",
+    deps: [],
+    waitingReason: "",
+    duplicateOf: "",
+    createdTs: Date.now() / 1000 - 3600,
+    updatedTs: Date.now() / 1000 - 60,
+    closedTs: null,
+    progressDone: 0,
+    progressTotal: 0,
+    steps: [],
+    ...over,
+  };
+}
+
 function RepliesWhenRouted() {
   const [route] = useHashRoute();
-  return route.page === "replies" ? <RepliesPage openerId={route.openerId} /> : null;
+  if (route.page === "replies") return <RepliesPage openerId={route.openerId} />;
+  if (route.page === "tasks") return <TasksPage />;
+  return null;
 }
 
 function openRoom(id: string) {
@@ -121,5 +157,28 @@ describe("OfficePage chat header 請示卡 jump", () => {
     expect(screen.getByTestId("replies-tab-waiting").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("replies-count").textContent).toBe(`${count} 張請示卡`);
     expect(screen.getByTestId("replies-filter-count").textContent).toBe("1");
+  });
+});
+
+describe("OfficePage chat header 任務 jump", () => {
+  const tasksBadge = () => screen.queryByTestId("chat-header-tasks-badge")?.textContent ?? null;
+
+  it("the badge counts the member's unfinished tasks, follows a new one, and the jump lists exactly those", async () => {
+    __injectMockTask(task("mira"));
+    __injectMockTask(task("mira", { status: "waiting_owner" }));
+    __injectMockTask(task("mira", { status: "done", closedTs: Date.now() / 1000 - 60 }));
+    __injectMockTask(task("kyle"));
+    openRoom("mira");
+    await waitFor(() => expect(tasksBadge()).toBe("2"));
+    expect(screen.getByTestId("chat-header-tasks").getAttribute("aria-label")).toBe(
+      "查看這位成員未完成的任務 · 2 個任務",
+    );
+    act(() => __injectMockTask(task("mira")));
+    await waitFor(() => expect(tasksBadge()).toBe("3"));
+    act(() => __injectMockTask(task("kyle")));
+    await waitFor(() => expect(tasksBadge()).toBe("3"));
+
+    fireEvent.click(screen.getByTestId("chat-header-tasks"));
+    await waitFor(() => expect(screen.getByTestId("tasks-count").textContent).toBe("3 個任務"));
   });
 });

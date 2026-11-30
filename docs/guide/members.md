@@ -8,7 +8,7 @@ This page explains the difference between staff members and outsource members, t
 
 | | Staff | Outsource |
 | --- | --- | --- |
-| Identity | Has a name and a role, for example the Assistant Mira, who is there from the start | Has no role and is referred to by a code name, for example "Outsource · O-7" |
+| Identity | Has a name and a role, for example the Assistant Mira, who is there from the start | Has no role and is referred to by a code name, for example "O-7" |
 | How long it exists | Permanent; stays in the studio | Exists for one task only and leaves after the task is closed |
 | How it is created | You add a role | When a task manual or a reassignment specifies an outsource member, or when a staff member contracts work out to one, the system finds an outsource member automatically |
 | What it remembers | The User additions you wrote for all members, the description of its own role, and the experience it has built up | The User additions you wrote for all members, plus the task manual and the experience built up for this kind of task |

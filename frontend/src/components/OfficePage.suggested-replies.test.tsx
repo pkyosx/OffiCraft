@@ -176,10 +176,10 @@ describe("OfficePage chat 建議回覆", () => {
     await waitFor(() => expect(chips()).toEqual(["繼續"]));
 
     await go("ow-a");
-    await waitFor(() => expect(document.querySelector(".chat__header-name")?.textContent).toBe("外包 · O-1"));
+    await waitFor(() => expect(document.querySelector(".chat__header-name")?.textContent).toBe("O-1"));
     fireEvent.click(await screen.findByTestId(EDIT));
     const dialog = screen.getByTestId("chat-suggested-replies-dialog");
-    expect(dialog.querySelector("h2")?.textContent).toBe("建議回覆 · 外包 · O-1");
+    expect(dialog.querySelector("h2")?.textContent).toBe("建議回覆 · O-1");
     expect(screen.queryAllByRole("alert").map((a) => a.textContent)).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "關閉" }));
 
