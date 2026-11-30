@@ -296,6 +296,16 @@ export function UserIcon({ size = 16, className }: IconProps) {
   );
 }
 
+export function CircleUserIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="9.3" r="3.2" />
+      <path d="M5.9 19.7c.7-3.6 2.9-5.4 6.1-5.4s5.4 1.8 6.1 5.4" />
+    </svg>
+  );
+}
+
 /** Person + gear — 角色設定 (T-dfae, owner 2026-07-17: 「可能是一個人加一個齒
  * 輪的圖案？」). A UserIcon whose torso is cut back to the left half so a small
  * gear can sit in the bottom-right corner without the two glyphs colliding.

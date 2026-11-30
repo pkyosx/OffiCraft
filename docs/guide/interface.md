@@ -20,7 +20,7 @@ From left to right:
 - **Reload** — reloads the whole page.
 - **Notification button ("Turn on notifications")** — a bell icon. A slash through the bell means push notifications are not yet turned on for this device; press it to turn them on. No slash means they are on; pressing it again turns them off ("Turn off notifications").
 - **Gear** — opens Settings: the sub-pages, grouped as Context ("Global context", "Roles", "Task manuals"), System ("System update & backup", "General", "Advanced", "Security") and Appearance ("Theme"), then Help ("User guide").
-- **Avatar** — opens the avatar menu: "Profile", "Preferences", "Notification email", "Account security" and "Log out".
+- **Avatar** — a line icon of a person in a circle, drawn like the buttons beside it and the same in every theme, followed by your name (on a phone, the icon only); opens the avatar menu: "Profile", "Preferences", "Notification email", "Account security" and "Log out".
 
 The current version number is not in the top bar; it is in "Settings › System update & backup".
 
