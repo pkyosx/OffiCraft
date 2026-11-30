@@ -1390,18 +1390,8 @@ export function TaskCard({
   }
 
   const timeline = buildTimeline(view.steps);
-  const currentStep = view.steps.find((s) => s.status === "in_progress");
   const workflowSummary =
-    task.progressTotal === 0
-      ? ""
-      : workflowOpen
-        ? `${t.tasks.workflowStepCount(task.progressTotal)} · ${t.tasks.workflowDone(task.progressDone, task.progressTotal)}`
-        : [
-            t.tasks.workflowDone(task.progressDone, task.progressTotal),
-            currentStep && t.tasks.workflowCurrent(currentStep.name),
-          ]
-            .filter(Boolean)
-            .join(" · ");
+    task.progressTotal === 0 ? "" : t.tasks.workflowDone(task.progressDone, task.progressTotal);
 
   // Task-state notices live at the top of the 工作流程 section, outside its
   // foldable body so folding the steps never hides them. A collapsed card
