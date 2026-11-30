@@ -4,6 +4,7 @@ import { I18nProvider } from "./i18n";
 import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
 import { diffRouteFromLocation } from "./lib/diffLink";
+import { httpsRedirectTarget } from "./lib/httpsRedirect";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -25,16 +26,21 @@ import "./styles/global.css";
 // the authenticated view instead of the studio.
 const diffRoute = diffRouteFromLocation();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <I18nProvider>
-      {diffRoute === null ? (
-        <AuthGate />
-      ) : diffRoute.sig !== undefined ? (
-        <DiffPage params={diffRoute} />
-      ) : (
-        <AuthGate authed={<DiffPage params={diffRoute} />} />
-      )}
-    </I18nProvider>
-  </StrictMode>
-);
+// prePaint has already started the move to https. Rendering anyway would put
+// the login wall on screen and could redeem a one-time ?login= code over plain
+// http before the navigation lands.
+if (httpsRedirectTarget(window.location) === null) {
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <I18nProvider>
+        {diffRoute === null ? (
+          <AuthGate />
+        ) : diffRoute.sig !== undefined ? (
+          <DiffPage params={diffRoute} />
+        ) : (
+          <AuthGate authed={<DiffPage params={diffRoute} />} />
+        )}
+      </I18nProvider>
+    </StrictMode>
+  );
+}

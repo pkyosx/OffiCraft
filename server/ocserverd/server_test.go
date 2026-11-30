@@ -506,6 +506,37 @@ func TestBuildHandler(t *testing.T) {
 			t.Fatalf("response = %d %q", rec.Code, rec.Body.String())
 		}
 	})
+
+	t.Run("a non-loopback Host gets a one-day HSTS header on every kind of response and a loopback Host gets none", func(t *testing.T) {
+		_, full, _, _ := newAPITestStack(t)
+		for _, tc := range []struct {
+			name       string
+			target     string
+			host       string
+			wantStatus int
+			wantHSTS   string
+		}{
+			{name: "api route, remote", target: "/api/auth/status", host: "station.example.com", wantStatus: http.StatusOK, wantHSTS: "max-age=86400"},
+			{name: "api route, 127.0.0.1", target: "/api/auth/status", host: "127.0.0.1:7755", wantStatus: http.StatusOK, wantHSTS: ""},
+			{name: "spa page, remote", target: "/", host: "station.example.com", wantStatus: http.StatusOK, wantHSTS: "max-age=86400"},
+			{name: "spa page, localhost", target: "/", host: "localhost", wantStatus: http.StatusOK, wantHSTS: ""},
+			{name: "spa page, [::1]", target: "/", host: "[::1]:7755", wantStatus: http.StatusOK, wantHSTS: "max-age=86400"},
+			{name: "401, remote", target: "/api/auth/mfa", host: "station.example.com", wantStatus: http.StatusUnauthorized, wantHSTS: "max-age=86400"},
+			{name: "401, LOCALHOST:80", target: "/api/auth/mfa", host: "LOCALHOST:80", wantStatus: http.StatusUnauthorized, wantHSTS: ""},
+			{name: "api 404, remote", target: "/api/server-test-missing", host: "station.example.com", wantStatus: http.StatusNotFound, wantHSTS: "max-age=86400"},
+			{name: "api 404, 127.0.0.1", target: "/api/server-test-missing", host: "127.0.0.1:7755", wantStatus: http.StatusNotFound, wantHSTS: ""},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				rec := apiRequestAt(t, full, http.MethodGet, tc.target, tc.host, "", "")
+				if rec.Code != tc.wantStatus {
+					t.Fatalf("status = %d, want %d (%q)", rec.Code, tc.wantStatus, rec.Body.String())
+				}
+				if got := rec.Header().Values("Strict-Transport-Security"); strings.Join(got, "|") != tc.wantHSTS {
+					t.Fatalf("Strict-Transport-Security = %q, want %q", got, tc.wantHSTS)
+				}
+			})
+		}
+	})
 }
 
 func TestSpecsFor(t *testing.T) {

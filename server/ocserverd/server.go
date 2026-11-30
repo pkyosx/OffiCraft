@@ -292,7 +292,24 @@ func buildHandler(specs []RouteSpec, keys *keyring, lookup func(id string) (*Mem
 		mux.Handle(spec.Method+" "+spec.Path, h)
 	}
 	mux.Handle("/", newFallbackHandler(specs, webdistFS()))
-	return answerLockInTx(mux), nil
+	return strictTransportSecurity(answerLockInTx(mux)), nil
+}
+
+// No includeSubDomains or preload: other services share the parent domain, and
+// a preload entry cannot be withdrawn quickly if this ever has to be undone.
+const hstsMaxAgeSecs = 86400
+
+// Whether to send it is decided by the Host, the same rule base_scheme uses,
+// not by r.TLS or X-Forwarded-Proto: TLS ends at the edge so every request
+// arrives plaintext here, and the forwarded header is caller-supplied.
+func strictTransportSecurity(next http.Handler) http.Handler {
+	value := fmt.Sprintf("max-age=%d", hstsMaxAgeSecs)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !isLoopbackHost(r.Host) {
+			w.Header().Set("Strict-Transport-Security", value)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func specsFor(s *apiServer) []RouteSpec {

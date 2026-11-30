@@ -394,6 +394,18 @@ func TestHandleRedeemLoginLinkApiAuthLoginLinkPost(t *testing.T) {
 		wantOwnerToken(t, h, code)
 	})
 
+	t.Run("loading the page with the code in its query leaves the code redeemable", func(t *testing.T) {
+		_, h, d, _ := newAPITestServer(t)
+		code := apiTestLoginLink(t, d, time.Now().Unix())
+
+		page := apiRequestAt(t, h, http.MethodGet, "/?login="+code, "station.example.com", "", "")
+		if page.Code != http.StatusOK {
+			t.Fatalf("GET /?login= status = %d, want 200", page.Code)
+		}
+
+		wantOwnerToken(t, h, code)
+	})
+
 	t.Run("minting a second code makes the first answer 401 and the second 200", func(t *testing.T) {
 		_, h, d, _ := newAPITestServer(t)
 		first := apiTestLoginLink(t, d, time.Now().Unix())
