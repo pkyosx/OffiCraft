@@ -357,12 +357,15 @@ describe("SettingsPage · 參數調整", () => {
       expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: secs });
     }
 
-    for (const outside of ["0", "0.995", "400.0001"]) {
+    for (const [outside, outsideUnit] of [
+      ["0", "day"], ["0.995", "day"], ["400.0001", "day"], ["401", "day"], ["23", "hour"],
+    ] as const) {
       fireEvent.change(amount, { target: { value: outside } });
-      fireEvent.change(unit, { target: { value: "day" } });
+      fireEvent.change(unit, { target: { value: outsideUnit } });
       fireEvent.blur(amount);
       await utils.findByText(s.paramsSaveError);
       expect(amount.value).toBe("400");
+      expect(unit.value).toBe("day");
     }
     expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(34560000);
     expect(patch).toHaveBeenCalledTimes(6);
