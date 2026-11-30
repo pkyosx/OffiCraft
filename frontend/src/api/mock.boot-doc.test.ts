@@ -475,16 +475,17 @@ describe("mockApi · 開機脈絡預覽", () => {
 
 describe("mockApi · User Language block", () => {
   const GLOSSARY =
-    "If the user writes one of the Chinese screen names in this table, it means the English term in the same row.\n\n" +
-    "| English (this document) | Chinese on screen |\n" +
+    "This table lists OffiCraft's own terms in English and in the other languages the user may write in. When the user writes one of these names to mean the OffiCraft feature or concept, it means the English term in the same row; when the same word is used in its everyday sense, read it as usual.\n\n" +
+    "| OffiCraft term (English) | Chinese |\n" +
     "| --- | --- |\n" +
     "| Office | 辦公室 |\n" +
     "| Reply card／Ask | 請示卡／請示 |\n" +
     "| Task | 任務 |\n" +
-    "| Task type | 任務類型 |\n" +
+    "| Drop | 放棄 |\n" +
+    "| Mark complete | 標記完成 |\n" +
     "| Step | 步驟 |\n" +
     "| Task manuals | 任務手冊 |\n" +
-    "| Collection | 收藏 |\n" +
+    "| Collection | 收藏／共享文件 |\n" +
     "| Secret | 密鑰 |\n" +
     "| Lore | 傳承 |\n" +
     "| Member lore | 成員傳承 |\n" +
@@ -493,8 +494,6 @@ describe("mockApi · User Language block", () => {
     "| Instruction supplement | 指示補充 |\n" +
     "| Owner decision | Owner 決策 |\n" +
     "| Owner preference | Owner 偏好 |\n" +
-    "| Monitor | 監控 |\n" +
-    "| Settings | 設定 |\n" +
     "| Global context | 全域情境 |\n" +
     "| System interaction | 系統互動 |\n" +
     "| User additions | 使用者自訂 |\n" +
@@ -502,12 +501,6 @@ describe("mockApi · User Language block", () => {
     "| Roles | 角色 |\n" +
     "| Duty | 職責 |\n" +
     "| Insight | 判準 |\n" +
-    "| General settings | 一般設定 |\n" +
-    "| Advanced settings | 進階設定 |\n" +
-    "| System update & backup | 系統更新與備份 |\n" +
-    "| Security settings | 安全性設定 |\n" +
-    "| Theme | 主題 |\n" +
-    "| Preferences | 偏好設定 |\n" +
     "| Member | 成員 |\n" +
     "| Staff | 正職 |\n" +
     "| Outsource | 外包 |\n" +
@@ -517,9 +510,7 @@ describe("mockApi · User Language block", () => {
     "| Stop | 停止 |\n" +
     "| Accelerated stop | 加速停止 |\n" +
     "| Machines | 機器 |\n" +
-    "| Webhook endpoints | 回呼端點 |\n" +
-    "| Signing keys | 簽章金鑰 |\n" +
-    "| User guide | 使用說明 |";
+    "| Webhook endpoints | 回呼端點 |";
   const ZH_DEFAULT = "除非是技術專有名詞可以用英文，其餘預設（包含報告）用繁體中文 (台灣)。";
   const EN_DEFAULT = "Use English for everything you write to the user, including reports.";
   const ZH = `# User Language\n\n${ZH_DEFAULT}\n\n${GLOSSARY}`;

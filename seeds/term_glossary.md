@@ -1,14 +1,15 @@
-If the user writes one of the Chinese screen names in this table, it means the English term in the same row.
+This table lists OffiCraft's own terms in English and in the other languages the user may write in. When the user writes one of these names to mean the OffiCraft feature or concept, it means the English term in the same row; when the same word is used in its everyday sense, read it as usual.
 
-| English (this document) | Chinese on screen |
+| OffiCraft term (English) | Chinese |
 | --- | --- |
 | Office | 辦公室 |
 | Reply card／Ask | 請示卡／請示 |
 | Task | 任務 |
-| Task type | 任務類型 |
+| Drop | 放棄 |
+| Mark complete | 標記完成 |
 | Step | 步驟 |
 | Task manuals | 任務手冊 |
-| Collection | 收藏 |
+| Collection | 收藏／共享文件 |
 | Secret | 密鑰 |
 | Lore | 傳承 |
 | Member lore | 成員傳承 |
@@ -17,8 +18,6 @@ If the user writes one of the Chinese screen names in this table, it means the E
 | Instruction supplement | 指示補充 |
 | Owner decision | Owner 決策 |
 | Owner preference | Owner 偏好 |
-| Monitor | 監控 |
-| Settings | 設定 |
 | Global context | 全域情境 |
 | System interaction | 系統互動 |
 | User additions | 使用者自訂 |
@@ -26,12 +25,6 @@ If the user writes one of the Chinese screen names in this table, it means the E
 | Roles | 角色 |
 | Duty | 職責 |
 | Insight | 判準 |
-| General settings | 一般設定 |
-| Advanced settings | 進階設定 |
-| System update & backup | 系統更新與備份 |
-| Security settings | 安全性設定 |
-| Theme | 主題 |
-| Preferences | 偏好設定 |
 | Member | 成員 |
 | Staff | 正職 |
 | Outsource | 外包 |
@@ -42,5 +35,3 @@ If the user writes one of the Chinese screen names in this table, it means the E
 | Accelerated stop | 加速停止 |
 | Machines | 機器 |
 | Webhook endpoints | 回呼端點 |
-| Signing keys | 簽章金鑰 |
-| User guide | 使用說明 |

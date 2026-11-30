@@ -1308,7 +1308,7 @@ def test_manual_crud_and_delete_guard(client, owner_token, executor):
 
 
 _BUILTIN_TASK_MANUAL_DESIGN_SOP_SHA256 = (
-    "96452eb475b085a37009dd00bb5974a5f140938207369ee80eafe08f8364be10")
+    "5c230a3b1edd760ff6262e72c1fa13e3c10d6b71b94b3c067172e8fc0c99004e")
 
 
 def test_builtin_manual_is_listed_resettable_and_undeletable(
@@ -1337,7 +1337,7 @@ def test_builtin_manual_is_listed_resettable_and_undeletable(
     assert (r.json()["is_seed"], r.json()["is_default"]) == (True, True), r.json()
     manual = client.get(f"/api/task-manuals/{builtin}", headers=h).json()
     assert manual["purpose"] == "Create a new task manual, or adjust an existing task manual's content and assigned member.", manual
-    assert len(manual["sop_md"]) == 12335, manual["sop_md"][:80]
+    assert len(manual["sop_md"]) == 12337, manual["sop_md"][:80]
     assert hashlib.sha256(manual["sop_md"].encode()).hexdigest() == (
         _BUILTIN_TASK_MANUAL_DESIGN_SOP_SHA256), manual["sop_md"][:80]
     assert manual["is_default"] is True, manual

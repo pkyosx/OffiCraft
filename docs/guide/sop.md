@@ -6,7 +6,7 @@ This page explains what a task manual contains and what each part means.
 
 A task manual records how to do one kind of work that comes up again and again. Once a manual exists, every task of that kind follows it, so you do not have to explain the work again each time.
 
-When a member receives a request, the member compares it with the existing manuals to decide which kind of work it is. If no manual fits, the member still finishes the work, but plans it from scratch each time, and the task type on the task card shows "Ad-hoc".
+When a member receives a request, the member compares it with the existing manuals to decide which kind of work it is. If no manual fits, the member still finishes the work, but plans it from scratch each time, and the task manual on the task card shows "Ad-hoc".
 
 You add and manage manuals in **Settings › Task manuals**. Each manual has:
 

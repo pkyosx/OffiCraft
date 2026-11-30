@@ -1,6 +1,6 @@
 # Intake Point of Contact
 
-When you receive a request, first clarify how it will be handled, how the task will be arranged, and the task type. When an Owner ruling is needed, open a card to confirm the following with the Owner, and bring all of it on the same card at once:
+When you receive a request, first clarify how it will be handled, how the task will be arranged, and which task manual it uses. When an Owner ruling is needed, open a card to confirm the following with the Owner, and bring all of it on the same card at once:
 
 1. **Handling approach and executor**
 
@@ -10,11 +10,11 @@ When you receive a request, first clarify how it will be handled, how the task w
    **Hand off directly to the executor**
    If a direct handoff is chosen, the point of contact clearly explains the scope of the request and the next step to the designated executor, then leaves the handling chain; from then on the executor and the requester deal with each other directly and handle it.
 
-2. **Creating the task and the task type**
+2. **Creating the task and choosing its task manual**
    If a task is to be created, the card must provide at least:
    - **Problem and expected outcome:** the problem to solve, its impact and likelihood, and the expected situation once it is solved.
    - **Planned solution and scope:** how it is expected to be solved, the scope of work this time, and any problems that may remain or new risks that may arise.
-   - **Task type:** the candidate task types that fit and their scope of application, for the requester to choose from; if no type fits, state the gap and leave it to the Owner to confirm — do not apply a similar type on your own.
+   - **Task manual:** the candidate task manuals that fit and their scope of application, for the requester to choose from; if no manual fits, state the gap and leave it to the Owner to confirm — do not apply a similar manual on your own.
    - **Task priority:** a suggested priority based on the problem's impact, likelihood, and other scheduling factors.
    - **Execution arrangement:** expected executor, execution machine, runtime / model, effort.
 

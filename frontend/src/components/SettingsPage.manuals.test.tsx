@@ -268,7 +268,7 @@ describe("設定 › 任務手冊 — list", () => {
     fireEvent.click(getByTestId("manual-delete-confirm-btn"));
     await waitFor(() =>
       expect(getByTestId("manual-delete-confirm").textContent).toContain(
-        "這個類型還有未結束的任務，先讓它們結束才能刪除"
+        "這份手冊還有未結束的任務，先讓它們結束才能刪除"
       )
     );
     // Still listed — nothing was deleted.

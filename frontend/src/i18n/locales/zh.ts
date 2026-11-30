@@ -348,7 +348,6 @@ export const zh = {
     },
     // 卡頭 label column(T-705e):欄名等寬對齊,值以 chip 呈現。☑ #任務編號
     // 徽章移居徽章列(v2),不再帶欄名。
-    typeLabel: "任務類型",
     assigneeLabel: "負責人",
     creatorLabel: "建立者",
     keyLabel: "識別鍵",
@@ -863,9 +862,9 @@ export const zh = {
       deleteConfirm: "刪除",
       autoJoin: "自動加入",
       autoJoinOpen: "自動加入…",
-      autoJoinHint: "勾選的任務類型，該類型的外包會自動加入這個群組。",
+      autoJoinHint: "勾選的任務手冊，該手冊的外包會自動加入這個群組。",
       done: "完成",
-      autoJoinNone: "沒有任務類型",
+      autoJoinNone: "沒有任務手冊",
       currentlyInLead: "目前在「",
       currentlyInTail: "」",
       moveTo: "移到群組",
@@ -2590,7 +2589,7 @@ export const zh = {
     bootDocSaveConfirmSystem:
       "要儲存這份系統互動說明嗎？之後開機的每一個 agent 都會讀到這份內容。",
     bootDocSaveConfirmTermGlossary:
-      "要儲存這份名詞對照表嗎？之後開機的每一位成員都會用它對照你說的中文畫面名稱。",
+      "要儲存這份名詞對照表嗎？之後開機的每一位成員都會用它對照你說的 OffiCraft 名詞。",
     bootDocSaveConfirmOffboard:
       "要儲存這份〈停止〉嗎？之後每一位被停止的成員都會讀到它，而且當下沒有人可以問、也沒有時間限制；有時限的情況讀的是〈加速停止〉。",
     bootDocSaveConfirmAction: "確認儲存",
@@ -2876,12 +2875,12 @@ export const zh = {
     addManualCancel: "取消",
     addManualError: "建立失敗，請確認顯示名稱後再試",
     deleteManual: "刪除",
-    deleteManualConfirmLead: "確定刪除任務類型「",
+    deleteManualConfirmLead: "確定刪除任務手冊「",
     deleteManualConfirmTail:
-      "」？其手冊（定義、SOP）將一併移除，無法復原。",
+      "」？其定義與 SOP 將一併移除，無法復原。",
     deleteManualConfirmAction: "確認刪除",
     // 有非終態任務 → server 409;講人話
-    deleteManualOpenTasks: "這個類型還有未結束的任務，先讓它們結束才能刪除",
+    deleteManualOpenTasks: "這份手冊還有未結束的任務，先讓它們結束才能刪除",
     deleteManualError: "刪除失敗，請稍後重試",
     // 詳情頁籤
     manualTabDefinition: "任務定義",
@@ -2913,7 +2912,7 @@ export const zh = {
     // 也在這裡設定，指派本身一律由伺服器執行）
     assigneeTitle: "負責成員",
     // 手冊 hub 摘要卡副標（照 mock-manual-detail mockup）
-    assigneeSummarySub: "負責成員 · 同類型所有任務由他負責",
+    assigneeSummarySub: "負責成員 · 這份手冊的所有任務由他負責",
     assigneeHint:
       "這類任務由誰執行 — 指定成員，或外包（模型、投入度與份數在此設定，指派由伺服器執行）。",
     assigneeUnset: "未設定",
@@ -2933,7 +2932,7 @@ export const zh = {
     assigneeMachineOffline: "離線",
     assigneeMachineUnset: "未選機器",
     assigneeMachineNote:
-      "這個類型的外包只會在你選的機器上喚醒。沒選機器、或該機器離線時，一律不喚醒，原因會顯示在該外包上。",
+      "這份手冊的外包只會在你選的機器上喚醒。沒選機器、或該機器離線時，一律不喚醒，原因會顯示在該外包上。",
     assigneeCopies: "雇用數量",
     assigneeCopiesDecrease: "減少",
     assigneeCopiesIncrease: "增加",

@@ -50,7 +50,7 @@ The other documents come in three groups:
 | Task events | Your task is ready to be closed | Each time a task becomes ready to close | 37500 |
 
 - "Boot steps" is a single row in the list; open it to see one row per document, "Boot steps (Claude Code)" and "Boot steps (Codex CLI)", each opening its own page.
-- "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that a Chinese screen name from the table means the English term in the same row. Sync to default brings back the table that shipped with this release.
+- "Term glossary" lists the English and Chinese names of OffiCraft features side by side, after one line telling members that these are OffiCraft's own terms: a name from the table, in any of its languages, means the English term in the same row when the user uses it for the OffiCraft feature, and keeps its everyday meaning otherwise. Sync to default brings back the table that shipped with this release.
 - The character limits are factory values, and these fields are not on the Advanced settings page. For a document with a limit, the card's title bar shows "current characters / limit".
 - Some documents begin with a read-only section written by the program (for example the member's name or the deadline), marked "Read-only (written by the program, not editable)"; you can only change the paragraphs after the read-only section. Saving replaces the editable part with the contents of the editor.
 - A document with default content is marked "In sync with default" or "Modified" on its card.
@@ -99,7 +99,7 @@ The working manual for each kind of task, in two groups: "Built-in" and "Custom"
 **Required information and identity keys**
 
 - Each field can be switched to "Required" (otherwise it is optional), and can also be set as a "🔑 Identity key"; a field set as an identity key becomes required automatically.
-- Identity keys are matched only within the same task type, and only against tasks that have not ended. Once the old task is done, dropped, or marked as a duplicate, the same identity key value coming in again opens a new task.
+- Identity keys are matched only within the same task manual, and only against tasks that have not ended. Once the old task is done, dropped, or marked as a duplicate, the same identity key value coming in again opens a new task.
 - Values must be exactly the same to count as the same matter. Leading and trailing spaces are ignored; letter case must match.
 - When a match with an existing task is found, the member reuses that task instead of opening a new one.
 - Manuals without an identity key, and ad-hoc tasks, are not deduplicated automatically.

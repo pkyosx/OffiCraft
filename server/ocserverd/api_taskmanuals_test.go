@@ -357,7 +357,7 @@ func apiTestBuiltinTaskManualRows(capChars int) []any {
 			"purpose":          "Create a new task manual, or adjust an existing task manual's content and assigned member.",
 			"fields":           []any{map[string]any{"name": "manual_name", "required": true, "is_key": true}},
 			"assignee":         map[string]any{},
-			"sop_md_chars":     12335,
+			"sop_md_chars":     12337,
 			"sop_md_cap_chars": capChars,
 			"updated_ts":       0,
 			"is_seed":          true,
@@ -369,7 +369,7 @@ func apiTestBuiltinTaskManualRows(capChars int) []any {
 const (
 	apiTestRoleDesignSopChars        = 9061
 	apiTestRoleDesignSopSha256       = "92304673056702d6e4b57db8ae9f704342b3f5cd24820bc3b1a095d827694ae8"
-	apiTestTaskManualDesignSopSha256 = "96452eb475b085a37009dd00bb5974a5f140938207369ee80eafe08f8364be10"
+	apiTestTaskManualDesignSopSha256 = "5c230a3b1edd760ff6262e72c1fa13e3c10d6b71b94b3c067172e8fc0c99004e"
 )
 
 // apiTestWantRoleDesignManual reads builtin-role-design back. The shipped SOP is
@@ -840,7 +840,7 @@ func TestHandleGetTaskManualApiTaskManualsTypeKeyGet(t *testing.T) {
 			"assignee":         map[string]any{},
 			"lore":             "",
 			"lore_chars":       0,
-			"sop_md_chars":     12335,
+			"sop_md_chars":     12337,
 			"sop_md_cap_chars": 37500,
 			"updated_ts":       0,
 			"is_seed":          true,

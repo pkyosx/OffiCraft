@@ -707,8 +707,8 @@ The boot context is these blocks, in this order, joined into one document:
    stored as a reset, so the document follows the setting again. It is editable with
    developer mode off. It is followed by the `term_glossary/global` document (folded: owner
    edit ⊕ seed; locked while developer mode is off, like the other boot documents), a
-   table mapping the English names the boot documents use to the Chinese screen names of
-   OffiCraft features (its seed is generated from the same rows as `spec/term-aliases.json`). A document whose folded text is blank is left out; the block is
+   table mapping the English names the boot documents use to the Chinese names of OffiCraft
+   features (their screen names, plus a few names people use that no screen shows) — only OffiCraft's own terms and the terms the Global Context uses, not generic labels such as Settings or Theme (its seed is generated from the same rows as `spec/term-aliases.json`). A document whose folded text is blank is left out; the block is
    dropped only when both are blank.
    It is read when the fold is assembled, so a language change or an edit reaches each
    member at its next boot; a running session is not notified;
@@ -744,7 +744,7 @@ assemblies would line up, leaving the persona as their only difference.
 
 "No outsource-specific document of any kind" is normative and exhaustive: the outsource
 assembly MUST NOT carry an outsource overlay seed, an identity block, the worker's bound
-task, its task-type manual, or a second copy of the runtime's execution-environment
+task, its task manual, or a second copy of the runtime's execution-environment
 instructions. Identity is supplied the way it is for staff (the launcher's appended system
 prompt); the task and the manual are fetched by the worker itself after boot, so a
 boot-time copy could only be a stale snapshot. Byte-for-byte, the outsource context equals

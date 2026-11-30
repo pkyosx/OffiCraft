@@ -7,7 +7,7 @@ This page explains what a task contains and what each part means.
 A task is a piece of work divided into several steps, with clear acceptance criteria. For simple requests, a member replies directly in the chat. If you want to track something as a task, say "create a task" when you give the work.
 
 - **Acceptance criteria (AC)**: results that can be checked and that must be reached when the whole task is finished.
-- **Task type**: which task manual the task follows. If no manual applies, it shows "Ad-hoc". For task manuals, see [Having AI follow an SOP for repeated work (Task manuals)](sop.md).
+- **Manual**: which task manual the task follows. If no manual applies, it shows "Ad-hoc". For task manuals, see [Having AI follow an SOP for repeated work (Task manuals)](sop.md).
 ## Task cards
 
 ![Task card](assets/cockpit-task.png)
