@@ -439,9 +439,11 @@ assert _TERM_ALIASES and all(set(a) == {"zh", "en"} for a in _TERM_ALIASES), (
     "spec/term-aliases.json is empty or malformed"
 )
 _TERM_ALIASES_TABLE = (
-    "If the user writes one of the Chinese screen names in this table, "
-    "it means the English term in the same row.\n\n"
-    "| English (this document) | Chinese on screen |\n| --- | --- |"
+    "This table lists OffiCraft's own terms in English and in the other languages the user may "
+    "write in. When the user writes one of these names to mean the OffiCraft feature or concept, "
+    "it means the English term in the same row; "
+    "when the same word is used in its everyday sense, read it as usual.\n\n"
+    "| OffiCraft term (English) | Chinese |\n| --- | --- |"
     + "".join(f"\n| {a['en']} | {a['zh']} |" for a in _TERM_ALIASES)
 )
 _USER_LANGUAGE_ZH = (

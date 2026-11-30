@@ -1905,7 +1905,6 @@ var messageKeys = map[string]bool{
 	"tasks.terminateConfirmBody":                       true,
 	"tasks.terminateConfirmTitleLead":                  true,
 	"tasks.terminateConfirmTitleTail":                  true,
-	"tasks.typeLabel":                                  true,
 	"tasks.typeSettingsLink":                           true,
 	"tasks.unassigned":                                 true,
 	"tasks.waitingAssign":                              true,

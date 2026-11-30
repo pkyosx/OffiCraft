@@ -321,8 +321,8 @@ describe("ChatGroupPanel", () => {
     fireEvent.click(screen.getByTestId("chat-group-menu-autojoin"));
     expect(screen.queryByRole("menu")).toBeNull();
     const dialog = screen.getByRole("dialog", { name: "自動加入 · 審查" });
-    expect(infoHintText(dialog)).toBe("勾選的任務類型，該類型的外包會自動加入這個群組。");
-    expect(within(dialog).queryByText("勾選的任務類型，該類型的外包會自動加入這個群組。")).toBeNull();
+    expect(infoHintText(dialog)).toBe("勾選的任務手冊，該手冊的外包會自動加入這個群組。");
+    expect(within(dialog).queryByText("勾選的任務手冊，該手冊的外包會自動加入這個群組。")).toBeNull();
     expect(autoJoinRows()).toEqual([
       ["PR 審查", "false"],
       ["修 bug目前在「修復」", "false"],

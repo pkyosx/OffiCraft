@@ -7,8 +7,9 @@
 //     document (an owner edit in developer mode overrides it).
 //   * spec/term-aliases.json — the same rows, read by the conformance suite.
 //
-// Fails on a key that is not a string leaf in both locales, or a `foundIn` name
-// that its key's label does not contain. Pinned by `make drift-term-aliases`.
+// Fails on a key that is not a string leaf in both locales, a `foundIn` name
+// that its key's label does not contain, a blank `spokenZh`, or a concept with
+// only `spokenZh` names. Pinned by `make drift-term-aliases`.
 //
 // Run: `npm run gen:termaliases` (or `node scripts/gen-term-aliases.mjs`).
 
@@ -55,6 +56,10 @@ function leaf(dict, lang, key) {
 
 function resolve(name) {
   if (typeof name === "string") return { zh: leaf(zh, "zh", name), en: leaf(en, "en", name) };
+  if ("spokenZh" in name) {
+    if (typeof name.spokenZh !== "string" || name.spokenZh.trim() === "") fail("a `spokenZh` name is blank");
+    return { zh: name.spokenZh, en: null };
+  }
   const { zh: zhName, en: enName, foundIn } = name;
   if (!leaf(zh, "zh", foundIn).includes(zhName)) fail(`zh "${foundIn}" does not contain "${zhName}"`);
   if (!leaf(en, "en", foundIn).toLowerCase().includes(enName.toLowerCase())) {
@@ -73,12 +78,13 @@ if (!Array.isArray(concepts) || concepts.length === 0) fail("TERM_ALIASES is emp
 const rows = concepts.map((names) => {
   if (!Array.isArray(names) || names.length === 0) fail("a TERM_ALIASES concept has no names");
   const resolved = names.map(resolve);
-  return { zh: cell(resolved.map((r) => r.zh)), en: cell(resolved.map((r) => r.en)) };
+  if (resolved.every((r) => r.en === null)) fail(`the concept ${JSON.stringify(names)} has no screen name`);
+  return { zh: cell(resolved.map((r) => r.zh)), en: cell(resolved.map((r) => r.en).filter((e) => e !== null)) };
 });
 
 const glossary =
-  "If the user writes one of the Chinese screen names in this table, it means the English term in the same row.\n\n" +
-  "| English (this document) | Chinese on screen |\n| --- | --- |" +
+  "This table lists OffiCraft's own terms in English and in the other languages the user may write in. When the user writes one of these names to mean the OffiCraft feature or concept, it means the English term in the same row; when the same word is used in its everyday sense, read it as usual.\n\n" +
+  "| OffiCraft term (English) | Chinese |\n| --- | --- |" +
   rows.map((r) => `\n| ${r.en} | ${r.zh} |`).join("") +
   "\n";
 

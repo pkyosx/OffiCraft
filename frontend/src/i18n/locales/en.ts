@@ -323,7 +323,6 @@ export const en: Dict = {
     },
     // Card-head label column (T-705e): equal-width labels, chip values. The
     // ☑ #<task id> badge sits on the badge row (v2) — no field label.
-    typeLabel: "Task type",
     assigneeLabel: "Assignee",
     creatorLabel: "Creator",
     keyLabel: "Key",
@@ -810,9 +809,9 @@ export const en: Dict = {
       deleteConfirm: "Delete",
       autoJoin: "Auto-join",
       autoJoinOpen: "Auto-join…",
-      autoJoinHint: "Outsource members on the ticked task types join this group automatically.",
+      autoJoinHint: "Outsource members on the ticked task manuals join this group automatically.",
       done: "Done",
-      autoJoinNone: "No task types",
+      autoJoinNone: "No task manuals",
       currentlyInLead: "Now in “",
       currentlyInTail: "”",
       moveTo: "Move to group",
@@ -2530,7 +2529,7 @@ export const en: Dict = {
     bootDocSaveConfirmSystem:
       "Save this system-interaction document? Every member that boots after the save reads this content.",
     bootDocSaveConfirmTermGlossary:
-      "Save this term glossary? Every member that boots after the save uses it to read the Chinese screen names you write.",
+      "Save this term glossary? Every member that boots after the save uses it to read the OffiCraft terms you write.",
     bootDocSaveConfirmOffboard:
       "Save this Stop document? Every member stopped after this reads it, with nobody to ask and no time limit; the time-limited case reads the Accelerated stop document instead.",
     bootDocSaveConfirmAction: "Save",
@@ -2800,12 +2799,12 @@ export const en: Dict = {
     addManualCancel: "Cancel",
     addManualError: "Creation failed. Check the display name and try again.",
     deleteManual: "Delete",
-    deleteManualConfirmLead: "Delete the task type “",
+    deleteManualConfirmLead: "Delete the task manual “",
     deleteManualConfirmTail:
-      "”? Its manual (definition, SOP) is removed with it and cannot be restored.",
+      "”? Its definition and SOP are removed with it and cannot be restored.",
     deleteManualConfirmAction: "Delete",
     deleteManualOpenTasks:
-      "This type still has open tasks — let them finish before deleting",
+      "This task manual still has open tasks — let them finish before deleting",
     deleteManualError: "Delete failed. Please try again.",
     manualTabDefinition: "Task definition",
     manualDisplayName: "Display name",
@@ -2813,7 +2812,7 @@ export const en: Dict = {
     manualQ1: "What is this task?",
     manualQ1Hint:
       "The member handling intake reads this to decide whether an incoming request becomes a task of this kind.",
-    manualQ1Placeholder: "Describe what this task type is for…",
+    manualQ1Placeholder: "Describe what this task manual is for…",
     manualQ2: "What information is needed?",
     manualQ2Hint:
       "Information needed before work starts. Mark one as the 🔑 identity key, and later messages with the same value (say, the same PR link) join the same task instead of opening a new one.",
@@ -2830,9 +2829,9 @@ export const en: Dict = {
     manualNoFields: "No fields defined yet",
     manualSaveError: "Save failed. Please try again.",
     assigneeTitle: "Assigned executor",
-    assigneeSummarySub: "Assigned executor · handles every task of this type",
+    assigneeSummarySub: "Assigned executor · handles every task on this manual",
     assigneeHint:
-      "Who executes tasks of this type — a member, or outsource (model, effort and copies are set here; the server does the assigning).",
+      "Who executes tasks on this manual — a member, or outsource (model, effort and copies are set here; the server does the assigning).",
     assigneeUnset: "Not set",
     assigneeKindMember: "Member",
     assigneeKindOutsource: "Outsource",
@@ -2847,7 +2846,7 @@ export const en: Dict = {
     assigneeMachineOffline: "Offline",
     assigneeMachineUnset: "No machine chosen",
     assigneeMachineNote:
-      "Outsource members of this type wake on the chosen machine and nowhere else. While no machine is chosen, or the chosen one is offline, none is woken \u2014 the reason is shown on the outsource member.",
+      "Outsource members on this task manual wake on the chosen machine and nowhere else. While no machine is chosen, or the chosen one is offline, none is woken \u2014 the reason is shown on the outsource member.",
     assigneeCopies: "Hire count",
     assigneeCopiesDecrease: "Decrease",
     assigneeCopiesIncrease: "Increase",
@@ -2857,7 +2856,7 @@ export const en: Dict = {
     manualPlanningSection: "Task planning",
     manualSuggestedRepliesSection: "Suggested replies",
     manualSuggestedRepliesSub: "Sentences you can drop in with one tap when answering a reply card about this kind of task, messaging on one, or chatting with the outsource member on one.",
-    manualSuggestedRepliesEmpty: "This task type has no sentences of its own yet.",
+    manualSuggestedRepliesEmpty: "This task manual has no sentences of its own yet.",
     manualSuggestedRepliesLoadError: "The suggested replies failed to load.",
     manualSuggestedRepliesRetry: "Reload",
     manualSuggestedRepliesSaveError: "The suggested replies were not saved; the screen shows the server's content again.",

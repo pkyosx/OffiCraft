@@ -110,7 +110,7 @@
       "mp.webhook.empty": "No webhook endpoints yet ✨",
       "replies.empty": "✓ No pending asks — count down to 2027 with a clear desk 🎆",
       "settings.historyEmpty": "No revisions retained yet ✨",
-      "settings.manualSuggestedRepliesEmpty": "This task type has no sentences of its own yet. ✨",
+      "settings.manualSuggestedRepliesEmpty": "This task manual has no sentences of its own yet. ✨",
       "sharedDocs.empty": "No items yet ✨",
       "tasks.artifacts.empty": "No artifacts yet ✨",
       "tasks.emptyNone": "No tasks yet — 2026 wraps up with a clear list ✨"

@@ -1904,7 +1904,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "tasks.terminateConfirmBody",
   "tasks.terminateConfirmTitleLead",
   "tasks.terminateConfirmTitleTail",
-  "tasks.typeLabel",
   "tasks.typeSettingsLink",
   "tasks.unassigned",
   "tasks.waitingAssign",

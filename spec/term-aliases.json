@@ -12,8 +12,12 @@
     "en": "Task"
   },
   {
-    "zh": "任務類型",
-    "en": "Task type"
+    "zh": "放棄",
+    "en": "Drop"
+  },
+  {
+    "zh": "標記完成",
+    "en": "Mark complete"
   },
   {
     "zh": "步驟",
@@ -24,7 +28,7 @@
     "en": "Task manuals"
   },
   {
-    "zh": "收藏",
+    "zh": "收藏／共享文件",
     "en": "Collection"
   },
   {
@@ -60,14 +64,6 @@
     "en": "Owner preference"
   },
   {
-    "zh": "監控",
-    "en": "Monitor"
-  },
-  {
-    "zh": "設定",
-    "en": "Settings"
-  },
-  {
     "zh": "全域情境",
     "en": "Global context"
   },
@@ -94,30 +90,6 @@
   {
     "zh": "判準",
     "en": "Insight"
-  },
-  {
-    "zh": "一般設定",
-    "en": "General settings"
-  },
-  {
-    "zh": "進階設定",
-    "en": "Advanced settings"
-  },
-  {
-    "zh": "系統更新與備份",
-    "en": "System update & backup"
-  },
-  {
-    "zh": "安全性設定",
-    "en": "Security settings"
-  },
-  {
-    "zh": "主題",
-    "en": "Theme"
-  },
-  {
-    "zh": "偏好設定",
-    "en": "Preferences"
   },
   {
     "zh": "成員",
@@ -158,13 +130,5 @@
   {
     "zh": "回呼端點",
     "en": "Webhook endpoints"
-  },
-  {
-    "zh": "簽章金鑰",
-    "en": "Signing keys"
-  },
-  {
-    "zh": "使用說明",
-    "en": "User guide"
   }
 ]

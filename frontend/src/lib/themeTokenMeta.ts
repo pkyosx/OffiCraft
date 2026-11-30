@@ -188,7 +188,7 @@ const TOKEN_META: Record<string, TokenMeta> = {
   },
   "--color-task-type": {
     group: "text",
-    label: { zh: "任務類型", en: "Task type" },
+    label: { zh: "任務手冊", en: "Task manual" },
   },
 
   "--color-success": { group: "status", label: { zh: "成功", en: "Success" } },

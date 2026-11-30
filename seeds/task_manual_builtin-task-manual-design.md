@@ -95,7 +95,7 @@ This step clarifies only the work itself; do not speculate on your own about the
 
 Based on the scope of work the Owner confirmed, create or adjust the task definition according to the content rules of "What is this task?".
 
-Before designing, look at the existing task manuals to check whether there is already an identical or similar task type. If scopes overlap or are adjacent, clarify the scope of application of each, so whoever creates a task can judge which manual to use.
+Before designing, look at the existing task manuals to check whether there is already an identical or similar task manual. If scopes overlap or are adjacent, clarify the scope of application of each, so whoever creates a task can judge which manual to use.
 
 When adjusting an existing task manual, build on the current content, keep the parts that are still correct and unaffected by this request, and change only what needs to change this time.
 

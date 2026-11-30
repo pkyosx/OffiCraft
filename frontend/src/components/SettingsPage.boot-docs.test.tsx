@@ -160,7 +160,7 @@ describe("SettingsPage · boot / lifecycle documents", () => {
       const utils = await openRolesLog();
       fireEvent.click(utils.getByTestId("boot-doc-entry-term_glossary"));
       await utils.findByText(
-        "If the user writes one of the Chinese screen names in this table, it means the English term in the same row."
+        "This table lists OffiCraft's own terms in English and in the other languages the user may write in. When the user writes one of these names to mean the OffiCraft feature or concept, it means the English term in the same row; when the same word is used in its everyday sense, read it as usual."
       );
       expect(utils.getByRole("cell", { name: "辦公室" })).toBeTruthy();
       expect(utils.queryByTestId("doc-card-edit") !== null).toBe(developerMode);
