@@ -1,6 +1,6 @@
 # Settings
 
-After reading this page, you will know what each settings subpage covers, the range and default of every field on the General settings, Advanced settings, and Security settings pages, and which settings are not on the settings page and where to find them.
+After reading this page, you will know what each settings subpage covers, the range and default of every field on the Security settings, General settings, and Advanced settings pages, and which settings are not on the settings page and where to find them.
 
 ## Opening settings
 
@@ -139,6 +139,23 @@ Every Global context document, Duty, Insight, and task manual SOP has a version 
 - When a whole role or custom manual is deleted, its version history is deleted too and cannot be restored.
 - A version that is over the current character limit and not shorter than the current content is marked "Cannot restore" in the list, with the reason.
 
+## Security settings
+
+Each field on the screen, from top to bottom:
+
+| Parameter | Purpose | Range | Default |
+| --- | --- | --- | --- |
+| Your login lifetime | How long your browser login stays active before you need to log in again; a change takes effect the next time you log in | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
+| Member login lifetime | How long login credentials for newly started staff and outsource members stay valid | 12 hours / 24 hours / 7 days / 30 days | 7 days |
+| Machine login lifetime | How long a machine login credential is valid; online machines renew automatically and pick up changes at their next check (about 15 minutes at most); credentials already issued keep their original expiry; a machine that misses renewal must be reinstalled | 1–400 days | 30 days |
+
+Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced settings) is on:
+
+- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links copied from the share icon (for files and comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
+  - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
+  - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
+  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
+
 ## General settings
 
 Each field on the screen, from top to bottom:
@@ -199,23 +216,6 @@ Each field on the screen, from top to bottom:
 - It counts backups, not days. How far back you can go depends on how many backups were actually made in that period.
 - Daily backups and pre-upgrade backups each keep this many, so there can be up to twice as many files on disk.
 - Backups over the count are permanently deleted at the next backup and cannot be recovered.
-
-## Security settings
-
-Each field on the screen, from top to bottom:
-
-| Parameter | Purpose | Range | Default |
-| --- | --- | --- | --- |
-| Your login lifetime | How long your browser login stays active before you need to log in again; a change takes effect the next time you log in | 12 hours / 24 hours / 7 days / 30 days | 24 hours |
-| Member login lifetime | How long login credentials for newly started staff and outsource members stay valid; changes apply only to credentials issued after the setting is saved | 12 hours / 24 hours / 7 days / 30 days | 7 days |
-| Machine login lifetime | How long a machine login credential is valid; online machines renew automatically and pick up changes at their next check (about 15 minutes at most); credentials already issued keep their original expiry; a machine that misses renewal must be reinstalled | 1–400 days | 30 days |
-
-Below them, the "Signing keys" card is shown only while "Developer mode" (in Advanced settings) is on:
-
-- **Signing keys** — The keys the server uses to issue login credentials and share links. Login credentials for the console, members, and machines, and the links copied from the share icon (for files and comparisons), are all signed with a signing key. For more, see "Signing keys" in [Protect your studio](security.md).
-  - The card lists how many keys there are now: the one marked "In use" issues new credentials; one marked "Old key (still valid)" no longer issues any, but credentials and links signed with it remain valid.
-  - "Create a new key": the new key takes over signing immediately. Nobody who is logged in is logged out, and no restart is needed. After that, every online machine automatically switches to credentials signed with the new key; offline machines switch once they come online.
-  - "Remove": there is no undo, and it takes effect immediately. Every login credential signed with this key stops working, and console tabs using one must log in again; every share link made with this key stops working, and people holding the links are not notified; machines that have not yet switched to the new key disconnect immediately.
 
 ## Theme
 

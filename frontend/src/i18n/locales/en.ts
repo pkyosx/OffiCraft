@@ -2656,7 +2656,7 @@ export const en: Dict = {
       "How long your browser login stays active before you need to log in again. Changes take effect the next time you log in.",
     agentTokenTtl: "Member login lifetime",
     agentTokenTtlSub:
-      "How long login credentials for newly started staff and outsource members stay valid. Changes apply only to credentials issued after the setting is saved.",
+      "How long login credentials for newly started staff and outsource members stay valid.",
     ttl12h: "12 hours",
     ttl24h: "24 hours",
     ttl7d: "7 days",
@@ -2677,6 +2677,7 @@ export const en: Dict = {
     monitoringRefreshSub:
       "When things keep changing, the fastest the monitoring screen updates, in seconds (1–60).",
     seconds: "seconds",
+    secondOne: "second",
     dueSoonLead: "Due-soon lead time",
     dueSoonLeadSub:
       "How long before its due date a task is marked as due soon (1 minute to 30 days). Each task can set its own on its card.",

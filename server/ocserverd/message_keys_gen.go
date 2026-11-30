@@ -1503,6 +1503,7 @@ var messageKeys = map[string]bool{
 	"settings.runtimeLoginCheckIntervalSub":            true,
 	"settings.runtimeLoginRecheckInterval":             true,
 	"settings.runtimeLoginRecheckIntervalSub":          true,
+	"settings.secondOne":                               true,
 	"settings.seconds":                                 true,
 	"settings.secretCardRetention":                     true,
 	"settings.secretCardRetentionRange":                true,

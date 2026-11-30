@@ -2736,7 +2736,7 @@ export const zh = {
       "你在瀏覽器登入後多久要重新登入；修改後從下一次登入開始適用。",
     agentTokenTtl: "成員登入有效期",
     agentTokenTtlSub:
-      "新啟動的成員與外包登入憑證會有效多久；修改後只影響之後新發出的憑證。",
+      "新啟動的成員與外包登入憑證會有效多久。",
     ttl12h: "12 小時",
     ttl24h: "24 小時",
     ttl7d: "7 天",
@@ -2757,6 +2757,7 @@ export const zh = {
     monitoringRefreshSub:
       "監控畫面有連續變化時，最快每隔幾秒更新一次（1–60）。",
     seconds: "秒",
+    secondOne: "秒",
     dueSoonLead: "快到期提醒",
     dueSoonLeadSub:
       "任務到期前多久開始標成「快到期」（1 分鐘到 30 天）。個別任務可以在任務卡上另外設定。",

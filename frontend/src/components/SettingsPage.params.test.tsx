@@ -136,6 +136,8 @@ describe("SettingsPage · 參數調整", () => {
       expect(wardenLifetimeUnit.value).toBe("day");
       fireEvent.change(wardenLifetime, { target: { value: "1" } });
       expect(wardenLifetimeUnit.selectedOptions[0].textContent).toBe("day");
+      fireEvent.change(wardenLifetimeUnit, { target: { value: "second" } });
+      expect(wardenLifetimeUnit.selectedOptions[0].textContent).toBe("second");
       english.unmount();
     } finally {
       window.localStorage.removeItem("oc.language");
@@ -359,6 +361,7 @@ describe("SettingsPage · 參數調整", () => {
 
     for (const [outside, outsideUnit] of [
       ["0", "day"], ["0.995", "day"], ["400.0001", "day"], ["401", "day"], ["23", "hour"],
+      ["86399", "second"], ["34560001", "second"],
     ] as const) {
       fireEvent.change(amount, { target: { value: outside } });
       fireEvent.change(unit, { target: { value: outsideUnit } });
@@ -444,7 +447,7 @@ describe("SettingsPage · 參數調整", () => {
   it.each([
     [s.reassignHandoverTimeout, "任務轉派後，原本的外包成員多久沒更新任務就會被停下；每次更新都重新計時，正職成員不受影響。（60–86400 秒）"],
     [s.sessionTtl, "你在瀏覽器登入後多久要重新登入；修改後從下一次登入開始適用。"],
-    [s.agentTokenTtl, "新啟動的成員與外包登入憑證會有效多久；修改後只影響之後新發出的憑證。"],
+    [s.agentTokenTtl, "新啟動的成員與外包登入憑證會有效多久。"],
     [s.wardenCredentialLifetime, "設定機器登入憑證的有效時間（1–400 天）。在線機器會自動續期，並在下一次檢查時取得新設定（最多約 15 分鐘）；已簽發憑證維持原到期時間。錯過續期的機器要重新安裝。"],
     [s.secretCardUnretrievedTtl, "你提供內容後，成員要在這段時間內取得（1 分鐘到 30 天）；時間到還沒取得，內容就會刪除，這張卡失效。只影響之後提供的內容。"],
     [s.secretCardRetention, "成員第一次取得後，內容再保留多久，這段時間內可以再取得（0 秒到 1 天）。時間一到就刪除；填 0 是第一次取得當下就刪除。"],

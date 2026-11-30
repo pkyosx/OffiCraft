@@ -1502,6 +1502,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "settings.runtimeLoginCheckIntervalSub",
   "settings.runtimeLoginRecheckInterval",
   "settings.runtimeLoginRecheckIntervalSub",
+  "settings.secondOne",
   "settings.seconds",
   "settings.secretCardRetention",
   "settings.secretCardRetentionRange",

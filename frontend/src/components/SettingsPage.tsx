@@ -1591,7 +1591,6 @@ function ServerParams({
 
   function commitWardenCredLifetime(amount: string, unit: DurationUnit) {
     if (!settings) return;
-    // Keep the amount user-entered so a fleet can choose its own renewal window.
     // The one-day floor leaves the final third of the lifetime for renewal retries.
     // Keep this range aligned with the server's 422 validation.
     const n = durationSecsFromDraft(amount, unit,
@@ -1763,7 +1762,7 @@ function ServerParams({
     day: { one: t.tasks.dueLeadDayOne, many: t.tasks.dueLeadDayMany },
     hour: { one: t.tasks.dueLeadHourOne, many: t.tasks.dueLeadHourMany },
     minute: { one: t.tasks.dueLeadMinuteOne, many: t.tasks.dueLeadMinuteMany },
-    second: { one: t.settings.seconds, many: t.settings.seconds },
+    second: { one: t.settings.secondOne, many: t.settings.seconds },
   };
 
   return (
