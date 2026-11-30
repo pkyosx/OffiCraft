@@ -904,12 +904,6 @@ const MODULE_STATE = [
       "the close callback of the one hint on screen, or null; keyed by nothing because at most one hint shows app-wide. It carries no conversation's value — calling it only closes that mount's own hint — and the mount clears it when its hint closes or it unmounts",
   },
   {
-    file: "lib/chatFilter.ts",
-    name: "SECTION_OF",
-    verdict:
-      "a lookup from each chat-list filter option to its section, built once from the constant FILTER_SECTIONS and never written after; keyed by option name, holds no room's value",
-  },
-  {
     file: "api/http.ts",
     name: "sseSubscribers",
     verdict:

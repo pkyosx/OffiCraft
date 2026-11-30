@@ -51,7 +51,7 @@
    * browser's own anchoring picks a node of its choosing. */
   overflow-anchor: none;
 }
-/* The page's 22px gap less 14: the toolbar's count sits 8px above the list. */
+/* The page's 22px gap less 14: the toolbar row sits 8px above the list. */
 .lore > .filter-panel {
   margin-bottom: -14px;
 }
@@ -311,6 +311,8 @@ button.lore-dir-card__name--link:hover {
 .lore-section__name {
   min-width: 0;
   overflow-wrap: anywhere;
+  font-size: 16px;
+  color: var(--color-text-strong);
 }
 button.lore-section__name--link {
   margin: 0;
@@ -327,30 +329,25 @@ button.lore-section__name--link:hover {
   text-decoration: underline;
 }
 .lore-section__dropped {
+  font-size: 11.5px;
   color: var(--color-danger);
   white-space: nowrap;
 }
-/* Under the bar: used chars on the left, the cap on the right; then one
- * swatch · name · fitted/total per source. */
 .lore-section__usage {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  font-size: 12.5px;
+  align-self: flex-end;
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 400;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
-}
-.lore-section__used-num {
-  font-weight: 700;
-  color: var(--color-text);
+  white-space: nowrap;
 }
 .lore-section__legend {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   min-width: 0;
-  font-size: 12.5px;
+  font-size: 11.5px;
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: pre;

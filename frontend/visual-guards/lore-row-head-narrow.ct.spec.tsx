@@ -312,11 +312,10 @@ for (const width of [320, 390, 1440]) {
     ["a first visit", null],
     ["every group open", []],
   ] as const) {
-    test(`on ${visit} the directory's group headings read on one line, and its toolbar row holds the count left with 篩選 and 全部收合 right, the count nearer the first group than the row's top, the 條目編號 field in ${width > 720 ? "the panel" : "the sheet"}, no sideways scroll @${width}px`, async ({ mount, page }) => {
+    test(`on ${visit} the directory's group headings read on one line, its toolbar row holds only 篩選 and 全部收合 at the right end above the groups, the 條目編號 field in ${width > 720 ? "the panel" : "the sheet"}, no sideways scroll @${width}px`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 900 });
       const cmp = await mount(<LoreRowHeadStory dirCollapsed={dirCollapsed === null ? null : [...dirCollapsed]} />);
       await expect(cmp.locator('[data-testid="lore-collapse-all"]')).toBeVisible();
-      await expect(cmp.locator('[data-testid="lore-directory-filter-summary"]')).toBeVisible();
       const g = await page.evaluate(() => {
         const box = (el: Element | null) => {
           if (!el) return null;
@@ -333,14 +332,6 @@ for (const width of [320, 390, 1440]) {
           funnel: box(document.querySelector('[data-testid="lore-directory-filter-toggle"]')),
           toolbar: box(document.querySelector('[data-testid="lore-directory-filter"]')),
           firstHeading: box(document.querySelector('[data-testid^="lore-group-heading-"]')),
-          count: (() => {
-            const n = document.querySelector('[data-testid="lore-directory-filter-summary"]') as HTMLElement | null;
-            if (!n) return null;
-            const range = document.createRange();
-            range.selectNodeContents(n);
-            const t = range.getBoundingClientRect();
-            return { text: n.textContent ?? "", box: box(n)!, textTop: t.top, textBottom: t.bottom, cut: n.scrollWidth > n.clientWidth + 0.5 };
-          })(),
           idOnPage: document.querySelector('[data-testid="lore-directory-id"]') !== null,
           headings: [...document.querySelectorAll('[data-testid^="lore-group-heading-"]')].map((h) => {
             const label = h.querySelector(".chat-groups__heading-label");
@@ -365,22 +356,12 @@ for (const width of [320, 390, 1440]) {
         expect.soft(g.button.right, `[${width}px] 全部收合 inside .lore`).toBeLessThanOrEqual(g.lore.right + 1);
         expect.soft(g.button.right - g.button.left, `[${width}px] 全部收合 width`).toBeGreaterThanOrEqual(28);
       }
-      expect(g.count, `[${width}px] directory count`).not.toBeNull();
       expect(g.funnel, `[${width}px] directory funnel`).not.toBeNull();
-      if (g.count && g.funnel && g.button && g.lore && g.toolbar && g.firstHeading) {
+      if (g.funnel && g.button && g.toolbar && g.firstHeading) {
         const mid = (b: Box) => (b.top + b.bottom) / 2;
-        expect.soft(g.count.text, `[${width}px] count text`).toMatch(/^[\d,]+ 筆傳承$/);
-        expect.soft(g.count.cut, `[${width}px] count whole`).toBe(false);
-        expect.soft(Math.abs(g.count.box.left - g.toolbar.left), `[${width}px] count left edge`).toBeLessThanOrEqual(1);
-        expect.soft(g.count.box.right, `[${width}px] count ends left of the funnel`).toBeLessThanOrEqual(g.funnel.left);
         expect.soft(g.funnel.right, `[${width}px] funnel before 全部收合`).toBeLessThanOrEqual(g.button.left);
         expect.soft(Math.abs(g.button.right - g.toolbar.right), `[${width}px] 全部收合 at the row's right end`).toBeLessThanOrEqual(1);
         expect.soft(Math.abs(mid(g.funnel) - mid(g.button)), `[${width}px] funnel and 全部收合 on one line`).toBeLessThanOrEqual(1);
-        expect.soft(g.count.textTop, `[${width}px] count on the funnel's line`).toBeGreaterThanOrEqual(g.funnel.top);
-        expect.soft(g.count.textBottom, `[${width}px] count on the funnel's line`).toBeLessThanOrEqual(g.funnel.bottom);
-        expect.soft(Math.abs(g.count.box.bottom - g.toolbar.bottom), `[${width}px] count on the row's lower edge`).toBeLessThanOrEqual(0.5);
-        expect.soft(g.firstHeading.top - g.count.box.bottom, `[${width}px] count nearer the first group than the row's top`).toBeLessThan(g.count.box.top - g.toolbar.top);
-        expect.soft(g.firstHeading.top - g.count.box.bottom, `[${width}px] count clear of the first group`).toBeGreaterThanOrEqual(6);
         expect.soft(Math.abs(g.funnel.bottom - g.funnel.top - (g.button.bottom - g.button.top)), `[${width}px] funnel and 全部收合 same height`).toBeLessThanOrEqual(0.5);
         expect.soft(g.toolbar.bottom, `[${width}px] toolbar above the groups`).toBeLessThanOrEqual(g.firstHeading.top + 0.5);
       }
@@ -562,7 +543,7 @@ for (const width of [390, 1440]) {
         })(),
         titleLines: (() => {
           const t = document.querySelector(".lore-section__title")!;
-          return new Set([...t.children].map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2))).size;
+          return new Set([...t.children].filter((c) => !c.matches('[data-testid="lore-section-chars"]')).map((c) => Math.round(c.getBoundingClientRect().top + c.getBoundingClientRect().height / 2))).size;
         })(),
       };
     });
@@ -621,7 +602,7 @@ for (const width of [390, 1440]) {
   });
 }
 
-for (const width of [390, 1440]) {
+for (const width of [320, 390, 1440]) {
   test(`a folded 讀不到 card keeps its head, title and rows inside it with the body cut to two lines, and opens into the full card @${width}px`, async ({ mount, page }) => {
     await page.setViewportSize({ width, height: 900 });
     const cmp = await mount(<LoreRowHeadStory roleCap={100} hash={MIRA} />);
@@ -700,7 +681,7 @@ for (const width of [390, 1440]) {
     }
   });
 
-  test(`the member section head's char/cap row and per-source counts each hold one line inside the head @${width}px`, async ({ mount, page }) => {
+  test(`the member section head's chars over cap sit at the right end of the name row, and the per-source counts hold one line inside the head @${width}px`, async ({ mount, page }) => {
     await mountAt(mount, page, width, false, MIRA);
     const g = await page.evaluate(() => {
       const head = document.querySelector('[data-testid="lore-section-head"]')!;
@@ -717,13 +698,22 @@ for (const width of [390, 1440]) {
         const mids = [...range.getClientRects()].filter((x) => x.width > 0).map((x) => (x.top + x.bottom) / 2);
         return mids.length === 0 ? Infinity : Math.max(...mids) - Math.min(...mids);
       };
-      const usage = head.querySelector('[data-testid="lore-section-usage-row"]');
+      const usage = head.querySelector('[data-testid="lore-section-chars"]');
+      const name = head.querySelector('[data-testid="lore-section-name"]');
       const legend = head.querySelector('[data-testid="lore-section-summary"]');
       return {
         head: r(head)!,
-        used: r(head.querySelector('[data-testid="lore-section-used"]')),
-        cap: r(head.querySelector('[data-testid="lore-section-cap"]')),
+        name: r(name),
+        titleContentRight: (() => {
+          const t = head.querySelector(".lore-section__title");
+          return t ? t.getBoundingClientRect().right - parseFloat(getComputedStyle(t).paddingRight) : null;
+        })(),
+        titleContentBottom: (() => {
+          const t = head.querySelector(".lore-section__title");
+          return t ? t.getBoundingClientRect().bottom - parseFloat(getComputedStyle(t).paddingBottom) : null;
+        })(),
         usage: r(usage),
+        usageText: usage?.textContent ?? "",
         legend: r(legend),
         legendText: legend?.textContent ?? "",
         usageSpread: spread(usage),
@@ -737,14 +727,17 @@ for (const width of [390, 1440]) {
         }),
       };
     });
-    expect(g.used && g.cap && g.legend, `[${width}px] head rows`).toBeTruthy();
+    expect(g.name && g.titleContentRight !== null && g.usage && g.legend, `[${width}px] head rows`).toBeTruthy();
+    expect.soft(g.usageText, `[${width}px] chars over cap`).toMatch(/^[\d,]+ \/ [\d,]+ 字$/);
     expect.soft(g.legendText, `[${width}px] legend`).toMatch(/^所有人 \d+\/\d+ · Mira \d+\/\d+$/);
     expect(g.nameToCountGaps, `[${width}px] legend items`).toHaveLength(2);
     for (const gap of g.nameToCountGaps) expect.soft(gap, `[${width}px] a visible space between name and count`).toBeGreaterThanOrEqual(2);
-    expect.soft(g.usageSpread, `[${width}px] chars and cap on one line`).toBeLessThanOrEqual(4);
+    expect.soft(g.usageSpread, `[${width}px] chars over cap on one line`).toBeLessThanOrEqual(4);
     expect.soft(g.legendSpread, `[${width}px] per-source counts on one line`).toBeLessThanOrEqual(4);
-    expect.soft(Math.abs(g.used!.left - g.head.left), `[${width}px] chars on the left`).toBeLessThanOrEqual(1);
-    expect.soft(Math.abs(g.cap!.right - g.head.right), `[${width}px] cap on the right`).toBeLessThanOrEqual(1);
+    expect.soft(Math.abs(g.usage!.right - g.titleContentRight!), `[${width}px] chars at the name row's right end`).toBeLessThanOrEqual(1);
+    expect.soft(g.usage!.top, `[${width}px] chars on the name's line`).toBeLessThan(g.name!.bottom);
+    expect.soft(Math.abs(g.usage!.bottom - g.titleContentBottom!), `[${width}px] chars at the bottom of the name row`).toBeLessThanOrEqual(1);
+    expect.soft(g.usage!.left, `[${width}px] chars after the name`).toBeGreaterThanOrEqual(g.name!.right);
     for (const b of [g.usage!, g.legend!]) expect.soft(inside(b, g.head), `[${width}px] row outside the head`).toBe(true);
     assertNoHScroll(width, await pageAndLoreOver(page));
   });

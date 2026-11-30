@@ -2130,9 +2130,8 @@ function miraPage(entries: LoreEntryView[], over: Partial<LoreEntryPageView> = {
 }
 
 describe("LorePage — 目錄與段落頁", () => {
-  it("lands on the directory: every target with its count, usage and how many cannot be read, the office's entry total in every state, and no entries asked for", async () => {
+  it("lands on the directory: every target with its count, usage and how many cannot be read, a toolbar with only the funnel and collapse-all, and no entries asked for", async () => {
     stubTargets();
-    const count = vi.spyOn(api, "countLoreEntries").mockResolvedValue(57);
     const list = stubList(page([]));
     const { container } = renderPage();
 
@@ -2165,10 +2164,6 @@ describe("LorePage — 目錄與段落頁", () => {
       "4 筆讀不到",
     );
     expect(container.querySelector('[data-testid="lore-filter"]')).toBeNull();
-    await waitFor(() =>
-      expect(screen.getByTestId("lore-directory-filter-summary").textContent).toBe("57 筆傳承"),
-    );
-    expect(count).toHaveBeenCalledTimes(1);
     const bar = screen.getByTestId("lore-directory-filter-toggle").parentElement!;
     expect(Array.from(bar.children).map((el) => el.getAttribute("data-testid"))).toEqual([
       "lore-directory-filter-toggle",
@@ -2303,7 +2298,7 @@ describe("LorePage — 目錄與段落頁", () => {
     expect(dirGroups(container).map(([, open]) => open)).toEqual([true, true, false, false]);
   });
 
-  it("a manual section's head shows its chars, its cap and only its own count, and its name opens that manual", async () => {
+  it("a manual section's head shows its chars over its cap beside the name and only its own count, and its name opens that manual", async () => {
     stubTargets();
     stubList({
       ...page([mkEntry({ id: "L-8", scopeKind: "manual", scopeKey: "review-pr" })], { capChars: 1150, firstDroppedId: "" }),
@@ -2315,8 +2310,7 @@ describe("LorePage — 目錄與段落頁", () => {
     openSection(container, "manual:review-pr");
     await waitFor(() => expect(renderedIds(container)).toEqual(["L-8"]));
     const head = container.querySelector<HTMLElement>('[data-testid="lore-section-head"]')!;
-    expect(head.querySelector('[data-testid="lore-section-used"]')!.textContent).toBe("1,131 字");
-    expect(head.querySelector('[data-testid="lore-section-cap"]')!.textContent).toBe("上限 1,150");
+    expect(head.querySelector('.lore-section__title [data-testid="lore-section-chars"]')!.textContent).toBe("1,131 / 1,150 字");
     expect(head.querySelector('[data-testid="lore-section-summary"]')!.textContent).toBe("PR 審查 3/5");
     fireEvent.click(container.querySelector('[data-testid="lore-section-name"]')!);
     expect(window.location.hash).toBe("#settings/manuals/review-pr");
@@ -2412,9 +2406,7 @@ describe("LorePage — 目錄與段落頁", () => {
     expect(ruleOf(".lore-dir-card__seg-everyone,")).toContain(".lore-dir-card__swatch.lore-dir-card__swatch--everyone {");
     expect(ruleOf(".lore-dir-card__bar-fill {")).toContain("background: var(--color-accent);");
     expect(ruleOf(".lore-dir-card__swatch {")).toContain("background: var(--color-accent);");
-    expect(head.querySelector('[data-testid="lore-section-used"]')!.textContent).toBe("9,400 字");
-    expect(head.querySelector('[data-testid="lore-section-used"] b')!.textContent).toBe("9,400");
-    expect(head.querySelector('[data-testid="lore-section-cap"]')!.textContent).toBe("上限 10,000");
+    expect(head.querySelector('.lore-section__title [data-testid="lore-section-chars"]')!.textContent).toBe("9,400 / 10,000 字");
     expect(head.querySelector('[data-testid="lore-section-summary"]')!.textContent).toBe("所有人 12/14 · Mira 7/11");
     expect(container.querySelector('[data-testid="lore-everyone-ref"]')).toBeNull();
     expect(
@@ -2495,7 +2487,7 @@ describe("LorePage — 目錄與段落頁", () => {
       return el;
     });
     const head = container.querySelector<HTMLElement>('[data-testid="lore-section-head"]')!;
-    expect(head.querySelector('[data-testid="lore-section-usage-row"]')!.textContent).toBe("9,800 字上限 10,000");
+    expect(head.querySelector('[data-testid="lore-section-chars"]')!.textContent).toBe("9,800 / 10,000 字");
     expect(head.querySelector('[data-testid="lore-section-summary"]')!.textContent).toBe("所有人 14/20 · Mira 0/2");
     expect(head.querySelector<HTMLElement>('[data-testid="lore-bar-everyone"]')!.style.width).toBe("98%");
     expect(head.querySelector<HTMLElement>('[data-testid="lore-bar-own"]')!.style.width).toBe("0%");
@@ -2557,21 +2549,6 @@ describe("LorePage — 目錄與段落頁", () => {
       ["lore-row__retire", "併進 SOP"],
     ]);
     expect(reason.parentElement!.className).toBe("card-meta");
-  });
-
-  it("the directory's count is hidden until the office total arrives, and a server without a total counts the live entries, 所有人 once", async () => {
-    stubTargets();
-    stubList(page([]));
-    let answer!: (n: number | undefined) => void;
-    vi.spyOn(api, "countLoreEntries").mockReturnValue(new Promise((r) => (answer = r)));
-    const { container } = renderPage();
-    await waitFor(() => expect(headerTexts(container)).toHaveLength(4));
-    expect(screen.queryByTestId("lore-directory-filter-summary")).toBeNull();
-
-    answer(undefined);
-    await waitFor(() =>
-      expect(screen.getByTestId("lore-directory-filter-summary").textContent).toBe("39 筆傳承"),
-    );
   });
 
   it("an id typed on the directory opens that entry's section page with the entry highlighted, as a full card even when it cannot be read, and Back finds the directory unfiltered", async () => {

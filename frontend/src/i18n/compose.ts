@@ -97,8 +97,6 @@ export interface Messages {
   loreDirectorySectionGone: (id: string) => string;
   loreHighlightMissing: (id: string) => string;
   loreHighlightLoadFailed: (id: string) => string;
-  loreLegendNumber: (n: number) => string;
-  loreLegendCap: (cap: number) => string;
   loreLegendFit: (fitted: number, count: number) => string;
   loreScopeChanged: (entryId: string, scope: string) => string;
   loreStagedChanges: (n: number) => string;
@@ -119,8 +117,6 @@ export interface Messages {
   groupOptions: (name: string) => string;
   /** 「自動加入 · 前端」: the auto-join dialog's title. */
   groupAutoJoinTitle: (name: string) => string;
-  /** 「篩選」, or 「篩選 · N」 with N filters on. */
-  groupFilterLabel: (active: number) => string;
   groupCurrentlyIn: (name: string) => string;
   /** 「要把目前的「PR 審查」外包搬進「審查」嗎？」 */
   groupBringInTitle: (typeName: string, groupName: string) => string;
@@ -508,8 +504,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     loreDirectorySectionGone: (id) => `${t.lore.dirSectionGoneLead}${id}${t.lore.dirSectionGoneTail}`,
     loreHighlightMissing: (id) => `${t.lore.highlightMissingLead}${id}${t.lore.highlightMissingTail}`,
     loreHighlightLoadFailed: (id) => `${t.lore.highlightFailedLead}${id}${t.lore.highlightFailedTail}`,
-    loreLegendNumber: (n) => num(n),
-    loreLegendCap: (cap) => `${t.lore.legendCapLead}${num(cap)}`,
     loreLegendFit: (fitted, count) => `${num(fitted)}/${num(count)}`,
     loreScopeChanged: (entryId, scope) =>
       `${entryId}${t.lore.scopeChangedMid}${scope}${t.lore.scopeChangedTail}`,
@@ -538,8 +532,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     groupDeleteConfirm: (name) => `${t.office.groups.deleteConfirmLead}${name}${t.office.groups.deleteConfirmTail}`,
     groupOptions: (name) => `${t.office.groups.optionsLead}${name}`,
     groupAutoJoinTitle: (name) => `${t.office.groups.autoJoin}${t.office.groups.countSep}${name}`,
-    groupFilterLabel: (active) =>
-      active === 0 ? t.office.groups.filter : `${t.office.groups.filterActiveLead}${active}`,
     groupCurrentlyIn: (name) => `${t.office.groups.currentlyInLead}${name}${t.office.groups.currentlyInTail}`,
     groupBringInTitle: (typeName, groupName) =>
       `${t.office.groups.bringInTitleLead}${typeName}${t.office.groups.bringInTitleMid}${groupName}${t.office.groups.bringInTitleTail}`,

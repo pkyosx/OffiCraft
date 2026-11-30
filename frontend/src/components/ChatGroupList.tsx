@@ -61,10 +61,6 @@ const verticalOnly: Modifier = ({ transform }) => ({ ...transform, x: 0 });
 export type MenuTarget = { kind: "member" | "group"; id: string };
 export type MenuAnchor = { x: number; y: number };
 
-/** dnd-kit marks a row aria-disabled while sorting is off (篩選), but the row
- * and heading still open and fold. */
-const stillActive = (a: DraggableAttributes): DraggableAttributes => ({ ...a, "aria-disabled": false });
-
 export interface ChatGroupRow {
   /** The row's id, put on the row as `data-chat-row`. */
   rowId: string;
@@ -113,7 +109,7 @@ function SortableRow({
         ref: s.setNodeRef,
         style: { transform: CSS.Translate.toString(s.transform), transition: s.transition },
         className: `chat-groups__row${s.isDragging ? " chat-groups__row--placeholder" : ""}`,
-        attributes: stillActive(s.attributes),
+        attributes: s.attributes,
         listeners: s.listeners,
         canActivate,
         onContextMenu: keepTouchLift,
@@ -158,7 +154,7 @@ function GroupHeading({
     >
       <button
         ref={s.setActivatorNodeRef}
-        {...stillActive(s.attributes)}
+        {...s.attributes}
         {...s.listeners}
         type="button"
         className={`chat-groups__heading${over ? " chat-groups__heading--over" : ""}`}
@@ -280,8 +276,6 @@ export function ChatGroupList({
   onOpenMenu,
   creating,
   editorFor,
-  filtering = false,
-  empty,
   className,
   testId,
 }: {
@@ -303,11 +297,6 @@ export function ChatGroupList({
   creating?: ReactNode;
   /** An inline rename editor that stands in for a group's heading. */
   editorFor?: (groupId: string) => ReactNode | null;
-  /** `ids` are a filter's matches: groups without one are left out, the rest
-   * show open (the saved folding is untouched), and nothing can be dragged. */
-  filtering?: boolean;
-  /** Shown instead of the list when filtering leaves no row. */
-  empty?: ReactNode;
   className: string;
   testId?: string;
 }) {
@@ -317,8 +306,6 @@ export function ChatGroupList({
   const [preview, setPreview] = useState<readonly ChatGroup[] | null>(null);
   const { sections, ungrouped } = layoutTab(preview ?? groups, tab, ids, (x) => x);
   const hasGroups = sections.length > 0;
-  const shownSections = filtering ? sections.filter((x) => x.items.length > 0) : sections;
-  const showUngrouped = !filtering || ungrouped.length > 0;
   const [active, setActive] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
   // Enter both drops a keyboard drag and opens a row's chat; the row checks
@@ -454,7 +441,7 @@ export function ChatGroupList({
   const sum = (list: readonly string[]) => list.reduce((n, x) => n + unreadOf(x), 0);
 
   const rows = (list: readonly string[], strategy: SortingStrategy = verticalListSortingStrategy) => (
-    <SortableContext items={list.map(mid)} strategy={strategy} disabled={filtering}>
+    <SortableContext items={list.map(mid)} strategy={strategy}>
       {list.map((id) => (
         <SortableRow
           key={id}
@@ -509,12 +496,10 @@ export function ChatGroupList({
     >
       <div className={className} data-testid={testId}>
         {creating}
-        {filtering && ids.length === 0 ? (
-          empty
-        ) : hasGroups ? (
+        {hasGroups ? (
           <>
-            <SortableContext items={tabGroupIds.map(gid)} strategy={verticalListSortingStrategy} disabled={filtering}>
-              {shownSections.map(({ group, items }) => (
+            <SortableContext items={tabGroupIds.map(gid)} strategy={verticalListSortingStrategy}>
+              {sections.map(({ group, items }) => (
                 <Fragment key={group.id}>
                   {editorFor?.(group.id) ?? (
                   <GroupHeading
@@ -540,16 +525,14 @@ export function ChatGroupList({
                 </Fragment>
               ))}
             </SortableContext>
-            {showUngrouped && (
-              <UngroupedHeading
-                label={msg.groupHeading(t.office.groups.ungrouped, ungrouped.length)}
-                collapsed={isCollapsed(UNGROUPED)}
-                unread={sum(ungrouped)}
-                over={overSection === UNGROUPED}
-                onToggle={() => toggle(UNGROUPED)}
-              />
-            )}
-            {showUngrouped && !isCollapsed(UNGROUPED) && !draggingGroup && (
+            <UngroupedHeading
+              label={msg.groupHeading(t.office.groups.ungrouped, ungrouped.length)}
+              collapsed={isCollapsed(UNGROUPED)}
+              unread={sum(ungrouped)}
+              over={overSection === UNGROUPED}
+              onToggle={() => toggle(UNGROUPED)}
+            />
+            {!isCollapsed(UNGROUPED) && !draggingGroup && (
               <Section id={UNGROUPED} over={overSection === UNGROUPED}>
                 {rows(ungrouped, keepOrder)}
               </Section>

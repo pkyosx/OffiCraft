@@ -296,9 +296,12 @@ export function UserIcon({ size = 16, className }: IconProps) {
   );
 }
 
+/** Its stroke is drawn 1.33px wide at any size, the width the 16px icons beside
+ * it in the top bar draw; scaling the default 2/24 with the icon makes it look
+ * bolder than them (owner rc-8da268c2d976). */
 export function CircleUserIcon({ size = 16, className }: IconProps) {
   return (
-    <svg {...base(size)} className={className}>
+    <svg {...base(size)} strokeWidth={32 / size} className={className}>
       <circle cx="12" cy="12" r="10" />
       <circle cx="12" cy="9.3" r="3.2" />
       <path d="M5.9 19.7c.7-3.6 2.9-5.4 6.1-5.4s5.4 1.8 6.1 5.4" />

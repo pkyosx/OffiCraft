@@ -2,8 +2,10 @@
 // buttons share one row, the page never scrolls sideways, and the wordmark
 // shrinks whole (same proportions, nothing cut off) rather than pushing the
 // buttons out. On a desktop too, the wordmark is never taller than those
-// buttons. The account button's line icon is drawn at the same size and colour
-// as the icon buttons beside it. Mounted on the real App so the measured markup is the shipped
+// buttons. The account button's line icon is drawn with the same line colour
+// and line width as the icon buttons beside it, at 18px: a little larger than
+// their 16px icons so its circle does not read smaller than they do (owner
+// rc-2fe18120e4b8, rc-8da268c2d976). Mounted on the real App so the measured markup is the shipped
 // one; jsdom has no layout, so this lives in real Chromium.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
@@ -41,7 +43,9 @@ async function measure(page: Page) {
     const iconButton = rect(q(".topbar__actions .icon-btn"));
     const glyph = (s: string) => {
       const svg = q(s);
-      return { width: rect(svg).width, color: getComputedStyle(svg).stroke };
+      const width = rect(svg).width;
+      const style = getComputedStyle(svg);
+      return { width, color: style.stroke, line: (parseFloat(style.strokeWidth) * width) / 24 };
     };
     return {
       page: { scroll: doc.scrollWidth, client: doc.clientWidth },
@@ -79,8 +83,13 @@ for (const width of [320, 390]) {
       desktop.svg.height,
       "[1440px] the wordmark is taller than the right-hand buttons",
     ).toBeLessThan(desktop.iconButtonHeight);
-    expect(desktop.accountGlyph, "[1440px] the account icon is drawn unlike its neighbours").toEqual(
-      desktop.buttonGlyph,
+    expect(desktop.accountGlyph.width, "[1440px] the account icon is not 18px").toBe(18);
+    expect(desktop.accountGlyph.color, "[1440px] the account icon's line colour differs").toBe(
+      desktop.buttonGlyph.color,
+    );
+    expect(desktop.accountGlyph.line, "[1440px] the account icon's line width differs").toBeCloseTo(
+      desktop.buttonGlyph.line,
+      2,
     );
 
     await page.setViewportSize({ width, height: 844 });
@@ -88,8 +97,11 @@ for (const width of [320, 390]) {
     console.log(`@${width} topbar ` + JSON.stringify(m));
     const at = `[${width}px]`;
 
-    expect(m.accountGlyph, `${at} the account icon is drawn unlike its neighbours`).toEqual(
-      m.buttonGlyph,
+    expect(m.accountGlyph.width, `${at} the account icon is not 18px`).toBe(18);
+    expect(m.accountGlyph.color, `${at} the account icon's line colour differs`).toBe(m.buttonGlyph.color);
+    expect(m.accountGlyph.line, `${at} the account icon's line width differs`).toBeCloseTo(
+      m.buttonGlyph.line,
+      2,
     );
     expect(m.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(m.page.client);
     expect(m.topbar.scroll, `${at} the topbar overflows`).toBeLessThanOrEqual(m.topbar.client);
