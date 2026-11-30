@@ -60,7 +60,6 @@ export function TaskReplyCard({
   commentRecipientFor,
   members = [],
   workers = [],
-  openNonce = 0,
 }: {
   replyCardId: string;
   /** The bound step's read-time `reply_card_status` hint. ANSWERED or EXPIRED
@@ -79,8 +78,6 @@ export function TaskReplyCard({
    * read by id. */
   members?: Member[];
   workers?: OutsourceWorkerView[];
-  /** Changing it opens the card (a jump to it). */
-  openNonce?: number;
 }) {
   const { t, msg } = useI18n();
   const [, setRoute] = useHashRoute();
@@ -89,16 +86,8 @@ export function TaskReplyCard({
   const [actionError, setActionError] = useState<string | null>(null);
   // Every card starts collapsed (owner: 任務中的請示卡預設收合); an answered
   // or expired one is a one-line summary, a waiting one the 請示 page's
-  // collapsed card. Answering here, or a jump to this card, opens it.
+  // collapsed card. Answering here opens it.
   const [open, setOpen] = useState(false);
-  // A card that mounts after a jump already happened (its step folded and
-  // reopened) keeps the nonce it was born with and stays shut.
-  const seenNonceRef = useRef(openNonce);
-  useEffect(() => {
-    if (openNonce === seenNonceRef.current) return;
-    seenNonceRef.current = openNonce;
-    setOpen(true);
-  }, [openNonce]);
   // Lazy-load gate: an answered-hinted card does NOT fetch on mount (owner
   // 已回覆卡預設不載) — it loads only once expanded. A waiting/unknown card loads
   // eagerly, as before. Separating the fetch gate from `open` keeps the
@@ -448,8 +437,6 @@ export function TaskReplyCard({
 
         {open && card &&
           (card.status === "waiting" ? (
-            // No autoFocusSecret: the card may have been opened by a jump, not
-            // by the owner pressing it.
             <ReplyCardWaitingBody card={card} onAnswer={doAnswer} onProvideSecret={doProvideSecret} />
           ) : card.status === "expired" ? (
             <ReplyCardExpiredBody card={card} />

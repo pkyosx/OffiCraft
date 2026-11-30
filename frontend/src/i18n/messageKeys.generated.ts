@@ -1892,8 +1892,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "tasks.status.terminated",
   "tasks.status.waiting_external",
   "tasks.status.waiting_owner",
-  "tasks.statusJump",
-  "tasks.statusJumpExternal",
   "tasks.statusMenuLabel",
   "tasks.stepNoteExpand",
   "tasks.stepNoteFailed",

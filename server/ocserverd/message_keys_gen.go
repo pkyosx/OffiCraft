@@ -1893,8 +1893,6 @@ var messageKeys = map[string]bool{
 	"tasks.status.terminated":                          true,
 	"tasks.status.waiting_external":                    true,
 	"tasks.status.waiting_owner":                       true,
-	"tasks.statusJump":                                 true,
-	"tasks.statusJumpExternal":                         true,
 	"tasks.statusMenuLabel":                            true,
 	"tasks.stepNoteExpand":                             true,
 	"tasks.stepNoteFailed":                             true,
