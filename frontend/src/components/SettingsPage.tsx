@@ -1370,6 +1370,8 @@ export function SettingsPage({
  * (SettingsUpdateDTO: 12h / 24h / 7d / 30d). */
 const TTL_CHOICES = [43200, 86400, 604800, 2592000] as const;
 const WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY = 86400;
+const WARDEN_CREDENTIAL_LIFETIME_SECS_MIN = WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY;
+const WARDEN_CREDENTIAL_LIFETIME_SECS_MAX = 400 * WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY;
 
 /**
  * 參數調整 — the owner-tunable server knobs, shown as three pages: `general`
@@ -1455,7 +1457,6 @@ function ServerParams({
   const [monitoringRefreshDraft, setMonitoringRefreshDraft] = useState<string | null>(null);
   const [acceleratedGraceDraft, setAcceleratedGraceDraft] = useState<string | null>(null);
   const [reassignHandoverTimeoutDraft, setReassignHandoverTimeoutDraft] = useState<string | null>(null);
-  const [wardenCredLifetimeDraft, setWardenCredLifetimeDraft] = useState<string | null>(null);
   const [runtimeLoginCheckDraft, setRuntimeLoginCheckDraft] = useState<string | null>(null);
   const [runtimeLoginRecheckDraft, setRuntimeLoginRecheckDraft] = useState<string | null>(null);
   const [diskUsageIntervalDraft, setDiskUsageIntervalDraft] = useState<string | null>(null);
@@ -1588,13 +1589,12 @@ function ServerParams({
     if (n !== settings.diskUsageIntervalSecs) void onSave({ diskUsageIntervalSecs: n });
   }
 
-  function commitWardenCredLifetime() {
-    if (!settings || wardenCredLifetimeDraft === null) return;
-    const days = Number(wardenCredLifetimeDraft);
+  function commitWardenCredLifetime(amount: string, unit: DurationUnit) {
+    if (!settings) return;
     // Keep this range aligned with the server's 422 validation.
-    if (!Number.isFinite(days) || days < 1 || days > 400) { setRangeError(true); setWardenCredLifetimeDraft(null); return; }
-    const n = Math.round(days * WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY);
-    setWardenCredLifetimeDraft(null);
+    const n = durationSecsFromDraft(amount, unit,
+      WARDEN_CREDENTIAL_LIFETIME_SECS_MIN, WARDEN_CREDENTIAL_LIFETIME_SECS_MAX);
+    if (n === null) { setRangeError(true); return; }
     if (n !== settings.wardenCredentialLifetimeSecs) void onSave({ wardenCredentialLifetimeSecs: n });
   }
 
@@ -1752,18 +1752,16 @@ function ServerParams({
   }
 
   const shownDueSoonLead = splitLeadMinutes(settings?.taskDueSoonLeadMinutes ?? 0);
-  const wardenCredLifetimeDisplayedDays = settings
-    ? Number((settings.wardenCredentialLifetimeSecs / WARDEN_CREDENTIAL_LIFETIME_SECS_PER_DAY).toFixed(6))
-    : 0;
-  const wardenCredLifetimeValue = wardenCredLifetimeDraft ?? String(wardenCredLifetimeDisplayedDays);
   const dueLeadUnitText: Record<LeadUnit, string> = {
     day: t.tasks.dueLeadDayMany,
     hour: t.tasks.dueLeadHourMany,
     minute: t.tasks.dueLeadMinuteMany,
   };
-  const durationUnitText: Record<DurationUnit, string> = {
-    ...dueLeadUnitText,
-    second: t.settings.seconds,
+  const durationUnitText: Record<DurationUnit, { one: string; many: string }> = {
+    day: { one: t.tasks.dueLeadDayOne, many: t.tasks.dueLeadDayMany },
+    hour: { one: t.tasks.dueLeadHourOne, many: t.tasks.dueLeadHourMany },
+    minute: { one: t.tasks.dueLeadMinuteOne, many: t.tasks.dueLeadMinuteMany },
+    second: { one: t.settings.seconds, many: t.settings.seconds },
   };
 
   return (
@@ -2087,7 +2085,7 @@ function ServerParams({
 
             {settings && (
               <>
-                <SecretDurationRow
+                <DurationRow
                   id="param-secret-card-ttl"
                   label={t.settings.secretCardUnretrievedTtl}
                   sub={t.settings.secretCardUnretrievedTtlSub}
@@ -2099,7 +2097,7 @@ function ServerParams({
                     commitSecretDuration("ttl", durationSecsFromDraft(amount, unit,
                       SECRET_CARD_UNRETRIEVED_TTL_SECS_MIN, SECRET_CARD_UNRETRIEVED_TTL_SECS_MAX))}
                 />
-                <SecretDurationRow
+                <DurationRow
                   id="param-secret-card-retention"
                   label={t.settings.secretCardRetention}
                   sub={t.settings.secretCardRetentionSub}
@@ -2246,25 +2244,16 @@ function ServerParams({
               </select>
             </div>
 
-            <div className="param-row">
-              <div className="param-row__body">
-                <div className="param-row__name">
-                  <TitleWithInfo title={t.settings.wardenCredentialLifetime} hint={t.settings.wardenCredentialLifetimeSub} />
-                </div>
-              </div>
-              <div className="param-pct">
-                <input id="param-warden-cred-lifetime" className="param-input" type="number" min={1} max={400} step="any"
-                  aria-label={t.settings.wardenCredentialLifetime}
-                  value={wardenCredLifetimeValue}
-                  onChange={(e) => { setRangeError(false); onClearSaveError(); setWardenCredLifetimeDraft(e.target.value); }}
-                  onBlur={commitWardenCredLifetime} onKeyDown={(e) => { if (e.key === "Enter") commitWardenCredLifetime(); }} />
-                <span className="param-pct__sign">
-                  {Number(wardenCredLifetimeValue) === 1
-                    ? t.settings.wardenCredentialLifetimeDayOne
-                    : t.settings.wardenCredentialLifetimeDayMany}
-                </span>
-              </div>
-            </div>
+            <DurationRow
+              id="param-warden-cred-lifetime"
+              label={t.settings.wardenCredentialLifetime}
+              sub={t.settings.wardenCredentialLifetimeSub}
+              unitLabel={t.settings.secretCardDurationUnit}
+              unitText={durationUnitText}
+              secs={settings.wardenCredentialLifetimeSecs}
+              onTouch={() => { setRangeError(false); onClearSaveError(); }}
+              onCommit={commitWardenCredLifetime}
+            />
             </>
           )}
 
@@ -2287,7 +2276,7 @@ function ServerParams({
 
 /** A duration knob: the number and its unit are one value, so moving between the
  * two is not leaving the field. */
-function SecretDurationRow({
+function DurationRow({
   id,
   label,
   sub,
@@ -2301,7 +2290,7 @@ function SecretDurationRow({
   label: string;
   sub: string;
   unitLabel: string;
-  unitText: Record<DurationUnit, string>;
+  unitText: Record<DurationUnit, { one: string; many: string }>;
   secs: number;
   onTouch: () => void;
   onCommit: (amount: string, unit: DurationUnit) => void;
@@ -2310,10 +2299,10 @@ function SecretDurationRow({
   const [amountDraft, setAmountDraft] = useState<string | null>(null);
   const [unitDraft, setUnitDraft] = useState<DurationUnit | null>(null);
   const pairRef = useRef<HTMLDivElement>(null);
+  const amount = amountDraft ?? String(shown.amount);
   function commit(e?: FocusEvent<HTMLElement>) {
     if (e && pairRef.current?.contains(e.relatedTarget as Node)) return;
     if (amountDraft === null && unitDraft === null) return;
-    const amount = amountDraft ?? String(shown.amount);
     const unit = unitDraft ?? shown.unit;
     setAmountDraft(null);
     setUnitDraft(null);
@@ -2329,7 +2318,7 @@ function SecretDurationRow({
       <div className="param-pct" ref={pairRef}>
         <input id={id} className="param-input" type="number" min={0}
           aria-label={label}
-          value={amountDraft ?? String(shown.amount)}
+          value={amount}
           onChange={(e) => { onTouch(); setAmountDraft(e.target.value); }}
           onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} />
         <select id={`${id}-unit`} className="param-select param-select--unit"
@@ -2338,7 +2327,7 @@ function SecretDurationRow({
           onChange={(e) => { onTouch(); setUnitDraft(e.target.value as DurationUnit); }}
           onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }}>
           {DURATION_UNITS.map((unit) => (
-            <option key={unit} value={unit}>{unitText[unit]}</option>
+            <option key={unit} value={unit}>{unitText[unit][Number(amount) === 1 ? "one" : "many"]}</option>
           ))}
         </select>
       </div>

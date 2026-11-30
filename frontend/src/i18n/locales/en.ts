@@ -2653,7 +2653,7 @@ export const en: Dict = {
     paramsSaveError: "Didn't save — try again",
     sessionTtl: "Your login lifetime",
     sessionTtlSub:
-      "How long you stay signed in to the browser before you need to sign in again. Changes take effect the next time you sign in.",
+      "How long your browser login stays active before you need to log in again. Changes take effect the next time you log in.",
     agentTokenTtl: "Member login lifetime",
     agentTokenTtlSub:
       "How long login credentials for newly started staff and outsource members stay valid. Changes apply only to credentials issued after the setting is saved.",
@@ -2689,8 +2689,6 @@ export const en: Dict = {
     wardenCredentialLifetime: "Machine login lifetime",
     wardenCredentialLifetimeSub:
       "How long a machine login credential is valid (1–400 days). Online machines renew automatically and pick up changes at their next check (about 15 minutes at most). Credentials already issued keep their original expiry. A machine that misses renewal must be reinstalled.",
-    wardenCredentialLifetimeDayOne: "day",
-    wardenCredentialLifetimeDayMany: "days",
     runtimeLoginCheckInterval: "Login check interval",
     runtimeLoginCheckIntervalSub:
       "While Claude or Codex is logged in, how often each machine checks that it still is (30–3600 seconds).",

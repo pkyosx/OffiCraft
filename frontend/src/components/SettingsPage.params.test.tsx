@@ -80,7 +80,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("SettingsPage · 參數調整", () => {
-  it("the landing lists the params entry after 角色誌", () => {
+  it("lists the system settings groups in their intended order", () => {
     const utils = render(
       <I18nProvider>
         <SettingsPage />
@@ -98,7 +98,7 @@ describe("SettingsPage · 參數調整", () => {
     expect((security.getByLabelText(s.agentTokenTtl) as HTMLSelectElement).value).toBe("604800");
     const wardenLifetime = security.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
     expect(wardenLifetime.value).toBe("30");
-    expect(wardenLifetime.nextElementSibling?.textContent).toBe("天");
+    expect((security.getByLabelText(`${s.wardenCredentialLifetime} · ${s.secretCardDurationUnit}`) as HTMLSelectElement).value).toBe("day");
     security.unmount();
 
     const utils = await openParams();
@@ -132,16 +132,17 @@ describe("SettingsPage · 參數調整", () => {
       );
       fireEvent.click(english.getByTestId("settings-security-entry"));
       const wardenLifetime = await english.findByLabelText("Machine login lifetime");
-      expect(wardenLifetime.nextElementSibling?.textContent).toBe("days");
+      const wardenLifetimeUnit = english.getByLabelText("Machine login lifetime · unit") as HTMLSelectElement;
+      expect(wardenLifetimeUnit.value).toBe("day");
       fireEvent.change(wardenLifetime, { target: { value: "1" } });
-      expect(wardenLifetime.nextElementSibling?.textContent).toBe("day");
+      expect(wardenLifetimeUnit.selectedOptions[0].textContent).toBe("day");
       english.unmount();
     } finally {
       window.localStorage.removeItem("oc.language");
     }
   });
 
-  it("一般設定 holds only the suggested replies and the due-soon reminder, 安全性設定 the login and machine credential lifetimes, and 進階設定 every other knob", async () => {
+  it("keeps each setting in its intended group", async () => {
     const general = await openParams("general");
     expect(general.getByRole("heading", { level: 1 }).textContent).toBe("一般設定");
     expect(rowNames(general.container)).toEqual(GENERAL_ROWS);
@@ -297,52 +298,52 @@ describe("SettingsPage · 參數調整", () => {
     patch.mockRestore();
   });
 
-  it("shows the machine login lifetime in days and saves its value in seconds within the existing range", async () => {
+  it("preserves exact seconds when displaying and editing machine login lifetime", async () => {
     const patch = vi.spyOn(api, "patchServerSettings");
     await api.patchServerSettings({ wardenCredentialLifetimeSecs: 100000 });
     patch.mockClear();
     const utils = await openParams("security");
-    const days = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
-    expect(days.value).toBe("1.157407");
+    const amount = utils.getByLabelText(s.wardenCredentialLifetime) as HTMLInputElement;
+    const unit = utils.getByLabelText(`${s.wardenCredentialLifetime} · ${s.secretCardDurationUnit}`) as HTMLSelectElement;
+    expect(amount.value).toBe("100000");
+    expect(unit.value).toBe("second");
 
-    fireEvent.change(days, { target: { value: "1.1574070" } });
-    fireEvent.blur(days);
-    await waitFor(async () =>
-      expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000),
-    );
-    expect(patch).not.toHaveBeenCalled();
-
-    fireEvent.change(days, { target: { value: "2" } });
-    fireEvent.blur(days);
+    fireEvent.change(amount, { target: { value: "2" } });
+    fireEvent.change(unit, { target: { value: "day" } });
+    fireEvent.blur(amount);
     await waitFor(async () =>
       expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(172800),
     );
     expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 172800 });
 
-    fireEvent.change(days, { target: { value: "1.157407" } });
-    fireEvent.blur(days);
+    fireEvent.change(amount, { target: { value: "100000" } });
+    fireEvent.change(unit, { target: { value: "second" } });
+    fireEvent.blur(amount);
     await waitFor(async () =>
       expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(100000),
     );
     expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 100000 });
 
-    fireEvent.change(days, { target: { value: "7" } });
-    fireEvent.blur(days);
+    fireEvent.change(amount, { target: { value: "7" } });
+    fireEvent.change(unit, { target: { value: "day" } });
+    fireEvent.blur(amount);
     await waitFor(async () =>
       expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(604800),
     );
     expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 604800 });
 
-    fireEvent.change(days, { target: { value: "2.25" } });
-    fireEvent.blur(days);
+    fireEvent.change(amount, { target: { value: "54" } });
+    fireEvent.change(unit, { target: { value: "hour" } });
+    fireEvent.blur(amount);
     await waitFor(async () =>
       expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(194400),
     );
     expect(patch).toHaveBeenLastCalledWith({ wardenCredentialLifetimeSecs: 194400 });
 
     for (const [value, secs] of [["1", 86400], ["400", 34560000]] as const) {
-      fireEvent.change(days, { target: { value } });
-      fireEvent.blur(days);
+      fireEvent.change(amount, { target: { value } });
+      fireEvent.change(unit, { target: { value: "day" } });
+      fireEvent.blur(amount);
       await waitFor(async () =>
         expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(secs),
       );
@@ -350,10 +351,11 @@ describe("SettingsPage · 參數調整", () => {
     }
 
     for (const outside of ["0", "0.995", "400.0001"]) {
-      fireEvent.change(days, { target: { value: outside } });
-      fireEvent.blur(days);
+      fireEvent.change(amount, { target: { value: outside } });
+      fireEvent.change(unit, { target: { value: "day" } });
+      fireEvent.blur(amount);
       await utils.findByText(s.paramsSaveError);
-      expect(days.value).toBe("400");
+      expect(amount.value).toBe("400");
     }
     expect((await api.getServerSettings()).wardenCredentialLifetimeSecs).toBe(34560000);
     expect(patch).toHaveBeenCalledTimes(6);

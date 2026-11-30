@@ -62,7 +62,7 @@ For a description of the settings screen, see "Account security and sign-in" in 
 
 ## Your login lifetime
 
-How long you stay signed in before you have to sign in again is set in **Settings › Security settings › Your login lifetime**. You can choose 12 hours, 24 hours, 7 days, or 30 days; the default is 24 hours. A new setting takes effect from your next sign-in.
+How long your browser login stays active before you need to log in again is set in **Settings › Security settings › Your login lifetime**. You can choose 12 hours, 24 hours, 7 days, or 30 days; the default is 24 hours. A new setting takes effect the next time you log in.
 
 If the console is reached from outside, or you sign in on devices other people can also use, a shorter setting is recommended.
 

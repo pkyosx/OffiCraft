@@ -104,8 +104,8 @@ This page lists what each term in the console and the user guide means, and whic
 - **Two-factor authentication**: at sign-in, besides the password, you also enter a 6-digit code from an authenticator app.
 - **Passkeys**: sign in with your device's biometrics or screen lock, without typing a password.
 - **Claim code**: the one-time code needed the first time you set the admin password.
-- **Security settings**: the Settings page for Your login lifetime, Member login lifetime and Machine login lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
-- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. See [Settings](settings.md).
+- **Your login lifetime / Member login lifetime**: how long your browser login stays active before you log in again; how long login credentials for newly started members stay valid.
+- **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security settings while Developer mode is on. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
 - **Machine login lifetime**: how long each machine's warden login credential is valid. It is renewed automatically while the machine is online; a machine that misses renewal has to be reinstalled.
 - **Preferences**: the place in the avatar menu for adjusting theme, language, and layout.
 - **Notification email**: the email address you must enter before turning on push notifications. See [Use it on your phone](mobile.md).
@@ -116,8 +116,8 @@ This page lists what each term in the console and the user guide means, and whic
 - **General settings**: the Settings page for the suggested-reply lists and the due-soon lead time. See [Settings](settings.md).
 - **Advanced settings**: the other system parameters in Settings (thresholds, size caps, intervals, number of backups kept, developer mode, and so on). See [Settings](settings.md).
 - **System update & backup**: the Settings page for checking for updates, upgrading, automatic updates, the update check interval, and backup health.
-- **Your login lifetime / Member login lifetime**: how long you stay signed in to the console before signing in again; how long login credentials for newly started members stay valid.
-- **Signing keys**: the keys the server uses to issue login credentials and share links, under Settings › Security settings while Developer mode is on. Removing an old key immediately invalidates the logins and links it signed. See [Protect your studio](security.md).
+- **Security settings**: the Settings page for Your login lifetime, Member login lifetime and Machine login lifetime; it also shows Signing keys while Developer mode is on. See [Settings](settings.md).
+- **Developer mode**: the switch at the bottom of Settings › Advanced settings, off by default. While it is off, every document in Global context except User language and User additions is locked and nobody can change it, and the member details hide the Initial prompt and Resume summary cards. See [Settings](settings.md).
 - **Receive beta versions**: also includes pre-release versions when checking for updates.
 - **Backup health**: shows whether scheduled backups are working (Backups are healthy, Backups are failing, Cannot tell). See [Troubleshooting and FAQ](troubleshooting.md).
 

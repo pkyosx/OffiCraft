@@ -1623,8 +1623,6 @@ export const MESSAGE_KEYS: readonly string[] = [
   "settings.userPrefsSection",
   "settings.viewRelease",
   "settings.wardenCredentialLifetime",
-  "settings.wardenCredentialLifetimeDayMany",
-  "settings.wardenCredentialLifetimeDayOne",
   "settings.wardenCredentialLifetimeSub",
   "share.button",
   "share.close",
