@@ -1,5 +1,5 @@
 // The 任務頁 顯示方式 button and its panel, on the real page in a real browser:
-// its label must clear AA in every built-in theme (closed and open, since the
+// it is icon-only at every width like the funnel beside it; its icon must clear AA in every built-in theme (closed and open, since the
 // open state paints a fill), and the button must hold the filter row's right
 // edge at desktop and phone widths without pushing the page sideways; a
 // non-default choice puts a dot inside the button's own box. On a computer its
@@ -119,7 +119,7 @@ function expectDisplayLayer(width: number, g: Awaited<ReturnType<typeof displayL
 }
 
 for (const theme of BUILTIN_THEME_IDS) {
-  test(`${theme}: the 顯示方式 label clears AA (≥4.5:1) closed and open`, async ({
+  test(`${theme}: the 顯示方式 icon clears AA (≥4.5:1) closed and open`, async ({
     mount,
     page,
   }) => {
@@ -142,7 +142,7 @@ for (const theme of BUILTIN_THEME_IDS) {
 }
 
 for (const width of [1440, 1280, 390, 375, 360, 320]) {
-  test(`width ${width}: 顯示方式 holds the filter row's right edge with the funnel right beside it, its badge unclipped, and it opens ${width > 720 ? "a panel under it" : "the bottom sheet"} with nothing clipped`, async ({
+  test(`width ${width}: 顯示方式 is icon-only and holds the filter row's right edge with the funnel right beside it, its badge unclipped, and it opens ${width > 720 ? "a panel under it" : "the bottom sheet"} with nothing clipped`, async ({
     mount,
     page,
   }) => {
@@ -153,8 +153,7 @@ for (const width of [1440, 1280, 390, 375, 360, 320]) {
 
     await expect(trigger).toHaveAccessibleName("顯示方式");
     const labelWidth = (await trigger.locator(".display-options__label").boundingBox())!.width;
-    if (width <= 390) expect(labelWidth, "phone shows the icon only").toBeLessThanOrEqual(1);
-    else expect(labelWidth).toBeGreaterThan(20);
+    expect(labelWidth, "icon only, like the funnel").toBeLessThanOrEqual(1);
 
     const row = (await cmp.getByTestId("tasks-filter").boundingBox())!;
     const button = (await trigger.boundingBox())!;
