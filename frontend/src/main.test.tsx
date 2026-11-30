@@ -14,6 +14,9 @@
 //                   which is a session's business like every other address.
 //   anything else   the studio, untouched.
 //
+// Before any of that, a remote http address renders nothing at all and is
+// replaced by its https twin, so the wall never meets a password over http.
+//
 // AuthGate and DiffPage are stubbed: what is under test is the choice between
 // them, not either one's own behaviour, and the real wall would probe
 // /api/auth/status on mount.
@@ -86,33 +89,33 @@ describe("the app root's compare route", () => {
     await waitFor(() => expect(screen.getByTestId("wall")).toBeTruthy());
     expect(screen.queryByTestId("diff-page")).toBeNull();
   });
+});
 
-  describe("on a remote http page", () => {
-    const original = window.location;
-    afterEach(() => {
-      Object.defineProperty(window, "location", { configurable: true, value: original });
+describe("the app root on a remote http page", () => {
+  const original = window.location;
+  afterEach(() => {
+    Object.defineProperty(window, "location", { configurable: true, value: original });
+  });
+
+  it("renders nothing and replaces the page with its https twin", async () => {
+    const replace = vi.fn();
+    const u = new URL("http://station.example.com/?login=abc#tasks/T-1");
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: {
+        protocol: u.protocol,
+        host: u.host,
+        href: u.href,
+        pathname: u.pathname,
+        search: u.search,
+        hash: u.hash,
+        replace,
+      },
     });
 
-    it("renders nothing and replaces the page with its https twin", async () => {
-      const replace = vi.fn();
-      const u = new URL("http://station.example.com/?login=abc#tasks/T-1");
-      Object.defineProperty(window, "location", {
-        configurable: true,
-        value: {
-          protocol: u.protocol,
-          host: u.host,
-          href: u.href,
-          pathname: u.pathname,
-          search: u.search,
-          hash: u.hash,
-          replace,
-        },
-      });
+    await boot("/?login=abc#tasks/T-1");
 
-      await boot("/?login=abc#tasks/T-1");
-
-      expect(replace.mock.calls).toEqual([["https://station.example.com/?login=abc#tasks/T-1"]]);
-      expect(document.getElementById("root")!.innerHTML).toBe("");
-    });
+    expect(replace.mock.calls).toEqual([["https://station.example.com/?login=abc#tasks/T-1"]]);
+    expect(document.getElementById("root")!.innerHTML).toBe("");
   });
 });
