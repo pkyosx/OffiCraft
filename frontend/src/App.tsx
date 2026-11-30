@@ -13,10 +13,10 @@ import {
   LayersIcon,
   KeyIcon,
   MonitorIcon,
+  CircleUserIcon,
 } from "./components/icons";
 import { InstantHint, isInHint } from "./components/InstantHint";
 import { dueToneOf } from "./lib/dueDate";
-import { Avatar } from "./components/Avatar";
 import { TopbarBrand } from "./components/BrandLogo";
 import { NavIcon } from "./components/NavIcon";
 import { OfficePage } from "./components/OfficePage";
@@ -305,7 +305,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
               onClick={() => setProfileOpen((o) => !o)}
             >
               <span className="profile-pill__avatar">
-                <Avatar size={20} kind="owner" />
+                <CircleUserIcon size={16} />
               </span>
               <span className="profile-pill__name">{userName}</span>
               <ChevronDownIcon size={15} className="profile-pill__chevron" />

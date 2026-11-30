@@ -50,9 +50,11 @@ iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整
 
 owner `c-c6bd1f555f89`：五種卡片（任務、請示、金鑰、收藏、傳承）重複出現的樣子要抽成共用的一份，免得改一處漏一處。現在共用的：label/value 列與值 chip（`card-meta.css`）、人名 chip（`MemberChip.tsx`）、第一行下方的人（`PersonBlock.tsx`＋`person-block.css`：任務卡負責人與請示卡開卡人，34px 頭像可點開聊天室、粗體名字、灰字職責或外包任務，沒有尾端控制：任務卡的轉派鈕在第一行右端；CT `card-meta-rows` 量它在卡內、頭像 34px、名字一行、字的樣子跟任務卡同一份）、複製編號 chip（`IdChips.tsx` 的 `CopyIdChip`＋`id-chip.css`；跳轉編號是 `TaskIdChip`，兩者的「#」都由 `idChipText` 加）、時間（`lib/dateFormat.ts` 的 `formatAbsolute`、到期用 `lib/dueDate.ts` 的 `formatDue`）、沒有值的「-」（`t.common.emptyValue`）、整張卡是開關（`lib/cardToggle.ts`）、頁面工具列（`PageToolbar.tsx`）、第一行的狀態圖示與圖示鈕（`card-head.css` 的 `.card-head__status-icon`／`.card-head__icon-btn`，任務卡的大小；各頁只留狀態顏色；任務卡與傳承的狀態圖示是 `InstantHint` 的按鈕（`onActivate` 開選單，選單開著時 `hint` 傳空字串），hover 立刻顯示狀態名，不用原生 `title`；刪除鈕是同一顆加 `--danger`，沒有外框，任務產物列的移除也是）、文件的鉛筆＋版本紀錄（`DocHeadIcons.tsx`：`EditIconButton`、`HistoryIconButton`（lucide file-clock，`icons.tsx` 的 `FileClockIcon`）、成對的 `EditHistoryIcons`＝`.card-head__icons`）。`lore.css` 檔頭列出的其餘幾樣還是拷貝。新卡片或改這些樣子時，先找共用的那一份；CT `card-meta-rows` 量五種卡的列，並以任務卡為基準量另外四種卡的編號 chip。
 
-## 頁面工具列（筆數＋新增）
+## 頁面工具列與筆數那一行
 
-收藏與金鑰頁卡片清單上面那一列是 `PageToolbar.tsx`＋`page-toolbar.css`：左邊筆數（`msg.sharedDocListedCount`／`msg.secretListedCount`，樣子跟傳承頁的 `.filter-panel__summary` 一樣），右邊「＋ 新增」（`page-toolbar__btn`），右緣跟卡片右緣對齊（owner `c-0bd2716c5a31`、`c-ad3914549d2e`）。傳承頁那一列是 `FilterPanel` 的 `summary`（右邊是篩選漏斗），不是這個元件；任務頁與請示頁是 `list-head.css`（單選 chip＋漏斗＋顯示方式一列，筆數在下一行）。守衛：`shared-docs-list-narrow` 與 `secret-note-clamp` 在 320／390／1440 中英量筆數一行、在左緣，新增在卡片右緣、同一行。
+收藏與金鑰頁卡片清單上面那一列是 `PageToolbar.tsx`＋`page-toolbar.css`：左邊筆數（`msg.sharedDocListedCount`／`msg.secretListedCount`，樣子跟傳承頁的 `.filter-panel__summary` 一樣），右邊「＋ 新增」（`page-toolbar__btn`），右緣跟卡片右緣對齊（owner `c-0bd2716c5a31`、`c-ad3914549d2e`）。傳承頁那一列是 `FilterPanel` 的 `summary`（右邊是篩選漏斗），不是這個元件；任務頁與請示頁是 `list-head.css`（單選 chip＋漏斗＋顯示方式一列，筆數在下一行）。
+
+筆數屬於下面的結果，不屬於上面的工具列（owner：「寧願貼比較下面 因為這數字是跟下面結果的」，所有頁面）：五頁的筆數離第一筆結果都是 8px。任務頁與請示頁筆數在工具列下一行，離工具列 20px（`.list-head` 的 row-gap）；收藏、金鑰、傳承的筆數跟按鈕／漏斗同一列，貼在那一列的下緣（`align-items: flex-end`／`align-self: flex-end`），那一列離清單 8px。五頁的筆數都是 12.5px、行高 1.4。8px 是宿主頁自己收的：頁面欄的 gap 不變（卡片之間、錯誤訊息還要用），工具列用負的 `margin-bottom` 把它收到 8px（`.tasks > .list-head` −14、`.replies__head` −6、`.shared-docs > .page-toolbar` −6、`.secrets > .page-toolbar` −10、`.lore > .filter-panel` −14）；改頁面 gap 要一起改這個數。`FilterPanel` 自己仍不加外距（`filter-panel.css` 檔頭）。筆數還不知道時那一行照樣保留高度。守衛：`shared-docs-list-narrow` 與 `secret-note-clamp` 在 320／390／1440 中英量筆數一行、在左緣、在新增那一行的範圍內、貼在列的下緣、離第一張卡比離列的上緣近，新增在卡片右緣；`replies-filter-panel`（請示頁、任務頁、傳承段落頁）與 `lore-row-head-narrow`（傳承目錄與段落頁）量筆數離清單比離工具列近。
 
 ## lazy fetch
 

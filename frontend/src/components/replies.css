@@ -34,6 +34,10 @@
   flex-direction: column;
   gap: 14px;
 }
+/* The section's 14px gap less 6: the count line sits 8px above the results. */
+.replies__head {
+  margin-bottom: -6px;
+}
 .replies__panel {
   display: flex;
   flex-direction: column;

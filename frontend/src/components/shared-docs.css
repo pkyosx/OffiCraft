@@ -12,6 +12,10 @@
   overflow-y: auto;
   padding-bottom: 12px;
 }
+/* The page's 14px gap less 6: the toolbar's count sits 8px above the list. */
+.shared-docs > .page-toolbar {
+  margin-bottom: -6px;
+}
 
 .shared-docs__bar-btn {
   display: inline-flex;

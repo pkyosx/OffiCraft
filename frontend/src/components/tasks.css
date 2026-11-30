@@ -14,6 +14,10 @@
   overflow-y: auto;
   padding-bottom: 12px;
 }
+/* The page's 22px gap less 14: the count line sits 8px above the results. */
+.tasks > .list-head {
+  margin-bottom: -14px;
+}
 
 .tasks__error {
   padding: 10px 14px;

@@ -2,12 +2,13 @@
  * (ReplyListTabs / SegmentedChoice), the funnel and 顯示方式 on the right —
  * always one row: on a phone the chips take whatever the buttons leave
  * (flex-basis 0, so the row never wraps to make room for them) — then the
- * count on its own line. */
+ * count on its own line. The count belongs to the results: 20px below the row,
+ * 8px above the first result (the host page closes its own gap to 8px). */
 .list-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: 20px 14px;
   /* Room for the funnel's badge: the page's scroll box starts at this top edge. */
   padding-top: 6px;
 }

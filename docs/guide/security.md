@@ -26,7 +26,7 @@ Once a public address is open, your webhook endpoint addresses (URLs other servi
 
 The password you set the first time you opened the console is the password for signing in to the console. It is at least 8 characters long.
 
-**Changing your password**: click your profile picture in the top-right corner › Account security › Change password. After you change it, the console is signed out on every other device that was signed in, and you have to sign in again with the new password.
+**Changing your password**: click the avatar (a person in a circle) in the top-right corner › Account security › Change password. After you change it, the console is signed out on every other device that was signed in, and you have to sign in again with the new password.
 
 If you forget your password, you reset it by running a command on the computer OffiCraft is installed on. For the steps, see "Forgot your password, lost your authenticator, or a passkey stops working" in [Troubleshooting and FAQ](troubleshooting.md).
 
@@ -36,7 +36,7 @@ If you forget your password, you reset it by running a command on the computer O
 
 Once it is on, every password sign-in also asks for the 6-digit code shown in an authenticator app (for example Google Authenticator, 1Password, or the Passwords app built into iPhone). Turning it on is recommended if the console will be reached from outside.
 
-To turn it on: click your profile picture in the top-right corner › Account security › Two-factor authentication. If it shows "Not enabled on this server", first click **Enable two-factor for this server**; this only makes the option available. Then scan the QR code with your authenticator app as the screen shows, then enter the code.
+To turn it on: click the avatar (a person in a circle) in the top-right corner › Account security › Two-factor authentication. If it shows "Not enabled on this server", first click **Enable two-factor for this server**; this only makes the option available. Then scan the QR code with your authenticator app as the screen shows, then enter the code.
 
 **If you lose your authenticator**, you turn two-factor authentication off by running a command on the computer OffiCraft is installed on. For the steps, see "Forgot your password, lost your authenticator, or a passkey stops working" in [Troubleshooting and FAQ](troubleshooting.md).
 
@@ -48,7 +48,7 @@ For a description of the settings screen, see "Account security and sign-in" in 
 
 A passkey lets you sign in with Face ID, Touch ID, a fingerprint, your device passcode, or a physical security key, without typing your password or a two-factor code. Signing in with your password still works.
 
-To add one: click your profile picture in the top-right corner › Account security › Passkeys, give it a device name you will recognize (for example "My laptop"), then finish in the dialog the browser shows.
+To add one: click the avatar (a person in a circle) in the top-right corner › Account security › Passkeys, give it a device name you will recognize (for example "My laptop"), then finish in the dialog the browser shows.
 
 After that, the sign-in page shows "Sign in with a passkey".
 

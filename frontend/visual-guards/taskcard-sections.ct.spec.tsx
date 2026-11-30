@@ -107,12 +107,12 @@ for (const width of [390, 1440]) {
   }) => {
     const cmp = await mountExpanded(mount, page, width, "long");
     const wfHead = cmp.getByTestId("task-workflow-section-head");
-    await expect(cmp.getByTestId("task-workflow-section-summary")).toHaveText("4 個步驟 · 1/4 完成");
+    await expect(cmp.getByTestId("task-workflow-section-summary")).toHaveText("1/4 完成");
 
     await wfHead.click();
     await expect(wfHead).toHaveAttribute("aria-expanded", "false");
     await expect(cmp.getByTestId("task-step")).toHaveCount(0);
-    await expect(cmp.getByTestId("task-workflow-section-summary")).toHaveText("1/4 完成 · 進行中：草擬週報");
+    await expect(cmp.getByTestId("task-workflow-section-summary")).toHaveText("1/4 完成");
     await expect(card(cmp)).toHaveAttribute("aria-expanded", "true");
     const bar = await wfHead.evaluate((el: HTMLElement) => ({ over: el.scrollWidth - el.clientWidth, h: el.clientHeight }));
     expect.soft(bar.over, `[${width}px] collapsed workflow bar overflows`).toBeLessThanOrEqual(0);

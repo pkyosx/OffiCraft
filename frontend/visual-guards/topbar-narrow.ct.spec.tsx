@@ -2,7 +2,8 @@
 // buttons share one row, the page never scrolls sideways, and the wordmark
 // shrinks whole (same proportions, nothing cut off) rather than pushing the
 // buttons out. On a desktop too, the wordmark is never taller than those
-// buttons. Mounted on the real App so the measured markup is the shipped
+// buttons. The account button's line icon is drawn at the same size and colour
+// as the icon buttons beside it. Mounted on the real App so the measured markup is the shipped
 // one; jsdom has no layout, so this lives in real Chromium.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
@@ -38,6 +39,10 @@ async function measure(page: Page) {
     const letters = rect(q('.topbar .brand-logo [data-part="letters"]'));
     const actions = rect(q(".topbar__actions"));
     const iconButton = rect(q(".topbar__actions .icon-btn"));
+    const glyph = (s: string) => {
+      const svg = q(s);
+      return { width: rect(svg).width, color: getComputedStyle(svg).stroke };
+    };
     return {
       page: { scroll: doc.scrollWidth, client: doc.clientWidth },
       topbar: { scroll: topbar.scrollWidth, client: topbar.clientWidth },
@@ -54,6 +59,8 @@ async function measure(page: Page) {
       actionsLeft: actions.left,
       actionsRight: actions.right,
       iconButtonHeight: iconButton.height,
+      buttonGlyph: glyph(".topbar__actions .icon-btn svg"),
+      accountGlyph: glyph(".profile-pill__avatar svg"),
     };
   });
 }
@@ -72,12 +79,18 @@ for (const width of [320, 390]) {
       desktop.svg.height,
       "[1440px] the wordmark is taller than the right-hand buttons",
     ).toBeLessThan(desktop.iconButtonHeight);
+    expect(desktop.accountGlyph, "[1440px] the account icon is drawn unlike its neighbours").toEqual(
+      desktop.buttonGlyph,
+    );
 
     await page.setViewportSize({ width, height: 844 });
     const m = await measure(page);
     console.log(`@${width} topbar ` + JSON.stringify(m));
     const at = `[${width}px]`;
 
+    expect(m.accountGlyph, `${at} the account icon is drawn unlike its neighbours`).toEqual(
+      m.buttonGlyph,
+    );
     expect(m.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(m.page.client);
     expect(m.topbar.scroll, `${at} the topbar overflows`).toBeLessThanOrEqual(m.topbar.client);
     expect(m.actionsRight, `${at} the right-hand buttons run off screen`).toBeLessThanOrEqual(

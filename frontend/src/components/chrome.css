@@ -159,7 +159,7 @@
   align-items: center;
   gap: 9px;
   height: 34px;
-  padding: 0 11px 0 6px;
+  padding: 0 11px 0 8px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 5%, transparent);
   background: var(--color-card);
@@ -169,9 +169,6 @@
 .profile-pill__avatar {
   display: grid;
   place-items: center;
-  /* Sizing/centering box only — the nested Avatar (T-ea81, kind="owner")
-     carries its own rounded frame + background, so this wrapper stays
-     undecorated to avoid a double frame around the CEO portrait. */
   color: var(--color-text-muted);
 }
 

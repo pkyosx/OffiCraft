@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // The assistant's built-in avatar: the octopus logo (public/logo.svg) with an
-// 8% transparent margin on every side, so it sits on the .avatar frame's own
-// background. Writes
+// 8% margin on every side, on a solid deep sea-blue (#12557c) that fills the
+// whole square, margin included. Writes
 //   * src/assets/assistant-avatar.svg — the default when no uploaded avatar
 //     and no theme picture exists (Avatar.tsx);
 //   * avatars.assistant of the three bundled desk themes — the same picture
-//     rasterised to a transparent 128px PNG, since a theme pack cannot carry
+//     rasterised to a 128px PNG, since a theme pack cannot carry
 //     SVG.
 // Run: `npm run gen:assistant-avatar` (needs Playwright's Chromium for the PNG).
 // `--check` only compares the SVG asset with the logo and exits 1 on drift;
@@ -29,8 +29,9 @@ const DESK_THEME_IDS = [
 ];
 const PADDING = 0.08;
 const PNG_SIZE = 128;
+const BACKGROUND = "#12557c";
 
-function paddedLogoSvg(logo) {
+function avatarSvg(logo) {
   const match = /viewBox="0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)"/.exec(logo);
   if (!match || match[1] !== match[2]) {
     throw new Error("logo.svg must have a square viewBox starting at 0 0");
@@ -39,10 +40,11 @@ function paddedLogoSvg(logo) {
   const box = side / (1 - 2 * PADDING);
   const offset = (side - box) / 2;
   const round = (n) => Number(n.toFixed(4));
-  return logo.replace(
-    match[0],
-    `viewBox="${round(offset)} ${round(offset)} ${round(box)} ${round(box)}"`,
-  );
+  const [o, b] = [round(offset), round(box)];
+  const background = `<rect x="${o}" y="${o}" width="${b}" height="${b}" fill="${BACKGROUND}"/>`;
+  return logo
+    .replace(match[0], `viewBox="${o} ${o} ${b} ${b}"`)
+    .replace(/<svg\b[^>]*>/, (open) => open + background);
 }
 
 async function rasterise(svg) {
@@ -64,7 +66,7 @@ async function rasterise(svg) {
 }
 
 async function main() {
-  const svg = paddedLogoSvg(readFileSync(LOGO_PATH, "utf8"));
+  const svg = avatarSvg(readFileSync(LOGO_PATH, "utf8"));
   if (process.argv.includes("--check")) {
     if (readFileSync(ASSET_PATH, "utf8") !== svg) {
       console.error(`[gen-assistant-avatar] ${ASSET_PATH} is stale; run npm run gen:assistant-avatar`);

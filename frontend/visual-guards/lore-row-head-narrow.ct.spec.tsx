@@ -1,8 +1,9 @@
 // 傳承 directory cards, section pages and row heads at phone and desktop width:
 // the directory's group headings read on one line with their chevron and
 // 全部收合 leaves no sideways scroll (its touch box included), the directory's
-// toolbar row holds the count left with 篩選 and 全部收合 right and the 條目編號
-// field in the funnel's panel,
+// toolbar row holds the count left (on the row's lower edge, nearer the first
+// group than the row's top) with 篩選 and 全部收合 right and the 條目編號 field in
+// the funnel's panel,
 // the head (狀態 icon → id → type → scope, then 讀不到 on an unread entry) wraps
 // as whole pills, the head's actions (an open card's borderless 編輯 icon, and
 // the chevron) stay inside the head without overlapping them, no open card has
@@ -311,7 +312,7 @@ for (const width of [320, 390, 1440]) {
     ["a first visit", null],
     ["every group open", []],
   ] as const) {
-    test(`on ${visit} the directory's group headings read on one line, and its toolbar row holds the count left with 篩選 and 全部收合 right, the 條目編號 field in ${width > 720 ? "the panel" : "the sheet"}, no sideways scroll @${width}px`, async ({ mount, page }) => {
+    test(`on ${visit} the directory's group headings read on one line, and its toolbar row holds the count left with 篩選 and 全部收合 right, the count nearer the first group than the row's top, the 條目編號 field in ${width > 720 ? "the panel" : "the sheet"}, no sideways scroll @${width}px`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 900 });
       const cmp = await mount(<LoreRowHeadStory dirCollapsed={dirCollapsed === null ? null : [...dirCollapsed]} />);
       await expect(cmp.locator('[data-testid="lore-collapse-all"]')).toBeVisible();
@@ -338,7 +339,7 @@ for (const width of [320, 390, 1440]) {
             const range = document.createRange();
             range.selectNodeContents(n);
             const t = range.getBoundingClientRect();
-            return { text: n.textContent ?? "", box: box(n)!, textMid: (t.top + t.bottom) / 2, cut: n.scrollWidth > n.clientWidth + 0.5 };
+            return { text: n.textContent ?? "", box: box(n)!, textTop: t.top, textBottom: t.bottom, cut: n.scrollWidth > n.clientWidth + 0.5 };
           })(),
           idOnPage: document.querySelector('[data-testid="lore-directory-id"]') !== null,
           headings: [...document.querySelectorAll('[data-testid^="lore-group-heading-"]')].map((h) => {
@@ -375,7 +376,11 @@ for (const width of [320, 390, 1440]) {
         expect.soft(g.funnel.right, `[${width}px] funnel before 全部收合`).toBeLessThanOrEqual(g.button.left);
         expect.soft(Math.abs(g.button.right - g.toolbar.right), `[${width}px] 全部收合 at the row's right end`).toBeLessThanOrEqual(1);
         expect.soft(Math.abs(mid(g.funnel) - mid(g.button)), `[${width}px] funnel and 全部收合 on one line`).toBeLessThanOrEqual(1);
-        expect.soft(Math.abs(g.count.textMid - mid(g.funnel)), `[${width}px] count on the funnel's line`).toBeLessThanOrEqual(2);
+        expect.soft(g.count.textTop, `[${width}px] count on the funnel's line`).toBeGreaterThanOrEqual(g.funnel.top);
+        expect.soft(g.count.textBottom, `[${width}px] count on the funnel's line`).toBeLessThanOrEqual(g.funnel.bottom);
+        expect.soft(Math.abs(g.count.box.bottom - g.toolbar.bottom), `[${width}px] count on the row's lower edge`).toBeLessThanOrEqual(0.5);
+        expect.soft(g.firstHeading.top - g.count.box.bottom, `[${width}px] count nearer the first group than the row's top`).toBeLessThan(g.count.box.top - g.toolbar.top);
+        expect.soft(g.firstHeading.top - g.count.box.bottom, `[${width}px] count clear of the first group`).toBeGreaterThanOrEqual(6);
         expect.soft(Math.abs(g.funnel.bottom - g.funnel.top - (g.button.bottom - g.button.top)), `[${width}px] funnel and 全部收合 same height`).toBeLessThanOrEqual(0.5);
         expect.soft(g.toolbar.bottom, `[${width}px] toolbar above the groups`).toBeLessThanOrEqual(g.firstHeading.top + 0.5);
       }
@@ -510,7 +515,7 @@ for (const width of [390, 1440]) {
     assertHeadContained(width, l4!);
   });
 
-  test(`a member's section head sits on the page under the back link, not on a card, followed by the toolbar row (count left, 篩選 funnel right) above the list opening ${width > 720 ? "a panel under it" : "a bottom sheet"}, and its legend swatches match the bar @${width}px`, async ({ mount, page }) => {
+  test(`a member's section head sits on the page under the back link, not on a card, followed by the toolbar row (count left, nearer the first entry than the row's top; 篩選 funnel right) above the list opening ${width > 720 ? "a panel under it" : "a bottom sheet"}, and its legend swatches match the bar @${width}px`, async ({ mount, page }) => {
     await mountAt(mount, page, width, false, MIRA);
     await expect(page.locator('[data-testid="lore-bar-everyone"]')).toBeVisible();
     const look = await page.evaluate(() => {
@@ -547,7 +552,10 @@ for (const width of [390, 1440]) {
             rightGap: h.right - r.right,
             countLeftGap: c.left - h.left,
             countBeforeFunnel: r.left - c.right,
-            midDelta: Math.abs((r.top + r.bottom) / 2 - (text.top + text.bottom) / 2),
+            textOnFunnelLine: text.top >= r.top && text.bottom <= r.bottom,
+            countOnLowerEdge: Math.abs(c.bottom - b.bottom),
+            countToFirst: (document.querySelector('[data-testid="lore-row"]')?.getBoundingClientRect().top ?? NaN) - c.bottom,
+            barTopToCount: c.top - b.top,
             countCut: (n as HTMLElement).scrollWidth > (n as HTMLElement).clientWidth + 0.5,
             barWithinHead: b.left >= h.left - 0.5 && b.right <= h.right + 0.5,
           };
@@ -570,7 +578,10 @@ for (const width of [390, 1440]) {
     expect.soft(Math.abs(look.toolbar!.rightGap), `[${width}px] funnel right edge vs head`).toBeLessThanOrEqual(1);
     expect.soft(Math.abs(look.toolbar!.countLeftGap), `[${width}px] count left edge vs head`).toBeLessThanOrEqual(1);
     expect.soft(look.toolbar!.countBeforeFunnel, `[${width}px] count ends left of the funnel`).toBeGreaterThanOrEqual(0);
-    expect.soft(look.toolbar!.midDelta, `[${width}px] count centred on the funnel`).toBeLessThanOrEqual(2);
+    expect.soft(look.toolbar!.textOnFunnelLine, `[${width}px] count on the funnel's line`).toBe(true);
+    expect.soft(look.toolbar!.countOnLowerEdge, `[${width}px] count on the row's lower edge`).toBeLessThanOrEqual(0.5);
+    expect.soft(look.toolbar!.countToFirst, `[${width}px] count nearer the first entry than the row's top`).toBeLessThan(look.toolbar!.barTopToCount);
+    expect.soft(look.toolbar!.countToFirst, `[${width}px] count clear of the first entry`).toBeGreaterThanOrEqual(6);
     expect.soft(look.toolbar!.countCut, `[${width}px] count whole`).toBe(false);
 
     await page.getByTestId("lore-filter-toggle").click();

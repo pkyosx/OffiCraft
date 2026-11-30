@@ -169,10 +169,10 @@ describe("進度條看得見 — the fill width tracks the SERVER's counts", () 
 
     fireEvent.click(getByTestId("task-card"));
     await act(async () => {});
-    expect(getByTestId("task-workflow-section-summary").textContent).toBe("5 個步驟 · 2/5 完成");
+    expect(getByTestId("task-workflow-section-summary").textContent).toBe("2/5 完成");
   });
 
-  it("collapsing 工作流程 from its title bar leaves only the bar, summarising progress and the step in progress", async () => {
+  it("collapsing 工作流程 from its title bar leaves only the bar, with the same progress summary as when open", async () => {
     const { container, getByTestId } = renderCard(REPLANNED_2_OF_5);
     fireEvent.click(getByTestId("task-card"));
     await act(async () => {});
@@ -181,12 +181,9 @@ describe("進度條看得見 — the fill width tracks the SERVER's counts", () 
     expect(container.querySelectorAll('[data-testid="task-step"]').length).toBeGreaterThan(0);
 
     fireEvent.click(head);
-    const current = REPLANNED_2_OF_5.steps.find((s) => s.status === "in_progress")!;
     expect(head.getAttribute("aria-expanded")).toBe("false");
     expect(container.querySelector(".task-card__workflow")).toBeNull();
-    expect(getByTestId("task-workflow-section-summary").textContent).toBe(
-      `2/5 完成 · 進行中：${current.name}`,
-    );
+    expect(getByTestId("task-workflow-section-summary").textContent).toBe("2/5 完成");
     expect(getByTestId("task-card").getAttribute("aria-expanded")).toBe("true");
 
     fireEvent.click(head);

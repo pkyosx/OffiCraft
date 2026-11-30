@@ -45,11 +45,11 @@ describe("the shipped bundled built-in themes", () => {
         .avatars?.assistant
   );
 
-  it("all draw the assistant as one square transparent PNG", () => {
+  it("all draw the assistant as one square opaque PNG", () => {
     expect(new Set(deskAssistants).size).toBe(1);
     const [assistant] = deskAssistants;
     expect(assistant).toMatch(/^data:image\/png;base64,/);
-    expect(pngHeader(assistant!)).toEqual({ width: 128, height: 128, colorType: 6 });
+    expect(pngHeader(assistant!)).toEqual({ width: 128, height: 128, colorType: 2 });
   });
 
   for (const { id } of BUNDLED_BUILTIN_THEMES) {

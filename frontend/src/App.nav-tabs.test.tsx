@@ -80,12 +80,13 @@ describe("主導覽分頁", () => {
     expect(tab?.querySelector("svg")).toBeNull();
   });
 
-  it("the top-left OffiCraft wordmark, drawn the same under a custom theme, returns to 辦公室", async () => {
+  it("under a custom theme with its own Owner picture, the top bar still draws the OffiCraft wordmark and the line-icon account button, and the wordmark returns to 辦公室", async () => {
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
     await mockApi.putTheme({
       id: "branded",
       name: "自訂",
       colors: { "--color-bg": "#101018" },
+      avatars: { owner: SECRETS_IMG },
     });
     history.replaceState(null, "", window.location.pathname + "#secrets");
     renderApp();
@@ -96,6 +97,9 @@ describe("主導覽分頁", () => {
     expect(Array.from(document.querySelector(".topbar__brand")?.children ?? [])).toEqual([home]);
     expect(home.title).toBe("回首頁");
     expect(Array.from(home.children, (el) => el.tagName)).toEqual(["svg"]);
+    const accountIcon = document.querySelector(".profile-pill__avatar");
+    expect(Array.from(accountIcon?.children ?? [], (el) => el.tagName)).toEqual(["svg"]);
+    expect(accountIcon?.querySelector("svg")?.getAttribute("stroke")).toBe("currentColor");
 
     fireEvent.click(home);
     expect(document.querySelector(".nav-tabs .nav-tab--active")?.textContent).toBe("辦公室");

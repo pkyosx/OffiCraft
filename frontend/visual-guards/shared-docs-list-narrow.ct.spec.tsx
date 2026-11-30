@@ -6,7 +6,8 @@
 // right; then the name
 // across the card's full width, the description, and the 建立者／最後更新
 // label/value rows — with no sideways scroll on the page or the list. Above
-// the list, the count of files sits at the bar's left end on ＋ 新增's line.
+// the list, the count of files sits at the bar's left end on ＋ 新增's line,
+// on the bar's lower edge: nearer the first card than the bar's top.
 //
 // Every measurement scores a missing element as a FAILURE — a renamed class
 // must not turn these checks into no-ops.
@@ -173,7 +174,7 @@ for (const width of [320, 375, 390, 1440]) {
 
 for (const width of [320, 390, 1440]) {
   for (const language of ["zh", "en"] as const) {
-    test(`width ${width}, ${language}: the file count sits whole on one line at the bar's left end, on ＋ 新增's line`, async ({ mount, page }) => {
+    test(`width ${width}, ${language}: the file count sits whole on one line at the bar's left end, on ＋ 新增's line and nearer the first card than the bar's top`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
       const cmp = await mount(<SharedDocsListStory />);
@@ -206,7 +207,11 @@ for (const width of [320, 390, 1440]) {
       expect.soft(Math.abs(m.add.right - m.bar.right), "＋ 新增 at the bar's right end").toBeLessThanOrEqual(1);
       expect.soft(Math.abs(m.add.right - m.card.right), "＋ 新增 at the cards' right edge").toBeLessThanOrEqual(1);
       expect.soft(m.count.right, "count left of ＋ 新增").toBeLessThanOrEqual(m.add.left);
-      expect.soft(Math.abs(mid(m.text) - mid(m.add)), "count on ＋ 新增's line").toBeLessThanOrEqual(2);
+      expect.soft(m.text.top, "count on ＋ 新增's line").toBeGreaterThanOrEqual(m.add.top);
+      expect.soft(m.text.bottom, "count on ＋ 新增's line").toBeLessThanOrEqual(m.add.bottom);
+      expect.soft(Math.abs(m.count.bottom - m.bar.bottom), "count on the bar's lower edge").toBeLessThanOrEqual(0.5);
+      expect.soft(m.card.top - m.count.bottom, "count nearer the first card than the bar's top").toBeLessThan(m.count.top - m.bar.top);
+      expect.soft(m.card.top - m.count.bottom, "count clear of the first card").toBeGreaterThanOrEqual(6);
     });
   }
 }
