@@ -54,8 +54,8 @@ var avatarKindAllowed = map[string]bool{
 	"staff": true, "outsource": true, "assistant": true,
 }
 
-// The CEO avatar was removed (owner ruling). Bundles exported before that still
-// carry `avatars.owner`, so it is skipped on every way in and out rather than
+// There is no CEO avatar, but older exported bundles still carry
+// `avatars.owner`, so it is skipped on every way in and out rather than
 // refused, like retiredThemeColorTokens.
 const retiredAvatarKind = "owner"
 

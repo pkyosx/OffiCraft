@@ -1113,6 +1113,11 @@ func (s *apiServer) HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(w ht
 	w.Header().Set("Content-Security-Policy", csp)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Type", mediaType)
+	if isMemberAvatarAttachmentID(attachmentId) {
+		// Every avatar replacement mints a new id, so these bytes never change.
+		// Without this the still-frame sniff and the <img> each download it.
+		w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+	}
 	// Safari will not play a <video> whose source refuses byte ranges, and no
 	// browser can seek one; ServeContent answers Range with 206.
 	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(att.Data))

@@ -922,7 +922,11 @@ describe("ThemeSettings · avatar uploads", () => {
       name: "心情",
       colors: { "--color-bg": "#101018" },
       avatars: { staff: png(1) },
-      avatarStates: { staff: { busy: png(2) }, outsource: { idle: png(3) } },
+      avatarStates: {
+        staff: { idle: png(6), busy: png(2) },
+        outsource: { idle: png(3) },
+        assistant: { busy: png(5) },
+      },
     });
     await openEditor(utils, "心情");
 
@@ -945,9 +949,9 @@ describe("ThemeSettings · avatar uploads", () => {
       imageSlots(utils, s.themeAvatarMember).querySelectorAll(".ts-avatar-cell")
     ).map((cell) => cell.querySelector("img.avatar__img")?.getAttribute("src") ?? null);
     expect(cellImages).toEqual([
-      png(1), null, null, png(2),
+      png(1), png(6), null, png(2),
       null, png(3), null, null,
-      null, null, null, null,
+      null, null, null, png(5),
     ]);
 
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]);
@@ -964,7 +968,11 @@ describe("ThemeSettings · avatar uploads", () => {
     await clickSave(utils);
     const saved = await savedTheme("moods");
     expect(saved.avatars).toEqual({ staff: png(1) });
-    expect(saved.avatarStates).toEqual({ outsource: { waiting: png(4) } });
+    expect(saved.avatarStates).toEqual({
+      staff: { idle: png(6) },
+      outsource: { waiting: png(4) },
+      assistant: { busy: png(5) },
+    });
   });
 
   it("writes no avatarStates at all once every state image is cleared", async () => {

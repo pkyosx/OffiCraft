@@ -79,7 +79,7 @@ async function seed(bundle: ThemeBundle) {
   await mockApi.putTheme(bundle);
 }
 
-describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
+describe("Avatar", () => {
   beforeEach(() => {
     __resetMock();
     __setMockNoAppearance();
@@ -87,7 +87,10 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     // Signed in: a signed-out cockpit never fetches a bundle, so there would be
     // no theme avatars to assert on.
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
+    stillFrames.clear();
+    stillFrames.set("blob:animated", "blob:first-frame");
   });
+  afterEach(() => vi.unstubAllGlobals());
 
   it("renders the glyph for staff / outsource and the octopus logo for the assistant under the office theme", async () => {
     const { getByTestId } = await mount(
@@ -318,17 +321,6 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
       OUTSOURCE_IMG
     );
   });
-});
-
-describe("Avatar under the Animation setting", () => {
-  beforeEach(() => {
-    __resetMock();
-    __setMockNoAppearance();
-    localStorage.clear();
-    stillFrames.clear();
-    stillFrames.set("blob:animated", "blob:first-frame");
-  });
-  afterEach(() => vi.unstubAllGlobals());
 
   function stubTouch(touch: boolean) {
     vi.stubGlobal("matchMedia", (q: string) => ({

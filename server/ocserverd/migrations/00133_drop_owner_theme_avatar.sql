@@ -1,7 +1,8 @@
 -- +goose Up
--- The CEO avatar was removed. Stored custom themes drop their `avatars.owner`
--- image; the read path skips the key as well, so a row this misses still never
--- serves it.
+-- Stored custom themes drop their `avatars.owner` image: there is no CEO
+-- avatar. The read path skips the key as well, so a row this misses still never
+-- serves it. json_type raises on malformed JSON, but custom_theme's CHECK
+-- (json_valid(bundle)) means no such row can exist here.
 UPDATE custom_theme
    SET bundle = json_remove(bundle, '$.avatars.owner')
  WHERE json_type(bundle, '$.avatars.owner') IS NOT NULL;

@@ -2538,12 +2538,34 @@ func TestHandleGetChatAttachmentApiChatAttachmentAttachmentIdGet(t *testing.T) {
 				"Content-Disposition":     tc.wantDisposition,
 				"Content-Security-Policy": "sandbox",
 				"X-Content-Type-Options":  "nosniff",
+				"Cache-Control":           "",
 			})
 			if rec.Body.String() != tc.body {
 				t.Fatalf("%s: body: got %q", tc.query, rec.Body.String())
 			}
 		}
 		dashboard.wantFrames()
+	})
+
+	t.Run("a member avatar blob is served as immutable for a year, since a replacement mints a new id", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+		avatarURL := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+		blobID := apiTestBlobIDOf(avatarURL)
+
+		rec := apiRequest(t, h, "GET", avatarURL, owner, "")
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		apiWantHeaders(t, rec, map[string]string{
+			"Content-Type":            "image/png",
+			"Content-Disposition":     `inline; filename="` + blobID + `"; filename*=UTF-8''` + blobID,
+			"Content-Security-Policy": "sandbox",
+			"X-Content-Type-Options":  "nosniff",
+			"Cache-Control":           "private, max-age=31536000, immutable",
+		})
+		if rec.Body.String() != apiTestPNGBytes {
+			t.Fatalf("body: got %q", rec.Body.String())
+		}
 	})
 
 	t.Run("a Range request is answered 206 with exactly the asked bytes; no Range is the whole blob at 200; a range past the end is 416", func(t *testing.T) {

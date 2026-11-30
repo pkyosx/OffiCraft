@@ -845,6 +845,11 @@ export interface paths {
          *     and is answered with the whole blob. A ``<video>`` seeks through ranges, and
          *     Safari will not play one without them.
          *
+         *     CACHING: a member avatar blob (an ``ava-`` id) is served ``Cache-Control:
+         *     private, max-age=31536000, immutable`` — replacing an avatar mints a new id,
+         *     so the bytes behind one never change. Every other blob carries no
+         *     ``Cache-Control``.
+         *
          *     SECURITY: every response carries ``Content-Security-Policy: sandbox`` and
          *     ``X-Content-Type-Options: nosniff``. An inline ``text/html`` blob, or an
          *     ``image/svg+xml`` opened in a tab of its own, would otherwise execute
@@ -7548,7 +7553,7 @@ export interface components {
             avatar_state_urls?: components["schemas"]["MemberAvatarStateUrlsDTO"];
             /**
              * Avatar Url
-             * @description Authenticated URL of this stable member id's default personal raster avatar, shown when the member has no image for its current activity state or reports no activity (offline, waking, stopping, stopped, status unknown). Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
+             * @description Authenticated URL of this stable member id's default personal raster avatar, shown when the member is not online, has no activity, or has no image for its current activity state. Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
              */
             avatar_url?: string;
             /** Account */

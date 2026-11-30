@@ -13,19 +13,15 @@ import {
 
 const AVATAR_KIND_SET = new Set<string>(AVATAR_KINDS);
 
-/** The allowed-kind list AS PROSE, DERIVED from AVATAR_KINDS rather than
- * retyped (T-57). The refusal message used to hard-write "(only member,
- * outsource, owner, assistant)"; when the set changed, that sentence became a
- * lie and NOTHING failed. Deriving it makes "edit the set, forget the message"
- * unrepresentable — the twin of avatarKindsAllowedList() in
+/** The allowed-kind list as prose, derived from AVATAR_KINDS rather than
+ * retyped: a hand-written list goes stale when the set changes and nothing
+ * fails. The twin of avatarKindsAllowedList() in
  * server/ocserverd/avatar_bundle.go. */
 const AVATAR_KINDS_PROSE = [...AVATAR_KINDS].sort().join(", ");
 
-/** Kinds this product USED to accept, mapped to what they are called today
- * (T-57). A bundle exported before the rename carries `member`. It must be
- * refused — the hard cut was the owner's ruling — but refused in a way the
- * owner can act on, because the alternative failure (accept it, then silently
- * paint the built-in glyph) is the exact bug this rename exists to remove.
+/** Retired kind spellings, mapped to their current names. An older bundle
+ * carrying `member` is refused by name so the owner can act on it; accepting
+ * it would silently paint the built-in glyph instead.
  * Twin of avatarKindRetired in server/ocserverd/avatar_bundle.go. */
 const AVATAR_KIND_RETIRED: Record<string, string> = { member: "staff" };
 
@@ -35,8 +31,8 @@ export function isValidAvatarValue(v: string): boolean {
   return isValidImageValue(v, AVATAR_MIME_WHITELIST, MAX_AVATAR_BYTES, MAX_AVATAR_VALUE_LEN);
 }
 
-/** Validate a bundle's optional `avatars` overlay (T-16a1 P5; T-ea81) — the
- * twin of the Go validateAvatars. Key ∈ {staff, outsource, assistant} (the
+/** Validate a bundle's optional `avatars` overlay — the twin of the Go
+ * validateAvatars. Key ∈ {staff, outsource, assistant} (the
  * retired `member` spelling is refused by name, the removed `owner` key is
  * skipped),
  * value ∈ {whitelisted-raster base64 data URI}. Returns an error message, or

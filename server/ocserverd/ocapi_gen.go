@@ -2619,7 +2619,7 @@ type MemberDTO struct {
 	// AvatarStateUrls Authenticated URLs of a member's per-activity personal avatars. Each key is an activity state of `MemberDTO.activity.state`; an empty or absent value means no image for that state, and the client falls back to `MemberDTO.avatar_url`, then to the theme avatar for the same state, then to the theme's default avatar.
 	AvatarStateUrls *MemberAvatarStateUrlsDTO `json:"avatar_state_urls,omitempty"`
 
-	// AvatarUrl Authenticated URL of this stable member id's default personal raster avatar, shown when the member has no image for its current activity state or reports no activity (offline, waking, stopping, stopped, status unknown). Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
+	// AvatarUrl Authenticated URL of this stable member id's default personal raster avatar, shown when the member is not online, has no activity, or has no image for its current activity state. Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
 	AvatarUrl        *string  `json:"avatar_url,omitempty"`
 	BankedCost       *float64 `json:"banked_cost,omitempty"`
 	CompactionCount  *int     `json:"compaction_count,omitempty"`

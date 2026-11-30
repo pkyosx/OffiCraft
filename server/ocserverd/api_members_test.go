@@ -1275,12 +1275,18 @@ func TestHandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(t *testing.T) {
 
 func TestHandleListMembersApiMembersGet(t *testing.T) {
 	t.Run("the listing carries every roster row in wire order with the presence and unread count derived for the caller", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
+		api, h, d, owner := newAPITestServer(t)
 		kip := apiTestAgentToken(t, api, "kip", "")
 		if status, data := apiJSON(t, h, "POST", "/api/chat", kip, `{"to":"owner","body":"hello"}`); status != 200 {
 			t.Fatalf("seed chat: %d %v", status, data)
 		}
 		waitingURL := apiTestPutAvatar(t, h, owner, "kip", "waiting", apiTestGIFBytes)
+		if err := d.PutOutsourceWorker(OutsourceWorker{
+			ID: "ow-abc123", Codename: "Contractor", Status: WorkerStatusActive,
+		}); err != nil {
+			t.Fatalf("PutOutsourceWorker: %v", err)
+		}
+		workerBusyURL := apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		apiTestListen(t, api, "kip")
 		dashboard := apiTestListen(t, api, "")
 
@@ -1293,6 +1299,23 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 			t.Fatalf("non-JSON body: %s", rec.Body.String())
 		}
 		apiWantValue(t, "body", got, []any{
+			map[string]any{
+				"id": "ow-abc123", "avatar_url": "", "avatar_state_urls": map[string]any{"busy": workerBusyURL}, "name": "Contractor",
+				"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
+				"model": "", "actual_model": "", "actual_runtime": "",
+				"actual_effort": "", "actual_machine": "", "effort": "",
+				"desired_state": "", "desired_machine_id": "", "machine": "",
+				"presence": "offline", "refocus_since": 0, "refocus_op": "",
+				"refocus_deadline": 0, "last_op": "", "last_op_ok": nil,
+				"last_op_log": "", "last_op_reason": "", "last_op_at": 0,
+				"forced_stop_at": 0, "forced_stop_live": false, "unread_count": 0, "roster_status": "active",
+				"owner_id": "owner", "schema_version": 3,
+				"terminal_attach_command":    "tmux -L officraft attach -t member-ow-abc123",
+				"runtime_login_warnings":     []any{},
+				"model_call_last_success_ts": 0,
+				"model_call_warnings":        []any{},
+				"status":                     "active",
+			},
 			map[string]any{
 				"id": "kip", "avatar_url": "", "avatar_state_urls": map[string]any{"waiting": waitingURL}, "name": "Kip", "kind": "staff",
 				"role_key": "engineer", "role_name": "", "runtime": "claude",
@@ -1346,11 +1369,18 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 	})
 
 	t.Run("fields=light answers the same wire shape with every derived field left empty", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
+		api, h, d, owner := newAPITestServer(t)
 		kip := apiTestAgentToken(t, api, "kip", "")
 		if status, data := apiJSON(t, h, "POST", "/api/chat", kip, `{"to":"owner","body":"hello"}`); status != 200 {
 			t.Fatalf("seed chat: %d %v", status, data)
 		}
+		if err := d.PutOutsourceWorker(OutsourceWorker{
+			ID: "ow-abc123", Codename: "Contractor", Status: WorkerStatusActive,
+		}); err != nil {
+			t.Fatalf("PutOutsourceWorker: %v", err)
+		}
+		kipIdleURL := apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+		workerBusyURL := apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		apiTestListen(t, api, "kip")
 		dashboard := apiTestListen(t, api, "")
 
@@ -1364,7 +1394,23 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 		}
 		apiWantValue(t, "body", got, []any{
 			map[string]any{
-				"id": "kip", "avatar_url": "", "name": "Kip", "kind": "staff",
+				"id": "ow-abc123", "avatar_url": "", "avatar_state_urls": map[string]any{"busy": workerBusyURL}, "name": "Contractor",
+				"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
+				"model": "", "actual_model": "", "actual_runtime": "",
+				"actual_effort": "", "actual_machine": "", "effort": "",
+				"desired_state": "", "desired_machine_id": "", "machine": "",
+				"presence": "", "refocus_since": 0, "refocus_op": "",
+				"refocus_deadline": 0, "last_op": "", "last_op_ok": nil,
+				"last_op_log": "", "last_op_reason": "", "last_op_at": 0,
+				"forced_stop_at": 0, "forced_stop_live": false, "unread_count": 0, "roster_status": "active",
+				"owner_id": "owner", "schema_version": 3,
+				"terminal_attach_command":    "tmux -L officraft attach -t member-ow-abc123",
+				"runtime_login_warnings":     []any{},
+				"model_call_last_success_ts": 0,
+				"model_call_warnings":        []any{},
+			},
+			map[string]any{
+				"id": "kip", "avatar_url": "", "avatar_state_urls": map[string]any{"idle": kipIdleURL}, "name": "Kip", "kind": "staff",
 				"role_key": "engineer", "role_name": "", "runtime": "claude",
 				"model": "", "actual_model": "", "actual_runtime": "",
 				"actual_effort": "", "actual_machine": "", "effort": "",
@@ -1828,13 +1874,14 @@ func TestHandleGetMemberApiMembersMemberIdGet(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
-	t.Run("an outsource worker id resolves on this row too", func(t *testing.T) {
+	t.Run("an outsource worker id resolves on this row too, state images included", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		if err := d.PutOutsourceWorker(OutsourceWorker{
 			ID: "ow-abc123", Codename: "Contractor", Status: WorkerStatusActive,
 		}); err != nil {
 			t.Fatalf("PutOutsourceWorker: %v", err)
 		}
+		busyURL := apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "GET", "/api/members/ow-abc123", owner, "")
@@ -1842,7 +1889,7 @@ func TestHandleGetMemberApiMembersMemberIdGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id": "ow-abc123", "avatar_url": "", "name": "Contractor",
+			"id": "ow-abc123", "avatar_url": "", "avatar_state_urls": map[string]any{"busy": busyURL}, "name": "Contractor",
 			"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
 			"model": "", "actual_model": "", "actual_runtime": "",
 			"actual_effort": "", "actual_machine": "", "effort": "",
