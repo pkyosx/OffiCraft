@@ -543,7 +543,7 @@
                   "type": "null"
                 }
               ],
-              "description": "Machine credential life."
+              "description": "Machine login lifetime in seconds."
             }
           },
           "type": "object"

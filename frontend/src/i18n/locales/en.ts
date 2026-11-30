@@ -2484,7 +2484,7 @@ export const en: Dict = {
     catalogHash: "MCP catalog hash",
     developerMode: "Developer mode",
     developerModeSub:
-      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary. User language and User additions are always editable.",
+      "When on, the boot documents in Global context can be edited and the member details show Initial prompt and Resume summary.",
     userPrefsSection: "User preferences",
     globalSection: "Boot",
     systemName: "System interaction",
