@@ -121,7 +121,7 @@ async function mountSeeded(
   // The reconcile adds the custom row, which is what mints the 自訂 group; the
   // 套組 group is always there.
   await expect(cmp.locator(".ts-group-head")).toHaveCount(3);
-  await expect(cmp.getByTestId("theme-set-row")).toHaveCount(2);
+  await expect(cmp.getByTestId("theme-set-row")).toHaveCount(3);
   await expect(page.locator("html")).toHaveAttribute("data-theme", builtin);
   return cmp;
 }
@@ -145,7 +145,7 @@ for (const width of [390, 1280, 1440]) {
   test(`width ${width}: built-in and custom rows, themes and sets, align their action column`, async ({ mount, page }) => {
     const cmp = await mountSeeded(mount, page, width);
     const rows = cmp.locator(".ts-library .ts-list > .ts-row");
-    await expect(rows).toHaveCount(PICKER_BUILTIN_THEMES.length + 1 + 2);
+    await expect(rows).toHaveCount(PICKER_BUILTIN_THEMES.length + 1 + 3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     if (SHOTS) {
       await cmp.getByTestId("theme-library").scrollIntoViewIfNeeded();

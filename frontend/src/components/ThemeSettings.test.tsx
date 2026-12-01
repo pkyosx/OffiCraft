@@ -2104,6 +2104,7 @@ describe("ThemeSettings · switch by time of day", () => {
     expect(setSelect(utils).value).toBe("office");
     expect(setOptions(utils)).toEqual([
       ["office", "辦公室"],
+      ["officraft-illustrated", "OffiCraft 插畫風"],
       ["dusk-desk", "黃昏桌"],
     ]);
     const options = Array.from(
@@ -2136,6 +2137,7 @@ describe("ThemeSettings · switch by time of day", () => {
     expect(setSelect(utils).value).toBe("");
     expect(setOptions(utils)).toEqual([
       ["office", "辦公室"],
+      ["officraft-illustrated", "OffiCraft 插畫風"],
       ["dusk-desk", "黃昏桌"],
       ["", s.themeScheduleSetCustom],
     ]);
@@ -2359,7 +2361,7 @@ describe("ThemeSettings · switch by time of day", () => {
         ],
       },
     ]);
-    expect(utils.getAllByTestId("theme-set-row").map((r) => r.textContent)).toEqual(["辦公室", "傍晚"]);
+    expect(utils.getAllByTestId("theme-set-row").map((r) => r.textContent)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚"]);
   });
 
   it("a schedule another tab saves replaces rows nobody has edited here", async () => {
@@ -2571,7 +2573,7 @@ describe("ThemeSettings · custom theme sets", () => {
     expect(utils.queryByTestId("theme-set-save-as")).toBeNull();
     expect(setSelect(utils).value).toBe(created.id);
     expect((await api.listThemeSets()).find((set) => set.id === "set-00000000")?.name).toEqual(evening.name);
-    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚", "早班"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚", "早班"]);
   });
 
   it("a 存成套組 the server refuses shows its message in the dialog and follows nothing", async () => {
@@ -2644,7 +2646,7 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
 
     expect(section(utils).getByText(s.themeSetGone)).toBeTruthy();
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
   });
 
   it("while the set list loads, 套組 is blank and disabled rather than 自訂, then names the followed set", async () => {
@@ -2691,7 +2693,7 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
     await settle();
 
-    expect(setRowNames(utils)).toEqual(["辦公室", "早班"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "早班"]);
   });
 
   it("a custom set is renamed, exported with its custom themes but not built-in ones, and deleted after a confirm, which leaves its rows as the owner's own; built-in rows offer none of these", async () => {
@@ -2704,6 +2706,7 @@ describe("ThemeSettings · custom theme sets", () => {
     const lib = setLibrary(utils);
     for (const label of [s.themeSetExport, s.themeSetRename, s.themeSetDelete]) {
       expect((lib.getByLabelText(`${label} 辦公室`) as HTMLButtonElement).disabled).toBe(true);
+      expect((lib.getByLabelText(`${label} OffiCraft 插畫風`) as HTMLButtonElement).disabled).toBe(true);
     }
 
     fireEvent.click(lib.getByLabelText(`${s.themeSetRename} 傍晚`));
@@ -2712,7 +2715,7 @@ describe("ThemeSettings · custom theme sets", () => {
     );
     await nameAndConfirm(utils, "theme-set-rename", "黃昏後");
     expect((await api.listThemeSets()).find((set) => set.id === "evening")?.name).toEqual({ zh: "黃昏後", en: "黃昏後" });
-    expect(setRowNames(utils)).toEqual(["辦公室", "黃昏後"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "黃昏後"]);
 
     const exported = captureDownload();
     fireEvent.click(lib.getByLabelText(`${s.themeSetExport} 黃昏後`));
@@ -2729,11 +2732,11 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
     await settle();
 
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
     const saved = await api.getServerSettings();
     expect(saved.displayThemeSet).toBe("");
     expect(saved.displayThemeSchedule).toEqual(parts);
-    expect(setRowNames(utils)).toEqual(["辦公室"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風"]);
     expect(setSelect(utils).value).toBe("");
   });
 
@@ -2759,7 +2762,7 @@ describe("ThemeSettings · custom theme sets", () => {
     });
     await settle();
 
-    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚"]);
     expect(setSelect(utils).value).toBe("");
   });
 
@@ -2778,8 +2781,8 @@ describe("ThemeSettings · custom theme sets", () => {
     expect(put).not.toHaveBeenCalled();
     put.mockRestore();
     fireEvent.click(within(utils.getByTestId("theme-set-rename")).getByRole("button", { name: s.cancel }));
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
-    expect(setRowNames(utils)).toEqual(["辦公室"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風"]);
 
     await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -2792,7 +2795,7 @@ describe("ThemeSettings · custom theme sets", () => {
     fireEvent.click(setLibrary(utils).getByLabelText(`${s.themeSetRename} 晚`));
     await nameAndConfirm(utils, "theme-set-rename", "更晚");
     expect(utils.getByTestId("theme-set-rename").textContent).toContain(s.themeSetGone);
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
   });
 
   it("deleting a set another tab already deleted says it no longer exists and drops its row", async () => {
@@ -2807,7 +2810,7 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
 
     expect(setLibrary(utils).getByText(s.themeSetGone)).toBeTruthy();
-    expect(setRowNames(utils)).toEqual(["辦公室"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風"]);
   });
 
   it("匯入套組 reads the station afresh: an older set-only file is saved, the same set again says so, a different set under a taken id is saved under a new id, the server's refusal shows word for word, and a non-set file says so", async () => {
@@ -2815,12 +2818,12 @@ describe("ThemeSettings · custom theme sets", () => {
     const utils = await renderManage();
 
     await pickSetFile(utils, JSON.stringify({ id: "evening", name: evening.name, day_parts: evening.dayParts }));
-    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚"]);
 
     await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
     await pickSetFile(utils, JSON.stringify({ set: { id: "late", name: { zh: "晚", en: "Late" }, day_parts: evening.dayParts }, themes: [] }));
     expect(setLibrary(utils).getByText(s.themeSetImportDup)).toBeTruthy();
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "evening", "late"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening", "late"]);
 
     await pickSetFile(utils, JSON.stringify({ id: "evening", name: { zh: "別站傍晚", en: "Other" }, day_parts: evening.dayParts }));
     const sets = await api.listThemeSets();
@@ -2831,7 +2834,7 @@ describe("ThemeSettings · custom theme sets", () => {
       dayParts: evening.dayParts,
     });
     expect(sets.find((set) => set.id === "evening")?.name).toEqual(evening.name);
-    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚", "晚", "別站傍晚"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚", "晚", "別站傍晚"]);
 
     vi.spyOn(api, "putThemeSet").mockRejectedValueOnce(
       new ApiError("http 422", 422, codeForStatus(422), 'theme set "dawn": day_parts theme must be a built-in theme id or an existing custom theme id: "office"')
@@ -2883,7 +2886,7 @@ describe("ThemeSettings · custom theme sets", () => {
       { start: "18:00", theme: "custom-9" },
       { start: "22:00", theme: "office" },
     ]);
-    expect(setRowNames(utils)).toEqual(["辦公室", "出差"]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "出差"]);
     expect((await api.getServerSettings()).displayThemeSet).toBe("");
 
     putTheme.mockClear();

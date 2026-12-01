@@ -1018,7 +1018,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 			"theme_sets_updated": []any{}, "theme_sets_deleted": []any{"dusk-only"},
 		})
 		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
-		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem})
+		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 	})
 
 	t.Run("deleting a scheduled theme that leaves fewer than two entries clears the schedule, also after a restart", func(t *testing.T) {
