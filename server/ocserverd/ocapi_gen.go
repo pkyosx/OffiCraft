@@ -32,18 +32,39 @@ func (e AgentRuntime) Valid() bool {
 	}
 }
 
+// Defines values for BackupFileInventoryDTOBackupType.
+const (
+	BackupFileInventoryDTOBackupTypeManual       BackupFileInventoryDTOBackupType = "manual"
+	BackupFileInventoryDTOBackupTypePremigration BackupFileInventoryDTOBackupType = "premigration"
+	BackupFileInventoryDTOBackupTypeScheduled    BackupFileInventoryDTOBackupType = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the BackupFileInventoryDTOBackupType enum.
+func (e BackupFileInventoryDTOBackupType) Valid() bool {
+	switch e {
+	case BackupFileInventoryDTOBackupTypeManual:
+		return true
+	case BackupFileInventoryDTOBackupTypePremigration:
+		return true
+	case BackupFileInventoryDTOBackupTypeScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BackupPoolInventoryDTOPool.
 const (
-	Premigration BackupPoolInventoryDTOPool = "premigration"
-	Routine      BackupPoolInventoryDTOPool = "routine"
+	BackupPoolInventoryDTOPoolPremigration BackupPoolInventoryDTOPool = "premigration"
+	BackupPoolInventoryDTOPoolRoutine      BackupPoolInventoryDTOPool = "routine"
 )
 
 // Valid indicates whether the value is a known member of the BackupPoolInventoryDTOPool enum.
 func (e BackupPoolInventoryDTOPool) Valid() bool {
 	switch e {
-	case Premigration:
+	case BackupPoolInventoryDTOPoolPremigration:
 		return true
-	case Routine:
+	case BackupPoolInventoryDTOPoolRoutine:
 		return true
 	default:
 		return false
@@ -1075,6 +1096,21 @@ type AuthStatusDTO struct {
 	PasswordSet           bool  `json:"password_set"`
 }
 
+// BackupFileInventoryDTO One current backup file. backup_ts is read from the UTC timestamp in the backup filename; server_git_sha is the server build recorded when this backup was created.
+type BackupFileInventoryDTO struct {
+	// BackupTs Backup creation time as a Unix timestamp in seconds, or null when the filename timestamp cannot be parsed.
+	BackupTs *float64 `json:"backup_ts"`
+
+	// BackupType Why the backup was created.
+	BackupType BackupFileInventoryDTOBackupType `json:"backup_type"`
+
+	// ServerGitSha Server git SHA recorded at backup creation; null when the backup has no recorded version, including existing backups created before version metadata was added.
+	ServerGitSha *string `json:"server_git_sha"`
+}
+
+// BackupFileInventoryDTOBackupType Why the backup was created.
+type BackupFileInventoryDTOBackupType string
+
 // BackupHealthDTO Whether the SCHEDULED database backup is still producing retreat points
 // (`GET /api/backup-health`). This is the cockpit-visible half of the backup
 // engine: before it existed every failure signal was a `log.Printf` line in a
@@ -1109,10 +1145,13 @@ type AuthStatusDTO struct {
 // 15-minute check.
 //
 // `backup_pools` reports the current files in the routine pool (scheduled and
-// manual) and the pre-migration pool. Each pool includes its actual file count
-// and oldest file timestamp. A null count means the directory could not be read;
-// a null oldest timestamp means the pool is empty or its oldest timestamp is
-// unavailable. The configured retention limit is already available as
+// manual) and the pre-migration pool. Each pool includes its actual file count,
+// oldest file timestamp and per-file creation timestamp, backup type, and server
+// git SHA. Existing files without recorded version metadata have a null
+// `server_git_sha`. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. A null count
+// and null file list mean the directory could not be read; an empty file list
+// means it was readable and empty. A null oldest timestamp means the pool is
+// empty or its oldest timestamp is unavailable. The configured retention limit is already available as
 // `backup_retain` from `GET /api/settings` and applies to both pools.
 //
 // `stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a
@@ -1127,7 +1166,7 @@ type BackupHealthDTO struct {
 	// BackupIntervalSecs Nominal interval between scheduled backups, in seconds.
 	BackupIntervalSecs *int `json:"backup_interval_secs,omitempty"`
 
-	// BackupPools When present, contains one entry for each pool. Retention limits come from backup_retain in GET /api/settings.
+	// BackupPools When present, contains one entry for each pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. If a pool cannot be read, backup_count and backups are null. Retention limits come from backup_retain in GET /api/settings.
 	BackupPools         *[]BackupPoolInventoryDTO `json:"backup_pools,omitempty"`
 	CheckedTs           *float64                  `json:"checked_ts,omitempty"`
 	Code                string                    `json:"code"`
@@ -1142,10 +1181,13 @@ type BackupHealthDTO struct {
 	Status                string   `json:"status"`
 }
 
-// BackupPoolInventoryDTO The current files in one backup pool. backup_count is null when the pool could not be read; oldest_backup_ts is null when the pool is empty or no backup timestamp is available.
+// BackupPoolInventoryDTO The current files in one backup pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. backup_count and backups are null when the pool could not be read; backups is an empty array when it was read successfully and contains no files. oldest_backup_ts is null when the pool is empty or its oldest timestamp is unavailable.
 type BackupPoolInventoryDTO struct {
 	// BackupCount Number of current backup files, or null when the pool could not be read.
 	BackupCount *int `json:"backup_count"`
+
+	// Backups Current files sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. Null when the pool could not be read, or an empty array when the pool is readable and empty.
+	Backups *[]BackupFileInventoryDTO `json:"backups,omitempty"`
 
 	// OldestBackupTs Oldest backup's Unix timestamp in seconds, or null when the pool is empty or its timestamp is unavailable.
 	OldestBackupTs *float64 `json:"oldest_backup_ts"`

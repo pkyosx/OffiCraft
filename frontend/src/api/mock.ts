@@ -719,8 +719,37 @@ const MOCK_WIRE_BACKUP_HEALTH: WireBackupHealth = {
   backup_interval_secs: 21600,
   next_scheduled_backup_ts: null,
   backup_pools: [
-    { pool: "routine", backup_count: 3, oldest_backup_ts: 1785340800 },
-    { pool: "premigration", backup_count: 2, oldest_backup_ts: 1785254400 },
+    {
+      pool: "routine",
+      backup_count: 3,
+      oldest_backup_ts: 1785340800,
+      backups: [
+        {
+          backup_ts: 1785600000,
+          backup_type: "scheduled",
+          server_git_sha: "f6f5e1c",
+        },
+        {
+          backup_ts: 1785513600,
+          backup_type: "manual",
+          server_git_sha: "a34cd01",
+        },
+        { backup_ts: 1785340800, backup_type: "scheduled", server_git_sha: null },
+      ],
+    },
+    {
+      pool: "premigration",
+      backup_count: 2,
+      oldest_backup_ts: 1785254400,
+      backups: [
+        {
+          backup_ts: 1785600000,
+          backup_type: "premigration",
+          server_git_sha: "f6f5e1c",
+        },
+        { backup_ts: 1785254400, backup_type: "premigration", server_git_sha: null },
+      ],
+    },
   ],
   since_ts: null,
   checked_ts: 1785600720,
@@ -7154,7 +7183,13 @@ const mockApiImpl = {
       (wire.newest_backup_ts ?? now) + (wire.backup_interval_secs ?? 0);
     wire.next_scheduled_backup_ts = Math.max(nextDue, now) + 450;
     wire.backup_pools?.forEach((pool) => {
-      pool.oldest_backup_ts = now - (pool.pool === "routine" ? 259200 : 518400);
+      const age = pool.pool === "routine" ? 259200 : 518400;
+      pool.oldest_backup_ts = now - age;
+      const backups = pool.backups ?? [];
+      backups.forEach((backup, index) => {
+        backup.backup_ts =
+          now - Math.round((age * index) / Math.max(1, backups.length - 1));
+      });
     });
     return toBackupHealth(wire);
   },

@@ -904,7 +904,7 @@
       },
       "BackupHealthDTO": {
         "additionalProperties": false,
-        "description": "Whether the SCHEDULED database backup is still producing retreat points\n(`GET /api/backup-health`). This is the cockpit-visible half of the backup\nengine: before it existed every failure signal was a `log.Printf` line in a\nfile with no reader, so a backup that quietly stopped looked exactly like a\nhealthy one (T-da06).\n\n`status` is a CLOSED vocabulary of three values and it is deliberately NARROW —\nit says nothing about the health of anything else:\n  - `healthy`   — a scheduled backup landed inside the freshness window.\n  - `unhealthy` — one of the `code` conditions below holds.\n  - `unknown`   — the watchdog has not evaluated yet, or its own durable state\n                  could not be read. NEVER reported as healthy (fail-closed:\n                  \"we cannot tell\" must not look like \"you have a retreat\").\n\n`code` is \"\" while healthy, and otherwise names WHICH failure this is:\n  - `never_ran`  — no scheduled backup has EVER landed and the grace window\n                   since the watchdog first armed has passed. A schedule that\n                   never started and one that silently died are the same fact\n                   to the reader, so both must alarm.\n  - `stale`      — a previous backup exists but is older than `stale_after_secs`.\n  - `failed`     — the most recent scheduled attempt returned an error or was\n                   skipped, so no new retreat point was created.\n\n`newest_backup_ts` / `newest_backup_age_secs` describe the newest SCHEDULED\nbackup only. A manual or pre-migration snapshot must NEVER be able to make a\ndead schedule look alive, so they are not counted here even though they sit in\nthe same directory.\n\n`backup_interval_secs` is the nominal interval between scheduled backups.\n`next_scheduled_backup_ts` estimates the next scheduled attempt from that\ninterval and the scheduler's next check; it can be delayed until the next\n15-minute check.\n\n`backup_pools` reports the current files in the routine pool (scheduled and\nmanual) and the pre-migration pool. Each pool includes its actual file count\nand oldest file timestamp. A null count means the directory could not be read;\na null oldest timestamp means the pool is empty or its oldest timestamp is\nunavailable. The configured retention limit is already available as\n`backup_retain` from `GET /api/settings` and applies to both pools.\n\n`stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a\nsecond hand-written duration; the cockpit displays the server's number rather\nthan recomputing one.\n\n`since_ts` is when the CURRENT incident started (null while healthy) — it\noutlives a server restart, so a backup that has been broken for three days\nstill reads red on day three. `checked_ts` is when the watchdog last evaluated\n(null = never, which is exactly the `unknown` case).",
+        "description": "Whether the SCHEDULED database backup is still producing retreat points\n(`GET /api/backup-health`). This is the cockpit-visible half of the backup\nengine: before it existed every failure signal was a `log.Printf` line in a\nfile with no reader, so a backup that quietly stopped looked exactly like a\nhealthy one (T-da06).\n\n`status` is a CLOSED vocabulary of three values and it is deliberately NARROW —\nit says nothing about the health of anything else:\n  - `healthy`   — a scheduled backup landed inside the freshness window.\n  - `unhealthy` — one of the `code` conditions below holds.\n  - `unknown`   — the watchdog has not evaluated yet, or its own durable state\n                  could not be read. NEVER reported as healthy (fail-closed:\n                  \"we cannot tell\" must not look like \"you have a retreat\").\n\n`code` is \"\" while healthy, and otherwise names WHICH failure this is:\n  - `never_ran`  — no scheduled backup has EVER landed and the grace window\n                   since the watchdog first armed has passed. A schedule that\n                   never started and one that silently died are the same fact\n                   to the reader, so both must alarm.\n  - `stale`      — a previous backup exists but is older than `stale_after_secs`.\n  - `failed`     — the most recent scheduled attempt returned an error or was\n                   skipped, so no new retreat point was created.\n\n`newest_backup_ts` / `newest_backup_age_secs` describe the newest SCHEDULED\nbackup only. A manual or pre-migration snapshot must NEVER be able to make a\ndead schedule look alive, so they are not counted here even though they sit in\nthe same directory.\n\n`backup_interval_secs` is the nominal interval between scheduled backups.\n`next_scheduled_backup_ts` estimates the next scheduled attempt from that\ninterval and the scheduler's next check; it can be delayed until the next\n15-minute check.\n\n`backup_pools` reports the current files in the routine pool (scheduled and\nmanual) and the pre-migration pool. Each pool includes its actual file count,\noldest file timestamp and per-file creation timestamp, backup type, and server\ngit SHA. Existing files without recorded version metadata have a null\n`server_git_sha`. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. A null count\nand null file list mean the directory could not be read; an empty file list\nmeans it was readable and empty. A null oldest timestamp means the pool is\nempty or its oldest timestamp is unavailable. The configured retention limit is already available as\n`backup_retain` from `GET /api/settings` and applies to both pools.\n\n`stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a\nsecond hand-written duration; the cockpit displays the server's number rather\nthan recomputing one.\n\n`since_ts` is when the CURRENT incident started (null while healthy) — it\noutlives a server restart, so a backup that has been broken for three days\nstill reads red on day three. `checked_ts` is when the watchdog last evaluated\n(null = never, which is exactly the `unknown` case).",
         "properties": {
           "backup_interval_secs": {
             "description": "Nominal interval between scheduled backups, in seconds.",
@@ -912,7 +912,7 @@
             "type": "integer"
           },
           "backup_pools": {
-            "description": "When present, contains one entry for each pool. Retention limits come from backup_retain in GET /api/settings.",
+            "description": "When present, contains one entry for each pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. If a pool cannot be read, backup_count and backups are null. Retention limits come from backup_retain in GET /api/settings.",
             "items": {
               "$ref": "#/components/schemas/BackupPoolInventoryDTO"
             },
@@ -1011,7 +1011,7 @@
       },
       "BackupPoolInventoryDTO": {
         "additionalProperties": false,
-        "description": "The current files in one backup pool. backup_count is null when the pool could not be read; oldest_backup_ts is null when the pool is empty or no backup timestamp is available.",
+        "description": "The current files in one backup pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. backup_count and backups are null when the pool could not be read; backups is an empty array when it was read successfully and contains no files. oldest_backup_ts is null when the pool is empty or its oldest timestamp is unavailable.",
         "properties": {
           "backup_count": {
             "anyOf": [
@@ -1024,6 +1024,21 @@
             ],
             "description": "Number of current backup files, or null when the pool could not be read.",
             "title": "Backup Count"
+          },
+          "backups": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/BackupFileInventoryDTO"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Current files sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. Null when the pool could not be read, or an empty array when the pool is readable and empty.",
+            "title": "Backups"
           },
           "oldest_backup_ts": {
             "anyOf": [
@@ -1054,6 +1069,54 @@
           "pool"
         ],
         "title": "BackupPoolInventoryDTO",
+        "type": "object"
+      },
+      "BackupFileInventoryDTO": {
+        "additionalProperties": false,
+        "description": "One current backup file. backup_ts is read from the UTC timestamp in the backup filename; server_git_sha is the server build recorded when this backup was created.",
+        "properties": {
+          "backup_ts": {
+            "anyOf": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Backup creation time as a Unix timestamp in seconds, or null when the filename timestamp cannot be parsed.",
+            "title": "Backup Ts"
+          },
+          "backup_type": {
+            "enum": [
+              "scheduled",
+              "manual",
+              "premigration"
+            ],
+            "description": "Why the backup was created.",
+            "title": "Backup Type",
+            "type": "string"
+          },
+          "server_git_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Server git SHA recorded at backup creation; null when the backup has no recorded version, including existing backups created before version metadata was added.",
+            "title": "Server Git Sha"
+          }
+        },
+        "required": [
+          "backup_ts",
+          "backup_type",
+          "server_git_sha"
+        ],
+        "title": "BackupFileInventoryDTO",
         "type": "object"
       },
       "BootCommandResultDTO": {
@@ -15374,6 +15437,54 @@
           "200": {
             "content": {
               "application/json": {
+                "examples": {
+                  "backupHealthWithInventory": {
+                    "summary": "Healthy scheduled backup with routine and pre-migration restore points",
+                    "value": {
+                      "backup_interval_secs": 21600,
+                      "backup_pools": [
+                        {
+                          "backup_count": 2,
+                          "backups": [
+                            {
+                              "backup_ts": 1796097600,
+                              "backup_type": "scheduled",
+                              "server_git_sha": "3d977416a3917f658918a7e887cc02c28e087292"
+                            },
+                            {
+                              "backup_ts": 1796090000,
+                              "backup_type": "manual",
+                              "server_git_sha": null
+                            }
+                          ],
+                          "oldest_backup_ts": 1796090000,
+                          "pool": "routine"
+                        },
+                        {
+                          "backup_count": 1,
+                          "backups": [
+                            {
+                              "backup_ts": 1796080000,
+                              "backup_type": "premigration",
+                              "server_git_sha": "3d977416a3917f658918a7e887cc02c28e087292"
+                            }
+                          ],
+                          "oldest_backup_ts": 1796080000,
+                          "pool": "premigration"
+                        }
+                      ],
+                      "checked_ts": 1796101380,
+                      "code": "",
+                      "detail": "",
+                      "newest_backup_age_secs": 3780,
+                      "newest_backup_ts": 1796097600,
+                      "next_scheduled_backup_ts": 1796119200,
+                      "since_ts": null,
+                      "stale_after_secs": 43200,
+                      "status": "healthy"
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/BackupHealthDTO"
                 }

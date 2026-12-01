@@ -7,6 +7,7 @@ import type {
   RoleSummaryView,
   VersionView,
   ReleaseCheckView,
+  BackupFileInventoryView,
   BackupPoolInventoryView,
 } from "../types";
 import { api, type ServerSettingsView, type ServerSettingsPatch } from "../api";
@@ -2899,6 +2900,64 @@ function BackupHealthCard({
         : formatAbsolute(inventory.oldestBackupTs, nowSecs);
     return `${d.poolCount(inventory.backupCount)} · ${d.oldestLabel} ${oldest}`;
   };
+  const backupTypeText: Record<BackupFileInventoryView["backupType"], string> = {
+    scheduled: d.backupTypeScheduled,
+    manual: d.backupTypeManual,
+    premigration: d.backupTypePremigration,
+  };
+  const poolBackups = (pool: BackupPoolInventoryView["pool"]) => {
+    const inventory = health?.backupPools?.find((item) => item.pool === pool);
+    if (
+      !inventory ||
+      inventory.backupCount == null ||
+      inventory.backupCount === 0
+    ) {
+      return null;
+    }
+    if (!inventory.backups?.length) {
+      return (
+        <div className="sw-backup__hint" data-testid={`set-backup-files-${pool}`}>
+          {d.poolInventoryUnavailable}
+        </div>
+      );
+    }
+    return (
+      <ul
+        className="sw-backup__pool-backups"
+        data-testid={`set-backup-files-${pool}`}
+      >
+        {inventory.backups.map((backup, index) => (
+          <li
+            key={`${pool}-${index}`}
+            className="sw-backup__file"
+            data-testid={`set-backup-file-${pool}-${index}`}
+          >
+            <div className="sw-backup__file-time">
+              <span className="sw-backup__label">{d.backupTimeLabel}</span>{" "}
+              {backup.backupTs == null
+                ? d.backupTimeUnavailable
+                : formatAbsolute(backup.backupTs, nowSecs)}
+            </div>
+            <div className="sw-backup__file-details">
+              <span>
+                {d.backupTypeLabel}: {backupTypeText[backup.backupType]}
+              </span>
+              <span>
+                {d.serverVersionLabel}:{" "}
+                {backup.serverGitSha == null ? (
+                  d.serverVersionUnrecorded
+                ) : (
+                  <code className="sw-backup__file-version">
+                    {backup.serverGitSha}
+                  </code>
+                )}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  };
 
   return (
     <>
@@ -2954,10 +3013,12 @@ function BackupHealthCard({
                     <span className="sw-backup__label">{d.routinePoolLabel}</span>
                     <span className="sw-backup__value">{poolInventoryText("routine")}</span>
                   </div>
+                  {poolBackups("routine")}
                   <div className="sw-backup__row" data-testid="set-backup-pool-premigration">
                     <span className="sw-backup__label">{d.preMigrationPoolLabel}</span>
                     <span className="sw-backup__value">{poolInventoryText("premigration")}</span>
                   </div>
+                  {poolBackups("premigration")}
                 </>
               )}
               <div className="sw-backup__row">

@@ -50,8 +50,9 @@ const (
 
 	backupStaleFactor = 2
 
-	backupFilePrefix = "officraft-"
-	backupFileSuffix = ".db"
+	backupFilePrefix   = "officraft-"
+	backupFileSuffix   = ".db"
+	backupGitSHASuffix = ".git-sha"
 )
 
 type backupReason string
@@ -84,6 +85,11 @@ func backupPoolOf(name string) backupPool {
 
 func backupReasonIn(name string) backupReason {
 	rest := strings.TrimSuffix(strings.TrimPrefix(name, backupFilePrefix), backupFileSuffix)
+	for _, reason := range []backupReason{backupReasonScheduled, backupReasonManual, backupReasonPreMigration} {
+		if strings.HasSuffix(rest, "-"+string(reason)) {
+			return reason
+		}
+	}
 	parts := strings.Split(rest, "-")
 	if len(parts) < 3 {
 		return ""
@@ -91,8 +97,33 @@ func backupReasonIn(name string) backupReason {
 	return backupReason(strings.Join(parts[2:], "-"))
 }
 
-func backupDirFor(dbPath string) string   { return filepath.Join(filepath.Dir(dbPath), "backups") }
-func backupTrashFor(dbPath string) string { return filepath.Join(filepath.Dir(dbPath), "trash") }
+func backupDirFor(dbPath string) string         { return filepath.Join(filepath.Dir(dbPath), "backups") }
+func backupTrashFor(dbPath string) string       { return filepath.Join(filepath.Dir(dbPath), "trash") }
+func backupGitSHAPath(backupPath string) string { return backupPath + backupGitSHASuffix }
+
+func isEngineBackupGitSHAMetadata(name string) bool {
+	return strings.HasSuffix(name, backupGitSHASuffix) && isEngineBackup(strings.TrimSuffix(name, backupGitSHASuffix))
+}
+
+func readBackupGitSHA(backupPath string) *string {
+	raw, err := os.ReadFile(backupGitSHAPath(backupPath))
+	if err != nil {
+		return nil
+	}
+	sha := strings.TrimSpace(string(raw))
+	if sha == "" {
+		return nil
+	}
+	return &sha
+}
+
+func removeBackupGitSHA(backupPath string) error {
+	err := os.Remove(backupGitSHAPath(backupPath))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
 
 type backupResult struct {
 	Path     string
@@ -144,16 +175,19 @@ func backupFilesIn(dir string) ([]os.DirEntry, error) {
 }
 
 func backupPoolInventory(dbPath string) []BackupPoolInventoryDTO {
-	files, err := backupFilesIn(backupDirFor(dbPath))
+	dir := backupDirFor(dbPath)
+	files, err := backupFilesIn(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		files, err = nil, nil
 	}
 
 	pools := []backupPool{backupPoolRoutine, backupPoolPreMigration}
 	if err != nil {
+		var unavailableFiles []BackupFileInventoryDTO
+		backups := &unavailableFiles
 		return []BackupPoolInventoryDTO{
-			{Pool: BackupPoolInventoryDTOPool(pools[0])},
-			{Pool: BackupPoolInventoryDTOPool(pools[1])},
+			{Pool: BackupPoolInventoryDTOPool(pools[0]), Backups: backups},
+			{Pool: BackupPoolInventoryDTOPool(pools[1]), Backups: backups},
 		}
 	}
 
@@ -180,9 +214,27 @@ func backupPoolInventory(dbPath string) []BackupPoolInventoryDTO {
 			Pool:           BackupPoolInventoryDTOPool(pool),
 			BackupCount:    &count,
 			OldestBackupTs: oldest,
+			Backups:        backupFileInventory(dir, poolFiles),
 		})
 	}
 	return result
+}
+
+func backupFileInventory(dir string, files []os.DirEntry) *[]BackupFileInventoryDTO {
+	backups := make([]BackupFileInventoryDTO, 0, len(files))
+	for _, file := range files {
+		var backupTS *float64
+		if stamp, ok := parseBackupStamp(file.Name()); ok {
+			value := epochOf(stamp)
+			backupTS = &value
+		}
+		backups = append(backups, BackupFileInventoryDTO{
+			BackupTs:     backupTS,
+			BackupType:   BackupFileInventoryDTOBackupType(backupReasonIn(file.Name())),
+			ServerGitSha: readBackupGitSHA(filepath.Join(dir, file.Name())),
+		})
+	}
+	return &backups
 }
 
 func newestBackupTime(dir string) (time.Time, bool) {
@@ -252,7 +304,10 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 
 	final := filepath.Join(dir, backupFileName(now, reason))
 	partial := final + ".partial"
+	metadata := backupGitSHAPath(final)
+	metadataPartial := metadata + ".partial"
 	_ = os.Remove(partial)
+	_ = os.Remove(metadataPartial)
 
 	started := time.Now()
 	// VACUUM INTO is SQLite's online backup: it reads the "-wal" sidecar and
@@ -261,13 +316,25 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 	// this Exec holds the write pool's only connection (openSQLite caps it at 1).
 	if _, err := db.Exec(`VACUUM INTO ?`, partial); err != nil {
 		_ = os.Remove(partial)
+		_ = os.Remove(metadataPartial)
 		return res, fmt.Errorf("vacuum into %s: %w", partial, err)
 	}
 	res.Took = time.Since(started)
+	if err := os.WriteFile(metadataPartial, []byte(gitSHA()+"\n"), 0o600); err != nil {
+		_ = os.Remove(partial)
+		_ = os.Remove(metadataPartial)
+		return res, fmt.Errorf("write backup git SHA metadata %s: %w", metadataPartial, err)
+	}
 
 	if err := os.Rename(partial, final); err != nil {
 		_ = os.Remove(partial)
+		_ = os.Remove(metadataPartial)
 		return res, fmt.Errorf("publish backup: %w", err)
+	}
+	if err := os.Rename(metadataPartial, metadata); err != nil {
+		_ = os.Remove(final)
+		_ = os.Remove(metadataPartial)
+		return res, fmt.Errorf("publish backup git SHA metadata: %w", err)
 	}
 	if err := os.Chmod(final, 0o600); err != nil {
 		log.Printf("[backup] could not tighten permissions on %s: %v", final, err)
@@ -350,6 +417,9 @@ func rotateBackups(dbPath string, keep int) ([]string, error) {
 		if err := os.Remove(path); err != nil {
 			return deleted, fmt.Errorf("retire %s: %w", e.Name(), err)
 		}
+		if err := removeBackupGitSHA(path); err != nil {
+			return deleted, fmt.Errorf("retire metadata for %s: %w", e.Name(), err)
+		}
 		deleted = append(deleted, e.Name())
 	}
 	return deleted, nil
@@ -378,10 +448,25 @@ func reapBackupTrash(dbPath string) (int, error) {
 	}
 	reaped := 0
 	for _, e := range files {
-		if err := os.Remove(filepath.Join(trash, e.Name())); err != nil {
+		path := filepath.Join(trash, e.Name())
+		if err := os.Remove(path); err != nil {
 			return reaped, fmt.Errorf("reap trash/%s: %w", e.Name(), err)
 		}
+		if err := removeBackupGitSHA(path); err != nil {
+			return reaped, fmt.Errorf("reap trash metadata for %s: %w", e.Name(), err)
+		}
 		reaped++
+	}
+	entries, err := os.ReadDir(trash)
+	if err != nil {
+		return reaped, err
+	}
+	for _, e := range entries {
+		if !e.IsDir() && isEngineBackupGitSHAMetadata(e.Name()) {
+			if err := os.Remove(filepath.Join(trash, e.Name())); err != nil {
+				return reaped, fmt.Errorf("reap orphan trash metadata %s: %w", e.Name(), err)
+			}
+		}
 	}
 	return reaped, nil
 }

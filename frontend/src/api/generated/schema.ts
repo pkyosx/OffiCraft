@@ -5594,10 +5594,13 @@ export interface components {
          *     15-minute check.
          *
          *     `backup_pools` reports the current files in the routine pool (scheduled and
-         *     manual) and the pre-migration pool. Each pool includes its actual file count
-         *     and oldest file timestamp. A null count means the directory could not be read;
-         *     a null oldest timestamp means the pool is empty or its oldest timestamp is
-         *     unavailable. The configured retention limit is already available as
+         *     manual) and the pre-migration pool. Each pool includes its actual file count,
+         *     oldest file timestamp and per-file creation timestamp, backup type, and server
+         *     git SHA. Existing files without recorded version metadata have a null
+         *     `server_git_sha`. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. A null count
+         *     and null file list mean the directory could not be read; an empty file list
+         *     means it was readable and empty. A null oldest timestamp means the pool is
+         *     empty or its oldest timestamp is unavailable. The configured retention limit is already available as
          *     `backup_retain` from `GET /api/settings` and applies to both pools.
          *
          *     `stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a
@@ -5617,7 +5620,7 @@ export interface components {
             backup_interval_secs?: number;
             /**
              * Backup Pools
-             * @description When present, contains one entry for each pool. Retention limits come from backup_retain in GET /api/settings.
+             * @description When present, contains one entry for each pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. If a pool cannot be read, backup_count and backups are null. Retention limits come from backup_retain in GET /api/settings.
              */
             backup_pools?: components["schemas"]["BackupPoolInventoryDTO"][];
             /** Checked Ts */
@@ -5647,7 +5650,7 @@ export interface components {
         };
         /**
          * BackupPoolInventoryDTO
-         * @description The current files in one backup pool. backup_count is null when the pool could not be read; oldest_backup_ts is null when the pool is empty or no backup timestamp is available.
+         * @description The current files in one backup pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. backup_count and backups are null when the pool could not be read; backups is an empty array when it was read successfully and contains no files. oldest_backup_ts is null when the pool is empty or its oldest timestamp is unavailable.
          */
         BackupPoolInventoryDTO: {
             /**
@@ -5655,6 +5658,11 @@ export interface components {
              * @description Number of current backup files, or null when the pool could not be read.
              */
             backup_count: number | null;
+            /**
+             * Backups
+             * @description Current files sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. Null when the pool could not be read, or an empty array when the pool is readable and empty.
+             */
+            backups?: components["schemas"]["BackupFileInventoryDTO"][] | null;
             /**
              * Oldest Backup Ts
              * @description Oldest backup's Unix timestamp in seconds, or null when the pool is empty or its timestamp is unavailable.
@@ -5666,6 +5674,28 @@ export interface components {
              * @enum {string}
              */
             pool: "routine" | "premigration";
+        };
+        /**
+         * BackupFileInventoryDTO
+         * @description One current backup file. backup_ts is read from the UTC timestamp in the backup filename; server_git_sha is the server build recorded when this backup was created.
+         */
+        BackupFileInventoryDTO: {
+            /**
+             * Backup Ts
+             * @description Backup creation time as a Unix timestamp in seconds, or null when the filename timestamp cannot be parsed.
+             */
+            backup_ts: number | null;
+            /**
+             * Backup Type
+             * @description Why the backup was created.
+             * @enum {string}
+             */
+            backup_type: "scheduled" | "manual" | "premigration";
+            /**
+             * Server Git Sha
+             * @description Server git SHA recorded at backup creation; null when the backup has no recorded version, including existing backups created before version metadata was added.
+             */
+            server_git_sha: string | null;
         };
         /**
          * BootCommandResultDTO

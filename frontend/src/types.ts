@@ -1303,6 +1303,13 @@ export interface BackupPoolInventoryView {
   pool: "routine" | "premigration";
   backupCount: number | null;
   oldestBackupTs: number | null;
+  backups?: BackupFileInventoryView[] | null;
+}
+
+export interface BackupFileInventoryView {
+  backupTs: number | null;
+  backupType: "scheduled" | "manual" | "premigration";
+  serverGitSha: string | null;
 }
 
 /** The closed backup-health verdict. `unknown` is "we cannot tell", never a

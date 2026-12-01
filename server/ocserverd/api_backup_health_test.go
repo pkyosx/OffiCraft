@@ -111,7 +111,10 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("make backup directory: %v", err)
 		}
 		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-110000-manual.db"))
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-120000-scheduled.db"))
 		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-100000-premigration.db"))
+		backupTestWriteGitSHA(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-120000-scheduled.db"), "abc123")
+		backupTestWriteGitSHA(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-100000-premigration.db"), "def456")
 		api.backupHealth = newBackupHealthMonitor(d, dbPath)
 		dashboard := apiTestListen(t, api, "")
 
@@ -125,13 +128,32 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			"backup_pools": []any{
 				map[string]any{
 					"pool":             "routine",
-					"backup_count":     1,
+					"backup_count":     2,
 					"oldest_backup_ts": float64(time.Date(2026, 9, 8, 11, 0, 0, 0, time.UTC).Unix()),
+					"backups": []any{
+						map[string]any{
+							"backup_ts":      float64(time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC).Unix()),
+							"backup_type":    "scheduled",
+							"server_git_sha": "abc123",
+						},
+						map[string]any{
+							"backup_ts":      float64(time.Date(2026, 9, 8, 11, 0, 0, 0, time.UTC).Unix()),
+							"backup_type":    "manual",
+							"server_git_sha": nil,
+						},
+					},
 				},
 				map[string]any{
 					"pool":             "premigration",
 					"backup_count":     1,
 					"oldest_backup_ts": float64(time.Date(2026, 9, 8, 10, 0, 0, 0, time.UTC).Unix()),
+					"backups": []any{
+						map[string]any{
+							"backup_ts":      float64(time.Date(2026, 9, 8, 10, 0, 0, 0, time.UTC).Unix()),
+							"backup_type":    "premigration",
+							"server_git_sha": "def456",
+						},
+					},
 				},
 			},
 			"status":           "unknown",
@@ -156,8 +178,8 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 		apiWantBody(t, data, map[string]any{
 			"backup_interval_secs": 21600,
 			"backup_pools": []any{
-				map[string]any{"pool": "routine", "backup_count": nil, "oldest_backup_ts": nil},
-				map[string]any{"pool": "premigration", "backup_count": nil, "oldest_backup_ts": nil},
+				map[string]any{"pool": "routine", "backup_count": nil, "backups": nil, "oldest_backup_ts": nil},
+				map[string]any{"pool": "premigration", "backup_count": nil, "backups": nil, "oldest_backup_ts": nil},
 			},
 			"status":           "unknown",
 			"code":             "",

@@ -82,6 +82,24 @@ func diskTestDirBytes(t *testing.T) int {
 func TestMeasureServerDisk(t *testing.T) {
 	at := time.Unix(1759500000, 500_000_000)
 
+	t.Run("backup metadata is counted with its engine backup", func(t *testing.T) {
+		root, dbPath := diskTestStation(t)
+		metadata := backupGitSHAPath(filepath.Join(backupDirFor(dbPath), "officraft-20261004-074132-scheduled.db"))
+		diskTestWrite(t, metadata, 1)
+		metadataBytes, err := treeAllocatedBytes(metadata)
+		if err != nil {
+			t.Fatalf("measure metadata: %v", err)
+		}
+
+		apiWantValue(t, "sample", any(measureServerDisk(dbPath, root, at)), any(serverDiskSample{
+			DatabaseBytes:   diskTestInt(16384),
+			BackupsBytes:    diskTestInt(20480 + int(metadataBytes)),
+			OldCopiesBytes:  diskTestInt(0),
+			MeasuredAt:      1759500000.5,
+			DBInStationRoot: true,
+		}))
+	})
+
 	t.Run("under a database inside the station root, the database counts the db and wal blocks and backups count the whole tree", func(t *testing.T) {
 		root, dbPath := diskTestStation(t)
 

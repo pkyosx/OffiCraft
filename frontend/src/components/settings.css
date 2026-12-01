@@ -1975,6 +1975,34 @@
   line-height: 1.5;
   color: var(--color-text-muted);
 }
+.sw-backup__pool-backups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 4px 10px;
+  padding: 0;
+  list-style: none;
+}
+.sw-backup__file {
+  min-width: 0;
+  padding: 6px 8px;
+  border-left: 2px solid var(--color-border);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sw-backup__file-time {
+  color: var(--color-text);
+}
+.sw-backup__file-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--color-text-muted);
+}
+.sw-backup__file-version {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
 .sw-backup__settings-link {
   align-self: flex-start;
 }

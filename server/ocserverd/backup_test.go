@@ -77,6 +77,13 @@ func backupTestWriteFile(t *testing.T, path string) {
 	}
 }
 
+func backupTestWriteGitSHA(t *testing.T, backupPath, sha string) {
+	t.Helper()
+	if err := os.WriteFile(backupGitSHAPath(backupPath), []byte(sha+"\n"), 0o600); err != nil {
+		t.Fatalf("write backup git SHA: %v", err)
+	}
+}
+
 func backupTestFindFile(t *testing.T, root, name string) string {
 	t.Helper()
 	var found string
@@ -143,6 +150,7 @@ func TestBackupReasonIn(t *testing.T) {
 	}{
 		{name: "reads the pre-migration reason", file: "officraft-20260908-120000-premigration.db", want: "premigration"},
 		{name: "reads the scheduled reason", file: "officraft-20260908-120000-scheduled.db", want: "scheduled"},
+		{name: "reads a known reason when the timestamp is malformed", file: "officraft-invalid-scheduled.db", want: "scheduled"},
 		{name: "reads the manual reason", file: "officraft-20260908-120000-manual.db", want: "manual"},
 		{name: "preserves an unrecognised reason label", file: "officraft-20260908-120000-checkpoint.db", want: "checkpoint"},
 		{name: "returns empty when no reason field exists", file: "officraft-20260908-120000.db", want: ""},
@@ -231,6 +239,7 @@ func TestBackupPoolInventory(t *testing.T) {
 		} {
 			backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), name))
 		}
+		backupTestWriteGitSHA(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-120000-scheduled.db"), "newer-sha")
 
 		got := backupPoolInventory(dbPath)
 		if len(got) != 2 {
@@ -246,6 +255,22 @@ func TestBackupPoolInventory(t *testing.T) {
 		if got[0].OldestBackupTs == nil || *got[0].OldestBackupTs != wantRoutineOldest {
 			t.Errorf("routine oldest timestamp = %v, want %v", got[0].OldestBackupTs, wantRoutineOldest)
 		}
+		if got[0].Backups == nil || len(*got[0].Backups) != 3 {
+			t.Fatalf("routine backups = %v, want three entries", got[0].Backups)
+		}
+		routineBackups := *got[0].Backups
+		if routineBackups[0].BackupType != BackupFileInventoryDTOBackupTypeScheduled || routineBackups[0].BackupTs != nil || routineBackups[0].ServerGitSha != nil {
+			t.Errorf("routine backup with an invalid timestamp = %+v, want scheduled without timestamp or recorded SHA", routineBackups[0])
+		}
+		if routineBackups[1].BackupType != BackupFileInventoryDTOBackupTypeScheduled || routineBackups[1].ServerGitSha == nil || *routineBackups[1].ServerGitSha != "newer-sha" {
+			t.Errorf("newest timestamped routine backup = %+v, want scheduled with recorded SHA", routineBackups[1])
+		}
+		if routineBackups[1].BackupTs == nil || *routineBackups[1].BackupTs != float64(time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC).Unix()) {
+			t.Errorf("newest timestamped routine backup timestamp = %v, want 12:00 UTC", routineBackups[1].BackupTs)
+		}
+		if routineBackups[2].BackupType != BackupFileInventoryDTOBackupTypeManual || routineBackups[2].ServerGitSha != nil {
+			t.Errorf("legacy routine backup = %+v, want manual with no recorded SHA", routineBackups[2])
+		}
 		if got[1].BackupCount == nil || *got[1].BackupCount != 1 {
 			t.Errorf("premigration backup count = %v, want 1", got[1].BackupCount)
 		}
@@ -253,12 +278,15 @@ func TestBackupPoolInventory(t *testing.T) {
 		if got[1].OldestBackupTs == nil || *got[1].OldestBackupTs != wantPremigrationOldest {
 			t.Errorf("premigration oldest timestamp = %v, want %v", got[1].OldestBackupTs, wantPremigrationOldest)
 		}
+		if got[1].Backups == nil || len(*got[1].Backups) != 1 || (*got[1].Backups)[0].BackupType != BackupFileInventoryDTOBackupTypePremigration {
+			t.Errorf("premigration backups = %v, want one premigration entry", got[1].Backups)
+		}
 	})
 
 	t.Run("a missing backup directory is an empty inventory", func(t *testing.T) {
 		got := backupPoolInventory(filepath.Join(t.TempDir(), "officraft.db"))
 		for _, pool := range got {
-			if pool.BackupCount == nil || *pool.BackupCount != 0 || pool.OldestBackupTs != nil {
+			if pool.BackupCount == nil || *pool.BackupCount != 0 || pool.OldestBackupTs != nil || pool.Backups == nil || len(*pool.Backups) != 0 {
 				t.Errorf("pool %q = %+v, want empty inventory", pool.Pool, pool)
 			}
 		}
@@ -386,6 +414,9 @@ func TestRunDatabaseBackup(t *testing.T) {
 		if res.Reaped != 0 {
 			t.Errorf("reaped files = %d, want 0", res.Reaped)
 		}
+		if got := readBackupGitSHA(res.Path); got == nil || *got != gitSHA() {
+			t.Errorf("recorded backup git SHA = %v, want %q", got, gitSHA())
+		}
 
 		title, rows := backupTestReadSnapshot(t, res.Path)
 		if title != "備份哨兵" {
@@ -495,6 +526,8 @@ func TestRotateBackups(t *testing.T) {
 	for _, name := range allBackups {
 		backupTestWriteFile(t, filepath.Join(dir, name))
 	}
+	backupTestWriteGitSHA(t, filepath.Join(dir, "officraft-20260908-100000-scheduled.db"), "retired-sha")
+	backupTestWriteGitSHA(t, filepath.Join(dir, "officraft-20260908-120000-scheduled.db"), "kept-sha")
 	foreign := filepath.Join(dir, "officraft.db.bak-pre-v0.5.39")
 	partial := filepath.Join(dir, "officraft-20260908-140000-scheduled.db.partial")
 	backupTestWriteFile(t, foreign)
@@ -538,6 +571,12 @@ func TestRotateBackups(t *testing.T) {
 		if found := backupTestFindFile(t, filepath.Dir(dbPath), name); found != "" {
 			t.Errorf("deleted backup %q still exists at %q", name, found)
 		}
+		if _, err := os.Stat(backupGitSHAPath(filepath.Join(dir, name))); !os.IsNotExist(err) {
+			t.Errorf("metadata for deleted backup %q remains: %v", name, err)
+		}
+	}
+	if got := readBackupGitSHA(filepath.Join(dir, "officraft-20260908-120000-scheduled.db")); got == nil || *got != "kept-sha" {
+		t.Errorf("metadata for retained backup = %v, want kept-sha", got)
 	}
 	for _, path := range []string{foreign, partial, directory} {
 		if _, err := os.Stat(path); err != nil {
@@ -587,6 +626,9 @@ func TestReapBackupTrash(t *testing.T) {
 		for _, name := range matching {
 			backupTestWriteFile(t, filepath.Join(trash, name))
 		}
+		backupTestWriteGitSHA(t, filepath.Join(trash, matching[0]), "trash-sha")
+		orphanMetadata := backupGitSHAPath(filepath.Join(trash, "officraft-20260908-080000-manual.db"))
+		backupTestWriteFile(t, orphanMetadata)
 		foreign := filepath.Join(trash, "officraft.db.bak-pre-v0.5.39")
 		partial := filepath.Join(trash, "officraft-20260908-080000-manual.db.partial")
 		backupTestWriteFile(t, foreign)
@@ -607,6 +649,12 @@ func TestReapBackupTrash(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(trash, name)); !os.IsNotExist(err) {
 				t.Errorf("legacy backup %q remains: %v", name, err)
 			}
+			if _, err := os.Stat(backupGitSHAPath(filepath.Join(trash, name))); !os.IsNotExist(err) {
+				t.Errorf("legacy metadata %q remains: %v", name, err)
+			}
+		}
+		if _, err := os.Stat(orphanMetadata); !os.IsNotExist(err) {
+			t.Errorf("orphan metadata remains: %v", err)
 		}
 		for _, path := range []string{foreign, partial, directory} {
 			if _, err := os.Stat(path); err != nil {

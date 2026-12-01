@@ -45,8 +45,33 @@ function healthy(): BackupHealthView {
     backupIntervalSecs: 21600,
     nextScheduledBackupTs: 1785626100,
     backupPools: [
-      { pool: "routine", backupCount: 3, oldestBackupTs: 1785340800 },
-      { pool: "premigration", backupCount: 2, oldestBackupTs: 1785254400 },
+      {
+        pool: "routine",
+        backupCount: 3,
+        oldestBackupTs: 1785340800,
+        backups: [
+          {
+            backupTs: 1785600000,
+            backupType: "scheduled",
+            serverGitSha: "f6f5e1c",
+          },
+          { backupTs: 1785513600, backupType: "manual", serverGitSha: null },
+          { backupTs: null, backupType: "scheduled", serverGitSha: null },
+        ],
+      },
+      {
+        pool: "premigration",
+        backupCount: 2,
+        oldestBackupTs: 1785254400,
+        backups: [
+          {
+            backupTs: 1785600000,
+            backupType: "premigration",
+            serverGitSha: "a34cd01",
+          },
+          { backupTs: 1785254400, backupType: "premigration", serverGitSha: null },
+        ],
+      },
     ],
     sinceTs: null,
     checkedTs: 1785603600,
@@ -139,7 +164,19 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain(
       b.oldestLabel,
     );
-    expect(screen.getByTestId("set-backup-pool-premigration").textContent).toContain("2");
+    expect(
+      screen.getByTestId("set-backup-pool-premigration").textContent,
+    ).toContain("2");
+    const routineFiles = screen.getByTestId("set-backup-files-routine");
+    expect(routineFiles.textContent).toContain(b.backupTimeLabel);
+    expect(routineFiles.textContent).toContain(b.backupTimeUnavailable);
+    expect(routineFiles.textContent).toContain(b.backupTypeManual);
+    expect(routineFiles.textContent).toContain(b.serverVersionLabel);
+    expect(routineFiles.textContent).toContain(b.serverVersionUnrecorded);
+    expect(routineFiles.textContent).toContain("f6f5e1c");
+    expect(
+      screen.getByTestId("set-backup-files-premigration").textContent,
+    ).toContain(b.backupTypePremigration);
     expect(screen.getByTestId("set-backup-threshold").textContent).toContain("12h");
     expect(screen.getByText(b.failureThresholdHint)).toBeTruthy();
   });
@@ -148,8 +185,18 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     state.health = {
       ...healthy(),
       backupPools: [
-        { pool: "routine", backupCount: null, oldestBackupTs: null },
-        { pool: "premigration", backupCount: 0, oldestBackupTs: null },
+        {
+          pool: "routine",
+          backupCount: null,
+          oldestBackupTs: null,
+          backups: null,
+        },
+        {
+          pool: "premigration",
+          backupCount: 0,
+          oldestBackupTs: null,
+          backups: [],
+        },
       ],
     };
     await openSection();
