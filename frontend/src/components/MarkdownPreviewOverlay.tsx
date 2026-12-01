@@ -5,10 +5,9 @@
 // actions: the header keeps a 下載 button (the same authed blob URL with a
 // download attribute) alongside the render.
 //
-// Self-contained (click backdrop / × / Esc closes; a click on the
-// panel does not dismiss): the caller holds the open state and passes the blob's
-// serve url + display title. Shared by the chat attachment strip AND the task
-// artifact popover — one preview surface, not two.
+// The caller holds the open state and passes the blob's serve url + display title.
+// Shared by the chat attachment strip AND the task artifact popover — one
+// preview surface, not two.
 //
 // FOUR SOURCE MODES (one surface, still not four):
 //   - `url`      — a stored blob, fetched as text (or rendered as an image when
@@ -59,7 +58,7 @@
 // T-f014 — this is now the ONLY full-size image surface in the cockpit. The old
 // Lightbox overlay and its stylesheet block are gone; every image (stored or staged
 // composer preview) opens here and therefore gets the same shell: filename in
-// the header, 下載, close, Esc/backdrop dismissal and the zoom controls.
+// the header, 下載, × / Esc dismissal and the zoom controls.
 
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -67,6 +66,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import { authedAttachmentUrl } from "../api/http";
 import { attachmentShareLinkUrl, diffShareLinkUrl } from "../lib/shareLink";
+import { asTextField } from "../lib/unsavedInput";
 import { useShareHref } from "../hooks/useShareHref";
 import type { DiffParams } from "../lib/diffLink";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
@@ -925,11 +925,40 @@ export function MarkdownPreviewOverlay({
   );
 }
 
+// 🔴 iOS Safari scrolls the document by its toolbar height (54px on an iPhone)
+// when the phone is rotated back to portrait. While the document sits scrolled,
+// Safari hit-tests this fixed overlay at its new place but keeps painting it at
+// the old one, so a tap on the × that is drawn lands on the header instead
+// (measured on an iPhone). The cockpit never scrolls the document itself (every
+// page scrolls inside its own container), so the overlay keeps it at the top:
+// on open, in case the page was already left scrolled, and on window scroll and
+// resize. A scroll while a text field has focus is left alone: that is iOS
+// lifting the field above the keyboard, and pulling it back would hide it.
+function useDocumentScrollPinnedToTop() {
+  useEffect(() => {
+    const backToTop = () => {
+      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    const onScroll = () => {
+      if (!asTextField(document.activeElement)) backToTop();
+    };
+    backToTop();
+    window.addEventListener("scroll", onScroll);
+    window.addEventListener("resize", backToTop);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", backToTop);
+    };
+  }, []);
+}
+
 /** The full-view shell every in-place reader wears: the portalled backdrop, the
  * panel, the header (icon + title, then the host's controls, then ×), Esc as
  * the top layer, and focus in on open / back on close. MarkdownPreviewOverlay
- * is its main tenant; the 收藏 edit overlay is the other, so the two cannot
- * drift into two looks.
+ * is its main tenant; the 收藏 and 傳承 edit windows wear it too, so they cannot
+ * drift into other looks.
+ *
+ * Only × and Esc close it; a backdrop click does nothing (owner ruling).
  */
 export function PreviewShell({
   title,
@@ -937,7 +966,6 @@ export function PreviewShell({
   onClose,
   closeLabel,
   closeDisabled,
-  dismissOnBackdrop = true,
   headerExtra,
   actions,
   testId,
@@ -949,7 +977,6 @@ export function PreviewShell({
   onClose: () => void;
   closeLabel: string;
   closeDisabled?: boolean;
-  dismissOnBackdrop?: boolean;
   headerExtra?: ReactNode;
   actions?: ReactNode;
   testId?: string;
@@ -965,6 +992,7 @@ export function PreviewShell({
    * key while that pane is open. That is escapeLayers' whole job; neither side
    * has to know about the other. */
   useEscapeLayer(onClose, rootRef);
+  useDocumentScrollPinnedToTop();
 
   // 🔴 A DIALOG THE KEYBOARD NEVER ENTERS IS NOT A DIALOG. Measured before this
   // existed: open the overlay from any of its three entry points and
@@ -1032,7 +1060,6 @@ export function PreviewShell({
       aria-modal="true"
       aria-label={title}
       data-testid={testId}
-      onClick={dismissOnBackdrop ? onClose : undefined}
     >
       <div
         className={"md-preview__panel" + (frame ? " md-preview__panel--frame" : "")}

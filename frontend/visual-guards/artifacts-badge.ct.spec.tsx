@@ -264,12 +264,7 @@ test("Esc closes the popover (T-49fb)", async ({ mount, page }) => {
   await expect(cmp.locator(".task-artifacts")).toHaveCount(0);
 });
 
-test("opening the shared attachment popup does not dismiss the popover (T-49fb)", async ({ mount, page }) => {
-  // The portal trap: if the Lightbox / MarkdownPreviewOverlay were portalled to
-  // <body>, a `contains()`-based outside check would call them "outside" and
-  // clicking a thumbnail or 預覽 would kill the popover under them. They render
-  // INSIDE the popover subtree — this pins that, so a future refactor to a
-  // portal reddens here instead of silently regressing.
+test("image and markdown previews stay open on backdrop clicks without dismissing the popover", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1024, height: 800 });
   const cmp = await mount(<TaskCardArtifactsStory />);
   await cmp.locator(".task-card__title").click();
@@ -281,14 +276,18 @@ test("opening the shared attachment popup does not dismiss the popover (T-49fb)"
   await expect(page.locator(".md-preview")).toBeVisible();
   await expect(popover).toBeVisible();
 
-  // Dismissing the popup by its own backdrop leaves the popover standing.
   await page.locator(".md-preview").click({ position: { x: 5, y: 5 } });
-  await expect(page.locator(".md-preview")).toHaveCount(0);
+  await expect(page.locator(".md-preview")).toBeVisible();
   await expect(popover).toBeVisible();
+  await page.locator(".md-preview__close").click();
+  await expect(page.locator(".md-preview")).toHaveCount(0);
 
   // Same contract for the .md 預覽 overlay — the other in-popover overlay.
   // T-7bc2: the file chip itself is the trigger now (no separate 眼睛 button).
   await cmp.getByRole("button", { name: "design.md" }).click();
+  await expect(page.locator(".md-preview")).toBeVisible();
+  await expect(popover).toBeVisible();
+  await page.locator(".md-preview").click({ position: { x: 5, y: 5 } });
   await expect(page.locator(".md-preview")).toBeVisible();
   await expect(popover).toBeVisible();
 });

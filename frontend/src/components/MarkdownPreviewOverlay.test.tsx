@@ -566,7 +566,7 @@ describe("MarkdownPreviewOverlay", () => {
     await waitFor(() => expect(screen.getByText("無法載入預覽")).toBeTruthy());
   });
 
-  it("closes on the × button and on Esc", async () => {
+  it("keeps the preview open when the backdrop is clicked and closes on the × button and Esc", async () => {
     globalThis.fetch = vi.fn(async () => ({
       ok: true,
       text: async () => "# x",
@@ -586,6 +586,9 @@ describe("MarkdownPreviewOverlay", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "x" })).toBeTruthy(),
     );
+    const backdrop = document.body.querySelector(".md-preview")!;
+    fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.click(screen.getByLabelText("關閉預覽"));
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(window, { key: "Escape" });

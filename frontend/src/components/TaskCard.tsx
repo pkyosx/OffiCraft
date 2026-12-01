@@ -2634,9 +2634,9 @@ export function TaskCard({
           <article> that carries onClick. What actually stops it is the filter's
           `[role='dialog']` entry (the overlay's root carries that role) plus the
           panel's own stopPropagation. MEASURED: deleting just that one token
-          from the filter leaves every note test green while a click on the
-          reader's backdrop closes it AND collapses the card underneath — so
-          taskcard-note-entry now clicks the backdrop on purpose.
+          from the filter leaves the reader open but lets the backdrop event
+          collapse its parent card — so taskcard-note-entry clicks the backdrop
+          on purpose.
           `source` (not `url`) is what makes it a reader with no download and no
           share link — the owner asked for「沒有下載或分享連結的功能」and that is
           this overlay's existing contract for text the caller already holds. */}

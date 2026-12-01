@@ -13,7 +13,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
   "submit",
 ]);
 
-function asTextField(target: EventTarget | null): TextField | null {
+export function asTextField(target: EventTarget | null): TextField | null {
   if (target instanceof HTMLTextAreaElement) return target;
   if (target instanceof HTMLInputElement) return NON_TEXT_INPUT_TYPES.has(target.type) ? null : target;
   if (target instanceof HTMLElement && target.isContentEditable) return target;

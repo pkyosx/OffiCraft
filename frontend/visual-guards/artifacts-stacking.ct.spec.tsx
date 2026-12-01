@@ -325,9 +325,9 @@ test("the preview overlay participates in the root stacking context, not the pop
 // a real mousedown at real coordinates on the grey backdrop.
 //
 // MUTANT (measured): drop the `closest(".md-preview")` arm from
-// TaskArtifactsPopover's `onDown` ⇒ this test fails on the last assertion
-// (the panel is gone), while everything else stays green.
-test("clicking the preview backdrop closes nothing — the popover survives (owner 2026-07-20)", async ({
+// TaskArtifactsPopover's `onDown` ⇒ the popover closes and takes the preview
+// it hosts with it, so this test fails on the preview assertion.
+test("clicking the preview backdrop leaves the preview and artifacts popover open", async ({
   mount,
   page,
 }) => {
@@ -340,9 +340,7 @@ test("clicking the preview backdrop closes nothing — the popover survives (own
   const panel = (await preview(page).locator(".md-preview__panel").boundingBox())!;
   await page.mouse.click(Math.max(3, panel.x / 2), panel.y + panel.height / 2);
 
-  // The preview closes (backdrop dismissal is its own contract)…
-  await expect(preview(page)).toHaveCount(0);
-  // …and the popover behind it does NOT. This is the ruling.
+  await expect(preview(page)).toBeVisible();
   await expect(cmp.locator(".task-artifacts")).toBeVisible();
 });
 

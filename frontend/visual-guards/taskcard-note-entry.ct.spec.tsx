@@ -325,19 +325,10 @@ for (const width of WIDTHS) {
     ).toEqual({ download: 0, shareish: 0 });
   });
 
-  test(`[${width}] clicking the reader's backdrop closes it and leaves the card open`, async ({
+  test(`[${width}] clicking the reader's backdrop keeps the reader and card open`, async ({
     mount,
     page,
   }) => {
-    // 🔴 THE COVERAGE HOLE AN INDEPENDENT REVIEW FOUND, now closed. The card
-    // comment used to claim the portal was what protected it; a portal bubbles
-    // along the REACT tree, and the overlay is rendered inside the <article>
-    // that carries onCardToggleClick. What actually protects it is the filter's
-    // `[role='dialog']` entry plus the panel's stopPropagation — and every test
-    // here used to close the reader with `.md-preview__close`, a <button>, which
-    // the filter exempts for a different reason. So deleting `[role='dialog']`
-    // was a silent change: 23/23 green while a backdrop click closed the reader
-    // AND collapsed the task under it. This test clicks the BACKDROP.
     await mountExpanded(mount, page, width);
     await page.locator("[data-testid='step-note-open']").first().click();
     await expect(page.locator(".md-preview")).toBeVisible();
@@ -347,10 +338,7 @@ for (const width of WIDTHS) {
     // panel (which is centred), and never any control.
     await page.mouse.click(box.x + 6, box.y + 6);
 
-    await expect(page.locator(".md-preview")).toHaveCount(0);
-    await expect(
-      page.locator(".task-card__workflow"),
-      "closing the reader by its backdrop must not collapse the task under it"
-    ).toBeVisible();
+    await expect(page.locator(".md-preview")).toBeVisible();
+    await expect(page.locator(".task-card__workflow")).toBeVisible();
   });
 }
