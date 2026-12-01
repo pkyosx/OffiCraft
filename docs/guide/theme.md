@@ -1,6 +1,6 @@
 # Themes (look and wording)
 
-After reading this page, you will know which built-in themes exist, how switching by time of day and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
+After reading this page, you will know which built-in themes exist, how switching by time of day, theme sets and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
 
 A theme changes only the look and the wording. It does not change where things are on the screen, and it does not change the language. Themes and language are independent of each other; for example, you can use "Office · Light (no background)" with English.
 
@@ -14,9 +14,19 @@ Pressing "Restore default" changes back to the default appearance of a new studi
 
 ## Changing themes automatically by time of day
 
-A newly created studio switches themes by time of day by default: Office · Morning light at 06:00, Office · Dusk at 16:00, and Office · Night lamp at 18:30. When upgrading from an older version, studios that used the dark or light office theme, or had never chosen a theme, are also changed to this default schedule. This conversion happens only once.
+A newly created studio switches themes by time of day by default, following the "Office" theme set: Office · Morning light at 06:00, Office · Dusk at 16:00, and Office · Night lamp at 18:30. When upgrading from an older version, studios that used the dark or light office theme, or had never chosen a theme, are also changed to this default schedule. This conversion happens only once.
 
-You can change the time slots and the theme used for each slot. You can also turn off "Switch by time of day" and use one fixed theme. Times are based on the local time of the device you are using; the setting is saved in the studio, so it is the same on every device.
+You can change the time slots and the theme used for each slot. You can also turn off "Switch by time of day" and use one fixed theme; turning it back on starts from the "Office" set and saves it right away. Times are based on the local time of the device you are using; the setting is saved in the studio, so it is the same on every device.
+
+### Theme sets
+
+A theme set is a ready-made schedule: its times and the theme for each time, picked in one go. While "Switch by time of day" is on, the "Set" menu above the time slots lists the theme sets that come with OffiCraft; choosing one replaces every slot with that set's times and themes and saves them at once. A set appears in the menu only when every theme it uses is available.
+
+While the schedule follows a set, a later OffiCraft release that adjusts that set's times or themes is followed automatically. If a release no longer includes the set, the schedule stays as it last was and counts as your own.
+
+Changing any slot by hand turns the menu to "Custom", and saving keeps your own schedule; it no longer follows a set, even if its slots happen to match one. Deleting a custom theme that the schedule uses removes its slots and also turns the menu to "Custom". "Restore default" goes back to the "Office" set.
+
+Mira can switch the set for you as well: she can list the available sets and their times, and switch the schedule to one by name.
 
 ## Turning off seasonal themes
 
