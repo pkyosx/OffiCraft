@@ -830,10 +830,12 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 	}
 	// The schedule row is written with the set so that, should a later build
 	// stop shipping the set, the schedule falls back to what was followed.
+	followedScheduleWrite := -1
+	var schedule []ThemeScheduleEntryDTO
 	if body.DisplayThemeSet != nil && displayThemeSet != s.displayThemeSet {
-		schedule := append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...)
+		schedule = append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...)
 		if followSet != nil {
-			schedule = followSet.DayParts
+			followedScheduleWrite = len(writes)
 		}
 		put(settingDisplayThemeSchedule, encodeThemeSchedule(schedule),
 			func() { s.displayThemeSchedule = schedule })
@@ -888,13 +890,19 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 				return refuseInTx(http.StatusUnprocessableEntity, refusal)
 			}
 		}
+		// The set may have been replaced or deleted since the pre-check, so the
+		// schedule comes from the copy read under the lock its writers hold.
 		if followSet != nil {
-			refusal, err := themeSetRefusalOn(tx, *followSet)
+			set, err := listedThemeSetOn(tx, displayThemeSet)
 			if err != nil {
 				return err
 			}
-			if refusal != "" {
+			if set == nil {
 				return refuseInTx(http.StatusUnprocessableEntity, themeSetUnknownRefusal(displayThemeSet))
+			}
+			if followedScheduleWrite >= 0 {
+				schedule = set.DayParts
+				writes[followedScheduleWrite].value = encodeThemeSchedule(schedule)
 			}
 		}
 		for _, sw := range writes {

@@ -5075,7 +5075,7 @@
       "inputSchema": {
         "properties": {
           "set_id": {
-            "description": "Custom theme set id, ^[a-z0-9][a-z0-9-]{1,63}$, never a built-in set id. For a write it must equal the body's `id`.",
+            "description": "Custom theme set id, ^[a-z0-9][a-z0-9-]{1,63}$, never a built-in set id.",
             "type": "string"
           }
         },

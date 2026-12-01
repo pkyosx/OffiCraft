@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -1407,6 +1408,53 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		}
 		dashboard.wantFrames()
 	})
+
+	// The set is read once before the settings lock; another writer can
+	// replace or delete it before the PATCH's transaction opens.
+	for _, shape := range windowDALShapes {
+		for _, tc := range []struct {
+			name, sql             string
+			status                int
+			wantSet, wantSchedule string
+		}{
+			{"deleted", `DELETE FROM custom_theme_set WHERE set_id = 'evening'`, 422,
+				"office", deskDefaultSchedule00120},
+			{"replaced", `UPDATE custom_theme_set SET theme_set = '{"id":"evening","name":{"zh":"傍晚","en":"Evening"},"day_parts":[{"start":"06:00","theme":"office"},{"start":"12:00","theme":"office-light"}]}' WHERE set_id = 'evening'`, 200,
+				"evening", `[{"start":"06:00","theme":"office"},{"start":"12:00","theme":"office-light"}]`},
+		} {
+			t.Run(shape+": following a custom set "+tc.name+" after the pre-check follows what the transaction reads", func(t *testing.T) {
+				d, hook, path := windowDAL(t, shape)
+				_, h, _, owner := newAPITestServerOn(t, d)
+				apiPutThemeSet(t, h, owner, "evening", apiTestEveningSet)
+				other, err := sql.Open("sqlite", sqliteWriteDSN(path))
+				if err != nil {
+					t.Fatalf("open: %v", err)
+				}
+				t.Cleanup(func() { other.Close() })
+				hook.mu.Lock()
+				hook.armAfter = "FROM custom_theme_set ORDER BY order_idx"
+				hook.fire = func() {
+					if _, err := other.Exec(tc.sql); err != nil {
+						t.Errorf("change the set behind the patch: %v", err)
+					}
+				}
+				hook.mu.Unlock()
+
+				status, data := windowJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":"evening"}`)
+
+				hook.wantFiredOnce(t)
+				if status != tc.status {
+					t.Fatalf("want %d, got %d (%v)", tc.status, status, data)
+				}
+				if status == 422 {
+					apiWantError(t, data, "validation_error",
+						`display_theme_set must be "" or a theme set id list_theme_sets lists: "evening"`)
+				}
+				windowWantSetting(t, d, "display.theme_set", ptrTo(tc.wantSet))
+				windowWantSetting(t, d, "display.theme_schedule", ptrTo(tc.wantSchedule))
+			})
+		}
+	}
 
 	t.Run("a display_language outside the vocabulary answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)

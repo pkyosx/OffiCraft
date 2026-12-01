@@ -27912,7 +27912,7 @@
           "description": "Delete one custom theme set (owner/admin). If the schedule follows it, display_theme_set resets to \"\" and the schedule keeps its day parts. Built-in set id: 422; unknown id: 404.",
           "include": true,
           "legacy": {
-            "descriptor": "{\n      \"description\": \"Delete one custom theme set (owner/admin). If the schedule follows it, display_theme_set resets to \\\"\\\" and the schedule keeps its day parts. Built-in set id: 422; unknown id: 404.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"set_id\": {\n            \"description\": \"Custom theme set id, ^[a-z0-9][a-z0-9-]{1,63}$, never a built-in set id. For a write it must equal the body's `id`.\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"set_id\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"delete_theme_set\"\n    }"
+            "descriptor": "{\n      \"description\": \"Delete one custom theme set (owner/admin). If the schedule follows it, display_theme_set resets to \\\"\\\" and the schedule keeps its day parts. Built-in set id: 422; unknown id: 404.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"set_id\": {\n            \"description\": \"Custom theme set id, ^[a-z0-9][a-z0-9-]{1,63}$, never a built-in set id.\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"set_id\"\n        ],\n        \"additionalProperties\": false,\n        \"type\": \"object\"\n      },\n      \"name\": \"delete_theme_set\"\n    }"
           },
           "name": "delete_theme_set",
           "order": 138
