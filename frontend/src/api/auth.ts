@@ -10,7 +10,7 @@ import { ApiError, parseRetryAfter } from "./errors";
 export const TOKEN_KEY = "oc_token";
 
 /** Fired on the window the instant an owner token is minted (login /
- * login link / set-password / change-password — every `setToken` call). Symmetric with
+ * login link / activate / change-password — every `setToken` call). Symmetric with
  * `oc-auth-expired` (api/client.ts): that signals a session dying, this signals
  * one being born. The dual-layer display prefs (T-0b41-p2) listen for it to
  * reconcile the server's theme/language in after login, since /api/settings is

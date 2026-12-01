@@ -7530,32 +7530,37 @@ const mockApiImpl = {
     mockMfaPending = false;
   },
 
-  async setPassword(password: string, claimToken: string): Promise<void> {
+  async activate(
+    claimToken: string,
+    password: string,
+    displayLanguage: "zh" | "en"
+  ): Promise<void> {
     // Same check order as the server: already set → 409; claim → 401; then
     // the length rule.
     if (mockPasswordSet) {
       throw mockApiError(
-        "http 409 for POST /api/auth/set-password",
+        "http 409 for POST /api/auth/activate",
         409,
         "a password is already set"
       );
     }
     if (claimToken !== MOCK_CLAIM_TOKEN) {
       throw mockApiError(
-        "http 401 for POST /api/auth/set-password",
+        "http 401 for POST /api/auth/activate",
         401,
         "invalid claim token"
       );
     }
     if (password.length < 8) {
       throw mockApiError(
-        "http 422 for POST /api/auth/set-password",
+        "http 422 for POST /api/auth/activate",
         422,
         "password must be at least 8 characters"
       );
     }
     mockPasswordSet = true;
     mockPassword = password;
+    mockServerSettings.display_language = displayLanguage;
   },
 
   async changePassword(

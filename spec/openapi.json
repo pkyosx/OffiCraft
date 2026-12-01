@@ -45,6 +45,33 @@
         "title": "AccountCostResetRequestDTO",
         "type": "object"
       },
+      "ActivateDTO": {
+        "additionalProperties": false,
+        "description": "First-time station activation (`POST /api/auth/activate`, PUBLIC).\n`claim_token` is the one-shot token the server mints at first boot and prints\nONLY to its local serve log / installer banner — possessing it proves shell\naccess to the host, which is what gates claiming a server exposed behind a\npublic tunnel.",
+        "properties": {
+          "claim_token": {
+            "title": "Claim Token",
+            "type": "string"
+          },
+          "display_language": {
+            "description": "The station's display language, `zh` or `en` — the `display.language` setting `PATCH /api/settings` also changes. The cockpit shows in it, and every member, starting with the assistant's first-run welcome message, writes to the owner in it.",
+            "title": "Display Language",
+            "type": "string"
+          },
+          "password": {
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_token",
+          "password",
+          "display_language"
+        ],
+        "title": "ActivateDTO",
+        "type": "object"
+      },
       "AgentActivityIngestDTO": {
         "additionalProperties": false,
         "description": "Inbound activity report (``POST /api/agent/activity``): the CALLER's whole current working state, keyed by the verified JWT ``sub``. Each report replaces the previous one; it is a snapshot, not an event.",
@@ -8206,27 +8233,6 @@
         "title": "SelfSecretsDTO",
         "type": "object"
       },
-      "SetPasswordDTO": {
-        "additionalProperties": false,
-        "description": "First-run owner-password claim (`POST /api/auth/set-password`, PUBLIC).\n`claim_token` is the one-shot token the server mints at first boot and prints\nONLY to its local serve log / installer banner — possessing it proves shell\naccess to the host, which is what gates claiming a server exposed behind a\npublic tunnel. Consumed (deleted) on success; 401 on a mismatch; 409 once a\npassword is already set.",
-        "properties": {
-          "claim_token": {
-            "title": "Claim Token",
-            "type": "string"
-          },
-          "password": {
-            "minLength": 8,
-            "title": "Password",
-            "type": "string"
-          }
-        },
-        "required": [
-          "claim_token",
-          "password"
-        ],
-        "title": "SetPasswordDTO",
-        "type": "object"
-      },
       "SettingsDTO": {
         "additionalProperties": false,
         "description": "The org-adjustable settings surface (`GET /api/settings`; owner or admin). `owner_token_ttl` controls owner-login JWTs; `agent_token_ttl` controls member and outsource-worker JWTs. They are independent and apply to newly minted tokens. Existing deployments migrate their former shared `auth.token_ttl` value into both successor settings, preserving current behaviour.",
@@ -8866,7 +8872,7 @@
                 "type": "null"
               }
             ],
-            "description": "Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the set-password request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.",
+            "description": "Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the activate request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.",
             "title": "Onboarding Dismissed"
           },
           "outsource_max_parallel": {
@@ -14967,15 +14973,15 @@
         }
       }
     },
-    "/api/auth/set-password": {
+    "/api/auth/activate": {
       "post": {
-        "description": "- First run only: claims the owner password with the one-shot token printed to the serve log / installer banner.\n- If a password is already set this is 409 and the token is never consulted; a wrong token is 401.\n- On success the claim token is destroyed and a fresh owner token is returned, logging you straight in.\n- On a release build (a stamped `version`, not a self-build's \"0.0.0\"), the same success also turns `updater_auto_update` on.\n- Public route, but holding the claim token effectively means host shell access.",
-        "operationId": "handle_set_password_api_auth_set_password_post",
+        "description": "- First-time activation of a station: claims it with the one-shot token printed to the serve log / installer banner, sets the owner password and the display language, logs you in with a fresh owner token, and starts first-run onboarding.\n- 409 once a password is set; the claim token is then never consulted.\n- On success the claim token is destroyed.\n- On a release build (a stamped `version`, not a self-build's \"0.0.0\"), the same success also turns `updater_auto_update` on, and releases older than the running one are never announced.\n- Public route, but holding the claim token effectively means host shell access.",
+        "operationId": "handle_activate_api_auth_activate_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetPasswordDTO"
+                "$ref": "#/components/schemas/ActivateDTO"
               }
             }
           },
@@ -15023,7 +15029,7 @@
             "description": "Server error (unified error envelope)."
           }
         },
-        "summary": "First-run: set the owner password (one-shot claim token gate).",
+        "summary": "First-time activation: claim the station, set the owner password and display language.",
         "x-mcp": {
           "include": false
         }

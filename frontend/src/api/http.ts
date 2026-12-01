@@ -2959,14 +2959,19 @@ export const httpApi: Api = {
     );
   },
 
-  async setPassword(password: string, claimToken: string): Promise<void> {
-    // POST /api/auth/set-password (PUBLIC, claim-token gated) -> TokenDTO.
+  async activate(
+    claimToken: string,
+    password: string,
+    displayLanguage: "zh" | "en",
+  ): Promise<void> {
+    // POST /api/auth/activate (PUBLIC, claim-token gated) -> TokenDTO.
     // HAND-WRITTEN like auth.ts login(): the typed client's middleware turns
     // EVERY 401 into clear-token + oc-auth-expired, but a wrong claim token
     // must surface as an inline form error, never bounce the auth wall.
-    const data = await credentialPost("/api/auth/set-password", {
-      password,
+    const data = await credentialPost("/api/auth/activate", {
       claim_token: claimToken,
+      password,
+      display_language: displayLanguage,
     });
     setToken(data.token);
   },
@@ -2976,7 +2981,7 @@ export const httpApi: Api = {
     newPassword: string,
   ): Promise<void> {
     // POST /api/auth/change-password (owner-gated) -> TokenDTO. HAND-WRITTEN
-    // for the same reason as setPassword: a wrong CURRENT password is a 401
+    // for the same reason as activate: a wrong CURRENT password is a 401
     // that must stay an inline form error — the client middleware would log
     // the owner out over a typo. The server revokes every pre-change owner
     // session; persisting the fresh token keeps THIS session alive.

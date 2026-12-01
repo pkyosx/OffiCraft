@@ -450,7 +450,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/auth/set-password": {
+    "/api/auth/activate": {
         parameters: {
             query?: never;
             header?: never;
@@ -460,14 +460,14 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * First-run: set the owner password (one-shot claim token gate).
-         * @description - First run only: claims the owner password with the one-shot token printed to the serve log / installer banner.
-         *     - If a password is already set this is 409 and the token is never consulted; a wrong token is 401.
-         *     - On success the claim token is destroyed and a fresh owner token is returned, logging you straight in.
-         *     - On a release build (a stamped `version`, not a self-build's "0.0.0"), the same success also turns `updater_auto_update` on.
+         * First-time activation: claim the station, set the owner password and display language.
+         * @description - First-time activation of a station: claims it with the one-shot token printed to the serve log / installer banner, sets the owner password and the display language, logs you in with a fresh owner token, and starts first-run onboarding.
+         *     - 409 once a password is set; the claim token is then never consulted.
+         *     - On success the claim token is destroyed.
+         *     - On a release build (a stamped `version`, not a self-build's "0.0.0"), the same success also turns `updater_auto_update` on, and releases older than the running one are never announced.
          *     - Public route, but holding the claim token effectively means host shell access.
          */
-        post: operations["handle_set_password_api_auth_set_password_post"];
+        post: operations["handle_activate_api_auth_activate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4959,6 +4959,25 @@ export interface components {
              * @description The stable account tag to zero. Blank → 422. A tag nobody has reported under is not an error: 200 with `cleared_cost` null.
              */
             account: string;
+        };
+        /**
+         * ActivateDTO
+         * @description First-time station activation (`POST /api/auth/activate`, PUBLIC).
+         *     `claim_token` is the one-shot token the server mints at first boot and prints
+         *     ONLY to its local serve log / installer banner — possessing it proves shell
+         *     access to the host, which is what gates claiming a server exposed behind a
+         *     public tunnel.
+         */
+        ActivateDTO: {
+            /** Claim Token */
+            claim_token: string;
+            /**
+             * Display Language
+             * @description The station's display language, `zh` or `en` — the `display.language` setting `PATCH /api/settings` also changes. The cockpit shows in it, and every member, starting with the assistant's first-run welcome message, writes to the owner in it.
+             */
+            display_language: string;
+            /** Password */
+            password: string;
         };
         /**
          * AgentActivityIngestDTO
@@ -10327,21 +10346,6 @@ export interface components {
             secrets: components["schemas"]["SelfSecretDTO"][];
         };
         /**
-         * SetPasswordDTO
-         * @description First-run owner-password claim (`POST /api/auth/set-password`, PUBLIC).
-         *     `claim_token` is the one-shot token the server mints at first boot and prints
-         *     ONLY to its local serve log / installer banner — possessing it proves shell
-         *     access to the host, which is what gates claiming a server exposed behind a
-         *     public tunnel. Consumed (deleted) on success; 401 on a mismatch; 409 once a
-         *     password is already set.
-         */
-        SetPasswordDTO: {
-            /** Claim Token */
-            claim_token: string;
-            /** Password */
-            password: string;
-        };
-        /**
          * SettingsDTO
          * @description The org-adjustable settings surface (`GET /api/settings`; owner or admin). `owner_token_ttl` controls owner-login JWTs; `agent_token_ttl` controls member and outsource-worker JWTs. They are independent and apply to newly minted tokens. Existing deployments migrate their former shared `auth.token_ttl` value into both successor settings, preserving current behaviour.
          */
@@ -10780,7 +10784,7 @@ export interface components {
             notice_pct?: number | null;
             /**
              * Onboarding Dismissed
-             * @description Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the set-password request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.
+             * @description Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the activate request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.
              */
             onboarding_dismissed?: boolean | null;
             /** Outsource Max Parallel */
@@ -14798,7 +14802,7 @@ export interface operations {
             };
         };
     };
-    handle_set_password_api_auth_set_password_post: {
+    handle_activate_api_auth_activate_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -14807,7 +14811,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SetPasswordDTO"];
+                "application/json": components["schemas"]["ActivateDTO"];
             };
         };
         responses: {

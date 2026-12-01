@@ -1124,6 +1124,11 @@ export const zh = {
   // 首設密碼(全新安裝第一次打開座艙;啟用碼 = server 啟動訊息印出的一次性
   // claim token,證明你是這台機器的主人)。
   firstRun: {
+    // 第一步在選語言之前出現，所以這三句在兩個語系是同一份文字：雙語標題，各語言用自己的文字寫。
+    chooseLanguage: "選擇語言 · Choose your language",
+    languageZh: "繁體中文",
+    languageEn: "English",
+    changeLanguage: "改用其他語言",
     intro: "第一次使用，先設定登入這個主控台的密碼。",
     claimPlaceholder: "啟用碼",
     passwordPlaceholder: "新密碼（至少 8 個字）",

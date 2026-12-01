@@ -124,7 +124,7 @@ func openMigratedSQLite(t testing.TB, path string) (*sql.DB, error) {
 
 // newAPITestStack assembles the handler stack over a FIRST-RUN server: no
 // password is set, so the returned claim token is the one-shot gate POST
-// /api/auth/set-password demands. The roster is the out-of-box seed (the
+// /api/auth/activate demands. The roster is the out-of-box seed (the
 // assistant "mira", the server-self warden) plus one plain-agent staff row.
 func newAPITestStack(t *testing.T) (*apiServer, http.Handler, *DAL, string) {
 	t.Helper()
@@ -192,7 +192,7 @@ func apiTestStackOn(t *testing.T, d *DAL, withSigningSecret bool) (*apiServer, h
 }
 
 // newAPITestServer is newAPITestStack with the server already claimed: the
-// owner token it answers with is exchanged at POST /api/auth/set-password, so
+// owner token it answers with is exchanged at POST /api/auth/activate, so
 // the credential is one the product minted rather than one the test assembled.
 func newAPITestServer(t *testing.T) (*apiServer, http.Handler, *DAL, string) {
 	t.Helper()
@@ -202,14 +202,14 @@ func newAPITestServer(t *testing.T) (*apiServer, http.Handler, *DAL, string) {
 func newAPITestServerOn(t *testing.T, d *DAL) (*apiServer, http.Handler, *DAL, string) {
 	t.Helper()
 	api, h, d, claim := apiTestStackOn(t, d, true)
-	status, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-		`{"password":"`+apiTestOwnerPassword+`","claim_token":"`+claim+`"}`)
+	status, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+		`{"password":"`+apiTestOwnerPassword+`","claim_token":"`+claim+`","display_language":"en"}`)
 	if status != 200 {
-		t.Fatalf("set-password: %d %v", status, data)
+		t.Fatalf("activate: %d %v", status, data)
 	}
 	owner, _ := data["token"].(string)
 	if owner == "" {
-		t.Fatalf("set-password must mint an owner token: %v", data)
+		t.Fatalf("activate must mint an owner token: %v", data)
 	}
 	return api, h, d, owner
 }

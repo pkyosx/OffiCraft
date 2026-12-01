@@ -319,9 +319,9 @@ func TestReleaseAnnounceRound(t *testing.T) {
 			wantReminder    string
 			wantFrameSeq    int
 		}{
-			{"with the cockpit language never set, the announcement is titled and closed in English and she is told the owner prefers English", nil, releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "If you don't want these notices, you can turn them off in Settings › Update settings.", 1},
+			{"with the cockpit language unset, the announcement is titled and closed in English and she is told the owner prefers English", releaseAnnounceStr(""), releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "If you don't want these notices, you can turn them off in Settings › Update settings.", 2},
 			{"with the cockpit language set to zh, the announcement is titled and closed in Chinese and she is told the owner prefers 中文", releaseAnnounceStr("zh"), releaseAnnounceTestPreambleChinese, "OffiCraft 更新公告", "若不想收到這類通知，可以到「設定 › 更新設定」關閉。", 2},
-			{"with the cockpit language set to en, the announcement is titled and closed in English and she is told the owner prefers English", releaseAnnounceStr("en"), releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "If you don't want these notices, you can turn them off in Settings › Update settings.", 2},
+			{"with the cockpit language en, as the station was activated, the announcement is titled and closed in English and she is told the owner prefers English", nil, releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "If you don't want these notices, you can turn them off in Settings › Update settings.", 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				gh := newReleaseAnnounceFakeGitHub(t,

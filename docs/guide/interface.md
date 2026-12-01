@@ -618,7 +618,7 @@ In Settings, the avatar menu and their dialogs, a row or a setting whose title d
 ## Avatar menu
 
 - **Profile** — Your name, which you can "Rename".
-- **Preferences** — "Theme" (opens the theme settings: choose a theme, "Switch by time of day" with its "Set", "Animation", "Show seasonal theme"), "Language" (中文 / English), "Layout" ("Narrow" / "Wide"). Until a language is chosen the console is in English. The login page and the first-time setup page use the station's language once one is chosen, otherwise the language this browser last used; logging out keeps the language.
+- **Preferences** — "Theme" (opens the theme settings: choose a theme, "Switch by time of day" with its "Set", "Animation", "Show seasonal theme"), "Language" (中文 / English), "Layout" ("Narrow" / "Wide"). Until a language is chosen the console is in English. The first-time setup page starts with a language choice written in both languages, and the rest of the page is in the language picked there. The login page uses the station's language once one is chosen, otherwise the language this browser last used; logging out keeps the language.
 - **Notification email** — A notification email is required to send notifications. The address is shared with the browser's push service, so use one that can be public; the ⓘ explains this too.
 - **Account security** — "Change password", "Two-factor authentication", "Passkeys". See "Account security and sign-in" on this page and [Protect your studio](security.md).
 - **Log out**

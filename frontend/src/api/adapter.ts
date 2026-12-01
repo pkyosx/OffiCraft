@@ -1626,7 +1626,7 @@ export interface ServerSettingsPatch {
    * unlocked read-modify-write of the WHOLE report row, and the only writer
    * that can run CONCURRENTLY with the run (kick, finish and recoverStale are
    * three different goroutines that never run in parallel — boot, the
-   * set-password request, and the goroutine that request spawns form one
+   * activate request, and the goroutine that request spawns form one
    * happens-before chain), so interleaved with the run reaching its verdict it
    * writes back its pre-verdict copy — the failure is ERASED, the report is
    * stranded in `running` (non-terminal, so no banner draws) and first-run
@@ -3431,12 +3431,13 @@ export interface Api {
    */
   disableMfa(password: string, code: string): Promise<void>;
   /**
-   * First-run owner-password claim (`POST /api/auth/set-password`). The
-   * claim token comes from the server's local serve log / installer banner.
-   * On success the minted owner token is persisted (the caller is logged
-   * in). Rejects: 401 wrong claim token, 409 already set, 422 short password.
+   * First-time station activation (`POST /api/auth/activate`): claims the
+   * station, sets the owner password and the display language. The claim
+   * token comes from the server's local serve log / installer banner. On
+   * success the minted owner token is persisted (the caller is logged in).
+   * Rejects: 401 wrong claim token, 409 already set, 422 short password.
    */
-  setPassword(password: string, claimToken: string): Promise<void>;
+  activate(claimToken: string, password: string, displayLanguage: "zh" | "en"): Promise<void>;
   /**
    * Change the owner password (`POST /api/auth/change-password`). Verifies
    * the current password (401 on a mismatch — surfaced inline, NEVER via the

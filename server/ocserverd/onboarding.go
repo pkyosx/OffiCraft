@@ -62,10 +62,11 @@ const wardenOnlinePoll = 500 * time.Millisecond
 
 // wardenAlreadyInstalledHere is a SAFETY INTERLOCK: onboarding drives
 // `ocwarden install --force`, and a launchd label is a singleton in the user's
-// GUI domain keyed on uid (not $HOME), so any ocserverd reaching set-password on
-// a fresh database (conformance, e2e, a scratch DB) would re-point the
-// operator's REAL warden at itself. An automatic action never overwrites an
-// existing install; that is what the explicit 安裝 button is for.
+// GUI domain keyed on uid (not $HOME), so any ocserverd reaching
+// POST /api/auth/activate on a fresh database (conformance, e2e, a scratch DB)
+// would re-point the operator's REAL warden at itself. An automatic action
+// never overwrites an existing install; that is what the explicit 安裝 button
+// is for.
 func (s *apiServer) wardenAlreadyInstalledHere(
 	getenv func(string) string, stat func(string) (os.FileInfo, error), labelLoaded func(string) bool,
 ) bool {
@@ -163,7 +164,7 @@ type onboardingRunner struct {
 	waitBudget time.Duration
 }
 
-// kickFirstRunOnboarding runs in the BACKGROUND because the set-password
+// kickFirstRunOnboarding runs in the BACKGROUND because the activate
 // handler holds settingsWriteMu for its whole body; an inline install plus the
 // connect wait would block the owner's first request behind that lock. The
 // cockpit reads the report from GET /api/settings.
@@ -381,56 +382,64 @@ func (s *apiServer) wakeAssistantStep(
 		Name: onboardingStepWakeAssistant, OK: true,
 		Reason: "the assistant is waking on this machine",
 	})
-	s.sendOnboardingLanguagePrompt()
+	s.sendOnboardingWelcomePrompt()
 	return s.finishOnboarding(report, steps)
 }
 
-// settingOnboardingLanguagePrompt records that the language prompt went out,
-// so a second onboarding run (or a restart) never sends it again.
-const settingOnboardingLanguagePrompt = "onboarding.language_prompt_sent"
+// settingOnboardingWelcomePrompt records that the welcome prompt went out, so a
+// second onboarding run (or a restart) never sends it again. 🔴 The key keeps
+// its old "language_prompt" name on purpose: stations that already got the
+// earlier first-run prompt carry it, and renaming it would send them a second
+// first-run message.
+const settingOnboardingWelcomePrompt = "onboarding.language_prompt_sent"
 
-// English because the station has no language yet and English is the default
-// wording; the card itself is bilingual.
-const onboardingLanguagePromptBody = "This station has just been set up, and the owner has not chosen a display language yet. Please do these four things, in order:\n" +
-	"1. Greet the owner in chat, in both Chinese and English.\n" +
-	"2. Then open a decision reply card asking which language the owner wants to use. Write the card in both Chinese and English, with exactly two options: \"繁體中文\" and \"English\".\n" +
-	"3. When the owner answers, set the display language with update_settings: display_language \"zh\" for 繁體中文, \"en\" for English.\n" +
-	"4. Then tell the owner, in the language they chose, that the display language is set and what else it affects. Tell them that if they want to change it later, they can just ask you and you will change it for them; also mention where they can change it themselves if they prefer."
+func onboardingWelcomePromptBody(displayLanguage string) string {
+	language := "English"
+	if displayLanguage == "zh" {
+		language = "繁體中文"
+	}
+	return "This station has just been set up. Send the owner one chat message, written in " + language +
+		": greet them, introduce yourself (your name, and that you are their AI assistant in this OffiCraft studio, " +
+		"here to help them use and run it), tell them they can watch the OffiCraft tutorial videos at " +
+		"https://www.youtube.com/playlist?list=PLFWOM66Q2vTM to learn how to use OffiCraft, and that whenever " +
+		"they have a question they can ask you, or ask you to set something up for them."
+}
 
-// sendOnboardingLanguagePrompt: the check, the message and the sent marker
+// sendOnboardingWelcomePrompt: the check, the message and the sent marker
 // commit in one transaction, so two runs cannot both send and a crash cannot
 // leave a sent message unmarked.
-func (s *apiServer) sendOnboardingLanguagePrompt() {
+func (s *apiServer) sendOnboardingWelcomePrompt() {
 	recipient, err := s.resolveChatRecipient(seedMiraID)
 	if err != nil {
-		onboardingLog("language prompt not sent — no assistant to receive it: %v", err)
+		onboardingLog("welcome prompt not sent — no assistant to receive it: %v", err)
 		return
 	}
 	msg := ChatMessage{
 		ID:        "c-" + newHexID(12),
 		Sender:    wireSystemSender,
 		Recipient: recipient,
-		Body:      onboardingLanguagePromptBody,
 		TS:        nowSecs(),
 	}
 	sent := false
 	if err := s.dal.inTx(func(tx *writeTx) error {
-		if marker, err := getSettingOn(tx, settingOnboardingLanguagePrompt); err != nil || marker != nil {
+		if marker, err := getSettingOn(tx, settingOnboardingWelcomePrompt); err != nil || marker != nil {
 			return err
 		}
-		if lang, err := getSettingOn(tx, settingDisplayLanguage); err != nil || (lang != nil && strings.TrimSpace(*lang) != "") {
+		lang, err := getSettingOn(tx, settingDisplayLanguage)
+		if err != nil {
 			return err
 		}
+		msg.Body = onboardingWelcomePromptBody(strOrEmpty(lang))
 		if err := putChatOn(tx, msg); err != nil {
 			return err
 		}
-		if err := putSettingOn(tx, settingOnboardingLanguagePrompt, strconv.FormatFloat(msg.TS, 'f', -1, 64)); err != nil {
+		if err := putSettingOn(tx, settingOnboardingWelcomePrompt, strconv.FormatFloat(msg.TS, 'f', -1, 64)); err != nil {
 			return err
 		}
 		sent = true
 		return nil
 	}); err != nil {
-		onboardingLog("could not send the language prompt: %v", err)
+		onboardingLog("could not send the welcome prompt: %v", err)
 		return
 	}
 	if !sent {

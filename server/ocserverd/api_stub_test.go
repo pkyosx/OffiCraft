@@ -685,7 +685,7 @@ func TestOwnerNameSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"owner_name":"  Eva  "}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"owner": "Eva", "theme": "officraft-illustrated-morning", "language": "", "wide": false, "seasonal": true,
+			"owner": "Eva", "theme": "officraft-illustrated-morning", "language": "en", "wide": false, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"owner_name":""}`)
@@ -701,7 +701,7 @@ func TestDisplayThemeSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_theme":"office"}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"owner": "", "theme": "office", "language": "", "wide": false, "seasonal": true,
+			"owner": "", "theme": "office", "language": "en", "wide": false, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_theme":""}`)
@@ -710,14 +710,14 @@ func TestDisplayThemeSnapshot(t *testing.T) {
 }
 
 func TestDisplayLanguageSnapshot(t *testing.T) {
-	t.Run("an unset language reads empty so the frontend keeps its own default, and a patch takes effect live", func(t *testing.T) {
+	t.Run("the language chosen at activation reads back, a patch takes effect live, and \"\" unsets it so the frontend keeps its own default", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 
-		apiWantValue(t, "cockpit language", any(api.displayLanguageSnapshot()), any(""))
+		apiWantValue(t, "cockpit language", any(api.displayLanguageSnapshot()), any("en"))
 
-		asPatchSettings(t, h, owner, `{"display_language":"en"}`)
+		asPatchSettings(t, h, owner, `{"display_language":"zh"}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"owner": "", "theme": "officraft-illustrated-morning", "language": "en", "wide": false, "seasonal": true,
+			"owner": "", "theme": "officraft-illustrated-morning", "language": "zh", "wide": false, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_language":""}`)
@@ -733,7 +733,7 @@ func TestDisplayWideSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_wide":true}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"owner": "", "theme": "officraft-illustrated-morning", "language": "", "wide": true, "seasonal": true,
+			"owner": "", "theme": "officraft-illustrated-morning", "language": "en", "wide": true, "seasonal": true,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_wide":false}`)
@@ -749,7 +749,7 @@ func TestDisplaySeasonalThemeSnapshot(t *testing.T) {
 
 		asPatchSettings(t, h, owner, `{"display_seasonal_theme":false}`)
 		apiWantValue(t, "display prefs", any(asDisplayPrefs(api)), any(map[string]any{
-			"owner": "", "theme": "officraft-illustrated-morning", "language": "", "wide": false, "seasonal": false,
+			"owner": "", "theme": "officraft-illustrated-morning", "language": "en", "wide": false, "seasonal": false,
 		}))
 
 		asPatchSettings(t, h, owner, `{"display_seasonal_theme":true}`)

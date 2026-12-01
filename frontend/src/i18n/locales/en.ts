@@ -1048,6 +1048,12 @@ export const en: Dict = {
     passkeyIpHintTail: "instead",
   },
   firstRun: {
+    // The first step runs before a language is chosen, so these three read the
+    // same in both locales: one bilingual heading and each language in itself.
+    chooseLanguage: "選擇語言 · Choose your language",
+    languageZh: "繁體中文",
+    languageEn: "English",
+    changeLanguage: "Use another language",
     intro: "First time here — pick the password you will sign in with.",
     claimPlaceholder: "Claim code",
     passwordPlaceholder: "New password (at least 8 characters)",
