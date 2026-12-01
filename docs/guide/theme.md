@@ -8,7 +8,7 @@ A theme changes only the look and the wording. It does not change where things a
 
 There are two ways into the theme settings: "Theme" under avatar menu › Preferences opens "Appearance"; or press the gear icon in the top bar to go to **Settings › Theme**. That page has two sections, "Appearance" at the top and "Theme library" below. Adding, importing, exporting, and editing themes are done in "Theme library".
 
-There are five built-in themes: "Office · Morning light", "Office · Dusk", and "Office · Night lamp" have an office background; "Office · Dark (no background)" and "Office · Light (no background)" have colors only. The theme does not switch automatically to follow your computer's dark or light mode setting.
+"Office · Morning light", "Office · Dusk", and "Office · Night lamp" are built-in themes with an office background; "OffiCraft Illustrated · Morning", "OffiCraft Illustrated · Noon", "OffiCraft Illustrated · Afternoon", and "OffiCraft Illustrated · Night" are built-in themes with an illustrated background and their own avatars; "Office · Dark (no background)" and "Office · Light (no background)" are built-in themes with colors only. The theme does not switch automatically to follow your computer's dark or light mode setting.
 
 Pressing "Restore default" changes back to the default appearance of a new studio, and also changes "Animation" on this device back to "Auto". Custom themes are not deleted.
 
