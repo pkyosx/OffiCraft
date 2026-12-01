@@ -42,7 +42,7 @@ for (const width of [390, 1440]) {
     const box = dialog.locator(".ts-modal__box");
     const select = dialog.getByRole("combobox", { name: "套組", exact: true });
     await expect(select).toHaveValue("office");
-    await expect(select.locator("option")).toHaveText(["辦公室"]);
+    await expect(select.locator("option")).toHaveText(["辦公室", "OffiCraft 插畫風"]);
 
     const setRow = select.locator("xpath=..");
     const name = setRow.locator(".param-row__name");
@@ -58,7 +58,7 @@ for (const width of [390, 1440]) {
 
     await dialog.getByLabel("開始時間 2").fill("17:00");
     await expect(select).toHaveValue("");
-    await expect(select.locator("option")).toHaveText(["辦公室", "自訂"]);
+    await expect(select.locator("option")).toHaveText(["辦公室", "OffiCraft 插畫風", "自訂"]);
 
     await select.selectOption("office");
     await expect(dialog.getByLabel("開始時間 2")).toHaveValue("16:00");
@@ -73,7 +73,7 @@ for (const width of [390, 1440]) {
     await page.getByTestId("theme-set-save-as-btn").click();
     await expect(naming).toHaveCount(0);
     await expect(select).toHaveValue(/^set-[0-9a-z]{8}$/);
-    await expect(select.locator("option")).toHaveText(["辦公室", LONG]);
+    await expect(select.locator("option")).toHaveText(["辦公室", "OffiCraft 插畫風", LONG]);
     const [selectBox, setRowBox] = [(await select.boundingBox())!, (await setRow.boundingBox())!];
     expect(selectBox.x + selectBox.width).toBeLessThanOrEqual(setRowBox.x + setRowBox.width);
     await expect(dialog.getByLabel("開始時間 1")).toHaveValue("05:30");

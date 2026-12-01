@@ -20,6 +20,7 @@ import type { ThemeBundle } from "../lib/themeBundleCore";
 import { paintRecordFor, readValidatedSchedulePaint } from "../lib/themePaint";
 import { scheduleFrom } from "../lib/seasonalSchedule";
 import { DEFAULT_THEME_SCHEDULE } from "../lib/themeSchedule";
+import { BUILTIN_THEME_SETS } from "../lib/themeSets";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
@@ -2230,7 +2231,7 @@ describe("I18nProvider theme schedule", () => {
       await older;
     });
 
-    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "evening"]);
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening"]);
   });
 
   it("a set list read that this tab's own set write overlapped is not adopted", async () => {
@@ -2251,7 +2252,7 @@ describe("I18nProvider theme schedule", () => {
       await overlapped;
     });
 
-    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "evening"]);
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening"]);
   });
 
   it("resetPreferences clears the schedule, its pictures and the set list", async () => {
@@ -2285,7 +2286,7 @@ describe("I18nProvider theme schedule", () => {
   });
 });
 
-describe("I18nProvider under the desk default", () => {
+describe("I18nProvider following the shipped schedules: the new-station default and each built-in set", () => {
   const root = document.documentElement;
   const DAY = "modern-office-desk-day";
   const DUSK = "modern-office-desk-dusk";
@@ -2429,36 +2430,63 @@ describe("I18nProvider under the desk default", () => {
     expect(getTheme.mock.calls.map((c) => c[0])).toEqual(["dawn"]);
   });
 
-  it("keeps the picture only for the slot on screen and the next one, colours for the rest, well under Safari's 2.5M-character storage", async () => {
-    at(new Date(2030, 0, 15, 15, 55));
-    await mount();
-    await waitFor(() => expect(builtinLoads.sort()).toEqual([DAY, DUSK]));
-    await waitFor(() => expect(withImage("oc.schedulePaint")).toEqual({ [DAY]: true, [DUSK]: true }));
-    const sizes = [storedChars()];
+  const SET_STORAGE_BOUND: Record<string, number> = {
+    office: 1_600_000,
+    "officraft-illustrated": 2_500_000,
+  };
+  const MORNING = "officraft-illustrated-morning";
+  const NOON = "officraft-illustrated-noon";
+  const AFTERNOON = "officraft-illustrated-dusk";
+  const EVENING = "officraft-illustrated-night";
+  const PICTURED_PER_SLOT: Record<string, Record<string, boolean>[]> = {
+    office: [
+      { [DAY]: true, [DUSK]: true },
+      { [DAY]: false, [DUSK]: true, [NIGHT]: true },
+      { [DAY]: true, [DUSK]: false, [NIGHT]: true },
+    ],
+    "officraft-illustrated": [
+      { [MORNING]: true, [NOON]: true },
+      { [MORNING]: false, [NOON]: true, [AFTERNOON]: true },
+      { [MORNING]: false, [NOON]: false, [AFTERNOON]: true, [EVENING]: true },
+      { [MORNING]: true, [NOON]: false, [AFTERNOON]: false, [EVENING]: true },
+    ],
+  };
+  const LOADED_AT_OPEN: Record<string, string[]> = {
+    office: [DAY, DUSK],
+    "officraft-illustrated": [MORNING, NOON],
+  };
+  for (const set of BUILTIN_THEME_SETS) {
+    it(`following the ${set.id} set through the day keeps the picture only for the slot on screen and the next one, colours for the rest, and everything stored within ${SET_STORAGE_BOUND[set.id]} characters`, async () => {
+      await mockApi.patchServerSettings({ displayThemeSet: set.id });
+      const parts = set.dayParts;
+      const pictured = PICTURED_PER_SLOT[set.id];
+      expect(pictured).toHaveLength(parts.length);
+      const minuteOf = (i: number) => {
+        const [h, m] = parts[i].start.split(":").map(Number);
+        return h * 60 + m;
+      };
+      at(new Date(2030, 0, 15, 0, minuteOf(1) - 5));
+      await mount();
+      await waitFor(() => expect(builtinLoads.sort()).toEqual(LOADED_AT_OPEN[set.id]));
+      const sizes: number[] = [];
 
-    // One boundary per step: the next timer is armed only once React has
-    // rendered the boundary before it.
-    for (const minutes of [5, 140]) {
-      await act(async () => {
-        vi.advanceTimersByTime(minutes * 60 * 1000);
-      });
-    }
-    await waitFor(() =>
-      expect(withImage("oc.schedulePaint")).toEqual({ [DAY]: false, [DUSK]: true, [NIGHT]: true })
-    );
-    sizes.push(storedChars());
-
-    await act(async () => {
-      vi.advanceTimersByTime(10 * 60 * 1000);
+      for (let i = 0; i < parts.length; i++) {
+        // One boundary per step: the next timer is armed only once React has
+        // rendered the boundary before it.
+        const steps = i === 0 ? [] : i === parts.length - 1 ? [5] : [5, minuteOf(i + 1) - minuteOf(i) - 5];
+        for (const minutes of steps) {
+          await act(async () => {
+            vi.advanceTimersByTime(minutes * 60 * 1000);
+          });
+        }
+        await waitFor(() => expect(withImage("oc.schedulePaint")).toEqual(pictured[i]));
+        sizes.push(storedChars());
+      }
+      expect(localStorage.getItem("oc.themePaint")).toBeNull();
+      expect(Math.min(...sizes)).toBeGreaterThan(1_000_000);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(SET_STORAGE_BOUND[set.id]);
     });
-    await waitFor(() =>
-      expect(withImage("oc.schedulePaint")).toEqual({ [DAY]: true, [DUSK]: false, [NIGHT]: true })
-    );
-    sizes.push(storedChars());
-    expect(localStorage.getItem("oc.themePaint")).toBeNull();
-    expect(Math.min(...sizes)).toBeGreaterThan(1_000_000);
-    expect(Math.max(...sizes)).toBeLessThan(1_600_000);
-  });
+  }
 
   describe("inside the Thanksgiving window", () => {
     beforeEach(() => {

@@ -47,6 +47,18 @@ var apiTestOfficeThemeSetItem = func() map[string]any {
 	return item
 }()
 
+var apiTestIllustratedThemeSetItem = map[string]any{
+	"builtin": true,
+	"id":      "officraft-illustrated",
+	"name":    map[string]any{"zh": "OffiCraft 插畫風", "en": "OffiCraft Illustrated"},
+	"day_parts": []any{
+		map[string]any{"start": "06:00", "theme": "officraft-illustrated-morning"},
+		map[string]any{"start": "11:30", "theme": "officraft-illustrated-noon"},
+		map[string]any{"start": "16:00", "theme": "officraft-illustrated-dusk"},
+		map[string]any{"start": "18:30", "theme": "officraft-illustrated-night"},
+	},
+}
+
 // apiPutThemeSet files one custom set through the real write route and fails
 // the test unless it landed.
 func apiPutThemeSet(t *testing.T, h http.Handler, credential, id, body string) map[string]any {
@@ -67,10 +79,10 @@ func apiTestCustomThemeSetItem(id, zh, en string, parts ...string) map[string]an
 }
 
 func TestHandleListThemeSetsApiThemeSetsGet(t *testing.T) {
-	t.Run("the shipped office set lists as built-in with its names and the day parts 00120 writes", func(t *testing.T) {
+	t.Run("the shipped sets list as built-in in file order, office first with the day parts 00120 writes", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
-		apiWantValue(t, "body", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem})
+		apiWantValue(t, "body", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 	})
 
 	t.Run("custom sets list after the built-in ones, whole and in the order they were first saved", func(t *testing.T) {
@@ -80,6 +92,7 @@ func TestHandleListThemeSetsApiThemeSetsGet(t *testing.T) {
 
 		apiWantValue(t, "body", apiThemeSetList(t, h, owner), []any{
 			apiTestOfficeThemeSetItem,
+			apiTestIllustratedThemeSetItem,
 			apiTestCustomThemeSetItem("zeta", "末", "Zeta", "08:00", "office-light", "20:00", "office"),
 			apiTestCustomThemeSetItem("alpha", "首", "Alpha", "09:00", "office", "18:00", "modern-office-desk-night"),
 		})
@@ -125,7 +138,7 @@ func TestHandleListThemeSetsApiThemeSetsGet(t *testing.T) {
 		}
 		evening := apiTestCustomThemeSetItem("evening", "傍晚", "Evening", "08:00", "office-light", "21:00", "office")
 
-		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, evening})
+		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem, evening})
 		if status, data := apiJSON(t, h, "DELETE", "/api/themes/dusk", owner, ""); status != 200 {
 			t.Fatalf("delete theme: %d %v", status, data)
 		}
@@ -241,7 +254,7 @@ func TestHandlePutThemeSetApiThemeSetsSetIdPut(t *testing.T) {
 			"display_theme_set": "office", "display_theme_schedule": apiTestDefaultThemeSchedule(),
 		})
 		dashboard.wantFrames()
-		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, evening})
+		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem, evening})
 	})
 
 	t.Run("a replace keeps the set's place in the list and says it was not created", func(t *testing.T) {
@@ -255,6 +268,7 @@ func TestHandlePutThemeSetApiThemeSetsSetIdPut(t *testing.T) {
 		apiWantValue(t, "created", data["created"], any(false))
 		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{
 			apiTestOfficeThemeSetItem,
+			apiTestIllustratedThemeSetItem,
 			renamed,
 			apiTestCustomThemeSetItem("late", "晚", "Late", "10:00", "office-light", "23:00", "office"),
 		})
@@ -316,7 +330,7 @@ func TestHandlePutThemeSetApiThemeSetsSetIdPut(t *testing.T) {
 				t.Fatalf("message %q, want it to contain %q", msg, tc.want)
 			}
 			dashboard.wantFrames()
-			apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem})
+			apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 		})
 	}
 
@@ -335,8 +349,8 @@ func TestHandlePutThemeSetApiThemeSetsSetIdPut(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error", "at most 100 custom theme sets may be saved — delete one first")
-		if got := len(apiThemeSetList(t, h, owner).([]any)); got != 1+maxCustomThemeSets {
-			t.Fatalf("listed %d sets, want %d", got, 1+maxCustomThemeSets)
+		if got := len(apiThemeSetList(t, h, owner).([]any)); got != 2+maxCustomThemeSets {
+			t.Fatalf("listed %d sets, want %d", got, 2+maxCustomThemeSets)
 		}
 		apiPutThemeSet(t, h, owner, "saa", body("saa"))
 	})
@@ -364,7 +378,7 @@ func TestHandleDeleteThemeSetApiThemeSetsSetIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{"id": "evening", "deleted": true, "display_theme_set": "office"})
 		dashboard.wantFrames()
-		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem})
+		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 	})
 
 	t.Run("deleting the followed set resets display_theme_set and keeps its day parts as the owner's schedule, also after a restart", func(t *testing.T) {
@@ -406,6 +420,6 @@ func TestHandleDeleteThemeSetApiThemeSetsSetIdDelete(t *testing.T) {
 		}
 		apiWantError(t, data, "not_found", "theme set 'harbour' not found")
 		dashboard.wantFrames()
-		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem})
+		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 	})
 }

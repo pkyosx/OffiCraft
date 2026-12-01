@@ -4,9 +4,8 @@
 // whole square, margin included. Writes
 //   * src/assets/assistant-avatar.svg — the default when no uploaded avatar
 //     and no theme picture exists (Avatar.tsx);
-//   * avatars.assistant of the three bundled desk themes — the same picture
-//     rasterised to a 128px PNG, since a theme pack cannot carry
-//     SVG.
+//   * avatars.assistant of the desk themes (desk-theme-ids.json) — the same
+//     picture rasterised to a 128px PNG, since a theme pack cannot carry SVG.
 // Run: `npm run gen:assistant-avatar` (needs Playwright's Chromium for the PNG).
 // `--check` only compares the SVG asset with the logo and exits 1 on drift;
 // the PNG is not checked because Chromium's rasteriser is not byte-stable
@@ -22,11 +21,7 @@ const ROOT = join(FRONTEND, "..");
 const LOGO_PATH = join(FRONTEND, "public", "logo.svg");
 const ASSET_PATH =
   process.env.GEN_ASSISTANT_AVATAR_ASSET ?? join(FRONTEND, "src", "assets", "assistant-avatar.svg");
-const DESK_THEME_IDS = [
-  "modern-office-desk-day",
-  "modern-office-desk-dusk",
-  "modern-office-desk-night",
-];
+const DESK_THEME_IDS = JSON.parse(readFileSync(join(HERE, "desk-theme-ids.json"), "utf8"));
 const PADDING = 0.08;
 const PNG_SIZE = 128;
 const BACKGROUND = "#12557c";

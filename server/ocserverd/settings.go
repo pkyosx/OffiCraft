@@ -187,11 +187,15 @@ const (
 // frontend/src/lib/themeBundleCore.ts. The seasonal theme (themes/ at the repo
 // root) is never selectable and is not one of them.
 var displayThemeAllowed = map[string]bool{
-	"office":                   true,
-	"office-light":             true,
-	"modern-office-desk-day":   true,
-	"modern-office-desk-dusk":  true,
-	"modern-office-desk-night": true,
+	"office":                        true,
+	"office-light":                  true,
+	"modern-office-desk-day":        true,
+	"modern-office-desk-dusk":       true,
+	"modern-office-desk-night":      true,
+	"officraft-illustrated-morning": true,
+	"officraft-illustrated-noon":    true,
+	"officraft-illustrated-dusk":    true,
+	"officraft-illustrated-night":   true,
 }
 var displayLanguageAllowed = map[string]bool{"zh": true, "en": true}
 

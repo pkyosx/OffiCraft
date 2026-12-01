@@ -442,7 +442,10 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 		apiThemeList(t, h, owner)
 	})
 
-	for _, id := range []string{"office", "office-light", "modern-office-desk-day", "modern-office-desk-dusk", "modern-office-desk-night"} {
+	for _, id := range []string{
+		"office", "office-light", "modern-office-desk-day", "modern-office-desk-dusk", "modern-office-desk-night",
+		"officraft-illustrated-morning", "officraft-illustrated-noon", "officraft-illustrated-dusk", "officraft-illustrated-night",
+	} {
 		t.Run("built-in theme id "+id+" cannot be claimed by a custom bundle", func(t *testing.T) {
 			api, h, _, owner := newAPITestServer(t)
 			dashboard := apiTestListen(t, api, "")
@@ -1015,7 +1018,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 			"theme_sets_updated": []any{}, "theme_sets_deleted": []any{"dusk-only"},
 		})
 		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
-		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem})
+		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 	})
 
 	t.Run("deleting a scheduled theme that leaves fewer than two entries clears the schedule, also after a restart", func(t *testing.T) {

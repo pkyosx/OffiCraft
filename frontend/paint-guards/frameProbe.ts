@@ -201,9 +201,10 @@ export async function pinClockOutsideSeasonalWindows(page: Page): Promise<void> 
 }
 
 /** Matches the built asset of a seasonal theme file (themes/<name>.theme.json
- * ships as /assets/<name>.theme-<hash>.json); the bundled desk themes' files
- * share the shape and are excluded. */
-export const SEASONAL_THEME_FILE_URL = /\/assets\/(?!modern-office-desk-)[^/]+\.theme-[\w-]+\.json$/;
+ * ships as /assets/<name>.theme-<hash>.json); the bundled built-in themes'
+ * files share the shape and are excluded. */
+export const SEASONAL_THEME_FILE_URL =
+  /\/assets\/(?!modern-office-desk-|officraft-illustrated-)[^/]+\.theme-[\w-]+\.json$/;
 
 /** Every request for a seasonal theme file. */
 export function captureSeasonalThemeFileRequests(page: Page): string[] {

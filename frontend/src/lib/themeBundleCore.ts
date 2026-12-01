@@ -197,6 +197,10 @@ export const BUNDLED_BUILTIN_THEMES = [
   { id: "modern-office-desk-day", nameKey: "deskDay", shortKey: "deskDayShort" },
   { id: "modern-office-desk-dusk", nameKey: "deskDusk", shortKey: "deskDuskShort" },
   { id: "modern-office-desk-night", nameKey: "deskNight", shortKey: "deskNightShort" },
+  { id: "officraft-illustrated-morning", nameKey: "illustratedMorning", shortKey: "illustratedMorningShort" },
+  { id: "officraft-illustrated-noon", nameKey: "illustratedNoon", shortKey: "illustratedNoonShort" },
+  { id: "officraft-illustrated-dusk", nameKey: "illustratedDusk", shortKey: "illustratedDuskShort" },
+  { id: "officraft-illustrated-night", nameKey: "illustratedNight", shortKey: "illustratedNightShort" },
 ] as const;
 export type BundledBuiltinThemeId = (typeof BUNDLED_BUILTIN_THEMES)[number]["id"];
 
