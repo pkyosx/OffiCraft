@@ -68,7 +68,7 @@ theme.css 內建主題（office、office-light）的顏色以 repo 根目錄 `th
 
 ## 圖片與背景
 
-「狀態」是成員 presence 為 online 時的 activity.state（idle／waiting／busy）；waking、stopping、offline、stopped 或沒有 activity 一律畫預設圖（owner 裁定）。只有辦公室聊天區跟著狀態換頭像：正職名單（MemberCard）、外包清單（OutsourcePanel）、聊天標題列（ChatArea）、成員／外包詳情（MemberDetailPanel／WorkerDetailPanel；成員詳情也能從監控頁打開，同一個元件照樣跟著換）。這幾處用 `lib/avatarKind.ts` 的 `memberAvatar(row)`，row 取自已經在聽 `member` SSE 的那份清單（useMembers／useOutsourceWorkers／per-id worker 讀取），不另開一條路。其他畫面（監控、任務卡、請示卡與任務步驟裡的請示卡、傳承、收藏）一律用同檔的 `memberDefaultAvatar(row)` 畫預設圖（owner 裁定），請示頁因此維持讀 light 名單，light 也不帶 `avatar_state_urls`。主題包的 `avatarStates` 不進 pre-paint（paint 記錄沒有頭像，驗證器以 null 拒收），所以它的驗證放在 `lib/themeAvatars.ts`。
+「狀態」是成員 presence 為 online 時的 activity.state（idle／waiting／busy）；waking、stopping、offline、stopped 或沒有 activity 一律畫預設圖（owner 裁定）。只有辦公室聊天區跟著狀態換頭像：正職名單（MemberCard）、外包清單（OutsourcePanel）、聊天標題列（ChatArea）、成員／外包詳情（MemberDetailPanel／WorkerDetailPanel；成員詳情也能從監控頁打開，同一個元件照樣跟著換）。這幾處用 `lib/avatarKind.ts` 的 `memberAvatar(row)`，row 取自已經在聽 `member` SSE 的那份清單（useMembers／useOutsourceWorkers／per-id worker 讀取），不另開一條路。其他畫面一律畫預設圖（owner 裁定）：監控、任務卡、傳承、收藏用同檔的 `memberDefaultAvatar(row)`；請示頁（`RepliesPage.tsx` 的 `renderAsker`）與任務步驟裡的請示卡（`TaskReplyCard.tsx`）例外，沒走 `memberDefaultAvatar`，自己算 `kind` 並只取 `avatarUrl`（外包發問者改用 per-id 讀取的網址），一樣不傳狀態。請示頁因此維持讀 light 名單，light 也不帶 `avatar_state_urls`。主題包的 `avatarStates` 不進 pre-paint（paint 記錄沒有頭像，驗證器以 null 拒收），所以它的驗證放在 `lib/themeAvatars.ts`。
 
 主題包的 backgrounds 只接受 canvas。圖片共用 magic bytes 與嚴格 base64 驗證，SVG 永拒；MIME 是 PNG/JPEG/WEBP，頭像（`avatars`、`avatarStates`、成員個人頭像）另收 GIF；topbar 等有文字的區域不可順手開背景圖。
 

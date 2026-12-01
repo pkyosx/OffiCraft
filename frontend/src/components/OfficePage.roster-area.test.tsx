@@ -348,7 +348,7 @@ describe("OfficePage — avatars follow each member's activity", () => {
     ts: 1_700_000_000,
   });
 
-  it("switches the roster card, the chat header and the outsource row with the activity a member delta brings, and shows the default when not online", async () => {
+  it("switches the roster card, the staff and outsource chat headers and the outsource row with the activity a member delta brings, and shows the default when not online", async () => {
     __updateMockMember("mira", {
       presence: "online",
       activity: wireActivity("busy"),
@@ -401,9 +401,15 @@ describe("OfficePage — avatars follow each member's activity", () => {
     const row = () =>
       container.querySelector('[data-testid="outsource-row-ow-mood"] .avatar__img')?.getAttribute("src");
     await waitFor(() => expect(row()).toBe("/api/chat/attachment/ow-waiting"));
+    await act(async () => {
+      window.location.hash = "#office/chat/ow-mood";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    await waitFor(() => expect(shown().header).toBe("/api/chat/attachment/ow-waiting"));
     worker.presence = "offline" as never;
     act(() => __updateMockMember("mira", {}));
     await waitFor(() => expect(row()).toBe("/api/chat/attachment/ow-default"));
+    await waitFor(() => expect(shown().header).toBe("/api/chat/attachment/ow-default"));
   });
 });
 

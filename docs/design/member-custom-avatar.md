@@ -32,17 +32,23 @@ Each office chat-area point draws the row a live roster hook already holds
 (`useMembers` / `useOutsourceWorkers` / the per-id worker read, all refetched on
 the `member` SSE topic), through `memberAvatar()` in
 `frontend/src/lib/avatarKind.ts`, so the picture follows the state without a
-reload; every other point draws `memberDefaultAvatar()` from the same file. The
-member detail panel is also reachable from Monitor and keeps following the
-state there, since it is one component. `GET /api/members?fields=light` (the
-Replies page roster) leaves `avatar_state_urls` out. The device's Animation setting also covers avatars: when it asks for
-stills, an animated image shows its first frame (a failed conversion keeps the
-animation). The editor is not shown on the detail panel itself: a small upload
-icon on the bottom-left corner of the identity card's avatar, mirroring the
-presence dot on the bottom-right (staff and outsource detail panel alike, one
-shared `AvatarSettingsButton`), opens it in a dialog titled Avatar: four slots
-(Default, Idle, Waiting, Working), four columns on a computer and two at phone
-width. Only the owner sees the icon.
+reload. Every other point draws the default image: Monitor, task cards, Lore
+and the collection through `memberDefaultAvatar()` from the same file, while
+the Replies page (`renderAsker` in `RepliesPage.tsx`) and the reply card in a
+task step (`TaskReplyCard.tsx`) are the two exceptions that do not call it:
+they compute the kind themselves and take only `avatarUrl` (an outsource asker
+reads the per-id worker URL), so they never pass a state either. The member
+detail panel is also reachable from Monitor and keeps following the state
+there, since it is one component. `GET /api/members?fields=light` (the Replies
+page roster) leaves `avatar_state_urls` out. The device's Animation setting
+also covers avatars: when it asks for stills, an animated image shows its first
+frame (a failed conversion keeps the animation). The editor is not shown on
+the detail panel itself: a small upload icon on the bottom-left corner of the
+identity card's avatar, mirroring the presence dot on the bottom-right (staff
+and outsource detail panel alike, one shared `AvatarSettingsButton`), opens
+it in a dialog titled Avatar: four slots (Default, Idle, Waiting, Working),
+four columns on a computer and two at phone width. Only the owner sees the
+icon.
 
 ## Contract and authorization
 
