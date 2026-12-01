@@ -2570,11 +2570,11 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # login is public but validated: exercised in test_login_semantics below;
     # here the anonymous face posts a wrong password and must get 401, not 403.
     "POST /api/login": ("/api/login", 401),
-    # set-password is public but claim-token gated: the harness sets the
-    # password before serve, so the anonymous face is the already-set 409 (the
-    # claim token is never consulted — no guessing oracle). The 401 wrong-token
-    # and positive faces live in the server unit tests (api_settings_test.go).
-    "POST /api/auth/set-password": ("/api/auth/set-password", 409),
+    # activate is public but claim-token gated: the harness sets the password
+    # before serve, so the anonymous face is the already-set 409 (the claim
+    # token is never consulted — no guessing oracle). The 401 wrong-token and
+    # positive faces live in the server unit tests (api_settings_test.go).
+    "POST /api/auth/activate": ("/api/auth/activate", 409),
     # the login link is public but code-gated: the anonymous face posts a bogus
     # code and must get the flat 401 (never 403). The positive redeem needs a
     # link minted by the host-shell `ocserverd login-link`, which a black box
@@ -2621,10 +2621,11 @@ def test_public_routes_serve_without_token(client: httpx.Client, route_key: str)
     kwargs: dict[str, Any] = {}
     if route_key == "POST /api/login":
         kwargs["json"] = {"password": "definitely-wrong-password"}
-    if route_key == "POST /api/auth/set-password":
+    if route_key == "POST /api/auth/activate":
         kwargs["json"] = {
             "password": "conf-anonymous-claim",
             "claim_token": "conf-any-token",
+            "display_language": "en",
         }
     if route_key in ("POST /api/machines/claim", "POST /api/auth/login-link"):
         kwargs["json"] = {"code": "conf-bogus-claim-code"}

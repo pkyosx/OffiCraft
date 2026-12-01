@@ -31,7 +31,8 @@ function scrubLoginLinkFromURL(): void {
  *
  * Real mode (VITE_USE_MOCK="false"): a token → App. No token → probe the
  * PUBLIC GET /api/auth/status ONCE: password not set yet (a fresh install) →
- * FirstRunPage (claim token + set password, which also logs the session in);
+ * FirstRunPage (language, then claim token + password; activating the
+ * station also logs the session in);
  * password set → LoginPage. HONEST loop — no token is ever fabricated, and an
  * unreachable/failing probe falls back to the login wall (the login itself
  * will surface the real failure).

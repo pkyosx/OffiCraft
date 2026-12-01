@@ -58,11 +58,11 @@ export const ONBOARDING_POLL_CEILING_MS = 180000;
  *              ran and never will, so there is nothing to wait for.
  *   THAT SIDE  server/ocserverd/onboarding.go `kickFirstRunOnboardingWith`
  *              PERSISTS the `running` report SYNCHRONOUSLY — before it returns,
- *              therefore before the POST /api/auth/set-password handler returns,
+ *              therefore before the POST /api/auth/activate handler returns,
  *              therefore before that 200 can reach any client. Every one of its
  *              early returns (no DAL / OC_NO_ONBOARDING=1 / a GetSetting error /
  *              a failed claim write) means the run does not happen AT ALL, and
- *              it is never retried: set-password is one-shot. So a null a client
+ *              it is never retried: activation is one-shot. So a null a client
  *              can observe is always the permanent kind.
  *              Pinned by TestSetPasswordLeavesNoNullOnboardingWindow and
  *              TestOnboardingClaimIsPersistedBeforeKickReturns.

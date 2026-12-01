@@ -217,13 +217,15 @@ describe("AuthGate — the wall speaks the station's language", () => {
     expect(localStorage.getItem("oc.language")).toBe("en");
   });
 
-  it("renders the first-run wall in the station's language", async () => {
+  it("opens the first-run wall on the bilingual language choice, and the form after it is in the station's language", async () => {
     localStorage.setItem("oc.language", "en");
     stubProbe(false, false, "zh");
     const utils = renderGate();
-    expect(await utils.findByText("第一次使用，先設定登入這個主控台的密碼。")).toBeTruthy();
-    expect(utils.getByRole("form", { name: "開始使用" })).toBeTruthy();
+    expect(await utils.findByRole("group", { name: "選擇語言 · Choose your language" })).toBeTruthy();
     expect(localStorage.getItem("oc.language")).toBe("zh");
+    fireEvent.click(utils.getByRole("button", { name: "繁體中文" }));
+    expect(utils.getByText("第一次使用，先設定登入這個主控台的密碼。")).toBeTruthy();
+    expect(utils.getByRole("form", { name: "開始使用" })).toBeTruthy();
   });
 
   it("keeps this browser's language when the station never chose one", async () => {

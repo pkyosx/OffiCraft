@@ -84,7 +84,7 @@ func apiTestShippedSettings() map[string]any {
 		"owner_name":                           "",
 		"push_contact_email":                   "",
 		"display_theme":                        "officraft-illustrated-morning",
-		"display_language":                     "",
+		"display_language":                     "en",
 		"display_wide":                         false,
 		"display_seasonal_theme":               true,
 		"display_theme_schedule":               apiTestDefaultThemeSchedule(),
@@ -202,7 +202,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": true, "display_language": ""})
+		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": true, "display_language": "en"})
 	})
 
 	t.Run("a station whose language was chosen answers it to the login wall", func(t *testing.T) {
@@ -226,7 +226,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": true, "passkey_login_available": true, "display_language": ""})
+		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": true, "passkey_login_available": true, "display_language": "en"})
 	})
 
 	t.Run("passkey sign-in is offered on a domain and on localhost at the listening port only, never on an IP address", func(t *testing.T) {
@@ -245,7 +245,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 			if status != 200 {
 				t.Fatalf("%s: want 200, got %d (%v)", host, status, data)
 			}
-			apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": want, "display_language": ""})
+			apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": want, "display_language": "en"})
 		}
 	})
 }
@@ -259,12 +259,12 @@ func apiTestStampBuild(t *testing.T, version string) {
 	t.Cleanup(func() { appVersion = unstamped })
 }
 
-func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
+func TestHandleActivateApiAuthActivatePost(t *testing.T) {
 	t.Run("the claim token plus a long enough password answers 200 and a bearer owner token", func(t *testing.T) {
 		_, h, _, claim := newAPITestStack(t)
 
-		status, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-			`{"password":"first-run-pass","claim_token":"`+claim+`"}`)
+		status, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+			`{"password":"first-run-pass","claim_token":"`+claim+`","display_language":"zh"}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
@@ -281,17 +281,18 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 		version    string
 		autoUpdate bool
 	}{
-		{"a release build's first claim turns auto-update on, and it stays on after a restart", "v1.4.0", true},
-		{"a self-build's first claim leaves auto-update off, and it stays off after a restart", "0.0.0", false},
+		{"a release build's first claim stores the chosen display language and turns auto-update on, and both stay after a restart", "v1.4.0", true},
+		{"a self-build's first claim stores the chosen display language and leaves auto-update off, and both stay after a restart", "0.0.0", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			apiTestStampBuild(t, tc.version)
 			_, h, d, claim := newAPITestStack(t)
-			_, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-				`{"password":"first-run-pass","claim_token":"`+claim+`"}`)
+			_, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+				`{"password":"first-run-pass","claim_token":"`+claim+`","display_language":"zh"}`)
 			owner, _ := data["token"].(string)
 			want := apiTestShippedSettings()
 			want["updater_auto_update"] = tc.autoUpdate
+			want["display_language"] = "zh"
 
 			status, data := apiJSON(t, h, "GET", "/api/settings", owner, "")
 			if status != 200 {
@@ -310,8 +311,8 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 
 	t.Run("the new password answers 200 at the login door", func(t *testing.T) {
 		_, h, _, claim := newAPITestStack(t)
-		apiJSON(t, h, "POST", "/api/auth/set-password", "",
-			`{"password":"first-run-pass","claim_token":"`+claim+`"}`)
+		apiJSON(t, h, "POST", "/api/auth/activate", "",
+			`{"password":"first-run-pass","claim_token":"`+claim+`","display_language":"zh"}`)
 
 		status, data := apiJSON(t, h, "POST", "/api/login", "", `{"password":"first-run-pass"}`)
 		if status != 200 {
@@ -328,19 +329,39 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 	t.Run("a request missing `claim_token` answers 422", func(t *testing.T) {
 		_, h, _, _ := newAPITestStack(t)
 
-		status, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-			`{"password":"first-run-pass"}`)
+		status, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+			`{"password":"first-run-pass","display_language":"zh"}`)
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error", "field required: claim_token")
 	})
 
+	for _, tc := range []struct {
+		name, body, message string
+	}{
+		{"a request missing `display_language` answers 422", `{"password":"first-run-pass","claim_token":"CLAIM"}`, "field required: display_language"},
+		{"an empty `display_language` answers 422", `{"password":"first-run-pass","claim_token":"CLAIM","display_language":""}`, "display_language must be one of zh, en"},
+		{"a `display_language` other than zh or en answers 422", `{"password":"first-run-pass","claim_token":"CLAIM","display_language":"fr"}`, "display_language must be one of zh, en"},
+	} {
+		t.Run(tc.name+" and leaves the station unclaimed", func(t *testing.T) {
+			_, h, _, claim := newAPITestStack(t)
+
+			status, data := apiJSON(t, h, "POST", "/api/auth/activate", "", strings.ReplaceAll(tc.body, "CLAIM", claim))
+			if status != 422 {
+				t.Fatalf("want 422, got %d (%v)", status, data)
+			}
+			apiWantError(t, data, "validation_error", tc.message)
+			_, data = apiJSON(t, h, "GET", "/api/auth/status", "", "")
+			apiWantBody(t, data, map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": ""})
+		})
+	}
+
 	t.Run("a password under eight characters answers 422", func(t *testing.T) {
 		_, h, _, claim := newAPITestStack(t)
 
-		status, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-			`{"password":"short","claim_token":"`+claim+`"}`)
+		status, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+			`{"password":"short","claim_token":"`+claim+`","display_language":"zh"}`)
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
@@ -354,8 +375,8 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 			t.Fatalf("turn auto-update off: want 200, got %d (%v)", status, data)
 		}
 
-		status, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-			`{"password":"second-attempt","claim_token":"whatever"}`)
+		status, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+			`{"password":"second-attempt","claim_token":"whatever","display_language":"zh"}`)
 		if status != 409 {
 			t.Fatalf("want 409, got %d (%v)", status, data)
 		}
@@ -378,8 +399,8 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 	t.Run("a claim token that does not match answers 401", func(t *testing.T) {
 		_, h, _, _ := newAPITestStack(t)
 
-		status, data := apiJSON(t, h, "POST", "/api/auth/set-password", "",
-			`{"password":"first-run-pass","claim_token":"not-the-claim-token"}`)
+		status, data := apiJSON(t, h, "POST", "/api/auth/activate", "",
+			`{"password":"first-run-pass","claim_token":"not-the-claim-token","display_language":"zh"}`)
 		if status != 401 {
 			t.Fatalf("want 401, got %d (%v)", status, data)
 		}
@@ -401,8 +422,8 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				req := httptest.NewRequest("POST", "/api/auth/set-password",
-					strings.NewReader(`{"password":"first-run-pass","claim_token":"wrong"}`))
+				req := httptest.NewRequest("POST", "/api/auth/activate",
+					strings.NewReader(`{"password":"first-run-pass","claim_token":"wrong","display_language":"zh"}`))
 				req.Header.Set("Content-Type", "application/json")
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, req)
@@ -436,15 +457,15 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 	})
 
 	for _, shape := range windowDALShapes {
-		for _, refused := range []string{"auth.claim_token", "updater.auto_update", "release_announce.floor"} {
-			t.Run(shape+": a release build's claim whose "+refused+" write fails leaves no password behind, and the retry lands with auto-update on", func(t *testing.T) {
+		for _, refused := range []string{"auth.claim_token", "display.language", "updater.auto_update", "release_announce.floor"} {
+			t.Run(shape+": a release build's claim whose "+refused+" write fails leaves no password behind, and the retry lands with the language stored and auto-update on", func(t *testing.T) {
 				apiTestStampBuild(t, "v1.4.0")
 				d, _, _ := windowDAL(t, shape)
 				_, h, _, claim := apiTestStackOn(t, d, true)
 				lift := windowRefuseSetting(t, d, refused)
-				body := `{"password":"first-run-pass","claim_token":"` + claim + `"}`
+				body := `{"password":"first-run-pass","claim_token":"` + claim + `","display_language":"zh"}`
 
-				status, data := windowJSON(t, h, "POST", "/api/auth/set-password", "", body)
+				status, data := windowJSON(t, h, "POST", "/api/auth/activate", "", body)
 
 				if status != http.StatusInternalServerError {
 					t.Fatalf("want 500, got %d (%v)", status, data)
@@ -452,11 +473,12 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 				apiWantError(t, data, "internal_error", windowSettingWriteFails)
 				windowWantSetting(t, d, "auth.password_hash", nil)
 				windowWantSetting(t, d, "auth.claim_token", &claim)
+				windowWantSetting(t, d, "display.language", nil)
 				windowWantSetting(t, d, "updater.auto_update", nil)
 				windowWantSetting(t, d, "release_announce.floor", nil)
 
 				lift()
-				status, data = windowJSON(t, h, "POST", "/api/auth/set-password", "", body)
+				status, data = windowJSON(t, h, "POST", "/api/auth/activate", "", body)
 				if status != http.StatusOK {
 					t.Fatalf("retry: want 200, got %d (%v)", status, data)
 				}
@@ -468,6 +490,7 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 				}
 				want := apiTestShippedSettings()
 				want["updater_auto_update"] = true
+				want["display_language"] = "zh"
 				apiWantBody(t, data, want)
 			})
 		}
@@ -479,8 +502,8 @@ func TestHandleSetPasswordApiAuthSetPasswordPost(t *testing.T) {
 			hook.execAfterRead(t, path, "FROM setting WHERE key",
 				`UPDATE setting SET value = 'a-claim-minted-meanwhile' WHERE key = 'auth.claim_token'`)
 
-			status, data := windowJSON(t, h, "POST", "/api/auth/set-password", "",
-				`{"password":"first-run-pass","claim_token":"`+claim+`"}`)
+			status, data := windowJSON(t, h, "POST", "/api/auth/activate", "",
+				`{"password":"first-run-pass","claim_token":"`+claim+`","display_language":"zh"}`)
 
 			hook.wantFiredOnce(t)
 			if status != http.StatusUnauthorized {
@@ -700,6 +723,7 @@ func TestHandleGetSettingsApiSettingsGet(t *testing.T) {
 			}
 			want := apiTestShippedSettings()
 			want["updater_auto_update"] = tc.want
+			want["display_language"] = ""
 			apiWantBody(t, data, want)
 		})
 	}
@@ -1043,6 +1067,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		}
 		want := apiTestShippedSettings()
 		want["display_theme"] = ""
+		want["display_language"] = ""
 		apiWantBody(t, data, want)
 	})
 
@@ -1673,7 +1698,7 @@ func TestSettingsView(t *testing.T) {
 		OwnerName:                        "",
 		PushContactEmail:                 "",
 		DisplayTheme:                     "officraft-illustrated-morning",
-		DisplayLanguage:                  "",
+		DisplayLanguage:                  "en",
 		DisplaySeasonalTheme:             true,
 		DisplayThemeSchedule: []ThemeScheduleEntryDTO{
 			{Start: "06:00", Theme: "officraft-illustrated-morning"},

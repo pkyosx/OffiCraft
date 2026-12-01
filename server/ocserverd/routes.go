@@ -142,8 +142,8 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 		}),
 		Public(routeDef{
 			Method:  "POST",
-			Path:    "/api/auth/set-password",
-			Handler: w.HandleSetPasswordApiAuthSetPasswordPost,
+			Path:    "/api/auth/activate",
+			Handler: w.HandleActivateApiAuthActivatePost,
 			// Public: the one-shot claim token IS the gate (lifecycle.md
 			// §1.3).
 			MCPExclude: true,

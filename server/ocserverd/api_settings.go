@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// minPasswordLen mirrors the spec's minLength on SetPasswordDTO.password /
+// minPasswordLen mirrors the spec's minLength on ActivateDTO.password /
 // ChangePasswordDTO.new_password.
 const minPasswordLen = 8
 
@@ -158,15 +158,20 @@ func (s *apiServer) HandleAuthStatusApiAuthStatusGet(w http.ResponseWriter, r *h
 	})
 }
 
-// POST /api/auth/set-password — PUBLIC, gated by the one-shot claim token.
+// POST /api/auth/activate — PUBLIC, gated by the one-shot claim token.
 // Order of checks is contract (lifecycle.md §1.3): already set → 409 (the token
 // is never consulted); claim mismatch → 401.
-func (s *apiServer) HandleSetPasswordApiAuthSetPasswordPost(w http.ResponseWriter, r *http.Request) {
+func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *http.Request) {
 	// Stamped before any work: the refusal floor is a deadline measured from
 	// here, not a sleep appended to whatever this handler spent (throttle.go).
 	started := time.Now()
-	var body SetPasswordDTO
-	if !decodeJSONBodyRequired(w, r, &body, "password", "claim_token") {
+	var body ActivateDTO
+	if !decodeJSONBodyRequired(w, r, &body, "password", "claim_token", "display_language") {
+		return
+	}
+	displayLanguage := strings.TrimSpace(body.DisplayLanguage)
+	if !displayLanguageAllowed[displayLanguage] {
+		writeError(w, http.StatusUnprocessableEntity, "display_language must be one of zh, en")
 		return
 	}
 	if len(body.Password) < minPasswordLen {
@@ -226,10 +231,13 @@ func (s *apiServer) HandleSetPasswordApiAuthSetPasswordPost(w http.ResponseWrite
 		if err := putSettingOn(tx, settingPasswordHash, phc); err != nil {
 			return err
 		}
+		if err := putSettingOn(tx, settingDisplayLanguage, displayLanguage); err != nil {
+			return err
+		}
 		// A new install starts with auto-update on. It is written here, not as
 		// the in-code default or a migration, so existing stations (409 above)
-		// and the CLI set-password path keep what they had. A self-build stays
-		// off: the updater would swap it for the official release.
+		// and the CLI set-password subcommand keep what they had. A self-build
+		// stays off: the updater would swap it for the official release.
 		if armAutoUpdate {
 			if err := putSettingOn(tx, settingUpdaterAutoUpdate, strconv.FormatBool(true)); err != nil {
 				return err
@@ -255,6 +263,7 @@ func (s *apiServer) HandleSetPasswordApiAuthSetPasswordPost(w http.ResponseWrite
 	}
 	s.applySettings(func() {
 		s.passwordHash = phc
+		s.displayLanguage = displayLanguage
 		if armAutoUpdate {
 			s.updaterAutoUpdate = true
 		}

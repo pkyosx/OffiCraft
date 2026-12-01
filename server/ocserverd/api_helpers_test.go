@@ -92,7 +92,7 @@ func apiHelpersDecode(t *testing.T, body string, required ...string) (
 }
 
 func TestCurrentActor(t *testing.T) {
-	t.Run("the owner credential minted at set-password names the owner literal as the caller", func(t *testing.T) {
+	t.Run("the owner credential minted at activation names the owner literal as the caller", func(t *testing.T) {
 		api, _, d, owner := newAPITestServer(t)
 
 		apiHelpersGated(t, api, d, owner, func(r *http.Request) {

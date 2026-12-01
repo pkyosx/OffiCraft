@@ -52,7 +52,7 @@
     "auth": "public",
     "mcp_tool": null,
     "method": "POST",
-    "path": "/api/auth/set-password",
+    "path": "/api/auth/activate",
     "requires": "public"
   },
   {

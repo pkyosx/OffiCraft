@@ -6,11 +6,13 @@ import { LoginWordmarkStory } from "./stories/LoginWordmarkStory";
 const BELOW_WORDMARK = {
   login: ".login__input[type='password']",
   "first-run": ".login__hint",
+  "first-run form": ".login__hint",
 } as const;
 
 const GAP_BELOW_WORDMARK = {
   login: 32,
   "first-run": 32,
+  "first-run form": 32,
 } as const;
 
 async function measure(page: Page, belowSelector: string) {
@@ -37,13 +39,14 @@ async function measure(page: Page, belowSelector: string) {
   }, belowSelector);
 }
 
-for (const which of ["login", "first-run"] as const) {
+for (const which of ["login", "first-run", "first-run form"] as const) {
   test(`the ${which} card shows the whole OffiCraft wordmark inside it @390 and @1440`, async ({
     mount,
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    const cmp = await mount(<LoginWordmarkStory page={which} />);
+    const cmp = await mount(<LoginWordmarkStory page={which === "login" ? "login" : "first-run"} />);
+    if (which === "first-run form") await cmp.getByRole("button", { name: "繁體中文" }).click();
     await expect(cmp.getByRole("img", { name: "OffiCraft" })).toBeVisible();
     const desktop = await measure(page, BELOW_WORDMARK[which]);
 

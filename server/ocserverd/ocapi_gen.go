@@ -804,6 +804,19 @@ type AccountCostResetRequestDTO struct {
 	Account string `json:"account"`
 }
 
+// ActivateDTO First-time station activation (`POST /api/auth/activate`, PUBLIC).
+// `claim_token` is the one-shot token the server mints at first boot and prints
+// ONLY to its local serve log / installer banner — possessing it proves shell
+// access to the host, which is what gates claiming a server exposed behind a
+// public tunnel.
+type ActivateDTO struct {
+	ClaimToken string `json:"claim_token"`
+
+	// DisplayLanguage The station's display language, `zh` or `en` — the `display.language` setting `PATCH /api/settings` also changes. The cockpit shows in it, and every member, starting with the assistant's first-run welcome message, writes to the owner in it.
+	DisplayLanguage string `json:"display_language"`
+	Password        string `json:"password"`
+}
+
 // AgentActivityIngestDTO Inbound activity report (“POST /api/agent/activity“): the CALLER's whole current working state, keyed by the verified JWT “sub“. Each report replaces the previous one; it is a snapshot, not an event.
 type AgentActivityIngestDTO struct {
 	// Busy True while the main agent is handling a turn.
@@ -4213,17 +4226,6 @@ type SelfSecretsDTO struct {
 	Secrets []SelfSecretDTO `json:"secrets"`
 }
 
-// SetPasswordDTO First-run owner-password claim (`POST /api/auth/set-password`, PUBLIC).
-// `claim_token` is the one-shot token the server mints at first boot and prints
-// ONLY to its local serve log / installer banner — possessing it proves shell
-// access to the host, which is what gates claiming a server exposed behind a
-// public tunnel. Consumed (deleted) on success; 401 on a mismatch; 409 once a
-// password is already set.
-type SetPasswordDTO struct {
-	ClaimToken string `json:"claim_token"`
-	Password   string `json:"password"`
-}
-
 // SettingsDTO The org-adjustable settings surface (`GET /api/settings`; owner or admin). `owner_token_ttl` controls owner-login JWTs; `agent_token_ttl` controls member and outsource-worker JWTs. They are independent and apply to newly minted tokens. Existing deployments migrate their former shared `auth.token_ttl` value into both successor settings, preserving current behaviour.
 type SettingsDTO struct {
 	// AcceleratedGraceSecs 加速停止 grace, in seconds (10 through 3600): how long a CLOCKED wind-down waits before the collection is forced. ONE value for every clocked cause — the SECOND context threshold (refocus_op=context_high) and the owner-pressed 加速停止 (refocus_op=accelerated_stop) read it through the same recycleGraceFor pair, so the countdown the agent is quoted and the deadline the tick collects on can never be two different numbers. Soft causes stay unclocked whatever this says.
@@ -4472,7 +4474,7 @@ type SettingsUpdateDTO struct {
 	// NoticePct The FIRST offboard point (T-a9d6): the SOFT notice. 1..89, and strictly below handover_pct.
 	NoticePct *int `json:"notice_pct,omitempty"`
 
-	// OnboardingDismissed Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the set-password request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.
+	// OnboardingDismissed Dismiss (true) or un-dismiss (false) the first-run onboarding banner for this install (T-0648). It stamps / clears ``dismissed_at`` on the ONE onboarding report row, which is what makes 「不再顯示」 survive a new tab, a reload and another device — the dismissal used to live in one browser tab's sessionStorage. 409 when there is no banner to close — no onboarding report at all, or a report that is not in the ``failed`` state. Refusing a run that is still ``running`` is not about the stamp outliving the run: a stamp laid there could not survive to a terminal state anyway, because both paths that reach one (finishOnboarding, recoverStaleOnboarding) rewrite the row with ``dismissed_at`` back at 0. It is about the WRITE. The server's write is an unlocked read-modify-write of the whole report row and the only writer that can run CONCURRENTLY with the run (kick, finish and recoverStale are three different goroutines that never run in parallel: boot, the activate request, and the goroutine that request spawns form one happens-before chain), so interleaved with the run reaching its verdict it writes back its pre-verdict copy: the failure is ERASED, the report is stranded in ``running`` — non-terminal, so no banner draws — and first-run onboarding never re-runs, because a report exists. Omit the field to leave the dismissal unchanged.
 	OnboardingDismissed  *bool `json:"onboarding_dismissed,omitempty"`
 	OutsourceMaxParallel *int  `json:"outsource_max_parallel,omitempty"`
 
@@ -6085,6 +6087,9 @@ type HandleIngestAgentActivityApiAgentActivityPostJSONRequestBody = AgentActivit
 // HandleIngestAgentContextApiAgentContextPostJSONRequestBody defines body for HandleIngestAgentContextApiAgentContextPost for application/json ContentType.
 type HandleIngestAgentContextApiAgentContextPostJSONRequestBody = AgentContextIngestDTO
 
+// HandleActivateApiAuthActivatePostJSONRequestBody defines body for HandleActivateApiAuthActivatePost for application/json ContentType.
+type HandleActivateApiAuthActivatePostJSONRequestBody = ActivateDTO
+
 // HandleChangePasswordApiAuthChangePasswordPostJSONRequestBody defines body for HandleChangePasswordApiAuthChangePasswordPost for application/json ContentType.
 type HandleChangePasswordApiAuthChangePasswordPostJSONRequestBody = ChangePasswordDTO
 
@@ -6108,9 +6113,6 @@ type HandleBeginPasskeyRegistrationApiAuthPasskeysRegisterBeginPostJSONRequestBo
 
 // HandleFinishPasskeyRegistrationApiAuthPasskeysRegisterFinishPostJSONRequestBody defines body for HandleFinishPasskeyRegistrationApiAuthPasskeysRegisterFinishPost for application/json ContentType.
 type HandleFinishPasskeyRegistrationApiAuthPasskeysRegisterFinishPostJSONRequestBody = PasskeyRegistrationFinishDTO
-
-// HandleSetPasswordApiAuthSetPasswordPostJSONRequestBody defines body for HandleSetPasswordApiAuthSetPasswordPost for application/json ContentType.
-type HandleSetPasswordApiAuthSetPasswordPostJSONRequestBody = SetPasswordDTO
 
 // HandleReplaceBootDocApiBootDocsKindKeyPostJSONRequestBody defines body for HandleReplaceBootDocApiBootDocsKindKeyPost for application/json ContentType.
 type HandleReplaceBootDocApiBootDocsKindKeyPostJSONRequestBody = BootDocumentReplaceDTO
@@ -6554,6 +6556,9 @@ type ServerInterface interface {
 	// Ingest an agent's context gauge (in-memory; bad body → 400). Answers with a bounded receipt (“agent_id“, “ts“), not the stored entry echoed back — call “get_monitoring“ when you need the rest.
 	// (POST /api/agent/context)
 	HandleIngestAgentContextApiAgentContextPost(w http.ResponseWriter, r *http.Request)
+	// First-time activation: claim the station, set the owner password and display language.
+	// (POST /api/auth/activate)
+	HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *http.Request)
 	// Change the owner password (verifies the current one).
 	// (POST /api/auth/change-password)
 	HandleChangePasswordApiAuthChangePasswordPost(w http.ResponseWriter, r *http.Request)
@@ -6596,9 +6601,6 @@ type ServerInterface interface {
 	// Delete a passkey.
 	// (DELETE /api/auth/passkeys/{passkey_id})
 	HandleDeletePasskeyApiAuthPasskeysPasskeyIdDelete(w http.ResponseWriter, r *http.Request, passkeyId string)
-	// First-run: set the owner password (one-shot claim token gate).
-	// (POST /api/auth/set-password)
-	HandleSetPasswordApiAuthSetPasswordPost(w http.ResponseWriter, r *http.Request)
 	// List the signing keys: id, when it was made, which one signs.
 	// (GET /api/auth/signing-keys)
 	HandleSigningKeysApiAuthSigningKeysGet(w http.ResponseWriter, r *http.Request)
@@ -7475,6 +7477,20 @@ func (siw *ServerInterfaceWrapper) HandleIngestAgentContextApiAgentContextPost(w
 	handler.ServeHTTP(w, r)
 }
 
+// HandleActivateApiAuthActivatePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleActivateApiAuthActivatePost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleChangePasswordApiAuthChangePasswordPost operation middleware
 func (siw *ServerInterfaceWrapper) HandleChangePasswordApiAuthChangePasswordPost(w http.ResponseWriter, r *http.Request) {
 
@@ -7674,20 +7690,6 @@ func (siw *ServerInterfaceWrapper) HandleDeletePasskeyApiAuthPasskeysPasskeyIdDe
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleDeletePasskeyApiAuthPasskeysPasskeyIdDelete(w, r, passkeyId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// HandleSetPasswordApiAuthSetPasswordPost operation middleware
-func (siw *ServerInterfaceWrapper) HandleSetPasswordApiAuthSetPasswordPost(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleSetPasswordApiAuthSetPasswordPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13641,6 +13643,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/activity", wrapper.HandleIngestAgentActivityApiAgentActivityPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/agent/binary", wrapper.HandleAgentBinaryApiAgentBinaryGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/agent/context", wrapper.HandleIngestAgentContextApiAgentContextPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/activate", wrapper.HandleActivateApiAuthActivatePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/change-password", wrapper.HandleChangePasswordApiAuthChangePasswordPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/login-link", wrapper.HandleRedeemLoginLinkApiAuthLoginLinkPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/auth/login-protection", wrapper.HandleLoginProtectionApiAuthLoginProtectionGet)
@@ -13655,7 +13658,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkeys/register/begin", wrapper.HandleBeginPasskeyRegistrationApiAuthPasskeysRegisterBeginPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/passkeys/register/finish", wrapper.HandleFinishPasskeyRegistrationApiAuthPasskeysRegisterFinishPost)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/auth/passkeys/{passkey_id}", wrapper.HandleDeletePasskeyApiAuthPasskeysPasskeyIdDelete)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/set-password", wrapper.HandleSetPasswordApiAuthSetPasswordPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/auth/signing-keys", wrapper.HandleSigningKeysApiAuthSigningKeysGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/signing-keys/rotate", wrapper.HandleSigningKeyRotateApiAuthSigningKeysRotatePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/auth/signing-keys/{key_id}/remove", wrapper.HandleSigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost)

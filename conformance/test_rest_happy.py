@@ -3961,10 +3961,10 @@ _RUNTIME_UPGRADE_SKIP = (
 )
 
 SKIPPED_HAPPY: dict[str, str] = {
-    "POST /api/auth/set-password": (
+    "POST /api/auth/activate": (
         "the positive face needs an UNSET password + the serve-log claim token; "
         "the harness seeds the password before serve, so no claim token exists. "
-        "The already-set 409 is pinned in test_set_password_after_set_conflicts "
+        "The already-set 409 is pinned in test_activate_after_set_conflicts "
         "below; the full first-run flow is pinned in the server unit tests "
         "(api_settings_test.go)."
     ),
@@ -4753,13 +4753,17 @@ def test_passkey_begin_answers_options_on_localhost(hctx: HCtx) -> None:
     assert r.json()["passkey_login_available"] is False, r.json()
 
 
-def test_set_password_after_set_conflicts(hctx: HCtx) -> None:
-    """Once a password is set, set-password is a flat 409 — the claim token is
+def test_activate_after_set_conflicts(hctx: HCtx) -> None:
+    """Once a password is set, activate is a flat 409 — the claim token is
     never consulted (no oracle for guessing it) and the credential is
     untouched."""
     r = hctx.client.post(
-        "/api/auth/set-password",
-        json={"password": "conf-stomp-password", "claim_token": "conf-any-token"},
+        "/api/auth/activate",
+        json={
+            "password": "conf-stomp-password",
+            "claim_token": "conf-any-token",
+            "display_language": "en",
+        },
     )
     assert r.status_code == 409, f"{r.status_code} {r.text}"
     login = hctx.client.post(

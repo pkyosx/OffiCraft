@@ -202,14 +202,14 @@ ceiling of the warden lifetime setting (§1.6).
     restart. Neither revokes owner tokens already minted with the passkey; those live to
     their TTL or the next password change.
 - **Credential-attempt brake.** It applies to the PUBLIC credential seams and to
-  NOTHING else: `POST /api/login`, `POST /api/auth/set-password`'s claim token,
+  NOTHING else: `POST /api/login`, `POST /api/auth/activate`'s claim token,
   `POST /api/auth/login-link` and `POST /api/auth/passkey-login/finish`.
   `POST /api/auth/change-password`, the `/api/auth/mfa/activate` +
   `/api/auth/mfa/disable` and `/api/auth/passkeys/register/begin` credential checks are NOT braked in any way — no floor, no
   concurrency cap, no call into the throttle at all.
 
   🔑 **The dividing line is whether an UNAUTHENTICATED caller can reach the seam, not
-  whether the caller is logged in.** Those are different sentences and set-password is
+  whether the caller is logged in.** Those are different sentences and activate is
   where they come apart: it is not a login, yet it is braked, because it is public, it
   compares a caller-supplied 32-byte secret, and it runs the same argon2id as login. Any
   future seam that is public and verifies a secret belongs behind this brake regardless of
@@ -254,7 +254,7 @@ ceiling of the warden lifetime setting (§1.6).
 
   Three rules are contract, not style:
   - the brake MUST sit AFTER any refusal that consults no credential (the `409`s on
-    set-password, mfa/activate and mfa/disable), or a documented 409 becomes a 429;
+    /api/auth/activate, mfa/activate and mfa/disable), or a documented 409 becomes a 429;
   - the gate MUST reserve, not merely read: a concurrent burst that only inspects state
     passes in its entirety, which both defeats the floor and admits N simultaneous
     argon2id verifications;
@@ -273,12 +273,14 @@ ceiling of the warden lifetime setting (§1.6).
   message, not a wake: an offline assistant reads it when she next comes online.
 - First-run claim: while no password is set, serve start mints a one-shot
   `auth.claim_token` and prints it ONLY to the local serve log / installer banner;
-  `POST /api/auth/set-password` MUST require it (401 mismatch, served no earlier than the
+  `POST /api/auth/activate` MUST require it (401 mismatch, served no earlier than the
   refusal floor; 409 once a password exists; 429 when the concurrency cap is full) and MUST
-  consume it on success. Possession proves host shell access — the gate
+  consume it on success. The same request carries the station's display language
+  (required, `zh` or `en`), stored in the transaction that stores the password. Possession proves host shell access — the gate
   against a public-tunnel visitor claiming a fresh server. On a release build (a stamped
   version, not a self-build's "0.0.0") the same transaction stores
-  `updater.auto_update = true`, so a new install starts with auto-update on; a self-build
+  `updater.auto_update = true` and `release_announce.floor` = its own version, so a new
+  install starts with auto-update on and is never told about older releases; a self-build
   stays off, since the updater would replace it with the official release.
 - Machine claim codes: the onboard / boot-command responses mint a **one-time claim code**
   (32 random bytes, base64url) alongside the exec-token, and the `boot_command` one-liner

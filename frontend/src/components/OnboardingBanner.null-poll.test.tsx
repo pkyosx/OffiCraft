@@ -22,7 +22,7 @@
 //
 // 🔴 THIS FILE IS ONE HALF OF A PAIRED CONTRACT. Treating null as terminal is
 // only honest because the server persists the `running` report BEFORE the
-// set-password 200 can reach any client (kickFirstRunOnboardingWith claims the
+// activate 200 can reach any client (kickFirstRunOnboardingWith claims the
 // slot synchronously, so it is done before the handler returns). The server
 // half is pinned by TestOnboardingClaimIsPersistedBeforeKickReturns and
 // TestSetPasswordLeavesNoNullOnboardingWindow in
@@ -123,7 +123,7 @@ describe("OnboardingBanner — a null report is terminal", () => {
 
   // ── half 2: THE case the banner exists for, and the reason this is still not
   // a one-shot fetch. A real first run reports `running` from the very first
-  // read (the server claims the row before the set-password 200 is written),
+  // read (the server claims the row before the activate 200 is written),
   // and the verdict lands tens of seconds later with nobody reloading.
   it("keeps polling through `running` and shows the ~30s verdict without a reload", async () => {
     getServerSettings

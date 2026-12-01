@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useI18n } from "../i18n";
+import { useI18n, type Language } from "../i18n";
 import { api } from "../api";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
 import { LoginBrand } from "./BrandLogo";
@@ -8,16 +8,17 @@ import "./login.css";
 /**
  * First-run setup wall — shown ONLY in real-backend mode when NO owner
  * password exists yet (AuthGate branches on GET /api/auth/status). The owner
- * pastes the one-shot claim token the server printed to its local serve log /
- * installer banner, picks a password, and POST /api/auth/set-password both
- * claims the server and logs the session in (api.setPassword persists the
- * minted owner token). HONEST error mapping: 401 → wrong claim token,
- * 409 → someone already set a password (offer login), 422/local → length or
- * mismatch — never a fake success.
+ * first picks the language on a bilingual card; the page switches to it, then
+ * the owner pastes the one-shot claim token the server printed to its local
+ * serve log / installer banner, picks a password, and POST /api/auth/activate
+ * claims the server, stores the password and the language, and logs the
+ * session in (api.activate persists the minted owner token). HONEST error
+ * mapping: 401 → wrong claim token, 409 → someone already set a password
+ * (offer login), 422/local → length or mismatch — never a fake success.
  *
  * One-click first run: serve auto-opens the browser at /?code=<claim token>
- * (server browser.go), so the token field prefills from the query string and
- * focus lands on the password field — the owner only picks a password. The
+ * (server browser.go), so the token field prefills from the query string and,
+ * once a language is picked, focus lands on the password field. The
  * code is scrubbed from the URL immediately (history.replaceState) so it
  * never lingers in the address bar or history.
  */
@@ -31,7 +32,8 @@ export function FirstRunPage({
   onSuccess: () => void;
   onGotoLogin: () => void;
 }) {
-  const { t, msg } = useI18n();
+  const { t, msg, setLanguage } = useI18n();
+  const [chosen, setChosen] = useState<Language | null>(null);
   const [claimToken, setClaimToken] = useState(readClaimCodeFromURL);
   const [prefilled] = useState(() => claimToken !== "");
   const [password, setPassword] = useState("");
@@ -56,7 +58,7 @@ export function FirstRunPage({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (busy || !filled) return;
+    if (busy || !filled || chosen === null) return;
     if (password.length < 8) {
       setError("short");
       return;
@@ -68,7 +70,7 @@ export function FirstRunPage({
     setBusy(true);
     setError("");
     try {
-      await api.setPassword(password, claimToken.trim());
+      await api.activate(claimToken.trim(), password, chosen);
       onSuccess();
     } catch (err) {
       if (isHttpStatus(err, 409)) setError("taken");
@@ -94,6 +96,37 @@ export function FirstRunPage({
     mismatch: t.firstRun.errorMismatch,
     taken: t.firstRun.errorTaken,
   }[error];
+
+  if (chosen === null) {
+    const pick = (next: Language) => {
+      setLanguage(next);
+      setChosen(next);
+    };
+    return (
+      <div className="login">
+        <div className="login__card" role="group" aria-label={t.firstRun.chooseLanguage}>
+          <LoginBrand />
+          <p className="login__hint">{t.firstRun.chooseLanguage}</p>
+          <button
+            type="button"
+            className="login__submit login__submit--secondary"
+            lang="zh-Hant"
+            onClick={() => pick("zh")}
+          >
+            {t.firstRun.languageZh}
+          </button>
+          <button
+            type="button"
+            className="login__submit login__submit--secondary"
+            lang="en"
+            onClick={() => pick("en")}
+          >
+            {t.firstRun.languageEn}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="login">
@@ -156,6 +189,17 @@ export function FirstRunPage({
           disabled={busy || !filled}
         >
           {busy ? t.firstRun.submitting : t.firstRun.submit}
+        </button>
+        <button
+          type="button"
+          className="login__link"
+          disabled={busy}
+          onClick={() => {
+            setChosen(null);
+            setError("");
+          }}
+        >
+          {t.firstRun.changeLanguage}
         </button>
       </form>
     </div>

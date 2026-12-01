@@ -1019,7 +1019,7 @@ func TestGovernanceOnAnUnknownEntryIs404NotAForbidden(t *testing.T) {
 // ── set_lore_entry_scope (T-236) ────────────────────────────────────────────
 
 // loreScopeStack is a server reached through the real route table and auth
-// middleware, with an owner credential from set-password and an admin agent
+// middleware, with an owner credential from activation and an admin agent
 // and a plain agent whose credentials come from the production mint.
 type loreScopeStack struct {
 	api                *apiServer

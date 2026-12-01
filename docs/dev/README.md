@@ -329,7 +329,7 @@ isDraft False | isPrerelease True | targetCommitish fb89a69aad8c
 2. **GA 不自動**:*自動*路徑(push 到 main 那一輪)**不碰** beta→final 的翻版子命令、不動 Latest 指向。owner 已知情接受「**他那台**會自動吃進每個 beta、而且沒有退版按鈕」⇒ **刻意不加任何保護、節流或確認閘**,要加就是在推翻一個已經做過的決定。
    - 🔴 **2026-08-28(rc-f9d284c0aef7)owner 改了這條的後半**:原本是「`.github/` 底下連那個子命令的名字都不准出現」,現在 GA **可以**有一顆 GitHub UI 上的手動按鈕,但**只有這個 repo 的 collaborator(write／admin)可以按**——workflow 第一個 step 去問 GitHub 這個 actor 的權限,不在檔案裡寫名字。仍然沒變的是「**選哪一顆 tag 是人的決定**」——workflow 只吃輸入,不自己挑。見〈GA 手動按鈕〉。
 
-⚠️ **不要把這件事讀成「合併就等於上線」。** 自動發出來的是 **prerelease**,而一個站要真的換過去,`updater.receive_beta`(**開**了才連 GitHub prerelease 一起吃;關著就只收正式 release)與 `updater.auto_update` **兩個都得開**。兩者的常數、struct 欄位與 `getBool` 讀取全在 `server/ocserverd/settings.go`,DB 沒有那一列時不寫 dst ⇒ 維持 bool 零值 **`false`**(`auto_update.go` 是跑迴圈的地方,不是預設值所在)。唯一另外寫 `updater.auto_update` 的是首次認領 `POST /api/auth/set-password`:正式版(`appVersion` 不是 self-build 的 `"0.0.0"`)的新站在那個 transaction 裡存成 `true`;`receive_beta` 沒有人替它寫 ⇒ 預設狀態的站(新安裝或沒設過的舊站)都不收 prerelease ⇒ 對它來說「land ≠ 上站」完全沒變。owner 那台兩個都開著,所以會;別人的站要不要跟,是那個站主自己的設定。
+⚠️ **不要把這件事讀成「合併就等於上線」。** 自動發出來的是 **prerelease**,而一個站要真的換過去,`updater.receive_beta`(**開**了才連 GitHub prerelease 一起吃;關著就只收正式 release)與 `updater.auto_update` **兩個都得開**。兩者的常數、struct 欄位與 `getBool` 讀取全在 `server/ocserverd/settings.go`,DB 沒有那一列時不寫 dst ⇒ 維持 bool 零值 **`false`**(`auto_update.go` 是跑迴圈的地方,不是預設值所在)。唯一另外寫 `updater.auto_update` 的是首次啟用 `POST /api/auth/activate`:正式版(`appVersion` 不是 self-build 的 `"0.0.0"`)的新站在那個 transaction 裡存成 `true`;`receive_beta` 沒有人替它寫 ⇒ 預設狀態的站(新安裝或沒設過的舊站)都不收 prerelease ⇒ 對它來說「land ≠ 上站」完全沒變。owner 那台兩個都開著,所以會;別人的站要不要跟,是那個站主自己的設定。
 
 實作分三塊,`.github/workflows/ci.yml` 裡只有呼叫、沒有邏輯(照該檔檔頭「WHAT runs 一律住在 repo 的腳本裡」):
 

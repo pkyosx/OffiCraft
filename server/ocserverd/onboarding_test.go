@@ -279,11 +279,6 @@ func TestRunFirstRunOnboarding(t *testing.T) {
 }
 
 func TestWakeAssistantStep(t *testing.T) {
-	const languagePrompt = "This station has just been set up, and the owner has not chosen a display language yet. Please do these four things, in order:\n" +
-		"1. Greet the owner in chat, in both Chinese and English.\n" +
-		"2. Then open a decision reply card asking which language the owner wants to use. Write the card in both Chinese and English, with exactly two options: \"繁體中文\" and \"English\".\n" +
-		"3. When the owner answers, set the display language with update_settings: display_language \"zh\" for 繁體中文, \"en\" for English.\n" +
-		"4. Then tell the owner, in the language they chose, that the display language is set and what else it affects. Tell them that if they want to change it later, they can just ask you and you will change it for them; also mention where they can change it themselves if they prefer."
 	reachable := onboardingRunner{
 		wardenOnline: func(string) bool { return true },
 		sleep:        func(time.Duration) {},
@@ -305,7 +300,7 @@ func TestWakeAssistantStep(t *testing.T) {
 		return out
 	}
 
-	t.Run("an unreachable warden records an undispatched wake after the bounded wait and sends no language prompt", func(t *testing.T) {
+	t.Run("an unreachable warden records an undispatched wake after the bounded wait and sends no welcome prompt", func(t *testing.T) {
 		api, _, d, _ := newAPITestServer(t)
 		api.noReconcile = true
 		nowCalls := 0
@@ -334,40 +329,39 @@ func TestWakeAssistantStep(t *testing.T) {
 		}
 	})
 
-	t.Run("a reachable warden records the wake as successful and, with no language chosen, sends the assistant the language prompt once", func(t *testing.T) {
-		api, _, d, _ := newAPITestServer(t)
-		api.noReconcile = true
-		got := api.wakeAssistantStep(reachable, onboardingReportDTO{StartedAt: 10}, nil)
-		if got.State != onboardingStateOK || len(got.Steps) != 1 || !got.Steps[0].OK {
-			t.Fatalf("report = %#v", got)
-		}
-		if got.Steps[0].Reason != "the assistant is waking on this machine" {
-			t.Fatalf("step = %#v", got.Steps[0])
-		}
-		if msgs := systemToMira(t, d); !reflect.DeepEqual(msgs, []string{languagePrompt}) {
-			t.Fatalf("system messages to mira = %q, want the language prompt", msgs)
-		}
-		api.wakeAssistantStep(reachable, onboardingReportDTO{StartedAt: 20}, nil)
-		if msgs := systemToMira(t, d); !reflect.DeepEqual(msgs, []string{languagePrompt}) {
-			t.Fatalf("after a second wake: system messages to mira = %q, want the one prompt", msgs)
-		}
-	})
+	for _, tc := range []struct {
+		station  string
+		language string
+		prompt   string
+	}{
+		{"set to zh, writes it in 繁體中文", "zh", "This station has just been set up. Send the owner one chat message, written in 繁體中文: greet them, introduce yourself (your name, and that you are their AI assistant in this OffiCraft studio, here to help them use and run it), tell them they can watch the OffiCraft tutorial videos at https://www.youtube.com/playlist?list=PLFWOM66Q2vTM to learn how to use OffiCraft, and that whenever they have a question they can ask you, or ask you to set something up for them."},
+		{"set to en, writes it in English", "en", "This station has just been set up. Send the owner one chat message, written in English: greet them, introduce yourself (your name, and that you are their AI assistant in this OffiCraft studio, here to help them use and run it), tell them they can watch the OffiCraft tutorial videos at https://www.youtube.com/playlist?list=PLFWOM66Q2vTM to learn how to use OffiCraft, and that whenever they have a question they can ask you, or ask you to set something up for them."},
+		{"with no language set, writes it in English", "", "This station has just been set up. Send the owner one chat message, written in English: greet them, introduce yourself (your name, and that you are their AI assistant in this OffiCraft studio, here to help them use and run it), tell them they can watch the OffiCraft tutorial videos at https://www.youtube.com/playlist?list=PLFWOM66Q2vTM to learn how to use OffiCraft, and that whenever they have a question they can ask you, or ask you to set something up for them."},
+	} {
+		t.Run("a reachable warden records the wake as successful and sends the assistant the welcome prompt once; a station "+tc.station, func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			api.noReconcile = true
+			if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_language":"`+tc.language+`"}`); status != 200 {
+				t.Fatalf("PATCH display_language: %d %v", status, data)
+			}
+			got := api.wakeAssistantStep(reachable, onboardingReportDTO{StartedAt: 10}, nil)
+			if got.State != onboardingStateOK || len(got.Steps) != 1 || !got.Steps[0].OK {
+				t.Fatalf("report = %#v", got)
+			}
+			if got.Steps[0].Reason != "the assistant is waking on this machine" {
+				t.Fatalf("step = %#v", got.Steps[0])
+			}
+			if msgs := systemToMira(t, d); !reflect.DeepEqual(msgs, []string{tc.prompt}) {
+				t.Fatalf("system messages to mira = %q, want the welcome prompt", msgs)
+			}
+			api.wakeAssistantStep(reachable, onboardingReportDTO{StartedAt: 20}, nil)
+			if msgs := systemToMira(t, d); !reflect.DeepEqual(msgs, []string{tc.prompt}) {
+				t.Fatalf("after a second wake: system messages to mira = %q, want the one prompt", msgs)
+			}
+		})
+	}
 
-	t.Run("a language already chosen sends no language prompt", func(t *testing.T) {
-		api, h, d, owner := newAPITestServer(t)
-		api.noReconcile = true
-		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_language":"en"}`); status != 200 {
-			t.Fatalf("PATCH display_language: %d %v", status, data)
-		}
-		if got := api.wakeAssistantStep(reachable, onboardingReportDTO{StartedAt: 10}, nil); got.State != onboardingStateOK {
-			t.Fatalf("report = %#v", got)
-		}
-		if msgs := systemToMira(t, d); len(msgs) != 0 {
-			t.Fatalf("system messages to mira = %q, want none", msgs)
-		}
-	})
-
-	t.Run("waking the assistant outside onboarding sends no language prompt", func(t *testing.T) {
+	t.Run("waking the assistant outside onboarding sends no welcome prompt", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		api.noReconcile = true
 		if status, data := apiJSON(t, h, "POST", "/api/members/mira/activate", owner, `{}`); status != 200 {
