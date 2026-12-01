@@ -10,7 +10,7 @@
 import type { DiffParams } from "../lib/diffLink";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type { ThemeScheduleEntry } from "../lib/themeSchedule";
-import type { ThemeSet } from "../lib/themeSets";
+import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
   Member,
   MemberActivity,
@@ -1282,6 +1282,26 @@ export interface ThemeDeleteResult {
   /** The theme set the schedule follows after that prune; "" once the prune
    * changed it. Undefined from a server that has no theme sets. */
   displayThemeSet?: string;
+  /** Custom sets that lost the deleted theme's day parts and kept 2 or more. */
+  themeSetsUpdated?: string[];
+  /** Custom sets the delete removed (left with fewer than 2 day parts). */
+  themeSetsDeleted?: string[];
+}
+
+/** PUT /api/theme-sets/{id}: the set as stored, whether it was new, and the
+ * schedule settings after the write (the followed set's new day parts). */
+export interface ThemeSetWriteReceipt {
+  created: boolean;
+  set: ThemeSetItem;
+  displayThemeSet: string;
+  displayThemeSchedule: ThemeScheduleEntry[];
+}
+
+/** DELETE /api/theme-sets/{id}: displayThemeSet is "" when it followed this set. */
+export interface ThemeSetDeleteResult {
+  id: string;
+  deleted: boolean;
+  displayThemeSet: string;
 }
 
 /** The owner-adjustable server settings in view-model form (`/api/settings`). */
@@ -3463,8 +3483,13 @@ export interface Api {
    * {@link getTheme}.
    */
   listThemes(): Promise<ThemeListItem[]>;
-  /** The built-in theme sets whose themes all exist (`GET /api/theme-sets`). */
-  listThemeSets(): Promise<ThemeSet[]>;
+  /** Every theme set (`GET /api/theme-sets`): the built-in ones whose themes
+   * all exist, then the custom ones in first-saved order. */
+  listThemeSets(): Promise<ThemeSetItem[]>;
+  /** Create or replace one custom set (`PUT /api/theme-sets/{id}`); 422 throws. */
+  putThemeSet(set: ThemeSet): Promise<ThemeSetWriteReceipt>;
+  /** Delete one custom set (`DELETE /api/theme-sets/{id}`); built-in 422, unknown 404. */
+  deleteThemeSet(id: string): Promise<ThemeSetDeleteResult>;
   /**
    * Read ONE saved custom theme IN FULL (`GET /api/themes/{theme_id}`) — the
    * per-item read that makes "edit one theme" possible without pulling every

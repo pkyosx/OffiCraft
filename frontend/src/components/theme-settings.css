@@ -616,6 +616,33 @@
   color: var(--color-text-strong);
 }
 
+.ts-set-library__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ts-set-row {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.ts-set-row .param-row__name {
+  white-space: nowrap;
+}
+.ts-set-error {
+  margin: 0 18px 12px;
+}
+.ts-set-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ts-set-name__label {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
 /* A phone has no room for time + thumbnail + full theme name on one line. */
 @media (max-width: 720px) {
   .ts-schedule-row {

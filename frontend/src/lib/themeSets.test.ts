@@ -1,64 +1,89 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import shipped from "../../../server/ocserverd/theme_sets.json" with { type: "json" };
 import { PICKER_BUILTIN_THEMES } from "./themeBundleCore";
 import { DEFAULT_THEME_SCHEDULE, DEFAULT_THEME_SET } from "./themeSchedule";
-import { BUILTIN_THEME_SETS, availableThemeSets, themeSetProblem, themeSetsFrom } from "./themeSets";
+import {
+  BUILTIN_THEME_SETS,
+  availableThemeSets,
+  canonicalThemeSet,
+  newCustomThemeSetId,
+  parseThemeSetFile,
+  serializeThemeSet,
+  themeSetProblem,
+  type ThemeSet,
+} from "./themeSets";
 
 const THEMES_DIR = resolve(__dirname, "../../../themes");
 
-const HARBOUR_RAW = {
+const HARBOUR = {
   id: "harbour",
   name: { zh: "港口", en: "Harbour" },
-  day_parts: [
+  dayParts: [
     { start: "07:00", theme: "office-light" },
     { start: "19:00", theme: "office" },
   ],
 };
-const HARBOUR = { id: HARBOUR_RAW.id, name: HARBOUR_RAW.name, dayParts: HARBOUR_RAW.day_parts };
 
 describe("themeSetProblem", () => {
-  it("accepts a set with id, both names and day parts", () => {
-    expect(themeSetProblem(HARBOUR_RAW)).toBeNull();
+  it("accepts a set with an id, both names and 2 to 6 day parts", () => {
+    expect(themeSetProblem(HARBOUR)).toBeNull();
   });
 
-  it("names what is wrong with a malformed set", () => {
-    const [a, b] = HARBOUR_RAW.day_parts;
-    const cases: [unknown, string][] = [
-      [[], "not an object"],
-      [{ ...HARBOUR_RAW, extra: 1 }, "needs exactly id, name and day_parts"],
-      [{ ...HARBOUR_RAW, id: "Harbour" }, "id must be lowercase letters, digits and dashes"],
-      [{ ...HARBOUR_RAW, name: "Harbour" }, "name needs exactly zh and en"],
-      [{ ...HARBOUR_RAW, name: { zh: "港口" } }, "name needs exactly zh and en"],
-      [{ ...HARBOUR_RAW, name: { zh: "港口", en: " " } }, "name.zh and name.en must be non-empty"],
-      [{ ...HARBOUR_RAW, day_parts: {} }, "day_parts must be a list"],
-      [{ ...HARBOUR_RAW, day_parts: [{ start: "07:00" }] }, "each day part needs exactly start and theme"],
+  it("refuses a malformed set in the server's own words", () => {
+    const [a, b] = HARBOUR.dayParts;
+    const cases: [ThemeSet, string][] = [
+      [{ ...HARBOUR, id: "Harbour" }, 'theme set id must match ^[a-z0-9][a-z0-9-]{1,63}$ (got "Harbour")'],
+      [{ ...HARBOUR, name: { zh: "港口", en: " " } }, 'theme set "harbour": name.en must be 1..80 visible characters'],
+      [{ ...HARBOUR, name: { zh: "x".repeat(81), en: "H" } }, 'theme set "harbour": name.zh must be 1..80 visible characters'],
+      [{ ...HARBOUR, name: { zh: "港\u200b口", en: "H" } }, 'theme set "harbour": name.zh must be 1..80 visible characters'],
+      [{ ...HARBOUR, dayParts: [a] }, 'theme set "harbour": day_parts must have 2 to 6 entries'],
+      [{ ...HARBOUR, dayParts: [] }, 'theme set "harbour": day_parts must have 2 to 6 entries'],
       [
-        { ...HARBOUR_RAW, day_parts: [{ start: "07:00", theme: "office.theme.json" }, b] },
-        "each day part's start is HH:MM and its theme is a theme id",
+        { ...HARBOUR, dayParts: [{ start: "24:00", theme: "office" }, b] },
+        'theme set "harbour": day_parts start must be HH:MM, 00:00 through 23:59: "24:00"',
       ],
-      [{ ...HARBOUR_RAW, day_parts: [a] }, "day_parts must have 2 to 6 rows"],
-      [{ ...HARBOUR_RAW, day_parts: [] }, "day_parts must have 2 to 6 rows"],
       [
-        { ...HARBOUR_RAW, day_parts: [{ start: "24:00", theme: "office" }, b] },
-        "day part starts must be HH:MM, 00:00 through 23:59",
+        { ...HARBOUR, dayParts: [a, { start: "07:00", theme: "office" }] },
+        'theme set "harbour": day_parts starts must be unique: "07:00" appears twice',
       ],
-      [{ ...HARBOUR_RAW, day_parts: [a, { start: "07:00", theme: "office" }] }, "day part starts must be unique"],
+      [{ ...HARBOUR, dayParts: [a, { start: "20:00", theme: "" }] }, 'theme set "harbour": day_parts theme must not be empty'],
     ];
-    for (const [raw, problem] of cases) expect(themeSetProblem(raw), JSON.stringify(raw)).toBe(problem);
+    for (const [set, problem] of cases) expect(themeSetProblem(set), JSON.stringify(set)).toBe(problem);
   });
 });
 
-describe("themeSetsFrom", () => {
-  it("keeps the well-formed sets with their day parts sorted by start, and the first of a repeated id", () => {
+describe("canonicalThemeSet", () => {
+  it("trims the names and sorts the day parts by start", () => {
     expect(
-      themeSetsFrom([
-        { ...HARBOUR_RAW, day_parts: [...HARBOUR_RAW.day_parts].reverse() },
-        { ...HARBOUR_RAW, name: { zh: "二號港", en: "Second harbour" } },
-        { id: "broken" },
-      ])
-    ).toEqual([HARBOUR]);
+      canonicalThemeSet({ ...HARBOUR, name: { zh: " 港口 ", en: "Harbour " }, dayParts: [...HARBOUR.dayParts].reverse() })
+    ).toEqual(HARBOUR);
+  });
+});
+
+describe("newCustomThemeSetId", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is set- and 8 random base36 characters, a valid set id, drawn again while a listed set holds it", () => {
+    const draws = [new Uint8Array(8).fill(0), new Uint8Array([10, 11, 12, 13, 14, 15, 35, 36])];
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((a) => {
+      (a as Uint8Array).set(draws.shift()!);
+      return a;
+    });
+    const id = newCustomThemeSetId(["office", "set-00000000"]);
+    expect(id).toBe("set-abcdefz0");
+    expect(themeSetProblem({ ...HARBOUR, id })).toBeNull();
+  });
+});
+
+describe("serializeThemeSet", () => {
+  it("writes the PUT body without builtin, and parseThemeSetFile reads it back", () => {
+    const text = serializeThemeSet({ ...HARBOUR, builtin: false } as ThemeSet);
+    expect(JSON.parse(text)).toEqual({ id: "harbour", name: HARBOUR.name, day_parts: HARBOUR.dayParts });
+    expect(parseThemeSetFile(text)).toEqual(HARBOUR);
+    expect(parseThemeSetFile("not json")).toBeNull();
+    expect(parseThemeSetFile("[]")).toBeNull();
   });
 });
 
@@ -79,7 +104,11 @@ describe("availableThemeSets", () => {
 
 describe("BUILTIN_THEME_SETS", () => {
   it("keeps every shipped entry, each well-formed under a unique id", () => {
-    for (const raw of shipped) expect(themeSetProblem(raw), JSON.stringify(raw)).toBeNull();
+    for (const raw of shipped) {
+      const set = { id: raw.id, name: raw.name, dayParts: raw.day_parts };
+      expect(themeSetProblem(set), JSON.stringify(raw)).toBeNull();
+    }
+    expect(new Set(shipped.map((raw) => raw.id)).size).toBe(shipped.length);
     expect(BUILTIN_THEME_SETS).toHaveLength(shipped.length);
   });
 

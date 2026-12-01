@@ -523,7 +523,7 @@ const INVISIBLE_NAME_CLASS_RE = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}]/u;
 
 /** Whether s carries a character from one of the rejected classes. The twin of
  * the Go hasInvisibleNameRune. */
-function hasInvisibleNameRune(s: string): boolean {
+export function hasInvisibleNameRune(s: string): boolean {
   for (const ch of s) {
     if (INVISIBLE_NAME_CLASS_RE.test(ch)) return true;
   }

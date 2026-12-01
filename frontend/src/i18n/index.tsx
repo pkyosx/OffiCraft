@@ -12,6 +12,7 @@ import { zh, type Dict } from "./locales/zh";
 import { en } from "./locales/en";
 import { api } from "../api";
 import type { ServerSettingsPatch, ThemeListItem } from "../api/adapter";
+import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import { hasToken, AUTH_LOGIN_EVENT } from "../api/auth";
 import {
   adoptServerSettings,
@@ -227,6 +228,18 @@ interface I18nContextValue {
   /** Follow a theme set: the server replaces the schedule with its day parts.
    * Not optimistic, like setThemeSchedule; resolves to the saved schedule. */
   applyThemeSet: (id: string) => Promise<ThemeScheduleEntry[]>;
+  /** GET /api/theme-sets as last read: built-in sets first, then custom ones;
+   * null before the first read lands. Not pushed: read when a panel opens. */
+  themeSets: ThemeSetItem[] | null;
+  /** The last read of themeSets failed (the list on screen may be stale or absent). */
+  themeSetsFailed: boolean;
+  refreshThemeSets: () => void;
+  /** Create or replace one custom set. When the schedule follows it, the
+   * server rewrote the schedule in the same write and this adopts it. Rejects
+   * on a refusal with the server's message. */
+  saveThemeSet: (set: ThemeSet) => Promise<ThemeSetItem>;
+  /** Delete one custom set; following it leaves the schedule as the owner's own. */
+  removeThemeSet: (id: string) => Promise<void>;
   /** 恢復預設: the default theme set, the seasonal theme on, and display_theme
    * DEFAULT_DISPLAY_THEME, in one settings write, then this device's bgMotion
    * back to "auto". Custom themes are untouched.
@@ -330,6 +343,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [resumeTick, setResumeTick] = useState(0);
   const [themeList, setThemeList] = useState<ThemeListItem[]>([]);
   const [themeSet, setThemeSet] = useState("");
+  const [themeSets, setThemeSets] = useState<ThemeSetItem[] | null>(null);
+  const [themeSetsFailed, setThemeSetsFailed] = useState(false);
   // A settings or theme-list read that overlaps any part of one of this tab's
   // own writes may carry the value from before it. Such a read is not adopted; the reread
   // waits until every write has settled.
@@ -1092,6 +1107,52 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [writeSchedule]
   );
 
+  const refreshThemeSets = useCallback(() => {
+    if (!hasToken()) return;
+    api.listThemeSets().then(
+      (sets) => {
+        setThemeSets(sets);
+        setThemeSetsFailed(false);
+      },
+      (e) => {
+        console.warn("theme sets: load failed", e);
+        setThemeSetsFailed(true);
+      }
+    );
+  }, []);
+
+  const saveThemeSet = useCallback(
+    (set: ThemeSet) =>
+      trackWrite(async () => {
+        const r = await api.putThemeSet(set);
+        setThemeSets((prev) =>
+          prev === null
+            ? prev
+            : prev.some((x) => x.id === r.set.id)
+              ? prev.map((x) => (x.id === r.set.id ? r.set : x))
+              : [...prev, r.set]
+        );
+        if (r.displayThemeSet === r.set.id) {
+          const bundles = await loadScheduleBundles(r.displayThemeSchedule);
+          cacheThemeSchedule(r.displayThemeSchedule);
+          adoptScheduleBundles(r.displayThemeSchedule, bundles);
+        }
+        setThemeSet(r.displayThemeSet);
+        return r.set;
+      }),
+    [trackWrite, loadScheduleBundles, cacheThemeSchedule, adoptScheduleBundles]
+  );
+
+  const removeThemeSet = useCallback(
+    (id: string) =>
+      trackWrite(async () => {
+        const r = await api.deleteThemeSet(id);
+        setThemeSets((prev) => prev && prev.filter((x) => x.id !== id));
+        setThemeSet(r.displayThemeSet);
+      }),
+    [trackWrite]
+  );
+
   const restoreDefaultAppearance = useCallback(() => trackWrite(async () => {
     const s = await api.patchServerSettings({
       displayTheme: DEFAULT_DISPLAY_THEME,
@@ -1325,6 +1386,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // owner's paint is not tinted; the server copy is untouched (re-adopted at
     // that owner's reconcile).
     setThemeList([]);
+    setThemeSet("");
+    setThemeSets(null);
     setActiveThemeBundle(null);
   }, [cacheTheme, cacheWide, cacheSeasonalTheme, cacheThemeSchedule, adoptScheduleBundles]);
 
@@ -1356,6 +1419,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setThemeSchedule,
       themeSet,
       applyThemeSet,
+      themeSets,
+      themeSetsFailed,
+      refreshThemeSets,
+      saveThemeSet,
+      removeThemeSet,
       restoreDefaultAppearance,
       scheduledTheme,
       seasonalThemeName,
@@ -1390,6 +1458,11 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setThemeSchedule,
       themeSet,
       applyThemeSet,
+      themeSets,
+      themeSetsFailed,
+      refreshThemeSets,
+      saveThemeSet,
+      removeThemeSet,
       restoreDefaultAppearance,
       scheduledTheme,
       seasonalThemeName,

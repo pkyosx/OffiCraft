@@ -219,6 +219,7 @@ export interface Messages {
   // ── settings ──
   themeImportSkipped: (count: number, sample: string[]) => string;
   themeDeleteConfirm: (name: string) => string;
+  themeSetDeleteConfirm: (name: string) => string;
   /** `tag` is the 依時段 / 應景 note the row shows, when it shows one. */
   themeEntryLabel: (name: string, tag?: string | null) => string;
   deleteRoleConfirm: (name: string) => string;
@@ -770,6 +771,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
 
     themeDeleteConfirm: (name) =>
       `${set.themeDeleteConfirmLead}${name}${set.themeDeleteConfirmTail}`,
+    themeSetDeleteConfirm: (name) =>
+      `${set.themeSetDeleteConfirmLead}${name}${set.themeSetDeleteConfirmTail}`,
     themeEntryLabel: (name, tag) =>
       `${prof.themeEntryLabelLead}${name}${
         tag ? `${prof.themeEntryLabelTagLead}${tag}${prof.themeEntryLabelTagTail}` : ""

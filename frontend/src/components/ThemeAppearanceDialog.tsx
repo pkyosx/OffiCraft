@@ -14,8 +14,8 @@ import {
   themeScheduleProblem,
   type ThemeScheduleEntry,
 } from "../lib/themeSchedule";
-import type { ThemeSet } from "../lib/themeSets";
-import { api } from "../api";
+import { newCustomThemeSetId, type ThemeSetItem } from "../lib/themeSets";
+import { serverMessageOf } from "../api/errors";
 import { BG_MOTIONS, type BgMotion } from "../lib/stillCanvas";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { ChevronRightIcon, CloseIcon, TrashIcon } from "./icons";
@@ -217,55 +217,120 @@ export function ThemeEntryRow({ onOpen }: { onOpen: () => void }) {
 
 const CUSTOM_SET = "";
 
+/** One name for a theme set, used for both languages. Save-as and rename. */
+export function ThemeSetNameModal({
+  initial,
+  confirmLabel,
+  busy,
+  error,
+  testId,
+  onCancel,
+  onConfirm,
+}: {
+  initial: string;
+  confirmLabel: string;
+  busy: boolean;
+  error: string;
+  testId: string;
+  onCancel: () => void;
+  onConfirm: (name: string) => void;
+}) {
+  const { t } = useI18n();
+  const [name, setName] = useState(initial);
+  const inputId = useId();
+  const submit = () => {
+    if (name.trim() && !busy) onConfirm(name.trim());
+  };
+  return (
+    <ConfirmModal
+      testId={testId}
+      confirmTestId={`${testId}-btn`}
+      body={
+        <div className="ts-set-name">
+          <label className="ts-set-name__label" htmlFor={inputId}>
+            {t.settings.themeSetName}
+          </label>
+          <input
+            id={inputId}
+            className="ts-input ts-set-name__input"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") submit();
+            }}
+          />
+        </div>
+      }
+      error={error}
+      busy={busy}
+      cancelLabel={t.settings.cancel}
+      confirmLabel={confirmLabel}
+      onCancel={onCancel}
+      onConfirm={submit}
+    />
+  );
+}
+
 /** 套組 over the schedule rows: the set the server says the schedule follows,
  * or 自訂 for the owner's own schedule and for rows edited but not saved.
- * Picking a set has the server replace the schedule with its day parts. */
+ * Picking a set has the server replace the schedule with its day parts.
+ * 存成套組 saves the rows as a new custom set; 更新套組 writes them over the
+ * followed custom set. */
 function ThemeSetSelect({
   rows,
   disabled,
   onPick,
+  onSaveAs,
+  onUpdate,
 }: {
   rows: readonly ThemeScheduleEntry[];
   disabled: boolean;
   onPick: (id: string) => void;
+  onSaveAs: () => void;
+  onUpdate: (set: ThemeSetItem) => void;
 }) {
-  const { t, language, themeSchedule, themeSet, themeList } = useI18n();
-  const [sets, setSets] = useState<ThemeSet[]>([]);
+  const { t, language, themeSchedule, themeSet, themeList, themeSets, themeSetsFailed, refreshThemeSets } =
+    useI18n();
   const themeIds = themeList.map((b) => b.id).join(",");
-  useEffect(() => {
-    let alive = true;
-    api
-      .listThemeSets()
-      .then((next) => alive && setSets(next))
-      .catch((e) => console.warn("theme sets: load failed", e));
-    return () => {
-      alive = false;
-    };
-  }, [themeIds]);
+  useEffect(() => refreshThemeSets(), [themeIds, refreshThemeSets]);
+  const sets = themeSets ?? [];
   const edited = JSON.stringify(rows) !== JSON.stringify(themeSchedule);
-  const current = !edited && sets.some((set) => set.id === themeSet) ? themeSet : CUSTOM_SET;
+  const followed = sets.find((set) => set.id === themeSet);
+  const current = !edited && followed ? themeSet : CUSTOM_SET;
   return (
-    <div className="param-row">
-      <div className="param-row__body">
-        <span className="param-row__name">{t.settings.themeScheduleSet}</span>
+    <>
+      <div className="param-row ts-set-row">
+        <div className="param-row__body">
+          <span className="param-row__name">{t.settings.themeScheduleSet}</span>
+        </div>
+        <select
+          className="param-select ts-set-select"
+          aria-label={t.settings.themeScheduleSet}
+          value={current}
+          disabled={disabled}
+          onChange={(e) => {
+            if (e.target.value !== CUSTOM_SET) onPick(e.target.value);
+          }}
+        >
+          {sets.map((set) => (
+            <option key={set.id} value={set.id}>
+              {set.name[language]}
+            </option>
+          ))}
+          {current === CUSTOM_SET && <option value={CUSTOM_SET}>{t.settings.themeScheduleSetCustom}</option>}
+        </select>
+        {edited && followed && !followed.builtin && (
+          <button type="button" className="doc-btn" disabled={disabled} onClick={() => onUpdate(followed)}>
+            {t.settings.themeSetUpdate}
+          </button>
+        )}
+        <button type="button" className="doc-btn" disabled={disabled || themeSets === null} onClick={onSaveAs}>
+          {t.settings.themeSetSaveAs}
+        </button>
       </div>
-      <select
-        className="param-select"
-        aria-label={t.settings.themeScheduleSet}
-        value={current}
-        disabled={disabled}
-        onChange={(e) => {
-          if (e.target.value !== CUSTOM_SET) onPick(e.target.value);
-        }}
-      >
-        {sets.map((set) => (
-          <option key={set.id} value={set.id}>
-            {set.name[language]}
-          </option>
-        ))}
-        {current === CUSTOM_SET && <option value={CUSTOM_SET}>{t.settings.themeScheduleSetCustom}</option>}
-      </select>
-    </div>
+      {themeSetsFailed && <div className="set-error ts-set-error">{t.settings.themeSetsLoadFailed}</div>}
+    </>
   );
 }
 
@@ -299,6 +364,8 @@ function ThemeAppearance({
     themeSchedule,
     setThemeSchedule,
     applyThemeSet,
+    themeSets,
+    saveThemeSet,
     seasonalTheme,
     setSeasonalTheme,
     bgMotion,
@@ -327,13 +394,41 @@ function ThemeAppearance({
     }
   };
 
-  const saveRows = (next: ThemeScheduleEntry[]) => {
+  const rowsProblem = (next: ThemeScheduleEntry[]) => {
     const problem = themeScheduleProblem(next);
     if (problem === "start" || problem === "duplicate") {
       setStatus(problem);
+      return true;
+    }
+    return false;
+  };
+
+  const saveRows = (next: ThemeScheduleEntry[]) => {
+    if (!rowsProblem(next)) void save(() => setThemeSchedule(next));
+  };
+
+  const [naming, setNaming] = useState(false);
+  const [namingError, setNamingError] = useState("");
+
+  const saveAsSet = async (name: string) => {
+    if (!draft) return;
+    setBusy(true);
+    setNamingError("");
+    const id = newCustomThemeSetId((themeSets ?? []).map((s) => s.id));
+    try {
+      await saveThemeSet({ id, name: { zh: name, en: name }, dayParts: draft });
+    } catch (e) {
+      setNamingError(serverMessageOf(e) || t.settings.themeScheduleSaveFailed);
+      setBusy(false);
       return;
     }
-    void save(() => setThemeSchedule(next));
+    setNaming(false);
+    await save(() => applyThemeSet(id));
+  };
+
+  const updateSet = (set: ThemeSetItem) => {
+    if (!draft || rowsProblem(draft)) return;
+    void save(async () => (await saveThemeSet({ ...set, dayParts: draft })).dayParts);
   };
 
   const toggleSchedule = () => {
@@ -379,6 +474,23 @@ function ThemeAppearance({
           rows={draft}
           disabled={busy}
           onPick={(id) => void save(() => applyThemeSet(id))}
+          onSaveAs={() => {
+            setStatus("");
+            setNamingError("");
+            if (!rowsProblem(draft)) setNaming(true);
+          }}
+          onUpdate={updateSet}
+        />
+      )}
+      {naming && (
+        <ThemeSetNameModal
+          testId="theme-set-save-as"
+          initial=""
+          confirmLabel={t.settings.themeSetSaveAs}
+          busy={busy}
+          error={namingError}
+          onCancel={() => setNaming(false)}
+          onConfirm={(name) => void saveAsSet(name)}
         />
       )}
 

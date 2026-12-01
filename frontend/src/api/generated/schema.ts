@@ -3375,7 +3375,7 @@ export interface paths {
          *     - `display_language`: Cockpit language, and the language every member writes to the owner in from its next boot; "" resets it to unset.
          *     - `display_theme`: Cockpit theme: "" (unset), a built-in id (office, office-light, modern-office-desk-day / -dusk / -night), or an existing custom theme id.
          *     - `display_theme_schedule`: Replaces the time-of-day theme schedule wholesale. Each entry `{start: "HH:MM", theme}` shows `theme` from `start` (viewer-local) until the next entry's start, wrapping past midnight; themes as for display_theme. It overrides display_theme on screen without changing it. [] turns it off; null or omitted leaves it unchanged. Deleting a custom theme drops its entries, and the whole schedule if fewer than 2 remain.
-         *     - `display_theme_set`: Switches the schedule to a built-in theme set by id (list_theme_sets lists them): the schedule becomes the set's day parts and the id is remembered; "" marks the current schedule as the owner's own. Not together with display_theme_schedule, and a display_theme_schedule write resets it to "".
+         *     - `display_theme_set`: Switches the schedule to a theme set by id (list_theme_sets lists them): the schedule becomes the set's day parts and the id is remembered; "" marks the current schedule as the owner's own. Not together with display_theme_schedule, and a display_theme_schedule write resets it to "".
          *     - `display_wide`: true lifts the centred ~1040px content column (the side gutters stay).
          *     - `display_seasonal_theme`: true shows the release's holiday theme during its built-in date window, over the schedule and display_theme; no effect outside the window.
          *     - `notice_pct`, `handover_pct`: Context-usage % of the two offboard points: notice = soft notice (the agent works the offboard sequence, then calls report_stopped itself); handover = final notice, where the automatic handover fires. Checked against each agent's latest context reading, so lowering one below a member's current usage starts its offboard on the next reconcile pass.
@@ -4359,14 +4359,45 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the built-in theme sets — id, name and day parts — that update_settings `display_theme_set` switches the time-of-day schedule to (owner/admin).
-         * @description - Every theme set this release ships whose themes all exist, in the order the cockpit offers them.
+         * List the theme sets, built-in (`builtin: true`) and custom, with id, name and day parts; update_settings `display_theme_set` switches the time-of-day schedule to one (owner/admin).
+         * @description - Every theme set, complete: first those this release ships whose themes all exist (`builtin: true`), in the order the cockpit offers them, then the owner's custom sets in the order they were first saved.
+         *     - Each row is the whole set, so exporting or editing one needs no other read.
          *     - Switch to one with update_settings `display_theme_set: "<id>"`; get_settings `display_theme_set` says which one the schedule follows ("" = the owner's own schedule, or none).
          */
         get: operations["handle_list_theme_sets_api_theme_sets_get"];
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/theme-sets/{set_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or replace ONE custom theme set (owner/admin). `id` must equal set_id; day_parts is 2 to 6 entries with unique starts, each theme a built-in or existing custom theme id. Any violation is a 422 that writes nothing. If the schedule follows this set, it takes the new day parts in the same write.
+         * @description - Creates or replaces ONE custom theme set. Sets carry no images, so the body is the whole set and it is the exported set file as is: importing a set file is this call.
+         *     - The body's own `id` must equal the path id, and a built-in set id is refused: both 422.
+         *     - The rules are the built-in sets' rules: `name.zh` and `name.en` 1..80 visible characters; 2 to 6 day parts, starts unique, each `theme` a built-in theme id or an existing custom theme id. Any violation is a 422 that writes nothing.
+         *     - Creating past the saved-set cap is 422; a replace is uncapped and keeps its position in the list.
+         *     - When display_theme_set names this set, the schedule becomes the new day parts in the same write, and the owner's other open browsers and devices follow at once. Other windows see a new or changed set the next time they list sets.
+         */
+        put: operations["handle_put_theme_set_api_theme_sets__set_id__put"];
+        post?: never;
+        /**
+         * Delete one custom theme set (owner/admin). If the schedule follows it, display_theme_set resets to "" and the schedule keeps its day parts. Built-in set id: 422; unknown id: 404.
+         * @description - Deletes one custom theme set.
+         *     - When display_theme_set names it, display_theme_set resets to "" in the same request and the schedule keeps its day parts as the owner's own; the owner's other open browsers and devices follow at once.
+         *     - A built-in set id is 422; an unknown id is 404.
+         */
+        delete: operations["handle_delete_theme_set_api_theme_sets__set_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4465,8 +4496,9 @@ export interface paths {
         put: operations["handle_put_theme_api_themes__theme_id__put"];
         post?: never;
         /**
-         * Delete one custom theme; deleting the active one resets display_theme to "".
+         * Delete one custom theme; deleting the active one resets display_theme to "". Custom theme sets drop its day parts, and one left with fewer than 2 is deleted.
          * @description - Deleting the ACTIVE theme also resets `display_theme` back to `""` in the same request, and the receipt says whether that happened — no need to re-read settings.
+         *     - Custom theme sets lose their day parts naming the theme in the same transaction, and a set left with fewer than 2 is deleted; `theme_sets_updated` / `theme_sets_deleted` in the receipt name them.
          *     - When it resets `display_theme` or rewrites `display_theme_schedule`, the owner's other open browsers and devices follow at once.
          *     - Unknown id: 404.
          */
@@ -10398,7 +10430,7 @@ export interface components {
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][];
             /**
              * Display Theme Set
-             * @description The built-in theme set the time-of-day schedule follows, by id (GET /api/theme-sets lists them), or "" when the schedule is the owner's own or off. While it names a set, display_theme_schedule reads as that set's day parts as THIS release defines them, so a set whose day parts change in a later release is followed without a write; an id the release no longer ships reads as "" with the schedule as last stored. A fresh studio starts on `office`, today's default schedule.
+             * @description The theme set the time-of-day schedule follows, by id (GET /api/theme-sets lists them, built-in and custom), or "" when the schedule is the owner's own or off. While it names a built-in set, display_theme_schedule reads as that set's day parts as THIS release defines them, so a set whose day parts change in a later release is followed without a write; an id the release no longer ships reads as "" with the schedule as last stored. While it names a custom set, a PUT of that set rewrites the schedule to its new day parts in the same write, and deleting the set resets this to "" with the schedule kept as it is. A fresh studio starts on `office`, today's default schedule.
              * @default
              */
             display_theme_set: string;
@@ -10688,7 +10720,7 @@ export interface components {
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][] | null;
             /**
              * Display Theme Set
-             * @description Switch the time-of-day schedule to a built-in theme set by id (GET /api/theme-sets lists them): the schedule becomes that set's day parts and the id is remembered, in one write. "" keeps the schedule as it is and marks it as the owner's own. An id that is not a listed set is a 422 that writes nothing, and so is sending it together with display_theme_schedule. A display_theme_schedule write without it resets this to "". null or omitted leaves it unchanged.
+             * @description Switch the time-of-day schedule to a theme set by id, built-in or custom (GET /api/theme-sets lists them): the schedule becomes that set's day parts and the id is remembered, in one write. "" keeps the schedule as it is and marks it as the owner's own. An id that is not a listed set is a 422 that writes nothing, and so is sending it together with display_theme_schedule. A display_theme_schedule write without it resets this to "". null or omitted leaves it unchanged.
              */
             display_theme_set?: string | null;
             /**
@@ -12703,11 +12735,21 @@ export interface components {
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][];
             /**
              * Display Theme Set
-             * @description display_theme_set as it stands after the delete: "" when the delete changed the schedule, since a set is never followed with entries removed; otherwise unchanged.
+             * @description display_theme_set as it stands after the delete. "" when the delete changed the schedule while it followed a built-in set (a built-in set is never followed with entries removed), or deleted the custom set it followed. A followed custom set that keeps 2 or more day parts stays followed, and display_theme_schedule is its new day parts. Otherwise unchanged.
              */
             display_theme_set?: string;
             /** Id */
             id: string;
+            /**
+             * Theme Sets Deleted
+             * @description Ids of the custom theme sets this delete removed: each used the theme and was left with fewer than 2 day parts. [] when none.
+             */
+            theme_sets_deleted?: string[];
+            /**
+             * Theme Sets Updated
+             * @description Ids of the custom theme sets that lost the day parts naming the theme and kept 2 or more. Their new content is in GET /api/theme-sets. [] when none.
+             */
+            theme_sets_updated?: string[];
         };
         /**
          * ThemeScheduleEntryDTO
@@ -12721,9 +12763,34 @@ export interface components {
         };
         /**
          * ThemeSetDTO
-         * @description One built-in theme set: a named time-of-day schedule picked in one go. `id` is what display_theme_set takes; `day_parts` is exactly what display_theme_schedule becomes, 2 to 6 entries sorted by start, each `theme` a theme id. The shape is the one the release's own set list is written in, so a future owner-made set can take the same form.
+         * @description One theme set as written: a named time-of-day schedule picked in one go. It is the shape of the release's own set list, the body of PUT /api/theme-sets/{set_id}, and the content of an exported set file (themes referenced by id, not embedded). `id` is what display_theme_set takes; a custom set's id matches `^[a-z0-9][a-z0-9-]{1,63}$` and is never a built-in set id. `name` is 1..80 visible characters in each language, trimmed. `day_parts` is exactly what display_theme_schedule becomes: 2 to 6 entries, starts unique, stored sorted by start, each `theme` a built-in theme id or an existing custom theme id.
          */
         ThemeSetDTO: {
+            /** Day Parts */
+            day_parts: components["schemas"]["ThemeScheduleEntryDTO"][];
+            /** Id */
+            id: string;
+            name: components["schemas"]["ThemeSetNameDTO"];
+        };
+        /**
+         * ThemeSetDeleteResultDTO
+         * @description Receipt for deleting one custom theme set. `display_theme_set` is the setting as it stands after the delete: "" when the schedule followed this set (the schedule keeps its day parts and becomes the owner's own), otherwise unchanged.
+         */
+        ThemeSetDeleteResultDTO: {
+            /** Deleted */
+            deleted: boolean;
+            /** Display Theme Set */
+            display_theme_set: string;
+            /** Id */
+            id: string;
+        };
+        /**
+         * ThemeSetListItemDTO
+         * @description One row of GET /api/theme-sets: a ThemeSetDTO plus `builtin`. true = shipped with the release and read-only; false = the owner's own, written with PUT and removed with DELETE /api/theme-sets/{set_id}. An exported set file is the row without `builtin`, since the PUT body refuses unknown keys.
+         */
+        ThemeSetListItemDTO: {
+            /** Builtin */
+            builtin: boolean;
             /** Day Parts */
             day_parts: components["schemas"]["ThemeScheduleEntryDTO"][];
             /** Id */
@@ -12739,6 +12806,19 @@ export interface components {
             en: string;
             /** Zh */
             zh: string;
+        };
+        /**
+         * ThemeSetWriteReceiptDTO
+         * @description Receipt for PUT /api/theme-sets/{set_id}. `set` is the set as stored (names trimmed, day parts sorted), so the cockpit replaces its row without re-listing; `created` says whether it was new. A new set goes to the end of the list; a replace keeps its place. `display_theme_set` and `display_theme_schedule` are the settings as they stand after the write: when the schedule followed this set, it now carries the new day parts.
+         */
+        ThemeSetWriteReceiptDTO: {
+            /** Created */
+            created: boolean;
+            /** Display Theme Schedule */
+            display_theme_schedule: components["schemas"]["ThemeScheduleEntryDTO"][];
+            /** Display Theme Set */
+            display_theme_set: string;
+            set: components["schemas"]["ThemeSetListItemDTO"];
         };
         /**
          * ThemeFetchDTO
@@ -23529,7 +23609,109 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ThemeSetDTO"][];
+                    "application/json": components["schemas"]["ThemeSetListItemDTO"][];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_put_theme_set_api_theme_sets__set_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThemeSetDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeSetWriteReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_delete_theme_set_api_theme_sets__set_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                set_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeSetDeleteResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

@@ -27,6 +27,8 @@ import { ThemeSettingsListStory } from "./stories/ThemeSettingsListStory";
 import { BUILTIN_THEME_IDS, expectBuiltinApplied } from "./builtinThemes";
 import { PICKER_BUILTIN_THEMES, type BuiltinThemeId } from "../src/lib/themeBundleCore";
 
+const SHOTS = process.env.THEME_SET_SHOTS_DIR;
+
 // ── colour helpers (run in Node, on strings pulled from getComputedStyle) ──
 type Rgba = { r: number; g: number; b: number; a: number };
 
@@ -116,17 +118,20 @@ async function mountSeeded(
   await page.setViewportSize({ width, height: 900 });
   const cmp = await mount(<ThemeSettingsListStory builtin={builtin} />);
   await cmp.getByTestId("seed").click();
-  // The reconcile adds the custom row, which is what mints the 自訂 group.
-  await expect(cmp.locator(".ts-group-head")).toHaveCount(2);
+  // The reconcile adds the custom row, which is what mints the 自訂 group; the
+  // 套組 group is always there.
+  await expect(cmp.locator(".ts-group-head")).toHaveCount(3);
+  await expect(cmp.getByTestId("theme-set-row")).toHaveCount(2);
   await expect(page.locator("html")).toHaveAttribute("data-theme", builtin);
   return cmp;
 }
 
-for (const width of [390, 1280]) {
+for (const width of [390, 1280, 1440]) {
   for (const theme of BUILTIN_THEME_IDS) {
     for (const [group, testId] of [
       ["內建", "ts-group-builtin"],
       ["自訂", "ts-group-custom"],
+      ["套組", "ts-group-sets"],
     ] as const) {
       test(`width ${width} ${theme}: ${group} group heading clears WCAG AA (≥4.5:1)`, async ({ mount, page }) => {
         const cmp = await mountSeeded(mount, page, width, theme);
@@ -137,10 +142,15 @@ for (const width of [390, 1280]) {
     }
   }
 
-  test(`width ${width}: built-in and custom rows align their action column`, async ({ mount, page }) => {
+  test(`width ${width}: built-in and custom rows, themes and sets, align their action column`, async ({ mount, page }) => {
     const cmp = await mountSeeded(mount, page, width);
     const rows = cmp.locator(".ts-library .ts-list > .ts-row");
-    await expect(rows).toHaveCount(PICKER_BUILTIN_THEMES.length + 1);
+    await expect(rows).toHaveCount(PICKER_BUILTIN_THEMES.length + 1 + 2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (SHOTS) {
+      await cmp.getByTestId("theme-library").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/theme-library-${width}.png`, fullPage: true });
+    }
 
     const rects = await rows.evaluateAll((els) =>
       els.map((row) =>
@@ -174,7 +184,7 @@ for (const width of [390, 1280]) {
   test(`width ${width}: built-in downloads are active; edit/delete stay inert placeholders`, async ({ mount, page }) => {
     const cmp = await mountSeeded(mount, page, width);
     for (let row = 0; row < PICKER_BUILTIN_THEMES.length; row++) {
-      const builtinBtns = cmp.locator(".ts-library .ts-list > .ts-row").nth(row).locator(".ts-icon-btn");
+      const builtinBtns = cmp.locator(".ts-library .ts-list:not(.ts-set-list) > .ts-row").nth(row).locator(".ts-icon-btn");
       await expect(builtinBtns).toHaveCount(3);
       // The download icon is an active export now (owner: 辦公室主題不用擋下載)…
       await expect(builtinBtns.nth(0)).toBeEnabled();
@@ -185,7 +195,7 @@ for (const width of [390, 1280]) {
     // The custom row's buttons stay enabled (the placeholders must not have
     // disabled the real actions).
     const customBtns = cmp
-      .locator(".ts-library .ts-list > .ts-row")
+      .locator(".ts-library .ts-list:not(.ts-set-list) > .ts-row")
       .nth(PICKER_BUILTIN_THEMES.length)
       .locator(".ts-icon-btn");
     await expect(customBtns).toHaveCount(3);

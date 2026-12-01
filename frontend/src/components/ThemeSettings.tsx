@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useI18n } from "../i18n";
 import { en } from "../i18n/locales/en";
 import { zh } from "../i18n/locales/zh";
@@ -56,7 +56,14 @@ import {
   UserIcon,
 } from "./icons";
 import { ConfirmModal } from "./ConfirmModal";
-import { ThemeAppearancePanel, useThemeScheduleDraft } from "./ThemeAppearanceDialog";
+import { ThemeAppearancePanel, ThemeSetNameModal, useThemeScheduleDraft } from "./ThemeAppearanceDialog";
+import {
+  parseThemeSetFile,
+  serializeThemeSet,
+  themeSetFilename,
+  type ThemeSet,
+  type ThemeSetItem,
+} from "../lib/themeSets";
 import { TitleWithInfo } from "./InfoHint";
 import "./settings.css";
 import "./theme-settings.css";
@@ -1495,6 +1502,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
               ))}
             </div>
           )}
+          <ThemeSetLibrary />
         </div>
       </section>
 
@@ -1515,6 +1523,186 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           />
         );
       })()}
+    </div>
+  );
+}
+
+function downloadText(text: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** 主題庫's 套組 group: the built-in sets read-only, the owner's own with
+ * rename / export / delete, and 匯入套組 on top. A set's day parts are edited
+ * in 外觀 (pick it, change the rows, 更新套組). */
+function ThemeSetLibrary() {
+  const {
+    t,
+    msg,
+    language,
+    themeList,
+    themeSets,
+    themeSetsFailed,
+    refreshThemeSets,
+    saveThemeSet,
+    removeThemeSet,
+  } = useI18n();
+  const themeIds = themeList.map((b) => b.id).join(",");
+  useEffect(() => refreshThemeSets(), [themeIds, refreshThemeSets]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [renaming, setRenaming] = useState<ThemeSetItem | null>(null);
+  const [renameError, setRenameError] = useState("");
+  const [deleting, setDeleting] = useState<ThemeSetItem | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const sets = themeSets ?? [];
+  const failure = (e: unknown) => serverMessageOf(e) || t.settings.docActionFailed;
+
+  async function importFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setError("");
+    let set: ThemeSet | null;
+    try {
+      set = parseThemeSetFile(await file.text());
+    } catch {
+      setError(t.profile.themeImportReadFailed);
+      return;
+    }
+    if (!set) {
+      setError(t.settings.themeSetImportNotJson);
+      return;
+    }
+    if (sets.some((s) => s.id === set.id && !s.builtin)) {
+      setError(t.settings.themeSetImportDup);
+      return;
+    }
+    setBusy(true);
+    try {
+      await saveThemeSet(set);
+    } catch (err) {
+      setError(failure(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function rename(set: ThemeSetItem, name: string) {
+    setBusy(true);
+    setRenameError("");
+    try {
+      await saveThemeSet({ id: set.id, name: { zh: name, en: name }, dayParts: set.dayParts });
+      setRenaming(null);
+    } catch (err) {
+      setRenameError(failure(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove(set: ThemeSetItem) {
+    setBusy(true);
+    setError("");
+    try {
+      await removeThemeSet(set.id);
+    } catch (err) {
+      setError(failure(err));
+    } finally {
+      setDeleting(null);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="ts-list ts-set-list" role="group" aria-labelledby="ts-group-sets" data-testid="theme-set-library">
+      <div className="ts-set-library__head">
+        <div className="ts-group-head" id="ts-group-sets" data-testid="ts-group-sets">
+          {t.settings.themeScheduleSet}
+        </div>
+        <button type="button" className="doc-btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+          {t.settings.themeSetImport}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          hidden
+          data-testid="theme-set-import-file"
+          onChange={(e) => void importFile(e)}
+        />
+      </div>
+      {error && <div className="set-error">{error}</div>}
+      {themeSetsFailed && <div className="set-error">{t.settings.themeSetsLoadFailed}</div>}
+      {sets.map((set) => {
+        const name = set.name[language];
+        return (
+          <div key={set.id} className="ts-row" data-testid="theme-set-row">
+            <span className="ts-name">{name}</span>
+            <button
+              type="button"
+              className="ts-icon-btn"
+              disabled={set.builtin}
+              aria-label={`${t.settings.themeSetExport} ${name}`}
+              title={t.settings.themeSetExport}
+              onClick={() => downloadText(serializeThemeSet(set), themeSetFilename(set))}
+            >
+              <DownloadIcon size={15} />
+            </button>
+            <button
+              type="button"
+              className="ts-icon-btn"
+              disabled={set.builtin || busy}
+              aria-label={`${t.settings.themeSetRename} ${name}`}
+              title={t.settings.themeSetRename}
+              onClick={() => {
+                setRenameError("");
+                setRenaming(set);
+              }}
+            >
+              <PencilIcon size={15} />
+            </button>
+            <button
+              type="button"
+              className="ts-icon-btn ts-icon-btn--danger"
+              disabled={set.builtin || busy}
+              aria-label={`${t.settings.themeSetDelete} ${name}`}
+              title={t.settings.themeSetDelete}
+              onClick={() => setDeleting(set)}
+            >
+              <TrashIcon size={15} />
+            </button>
+          </div>
+        );
+      })}
+      {renaming && (
+        <ThemeSetNameModal
+          testId="theme-set-rename"
+          initial={renaming.name[language]}
+          confirmLabel={t.profile.save}
+          busy={busy}
+          error={renameError}
+          onCancel={() => setRenaming(null)}
+          onConfirm={(name) => void rename(renaming, name)}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          testId="theme-set-delete-confirm"
+          confirmTestId="theme-set-delete-confirm-btn"
+          danger
+          busy={busy}
+          body={msg.themeSetDeleteConfirm(deleting.name[language])}
+          cancelLabel={t.settings.cancel}
+          confirmLabel={t.settings.themeSetDelete}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => void remove(deleting)}
+        />
+      )}
     </div>
   );
 }

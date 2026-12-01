@@ -70,7 +70,7 @@ import type {
   MemberRelocateResult,
 } from "../types";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
-import type { ThemeSet } from "../lib/themeSets";
+import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
   Api,
   ChatCursor,
@@ -131,6 +131,8 @@ import type {
   ThemeListItem,
   ThemeWriteReceipt,
   ThemeDeleteResult,
+  ThemeSetDeleteResult,
+  ThemeSetWriteReceipt,
   SseConnectionState,
   AccountCostResetReceipt,
   CostResetReceipt,
@@ -204,6 +206,7 @@ import {
   toThemeBundle,
   toThemeListItem,
   toThemeSet,
+  toThemeSetWriteReceipt,
   toThemeWriteReceipt,
   toThemeDeleteResult,
   toLoreEntryPage,
@@ -3192,9 +3195,28 @@ export const httpApi: Api = {
     return wire.map(toThemeListItem);
   },
 
-  async listThemeSets(): Promise<ThemeSet[]> {
+  async listThemeSets(): Promise<ThemeSetItem[]> {
     const wire = unwrap(await client.GET("/api/theme-sets"));
     return wire.map(toThemeSet);
+  },
+
+  async putThemeSet(set: ThemeSet): Promise<ThemeSetWriteReceipt> {
+    const wire = unwrap(
+      await client.PUT("/api/theme-sets/{set_id}", {
+        params: { path: { set_id: set.id } },
+        body: { id: set.id, name: set.name, day_parts: set.dayParts },
+      }),
+    );
+    return toThemeSetWriteReceipt(wire);
+  },
+
+  async deleteThemeSet(id: string): Promise<ThemeSetDeleteResult> {
+    const wire = unwrap(
+      await client.DELETE("/api/theme-sets/{set_id}", {
+        params: { path: { set_id: id } },
+      }),
+    );
+    return { id: wire.id, deleted: wire.deleted, displayThemeSet: wire.display_theme_set };
   },
 
   async getTheme(id: string): Promise<ThemeBundle> {
