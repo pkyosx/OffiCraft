@@ -193,7 +193,7 @@ test("narrow 390: the whole preview panel, close button included, is inside the 
   await page.locator(".md-preview__close").click();
 });
 
-test("narrow 390: the page behind an open preview is held at the top, even when it was left scrolled before opening, except while a text field has focus, and is let go on close", async ({
+test("narrow 390: the page behind an open preview is held at the top, even when it was left scrolled before opening; a scroll while a text field has focus is left alone but a resize still resets it; the page is let go on close", async ({
   mount,
   page,
 }) => {
@@ -223,6 +223,9 @@ test("narrow 390: the page behind an open preview is held at the top, even when 
   });
   await page.waitForTimeout(200);
   expect(await page.evaluate(() => window.scrollY)).toBe(54);
+
+  await page.setViewportSize({ width: NARROW.width, height: NARROW.height - 1 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await preview.unmount();
