@@ -204,8 +204,10 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 	unlockMu := s.settingsWriteMu.Acquire()
 	defer unlockMu()
 	reset := s.displayTheme == themeID
-	schedule := themeScheduleWithout(s.displayThemeSchedule, themeID)
-	scheduleChanged := len(schedule) != len(s.displayThemeSchedule)
+	followed := s.displayThemeSet
+	var schedule []ThemeScheduleEntryDTO
+	var scheduleChanged, setReset bool
+	setsUpdated, setsDeleted := []string{}, []string{}
 	err := s.dal.inTx(func(tx *writeTx) error {
 		deleted, err := deleteCustomThemeOn(tx, themeID)
 		if err != nil {
@@ -214,8 +216,49 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 		if !deleted {
 			return refuseInTx(http.StatusNotFound, "theme '"+themeID+"' not found")
 		}
+		sets, err := listCustomThemeSetsOn(tx)
+		if err != nil {
+			return err
+		}
+		schedule = themeScheduleWithout(s.displayThemeSchedule, themeID)
+		followedCustom := false
+		for _, set := range sets {
+			parts := themeScheduleWithout(set.DayParts, themeID)
+			if set.Id == followed {
+				followedCustom = true
+			}
+			switch {
+			case len(parts) == len(set.DayParts):
+				continue
+			case len(parts) == 0:
+				if _, err := deleteCustomThemeSetOn(tx, set.Id); err != nil {
+					return err
+				}
+				setsDeleted = append(setsDeleted, set.Id)
+				if set.Id == followed {
+					setReset = true
+				}
+			default:
+				set.DayParts = parts
+				if err := putCustomThemeSetOn(tx, set); err != nil {
+					return err
+				}
+				setsUpdated = append(setsUpdated, set.Id)
+			}
+		}
+		scheduleChanged = !sameThemeSchedule(schedule, s.displayThemeSchedule)
+		// A built-in set is never followed with entries removed; a followed
+		// custom set is reset only when the delete removed the set itself.
+		if followed != "" && !followedCustom && scheduleChanged {
+			setReset = true
+		}
 		if reset {
 			if err := putSettingOn(tx, settingDisplayTheme, ""); err != nil {
+				return err
+			}
+		}
+		if setReset {
+			if err := putSettingOn(tx, settingDisplayThemeSet, ""); err != nil {
 				return err
 			}
 		}
@@ -236,15 +279,22 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 		if scheduleChanged {
 			s.displayThemeSchedule = schedule
 		}
+		if setReset {
+			s.displayThemeSet = ""
+		}
 	})
+	themeSet := s.displayThemeSet
 	unlockMu()
-	if reset || scheduleChanged {
+	if reset || scheduleChanged || setReset {
 		s.publishSettings(requestTrigger(r))
 	}
 
 	writeJSON(w, http.StatusOK, themeDeleteResultDTO{
 		ID: themeID, Deleted: true, DisplayThemeReset: reset,
 		DisplayThemeSchedule: append([]ThemeScheduleEntryDTO{}, schedule...),
+		DisplayThemeSet:      themeSet,
+		ThemeSetsUpdated:     setsUpdated,
+		ThemeSetsDeleted:     setsDeleted,
 	})
 }
 

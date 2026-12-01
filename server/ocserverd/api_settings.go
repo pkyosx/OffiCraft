@@ -586,6 +586,10 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			return
 		}
 	}
+	if body.DisplayThemeSet != nil && body.DisplayThemeSchedule != nil {
+		writeError(w, http.StatusUnprocessableEntity, themeSetWithScheduleRefusal)
+		return
+	}
 	var displayThemeSchedule []ThemeScheduleEntryDTO
 	if body.DisplayThemeSchedule != nil {
 		list, err := canonicalThemeSchedule(*body.DisplayThemeSchedule)
@@ -603,6 +607,23 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			return
 		}
 		displayThemeSchedule = list
+	}
+	var displayThemeSet string
+	var followSet *ThemeSetDTO
+	if body.DisplayThemeSet != nil {
+		displayThemeSet = strings.TrimSpace(*body.DisplayThemeSet)
+		if displayThemeSet != "" {
+			set, err := listedThemeSetOn(s.dal.rdb, displayThemeSet)
+			if err != nil {
+				internalError(w, err)
+				return
+			}
+			if set == nil {
+				writeError(w, http.StatusUnprocessableEntity, themeSetUnknownRefusal(displayThemeSet))
+				return
+			}
+			followSet = set
+		}
 	}
 	var displayLanguage string
 	if body.DisplayLanguage != nil {
@@ -805,6 +826,32 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 	if body.DisplayThemeSchedule != nil {
 		put(settingDisplayThemeSchedule, encodeThemeSchedule(displayThemeSchedule),
 			func() { s.displayThemeSchedule = displayThemeSchedule })
+		put(settingDisplayThemeSet, "", func() { s.displayThemeSet = "" })
+	}
+	// The schedule row is written with the set so that, should a later build
+	// stop shipping the set, the schedule falls back to what was followed.
+	followedScheduleWrite := -1
+	var schedule []ThemeScheduleEntryDTO
+	if body.DisplayThemeSet != nil && displayThemeSet != s.displayThemeSet {
+		schedule = append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...)
+		if followSet != nil {
+			followedScheduleWrite = len(writes)
+		}
+		put(settingDisplayThemeSchedule, encodeThemeSchedule(schedule),
+			func() { s.displayThemeSchedule = schedule })
+		put(settingDisplayThemeSet, displayThemeSet, func() { s.displayThemeSet = displayThemeSet })
+	} else if body.DisplayThemeSet != nil && displayThemeSet == "" {
+		// A stored id this build does not list reads as "", so only the row
+		// tells whether "" still has something to clear.
+		stored, err := s.dal.GetSetting(settingDisplayThemeSet)
+		if err != nil {
+			unlockMu()
+			internalError(w, err)
+			return
+		}
+		if stored != nil && *stored != "" {
+			put(settingDisplayThemeSet, "", func() {})
+		}
 	}
 	if body.SuggestedRepliesReplyCard != nil {
 		put(settingSuggestedRepliesReplyCard, encodeSuggestedReplies(suggestedRepliesReplyCard),
@@ -841,6 +888,21 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			}
 			if refusal != "" {
 				return refuseInTx(http.StatusUnprocessableEntity, refusal)
+			}
+		}
+		// The set may have been replaced or deleted since the pre-check, so the
+		// schedule comes from the copy read under the lock its writers hold.
+		if followSet != nil {
+			set, err := listedThemeSetOn(tx, displayThemeSet)
+			if err != nil {
+				return err
+			}
+			if set == nil {
+				return refuseInTx(http.StatusUnprocessableEntity, themeSetUnknownRefusal(displayThemeSet))
+			}
+			if followedScheduleWrite >= 0 {
+				schedule = set.DayParts
+				writes[followedScheduleWrite].value = encodeThemeSchedule(schedule)
 			}
 		}
 		for _, sw := range writes {
@@ -935,6 +997,7 @@ func (s *apiServer) settingsView() settingsDTO {
 		DeveloperMode:                    s.developerMode,
 		DisplaySeasonalTheme:             s.displaySeasonalTheme,
 		DisplayThemeSchedule:             append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...),
+		DisplayThemeSet:                  s.displayThemeSet,
 		// Never null on the wire (spec types these as arrays); copied so no response
 		// shares a slice with the live snapshot.
 		SuggestedRepliesReplyCard:   append([]string{}, s.suggestedRepliesReplyCard...),

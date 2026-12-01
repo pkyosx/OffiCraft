@@ -606,7 +606,7 @@ Open it with the gear in the top bar. It opens over the current tab; click any t
 - **Security settings** — "Your login lifetime", "Member login lifetime", "Machine login lifetime"; with "Developer mode" on, also "Signing keys".
 - **General settings** — The suggested-reply lists and the due-soon lead time.
 - **Advanced settings** — Every other site-wide setting, ending with "Developer mode".
-- **Theme** — Choose a theme, "Switch by time of day", "Animation", "Show seasonal theme", plus adding, importing, exporting, editing and deleting themes.
+- **Theme** — Choose a theme, "Switch by time of day" with its "Set" and the "Save" menu ("Save as new set…", "Update" for your own set), "Animation", "Show seasonal theme", plus adding, importing, exporting, editing and deleting themes, and importing, exporting, renaming and deleting your own theme sets.
 - **User guide** — The guide pages you are reading now. It opens to a list of guide pages; click one to open it. The path at the top of the page is "Settings › User guide › the title of this page", and "User guide" goes back to the list.
 
 For the contents of each page and every setting, see [Settings](settings.md). For themes, see [Themes (look and wording)](theme.md).
@@ -618,7 +618,7 @@ In Settings, the avatar menu and their dialogs, a row or a setting whose title d
 ## Avatar menu
 
 - **Profile** — Your name, which you can "Rename".
-- **Preferences** — "Theme" (opens the theme settings: choose a theme, "Switch by time of day", "Animation", "Show seasonal theme"), "Language" (中文 / English), "Layout" ("Narrow" / "Wide"). Until a language is chosen the console is in English. The login page and the first-time setup page use the station's language once one is chosen, otherwise the language this browser last used; logging out keeps the language.
+- **Preferences** — "Theme" (opens the theme settings: choose a theme, "Switch by time of day" with its "Set", "Animation", "Show seasonal theme"), "Language" (中文 / English), "Layout" ("Narrow" / "Wide"). Until a language is chosen the console is in English. The login page and the first-time setup page use the station's language once one is chosen, otherwise the language this browser last used; logging out keeps the language.
 - **Notification email** — A notification email is required to send notifications. The address is shared with the browser's push service, so use one that can be public; the ⓘ explains this too.
 - **Account security** — "Change password", "Two-factor authentication", "Passkeys". See "Account security and sign-in" on this page and [Protect your studio](security.md).
 - **Log out**

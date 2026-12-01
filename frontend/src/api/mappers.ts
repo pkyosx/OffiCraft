@@ -5,6 +5,7 @@
 // backend only has to return the frozen wire shape — the UI never changes.
 
 import { AVATAR_STATES, type ThemeBundle } from "../lib/themeBundle";
+import type { ThemeSetItem } from "../lib/themeSets";
 import { DEFAULT_DUE_SOON_LEAD_MINUTES } from "../lib/dueDate";
 import type { components } from "./generated/schema";
 import { DOC_CAP_CHARS_DEFAULTS } from "./docCap";
@@ -186,6 +187,7 @@ import type {
   ThemeListItem,
   ThemeWriteReceipt,
   ThemeDeleteResult,
+  ThemeSetWriteReceipt,
   TaskExecutorKind,
   LoreEntryView,
   LoreEntryState,
@@ -1524,6 +1526,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
       start: e.start,
       theme: e.theme,
     })),
+    displayThemeSet: w.display_theme_set ?? "",
     // The first-run onboarding report (T-ba62). Absent/null is the NORMAL
     // state (onboarding never ran on this database) and maps to null — the
     // mapper never manufactures a report, so "no report" can never be
@@ -1555,6 +1558,8 @@ function avatarStateUrlsOf(
 type WireThemeListItem = components["schemas"]["ThemeListItemDTO"];
 type WireThemeWriteReceipt = components["schemas"]["ThemeWriteReceiptDTO"];
 type WireThemeDeleteResult = components["schemas"]["ThemeDeleteResultDTO"];
+type WireThemeSet = components["schemas"]["ThemeSetListItemDTO"];
+type WireThemeSetWriteReceipt = components["schemas"]["ThemeSetWriteReceiptDTO"];
 type WireChatGroups = components["schemas"]["ChatGroupsDTO"];
 type WireChatGroupWrite = components["schemas"]["ChatGroupWriteDTO"];
 
@@ -1626,6 +1631,24 @@ export function toThemeListItem(w: WireThemeListItem): ThemeListItem {
   return { id: w.id, name: w.name };
 }
 
+export function toThemeSet(w: WireThemeSet): ThemeSetItem {
+  return {
+    builtin: w.builtin,
+    id: w.id,
+    name: { zh: w.name.zh, en: w.name.en },
+    dayParts: w.day_parts.map((e) => ({ start: e.start, theme: e.theme })),
+  };
+}
+
+export function toThemeSetWriteReceipt(w: WireThemeSetWriteReceipt): ThemeSetWriteReceipt {
+  return {
+    created: w.created,
+    set: toThemeSet(w.set),
+    displayThemeSet: w.display_theme_set,
+    displayThemeSchedule: w.display_theme_schedule.map((e) => ({ start: e.start, theme: e.theme })),
+  };
+}
+
 /** ThemeWriteReceiptDTO → ThemeWriteReceipt (snake→camel passthrough). */
 export function toThemeWriteReceipt(w: WireThemeWriteReceipt): ThemeWriteReceipt {
   return {
@@ -1651,6 +1674,9 @@ export function toThemeDeleteResult(w: WireThemeDeleteResult): ThemeDeleteResult
         theme: e.theme,
       })),
     }),
+    ...(w.display_theme_set !== undefined && { displayThemeSet: w.display_theme_set }),
+    ...(w.theme_sets_updated !== undefined && { themeSetsUpdated: [...w.theme_sets_updated] }),
+    ...(w.theme_sets_deleted !== undefined && { themeSetsDeleted: [...w.theme_sets_deleted] }),
   };
 }
 

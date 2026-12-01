@@ -155,6 +155,7 @@ type settingsDTO struct {
 	DisplaySeasonalTheme bool `json:"display_seasonal_theme"`
 	// Never null on the wire: [] is "no schedule".
 	DisplayThemeSchedule []ThemeScheduleEntryDTO `json:"display_theme_schedule"`
+	DisplayThemeSet      string                  `json:"display_theme_set"`
 	// 🔴 SuggestedReplies* are never null on the wire (the spec types them as
 	// array); settingsView normalizes them to [].
 	SuggestedRepliesReplyCard   []string `json:"suggested_replies_reply_card"`
@@ -1932,12 +1933,17 @@ type themeWriteReceiptDTO struct {
 
 // themeDeleteResultDTO: deleting the ACTIVE theme resets display.theme to ""
 // in the same request; DisplayThemeReset says so. DisplayThemeSchedule is the
-// schedule after the same request pruned the deleted theme out of it.
+// schedule after the same request pruned the deleted theme out of it, and
+// DisplayThemeSet the set it follows after that prune. ThemeSetsUpdated /
+// ThemeSetsDeleted name the custom sets the same transaction pruned or removed.
 type themeDeleteResultDTO struct {
 	ID                   string                  `json:"id"`
 	Deleted              bool                    `json:"deleted"`
 	DisplayThemeReset    bool                    `json:"display_theme_reset"`
 	DisplayThemeSchedule []ThemeScheduleEntryDTO `json:"display_theme_schedule"`
+	DisplayThemeSet      string                  `json:"display_theme_set"`
+	ThemeSetsUpdated     []string                `json:"theme_sets_updated"`
+	ThemeSetsDeleted     []string                `json:"theme_sets_deleted"`
 }
 
 type docSummaryDTO struct {

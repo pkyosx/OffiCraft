@@ -131,6 +131,7 @@ class HCtx:
     fresh_role: Callable[[], str]
     _attachment: tuple[str, bytes] | None = field(default=None, repr=False)
     _put_theme_id: str | None = field(default=None, repr=False)
+    _put_theme_set_id: str | None = field(default=None, repr=False)
     _avatar_to_delete_url: str | None = field(default=None, repr=False)
     _reorder_step_ids: list[str] = field(default_factory=list, repr=False)
 
@@ -1307,6 +1308,36 @@ def _happy_theme_for_put(ctx: HCtx) -> str:
     if ctx._put_theme_id is None:
         ctx._put_theme_id = _happy_theme(ctx)
     return ctx._put_theme_id
+
+
+def _happy_theme_set_body(set_id: str) -> dict[str, Any]:
+    return {
+        "id": set_id,
+        "name": {"zh": "conf 套組", "en": "conf set"},
+        "day_parts": [
+            {"start": "08:00", "theme": "office-light"},
+            {"start": "20:00", "theme": "office"},
+        ],
+    }
+
+
+def _happy_theme_set(ctx: HCtx) -> str:
+    """A saved custom theme set (owner-written through the real PUT); returns its id."""
+    set_id = f"conf-happy-set-{uuid.uuid4().hex[:8]}"
+    r = ctx.client.put(
+        f"/api/theme-sets/{set_id}",
+        json=_happy_theme_set_body(set_id),
+        headers=_auth(ctx.owner_token),
+    )
+    assert r.status_code == 200, f"happy theme set failed: {r.status_code} {r.text}"
+    return set_id
+
+
+def _happy_theme_set_for_put(ctx: HCtx) -> str:
+    """An id no set carries yet, CACHED so the PUT row's path and body agree."""
+    if ctx._put_theme_set_id is None:
+        ctx._put_theme_set_id = f"conf-happy-new-set-{uuid.uuid4().hex[:8]}"
+    return ctx._put_theme_set_id
 
 
 def _happy_manual(ctx: HCtx) -> str:
@@ -3745,6 +3776,25 @@ HAPPY: dict[str, Happy] = {
         check=lambda _c, r: _expect(
             r, lambda d: d["deleted"] is True and d["display_theme_reset"] is False
         ),
+    ),
+    "GET /api/theme-sets": Happy(
+        path=lambda ctx: (_happy_theme_set(ctx), "/api/theme-sets")[1],
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d[0]["builtin"] is True
+            and any(row["builtin"] is False for row in d),
+        ),
+    ),
+    "PUT /api/theme-sets/{set_id}": Happy(
+        path=lambda ctx: f"/api/theme-sets/{_happy_theme_set_for_put(ctx)}",
+        body=lambda ctx: _happy_theme_set_body(_happy_theme_set_for_put(ctx)),
+        check=lambda _c, r: _expect(
+            r, lambda d: d["created"] is True and d["set"]["builtin"] is False
+        ),
+    ),
+    "DELETE /api/theme-sets/{set_id}": Happy(
+        path=lambda ctx: f"/api/theme-sets/{_happy_theme_set(ctx)}",
+        check=lambda _c, r: _expect(r, lambda d: d["deleted"] is True),
     ),
     "POST /api/task-manuals/{type_key}": Happy(
         # agent floor (owner ruling 2026-07-13): content fields are

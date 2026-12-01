@@ -373,6 +373,7 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.developerMode = auth.developerMode
 	s.displaySeasonalTheme = auth.displaySeasonalTheme
 	s.displayThemeSchedule = auth.displayThemeSchedule
+	s.displayThemeSet = auth.displayThemeSet
 	s.suggestedRepliesReplyCard = auth.suggestedRepliesReplyCard
 	s.suggestedRepliesTaskMessage = auth.suggestedRepliesTaskMessage
 	s.suggestedRepliesLoreMessage = auth.suggestedRepliesLoreMessage

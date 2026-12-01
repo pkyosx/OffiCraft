@@ -1,6 +1,6 @@
 # Themes (look and wording)
 
-After reading this page, you will know which built-in themes exist, how switching by time of day and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
+After reading this page, you will know which built-in themes exist, how switching by time of day, theme sets (built-in and your own) and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
 
 A theme changes only the look and the wording. It does not change where things are on the screen, and it does not change the language. Themes and language are independent of each other; for example, you can use "Office · Light (no background)" with English.
 
@@ -14,9 +14,33 @@ Pressing "Restore default" changes back to the default appearance of a new studi
 
 ## Changing themes automatically by time of day
 
-A newly created studio switches themes by time of day by default: Office · Morning light at 06:00, Office · Dusk at 16:00, and Office · Night lamp at 18:30. When upgrading from an older version, studios that used the dark or light office theme, or had never chosen a theme, are also changed to this default schedule. This conversion happens only once.
+A newly created studio switches themes by time of day by default, following the "Office" theme set: Office · Morning light at 06:00, Office · Dusk at 16:00, and Office · Night lamp at 18:30. When upgrading from an older version, studios that used the dark or light office theme, or had never chosen a theme, are also changed to this default schedule. This conversion happens only once.
 
-You can change the time slots and the theme used for each slot. You can also turn off "Switch by time of day" and use one fixed theme. Times are based on the local time of the device you are using; the setting is saved in the studio, so it is the same on every device.
+You can change the time slots and the theme used for each slot. You can also turn off "Switch by time of day" and use one fixed theme; turning it back on starts from the "Office" set and saves it right away. Times are based on the local time of the device you are using; the setting is saved in the studio, so it is the same on every device.
+
+### Theme sets
+
+A theme set is a ready-made schedule: its times and the theme for each time, picked in one go. While "Switch by time of day" is on, the "Set" menu above the time slots lists the theme sets that come with OffiCraft, then your own; choosing one replaces every slot with that set's times and themes and saves them at once. A set that comes with OffiCraft appears only when every theme it uses is available.
+
+While the schedule follows a set that comes with OffiCraft, a later release that adjusts that set's times or themes is followed automatically. If a release no longer includes the set, the schedule stays as it last was and counts as your own.
+
+Changing any slot by hand turns the menu to "Custom", and saving keeps your own schedule; it no longer follows a set, even if its slots happen to match one. "Restore default" goes back to the "Office" set.
+
+**Your own sets.** Under the time slots, "Save" saves the slots, and the arrow beside it ("More ways to save") opens a small menu: "Save time slots" does the same as "Save"; "Save as new set…" asks for a name and saves the current slots as a new set under that name (the same name in both languages), then follows it; and while the schedule follows one of your own sets and you have changed a slot, 'Update "<set name>"' writes the slots over that set and keeps following it. The menu closes when you pick an item, press Esc or Tab, or click elsewhere. Saving shows no message; only a failure or a slot problem does. In "Settings › Theme", the theme library's "Set" group lists every set: your own can be renamed (again one name for both languages), exported as a file, and deleted (after a confirmation); the ones that come with OffiCraft cannot. If a set was deleted elsewhere, for example in another tab, renaming, updating or deleting it says it no longer exists and does not bring it back. Up to 100 sets of your own can be saved. Deleting the set the schedule follows keeps the slots as your own schedule.
+
+**Exporting and importing sets.** An exported set file carries the set and, in full, every custom theme its slots use, so it can be imported on another studio; themes that come with OffiCraft are not included. "Import set" at the top of the group reads such a file (a file exported by an earlier version, holding only the set, also works) and checks everything before saving anything:
+
+- A theme in the file that this studio does not have is added under its own id. One that this studio already has, with the same content, is used as it is. One whose id this studio already uses for a different theme is matched against this studio's other themes: if one has the same content (for example, the copy an earlier import of the same file added), the imported set uses it; otherwise it is added as a new theme, and the imported set uses that new theme. If a theme this studio has cannot be read for this check, the import is refused.
+- If the set uses a custom theme that is neither in the file nor on this studio, the import is refused and the missing themes are named. A theme in the file that would not import as a theme file on its own, or one listed twice, is refused the same way, with its reason. Unknown wording codes in a theme are dropped, and the import says which, as for a theme file.
+- If this studio already has a set with the same names and slots (after the themes are matched as above), the import says so and saves nothing, so importing the same file again adds nothing. If the set's id is taken by a different set, the set is saved under a new id, so nothing is replaced.
+- The limits of 100 custom themes and 100 sets of your own are checked before anything is saved.
+- If saving fails partway, the message names the themes that were already added.
+
+An imported set is not followed automatically; pick it in the "Set" menu.
+
+Deleting a custom theme removes its slots from the schedule and from your own sets in the same step; a set left with fewer than two slots is deleted. If the schedule followed a set that comes with OffiCraft, the menu turns to "Custom"; if it followed one of your own sets that still has two or more slots, it keeps following that set with the slots that are left.
+
+Mira can manage sets for you as well: she can list the sets and their times, save, change or delete your own sets, and switch the schedule to a set by its id from that list.
 
 ## Turning off seasonal themes
 

@@ -165,6 +165,10 @@ const (
 	settingDisplaySeasonalTheme = "display.seasonal_theme"
 
 	settingDisplayThemeSchedule = "display.theme_schedule"
+	// display.theme_set: the theme set the schedule follows, "" = none. While it
+	// names a listed set, the schedule is that set's day parts as THIS build
+	// ships them; the stored schedule row is only what an unlisted id falls back to.
+	settingDisplayThemeSet = "display.theme_set"
 	// suggested_replies.*: ONE KEY PER BOX (owner ruling) — the three boxes are
 	// different conversations, and separate rows keep changing one list a single
 	// write instead of an unlocked read-modify-write over a shared blob.
@@ -309,6 +313,7 @@ type authSettings struct {
 	developerMode                    bool
 	displaySeasonalTheme             bool
 	displayThemeSchedule             []ThemeScheduleEntryDTO
+	displayThemeSet                  string
 
 	suggestedRepliesReplyCard   []string
 	suggestedRepliesTaskMessage []string
@@ -363,18 +368,24 @@ func canonicalThemeSchedule(in []ThemeScheduleEntryDTO) ([]ThemeScheduleEntryDTO
 	if len(in) < minThemeScheduleEntries || len(in) > maxThemeScheduleEntries {
 		return nil, errors.New(themeScheduleCountRefusal)
 	}
+	return sortedDayParts(in, "display_theme_schedule")
+}
+
+// sortedDayParts is the per-entry rule a schedule and a theme set's day_parts
+// share; field names the list in the refusal.
+func sortedDayParts(in []ThemeScheduleEntryDTO, field string) ([]ThemeScheduleEntryDTO, error) {
 	out := append([]ThemeScheduleEntryDTO{}, in...)
 	seen := map[string]bool{}
 	for _, e := range out {
 		if !themeScheduleStartRE.MatchString(e.Start) {
-			return nil, fmt.Errorf("display_theme_schedule start must be HH:MM, 00:00 through 23:59: %q", e.Start)
+			return nil, fmt.Errorf("%s start must be HH:MM, 00:00 through 23:59: %q", field, e.Start)
 		}
 		if seen[e.Start] {
-			return nil, fmt.Errorf("display_theme_schedule starts must be unique: %q appears twice", e.Start)
+			return nil, fmt.Errorf("%s starts must be unique: %q appears twice", field, e.Start)
 		}
 		seen[e.Start] = true
 		if e.Theme == "" {
-			return nil, errors.New("display_theme_schedule theme must not be empty")
+			return nil, fmt.Errorf("%s theme must not be empty", field)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Start < out[j].Start })
@@ -384,6 +395,10 @@ func canonicalThemeSchedule(in []ThemeScheduleEntryDTO) ([]ThemeScheduleEntryDTO
 // themeScheduleRefusalOn returns "" when every entry's theme is a built-in or
 // a stored custom theme, else the 422 message naming the first that is not.
 func themeScheduleRefusalOn(q sqlRowQuerier, list []ThemeScheduleEntryDTO) (string, error) {
+	return dayPartThemeRefusalOn(q, list, "display_theme_schedule")
+}
+
+func dayPartThemeRefusalOn(q sqlRowQuerier, list []ThemeScheduleEntryDTO, field string) (string, error) {
 	for _, e := range list {
 		if displayThemeAllowed[e.Theme] {
 			continue
@@ -393,7 +408,7 @@ func themeScheduleRefusalOn(q sqlRowQuerier, list []ThemeScheduleEntryDTO) (stri
 			return "", err
 		}
 		if row == nil {
-			return fmt.Sprintf("display_theme_schedule theme must be a built-in theme id or an existing custom theme id: %q", e.Theme), nil
+			return fmt.Sprintf("%s theme must be a built-in theme id or an existing custom theme id: %q", field, e.Theme), nil
 		}
 	}
 	return "", nil
@@ -412,6 +427,18 @@ func themeScheduleWithout(list []ThemeScheduleEntryDTO, themeID string) []ThemeS
 		return []ThemeScheduleEntryDTO{}
 	}
 	return out
+}
+
+func sameThemeSchedule(a, b []ThemeScheduleEntryDTO) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func encodeThemeSchedule(list []ThemeScheduleEntryDTO) string {
@@ -891,6 +918,18 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 			return out, fmt.Errorf("settings %s: %v", settingDisplayThemeSchedule, derr)
 		}
 		out.displayThemeSchedule = list
+	}
+	if v, err := d.GetSetting(settingDisplayThemeSet); err != nil {
+		return out, err
+	} else if v != nil && *v != "" {
+		set, err := listedThemeSetOn(d.rdb, *v)
+		if err != nil {
+			return out, err
+		}
+		if set != nil {
+			out.displayThemeSet = set.Id
+			out.displayThemeSchedule = set.DayParts
+		}
 	}
 	if v, err := d.GetSetting(settingOwnerName); err != nil {
 		return out, err

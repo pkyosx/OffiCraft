@@ -116,6 +116,8 @@ import type {
   ThemeListItem,
   ThemeWriteReceipt,
   ThemeDeleteResult,
+  ThemeSetDeleteResult,
+  ThemeSetWriteReceipt,
   SseConnectionState,
   AccountCostResetReceipt,
   CostResetReceipt,
@@ -304,9 +306,19 @@ import { isBuiltinTheme, isBundledBuiltinTheme } from "../lib/themeBundleCore";
 import {
   DEFAULT_DISPLAY_THEME,
   DEFAULT_THEME_SCHEDULE,
+  DEFAULT_THEME_SET,
   MIN_SCHEDULE_ENTRIES,
   themeScheduleProblem,
 } from "../lib/themeSchedule";
+import {
+  BUILTIN_THEME_SETS,
+  MAX_CUSTOM_THEME_SETS,
+  availableThemeSets,
+  canonicalThemeSet,
+  themeSetProblem,
+  type ThemeSet,
+  type ThemeSetItem,
+} from "../lib/themeSets";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 
 // The always-present server-self machine id (mirrors the server seed):
@@ -2841,6 +2853,7 @@ const DEFAULT_MOCK_SETTINGS = {
     start: string;
     theme: string;
   }[],
+  display_theme_set: DEFAULT_THEME_SET as string,
   // The first-run onboarding report (T-ba62). Null in the mock and staying
   // that way: mock mode is a healthy studio, and a seeded FAILED report would
   // hang the "your studio is broken" banner over every mock page. Declared
@@ -2859,6 +2872,7 @@ const DEFAULT_MOCK_SETTINGS = {
 // gone from SettingsDTO, so the mock must not keep a second copy of them
 // there either — one store, or the two would disagree.
 const mockThemes = new Map<string, ThemeBundle>();
+let mockCustomThemeSets: ThemeSet[] = [];
 
 /** The saved theme ids, for the `display_theme` check ("" | office | a saved
  * id). Reads the theme STORE, never a settings field — after T-83ef there is
@@ -7611,6 +7625,69 @@ const mockApiImpl = {
     return [...mockThemes.values()].map((t) => ({ id: t.id, name: t.name }));
   },
 
+  async listThemeSets(): Promise<ThemeSetItem[]> {
+    return structuredClone(mockListedThemeSets());
+  },
+
+  async putThemeSet(raw: ThemeSet): Promise<ThemeSetWriteReceipt> {
+    const where = `http 422 for PUT /api/theme-sets/${raw.id}`;
+    if (BUILTIN_THEME_SETS.some((b) => b.id === raw.id)) {
+      throw mockApiError(where, 422, `"${raw.id}" is a built-in theme set id; a custom set needs its own id`);
+    }
+    const problem = themeSetProblem(raw);
+    if (problem) throw mockApiError(where, 422, problem);
+    const set = canonicalThemeSet(raw);
+    const missing = set.dayParts.find((p) => !mockThemeExists(p.theme));
+    if (missing) {
+      throw mockApiError(
+        where,
+        422,
+        `theme set "${set.id}": day_parts theme must be a built-in theme id or an existing custom theme id: "${missing.theme}"`
+      );
+    }
+    const at = mockCustomThemeSets.findIndex((s) => s.id === set.id);
+    if (at < 0 && mockCustomThemeSets.length >= MAX_CUSTOM_THEME_SETS) {
+      throw mockApiError(
+        where,
+        422,
+        `at most ${MAX_CUSTOM_THEME_SETS} custom theme sets may be saved — delete one first`
+      );
+    }
+    if (at < 0) mockCustomThemeSets = [...mockCustomThemeSets, set];
+    else mockCustomThemeSets = mockCustomThemeSets.map((s, i) => (i === at ? set : s));
+    if (mockServerSettings.display_theme_set === set.id) {
+      const changed =
+        JSON.stringify(mockServerSettings.display_theme_schedule) !== JSON.stringify(set.dayParts);
+      mockServerSettings.display_theme_schedule = structuredClone(set.dayParts);
+      if (changed) emitTopic("settings");
+    }
+    return {
+      created: at < 0,
+      set: { ...structuredClone(set), builtin: false },
+      displayThemeSet: mockServerSettings.display_theme_set,
+      displayThemeSchedule: structuredClone(mockServerSettings.display_theme_schedule),
+    };
+  },
+
+  async deleteThemeSet(id: string): Promise<ThemeSetDeleteResult> {
+    if (BUILTIN_THEME_SETS.some((b) => b.id === id)) {
+      throw mockApiError(
+        `http 422 for DELETE /api/theme-sets/${id}`,
+        422,
+        `"${id}" is a built-in theme set and cannot be deleted`
+      );
+    }
+    if (!mockCustomThemeSets.some((s) => s.id === id)) {
+      throw mockApiError(`http 404 for DELETE /api/theme-sets/${id}`, 404, `theme set '${id}' not found`);
+    }
+    mockCustomThemeSets = mockCustomThemeSets.filter((s) => s.id !== id);
+    if (mockServerSettings.display_theme_set === id) {
+      mockServerSettings.display_theme_set = "";
+      emitTopic("settings");
+    }
+    return { id, deleted: true, displayThemeSet: mockServerSettings.display_theme_set };
+  },
+
   async getTheme(id: string): Promise<ThemeBundle> {
     const found = mockThemes.get(id);
     if (!found) {
@@ -7692,10 +7769,33 @@ const mockApiImpl = {
     // caller learns its theme changed without re-reading settings.
     const displayThemeReset = mockServerSettings.display_theme === id;
     if (displayThemeReset) mockServerSettings.display_theme = "";
-    const left = mockServerSettings.display_theme_schedule.filter((e) => e.theme !== id);
-    const scheduleBefore = mockServerSettings.display_theme_schedule.length;
-    mockServerSettings.display_theme_schedule = left.length < MIN_SCHEDULE_ENTRIES ? [] : left;
-    if (displayThemeReset || mockServerSettings.display_theme_schedule.length !== scheduleBefore) {
+    const without = (parts: readonly { start: string; theme: string }[]) => {
+      const left = parts.filter((e) => e.theme !== id);
+      return left.length < MIN_SCHEDULE_ENTRIES ? [] : left;
+    };
+    const followed = mockServerSettings.display_theme_set;
+    const scheduleBefore = mockServerSettings.display_theme_schedule;
+    const schedule = without(scheduleBefore);
+    let setReset = false;
+    const themeSetsUpdated: string[] = [];
+    const themeSetsDeleted: string[] = [];
+    const followedCustom = mockCustomThemeSets.some((set) => set.id === followed);
+    mockCustomThemeSets = mockCustomThemeSets.flatMap((set) => {
+      const parts = without(set.dayParts);
+      if (parts.length === set.dayParts.length) return [set];
+      if (parts.length === 0) {
+        themeSetsDeleted.push(set.id);
+        if (set.id === followed) setReset = true;
+        return [];
+      }
+      themeSetsUpdated.push(set.id);
+      return [{ ...set, dayParts: parts }];
+    });
+    const scheduleChanged = JSON.stringify(schedule) !== JSON.stringify(scheduleBefore);
+    if (followed !== "" && !followedCustom && scheduleChanged) setReset = true;
+    mockServerSettings.display_theme_schedule = schedule;
+    if (setReset) mockServerSettings.display_theme_set = "";
+    if (displayThemeReset || scheduleChanged || setReset) {
       emitTopic("settings");
     }
     return {
@@ -7703,6 +7803,9 @@ const mockApiImpl = {
       deleted: true,
       displayThemeReset,
       displayThemeSchedule: structuredClone(mockServerSettings.display_theme_schedule),
+      displayThemeSet: mockServerSettings.display_theme_set,
+      themeSetsUpdated,
+      themeSetsDeleted,
     };
   },
 
@@ -7714,6 +7817,23 @@ const mockApiImpl = {
     patch: ServerSettingsPatch
   ): Promise<ServerSettingsView> {
     // Validate BOTH fields before writing anything (server parity).
+    if (patch.displayThemeSet !== undefined) {
+      if (patch.displayThemeSchedule !== undefined) {
+        throw mockApiError(
+          "http 422 for PATCH /api/settings",
+          422,
+          "display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"
+        );
+      }
+      const id = patch.displayThemeSet.trim();
+      if (id !== "" && !mockListedThemeSets().some((s) => s.id === id)) {
+        throw mockApiError(
+          "http 422 for PATCH /api/settings",
+          422,
+          `display_theme_set must be "" or a theme set id list_theme_sets lists: "${id}"`
+        );
+      }
+    }
     if (patch.ownerTokenTtl !== undefined && !TOKEN_TTL_CHOICES.has(patch.ownerTokenTtl)) {
       throw mockApiError(
         "http 422 for PATCH /api/settings",
@@ -8231,6 +8351,15 @@ const mockApiImpl = {
         );
       }
       mockServerSettings.display_theme_schedule = list.sort((a, b) => (a.start < b.start ? -1 : 1));
+      mockServerSettings.display_theme_set = "";
+    }
+    if (patch.displayThemeSet !== undefined) {
+      const id = patch.displayThemeSet.trim();
+      if (id !== "") {
+        const set = mockListedThemeSets().find((s) => s.id === id);
+        mockServerSettings.display_theme_schedule = set!.dayParts.map((e) => ({ ...e }));
+      }
+      mockServerSettings.display_theme_set = id;
     }
     // onboarding_dismissed (T-0648) — server parity: the stamp lives ON the
     // report row, and only a `failed` report has a banner up to close. Every
@@ -8993,6 +9122,18 @@ const MOCK_ACCELERATED_STOP_NEEDS_LIVE_SESSION =
 export function __setMockNoAppearance(): void {
   mockServerSettings.display_theme = "";
   mockServerSettings.display_theme_schedule = [];
+  mockServerSettings.display_theme_set = "";
+}
+
+function mockThemeExists(id: string): boolean {
+  return isBuiltinTheme(id) || isBundledBuiltinTheme(id) || mockThemes.has(id);
+}
+
+function mockListedThemeSets(): ThemeSetItem[] {
+  return [
+    ...availableThemeSets(BUILTIN_THEME_SETS, mockThemeExists).map((s) => ({ ...s, builtin: true })),
+    ...mockCustomThemeSets.map((s) => ({ ...s, builtin: false })),
+  ];
 }
 
 export function __resetMock(): void {
@@ -9046,6 +9187,7 @@ export function __resetMock(): void {
   // clears them — the reset hook has to name the store explicitly or a theme
   // saved in one test leaks into the next.
   mockThemes.clear();
+  mockCustomThemeSets = [];
   activationPendingNext = false;
   relocationPendingNext = false;
   relocationDeferredNext = false;

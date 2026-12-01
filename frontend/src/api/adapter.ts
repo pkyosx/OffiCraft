@@ -10,6 +10,7 @@
 import type { DiffParams } from "../lib/diffLink";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type { ThemeScheduleEntry } from "../lib/themeSchedule";
+import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
   Member,
   MemberActivity,
@@ -1278,6 +1279,29 @@ export interface ThemeDeleteResult {
   /** The schedule after the server pruned the deleted theme out of it;
    * undefined from a server that has no schedule. */
   displayThemeSchedule?: ThemeScheduleEntry[];
+  /** The theme set the schedule follows after that prune; "" once the prune
+   * changed it. Undefined from a server that has no theme sets. */
+  displayThemeSet?: string;
+  /** Custom sets that lost the deleted theme's day parts and kept 2 or more. */
+  themeSetsUpdated?: string[];
+  /** Custom sets the delete removed (left with fewer than 2 day parts). */
+  themeSetsDeleted?: string[];
+}
+
+/** PUT /api/theme-sets/{id}: the set as stored, whether it was new, and the
+ * schedule settings after the write (the followed set's new day parts). */
+export interface ThemeSetWriteReceipt {
+  created: boolean;
+  set: ThemeSetItem;
+  displayThemeSet: string;
+  displayThemeSchedule: ThemeScheduleEntry[];
+}
+
+/** DELETE /api/theme-sets/{id}: displayThemeSet is "" when it followed this set. */
+export interface ThemeSetDeleteResult {
+  id: string;
+  deleted: boolean;
+  displayThemeSet: string;
 }
 
 /** The owner-adjustable server settings in view-model form (`/api/settings`). */
@@ -1442,6 +1466,9 @@ export interface ServerSettingsView {
   displaySeasonalTheme: boolean;
   /** display_theme_schedule, sorted by start; [] = no schedule. */
   displayThemeSchedule: ThemeScheduleEntry[];
+  /** The theme set the schedule follows (listThemeSets), "" = the owner's own
+   * schedule or none. */
+  displayThemeSet: string;
   /** The automatic first-run onboarding report (T-ba62), or null when
    * onboarding never ran on this server (an install predating it, or a
    * database that already had a password). This is how the cockpit can say
@@ -1580,8 +1607,12 @@ export interface ServerSettingsPatch {
   displayWide?: boolean;
   /** Turn the built-in seasonal theme on/off. Omit to leave it unchanged. */
   displaySeasonalTheme?: boolean;
-  /** Replace the schedule wholesale; [] turns it off. */
+  /** Replace the schedule wholesale; [] turns it off. Resets displayThemeSet
+   * to "". */
   displayThemeSchedule?: ThemeScheduleEntry[];
+  /** Follow a theme set: the schedule becomes its day parts. "" keeps the
+   * schedule as the owner's own. Never sent with displayThemeSchedule. */
+  displayThemeSet?: string;
   /** Dismiss (true) or un-dismiss (false) the first-run onboarding banner
    * (T-0648) — it stamps / clears `dismissedAt` on the ONE onboarding report,
    * so 「不再顯示」 outlives the tab it was pressed in. 409 when there is no
@@ -3452,6 +3483,13 @@ export interface Api {
    * {@link getTheme}.
    */
   listThemes(): Promise<ThemeListItem[]>;
+  /** Every theme set (`GET /api/theme-sets`): the built-in ones whose themes
+   * all exist, then the custom ones in first-saved order. */
+  listThemeSets(): Promise<ThemeSetItem[]>;
+  /** Create or replace one custom set (`PUT /api/theme-sets/{id}`); 422 throws. */
+  putThemeSet(set: ThemeSet): Promise<ThemeSetWriteReceipt>;
+  /** Delete one custom set (`DELETE /api/theme-sets/{id}`); built-in 422, unknown 404. */
+  deleteThemeSet(id: string): Promise<ThemeSetDeleteResult>;
   /**
    * Read ONE saved custom theme IN FULL (`GET /api/themes/{theme_id}`) — the
    * per-item read that makes "edit one theme" possible without pulling every

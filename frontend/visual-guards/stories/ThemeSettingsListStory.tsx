@@ -40,6 +40,14 @@ const AURORA: ThemeBundle = {
 export function ThemeSettingsListStory({ builtin = "office" }: { builtin?: string }) {
   const seed = async () => {
     await mockApi.putTheme(AURORA);
+    await mockApi.putThemeSet({
+      id: "evening",
+      name: { zh: "傍晚到深夜的長名稱套組", en: "Evening into late night" },
+      dayParts: [
+        { start: "08:00", theme: "office-light" },
+        { start: "21:00", theme: "aurora" },
+      ],
+    });
     await mockApi.patchServerSettings({ displayTheme: builtin, displayThemeSchedule: [] });
     setToken("ct-owner-token");
   };

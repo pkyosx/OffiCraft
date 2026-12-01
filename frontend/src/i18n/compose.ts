@@ -219,6 +219,13 @@ export interface Messages {
   // ── settings ──
   themeImportSkipped: (count: number, sample: string[]) => string;
   themeDeleteConfirm: (name: string) => string;
+  themeSetDeleteConfirm: (name: string) => string;
+  themeSetUpdateNamed: (name: string) => string;
+  themeSetImportMissing: (themes: string[]) => string;
+  themeSetImportThemeInvalid: (theme: string, reason: string) => string;
+  themeSetImportThemeLimit: (adding: number) => string;
+  /** `added`: the themes written before the failure. */
+  themeSetImportPartial: (reason: string, added: string[]) => string;
   /** `tag` is the 依時段 / 應景 note the row shows, when it shows one. */
   themeEntryLabel: (name: string, tag?: string | null) => string;
   deleteRoleConfirm: (name: string) => string;
@@ -770,6 +777,17 @@ export function makeMessages(t: Dict, language: Lang): Messages {
 
     themeDeleteConfirm: (name) =>
       `${set.themeDeleteConfirmLead}${name}${set.themeDeleteConfirmTail}`,
+    themeSetDeleteConfirm: (name) =>
+      `${set.themeSetDeleteConfirmLead}${name}${set.themeSetDeleteConfirmTail}`,
+    themeSetUpdateNamed: (name) => `${set.themeSetUpdateNamedLead}${name}${set.themeSetUpdateNamedTail}`,
+    themeSetImportMissing: (themes) =>
+      `${set.themeSetImportMissingLead}${sp}${themes.join(listSep)}${set.themeSetImportMissingTail}`,
+    themeSetImportThemeInvalid: (theme, reason) =>
+      `${set.themeSetImportThemeInvalidLead}${theme}${set.themeSetImportThemeInvalidMid}${sp}${reason}`,
+    themeSetImportThemeLimit: (adding) =>
+      `${set.themeSetImportThemeLimitLead}${sp}${adding}${sp}${set.themeSetImportThemeLimitTail}`,
+    themeSetImportPartial: (reason, added) =>
+      `${set.themeSetImportPartialLead}${sp}${reason}${set.themeSetImportPartialMid}${sp}${added.join(listSep)}${set.themeSetImportPartialTail}`,
     themeEntryLabel: (name, tag) =>
       `${prof.themeEntryLabelLead}${name}${
         tag ? `${prof.themeEntryLabelTagLead}${tag}${prof.themeEntryLabelTagTail}` : ""

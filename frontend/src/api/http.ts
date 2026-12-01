@@ -70,6 +70,7 @@ import type {
   MemberRelocateResult,
 } from "../types";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
+import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
 import type {
   Api,
   ChatCursor,
@@ -130,6 +131,8 @@ import type {
   ThemeListItem,
   ThemeWriteReceipt,
   ThemeDeleteResult,
+  ThemeSetDeleteResult,
+  ThemeSetWriteReceipt,
   SseConnectionState,
   AccountCostResetReceipt,
   CostResetReceipt,
@@ -202,6 +205,8 @@ import {
   fromTaskReassignInput,
   toThemeBundle,
   toThemeListItem,
+  toThemeSet,
+  toThemeSetWriteReceipt,
   toThemeWriteReceipt,
   toThemeDeleteResult,
   toLoreEntryPage,
@@ -3038,6 +3043,7 @@ export const httpApi: Api = {
       display_wide?: boolean;
       display_seasonal_theme?: boolean;
       display_theme_schedule?: { start: string; theme: string }[];
+      display_theme_set?: string;
       onboarding_dismissed?: boolean;
     } = {};
     if (patch.ownerTokenTtl !== undefined)
@@ -3148,6 +3154,9 @@ export const httpApi: Api = {
     if (patch.displayThemeSchedule !== undefined) {
       body.display_theme_schedule = patch.displayThemeSchedule;
     }
+    if (patch.displayThemeSet !== undefined) {
+      body.display_theme_set = patch.displayThemeSet;
+    }
     if (patch.onboardingDismissed !== undefined) {
       body.onboarding_dismissed = patch.onboardingDismissed;
     }
@@ -3184,6 +3193,30 @@ export const httpApi: Api = {
     // resource exists to stop serving. One theme in full = getTheme.
     const wire = unwrap(await client.GET("/api/themes"));
     return wire.map(toThemeListItem);
+  },
+
+  async listThemeSets(): Promise<ThemeSetItem[]> {
+    const wire = unwrap(await client.GET("/api/theme-sets"));
+    return wire.map(toThemeSet);
+  },
+
+  async putThemeSet(set: ThemeSet): Promise<ThemeSetWriteReceipt> {
+    const wire = unwrap(
+      await client.PUT("/api/theme-sets/{set_id}", {
+        params: { path: { set_id: set.id } },
+        body: { id: set.id, name: set.name, day_parts: set.dayParts },
+      }),
+    );
+    return toThemeSetWriteReceipt(wire);
+  },
+
+  async deleteThemeSet(id: string): Promise<ThemeSetDeleteResult> {
+    const wire = unwrap(
+      await client.DELETE("/api/theme-sets/{set_id}", {
+        params: { path: { set_id: id } },
+      }),
+    );
+    return { id: wire.id, deleted: wire.deleted, displayThemeSet: wire.display_theme_set };
   },
 
   async getTheme(id: string): Promise<ThemeBundle> {
