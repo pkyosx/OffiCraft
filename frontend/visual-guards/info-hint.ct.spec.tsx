@@ -123,17 +123,21 @@ for (const width of [390, 1440]) {
       await expect(row).toBeVisible();
     });
 
-    test("頭像選單: tapping a row's ⓘ shows its text inside the viewport and stays on the first level", async ({ mount, page }) => {
+    test("頭像選單與通知信箱頁面: ⓘ 說明包含寄送通知所需資訊", async ({ mount, page }) => {
       await mount(<InfoHintStory mode="menu" />);
       await expect(page.getByRole("button", { name: zh.profile.accountSecurity }).getByTestId("info-hint")).toHaveCount(0);
       const row = page.getByRole("button", { name: zh.profile.pushContactEmail });
-      await expect(row).toHaveAccessibleDescription(`${zh.profile.pushContactEmailUnsetWarning} ${zh.profile.pushContactEmailPrivacy}`);
+      await expect(row).toHaveAccessibleDescription(zh.profile.pushContactEmailPrivacy);
       const icon = row.getByTestId("info-hint");
       await icon.click();
       await expectAnchored(page, icon);
       await expect(page.getByRole("tooltip")).toHaveText(zh.profile.pushContactEmailPrivacy);
       await expect(page.locator(".profile-dd__back")).toHaveCount(0);
-      await expect(page.getByText(zh.profile.pushContactEmailUnsetWarning)).toBeVisible();
+      await row.click();
+      const fieldIcon = page.locator(".profile-dd__field-label").getByTestId("info-hint");
+      await fieldIcon.click();
+      await expectAnchored(page, fieldIcon);
+      await expect(page.getByRole("tooltip")).toHaveText(zh.profile.pushContactEmailPrivacy);
     });
 
     test("對話框: Esc closes only the bubble, and the next Esc closes the dialog", async ({ mount, page }) => {
