@@ -435,7 +435,6 @@ function SharedDocEditOverlay({
       onClose={close}
       closeLabel={d.cancel}
       closeDisabled={busy}
-      dismissOnBackdrop={false}
       testId="shared-doc-edit-overlay"
     >
       <div className="md-preview__body shared-docs__overlay-body">{body}</div>

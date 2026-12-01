@@ -2408,7 +2408,6 @@ function LoreEditWindow({
       onClose={close}
       closeLabel={t.lore.editCancel}
       closeDisabled={saving}
-      dismissOnBackdrop={false}
       testId="lore-edit-window"
     >
       <div className="md-preview__body lore-row__editor" data-testid="lore-editor">

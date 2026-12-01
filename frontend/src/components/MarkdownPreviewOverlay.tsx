@@ -5,10 +5,9 @@
 // actions: the header keeps a 下載 button (the same authed blob URL with a
 // download attribute) alongside the render.
 //
-// Self-contained (click backdrop / × / Esc closes; a click on the
-// panel does not dismiss): the caller holds the open state and passes the blob's
-// serve url + display title. Shared by the chat attachment strip AND the task
-// artifact popover — one preview surface, not two.
+// The caller holds the open state and passes the blob's serve url + display title.
+// Shared by the chat attachment strip AND the task artifact popover — one
+// preview surface, not two.
 //
 // FOUR SOURCE MODES (one surface, still not four):
 //   - `url`      — a stored blob, fetched as text (or rendered as an image when
@@ -59,7 +58,7 @@
 // T-f014 — this is now the ONLY full-size image surface in the cockpit. The old
 // Lightbox overlay and its stylesheet block are gone; every image (stored or staged
 // composer preview) opens here and therefore gets the same shell: filename in
-// the header, 下載, close, Esc/backdrop dismissal and the zoom controls.
+// the header, 下載, × / Esc dismissal and the zoom controls.
 
 import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -930,6 +929,8 @@ export function MarkdownPreviewOverlay({
  * the top layer, and focus in on open / back on close. MarkdownPreviewOverlay
  * is its main tenant; the 收藏 edit overlay is the other, so the two cannot
  * drift into two looks.
+ *
+ * Only × and Esc close it; a backdrop click does nothing (owner ruling).
  */
 export function PreviewShell({
   title,
@@ -937,7 +938,6 @@ export function PreviewShell({
   onClose,
   closeLabel,
   closeDisabled,
-  dismissOnBackdrop = true,
   headerExtra,
   actions,
   testId,
@@ -949,7 +949,6 @@ export function PreviewShell({
   onClose: () => void;
   closeLabel: string;
   closeDisabled?: boolean;
-  dismissOnBackdrop?: boolean;
   headerExtra?: ReactNode;
   actions?: ReactNode;
   testId?: string;
@@ -1032,7 +1031,6 @@ export function PreviewShell({
       aria-modal="true"
       aria-label={title}
       data-testid={testId}
-      onClick={dismissOnBackdrop ? onClose : undefined}
     >
       <div
         className={"md-preview__panel" + (frame ? " md-preview__panel--frame" : "")}

@@ -23,8 +23,7 @@
 // the backdrop would silently reset to home while the reader was reading, and
 // the Back button would restore a position they never left. Back therefore does
 // what it did before the click, and a refresh reloads the page the reader was
-// on with no modal. The way out of the modal is Esc, the ×, or the backdrop —
-// the same three ways out every other overlay in the cockpit offers.
+// on with no modal. The way out of the modal is Esc or the ×.
 
 import { useCallback, useMemo, useState } from "react";
 import type { ReactNode } from "react";
