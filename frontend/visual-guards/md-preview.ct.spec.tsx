@@ -193,6 +193,29 @@ test("narrow 390: the whole preview panel, close button included, is inside the 
   await page.locator(".md-preview__close").click();
 });
 
+test("narrow 390: the page behind an open preview is held at the top, even when it was left scrolled before opening", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize(NARROW);
+  const pageHeight = await page.evaluate(() => {
+    const filler = document.createElement("div");
+    filler.style.height = "3000px";
+    document.body.appendChild(filler);
+    window.scrollTo(0, 54);
+    return document.scrollingElement!.scrollHeight;
+  });
+  expect(pageHeight).toBeGreaterThan(NARROW.height + 54);
+  expect(await page.evaluate(() => window.scrollY)).toBe(54);
+
+  await mount(<MarkdownPreviewStory />);
+  await expect(page.locator(".md-preview__panel")).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.evaluate(() => window.scrollTo(0, 54));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
 // DoD ② — a document taller than one screen is readable to its LAST line. The
 // assertion is "the sentinel line is inside the body's own box after scrolling",
 // which is the user-facing question; `overflow-y: auto` in the stylesheet is a

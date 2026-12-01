@@ -305,6 +305,8 @@ describe("LorePage — 變灰", () => {
     expect(rowById(container, "mid").getAttribute("role")).toBe("button");
     fireEvent.click(editWindow());
     expect(rowById(container, "mid").dataset.folded).toBe("true");
+    fireEvent.click(screen.getByTestId("lore-edit-window"));
+    expect(editWindow().querySelector<HTMLTextAreaElement>('[data-testid="lore-edit-body"]')!.value).toBe("改到一半");
     fireEvent.click(editWindow().querySelector('[data-testid="lore-edit-cancel"]')!);
     expect(screen.queryByTestId("lore-edit-window")).toBeNull();
     expect(document.activeElement).toBe(pencil);

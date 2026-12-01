@@ -73,7 +73,7 @@ MarkdownPreviewOverlay 是唯一的全幅面，props 是互斥的 url+attachment
 
 單指 touch 交給圖片自己的原生捲動，避免 double-apply；雙指由 overlay 接管，frame 用 touch-action: pan-x pan-y，並以 non-passive touch handler 改 zoom。iOS 的 gesture 事件與 touch 事件用互斥旗標；不可用 user-scalable=no 或 maximum-scale=1 禁掉整頁縮放。
 
-外殼是同檔的 `PreviewShell`（portal、panel、header、×、Esc 層、開關時的 focus），收藏的編輯 overlay 也穿它，不再手抄 `.md-preview` markup。header 在桌面是一行（圖示＋檔名在左、控制鈕在右、× 最右）；≤720px 時控制鈕留在第一行靠右、× 仍在最右，檔名換到第二行佔滿 header 寬、最多兩行後省略（owner：手機上圖示越來越多，檔名被擠到看不到）。所有穿 PreviewShell 的 header（檔案預覽、比較、收藏編輯、傳承編輯）共用這份排法，CT `share-link-dialog` 在 320／390／1440 中英量。overlay portal 到 document.body，避免宿主 stacking context 困住它；需要 click-outside 的 caller 以 .md-preview 選擇器辨識，不再靠 ancestor contains。render 與 CT 查詢從 document.body/page 找 overlay。圖片、文件都要戴共用 .doc-md；source 開 breaks，url 不開。圖片展開鈕只在有本文的 incoming bubble，位置由 bubble padding 讓位。
+外殼是同檔的 `PreviewShell`（portal、panel、header、×、Esc 層、開關時的 focus），收藏與傳承的編輯視窗也穿它，不再手抄 `.md-preview` markup。外殼只能按 × 或 Esc 關閉，點遮罩不關閉（owner 裁定）；手機沒有 Esc，所以 × 一定要點得到。開著時外殼把 document 的捲動固定在頂端：iOS Safari 轉回直向時會自己把 document 捲動一個工具列高，document 一旦捲動，fixed 的外殼畫在原處、點擊卻判在新位置，畫面上的 × 就點不到。cockpit 的頁面都在自己的容器裡捲動，document 本來就不該捲。CT `md-preview` 量開啟前已捲動、開啟中被捲動都回到頂端。header 在桌面是一行（圖示＋檔名在左、控制鈕在右、× 最右）；≤720px 時控制鈕留在第一行靠右、× 仍在最右，檔名換到第二行佔滿 header 寬、最多兩行後省略（owner：手機上圖示越來越多，檔名被擠到看不到）。所有穿 PreviewShell 的 header（檔案預覽、比較、收藏編輯、傳承編輯）共用這份排法，CT `share-link-dialog` 在 320／390／1440 中英量。overlay portal 到 document.body，避免宿主 stacking context 困住它；需要 click-outside 的 caller 以 .md-preview 選擇器辨識，不再靠 ancestor contains。render 與 CT 查詢從 document.body/page 找 overlay。圖片、文件都要戴共用 .doc-md；source 開 breaks，url 不開。圖片展開鈕只在有本文的 incoming bubble，位置由 bubble padding 讓位。
 
 ### 文件註解
 

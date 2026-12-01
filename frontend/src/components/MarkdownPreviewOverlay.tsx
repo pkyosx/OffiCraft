@@ -924,11 +924,33 @@ export function MarkdownPreviewOverlay({
   );
 }
 
+// 🔴 iOS Safari scrolls the document by its toolbar height (54px on an iPhone)
+// when the phone is rotated back to portrait. While the document sits scrolled,
+// Safari hit-tests this fixed overlay at its new place but keeps painting it at
+// the old one, so a tap on the × that is drawn lands on the header instead
+// (measured on an iPhone). The cockpit never scrolls the document itself (every
+// page scrolls inside its own container), so the overlay keeps it at the top:
+// on open, in case the page was already left scrolled, and whenever it moves.
+function useDocumentScrollPinnedToTop() {
+  useEffect(() => {
+    const backToTop = () => {
+      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+    backToTop();
+    window.addEventListener("scroll", backToTop);
+    window.addEventListener("resize", backToTop);
+    return () => {
+      window.removeEventListener("scroll", backToTop);
+      window.removeEventListener("resize", backToTop);
+    };
+  }, []);
+}
+
 /** The full-view shell every in-place reader wears: the portalled backdrop, the
  * panel, the header (icon + title, then the host's controls, then ×), Esc as
  * the top layer, and focus in on open / back on close. MarkdownPreviewOverlay
- * is its main tenant; the 收藏 edit overlay is the other, so the two cannot
- * drift into two looks.
+ * is its main tenant; the 收藏 and 傳承 edit windows wear it too, so they cannot
+ * drift into other looks.
  *
  * Only × and Esc close it; a backdrop click does nothing (owner ruling).
  */
@@ -964,6 +986,7 @@ export function PreviewShell({
    * key while that pane is open. That is escapeLayers' whole job; neither side
    * has to know about the other. */
   useEscapeLayer(onClose, rootRef);
+  useDocumentScrollPinnedToTop();
 
   // 🔴 A DIALOG THE KEYBOARD NEVER ENTERS IS NOT A DIALOG. Measured before this
   // existed: open the overlay from any of its three entry points and
