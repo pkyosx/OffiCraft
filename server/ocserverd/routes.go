@@ -1558,6 +1558,12 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler: w.HandleEditLoreEntryApiLoreEntryIdPatch,
 			MCPTool: "edit_lore_entry",
 		}),
+		Gated(principalAdminAgent, routeDef{
+			Method:  "GET",
+			Path:    "/api/theme-sets",
+			Handler: w.HandleListThemeSetsApiThemeSetsGet,
+			MCPTool: "list_theme_sets",
+		}),
 	}
 	out := make([]RouteSpec, len(rows))
 	for i, r := range rows {

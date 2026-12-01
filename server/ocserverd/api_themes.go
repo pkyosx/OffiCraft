@@ -206,6 +206,7 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 	reset := s.displayTheme == themeID
 	schedule := themeScheduleWithout(s.displayThemeSchedule, themeID)
 	scheduleChanged := len(schedule) != len(s.displayThemeSchedule)
+	setReset := scheduleChanged && s.displayThemeSet != ""
 	err := s.dal.inTx(func(tx *writeTx) error {
 		deleted, err := deleteCustomThemeOn(tx, themeID)
 		if err != nil {
@@ -216,6 +217,11 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 		}
 		if reset {
 			if err := putSettingOn(tx, settingDisplayTheme, ""); err != nil {
+				return err
+			}
+		}
+		if setReset {
+			if err := putSettingOn(tx, settingDisplayThemeSet, ""); err != nil {
 				return err
 			}
 		}
@@ -236,7 +242,11 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 		if scheduleChanged {
 			s.displayThemeSchedule = schedule
 		}
+		if setReset {
+			s.displayThemeSet = ""
+		}
 	})
+	themeSet := s.displayThemeSet
 	unlockMu()
 	if reset || scheduleChanged {
 		s.publishSettings(requestTrigger(r))
@@ -245,6 +255,7 @@ func (s *apiServer) HandleDeleteThemeApiThemesThemeIdDelete(w http.ResponseWrite
 	writeJSON(w, http.StatusOK, themeDeleteResultDTO{
 		ID: themeID, Deleted: true, DisplayThemeReset: reset,
 		DisplayThemeSchedule: append([]ThemeScheduleEntryDTO{}, schedule...),
+		DisplayThemeSet:      themeSet,
 	})
 }
 

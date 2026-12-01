@@ -604,6 +604,27 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		}
 		displayThemeSchedule = list
 	}
+	var displayThemeSet string
+	var followSet *ThemeSetDTO
+	if body.DisplayThemeSet != nil {
+		if body.DisplayThemeSchedule != nil {
+			writeError(w, http.StatusUnprocessableEntity, themeSetWithScheduleRefusal)
+			return
+		}
+		displayThemeSet = strings.TrimSpace(*body.DisplayThemeSet)
+		if displayThemeSet != "" {
+			set, err := listedThemeSetOn(s.dal.rdb, displayThemeSet)
+			if err != nil {
+				internalError(w, err)
+				return
+			}
+			if set == nil {
+				writeError(w, http.StatusUnprocessableEntity, themeSetUnknownRefusal(displayThemeSet))
+				return
+			}
+			followSet = set
+		}
+	}
 	var displayLanguage string
 	if body.DisplayLanguage != nil {
 		displayLanguage = strings.TrimSpace(*body.DisplayLanguage)
@@ -805,6 +826,18 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 	if body.DisplayThemeSchedule != nil {
 		put(settingDisplayThemeSchedule, encodeThemeSchedule(displayThemeSchedule),
 			func() { s.displayThemeSchedule = displayThemeSchedule })
+		put(settingDisplayThemeSet, "", func() { s.displayThemeSet = "" })
+	}
+	// The schedule row is written with the set so that, should a later build
+	// stop shipping the set, the schedule falls back to what was followed.
+	if body.DisplayThemeSet != nil && displayThemeSet != s.displayThemeSet {
+		schedule := append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...)
+		if followSet != nil {
+			schedule = followSet.DayParts
+		}
+		put(settingDisplayThemeSchedule, encodeThemeSchedule(schedule),
+			func() { s.displayThemeSchedule = schedule })
+		put(settingDisplayThemeSet, displayThemeSet, func() { s.displayThemeSet = displayThemeSet })
 	}
 	if body.SuggestedRepliesReplyCard != nil {
 		put(settingSuggestedRepliesReplyCard, encodeSuggestedReplies(suggestedRepliesReplyCard),
@@ -841,6 +874,15 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			}
 			if refusal != "" {
 				return refuseInTx(http.StatusUnprocessableEntity, refusal)
+			}
+		}
+		if followSet != nil {
+			refusal, err := themeSetRefusalOn(tx, *followSet)
+			if err != nil {
+				return err
+			}
+			if refusal != "" {
+				return refuseInTx(http.StatusUnprocessableEntity, themeSetUnknownRefusal(displayThemeSet))
 			}
 		}
 		for _, sw := range writes {
@@ -935,6 +977,7 @@ func (s *apiServer) settingsView() settingsDTO {
 		DeveloperMode:                    s.developerMode,
 		DisplaySeasonalTheme:             s.displaySeasonalTheme,
 		DisplayThemeSchedule:             append([]ThemeScheduleEntryDTO{}, s.displayThemeSchedule...),
+		DisplayThemeSet:                  s.displayThemeSet,
 		// Never null on the wire (spec types these as arrays); copied so no response
 		// shares a slice with the live snapshot.
 		SuggestedRepliesReplyCard:   append([]string{}, s.suggestedRepliesReplyCard...),

@@ -860,7 +860,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(),
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
 		})
 		dashboard.wantFrames()
 		apiThemeAbsent(t, h, owner, "dusk")
@@ -882,7 +882,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": true,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(),
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
 		})
 		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
 		agent.wantFrames()
@@ -906,7 +906,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dawn", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(),
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
 		})
 		dashboard.wantFrames()
 		if got := apiDisplayTheme(t, h, owner); got != "dusk" {
@@ -914,12 +914,19 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 	})
 
-	t.Run("deleting a scheduled theme removes its entries in the same request the receipt carries what is left and one settings delta fans", func(t *testing.T) {
+	t.Run("deleting a scheduled theme removes its entries and drops the set the schedule followed in the same request, the receipt carries what is left and one settings delta fans", func(t *testing.T) {
+		apiTestThemeSets(t, ThemeSetDTO{
+			Id:   "dusk-desk",
+			Name: ThemeSetNameDTO{Zh: "黃昏桌", En: "Dusk desk"},
+			DayParts: []ThemeScheduleEntryDTO{
+				{Start: "07:00", Theme: "office-light"}, {Start: "12:00", Theme: "dusk"},
+				{Start: "19:00", Theme: "office"}, {Start: "22:00", Theme: "dusk"},
+			},
+		})
 		api, h, _, owner := newAPITestServer(t)
 		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"}}`)
-		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"display_theme_schedule":[{"start":"07:00","theme":"office-light"},{"start":"12:00","theme":"dusk"},{"start":"19:00","theme":"office"},{"start":"22:00","theme":"dusk"}]}`); status != 200 {
-			t.Fatalf("schedule: %d %v", status, data)
+		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":"dusk-desk"}`); status != 200 {
+			t.Fatalf("follow the set: %d %v", status, data)
 		}
 		dashboard := apiTestListen(t, api, "")
 
@@ -933,11 +940,12 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": left,
+			"display_theme_schedule": left, "display_theme_set": "",
 		})
 		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
 		_, view := apiJSON(t, h, "GET", "/api/settings", owner, "")
 		apiWantValue(t, "display_theme_schedule", view["display_theme_schedule"], any(left))
+		apiWantValue(t, "display_theme_set", view["display_theme_set"], any(""))
 	})
 
 	t.Run("deleting a scheduled theme that leaves fewer than two entries clears the schedule, also after a restart", func(t *testing.T) {
@@ -954,7 +962,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": []any{},
+			"display_theme_schedule": []any{}, "display_theme_set": "",
 		})
 		_, restarted, _, _ := apiTestStackOn(t, d, true)
 		_, view := apiJSON(t, restarted, "GET", "/api/settings", owner, "")
@@ -1014,7 +1022,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(),
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
 		})
 		apiThemeAbsent(t, h, owner, "dusk")
 	})
@@ -1045,7 +1053,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("retry: want 200, got %d (%v)", status, data)
 			}
-			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": true, "display_theme_schedule": apiTestDefaultThemeSchedule()})
+			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": true, "display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office"})
 		})
 	}
 
@@ -1081,7 +1089,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("want 200, got %d (%v)", status, data)
 			}
-			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": false, "display_theme_schedule": apiTestDefaultThemeSchedule()})
+			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": false, "display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office"})
 			<-patched
 			apiThemeAbsent(t, h, owner, "dusk")
 		})

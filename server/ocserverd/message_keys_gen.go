@@ -1603,6 +1603,8 @@ var messageKeys = map[string]bool{
 	"settings.themeScheduleSave":                       true,
 	"settings.themeScheduleSaveFailed":                 true,
 	"settings.themeScheduleSaved":                      true,
+	"settings.themeScheduleSet":                        true,
+	"settings.themeScheduleSetCustom":                  true,
 	"settings.themeScheduleStart":                      true,
 	"settings.themeScheduleTheme":                      true,
 	"settings.themeTabAppearance":                      true,

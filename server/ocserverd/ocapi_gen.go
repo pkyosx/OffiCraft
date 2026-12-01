@@ -4262,6 +4262,9 @@ type SettingsDTO struct {
 	// DisplayThemeSchedule The cockpit's time-of-day theme schedule: each entry names the theme shown from its `start` (viewer-local wall clock, `HH:MM`) until the next entry's start, wrapping past midnight to the last entry. [] (the default) = no schedule, display_theme is shown. Otherwise 2 to 6 entries, sorted by start, starts unique. Precedence on screen: the seasonal theme (inside its window with display_seasonal_theme true) over this schedule over display_theme; display_theme itself is never rewritten by it. Deleting a custom theme removes the entries naming it in the same request, and clears the whole schedule when fewer than 2 would remain (see ThemeDeleteResultDTO.display_theme_schedule).
 	DisplayThemeSchedule *[]ThemeScheduleEntryDTO `json:"display_theme_schedule,omitempty"`
 
+	// DisplayThemeSet The built-in theme set the time-of-day schedule follows, by id (GET /api/theme-sets lists them), or "" when the schedule is the owner's own or off. While it names a set, display_theme_schedule reads as that set's day parts as THIS release defines them, so a set whose day parts change in a later release is followed without a write; an id the release no longer ships reads as "" with the schedule as last stored. A fresh studio starts on `office`, today's default schedule.
+	DisplayThemeSet *string `json:"display_theme_set,omitempty"`
+
 	// DisplayWide Whether the cockpit uses the WIDE layout — the centred ~1040px content column is lifted, the side gutters stay (T-756f). false (the default) = the narrow centred column, the shipped look. Same dual-layer contract as display_theme: the frontend keeps a localStorage cache for the pre-auth paint and reconciles this server value in at login and on every `settings` event as the cross-device source of truth.
 	DisplayWide *bool `json:"display_wide,omitempty"`
 
@@ -4423,6 +4426,9 @@ type SettingsUpdateDTO struct {
 
 	// DisplayThemeSchedule Replace the time-of-day theme schedule wholesale. [] turns it off. Otherwise 2 to 6 entries; each `start` must be `HH:MM` (00:00 through 23:59) and unique, each `theme` a built-in theme id (office, office-light, modern-office-desk-day / -dusk / -night) or the id of a custom theme that ALREADY EXISTS. Anything else is a 422 that writes nothing. Stored and returned sorted by start. 🔴 null is NOT "clear": an omitted field and an explicit null both mean LEAVE THE SCHEDULE UNCHANGED. To turn it off, send [].
 	DisplayThemeSchedule *[]ThemeScheduleEntryDTO `json:"display_theme_schedule,omitempty"`
+
+	// DisplayThemeSet Switch the time-of-day schedule to a built-in theme set by id (GET /api/theme-sets lists them): the schedule becomes that set's day parts and the id is remembered, in one write. "" keeps the schedule as it is and marks it as the owner's own. An id that is not a listed set is a 422 that writes nothing, and so is sending it together with display_theme_schedule. A display_theme_schedule write without it resets this to "". null or omitted leaves it unchanged.
+	DisplayThemeSet *string `json:"display_theme_set,omitempty"`
 
 	// DisplayWide Turn the WIDE cockpit layout on/off (T-756f) — true lifts the centred ~1040px content column (the side gutters stay), false restores it. A plain boolean with no unset state: omit the field to leave it unchanged.
 	DisplayWide *bool `json:"display_wide,omitempty"`
@@ -5560,7 +5566,10 @@ type ThemeDeleteResultDTO struct {
 
 	// DisplayThemeSchedule The schedule as it stands after the delete. The server removes every entry naming the deleted theme and clears the schedule when fewer than 2 entries would remain, in the same transaction; this is that result, so the cockpit can adopt it without re-reading settings.
 	DisplayThemeSchedule *[]ThemeScheduleEntryDTO `json:"display_theme_schedule,omitempty"`
-	Id                   string                   `json:"id"`
+
+	// DisplayThemeSet display_theme_set as it stands after the delete: "" when the delete changed the schedule, since a set is never followed with entries removed; otherwise unchanged.
+	DisplayThemeSet *string `json:"display_theme_set,omitempty"`
+	Id              string  `json:"id"`
 }
 
 // ThemeFetchDTO One link to pull a theme bundle from (T-29c7). “url“ must be an absolute “http“/“https“ URL — that FORMAT check is the only thing asked of the address. The link's ORIGIN is deliberately unconstrained (owner ruling 2026-08-03: "不要限制 link 是哪邊來的", "不用驗證"): there is no host allowlist, no private-address refusal and no per-hop redirect re-check. What IS checked is the ANSWER — see ThemeFetchResultDTO.
@@ -5589,6 +5598,21 @@ type ThemeListItemDTO struct {
 type ThemeScheduleEntryDTO struct {
 	Start string `json:"start"`
 	Theme string `json:"theme"`
+}
+
+// ThemeSetDTO One built-in theme set: a named time-of-day schedule picked in one go. `id` is what display_theme_set takes; `day_parts` is exactly what display_theme_schedule becomes, 2 to 6 entries sorted by start, each `theme` a theme id. The shape is the one the release's own set list is written in, so a future owner-made set can take the same form.
+type ThemeSetDTO struct {
+	DayParts []ThemeScheduleEntryDTO `json:"day_parts"`
+	Id       string                  `json:"id"`
+
+	// Name A theme set's display name in each cockpit language.
+	Name ThemeSetNameDTO `json:"name"`
+}
+
+// ThemeSetNameDTO A theme set's display name in each cockpit language.
+type ThemeSetNameDTO struct {
+	En string `json:"en"`
+	Zh string `json:"zh"`
 }
 
 // ThemeWriteReceiptDTO Receipt for a single-theme write (T-83ef). It is a RECEIPT rather than the stored bundle echoed back on purpose: a bundle carries its images embedded, so echoing it would send hundreds of kilobytes a second time — the payload this split exists to remove. “created“ distinguishes a theme that did not exist before from one that was replaced; “order_idx“ is its position in the owner's list, which a replace KEEPS (re-colouring a theme does not move it to the bottom); “updated_at“ is when this write landed.
@@ -7066,6 +7090,7 @@ type ServerInterface interface {
 	// - `display_language`: Cockpit language, and the language every member writes to the owner in from its next boot; "" resets it to unset.
 	// - `display_theme`: Cockpit theme: "" (unset), a built-in id (office, office-light, modern-office-desk-day / -dusk / -night), or an existing custom theme id.
 	// - `display_theme_schedule`: Replaces the time-of-day theme schedule wholesale. Each entry `{start: "HH:MM", theme}` shows `theme` from `start` (viewer-local) until the next entry's start, wrapping past midnight; themes as for display_theme. It overrides display_theme on screen without changing it. [] turns it off; null or omitted leaves it unchanged. Deleting a custom theme drops its entries, and the whole schedule if fewer than 2 remain.
+	// - `display_theme_set`: Switches the schedule to a built-in theme set by id (list_theme_sets lists them): the schedule becomes the set's day parts and the id is remembered; "" marks the current schedule as the owner's own. Not together with display_theme_schedule, and a display_theme_schedule write resets it to "".
 	// - `display_wide`: true lifts the centred ~1040px content column (the side gutters stay).
 	// - `display_seasonal_theme`: true shows the release's holiday theme during its built-in date window, over the schedule and display_theme; no effect outside the window.
 	// - `notice_pct`, `handover_pct`: Context-usage % of the two offboard points: notice = soft notice (the agent works the offboard sequence, then calls report_stopped itself); handover = final notice, where the automatic handover fires. Checked against each agent's latest context reading, so lowering one below a member's current usage starts its offboard on the next reconcile pass.
@@ -7241,6 +7266,9 @@ type ServerInterface interface {
 	// Correct THIS task's title — the one line the task list shows. T-2ebe: until this tool existed a title could never be changed after creation, so a card whose scope was later overturned kept advertising its first wording forever — the description could correct itself, the title could not, and whoever scanned the list saw only the stale half. If you have just corrected a description because the scope moved, ask whether the title still says the same thing. WHO: the task's acting executor (its executor, or the predecessor while it holds the task under the reassign hold — see reassign_task), or an admin/owner; anyone else is a flat 403. Creating a task grants NO standing to keep rewriting it. If you handed the task over, you keep this right until the successor claims it or you leave; from then on it is the successor's title. ⚠️ ONE STRUCTURAL EXCEPTION (T-52, owner 2026-09-02): while the task has NO executor AT ALL and is not under the reassign hold (`executor_id` empty — where a 發包票 sits between create_task and the moment the scheduler binds a worker to it), its CREATOR may correct the text here, because otherwise nobody who is awake could fix the brief the outsource member reads on arrival and that window has no upper bound. It SHUTS the instant an executor is bound — from then on the creator is a flat 403 again, even though it opened the task. TEXT ONLY: the same window opens add_task_artifact, remove_task_artifact, replace_task_artifact, update_step_note, patch_step_note and the task_title / task_description restores, and nothing else — never freeze, terminate, reassign, claim, plan, step status, deps or any of the four closes. `replace_task_artifact` sits in the same window as add/remove by owner ruling (card rc-09367ed77bc2, 2026-09-03, option [0]), given with these facts in front of him: replace OVERWRITES in place what someone else pinned, and remove_task_artifact deletes that artifact's every retained version together with their blobs. PARTIAL like update_task_description: omitting `title` changes nothing (a safe no-op); unknown keys are refused rather than dropped. ⚠️ ONE DIFFERENCE FROM ITS DESCRIPTION TWIN: a blank title ("" or only whitespace) is REFUSED with 400, it does NOT clear the field — create_task refuses a blank title too, and a task with no title is a blank row on the list. Surrounding whitespace is trimmed. The write is wholesale within that field: send the full corrected title, not a fragment. A CLOSED task (completed / terminated / duplicated) is STILL editable, on the same terms — a task is usually found to be worded wrongly after it closed, and freezing the text would preserve a known falsehood; its artifact set is the opposite and freezes at close. Every change that actually alters the text retains the previous one as a document version (kind `task_title`, key = the task id) — list it with list_document_history, so a correction is recoverable.
 	// (POST /api/tasks/{task_id}/title)
 	HandleUpdateTaskTitleApiTasksTaskIdTitlePost(w http.ResponseWriter, r *http.Request, taskId string)
+	// List the built-in theme sets — id, name and day parts — that update_settings `display_theme_set` switches the time-of-day schedule to (owner/admin).
+	// (GET /api/theme-sets)
+	HandleListThemeSetsApiThemeSetsGet(w http.ResponseWriter, r *http.Request)
 	// Fetch a theme bundle from a link (owner/admin).
 	// (POST /api/theme/fetch)
 	HandleFetchThemeApiThemeFetchPost(w http.ResponseWriter, r *http.Request)
@@ -13079,6 +13107,20 @@ func (siw *ServerInterfaceWrapper) HandleUpdateTaskTitleApiTasksTaskIdTitlePost(
 	handler.ServeHTTP(w, r)
 }
 
+// HandleListThemeSetsApiThemeSetsGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleListThemeSetsApiThemeSetsGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleListThemeSetsApiThemeSetsGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleFetchThemeApiThemeFetchPost operation middleware
 func (siw *ServerInterfaceWrapper) HandleFetchThemeApiThemeFetchPost(w http.ResponseWriter, r *http.Request) {
 
@@ -13710,6 +13752,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/tasks/{task_id}/steps/{step_id}/note/patch", wrapper.HandlePatchTaskStepNoteApiTasksTaskIdStepsStepIdNotePatchPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/tasks/{task_id}/steps/{step_id}/status", wrapper.HandleUpdateTaskStepStatusApiTasksTaskIdStepsStepIdStatusPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/tasks/{task_id}/title", wrapper.HandleUpdateTaskTitleApiTasksTaskIdTitlePost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/theme-sets", wrapper.HandleListThemeSetsApiThemeSetsGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/theme/fetch", wrapper.HandleFetchThemeApiThemeFetchPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/themes", wrapper.HandleListThemesApiThemesGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/themes/import", wrapper.HandleImportThemeApiThemesImportPost)

@@ -141,6 +141,7 @@ type apiServer struct {
 	// patch, never mutated in place, so a reader holding a slice under
 	// settingsMu can keep it.
 	displayThemeSchedule        []ThemeScheduleEntryDTO
+	displayThemeSet             string
 	suggestedRepliesReplyCard   []string
 	suggestedRepliesTaskMessage []string
 	suggestedRepliesLoreMessage []string

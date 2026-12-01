@@ -87,6 +87,7 @@ func apiTestShippedSettings() map[string]any {
 		"display_wide":                         false,
 		"display_seasonal_theme":               true,
 		"display_theme_schedule":               apiTestDefaultThemeSchedule(),
+		"display_theme_set":                    "office",
 		"suggested_replies_reply_card":         []any{},
 		"suggested_replies_task_message":       []any{},
 		"suggested_replies_lore_message":       []any{},
@@ -701,6 +702,30 @@ func TestHandleGetSettingsApiSettingsGet(t *testing.T) {
 		})
 	}
 
+	t.Run("a station following a set reads the set's day parts as this build ships them, and one following a set this build does not ship reads as its own stored schedule", func(t *testing.T) {
+		_, _, d, owner := newAPITestServer(t)
+		older := `[{"start":"07:00","theme":"modern-office-desk-day"},{"start":"19:00","theme":"modern-office-desk-night"}]`
+		if err := d.PutSetting("display.theme_schedule", older); err != nil {
+			t.Fatalf("PutSetting: %v", err)
+		}
+		_, restarted, _, _ := apiTestStackOn(t, d, true)
+		_, data := apiJSON(t, restarted, "GET", "/api/settings", owner, "")
+		apiWantBody(t, data, apiTestShippedSettings())
+
+		if err := d.PutSetting("display.theme_set", "retired"); err != nil {
+			t.Fatalf("PutSetting: %v", err)
+		}
+		_, restarted, _, _ = apiTestStackOn(t, d, true)
+		_, data = apiJSON(t, restarted, "GET", "/api/settings", owner, "")
+		want := apiTestShippedSettings()
+		want["display_theme_set"] = ""
+		want["display_theme_schedule"] = []any{
+			map[string]any{"start": "07:00", "theme": "modern-office-desk-day"},
+			map[string]any{"start": "19:00", "theme": "modern-office-desk-night"},
+		}
+		apiWantBody(t, data, want)
+	})
+
 	t.Run("a request without a token answers 401", func(t *testing.T) {
 		_, h, _, _ := newAPITestServer(t)
 
@@ -832,6 +857,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		patched["developer_mode"] = true
 		patched["task_due_soon_lead_minutes"] = 43200
 		patched["display_seasonal_theme"] = false
+		patched["display_theme_set"] = ""
 		patched["display_theme_schedule"] = []any{
 			map[string]any{"start": "00:00", "theme": "office"},
 			map[string]any{"start": "07:05", "theme": "office-light"},
@@ -853,6 +879,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["developer_mode"] = true
 		want["task_due_soon_lead_minutes"] = 43200
 		want["display_seasonal_theme"] = false
+		want["display_theme_set"] = ""
 		want["display_theme_schedule"] = []any{
 			map[string]any{"start": "00:00", "theme": "office"},
 			map[string]any{"start": "07:05", "theme": "office-light"},
@@ -918,6 +945,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["owner_name"] = "Eva"
 		want["push_contact_email"] = "eva@example.com"
 		want["display_theme"] = "modern-office-desk-night"
+		want["display_theme_set"] = ""
 		want["display_theme_schedule"] = []any{
 			map[string]any{"start": "07:00", "theme": "modern-office-desk-dusk"},
 			map[string]any{"start": "19:00", "theme": "office-light"},
@@ -956,7 +984,41 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		}
 		want := apiTestShippedSettings()
 		want["display_theme_schedule"] = []any{}
+		want["display_theme_set"] = ""
 		apiWantBody(t, data, want)
+	})
+
+	t.Run("a display_theme_set id replaces the schedule with that set's day parts and is remembered, also under a restart", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		apiJSON(t, h, "PATCH", "/api/settings", owner,
+			`{"display_theme_schedule":[{"start":"08:00","theme":"office-light"},{"start":"20:00","theme":"office"}]}`)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":" office "}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, apiTestShippedSettings())
+		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
+		windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+
+		_, restarted, _, _ := apiTestStackOn(t, d, true)
+		_, data = apiJSON(t, restarted, "GET", "/api/settings", owner, "")
+		apiWantBody(t, data, apiTestShippedSettings())
+	})
+
+	t.Run(`a display_theme_set of "" keeps the schedule it followed as the owner's own`, func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+
+		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":""}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		want := apiTestShippedSettings()
+		want["display_theme_set"] = ""
+		apiWantBody(t, data, want)
+		windowWantSetting(t, d, "display.theme_set", ptrTo(""))
+		windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
 	})
 
 	t.Run("clearing the owner name and the other text knobs answers 200 with them empty", func(t *testing.T) {
@@ -1304,6 +1366,37 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
+	t.Run("a display_theme_set that is not a listed set, or one sent with display_theme_schedule, answers 422 naming the rule, writes nothing and fans no settings delta", func(t *testing.T) {
+		apiTestThemeSets(t, builtinThemeSets[0], ThemeSetDTO{
+			Id:       "dusk-desk",
+			Name:     ThemeSetNameDTO{Zh: "黃昏桌", En: "Dusk desk"},
+			DayParts: []ThemeScheduleEntryDTO{{Start: "07:00", Theme: "office"}, {Start: "17:00", Theme: "dusk"}},
+		})
+		api, h, d, owner := newAPITestServer(t)
+		dashboard := apiTestListen(t, api, "")
+		for _, tc := range []struct{ name, body, want string }{
+			{"an id no set carries", `{"display_theme_set":"harbour"}`,
+				`display_theme_set must be "" or a theme set id list_theme_sets lists: "harbour"`},
+			{"a set whose theme does not exist", `{"display_theme_set":"dusk-desk"}`,
+				`display_theme_set must be "" or a theme set id list_theme_sets lists: "dusk-desk"`},
+			{"a set id with a schedule", `{"display_theme_set":"office","display_theme_schedule":[{"start":"08:00","theme":"office-light"},{"start":"20:00","theme":"office"}]}`,
+				"display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"},
+			{"an empty set id with a schedule", `{"display_theme_set":"","display_theme_schedule":[]}`,
+				"display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, tc.body)
+				if status != 422 {
+					t.Fatalf("want 422, got %d (%v)", status, data)
+				}
+				apiWantError(t, data, "validation_error", tc.want)
+				windowWantSetting(t, d, "display.theme_set", ptrTo("office"))
+				windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+			})
+		}
+		dashboard.wantFrames()
+	})
+
 	t.Run("a display_language outside the vocabulary answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
@@ -1527,6 +1620,7 @@ func TestSettingsView(t *testing.T) {
 			{Start: "16:00", Theme: "modern-office-desk-dusk"},
 			{Start: "18:30", Theme: "modern-office-desk-night"},
 		},
+		DisplayThemeSet:             "office",
 		SuggestedRepliesReplyCard:   []string{},
 		SuggestedRepliesTaskMessage: []string{},
 		SuggestedRepliesLoreMessage: []string{},

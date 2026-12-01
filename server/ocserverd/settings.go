@@ -165,6 +165,10 @@ const (
 	settingDisplaySeasonalTheme = "display.seasonal_theme"
 
 	settingDisplayThemeSchedule = "display.theme_schedule"
+	// display.theme_set: the theme set the schedule follows, "" = none. While it
+	// names a listed set, the schedule is that set's day parts as THIS build
+	// ships them; the stored schedule row is only what an unlisted id falls back to.
+	settingDisplayThemeSet = "display.theme_set"
 	// suggested_replies.*: ONE KEY PER BOX (owner ruling) — the three boxes are
 	// different conversations, and separate rows keep changing one list a single
 	// write instead of an unlocked read-modify-write over a shared blob.
@@ -309,6 +313,7 @@ type authSettings struct {
 	developerMode                    bool
 	displaySeasonalTheme             bool
 	displayThemeSchedule             []ThemeScheduleEntryDTO
+	displayThemeSet                  string
 
 	suggestedRepliesReplyCard   []string
 	suggestedRepliesTaskMessage []string
@@ -891,6 +896,18 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 			return out, fmt.Errorf("settings %s: %v", settingDisplayThemeSchedule, derr)
 		}
 		out.displayThemeSchedule = list
+	}
+	if v, err := d.GetSetting(settingDisplayThemeSet); err != nil {
+		return out, err
+	} else if v != nil && *v != "" {
+		set, err := listedThemeSetOn(d.rdb, *v)
+		if err != nil {
+			return out, err
+		}
+		if set != nil {
+			out.displayThemeSet = set.Id
+			out.displayThemeSchedule = set.DayParts
+		}
 	}
 	if v, err := d.GetSetting(settingOwnerName); err != nil {
 		return out, err
