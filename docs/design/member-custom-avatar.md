@@ -8,10 +8,12 @@ Owner gate: only the owner may upload, replace, or remove a member avatar.
 
 Every staff member and live outsource worker may have one personal default
 image bound to its stable member id, plus one image for each activity state
-`idle`, `waiting` and `busy`. Display resolution is deliberately uniform across the
-roster, chat, member details, monitor, reply cards, task identity chips, lore and
-the collection. The state is the member's activity state while its presence is
-`online`; any other presence, or no reported activity, is no state:
+`idle`, `waiting` and `busy`. Only the office chat area follows the state: the
+staff roster, the outsource list, the chat header and the member / outsource
+detail panels. Monitor, task cards, reply cards (the Replies page and those in
+task steps), lore and the collection always draw the default image, i.e. the
+chain below with no state. The state is the member's activity state while its
+presence is `online`; any other presence, or no reported activity, is no state:
 
 1. personal image for the state;
 2. personal default image;
@@ -26,11 +28,14 @@ the collection. The state is the member's activity state while its presence is
 
 An image load failure continues down the same chain. Avatar images never draw a
 presence dot; `PresenceBadge` / `LifecycleDot` remain the only presence signal.
-Every display point draws the row a live roster hook already holds
+Each office chat-area point draws the row a live roster hook already holds
 (`useMembers` / `useOutsourceWorkers` / the per-id worker read, all refetched on
 the `member` SSE topic), through `memberAvatar()` in
 `frontend/src/lib/avatarKind.ts`, so the picture follows the state without a
-reload. The device's Animation setting also covers avatars: when it asks for
+reload; every other point draws `memberDefaultAvatar()` from the same file. The
+member detail panel is also reachable from Monitor and keeps following the
+state there, since it is one component. `GET /api/members?fields=light` (the
+Replies page roster) leaves `avatar_state_urls` out. The device's Animation setting also covers avatars: when it asks for
 stills, an animated image shows its first frame (a failed conversion keeps the
 animation). The editor is its own card under the identity card of the staff or
 outsource detail panel: four slots (Default, Idle, Waiting, Working), four

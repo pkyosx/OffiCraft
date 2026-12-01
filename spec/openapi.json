@@ -3639,10 +3639,10 @@
           },
           "avatar_state_urls": {
             "$ref": "#/components/schemas/MemberAvatarStateUrlsDTO",
-            "description": "Per-activity personal avatars. Absent when the member has none. Additive-optional for older clients."
+            "description": "Per-activity personal avatars, shown only in the office chat area (roster, outsource list, chat header, member and outsource details). Absent when the member has none, and under `fields=light`. Additive-optional for older clients."
           },
           "avatar_url": {
-            "description": "Authenticated URL of this stable member id's default personal raster avatar, shown when the member is not online, has no activity, or has no image for its current activity state. Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.",
+            "description": "Authenticated URL of this stable member id's default personal raster avatar, shown on every screen outside the office chat area, and inside it when the member is not online, has no activity, or has no image for its current activity state. Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.",
             "title": "Avatar Url",
             "type": "string"
           },
@@ -11992,7 +11992,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/ThemeAvatarStateImagesDTO"
             },
-            "description": "Optional per-activity avatar images. Keys are the member roles of `avatars` (`staff` / `outsource` / `assistant`; `owner` is refused, as there is no CEO avatar). A member whose current activity state has an image here shows it; any other case shows that role's `avatars` image. Each value follows the same image rules and cap as `avatars`. A bundle without this key behaves exactly as before.",
+            "description": "Optional per-activity avatar images. Keys are the member roles of `avatars` (`staff` / `outsource` / `assistant`; `owner` is refused, as there is no CEO avatar). In the office chat area (roster, outsource list, chat header, member and outsource details), a member whose current activity state has an image here shows it; any other case there, and every other screen, shows that role's `avatars` image. Each value follows the same image rules and cap as `avatars`. A bundle without this key behaves exactly as before.",
             "title": "Avatar States",
             "type": "object"
           },
@@ -19310,7 +19310,7 @@
     },
     "/api/members": {
       "get": {
-        "description": "- Every member not removed, outsource members and warden (machine) rows included; soft-removed members never appear.\n- `machine` is where the member is OBSERVED running, not its desired machine — they differ after a relocate until reconcile lands.\n- `unread_count` is for YOU: messages that member sent you above your read watermark, regardless of presence.\n- `fields=light` skips the expensive computations and answers the SAME shape: `unread_count` 0, `machine`, `presence`, `runtime_login_warnings` and `model_call_warnings` empty, `model_call_last_success_ts` 0. Those are un-computed values, not measured ones.\n- Cleared ONLY by POST /api/chat/mark-read; listing marks nothing.",
+        "description": "- Every member not removed, outsource members and warden (machine) rows included; soft-removed members never appear.\n- `machine` is where the member is OBSERVED running, not its desired machine — they differ after a relocate until reconcile lands.\n- `unread_count` is for YOU: messages that member sent you above your read watermark, regardless of presence.\n- `fields=light` skips the expensive computations and answers the SAME shape: `unread_count` 0, `machine`, `presence`, `runtime_login_warnings` and `model_call_warnings` empty, `model_call_last_success_ts` 0, `avatar_state_urls` absent. Those are un-computed values, not measured ones.\n- Cleared ONLY by POST /api/chat/mark-read; listing marks nothing.",
         "operationId": "handle_list_members_api_members_get",
         "parameters": [
           {

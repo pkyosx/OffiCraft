@@ -318,7 +318,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     );
   });
 
-  it("the assignee's avatar is the one for their activity state, and switches when a member delta changes it", async () => {
+  it("the assignee's avatar is their default one while they are online and busy", async () => {
     __updateMockMember("mira", {
       presence: "online",
       activity: { state: "busy", busy_since: null, main_state: "idle", subagents: [], waits: [], ts: 1 },
@@ -329,11 +329,7 @@ describe("TaskCard 卡頭對齊 owner spec (T-705e)", () => {
     const { findByTestId } = renderPage();
     const link = await findByTestId("task-assignee-link");
     const shown = () => link.querySelector(".avatar__img")?.getAttribute("src");
-    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira-busy"));
-    __updateMockMember("mira", {
-      activity: { state: "idle", busy_since: null, main_state: "idle", subagents: [], waits: [], ts: 2 },
-    });
-    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira-idle"));
+    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira"));
   });
 
   it("外包 executor chip shows the bare 代號 — no 外包 prefix, model or effort — and so does the message box", async () => {

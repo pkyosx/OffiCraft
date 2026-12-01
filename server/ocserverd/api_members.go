@@ -415,17 +415,18 @@ func (s *apiServer) HandleListMembersApiMembersGet(w http.ResponseWriter, r *htt
 		internalError(w, err)
 		return
 	}
-	avatarStates, err := s.dal.MemberAvatarStates("")
-	if err != nil {
-		internalError(w, err)
-		return
-	}
 	light := trimmedOrEmpty(params.Fields) == "light"
 
 	var unread map[string]int
+	var avatarStates map[string]map[string]string
 	if !light {
 		var err error
 		unread, err = s.unreadCountsForRequest(r)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		avatarStates, err = s.dal.MemberAvatarStates("")
 		if err != nil {
 			internalError(w, err)
 			return
@@ -467,9 +468,7 @@ func (s *apiServer) HandleListMembersApiMembersGet(w http.ResponseWriter, r *htt
 			return
 		}
 		if light {
-			dto := s.newMemberLightDTO(m, roleName)
-			dto.AvatarStateURLs = memberAvatarStateURLs(avatarStates[m.ID])
-			out = append(out, dto)
+			out = append(out, s.newMemberLightDTO(m, roleName))
 			continue
 		}
 		if m.Kind == KindOutsource {

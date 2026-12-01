@@ -144,22 +144,6 @@ describe("RepliesPage — the asking outsource worker's current task", () => {
     );
   });
 
-  it("draws the asker's avatar from the same worker row: its state image while online, its default otherwise", async () => {
-    const activity = { state: "busy" as const, busySince: null, subagents: [], waits: [] };
-    workerRows = [
-      mkWorker({ presence: "online", activity, avatarUrl: "/a/o9", avatarStateUrls: { busy: "/a/o9-busy" } }),
-      mkWorker({ id: "ow-b", presence: "waking", activity, avatarUrl: "/a/o8", avatarStateUrls: { busy: "/a/o8-busy" } }),
-    ];
-    __injectMockReplyCard(mkCard({}));
-    __injectMockReplyCard(mkCard({ id: "rc-2", from: "ow-b" }));
-    renderPage();
-    const avatarOf = async (id: string) =>
-      (await findCard(id))
-        .querySelector('[data-testid="reply-card-opener"] .avatar__img')
-        ?.getAttribute("src");
-    expect([await avatarOf("rc-1"), await avatarOf("rc-2")]).toEqual(["/a/o9-busy", "/a/o8"]);
-  });
-
   it("shows only the task's type under the name when the worker's task is the card's own 相關任務", async () => {
     workerRows = [mkWorker({})];
     __injectMockReplyCard(

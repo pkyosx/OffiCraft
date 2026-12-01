@@ -44,7 +44,7 @@ import {
 } from "../lib/runtime";
 import { roleSettingsOpener, useHashRoute } from "../lib/hashRoute";
 import { Avatar } from "./Avatar";
-import { memberAvatar } from "../lib/avatarKind";
+import { memberDefaultAvatar } from "../lib/avatarKind";
 import { DiskUsageBreakdown, DiskUsageCell } from "./DiskUsageCell";
 import { InlineEdit } from "./InlineEdit";
 import { InstantHint } from "./InstantHint";
@@ -2704,7 +2704,7 @@ export function SessionRow({
            * presence to show): no dot, role only. */}
           {roster ? (
             <PresenceAvatar presence={roster.lifecycle}>
-              <Avatar size={34} {...memberAvatar(roster)} />
+              <Avatar size={34} {...memberDefaultAvatar(roster)} />
             </PresenceAvatar>
           ) : (
             <Avatar size={34} kind="staff" />
@@ -2815,7 +2815,7 @@ export function OutsourceSessionRow({
       <td className="mon-table__left" data-label={t.monitor.sessionCol.member}>
         <div className="mon-member">
           <PresenceAvatar presence={worker.presence}>
-            <Avatar size={34} {...memberAvatar(worker)} />
+            <Avatar size={34} {...memberDefaultAvatar(worker)} />
           </PresenceAvatar>
           <div className="mon-member__body">
             <div className="mon-member__name">{cells.member || dash}</div>

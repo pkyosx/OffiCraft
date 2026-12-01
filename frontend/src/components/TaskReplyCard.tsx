@@ -26,7 +26,7 @@ import { api } from "../api";
 import { useHashRoute } from "../lib/hashRoute";
 import { secretCardMayStillChange } from "../lib/replyCardReceipt";
 import { formatAbsolute } from "../lib/dateFormat";
-import { avatarKindForMember, memberAvatar } from "../lib/avatarKind";
+import { avatarKindForMember } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { useReplyCardSnoozed } from "../hooks/useReplyCards";
 import { useWorkerAvatarUrls, useWorkerCodenames } from "../hooks/useWorkerCodenames";
@@ -386,13 +386,13 @@ export function TaskReplyCard({
         {card && (
           <PersonBlock
             name={askerMember?.name ?? askerWorker?.codename ?? unlistedNames.get(askerId) ?? askerId}
-            avatar={
-              askerWorker
-                ? memberAvatar(askerWorker)
-                : askerMember
-                  ? memberAvatar(askerMember)
-                  : { kind: avatarKindForMember({ id: askerId }), src: unlistedAvatars.get(askerId) }
-            }
+            avatar={{
+              kind: askerWorker ? "outsource" : avatarKindForMember(askerMember ?? { id: askerId }),
+              src:
+                (askerMember?.kind === "outsource" ? undefined : askerMember?.avatarUrl) ??
+                askerWorker?.avatarUrl ??
+                unlistedAvatars.get(askerId),
+            }}
             openLabel={t.replies.messageOpener}
             onOpen={() => setRoute({ page: "office", chatId: askerId })}
             sub={

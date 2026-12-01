@@ -72,14 +72,9 @@ const BADGE_ONLY_TOPICS = new Set(["chat", "chat_read"]);
 // `to === owner` / `reader === owner`; that file carries the derivation and the
 // warning about the two topics' different field names.
 
-/** `light`: the light topic set and, unless `activity` is also set, the light
- * projection. `activity` keeps the full projection (presence + activity, which
- * the light one leaves out) so a state avatar can follow the member while chat
- * lines still re-pull nothing. */
-export function useMembers(opts?: { light?: boolean; activity?: boolean }): UseMembers {
-  const topicsLight = opts?.light ?? false;
-  const light = topicsLight && !opts?.activity;
-  const topics = topicsLight ? ROSTER_TOPICS_LIGHT : ROSTER_TOPICS;
+export function useMembers(opts?: { light?: boolean }): UseMembers {
+  const light = opts?.light ?? false;
+  const topics = light ? ROSTER_TOPICS_LIGHT : ROSTER_TOPICS;
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);

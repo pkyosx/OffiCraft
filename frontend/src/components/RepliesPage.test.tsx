@@ -363,18 +363,10 @@ describe("RepliesPage", () => {
     expect(names).not.toContain("ow-rel");
   });
 
-  it("draws a staff asker's avatar for their activity state, switching when a member delta changes it", async () => {
-    const wireActivity = (state: "busy" | "waiting") => ({
-      state,
-      busy_since: null,
-      main_state: "idle",
-      subagents: [],
-      waits: [],
-      ts: 1,
-    });
+  it("draws a staff asker's default avatar while they are online and busy", async () => {
     __updateMockMember("mira", {
       presence: "online",
-      activity: wireActivity("busy"),
+      activity: { state: "busy", busy_since: null, main_state: "idle", subagents: [], waits: [], ts: 1 },
       avatar_url: "/api/chat/attachment/mira",
       avatar_state_urls: { idle: "", waiting: "/api/chat/attachment/mira-waiting", busy: "/api/chat/attachment/mira-busy" },
     });
@@ -382,10 +374,6 @@ describe("RepliesPage", () => {
     const { findByTestId } = renderPage();
     const opener = await findByTestId("reply-card-opener");
     const shown = () => opener.querySelector(".avatar__img")?.getAttribute("src");
-    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira-busy"));
-    act(() => __updateMockMember("mira", { activity: wireActivity("waiting") }));
-    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira-waiting"));
-    act(() => __updateMockMember("mira", { presence: "offline" }));
     await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira"));
   });
 
@@ -714,7 +702,7 @@ describe("RepliesPage", () => {
     expect(window.location.hash).toBe("#office/member/mira/from/replies/rc-1");
   });
 
-  it("arrival with every card collapsed reads the roster once, with presence and activity for the askers' avatars, and never the outsource list", async () => {
+  it("arrival with every card collapsed reads only the light roster, never the outsource list", async () => {
     __injectMockReplyCard(mkCard({}));
     const membersSpy = vi.spyOn(api, "listMembers");
     const workersSpy = vi.spyOn(api, "listOutsourceWorkers");
@@ -724,7 +712,7 @@ describe("RepliesPage", () => {
     await waitFor(() => expect(membersSpy).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
 
-    expect(membersSpy.mock.calls).toEqual([[undefined]]);
+    expect(membersSpy.mock.calls).toEqual([[{ light: true }]]);
     expect(workersSpy).not.toHaveBeenCalled();
     expect(workerSpy).not.toHaveBeenCalled();
   });

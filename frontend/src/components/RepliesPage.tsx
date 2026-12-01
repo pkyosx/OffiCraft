@@ -95,7 +95,7 @@ import {
 import { useHashRoute } from "../lib/hashRoute";
 import { isSyntheticSender } from "../lib/syntheticSender";
 import { docCommentRecipient } from "../lib/docComments";
-import { avatarKindForMember, memberAvatar, type AvatarSource } from "../lib/avatarKind";
+import { avatarKindForMember } from "../lib/avatarKind";
 import { PersonBlock } from "./PersonBlock";
 import { roleLabel } from "./PresenceBadge";
 import {
@@ -232,12 +232,13 @@ export function RepliesPage({
   openerId?: string;
 }) {
   const { t, msg, locale } = useI18n();
-  // The light topic set (T-cf91): a chat line re-pulls nothing. The full
-  // projection still, because the asker's avatar follows their activity.
+  // Light roster (T-cf91): the page attributes each card to its asker by
+  // name + role only, so it takes the identity-only projection AND does not
+  // refetch it when anyone in the company sends a chat message.
   const {
     members,
     loading: membersLoading,
-  } = useMembers({ light: true, activity: true });
+  } = useMembers({ light: true });
   // The @ list in an open card's answer box also needs each outsource worker's
   // task number and title, which the light roster lacks. That full list (and
   // its member/task/chat subscriptions) is only mounted while a card is open —
@@ -1441,19 +1442,17 @@ export function RepliesPage({
   /** The asker under the first line: avatar (opens their chat), name, and a
    * staff asker's role or an outsource asker's current task, as on the office
    * rail — only its type when that task is the card's own 相關任務. */
-  function askerAvatar(id: string, asker: Member | undefined): AvatarSource {
-    const worker = workerTasks.get(id);
-    if (worker) return memberAvatar(worker);
-    if (asker && asker.kind !== "outsource") return memberAvatar(asker);
-    return { kind: avatarKindForMember(asker ?? { id }), src: workerAvatarUrls.get(id) };
-  }
-
   function renderAsker(row: ReplyCardRow) {
     const asker = members.find((x) => x.id === row.from);
     return (
       <PersonBlock
         name={whoOf(row)}
-        avatar={askerAvatar(row.from, asker)}
+        avatar={{
+          kind: avatarKindForMember(asker ?? { id: row.from }),
+          src:
+            (asker?.kind === "outsource" ? undefined : asker?.avatarUrl) ??
+            workerAvatarUrls.get(row.from),
+        }}
         openLabel={t.replies.messageOpener}
         onOpen={() => setRoute({ page: "office", chatId: row.from })}
         sub={asker && asker.kind !== "outsource" ? roleLabel(t, asker) : renderAskerCurrentTask(row)}

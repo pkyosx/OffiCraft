@@ -65,7 +65,7 @@ import {
   useWorkerAvatarUrls,
   useWorkerCodenames,
 } from "../hooks/useWorkerCodenames";
-import { avatarKindForMember, memberAvatar, type AvatarSource } from "../lib/avatarKind";
+import { avatarKindForMember, memberDefaultAvatar, type AvatarSource } from "../lib/avatarKind";
 import { isSyntheticSender } from "../lib/syntheticSender";
 import { formatAbsolute } from "../lib/dateFormat";
 import { autosizeTextarea } from "../lib/autosize";
@@ -810,9 +810,9 @@ function LoreView({
   const authorAvatar = useCallback(
     (id: string): AvatarSource | null => {
       const m = members.find((x) => x.id === id);
-      if (m) return memberAvatar(m);
+      if (m) return memberDefaultAvatar(m);
       const w = workers.find((x) => x.id === id);
-      if (w) return memberAvatar(w);
+      if (w) return memberDefaultAvatar(w);
       if (id.startsWith("ow-")) {
         return { src: releasedAvatarUrls.get(id), kind: "outsource" };
       }

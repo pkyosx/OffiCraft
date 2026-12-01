@@ -237,11 +237,11 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
     expect(screen.getByText("Eva")).toBeTruthy();
   });
 
-  it("draws each member's and worker's avatar for its activity state, and the default one when it is not online", async () => {
-    const act = (state: "busy" | "idle") => ({ state, busySince: null, subagents: [], waits: [] });
+  it("draws an online busy member's and worker's default avatar even when they have a busy image", async () => {
+    const busy = { state: "busy" as const, busySince: null, subagents: [], waits: [] };
     getMonitoring.mockResolvedValue({
       accounts: [],
-      sessions: [session(), session({ id: "mem-ann", name: "Ann" })],
+      sessions: [session()],
       machines: [],
     });
     listMembers.mockResolvedValue([
@@ -252,34 +252,24 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
         lifecycle: "online",
         avatarUrl: "/a/eva",
         avatarStateUrls: { busy: "/a/eva-busy" },
-        activity: act("busy"),
-      },
-      {
-        id: "mem-ann",
-        name: "Ann",
-        role: "engineer",
-        lifecycle: "offline",
-        avatarUrl: "/a/ann",
-        avatarStateUrls: { busy: "/a/ann-busy" },
-        activity: act("busy"),
+        activity: busy,
       },
     ] as unknown as Member[]);
     listOutsourceWorkers.mockResolvedValue([
       worker({
         presence: "online",
         avatarUrl: "/a/o7",
-        avatarStateUrls: { idle: "/a/o7-idle" },
-        activity: act("idle"),
+        avatarStateUrls: { busy: "/a/o7-busy" },
+        activity: busy,
       }),
     ]);
     renderMonitor();
 
     const [outsourceRow] = await screen.findAllByTestId("mon-outsource-row");
-    expect(outsourceRow.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/o7-idle");
-    const memberAvatar = (name: string) =>
-      screen.getByText(name).closest(".mon-member")?.querySelector(".avatar__img")?.getAttribute("src");
-    await vi.waitFor(() => expect(memberAvatar("Eva")).toBe("/a/eva-busy"));
-    expect(memberAvatar("Ann")).toBe("/a/ann");
+    expect(outsourceRow.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/o7");
+    const evaAvatar = () =>
+      screen.getByText("Eva").closest(".mon-member")?.querySelector(".avatar__img")?.getAttribute("src");
+    await vi.waitFor(() => expect(evaAvatar()).toBe("/a/eva"));
   });
 
   it("draws each outsource row's presence dot on the avatar corner, offline when unreported, never on the task line", async () => {

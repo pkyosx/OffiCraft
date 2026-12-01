@@ -1379,8 +1379,8 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("PutOutsourceWorker: %v", err)
 		}
-		kipIdleURL := apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
-		workerBusyURL := apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
+		apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+		apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		apiTestListen(t, api, "kip")
 		dashboard := apiTestListen(t, api, "")
 
@@ -1394,7 +1394,7 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 		}
 		apiWantValue(t, "body", got, []any{
 			map[string]any{
-				"id": "ow-abc123", "avatar_url": "", "avatar_state_urls": map[string]any{"busy": workerBusyURL}, "name": "Contractor",
+				"id": "ow-abc123", "avatar_url": "", "name": "Contractor",
 				"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
 				"model": "", "actual_model": "", "actual_runtime": "",
 				"actual_effort": "", "actual_machine": "", "effort": "",
@@ -1410,7 +1410,7 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 				"model_call_warnings":        []any{},
 			},
 			map[string]any{
-				"id": "kip", "avatar_url": "", "avatar_state_urls": map[string]any{"idle": kipIdleURL}, "name": "Kip", "kind": "staff",
+				"id": "kip", "avatar_url": "", "name": "Kip", "kind": "staff",
 				"role_key": "engineer", "role_name": "", "runtime": "claude",
 				"model": "", "actual_model": "", "actual_runtime": "",
 				"actual_effort": "", "actual_machine": "", "effort": "",

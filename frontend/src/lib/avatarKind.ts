@@ -33,8 +33,20 @@ export function avatarStateFor(
   return presence === "online" && activity ? activity.state : null;
 }
 
-/** The avatar of a member row (staff `lifecycle` or worker `presence`). Pass
- * the row a live roster hook keeps, so the picture follows the member's state. */
+/** The default avatar of a member row, whatever its activity. Every screen
+ * outside the office chat area draws this one. */
+export function memberDefaultAvatar(m: {
+  id?: string;
+  kind?: string;
+  role?: string;
+  avatarUrl?: string;
+}): AvatarSource {
+  return { kind: avatarKindForMember(m), src: m.avatarUrl };
+}
+
+/** The office chat area's avatar of a member row (staff `lifecycle` or worker
+ * `presence`): it follows the member's activity state. Pass the row a live
+ * roster hook keeps. */
 export function memberAvatar(m: {
   id?: string;
   kind?: string;
@@ -46,8 +58,7 @@ export function memberAvatar(m: {
   presence?: MemberLifecycle | string;
 }): AvatarSource {
   return {
-    kind: avatarKindForMember(m),
-    src: m.avatarUrl,
+    ...memberDefaultAvatar(m),
     stateSrcs: m.avatarStateUrls,
     state: avatarStateFor(m.lifecycle ?? m.presence, m.activity),
   };
