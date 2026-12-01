@@ -407,11 +407,12 @@ describe("OfficePage — avatars follow each member's activity", () => {
   });
 });
 
-describe("OfficePage — the member detail's avatar editor", () => {
+describe("OfficePage — the member detail's avatar editor, opened from the badge on its avatar", () => {
   it("stores an upload in the slot it was made in and a removal clears only that slot", async () => {
     window.location.hash = "#office/member/mira";
-    const { findByTestId } = renderOffice();
-    const editor = await findByTestId("avatar-editor");
+    const { findByRole } = renderOffice();
+    fireEvent.click(await findByRole("button", { name: "設定頭像" }));
+    const editor = within(await findByRole("dialog", { name: "頭像" })).getByTestId("avatar-editor");
     const images = () =>
       Array.from(editor.querySelectorAll(".avatar-editor__slot")).map(
         (slot) => !!slot.querySelector("img.avatar__img") && !slot.querySelector(".avatar-editor__empty"),

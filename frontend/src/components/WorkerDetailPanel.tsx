@@ -28,7 +28,7 @@ import { DispatchAlert } from "./DispatchAlert";
 import type { MemberActivateResult, MemberRelocateResult } from "../types";
 import { ModelEffortEditor } from "./ModelEffortEditor";
 import { ChevronLeftIcon } from "./icons";
-import { AvatarEditor } from "./AvatarEditor";
+import { AvatarSettingsButton } from "./AvatarEditor";
 import { Avatar } from "./Avatar";
 import { ResumeSummaryCard } from "./ResumeSummaryCard";
 import { PresenceAvatar } from "./PresenceAvatar";
@@ -473,6 +473,15 @@ export function WorkerDetailPanel({
       <div className="mp-card mp-identity">
         <PresenceAvatar presence={worker.presence} dotTestId="worker-detail-header-dot">
           <Avatar size={52} {...memberAvatar(worker)} />
+          {onUpdateAvatar && onRemoveAvatar ? (
+            <AvatarSettingsButton
+              kind="outsource"
+              src={worker.avatarUrl}
+              stateSrcs={worker.avatarStateUrls}
+              onUpload={onUpdateAvatar}
+              onRemove={onRemoveAvatar}
+            />
+          ) : null}
         </PresenceAvatar>
         <div className="mp-identity__body">
           <div className="mp-identity__line">
@@ -636,18 +645,6 @@ export function WorkerDetailPanel({
           </div>
         )}
       </div>
-      {onUpdateAvatar && onRemoveAvatar ? (
-        <div className="mp-card mp-avatars">
-          <div className="mp-card__title">{t.mp.avatarsTitle}</div>
-          <AvatarEditor
-            kind="outsource"
-            src={worker.avatarUrl}
-            stateSrcs={worker.avatarStateUrls}
-            onUpload={onUpdateAvatar}
-            onRemove={onRemoveAvatar}
-          />
-        </div>
-      ) : null}
     </>
   );
 

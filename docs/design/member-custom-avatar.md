@@ -37,9 +37,12 @@ member detail panel is also reachable from Monitor and keeps following the
 state there, since it is one component. `GET /api/members?fields=light` (the
 Replies page roster) leaves `avatar_state_urls` out. The device's Animation setting also covers avatars: when it asks for
 stills, an animated image shows its first frame (a failed conversion keeps the
-animation). The editor is its own card under the identity card of the staff or
-outsource detail panel: four slots (Default, Idle, Waiting, Working), four
-columns on a computer and two at phone width.
+animation). The editor is not shown on the detail panel itself: a small upload
+icon on the bottom-left corner of the identity card's avatar, mirroring the
+presence dot on the bottom-right (staff and outsource detail panel alike, one
+shared `AvatarSettingsButton`), opens it in a dialog titled Avatar: four slots
+(Default, Idle, Waiting, Working), four columns on a computer and two at phone
+width. Only the owner sees the icon.
 
 ## Contract and authorization
 

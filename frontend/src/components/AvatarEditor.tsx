@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import {
   AVATAR_MIME_WHITELIST,
@@ -8,7 +9,11 @@ import {
   type AvatarState,
 } from "../lib/themeBundle";
 import type { MemberAvatarStateUrls } from "../types";
+import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { Avatar } from "./Avatar";
+import { CloseIcon, UploadIcon } from "./icons";
+import "./card-head.css";
+import "./confirm-modal.css";
 import "./member-detail.css";
 
 const AVATAR_MIMES = new Set<string>(AVATAR_MIME_WHITELIST);
@@ -170,5 +175,104 @@ export function AvatarEditor({ kind, src, stateSrcs, onUpload, onRemove }: Avata
         );
       })}
     </div>
+  );
+}
+
+function AvatarSettingsDialog({
+  returnFocusTo,
+  onClose,
+  ...editor
+}: AvatarEditorProps & {
+  returnFocusTo: HTMLElement | null;
+  onClose: () => void;
+}) {
+  const { t } = useI18n();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const downOnBackdrop = useRef(false);
+  const titleId = useId();
+  useEscapeLayer(onClose, rootRef);
+
+  useEffect(() => {
+    rootRef.current?.focus();
+    return () => {
+      if (returnFocusTo?.isConnected) returnFocusTo.focus();
+    };
+  }, []);
+
+  // Same backdrop rule as ConfirmModal: only a press that starts and ends on
+  // the scrim closes, so a drag out of the box does not.
+  return createPortal(
+    <div
+      ref={rootRef}
+      className="confirm-modal avatar-settings"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      data-testid="avatar-settings-dialog"
+      onPointerDown={(e) => {
+        downOnBackdrop.current = e.target === e.currentTarget;
+      }}
+      onPointerUp={(e) => {
+        if (e.target !== e.currentTarget) downOnBackdrop.current = false;
+      }}
+      onClick={(e) => {
+        const fromBackdrop = downOnBackdrop.current;
+        downOnBackdrop.current = false;
+        if (fromBackdrop && e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="confirm-modal__box avatar-settings__box">
+        <div className="avatar-settings__head">
+          <h2 id={titleId} className="avatar-settings__title">
+            {t.mp.avatarsTitle}
+          </h2>
+          <button
+            type="button"
+            className="card-head__icon-btn"
+            aria-label={t.mp.avatarsClose}
+            title={t.mp.avatarsClose}
+            onClick={onClose}
+          >
+            <CloseIcon size={15} />
+          </button>
+        </div>
+        <AvatarEditor {...editor} />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** The small upload badge on a detail panel's identity avatar; it opens the
+ * four-slot editor in a dialog. Rendered inside `PresenceAvatar`, which is the
+ * positioned box the badge sits on. */
+export function AvatarSettingsButton(props: AvatarEditorProps) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="avatar-settings__open"
+        aria-label={t.mp.avatarsOpen}
+        title={t.mp.avatarsOpen}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-testid="avatar-settings-open"
+        onClick={() => setOpen(true)}
+      >
+        <UploadIcon size={12} />
+      </button>
+      {open ? (
+        <AvatarSettingsDialog
+          {...props}
+          returnFocusTo={buttonRef.current}
+          onClose={() => setOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

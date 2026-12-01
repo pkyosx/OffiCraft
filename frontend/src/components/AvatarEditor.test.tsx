@@ -1,7 +1,7 @@
-import { fireEvent, render, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
-import { AvatarEditor } from "./AvatarEditor";
+import { AvatarEditor, AvatarSettingsButton } from "./AvatarEditor";
 import type { MemberAvatarStateUrls } from "../types";
 
 function renderEditor(
@@ -113,5 +113,74 @@ describe("AvatarEditor", () => {
     await waitFor(() => expect(view.onRemove).toHaveBeenCalledWith("idle"));
     const upload = idle.getByRole("button", { name: "更換" });
     await waitFor(() => expect(document.activeElement).toBe(upload));
+  });
+});
+
+describe("AvatarSettingsButton", () => {
+  function renderButton() {
+    const onUpload = vi.fn(async (_file: File, _state?: string) => {});
+    const onRemove = vi.fn(async (_state?: string) => {});
+    const view = render(
+      <I18nProvider>
+        <AvatarSettingsButton kind="staff" onUpload={onUpload} onRemove={onRemove} />
+      </I18nProvider>,
+    );
+    return { ...view, onUpload, onRemove, badge: view.getByRole("button", { name: "設定頭像" }) };
+  }
+
+  it("opens the 頭像 dialog with focus inside and uploads through its slots", async () => {
+    const view = renderButton();
+    expect(view.badge.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".avatar-editor")).toBeNull();
+
+    fireEvent.click(view.badge);
+    const dialog = screen.getByRole("dialog", { name: "頭像" });
+    expect(view.badge.getAttribute("aria-expanded")).toBe("true");
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(
+      Array.from(dialog.querySelectorAll(".avatar-editor__label")).map((l) => l.textContent),
+    ).toEqual(["預設", "閒置", "等待中", "工作中"]);
+
+    const file = new File([new Uint8Array([0x89, 0x50])], "me.png", { type: "image/png" });
+    fireEvent.change(
+      within(within(dialog).getByRole("group", { name: "等待中" })).getByLabelText("更換頭像"),
+      { target: { files: [file] } },
+    );
+    await waitFor(() => expect(view.onUpload).toHaveBeenLastCalledWith(file, "waiting"));
+  });
+
+  it("closes on Escape and on the close button, returning focus to the badge", () => {
+    const view = renderButton();
+    fireEvent.click(view.badge);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(view.badge);
+
+    fireEvent.click(view.badge);
+    fireEvent.click(screen.getByRole("button", { name: "關閉" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(view.badge);
+  });
+
+  it("closes on a press outside the box but not on one inside it", () => {
+    const view = renderButton();
+    fireEvent.click(view.badge);
+    const dialog = screen.getByRole("dialog", { name: "頭像" });
+    const box = dialog.querySelector(".avatar-settings__box")!;
+
+    fireEvent.pointerDown(box);
+    fireEvent.pointerUp(box);
+    fireEvent.click(box);
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+
+    fireEvent.pointerDown(box);
+    fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
+    expect(screen.queryByRole("dialog")).not.toBeNull();
+
+    fireEvent.pointerDown(dialog);
+    fireEvent.pointerUp(dialog);
+    fireEvent.click(dialog);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

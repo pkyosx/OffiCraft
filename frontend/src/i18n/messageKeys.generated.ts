@@ -650,6 +650,8 @@ export const MESSAGE_KEYS: readonly string[] = [
   "mp.avatarTooLarge",
   "mp.avatarTypeError",
   "mp.avatarUpload",
+  "mp.avatarsClose",
+  "mp.avatarsOpen",
   "mp.avatarsTitle",
   "mp.back",
   "mp.backToReplies",

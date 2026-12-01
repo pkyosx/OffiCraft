@@ -25,7 +25,7 @@ import {
   machineOptions,
   settingsNoteKey,
 } from "../lib/agentDetailVm";
-import { AvatarEditor } from "./AvatarEditor";
+import { AvatarSettingsButton } from "./AvatarEditor";
 import { Avatar } from "./Avatar";
 import { avatarKindForMember, memberAvatar } from "../lib/avatarKind";
 import type { AvatarState } from "../lib/themeBundle";
@@ -546,6 +546,15 @@ export function MemberDetailPanel({
       <div className="mp-card mp-identity">
         <PresenceAvatar presence={member.lifecycle} dotTestId="mp-identity-presence">
           <Avatar size={52} {...memberAvatar(member)} />
+          {onUpdateAvatar && onRemoveAvatar ? (
+            <AvatarSettingsButton
+              kind={avatarKindForMember(member)}
+              src={member.avatarUrl}
+              stateSrcs={member.avatarStateUrls}
+              onUpload={onUpdateAvatar}
+              onRemove={onRemoveAvatar}
+            />
+          ) : null}
         </PresenceAvatar>
         <div className="mp-identity__body">
           <div className="mp-identity__line">
@@ -648,18 +657,6 @@ export function MemberDetailPanel({
           )}
         </div>
       </div>
-      {onUpdateAvatar && onRemoveAvatar ? (
-        <div className="mp-card mp-avatars">
-          <div className="mp-card__title">{t.mp.avatarsTitle}</div>
-          <AvatarEditor
-            kind={avatarKindForMember(member)}
-            src={member.avatarUrl}
-            stateSrcs={member.avatarStateUrls}
-            onUpload={onUpdateAvatar}
-            onRemove={onRemoveAvatar}
-          />
-        </div>
-      ) : null}
     </>
   );
 

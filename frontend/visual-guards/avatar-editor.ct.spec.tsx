@@ -131,27 +131,71 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-test("390px: the real worker detail panel holds the avatar editor without overflow", async ({
-  mount,
-  page,
-}) => {
-  const width = 390;
-  await page.setViewportSize({ width, height: 900 });
-  const cmp = await mount(<WorkerDetailPanelIdentityStory />);
-  const editor = cmp.getByTestId("avatar-editor");
-  await expect(editor).toBeVisible();
-  await expect(
-    defaultSlot(editor).locator("button.avatar-editor__button--remove"),
-  ).toBeVisible();
-  await expectNoHorizontalOverflow(page, editor, width);
+for (const viewport of VIEWPORTS) {
+  const { width } = viewport;
 
-  const card = editor.locator("xpath=ancestor::*[contains(concat(' ', @class, ' '), ' mp-card ')][1]");
-  const cardBox = await card.boundingBox();
-  const titleBox = await card.locator(".mp-card__title").boundingBox();
-  const editorBox = await editor.boundingBox();
-  if (!cardBox || !titleBox || !editorBox) throw new Error("avatar card not laid out");
-  expect(titleBox.x - cardBox.x).toBeGreaterThanOrEqual(16);
-  expect(titleBox.y - cardBox.y).toBeGreaterThanOrEqual(12);
-  expect(editorBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height + 8);
-  expect(cardBox.x + cardBox.width - (editorBox.x + editorBox.width)).toBeGreaterThanOrEqual(16);
-});
+  test(`width ${width}: the upload badge on the real worker detail avatar opens the four slots in a 頭像 dialog without overflow`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    const cmp = await mount(<WorkerDetailPanelIdentityStory />);
+    await expect(page.getByTestId("avatar-editor")).toHaveCount(0);
+
+    const avatar = cmp.locator(".mp-identity .presence-avatar");
+    const badge = avatar.getByRole("button", { name: "設定頭像" });
+    await expect(badge).toBeVisible();
+    const avatarBox = (await avatar.locator(".avatar").boundingBox())!;
+    const badgeBox = (await badge.boundingBox())!;
+    expect(Math.round(badgeBox.width)).toBeGreaterThanOrEqual(22);
+    expect(badgeBox.x + badgeBox.width / 2).toBeLessThan(avatarBox.x + avatarBox.width / 2);
+    expect(badgeBox.y + badgeBox.height / 2).toBeGreaterThan(avatarBox.y + avatarBox.height / 2);
+    const dotBox = (await avatar.locator(".presence-avatar__dot").boundingBox())!;
+    expect(badgeBox.x + badgeBox.width).toBeLessThan(dotBox.x);
+    const cardBox = (await cmp.locator(".mp-identity").boundingBox())!;
+    const hitLeft = badgeBox.x - 5;
+    expect(hitLeft).toBeGreaterThanOrEqual(cardBox.x);
+    expect(badgeBox.y + badgeBox.height + 5).toBeLessThanOrEqual(cardBox.y + cardBox.height);
+    expect(
+      await page.evaluate(
+        ({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".avatar-settings__open"),
+        { x: hitLeft + 1, y: badgeBox.y + badgeBox.height / 2 },
+      ),
+    ).toBe(true);
+    await expectNoHorizontalOverflow(page, cmp.locator(".mp-identity"), width);
+    await page.screenshot({ path: `${SHOT_DIR}/avatar-badge-panel-${width}.png` });
+
+    await badge.click();
+    const dialog = page.getByRole("dialog", { name: "頭像" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeFocused();
+    const box = dialog.locator(".avatar-settings__box");
+    const slots = box.locator(".avatar-editor__slot");
+    await expect(slots).toHaveCount(4);
+    const boxBounds = (await box.boundingBox())!;
+    const rows = new Map<number, number>();
+    for (let i = 0; i < 4; i++) {
+      const b = (await slots.nth(i).boundingBox())!;
+      rows.set(Math.round(b.y), (rows.get(Math.round(b.y)) ?? 0) + 1);
+      expect(b.x).toBeGreaterThanOrEqual(boxBounds.x - 1);
+      expect(b.x + b.width).toBeLessThanOrEqual(boxBounds.x + boxBounds.width + 1);
+      expect(b.y + b.height).toBeLessThanOrEqual(boxBounds.y + boxBounds.height + 1);
+    }
+    expect([...rows.values()]).toEqual(width < 720 ? [2, 2] : [4]);
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await expectNoHorizontalOverflow(page, box, width);
+    await page.screenshot({ path: `${SHOT_DIR}/avatar-badge-dialog-${width}.png` });
+
+    await upload(dialog);
+    await expect(defaultSlot(dialog).getByRole("button", { name: "更換", exact: true })).toBeEnabled();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(badge).toBeFocused();
+    await expect(badge).toHaveCSS("outline-style", "solid");
+
+    await badge.click();
+    await page.mouse.click(4, 4);
+    await expect(page.getByRole("dialog", { name: "頭像" })).toHaveCount(0);
+  });
+}

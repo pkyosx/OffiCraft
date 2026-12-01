@@ -651,6 +651,8 @@ var messageKeys = map[string]bool{
 	"mp.avatarTooLarge":                                true,
 	"mp.avatarTypeError":                               true,
 	"mp.avatarUpload":                                  true,
+	"mp.avatarsClose":                                  true,
+	"mp.avatarsOpen":                                   true,
 	"mp.avatarsTitle":                                  true,
 	"mp.back":                                          true,
 	"mp.backToReplies":                                 true,

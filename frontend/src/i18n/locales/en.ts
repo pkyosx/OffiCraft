@@ -1605,6 +1605,8 @@ export const en: Dict = {
     backToTasks: "Back to Task",
     avatarUpload: "Change avatar",
     avatarsTitle: "Avatar",
+    avatarsOpen: "Set avatar",
+    avatarsClose: "Close",
     avatarSlotDefault: "Default",
     avatarSlotUpload: "Upload",
     avatarSlotReplace: "Replace",

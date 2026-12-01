@@ -1663,6 +1663,8 @@ export const zh = {
     backToTasks: "返回任務",
     avatarUpload: "更換頭像",
     avatarsTitle: "頭像",
+    avatarsOpen: "設定頭像",
+    avatarsClose: "關閉",
     avatarSlotDefault: "預設",
     avatarSlotUpload: "上傳",
     avatarSlotReplace: "更換",
