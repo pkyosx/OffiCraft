@@ -30,6 +30,7 @@
 
 import { useI18n } from "../i18n";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
+import { memberAvatar } from "../lib/avatarKind";
 import { useWindowActive } from "../hooks/useWindowActive";
 import type { OutsourceWorkerView } from "../api/adapter";
 import { Avatar } from "./Avatar";
@@ -244,7 +245,7 @@ function OutsourceRow({
             }}
             onKeyDown={(e) => e.stopPropagation()}
           >
-            <Avatar size={40} kind="outsource" src={w.avatarUrl} />
+            <Avatar size={40} {...memberAvatar(w)} />
           </button>
         </PresenceAvatar>
         <span className="outsource-row__body">

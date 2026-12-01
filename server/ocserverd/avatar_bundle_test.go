@@ -20,10 +20,12 @@ func TestValidImageValue(t *testing.T) {
 		{name: "png", mime: "image/png", raw: []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}},
 		{name: "jpeg", mime: "image/jpeg", raw: []byte{0xff, 0xd8, 0xff}},
 		{name: "webp", mime: "image/webp", raw: []byte{'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P'}},
+		{name: "gif89a", mime: "image/gif", raw: []byte("GIF89a")},
+		{name: "gif87a", mime: "image/gif", raw: []byte("GIF87a")},
 	}
 	for _, tt := range valid {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := validImageValue(imageDataURI(tt.mime, tt.raw), len(tt.raw), maxAvatarValueLen); err != nil {
+			if err := validImageValue(imageDataURI(tt.mime, tt.raw), avatarMimes, len(tt.raw), maxAvatarValueLen); err != nil {
 				t.Fatalf("validImageValue: %v", err)
 			}
 		})
@@ -41,6 +43,7 @@ func TestValidImageValue(t *testing.T) {
 		{name: "missing payload separator", value: "data:image/png;base64", max: maxAvatarBytes, want: "base64 data"},
 		{name: "missing base64 marker", value: "data:image/png," + base64.StdEncoding.EncodeToString(png), max: maxAvatarBytes, want: "base64-encoded"},
 		{name: "svg is not an allowed mime", value: imageDataURI("image/svg+xml", png), max: maxAvatarBytes, want: "not an allowed image type"},
+		{name: "a gif signature off by one byte fails the magic check", value: imageDataURI("image/gif", []byte("GIF88a")), max: maxAvatarBytes, want: "magic-byte check failed"},
 		{name: "invalid base64 alphabet", value: "data:image/png;base64,!!!!", max: maxAvatarBytes, want: "invalid base64"},
 		{name: "invalid base64 length", value: "data:image/png;base64," + base64.StdEncoding.EncodeToString(png) + "A", max: maxAvatarBytes, want: "invalid base64"},
 		{name: "empty decoded payload", value: "data:image/png;base64,====", max: maxAvatarBytes, want: "invalid base64"},
@@ -50,7 +53,7 @@ func TestValidImageValue(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := validImageValue(tt.value, tt.max, maxAvatarValueLen)
+			err := validImageValue(tt.value, avatarMimes, tt.max, maxAvatarValueLen)
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("validImageValue() error = %v, want substring %q", err, tt.want)
 			}
@@ -63,10 +66,28 @@ func TestValidateAvatars(t *testing.T) {
 	if err := validateAvatars(nil, "theme[0]"); err != nil {
 		t.Fatalf("validateAvatars(nil): %v", err)
 	}
-	values := map[string]string{"staff": valid, "outsource": valid, "owner": valid, "assistant": valid}
+	gif := imageDataURI("image/gif", []byte("GIF89a"))
+	values := map[string]string{"staff": valid, "outsource": gif, "assistant": valid}
 	if err := validateAvatars(&values, "theme[0]"); err != nil {
 		t.Fatalf("validateAvatars(valid): %v", err)
 	}
+	pngOfSize := func(n int) string {
+		return imageDataURI("image/png", append([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}, make([]byte, n-8)...))
+	}
+	t.Run("an image of exactly 256 KiB is accepted", func(t *testing.T) {
+		atCap := map[string]string{"staff": pngOfSize(262144)}
+		if err := validateAvatars(&atCap, "theme[0]"); err != nil {
+			t.Fatalf("validateAvatars(262144 bytes): %v", err)
+		}
+	})
+	t.Run("an image one byte past 256 KiB is refused", func(t *testing.T) {
+		pastCap := map[string]string{"staff": pngOfSize(262145)}
+		err := validateAvatars(&pastCap, "theme[0]")
+		const want = "theme[0]: avatars[staff] decoded image is too large (max 262144 bytes)"
+		if err == nil || err.Error() != want {
+			t.Fatalf("validateAvatars(262145 bytes) error = %v, want %q", err, want)
+		}
+	})
 	for _, tt := range []struct {
 		name string
 		data map[string]string
@@ -78,6 +99,61 @@ func TestValidateAvatars(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := validateAvatars(&tt.data, "theme[0]"); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("validateAvatars() error = %v, want substring %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestValidateAvatarStates(t *testing.T) {
+	png := imageDataURI("image/png", []byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a})
+	gif := imageDataURI("image/gif", []byte("GIF89a"))
+	str := func(v string) *string { return &v }
+	t.Run("an absent overlay is admissible", func(t *testing.T) {
+		if err := validateAvatarStates(nil, "theme[0]"); err != nil {
+			t.Fatalf("validateAvatarStates(nil): %v", err)
+		}
+	})
+	t.Run("every member role with any of the three states is admissible", func(t *testing.T) {
+		states := map[string]ThemeAvatarStateImagesDTO{
+			"staff":     {Idle: str(png), Waiting: str(gif), Busy: str(png)},
+			"outsource": {Busy: str(gif)},
+			"assistant": {Waiting: str(png)},
+		}
+		if err := validateAvatarStates(&states, "theme[0]"); err != nil {
+			t.Fatalf("validateAvatarStates(valid): %v", err)
+		}
+	})
+	for _, tt := range []struct {
+		name   string
+		states map[string]ThemeAvatarStateImagesDTO
+		want   string
+	}{
+		{
+			name:   "the owner key is refused",
+			states: map[string]ThemeAvatarStateImagesDTO{"owner": {Idle: str(png)}},
+			want:   `theme[0]: avatarStates kind "owner" is not allowed (only assistant, outsource, staff)`,
+		},
+		{
+			name:   "an unknown role is refused",
+			states: map[string]ThemeAvatarStateImagesDTO{"robot": {Idle: str(png)}},
+			want:   `theme[0]: avatarStates kind "robot" is not allowed (only assistant, outsource, staff)`,
+		},
+		{
+			name:   "an svg state image is refused",
+			states: map[string]ThemeAvatarStateImagesDTO{"staff": {Busy: str(imageDataURI("image/svg+xml", []byte("<svg/>")))}},
+			want:   `theme[0]: avatarStates[staff][busy] mime "image/svg+xml" is not an allowed image type (only image/png, image/jpeg, image/webp, image/gif)`,
+		},
+		{
+			name: "a state image one byte past 256 KiB is refused",
+			states: map[string]ThemeAvatarStateImagesDTO{"assistant": {Idle: str(imageDataURI("image/png",
+				append([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}, make([]byte, 262145-8)...)))}},
+			want: "theme[0]: avatarStates[assistant][idle] decoded image is too large (max 262144 bytes)",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			err := validateAvatarStates(&tt.states, "theme[0]")
+			if err == nil || err.Error() != tt.want {
+				t.Fatalf("validateAvatarStates() error = %v, want %q", err, tt.want)
 			}
 		})
 	}
@@ -178,6 +254,16 @@ func TestValidateNavIcons(t *testing.T) {
 	}{
 		{name: "unknown tab", data: map[string]string{"settings": valid}, want: "not allowed"},
 		{name: "invalid image", data: map[string]string{"office": "not-an-image"}, want: "navIcons[office]"},
+		{
+			name: "one byte past 64 KiB",
+			data: map[string]string{"office": imageDataURI("image/png", append([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a}, make([]byte, 65537-8)...))},
+			want: "theme[0]: navIcons[office] decoded image is too large (max 65536 bytes)",
+		},
+		{
+			name: "a gif",
+			data: map[string]string{"office": imageDataURI("image/gif", []byte("GIF89a"))},
+			want: `theme[0]: navIcons[office] mime "image/gif" is not an allowed image type (only image/png, image/jpeg, image/webp)`,
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if err := validateNavIcons(&tt.data, "theme[0]"); err == nil || !strings.Contains(err.Error(), tt.want) {
@@ -222,7 +308,7 @@ func imageDataURI(mime string, raw []byte) string {
 // avatarKindAllowed fails HERE, and the failure names the map and the key rather
 // than surfacing as some unrelated theme test going red.
 func TestAvatarKindSetIsStaffNotMember(t *testing.T) {
-	want := map[string]bool{"staff": true, "outsource": true, "owner": true, "assistant": true}
+	want := map[string]bool{"staff": true, "outsource": true, "assistant": true}
 	if !reflect.DeepEqual(avatarKindAllowed, want) {
 		t.Fatalf("avatarKindAllowed = %v, want %v — T-57 renamed the 正職 avatar kind "+
 			"`member` to `staff`; putting `member` back here silently strands every "+

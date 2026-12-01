@@ -49,7 +49,7 @@ import { chatBottomAffordance } from "../lib/chatBottomAffordance";
 import { scrollToLatest, isLatestRowInView } from "../lib/scrollToLatest";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { Avatar } from "./Avatar";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { memberAvatar } from "../lib/avatarKind";
 import { ChatGalleryPanel } from "./ChatGalleryPanel";
 import { ChatSearchPanel } from "./ChatSearchPanel";
 import { ChatSearchBar } from "./ChatSearchBar";
@@ -2536,7 +2536,7 @@ export function ChatArea({
          * assistant the 助理 image, a 正職 peer the member image. Rendering
          * member for an outsource peer fabricated a 正職 identity. */}
         <PresenceAvatar presence={member.lifecycle} dotTestId="chat-header-presence">
-          <Avatar size={38} kind={avatarKindForMember(member)} src={member.avatarUrl} />
+          <Avatar size={38} {...memberAvatar(member)} />
         </PresenceAvatar>
         <div className="chat__header-text">
           {/* Name only — no chevron/caret glyph (owner feedback: the "Mira ›"

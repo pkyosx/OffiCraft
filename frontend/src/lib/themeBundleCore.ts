@@ -30,10 +30,13 @@ export interface ThemeBundle {
    * travels inside the bundle on export/import. `staff` = 一般正職 (T-57: this
    * key was called `member` until the rename; a bundle carrying the old key is
    * REFUSED, not silently defaulted), `outsource`
-   * = 外包, `owner` = the human CEO/owner, `assistant` = a member whose role is
-   * assistant (e.g. Mira). Absent → the built-in avatar glyph is used (office
-   * never degrades). */
+   * = 外包, `assistant` = a member whose role is assistant (e.g. Mira). An
+   * `owner` key (the removed CEO avatar) is skipped, never kept. Absent → the
+   * built-in avatar glyph is used (office never degrades). */
   avatars?: Partial<Record<AvatarKind, string>>;
+  /** Optional per-activity-state images for the same roles, under the same
+   * image rules. A missing state shows that role's `avatars` image. */
+  avatarStates?: Partial<Record<AvatarKind, Partial<Record<AvatarState, string>>>>;
   /** Optional per-nav-tab icon images. Each value is an EMBEDDED base64 data:
    * URI replacing that tab's built-in icon. An omitted key keeps the built-in
    * icon (office never degrades). */
@@ -53,13 +56,23 @@ export interface ThemeBundle {
   backgroundModes?: Partial<Record<BackgroundKey, BackgroundMode>>;
 }
 
-/** The roles an avatars overlay may key on (正職 / 外包 / owner / assistant) —
+/** The roles an avatars overlay may key on (正職 / 外包 / assistant) —
  * the character-for-character twin of the Go avatarKindAllowed set (T-ea81).
  * T-57 renamed the 正職 key `member` → `staff`; because `AvatarKind` is derived
  * from THIS array, writing `kind: "member"` anywhere else in the tree is a
  * COMPILE ERROR rather than a silently-missing image. */
-export const AVATAR_KINDS = ["staff", "outsource", "owner", "assistant"] as const;
+export const AVATAR_KINDS = ["staff", "outsource", "assistant"] as const;
 export type AvatarKind = (typeof AVATAR_KINDS)[number];
+
+/** The removed CEO avatar's key. Older bundles still carry it; it is skipped on
+ * every way in rather than refused — twin of retiredAvatarKind in
+ * server/ocserverd/avatar_bundle.go. */
+export const RETIRED_AVATAR_KIND = "owner";
+
+/** The member activity states (MemberDTO.activity.state) that may carry their
+ * own avatar image — twin of avatarStates in server/ocserverd/avatar_bundle.go. */
+export const AVATAR_STATES = ["idle", "waiting", "busy"] as const;
+export type AvatarState = (typeof AVATAR_STATES)[number];
 
 /** The nav tabs a navIcons overlay may key on. The Go allowlist is covered by
  * the frontend parity test. ⚠️ "guide" has no tab any more (the guide lives in
@@ -125,39 +138,44 @@ export const MAX_WORDING_VALUE_LEN = 200;
 // cap is a cheap pre-filter mirrored on the server.
 export const MAX_FONT_VALUE_LEN = 128;
 
-// Image bounds (T-16a1 P5; split per purpose in T-72da) — the twins of the Go
-// constants in server/ocserverd/avatar_bundle.go. Each purpose gets a PAIR: the
-// DECODED byte cap, and a raw data-URI string cap that sits above the
-// base64-inflated (~4/3) decoded cap and is applied BEFORE decoding as a cheap
-// pre-filter.
+// Image bounds — the twins of the Go constants in
+// server/ocserverd/avatar_bundle.go. Each purpose gets a PAIR: the DECODED byte
+// cap, and a raw data-URI string cap above base64's ~4/3 inflation (x 1.5 for
+// avatars and nav icons) applied BEFORE decoding as a cheap pre-filter.
 //
-// The two pairs are deliberately different and must not be tidied back into
-// one: an avatar / nav icon is a 30–40 px glyph, where 64 KiB is already
-// generous; a canvas background is stretched or tiled across the WHOLE viewport,
-// where 64 KiB reads as visibly blurry (owner ruling 2026-08-03, overturning the
-// T-081b decision that backgrounds must share the avatar cap — that decision's
-// premise was that both went through ONE gate, which this split removes).
-// Relaxing the wallpaper must NOT relax the glyph, so avatars stay at 64 KiB.
+// The three pairs are deliberately different and must not be tidied back into
+// one: a nav icon is a 30–40 px glyph, where 64 KiB is already generous; an
+// avatar may be animated, so it gets 256 KiB; a canvas background is stretched
+// or tiled across the WHOLE viewport, where 64 KiB reads as visibly blurry
+// (owner ruling 2026-08-03). Relaxing one purpose must NOT relax another.
 //
 // bin/tests/fixtures/image-cap-cases.tsv is read by imageCap.test.ts here;
 // nothing in Go reads it, so drift against the Go side is not caught.
-export const MAX_AVATAR_BYTES = 64 * 1024;
-export const MAX_AVATAR_VALUE_LEN = 96 * 1024;
+export const MAX_AVATAR_BYTES = 256 * 1024;
+export const MAX_AVATAR_VALUE_LEN = 384 * 1024;
+export const MAX_NAV_ICON_BYTES = 64 * 1024;
+export const MAX_NAV_ICON_VALUE_LEN = 96 * 1024;
 export const MAX_BACKGROUND_BYTES = 1024 * 1024;
-// 1 MiB decoded ≈ 1365.4 KiB encoded; 1400 KiB sits above that with margin. It
-// MUST move with MAX_BACKGROUND_BYTES: it is checked before the decode, so
-// leaving it at MAX_AVATAR_VALUE_LEN would reject every large background and
+// It MUST move with MAX_BACKGROUND_BYTES: it is checked before the decode, so
+// leaving it at a smaller value cap would reject every large background and
 // the decoded cap would never be reached.
 export const MAX_BACKGROUND_VALUE_LEN = 1400 * 1024;
 
-/** The closed RASTER mime whitelist an avatar image may declare. SVG
- * (image/svg+xml) is DELIBERATELY absent — it can carry <script>/onload (XSS). */
+/** The closed RASTER mime whitelist an avatar image may declare (theme avatars,
+ * their state images, and a member's personal avatars). SVG (image/svg+xml) is
+ * DELIBERATELY absent — it can carry <script>/onload (XSS). */
 export const AVATAR_MIME_WHITELIST = [
   "image/png",
   "image/jpeg",
   "image/webp",
+  "image/gif",
 ] as const;
-const AVATAR_MIME_SET = new Set<string>(AVATAR_MIME_WHITELIST);
+/** Nav icons and backgrounds: the avatar whitelist without GIF. */
+export const GLYPH_IMAGE_MIME_WHITELIST = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+] as const;
 
 /** The built-in themes in picker order, each a block in styles/theme.css whose
  * colours are generated from themes/<id>.theme.json (scripts/gen-builtin-themes.mjs).
@@ -283,23 +301,6 @@ export function validateFonts(fonts: unknown, where = "theme"): string | null {
   return null;
 }
 
-const AVATAR_KIND_SET = new Set<string>(AVATAR_KINDS);
-
-/** The allowed-kind list AS PROSE, DERIVED from AVATAR_KINDS rather than
- * retyped (T-57). The refusal message used to hard-write "(only member,
- * outsource, owner, assistant)"; when the set changed, that sentence became a
- * lie and NOTHING failed. Deriving it makes "edit the set, forget the message"
- * unrepresentable — the twin of avatarKindsAllowedList() in
- * server/ocserverd/avatar_bundle.go. */
-const AVATAR_KINDS_PROSE = [...AVATAR_KINDS].sort().join(", ");
-
-/** Kinds this product USED to accept, mapped to what they are called today
- * (T-57). A bundle exported before the rename carries `member`. It must be
- * refused — the hard cut was the owner's ruling — but refused in a way the
- * owner can act on, because the alternative failure (accept it, then silently
- * paint the built-in glyph) is the exact bug this rename exists to remove.
- * Twin of avatarKindRetired in server/ocserverd/avatar_bundle.go. */
-const AVATAR_KIND_RETIRED: Record<string, string> = { member: "staff" };
 const NAV_ICON_KEY_SET = new Set<string>(NAV_ICON_KEYS);
 const BACKGROUND_KEY_SET = new Set<string>(BACKGROUND_KEYS);
 const BACKGROUND_MODE_SET = new Set<string>(BACKGROUND_MODES);
@@ -321,6 +322,11 @@ const AVATAR_MIME_MAGIC: Record<string, (b: Uint8Array) => boolean> = {
     b.length >= 12 &&
     b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
     b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50,
+  // GIF: "GIF87a" or "GIF89a"
+  "image/gif": (b) =>
+    b.length >= 6 &&
+    b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38 &&
+    (b[4] === 0x37 || b[4] === 0x39) && b[5] === 0x61,
 };
 
 /** Decode a strict-standard base64 string to bytes, or null when it is not
@@ -352,6 +358,7 @@ function decodeBase64(s: string): Uint8Array | null {
  * purpose; only "how big" is per-purpose (T-72da). */
 export function isValidImageValue(
   v: string,
+  mimes: readonly string[],
   maxDecoded: number,
   maxValueLen: number
 ): boolean {
@@ -363,7 +370,7 @@ export function isValidImageValue(
   const payload = v.slice(comma + 1);
   if (!meta.endsWith(";base64")) return false;
   const mime = meta.slice(0, -";base64".length);
-  if (!AVATAR_MIME_SET.has(mime)) return false;
+  if (!mimes.includes(mime)) return false;
   const bytes = decodeBase64(payload);
   if (bytes === null || bytes.length === 0 || bytes.length > maxDecoded) {
     return false;
@@ -371,10 +378,10 @@ export function isValidImageValue(
   return AVATAR_MIME_MAGIC[mime]?.(bytes) ?? false;
 }
 
-/** The image gate at the AVATAR caps (64 KiB) — for avatars and navIcons,
- * i.e. the small glyphs. The twin of validAvatarValue in avatar_bundle.go. */
-export function isValidAvatarValue(v: string): boolean {
-  return isValidImageValue(v, MAX_AVATAR_BYTES, MAX_AVATAR_VALUE_LEN);
+/** The image gate for nav icons (64 KiB, no GIF). The twin of validNavIconValue
+ * in avatar_bundle.go. */
+export function isValidNavIconValue(v: string): boolean {
+  return isValidImageValue(v, GLYPH_IMAGE_MIME_WHITELIST, MAX_NAV_ICON_BYTES, MAX_NAV_ICON_VALUE_LEN);
 }
 
 /** The same image gate at the BACKGROUND caps (1 MiB) — only `backgrounds`
@@ -382,32 +389,12 @@ export function isValidAvatarValue(v: string): boolean {
  * avatar_bundle.go. See the const block for why a full-viewport image is
  * allowed more room than a 30–40 px glyph. */
 export function isValidBackgroundValue(v: string): boolean {
-  return isValidImageValue(v, MAX_BACKGROUND_BYTES, MAX_BACKGROUND_VALUE_LEN);
-}
-
-/** Validate a bundle's optional `avatars` overlay (T-16a1 P5; T-ea81) — the
- * twin of the Go validateAvatars. Key ∈ {staff, outsource, owner, assistant}
- * (the retired `member` spelling is refused by name, not accepted),
- * value ∈ {whitelisted-raster base64 data URI}. Returns an error message, or
- * null when admissible (an absent overlay is admissible). */
-export function validateAvatars(avatars: unknown, where = "theme"): string | null {
-  if (avatars === undefined || avatars === null) return null;
-  if (typeof avatars !== "object" || Array.isArray(avatars)) {
-    return `${where}: avatars must be an object`;
-  }
-  for (const [kind, value] of Object.entries(avatars as Record<string, unknown>)) {
-    if (!AVATAR_KIND_SET.has(kind)) {
-      const renamedTo = AVATAR_KIND_RETIRED[kind];
-      if (renamedTo !== undefined) {
-        return `${where}: avatar kind "${kind}" was renamed to "${renamedTo}" — this theme bundle was exported by an older version of OffiCraft and is no longer importable. Re-export it from the theme editor after upgrading, or rename the key by hand (only ${AVATAR_KINDS_PROSE})`;
-      }
-      return `${where}: avatar kind "${kind}" is not allowed (only ${AVATAR_KINDS_PROSE})`;
-    }
-    if (typeof value !== "string" || !isValidAvatarValue(value)) {
-      return `${where}: avatars[${kind}] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP (≤ 64 KiB) is accepted`;
-    }
-  }
-  return null;
+  return isValidImageValue(
+    v,
+    GLYPH_IMAGE_MIME_WHITELIST,
+    MAX_BACKGROUND_BYTES,
+    MAX_BACKGROUND_VALUE_LEN
+  );
 }
 
 /** Validate a bundle's optional `navIcons` overlay (T-ea81) — the twin of the
@@ -422,7 +409,7 @@ export function validateNavIcons(navIcons: unknown, where = "theme"): string | n
     if (!NAV_ICON_KEY_SET.has(key)) {
       return `${where}: nav icon key "${key}" is not allowed (only ${NAV_ICON_KEYS.join(", ")})`;
     }
-    if (typeof value !== "string" || !isValidAvatarValue(value)) {
+    if (typeof value !== "string" || !isValidNavIconValue(value)) {
       return `${where}: navIcons[${key}] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP (≤ 64 KiB) is accepted`;
     }
   }
@@ -431,15 +418,8 @@ export function validateNavIcons(navIcons: unknown, where = "theme"): string | n
 
 /** Validate a bundle's optional `backgrounds` overlay (T-081b) — the twin of the
  * Go validateBackgrounds. Key ∈ {canvas}, value ∈ {whitelisted-raster base64
- * data URI via isValidBackgroundValue: the same mime allowlist, SVG refusal and
- * magic-byte check as an avatar — those are the security boundary and are shared
- * — but at the 1 MiB decoded cap rather than the avatar's 64 KiB.
- *
- * T-081b ruled the opposite ("the cap is NOT raised for backgrounds"). The owner
- * overturned that on 2026-08-03: a canvas background covers the whole viewport
- * and at 64 KiB his real background read as blurry. That ruling's premise — one
- * shared gate, so relaxing backgrounds would relax avatars too — no longer
- * holds: the caps are parameters now, and avatars / navIcons keep 64 KiB.
+ * data URI via isValidBackgroundValue: the nav-icon mime allowlist, SVG refusal
+ * and magic-byte check — the security boundary — at the 1 MiB decoded cap.
  *
  * Returns an error message, or null when admissible (an absent overlay is
  * admissible). */
@@ -589,6 +569,9 @@ export function trimThemeName(s: string): string {
 /** Validate one bundle. Returns an error message, or null when admissible.
  * `skipped` is the same warning channel validateWording documents: unrecognised
  * wording codes are dropped and named here, never turned into an error. */
+/** Validates a bundle's `avatars` and `avatarStates` (themeAvatars.ts). */
+export type AvatarsValidator = (bundle: Record<string, unknown>, where: string) => string | null;
+
 export type WordingValidator = (
   wording: unknown,
   where?: string,
@@ -603,6 +586,17 @@ export const RETIRED_THEME_COLOR_TOKENS: ReadonlySet<string> = new Set([
   "--color-logo-grad-to",
 ]);
 
+/** `avatars` without the removed CEO key, or undefined when nothing is left. */
+export function withoutRetiredAvatarKind(
+  avatars: Partial<Record<string, string>> | undefined
+): Partial<Record<AvatarKind, string>> | undefined {
+  if (avatars === undefined) return undefined;
+  const kept = Object.fromEntries(
+    Object.entries(avatars).filter(([kind]) => kind !== RETIRED_AVATAR_KIND)
+  ) as Partial<Record<AvatarKind, string>>;
+  return Object.keys(kept).length > 0 ? kept : undefined;
+}
+
 export function withoutRetiredThemeColors(
   colors: Record<string, string>
 ): Record<string, string> {
@@ -616,6 +610,7 @@ export function validateThemeBundleWith(
   where: string,
   skipped: string[] | undefined,
   validateWordingFn: WordingValidator | null,
+  validateAvatarsFn: AvatarsValidator | null,
   { allowBundledBuiltinId = false }: { allowBundledBuiltinId?: boolean } = {}
 ): string | null {
   if (typeof b !== "object" || b === null) {
@@ -680,9 +675,19 @@ export function validateThemeBundleWith(
   // fonts (T-16a1 P4) is an optional --font-* → safe-family overlay.
   const fErr = validateFonts((bundle as { fonts?: unknown }).fonts, where);
   if (fErr) return fErr;
-  // avatars (T-16a1 P5; T-ea81) is an optional per-role embedded-image overlay.
-  const aErr = validateAvatars((bundle as { avatars?: unknown }).avatars, where);
-  if (aErr) return aErr;
+  if (validateAvatarsFn === null) {
+    // Same contract as wording above: paint records never carry avatars, and
+    // keeping their grammar out of this path keeps it out of pre-paint.
+    if (
+      (bundle as { avatars?: unknown }).avatars !== undefined ||
+      (bundle as { avatarStates?: unknown }).avatarStates !== undefined
+    ) {
+      return `${where}: avatars are not accepted on this path`;
+    }
+  } else {
+    const aErr = validateAvatarsFn(bundle, where);
+    if (aErr) return aErr;
+  }
   // navIcons (T-ea81) is an optional per-nav-tab embedded-image overlay.
   const nErr = validateNavIcons((bundle as { navIcons?: unknown }).navIcons, where);
   if (nErr) return nErr;

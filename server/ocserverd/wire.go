@@ -203,32 +203,51 @@ type tokenDTO struct {
 	OwnerID   string `json:"owner_id"`
 }
 
+type memberAvatarStateURLsDTO struct {
+	Idle    string `json:"idle,omitempty"`
+	Waiting string `json:"waiting,omitempty"`
+	Busy    string `json:"busy,omitempty"`
+}
+
+func memberAvatarStateURLs(byState map[string]string) *memberAvatarStateURLsDTO {
+	if len(byState) == 0 {
+		return nil
+	}
+	return &memberAvatarStateURLsDTO{
+		Idle:    memberAvatarURL(byState["idle"]),
+		Waiting: memberAvatarURL(byState["waiting"]),
+		Busy:    memberAvatarURL(byState["busy"]),
+	}
+}
+
 type memberDTO struct {
-	ID               string  `json:"id"`
-	AvatarURL        string  `json:"avatar_url"`
-	Name             string  `json:"name"`
-	Kind             string  `json:"kind"`
-	RoleKey          string  `json:"role_key"`
-	RoleName         string  `json:"role_name"`
-	Runtime          string  `json:"runtime"`
-	Model            string  `json:"model"`
-	ActualModel      string  `json:"actual_model"`
-	ActualRuntime    string  `json:"actual_runtime"`
-	ActualEffort     string  `json:"actual_effort"`
-	ActualMachine    string  `json:"actual_machine"`
-	Effort           string  `json:"effort"`
-	DesiredState     string  `json:"desired_state"`
-	DesiredMachineID string  `json:"desired_machine_id"`
-	Machine          string  `json:"machine"`
-	Presence         string  `json:"presence"`
-	RefocusSince     float64 `json:"refocus_since"`
-	RefocusOp        string  `json:"refocus_op"`
-	RefocusDeadline  float64 `json:"refocus_deadline"`
-	LastOp           string  `json:"last_op"`
-	LastOpOK         *bool   `json:"last_op_ok"`
-	LastOpLog        string  `json:"last_op_log"`
-	LastOpReason     string  `json:"last_op_reason"`
-	LastOpAt         float64 `json:"last_op_at"`
+	ID        string `json:"id"`
+	AvatarURL string `json:"avatar_url"`
+	// Absent when the member has no state image (additive-optional on the wire).
+	AvatarStateURLs  *memberAvatarStateURLsDTO `json:"avatar_state_urls,omitempty"`
+	Name             string                    `json:"name"`
+	Kind             string                    `json:"kind"`
+	RoleKey          string                    `json:"role_key"`
+	RoleName         string                    `json:"role_name"`
+	Runtime          string                    `json:"runtime"`
+	Model            string                    `json:"model"`
+	ActualModel      string                    `json:"actual_model"`
+	ActualRuntime    string                    `json:"actual_runtime"`
+	ActualEffort     string                    `json:"actual_effort"`
+	ActualMachine    string                    `json:"actual_machine"`
+	Effort           string                    `json:"effort"`
+	DesiredState     string                    `json:"desired_state"`
+	DesiredMachineID string                    `json:"desired_machine_id"`
+	Machine          string                    `json:"machine"`
+	Presence         string                    `json:"presence"`
+	RefocusSince     float64                   `json:"refocus_since"`
+	RefocusOp        string                    `json:"refocus_op"`
+	RefocusDeadline  float64                   `json:"refocus_deadline"`
+	LastOp           string                    `json:"last_op"`
+	LastOpOK         *bool                     `json:"last_op_ok"`
+	LastOpLog        string                    `json:"last_op_log"`
+	LastOpReason     string                    `json:"last_op_reason"`
+	LastOpAt         float64                   `json:"last_op_at"`
 	// ForcedStopAt is deliberately NOT cleared by the next boot: it records that the
 	// PREVIOUS session was cut off mid-work.
 	ForcedStopAt float64 `json:"forced_stop_at"`

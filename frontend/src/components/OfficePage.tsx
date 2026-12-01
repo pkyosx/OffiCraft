@@ -379,6 +379,7 @@ export function OfficePage({
         lifecycle: workerPresence,
         model: workerPeer.model,
         avatarUrl: workerPeer.avatarUrl,
+        avatarStateUrls: workerPeer.avatarStateUrls,
         // ChatArea snapshots this before its own mark-read clears the room
         // (T-48: the LISTING stopped writing a watermark; the clearer is
         // ChatArea's explicit POST /api/chat/mark-read).  The
@@ -557,13 +558,13 @@ export function OfficePage({
             effort,
           });
         }}
-        onUpdateAvatar={async (file) => {
-          const avatarUrl = await api.updateMemberAvatar(workerDetail.id, file);
-          updateCachedWorkerAvatar(workerDetail.id, avatarUrl);
+        onUpdateAvatar={async (file, state) => {
+          const avatarUrl = await api.updateMemberAvatar(workerDetail.id, file, state);
+          updateCachedWorkerAvatar(workerDetail.id, avatarUrl, state);
         }}
-        onRemoveAvatar={async () => {
-          await api.removeMemberAvatar(workerDetail.id);
-          updateCachedWorkerAvatar(workerDetail.id, "");
+        onRemoveAvatar={async (state) => {
+          await api.removeMemberAvatar(workerDetail.id, state);
+          updateCachedWorkerAvatar(workerDetail.id, "", state);
         }}
         // Initial-prompt PREVIEW (T-ba6b): the server re-runs the spawn fold
         // over the CURRENT seeds and lore (no token minted) — the worker twin
@@ -709,8 +710,8 @@ export function OfficePage({
             );
           }
         }}
-        onUpdateAvatar={async (file) => {
-          await api.updateMemberAvatar(detail.id, file);
+        onUpdateAvatar={async (file, state) => {
+          await api.updateMemberAvatar(detail.id, file, state);
           // The avatar is uploaded whatever the roster read does next.
           try {
             await refetch();
@@ -721,8 +722,8 @@ export function OfficePage({
             );
           }
         }}
-        onRemoveAvatar={async () => {
-          await api.removeMemberAvatar(detail.id);
+        onRemoveAvatar={async (state) => {
+          await api.removeMemberAvatar(detail.id, state);
           // And the removal is equally done before this read is sent.
           try {
             await refetch();

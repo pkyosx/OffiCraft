@@ -47,4 +47,41 @@ describe("mock personal-avatar mutation parity", () => {
 
     unsubscribe();
   });
+
+  it("keeps one image per activity state beside the default one, like the server", async () => {
+    let n = 0;
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:mock-${++n}`);
+    const file = new File(["gif"], "wave.gif", { type: "image/gif" });
+
+    await mockApi.updateMemberAvatar("mira", file);
+    await mockApi.updateMemberAvatar("mira", file, "busy");
+    await mockApi.updateMemberAvatar("mira", file, "idle");
+    await mockApi.updateMemberAvatar("mira", file, "busy");
+    let mira = await mockApi.getMember("mira");
+    expect([mira.avatarUrl, mira.avatarStateUrls]).toEqual([
+      "blob:mock-1",
+      { idle: "blob:mock-3", busy: "blob:mock-4" },
+    ]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-2");
+
+    await mockApi.removeMemberAvatar("mira", "busy");
+    await mockApi.removeMemberAvatar("mira", "idle");
+    mira = await mockApi.getMember("mira");
+    expect([mira.avatarUrl, mira.avatarStateUrls]).toEqual(["blob:mock-1", undefined]);
+
+    __injectMockOutsourceWorker({
+      id: "ow-states",
+      codename: "O-8",
+      model: "claude-opus-4-8",
+      effort: "high",
+      status: "active",
+      taskId: "t-states",
+      taskTitle: "States task",
+      taskStatus: "in_progress",
+      createdTs: 1,
+    });
+    await mockApi.updateMemberAvatar("ow-states", file, "waiting");
+    const worker = await mockApi.getOutsourceWorker("ow-states");
+    expect([worker.avatarUrl ?? "", worker.avatarStateUrls]).toEqual(["", { waiting: "blob:mock-5" }]);
+  });
 });

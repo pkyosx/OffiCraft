@@ -67,16 +67,99 @@
   flex: 1;
   min-width: 0;
 }
-.avatar-editor {
+/* Bottom-left on purpose: the bottom-right corner belongs to the presence dot. */
+.avatar-settings__open {
+  position: absolute;
+  bottom: -4px;
+  left: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-card);
+  box-shadow: 0 0 0 2px var(--presence-ring, var(--color-bg));
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.avatar-settings__open::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+}
+.avatar-settings__open:hover,
+.avatar-settings__open[aria-expanded="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.avatar-settings__open:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.avatar-settings__open svg {
+  display: block;
+}
+.avatar-settings.confirm-modal:focus {
+  outline: none;
+}
+.avatar-settings__box.confirm-modal__box {
+  max-width: 520px;
+}
+.avatar-settings__head {
   display: flex;
-  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.avatar-settings__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-strong);
+}
+.avatar-editor {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 8px;
+}
+@media (max-width: 720px) {
+  .avatar-editor {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.avatar-editor__slot {
+  display: flex;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
   gap: 6px;
+  text-align: center;
+}
+.avatar-editor__label {
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+}
+.avatar-editor__hint {
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1.25;
+}
+.avatar-editor__empty {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  border: 1px dashed var(--color-text-muted);
+  border-radius: 50%;
 }
 .avatar-editor__actions {
   display: flex;
-  max-width: 116px;
+  max-width: 100%;
   flex-wrap: wrap;
   justify-content: center;
   gap: 3px 7px;

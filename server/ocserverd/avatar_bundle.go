@@ -7,14 +7,17 @@ package main
 // magic bytes must match the declared mime — SVG is rejected (it can carry
 // <script>/onload → XSS).
 //
-// Avatar kinds: staff (正職), outsource (外包), owner (the human CEO), assistant
-// (a member whose role is assistant).
+// Avatar kinds: staff (正職), outsource (外包), assistant (a member whose role
+// is assistant).
 //
 // Mirrors, rule for rule, the client validator in frontend/src/lib/themeBundle.ts,
 // so a bundle rejected offline is rejected online for the identical reason.
 
 import (
+	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -26,26 +29,48 @@ import (
 // byte the client rejects.
 var strictBase64Re = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
 
-// Two (decoded bytes, data-URI length) cap pairs, one per purpose, and they must
-// not be merged back into one: a full-viewport background at 64 KiB is visibly
-// blurry (owner ruling 2026-08-03), while relaxing the glyph cap is not wanted.
-// Twinned with MAX_AVATAR_BYTES / MAX_AVATAR_VALUE_LEN / MAX_BACKGROUND_BYTES /
-// MAX_BACKGROUND_VALUE_LEN on the client. Only the client is checked against
+// Three (decoded bytes, data-URI length) cap pairs, one per purpose, and they
+// must not be merged back into one: a full-viewport background at 64 KiB is
+// visibly blurry (owner ruling 2026-08-03), avatars carry animation frames, and
+// the nav-icon glyph cap is not to be relaxed. Each value-length cap sits above
+// its decoded cap x 4/3 (base64 inflation); the avatar and nav-icon ones are x 1.5. Twinned with the MAX_* caps
+// in frontend/src/lib/themeBundleCore.ts. Only the client is checked against
 // bin/tests/fixtures/image-cap-cases.tsv (frontend/src/lib/imageCap.test.ts);
 // nothing in Go reads it.
 const (
-	maxAvatarBytes = 64 * 1024
+	maxAvatarBytes    = 256 * 1024
+	maxAvatarValueLen = 384 * 1024
 
-	maxAvatarValueLen = 96 * 1024
+	maxNavIconBytes    = 64 * 1024
+	maxNavIconValueLen = 96 * 1024
 
 	maxBackgroundBytes = 1024 * 1024
 	// MUST move with maxBackgroundBytes: it runs before the decode, so leaving it
-	// at the avatar value cap would reject every large background.
+	// at a smaller value cap would reject every large background.
 	maxBackgroundValueLen = 1400 * 1024
 )
 
 var avatarKindAllowed = map[string]bool{
-	"staff": true, "outsource": true, "owner": true, "assistant": true,
+	"staff": true, "outsource": true, "assistant": true,
+}
+
+// There is no CEO avatar, but older exported bundles still carry
+// `avatars.owner`, so it is skipped on every way in and out rather than
+// refused, like retiredThemeColorTokens.
+const retiredAvatarKind = "owner"
+
+// The member activity states (MemberDTO.activity.state) that may carry their
+// own avatar image, in a theme bundle's avatarStates and as a member's personal
+// state avatar. Twin of AVATAR_STATES in frontend/src/lib/themeBundleCore.ts.
+var avatarStates = []string{"idle", "waiting", "busy"}
+
+func isAvatarState(s string) bool {
+	for _, st := range avatarStates {
+		if st == s {
+			return true
+		}
+	}
+	return false
 }
 
 // Owner ruling: the member→staff rename is a hard cut (old bundles are not
@@ -63,7 +88,7 @@ func avatarKindsAllowedList() string {
 	return strings.Join(kinds, ", ")
 }
 
-var avatarMimeMagic = map[string]func([]byte) bool{
+var imageMimeMagic = map[string]func([]byte) bool{
 	"image/png": func(b []byte) bool {
 		return len(b) >= 8 &&
 			b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47 &&
@@ -77,9 +102,29 @@ var avatarMimeMagic = map[string]func([]byte) bool{
 			b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' &&
 			b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P'
 	},
+	"image/gif": func(b []byte) bool {
+		return len(b) >= 6 && (string(b[:6]) == "GIF87a" || string(b[:6]) == "GIF89a")
+	},
 }
 
-func validImageValue(v string, maxDecoded, maxValueLen int) error {
+// GIF is admitted for avatars only: nav icons and backgrounds keep the formats
+// their wire descriptions name.
+var (
+	avatarMimes     = []string{"image/png", "image/jpeg", "image/webp", "image/gif"}
+	glyphImageMimes = []string{"image/png", "image/jpeg", "image/webp"}
+	backgroundMimes = glyphImageMimes
+)
+
+func avatarMimeAllowed(mime string) bool {
+	for _, m := range avatarMimes {
+		if m == mime {
+			return true
+		}
+	}
+	return false
+}
+
+func validImageValue(v string, mimes []string, maxDecoded, maxValueLen int) error {
 	if v == "" {
 		return fmt.Errorf("must not be empty")
 	}
@@ -100,11 +145,15 @@ func validImageValue(v string, maxDecoded, maxValueLen int) error {
 		return fmt.Errorf("must be base64-encoded (data:<mime>;base64,...)")
 	}
 	mime := strings.TrimSuffix(meta, ";base64")
-	magic, ok := avatarMimeMagic[mime]
-	if !ok {
-		return fmt.Errorf(
-			"mime %q is not an allowed image type (only image/png, image/jpeg, image/webp)", mime)
+	allowed := false
+	for _, m := range mimes {
+		allowed = allowed || m == mime
 	}
+	if !allowed {
+		return fmt.Errorf(
+			"mime %q is not an allowed image type (only %s)", mime, strings.Join(mimes, ", "))
+	}
+	magic := imageMimeMagic[mime]
 	if !strictBase64Re.MatchString(payload) || len(payload)%4 != 0 {
 		return fmt.Errorf("invalid base64 image data")
 	}
@@ -126,11 +175,27 @@ func validImageValue(v string, maxDecoded, maxValueLen int) error {
 }
 
 func validAvatarValue(v string) error {
-	return validImageValue(v, maxAvatarBytes, maxAvatarValueLen)
+	return validImageValue(v, avatarMimes, maxAvatarBytes, maxAvatarValueLen)
+}
+
+func validNavIconValue(v string) error {
+	return validImageValue(v, glyphImageMimes, maxNavIconBytes, maxNavIconValueLen)
 }
 
 func validBackgroundValue(v string) error {
-	return validImageValue(v, maxBackgroundBytes, maxBackgroundValueLen)
+	return validImageValue(v, backgroundMimes, maxBackgroundBytes, maxBackgroundValueLen)
+}
+
+// dropRetiredAvatarKind must run before validateAvatars on every way in, and
+// on the stored-bundle read path.
+func dropRetiredAvatarKind(b *ThemeBundleDTO) {
+	if b.Avatars == nil {
+		return
+	}
+	delete(*b.Avatars, retiredAvatarKind)
+	if len(*b.Avatars) == 0 {
+		b.Avatars = nil
+	}
 }
 
 func validateAvatars(avatars *map[string]string, where string) error {
@@ -234,8 +299,57 @@ func validateNavIcons(navIcons *map[string]string, where string) error {
 			return fmt.Errorf(
 				"%s: nav icon key %q is not allowed (only %s)", where, key, strings.Join(navIconAllowedKeys(), ", "))
 		}
-		if err := validAvatarValue(value); err != nil {
+		if err := validNavIconValue(value); err != nil {
 			return fmt.Errorf("%s: navIcons[%s] %v", where, key, err)
+		}
+	}
+	return nil
+}
+
+// UnmarshalJSON refuses null where the generated *string fields would read it
+// as "absent": the cockpit validator refuses it, as both sides do for avatars.
+// It decodes strictly itself, because a custom unmarshaler does not inherit the
+// caller's DisallowUnknownFields.
+func (d *ThemeAvatarStateImagesDTO) UnmarshalJSON(raw []byte) error {
+	if bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
+		return errors.New("avatarStates: a role's state images must be an object, not null")
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	for state, value := range fields {
+		if bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+			return fmt.Errorf("avatarStates: state %q must be an image, not null", state)
+		}
+	}
+	type plain ThemeAvatarStateImagesDTO
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	return dec.Decode((*plain)(d))
+}
+
+// Unknown state keys and null values never reach here: UnmarshalJSON above
+// refuses them on every path that decodes a bundle.
+func validateAvatarStates(states *map[string]ThemeAvatarStateImagesDTO, where string) error {
+	if states == nil {
+		return nil
+	}
+	for kind, images := range *states {
+		if !avatarKindAllowed[kind] {
+			return fmt.Errorf(
+				"%s: avatarStates kind %q is not allowed (only %s)", where, kind, avatarKindsAllowedList())
+		}
+		for _, entry := range []struct {
+			state string
+			value *string
+		}{{"idle", images.Idle}, {"waiting", images.Waiting}, {"busy", images.Busy}} {
+			if entry.value == nil {
+				continue
+			}
+			if err := validAvatarValue(*entry.value); err != nil {
+				return fmt.Errorf("%s: avatarStates[%s][%s] %v", where, kind, entry.state, err)
+			}
 		}
 	}
 	return nil

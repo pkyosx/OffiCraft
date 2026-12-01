@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type RefObject } from "react";
+import { useId, useMemo, useRef, useState, type RefObject } from "react";
 import { useI18n } from "../i18n";
 import { en } from "../i18n/locales/en";
 import { zh } from "../i18n/locales/zh";
@@ -7,6 +7,7 @@ import { MESSAGE_KEYS } from "../i18n/messageKeys.generated";
 import {
   MAX_CUSTOM_THEMES,
   AVATAR_KINDS,
+  AVATAR_STATES,
   PICKER_BUILTIN_THEMES,
   RESERVED_THEME_IDS,
   isBuiltinTheme,
@@ -14,10 +15,13 @@ import {
   NAV_TAB_KEYS,
   isValidAvatarValue,
   isValidBackgroundValue,
+  isValidNavIconValue,
+  AVATAR_MIME_WHITELIST,
   validateThemeBundle,
   BACKGROUND_MODES,
   DEFAULT_BACKGROUND_MODE,
   type AvatarKind,
+  type AvatarState,
   type BackgroundMode,
   type NavIconKey,
   type NavTabKey,
@@ -99,19 +103,18 @@ const FONT_SLOTS = [
   { token: "--font-title", labelKey: "themeFontTitle" },
 ] as const;
 
-// The four avatar slots the editor offers: 正職 staff /
-// 外包 outsource / owner CEO / assistant 助理. Each accepts one uploaded image
-// (validated client-side, embedded as a base64 data URI so it travels inside
-// the bundle).
+// The avatar rows the editor offers: 正職 staff / 外包 outsource / 助理
+// assistant, each with a default image and one per activity state (validated
+// client-side, embedded as a base64 data URI so it travels inside the bundle).
 type AvatarLabelKey =
   | "themeAvatarMember"
   | "themeAvatarOutsource"
-  | "themeAvatarOwner"
   | "themeAvatarAssistant";
+const AVATAR_COLUMNS: (AvatarState | undefined)[] = [undefined, ...AVATAR_STATES];
+type AvatarStateImages = NonNullable<ThemeBundle["avatarStates"]>;
 const AVATAR_SLOTS: { kind: AvatarKind; labelKey: AvatarLabelKey }[] = [
   { kind: "staff", labelKey: "themeAvatarMember" },
   { kind: "outsource", labelKey: "themeAvatarOutsource" },
-  { kind: "owner", labelKey: "themeAvatarOwner" },
   { kind: "assistant", labelKey: "themeAvatarAssistant" },
 ];
 
@@ -190,19 +193,18 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
   // Font choices (T-16a1 P4): token → chosen family stack. An absent/"" entry
   // means "keep the theme default".
   const [editFonts, setEditFonts] = useState<Record<string, string>>({});
-  // Avatar choices (T-16a1 P5): staff/outsource → embedded base64 data URI. An
-  // absent entry means "no avatar for this kind" (falls back to the built-in
-  // glyph). Per-kind upload error surfaced inline.
+  // Avatar choices: role → embedded base64 data URI, and role → state → the
+  // same. An absent entry means "none" (the role falls back to the built-in
+  // avatar; a state falls back to the role's default). Upload errors inline.
   const [editAvatars, setEditAvatars] = useState<
     Partial<Record<AvatarKind, string>>
   >({});
+  const [editAvatarStates, setEditAvatarStates] = useState<AvatarStateImages>({});
   const [avatarError, setAvatarError] = useState("");
-  const avatarInputRefs = {
-    staff: useRef<HTMLInputElement>(null),
-    outsource: useRef<HTMLInputElement>(null),
-    owner: useRef<HTMLInputElement>(null),
-    assistant: useRef<HTMLInputElement>(null),
-  };
+  const avatarInputs = useRef(new Map<string, HTMLInputElement>());
+  const avatarIdBase = useId();
+  const avatarColumnLabel = (state: AvatarState | undefined) =>
+    state ? t.activity.state[state] : t.mp.avatarSlotDefault;
   // Per-nav-tab icons: key → embedded data URI, through the SAME image gate as
   // avatars; upload errors surfaced inline in their own section.
   const [editNavIcons, setEditNavIcons] = useState<
@@ -490,6 +492,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     );
     setEditFonts({ ...(bundle.fonts ?? {}) });
     setEditAvatars({ ...(bundle.avatars ?? {}) });
+    setEditAvatarStates(JSON.parse(JSON.stringify(bundle.avatarStates ?? {})));
     setAvatarError("");
     setEditNavIcons({ ...(bundle.navIcons ?? {}) });
     setEditCanvasBg(bundle.backgrounds?.canvas ?? "");
@@ -503,9 +506,10 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
 
   // Read one picked file as a base64 data URI and VALIDATE it through the shared
   // client validator (mime whitelist + size + magic bytes — the same gate the
-  // server enforces). `validate` selects WHICH size caps apply and defaults to
-  // the avatar caps (64 KiB), which is what avatars / nav-icons want; the
-  // canvas background passes isValidBackgroundValue instead (1 MiB).
+  // server enforces). `validate` selects WHICH caps and formats apply and
+  // defaults to the avatar gate (256 KiB, GIF allowed); nav icons pass
+  // isValidNavIconValue (64 KiB) and the canvas background
+  // isValidBackgroundValue (1 MiB).
   // The SAFETY half of the gate — raster mime allowlist, SVG refusal, magic
   // bytes — is identical either way and is never relaxed. If a caller forgets to
   // pass its validator the cockpit would reject an image the server accepts, and
@@ -530,8 +534,28 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     return validate(dataUri) ? dataUri : null;
   }
 
+  // `state` undefined = the role's default image.
+  function setAvatar(kind: AvatarKind, state: AvatarState | undefined, value: string) {
+    if (!state) {
+      setEditAvatars((prev) => {
+        const next = { ...prev };
+        if (value) next[kind] = value;
+        else delete next[kind];
+        return next;
+      });
+      return;
+    }
+    setEditAvatarStates((prev) => {
+      const role = { ...prev[kind] };
+      if (value) role[state] = value;
+      else delete role[state];
+      return { ...prev, [kind]: role };
+    });
+  }
+
   async function handleAvatarPicked(
     kind: AvatarKind,
+    state: AvatarState | undefined,
     e: React.ChangeEvent<HTMLInputElement>
   ) {
     const file = e.target.files?.[0];
@@ -543,16 +567,12 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
       setAvatarError(t.settings.themeAvatarInvalid);
       return;
     }
-    setEditAvatars((prev) => ({ ...prev, [kind]: dataUri }));
+    setAvatar(kind, state, dataUri);
     setEditError("");
   }
 
-  function clearAvatar(kind: AvatarKind) {
-    setEditAvatars((prev) => {
-      const next = { ...prev };
-      delete next[kind];
-      return next;
-    });
+  function clearAvatar(kind: AvatarKind, state: AvatarState | undefined) {
+    setAvatar(kind, state, "");
     setAvatarError("");
     setEditError("");
   }
@@ -586,9 +606,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     e.target.value = "";
     if (!file) return;
     setBrandError("");
-    const dataUri = await readValidatedImage(file);
+    const dataUri = await readValidatedImage(file, isValidNavIconValue);
     if (dataUri === null) {
-      setBrandError(t.settings.themeAvatarInvalid);
+      setBrandError(t.settings.themeNavIconInvalid);
       return;
     }
     setEditNavIcons((prev) => ({ ...prev, [key]: dataUri }));
@@ -657,9 +677,16 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     // means "no avatar" (falls back to the built-in glyph). Each value already
     // passed isValidAvatarValue at upload time; the bundle validator re-checks.
     const avatars: Partial<Record<AvatarKind, string>> = {};
+    const avatarStates: AvatarStateImages = {};
     for (const kind of AVATAR_KINDS) {
       const v = editAvatars[kind];
       if (typeof v === "string" && v !== "") avatars[kind] = v;
+      const states: Partial<Record<AvatarState, string>> = {};
+      for (const state of AVATAR_STATES) {
+        const sv = editAvatarStates[kind]?.[state];
+        if (typeof sv === "string" && sv !== "") states[state] = sv;
+      }
+      if (Object.keys(states).length > 0) avatarStates[kind] = states;
     }
 
     // Same for nav-tab icons — keep only the tabs that hold an image (an absent
@@ -676,6 +703,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     if (Object.keys(wording).length > 0) bundle.wording = wording;
     if (Object.keys(fonts).length > 0) bundle.fonts = fonts;
     if (Object.keys(avatars).length > 0) bundle.avatars = avatars;
+    if (Object.keys(avatarStates).length > 0) bundle.avatarStates = avatarStates;
     if (Object.keys(navIcons).length > 0) bundle.navIcons = navIcons;
     // The outer-canvas tile (T-081b) — absent means "no image", i.e. the plain
     // --color-bg canvas an older bundle has always had.
@@ -1019,55 +1047,80 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
           <div className="ts-section-label">
             <TitleWithInfo title={t.settings.themeAvatarsSection} hint={t.settings.themeAvatarsHint} />
           </div>
-          <div className="ts-avatar-slots">
+          <div className="ts-avatar-slots ts-avatar-grid">
+            <div className="ts-avatar-grid__head" aria-hidden="true">
+              <span />
+              {AVATAR_COLUMNS.map((state) => (
+                <span key={state ?? "default"}>{avatarColumnLabel(state)}</span>
+              ))}
+            </div>
             {AVATAR_SLOTS.map(({ kind, labelKey }) => {
-              const src = editAvatars[kind];
+              const rowId = `${avatarIdBase}-${kind}`;
               return (
-                <div key={kind} className="ts-avatar-slot">
-                  <div className="ts-avatar-label">{t.settings[labelKey]}</div>
-                  <div className="ts-avatar-row">
-                    <span
-                      className="avatar ts-avatar-preview"
-                      style={{ width: 48, height: 48 }}
-                    >
-                      {src ? (
-                        <img
-                          className="avatar__img"
-                          src={src}
-                          alt=""
-                          width={48}
-                          height={48}
-                          draggable={false}
-                        />
-                      ) : (
-                        <UserIcon size={24} className="avatar__glyph" />
-                      )}
-                    </span>
-                    <input
-                      ref={avatarInputRefs[kind]}
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      className="ts-file"
-                      aria-label={t.settings[labelKey]}
-                      onChange={(e) => handleAvatarPicked(kind, e)}
-                    />
-                    <button
-                      type="button"
-                      className="doc-btn"
-                      onClick={() => avatarInputRefs[kind].current?.click()}
-                    >
-                      {t.settings.themeAvatarChoose}
-                    </button>
-                    {src && (
-                      <button
-                        type="button"
-                        className="doc-btn"
-                        onClick={() => clearAvatar(kind)}
-                      >
-                        {t.settings.themeAvatarClear}
-                      </button>
-                    )}
+                <div key={kind} className="ts-avatar-grid__row" role="group" aria-labelledby={rowId}>
+                  <div className="ts-avatar-label" id={rowId}>
+                    {t.settings[labelKey]}
                   </div>
+                  {AVATAR_COLUMNS.map((state) => {
+                    const slot = `${kind}:${state ?? "default"}`;
+                    const cellId = `${avatarIdBase}-${kind}-${state ?? "default"}`;
+                    const src = state ? editAvatarStates[kind]?.[state] : editAvatars[kind];
+                    return (
+                      <div key={slot} className="ts-avatar-cell" data-slot={slot}>
+                        <span className="ts-avatar-cell__label" id={cellId}>
+                          {avatarColumnLabel(state)}
+                        </span>
+                        <span
+                          className={`avatar ts-avatar-preview${src ? "" : " ts-avatar-preview--empty"}`}
+                          style={{ width: 48, height: 48 }}
+                        >
+                          {src ? (
+                            <img
+                              className="avatar__img"
+                              src={src}
+                              alt=""
+                              width={48}
+                              height={48}
+                              draggable={false}
+                            />
+                          ) : state ? null : (
+                            <UserIcon size={24} className="avatar__glyph" />
+                          )}
+                        </span>
+                        <input
+                          ref={(el) => {
+                            if (el) avatarInputs.current.set(slot, el);
+                            else avatarInputs.current.delete(slot);
+                          }}
+                          type="file"
+                          accept={AVATAR_MIME_WHITELIST.join(",")}
+                          className="ts-file"
+                          aria-labelledby={`${rowId} ${cellId}`}
+                          onChange={(e) => handleAvatarPicked(kind, state, e)}
+                        />
+                        <div className="ts-avatar-cell__actions">
+                          <button
+                            type="button"
+                            className="doc-btn"
+                            aria-describedby={`${rowId} ${cellId}`}
+                            onClick={() => avatarInputs.current.get(slot)?.click()}
+                          >
+                            {t.settings.themeAvatarChoose}
+                          </button>
+                          {src && (
+                            <button
+                              type="button"
+                              className="doc-btn"
+                              aria-describedby={`${rowId} ${cellId}`}
+                              onClick={() => clearAvatar(kind, state)}
+                            >
+                              {t.settings.themeAvatarClear}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}

@@ -1531,6 +1531,9 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	member.AvatarAttachmentID = "att-avatar"
 	dalPutMember(t, d, member)
 	dalPutMember(t, d, dalTestMember("eve", "Eve"))
+	if err := d.ReplaceMemberAvatarState("eve", "busy", ChatAttachment{ID: "ava-busy", Mime: "image/gif", Data: []byte("GIF89a")}); err != nil {
+		t.Fatalf("ReplaceMemberAvatarState: %v", err)
+	}
 	doc := dalTestSharedDoc("sd-1", "att-shared-retired")
 	dalCreateSharedDoc(t, d, doc)
 	if err := d.ReplaceSharedDoc(SharedDocReplacement{ID: "sd-1", AttachmentID: "att-shared"}, nil); err != nil {
@@ -1550,7 +1553,7 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	}
 	want := []string{
 		"already-there", "att-answer", "att-artifact", "att-avatar",
-		"att-chat", "att-question", "att-retired", "att-shared", "att-shared-retired",
+		"att-chat", "att-question", "att-retired", "att-shared", "att-shared-retired", "ava-busy",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the liveness verdict:\n got %v\nwant %v", got, want)

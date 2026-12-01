@@ -17,7 +17,7 @@
 # WHY EACH LINE CARRIES A CONTENT HASH. Editing an already-shipped migration is
 # invisible to goose (one row per version, never revisited): new installs get the
 # edit, upgraded stations never do, and nothing errors. Only the hash sees it.
-roll sha256:11991e82a071e040e5ca019a7ff6d73b56e93a1efe42c964e151a7e3c07b3cde
+roll sha256:f727f00ab4e4623e99c8f9083a26232e7eebf17d165266135426c3d94a4c6029
 00001 migrations/00001_schema.sql sha256:373a2a54ba46ba7fc3e10f592e663c639d7ca217ed9a50d4c93730c73e9f8298
 00002 migrations/00002_settings.sql sha256:800b45a9db1ba6fe7b79709f394a6990e270b4bdfda8d54f20e29f85f7ab089c
 00003 migrations/00003_reply_card.sql sha256:a5c9097852dbb2d953009b679e63c684331532648d92c229404f2b6748f78660
@@ -121,3 +121,5 @@ roll sha256:11991e82a071e040e5ca019a7ff6d73b56e93a1efe42c964e151a7e3c07b3cde
 00129 migrations/00129_card_bound_step_is_gate.sql sha256:8ccc76ede4a7fe8de92e289b1af9dac45e128013b2120949b617bd4c6d689173
 00130 migrations/00130_lore_entry_retired_ts.sql sha256:3d3b3720d76b6bcb9740daa8ea22545c10f4a71294beedb1ad874aba109cc906
 00131 migrations/00131_drop_org_name.sql sha256:f5e2677cc924f81f13c2c0b1f628203517c64b029c257040411152634af962a7
+00132 migrations/00132_member_avatar_state.sql sha256:5ea80481791441745613a3843d8e44ac657eedb5a9f4f08357f5abc44c4e5c15
+00133 migrations/00133_drop_owner_theme_avatar.sql sha256:7fb41970f2a4f4378d9342993240b2b2caf7119860531e25fc252f0b0c268ac7

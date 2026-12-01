@@ -88,10 +88,10 @@ func TestHandleFetchThemeApiThemeFetchPost(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
-	t.Run("a link that answers a theme hands back the far side's bytes verbatim, an older file's logo and logo-gradient colours included, and asks for JSON when it fetches them", func(t *testing.T) {
+	t.Run("a link that answers a theme hands back the far side's bytes verbatim, an older file's logo, CEO avatar and logo-gradient colours included, and asks for JSON when it fetches them", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		const bundle = `{"id":"linked", "name":"Linked",  "colors":{"--color-bg":"#123456","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},` +
-			`"logo":"data:image/png;base64,iVBORw0KGgoB"}`
+			`"avatars":{"owner":"data:image/png;base64,iVBORw0KGgoD"},"logo":"data:image/png;base64,iVBORw0KGgoB"}`
 		seen := apiTestFarSide(t, 200, bundle)
 		dashboard := apiTestListen(t, api, "")
 
@@ -171,7 +171,7 @@ func TestHandleFetchThemeApiThemeFetchPost(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
-	t.Run("a body one byte past the four-megabyte ceiling is refused 422 rather than handed back truncated", func(t *testing.T) {
+	t.Run("a body one byte past the eight-megabyte ceiling is refused 422 rather than handed back truncated", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		apiTestFarSide(t, 200, strings.Repeat("x", int(themeFileMaxBytes)+1))
 		dashboard := apiTestListen(t, api, "")
@@ -182,7 +182,7 @@ func TestHandleFetchThemeApiThemeFetchPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"that link's content is larger than the 4194304-byte limit for a theme")
+			"that link's content is larger than the 8388608-byte limit for a theme")
 		dashboard.wantFrames()
 	})
 

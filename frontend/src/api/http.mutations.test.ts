@@ -265,6 +265,27 @@ describe("httpApi · owner avatar mutations", () => {
     expect(url.searchParams.get("mime")).toBe("image/png");
     expect(req.headers.get("Content-Type")).toBe("application/octet-stream");
     expect(new Uint8Array(await req.clone().arrayBuffer())).toEqual(bytes);
+    expect(url.searchParams.has("state")).toBe(false);
+  });
+
+  it("PUT and DELETE name the activity state when one is given", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ member_id: "m-1", avatar_url: "/api/chat/attachment/ava-2", state: "busy" })
+    );
+    const file = new File([new Uint8Array([0x47, 0x49, 0x46])], "wave.gif", { type: "image/gif" });
+
+    await expect(httpApi.updateMemberAvatar("m-1", file, "busy")).resolves.toBe(
+      "/api/chat/attachment/ava-2"
+    );
+    const calls = fetchMock.mock.calls as unknown as [Request][];
+    const put = new URL(calls[calls.length - 1][0].url);
+    expect(put.pathname).toBe("/api/members/m-1/avatar");
+    expect(put.searchParams.get("state")).toBe("busy");
+
+    await httpApi.removeMemberAvatar("m-1", "waiting");
+    const { url, method } = await lastRequest();
+    expect(url).toBe("/api/members/m-1/avatar?state=waiting");
+    expect(method).toBe("DELETE");
   });
 
   it("DELETE uses the same stable member id and sends no body", async () => {

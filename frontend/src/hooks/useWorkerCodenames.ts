@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import type { OutsourceWorkerView } from "../api/adapter";
 import { createDeltaSink } from "../lib/deltaSink";
+import type { AvatarState } from "../lib/themeBundle";
 
 // The WHOLE worker row is kept, not the two fields the first cut stored
 // (T-196). `GET /api/members/{id}` already answers the complete
@@ -62,10 +63,15 @@ export function __resetWorkerCodenameCache() {
 
 /** Keep lazy released-worker identity consumers coherent with an owner avatar
  * mutation made from a detail panel that may be open beside them. */
-export function updateCachedWorkerAvatar(id: string, avatarUrl: string) {
+export function updateCachedWorkerAvatar(id: string, avatarUrl: string, state?: AvatarState) {
   const current = cache.get(id);
   if (!current) return;
-  cache.set(id, { ...current, avatarUrl });
+  if (state) {
+    const avatarStateUrls = { ...current.avatarStateUrls, [state]: avatarUrl || undefined };
+    cache.set(id, { ...current, avatarStateUrls });
+  } else {
+    cache.set(id, { ...current, avatarUrl });
+  }
   notify(id);
 }
 

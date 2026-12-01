@@ -22,12 +22,14 @@ import { dirname, join } from "node:path";
 import {
   MAX_AVATAR_BYTES,
   MAX_AVATAR_VALUE_LEN,
+  MAX_NAV_ICON_BYTES,
+  MAX_NAV_ICON_VALUE_LEN,
   MAX_BACKGROUND_BYTES,
   MAX_BACKGROUND_VALUE_LEN,
-  validateAvatars,
   validateNavIcons,
   validateBackgrounds,
 } from "./themeBundleCore";
+import { validateAvatars, validateAvatarStates } from "./themeAvatars";
 
 const CASES_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -43,6 +45,8 @@ const CASES_PATH = join(
 const DECL_NAMES = [
   "avatar_bytes",
   "avatar_value_len",
+  "navicon_bytes",
+  "navicon_value_len",
   "background_bytes",
   "background_value_len",
 ] as const;
@@ -125,6 +129,8 @@ function feedPurpose(purpose: string, value: string): string | null {
   switch (purpose) {
     case "avatar":
       return validateAvatars({ staff: value });
+    case "avatarstate":
+      return validateAvatarStates({ outsource: { busy: value } });
     case "navicon":
       return validateNavIcons({ office: value });
     case "background":
@@ -143,6 +149,8 @@ describe("theme-bundle image caps · the shared cap table", () => {
   it.each([
     ["MAX_AVATAR_BYTES", MAX_AVATAR_BYTES, "avatar_bytes"],
     ["MAX_AVATAR_VALUE_LEN", MAX_AVATAR_VALUE_LEN, "avatar_value_len"],
+    ["MAX_NAV_ICON_BYTES", MAX_NAV_ICON_BYTES, "navicon_bytes"],
+    ["MAX_NAV_ICON_VALUE_LEN", MAX_NAV_ICON_VALUE_LEN, "navicon_value_len"],
     ["MAX_BACKGROUND_BYTES", MAX_BACKGROUND_BYTES, "background_bytes"],
     [
       "MAX_BACKGROUND_VALUE_LEN",
@@ -163,7 +171,7 @@ describe("theme-bundle image caps · the shared cap table", () => {
     // The whole point of T-72da is that the two purposes DIFFER. If a later
     // tidy-up collapses them back into one number, every row below still passes
     // for one of the two purposes — so the table's own premise must fail loudly.
-    expect(decls.avatar_bytes).not.toBe(decls.background_bytes);
+    expect(new Set([decls.navicon_bytes, decls.avatar_bytes, decls.background_bytes]).size).toBe(3);
   });
 
   it.each(rows.map((r) => [r.name, r] as const))(
@@ -182,19 +190,21 @@ describe("theme-bundle image caps · the shared cap table", () => {
     }
   );
 
-  it("carries rows proving the split in BOTH directions", () => {
+  it.each([
+    ["navicon_bytes", "nav-icon"],
+    ["avatar_bytes", "avatar"],
+  ] as const)("carries rows proving the split past the %s cap in BOTH directions", (key, what) => {
     // Without both, the table could not tell a split gate from a single one:
-    // only-relaxed rows pass with every cap raised to the background cap
-    // (avatars relaxed too — the exact thing the split exists to prevent), and
+    // only-relaxed rows pass with every cap raised to the background cap, and
     // only-refused rows pass with nothing relaxed at all.
-    const pastAvatarCap = rows.filter((r) => r.decoded > decls.avatar_bytes);
+    const pastCap = rows.filter((r) => r.decoded > decls[key]);
     expect(
-      pastAvatarCap.some((r) => r.accepted),
-      "no row proves the background cap was actually RAISED"
+      pastCap.some((r) => r.accepted),
+      `no row proves a cap above the ${what} cap was actually RAISED`
     ).toBe(true);
     expect(
-      pastAvatarCap.some((r) => !r.accepted),
-      "no row proves a GLYPH field still refuses a background-sized image"
+      pastCap.some((r) => !r.accepted),
+      `no row proves a field still refuses an image past the ${what} cap`
     ).toBe(true);
   });
 });

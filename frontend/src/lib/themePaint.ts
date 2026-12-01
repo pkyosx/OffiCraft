@@ -11,13 +11,14 @@ import { parseThemeSchedule, type ThemeScheduleEntry } from "./themeSchedule";
 
 /** The paint path's entry into the SHARED grammar: the same
  * validateThemeBundleWith every other caller runs, with the wording validator
- * passed as null — the paint record structurally has no wording (paintRecordFor
- * prunes it) and the applier has no wording sink, so a record carrying wording
- * is rejected outright. Colour / font / image / mode rules are byte-identical to
- * the non-paint path because they are the same function. A bundled built-in's
+ * and the avatar validator passed as null — the paint record structurally has
+ * neither (paintRecordFor prunes them) and the applier has no sink for them, so
+ * a record carrying either is rejected outright. Colour / font / image / mode
+ * rules are byte-identical to the non-paint path because they are the same
+ * function. A bundled built-in's
  * id is admitted: its picture is cached exactly like a custom theme's. */
 function validatePaintBundle(b: unknown): string | null {
-  return validateThemeBundleWith(b, "themePaint", undefined, null, { allowBundledBuiltinId: true });
+  return validateThemeBundleWith(b, "themePaint", undefined, null, null, { allowBundledBuiltinId: true });
 }
 
 /** The localStorage key holding the SELECTED theme id. It lives here, next to

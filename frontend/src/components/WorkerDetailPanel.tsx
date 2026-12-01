@@ -17,6 +17,8 @@ import {
   reportedMachine,
 } from "../lib/pendingChange";
 import { localizeLastOpReason } from "../lib/lastOpReason";
+import { memberAvatar } from "../lib/avatarKind";
+import type { AvatarState } from "../lib/themeBundle";
 import {
   buildAgentDetailVm,
   machineOptions,
@@ -26,7 +28,7 @@ import { DispatchAlert } from "./DispatchAlert";
 import type { MemberActivateResult, MemberRelocateResult } from "../types";
 import { ModelEffortEditor } from "./ModelEffortEditor";
 import { ChevronLeftIcon } from "./icons";
-import { AvatarEditor } from "./AvatarEditor";
+import { AvatarSettingsButton } from "./AvatarEditor";
 import { Avatar } from "./Avatar";
 import { ResumeSummaryCard } from "./ResumeSummaryCard";
 import { PresenceAvatar } from "./PresenceAvatar";
@@ -107,8 +109,8 @@ interface WorkerDetailPanelProps {
    * returns the text (no token). Undefined ⇒ the initial-prompt card is hidden
    * (a caller below the admin_agent floor omits it — T-6020). */
   onFetchBootContext?: () => Promise<string>;
-  onUpdateAvatar?: (file: File) => Promise<void>;
-  onRemoveAvatar?: () => Promise<void>;
+  onUpdateAvatar?: (file: File, state?: AvatarState) => Promise<void>;
+  onRemoveAvatar?: (state?: AvatarState) => Promise<void>;
 }
 
 /**
@@ -464,186 +466,186 @@ export function WorkerDetailPanel({
     }
   }
 
-  // ── identity slot: stable worker id's personal image, then the outsource
-  // theme image and glyph fallbacks, plus codename + real presence. ──────────
+  // ── identity slot: avatar, codename and real presence; below it the
+  // owner's avatar editor. ───────────────────────────────────────────────────
   const identity = (
-    <div className="mp-card mp-identity">
-      {onUpdateAvatar && onRemoveAvatar ? (
-        <AvatarEditor
-          size={52}
-          kind="outsource"
-          src={worker.avatarUrl}
-          onUpload={onUpdateAvatar}
-          onRemove={onRemoveAvatar}
-          presence={{ status: worker.presence, dotTestId: "worker-detail-header-dot" }}
-        />
-      ) : (
+    <>
+      <div className="mp-card mp-identity">
         <PresenceAvatar presence={worker.presence} dotTestId="worker-detail-header-dot">
-          <Avatar size={52} kind="outsource" src={worker.avatarUrl} />
+          <Avatar size={52} {...memberAvatar(worker)} />
+          {onUpdateAvatar && onRemoveAvatar ? (
+            <AvatarSettingsButton
+              kind="outsource"
+              src={worker.avatarUrl}
+              stateSrcs={worker.avatarStateUrls}
+              onUpload={onUpdateAvatar}
+              onRemove={onRemoveAvatar}
+            />
+          ) : null}
         </PresenceAvatar>
-      )}
-      <div className="mp-identity__body">
-        <div className="mp-identity__line">
-          <NameWithActivity activity={worker.activity} presence={worker.presence} testId="worker-detail-identity-activity" layout="group">
-            <span className="outsource-row__codename">
-              {worker.codename}
-            </span>
-          </NameWithActivity>
-        </div>
-        {/* The chat header's lines for this worker, from the same components;
-            the title clamps to two lines like the roster row's. */}
-        <div className="mp-identity__task">
-          <OutsourceTaskLine
-            worker={worker}
-            onOpenTask={() => onOpenTask?.()}
-            mark
-            idPrefix="worker-detail"
-          />
-          <CurrentTaskTitle
-            title={worker.taskTitle ?? ""}
-            clamp
-            showEmpty={false}
-            testid="worker-detail-header-task-title"
-          />
-        </div>
-        {/* The offline REASON, moved here when the 狀態 cell went (owner
-            2026-07-31). It is the one thing that cell carried which the dot does
-            NOT: a bare grey dot on a worker whose spawn silently failed tells
-            the owner nothing, and the 最近操作 receipt only renders once a warden
-            op has actually reported (`hasLastOp`), which is precisely not the
-            case for a start that was never dispatched. So it now sits directly
-            under the dot it explains. Honest: hidden when nothing folded. */}
-        {offline && offlineReason && (
-          <div className="mp-field__hint" data-testid="worker-detail-stuck-reason">
-            {localizeLastOpReason(offlineReason, t.mp, machineDisplay)}
+        <div className="mp-identity__body">
+          <div className="mp-identity__line">
+            <NameWithActivity activity={worker.activity} presence={worker.presence} testId="worker-detail-identity-activity" layout="group">
+              <span className="outsource-row__codename">
+                {worker.codename}
+              </span>
+            </NameWithActivity>
           </div>
-        )}
-      </div>
-      {/* Right-hand action row — 更改 ＋ 停止 side by side (owner 2026-07-31
-          「全部變成左右並排」), the member panel's row in the member panel's
-          place. When there is no live session the pair collapses to the single
-          喚醒 button, which opens the SAME settings dialog 更改 does (the member
-          panel's shape: you say what it should come up as, then it starts).
-          Hidden entirely when nothing is wired — a read-only embedding gets no
-          dead affordance. */}
-      {(onSetModel || onRelocate || onStop || onWake) && (
-        <div className="mp-identity__actions">
-          <div className="mp-identity__buttons">
-            {!wakeMode && (onSetModel || onRelocate) && (
-              <button
-                type="button"
-                className="btn btn--accent-ghost"
-                data-testid="worker-detail-change"
-                onClick={openSettings}
-              >
-                {t.mp.change}
-              </button>
-            )}
-            {!noLiveSession ? (
-              /* 🔴 THE SAME LADDER AS 正職, FROM THE SAME COMPONENT (T-ed79,
-                 owner 2026-08-21 「往正職靠」＋「停止 → 加速停止 → 強制停止」).
-                 It renders MemberActionButtons rather than three worker-shaped
-                 buttons of its own, so the labels, the ORDER, WHICH RUNGS EXIST
-                 YET and the danger styling are one implementation for both panels — the thing that used to drift
-                 was exactly this row. That also retires the panel-local 停止
-                 label (t.workerDetail.stop): one verb, one word, both panels. */
-              <MemberActionButtons
-                status={stoppingNow ? "stopping" : "online-awake"}
-                // 按了才出現 — the member panel's line, from the shared
-                // function: the worker DTO carries the same presence /
-                // desired_state / refocus_since / refocus_op, so 外包 climbs the
-                // ladder on exactly the same evidence 正職 does.
-                stage={stopLadderStageOf(worker)}
-                onStop={onStop ? () => void handleStop() : undefined}
-                // No confirm on the middle rung, for the member panel's stated
-                // reason: 加速停止 gives the worker a deadline it is TOLD about
-                // and can still beat, so a second click costs nothing
-                // irreversible.
-                onAcceleratedStop={
-                  onAcceleratedStop
-                    ? () => void handleAcceleratedStop()
-                    : undefined
-                }
-                // The TOP rung keeps its confirm — it is the only irreversible
-                // one left on this row.
-                onForceStop={
-                  onForceStop ? () => setForceStopConfirm(true) : undefined
-                }
-                labels={
-                  stopBusy ? { stop: t.workerDetail.stopping } : undefined
-                }
-              />
-            ) : (
-              onWake && (
+          {/* The chat header's lines for this worker, from the same components;
+              the title clamps to two lines like the roster row's. */}
+          <div className="mp-identity__task">
+            <OutsourceTaskLine
+              worker={worker}
+              onOpenTask={() => onOpenTask?.()}
+              mark
+              idPrefix="worker-detail"
+            />
+            <CurrentTaskTitle
+              title={worker.taskTitle ?? ""}
+              clamp
+              showEmpty={false}
+              testid="worker-detail-header-task-title"
+            />
+          </div>
+          {/* The offline REASON, moved here when the 狀態 cell went (owner
+              2026-07-31). It is the one thing that cell carried which the dot does
+              NOT: a bare grey dot on a worker whose spawn silently failed tells
+              the owner nothing, and the 最近操作 receipt only renders once a warden
+              op has actually reported (`hasLastOp`), which is precisely not the
+              case for a start that was never dispatched. So it now sits directly
+              under the dot it explains. Honest: hidden when nothing folded. */}
+          {offline && offlineReason && (
+            <div className="mp-field__hint" data-testid="worker-detail-stuck-reason">
+              {localizeLastOpReason(offlineReason, t.mp, machineDisplay)}
+            </div>
+          )}
+        </div>
+        {/* Right-hand action row — 更改 ＋ 停止 side by side (owner 2026-07-31
+            「全部變成左右並排」), the member panel's row in the member panel's
+            place. When there is no live session the pair collapses to the single
+            喚醒 button, which opens the SAME settings dialog 更改 does (the member
+            panel's shape: you say what it should come up as, then it starts).
+            Hidden entirely when nothing is wired — a read-only embedding gets no
+            dead affordance. */}
+        {(onSetModel || onRelocate || onStop || onWake) && (
+          <div className="mp-identity__actions">
+            <div className="mp-identity__buttons">
+              {!wakeMode && (onSetModel || onRelocate) && (
                 <button
                   type="button"
                   className="btn btn--accent-ghost"
-                  data-testid="worker-detail-wake"
+                  data-testid="worker-detail-change"
                   onClick={openSettings}
                 >
-                  {t.lifecycle.action.spawn}
+                  {t.mp.change}
                 </button>
-              )
+              )}
+              {!noLiveSession ? (
+                /* 🔴 THE SAME LADDER AS 正職, FROM THE SAME COMPONENT (T-ed79,
+                   owner 2026-08-21 「往正職靠」＋「停止 → 加速停止 → 強制停止」).
+                   It renders MemberActionButtons rather than three worker-shaped
+                   buttons of its own, so the labels, the ORDER, WHICH RUNGS EXIST
+                   YET and the danger styling are one implementation for both panels — the thing that used to drift
+                   was exactly this row. That also retires the panel-local 停止
+                   label (t.workerDetail.stop): one verb, one word, both panels. */
+                <MemberActionButtons
+                  status={stoppingNow ? "stopping" : "online-awake"}
+                  // 按了才出現 — the member panel's line, from the shared
+                  // function: the worker DTO carries the same presence /
+                  // desired_state / refocus_since / refocus_op, so 外包 climbs the
+                  // ladder on exactly the same evidence 正職 does.
+                  stage={stopLadderStageOf(worker)}
+                  onStop={onStop ? () => void handleStop() : undefined}
+                  // No confirm on the middle rung, for the member panel's stated
+                  // reason: 加速停止 gives the worker a deadline it is TOLD about
+                  // and can still beat, so a second click costs nothing
+                  // irreversible.
+                  onAcceleratedStop={
+                    onAcceleratedStop
+                      ? () => void handleAcceleratedStop()
+                      : undefined
+                  }
+                  // The TOP rung keeps its confirm — it is the only irreversible
+                  // one left on this row.
+                  onForceStop={
+                    onForceStop ? () => setForceStopConfirm(true) : undefined
+                  }
+                  labels={
+                    stopBusy ? { stop: t.workerDetail.stopping } : undefined
+                  }
+                />
+              ) : (
+                onWake && (
+                  <button
+                    type="button"
+                    className="btn btn--accent-ghost"
+                    data-testid="worker-detail-wake"
+                    onClick={openSettings}
+                  >
+                    {t.lifecycle.action.spawn}
+                  </button>
+                )
+              )}
+            </div>
+            {wakeUndispatched && (
+              <DispatchAlert kind="wake" testId="worker-detail-wake-undispatched" />
+            )}
+            {relocateUndispatched && !relocateLanded && (
+              <DispatchAlert
+                kind="relocate"
+                testId="worker-detail-relocate-undispatched"
+              />
+            )}
+            {stopError && (
+              <div
+                className="mp-field__hint mp-info2__error"
+                data-testid="worker-detail-stop-error"
+              >
+                {t.mp.stopError}
+              </div>
             )}
           </div>
-          {wakeUndispatched && (
-            <DispatchAlert kind="wake" testId="worker-detail-wake-undispatched" />
-          )}
-          {relocateUndispatched && !relocateLanded && (
-            <DispatchAlert
-              kind="relocate"
-              testId="worker-detail-relocate-undispatched"
-            />
-          )}
-          {stopError && (
-            <div
-              className="mp-field__hint mp-info2__error"
-              data-testid="worker-detail-stop-error"
-            >
-              {t.mp.stopError}
-            </div>
-          )}
-        </div>
-      )}
-      {/* The TOP rung's confirm — the member panel's dialog, in the worker
-          panel's place. It is the ONE irreversible button on this row now that
-          停止 asks instead of kills, which is exactly why it kept its gate while
-          the other two did not. */}
-      {forceStopConfirm && (
-        <div
-          className="mp-confirm"
-          data-testid="worker-detail-force-stop-confirm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="mp-confirm__box">
-            <div className="mp-confirm__title">{t.mp.forceStopConfirmTitle}</div>
-            <p className="mp-confirm__body">
-              {msg.memberForceStopConfirmBody(worker.codename)}
-            </p>
-            <div className="mp-confirm__actions">
-              <button
-                type="button"
-                className="btn btn--ghost"
-                onClick={() => setForceStopConfirm(false)}
-                disabled={stopBusy}
-              >
-                {t.common.cancel}
-              </button>
-              <button
-                type="button"
-                className="btn btn--danger-ghost"
-                data-testid="worker-detail-force-stop-confirm-btn"
-                onClick={() => void confirmForceStop()}
-                disabled={stopBusy}
-              >
-                {stopBusy ? t.mp.forceStopBusy : t.mp.forceStopConfirmAction}
-              </button>
+        )}
+        {/* The TOP rung's confirm — the member panel's dialog, in the worker
+            panel's place. It is the ONE irreversible button on this row now that
+            停止 asks instead of kills, which is exactly why it kept its gate while
+            the other two did not. */}
+        {forceStopConfirm && (
+          <div
+            className="mp-confirm"
+            data-testid="worker-detail-force-stop-confirm"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="mp-confirm__box">
+              <div className="mp-confirm__title">{t.mp.forceStopConfirmTitle}</div>
+              <p className="mp-confirm__body">
+                {msg.memberForceStopConfirmBody(worker.codename)}
+              </p>
+              <div className="mp-confirm__actions">
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => setForceStopConfirm(false)}
+                  disabled={stopBusy}
+                >
+                  {t.common.cancel}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--danger-ghost"
+                  data-testid="worker-detail-force-stop-confirm-btn"
+                  onClick={() => void confirmForceStop()}
+                  disabled={stopBusy}
+                >
+                  {stopBusy ? t.mp.forceStopBusy : t.mp.forceStopConfirmAction}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 
   // ── 設定 dialog (身分卡的「更改」開這個) ────────────────────────────────────
@@ -764,7 +766,7 @@ export function WorkerDetailPanel({
           <span>{backLabel ?? t.mp.back}</span>
         </button>
         <div className="mp-card mp-identity">
-          <Avatar size={52} kind="outsource" src={worker.avatarUrl} />
+          <Avatar size={52} {...memberAvatar(worker)} />
           <div className="mp-identity__body">
             <div className="mp-identity__line">
               {/* The codename when we still have it (the worker was in view when

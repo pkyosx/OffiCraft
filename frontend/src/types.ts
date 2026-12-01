@@ -83,11 +83,21 @@ export interface ModelCallWarning {
   accountWide: boolean;
 }
 
+/** A member's personal image per activity state (wire `avatar_state_urls`).
+ * A missing key means no image for that state. */
+export interface MemberAvatarStateUrls {
+  idle?: string;
+  waiting?: string;
+  busy?: string;
+}
+
 export interface Member {
   id: string;
   /** Personal image URL bound to this stable member id. Empty/absent keeps the
    * role-theme avatar and built-in glyph fallback chain. */
   avatarUrl?: string;
+  /** Absent when the member has no per-state personal image. */
+  avatarStateUrls?: MemberAvatarStateUrls;
   name: string;
   role: RoleKey;
   /** The role's display TITLE resolved server-side (wire `role_name`): the seed

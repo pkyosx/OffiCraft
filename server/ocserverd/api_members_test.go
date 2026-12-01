@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,6 +18,32 @@ import (
 )
 
 const apiTestPNGBytes = "\x89PNG\r\n\x1a\nfake"
+
+const apiTestGIFBytes = "GIF89afake"
+
+// apiTestPutAvatar stores one personal avatar ("" state = the default image)
+// and answers the address the server minted for it.
+func apiTestPutAvatar(t *testing.T, h http.Handler, owner, memberID, state, body string) string {
+	t.Helper()
+	target := "/api/members/" + memberID + "/avatar"
+	if state != "" {
+		target += "?state=" + state
+	}
+	rec := apiRequest(t, h, "PUT", target, owner, body)
+	if rec.Code != 200 {
+		t.Fatalf("PUT %s: want 200, got %d (%s)", target, rec.Code, rec.Body.String())
+	}
+	var data map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+		t.Fatalf("non-JSON body: %s", rec.Body.String())
+	}
+	url, _ := data["avatar_url"].(string)
+	return url
+}
+
+func apiTestBlobIDOf(url string) string {
+	return strings.TrimPrefix(url, "/api/chat/attachment/")
+}
 
 const apiTestOffboardNotice = "# Stop\n\nReceiving these instructions means you have received a **regular stop order** and must now stop your current session. This kind of stop has no wrap-up countdown, so fully complete the handover and wrap-up first, then end the session.\n\nBefore going offline, sort out the tasks in your hands and make sure all data that needs to be kept has been written back to the remote; after a restart, another machine may take over.\n\n* Tasks in progress: push the git commits that need to be kept to the remote, and upload the artifacts that need to be kept to the task, so important data does not stay only on this machine.\n* Tasks waiting on an external response: write back to the task who you are waiting on, the condition for resuming, and the first action after resuming, then handle the other tasks that need wrapping up. If there are no other tasks to handle, you may go offline; do not stay online waiting.\n\n## 1. Start going offline\n\n* Report stopping: call MCP `report_stopping()`.\n* Record the handover state: use `post_chat` to send yourself a message recording the current state, in-flight work, blockers, and next steps.\n\n## 2. End sub-agents\n\n* Wait for completion: wait for every sub-agent you started to finish; do not start any new sub-agent while going offline.\n* Record results: as each sub-agent finishes, immediately update its results into the corresponding task step, and post the same update with `post_chat`.\n\n## 3. Wrap up\n\n1. Clear temporary data: use `rm -r <full path>` to remove the temporary files or folders this work created; do not run it attached to a terminal (Codex's tty is set to false). You must write out the full path literally; do not use variables. If a path does not exist or cannot be deleted, record the path in your report and continue the wrap-up — do not stop at this step.\n2. Write Lore: if this session produced experience worth keeping, write it as Lore with MCP `write_lore_entry`. Whether to write it and in what format follows the \"Lore\" rules in the boot instructions; if there is no experience worth keeping, write nothing.\n3. Report stopped: call MCP `report_stopped()`, and handle it according to the `stop_effect` in the response:\n\n   * `collected`: the stop procedure has started. If you are still alive afterwards or receive new work, do not call `report_stopped()` again; use `post_chat` to notify someone with the authority to change `desired_state`.\n   * `already_reported`: a stop was already reported earlier; this call does not re-run the stop procedure. Act on the result of the first `report_stopped()`.\n"
 
@@ -849,7 +876,7 @@ func TestMemberAvatarResult(t *testing.T) {
 	t.Run("a stored avatar answers its minted address with the mime and filename beside it", func(t *testing.T) {
 		filename := "portrait.png"
 		got := decode(t, memberAvatarResult(
-			Member{ID: "kip", AvatarAttachmentID: "ava-0001"}, "image/png", &filename))
+			Member{ID: "kip"}, "", "ava-0001", "image/png", &filename))
 
 		apiWantBody(t, got, map[string]any{
 			"member_id":  "kip",
@@ -860,18 +887,30 @@ func TestMemberAvatarResult(t *testing.T) {
 	})
 
 	t.Run("a member carrying no avatar answers the empty address", func(t *testing.T) {
-		got := decode(t, memberAvatarResult(Member{ID: "kip"}, "", nil))
+		got := decode(t, memberAvatarResult(Member{ID: "kip"}, "", "", "", nil))
 
 		apiWantBody(t, got, map[string]any{"member_id": "kip", "avatar_url": ""})
 	})
 
 	t.Run("a blank mime omits the key while a filename left nil omits its own", func(t *testing.T) {
 		got := decode(t, memberAvatarResult(
-			Member{ID: "kip", AvatarAttachmentID: "ava-0002"}, "", nil))
+			Member{ID: "kip"}, "", "ava-0002", "", nil))
 
 		apiWantBody(t, got, map[string]any{
 			"member_id":  "kip",
 			"avatar_url": "/api/chat/attachment/ava-0002",
+		})
+	})
+
+	t.Run("a state image names its state beside its address", func(t *testing.T) {
+		got := decode(t, memberAvatarResult(
+			Member{ID: "kip"}, "busy", "ava-0003", "image/gif", nil))
+
+		apiWantBody(t, got, map[string]any{
+			"member_id":  "kip",
+			"avatar_url": "/api/chat/attachment/ava-0003",
+			"mime":       "image/gif",
+			"state":      "busy",
 		})
 	})
 }
@@ -933,9 +972,121 @@ func TestHandlePutMemberAvatarApiMembersMemberIdAvatarPut(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
 			t.Fatalf("non-JSON body: %s", rec.Body.String())
 		}
-		apiWantError(t, data, "validation_error", "avatar must be PNG, JPEG, or WEBP raster bytes")
+		apiWantError(t, data, "validation_error", "avatar must be PNG, JPEG, WEBP or GIF raster bytes")
 		dashboard.wantFrames()
 	})
+
+	t.Run("a GIF for the busy state answers its own address and state, leaves the default image as it was, and fans the member delta", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		defaultURL := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+		dashboard := apiTestListen(t, api, "")
+
+		rec := apiRequest(t, h, "PUT", "/api/members/kip/avatar?state=busy", owner, apiTestGIFBytes)
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var data map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+			t.Fatalf("non-JSON body: %s", rec.Body.String())
+		}
+		apiWantBody(t, data, map[string]any{
+			"member_id":  "kip",
+			"avatar_url": apiAnyString,
+			"mime":       "image/gif",
+			"state":      "busy",
+		})
+		busyURL := data["avatar_url"].(string)
+		if busyURL == defaultURL {
+			t.Fatalf("the busy image reused the default image's address %q", busyURL)
+		}
+		dashboard.wantFrames(map[string]any{
+			"seq":   2,
+			"topic": "member",
+			"op":    "patch",
+			"data": map[string]any{
+				"entity":  "member",
+				"key":     "owner::kip",
+				"epoch":   2,
+				"deleted": false,
+				"payload": map[string]any{
+					"id":            "kip",
+					"name":          "Kip",
+					"status":        "active",
+					"desired_state": "",
+					"owner_id":      "owner",
+				},
+			},
+			"ts":      apiAnyNumber,
+			"trigger": "owner",
+		})
+
+		_, member := apiJSON(t, h, "GET", "/api/members/kip", owner, "")
+		apiWantValue(t, "avatar_url", member["avatar_url"], defaultURL)
+		apiWantValue(t, "avatar_state_urls", member["avatar_state_urls"], map[string]any{"busy": busyURL})
+		busy, err := d.GetChatAttachment(apiTestBlobIDOf(busyURL))
+		if err != nil || busy == nil || string(busy.Data) != apiTestGIFBytes || busy.Mime != "image/gif" {
+			t.Fatalf("stored busy blob: %+v, %v", busy, err)
+		}
+	})
+
+	t.Run("replacing a state image deletes the blob it replaced and keeps the other images", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		defaultURL := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+		idleURL := apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+		firstBusy := apiTestPutAvatar(t, h, owner, "kip", "busy", apiTestGIFBytes)
+
+		secondBusy := apiTestPutAvatar(t, h, owner, "kip", "busy", apiTestPNGBytes)
+
+		if secondBusy == firstBusy {
+			t.Fatalf("a replacement must mint a new address, got %q twice", secondBusy)
+		}
+		want := []string{apiTestBlobIDOf(defaultURL), apiTestBlobIDOf(idleURL), apiTestBlobIDOf(secondBusy)}
+		sort.Strings(want)
+		if got := dalStoredBlobIDs(t, d); !reflect.DeepEqual(got, want) {
+			t.Fatalf("stored blobs = %v, want %v (the first busy image %q must be gone)", got, want, firstBusy)
+		}
+	})
+
+	t.Run("an image of exactly 256 KiB is stored, and one byte more answers 413 and stores nothing", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		atCap := apiTestPNGBytes + strings.Repeat("x", 262144-len(apiTestPNGBytes))
+
+		apiTestPutAvatar(t, h, owner, "kip", "waiting", atCap)
+
+		rec := apiRequest(t, h, "PUT", "/api/members/kip/avatar", owner, atCap+"x")
+		if rec.Code != 413 {
+			t.Fatalf("want 413, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var data map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+			t.Fatalf("non-JSON body: %s", rec.Body.String())
+		}
+		apiWantError(t, data, "client_error", "avatar image is too large (max 262144 bytes)")
+		if got := len(dalStoredBlobIDs(t, d)); got != 1 {
+			t.Fatalf("want only the waiting image stored, got %d blobs", got)
+		}
+	})
+
+	for _, state := range []string{"offline", "Busy", ""} {
+		t.Run("state "+strconv.Quote(state)+" answers 422 naming the three states, stores nothing and fans nothing", func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			dashboard := apiTestListen(t, api, "")
+
+			rec := apiRequest(t, h, "PUT", "/api/members/kip/avatar?state="+state, owner, apiTestGIFBytes)
+			if rec.Code != 422 {
+				t.Fatalf("want 422, got %d (%s)", rec.Code, rec.Body.String())
+			}
+			var data map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+				t.Fatalf("non-JSON body: %s", rec.Body.String())
+			}
+			apiWantError(t, data, "validation_error", "state must be one of idle, waiting, busy (got "+strconv.Quote(state)+")")
+			dashboard.wantFrames()
+			if got := dalStoredBlobIDs(t, d); len(got) != 0 {
+				t.Fatalf("want no blob stored, got %v", got)
+			}
+		})
+	}
 
 	t.Run("a member id nothing carries answers 404 naming it and fans nothing", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
@@ -1005,6 +1156,97 @@ func TestHandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(t *testing.T) {
 		bystander.wantFrames()
 	})
 
+	t.Run("clearing the waiting image deletes only its blob, answers its state, and fans the member delta", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		defaultURL := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+		waitingURL := apiTestPutAvatar(t, h, owner, "kip", "waiting", apiTestGIFBytes)
+		busyURL := apiTestPutAvatar(t, h, owner, "kip", "busy", apiTestPNGBytes)
+		dashboard := apiTestListen(t, api, "")
+
+		rec := apiRequest(t, h, "DELETE", "/api/members/kip/avatar?state=waiting", owner, "")
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var data map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+			t.Fatalf("non-JSON body: %s", rec.Body.String())
+		}
+		apiWantBody(t, data, map[string]any{"member_id": "kip", "avatar_url": "", "state": "waiting"})
+		dashboard.wantFrames(map[string]any{
+			"seq":   4,
+			"topic": "member",
+			"op":    "patch",
+			"data": map[string]any{
+				"entity":  "member",
+				"key":     "owner::kip",
+				"epoch":   4,
+				"deleted": false,
+				"payload": map[string]any{
+					"id":            "kip",
+					"name":          "Kip",
+					"status":        "active",
+					"desired_state": "",
+					"owner_id":      "owner",
+				},
+			},
+			"ts":      apiAnyNumber,
+			"trigger": "owner",
+		})
+		_, member := apiJSON(t, h, "GET", "/api/members/kip", owner, "")
+		apiWantValue(t, "avatar_url", member["avatar_url"], defaultURL)
+		apiWantValue(t, "avatar_state_urls", member["avatar_state_urls"], map[string]any{"busy": busyURL})
+		want := []string{apiTestBlobIDOf(defaultURL), apiTestBlobIDOf(busyURL)}
+		sort.Strings(want)
+		if got := dalStoredBlobIDs(t, d); !reflect.DeepEqual(got, want) {
+			t.Fatalf("stored blobs = %v, want %v (the waiting image %q must be gone)", got, want, waitingURL)
+		}
+	})
+
+	t.Run("clearing the last state image drops avatar_state_urls from the member", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+		apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+
+		rec := apiRequest(t, h, "DELETE", "/api/members/kip/avatar?state=idle", owner, "")
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		_, member := apiJSON(t, h, "GET", "/api/members/kip", owner, "")
+		if v, present := member["avatar_state_urls"]; present {
+			t.Fatalf("avatar_state_urls = %v, want the key absent", v)
+		}
+	})
+
+	t.Run("clearing a state that has no image answers 200 and leaves the default image", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		defaultURL := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+
+		rec := apiRequest(t, h, "DELETE", "/api/members/kip/avatar?state=busy", owner, "")
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		if got, want := dalStoredBlobIDs(t, d), []string{apiTestBlobIDOf(defaultURL)}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("stored blobs = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("an unknown state answers 422 and deletes nothing", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		idleURL := apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+
+		rec := apiRequest(t, h, "DELETE", "/api/members/kip/avatar?state=sleeping", owner, "")
+		if rec.Code != 422 {
+			t.Fatalf("want 422, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var data map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+			t.Fatalf("non-JSON body: %s", rec.Body.String())
+		}
+		apiWantError(t, data, "validation_error", `state must be one of idle, waiting, busy (got "sleeping")`)
+		if got, want := dalStoredBlobIDs(t, d), []string{apiTestBlobIDOf(idleURL)}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("stored blobs = %v, want %v", got, want)
+		}
+	})
+
 	t.Run("a member id nothing carries answers 404 naming it and fans nothing", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		dashboard := apiTestListen(t, api, "")
@@ -1033,11 +1275,18 @@ func TestHandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(t *testing.T) {
 
 func TestHandleListMembersApiMembersGet(t *testing.T) {
 	t.Run("the listing carries every roster row in wire order with the presence and unread count derived for the caller", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
+		api, h, d, owner := newAPITestServer(t)
 		kip := apiTestAgentToken(t, api, "kip", "")
 		if status, data := apiJSON(t, h, "POST", "/api/chat", kip, `{"to":"owner","body":"hello"}`); status != 200 {
 			t.Fatalf("seed chat: %d %v", status, data)
 		}
+		waitingURL := apiTestPutAvatar(t, h, owner, "kip", "waiting", apiTestGIFBytes)
+		if err := d.PutOutsourceWorker(OutsourceWorker{
+			ID: "ow-abc123", Codename: "Contractor", Status: WorkerStatusActive,
+		}); err != nil {
+			t.Fatalf("PutOutsourceWorker: %v", err)
+		}
+		workerBusyURL := apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		apiTestListen(t, api, "kip")
 		dashboard := apiTestListen(t, api, "")
 
@@ -1051,7 +1300,24 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 		}
 		apiWantValue(t, "body", got, []any{
 			map[string]any{
-				"id": "kip", "avatar_url": "", "name": "Kip", "kind": "staff",
+				"id": "ow-abc123", "avatar_url": "", "avatar_state_urls": map[string]any{"busy": workerBusyURL}, "name": "Contractor",
+				"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
+				"model": "", "actual_model": "", "actual_runtime": "",
+				"actual_effort": "", "actual_machine": "", "effort": "",
+				"desired_state": "", "desired_machine_id": "", "machine": "",
+				"presence": "offline", "refocus_since": 0, "refocus_op": "",
+				"refocus_deadline": 0, "last_op": "", "last_op_ok": nil,
+				"last_op_log": "", "last_op_reason": "", "last_op_at": 0,
+				"forced_stop_at": 0, "forced_stop_live": false, "unread_count": 0, "roster_status": "active",
+				"owner_id": "owner", "schema_version": 3,
+				"terminal_attach_command":    "tmux -L officraft attach -t member-ow-abc123",
+				"runtime_login_warnings":     []any{},
+				"model_call_last_success_ts": 0,
+				"model_call_warnings":        []any{},
+				"status":                     "active",
+			},
+			map[string]any{
+				"id": "kip", "avatar_url": "", "avatar_state_urls": map[string]any{"waiting": waitingURL}, "name": "Kip", "kind": "staff",
 				"role_key": "engineer", "role_name": "", "runtime": "claude",
 				"model": "", "actual_model": "", "actual_runtime": "",
 				"actual_effort": "", "actual_machine": "", "effort": "",
@@ -1103,11 +1369,18 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 	})
 
 	t.Run("fields=light answers the same wire shape with every derived field left empty", func(t *testing.T) {
-		api, h, _, owner := newAPITestServer(t)
+		api, h, d, owner := newAPITestServer(t)
 		kip := apiTestAgentToken(t, api, "kip", "")
 		if status, data := apiJSON(t, h, "POST", "/api/chat", kip, `{"to":"owner","body":"hello"}`); status != 200 {
 			t.Fatalf("seed chat: %d %v", status, data)
 		}
+		if err := d.PutOutsourceWorker(OutsourceWorker{
+			ID: "ow-abc123", Codename: "Contractor", Status: WorkerStatusActive,
+		}); err != nil {
+			t.Fatalf("PutOutsourceWorker: %v", err)
+		}
+		apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+		apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		apiTestListen(t, api, "kip")
 		dashboard := apiTestListen(t, api, "")
 
@@ -1120,6 +1393,22 @@ func TestHandleListMembersApiMembersGet(t *testing.T) {
 			t.Fatalf("non-JSON body: %s", rec.Body.String())
 		}
 		apiWantValue(t, "body", got, []any{
+			map[string]any{
+				"id": "ow-abc123", "avatar_url": "", "name": "Contractor",
+				"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
+				"model": "", "actual_model": "", "actual_runtime": "",
+				"actual_effort": "", "actual_machine": "", "effort": "",
+				"desired_state": "", "desired_machine_id": "", "machine": "",
+				"presence": "", "refocus_since": 0, "refocus_op": "",
+				"refocus_deadline": 0, "last_op": "", "last_op_ok": nil,
+				"last_op_log": "", "last_op_reason": "", "last_op_at": 0,
+				"forced_stop_at": 0, "forced_stop_live": false, "unread_count": 0, "roster_status": "active",
+				"owner_id": "owner", "schema_version": 3,
+				"terminal_attach_command":    "tmux -L officraft attach -t member-ow-abc123",
+				"runtime_login_warnings":     []any{},
+				"model_call_last_success_ts": 0,
+				"model_call_warnings":        []any{},
+			},
 			map[string]any{
 				"id": "kip", "avatar_url": "", "name": "Kip", "kind": "staff",
 				"role_key": "engineer", "role_name": "", "runtime": "claude",
@@ -1557,6 +1846,8 @@ func TestHandleGetMemberApiMembersMemberIdGet(t *testing.T) {
 		if status, data := apiJSON(t, h, "POST", "/api/chat", kip, `{"to":"owner","body":"hello"}`); status != 200 {
 			t.Fatalf("seed chat: %d %v", status, data)
 		}
+		idleURL := apiTestPutAvatar(t, h, owner, "kip", "idle", apiTestPNGBytes)
+		busyURL := apiTestPutAvatar(t, h, owner, "kip", "busy", apiTestGIFBytes)
 		apiTestListen(t, api, "kip")
 		dashboard := apiTestListen(t, api, "")
 
@@ -1565,7 +1856,7 @@ func TestHandleGetMemberApiMembersMemberIdGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id": "kip", "avatar_url": "", "name": "Kip", "kind": "staff",
+			"id": "kip", "avatar_url": "", "avatar_state_urls": map[string]any{"idle": idleURL, "busy": busyURL}, "name": "Kip", "kind": "staff",
 			"role_key": "engineer", "role_name": "", "runtime": "claude",
 			"model": "", "actual_model": "", "actual_runtime": "",
 			"actual_effort": "", "actual_machine": "", "effort": "",
@@ -1583,13 +1874,14 @@ func TestHandleGetMemberApiMembersMemberIdGet(t *testing.T) {
 		dashboard.wantFrames()
 	})
 
-	t.Run("an outsource worker id resolves on this row too", func(t *testing.T) {
+	t.Run("an outsource worker id resolves on this row too, state images included", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		if err := d.PutOutsourceWorker(OutsourceWorker{
 			ID: "ow-abc123", Codename: "Contractor", Status: WorkerStatusActive,
 		}); err != nil {
 			t.Fatalf("PutOutsourceWorker: %v", err)
 		}
+		busyURL := apiTestPutAvatar(t, h, owner, "ow-abc123", "busy", apiTestGIFBytes)
 		dashboard := apiTestListen(t, api, "")
 
 		status, data := apiJSON(t, h, "GET", "/api/members/ow-abc123", owner, "")
@@ -1597,7 +1889,7 @@ func TestHandleGetMemberApiMembersMemberIdGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"id": "ow-abc123", "avatar_url": "", "name": "Contractor",
+			"id": "ow-abc123", "avatar_url": "", "avatar_state_urls": map[string]any{"busy": busyURL}, "name": "Contractor",
 			"kind": "outsource", "role_key": "", "role_name": "", "runtime": "claude",
 			"model": "", "actual_model": "", "actual_runtime": "",
 			"actual_effort": "", "actual_machine": "", "effort": "",

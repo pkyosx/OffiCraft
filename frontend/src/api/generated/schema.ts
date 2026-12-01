@@ -845,6 +845,11 @@ export interface paths {
          *     and is answered with the whole blob. A ``<video>`` seeks through ranges, and
          *     Safari will not play one without them.
          *
+         *     CACHING: a member avatar blob (an ``ava-`` id) is served ``Cache-Control:
+         *     private, max-age=31536000, immutable`` — replacing an avatar mints a new id,
+         *     so the bytes behind one never change. Every other blob carries no
+         *     ``Cache-Control``.
+         *
          *     SECURITY: every response carries ``Content-Security-Policy: sandbox`` and
          *     ``X-Content-Type-Options: nosniff``. An inline ``text/html`` blob, or an
          *     ``image/svg+xml`` opened in a tab of its own, would otherwise execute
@@ -2027,7 +2032,7 @@ export interface paths {
          * @description - Every member not removed, outsource members and warden (machine) rows included; soft-removed members never appear.
          *     - `machine` is where the member is OBSERVED running, not its desired machine — they differ after a relocate until reconcile lands.
          *     - `unread_count` is for YOU: messages that member sent you above your read watermark, regardless of presence.
-         *     - `fields=light` skips the expensive computations and answers the SAME shape: `unread_count` 0, `machine`, `presence`, `runtime_login_warnings` and `model_call_warnings` empty, `model_call_last_success_ts` 0. Those are un-computed values, not measured ones.
+         *     - `fields=light` skips the expensive computations and answers the SAME shape: `unread_count` 0, `machine`, `presence`, `runtime_login_warnings` and `model_call_warnings` empty, `model_call_last_success_ts` 0, `avatar_state_urls` absent. Those are un-computed values, not measured ones.
          *     - Cleared ONLY by POST /api/chat/mark-read; listing marks nothing.
          */
         get: operations["handle_list_members_api_members_get"];
@@ -2157,7 +2162,8 @@ export interface paths {
         /**
          * Upload or replace a member's personal avatar (owner only).
          * @description - The request body is the raw image bytes — not base64 and not multipart.
-         *     - PNG, JPEG or WEBP only, at most 64 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.
+         *     - `state` absent stores the default image; `idle` / `waiting` / `busy` stores the image shown while the member is in that activity state.
+         *     - PNG, JPEG, WEBP or GIF only (animated PNG, WEBP and GIF play as animations), at most 256 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.
          *     - Owner only: agents and machine tokens cannot change anyone's avatar.
          *     - Emits a `member` event; a client holding the stream learns of this without polling.
          */
@@ -2165,7 +2171,7 @@ export interface paths {
         post?: never;
         /**
          * Remove a member's personal avatar (owner only).
-         * @description - Removes the personal avatar and returns the member to the fallback chain: the active theme's role avatar, then the built-in glyph.
+         * @description - Removes one personal avatar: the default image when `state` is absent, otherwise that activity state's image. The member returns to the fallback chain for that image.
          *     - Owner only: admins, ordinary agents and machine tokens cannot alter another actor's appearance.
          *     - Idempotent when there is no personal avatar.
          *     - Emits a `member` event; a client holding the stream learns of this without polling.
@@ -7458,6 +7464,33 @@ export interface components {
              * @default
              */
             mime: string;
+            /**
+             * State
+             * @description Which image of the member this mutation touched: `idle` / `waiting` / `busy`, or empty for the default image.
+             * @default
+             */
+            state: string;
+        };
+        /**
+         * MemberAvatarStateUrlsDTO
+         * @description Authenticated URLs of a member's per-activity personal avatars. Each key is an activity state of `MemberDTO.activity.state`; an empty or absent value means no image for that state, and the client falls back to `MemberDTO.avatar_url`, then to the theme avatar for the same state, then to the theme's default avatar.
+         */
+        MemberAvatarStateUrlsDTO: {
+            /**
+             * Busy
+             * @default
+             */
+            busy: string;
+            /**
+             * Idle
+             * @default
+             */
+            idle: string;
+            /**
+             * Waiting
+             * @default
+             */
+            waiting: string;
         };
         /**
          * MemberBootContextDTO
@@ -7516,9 +7549,11 @@ export interface components {
              * @default
              */
             actual_runtime: string;
+            /** @description Per-activity personal avatars, shown only in the office chat area (roster, outsource list, chat header, member and outsource details). Absent when the member has none, and under `fields=light`. Additive-optional for older clients. */
+            avatar_state_urls?: components["schemas"]["MemberAvatarStateUrlsDTO"];
             /**
              * Avatar Url
-             * @description Authenticated URL of this stable member id's personal raster avatar. Empty means no personal image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
+             * @description Authenticated URL of this stable member id's default personal raster avatar, shown on every screen outside the office chat area, and inside it when the member is not online, has no activity, or has no image for its current activity state. Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.
              */
             avatar_url?: string;
             /** Account */
@@ -12543,16 +12578,35 @@ export interface components {
             title: string;
         };
         /**
+         * ThemeAvatarStateImagesDTO
+         * @description One role's per-activity avatar images inside a theme bundle. Each value is an embedded `data:image/<mime>;base64,<...>` URI under the same rules as `ThemeBundleDTO.avatars`. An absent key means that state shows the role's `avatars` image.
+         */
+        ThemeAvatarStateImagesDTO: {
+            /** Busy */
+            busy?: string;
+            /** Idle */
+            idle?: string;
+            /** Waiting */
+            waiting?: string;
+        };
+        /**
          * ThemeBundleDTO
          * @description One owner-authored theme colour bundle (T-16a1 P2). `id` is a client-generated stable slug (`^[a-z0-9][a-z0-9-]{1,63}$`), unique within the owner's set and never a built-in id (`office` / `office-light` / `modern-office-desk-day` / `-dusk` / `-night`). `name` is the display label (trimmed, 1..80 runes). `colors` maps `--color-*` token names — each MUST be a token defined in styles/theme.css — to CONCRETE colour values (hex / rgb() / rgba() / hsl() / hsla() / transparent only; no var(), no color-mix(), no arbitrary CSS). 1..200 pairs. The server 422s any bundle that violates the shape, the token whitelist, or the colour grammar, with two exceptions that are skipped rather than refused and are never stored or returned: a top-level `logo` key, and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to`. `wording` (optional, T-16a1 P3) carries per-language message-key text overrides; see its own description. `fonts` (optional, T-16a1 P4) carries font-family choices; see its own description.
          */
         ThemeBundleDTO: {
             /**
              * Avatars
-             * @description Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `owner` (the human CEO / owner) / `assistant` (a member whose role is `assistant`, e.g. Mira). Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
+             * @description Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `assistant` (a member whose role is `assistant`, e.g. Mira). An `owner` key (the CEO avatar, from before it was removed) is skipped rather than refused: it is never stored or returned. Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp` / `image/gif`) is accepted; animated PNG, WEBP and GIF play as animations. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=256 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`, GIF `GIF87a` / `GIF89a`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
              */
             avatars?: {
                 [key: string]: string;
+            };
+            /**
+             * Avatar States
+             * @description Optional per-activity avatar images. Keys are the member roles of `avatars` (`staff` / `outsource` / `assistant`; `owner` is refused, as there is no CEO avatar). In the office chat area (roster, outsource list, chat header, member and outsource details), a member whose current activity state has an image here shows it; any other case there, and every other screen, shows that role's `avatars` image. Each value follows the same image rules and cap as `avatars`. A bundle without this key behaves exactly as before.
+             */
+            avatarStates?: {
+                [key: string]: components["schemas"]["ThemeAvatarStateImagesDTO"];
             };
             /**
              * Background Modes
@@ -12563,7 +12617,7 @@ export interface components {
             };
             /**
              * Backgrounds
-             * @description Optional background images for the cockpit's chrome (T-081b). Keys are a CLOSED set holding exactly one zone today: `canvas` — the OUTERMOST canvas, i.e. the page background behind the centred content column. In `tile` / `sides` mode only the area BESIDE that column shows it, which is nothing on a phone, in a narrow window, or in the wide layout (all of which leave no side gutter); in `cover` mode the image fills the viewport and shows through wherever the theme gives the chrome zone colours translucent values. The zone tokens above it (`--color-topbar-bg` / `--color-nav-bg` / `--color-main-bg`) deliberately take NO image: they sit under text, and text over a busy pattern has no readability guarantee. Each value is an EMBEDDED image encoded as a base64 `data:` URI laid on top of the solid `--color-bg`, which still shows through wherever the image does not cover; HOW it is laid down is `backgroundModes` (default `tile`). Same strict image gate as `avatars`: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). The SIZE caps are the one place backgrounds differ from `avatars`: the decoded byte size is capped at <=1 MiB (with the raw data-URI string capped above the base64-inflated form of that), NOT the <=64 KiB that applies to `avatars` / `navIcons`. A background is stretched or tiled across the whole viewport, where the glyph-sized 64 KiB cap read as visibly blurry; that cap — and the T-081b ruling that a background must never exceed it — was overturned by the owner on 2026-08-03, and the small-glyph fields keep 64 KiB. Absent = the outer canvas is the plain `--color-bg` colour, exactly as before this field existed. The server 422s any backgrounds that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
+             * @description Optional background images for the cockpit's chrome (T-081b). Keys are a CLOSED set holding exactly one zone today: `canvas` — the OUTERMOST canvas, i.e. the page background behind the centred content column. In `tile` / `sides` mode only the area BESIDE that column shows it, which is nothing on a phone, in a narrow window, or in the wide layout (all of which leave no side gutter); in `cover` mode the image fills the viewport and shows through wherever the theme gives the chrome zone colours translucent values. The zone tokens above it (`--color-topbar-bg` / `--color-nav-bg` / `--color-main-bg`) deliberately take NO image: they sit under text, and text over a busy pattern has no readability guarantee. Each value is an EMBEDDED image encoded as a base64 `data:` URI laid on top of the solid `--color-bg`, which still shows through wherever the image does not cover; HOW it is laid down is `backgroundModes` (default `tile`). Same strict image gate as `avatars`, except that GIF is not accepted: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). The SIZE caps are the one place backgrounds differ from `avatars`: the decoded byte size is capped at <=1 MiB (with the raw data-URI string capped above the base64-inflated form of that), NOT the <=256 KiB of `avatars` or the <=64 KiB of `navIcons`. A background is stretched or tiled across the whole viewport, where the glyph-sized 64 KiB cap read as visibly blurry; that cap — and the T-081b ruling that a background must never exceed it — was overturned by the owner on 2026-08-03, and `navIcons` keeps 64 KiB. Absent = the outer canvas is the plain `--color-bg` colour, exactly as before this field existed. The server 422s any backgrounds that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
              */
             backgrounds?: {
                 [key: string]: string;
@@ -12585,7 +12639,7 @@ export interface components {
             name: string;
             /**
              * Nav Icons
-             * @description Optional per-tab navigation icon images (T-ea81). Keys are the closed set of the seven nav tabs `office` (辦公室) / `replies` (請示) / `tasks` (任務) / `secrets` (密鑰) / `shared_docs` (收藏) / `lore` (傳承) / `monitor` (監控), plus `guide`, which is still accepted so packs made while 使用說明 was a nav tab keep importing; no tab displays it and the cockpit's theme editor drops it on save. Each value is an EMBEDDED image encoded as a base64 `data:` URI that replaces that tab's built-in icon. Same strict image gate as `avatars`: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). Absent = that tab falls back to its built-in icon (office never degrades). The server 422s any navIcons that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
+             * @description Optional per-tab navigation icon images (T-ea81). Keys are the closed set of the seven nav tabs `office` (辦公室) / `replies` (請示) / `tasks` (任務) / `secrets` (密鑰) / `shared_docs` (收藏) / `lore` (傳承) / `monitor` (監控), plus `guide`, which is still accepted so packs made while 使用說明 was a nav tab keep importing; no tab displays it and the cockpit's theme editor drops it on save. Each value is an EMBEDDED image encoded as a base64 `data:` URI that replaces that tab's built-in icon. Same strict image gate as `avatars`, except that GIF is not accepted: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). Absent = that tab falls back to its built-in icon (office never degrades). The server 422s any navIcons that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.
              */
             navIcons?: {
                 [key: string]: string;
@@ -18131,6 +18185,7 @@ export interface operations {
             query?: {
                 filename?: string | null;
                 mime?: string | null;
+                state?: "idle" | "waiting" | "busy";
             };
             header?: never;
             path: {
@@ -18153,7 +18208,7 @@ export interface operations {
                     "application/json": components["schemas"]["MemberAvatarDTO"];
                 };
             };
-            /** @description Image exceeds the 64 KiB cap. */
+            /** @description Image exceeds the 256 KiB cap. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18193,7 +18248,9 @@ export interface operations {
     };
     handle_delete_member_avatar_api_members__member_id__avatar_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                state?: "idle" | "waiting" | "busy";
+            };
             header?: never;
             path: {
                 member_id: string;

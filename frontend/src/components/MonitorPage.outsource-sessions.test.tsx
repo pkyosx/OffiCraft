@@ -237,6 +237,41 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
     expect(screen.getByText("Eva")).toBeTruthy();
   });
 
+  it("draws an online busy member's and worker's default avatar even when they have a busy image", async () => {
+    const busy = { state: "busy" as const, busySince: null, subagents: [], waits: [] };
+    getMonitoring.mockResolvedValue({
+      accounts: [],
+      sessions: [session()],
+      machines: [],
+    });
+    listMembers.mockResolvedValue([
+      {
+        id: "mem-eva",
+        name: "Eva",
+        role: "engineer",
+        lifecycle: "online",
+        avatarUrl: "/a/eva",
+        avatarStateUrls: { busy: "/a/eva-busy" },
+        activity: busy,
+      },
+    ] as unknown as Member[]);
+    listOutsourceWorkers.mockResolvedValue([
+      worker({
+        presence: "online",
+        avatarUrl: "/a/o7",
+        avatarStateUrls: { busy: "/a/o7-busy" },
+        activity: busy,
+      }),
+    ]);
+    renderMonitor();
+
+    const [outsourceRow] = await screen.findAllByTestId("mon-outsource-row");
+    expect(outsourceRow.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/o7");
+    const evaAvatar = () =>
+      screen.getByText("Eva").closest(".mon-member")?.querySelector(".avatar__img")?.getAttribute("src");
+    await vi.waitFor(() => expect(evaAvatar()).toBe("/a/eva"));
+  });
+
   it("draws each outsource row's presence dot on the avatar corner, offline when unreported, never on the task line", async () => {
     listOutsourceWorkers.mockResolvedValue([
       worker({ presence: "waking" }),

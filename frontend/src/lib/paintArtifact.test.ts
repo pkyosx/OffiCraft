@@ -119,6 +119,12 @@ describe("dist/index.html — the inline script stays cheap", () => {
     expect(leaked.slice(0, 5), "message keys leaked into the inline script").toEqual([]);
   });
 
+  it("carries the nav-icon image grammar but not the avatar grammar", () => {
+    expect(html).toContain("nav icon key");
+    expect(html).not.toContain("avatar kind");
+    expect(html).not.toContain("avatarStates kind");
+  });
+
   it("is under the agreed per-load budget", () => {
     // Measured at land: 11,042 B raw / 3,896 B gzip, paid on EVERY load and not
     // cacheable.

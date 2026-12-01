@@ -127,7 +127,7 @@ import { TaskReplyCard } from "./TaskReplyCard";
 import { MemberChatChip, MemberChip } from "./MemberChip";
 import { roleLabel } from "./PresenceBadge";
 import { PersonBlock } from "./PersonBlock";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { avatarKindForMember, memberDefaultAvatar, type AvatarSource } from "../lib/avatarKind";
 import { OWNER_ID } from "../lib/ownerUnread";
 import { docCommentRecipient } from "../lib/docComments";
 import { AttachmentLinkCommentsContext } from "../hooks/useAttachmentOpener";
@@ -489,18 +489,11 @@ export function TaskCard({
   const creatorIsExecutor =
     task.creatorId !== "" && task.creatorId === task.executorId;
 
-  function identityAvatar(id: string) {
+  function identityAvatar(id: string): AvatarSource | null {
     const rosterMember = members.find((item) => item.id === id);
-    if (rosterMember) {
-      return {
-        src: rosterMember.avatarUrl,
-        kind: avatarKindForMember(rosterMember),
-      } as const;
-    }
+    if (rosterMember) return memberDefaultAvatar(rosterMember);
     const outsourceWorker = workers.find((item) => item.id === id);
-    if (outsourceWorker) {
-      return { src: outsourceWorker.avatarUrl, kind: "outsource" } as const;
-    }
+    if (outsourceWorker) return memberDefaultAvatar(outsourceWorker);
     if (id.startsWith("ow-") || unlistedNames.has(id)) {
       return {
         src: unlistedAvatarUrls.get(id),

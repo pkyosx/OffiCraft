@@ -2,7 +2,7 @@ import { useI18n } from "../i18n";
 import type { Member } from "../types";
 import { useWindowActive } from "../hooks/useWindowActive";
 import { Avatar } from "./Avatar";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { memberAvatar } from "../lib/avatarKind";
 import { PresenceBadge } from "./PresenceBadge";
 import { PresenceAvatar } from "./PresenceAvatar";
 import { NameWithActivity } from "./MemberActivity";
@@ -77,7 +77,7 @@ export function MemberCard({
           }}
           onKeyDown={(e) => e.stopPropagation()}
         >
-          <Avatar size={40} kind={avatarKindForMember(member)} src={member.avatarUrl} />
+          <Avatar size={40} {...memberAvatar(member)} />
         </button>
       </PresenceAvatar>
 

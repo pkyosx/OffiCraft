@@ -1604,10 +1604,18 @@ export const en: Dict = {
     backToReplies: "Back to Ask",
     backToTasks: "Back to Task",
     avatarUpload: "Change avatar",
-    avatarRemove: "Remove avatar",
+    avatarsTitle: "Avatar",
+    avatarsOpen: "Set avatar",
+    avatarsClose: "Close",
+    avatarSlotDefault: "Default",
+    avatarSlotUpload: "Upload",
+    avatarSlotReplace: "Replace",
+    avatarSlotRemove: "Remove",
+    avatarSlotThemeHint: "Theme avatar",
+    avatarSlotDefaultHint: "Uses default",
     avatarBusy: "Working…",
-    avatarTypeError: "Use a PNG, JPEG, or WEBP image",
-    avatarTooLarge: "Image must be 64 KiB or smaller",
+    avatarTypeError: "Use a PNG, JPEG, WEBP or GIF image",
+    avatarTooLarge: "Image must be 256 KiB or smaller",
     avatarSaveError: "Could not save the avatar. Please try again.",
     rename: "Rename",
     renamePlaceholder: "Enter name",
@@ -2377,11 +2385,11 @@ export const en: Dict = {
     themeDialogClose: "Close",
     themeRestoreDefault: "Restore default",
     themeRestoreConfirm:
-      "Go back to the default appearance: switch by time of day (Office · Morning light at 06:00, Office · Dusk at 16:00 and Office · Night lamp at 18:30) and show seasonal themes; background animation on this device goes back to Auto. Your custom themes are kept.",
+      "Go back to the default appearance: switch by time of day (Office · Morning light at 06:00, Office · Dusk at 16:00 and Office · Night lamp at 18:30) and show seasonal themes; animation on this device goes back to Auto. Your custom themes are kept.",
     themeRestoreFailed: "Couldn't restore the default. Please try again.",
     themePick: "Theme",
-    themeBgMotion: "Background animation",
-    themeBgMotionSub: "This device only. Auto: still on touch devices, playing on computers",
+    themeBgMotion: "Animation",
+    themeBgMotionSub: "Background and avatars, this device only. Auto: still on touch devices, playing on computers",
     themeBgMotionAuto: "Auto",
     themeBgMotionPlay: "Play",
     themeBgMotionStill: "Still",
@@ -2412,15 +2420,14 @@ export const en: Dict = {
     // ── avatars (T-16a1 P5): per-member-type avatar image upload ──
     themeAvatarsSection: "Avatars",
     themeAvatarsHint:
-      "Upload an avatar per member type (PNG / JPEG / WEBP, max 64 KB). Leave empty to keep the built-in avatar.",
+      "Upload a default avatar per member type, plus one each for Idle, Waiting and Working (PNG / JPEG / WEBP / GIF, animated allowed, max 256 KB). An empty state shows the default; an empty default keeps the built-in avatar.",
     themeAvatarMember: "Staff avatar",
     themeAvatarOutsource: "Outsource avatar",
-    themeAvatarOwner: "CEO avatar",
     themeAvatarAssistant: "Assistant avatar",
     themeAvatarChoose: "Choose image",
     themeAvatarClear: "Clear",
     themeAvatarInvalid:
-      "Invalid image — only a PNG / JPEG / WEBP file up to 64 KB is accepted.",
+      "Invalid image — only a PNG / JPEG / WEBP / GIF file up to 256 KB is accepted.",
     // ── nav-tab icons ──
     themeNavIconsSection: "Navigation icons",
     themeNavIconsHint:
@@ -2432,12 +2439,13 @@ export const en: Dict = {
     themeNavSharedDocs: "Collection icon",
     themeNavSecrets: "Secret icon",
     themeNavMonitor: "Monitor icon",
+    themeNavIconInvalid:
+      "Invalid image — only a PNG / JPEG / WEBP file up to 64 KB is accepted.",
     // ── outer-canvas background image (T-081b) ──
     themeCanvasBgSection: "Outer canvas",
     themeCanvasBgHint:
       "Upload an image to lay over the background colour (PNG / JPEG / WEBP, max 1 MB); leave empty for the plain colour. Tile and Sides only paint the canvas beside the content column, so they are invisible on phones, in narrow windows, and in the wide layout; Cover fills the whole window.",
-    // The background has its own cap (1 MB), so it cannot reuse the shared
-    // themeAvatarInvalid — that one says 64 KB, which is false here (T-72da).
+    // Each image kind names its own cap and formats; none can reuse another's.
     themeCanvasBgInvalid:
       "Invalid image — only a PNG / JPEG / WEBP file up to 1 MB is accepted.",
     themeCanvasBg: "Canvas tile",

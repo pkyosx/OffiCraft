@@ -899,6 +899,104 @@ describe("ThemeSettings · nav icon uploads", () => {
   });
 });
 
+describe("ThemeSettings · avatar uploads", () => {
+  function avatarInputs(utils: ReturnType<typeof render>) {
+    const grid = imageSlots(utils, s.themeAvatarMember);
+    return Array.from(grid.querySelectorAll<HTMLInputElement>("input.ts-file")).map((input) => ({
+      input,
+      name: (input.getAttribute("aria-labelledby") ?? "")
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(" "),
+    }));
+  }
+
+  it("offers a default and three state images per role, and saves only the state images that are set", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    const png = (n: number) =>
+      "data:image/png;base64," +
+      btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n));
+    await importBundle(utils, {
+      id: "moods",
+      name: "心情",
+      colors: { "--color-bg": "#101018" },
+      avatars: { staff: png(1) },
+      avatarStates: {
+        staff: { idle: png(6), busy: png(2) },
+        outsource: { idle: png(3) },
+        assistant: { busy: png(5) },
+      },
+    });
+    await openEditor(utils, "心情");
+
+    const inputs = avatarInputs(utils);
+    expect(inputs.map((i) => i.name)).toEqual([
+      "正職頭像 預設",
+      "正職頭像 閒置",
+      "正職頭像 等待中",
+      "正職頭像 工作中",
+      "外包頭像 預設",
+      "外包頭像 閒置",
+      "外包頭像 等待中",
+      "外包頭像 工作中",
+      "助理頭像 預設",
+      "助理頭像 閒置",
+      "助理頭像 等待中",
+      "助理頭像 工作中",
+    ]);
+    const cellImages = Array.from(
+      imageSlots(utils, s.themeAvatarMember).querySelectorAll(".ts-avatar-cell")
+    ).map((cell) => cell.querySelector("img.avatar__img")?.getAttribute("src") ?? null);
+    expect(cellImages).toEqual([
+      png(1), png(6), null, png(2),
+      null, png(3), null, null,
+      null, null, null, png(5),
+    ]);
+
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]);
+    const picked = inputs.find((i) => i.name === "外包頭像 等待中")!.input;
+    fireEvent.change(picked, { target: { files: [new File([bytes], "w.png", { type: "image/png" })] } });
+    await waitFor(() =>
+      expect(picked.closest(".ts-avatar-cell")?.querySelector("img.avatar__img")?.getAttribute("src")).toBe(png(4))
+    );
+    for (const name of ["正職頭像 工作中", "外包頭像 閒置"]) {
+      const cell = inputs.find((i) => i.name === name)!.input.closest(".ts-avatar-cell")!;
+      fireEvent.click(within(cell as HTMLElement).getByRole("button", { name: s.themeAvatarClear }));
+    }
+
+    await clickSave(utils);
+    const saved = await savedTheme("moods");
+    expect(saved.avatars).toEqual({ staff: png(1) });
+    expect(saved.avatarStates).toEqual({
+      staff: { idle: png(6) },
+      outsource: { waiting: png(4) },
+      assistant: { busy: png(5) },
+    });
+  });
+
+  it("writes no avatarStates at all once every state image is cleared", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    const png =
+      "data:image/png;base64," +
+      btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 5));
+    await importBundle(utils, {
+      id: "calm",
+      name: "平靜",
+      colors: { "--color-bg": "#101018" },
+      avatarStates: { assistant: { idle: png } },
+    });
+    await openEditor(utils, "平靜");
+    const cell = avatarInputs(utils)
+      .find((i) => i.name === "助理頭像 閒置")!
+      .input.closest(".ts-avatar-cell")!;
+    fireEvent.click(within(cell as HTMLElement).getByRole("button", { name: s.themeAvatarClear }));
+    await clickSave(utils);
+    expect(Object.keys(await savedTheme("calm"))).toEqual(["id", "name", "colors"]);
+  });
+});
+
 describe("ThemeSettings · outer-canvas background", () => {
   const png =
     "data:image/png;base64," +
@@ -970,7 +1068,7 @@ describe("ThemeSettings · outer-canvas background", () => {
     });
     await openEditor(utils, "午夜藍");
 
-    // A real PNG signature + padding: past the 64 KiB avatar cap, inside the
+    // A real PNG signature + padding: past the 256 KiB avatar cap, inside the
     // 1 MiB background cap. Only the SIZE distinguishes these two outcomes —
     // the mime and magic bytes are valid either way, so neither assertion can
     // pass for some unrelated reason.
@@ -1008,6 +1106,39 @@ describe("ThemeSettings · outer-canvas background", () => {
           ".set-error"
         )?.textContent
       ).toBe(s.themeAvatarInvalid)
+    );
+  });
+
+  it("takes a GIF past 64 KiB as an avatar — and refuses it as a nav icon", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    await importBundle(utils, {
+      id: "midnight",
+      name: "午夜藍",
+      colors: { "--color-accent": "#0b1020" },
+    });
+    await openEditor(utils, "午夜藍");
+    const bytes = new Uint8Array(65537);
+    bytes.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+    const gif = new File([bytes], "wave.gif", { type: "image/gif" });
+
+    const avatarInput = imageSlots(utils, s.themeAvatarMember).querySelector(".ts-file")!;
+    fireEvent.change(avatarInput, { target: { files: [gif] } });
+    await waitFor(() =>
+      expect(imageSlots(utils, s.themeAvatarMember).querySelector("img.avatar__img")).not.toBeNull()
+    );
+    await clickSave(utils);
+    expect((await savedTheme("midnight"))?.avatars?.staff?.startsWith("data:image/gif;base64,")).toBe(
+      true
+    );
+
+    await openEditor(utils, "午夜藍");
+    const navInput = imageSlots(utils, s.themeNavOffice).querySelector(".ts-file")!;
+    fireEvent.change(navInput, { target: { files: [gif] } });
+    await waitFor(() =>
+      expect(
+        imageSlots(utils, s.themeNavOffice).parentElement?.querySelector(".set-error")?.textContent
+      ).toBe("圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。")
     );
   });
 });
@@ -1625,7 +1756,7 @@ describe("ThemeSettings · appearance", () => {
     expect(infoHintText(bgMotion.closest<HTMLElement>(".param-row")!)).toContain("只影響這台裝置；自動時手機平板靜止、電腦播放");
     expect(
       Array.from(appearance.querySelectorAll(".param-row__name")).map((n) => n.textContent)
-    ).toEqual(["依時段切換", "主題", "背景動畫", "顯示應景主題"]);
+    ).toEqual(["依時段切換", "主題", "動畫", "顯示應景主題"]);
 
     const libraryHead = within(library).getByRole("heading").parentElement!;
     expect(
@@ -1714,7 +1845,7 @@ describe("ThemeSettings · appearance", () => {
     expect(themeSelect(utils).value).toBe("midnight");
   });
 
-  it("背景動畫 applies a pick at once and keeps it in this browser only, still picked after a remount", async () => {
+  it("動畫 applies a pick at once and keeps it in this browser only, still picked after a remount", async () => {
     setToken("owner-token");
     const utils = await renderManage();
     const patch = vi.spyOn(api, "patchServerSettings");
@@ -1738,7 +1869,7 @@ describe("ThemeSettings · appearance", () => {
     expect(patch).toHaveBeenCalledTimes(1);
   });
 
-  it("恢復預設 asks first, then restores the desk schedule, the seasonal theme and the desk display theme, keeping custom themes, and sets this device's 背景動畫 back to 自動", async () => {
+  it("恢復預設 asks first, then restores the desk schedule, the seasonal theme and the desk display theme, keeping custom themes, and sets this device's 動畫 back to 自動", async () => {
     setToken("owner-token");
     await api.putTheme({ id: "midnight", name: "午夜藍", colors: { "--color-bg": "#101018" } });
     await api.patchServerSettings({ displayTheme: "midnight", displaySeasonalTheme: false });
@@ -1773,7 +1904,7 @@ describe("ThemeSettings · appearance", () => {
     expect(await savedIds()).toEqual(["midnight"]);
   });
 
-  it("恢復預設 that the server refuses says so, keeps the confirm open and leaves 背景動畫 as it was", async () => {
+  it("恢復預設 that the server refuses says so, keeps the confirm open and leaves 動畫 as it was", async () => {
     setToken("owner-token");
     localStorage.setItem("oc.bgMotion", "still");
     const utils = await renderManage();

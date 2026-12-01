@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { bundledBuiltinThemeLoaderFrom, loadBundledBuiltinTheme } from "./bundledBuiltinThemes";
 import { BUNDLED_BUILTIN_THEMES, NAV_TAB_KEYS, validateThemeBundleWith, type ThemeBundle } from "./themeBundleCore";
 import { validateWording } from "./themeWording";
+import { validateBundleAvatars } from "./themeAvatars";
 import { validateThemeBundle } from "./themeBundle";
 import { paintRecordFor } from "./themePaint";
 
@@ -64,7 +65,7 @@ describe("the shipped bundled built-in themes", () => {
     it(`${id} passes the bundle grammar whole once its built-in id is admitted`, () => {
       const skipped: string[] = [];
       expect(
-        validateThemeBundleWith(bundle, id, skipped, validateWording, { allowBundledBuiltinId: true })
+        validateThemeBundleWith(bundle, id, skipped, validateWording, validateBundleAvatars, { allowBundledBuiltinId: true })
       ).toBeNull();
       expect(skipped).toEqual([]);
     });
@@ -77,7 +78,7 @@ describe("the shipped bundled built-in themes", () => {
 
     it(`${id} validates as the pre-paint record`, () => {
       expect(
-        validateThemeBundleWith(paintRecordFor(bundle).bundle, id, undefined, null, {
+        validateThemeBundleWith(paintRecordFor(bundle).bundle, id, undefined, null, null, {
           allowBundledBuiltinId: true,
         })
       ).toBeNull();

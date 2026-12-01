@@ -1,5 +1,5 @@
 # image-cap-cases.tsv — THE truth table for the theme-bundle image size caps,
-# and the only copy of those four numbers.
+# and the only copy of those numbers.
 #
 # WHY THIS FILE EXISTS
 # --------------------
@@ -36,30 +36,26 @@
 # --------
 # Two caps per purpose: the DECODED byte size, and the raw data-URI string
 # length (a cheap pre-filter that runs BEFORE the base64 decode). base64
-# inflates ~4/3, so each value-len cap sits above its decoded cap × 4/3 with
-# margin.
+# inflates ~4/3, so each value-len cap sits above that (x 1.5 for avatar and
+# navicon).
 #
-# The two purposes have DELIBERATELY DIFFERENT numbers and must not be tidied
+# The three purposes have DELIBERATELY DIFFERENT numbers and must not be tidied
 # back into one:
 #
-#   avatar   64 KiB — avatars / navIcons are 30-40px glyphs in a roster
-#                     row, the top bar, or a tab. Nothing legitimate needs more,
-#                     and this is the real guard against bloating a theme. (It
-#                     said "the single custom_themes JSON row" until T-83ef gave
-#                     themes their own table — one row each now, so the cap
-#                     bounds what ONE theme weighs rather than what one shared
-#                     row does. The number and the reason for it are unchanged.)
+#   navicon  64 KiB — navIcons are 30-40px glyphs in a tab. Nothing legitimate
+#                     needs more, and this is the real guard against bloating a
+#                     theme.
+#   avatar   256 KiB — theme avatars, their per-state images and a member's
+#                     personal avatars. They may be animated (APNG, animated
+#                     WEBP, GIF), and frames cost bytes.
 #   background 1 MiB — backgrounds.canvas is stretched or tiled across the
 #                     WHOLE viewport. At 64 KiB the owner's real background read
 #                     as visibly blurry; he reported it three times. Owner ruling
 #                     2026-08-03, which overturned the T-081b decision that a
-#                     background must share the avatar cap. That decision's
-#                     premise was that both went through ONE gate, so relaxing
-#                     the background would have relaxed the avatar too — which
-#                     is exactly what the per-purpose split removes.
+#                     background must share the glyph cap.
 #                     The 1 MiB background cap is an owner ruling; do not lower it.
 #
-# The caps are read from the four `# <name><TAB><n>` lines below, so neither
+# The caps are read from the six `# <name><TAB><n>` lines below, so neither
 # implementation's constant is a third copy of itself.
 #
 # 🔴 THE VALUE-LEN CAPS ARE NOT INDEPENDENTLY OBSERVABLE FROM THE OUTSIDE, and
@@ -69,25 +65,25 @@
 # anyway; the pre-filter only ever changes WHICH error you get, never whether
 # you get one. It is defence in depth (refuse a pathological string before
 # allocating its decode), not a separate behaviour. What the rows below DO prove
-# about it is the direction that actually broke things: the `background-at-cap`
-# row can only pass if the background value-len cap moved with the decoded cap —
-# 1 MiB decoded is ~1366 KiB encoded, so a value-len left at the avatar's
-# 96 KiB rejects it as "too long" and the decoded cap is never reached.
+# about it is the direction that actually broke things: an `-at-cap` row can
+# only pass if that purpose's value-len cap moved with its decoded cap.
 #
 # cap declarations, read by imageCap.test.ts:
-# avatar_bytes	65536
-# avatar_value_len	98304
+# avatar_bytes	262144
+# avatar_value_len	393216
+# navicon_bytes	65536
+# navicon_value_len	98304
 # background_bytes	1048576
 # background_value_len	1433600
 #
 # COLUMNS  case<TAB>purpose<TAB>decoded_bytes<TAB>accepted
 #
 #   case           row name, used in failure messages
-#   purpose        avatar | navicon | background — selects WHICH bundle
-#                  field the value is fed through. imageCap.test.ts drives the
-#                  real validate* entry point for that field, not the bare gate, so a
-#                  cap that is raised but wired to the wrong call site still
-#                  fails here.
+#   purpose        avatar | avatarstate | navicon | background — selects WHICH
+#                  bundle field the value is fed through. imageCap.test.ts
+#                  drives the real validate* entry point for that field, not
+#                  the bare gate, so a cap that is raised but wired to the
+#                  wrong call site still fails here.
 #   decoded_bytes  size of the decoded PNG (a real 8-byte PNG signature followed
 #                  by zero padding — the magic-byte check is orthogonal to size
 #                  and must keep passing, or a row would go red for the wrong
@@ -96,14 +92,17 @@
 #
 case	purpose	decoded_bytes	accepted
 avatar-small	avatar	1024	true
-avatar-at-cap	avatar	65536	true
-avatar-one-past-cap	avatar	65537	false
+avatar-past-navicon-cap	avatar	65537	true
+avatar-at-cap	avatar	262144	true
+avatar-one-past-cap	avatar	262145	false
+avatarstate-at-cap	avatarstate	262144	true
+avatarstate-one-past-cap	avatarstate	262145	false
 navicon-at-cap	navicon	65536	true
 navicon-one-past-cap	navicon	65537	false
+navicon-at-avatar-cap	navicon	262144	false
 background-small	background	1024	true
-background-at-avatar-cap	background	65536	true
-background-one-past-avatar-cap	background	65537	true
-background-well-past-avatar-cap	background	262144	true
+background-at-avatar-cap	background	262144	true
+background-one-past-avatar-cap	background	262145	true
 background-at-cap	background	1048576	true
 background-one-past-cap	background	1048577	false
 avatar-at-background-cap	avatar	1048576	false

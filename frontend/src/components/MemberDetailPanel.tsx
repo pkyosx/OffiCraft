@@ -25,9 +25,10 @@ import {
   machineOptions,
   settingsNoteKey,
 } from "../lib/agentDetailVm";
-import { AvatarEditor } from "./AvatarEditor";
+import { AvatarSettingsButton } from "./AvatarEditor";
 import { Avatar } from "./Avatar";
-import { avatarKindForMember } from "../lib/avatarKind";
+import { avatarKindForMember, memberAvatar } from "../lib/avatarKind";
+import type { AvatarState } from "../lib/themeBundle";
 import { ScheduledMessagesCard } from "./ScheduledMessagesCard";
 import { WebhooksCard } from "./WebhooksCard";
 import { ResumeSummaryCard } from "./ResumeSummaryCard";
@@ -99,8 +100,8 @@ interface MemberDetailPanelProps {
   onResetCost?: () => void | Promise<void>;
   /** Commit a rename → patchMember({ name }). */
   onRename?: (name: string) => void;
-  onUpdateAvatar?: (file: File) => Promise<void>;
-  onRemoveAvatar?: () => Promise<void>;
+  onUpdateAvatar?: (file: File, state?: AvatarState) => Promise<void>;
+  onRemoveAvatar?: (state?: AvatarState) => Promise<void>;
   /** Open this member's role in Settings › 角色誌. Absent ⇒ the role is plain text. */
   onOpenRoleSettings?: () => void;
 }
@@ -543,20 +544,18 @@ export function MemberDetailPanel({
     <>
       {/* identity card */}
       <div className="mp-card mp-identity">
-        {onUpdateAvatar && onRemoveAvatar ? (
-          <AvatarEditor
-            size={52}
-            kind={avatarKindForMember(member)}
-            src={member.avatarUrl}
-            onUpload={onUpdateAvatar}
-            onRemove={onRemoveAvatar}
-            presence={{ status: member.lifecycle, dotTestId: "mp-identity-presence" }}
-          />
-        ) : (
-          <PresenceAvatar presence={member.lifecycle} dotTestId="mp-identity-presence">
-            <Avatar size={52} kind={avatarKindForMember(member)} src={member.avatarUrl} />
-          </PresenceAvatar>
-        )}
+        <PresenceAvatar presence={member.lifecycle} dotTestId="mp-identity-presence">
+          <Avatar size={52} {...memberAvatar(member)} />
+          {onUpdateAvatar && onRemoveAvatar ? (
+            <AvatarSettingsButton
+              kind={avatarKindForMember(member)}
+              src={member.avatarUrl}
+              stateSrcs={member.avatarStateUrls}
+              onUpload={onUpdateAvatar}
+              onRemove={onRemoveAvatar}
+            />
+          ) : null}
+        </PresenceAvatar>
         <div className="mp-identity__body">
           <div className="mp-identity__line">
             <NameWithActivity activity={member.activity} presence={member.lifecycle} testId="mp-identity-activity" layout="group">

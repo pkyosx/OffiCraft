@@ -50,7 +50,7 @@ test.describe("on a touch device", () => {
     await expectBodyBackground(page, "blob:");
   });
 
-  test("picking 背景動畫 播放 brings the animation back, and 自動 the still frame again, without a reload", async ({
+  test("picking 動畫 播放 brings the animation back, and 自動 the still frame again, without a reload", async ({
     mount,
     page,
   }) => {
@@ -58,7 +58,7 @@ test.describe("on a touch device", () => {
     const story = await mount(<MobileStillCanvasStory theme="builtin-desk" appearance />);
     await expectTouchDevice(page, true);
     await expectBodyBackground(page, "blob:");
-    const select = story.getByRole("combobox", { name: "背景動畫" });
+    const select = story.getByRole("combobox", { name: "動畫", exact: true });
 
     await select.selectOption("play");
     await expectBodyBackground(page, "data:image/webp;base64,");
@@ -147,7 +147,7 @@ test.describe("on a mouse device", () => {
     await expectBodyBackground(page, "data:image/webp;base64,");
   });
 
-  test("背景動畫 靜止 saved on this device shows the still frame at desktop width", async ({ mount, page }) => {
+  test("動畫 靜止 saved on this device shows the still frame at desktop width", async ({ mount, page }) => {
     await page.evaluate(() => localStorage.setItem("oc.bgMotion", "still"));
     await page.setViewportSize(DESKTOP);
     await mount(<MobileStillCanvasStory theme="builtin-desk" />);
@@ -155,7 +155,7 @@ test.describe("on a mouse device", () => {
     await expectBodyBackground(page, "blob:");
   });
 
-  test("at phone width the 背景動畫 select sits beside its name, 靜止 shows the still frame, and 自動 the animation again, without a reload", async ({
+  test("at phone width the 動畫 select sits beside its name, 靜止 shows the still frame, and 自動 the animation again, without a reload", async ({
     mount,
     page,
   }) => {
@@ -163,8 +163,8 @@ test.describe("on a mouse device", () => {
     const story = await mount(<MobileStillCanvasStory theme="builtin-desk" appearance />);
     await expectTouchDevice(page, false);
     await expectBodyBackground(page, "data:image/webp;base64,");
-    const select = story.getByRole("combobox", { name: "背景動畫" });
-    const name = story.locator(".param-row__body", { hasText: "背景動畫" });
+    const select = story.getByRole("combobox", { name: "動畫", exact: true });
+    const name = story.locator(".param-row__body", { hasText: /^動畫/ });
     const nameBox = (await name.boundingBox())!;
     const selectBox = (await select.boundingBox())!;
     expect(selectBox.x, "select sits beside the name, not under it").toBeGreaterThanOrEqual(nameBox.x + nameBox.width);

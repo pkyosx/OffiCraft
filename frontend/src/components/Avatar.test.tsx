@@ -11,7 +11,7 @@
 // at all (`setTheme` is token-gated), and the paint lands one round trip after
 // the switch — hence the token in beforeEach and the waits below.
 
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, act, waitFor, fireEvent } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { I18nProvider, useI18n } from "../i18n";
@@ -20,6 +20,12 @@ import type { ThemeBundle } from "../lib/themeBundle";
 import { TOKEN_KEY } from "../api/auth";
 import { Avatar } from "./Avatar";
 import assistantLogo from "../assets/assistant-avatar.svg";
+
+const stillFrames = vi.hoisted(() => new Map<string, string>());
+vi.mock("../lib/stillCanvas", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/stillCanvas")>()),
+  stillFrameUrl: async (url: string) => stillFrames.get(url) ?? null,
+}));
 
 // Two tiny-but-valid base64 rasters (magic bytes only — enough to pass the
 // shared validator, which the ThemeSettings upload path enforces before these
@@ -32,8 +38,6 @@ const MEMBER_IMG =
 const OUTSOURCE_IMG =
   "data:image/webp;base64," +
   b64([0x52, 0x49, 0x46, 0x46, 0x10, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0]);
-const OWNER_IMG =
-  "data:image/png;base64," + b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
 const ASSISTANT_IMG =
   "data:image/png;base64," + b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 2]);
 
@@ -75,7 +79,7 @@ async function seed(bundle: ThemeBundle) {
   await mockApi.putTheme(bundle);
 }
 
-describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
+describe("Avatar", () => {
   beforeEach(() => {
     __resetMock();
     __setMockNoAppearance();
@@ -83,19 +87,22 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     // Signed in: a signed-out cockpit never fetches a bundle, so there would be
     // no theme avatars to assert on.
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
+    stillFrames.clear();
+    stillFrames.set("blob:animated", "blob:first-frame");
   });
+  afterEach(() => vi.unstubAllGlobals());
 
-  it("renders the glyph for staff / outsource / owner and the octopus logo for the assistant under the office theme", async () => {
+  it("renders the glyph for staff / outsource and the octopus logo for the assistant under the office theme", async () => {
     const { getByTestId } = await mount(
       <>
-        {(["staff", "outsource", "owner", "assistant"] as const).map((kind) => (
+        {(["staff", "outsource", "assistant"] as const).map((kind) => (
           <div key={kind} data-testid={kind}>
             <Avatar size={40} kind={kind} />
           </div>
         ))}
       </>
     );
-    for (const kind of ["staff", "outsource", "owner"]) {
+    for (const kind of ["staff", "outsource"]) {
       expect(getByTestId(kind).querySelector("img.avatar__img")).toBeNull();
       expect(getByTestId(kind).querySelector("svg")).not.toBeNull();
     }
@@ -132,17 +139,17 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     ).toBe(OUTSOURCE_IMG);
   });
 
-  it("selects the owner image for kind=owner and the assistant image for kind=assistant", async () => {
+  it("selects the assistant image for kind=assistant and draws the glyph for a null kind beside a staff image", async () => {
     await seed({
       id: "roles",
       name: "Roles",
       colors: { "--color-bg": "#101018" },
-      avatars: { owner: OWNER_IMG, assistant: ASSISTANT_IMG },
+      avatars: { staff: MEMBER_IMG, assistant: ASSISTANT_IMG },
     });
     const { getByTestId } = await mount(
       <>
         <div data-testid="owner">
-          <Avatar size={40} kind="owner" />
+          <Avatar size={40} kind={null} />
         </div>
         <div data-testid="assistant">
           <Avatar size={40} kind="assistant" />
@@ -150,9 +157,8 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
       </>
     );
     await activate("roles");
-    expect(
-      getByTestId("owner").querySelector("img.avatar__img")?.getAttribute("src")
-    ).toBe(OWNER_IMG);
+    expect(getByTestId("owner").querySelector("img.avatar__img")).toBeNull();
+    expect(getByTestId("owner").querySelector("svg")).not.toBeNull();
     expect(
       getByTestId("assistant")
         .querySelector("img.avatar__img")
@@ -160,7 +166,7 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     ).toBe(ASSISTANT_IMG);
   });
 
-  it("falls back to the glyph for owner and to the octopus logo for assistant when the theme carries none", async () => {
+  it("falls back to the glyph for outsource and to the octopus logo for assistant when the theme carries none", async () => {
     await seed({
       id: "memberonly",
       name: "MemberOnly",
@@ -169,8 +175,8 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     });
     const { getByTestId } = await mount(
       <>
-        <div data-testid="owner">
-          <Avatar size={40} kind="owner" />
+        <div data-testid="outsource">
+          <Avatar size={40} kind="outsource" />
         </div>
         <div data-testid="assistant">
           <Avatar size={40} kind="assistant" />
@@ -178,8 +184,8 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
       </>
     );
     await activate("memberonly");
-    expect(getByTestId("owner").querySelector("img.avatar__img")).toBeNull();
-    expect(getByTestId("owner").querySelector("svg")).not.toBeNull();
+    expect(getByTestId("outsource").querySelector("img.avatar__img")).toBeNull();
+    expect(getByTestId("outsource").querySelector("svg")).not.toBeNull();
     expect(
       getByTestId("assistant").querySelector("img.avatar__img")?.getAttribute("src")
     ).toBe(assistantLogo);
@@ -242,5 +248,117 @@ describe("Avatar avatars-by-kind (T-16a1 P5)", () => {
     fireEvent.error(logo!);
     expect(container.querySelector("img.avatar__img")).toBeNull();
     expect(container.querySelector("svg")).not.toBeNull();
+  });
+
+  it("draws the image of the state it is given, and the default without one", async () => {
+    const stateSrcs = { idle: "blob:idle", waiting: "blob:waiting", busy: "blob:busy" };
+    const { getByTestId } = await mount(
+      <>
+        {(["busy", "waiting", "idle", null] as const).map((state) => (
+          <div key={String(state)} data-testid={String(state)}>
+            <Avatar size={40} kind="staff" src="blob:default" stateSrcs={stateSrcs} state={state} />
+          </div>
+        ))}
+      </>
+    );
+    const shown = ["busy", "waiting", "idle", "null"].map((id) =>
+      getByTestId(id).querySelector("img.avatar__img")?.getAttribute("src")
+    );
+    expect(shown).toEqual(["blob:busy", "blob:waiting", "blob:idle", "blob:default"]);
+  });
+
+  it("falls from the member's state image to the member's default, then the theme's state image, then the theme's role image", async () => {
+    await seed({
+      id: "states",
+      name: "States",
+      colors: { "--color-bg": "#101018" },
+      avatars: { staff: MEMBER_IMG },
+      avatarStates: { staff: { busy: ASSISTANT_IMG } },
+    });
+    const { container } = await mount(
+      <Avatar
+        size={40}
+        kind="staff"
+        src="blob:default"
+        stateSrcs={{ busy: "blob:busy" }}
+        state="busy"
+      />
+    );
+    await activate("states");
+    const seen: (string | null | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      const img = container.querySelector("img.avatar__img");
+      seen.push(img?.getAttribute("src"));
+      if (img) fireEvent.error(img);
+    }
+    expect(seen).toEqual(["blob:busy", "blob:default", ASSISTANT_IMG, MEMBER_IMG]);
+    expect(container.querySelector("img.avatar__img")).toBeNull();
+  });
+
+  it("shows the theme's state image over its role image when the member has no image, and the role image for a state the theme lacks", async () => {
+    await seed({
+      id: "themestates",
+      name: "ThemeStates",
+      colors: { "--color-bg": "#101018" },
+      avatars: { outsource: OUTSOURCE_IMG },
+      avatarStates: { outsource: { waiting: ASSISTANT_IMG } },
+    });
+    const { getByTestId } = await mount(
+      <>
+        <div data-testid="waiting">
+          <Avatar size={40} kind="outsource" state="waiting" />
+        </div>
+        <div data-testid="idle">
+          <Avatar size={40} kind="outsource" state="idle" />
+        </div>
+      </>
+    );
+    await activate("themestates");
+    expect(getByTestId("waiting").querySelector("img.avatar__img")?.getAttribute("src")).toBe(
+      ASSISTANT_IMG
+    );
+    expect(getByTestId("idle").querySelector("img.avatar__img")?.getAttribute("src")).toBe(
+      OUTSOURCE_IMG
+    );
+  });
+
+  function stubTouch(touch: boolean) {
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q === "(hover: none)" && touch,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+  }
+
+  const shownSrc = (c: HTMLElement) => c.querySelector("img.avatar__img")?.getAttribute("src");
+
+  it("shows the first frame of an animated image when set to still, and the image itself when set to play", async () => {
+    stubTouch(false);
+    const { container } = await mount(<Avatar size={40} kind="staff" src="blob:animated" />);
+    expect(shownSrc(container)).toBe("blob:animated");
+    act(() => ctx.setBgMotion("still"));
+    await waitFor(() => expect(shownSrc(container)).toBe("blob:first-frame"));
+    act(() => ctx.setBgMotion("play"));
+    expect(shownSrc(container)).toBe("blob:animated");
+  });
+
+  it("on auto, shows the first frame on a touch device and the image on a computer", async () => {
+    stubTouch(true);
+    const touch = await mount(<Avatar size={40} kind="staff" src="blob:animated" />);
+    await waitFor(() => expect(shownSrc(touch.container)).toBe("blob:first-frame"));
+    touch.unmount();
+
+    stubTouch(false);
+    const computer = await mount(<Avatar size={40} kind="staff" src="blob:animated" />);
+    await act(async () => {});
+    expect(shownSrc(computer.container)).toBe("blob:animated");
+  });
+
+  it("keeps an image with no first frame to show (not animated, or the conversion failed) as it is when still", async () => {
+    stubTouch(false);
+    const { container } = await mount(<Avatar size={40} kind="staff" src="blob:still-image" />);
+    act(() => ctx.setBgMotion("still"));
+    await act(async () => {});
+    expect(shownSrc(container)).toBe("blob:still-image");
   });
 });

@@ -42,6 +42,7 @@ import {
   __injectMockReplyCard,
   __injectMockOutsourceWorker,
   __injectMockTask,
+  __updateMockMember,
   __setMockSuggestedRepliesReplyCard,
   mockApi,
 } from "../api/mock";
@@ -360,6 +361,20 @@ describe("RepliesPage", () => {
     expect(names).toContain("R-2");
     expect(names).toContain("ow-9");
     expect(names).not.toContain("ow-rel");
+  });
+
+  it("draws a staff asker's default avatar while they are online and busy", async () => {
+    __updateMockMember("mira", {
+      presence: "online",
+      activity: { state: "busy", busy_since: null, main_state: "idle", subagents: [], waits: [], ts: 1 },
+      avatar_url: "/api/chat/attachment/mira",
+      avatar_state_urls: { idle: "", waiting: "/api/chat/attachment/mira-waiting", busy: "/api/chat/attachment/mira-busy" },
+    });
+    __injectMockReplyCard(mkCard({ id: "rc-staff", from: "mira", summary: "正職的請示" }));
+    const { findByTestId } = renderPage();
+    const opener = await findByTestId("reply-card-opener");
+    const shown = () => opener.querySelector(".avatar__img")?.getAttribute("src");
+    await waitFor(() => expect(shown()).toBe("/api/chat/attachment/mira"));
   });
 
   it("under a dismissed staff asker the card and the 開卡人 option both read its plain name, the raw id only when unresolvable", async () => {

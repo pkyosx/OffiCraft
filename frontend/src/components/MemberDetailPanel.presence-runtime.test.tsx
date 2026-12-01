@@ -370,18 +370,38 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     expect(screen.getByRole("tooltip").textContent).toBe("離線");
   });
 
-  it("with the owner's avatar editor, the identity card keeps the presence dot on the avatar image, not beside the upload button", () => {
-    const { getByTestId } = renderPanel(mkMember({ status: "online", lifecycle: "online" }), {
-      onUpdateAvatar: async () => {},
-      onRemoveAvatar: async () => {},
-    });
+  it("with the owner's avatar editor, the identity card shows the avatar for the member's state with the presence dot and an upload badge on it, and the badge opens the four-slot editor in a 頭像 dialog", () => {
+    const { getByTestId, container } = renderPanel(
+      mkMember({
+        status: "online",
+        lifecycle: "online",
+        avatarUrl: "/a/default",
+        avatarStateUrls: { busy: "/a/busy" },
+        activity: { state: "busy", busySince: null, subagents: [], waits: [] },
+      }),
+      {
+        onUpdateAvatar: async () => {},
+        onRemoveAvatar: async () => {},
+      },
+    );
     const corner = getByTestId("mp-identity-presence").closest(".presence-avatar")!;
-    expect(corner.querySelector(".avatar")).not.toBeNull();
-    expect(corner.querySelector(".avatar-editor__button")).toBeNull();
+    expect(corner.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/busy");
     expect(getByTestId("mp-identity-presence").getAttribute("aria-label")).toBe("線上");
+    expect(document.querySelector(".avatar-editor")).toBeNull();
+
+    const badge = within(corner as HTMLElement).getByRole("button", { name: "設定頭像" });
+    fireEvent.click(badge);
+    const dialog = screen.getByRole("dialog", { name: "頭像" });
+    expect(container.contains(dialog)).toBe(false);
+    expect(
+      Array.from(dialog.querySelectorAll(".avatar-editor__label")).map((l) => l.textContent),
+    ).toEqual(["預設", "閒置", "等待中", "工作中"]);
+    expect(within(dialog).getByRole("group", { name: "預設" }).querySelector(".avatar__img")?.getAttribute("src")).toBe(
+      "/a/default",
+    );
   });
 
-  it("the identity card carries the presence dot on the avatar corner and the status icon right before the name, which pins its hint instead of opening a dialog", () => {
+  it("without the avatar editor the identity card has no upload badge, and carries the presence dot on the avatar corner and the status icon right before the name, which pins its hint instead of opening a dialog", () => {
     const { getByTestId, container } = renderPanel(
       mkMember({
         status: "online",
@@ -391,6 +411,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     );
     const dot = getByTestId("mp-identity-presence");
     expect(dot.closest(".presence-avatar")!.querySelector(".avatar")).not.toBeNull();
+    expect(dot.closest(".presence-avatar")!.querySelector(".avatar-settings__open")).toBeNull();
     expect(dot.getAttribute("aria-label")).toBe("線上");
     expect(container.querySelector(".mp-identity__status .lifecycle-dot")).toBeNull();
     const icon = getByTestId("mp-identity-activity");

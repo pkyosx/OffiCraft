@@ -1662,10 +1662,18 @@ export const zh = {
     backToReplies: "返回請示",
     backToTasks: "返回任務",
     avatarUpload: "更換頭像",
-    avatarRemove: "移除頭像",
+    avatarsTitle: "頭像",
+    avatarsOpen: "設定頭像",
+    avatarsClose: "關閉",
+    avatarSlotDefault: "預設",
+    avatarSlotUpload: "上傳",
+    avatarSlotReplace: "更換",
+    avatarSlotRemove: "移除",
+    avatarSlotThemeHint: "沿用主題頭像",
+    avatarSlotDefaultHint: "沿用預設",
     avatarBusy: "處理中…",
-    avatarTypeError: "只支援 PNG、JPEG 或 WEBP",
-    avatarTooLarge: "圖片不可超過 64 KiB",
+    avatarTypeError: "只支援 PNG、JPEG、WEBP 或 GIF",
+    avatarTooLarge: "圖片不可超過 256 KiB",
     avatarSaveError: "頭像儲存失敗，請稍後重試",
     rename: "改名",
     renamePlaceholder: "輸入名字",
@@ -2424,11 +2432,11 @@ export const zh = {
     themeDialogClose: "關閉",
     themeRestoreDefault: "恢復預設",
     themeRestoreConfirm:
-      "改回預設的外觀：依時段切換（06:00 辦公室・晨光、16:00 辦公室・暮色、18:30 辦公室・夜燈），並顯示應景主題；這台裝置的背景動畫改回自動。自訂主題不會被刪除。",
+      "改回預設的外觀：依時段切換（06:00 辦公室・晨光、16:00 辦公室・暮色、18:30 辦公室・夜燈），並顯示應景主題；這台裝置的動畫改回自動。自訂主題不會被刪除。",
     themeRestoreFailed: "恢復預設失敗，請再試一次。",
     themePick: "主題",
-    themeBgMotion: "背景動畫",
-    themeBgMotionSub: "只影響這台裝置；自動時手機平板靜止、電腦播放",
+    themeBgMotion: "動畫",
+    themeBgMotionSub: "背景與頭像，只影響這台裝置；自動時手機平板靜止、電腦播放",
     themeBgMotionAuto: "自動",
     themeBgMotionPlay: "播放",
     themeBgMotionStill: "靜止",
@@ -2458,14 +2466,13 @@ export const zh = {
     // ── 頭像 (T-16a1 P5):依成員類型上傳頭像圖 ──
     themeAvatarsSection: "頭像",
     themeAvatarsHint:
-      "可依成員類型各上傳一張頭像(PNG / JPEG / WEBP,上限 64 KB);留空則沿用內建頭像。",
+      "可依成員類型各上傳預設頭像，以及閒置、等待中、工作中各自的頭像(PNG / JPEG / WEBP / GIF,可為動畫,上限 256 KB);狀態留空時顯示預設,預設留空則沿用內建頭像。",
     themeAvatarMember: "正職頭像",
     themeAvatarOutsource: "外包頭像",
-    themeAvatarOwner: "CEO 頭像",
     themeAvatarAssistant: "助理頭像",
     themeAvatarChoose: "選擇圖片",
     themeAvatarClear: "清除",
-    themeAvatarInvalid: "圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。",
+    themeAvatarInvalid: "圖片無效——僅接受 256 KB 以內的 PNG / JPEG / WEBP / GIF 檔。",
     // ── 導覽圖示 ──
     themeNavIconsSection: "導覽圖示",
     themeNavIconsHint:
@@ -2477,12 +2484,12 @@ export const zh = {
     themeNavSharedDocs: "收藏圖示",
     themeNavSecrets: "密鑰圖示",
     themeNavMonitor: "監控圖示",
+    themeNavIconInvalid: "圖片無效——僅接受 64 KB 以內的 PNG / JPEG / WEBP 檔。",
     // ── 外框背景圖 (T-081b) ──
     themeCanvasBgSection: "外框背景",
     themeCanvasBgHint:
       "上傳疊在底色之上的圖(PNG / JPEG / WEBP,上限 1 MB),留空則只有純底色。平鋪與貼邊只畫在內容欄兩側的外框,因此在手機、窄視窗與寬版版面都看不到;滿版則畫滿整個視窗。",
-    // 背景圖有自己的上限(1 MB),所以不能沿用共用的 themeAvatarInvalid
-    // ——那句寫著 64 KB,對背景圖是假的(T-72da)。
+    // 每一種圖片各寫自己的上限與格式,不能沿用別種的。
     themeCanvasBgInvalid: "圖片無效——僅接受 1 MB 以內的 PNG / JPEG / WEBP 檔。",
     themeCanvasBg: "外框底圖",
     themeCanvasBgMode: "鋪法",

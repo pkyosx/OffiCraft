@@ -3545,12 +3545,41 @@
             "default": "",
             "title": "Mime",
             "type": "string"
+          },
+          "state": {
+            "default": "",
+            "description": "Which image of the member this mutation touched: `idle` / `waiting` / `busy`, or empty for the default image.",
+            "title": "State",
+            "type": "string"
           }
         },
         "required": [
           "member_id"
         ],
         "title": "MemberAvatarDTO",
+        "type": "object"
+      },
+      "MemberAvatarStateUrlsDTO": {
+        "additionalProperties": false,
+        "description": "Authenticated URLs of a member's per-activity personal avatars. Each key is an activity state of `MemberDTO.activity.state`; an empty or absent value means no image for that state, and the client falls back to `MemberDTO.avatar_url`, then to the theme avatar for the same state, then to the theme's default avatar.",
+        "properties": {
+          "busy": {
+            "default": "",
+            "title": "Busy",
+            "type": "string"
+          },
+          "idle": {
+            "default": "",
+            "title": "Idle",
+            "type": "string"
+          },
+          "waiting": {
+            "default": "",
+            "title": "Waiting",
+            "type": "string"
+          }
+        },
+        "title": "MemberAvatarStateUrlsDTO",
         "type": "object"
       },
       "MemberBootContextDTO": {
@@ -3608,8 +3637,12 @@
             "title": "Actual Runtime",
             "type": "string"
           },
+          "avatar_state_urls": {
+            "$ref": "#/components/schemas/MemberAvatarStateUrlsDTO",
+            "description": "Per-activity personal avatars, shown only in the office chat area (roster, outsource list, chat header, member and outsource details). Absent when the member has none, and under `fields=light`. Additive-optional for older clients."
+          },
           "avatar_url": {
-            "description": "Authenticated URL of this stable member id's personal raster avatar. Empty means no personal image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.",
+            "description": "Authenticated URL of this stable member id's default personal raster avatar, shown on every screen outside the office chat area, and inside it when the member is not online, has no activity, or has no image for its current activity state. Empty means no personal default image; clients fall back to the active theme's role avatar, then the built-in glyph. Additive-optional for older clients.",
             "title": "Avatar Url",
             "type": "string"
           },
@@ -11923,6 +11956,26 @@
         "title": "TaskWriteReceiptDTO",
         "type": "object"
       },
+      "ThemeAvatarStateImagesDTO": {
+        "additionalProperties": false,
+        "description": "One role's per-activity avatar images inside a theme bundle. Each value is an embedded `data:image/<mime>;base64,<...>` URI under the same rules as `ThemeBundleDTO.avatars`. An absent key means that state shows the role's `avatars` image.",
+        "properties": {
+          "busy": {
+            "title": "Busy",
+            "type": "string"
+          },
+          "idle": {
+            "title": "Idle",
+            "type": "string"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "string"
+          }
+        },
+        "title": "ThemeAvatarStateImagesDTO",
+        "type": "object"
+      },
       "ThemeBundleDTO": {
         "additionalProperties": false,
         "description": "One owner-authored theme colour bundle (T-16a1 P2). `id` is a client-generated stable slug (`^[a-z0-9][a-z0-9-]{1,63}$`), unique within the owner's set and never a built-in id (`office` / `office-light` / `modern-office-desk-day` / `-dusk` / `-night`). `name` is the display label (trimmed, 1..80 runes). `colors` maps `--color-*` token names — each MUST be a token defined in styles/theme.css — to CONCRETE colour values (hex / rgb() / rgba() / hsl() / hsla() / transparent only; no var(), no color-mix(), no arbitrary CSS). 1..200 pairs. The server 422s any bundle that violates the shape, the token whitelist, or the colour grammar, with two exceptions that are skipped rather than refused and are never stored or returned: a top-level `logo` key, and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to`. `wording` (optional, T-16a1 P3) carries per-language message-key text overrides; see its own description. `fonts` (optional, T-16a1 P4) carries font-family choices; see its own description.",
@@ -11931,8 +11984,16 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `owner` (the human CEO / owner) / `assistant` (a member whose role is `assistant`, e.g. Mira). Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.",
+            "description": "Optional per-role avatar images (T-16a1 P5; extended per role in T-ea81). Keys are the closed set `staff` (一般正職 staff; this key was called `member` until T-57 renamed it. The rename is a HARD CUT: a bundle exported before it carries `member` and is REFUSED with a 422 naming the rename, never silently defaulted to the built-in glyph) / `outsource` (外包 outsource member) / `assistant` (a member whose role is `assistant`, e.g. Mira). An `owner` key (the CEO avatar, from before it was removed) is skipped rather than refused: it is never stored or returned. Each value is an EMBEDDED image encoded as a base64 `data:` URI so the image travels inside the bundle on export/import. The value is NOT arbitrary: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp` / `image/gif`) is accepted; animated PNG, WEBP and GIF play as animations. SVG (`image/svg+xml`) is REJECTED (it can carry script/onload — XSS). The base64 must decode, the decoded byte size is capped (<=256 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`, GIF `GIF87a` / `GIF89a`) — a value that declares one mime but carries another is rejected. Absent = that role falls back to the built-in avatar glyph (office never degrades). The server 422s any avatars that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.",
             "title": "Avatars",
+            "type": "object"
+          },
+          "avatarStates": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ThemeAvatarStateImagesDTO"
+            },
+            "description": "Optional per-activity avatar images. Keys are the member roles of `avatars` (`staff` / `outsource` / `assistant`; `owner` is refused, as there is no CEO avatar). In the office chat area (roster, outsource list, chat header, member and outsource details), a member whose current activity state has an image here shows it; any other case there, and every other screen, shows that role's `avatars` image. Each value follows the same image rules and cap as `avatars`. A bundle without this key behaves exactly as before.",
+            "title": "Avatar States",
             "type": "object"
           },
           "backgroundModes": {
@@ -11947,7 +12008,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Optional background images for the cockpit's chrome (T-081b). Keys are a CLOSED set holding exactly one zone today: `canvas` — the OUTERMOST canvas, i.e. the page background behind the centred content column. In `tile` / `sides` mode only the area BESIDE that column shows it, which is nothing on a phone, in a narrow window, or in the wide layout (all of which leave no side gutter); in `cover` mode the image fills the viewport and shows through wherever the theme gives the chrome zone colours translucent values. The zone tokens above it (`--color-topbar-bg` / `--color-nav-bg` / `--color-main-bg`) deliberately take NO image: they sit under text, and text over a busy pattern has no readability guarantee. Each value is an EMBEDDED image encoded as a base64 `data:` URI laid on top of the solid `--color-bg`, which still shows through wherever the image does not cover; HOW it is laid down is `backgroundModes` (default `tile`). Same strict image gate as `avatars`: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). The SIZE caps are the one place backgrounds differ from `avatars`: the decoded byte size is capped at <=1 MiB (with the raw data-URI string capped above the base64-inflated form of that), NOT the <=64 KiB that applies to `avatars` / `navIcons`. A background is stretched or tiled across the whole viewport, where the glyph-sized 64 KiB cap read as visibly blurry; that cap — and the T-081b ruling that a background must never exceed it — was overturned by the owner on 2026-08-03, and the small-glyph fields keep 64 KiB. Absent = the outer canvas is the plain `--color-bg` colour, exactly as before this field existed. The server 422s any backgrounds that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.",
+            "description": "Optional background images for the cockpit's chrome (T-081b). Keys are a CLOSED set holding exactly one zone today: `canvas` — the OUTERMOST canvas, i.e. the page background behind the centred content column. In `tile` / `sides` mode only the area BESIDE that column shows it, which is nothing on a phone, in a narrow window, or in the wide layout (all of which leave no side gutter); in `cover` mode the image fills the viewport and shows through wherever the theme gives the chrome zone colours translucent values. The zone tokens above it (`--color-topbar-bg` / `--color-nav-bg` / `--color-main-bg`) deliberately take NO image: they sit under text, and text over a busy pattern has no readability guarantee. Each value is an EMBEDDED image encoded as a base64 `data:` URI laid on top of the solid `--color-bg`, which still shows through wherever the image does not cover; HOW it is laid down is `backgroundModes` (default `tile`). Same strict image gate as `avatars`, except that GIF is not accepted: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). The SIZE caps are the one place backgrounds differ from `avatars`: the decoded byte size is capped at <=1 MiB (with the raw data-URI string capped above the base64-inflated form of that), NOT the <=256 KiB of `avatars` or the <=64 KiB of `navIcons`. A background is stretched or tiled across the whole viewport, where the glyph-sized 64 KiB cap read as visibly blurry; that cap — and the T-081b ruling that a background must never exceed it — was overturned by the owner on 2026-08-03, and `navIcons` keeps 64 KiB. Absent = the outer canvas is the plain `--color-bg` colour, exactly as before this field existed. The server 422s any backgrounds that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.",
             "title": "Backgrounds",
             "type": "object"
           },
@@ -11978,7 +12039,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "description": "Optional per-tab navigation icon images (T-ea81). Keys are the closed set of the seven nav tabs `office` (辦公室) / `replies` (請示) / `tasks` (任務) / `secrets` (密鑰) / `shared_docs` (收藏) / `lore` (傳承) / `monitor` (監控), plus `guide`, which is still accepted so packs made while 使用說明 was a nav tab keep importing; no tab displays it and the cockpit's theme editor drops it on save. Each value is an EMBEDDED image encoded as a base64 `data:` URI that replaces that tab's built-in icon. Same strict image gate as `avatars`: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). Absent = that tab falls back to its built-in icon (office never degrades). The server 422s any navIcons that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.",
+            "description": "Optional per-tab navigation icon images (T-ea81). Keys are the closed set of the seven nav tabs `office` (辦公室) / `replies` (請示) / `tasks` (任務) / `secrets` (密鑰) / `shared_docs` (收藏) / `lore` (傳承) / `monitor` (監控), plus `guide`, which is still accepted so packs made while 使用說明 was a nav tab keep importing; no tab displays it and the cockpit's theme editor drops it on save. Each value is an EMBEDDED image encoded as a base64 `data:` URI that replaces that tab's built-in icon. Same strict image gate as `avatars`, except that GIF is not accepted: only a `data:image/<mime>;base64,<...>` URI whose mime is a whitelisted RASTER format (`image/png` / `image/jpeg` / `image/webp`) is accepted; SVG (`image/svg+xml`) is REJECTED (script/onload XSS); the base64 must decode, the decoded byte size is capped (<=64 KiB) and the string length capped, and the leading magic bytes must match the declared mime (PNG `89 50 4E 47`, JPEG `FF D8 FF`, WEBP `RIFF....WEBP`). Absent = that tab falls back to its built-in icon (office never degrades). The server 422s any navIcons that violates the key set, the mime whitelist, the size caps, the base64, or the magic-byte check.",
             "title": "Nav Icons",
             "type": "object"
           },
@@ -15952,7 +16013,7 @@
     },
     "/api/chat/attachment/{attachment_id}": {
       "get": {
-        "description": "Serve a chat attachment blob (``GET /api/chat/attachment/<id>``). GATED and\nowner-scoped exactly like ``handle_list_chat``: the ``owner`` dep re-verifies\nthe token (deny-by-default) and fixes the single data scope, and the lookup is\nscoped to that owner — a blob outside the owner's scope (or nonexistent) is a\n404, so a caller can not fetch another owner's attachment. Returns the raw\nbytes. The media type is the stored ``mime``, except that a blob stored as\n``application/octet-stream`` (or with no mime) takes the type its filename's\nextension names, in the same table the upload routes type a new blob by\n(``server/ocserverd/attachment_mime_types.json``, case-insensitive, the suffix\nafter the last dot); any other extension, or none, stays\n``application/octet-stream``. A blob stored with any other mime keeps it.\nA ``text/*`` type that names no ``charset`` is served with ``; charset=utf-8``\nappended, so a page without ``<meta charset>`` is not decoded by the\nbrowser's guess; a charset the stored mime names is kept.\n\nDISPOSITION SPLIT (M2-3 gallery「開新分頁預覽」 vs 「下載」): a PREVIEWABLE\ntype (image/*, text/*, video/*, application/pdf, application/json) is served\n``inline; filename=\"<name>\"`` so a new tab RENDERS it instead of\nforce-downloading, while a downloader such as ``ocagent download`` still\nsaves it under its name and extension (``<img src>`` ignores the header); everything else keeps ``attachment; filename=\"<name>\"``\nand downloads under its original name (the attachment id when it has none).\n\nBYTE RANGES: a ``200`` or ``206`` answer carries ``Accept-Ranges: bytes``. One\n``Range`` is answered ``206`` with exactly those bytes and ``Content-Range``;\nseveral ranges are one ``206`` ``multipart/byteranges`` body, or the whole blob\nat ``200`` when together they cover more than the blob; a range past the\nend, or one that does not parse, is ``416`` with ``Content-Range: bytes */<size>``.\nA blob carries no ``ETag`` or ``Last-Modified``, so ``If-Range`` never matches\nand is answered with the whole blob. A ``<video>`` seeks through ranges, and\nSafari will not play one without them.\n\nSECURITY: every response carries ``Content-Security-Policy: sandbox`` and\n``X-Content-Type-Options: nosniff``. An inline ``text/html`` blob, or an\n``image/svg+xml`` opened in a tab of its own, would otherwise execute\nattacker-supplied script ON THIS ORIGIN (an agent-uploaded page could read\nthe owner JWT out of localStorage); under the sandbox the document still\nrenders visually, but script execution and same-origin reach are disabled.\nThe header has no effect on an image embedded through ``<img>``.\n\nHTML BY SIG MAY SCRIPT: a ``text/html`` blob requested with ``?token=`` is\nanswered ``302`` to the same path carrying only its ``?sig=`` (``Cache-Control:\nno-store``, ``Referrer-Policy: no-referrer``) — a page that may script can read\nits own address, and a ``?token=`` there is the opener's whole login. The same\nblob requested by ``?sig=`` alone is served ``Content-Security-Policy: sandbox\nallow-scripts allow-popups allow-popups-to-escape-sandbox`` with\n``Referrer-Policy: no-referrer``: its script runs in an opaque origin with no\nreach into this one, and its links and ``window.open`` may open a new tab\n(still no same-origin, top navigation or forms). Requested with an Authorization\nheader it keeps plain ``sandbox``. Every other type keeps plain ``sandbox``\nunder every credential.\n\nSHARE-SIG (third credential, this route ONLY — precedence Authorization\nheader → ``?token=`` → ``?sig=``): when the request carries NO bearer\ncredential at all, a ``?sig=`` query param is accepted instead — an\nHMAC-SHA256 over exactly this ``attachment_id`` under a domain-separated\nkey derived from the server signing secret (minted by\n``GET /api/chat/attachments/{attachment_id}/share-link``). A valid sig\nauthorizes reading THIS ONE blob and nothing else; a bad/foreign sig is\n401; ``?sig=`` on any other route is ignored (401 missing credentials).\nLike ``?token=``, the param is an auth credential OUTSIDE the OpenAPI\nparameter schema.\n\nA sig carries NO EXPIRY and cannot be revoked one link at a time. It is not\nunconditionally permanent, though, and since T-62 it never was: the derivation\nkey follows the SIGNING-KEY RING, so a sig keeps verifying while the key that\nproduced it is still in the ring, and every sig made under a key dies together\nthe moment an owner REMOVES that key (`POST\n/api/auth/signing-keys/{key_id}/remove`). That is the whole revocation story —\ncoarse, deliberate, and a person's decision rather than a timer's.",
+        "description": "Serve a chat attachment blob (``GET /api/chat/attachment/<id>``). GATED and\nowner-scoped exactly like ``handle_list_chat``: the ``owner`` dep re-verifies\nthe token (deny-by-default) and fixes the single data scope, and the lookup is\nscoped to that owner — a blob outside the owner's scope (or nonexistent) is a\n404, so a caller can not fetch another owner's attachment. Returns the raw\nbytes. The media type is the stored ``mime``, except that a blob stored as\n``application/octet-stream`` (or with no mime) takes the type its filename's\nextension names, in the same table the upload routes type a new blob by\n(``server/ocserverd/attachment_mime_types.json``, case-insensitive, the suffix\nafter the last dot); any other extension, or none, stays\n``application/octet-stream``. A blob stored with any other mime keeps it.\nA ``text/*`` type that names no ``charset`` is served with ``; charset=utf-8``\nappended, so a page without ``<meta charset>`` is not decoded by the\nbrowser's guess; a charset the stored mime names is kept.\n\nDISPOSITION SPLIT (M2-3 gallery「開新分頁預覽」 vs 「下載」): a PREVIEWABLE\ntype (image/*, text/*, video/*, application/pdf, application/json) is served\n``inline; filename=\"<name>\"`` so a new tab RENDERS it instead of\nforce-downloading, while a downloader such as ``ocagent download`` still\nsaves it under its name and extension (``<img src>`` ignores the header); everything else keeps ``attachment; filename=\"<name>\"``\nand downloads under its original name (the attachment id when it has none).\n\nBYTE RANGES: a ``200`` or ``206`` answer carries ``Accept-Ranges: bytes``. One\n``Range`` is answered ``206`` with exactly those bytes and ``Content-Range``;\nseveral ranges are one ``206`` ``multipart/byteranges`` body, or the whole blob\nat ``200`` when together they cover more than the blob; a range past the\nend, or one that does not parse, is ``416`` with ``Content-Range: bytes */<size>``.\nA blob carries no ``ETag`` or ``Last-Modified``, so ``If-Range`` never matches\nand is answered with the whole blob. A ``<video>`` seeks through ranges, and\nSafari will not play one without them.\n\nCACHING: a member avatar blob (an ``ava-`` id) is served ``Cache-Control:\nprivate, max-age=31536000, immutable`` — replacing an avatar mints a new id,\nso the bytes behind one never change. Every other blob carries no\n``Cache-Control``.\n\nSECURITY: every response carries ``Content-Security-Policy: sandbox`` and\n``X-Content-Type-Options: nosniff``. An inline ``text/html`` blob, or an\n``image/svg+xml`` opened in a tab of its own, would otherwise execute\nattacker-supplied script ON THIS ORIGIN (an agent-uploaded page could read\nthe owner JWT out of localStorage); under the sandbox the document still\nrenders visually, but script execution and same-origin reach are disabled.\nThe header has no effect on an image embedded through ``<img>``.\n\nHTML BY SIG MAY SCRIPT: a ``text/html`` blob requested with ``?token=`` is\nanswered ``302`` to the same path carrying only its ``?sig=`` (``Cache-Control:\nno-store``, ``Referrer-Policy: no-referrer``) — a page that may script can read\nits own address, and a ``?token=`` there is the opener's whole login. The same\nblob requested by ``?sig=`` alone is served ``Content-Security-Policy: sandbox\nallow-scripts allow-popups allow-popups-to-escape-sandbox`` with\n``Referrer-Policy: no-referrer``: its script runs in an opaque origin with no\nreach into this one, and its links and ``window.open`` may open a new tab\n(still no same-origin, top navigation or forms). Requested with an Authorization\nheader it keeps plain ``sandbox``. Every other type keeps plain ``sandbox``\nunder every credential.\n\nSHARE-SIG (third credential, this route ONLY — precedence Authorization\nheader → ``?token=`` → ``?sig=``): when the request carries NO bearer\ncredential at all, a ``?sig=`` query param is accepted instead — an\nHMAC-SHA256 over exactly this ``attachment_id`` under a domain-separated\nkey derived from the server signing secret (minted by\n``GET /api/chat/attachments/{attachment_id}/share-link``). A valid sig\nauthorizes reading THIS ONE blob and nothing else; a bad/foreign sig is\n401; ``?sig=`` on any other route is ignored (401 missing credentials).\nLike ``?token=``, the param is an auth credential OUTSIDE the OpenAPI\nparameter schema.\n\nA sig carries NO EXPIRY and cannot be revoked one link at a time. It is not\nunconditionally permanent, though, and since T-62 it never was: the derivation\nkey follows the SIGNING-KEY RING, so a sig keeps verifying while the key that\nproduced it is still in the ring, and every sig made under a key dies together\nthe moment an owner REMOVES that key (`POST\n/api/auth/signing-keys/{key_id}/remove`). That is the whole revocation story —\ncoarse, deliberate, and a person's decision rather than a timer's.",
         "operationId": "handle_get_chat_attachment_api_chat_attachment__attachment_id__get",
         "parameters": [
           {
@@ -19249,7 +19310,7 @@
     },
     "/api/members": {
       "get": {
-        "description": "- Every member not removed, outsource members and warden (machine) rows included; soft-removed members never appear.\n- `machine` is where the member is OBSERVED running, not its desired machine — they differ after a relocate until reconcile lands.\n- `unread_count` is for YOU: messages that member sent you above your read watermark, regardless of presence.\n- `fields=light` skips the expensive computations and answers the SAME shape: `unread_count` 0, `machine`, `presence`, `runtime_login_warnings` and `model_call_warnings` empty, `model_call_last_success_ts` 0. Those are un-computed values, not measured ones.\n- Cleared ONLY by POST /api/chat/mark-read; listing marks nothing.",
+        "description": "- Every member not removed, outsource members and warden (machine) rows included; soft-removed members never appear.\n- `machine` is where the member is OBSERVED running, not its desired machine — they differ after a relocate until reconcile lands.\n- `unread_count` is for YOU: messages that member sent you above your read watermark, regardless of presence.\n- `fields=light` skips the expensive computations and answers the SAME shape: `unread_count` 0, `machine`, `presence`, `runtime_login_warnings` and `model_call_warnings` empty, `model_call_last_success_ts` 0, `avatar_state_urls` absent. Those are un-computed values, not measured ones.\n- Cleared ONLY by POST /api/chat/mark-read; listing marks nothing.",
         "operationId": "handle_list_members_api_members_get",
         "parameters": [
           {
@@ -19756,7 +19817,7 @@
     },
     "/api/members/{member_id}/avatar": {
       "delete": {
-        "description": "- Removes the personal avatar and returns the member to the fallback chain: the active theme's role avatar, then the built-in glyph.\n- Owner only: admins, ordinary agents and machine tokens cannot alter another actor's appearance.\n- Idempotent when there is no personal avatar.\n- Emits a `member` event; a client holding the stream learns of this without polling.",
+        "description": "- Removes one personal avatar: the default image when `state` is absent, otherwise that activity state's image. The member returns to the fallback chain for that image.\n- Owner only: admins, ordinary agents and machine tokens cannot alter another actor's appearance.\n- Idempotent when there is no personal avatar.\n- Emits a `member` event; a client holding the stream learns of this without polling.",
         "operationId": "handle_delete_member_avatar_api_members__member_id__avatar_delete",
         "parameters": [
           {
@@ -19765,6 +19826,20 @@
             "required": true,
             "schema": {
               "title": "Member Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "idle",
+                "waiting",
+                "busy"
+              ],
+              "title": "State",
               "type": "string"
             }
           }
@@ -19817,7 +19892,7 @@
         }
       },
       "put": {
-        "description": "- The request body is the raw image bytes — not base64 and not multipart.\n- PNG, JPEG or WEBP only, at most 64 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.\n- Owner only: agents and machine tokens cannot change anyone's avatar.\n- Emits a `member` event; a client holding the stream learns of this without polling.",
+        "description": "- The request body is the raw image bytes — not base64 and not multipart.\n- `state` absent stores the default image; `idle` / `waiting` / `busy` stores the image shown while the member is in that activity state.\n- PNG, JPEG, WEBP or GIF only (animated PNG, WEBP and GIF play as animations), at most 256 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.\n- Owner only: agents and machine tokens cannot change anyone's avatar.\n- Emits a `member` event; a client holding the stream learns of this without polling.",
         "operationId": "handle_put_member_avatar_api_members__member_id__avatar_put",
         "parameters": [
           {
@@ -19860,6 +19935,20 @@
               ],
               "title": "Mime"
             }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "idle",
+                "waiting",
+                "busy"
+              ],
+              "title": "State",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -19893,7 +19982,7 @@
                 }
               }
             },
-            "description": "Image exceeds the 64 KiB cap."
+            "description": "Image exceeds the 256 KiB cap."
           },
           "422": {
             "content": {

@@ -4,7 +4,7 @@
 // model the components consume. Keeping it pure + centralised means the real
 // backend only has to return the frozen wire shape — the UI never changes.
 
-import type { ThemeBundle } from "../lib/themeBundle";
+import { AVATAR_STATES, type ThemeBundle } from "../lib/themeBundle";
 import { DEFAULT_DUE_SOON_LEAD_MINUTES } from "../lib/dueDate";
 import type { components } from "./generated/schema";
 import { DOC_CAP_CHARS_DEFAULTS } from "./docCap";
@@ -26,6 +26,7 @@ import {
 import type {
   Member,
   MemberActivity,
+  MemberAvatarStateUrls,
   RuntimeLoginWarning,
   ModelCallWarning,
   MemberStatus,
@@ -317,6 +318,7 @@ export function toMember(w: WireMember): Member {
   return {
     id: w.id, // wire id (attribution key)
     avatarUrl: w.avatar_url ?? "",
+    ...avatarStateUrlsOf(w.avatar_state_urls),
     name: w.name, // direct
     // role_key is the wire role; view model narrows to the RoleKey union. A
     // BLANK wire role passes through blank — it used to fall back to
@@ -978,6 +980,7 @@ export function toOutsourceWorker(w: WireOutsourceWorker): OutsourceWorkerView {
   return {
     id: w.id,
     avatarUrl: w.avatar_url ?? "",
+    ...avatarStateUrlsOf(w.avatar_state_urls),
     codename: w.name,
     runtime: (w.runtime || "claude") as "claude" | "codex",
     model: w.model ?? "",
@@ -1536,6 +1539,19 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
 // hop shorter. If wire.ts later grows Wire* aliases for these three DTOs, point
 // these at them — the shapes are identical.
 type WireThemeBundle = components["schemas"]["ThemeBundleDTO"];
+
+/** `avatar_state_urls` → `avatarStateUrls`, keeping only non-empty URLs; absent
+ * when none is left, like the wire. */
+function avatarStateUrlsOf(
+  w: components["schemas"]["MemberAvatarStateUrlsDTO"] | undefined,
+): { avatarStateUrls?: MemberAvatarStateUrls } {
+  if (!w) return {};
+  const urls: MemberAvatarStateUrls = {};
+  for (const state of AVATAR_STATES) {
+    if (w[state]) urls[state] = w[state];
+  }
+  return Object.keys(urls).length > 0 ? { avatarStateUrls: urls } : {};
+}
 type WireThemeListItem = components["schemas"]["ThemeListItemDTO"];
 type WireThemeWriteReceipt = components["schemas"]["ThemeWriteReceiptDTO"];
 type WireThemeDeleteResult = components["schemas"]["ThemeDeleteResultDTO"];
@@ -1590,6 +1606,7 @@ export function toThemeBundle(w: WireThemeBundle): ThemeBundle {
     ...(w.fonts !== undefined ? { fonts: w.fonts } : {}),
     // Per-role avatar overlay (T-16a1 P5 / T-ea81).
     ...(w.avatars !== undefined ? { avatars: w.avatars } : {}),
+    ...(w.avatarStates !== undefined ? { avatarStates: w.avatarStates } : {}),
     ...(w.navIcons !== undefined ? { navIcons: w.navIcons } : {}),
     // Outer-canvas background image + its display mode (T-081b).
     ...(w.backgrounds !== undefined ? { backgrounds: w.backgrounds } : {}),

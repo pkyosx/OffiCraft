@@ -502,6 +502,46 @@ const REGISTRY = [
     verdict:
       "<img onError>; records the URL that failed, which can never match another avatar, and the [personal, theme] effect clears it",
   },
+  {
+    file: "components/Avatar.tsx",
+    kind: ".then/.catch/.finally",
+    count: 1,
+    verdict:
+      "first-frame conversion for the selected image; the effect's `live` latch drops a landing after the URL or the Animation setting changed, and the frame is stored with the URL it belongs to, so it is only shown for that URL",
+  },
+  {
+    file: "components/Avatar.tsx",
+    kind: "addEventListener",
+    count: 1,
+    verdict:
+      "(hover: none) media-query change; it only decides whether stills are wanted on this device, removed by the effect cleanup",
+  },
+  {
+    file: "lib/stillCanvas.ts",
+    kind: ".then/.catch/.finally",
+    count: 2,
+    verdict:
+      "a canvas still is written only while the theme's watcher is live (`live` latch, cleared on cancel); the cache's catch turns a failure into null. Neither touches a conversation",
+  },
+  {
+    file: "lib/stillCanvas.ts",
+    kind: "addEventListener",
+    count: 1,
+    verdict: "(hover: none) change for the canvas still; removed on cancel",
+  },
+  {
+    file: "lib/stillCanvas.ts",
+    kind: "await",
+    count: 5,
+    verdict:
+      "fetch, decode and re-encode of one image into a blob URL; the result is the image's own first frame, keyed by that image's URL, never a room's value",
+  },
+  {
+    file: "lib/stillCanvas.ts",
+    kind: "other async primitive",
+    count: 1,
+    verdict: "Promise around canvas.toBlob inside the same conversion",
+  },
   // ⚠️ WHO UNMOUNTS THIS OVERLAY — four mount points, two owners, and the
   // eleventh review caught this line claiming one of them for all four (R11-10).
   // `ChatArea` mounts it three times from `mdPreview`; `AttachmentStrip` mounts
@@ -849,6 +889,12 @@ const REGISTRY = [
  * reach another. The eight rows below from `api/http.ts` are the answer to
  * that: the SSE transport is exactly where a per-room cache would be put. */
 const MODULE_STATE = [
+  {
+    file: "lib/stillCanvas.ts",
+    name: "stills",
+    verdict:
+      "image URL → its first-frame blob URL (or null); an image's first frame is the same in every room, so a value read in another room is the right one",
+  },
   {
     file: "lib/hashRoute.ts",
     name: "navigationGuard",
