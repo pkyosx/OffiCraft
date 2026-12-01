@@ -219,7 +219,7 @@ Each field on the screen, from top to bottom:
 
 ## Theme
 
-"Settings › Theme" has two areas: "Appearance" chooses which theme to use, sets switching by time of day and its theme set, animation of the background and avatars (saved only on this device), turns seasonal themes on or off, and restores the default; "Theme library" lets you add, import, export, edit, and delete themes. "Theme" in Avatar menu › Preferences opens the same appearance settings. For what each appearance setting means, see [Themes (look and wording)](theme.md).
+"Settings › Theme" has two areas: "Appearance" chooses which theme to use, sets switching by time of day and its theme set, animation of the background and avatars (saved only on this device), turns seasonal themes on or off, and restores the default; "Theme library" lets you add, import, export, edit, and delete themes, and import, export, rename, and delete your own theme sets. "Theme" in Avatar menu › Preferences opens the same appearance settings. For what each appearance setting means, see [Themes (look and wording)](theme.md).
 
 **Editor sections**
 

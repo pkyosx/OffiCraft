@@ -1,6 +1,6 @@
 # Themes (look and wording)
 
-After reading this page, you will know which built-in themes exist, how switching by time of day, theme sets and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
+After reading this page, you will know which built-in themes exist, how switching by time of day, theme sets (built-in and your own) and seasonal themes work, how animation plays, which parts of a custom theme you can change, and the rules for importing and exporting themes.
 
 A theme changes only the look and the wording. It does not change where things are on the screen, and it does not change the language. Themes and language are independent of each other; for example, you can use "Office · Light (no background)" with English.
 
@@ -20,13 +20,17 @@ You can change the time slots and the theme used for each slot. You can also tur
 
 ### Theme sets
 
-A theme set is a ready-made schedule: its times and the theme for each time, picked in one go. While "Switch by time of day" is on, the "Set" menu above the time slots lists the theme sets that come with OffiCraft; choosing one replaces every slot with that set's times and themes and saves them at once. A set appears in the menu only when every theme it uses is available.
+A theme set is a ready-made schedule: its times and the theme for each time, picked in one go. While "Switch by time of day" is on, the "Set" menu above the time slots lists the theme sets that come with OffiCraft, then your own; choosing one replaces every slot with that set's times and themes and saves them at once. A set that comes with OffiCraft appears only when every theme it uses is available.
 
-While the schedule follows a set, a later OffiCraft release that adjusts that set's times or themes is followed automatically. If a release no longer includes the set, the schedule stays as it last was and counts as your own.
+While the schedule follows a set that comes with OffiCraft, a later release that adjusts that set's times or themes is followed automatically. If a release no longer includes the set, the schedule stays as it last was and counts as your own.
 
-Changing any slot by hand turns the menu to "Custom", and saving keeps your own schedule; it no longer follows a set, even if its slots happen to match one. Deleting a custom theme that the schedule uses removes its slots and also turns the menu to "Custom". "Restore default" goes back to the "Office" set.
+Changing any slot by hand turns the menu to "Custom", and saving keeps your own schedule; it no longer follows a set, even if its slots happen to match one. "Restore default" goes back to the "Office" set.
 
-Mira can switch the set for you as well: she can list the available sets and their times, and switch the schedule to one by name.
+**Your own sets.** "Save as set" next to the "Set" menu asks for a name and saves the current slots as a new set under that name (the same name in both languages), then follows it. While the schedule follows one of your own sets and you change a slot, "Update set" writes the slots over that set and keeps following it. In "Settings › Theme", the theme library's "Set" group lists every set: your own can be renamed, exported as a file, and deleted (after a confirmation); the ones that come with OffiCraft cannot. "Import set" at the top of the group reads an exported set file and saves it; if the file breaks a rule (for example, it uses a theme this studio does not have), the reason is shown. Up to 100 sets of your own can be saved. Deleting the set the schedule follows keeps the slots as your own schedule.
+
+Deleting a custom theme removes its slots from the schedule and from your own sets in the same step; a set left with fewer than two slots is deleted. If the schedule followed a set that comes with OffiCraft, the menu turns to "Custom"; if it followed one of your own sets that still has two or more slots, it keeps following that set with the slots that are left.
+
+Mira can manage sets for you as well: she can list the sets and their times, save, change or delete your own sets, and switch the schedule to a set by its id from that list.
 
 ## Turning off seasonal themes
 
