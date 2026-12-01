@@ -181,6 +181,36 @@ for (const width of [390, 1280, 1440]) {
     }
   });
 
+  test(`width ${width}: a set import refusal naming missing themes wraps inside the set group`, async ({ mount, page }) => {
+    const cmp = await mountSeeded(mount, page, width);
+    const file = {
+      set: {
+        id: "trip",
+        name: { zh: "出差", en: "Trip" },
+        day_parts: [
+          { start: "06:00", theme: "custom-harbour-morning-light" },
+          { start: "18:00", theme: "custom-harbour-evening-glow" },
+        ],
+      },
+      themes: [],
+    };
+    await cmp.getByTestId("theme-set-import-file").setInputFiles({
+      name: "trip.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(file)),
+    });
+    const library = cmp.getByTestId("theme-set-library");
+    const error = library.locator(".set-error");
+    await expect(error).toContainText("custom-harbour-morning-light、custom-harbour-evening-glow");
+    const [errorBox, libraryBox] = [await error.boundingBox(), await library.boundingBox()];
+    expect(errorBox!.x + errorBox!.width).toBeLessThanOrEqual(libraryBox!.x + libraryBox!.width + 0.5);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (SHOTS) {
+      await library.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${SHOTS}/theme-set-import-error-${width}.png` });
+    }
+  });
+
   test(`width ${width}: built-in downloads are active; edit/delete stay inert placeholders`, async ({ mount, page }) => {
     const cmp = await mountSeeded(mount, page, width);
     for (let row = 0; row < PICKER_BUILTIN_THEMES.length; row++) {

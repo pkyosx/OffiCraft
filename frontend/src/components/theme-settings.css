@@ -630,8 +630,72 @@
 .ts-set-row .param-row__name {
   white-space: nowrap;
 }
+.ts-set-row .ts-set-select {
+  min-width: 0;
+  max-width: 100%;
+}
 .ts-set-error {
   margin: 0 18px 12px;
+}
+.ts-save-split {
+  position: relative;
+  display: inline-flex;
+}
+.ts-save-split > .ts-save-split__main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.ts-save-split > .ts-save-split__toggle {
+  padding: 0 6px;
+  margin-left: -1px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.ts-save-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 11em;
+  max-width: min(18em, calc(100vw - 32px));
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border);
+  background: var(--color-card);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--color-scrim) 30%, transparent);
+}
+.ts-save-menu__item {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.ts-save-menu__named {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ts-save-menu__name {
+  min-width: 0;
+  max-width: 9em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ts-save-menu__item:hover:not(:disabled),
+.ts-save-menu__item:focus-visible {
+  background: var(--color-accent-soft);
+}
+.ts-save-menu__item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .ts-set-name {
   display: flex;

@@ -23,6 +23,7 @@ export function ConfirmModal({
   cancelLabel,
   confirmLabel,
   busy = false,
+  confirmDisabled = false,
   danger = false,
   dismissOnBackdrop = false,
   onCancel,
@@ -37,6 +38,7 @@ export function ConfirmModal({
   cancelLabel: string;
   confirmLabel: string;
   busy?: boolean;
+  confirmDisabled?: boolean;
   /** Red-accented confirm for destructive actions. */
   danger?: boolean;
   dismissOnBackdrop?: boolean;
@@ -110,7 +112,7 @@ export function ConfirmModal({
             type="button"
             className={`confirm-modal__btn${danger ? " confirm-modal__btn--danger" : " confirm-modal__btn--accent"}`}
             data-testid={confirmTestId}
-            disabled={busy}
+            disabled={busy || confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

@@ -58,12 +58,13 @@ import {
 import { ConfirmModal } from "./ConfirmModal";
 import { ThemeAppearancePanel, ThemeSetNameModal, useThemeScheduleDraft } from "./ThemeAppearanceDialog";
 import {
+  ThemeSetGoneError,
   parseThemeSetFile,
-  serializeThemeSet,
+  serializeThemeSetFile,
   themeSetFilename,
-  type ThemeSet,
   type ThemeSetItem,
 } from "../lib/themeSets";
+import { planThemeSetImport, type ThemeSetImportRefusal } from "../lib/themeSetImport";
 import { TitleWithInfo } from "./InfoHint";
 import "./settings.css";
 import "./theme-settings.css";
@@ -1550,10 +1551,13 @@ function ThemeSetLibrary() {
     refreshThemeSets,
     saveThemeSet,
     removeThemeSet,
+    saveTheme,
+    loadTheme,
   } = useI18n();
   const themeIds = themeList.map((b) => b.id).join(",");
   useEffect(() => refreshThemeSets(), [themeIds, refreshThemeSets]);
   const [error, setError] = useState("");
+  const [skipped, setSkipped] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState<ThemeSetItem | null>(null);
   const [renameError, setRenameError] = useState("");
@@ -1562,29 +1566,87 @@ function ThemeSetLibrary() {
   const sets = themeSets ?? [];
   const failure = (e: unknown) => serverMessageOf(e) || t.settings.docActionFailed;
 
+  const goneOr = (err: unknown) => {
+    if (err instanceof ThemeSetGoneError || (err instanceof ApiError && err.status === 404)) {
+      refreshThemeSets();
+      return t.settings.themeSetGone;
+    }
+    return failure(err);
+  };
+
+  const refusalText = (r: ThemeSetImportRefusal) => {
+    switch (r.kind) {
+      case "theme-invalid":
+        return msg.themeSetImportThemeInvalid(r.theme, r.reason);
+      case "theme-reserved-id":
+        return msg.themeSetImportThemeInvalid(r.theme, t.profile.themeImportSeasonalId);
+      case "theme-listed-twice":
+        return msg.themeSetImportThemeInvalid(r.theme, t.settings.themeSetImportThemeTwice);
+      case "missing-themes":
+        return msg.themeSetImportMissing(r.themes);
+      case "theme-limit":
+        return msg.themeSetImportThemeLimit(r.adding);
+      case "set-limit":
+        return t.settings.themeSetLimitReached;
+      case "set-invalid":
+        return r.reason;
+    }
+  };
+
   async function importFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     setError("");
-    let set: ThemeSet | null;
+    setSkipped([]);
+    let text: string;
     try {
-      set = parseThemeSetFile(await file.text());
+      text = await file.text();
     } catch {
       setError(t.profile.themeImportReadFailed);
       return;
     }
-    if (!set) {
+    const parsed = parseThemeSetFile(text);
+    if (!parsed) {
       setError(t.settings.themeSetImportNotJson);
       return;
     }
-    if (sets.some((s) => s.id === set.id && !s.builtin)) {
-      setError(t.settings.themeSetImportDup);
-      return;
-    }
     setBusy(true);
+    const added: string[] = [];
     try {
-      await saveThemeSet(set);
+      const [themes, sets] = await Promise.all([api.listThemes(), api.listThemeSets()]);
+      const plan = await planThemeSetImport(parsed, { themes, sets, loadTheme });
+      if (plan.kind === "refused") {
+        setError(refusalText(plan.refusal));
+        return;
+      }
+      if (plan.kind === "duplicate") {
+        setError(t.settings.themeSetImportDup);
+        return;
+      }
+      for (const bundle of plan.create) {
+        await saveTheme(bundle);
+        added.push(bundle.name);
+      }
+      await saveThemeSet(plan.set);
+      setSkipped(plan.skippedWording);
+    } catch (err) {
+      setError(added.length ? msg.themeSetImportPartial(failure(err), added) : failure(err));
+    } finally {
+      refreshThemeSets();
+      setBusy(false);
+    }
+  }
+
+  async function exportSet(set: ThemeSetItem) {
+    setBusy(true);
+    setError("");
+    try {
+      const custom = [...new Set(set.dayParts.map((p) => p.theme))].filter(
+        (id) => !PICKER_BUILTIN_THEMES.some((b) => b.id === id)
+      );
+      const themes = await Promise.all(custom.map((id) => loadTheme(id)));
+      downloadText(serializeThemeSetFile(set, themes), themeSetFilename(set));
     } catch (err) {
       setError(failure(err));
     } finally {
@@ -1596,10 +1658,10 @@ function ThemeSetLibrary() {
     setBusy(true);
     setRenameError("");
     try {
-      await saveThemeSet({ id: set.id, name: { zh: name, en: name }, dayParts: set.dayParts });
+      await saveThemeSet({ id: set.id, name: { zh: name, en: name }, dayParts: set.dayParts }, "replace");
       setRenaming(null);
     } catch (err) {
-      setRenameError(failure(err));
+      setRenameError(goneOr(err));
     } finally {
       setBusy(false);
     }
@@ -1611,7 +1673,7 @@ function ThemeSetLibrary() {
     try {
       await removeThemeSet(set.id);
     } catch (err) {
-      setError(failure(err));
+      setError(goneOr(err));
     } finally {
       setDeleting(null);
       setBusy(false);
@@ -1637,6 +1699,11 @@ function ThemeSetLibrary() {
         />
       </div>
       {error && <div className="set-error">{error}</div>}
+      {skipped.length > 0 && (
+        <div className="set-warn" data-testid="theme-set-import-skipped">
+          {msg.themeImportSkipped(skipped.length, skipped.slice(0, IMPORT_SKIPPED_SAMPLE))}
+        </div>
+      )}
       {themeSetsFailed && <div className="set-error">{t.settings.themeSetsLoadFailed}</div>}
       {sets.map((set) => {
         const name = set.name[language];
@@ -1646,10 +1713,10 @@ function ThemeSetLibrary() {
             <button
               type="button"
               className="ts-icon-btn"
-              disabled={set.builtin}
+              disabled={set.builtin || busy}
               aria-label={`${t.settings.themeSetExport} ${name}`}
               title={t.settings.themeSetExport}
-              onClick={() => downloadText(serializeThemeSet(set), themeSetFilename(set))}
+              onClick={() => void exportSet(set)}
             >
               <DownloadIcon size={15} />
             </button>
@@ -1682,6 +1749,7 @@ function ThemeSetLibrary() {
       {renaming && (
         <ThemeSetNameModal
           testId="theme-set-rename"
+          title={t.settings.themeSetRename}
           initial={renaming.name[language]}
           confirmLabel={t.profile.save}
           busy={busy}

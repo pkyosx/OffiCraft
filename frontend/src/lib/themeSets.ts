@@ -4,6 +4,7 @@
 import builtinSets from "../../../server/ocserverd/theme_sets.json" with { type: "json" };
 import {
   MAX_THEME_NAME_LEN,
+  type ThemeBundle,
   THEME_ID_RE,
   hasInvisibleNameRune,
   runeCount,
@@ -22,6 +23,13 @@ export interface ThemeSet {
 /** One row of GET /api/theme-sets: built-in (read-only) or the owner's own. */
 export interface ThemeSetItem extends ThemeSet {
   builtin: boolean;
+}
+
+/** The custom set an edit was meant for is no longer on the server. */
+export class ThemeSetGoneError extends Error {
+  constructor(readonly setId: string) {
+    super(`theme set ${JSON.stringify(setId)} no longer exists`);
+  }
 }
 
 /** Custom sets the server keeps, the same ceiling as custom themes. */
@@ -98,29 +106,62 @@ export function newCustomThemeSetId(existing: Iterable<string>): string {
   }
 }
 
-/** The export file: the PUT body, so importing it is that PUT. */
-export function serializeThemeSet(set: ThemeSet): string {
-  return JSON.stringify({ id: set.id, name: set.name, day_parts: set.dayParts }, null, 2);
+/** An exported set file: the set as its PUT body, and every custom theme its
+ * day parts use, in full. A file holding only the set (an older export) reads
+ * as one with no themes. */
+export interface ThemeSetFile {
+  set: ThemeSet;
+  /** Unchecked: each is judged like an imported theme file. */
+  themes: unknown[];
+}
+
+export function serializeThemeSetFile(set: ThemeSet, themes: ThemeBundle[]): string {
+  return JSON.stringify(
+    { set: { id: set.id, name: set.name, day_parts: set.dayParts }, themes },
+    null,
+    2
+  );
 }
 
 export function themeSetFilename(set: ThemeSet): string {
   return `officraft-theme-set-${set.id}.json`;
 }
 
-/** A picked set file read as the PUT body, or null when it is not a JSON
- * object at all. Everything else is the server's to judge. */
-export function parseThemeSetFile(text: string): ThemeSet | null {
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function setOfWire(d: Record<string, unknown>): ThemeSet {
+  return {
+    id: typeof d.id === "string" ? d.id : "",
+    name: (d.name ?? { zh: "", en: "" }) as ThemeSet["name"],
+    dayParts: (Array.isArray(d.day_parts) ? d.day_parts : []) as ThemeScheduleEntry[],
+  };
+}
+
+/** A picked set file, or null when it is not shaped like one. The set's own
+ * rules are the server's to judge. */
+export function parseThemeSetFile(text: string): ThemeSetFile | null {
   let data: unknown;
   try {
     data = JSON.parse(text);
   } catch {
     return null;
   }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
-  const d = data as Record<string, unknown>;
-  return {
-    id: typeof d.id === "string" ? d.id : "",
-    name: (d.name ?? { zh: "", en: "" }) as ThemeSet["name"],
-    dayParts: (Array.isArray(d.day_parts) ? d.day_parts : []) as ThemeScheduleEntry[],
-  };
+  if (!isObject(data)) return null;
+  if (!("set" in data)) return { set: setOfWire(data), themes: [] };
+  if (!isObject(data.set) || !(data.themes === undefined || Array.isArray(data.themes))) return null;
+  return { set: setOfWire(data.set), themes: data.themes ?? [] };
+}
+
+/** Same id, names and day parts once both are canonical. */
+export function sameThemeSet(a: ThemeSet, b: ThemeSet): boolean {
+  const ca = canonicalThemeSet(a);
+  const cb = canonicalThemeSet(b);
+  return (
+    ca.id === cb.id &&
+    ca.name.zh === cb.name.zh &&
+    ca.name.en === cb.name.en &&
+    JSON.stringify(ca.dayParts) === JSON.stringify(cb.dayParts)
+  );
 }

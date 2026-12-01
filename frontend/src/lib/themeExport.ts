@@ -121,6 +121,14 @@ export function parseImportedBundle(
   } catch {
     return { error: "不是有效的 JSON" };
   }
+  return importedBundle(data);
+}
+
+/** parseImportedBundle for an already-parsed value, such as one theme a set
+ * file carries. */
+export function importedBundle(
+  data: unknown
+): { bundle: ThemeBundle; skippedWording: string[] } | { error: string } {
   const skippedWording: string[] = [];
   const err = validateThemeBundle(data, "theme", skippedWording);
   if (err) return { error: err };

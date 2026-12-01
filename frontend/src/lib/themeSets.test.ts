@@ -10,7 +10,8 @@ import {
   canonicalThemeSet,
   newCustomThemeSetId,
   parseThemeSetFile,
-  serializeThemeSet,
+  sameThemeSet,
+  serializeThemeSetFile,
   themeSetProblem,
   type ThemeSet,
 } from "./themeSets";
@@ -77,13 +78,32 @@ describe("newCustomThemeSetId", () => {
   });
 });
 
-describe("serializeThemeSet", () => {
-  it("writes the PUT body without builtin, and parseThemeSetFile reads it back", () => {
-    const text = serializeThemeSet({ ...HARBOUR, builtin: false } as ThemeSet);
-    expect(JSON.parse(text)).toEqual({ id: "harbour", name: HARBOUR.name, day_parts: HARBOUR.dayParts });
-    expect(parseThemeSetFile(text)).toEqual(HARBOUR);
+describe("serializeThemeSetFile", () => {
+  it("writes the set as its PUT body without builtin beside the themes, and parseThemeSetFile reads it back", () => {
+    const dusk = { id: "dusk", name: "黃昏", colors: { "--color-bg": "#0a0b0c" } };
+    const text = serializeThemeSetFile({ ...HARBOUR, builtin: false } as ThemeSet, [dusk]);
+    expect(JSON.parse(text)).toEqual({
+      set: { id: "harbour", name: HARBOUR.name, day_parts: HARBOUR.dayParts },
+      themes: [dusk],
+    });
+    expect(parseThemeSetFile(text)).toEqual({ set: HARBOUR, themes: [dusk] });
+  });
+
+  it("reads a file holding only the set as one with no themes, and refuses what is not a set file", () => {
+    const plain = JSON.stringify({ id: "harbour", name: HARBOUR.name, day_parts: HARBOUR.dayParts });
+    expect(parseThemeSetFile(plain)).toEqual({ set: HARBOUR, themes: [] });
     expect(parseThemeSetFile("not json")).toBeNull();
     expect(parseThemeSetFile("[]")).toBeNull();
+    expect(parseThemeSetFile(JSON.stringify({ set: [], themes: [] }))).toBeNull();
+    expect(parseThemeSetFile(JSON.stringify({ set: {}, themes: {} }))).toBeNull();
+  });
+});
+
+describe("sameThemeSet", () => {
+  it("compares the canonical sets: trimmed names and sorted day parts match, another name does not", () => {
+    const shuffled = { ...HARBOUR, name: { zh: " 港口", en: "Harbour" }, dayParts: [...HARBOUR.dayParts].reverse() };
+    expect(sameThemeSet(HARBOUR, shuffled)).toBe(true);
+    expect(sameThemeSet(HARBOUR, { ...HARBOUR, name: { zh: "港", en: "Harbour" } })).toBe(false);
   });
 });
 

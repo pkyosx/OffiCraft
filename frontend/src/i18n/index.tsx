@@ -12,7 +12,7 @@ import { zh, type Dict } from "./locales/zh";
 import { en } from "./locales/en";
 import { api } from "../api";
 import type { ServerSettingsPatch, ThemeListItem } from "../api/adapter";
-import type { ThemeSet, ThemeSetItem } from "../lib/themeSets";
+import { ThemeSetGoneError, type ThemeSet, type ThemeSetItem } from "../lib/themeSets";
 import { hasToken, AUTH_LOGIN_EVENT } from "../api/auth";
 import {
   adoptServerSettings,
@@ -234,10 +234,14 @@ interface I18nContextValue {
   /** The last read of themeSets failed (the list on screen may be stale or absent). */
   themeSetsFailed: boolean;
   refreshThemeSets: () => void;
+  /** Read the set list from the server now: adopts it, as refreshThemeSets
+   * does, and resolves to it either way. */
+  readThemeSets: () => Promise<ThemeSetItem[]>;
   /** Create or replace one custom set. When the schedule follows it, the
    * server rewrote the schedule in the same write and this adopts it. Rejects
-   * on a refusal with the server's message. */
-  saveThemeSet: (set: ThemeSet) => Promise<ThemeSetItem>;
+   * on a refusal with the server's message. "replace" only replaces: a set
+   * deleted elsewhere is not recreated and rejects with ThemeSetGoneError. */
+  saveThemeSet: (set: ThemeSet, mode?: "save" | "replace") => Promise<ThemeSetItem>;
   /** Delete one custom set; following it leaves the schedule as the owner's own. */
   removeThemeSet: (id: string) => Promise<void>;
   /** 恢復預設: the default theme set, the seasonal theme on, and display_theme
@@ -350,27 +354,29 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // waits until every write has settled.
   const writesInFlightRef = useRef(0);
   const writeEpochRef = useRef(0);
-  const rereadAfterWritesRef = useRef(false);
+  const rereadsAfterWritesRef = useRef(new Set<() => void>());
   const rereadRef = useRef<() => void>(() => {});
+  const rereadSettings = useRef(() => rereadRef.current()).current;
   const trackWrite = useCallback(function trackWrite<T>(write: () => Promise<T>): Promise<T> {
     writeEpochRef.current += 1;
     writesInFlightRef.current += 1;
     return write().finally(() => {
       writeEpochRef.current += 1;
       writesInFlightRef.current -= 1;
-      if (writesInFlightRef.current === 0 && rereadAfterWritesRef.current) {
-        rereadAfterWritesRef.current = false;
-        rereadRef.current();
+      if (writesInFlightRef.current === 0 && rereadsAfterWritesRef.current.size) {
+        const rereads = [...rereadsAfterWritesRef.current];
+        rereadsAfterWritesRef.current.clear();
+        for (const reread of rereads) reread();
       }
     });
   }, []);
-  /** True when a read issued at `epoch` must not be adopted; schedules the reread. */
-  const readCrossedWrite = useCallback((epoch: number) => {
+  /** True when a read issued at `epoch` must not be adopted; schedules `reread`. */
+  const readCrossedWrite = useCallback((epoch: number, reread: () => void = rereadSettings) => {
     if (writesInFlightRef.current === 0 && epoch === writeEpochRef.current) return false;
-    if (writesInFlightRef.current > 0) rereadAfterWritesRef.current = true;
-    else rereadRef.current();
+    if (writesInFlightRef.current > 0) rereadsAfterWritesRef.current.add(reread);
+    else reread();
     return true;
-  }, []);
+  }, [rereadSettings]);
   const [activeThemeBundle, setActiveThemeBundle] = useState<ThemeBundle | null>(
     null
   );
@@ -1107,24 +1113,43 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [writeSchedule]
   );
 
-  const refreshThemeSets = useCallback(() => {
-    if (!hasToken()) return;
-    api.listThemeSets().then(
-      (sets) => {
+  // Only the newest read is adopted, and not one that overlapped a write.
+  const themeSetsReadRef = useRef(0);
+  const refreshThemeSetsRef = useRef<() => void>(() => {});
+  const rereadThemeSets = useRef(() => refreshThemeSetsRef.current()).current;
+  const readThemeSets = useCallback(async () => {
+    const read = ++themeSetsReadRef.current;
+    const epoch = writeEpochRef.current;
+    try {
+      const sets = await api.listThemeSets();
+      if (read === themeSetsReadRef.current && !readCrossedWrite(epoch, rereadThemeSets)) {
         setThemeSets(sets);
         setThemeSetsFailed(false);
-      },
-      (e) => {
-        console.warn("theme sets: load failed", e);
-        setThemeSetsFailed(true);
       }
-    );
-  }, []);
+      return sets;
+    } catch (e) {
+      if (read === themeSetsReadRef.current) setThemeSetsFailed(true);
+      throw e;
+    }
+  }, [readCrossedWrite, rereadThemeSets]);
+  const refreshThemeSets = useCallback(() => {
+    if (!hasToken()) return;
+    readThemeSets().catch((e) => console.warn("theme sets: load failed", e));
+  }, [readThemeSets]);
+  refreshThemeSetsRef.current = refreshThemeSets;
 
   const saveThemeSet = useCallback(
-    (set: ThemeSet) =>
-      trackWrite(async () => {
+    async (set: ThemeSet, mode: "save" | "replace" = "save") => {
+      if (mode === "replace" && !(await readThemeSets()).some((x) => x.id === set.id && !x.builtin)) {
+        throw new ThemeSetGoneError(set.id);
+      }
+      return trackWrite(async () => {
         const r = await api.putThemeSet(set);
+        if (mode === "replace" && r.created) {
+          await api.deleteThemeSet(set.id).catch((e) => console.warn("theme sets: undo a recreated set failed", e));
+          setThemeSets((prev) => prev && prev.filter((x) => x.id !== set.id));
+          throw new ThemeSetGoneError(set.id);
+        }
         setThemeSets((prev) =>
           prev === null
             ? prev
@@ -1139,8 +1164,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         }
         setThemeSet(r.displayThemeSet);
         return r.set;
-      }),
-    [trackWrite, loadScheduleBundles, cacheThemeSchedule, adoptScheduleBundles]
+      });
+    },
+    [readThemeSets, trackWrite, loadScheduleBundles, cacheThemeSchedule, adoptScheduleBundles]
   );
 
   const removeThemeSet = useCallback(
@@ -1387,6 +1413,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     // that owner's reconcile).
     setThemeList([]);
     setThemeSet("");
+    themeSetsReadRef.current += 1;
     setThemeSets(null);
     setActiveThemeBundle(null);
   }, [cacheTheme, cacheWide, cacheSeasonalTheme, cacheThemeSchedule, adoptScheduleBundles]);
@@ -1422,6 +1449,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       themeSets,
       themeSetsFailed,
       refreshThemeSets,
+      readThemeSets,
       saveThemeSet,
       removeThemeSet,
       restoreDefaultAppearance,
@@ -1461,6 +1489,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       themeSets,
       themeSetsFailed,
       refreshThemeSets,
+      readThemeSets,
       saveThemeSet,
       removeThemeSet,
       restoreDefaultAppearance,

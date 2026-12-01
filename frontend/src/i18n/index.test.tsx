@@ -2195,7 +2195,66 @@ describe("I18nProvider theme schedule", () => {
     expect(localStorage.getItem("oc.schedulePaint")).toBeNull();
   });
 
-  it("resetPreferences clears the schedule and its pictures", async () => {
+  const EVENING = {
+    id: "evening",
+    name: { zh: "傍晚", en: "Evening" },
+    dayParts: [
+      { start: "07:00", theme: "office-light" },
+      { start: "19:00", theme: "office" },
+    ],
+  };
+
+  function gateNextSetListRead(answer: Awaited<ReturnType<typeof api.listThemeSets>>) {
+    let land!: () => void;
+    const late = new Promise<void>((r) => (land = r));
+    vi.spyOn(api, "listThemeSets").mockImplementationOnce(async () => {
+      await late;
+      return answer;
+    });
+    return land;
+  }
+
+  it("a set list read that a newer read overtook is not adopted when it lands last", async () => {
+    await mount();
+    const land = gateNextSetListRead(await api.listThemeSets());
+    let older!: Promise<unknown>;
+    act(() => {
+      older = ctx.readThemeSets();
+    });
+    await mockApi.putThemeSet(EVENING);
+    await act(async () => {
+      await ctx.readThemeSets();
+    });
+    await act(async () => {
+      land();
+      await older;
+    });
+
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "evening"]);
+  });
+
+  it("a set list read that this tab's own set write overlapped is not adopted", async () => {
+    await mount();
+    await act(async () => {
+      await ctx.readThemeSets();
+    });
+    const land = gateNextSetListRead(await api.listThemeSets());
+    let overlapped!: Promise<unknown>;
+    act(() => {
+      overlapped = ctx.readThemeSets();
+    });
+    await act(async () => {
+      await ctx.saveThemeSet(EVENING);
+    });
+    await act(async () => {
+      land();
+      await overlapped;
+    });
+
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "evening"]);
+  });
+
+  it("resetPreferences clears the schedule, its pictures and the set list", async () => {
     localStorage.setItem("oc.themeSchedule", JSON.stringify(SCHEDULE));
     localStorage.setItem(
       "oc.schedulePaint",
@@ -2203,9 +2262,23 @@ describe("I18nProvider theme schedule", () => {
     );
     at(new Date(2030, 0, 15, 20, 0));
     await mount();
+    await act(async () => {
+      await ctx.readThemeSets();
+    });
+    expect(ctx.themeSets).not.toBeNull();
+    const land = gateNextSetListRead(await api.listThemeSets());
+    let inFlight!: Promise<unknown>;
+    act(() => {
+      inFlight = ctx.readThemeSets();
+    });
 
     act(() => ctx.resetPreferences());
+    await act(async () => {
+      land();
+      await inFlight;
+    });
 
+    expect(ctx.themeSets).toBeNull();
     expect(ctx.themeSchedule).toEqual([]);
     expect(localStorage.getItem("oc.themeSchedule")).toBeNull();
     expect(localStorage.getItem("oc.schedulePaint")).toBeNull();

@@ -2120,7 +2120,7 @@ describe("ThemeSettings · switch by time of day", () => {
     const saved = await api.getServerSettings();
     expect(saved.displayThemeSchedule).toEqual(office.map(([start, theme]) => ({ start, theme })));
     expect(saved.displayThemeSet).toBe("office");
-    expect(section(utils).getByText(s.themeScheduleSaved)).toBeTruthy();
+    expect(section(utils).queryByText(s.themeScheduleSaveFailed)).toBeNull();
   });
 
   it("a set chosen elsewhere shows that set, and the same rows then saved by hand show 自訂", async () => {
@@ -2194,7 +2194,8 @@ describe("ThemeSettings · switch by time of day", () => {
       ["16:00", "modern-office-desk-dusk"],
       ["18:30", "modern-office-desk-night"],
     ]);
-    expect(section(utils).getByText(s.themeScheduleSaved)).toBeTruthy();
+    expect(section(utils).queryByText(s.themeScheduleSaveFailed)).toBeNull();
+    expect(appearancePanel(utils).querySelector(".ts-link-note")).toBeNull();
   });
 
   it("a repeated or missing start time is refused on screen and nothing is sent", async () => {
@@ -2388,6 +2389,55 @@ describe("ThemeSettings · custom theme sets", () => {
     ],
   };
 
+  const msg = makeMessages(zh, "zh");
+  const EMBER = { id: "ember", name: "餘燼", colors: { "--color-bg": "#0a0b0c" } };
+  const scheduleSwitchOf = (utils: ReturnType<typeof render>) => utils.getByRole("switch", { name: s.themeSchedule });
+
+  async function pickSetFile(utils: ReturnType<typeof render>, text: string) {
+    fireEvent.change(utils.getByTestId("theme-set-import-file"), {
+      target: {
+        files: [Object.assign(new File([text], "set.json", { type: "application/json" }), { text: async () => text })],
+      },
+    });
+    for (let i = 0; i < 4; i++) await settle();
+  }
+
+  function captureDownload() {
+    let blob: Blob | null = null;
+    let name = "";
+    (URL as { createObjectURL: unknown }).createObjectURL = vi.fn((b: Blob) => {
+      blob = b;
+      return "blob:set";
+    });
+    (URL as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      name = this.download;
+    });
+    return {
+      name: () => name,
+      text: () =>
+        new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.readAsText(blob!);
+        }),
+    };
+  }
+
+  const UPDATE_EVENING = msg.themeSetUpdateNamed("傍晚");
+  const saveMenuToggle = (utils: ReturnType<typeof render>) =>
+    section(utils).getByRole("button", { name: s.themeScheduleSaveMore });
+  function saveMenuItem(utils: ReturnType<typeof render>, name: string) {
+    if (saveMenuToggle(utils).getAttribute("aria-expanded") !== "true") fireEvent.click(saveMenuToggle(utils));
+    return within(utils.getByRole("menu", { name: s.themeScheduleSaveMore })).getByRole("menuitem", { name });
+  }
+  function saveMenuOffers(utils: ReturnType<typeof render>, name: string) {
+    fireEvent.click(saveMenuToggle(utils));
+    const offered = within(utils.getByRole("menu")).queryByRole("menuitem", { name }) !== null;
+    fireEvent.click(saveMenuToggle(utils));
+    return offered;
+  }
+
   async function nameAndConfirm(utils: ReturnType<typeof render>, testId: string, name: string) {
     const modal = within(utils.getByTestId(testId));
     fireEvent.change(modal.getByLabelText(s.themeSetName), { target: { value: name } });
@@ -2401,14 +2451,69 @@ describe("ThemeSettings · custom theme sets", () => {
     delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
   });
 
+  it("▾ beside 儲存 opens a labelled menu of 儲存時段 and 存成新套組…, moved through with the arrow keys, Home and End, closed by Esc (focus back on ▾), Tab or a press outside; 儲存時段 saves the rows", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    await turnOnSchedule(utils);
+    const toggle = saveMenuToggle(utils);
+    expect(toggle.getAttribute("aria-haspopup")).toBe("menu");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(utils.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(toggle);
+    const menu = utils.getByRole("menu", { name: s.themeScheduleSaveMore });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle.getAttribute("aria-controls")).toBe(menu.id);
+    const items = within(menu).getAllByRole("menuitem");
+    expect(items.map((i) => i.textContent)).toEqual([s.themeScheduleSaveRows, s.themeSetSaveAsNew]);
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "ArrowDown" });
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0], { key: "End" });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(items[1], { key: "Home" });
+    expect(document.activeElement).toBe(items[0]);
+
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(utils.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+
+    fireEvent.click(toggle);
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(utils.queryByRole("menu")).toBeNull();
+
+    fireEvent.click(toggle);
+    fireEvent.pointerDown(document.body);
+    expect(utils.queryByRole("menu")).toBeNull();
+
+    fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleStart} 1`), { target: { value: "05:00" } });
+    fireEvent.click(saveMenuItem(utils, s.themeScheduleSaveRows));
+    await settle();
+    await settle();
+    expect(utils.queryByRole("menu")).toBeNull();
+    const saved = await api.getServerSettings();
+    expect(saved.displayThemeSchedule[0]).toEqual({ start: "05:00", theme: "modern-office-desk-day" });
+    expect(saved.displayThemeSet).toBe("");
+  });
+
   it("存成套組 saves the rows under one name in both languages as a new set, follows it, and lists it in 主題庫", async () => {
     setToken("owner-token");
     const utils = await renderManage();
     await turnOnSchedule(utils);
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleStart} 1`), { target: { value: "05:00" } });
     const patch = vi.spyOn(api, "patchServerSettings");
+    await api.putThemeSet({ ...evening, id: "set-00000000" });
+    const draws = [new Uint8Array(8), new Uint8Array(8).fill(1)];
+    vi.spyOn(crypto, "getRandomValues").mockImplementation((a) => {
+      (a as Uint8Array).set(draws.shift() ?? new Uint8Array(8).fill(2));
+      return a;
+    });
 
-    fireEvent.click(utils.getByRole("button", { name: s.themeSetSaveAs }));
+    fireEvent.click(saveMenuItem(utils, s.themeSetSaveAsNew));
+    const dialog = utils.getByRole("dialog", { name: s.themeSetSaveAs });
+    expect((within(dialog).getByRole("button", { name: s.themeSetSaveAs }) as HTMLButtonElement).disabled).toBe(true);
     await nameAndConfirm(utils, "theme-set-save-as", " 早班 ");
 
     const parts = [
@@ -2419,7 +2524,7 @@ describe("ThemeSettings · custom theme sets", () => {
     const created = (await api.listThemeSets()).at(-1)!;
     expect(created).toEqual({
       builtin: false,
-      id: expect.stringMatching(/^set-[0-9a-z]{8}$/),
+      id: "set-11111111",
       name: { zh: "早班", en: "早班" },
       dayParts: parts,
     });
@@ -2429,7 +2534,8 @@ describe("ThemeSettings · custom theme sets", () => {
     expect(saved.displayThemeSchedule).toEqual(parts);
     expect(utils.queryByTestId("theme-set-save-as")).toBeNull();
     expect(setSelect(utils).value).toBe(created.id);
-    expect(setRowNames(utils)).toEqual(["辦公室", "早班"]);
+    expect((await api.listThemeSets()).find((set) => set.id === "set-00000000")?.name).toEqual(evening.name);
+    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚", "早班"]);
   });
 
   it("a 存成套組 the server refuses shows its message in the dialog and follows nothing", async () => {
@@ -2441,7 +2547,7 @@ describe("ThemeSettings · custom theme sets", () => {
     );
     const patch = vi.spyOn(api, "patchServerSettings");
 
-    fireEvent.click(utils.getByRole("button", { name: s.themeSetSaveAs }));
+    fireEvent.click(saveMenuItem(utils, s.themeSetSaveAsNew));
     await nameAndConfirm(utils, "theme-set-save-as", "早班");
 
     expect(utils.getByTestId("theme-set-save-as").textContent).toContain(
@@ -2455,12 +2561,13 @@ describe("ThemeSettings · custom theme sets", () => {
     setToken("owner-token");
     await api.putThemeSet(evening);
     await api.patchServerSettings({ displayThemeSet: "evening" });
+    vi.spyOn(api, "subscribeEvents").mockImplementation(() => () => {});
     const utils = await renderManage();
     expect(setSelect(utils).value).toBe("evening");
-    expect(utils.queryByRole("button", { name: s.themeSetUpdate })).toBeNull();
+    expect(saveMenuOffers(utils, UPDATE_EVENING)).toBe(false);
 
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleStart} 2`), { target: { value: "22:00" } });
-    fireEvent.click(utils.getByRole("button", { name: s.themeSetUpdate }));
+    fireEvent.click(saveMenuItem(utils, UPDATE_EVENING));
     await settle();
     await settle();
 
@@ -2473,17 +2580,89 @@ describe("ThemeSettings · custom theme sets", () => {
     expect(saved.displayThemeSet).toBe("evening");
     expect(saved.displayThemeSchedule).toEqual(parts);
     expect(setSelect(utils).value).toBe("evening");
+    expect(saveMenuOffers(utils, UPDATE_EVENING)).toBe(false);
 
     fireEvent.change(setSelect(utils), { target: { value: "office" } });
     await settle();
     await settle();
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleStart} 1`), { target: { value: "05:00" } });
-    expect(utils.queryByRole("button", { name: s.themeSetUpdate })).toBeNull();
+    fireEvent.click(saveMenuToggle(utils));
+    expect(within(utils.getByRole("menu")).getAllByRole("menuitem").map((i) => i.textContent)).toEqual([
+      s.themeScheduleSaveRows,
+      s.themeSetSaveAsNew,
+    ]);
   });
 
-  it("a custom set is renamed, exported without builtin, and deleted after a confirm, which leaves its rows as the owner's own; built-in rows offer none of these", async () => {
+  it("更新套組 on a set another tab deleted says it no longer exists and does not bring it back", async () => {
     setToken("owner-token");
     await api.putThemeSet(evening);
+    await api.patchServerSettings({ displayThemeSet: "evening" });
+    const utils = await renderManage();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(api, "subscribeEvents").mockImplementation(() => () => {});
+    await api.deleteThemeSet("evening");
+
+    fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleStart} 2`), { target: { value: "22:00" } });
+    fireEvent.click(saveMenuItem(utils, UPDATE_EVENING));
+    await settle();
+    await settle();
+
+    expect(section(utils).getByText(s.themeSetGone)).toBeTruthy();
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
+  });
+
+  it("while the set list loads, 套組 is blank and disabled rather than 自訂, then names the followed set", async () => {
+    setToken("owner-token");
+    await api.putThemeSet(evening);
+    await api.patchServerSettings({ displayThemeSet: "evening" });
+    const real = api.listThemeSets.bind(api);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    vi.spyOn(api, "listThemeSets").mockImplementation(async () => {
+      await gate;
+      return real();
+    });
+    const utils = await renderManage();
+
+    expect(setSelect(utils).value).toBe("");
+    expect(setSelect(utils).disabled).toBe(true);
+    expect(Array.from(setSelect(utils).options).map((o) => o.textContent)).toEqual([""]);
+
+    release();
+    await settle();
+    expect(setSelect(utils).value).toBe("evening");
+    expect(setSelect(utils).disabled).toBe(false);
+  });
+
+  it("a set list read that started before a save and lands after it does not drop the saved set", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    await turnOnSchedule(utils);
+    const before = await api.listThemeSets();
+    let land!: () => void;
+    const late = new Promise<void>((r) => (land = r));
+    vi.spyOn(api, "listThemeSets").mockImplementationOnce(async () => {
+      await late;
+      return before;
+    });
+    fireEvent.click(scheduleSwitchOf(utils));
+    await settle();
+    await turnOnSchedule(utils);
+
+    fireEvent.click(saveMenuItem(utils, s.themeSetSaveAsNew));
+    await nameAndConfirm(utils, "theme-set-save-as", "早班");
+    land();
+    await settle();
+    await settle();
+
+    expect(setRowNames(utils)).toEqual(["辦公室", "早班"]);
+  });
+
+  it("a custom set is renamed, exported with its custom themes but not built-in ones, and deleted after a confirm, which leaves its rows as the owner's own; built-in rows offer none of these", async () => {
+    setToken("owner-token");
+    await api.putTheme(EMBER);
+    const parts = [...evening.dayParts, { start: "17:00", theme: "ember" }].sort((a, b) => a.start.localeCompare(b.start));
+    await api.putThemeSet({ ...evening, dayParts: parts });
     await api.patchServerSettings({ displayThemeSet: "evening" });
     const utils = await renderManage();
     const lib = setLibrary(utils);
@@ -2492,34 +2671,20 @@ describe("ThemeSettings · custom theme sets", () => {
     }
 
     fireEvent.click(lib.getByLabelText(`${s.themeSetRename} 傍晚`));
-    expect((within(utils.getByTestId("theme-set-rename")).getByLabelText(s.themeSetName) as HTMLInputElement).value).toBe(
+    expect((within(utils.getByRole("dialog", { name: s.themeSetRename })).getByLabelText(s.themeSetName) as HTMLInputElement).value).toBe(
       "傍晚"
     );
     await nameAndConfirm(utils, "theme-set-rename", "黃昏後");
     expect((await api.listThemeSets()).find((set) => set.id === "evening")?.name).toEqual({ zh: "黃昏後", en: "黃昏後" });
     expect(setRowNames(utils)).toEqual(["辦公室", "黃昏後"]);
 
-    let exported: Blob | null = null;
-    (URL as { createObjectURL: unknown }).createObjectURL = vi.fn((b: Blob) => {
-      exported = b;
-      return "blob:set";
-    });
-    (URL as { revokeObjectURL: unknown }).revokeObjectURL = vi.fn();
-    let downloadName = "";
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
-      downloadName = this.download;
-    });
+    const exported = captureDownload();
     fireEvent.click(lib.getByLabelText(`${s.themeSetExport} 黃昏後`));
-    expect(downloadName).toBe("officraft-theme-set-evening.json");
-    const exportedText = await new Promise<string>((resolve) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.readAsText(exported!);
-    });
-    expect(JSON.parse(exportedText)).toEqual({
-      id: "evening",
-      name: { zh: "黃昏後", en: "黃昏後" },
-      day_parts: evening.dayParts,
+    await settle();
+    expect(exported.name()).toBe("officraft-theme-set-evening.json");
+    expect(JSON.parse(await exported.text())).toEqual({
+      set: { id: "evening", name: { zh: "黃昏後", en: "黃昏後" }, day_parts: parts },
+      themes: [await api.getTheme("ember")],
     });
 
     fireEvent.click(lib.getByLabelText(`${s.themeSetDelete} 黃昏後`));
@@ -2531,49 +2696,221 @@ describe("ThemeSettings · custom theme sets", () => {
     expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
     const saved = await api.getServerSettings();
     expect(saved.displayThemeSet).toBe("");
-    expect(saved.displayThemeSchedule).toEqual(evening.dayParts);
+    expect(saved.displayThemeSchedule).toEqual(parts);
     expect(setRowNames(utils)).toEqual(["辦公室"]);
     expect(setSelect(utils).value).toBe("");
   });
 
-  it("匯入套組 saves a set file, shows the server's refusal word for word, and says when a file is not a set file", async () => {
+  it("deleting the followed set with no settings delta arriving still stops following it, so the same set saved again elsewhere is not shown as followed", async () => {
+    setToken("owner-token");
+    await api.putThemeSet(evening);
+    await api.patchServerSettings({ displayThemeSet: "evening" });
+    vi.spyOn(api, "subscribeEvents").mockImplementation(() => () => {});
+    const utils = await renderManage();
+    expect(setSelect(utils).value).toBe("evening");
+
+    fireEvent.click(setLibrary(utils).getByLabelText(`${s.themeSetDelete} 傍晚`));
+    fireEvent.click(utils.getByTestId("theme-set-delete-confirm-btn"));
+    await settle();
+    await api.putThemeSet(evening);
+    await act(async () => {
+      utils.rerender(
+        <I18nProvider>
+          <ThemeSettings key="reopened" crumbs={[{ label: zh.settings.title }]} />
+        </I18nProvider>
+      );
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    await settle();
+
+    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚"]);
+    expect(setSelect(utils).value).toBe("");
+  });
+
+  it("renaming or deleting a set another tab deleted says it no longer exists, drops its row and does not bring it back", async () => {
+    setToken("owner-token");
+    await api.putThemeSet(evening);
+    await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
+    const utils = await renderManage();
+    await api.deleteThemeSet("evening");
+    await api.deleteThemeSet("late");
+    const put = vi.spyOn(api, "putThemeSet");
+
+    fireEvent.click(setLibrary(utils).getByLabelText(`${s.themeSetRename} 傍晚`));
+    await nameAndConfirm(utils, "theme-set-rename", "黃昏後");
+    expect(utils.getByTestId("theme-set-rename").textContent).toContain(s.themeSetGone);
+    expect(put).not.toHaveBeenCalled();
+    put.mockRestore();
+    fireEvent.click(within(utils.getByTestId("theme-set-rename")).getByRole("button", { name: s.cancel }));
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
+    expect(setRowNames(utils)).toEqual(["辦公室"]);
+
+    await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    fireEvent.click(scheduleSwitchOf(utils));
+    await settle();
+    await settle();
+    await api.deleteThemeSet("late");
+    const stale = [...(await api.listThemeSets()), { ...evening, id: "late", builtin: false }];
+    vi.spyOn(api, "listThemeSets").mockResolvedValueOnce(stale);
+    fireEvent.click(setLibrary(utils).getByLabelText(`${s.themeSetRename} 晚`));
+    await nameAndConfirm(utils, "theme-set-rename", "更晚");
+    expect(utils.getByTestId("theme-set-rename").textContent).toContain(s.themeSetGone);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office"]);
+  });
+
+  it("deleting a set another tab already deleted says it no longer exists and drops its row", async () => {
+    setToken("owner-token");
+    await api.putThemeSet(evening);
+    const utils = await renderManage();
+    await api.deleteThemeSet("evening");
+
+    fireEvent.click(setLibrary(utils).getByLabelText(`${s.themeSetDelete} 傍晚`));
+    fireEvent.click(utils.getByTestId("theme-set-delete-confirm-btn"));
+    await settle();
+    await settle();
+
+    expect(setLibrary(utils).getByText(s.themeSetGone)).toBeTruthy();
+    expect(setRowNames(utils)).toEqual(["辦公室"]);
+  });
+
+  it("匯入套組 reads the station afresh: an older set-only file is saved, the same set again says so, a different set under a taken id is saved under a new id, the server's refusal shows word for word, and a non-set file says so", async () => {
     setToken("owner-token");
     const utils = await renderManage();
-    const pick = async (text: string) => {
-      fireEvent.change(utils.getByTestId("theme-set-import-file"), {
-        target: {
-          files: [Object.assign(new File([text], "set.json", { type: "application/json" }), { text: async () => text })],
-        },
-      });
-      await settle();
-      await settle();
-    };
 
-    await pick(JSON.stringify({ id: "evening", name: evening.name, day_parts: evening.dayParts }));
+    await pickSetFile(utils, JSON.stringify({ id: "evening", name: evening.name, day_parts: evening.dayParts }));
     expect(setRowNames(utils)).toEqual(["辦公室", "傍晚"]);
 
-    await pick(
-      JSON.stringify({
-        id: "late",
-        name: { zh: "晚", en: "Late" },
+    await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
+    await pickSetFile(utils, JSON.stringify({ set: { id: "late", name: { zh: "晚", en: "Late" }, day_parts: evening.dayParts }, themes: [] }));
+    expect(setLibrary(utils).getByText(s.themeSetImportDup)).toBeTruthy();
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "evening", "late"]);
+
+    await pickSetFile(utils, JSON.stringify({ id: "evening", name: { zh: "別站傍晚", en: "Other" }, day_parts: evening.dayParts }));
+    const sets = await api.listThemeSets();
+    expect(sets.at(-1)).toEqual({
+      builtin: false,
+      id: expect.stringMatching(/^set-[0-9a-z]{8}$/),
+      name: { zh: "別站傍晚", en: "Other" },
+      dayParts: evening.dayParts,
+    });
+    expect(sets.find((set) => set.id === "evening")?.name).toEqual(evening.name);
+    expect(setRowNames(utils)).toEqual(["辦公室", "傍晚", "晚", "別站傍晚"]);
+
+    vi.spyOn(api, "putThemeSet").mockRejectedValueOnce(
+      new ApiError("http 422", 422, codeForStatus(422), 'theme set "dawn": day_parts theme must be a built-in theme id or an existing custom theme id: "office"')
+    );
+    await pickSetFile(utils, JSON.stringify({ id: "dawn", name: { zh: "晨", en: "Dawn" }, day_parts: evening.dayParts }));
+    expect(
+      setLibrary(utils).getByText('theme set "dawn": day_parts theme must be a built-in theme id or an existing custom theme id: "office"')
+    ).toBeTruthy();
+
+    await pickSetFile(utils, "not json");
+    expect(setLibrary(utils).getByText(s.themeSetImportNotJson)).toBeTruthy();
+  });
+
+  it("匯入套組 with themes creates the ones missing here under their own id, reuses an identical one, adds a differing one under a fresh id that the set then uses, warns of dropped wording codes, and the same file again says the set is already here", async () => {
+    setToken("owner-token");
+    const same = { id: "custom-1", name: "清晨", colors: { "--color-bg": "#fafafa" } };
+    const clash = { id: "custom-2", name: "本站黃昏", colors: { "--color-bg": "#222222" } };
+    await api.putTheme(same);
+    await api.putTheme(clash);
+    const utils = await renderManage();
+    const putTheme = vi.spyOn(api, "putTheme");
+    const theirClash = { id: "custom-2", name: "別站黃昏", colors: { "--color-bg": "#0a0b0c" } };
+    const fresh = { id: "custom-9", name: "夜", colors: { "--color-bg": "#000000" }, wording: { zh: { "not.a.real.code": "x" } } };
+    const file = JSON.stringify({
+      set: {
+        id: "trip",
+        name: { zh: "出差", en: "Trip" },
         day_parts: [
-          { start: "08:00", theme: "office-light" },
-          { start: "20:00", theme: "nope" },
+          { start: "06:00", theme: "custom-1" },
+          { start: "12:00", theme: "custom-2" },
+          { start: "18:00", theme: "custom-9" },
+          { start: "22:00", theme: "office" },
+        ],
+      },
+      themes: [same, theirClash, fresh],
+    });
+
+    await pickSetFile(utils, file);
+
+    expect(utils.getByTestId("theme-set-library").querySelector(".set-error")).toBeNull();
+    expect(utils.getByTestId("theme-set-import-skipped").textContent).toBe(msg.themeImportSkipped(1, ["not.a.real.code"]));
+    expect(putTheme.mock.calls.map(([b]) => b.id)).toEqual(["custom-3", "custom-9"]);
+    expect(await savedIds()).toEqual(["custom-1", "custom-2", "custom-3", "custom-9"]);
+    expect(await savedTheme("custom-3")).toMatchObject({ name: "別站黃昏", colors: theirClash.colors });
+    expect(await savedTheme("custom-2")).toMatchObject({ name: "本站黃昏" });
+    expect((await api.listThemeSets()).find((set) => set.id === "trip")?.dayParts).toEqual([
+      { start: "06:00", theme: "custom-1" },
+      { start: "12:00", theme: "custom-3" },
+      { start: "18:00", theme: "custom-9" },
+      { start: "22:00", theme: "office" },
+    ]);
+    expect(setRowNames(utils)).toEqual(["辦公室", "出差"]);
+    expect((await api.getServerSettings()).displayThemeSet).toBe("");
+
+    putTheme.mockClear();
+    const putSet = vi.spyOn(api, "putThemeSet");
+    await pickSetFile(utils, file);
+    expect(setLibrary(utils).getByText(s.themeSetImportDup)).toBeTruthy();
+    expect(putTheme).not.toHaveBeenCalled();
+    expect(putSet).not.toHaveBeenCalled();
+    expect(await savedIds()).toEqual(["custom-1", "custom-2", "custom-3", "custom-9"]);
+  });
+
+  it("匯入套組 writes nothing for a set using a theme neither in the file nor here, a file carrying an invalid theme or the same theme twice, or one that would go over the theme or set limit", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    const putTheme = vi.spyOn(api, "putTheme");
+    const putSet = vi.spyOn(api, "putThemeSet");
+    const night = { id: "custom-9", name: "夜", colors: { "--color-bg": "#000000" } };
+    const file = (themes: unknown[], day_parts = [{ start: "06:00", theme: "custom-9" }, { start: "18:00", theme: "custom-8" }]) =>
+      JSON.stringify({ set: { id: "trip", name: { zh: "出差", en: "Trip" }, day_parts }, themes });
+
+    await pickSetFile(utils, file([night]));
+    expect(setLibrary(utils).getByText(msg.themeSetImportMissing(["custom-8"]))).toBeTruthy();
+
+    await pickSetFile(utils, file([night, { id: "custom-8", name: "壞", colors: { "--color-bg": "red;" } }]));
+    expect(setLibrary(utils).getByText(new RegExp(`^${msg.themeSetImportThemeInvalid("custom-8", "")}.+`))).toBeTruthy();
+
+    await pickSetFile(utils, file([night, night]));
+    expect(setLibrary(utils).getByText(msg.themeSetImportThemeInvalid("custom-9", s.themeSetImportThemeTwice))).toBeTruthy();
+
+    for (let i = 0; i < MAX_CUSTOM_THEMES; i++) {
+      await api.putTheme({ id: `t-${i}`, name: `t${i}`, colors: { "--color-bg": "#111111" } });
+    }
+    await pickSetFile(utils, file([night], [{ start: "06:00", theme: "custom-9" }, { start: "18:00", theme: "office" }]));
+    expect(setLibrary(utils).getByText(msg.themeSetImportThemeLimit(1))).toBeTruthy();
+
+    for (let i = 0; i < 100; i++) await api.putThemeSet({ ...evening, id: `s-${i}` });
+    putSet.mockClear();
+    await pickSetFile(utils, file([], evening.dayParts));
+    expect(setLibrary(utils).getByText(s.themeSetLimitReached)).toBeTruthy();
+
+    expect(putTheme.mock.calls.filter(([b]) => !b.id.startsWith("t-"))).toEqual([]);
+    expect(putSet).not.toHaveBeenCalled();
+    expect((await api.listThemeSets()).some((set) => set.id === "trip")).toBe(false);
+  });
+
+  it("匯入套組 that fails partway names the themes it had already added", async () => {
+    setToken("owner-token");
+    const utils = await renderManage();
+    vi.spyOn(api, "putThemeSet").mockRejectedValueOnce(new ApiError("http 500", 500, codeForStatus(500), "boom"));
+
+    await pickSetFile(
+      utils,
+      JSON.stringify({
+        set: { id: "trip", name: { zh: "出差", en: "Trip" }, day_parts: [{ start: "06:00", theme: "custom-1" }, { start: "18:00", theme: "custom-2" }] },
+        themes: [
+          { id: "custom-1", name: "清晨", colors: { "--color-bg": "#fafafa" } },
+          { id: "custom-2", name: "黃昏", colors: { "--color-bg": "#222222" } },
         ],
       })
     );
-    expect(
-      setLibrary(utils).getByText(
-        'theme set "late": day_parts theme must be a built-in theme id or an existing custom theme id: "nope"'
-      )
-    ).toBeTruthy();
 
-    await pick("not json");
-    expect(setLibrary(utils).getByText(s.themeSetImportNotJson)).toBeTruthy();
-
-    await pick(JSON.stringify({ id: "evening", name: evening.name, day_parts: evening.dayParts }));
-    expect(setLibrary(utils).getByText(s.themeSetImportDup)).toBeTruthy();
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "evening"]);
+    expect(setLibrary(utils).getByText(msg.themeSetImportPartial("boom", ["清晨", "黃昏"]))).toBeTruthy();
+    expect(await savedIds()).toEqual(["custom-1", "custom-2"]);
   });
 
   it("a set list that cannot be read says so beside 套組 and in 主題庫", async () => {
@@ -2585,7 +2922,7 @@ describe("ThemeSettings · custom theme sets", () => {
 
     expect(within(appearancePanel(utils)).getByText(s.themeSetsLoadFailed)).toBeTruthy();
     expect(setLibrary(utils).getByText(s.themeSetsLoadFailed)).toBeTruthy();
-    expect((utils.getByRole("button", { name: s.themeSetSaveAs }) as HTMLButtonElement).disabled).toBe(true);
+    expect((saveMenuItem(utils, s.themeSetSaveAsNew) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("deleting a theme a followed custom set uses keeps following it with the rows that are left", async () => {
