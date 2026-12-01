@@ -14,9 +14,9 @@ Pressing "Restore default" changes back to the default appearance of a new studi
 
 ## Changing themes automatically by time of day
 
-A newly created studio switches themes by time of day by default, following the "Office" theme set: Office · Morning light at 06:00, Office · Dusk at 16:00, and Office · Night lamp at 18:30. When upgrading from an older version, studios that used the dark or light office theme, or had never chosen a theme, are also changed to this default schedule. This conversion happens only once.
+A newly created studio switches themes by time of day by default, following the "OffiCraft Illustrated" theme set: OffiCraft Illustrated · Morning at 06:00, OffiCraft Illustrated · Noon at 11:30, OffiCraft Illustrated · Afternoon at 16:00, and OffiCraft Illustrated · Night at 18:30; with "Switch by time of day" off, it shows OffiCraft Illustrated · Morning. A studio that already exists keeps its appearance when upgrading. The one exception is a studio upgrading from an older version that used the dark or light office theme, or had never chosen a theme: it is changed once to the "Office" set (Office · Morning light at 06:00, Office · Dusk at 16:00, and Office · Night lamp at 18:30).
 
-You can change the time slots and the theme used for each slot. You can also turn off "Switch by time of day" and use one fixed theme; turning it back on starts from the "Office" set and saves it right away. Times are based on the local time of the device you are using; the setting is saved in the studio, so it is the same on every device.
+You can change the time slots and the theme used for each slot. You can also turn off "Switch by time of day" and use one fixed theme; turning it back on starts from the "OffiCraft Illustrated" set and saves it right away. Times are based on the local time of the device you are using; the setting is saved in the studio, so it is the same on every device.
 
 ### Theme sets
 
@@ -24,7 +24,7 @@ A theme set is a ready-made schedule: its times and the theme for each time, pic
 
 While the schedule follows a set that comes with OffiCraft, a later release that adjusts that set's times or themes is followed automatically. If a release no longer includes the set, the schedule stays as it last was and counts as your own.
 
-Changing any slot by hand turns the menu to "Custom", and saving keeps your own schedule; it no longer follows a set, even if its slots happen to match one. "Restore default" goes back to the "Office" set.
+Changing any slot by hand turns the menu to "Custom", and saving keeps your own schedule; it no longer follows a set, even if its slots happen to match one. "Restore default" goes back to the "OffiCraft Illustrated" set.
 
 **Your own sets.** Under the time slots, "Save" saves the slots, and the arrow beside it ("More ways to save") opens a small menu: "Save time slots" does the same as "Save"; "Save as new set…" asks for a name and saves the current slots as a new set under that name (the same name in both languages), then follows it; and while the schedule follows one of your own sets and you have changed a slot, 'Update "<set name>"' writes the slots over that set and keeps following it. The menu closes when you pick an item, press Esc or Tab, or click elsewhere. Saving shows no message; only a failure or a slot problem does. In "Settings › Theme", the theme library's "Set" group lists every set: your own can be renamed (again one name for both languages), exported as a file, and deleted (after a confirmation); the ones that come with OffiCraft cannot. If a set was deleted elsewhere, for example in another tab, renaming, updating or deleting it says it no longer exists and does not bring it back. Up to 100 sets of your own can be saved. Deleting the set the schedule follows keeps the slots as your own schedule.
 

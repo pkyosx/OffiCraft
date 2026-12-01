@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_THEME_SCHEDULE,
   activeScheduleEntry,
   nextScheduleBoundary,
   parseThemeSchedule,
@@ -107,7 +106,13 @@ describe("parseThemeSchedule", () => {
       { start: "08:00", theme: "2026-spring" },
       { start: "20:00", theme: "studio-9" },
     ]);
-    expect(parseThemeSchedule(DEFAULT_THEME_SCHEDULE)).toEqual(DEFAULT_THEME_SCHEDULE);
+    const illustrated = [
+      { start: "06:00", theme: "officraft-illustrated-morning" },
+      { start: "11:30", theme: "officraft-illustrated-noon" },
+      { start: "16:00", theme: "officraft-illustrated-dusk" },
+      { start: "18:30", theme: "officraft-illustrated-night" },
+    ];
+    expect(parseThemeSchedule(illustrated)).toEqual(illustrated);
   });
 
   it("reads anything malformed as no schedule at all", () => {

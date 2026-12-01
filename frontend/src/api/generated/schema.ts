@@ -10430,7 +10430,7 @@ export interface components {
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][];
             /**
              * Display Theme Set
-             * @description The theme set the time-of-day schedule follows, by id (GET /api/theme-sets lists them, built-in and custom), or "" when the schedule is the owner's own or off. While it names a built-in set, display_theme_schedule reads as that set's day parts as THIS release defines them, so a set whose day parts change in a later release is followed without a write; an id the release no longer ships reads as "" with the schedule as last stored. While it names a custom set, a PUT of that set rewrites the schedule to its new day parts in the same write, and deleting the set resets this to "" with the schedule kept as it is. A fresh studio starts on `office`, today's default schedule.
+             * @description The theme set the time-of-day schedule follows, by id (GET /api/theme-sets lists them, built-in and custom), or "" when the schedule is the owner's own or off. While it names a built-in set, display_theme_schedule reads as that set's day parts as THIS release defines them, so a set whose day parts change in a later release is followed without a write; an id the release no longer ships reads as "" with the schedule as last stored. While it names a custom set, a PUT of that set rewrites the schedule to its new day parts in the same write, and deleting the set resets this to "" with the schedule kept as it is. A fresh studio starts on `officraft-illustrated`; a studio that existed before keeps the set it had.
              * @default
              */
             display_theme_set: string;

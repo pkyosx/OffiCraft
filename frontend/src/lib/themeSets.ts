@@ -11,7 +11,7 @@ import {
   trimThemeName,
 } from "./themeBundleCore";
 import { MAX_DAY_PARTS, MIN_DAY_PARTS } from "./dayParts";
-import type { ThemeScheduleEntry } from "./themeSchedule";
+import { DEFAULT_THEME_SET, type ThemeScheduleEntry } from "./themeSchedule";
 
 export interface ThemeSet {
   id: string;
@@ -83,6 +83,15 @@ function fromWire(raw: { id: string; name: { zh: string; en: string }; day_parts
 }
 
 export const BUILTIN_THEME_SETS: readonly ThemeSet[] = builtinSets.map((raw) => canonicalThemeSet(fromWire(raw)));
+
+function builtinDayParts(id: string): readonly ThemeScheduleEntry[] {
+  const set = BUILTIN_THEME_SETS.find((s) => s.id === id);
+  if (!set) throw new Error(`no built-in theme set ${JSON.stringify(id)}`);
+  return set.dayParts;
+}
+
+/** The schedule a new studio starts on and 恢復預設 restores. */
+export const DEFAULT_THEME_SCHEDULE = builtinDayParts(DEFAULT_THEME_SET);
 
 /** The sets every theme of which exists. */
 export function availableThemeSets<S extends ThemeSet>(

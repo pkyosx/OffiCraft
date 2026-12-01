@@ -17,18 +17,13 @@ export interface ThemeScheduleEntry {
   theme: string;
 }
 
-/** The appearance a fresh install gets and 恢復預設 restores, with the
- * seasonal theme on. ⚠️ Twin of the literals in server migration 00120, which
- * wrote it onto every station still on office / office-light. */
-export const DEFAULT_THEME_SCHEDULE: readonly ThemeScheduleEntry[] = [
-  { start: "06:00", theme: "modern-office-desk-day" },
-  { start: "16:00", theme: "modern-office-desk-dusk" },
-  { start: "18:30", theme: "modern-office-desk-night" },
-];
-/** display_theme_set under the default: the set whose day parts are DEFAULT_THEME_SCHEDULE. */
-export const DEFAULT_THEME_SET = "office";
+/** The built-in theme set a new studio follows and 恢復預設 restores, with the
+ * seasonal theme on; its day parts are `DEFAULT_THEME_SCHEDULE` (themeSets.ts).
+ * ⚠️ Studios that already exist keep what they have: nothing substitutes this
+ * for an unset value. */
+export const DEFAULT_THEME_SET = "officraft-illustrated";
 /** display_theme under the default: what shows if the schedule is turned off. */
-export const DEFAULT_DISPLAY_THEME = "modern-office-desk-day";
+export const DEFAULT_DISPLAY_THEME = "officraft-illustrated-morning";
 
 export const MIN_SCHEDULE_ENTRIES = MIN_DAY_PARTS;
 export const MAX_SCHEDULE_ENTRIES = MAX_DAY_PARTS;

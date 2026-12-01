@@ -1929,7 +1929,7 @@ describe("ThemeSettings · appearance", () => {
     expect(patch).toHaveBeenCalledTimes(1);
   });
 
-  it("恢復預設 asks first, then follows the office set again with the seasonal theme and the desk display theme, keeping custom themes, and sets this device's 動畫 back to 自動", async () => {
+  it("恢復預設 asks first, then follows the OffiCraft 插畫風 set with the seasonal theme and its morning as the display theme, keeping custom themes, and sets this device's 動畫 back to 自動", async () => {
     setToken("owner-token");
     await api.putTheme({ id: "midnight", name: "午夜藍", colors: { "--color-bg": "#101018" } });
     await api.patchServerSettings({ displayTheme: "midnight", displaySeasonalTheme: false });
@@ -1954,20 +1954,23 @@ describe("ThemeSettings · appearance", () => {
     await waitFor(() => expect(utils.queryByTestId("theme-restore-confirm")).toBeNull());
     expect(patch).toHaveBeenCalledTimes(1);
     expect(patch).toHaveBeenCalledWith({
-      displayTheme: "modern-office-desk-day",
-      displayThemeSet: "office",
+      displayTheme: "officraft-illustrated-morning",
+      displayThemeSet: "officraft-illustrated",
       displaySeasonalTheme: true,
     });
 
     const saved = await api.getServerSettings();
-    expect(saved.displayThemeSet).toBe("office");
-    expect((dialog.getByRole("combobox", { name: s.themeScheduleSet }) as HTMLSelectElement).value).toBe("office");
-    expect(saved.displayTheme).toBe("modern-office-desk-day");
+    expect(saved.displayThemeSet).toBe("officraft-illustrated");
+    expect((dialog.getByRole("combobox", { name: s.themeScheduleSet }) as HTMLSelectElement).value).toBe(
+      "officraft-illustrated"
+    );
+    expect(saved.displayTheme).toBe("officraft-illustrated-morning");
     expect(saved.displaySeasonalTheme).toBe(true);
     expect(saved.displayThemeSchedule).toEqual([
-      { start: "06:00", theme: "modern-office-desk-day" },
-      { start: "16:00", theme: "modern-office-desk-dusk" },
-      { start: "18:30", theme: "modern-office-desk-night" },
+      { start: "06:00", theme: "officraft-illustrated-morning" },
+      { start: "11:30", theme: "officraft-illustrated-noon" },
+      { start: "16:00", theme: "officraft-illustrated-dusk" },
+      { start: "18:30", theme: "officraft-illustrated-night" },
     ]);
     expect(dialog.getByRole("switch", { name: s.themeSchedule }).getAttribute("aria-checked")).toBe("true");
     expect(dialog.getByRole("switch", { name: p.seasonalTheme }).getAttribute("aria-checked")).toBe("true");
@@ -2069,7 +2072,7 @@ describe("ThemeSettings · switch by time of day", () => {
     return renderManage();
   }
 
-  it("turning it on saves the 辦公室 set, shows its rows in place of the 主題 select and names it in 套組; a refused turn-on stays off and says so", async () => {
+  it("turning it on saves the OffiCraft 插畫風 set, shows its rows in place of the 主題 select and names it in 套組; a refused turn-on stays off and says so", async () => {
     const utils = await renderWithDusk();
     expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("false");
     expect(startInputs(utils)).toEqual([]);
@@ -2088,20 +2091,21 @@ describe("ThemeSettings · switch by time of day", () => {
 
     await turnOnSchedule(utils);
 
-    const office = [
-      ["06:00", "modern-office-desk-day"],
-      ["16:00", "modern-office-desk-dusk"],
-      ["18:30", "modern-office-desk-night"],
+    const illustrated = [
+      ["06:00", "officraft-illustrated-morning"],
+      ["11:30", "officraft-illustrated-noon"],
+      ["16:00", "officraft-illustrated-dusk"],
+      ["18:30", "officraft-illustrated-night"],
     ];
-    expect(patch).toHaveBeenLastCalledWith({ displayThemeSet: "office" });
+    expect(patch).toHaveBeenLastCalledWith({ displayThemeSet: "officraft-illustrated" });
     const saved = await api.getServerSettings();
-    expect(saved.displayThemeSet).toBe("office");
-    expect(saved.displayThemeSchedule).toEqual(office.map(([start, theme]) => ({ start, theme })));
+    expect(saved.displayThemeSet).toBe("officraft-illustrated");
+    expect(saved.displayThemeSchedule).toEqual(illustrated.map(([start, theme]) => ({ start, theme })));
     expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("true");
     expect(utils.queryByText(s.themeScheduleSaveFailed)).toBeNull();
     expect(utils.queryByRole("combobox", { name: s.themePick })).toBeNull();
-    expect(rows(utils)).toEqual(office);
-    expect(setSelect(utils).value).toBe("office");
+    expect(rows(utils)).toEqual(illustrated);
+    expect(setSelect(utils).value).toBe("officraft-illustrated");
     expect(setOptions(utils)).toEqual([
       ["office", "辦公室"],
       ["officraft-illustrated", "OffiCraft 插畫風"],
@@ -2122,13 +2126,13 @@ describe("ThemeSettings · switch by time of day", () => {
       ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
       ["dusk", "黃昏"],
     ]);
-    expect(section(utils).getAllByTestId("ts-thumb")).toHaveLength(3);
+    expect(section(utils).getAllByTestId("ts-thumb")).toHaveLength(4);
   });
 
   it("editing a slot of a followed set by hand shows 自訂, and picking 辦公室 fills the three slots and saves them as that set", async () => {
     const utils = await renderWithDusk();
     await turnOnSchedule(utils);
-    expect(setSelect(utils).value).toBe("office");
+    expect(setSelect(utils).value).toBe("officraft-illustrated");
 
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 2`), {
       target: { value: "dusk" },
@@ -2190,7 +2194,7 @@ describe("ThemeSettings · switch by time of day", () => {
     await turnOnSchedule(utils);
     const add = section(utils).getByRole("button", { name: s.themeScheduleAdd });
 
-    for (let i = 0; i < 3; i++) fireEvent.click(add);
+    for (let i = 0; i < 2; i++) fireEvent.click(add);
 
     expect(startInputs(utils)).toHaveLength(6);
     expect((add as HTMLButtonElement).disabled).toBe(true);
@@ -2198,8 +2202,8 @@ describe("ThemeSettings · switch by time of day", () => {
       fireEvent.click(section(utils).getByRole("button", { name: `${s.themeScheduleRemove} ${i}` }));
     }
     expect(rows(utils)).toEqual([
-      ["06:00", "modern-office-desk-day"],
-      ["16:00", "modern-office-desk-dusk"],
+      ["06:00", "officraft-illustrated-morning"],
+      ["11:30", "officraft-illustrated-noon"],
     ]);
     expect(
       (section(utils).getByRole("button", { name: `${s.themeScheduleRemove} 1` }) as HTMLButtonElement)
@@ -2211,8 +2215,8 @@ describe("ThemeSettings · switch by time of day", () => {
     const utils = await renderWithDusk();
     await turnOnSchedule(utils);
     fireEvent.click(section(utils).getByRole("button", { name: s.themeScheduleAdd }));
-    fireEvent.change(startInputs(utils)[3], { target: { value: "05:30" } });
-    fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 4`), {
+    fireEvent.change(startInputs(utils)[4], { target: { value: "05:30" } });
+    fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 5`), {
       target: { value: "dusk" },
     });
 
@@ -2222,15 +2226,17 @@ describe("ThemeSettings · switch by time of day", () => {
 
     expect((await api.getServerSettings()).displayThemeSchedule).toEqual([
       { start: "05:30", theme: "dusk" },
-      { start: "06:00", theme: "modern-office-desk-day" },
-      { start: "16:00", theme: "modern-office-desk-dusk" },
-      { start: "18:30", theme: "modern-office-desk-night" },
+      { start: "06:00", theme: "officraft-illustrated-morning" },
+      { start: "11:30", theme: "officraft-illustrated-noon" },
+      { start: "16:00", theme: "officraft-illustrated-dusk" },
+      { start: "18:30", theme: "officraft-illustrated-night" },
     ]);
     expect(rows(utils)).toEqual([
       ["05:30", "dusk"],
-      ["06:00", "modern-office-desk-day"],
-      ["16:00", "modern-office-desk-dusk"],
-      ["18:30", "modern-office-desk-night"],
+      ["06:00", "officraft-illustrated-morning"],
+      ["11:30", "officraft-illustrated-noon"],
+      ["16:00", "officraft-illustrated-dusk"],
+      ["18:30", "officraft-illustrated-night"],
     ]);
     expect(section(utils).queryByText(s.themeScheduleSaveFailed)).toBeNull();
     expect(appearancePanel(utils).querySelector(".ts-link-note")).toBeNull();
@@ -2266,16 +2272,17 @@ describe("ThemeSettings · switch by time of day", () => {
 
     expect(section(utils).getByText(s.themeScheduleSaveFailed)).toBeTruthy();
     expect(rows(utils)).toEqual([
-      ["06:00", "modern-office-desk-day"],
-      ["16:00", "modern-office-desk-dusk"],
-      ["18:30", "modern-office-desk-night"],
+      ["06:00", "officraft-illustrated-morning"],
+      ["11:30", "officraft-illustrated-noon"],
+      ["16:00", "officraft-illustrated-dusk"],
+      ["18:30", "officraft-illustrated-night"],
     ]);
   });
 
   it("turning it off clears the saved schedule and brings back the 主題 select", async () => {
     const utils = await renderWithDusk();
     await turnOnSchedule(utils);
-    expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(3);
+    expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(4);
 
     fireEvent.click(scheduleSwitch(utils));
     await waitFor(async () =>
@@ -2297,9 +2304,10 @@ describe("ThemeSettings · switch by time of day", () => {
     fireEvent.click(utils.container.querySelector(".ts-back")!);
 
     expect(rows(utils)).toEqual([
-      ["07:15", "modern-office-desk-day"],
-      ["16:00", "modern-office-desk-dusk"],
-      ["18:30", "modern-office-desk-night"],
+      ["07:15", "officraft-illustrated-morning"],
+      ["11:30", "officraft-illustrated-noon"],
+      ["16:00", "officraft-illustrated-dusk"],
+      ["18:30", "officraft-illustrated-night"],
     ]);
   });
 
@@ -2402,9 +2410,10 @@ describe("ThemeSettings · switch by time of day", () => {
     await settle();
 
     expect(rows(utils)).toEqual([
-      ["05:00", "modern-office-desk-day"],
-      ["16:00", "modern-office-desk-dusk"],
-      ["18:30", "modern-office-desk-night"],
+      ["05:00", "officraft-illustrated-morning"],
+      ["11:30", "officraft-illustrated-noon"],
+      ["16:00", "officraft-illustrated-dusk"],
+      ["18:30", "officraft-illustrated-night"],
     ]);
   });
 });
@@ -2532,7 +2541,7 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
     expect(utils.queryByRole("menu")).toBeNull();
     const saved = await api.getServerSettings();
-    expect(saved.displayThemeSchedule[0]).toEqual({ start: "05:00", theme: "modern-office-desk-day" });
+    expect(saved.displayThemeSchedule[0]).toEqual({ start: "05:00", theme: "officraft-illustrated-morning" });
     expect(saved.displayThemeSet).toBe("");
   });
 
@@ -2555,9 +2564,10 @@ describe("ThemeSettings · custom theme sets", () => {
     await nameAndConfirm(utils, "theme-set-save-as", " 早班 ");
 
     const parts = [
-      { start: "05:00", theme: "modern-office-desk-day" },
-      { start: "16:00", theme: "modern-office-desk-dusk" },
-      { start: "18:30", theme: "modern-office-desk-night" },
+      { start: "05:00", theme: "officraft-illustrated-morning" },
+      { start: "11:30", theme: "officraft-illustrated-noon" },
+      { start: "16:00", theme: "officraft-illustrated-dusk" },
+      { start: "18:30", theme: "officraft-illustrated-night" },
     ];
     const created = (await api.listThemeSets()).at(-1)!;
     expect(created).toEqual({
@@ -2592,7 +2602,7 @@ describe("ThemeSettings · custom theme sets", () => {
       "at most 100 custom theme sets may be saved — delete one first"
     );
     expect(patch).not.toHaveBeenCalled();
-    expect((await api.getServerSettings()).displayThemeSet).toBe("office");
+    expect((await api.getServerSettings()).displayThemeSet).toBe("officraft-illustrated");
   });
 
   it("更新套組 writes edited rows over the followed custom set, which stays followed; a built-in set offers no update", async () => {

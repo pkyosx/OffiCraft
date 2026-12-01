@@ -3,9 +3,9 @@ import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import shipped from "../../../server/ocserverd/theme_sets.json" with { type: "json" };
 import { PICKER_BUILTIN_THEMES } from "./themeBundleCore";
-import { DEFAULT_THEME_SCHEDULE, DEFAULT_THEME_SET } from "./themeSchedule";
 import {
   BUILTIN_THEME_SETS,
+  DEFAULT_THEME_SCHEDULE,
   availableThemeSets,
   canonicalThemeSet,
   newCustomThemeSetId,
@@ -142,7 +142,12 @@ describe("BUILTIN_THEME_SETS", () => {
     }
   });
 
-  it("makes the default set exactly the default schedule", () => {
-    expect(BUILTIN_THEME_SETS.find((s) => s.id === DEFAULT_THEME_SET)?.dayParts).toEqual(DEFAULT_THEME_SCHEDULE);
+  it("makes the default schedule the OffiCraft Illustrated set's four day parts", () => {
+    expect(DEFAULT_THEME_SCHEDULE).toEqual([
+      { start: "06:00", theme: "officraft-illustrated-morning" },
+      { start: "11:30", theme: "officraft-illustrated-noon" },
+      { start: "16:00", theme: "officraft-illustrated-dusk" },
+      { start: "18:30", theme: "officraft-illustrated-night" },
+    ]);
   });
 });

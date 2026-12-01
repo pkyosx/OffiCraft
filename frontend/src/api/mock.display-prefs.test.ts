@@ -17,9 +17,16 @@ import { ApiError } from "./errors";
 describe("mock settings — display prefs (display_theme / display_language)", () => {
   beforeEach(() => __resetMock());
 
-  it("starts like a fresh server: the desk display theme, and language \"\" in settings and the auth status", async () => {
+  it("starts like a fresh server: the OffiCraft Illustrated morning display theme following its set, and language \"\" in settings and the auth status", async () => {
     const s = await mockApi.getServerSettings();
-    expect(s.displayTheme).toBe("modern-office-desk-day");
+    expect(s.displayTheme).toBe("officraft-illustrated-morning");
+    expect(s.displayThemeSet).toBe("officraft-illustrated");
+    expect(s.displayThemeSchedule).toEqual([
+      { start: "06:00", theme: "officraft-illustrated-morning" },
+      { start: "11:30", theme: "officraft-illustrated-noon" },
+      { start: "16:00", theme: "officraft-illustrated-dusk" },
+      { start: "18:30", theme: "officraft-illustrated-night" },
+    ]);
     expect(s.displayLanguage).toBe("");
     expect((await mockApi.getAuthStatus()).displayLanguage).toBe("");
   });
@@ -42,7 +49,7 @@ describe("mock settings — display prefs (display_theme / display_language)", (
       mockApi.patchServerSettings({ displayTheme: "neon" })
     ).rejects.toBeInstanceOf(ApiError);
     const s = await mockApi.getServerSettings();
-    expect(s.displayTheme).toBe("modern-office-desk-day"); // unchanged
+    expect(s.displayTheme).toBe("officraft-illustrated-morning"); // unchanged
   });
 
   it("422s an out-of-enum display_language, writing nothing", async () => {

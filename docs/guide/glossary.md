@@ -1,6 +1,6 @@
 # Glossary
 
-This page lists what each term in the console and the user guide means, and which page has the full explanation. Terms follow the wording of the default theme in the English interface; with a custom theme applied, the words on screen may differ.
+This page lists what each term in the console and the user guide means, and which page has the full explanation. Terms follow the interface's standard English wording. A theme can replace some of that wording (OffiCraft Illustrated, for example, rewrites several empty-list messages), so the words on screen may differ.
 
 ## People and roles
 
@@ -109,7 +109,7 @@ This page lists what each term in the console and the user guide means, and whic
 - **Machine login lifetime**: how long each machine's warden login credential is valid. It is renewed automatically while the machine is online; a machine that misses renewal has to be reinstalled.
 - **Preferences**: the place in the avatar menu for adjusting theme, language, and layout.
 - **Notification email**: the email address you must enter before turning on push notifications. See [Use it on your phone](mobile.md).
-- **Theme**: the look of the console (colors, fonts, avatars, icons) plus optional wording overrides. Some come with OffiCraft, such as the Office and OffiCraft Illustrated themes; a new studio switches among Office · Morning light, Office · Dusk, and Office · Night lamp by time of day by default. See [Themes (look and wording)](theme.md).
+- **Theme**: the look of the console (colors, fonts, avatars, icons) plus optional wording overrides. Some come with OffiCraft, such as the Office and OffiCraft Illustrated themes; a new studio switches among OffiCraft Illustrated · Morning, Noon, Afternoon, and Night by time of day by default. See [Themes (look and wording)](theme.md).
 - **Switch by time of day**: changes the theme automatically at the times you set, based on your device's local time. See [Themes (look and wording)](theme.md).
 - **Theme set**: a named time-of-day schedule, chosen from "Set" while switching by time of day is on. Some come with OffiCraft, such as "Office"; you can save your own with "Save as new set…" (in the menu beside "Save") and manage them in the theme library. A schedule you edit yourself without saving it as a set shows as "Custom". See [Themes (look and wording)](theme.md).
 - **Seasonal theme**: a theme applied automatically during holidays; some also switch to different versions by time of day. It can be turned off with "Show seasonal theme" in the theme settings.

@@ -251,7 +251,7 @@ func TestHandlePutThemeSetApiThemeSetsSetIdPut(t *testing.T) {
 		evening := apiTestCustomThemeSetItem("evening", "傍晚", "Evening", "08:00", "office-light", "21:00", "office")
 		apiWantBody(t, data, map[string]any{
 			"created": true, "set": evening,
-			"display_theme_set": "office", "display_theme_schedule": apiTestDefaultThemeSchedule(),
+			"display_theme_set": "officraft-illustrated", "display_theme_schedule": apiTestDefaultThemeSchedule(),
 		})
 		dashboard.wantFrames()
 		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem, evening})
@@ -376,7 +376,7 @@ func TestHandleDeleteThemeSetApiThemeSetsSetIdDelete(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"id": "evening", "deleted": true, "display_theme_set": "office"})
+		apiWantBody(t, data, map[string]any{"id": "evening", "deleted": true, "display_theme_set": "officraft-illustrated"})
 		dashboard.wantFrames()
 		apiWantValue(t, "sets", apiThemeSetList(t, h, owner), []any{apiTestOfficeThemeSetItem, apiTestIllustratedThemeSetItem})
 	})

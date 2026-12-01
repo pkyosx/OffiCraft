@@ -83,12 +83,12 @@ func apiTestShippedSettings() map[string]any {
 		"developer_mode":                       false,
 		"owner_name":                           "",
 		"push_contact_email":                   "",
-		"display_theme":                        "modern-office-desk-day",
+		"display_theme":                        "officraft-illustrated-morning",
 		"display_language":                     "",
 		"display_wide":                         false,
 		"display_seasonal_theme":               true,
 		"display_theme_schedule":               apiTestDefaultThemeSchedule(),
-		"display_theme_set":                    "office",
+		"display_theme_set":                    "officraft-illustrated",
 		"suggested_replies_reply_card":         []any{},
 		"suggested_replies_task_message":       []any{},
 		"suggested_replies_lore_message":       []any{},
@@ -97,12 +97,13 @@ func apiTestShippedSettings() map[string]any {
 	}
 }
 
-// The appearance migration 00120 writes on a fresh install.
+// The appearance migration 00136 writes on a fresh install.
 func apiTestDefaultThemeSchedule() []any {
 	return []any{
-		map[string]any{"start": "06:00", "theme": "modern-office-desk-day"},
-		map[string]any{"start": "16:00", "theme": "modern-office-desk-dusk"},
-		map[string]any{"start": "18:30", "theme": "modern-office-desk-night"},
+		map[string]any{"start": "06:00", "theme": "officraft-illustrated-morning"},
+		map[string]any{"start": "11:30", "theme": "officraft-illustrated-noon"},
+		map[string]any{"start": "16:00", "theme": "officraft-illustrated-dusk"},
+		map[string]any{"start": "18:30", "theme": "officraft-illustrated-night"},
 	}
 }
 
@@ -995,13 +996,13 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			`{"display_theme_schedule":[{"start":"08:00","theme":"office-light"},{"start":"20:00","theme":"office"}]}`)
 		dashboard := apiTestListen(t, api, "")
 
-		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":" office "}`)
+		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":" officraft-illustrated "}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, apiTestShippedSettings())
 		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
-		windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+		windowWantSetting(t, d, "display.theme_schedule", ptrTo(illustratedDefaultSchedule00136))
 
 		_, restarted, _, _ := apiTestStackOn(t, d, true)
 		_, data = apiJSON(t, restarted, "GET", "/api/settings", owner, "")
@@ -1019,7 +1020,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["display_theme_set"] = ""
 		apiWantBody(t, data, want)
 		windowWantSetting(t, d, "display.theme_set", ptrTo(""))
-		windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+		windowWantSetting(t, d, "display.theme_schedule", ptrTo(illustratedDefaultSchedule00136))
 
 		if err := d.PutSetting("display.theme_set", "retired"); err != nil {
 			t.Fatalf("PutSetting: %v", err)
@@ -1366,7 +1367,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 					t.Fatalf("want 422, got %d (%v)", status, data)
 				}
 				apiWantError(t, data, "validation_error", tc.want)
-				windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+				windowWantSetting(t, d, "display.theme_schedule", ptrTo(illustratedDefaultSchedule00136))
 				windowWantSetting(t, d, "owner.name", nil)
 				windowWantSetting(t, d, settingDeveloperMode, nil)
 			})
@@ -1402,8 +1403,8 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 					t.Fatalf("want 422, got %d (%v)", status, data)
 				}
 				apiWantError(t, data, "validation_error", tc.want)
-				windowWantSetting(t, d, "display.theme_set", ptrTo("office"))
-				windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+				windowWantSetting(t, d, "display.theme_set", ptrTo("officraft-illustrated"))
+				windowWantSetting(t, d, "display.theme_schedule", ptrTo(illustratedDefaultSchedule00136))
 			})
 		}
 		dashboard.wantFrames()
@@ -1418,7 +1419,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			wantSet, wantSchedule string
 		}{
 			{"deleted", `DELETE FROM custom_theme_set WHERE set_id = 'evening'`, 422,
-				"office", deskDefaultSchedule00120},
+				"officraft-illustrated", illustratedDefaultSchedule00136},
 			{"replaced", `UPDATE custom_theme_set SET theme_set = '{"id":"evening","name":{"zh":"傍晚","en":"Evening"},"day_parts":[{"start":"06:00","theme":"office"},{"start":"12:00","theme":"office-light"}]}' WHERE set_id = 'evening'`, 200,
 				"evening", `[{"start":"06:00","theme":"office"},{"start":"12:00","theme":"office-light"}]`},
 		} {
@@ -1589,8 +1590,8 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 				t.Fatalf("want 422, got %d (%v)", status, data)
 			}
 			apiWantError(t, data, "validation_error", `display_theme must be "", a built-in theme id, or an existing custom theme id`)
-			windowWantSetting(t, d, "display.theme", ptrTo("modern-office-desk-day"))
-			if got := apiDisplayTheme(t, h, owner); got != "modern-office-desk-day" {
+			windowWantSetting(t, d, "display.theme", ptrTo("officraft-illustrated-morning"))
+			if got := apiDisplayTheme(t, h, owner); got != "officraft-illustrated-morning" {
 				t.Fatalf("display_theme: got %q, want the untouched default", got)
 			}
 		})
@@ -1611,7 +1612,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			}
 			apiWantError(t, data, "validation_error",
 				`display_theme_schedule theme must be a built-in theme id or an existing custom theme id: "dusk"`)
-			windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+			windowWantSetting(t, d, "display.theme_schedule", ptrTo(illustratedDefaultSchedule00136))
 		})
 	}
 
@@ -1671,15 +1672,16 @@ func TestSettingsView(t *testing.T) {
 		TaskDueSoonLeadMinutes:           1440,
 		OwnerName:                        "",
 		PushContactEmail:                 "",
-		DisplayTheme:                     "modern-office-desk-day",
+		DisplayTheme:                     "officraft-illustrated-morning",
 		DisplayLanguage:                  "",
 		DisplaySeasonalTheme:             true,
 		DisplayThemeSchedule: []ThemeScheduleEntryDTO{
-			{Start: "06:00", Theme: "modern-office-desk-day"},
-			{Start: "16:00", Theme: "modern-office-desk-dusk"},
-			{Start: "18:30", Theme: "modern-office-desk-night"},
+			{Start: "06:00", Theme: "officraft-illustrated-morning"},
+			{Start: "11:30", Theme: "officraft-illustrated-noon"},
+			{Start: "16:00", Theme: "officraft-illustrated-dusk"},
+			{Start: "18:30", Theme: "officraft-illustrated-night"},
 		},
-		DisplayThemeSet:             "office",
+		DisplayThemeSet:             "officraft-illustrated",
 		SuggestedRepliesReplyCard:   []string{},
 		SuggestedRepliesTaskMessage: []string{},
 		SuggestedRepliesLoreMessage: []string{},

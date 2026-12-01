@@ -305,13 +305,13 @@ import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import { isBuiltinTheme, isBundledBuiltinTheme } from "../lib/themeBundleCore";
 import {
   DEFAULT_DISPLAY_THEME,
-  DEFAULT_THEME_SCHEDULE,
   DEFAULT_THEME_SET,
   MIN_SCHEDULE_ENTRIES,
   themeScheduleProblem,
 } from "../lib/themeSchedule";
 import {
   BUILTIN_THEME_SETS,
+  DEFAULT_THEME_SCHEDULE,
   MAX_CUSTOM_THEME_SETS,
   availableThemeSets,
   canonicalThemeSet,
@@ -2840,8 +2840,8 @@ const DEFAULT_MOCK_SETTINGS = {
   [SUGGESTED_REPLIES_LORE_MESSAGE_FIELD]: [] as string[],
   [SUGGESTED_REPLIES_CHAT_FIELD]: [] as string[],
   push_contact_email: "",
-  // Cockpit display prefs — mirroring a fresh server: migration 00120 writes
-  // the desk default (display theme, schedule, seasonal on); the language is
+  // Cockpit display prefs — mirroring a newly claimed server: the default
+  // theme set, its schedule and display theme, seasonal on; the language is
   // "" (the frontend keeps its localStorage cache / default English).
   display_theme: DEFAULT_DISPLAY_THEME as string,
   display_language: "",
