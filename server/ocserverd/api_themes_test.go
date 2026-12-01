@@ -863,7 +863,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "officraft-illustrated",
 			"theme_sets_updated": []any{}, "theme_sets_deleted": []any{},
 		})
 		dashboard.wantFrames()
@@ -886,7 +886,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": true,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "officraft-illustrated",
 			"theme_sets_updated": []any{}, "theme_sets_deleted": []any{},
 		})
 		dashboard.wantFrames(apiTestSettingsFrame(2, "owner"))
@@ -911,7 +911,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dawn", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "officraft-illustrated",
 			"theme_sets_updated": []any{}, "theme_sets_deleted": []any{},
 		})
 		dashboard.wantFrames()
@@ -1096,7 +1096,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 		}
 		apiWantBody(t, data, map[string]any{
 			"id": "dusk", "deleted": true, "display_theme_reset": false,
-			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office",
+			"display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "officraft-illustrated",
 			"theme_sets_updated": []any{}, "theme_sets_deleted": []any{},
 		})
 		apiThemeAbsent(t, h, owner, "dusk")
@@ -1128,7 +1128,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("retry: want 200, got %d (%v)", status, data)
 			}
-			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": true, "display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office", "theme_sets_updated": []any{}, "theme_sets_deleted": []any{}})
+			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": true, "display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "officraft-illustrated", "theme_sets_updated": []any{}, "theme_sets_deleted": []any{}})
 		})
 	}
 
@@ -1164,7 +1164,7 @@ func TestHandleDeleteThemeApiThemesThemeIdDelete(t *testing.T) {
 			if status != http.StatusOK {
 				t.Fatalf("want 200, got %d (%v)", status, data)
 			}
-			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": false, "display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "office", "theme_sets_updated": []any{}, "theme_sets_deleted": []any{}})
+			apiWantBody(t, data, map[string]any{"id": "dusk", "deleted": true, "display_theme_reset": false, "display_theme_schedule": apiTestDefaultThemeSchedule(), "display_theme_set": "officraft-illustrated", "theme_sets_updated": []any{}, "theme_sets_deleted": []any{}})
 			<-patched
 			apiThemeAbsent(t, h, owner, "dusk")
 		})
