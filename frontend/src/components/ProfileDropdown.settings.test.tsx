@@ -129,7 +129,7 @@ describe("ProfileDropdown · preferences scope", () => {
     );
     fireEvent.click(within(dialog).getByRole("switch", { name: zh.settings.themeSchedule }));
     await waitFor(async () =>
-      expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(3)
+      expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(4)
     );
     await within(dialog).findByLabelText(`${zh.settings.themeScheduleStart} 1`);
 

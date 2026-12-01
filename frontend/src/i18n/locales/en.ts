@@ -2393,7 +2393,7 @@ export const en: Dict = {
     themeDialogClose: "Close",
     themeRestoreDefault: "Restore default",
     themeRestoreConfirm:
-      "Go back to the default appearance: switch by time of day (Office · Morning light at 06:00, Office · Dusk at 16:00 and Office · Night lamp at 18:30) and show seasonal themes; animation on this device goes back to Auto. Your custom themes are kept.",
+      "Go back to the default appearance: switch by time of day (OffiCraft Illustrated · Morning at 06:00, OffiCraft Illustrated · Noon at 11:30, OffiCraft Illustrated · Afternoon at 16:00 and OffiCraft Illustrated · Night at 18:30) and show seasonal themes; animation on this device goes back to Auto. Your custom themes are kept.",
     themeRestoreFailed: "Couldn't restore the default. Please try again.",
     themePick: "Theme",
     themeBgMotion: "Animation",

@@ -19,7 +19,6 @@ import type { LoadableSeasonalWindow } from "../lib/seasonalTheme";
 import type { ThemeBundle } from "../lib/themeBundleCore";
 import { paintRecordFor, readValidatedSchedulePaint } from "../lib/themePaint";
 import { scheduleFrom } from "../lib/seasonalSchedule";
-import { DEFAULT_THEME_SCHEDULE } from "../lib/themeSchedule";
 import { BUILTIN_THEME_SETS } from "../lib/themeSets";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
@@ -2291,6 +2290,16 @@ describe("I18nProvider following the shipped schedules: the new-station default 
   const DAY = "modern-office-desk-day";
   const DUSK = "modern-office-desk-dusk";
   const NIGHT = "modern-office-desk-night";
+  const MORNING = "officraft-illustrated-morning";
+  const NOON = "officraft-illustrated-noon";
+  const AFTERNOON = "officraft-illustrated-dusk";
+  const EVENING = "officraft-illustrated-night";
+  const OFFICE_SCHEDULE = [
+    { start: "06:00", theme: DAY },
+    { start: "16:00", theme: DUSK },
+    { start: "18:30", theme: NIGHT },
+  ];
+  const followOfficeSet = () => mockApi.patchServerSettings({ displayThemeSet: "office" });
 
   function at(date: Date) {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ["Date", "setTimeout", "clearTimeout"] });
@@ -2321,13 +2330,13 @@ describe("I18nProvider following the shipped schedules: the new-station default 
     vi.restoreAllMocks();
   });
 
-  it("opening at night loads only the night slot, not display_theme's desk-day, and keeps no display picture", async () => {
+  it("opening at night loads only the illustrated night slot, not display_theme's illustrated morning, and keeps no display picture", async () => {
     at(new Date(2030, 0, 15, 20, 0));
     await mount();
 
-    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(NIGHT));
-    expect(ctx.theme).toBe(DAY);
-    expect(builtinLoads).toEqual([NIGHT]);
+    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(EVENING));
+    expect(ctx.theme).toBe(MORNING);
+    expect(builtinLoads).toEqual([EVENING]);
     expect(localStorage.getItem("oc.themePaint")).toBeNull();
   });
 
@@ -2340,7 +2349,7 @@ describe("I18nProvider following the shipped schedules: the new-station default 
     at(new Date(2030, 0, 15, 20, 0));
     await mount();
 
-    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(NIGHT));
+    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(EVENING));
     expect(ctx.theme).toBe("midnight");
     expect(localStorage.getItem("oc.themePaint")).toBeNull();
     expect(getTheme).not.toHaveBeenCalled();
@@ -2356,7 +2365,7 @@ describe("I18nProvider following the shipped schedules: the new-station default 
     });
     at(new Date(2030, 0, 15, 12, 0));
     await mount();
-    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(DAY));
+    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(NOON));
     expect(builtinLoads).toContain(NIGHT);
 
     await act(async () => {
@@ -2370,8 +2379,9 @@ describe("I18nProvider following the shipped schedules: the new-station default 
   });
 
   it("a desk slot whose file fails to load keeps painting its cached picture, unchanged, and switches to the loaded bundle on the next focus", async () => {
+    await followOfficeSet();
     const night = themeFile(`${NIGHT}.theme.json`);
-    localStorage.setItem("oc.themeSchedule", JSON.stringify(DEFAULT_THEME_SCHEDULE));
+    localStorage.setItem("oc.themeSchedule", JSON.stringify(OFFICE_SCHEDULE));
     localStorage.setItem("oc.schedulePaint", JSON.stringify([paintRecordFor(night)]));
     builtinOffline.add(NIGHT);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -2396,7 +2406,7 @@ describe("I18nProvider following the shipped schedules: the new-station default 
     expect(ctx.activeAvatars).toEqual(night.avatars);
   });
 
-  it("恢復預設 at night loads only the night slot", async () => {
+  it("恢復預設 at night follows the OffiCraft Illustrated set and loads only its night slot", async () => {
     __setMockNoAppearance();
     at(new Date(2030, 0, 15, 20, 0));
     await mount();
@@ -2407,8 +2417,16 @@ describe("I18nProvider following the shipped schedules: the new-station default 
       await ctx.restoreDefaultAppearance();
     });
 
-    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(NIGHT));
-    expect(builtinLoads).toEqual([NIGHT]);
+    await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(EVENING));
+    expect(ctx.themeSet).toBe("officraft-illustrated");
+    expect(ctx.themeSchedule).toEqual([
+      { start: "06:00", theme: MORNING },
+      { start: "11:30", theme: NOON },
+      { start: "16:00", theme: AFTERNOON },
+      { start: "18:30", theme: EVENING },
+    ]);
+    expect(ctx.theme).toBe(MORNING);
+    expect(builtinLoads).toEqual([EVENING]);
     expect(localStorage.getItem("oc.themePaint")).toBeNull();
   });
 
@@ -2434,10 +2452,6 @@ describe("I18nProvider following the shipped schedules: the new-station default 
     office: 1_600_000,
     "officraft-illustrated": 2_500_000,
   };
-  const MORNING = "officraft-illustrated-morning";
-  const NOON = "officraft-illustrated-noon";
-  const AFTERNOON = "officraft-illustrated-dusk";
-  const EVENING = "officraft-illustrated-night";
   const PICTURED_PER_SLOT: Record<string, Record<string, boolean>[]> = {
     office: [
       { [DAY]: true, [DUSK]: true },
@@ -2489,7 +2503,8 @@ describe("I18nProvider following the shipped schedules: the new-station default 
   }
 
   describe("inside the Thanksgiving window", () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+      await followOfficeSet();
       openThanksgiving();
       storeWholeRecords("oc.seasonalPaint", [TG_DAY, TG_DUSK, TG_NIGHT]);
     });
@@ -2527,6 +2542,26 @@ describe("I18nProvider following the shipped schedules: the new-station default 
       await waitFor(() => expect(withImage("oc.seasonalPaint")).toEqual({ [TG_NIGHT]: false }));
       await waitFor(() => expect(withImage("oc.schedulePaint")).toEqual({ [DAY]: true, [DUSK]: false, [NIGHT]: true }));
       expect(ctx.shownThemeBundle?.id).toBe(NIGHT);
+      expect(storedChars()).toBeLessThanOrEqual(SAFARI_QUOTA);
+    });
+
+    it("ten minutes before the window opens on the OffiCraft Illustrated set, the night and the next morning keep their pictures, the prefetched first day part only colours, and everything stored fits Safari's 2,500,000 characters", async () => {
+      await mockApi.patchServerSettings({ displayThemeSet: "officraft-illustrated" });
+      localStorage.removeItem("oc.seasonalPaint");
+      storeWholeRecords("oc.schedulePaint", [MORNING, NOON, AFTERNOON, EVENING]);
+      at(new Date(2026, 10, 15, 23, 55));
+      await mount();
+
+      await waitFor(() => expect(withImage("oc.seasonalPaint")).toEqual({ [TG_NIGHT]: false }));
+      await waitFor(() =>
+        expect(withImage("oc.schedulePaint")).toEqual({
+          [MORNING]: true,
+          [NOON]: false,
+          [AFTERNOON]: false,
+          [EVENING]: true,
+        })
+      );
+      expect(ctx.shownThemeBundle?.id).toBe(EVENING);
       expect(storedChars()).toBeLessThanOrEqual(SAFARI_QUOTA);
     });
 
