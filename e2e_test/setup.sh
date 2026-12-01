@@ -277,7 +277,19 @@ if [ "$SEASONAL" != "False" ]; then
 fi
 echo "[setup] display_seasonal_theme=false"
 
-# 5b. the station language to Chinese: the specs select on the Chinese wording,
+# 5b. follow the office set: a fresh database now starts on OffiCraft
+# Illustrated, whose themes rewrite empty-state and history wording that specs
+# assert on. The office themes change no wording.
+THEME_SET=$(curl -sf -X PATCH "$OC_E2E_BASE/api/settings" -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"display_theme_set":"office"}' \
+  | py -c 'import sys,json;print(json.load(sys.stdin).get("display_theme_set"))' || true)
+if [ "$THEME_SET" != "office" ]; then
+  echo "[setup] FATAL: could not set display_theme_set to office (server reported '${THEME_SET:-<no response>}')." >&2
+  exit 1
+fi
+echo "[setup] display_theme_set=office"
+
+# 5c. the station language to Chinese: the specs select on the Chinese wording,
 #     and a fresh station that never chose a language shows English.
 LANGUAGE=$(curl -sf -X PATCH "$OC_E2E_BASE/api/settings" -H "Authorization: Bearer $TOKEN" \
   -H 'content-type: application/json' -d '{"display_language":"zh"}' \

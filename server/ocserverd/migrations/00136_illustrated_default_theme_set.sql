@@ -34,6 +34,5 @@ ON CONFLICT (key) DO UPDATE SET value = excluded.value;
 DROP TABLE illustrated_default_00136;
 
 -- +goose Down
--- Nothing to undo: the release before this one already ships the illustrated
--- set and its themes.
+-- Nothing to undo: v0.5.620 and later ship the illustrated set and its themes.
 SELECT 1;

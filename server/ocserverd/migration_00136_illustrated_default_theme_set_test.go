@@ -36,6 +36,13 @@ func TestMigration00136(t *testing.T) {
 		{"an unclaimed station following no set keeps the office schedule",
 			map[string]string{"display.theme_set": ""},
 			appearance{"", deskDefaultSchedule00120, "modern-office-desk-day"}},
+		{"an unclaimed station with an unreadable schedule keeps it",
+			map[string]string{"display.theme_schedule": "not json"},
+			appearance{"office", "not json", "modern-office-desk-day"}},
+		{"a claimed station on the illustrated set keeps it",
+			map[string]string{"auth.password_hash": "hash", "display.theme_set": "officraft-illustrated",
+				"display.theme_schedule": illustratedDefaultSchedule00136, "display.theme": "officraft-illustrated-night"},
+			appearance{"officraft-illustrated", illustratedDefaultSchedule00136, "officraft-illustrated-night"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := openMigratedTo(t, 135)

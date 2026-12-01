@@ -17,7 +17,7 @@
 # WHY EACH LINE CARRIES A CONTENT HASH. Editing an already-shipped migration is
 # invisible to goose (one row per version, never revisited): new installs get the
 # edit, upgraded stations never do, and nothing errors. Only the hash sees it.
-roll sha256:a5835325cf5cb37232e73ab5a984f6bcc03b2c0ad6cbb7d12ef3093ae3da3acb
+roll sha256:f061b87c786408a9214a72702cfe6dfbbe03ca9513e9a7ebbc764b4d3f5ffa53
 00001 migrations/00001_schema.sql sha256:373a2a54ba46ba7fc3e10f592e663c639d7ca217ed9a50d4c93730c73e9f8298
 00002 migrations/00002_settings.sql sha256:800b45a9db1ba6fe7b79709f394a6990e270b4bdfda8d54f20e29f85f7ab089c
 00003 migrations/00003_reply_card.sql sha256:a5c9097852dbb2d953009b679e63c684331532648d92c229404f2b6748f78660
@@ -125,4 +125,4 @@ roll sha256:a5835325cf5cb37232e73ab5a984f6bcc03b2c0ad6cbb7d12ef3093ae3da3acb
 00133 migrations/00133_drop_owner_theme_avatar.sql sha256:7fb41970f2a4f4378d9342993240b2b2caf7119860531e25fc252f0b0c268ac7
 00134 migrations/00134_default_theme_set.sql sha256:db6c74885f3e24d5d5a430746b6279f13156b0865dfd7256aff1b88a3f1e80ba
 00135 migrations/00135_custom_theme_set.sql sha256:c22aa122e265d1044a464565ea4752a0de90d263b6212c191fdae4e522409ae7
-00136 migrations/00136_illustrated_default_theme_set.sql sha256:e65ef61614f9a83e16a5b7c1649d20d1f40bb6d64fb0e170cf48cbf519c5fd6d
+00136 migrations/00136_illustrated_default_theme_set.sql sha256:8ae3d7cabe444512a611ff76a6619fb38f96f08438b2495cb7b0790a19857740

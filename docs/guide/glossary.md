@@ -1,6 +1,6 @@
 # Glossary
 
-This page lists what each term in the console and the user guide means, and which page has the full explanation. Terms follow the wording of the default theme in the English interface; with a custom theme applied, the words on screen may differ.
+This page lists what each term in the console and the user guide means, and which page has the full explanation. Terms follow the interface's standard English wording. A theme can replace some of that wording (OffiCraft Illustrated, for example, rewrites several empty-list messages), so the words on screen may differ.
 
 ## People and roles
 
