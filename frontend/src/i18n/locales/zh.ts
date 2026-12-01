@@ -2444,8 +2444,7 @@ export const zh = {
     themeDialogTitle: "主題設定",
     themeDialogClose: "關閉",
     themeRestoreDefault: "恢復預設",
-    themeRestoreConfirm:
-      "改回預設的外觀：依時段切換（06:00 OffiCraft 插畫風・早上、11:30 OffiCraft 插畫風・中午、16:00 OffiCraft 插畫風・下午、18:30 OffiCraft 插畫風・晚上），並顯示應景主題；這台裝置的動畫改回自動。自訂主題不會被刪除。",
+    themeRestoreConfirm: "恢復成預設外觀？自訂主題會保留。",
     themeRestoreFailed: "恢復預設失敗，請再試一次。",
     themePick: "主題",
     themeBgMotion: "動畫",
