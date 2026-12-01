@@ -1564,6 +1564,18 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler: w.HandleListThemeSetsApiThemeSetsGet,
 			MCPTool: "list_theme_sets",
 		}),
+		Gated(principalAdminAgent, routeDef{
+			Method:  http.MethodPut,
+			Path:    "/api/theme-sets/{set_id}",
+			Handler: w.HandlePutThemeSetApiThemeSetsSetIdPut,
+			MCPTool: "put_theme_set",
+		}),
+		Gated(principalAdminAgent, routeDef{
+			Method:  "DELETE",
+			Path:    "/api/theme-sets/{set_id}",
+			Handler: w.HandleDeleteThemeSetApiThemeSetsSetIdDelete,
+			MCPTool: "delete_theme_set",
+		}),
 	}
 	out := make([]RouteSpec, len(rows))
 	for i, r := range rows {

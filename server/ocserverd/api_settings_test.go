@@ -1019,6 +1019,15 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantBody(t, data, want)
 		windowWantSetting(t, d, "display.theme_set", ptrTo(""))
 		windowWantSetting(t, d, "display.theme_schedule", ptrTo(deskDefaultSchedule00120))
+
+		if err := d.PutSetting("display.theme_set", "retired"); err != nil {
+			t.Fatalf("PutSetting: %v", err)
+		}
+		_, restarted, _, _ := apiTestStackOn(t, d, true)
+		if status, data := apiJSON(t, restarted, "PATCH", "/api/settings", owner, `{"display_theme_set":""}`); status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		windowWantSetting(t, d, "display.theme_set", ptrTo(""))
 	})
 
 	t.Run("clearing the owner name and the other text knobs answers 200 with them empty", func(t *testing.T) {
@@ -1382,6 +1391,8 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			{"a set id with a schedule", `{"display_theme_set":"office","display_theme_schedule":[{"start":"08:00","theme":"office-light"},{"start":"20:00","theme":"office"}]}`,
 				"display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"},
 			{"an empty set id with a schedule", `{"display_theme_set":"","display_theme_schedule":[]}`,
+				"display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"},
+			{"a set id with a malformed schedule", `{"display_theme_set":"office","display_theme_schedule":[{"start":"25:00","theme":"office"}]}`,
 				"display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

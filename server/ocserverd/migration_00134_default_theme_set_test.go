@@ -20,6 +20,7 @@ func TestMigration00134(t *testing.T) {
 		{"a schedule with one theme swapped stays the owner's own",
 			`[{"start":"06:00","theme":"modern-office-desk-day"},{"start":"16:00","theme":"office"},{"start":"18:30","theme":"modern-office-desk-night"}]`, "<absent>"},
 		{"a schedule switched off stays off", `[]`, "<absent>"},
+		{"an unparseable schedule stays the owner's own", "not json", "<absent>"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db := openMigratedTo(t, 133)

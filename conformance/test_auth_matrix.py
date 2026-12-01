@@ -854,6 +854,28 @@ MATRIX: dict[str, Route] = {
         path=lambda ctx, _i: "/api/themes/conf-missing-theme",
         overrides={"owner": 404, "admin_agent": 404},
     ),
+    # ── theme sets: same discipline as the custom-theme rows above ──────────
+    "GET /api/theme-sets": Route(requires="admin_agent"),
+    "PUT /api/theme-sets/{set_id}": Route(
+        requires="admin_agent",
+        path=lambda ctx, _i: "/api/theme-sets/conf-set-matrix",
+        # id disagrees with the path on purpose: refused for a reason that has
+        # nothing to do with identity, and nothing is stored.
+        body={
+            "id": "conf-set-other",
+            "name": {"zh": "conf", "en": "conf"},
+            "day_parts": [
+                {"start": "08:00", "theme": "office-light"},
+                {"start": "20:00", "theme": "office"},
+            ],
+        },
+        overrides={"owner": 422, "admin_agent": 422},
+    ),
+    "DELETE /api/theme-sets/{set_id}": Route(
+        requires="admin_agent",
+        path=lambda ctx, _i: "/api/theme-sets/conf-missing-set",
+        overrides={"owner": 404, "admin_agent": 404},
+    ),
     # ── members ──────────────────────────────────────────────────────────────
     "GET /api/members": Route(requires="machine"),
     "POST /api/members": Route(

@@ -586,6 +586,10 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			return
 		}
 	}
+	if body.DisplayThemeSet != nil && body.DisplayThemeSchedule != nil {
+		writeError(w, http.StatusUnprocessableEntity, themeSetWithScheduleRefusal)
+		return
+	}
 	var displayThemeSchedule []ThemeScheduleEntryDTO
 	if body.DisplayThemeSchedule != nil {
 		list, err := canonicalThemeSchedule(*body.DisplayThemeSchedule)
@@ -607,10 +611,6 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 	var displayThemeSet string
 	var followSet *ThemeSetDTO
 	if body.DisplayThemeSet != nil {
-		if body.DisplayThemeSchedule != nil {
-			writeError(w, http.StatusUnprocessableEntity, themeSetWithScheduleRefusal)
-			return
-		}
 		displayThemeSet = strings.TrimSpace(*body.DisplayThemeSet)
 		if displayThemeSet != "" {
 			set, err := listedThemeSetOn(s.dal.rdb, displayThemeSet)
@@ -838,6 +838,18 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		put(settingDisplayThemeSchedule, encodeThemeSchedule(schedule),
 			func() { s.displayThemeSchedule = schedule })
 		put(settingDisplayThemeSet, displayThemeSet, func() { s.displayThemeSet = displayThemeSet })
+	} else if body.DisplayThemeSet != nil && displayThemeSet == "" {
+		// A stored id this build does not list reads as "", so only the row
+		// tells whether "" still has something to clear.
+		stored, err := s.dal.GetSetting(settingDisplayThemeSet)
+		if err != nil {
+			unlockMu()
+			internalError(w, err)
+			return
+		}
+		if stored != nil && *stored != "" {
+			put(settingDisplayThemeSet, "", func() {})
+		}
 	}
 	if body.SuggestedRepliesReplyCard != nil {
 		put(settingSuggestedRepliesReplyCard, encodeSuggestedReplies(suggestedRepliesReplyCard),

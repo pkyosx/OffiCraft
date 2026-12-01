@@ -1566,5 +1566,19 @@
     "method": "GET",
     "path": "/api/theme-sets",
     "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "put_theme_set",
+    "method": "PUT",
+    "path": "/api/theme-sets/{set_id}",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": "delete_theme_set",
+    "method": "DELETE",
+    "path": "/api/theme-sets/{set_id}",
+    "requires": "admin_agent"
   }
 ]
