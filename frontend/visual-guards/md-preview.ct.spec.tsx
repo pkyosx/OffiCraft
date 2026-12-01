@@ -193,7 +193,7 @@ test("narrow 390: the whole preview panel, close button included, is inside the 
   await page.locator(".md-preview__close").click();
 });
 
-test("narrow 390: the page behind an open preview is held at the top, even when it was left scrolled before opening", async ({
+test("narrow 390: the page behind an open preview is held at the top, even when it was left scrolled before opening, except while a text field has focus, and is let go on close", async ({
   mount,
   page,
 }) => {
@@ -208,12 +208,27 @@ test("narrow 390: the page behind an open preview is held at the top, even when 
   expect(pageHeight).toBeGreaterThan(NARROW.height + 54);
   expect(await page.evaluate(() => window.scrollY)).toBe(54);
 
-  await mount(<MarkdownPreviewStory />);
+  const preview = await mount(<MarkdownPreviewStory />);
   await expect(page.locator(".md-preview__panel")).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 
   await page.evaluate(() => window.scrollTo(0, 54));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+
+  await page.evaluate(() => {
+    const field = document.createElement("textarea");
+    document.querySelector(".md-preview__panel")!.appendChild(field);
+    field.focus();
+    window.scrollTo(0, 54);
+  });
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(54);
+
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await preview.unmount();
+  await page.evaluate(() => window.scrollTo(0, 40));
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(40);
 });
 
 // DoD ② — a document taller than one screen is readable to its LAST line. The

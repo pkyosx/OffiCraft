@@ -66,6 +66,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import { authedAttachmentUrl } from "../api/http";
 import { attachmentShareLinkUrl, diffShareLinkUrl } from "../lib/shareLink";
+import { asTextField } from "../lib/unsavedInput";
 import { useShareHref } from "../hooks/useShareHref";
 import type { DiffParams } from "../lib/diffLink";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
@@ -930,17 +931,22 @@ export function MarkdownPreviewOverlay({
 // the old one, so a tap on the × that is drawn lands on the header instead
 // (measured on an iPhone). The cockpit never scrolls the document itself (every
 // page scrolls inside its own container), so the overlay keeps it at the top:
-// on open, in case the page was already left scrolled, and whenever it moves.
+// on open, in case the page was already left scrolled, and on window scroll and
+// resize. A scroll while a text field has focus is left alone: that is iOS
+// lifting the field above the keyboard, and pulling it back would hide it.
 function useDocumentScrollPinnedToTop() {
   useEffect(() => {
     const backToTop = () => {
       if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
     };
+    const onScroll = () => {
+      if (!asTextField(document.activeElement)) backToTop();
+    };
     backToTop();
-    window.addEventListener("scroll", backToTop);
+    window.addEventListener("scroll", onScroll);
     window.addEventListener("resize", backToTop);
     return () => {
-      window.removeEventListener("scroll", backToTop);
+      window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", backToTop);
     };
   }, []);

@@ -587,9 +587,16 @@ const REGISTRY = [
   {
     file: "components/MarkdownPreviewOverlay.tsx",
     kind: "addEventListener",
-    count: 13,
+    count: 15,
     verdict:
-      "keydown pager, wheel/touch/gesture zoom, resize, pointermove; all removed on unmount, and the overlay unmounts with whatever opened it",
+      "keydown pager, wheel/touch/gesture zoom, resize, pointermove, document scroll pin (window scroll/resize); all removed on unmount, and the overlay unmounts with whatever opened it",
+  },
+  {
+    file: "lib/unsavedInput.ts",
+    kind: "addEventListener",
+    count: 1,
+    verdict:
+      "document focusin that records a field's text when it gains focus; removed by the stop() its caller holds, and writes only that tracker's own map",
   },
   {
     file: "components/DocComments.tsx",
@@ -889,6 +896,12 @@ const REGISTRY = [
  * reach another. The eight rows below from `api/http.ts` are the answer to
  * that: the SSE transport is exactly where a per-room cache would be put. */
 const MODULE_STATE = [
+  {
+    file: "lib/unsavedInput.ts",
+    name: "unsavedWork",
+    verdict:
+      "the unsaved-work checks pages register so the stale-build reload waits; app-wide, added and removed by the page that holds the work, carries no conversation's value",
+  },
   {
     file: "lib/stillCanvas.ts",
     name: "stills",
