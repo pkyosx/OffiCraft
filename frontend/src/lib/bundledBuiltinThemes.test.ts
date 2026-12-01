@@ -1,14 +1,28 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { bundledBuiltinThemeLoaderFrom, loadBundledBuiltinTheme } from "./bundledBuiltinThemes";
 import { BUNDLED_BUILTIN_THEMES, NAV_TAB_KEYS, validateThemeBundleWith, type ThemeBundle } from "./themeBundleCore";
 import { validateWording } from "./themeWording";
 import { validateBundleAvatars } from "./themeAvatars";
 import { validateThemeBundle } from "./themeBundle";
 import { paintRecordFor } from "./themePaint";
+import { I18nProvider, useI18n } from "../i18n";
+import { __resetMock, __setMockNoAppearance } from "../api/mock";
+import { TOKEN_KEY } from "../api/auth";
+import { Avatar } from "../components/Avatar";
 
 const THEMES_DIR = resolve(__dirname, "../../../themes");
+
+const DESK_THEME_IDS = ["modern-office-desk-day", "modern-office-desk-dusk", "modern-office-desk-night"];
+const ILLUSTRATED_THEME_IDS = [
+  "officraft-illustrated-morning",
+  "officraft-illustrated-noon",
+  "officraft-illustrated-dusk",
+  "officraft-illustrated-night",
+];
 
 describe("bundledBuiltinThemeLoaderFrom", () => {
   const day: ThemeBundle = { id: "modern-office-desk-day", name: "Day", colors: {} };
@@ -40,13 +54,13 @@ function pngHeader(dataUrl: string) {
 }
 
 describe("the shipped bundled built-in themes", () => {
-  const deskAssistants = BUNDLED_BUILTIN_THEMES.map(
-    ({ id }) =>
+  const deskAssistants = DESK_THEME_IDS.map(
+    (id) =>
       (JSON.parse(readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")) as ThemeBundle)
         .avatars?.assistant
   );
 
-  it("all draw the assistant as one square opaque PNG", () => {
+  it("the desk themes all draw the assistant as one square opaque PNG", () => {
     expect(new Set(deskAssistants).size).toBe(1);
     const [assistant] = deskAssistants;
     expect(assistant).toMatch(/^data:image\/png;base64,/);
@@ -88,6 +102,93 @@ describe("the shipped bundled built-in themes", () => {
       expect(validateThemeBundle({ ...bundle, name: "copy" })).toBe(
         `theme: id "${id}" is reserved for a built-in theme`
       );
+    });
+  }
+
+  const ROLE_STATES = [
+    ["staff", "idle"],
+    ["staff", "waiting"],
+    ["staff", "busy"],
+    ["outsource", "idle"],
+    ["outsource", "waiting"],
+    ["outsource", "busy"],
+    ["assistant", "idle"],
+    ["assistant", "waiting"],
+    ["assistant", "busy"],
+  ] as const;
+
+  it("the illustrated themes all draw each role, and each role in each state, with one same picture", () => {
+    const illustrated = ILLUSTRATED_THEME_IDS.map(
+      (id) => JSON.parse(readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")) as ThemeBundle
+    );
+    const slots = [
+      ...(["staff", "outsource", "assistant"] as const).map((kind) => ({
+        slot: kind,
+        pictures: illustrated.map((bundle) => bundle.avatars?.[kind]),
+      })),
+      ...ROLE_STATES.map(([kind, state]) => ({
+        slot: `${kind} ${state}`,
+        pictures: illustrated.map((bundle) => bundle.avatarStates?.[kind]?.[state]),
+      })),
+    ];
+    for (const { slot, pictures } of slots) {
+      expect(new Set(pictures).size, slot).toBe(1);
+      expect(pictures[0], slot).toMatch(/^data:image\//);
+    }
+  });
+
+  afterEach(() => {
+    cleanup();
+    localStorage.clear();
+    for (const { name } of Array.from(document.documentElement.attributes)) {
+      document.documentElement.removeAttribute(name);
+    }
+  });
+
+  for (const id of ILLUSTRATED_THEME_IDS) {
+    it(`under ${id}, a member with no image of their own shows the theme's picture for their role and state, a different one for each`, async () => {
+      const bundle = JSON.parse(
+        readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")
+      ) as ThemeBundle;
+      __resetMock();
+      __setMockNoAppearance();
+      localStorage.clear();
+      localStorage.setItem(TOKEN_KEY, "live-owner-token");
+      let ctx = null as unknown as ReturnType<typeof useI18n>;
+      function Capture() {
+        ctx = useI18n();
+        return null;
+      }
+      let view!: ReturnType<typeof render>;
+      await act(async () => {
+        view = render(
+          createElement(
+            I18nProvider,
+            null,
+            createElement(Capture),
+            ...ROLE_STATES.map(([kind, state]) =>
+              createElement(
+                "div",
+                { key: `${kind}-${state}`, "data-testid": `${kind}-${state}` },
+                createElement(Avatar, { kind, state })
+              )
+            )
+          )
+        );
+      });
+      act(() => ctx.setTheme(id));
+      await waitFor(() => expect(ctx.shownThemeBundle?.id).toBe(id));
+
+      const shownAll = ROLE_STATES.map(([kind, state]) => {
+        const shown = view
+          .getByTestId(`${kind}-${state}`)
+          .querySelector("img.avatar__img")
+          ?.getAttribute("src");
+        expect(shown, `${kind} ${state}`).toBe(bundle.avatarStates?.[kind]?.[state]);
+        expect(shown, `${kind} ${state}`).not.toBe(bundle.avatars?.[kind]);
+        return shown;
+      });
+      expect(new Set(shownAll).size).toBe(9);
     });
   }
 });

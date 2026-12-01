@@ -3,7 +3,7 @@
 // + injection block), friendly grouped colour editing, and the 用詞 (wording)
 // overlay editor round-trip.
 
-import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, vi, afterEach, onTestFinished } from "vitest";
 
 vi.mock("../lib/seasonalSchedule", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/seasonalSchedule")>()),
@@ -49,6 +49,7 @@ import { THEME_COLOR_TOKENS } from "../styles/themeTokens.generated";
 import { MESSAGE_KEYS } from "../i18n/messageKeys.generated";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
+import { en } from "../i18n/locales/en";
 import { makeMessages } from "../i18n/compose";
 import { ThemeSettings } from "./ThemeSettings";
 import { tokenMeta } from "../lib/themeTokenMeta";
@@ -411,6 +412,10 @@ describe("ThemeSettings · import", () => {
       zh.themeIdentity.deskDay,
       zh.themeIdentity.deskDusk,
       zh.themeIdentity.deskNight,
+      "OffiCraft 插畫風・早上",
+      "OffiCraft 插畫風・中午",
+      "OffiCraft 插畫風・下午",
+      "OffiCraft 插畫風・晚上",
     ]);
     for (const row of builtinRows) expect(row.textContent).not.toContain(SENTINEL);
   });
@@ -1811,6 +1816,10 @@ describe("ThemeSettings · appearance", () => {
       ["modern-office-desk-day", zh.themeIdentity.deskDay],
       ["modern-office-desk-dusk", zh.themeIdentity.deskDusk],
       ["modern-office-desk-night", zh.themeIdentity.deskNight],
+      ["officraft-illustrated-morning", "OffiCraft 插畫風・早上"],
+      ["officraft-illustrated-noon", "OffiCraft 插畫風・中午"],
+      ["officraft-illustrated-dusk", "OffiCraft 插畫風・下午"],
+      ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
       ["aaa", spoof],
       ["zzz", "000 更前面"],
     ]);
@@ -1819,6 +1828,25 @@ describe("ThemeSettings · appearance", () => {
     expect(document.documentElement.dataset.theme).toBe("office-light");
     fireEvent.change(themeSelect(utils), { target: { value: "office" } });
     expect(document.documentElement.dataset.theme).toBe("office");
+  });
+
+  it("in English, names every built-in theme in English", async () => {
+    localStorage.setItem("oc.language", "en");
+    onTestFinished(() => localStorage.removeItem("oc.language"));
+    const utils = await renderManage();
+    const picker = utils.getByRole("combobox", { name: en.settings.themePick }) as HTMLSelectElement;
+
+    expect(Array.from(picker.options).map((o) => [o.value, o.textContent])).toEqual([
+      ["office", "Office · Dark (no background)"],
+      ["office-light", "Office · Light (no background)"],
+      ["modern-office-desk-day", "Office · Morning light"],
+      ["modern-office-desk-dusk", "Office · Dusk"],
+      ["modern-office-desk-night", "Office · Night lamp"],
+      ["officraft-illustrated-morning", "OffiCraft Illustrated · Morning"],
+      ["officraft-illustrated-noon", "OffiCraft Illustrated · Noon"],
+      ["officraft-illustrated-dusk", "OffiCraft Illustrated · Afternoon"],
+      ["officraft-illustrated-night", "OffiCraft Illustrated · Night"],
+    ]);
   });
 
   it("shows a built-in's own colours and a custom theme's canvas image as the thumbnail, fetching each custom theme once", async () => {
@@ -2010,6 +2038,10 @@ describe("ThemeSettings · appearance", () => {
       ["modern-office-desk-day", zh.themeIdentity.deskDay],
       ["modern-office-desk-dusk", zh.themeIdentity.deskDusk],
       ["modern-office-desk-night", zh.themeIdentity.deskNight],
+      ["officraft-illustrated-morning", "OffiCraft 插畫風・早上"],
+      ["officraft-illustrated-noon", "OffiCraft 插畫風・中午"],
+      ["officraft-illustrated-dusk", "OffiCraft 插畫風・下午"],
+      ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
       ["dusk", "黃昏"],
     ]);
   });
@@ -2083,6 +2115,10 @@ describe("ThemeSettings · switch by time of day", () => {
       ["modern-office-desk-day", zh.themeIdentity.deskDay],
       ["modern-office-desk-dusk", zh.themeIdentity.deskDusk],
       ["modern-office-desk-night", zh.themeIdentity.deskNight],
+      ["officraft-illustrated-morning", "OffiCraft 插畫風・早上"],
+      ["officraft-illustrated-noon", "OffiCraft 插畫風・中午"],
+      ["officraft-illustrated-dusk", "OffiCraft 插畫風・下午"],
+      ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
       ["dusk", "黃昏"],
     ]);
     expect(section(utils).getAllByTestId("ts-thumb")).toHaveLength(3);
