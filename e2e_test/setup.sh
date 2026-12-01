@@ -281,7 +281,7 @@ echo "[setup] display_seasonal_theme=false"
 # Illustrated, whose themes rewrite empty-state and history wording that specs
 # assert on. The office themes change no wording.
 THEME_SET=$(curl -sf -X PATCH "$OC_E2E_BASE/api/settings" -H "Authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"display_theme_set":"office"}' \
+  -H 'content-type: application/json' -d '{"display_theme_set":"office","display_theme":"modern-office-desk-day"}' \
   | py -c 'import sys,json;print(json.load(sys.stdin).get("display_theme_set"))' || true)
 if [ "$THEME_SET" != "office" ]; then
   echo "[setup] FATAL: could not set display_theme_set to office (server reported '${THEME_SET:-<no response>}')." >&2

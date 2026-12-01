@@ -2,7 +2,7 @@
 
 After reading this page, you can recognize the name and purpose of every tab, section and field in the console, and look up the details and exceptions that apply when you use them. When you want step-by-step instructions, each section links to the page that covers them.
 
-The screens and wording on this page follow the default time-of-day theme and the English interface. A custom theme can replace the interface wording; after that, the text on screen will differ from this page. See [Themes (look and wording)](theme.md).
+The screenshots on this page use the Office time-of-day theme, and the quoted wording is the interface's standard English wording. A theme can replace some of that wording (OffiCraft Illustrated, the default for a new studio, rewrites several empty-list messages), so the words on screen may differ from this page. See [Themes (look and wording)](theme.md).
 
 ## Overall layout
 
