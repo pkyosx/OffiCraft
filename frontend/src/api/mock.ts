@@ -304,9 +304,11 @@ import { isBuiltinTheme, isBundledBuiltinTheme } from "../lib/themeBundleCore";
 import {
   DEFAULT_DISPLAY_THEME,
   DEFAULT_THEME_SCHEDULE,
+  DEFAULT_THEME_SET,
   MIN_SCHEDULE_ENTRIES,
   themeScheduleProblem,
 } from "../lib/themeSchedule";
+import { BUILTIN_THEME_SETS, availableThemeSets, type ThemeSet } from "../lib/themeSets";
 import { TERMINAL_TASK_STATUSES } from "../lib/taskStatus";
 
 // The always-present server-self machine id (mirrors the server seed):
@@ -2841,6 +2843,7 @@ const DEFAULT_MOCK_SETTINGS = {
     start: string;
     theme: string;
   }[],
+  display_theme_set: DEFAULT_THEME_SET as string,
   // The first-run onboarding report (T-ba62). Null in the mock and staying
   // that way: mock mode is a healthy studio, and a seeded FAILED report would
   // hang the "your studio is broken" banner over every mock page. Declared
@@ -7611,6 +7614,10 @@ const mockApiImpl = {
     return [...mockThemes.values()].map((t) => ({ id: t.id, name: t.name }));
   },
 
+  async listThemeSets(): Promise<ThemeSet[]> {
+    return structuredClone(mockListedThemeSets());
+  },
+
   async getTheme(id: string): Promise<ThemeBundle> {
     const found = mockThemes.get(id);
     if (!found) {
@@ -7695,7 +7702,9 @@ const mockApiImpl = {
     const left = mockServerSettings.display_theme_schedule.filter((e) => e.theme !== id);
     const scheduleBefore = mockServerSettings.display_theme_schedule.length;
     mockServerSettings.display_theme_schedule = left.length < MIN_SCHEDULE_ENTRIES ? [] : left;
-    if (displayThemeReset || mockServerSettings.display_theme_schedule.length !== scheduleBefore) {
+    const scheduleChanged = mockServerSettings.display_theme_schedule.length !== scheduleBefore;
+    if (scheduleChanged) mockServerSettings.display_theme_set = "";
+    if (displayThemeReset || scheduleChanged) {
       emitTopic("settings");
     }
     return {
@@ -7703,6 +7712,7 @@ const mockApiImpl = {
       deleted: true,
       displayThemeReset,
       displayThemeSchedule: structuredClone(mockServerSettings.display_theme_schedule),
+      displayThemeSet: mockServerSettings.display_theme_set,
     };
   },
 
@@ -7714,6 +7724,23 @@ const mockApiImpl = {
     patch: ServerSettingsPatch
   ): Promise<ServerSettingsView> {
     // Validate BOTH fields before writing anything (server parity).
+    if (patch.displayThemeSet !== undefined) {
+      if (patch.displayThemeSchedule !== undefined) {
+        throw mockApiError(
+          "http 422 for PATCH /api/settings",
+          422,
+          "display_theme_set and display_theme_schedule cannot be sent together: a theme set brings its own schedule"
+        );
+      }
+      const id = patch.displayThemeSet.trim();
+      if (id !== "" && !mockListedThemeSets().some((s) => s.id === id)) {
+        throw mockApiError(
+          "http 422 for PATCH /api/settings",
+          422,
+          `display_theme_set must be "" or a theme set id list_theme_sets lists: "${id}"`
+        );
+      }
+    }
     if (patch.ownerTokenTtl !== undefined && !TOKEN_TTL_CHOICES.has(patch.ownerTokenTtl)) {
       throw mockApiError(
         "http 422 for PATCH /api/settings",
@@ -8231,6 +8258,15 @@ const mockApiImpl = {
         );
       }
       mockServerSettings.display_theme_schedule = list.sort((a, b) => (a.start < b.start ? -1 : 1));
+      mockServerSettings.display_theme_set = "";
+    }
+    if (patch.displayThemeSet !== undefined) {
+      const id = patch.displayThemeSet.trim();
+      if (id !== "") {
+        const set = mockListedThemeSets().find((s) => s.id === id);
+        mockServerSettings.display_theme_schedule = set!.dayParts.map((e) => ({ ...e }));
+      }
+      mockServerSettings.display_theme_set = id;
     }
     // onboarding_dismissed (T-0648) — server parity: the stamp lives ON the
     // report row, and only a `failed` report has a banner up to close. Every
@@ -8993,6 +9029,14 @@ const MOCK_ACCELERATED_STOP_NEEDS_LIVE_SESSION =
 export function __setMockNoAppearance(): void {
   mockServerSettings.display_theme = "";
   mockServerSettings.display_theme_schedule = [];
+  mockServerSettings.display_theme_set = "";
+}
+
+function mockListedThemeSets(): ThemeSet[] {
+  return availableThemeSets(
+    BUILTIN_THEME_SETS,
+    (id) => isBuiltinTheme(id) || isBundledBuiltinTheme(id) || mockThemes.has(id)
+  );
 }
 
 export function __resetMock(): void {

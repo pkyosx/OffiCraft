@@ -2440,6 +2440,8 @@ export const zh = {
     themeBgMotionAuto: "自動",
     themeBgMotionPlay: "播放",
     themeBgMotionStill: "靜止",
+    themeScheduleSet: "套組",
+    themeScheduleSetCustom: "自訂",
     themeScheduleStart: "開始時間",
     themeScheduleTheme: "主題",
     themeScheduleAdd: "新增時段",

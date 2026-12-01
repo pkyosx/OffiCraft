@@ -25,6 +25,8 @@ export const DEFAULT_THEME_SCHEDULE: readonly ThemeScheduleEntry[] = [
   { start: "16:00", theme: "modern-office-desk-dusk" },
   { start: "18:30", theme: "modern-office-desk-night" },
 ];
+/** display_theme_set under the default: the set whose day parts are DEFAULT_THEME_SCHEDULE. */
+export const DEFAULT_THEME_SET = "office";
 /** display_theme under the default: what shows if the schedule is turned off. */
 export const DEFAULT_DISPLAY_THEME = "modern-office-desk-day";
 

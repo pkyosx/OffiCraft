@@ -3375,6 +3375,7 @@ export interface paths {
          *     - `display_language`: Cockpit language, and the language every member writes to the owner in from its next boot; "" resets it to unset.
          *     - `display_theme`: Cockpit theme: "" (unset), a built-in id (office, office-light, modern-office-desk-day / -dusk / -night), or an existing custom theme id.
          *     - `display_theme_schedule`: Replaces the time-of-day theme schedule wholesale. Each entry `{start: "HH:MM", theme}` shows `theme` from `start` (viewer-local) until the next entry's start, wrapping past midnight; themes as for display_theme. It overrides display_theme on screen without changing it. [] turns it off; null or omitted leaves it unchanged. Deleting a custom theme drops its entries, and the whole schedule if fewer than 2 remain.
+         *     - `display_theme_set`: Switches the schedule to a built-in theme set by id (list_theme_sets lists them): the schedule becomes the set's day parts and the id is remembered; "" marks the current schedule as the owner's own. Not together with display_theme_schedule, and a display_theme_schedule write resets it to "".
          *     - `display_wide`: true lifts the centred ~1040px content column (the side gutters stay).
          *     - `display_seasonal_theme`: true shows the release's holiday theme during its built-in date window, over the schedule and display_theme; no effect outside the window.
          *     - `notice_pct`, `handover_pct`: Context-usage % of the two offboard points: notice = soft notice (the agent works the offboard sequence, then calls report_stopped itself); handover = final notice, where the automatic handover fires. Checked against each agent's latest context reading, so lowering one below a member's current usage starts its offboard on the next reconcile pass.
@@ -4344,6 +4345,27 @@ export interface paths {
          *     - Accepted while the task is closed; the last three revisions stay restorable. 404 unknown task.
          */
         post: operations["handle_update_task_title_api_tasks__task_id__title_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/theme-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the built-in theme sets — id, name and day parts — that update_settings `display_theme_set` switches the time-of-day schedule to (owner/admin).
+         * @description - Every theme set this release ships whose themes all exist, in the order the cockpit offers them.
+         *     - Switch to one with update_settings `display_theme_set: "<id>"`; get_settings `display_theme_set` says which one the schedule follows ("" = the owner's own schedule, or none).
+         */
+        get: operations["handle_list_theme_sets_api_theme_sets_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10375,6 +10397,12 @@ export interface components {
              */
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][];
             /**
+             * Display Theme Set
+             * @description The built-in theme set the time-of-day schedule follows, by id (GET /api/theme-sets lists them), or "" when the schedule is the owner's own or off. While it names a set, display_theme_schedule reads as that set's day parts as THIS release defines them, so a set whose day parts change in a later release is followed without a write; an id the release no longer ships reads as "" with the schedule as last stored. A fresh studio starts on `office`, today's default schedule.
+             * @default
+             */
+            display_theme_set: string;
+            /**
              * Display Wide
              * @description Whether the cockpit uses the WIDE layout — the centred ~1040px content column is lifted, the side gutters stay (T-756f). false (the default) = the narrow centred column, the shipped look. Same dual-layer contract as display_theme: the frontend keeps a localStorage cache for the pre-auth paint and reconciles this server value in at login and on every `settings` event as the cross-device source of truth.
              * @default false
@@ -10658,6 +10686,11 @@ export interface components {
              * @description Replace the time-of-day theme schedule wholesale. [] turns it off. Otherwise 2 to 6 entries; each `start` must be `HH:MM` (00:00 through 23:59) and unique, each `theme` a built-in theme id (office, office-light, modern-office-desk-day / -dusk / -night) or the id of a custom theme that ALREADY EXISTS. Anything else is a 422 that writes nothing. Stored and returned sorted by start. 🔴 null is NOT "clear": an omitted field and an explicit null both mean LEAVE THE SCHEDULE UNCHANGED. To turn it off, send [].
              */
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][] | null;
+            /**
+             * Display Theme Set
+             * @description Switch the time-of-day schedule to a built-in theme set by id (GET /api/theme-sets lists them): the schedule becomes that set's day parts and the id is remembered, in one write. "" keeps the schedule as it is and marks it as the owner's own. An id that is not a listed set is a 422 that writes nothing, and so is sending it together with display_theme_schedule. A display_theme_schedule write without it resets this to "". null or omitted leaves it unchanged.
+             */
+            display_theme_set?: string | null;
             /**
              * Display Wide
              * @description Turn the WIDE cockpit layout on/off (T-756f) — true lifts the centred ~1040px content column (the side gutters stay), false restores it. A plain boolean with no unset state: omit the field to leave it unchanged.
@@ -12668,6 +12701,11 @@ export interface components {
              * @description The schedule as it stands after the delete. The server removes every entry naming the deleted theme and clears the schedule when fewer than 2 entries would remain, in the same transaction; this is that result, so the cockpit can adopt it without re-reading settings.
              */
             display_theme_schedule?: components["schemas"]["ThemeScheduleEntryDTO"][];
+            /**
+             * Display Theme Set
+             * @description display_theme_set as it stands after the delete: "" when the delete changed the schedule, since a set is never followed with entries removed; otherwise unchanged.
+             */
+            display_theme_set?: string;
             /** Id */
             id: string;
         };
@@ -12680,6 +12718,27 @@ export interface components {
             start: string;
             /** Theme */
             theme: string;
+        };
+        /**
+         * ThemeSetDTO
+         * @description One built-in theme set: a named time-of-day schedule picked in one go. `id` is what display_theme_set takes; `day_parts` is exactly what display_theme_schedule becomes, 2 to 6 entries sorted by start, each `theme` a theme id. The shape is the one the release's own set list is written in, so a future owner-made set can take the same form.
+         */
+        ThemeSetDTO: {
+            /** Day Parts */
+            day_parts: components["schemas"]["ThemeScheduleEntryDTO"][];
+            /** Id */
+            id: string;
+            name: components["schemas"]["ThemeSetNameDTO"];
+        };
+        /**
+         * ThemeSetNameDTO
+         * @description A theme set's display name in each cockpit language.
+         */
+        ThemeSetNameDTO: {
+            /** En */
+            en: string;
+            /** Zh */
+            zh: string;
         };
         /**
          * ThemeFetchDTO
@@ -23424,6 +23483,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskWriteReceiptDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_list_theme_sets_api_theme_sets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThemeSetDTO"][];
                 };
             };
             /** @description Validation error (unified error envelope). */

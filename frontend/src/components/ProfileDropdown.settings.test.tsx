@@ -128,10 +128,10 @@ describe("ProfileDropdown · preferences scope", () => {
       expect((await api.getServerSettings()).displayTheme).toBe("office-light")
     );
     fireEvent.click(within(dialog).getByRole("switch", { name: zh.settings.themeSchedule }));
-    fireEvent.click(within(dialog).getByRole("button", { name: zh.settings.themeScheduleSave }));
     await waitFor(async () =>
       expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(3)
     );
+    await within(dialog).findByLabelText(`${zh.settings.themeScheduleStart} 1`);
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(utils.queryByRole("dialog")).toBeNull();

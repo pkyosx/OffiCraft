@@ -2393,6 +2393,8 @@ export const en: Dict = {
     themeBgMotionAuto: "Auto",
     themeBgMotionPlay: "Play",
     themeBgMotionStill: "Still",
+    themeScheduleSet: "Set",
+    themeScheduleSetCustom: "Custom",
     themeScheduleStart: "Starts at",
     themeScheduleTheme: "Theme",
     themeScheduleAdd: "Add a time slot",

@@ -10,6 +10,7 @@
 import type { DiffParams } from "../lib/diffLink";
 import type { AvatarState, ThemeBundle } from "../lib/themeBundle";
 import type { ThemeScheduleEntry } from "../lib/themeSchedule";
+import type { ThemeSet } from "../lib/themeSets";
 import type {
   Member,
   MemberActivity,
@@ -1278,6 +1279,9 @@ export interface ThemeDeleteResult {
   /** The schedule after the server pruned the deleted theme out of it;
    * undefined from a server that has no schedule. */
   displayThemeSchedule?: ThemeScheduleEntry[];
+  /** The theme set the schedule follows after that prune; "" once the prune
+   * changed it. Undefined from a server that has no theme sets. */
+  displayThemeSet?: string;
 }
 
 /** The owner-adjustable server settings in view-model form (`/api/settings`). */
@@ -1442,6 +1446,9 @@ export interface ServerSettingsView {
   displaySeasonalTheme: boolean;
   /** display_theme_schedule, sorted by start; [] = no schedule. */
   displayThemeSchedule: ThemeScheduleEntry[];
+  /** The theme set the schedule follows (listThemeSets), "" = the owner's own
+   * schedule or none. */
+  displayThemeSet: string;
   /** The automatic first-run onboarding report (T-ba62), or null when
    * onboarding never ran on this server (an install predating it, or a
    * database that already had a password). This is how the cockpit can say
@@ -1580,8 +1587,12 @@ export interface ServerSettingsPatch {
   displayWide?: boolean;
   /** Turn the built-in seasonal theme on/off. Omit to leave it unchanged. */
   displaySeasonalTheme?: boolean;
-  /** Replace the schedule wholesale; [] turns it off. */
+  /** Replace the schedule wholesale; [] turns it off. Resets displayThemeSet
+   * to "". */
   displayThemeSchedule?: ThemeScheduleEntry[];
+  /** Follow a theme set: the schedule becomes its day parts. "" keeps the
+   * schedule as the owner's own. Never sent with displayThemeSchedule. */
+  displayThemeSet?: string;
   /** Dismiss (true) or un-dismiss (false) the first-run onboarding banner
    * (T-0648) — it stamps / clears `dismissedAt` on the ONE onboarding report,
    * so 「不再顯示」 outlives the tab it was pressed in. 409 when there is no
@@ -3452,6 +3463,8 @@ export interface Api {
    * {@link getTheme}.
    */
   listThemes(): Promise<ThemeListItem[]>;
+  /** The built-in theme sets whose themes all exist (`GET /api/theme-sets`). */
+  listThemeSets(): Promise<ThemeSet[]>;
   /**
    * Read ONE saved custom theme IN FULL (`GET /api/themes/{theme_id}`) — the
    * per-item read that makes "edit one theme" possible without pulling every

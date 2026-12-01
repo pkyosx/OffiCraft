@@ -8,12 +8,14 @@ import {
   type ThemeBundle,
 } from "../lib/themeBundle";
 import {
-  DEFAULT_THEME_SCHEDULE,
+  DEFAULT_THEME_SET,
   MAX_SCHEDULE_ENTRIES,
   MIN_SCHEDULE_ENTRIES,
   themeScheduleProblem,
   type ThemeScheduleEntry,
 } from "../lib/themeSchedule";
+import type { ThemeSet } from "../lib/themeSets";
+import { api } from "../api";
 import { BG_MOTIONS, type BgMotion } from "../lib/stillCanvas";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { ChevronRightIcon, CloseIcon, TrashIcon } from "./icons";
@@ -213,6 +215,60 @@ export function ThemeEntryRow({ onOpen }: { onOpen: () => void }) {
   );
 }
 
+const CUSTOM_SET = "";
+
+/** 套組 over the schedule rows: the set the server says the schedule follows,
+ * or 自訂 for the owner's own schedule and for rows edited but not saved.
+ * Picking a set has the server replace the schedule with its day parts. */
+function ThemeSetSelect({
+  rows,
+  disabled,
+  onPick,
+}: {
+  rows: readonly ThemeScheduleEntry[];
+  disabled: boolean;
+  onPick: (id: string) => void;
+}) {
+  const { t, language, themeSchedule, themeSet, themeList } = useI18n();
+  const [sets, setSets] = useState<ThemeSet[]>([]);
+  const themeIds = themeList.map((b) => b.id).join(",");
+  useEffect(() => {
+    let alive = true;
+    api
+      .listThemeSets()
+      .then((next) => alive && setSets(next))
+      .catch((e) => console.warn("theme sets: load failed", e));
+    return () => {
+      alive = false;
+    };
+  }, [themeIds]);
+  const edited = JSON.stringify(rows) !== JSON.stringify(themeSchedule);
+  const current = !edited && sets.some((set) => set.id === themeSet) ? themeSet : CUSTOM_SET;
+  return (
+    <div className="param-row">
+      <div className="param-row__body">
+        <span className="param-row__name">{t.settings.themeScheduleSet}</span>
+      </div>
+      <select
+        className="param-select"
+        aria-label={t.settings.themeScheduleSet}
+        value={current}
+        disabled={disabled}
+        onChange={(e) => {
+          if (e.target.value !== CUSTOM_SET) onPick(e.target.value);
+        }}
+      >
+        {sets.map((set) => (
+          <option key={set.id} value={set.id}>
+            {set.name[language]}
+          </option>
+        ))}
+        {current === CUSTOM_SET && <option value={CUSTOM_SET}>{t.settings.themeScheduleSetCustom}</option>}
+      </select>
+    </div>
+  );
+}
+
 function ThemeOptions() {
   const { t, themeList } = useI18n();
   return (
@@ -242,6 +298,7 @@ function ThemeAppearance({
     setTheme,
     themeSchedule,
     setThemeSchedule,
+    applyThemeSet,
     seasonalTheme,
     setSeasonalTheme,
     bgMotion,
@@ -255,17 +312,13 @@ function ThemeAppearance({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<"" | "saved" | "start" | "duplicate" | "failed">("");
 
-  const save = async (next: ThemeScheduleEntry[]) => {
-    const problem = themeScheduleProblem(next);
-    if (problem === "start" || problem === "duplicate") {
-      setStatus(problem);
-      return;
-    }
+  const save = async (write: () => Promise<ThemeScheduleEntry[]>) => {
     setBusy(true);
     setStatus("");
     try {
-      setDraft(draftOf(await setThemeSchedule(next)));
-      setStatus(next.length ? "saved" : "");
+      const saved = await write();
+      setDraft(draftOf(saved));
+      setStatus(saved.length ? "saved" : "");
     } catch (e) {
       console.warn("theme schedule: save failed", e);
       setStatus("failed");
@@ -274,14 +327,21 @@ function ThemeAppearance({
     }
   };
 
-  // A saved schedule switches off once the server has cleared it; a failed
-  // clear leaves the switch on.
+  const saveRows = (next: ThemeScheduleEntry[]) => {
+    const problem = themeScheduleProblem(next);
+    if (problem === "start" || problem === "duplicate") {
+      setStatus(problem);
+      return;
+    }
+    void save(() => setThemeSchedule(next));
+  };
+
   const toggleSchedule = () => {
     setStatus("");
     if (draft === null) {
-      setDraft([...DEFAULT_THEME_SCHEDULE]);
+      void save(() => applyThemeSet(DEFAULT_THEME_SET));
     } else if (themeSchedule.length) {
-      void save([]);
+      saveRows([]);
     } else {
       setDraft(null);
     }
@@ -310,6 +370,17 @@ function ThemeAppearance({
           <span className="set-toggle__knob" />
         </button>
       </div>
+      {!draft && status === "failed" && (
+        <div className="set-error">{t.settings.themeScheduleSaveFailed}</div>
+      )}
+
+      {draft && (
+        <ThemeSetSelect
+          rows={draft}
+          disabled={busy}
+          onPick={(id) => void save(() => applyThemeSet(id))}
+        />
+      )}
 
       {draft ? (
         <div className="param-row param-row--stacked ts-schedule" data-testid="theme-schedule">
@@ -364,7 +435,7 @@ function ThemeAppearance({
               type="button"
               className="doc-btn doc-btn--accent"
               disabled={busy}
-              onClick={() => void save(draft)}
+              onClick={() => saveRows(draft)}
             >
               {t.settings.themeScheduleSave}
             </button>

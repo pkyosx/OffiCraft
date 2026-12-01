@@ -1602,6 +1602,8 @@ export const MESSAGE_KEYS: readonly string[] = [
   "settings.themeScheduleSave",
   "settings.themeScheduleSaveFailed",
   "settings.themeScheduleSaved",
+  "settings.themeScheduleSet",
+  "settings.themeScheduleSetCustom",
   "settings.themeScheduleStart",
   "settings.themeScheduleTheme",
   "settings.themeTabAppearance",

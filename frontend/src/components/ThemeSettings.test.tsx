@@ -16,6 +16,31 @@ vi.mock("../lib/seasonalSchedule", async (importOriginal) => ({
     },
   ],
 }));
+vi.mock("../lib/themeSets", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/themeSets")>();
+  return {
+    ...real,
+    BUILTIN_THEME_SETS: [
+      ...real.BUILTIN_THEME_SETS,
+      {
+        id: "octopus",
+        name: { zh: "小章魚", en: "Octopus" },
+        dayParts: [
+          { start: "06:00", theme: "octopus-day" },
+          { start: "18:00", theme: "octopus-night" },
+        ],
+      },
+      {
+        id: "dusk-desk",
+        name: { zh: "黃昏桌", en: "Dusk desk" },
+        dayParts: [
+          { start: "07:00", theme: "modern-office-desk-day" },
+          { start: "17:00", theme: "dusk" },
+        ],
+      },
+    ],
+  };
+});
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -233,6 +258,13 @@ const appearancePanel = (utils: ReturnType<typeof render>) =>
 /** Make `id` the selected theme through 外觀's 主題 select. */
 async function pickTheme(utils: ReturnType<typeof render>, id: string) {
   fireEvent.change(themeSelect(utils), { target: { value: id } });
+  await settle();
+}
+
+/** 依時段切換 on — a settings PATCH that follows the default set. */
+async function turnOnSchedule(utils: ReturnType<typeof render>) {
+  fireEvent.click(utils.getByRole("switch", { name: s.themeSchedule }));
+  await settle();
   await settle();
 }
 
@@ -1814,7 +1846,7 @@ describe("ThemeSettings · appearance", () => {
     expect(card().style.backgroundColor).toBe(cssColor(officeLightTheme.colors["--color-card"]));
 
     const getTheme = vi.spyOn(api, "getTheme");
-    fireEvent.click(utils.getByRole("switch", { name: s.themeSchedule }));
+    await turnOnSchedule(utils);
     const rowTheme = (n: number) => utils.getByLabelText(`${s.themeScheduleTheme} ${n}`);
     const rowThumb = (n: number) =>
       rowTheme(n).closest(".ts-schedule-row")!.querySelector<HTMLElement>(".ts-thumb")!;
@@ -1976,6 +2008,10 @@ describe("ThemeSettings · switch by time of day", () => {
     utils.getByRole("switch", { name: s.themeSchedule });
   const startInputs = (utils: ReturnType<typeof render>) =>
     utils.queryAllByLabelText(new RegExp(`^${s.themeScheduleStart} \\d$`)) as HTMLInputElement[];
+  const setSelect = (utils: ReturnType<typeof render>) =>
+    utils.getByRole("combobox", { name: s.themeScheduleSet }) as HTMLSelectElement;
+  const setOptions = (utils: ReturnType<typeof render>) =>
+    Array.from(setSelect(utils).options).map((o) => [o.value, o.textContent]);
   const rows = (utils: ReturnType<typeof render>) =>
     startInputs(utils).map((input, i) => [
       input.value,
@@ -1988,21 +2024,42 @@ describe("ThemeSettings · switch by time of day", () => {
     return renderManage();
   }
 
-  it("turning it on swaps the 主題 select for the default desk schedule to edit and saves nothing until the schedule is saved", async () => {
+  it("turning it on saves the 辦公室 set, shows its rows in place of the 主題 select and names it in 套組; a refused turn-on stays off and says so", async () => {
     const utils = await renderWithDusk();
     expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("false");
     expect(startInputs(utils)).toEqual([]);
     expect(themeSelect(utils)).toBeTruthy();
-    const patch = vi.spyOn(api, "patchServerSettings");
+    const patch = vi
+      .spyOn(api, "patchServerSettings")
+      .mockRejectedValueOnce(new ApiError("http 500", 500, codeForStatus(500), "boom"));
 
     fireEvent.click(scheduleSwitch(utils));
+    await settle();
 
-    expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("true");
-    expect(utils.queryByRole("combobox", { name: s.themePick })).toBeNull();
-    expect(rows(utils)).toEqual([
+    expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("false");
+    expect(utils.getByText(s.themeScheduleSaveFailed)).toBeTruthy();
+    expect(themeSelect(utils)).toBeTruthy();
+    expect((await api.getServerSettings()).displayThemeSchedule).toEqual([]);
+
+    await turnOnSchedule(utils);
+
+    const office = [
       ["06:00", "modern-office-desk-day"],
       ["16:00", "modern-office-desk-dusk"],
       ["18:30", "modern-office-desk-night"],
+    ];
+    expect(patch).toHaveBeenLastCalledWith({ displayThemeSet: "office" });
+    const saved = await api.getServerSettings();
+    expect(saved.displayThemeSet).toBe("office");
+    expect(saved.displayThemeSchedule).toEqual(office.map(([start, theme]) => ({ start, theme })));
+    expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("true");
+    expect(utils.queryByText(s.themeScheduleSaveFailed)).toBeNull();
+    expect(utils.queryByRole("combobox", { name: s.themePick })).toBeNull();
+    expect(rows(utils)).toEqual(office);
+    expect(setSelect(utils).value).toBe("office");
+    expect(setOptions(utils)).toEqual([
+      ["office", "辦公室"],
+      ["dusk-desk", "黃昏桌"],
     ]);
     const options = Array.from(
       (section(utils).getByLabelText(`${s.themeScheduleTheme} 1`) as HTMLSelectElement).options
@@ -2016,13 +2073,69 @@ describe("ThemeSettings · switch by time of day", () => {
       ["dusk", "黃昏"],
     ]);
     expect(section(utils).getAllByTestId("ts-thumb")).toHaveLength(3);
-    expect(patch).not.toHaveBeenCalled();
-    expect((await api.getServerSettings()).displayThemeSchedule).toEqual([]);
+  });
+
+  it("editing a slot of a followed set by hand shows 自訂, and picking 辦公室 fills the three slots and saves them as that set", async () => {
+    const utils = await renderWithDusk();
+    await turnOnSchedule(utils);
+    expect(setSelect(utils).value).toBe("office");
+
+    fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 2`), {
+      target: { value: "dusk" },
+    });
+    await settle();
+    expect(setSelect(utils).value).toBe("");
+    expect(setOptions(utils)).toEqual([
+      ["office", "辦公室"],
+      ["dusk-desk", "黃昏桌"],
+      ["", s.themeScheduleSetCustom],
+    ]);
+    fireEvent.click(section(utils).getByRole("button", { name: s.themeScheduleAdd }));
+
+    fireEvent.change(setSelect(utils), { target: { value: "office" } });
+    await settle();
+    await settle();
+
+    const office = [
+      ["06:00", "modern-office-desk-day"],
+      ["16:00", "modern-office-desk-dusk"],
+      ["18:30", "modern-office-desk-night"],
+    ];
+    expect(rows(utils)).toEqual(office);
+    expect(setSelect(utils).value).toBe("office");
+    expect(utils.queryByRole("option", { name: s.themeScheduleSetCustom })).toBeNull();
+    const saved = await api.getServerSettings();
+    expect(saved.displayThemeSchedule).toEqual(office.map(([start, theme]) => ({ start, theme })));
+    expect(saved.displayThemeSet).toBe("office");
+    expect(section(utils).getByText(s.themeScheduleSaved)).toBeTruthy();
+  });
+
+  it("a schedule saved by hand shows 自訂 even when its rows equal a set, and a set chosen elsewhere shows that set", async () => {
+    const utils = await renderWithDusk();
+    const duskDesk = [
+      { start: "07:00", theme: "modern-office-desk-day" },
+      { start: "17:00", theme: "dusk" },
+    ];
+
+    await act(async () => {
+      await api.patchServerSettings({ displayThemeSchedule: [...duskDesk].reverse() });
+    });
+    await settle();
+    await settle();
+    expect(setSelect(utils).value).toBe("");
+
+    await act(async () => {
+      await api.patchServerSettings({ displayThemeSet: "dusk-desk" });
+    });
+    await settle();
+    await settle();
+    expect(setSelect(utils).value).toBe("dusk-desk");
+    expect(rows(utils)).toEqual(duskDesk.map((p) => [p.start, p.theme]));
   });
 
   it("adds rows up to six and removes rows down to two", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     const add = section(utils).getByRole("button", { name: s.themeScheduleAdd });
 
     for (let i = 0; i < 3; i++) fireEvent.click(add);
@@ -2044,7 +2157,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("saves the rows through the settings patch and shows the server's copy sorted by start", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     fireEvent.click(section(utils).getByRole("button", { name: s.themeScheduleAdd }));
     fireEvent.change(startInputs(utils)[3], { target: { value: "05:30" } });
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 4`), {
@@ -2072,7 +2185,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("a repeated or missing start time is refused on screen and nothing is sent", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     const patch = vi.spyOn(api, "patchServerSettings");
 
     fireEvent.change(startInputs(utils)[1], { target: { value: "06:00" } });
@@ -2090,7 +2203,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("a save the server refuses says so and keeps the rows", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     vi.spyOn(api, "patchServerSettings").mockRejectedValue(
       new ApiError("http 422", 422, codeForStatus(422), "display_theme_schedule theme must be …")
     );
@@ -2108,9 +2221,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("turning it off clears the saved schedule and brings back the 主題 select", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
-    fireEvent.click(section(utils).getByRole("button", { name: s.themeScheduleSave }));
-    await section(utils).findByText(s.themeScheduleSaved);
+    await turnOnSchedule(utils);
     expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(3);
 
     fireEvent.click(scheduleSwitch(utils));
@@ -2126,7 +2237,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("keeps unsaved rows across a visit to the import view", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     fireEvent.change(startInputs(utils)[0], { target: { value: "07:15" } });
 
     fireEvent.click(utils.getByRole("button", { name: p.themeImport }));
@@ -2141,7 +2252,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("deleting a theme the schedule uses drops the schedule when fewer than two rows would be left", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     fireEvent.click(section(utils).getByRole("button", { name: `${s.themeScheduleRemove} 3` }));
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 2`), {
       target: { value: "dusk" },
@@ -2185,7 +2296,7 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("rows edited here and not yet saved stay when another tab saves a schedule", async () => {
     const utils = await renderWithDusk();
-    fireEvent.click(scheduleSwitch(utils));
+    await turnOnSchedule(utils);
     fireEvent.change(startInputs(utils)[0], { target: { value: "05:00" } });
 
     await act(async () => {

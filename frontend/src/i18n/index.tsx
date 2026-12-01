@@ -11,7 +11,7 @@ import {
 import { zh, type Dict } from "./locales/zh";
 import { en } from "./locales/en";
 import { api } from "../api";
-import type { ThemeListItem } from "../api/adapter";
+import type { ServerSettingsPatch, ThemeListItem } from "../api/adapter";
 import { hasToken, AUTH_LOGIN_EVENT } from "../api/auth";
 import {
   adoptServerSettings,
@@ -53,7 +53,7 @@ import {
 import { nextDayPart } from "../lib/dayParts";
 import {
   DEFAULT_DISPLAY_THEME,
-  DEFAULT_THEME_SCHEDULE,
+  DEFAULT_THEME_SET,
   activeScheduleEntry,
   nextScheduleBoundary,
   type ThemeScheduleEntry,
@@ -221,7 +221,13 @@ interface I18nContextValue {
    * server's refusal, and takes effect only once saved and its custom themes
    * are in hand. */
   setThemeSchedule: (next: ThemeScheduleEntry[]) => Promise<ThemeScheduleEntry[]>;
-  /** 恢復預設: the default schedule, the seasonal theme on, and display_theme
+  /** display_theme_set: the theme set the schedule follows, "" = the owner's
+   * own schedule or none. Server truth only; never derived from the rows. */
+  themeSet: string;
+  /** Follow a theme set: the server replaces the schedule with its day parts.
+   * Not optimistic, like setThemeSchedule; resolves to the saved schedule. */
+  applyThemeSet: (id: string) => Promise<ThemeScheduleEntry[]>;
+  /** 恢復預設: the default theme set, the seasonal theme on, and display_theme
    * DEFAULT_DISPLAY_THEME, in one settings write, then this device's bgMotion
    * back to "auto". Custom themes are untouched.
    * Not optimistic, like setThemeSchedule. */
@@ -323,6 +329,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // loaders below then retry what is missing.
   const [resumeTick, setResumeTick] = useState(0);
   const [themeList, setThemeList] = useState<ThemeListItem[]>([]);
+  const [themeSet, setThemeSet] = useState("");
   // A settings or theme-list read that overlaps any part of one of this tab's
   // own writes may carry the value from before it. Such a read is not adopted; the reread
   // waits until every write has settled.
@@ -1063,29 +1070,39 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     [cacheSeasonalTheme]
   );
 
-  const setThemeSchedule = useCallback(
-    (next: ThemeScheduleEntry[]) =>
+  const writeSchedule = useCallback(
+    (patch: ServerSettingsPatch) =>
       trackWrite(async () => {
-        const s = await api.patchServerSettings({ displayThemeSchedule: next });
+        const s = await api.patchServerSettings(patch);
         adoptServerSettings(s);
         const bundles = await loadScheduleBundles(s.displayThemeSchedule);
         cacheThemeSchedule(s.displayThemeSchedule);
+        setThemeSet(s.displayThemeSet);
         adoptScheduleBundles(s.displayThemeSchedule, bundles);
         return s.displayThemeSchedule;
       }),
     [trackWrite, loadScheduleBundles, cacheThemeSchedule, adoptScheduleBundles]
   );
+  const setThemeSchedule = useCallback(
+    (next: ThemeScheduleEntry[]) => writeSchedule({ displayThemeSchedule: next }),
+    [writeSchedule]
+  );
+  const applyThemeSet = useCallback(
+    (id: string) => writeSchedule({ displayThemeSet: id }),
+    [writeSchedule]
+  );
 
   const restoreDefaultAppearance = useCallback(() => trackWrite(async () => {
     const s = await api.patchServerSettings({
       displayTheme: DEFAULT_DISPLAY_THEME,
-      displayThemeSchedule: [...DEFAULT_THEME_SCHEDULE],
+      displayThemeSet: DEFAULT_THEME_SET,
       displaySeasonalTheme: true,
     });
     adoptServerSettings(s);
     const bundles = await loadScheduleBundles(s.displayThemeSchedule);
     cacheSeasonalTheme(s.displaySeasonalTheme);
     cacheThemeSchedule(s.displayThemeSchedule);
+    setThemeSet(s.displayThemeSet);
     adoptScheduleBundles(s.displayThemeSchedule, bundles);
     cacheTheme(s.displayTheme);
     // The schedule is on screen, not display_theme: its bundle is fetched when
@@ -1154,6 +1171,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         cacheThemeSchedule(result.displayThemeSchedule);
         adoptScheduleBundles(result.displayThemeSchedule, kept);
       }
+      if (result.displayThemeSet !== undefined) setThemeSet(result.displayThemeSet);
     }),
     [trackWrite, cacheTheme, writePaint, cacheThemeSchedule, adoptScheduleBundles]
   );
@@ -1197,6 +1215,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
         cacheSeasonalTheme(s.displaySeasonalTheme);
         const schedule = s.displayThemeSchedule;
         cacheThemeSchedule(schedule);
+        setThemeSet(s.displayThemeSet);
         const held = scheduledCustomThemes(schedule).filter((id) => scheduleBundlesRef.current[id]);
         adoptScheduleBundles(
           schedule,
@@ -1335,6 +1354,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setBgMotion,
       themeSchedule,
       setThemeSchedule,
+      themeSet,
+      applyThemeSet,
       restoreDefaultAppearance,
       scheduledTheme,
       seasonalThemeName,
@@ -1367,6 +1388,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setBgMotion,
       themeSchedule,
       setThemeSchedule,
+      themeSet,
+      applyThemeSet,
       restoreDefaultAppearance,
       scheduledTheme,
       seasonalThemeName,
