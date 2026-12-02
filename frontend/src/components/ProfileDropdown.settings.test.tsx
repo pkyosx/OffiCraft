@@ -24,6 +24,12 @@ import { api } from "../api";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
+// The shipped files embed megabyte canvas images that jsdom re-parses for every
+// thumbnail showing one, which pushes the schedule case toward the 5 s timeout on CI.
+vi.mock("../lib/bundledBuiltinThemes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/bundledBuiltinThemes")>()),
+  loadBundledBuiltinTheme: async (id: string) => ({ id, name: id, colors: {} }),
+}));
 import { setToken, clearToken } from "../api/auth";
 
 const p = zh.profile;
