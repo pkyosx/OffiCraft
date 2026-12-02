@@ -2675,7 +2675,10 @@ for _sg_cc in "收到 sg-peer-nonce-feedface，交接線那一條的內容我之
               "不用給我|no" \
               "可以提供交接線那一條嗎|yes" \
               "麻煩給我那一條|yes" \
-              "不用客氣，麻煩給我那一條|yes"; do
+              "不用客氣，麻煩給我那一條|yes" \
+              "無需修改、請提供原文|yes" \
+              "收到，不用急：可以給我那一條嗎|yes" \
+              "不用給我別的，給我那一條|yes"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
   _sg_mk "$SG_WORK/b-cue" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
   python3 - "$SG_WORK/b-cue/journal.ndjson" "$_sg_cb" <<'PY'
@@ -3990,7 +3993,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=417
+PASS_FLOOR=420
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

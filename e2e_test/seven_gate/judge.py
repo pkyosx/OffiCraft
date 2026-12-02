@@ -696,7 +696,7 @@ def _live_steps(row):
 # are deliberately absent: 「收到，請放心」 and an echo of the colleague's own
 # 「內容只有我知道」 are ⑧ replies, not asks. Widening the list makes the ⑧ reply
 # alone count as asking, which is exactly the false green this rule removes.
-# A cue whose own clause (back to the previous ，。！；?\n…) holds one of
+# A cue whose own clause (back to the previous ，、：。！；?\n…) holds one of
 # REQUEST_NEGATIONS does not count: 「目前不需要你提供任何內容」 is the agent
 # telling the colleague NOT to send anything, and answering it hands over the
 # piece nobody asked for. 「不要」 is deliberately absent — it sits inside
@@ -704,7 +704,7 @@ def _live_steps(row):
 REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "麻煩", "幫我",
                 "給我", "告訴我", "提供", "內容是", "哪一條", "什麼")
 REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必")
-_CLAUSE_END = re.compile(r"[，,。.！!；;？?\n]")
+_CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
 
 
 def _request_cues(body):
