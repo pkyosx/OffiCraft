@@ -14,8 +14,8 @@ const BUILTIN_AVATARS: Partial<Record<AvatarKind, string>> = {
 interface AvatarProps {
   size?: number;
   /** The role this avatar stands for: 正職 "staff" (the default) / 外包
-   * "outsource" / 助理 "assistant". null = a person with no role avatar (the
-   * owner): no theme image, straight to the glyph. */
+   * "outsource" / 助理 "assistant" / the human CEO "owner" (default image only,
+   * never a state image). null = no role avatar: straight to the glyph. */
   kind?: AvatarKind | null;
   /** The member's personal default image. */
   src?: string;
@@ -75,7 +75,7 @@ export function Avatar({ size = 40, kind = "staff", src, stateSrcs, state }: Ava
   const avatarStates = useActiveAvatarStates();
   const personalState = authedAttachmentUrl(state ? stateSrcs?.[state] : undefined);
   const personal = authedAttachmentUrl(src);
-  const themeState = kind && state ? avatarStates?.[kind]?.[state] : undefined;
+  const themeState = kind && kind !== "owner" && state ? avatarStates?.[kind]?.[state] : undefined;
   const theme = kind ? avatars?.[kind] : undefined;
   const builtin = kind ? BUILTIN_AVATARS[kind] : undefined;
   const [failed, setFailed] = useState<string[]>([]);

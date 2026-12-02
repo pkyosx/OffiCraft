@@ -30,13 +30,13 @@ export interface ThemeBundle {
    * travels inside the bundle on export/import. `staff` = 一般正職 (T-57: this
    * key was called `member` until the rename; a bundle carrying the old key is
    * REFUSED, not silently defaulted), `outsource`
-   * = 外包, `assistant` = a member whose role is assistant (e.g. Mira). An
-   * `owner` key (the removed CEO avatar) is skipped, never kept. Absent → the
-   * built-in avatar glyph is used (office never degrades). */
+   * = 外包, `owner` = the human CEO/owner, `assistant` = a member whose role is
+   * assistant (e.g. Mira). Absent → the built-in avatar glyph is used (office
+   * never degrades). */
   avatars?: Partial<Record<AvatarKind, string>>;
-  /** Optional per-activity-state images for the same roles, under the same
+  /** Optional per-activity-state images for the member roles, under the same
    * image rules. A missing state shows that role's `avatars` image. */
-  avatarStates?: Partial<Record<AvatarKind, Partial<Record<AvatarState, string>>>>;
+  avatarStates?: Partial<Record<AvatarStateKind, Partial<Record<AvatarState, string>>>>;
   /** Optional per-nav-tab icon images. Each value is an EMBEDDED base64 data:
    * URI replacing that tab's built-in icon. An omitted key keeps the built-in
    * icon (office never degrades). */
@@ -56,18 +56,19 @@ export interface ThemeBundle {
   backgroundModes?: Partial<Record<BackgroundKey, BackgroundMode>>;
 }
 
-/** The roles an avatars overlay may key on (正職 / 外包 / assistant) —
+/** The roles an avatars overlay may key on (正職 / 外包 / owner / assistant) —
  * the character-for-character twin of the Go avatarKindAllowed set (T-ea81).
  * T-57 renamed the 正職 key `member` → `staff`; because `AvatarKind` is derived
  * from THIS array, writing `kind: "member"` anywhere else in the tree is a
  * COMPILE ERROR rather than a silently-missing image. */
-export const AVATAR_KINDS = ["staff", "outsource", "assistant"] as const;
+export const AVATAR_KINDS = ["staff", "outsource", "owner", "assistant"] as const;
 export type AvatarKind = (typeof AVATAR_KINDS)[number];
 
-/** The removed CEO avatar's key. Older bundles still carry it; it is skipped on
- * every way in rather than refused — twin of retiredAvatarKind in
+/** The roles an avatarStates overlay may key on: the member roles only, as the
+ * owner has no activity state. Twin of avatarStateKindAllowed in
  * server/ocserverd/avatar_bundle.go. */
-export const RETIRED_AVATAR_KIND = "owner";
+export const AVATAR_STATE_KINDS = ["staff", "outsource", "assistant"] as const;
+export type AvatarStateKind = (typeof AVATAR_STATE_KINDS)[number];
 
 /** The member activity states (MemberDTO.activity.state) that may carry their
  * own avatar image — twin of avatarStates in server/ocserverd/avatar_bundle.go. */
@@ -590,17 +591,6 @@ export const RETIRED_THEME_COLOR_TOKENS: ReadonlySet<string> = new Set([
   "--color-logo-grad-to",
   "--color-on-backdrop",
 ]);
-
-/** `avatars` without the removed CEO key, or undefined when nothing is left. */
-export function withoutRetiredAvatarKind(
-  avatars: Partial<Record<string, string>> | undefined
-): Partial<Record<AvatarKind, string>> | undefined {
-  if (avatars === undefined) return undefined;
-  const kept = Object.fromEntries(
-    Object.entries(avatars).filter(([kind]) => kind !== RETIRED_AVATAR_KIND)
-  ) as Partial<Record<AvatarKind, string>>;
-  return Object.keys(kept).length > 0 ? kept : undefined;
-}
 
 export function withoutRetiredThemeColors(
   colors: Record<string, string>

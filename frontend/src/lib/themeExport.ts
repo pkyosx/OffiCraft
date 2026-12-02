@@ -13,7 +13,6 @@ import {
   isValidColorValue,
   validateThemeBundle,
   withoutRetiredThemeColors,
-  withoutRetiredAvatarKind,
   RESERVED_THEME_IDS,
   type BuiltinThemeId,
   type ThemeBundle,
@@ -147,8 +146,7 @@ export function importedBundle(
   // Carry the optional avatar images through (T-16a1 P5) — already validated by
   // the shared validator; dropping them would silently lose an imported theme's
   // per-member-type avatars (the images travel INSIDE the bundle by design).
-  const avatars = withoutRetiredAvatarKind(b.avatars);
-  if (avatars !== undefined) bundle.avatars = avatars;
+  if (b.avatars !== undefined) bundle.avatars = b.avatars;
   if (b.avatarStates !== undefined) bundle.avatarStates = b.avatarStates;
   // Carry the optional per-nav-tab icons through — already validated
   // by the shared validator; dropping them would silently lose an imported

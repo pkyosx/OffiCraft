@@ -355,22 +355,23 @@ describe("isValidAvatarValue", () => {
 });
 
 describe("validateAvatars", () => {
-  it("accepts undefined (optional) and a legal staff/outsource/assistant overlay, a GIF included", () => {
+  it("accepts undefined (optional) and a legal staff/outsource/owner/assistant overlay, a GIF included", () => {
     expect(validateAvatars(undefined)).toBeNull();
-    expect(validateAvatars({ staff: okPng, outsource: okGif, assistant: okJpeg })).toBeNull();
+    expect(
+      validateAvatars({ staff: okPng, outsource: okGif, owner: okJpeg, assistant: okJpeg })
+    ).toBeNull();
   });
 
-  it("skips an older bundle's CEO avatar instead of refusing the bundle", () => {
-    expect(validateAvatars({ owner: okJpeg, staff: okPng })).toBeNull();
-    expect(validateAvatars({ owner: okJpeg, staff: "not-an-image" })).toBe(
-      "theme: avatars[staff] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP / GIF (≤ 256 KiB) is accepted"
+  it("refuses an Owner avatar that is not a valid image", () => {
+    expect(validateAvatars({ owner: "not-an-image", staff: okPng })).toBe(
+      "theme: avatars[owner] is not a valid image — only a base64 data: URI of a PNG / JPEG / WEBP / GIF (≤ 256 KiB) is accepted"
     );
   });
 
   it("rejects a non-object, an unknown kind, and an invalid image", () => {
     expect(validateAvatars([])).toMatch(/must be an object/);
     expect(validateAvatars({ boss: okPng })).toMatch(
-      /not allowed \(only assistant, outsource, staff\)/
+      /not allowed \(only assistant, outsource, owner, staff\)/
     );
     // T-57: the list in that message is DERIVED from AVATAR_KINDS, so this
     // assertion is what catches a future edit to the set that forgets the prose.

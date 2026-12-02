@@ -1,14 +1,14 @@
-import type { AvatarKind, AvatarState } from "./themeBundle";
+import type { AvatarKind, AvatarState, AvatarStateKind } from "./themeBundle";
 import type { MemberActivity, MemberAvatarStateUrls, MemberLifecycle } from "../types";
 
 /** The role avatar kind of a member-like row: an outsource worker (id "ow-…"
  * or kind "outsource") → "outsource"; an assistant-role member → "assistant";
- * anyone else → "staff". The owner has no role avatar and never routes here. */
+ * anyone else → "staff". The owner is not a member and never routes here. */
 export function avatarKindForMember(m: {
   id?: string;
   kind?: string;
   role?: string;
-}): AvatarKind {
+}): AvatarStateKind {
   if (m.id?.startsWith("ow-") || m.kind === "outsource") return "outsource";
   if (m.role === "assistant") return "assistant";
   return "staff";
