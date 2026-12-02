@@ -33,7 +33,6 @@
     "--color-scrim": "#0a0c12",
     "--color-surface-sunken": "var(--color-shadow)",
     "--color-backdrop": "var(--color-shadow)",
-    "--color-on-backdrop": "var(--color-overlay)",
     "--color-wait-external": "#a08bd6",
     "--color-wait-external-text": "#c8b8ec",
     "--color-dep": "#8fb6d9",

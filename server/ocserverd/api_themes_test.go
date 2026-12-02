@@ -703,10 +703,10 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		)
 	})
 
-	t.Run("an unknown wording code, a logo, the CEO avatar and the logo-gradient colours are dropped and everything else is kept", func(t *testing.T) {
+	t.Run("an unknown wording code, a logo, the CEO avatar and the logo-gradient and on-backdrop colours are dropped and everything else is kept", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk",`+
-			`"colors":{"--color-bg":"#101418","--color-text":"#f0f0f0","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
+			`"colors":{"--color-bg":"#101418","--color-text":"#f0f0f0","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30","--color-on-backdrop":"#f8f4e9"},`+
 			`"wording":{"zh":{"nav.tasks":"Quests","no.such.code":"gone"}},`+
 			`"fonts":{"--font-sans":"\"Yuanti TC\", \"Yuanti SC\", sans-serif"},`+
 			`"logo":"data:image/png;base64,iVBORw0KGgoB",`+

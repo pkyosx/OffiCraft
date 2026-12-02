@@ -327,7 +327,7 @@ describe("parseImportedBundle", () => {
     });
   });
 
-  it("carries a navIcons overlay through and leaves out an older file's logo and logo-gradient colours", () => {
+  it("carries a navIcons overlay through and leaves out an older file's logo, logo-gradient and on-backdrop colours", () => {
     const res = parseImportedBundle(
       JSON.stringify({
         id: "branded",
@@ -336,6 +336,7 @@ describe("parseImportedBundle", () => {
           "--color-accent": "#0b1020",
           "--color-logo-grad-from": "#1f5a48",
           "--color-logo-grad-to": "#123a30",
+          "--color-on-backdrop": "#f8f4e9",
         },
         logo: "data:image/png;base64,iVBORw0KGgoB",
         navIcons: {

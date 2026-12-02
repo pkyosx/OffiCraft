@@ -33,7 +33,6 @@
     "--color-scrim": "#233c44",
     "--color-surface-sunken": "#87a4aa",
     "--color-backdrop": "#17313a",
-    "--color-on-backdrop": "#f8f4e9",
     "--color-wait-external": "#6d4d87",
     "--color-wait-external-text": "#684884",
     "--color-dep": "#245f72",

@@ -4462,7 +4462,7 @@ export interface paths {
          * Import ONE custom theme from an already-uploaded file; it is filed under the id inside the file and replaces any existing theme with that id (owner/admin).
          * @description - For a theme file too large to pass as tool arguments: upload it with `ocagent upload`, then give its attachment id here. The theme's contents stay out of the call and its receipt.
          *     - An existing theme with the file's `id` keeps its position in the list; `created` in the receipt says whether it was new.
-         *     - The file must pass the same rules as `PUT /api/themes/{theme_id}`, and only an unknown `wording` code, a `logo` key and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to` are dropped instead of refused. Any refusal writes nothing.
+         *     - The file must pass the same rules as `PUT /api/themes/{theme_id}`, and only an unknown `wording` code, a `logo` key and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to` / `--color-on-backdrop` are dropped instead of refused. Any refusal writes nothing.
          *     - Replacing a theme does not update windows already showing it: they show the new content after a reload.
          *     - The uploaded file stays in the attachment store after the import.
          */
@@ -4490,7 +4490,7 @@ export interface paths {
          * Create or replace ONE custom theme; the bundle's id must match the path (owner/admin).
          * @description - Creates or replaces ONE saved theme, so changing one colour no longer means re-sending every theme with its images.
          *     - The bundle's own `id` must equal the path id, else 422.
-         *     - All-or-nothing: any violation is 422 and nothing is written; only an unknown `wording` code, a `logo` key and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to` are dropped instead.
+         *     - All-or-nothing: any violation is 422 and nothing is written; only an unknown `wording` code, a `logo` key and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to` / `--color-on-backdrop` are dropped instead.
          *     - Creating past the saved-theme cap is 422; a replace is uncapped and keeps its position in the list.
          */
         put: operations["handle_put_theme_api_themes__theme_id__put"];
@@ -12660,7 +12660,7 @@ export interface components {
         };
         /**
          * ThemeBundleDTO
-         * @description One owner-authored theme colour bundle (T-16a1 P2). `id` is a client-generated stable slug (`^[a-z0-9][a-z0-9-]{1,63}$`), unique within the owner's set and never a built-in id (`office` / `office-light` / `modern-office-desk-day` / `-dusk` / `-night` / `officraft-illustrated-morning` / `-noon` / `-dusk` / `-night`). `name` is the display label (trimmed, 1..80 runes). `colors` maps `--color-*` token names — each MUST be a token defined in styles/theme.css — to CONCRETE colour values (hex / rgb() / rgba() / hsl() / hsla() / transparent only; no var(), no color-mix(), no arbitrary CSS). 1..200 pairs. The server 422s any bundle that violates the shape, the token whitelist, or the colour grammar, with two exceptions that are skipped rather than refused and are never stored or returned: a top-level `logo` key, and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to`. `wording` (optional, T-16a1 P3) carries per-language message-key text overrides; see its own description. `fonts` (optional, T-16a1 P4) carries font-family choices; see its own description.
+         * @description One owner-authored theme colour bundle (T-16a1 P2). `id` is a client-generated stable slug (`^[a-z0-9][a-z0-9-]{1,63}$`), unique within the owner's set and never a built-in id (`office` / `office-light` / `modern-office-desk-day` / `-dusk` / `-night` / `officraft-illustrated-morning` / `-noon` / `-dusk` / `-night`). `name` is the display label (trimmed, 1..80 runes). `colors` maps `--color-*` token names — each MUST be a token defined in styles/theme.css — to CONCRETE colour values (hex / rgb() / rgba() / hsl() / hsla() / transparent only; no var(), no color-mix(), no arbitrary CSS). 1..200 pairs. The server 422s any bundle that violates the shape, the token whitelist, or the colour grammar, with two exceptions that are skipped rather than refused and are never stored or returned: a top-level `logo` key, and the colour tokens `--color-logo-grad-from` / `--color-logo-grad-to` / `--color-on-backdrop`. `wording` (optional, T-16a1 P3) carries per-language message-key text overrides; see its own description. `fonts` (optional, T-16a1 P4) carries font-family choices; see its own description.
          */
         ThemeBundleDTO: {
             /**

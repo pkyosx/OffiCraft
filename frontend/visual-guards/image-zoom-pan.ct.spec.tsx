@@ -13,7 +13,7 @@
 // presence of a property, a class or an element.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
-import { ImageZoomPanStory, WideShortImageZoomStory } from "./stories/ImageZoomPanStory";
+import { ImageZoomPagerStory, ImageZoomPanStory, WideShortImageZoomStory } from "./stories/ImageZoomPanStory";
 
 type Geometry = {
   image: { left: number; top: number; right: number; bottom: number };
@@ -53,7 +53,7 @@ async function zoomTo400(cmp: Locator) {
   await expect(cmp.getByText("400%")).toBeVisible();
 }
 
-/** A real mouse drag on the frame, started away from the floating zoom cluster. */
+/** A real mouse drag on the image frame. */
 async function drag(page: Page, wrap: Locator, dx: number, dy: number) {
   const box = (await wrap.boundingBox())!;
   const x = box.x + box.width / 2;
@@ -224,14 +224,7 @@ test("returning to 100% recentres the image with no leftover pan offset", async 
   expect(back.image.right).toBeCloseTo(at100.image.right, 0);
 });
 
-// The controls must survive the travel. An absolutely positioned child of a
-// scroll container is laid out against its PADDING box, so a zoom cluster
-// parented to the frame rides the content: panned to the far corner at 400% it
-// measured x ≈ -2031, i.e. two thousand pixels outside the frame. Every other
-// assertion in this file stayed green through that — Playwright scrolls a
-// control back into view before clicking it, so "the button still works" is not
-// the same question as "the user can still see it".
-test("the zoom controls stay on screen while the image is panned", async ({ mount, page }) => {
+test("the header controls stay visible and the image's bottom edge is reachable at 400%", async ({ mount, page }) => {
   const { cmp, wrap } = await mountStory(mount, page);
   await zoomTo400(cmp);
   await wrap.evaluate((el) => {
@@ -239,12 +232,16 @@ test("the zoom controls stay on screen while the image is panned", async ({ moun
     el.scrollTop = el.scrollHeight;
   });
   const cluster = page.locator(".md-preview__zoom");
+  const header = (await page.locator(".md-preview__header").boundingBox())!;
+  const body = (await page.locator(".md-preview__body").boundingBox())!;
   const c = (await cluster.boundingBox())!;
-  const f = (await geometry(wrap)).frame;
-  expect(c.x, "the zoom cluster must not travel out of the frame with the content").toBeGreaterThanOrEqual(f.left - EPS);
-  expect(c.x + c.width).toBeLessThanOrEqual(f.right + EPS);
-  expect(c.y).toBeGreaterThanOrEqual(f.top - EPS);
-  expect(c.y + c.height).toBeLessThanOrEqual(f.bottom + EPS);
+  const g = await geometry(wrap);
+  expect(c.x).toBeGreaterThanOrEqual(header.x - EPS);
+  expect(c.x + c.width).toBeLessThanOrEqual(header.x + header.width + EPS);
+  expect(c.y).toBeGreaterThanOrEqual(header.y - EPS);
+  expect(c.y + c.height).toBeLessThanOrEqual(header.y + header.height + EPS);
+  expect(c.y + c.height).toBeLessThanOrEqual(body.y + EPS);
+  expect(g.image.bottom, "the bottom edge must remain visible at the end of the image scroll").toBeLessThanOrEqual(g.frame.bottom + EPS);
 });
 
 // The readout must not lie. This aspect ratio is fitted by the frame's WIDTH,
@@ -368,27 +365,338 @@ for (const height of [420, 500, 560, 700]) {
 //     kept" — and per the measurement recorded in the removed block, a
 //     behavioural test could not have caught it under Chromium anyway.
 
-// The −/+ are the only way to zoom without a gesture, on the one surface whose
-// whole job is to be driven by a thumb. 40px is the floor every mobile
-// hit-target guideline agrees on; they shipped at 28px. Measured at phone width
-// because that is where it matters, and off the RENDERED box rather than the
-// stylesheet so a later padding/media-query change cannot shrink them back
-// while the declaration still reads 40.
-test("the zoom controls are thumb-sized at phone width", async ({ mount, page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await mount(<ImageZoomPanStory />);
-  // The overlay portals to `document.body` (T-76cd), so the mount root does not
-  // contain it. `body` is the smallest root that does.
-  const cmp = page.locator("body");
-  await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
-  const buttons = page.locator(".md-preview__zoom button");
-  await expect(buttons).toHaveCount(2);
-  for (const name of ["縮小", "放大"]) {
-    const box = (await cmp.getByRole("button", { name }).boundingBox())!;
-    expect(box.width, `the ${name} control must be at least 40px wide`).toBeGreaterThanOrEqual(40);
-    expect(box.height, `the ${name} control must be at least 40px tall`).toBeGreaterThanOrEqual(40);
-  }
+type Box = { x: number; y: number; right: number; bottom: number; width: number; height: number };
+async function rect(l: Locator): Promise<Box> {
+  const b = (await l.boundingBox())!;
+  return { x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height, width: b.width, height: b.height };
+}
+
+// The zoom group is three more header buttons: the same 32px height and the
+// same row as share / new-tab / download at every width. Owner decision: the
+// phone matches the buttons beside it rather than a larger touch target.
+const HEADER_WIDTHS = [
+  { width: 1440, height: 900, gap: 12, padding: 16 },
+  { width: 390, height: 844, gap: 8, padding: 12 },
+  { width: 320, height: 844, gap: 4, padding: 12 },
+];
+for (const { width, height, gap, padding } of HEADER_WIDTHS) {
+  test(`width ${width}: the zoom group is as tall as the header's action buttons, on their row, right before them`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPanStory />);
+    await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
+
+    const header = await rect(page.locator(".md-preview__header"));
+    const title = await rect(page.locator(".md-preview__title"));
+    const zoom = await rect(page.locator(".md-preview__zoom"));
+    const actions = await rect(page.locator(".md-preview__actions"));
+    // Share, new tab and download.
+    const actionButtons = page.locator(
+      ".md-preview__actions :is(.md-preview__download, .md-preview__new-tab, .md-preview__jump)",
+    );
+    const buttons: Box[] = [];
+    for (let i = 0; i < (await actionButtons.count()); i++) buttons.push(await rect(actionButtons.nth(i)));
+
+    expect({
+      zoomHeight: Math.round(zoom.height),
+      buttonHeights: buttons.map((b) => Math.round(b.height)),
+      buttonTopsFromZoomTop: buttons.map((b) => Math.round(b.y - zoom.y)),
+      zoomToActionsGap: Math.round(actions.x - zoom.right),
+      actionsToHeaderRight: Math.round(header.right - actions.right),
+      headerOverflow: await page.locator(".md-preview__header").evaluate((el) => el.scrollWidth - el.clientWidth),
+    }).toEqual({
+      zoomHeight: 32,
+      buttonHeights: [32, 32, 32],
+      buttonTopsFromZoomTop: [0, 0, 0],
+      zoomToActionsGap: gap,
+      actionsToHeaderRight: padding,
+      headerOverflow: 0,
+    });
+
+    if (width > 720) {
+      // One row: the name on the left, the zoom group pushed right up to the actions.
+      expect(Math.round(title.y + title.height / 2)).toBe(Math.round(zoom.y + zoom.height / 2));
+      expect(title.right).toBeLessThanOrEqual(zoom.x);
+    } else {
+      // The name takes the first row; zoom and actions share the second.
+      expect(title.bottom).toBeLessThanOrEqual(zoom.y + EPS);
+    }
+    if (width <= 350) await expect(page.locator(".md-preview__zoom-readout")).toBeHidden();
+    else await expect(page.locator(".md-preview__zoom-readout")).toBeVisible();
+  });
+}
+
+// The readout is a fixed cell, so the −/+ do not shift sideways under the
+// pointer as the number gets longer or shorter.
+test("the percentage cell and the zoom group keep their width from 50% to 400%", async ({ mount, page }) => {
+  const { cmp } = await mountStory(mount, page);
+  const widths = async () => ({
+    readout: Math.round((await rect(page.locator(".md-preview__zoom-readout"))).width),
+    group: Math.round((await rect(page.locator(".md-preview__zoom"))).width),
+  });
+  const at100 = await widths();
+  for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+  await expect(cmp.getByText("50%")).toBeVisible();
+  const at50 = await widths();
+  for (let i = 0; i < 14; i++) await cmp.getByRole("button", { name: "放大" }).click();
+  await expect(cmp.getByText("400%")).toBeVisible();
+  const at400 = await widths();
+  expect([at50, at100, at400]).toEqual([
+    { readout: 56, group: 122 },
+    { readout: 56, group: 122 },
+    { readout: 56, group: 122 },
+  ]);
 });
+
+// Below 100% the image no longer fills the frame. If the frame shrank with it,
+// the panel would shrink and re-centre, and the header (with the − the user is
+// clicking) would move under the pointer on every click.
+for (const viewport of [{ width: 900, height: 700 }, { width: 1440, height: 900 }]) {
+  test(`${viewport.width}x${viewport.height}: zooming out to 50% leaves the frame, panel and header where they were at 100%`, async ({ mount, page }) => {
+    await page.setViewportSize(viewport);
+    await mount(<ImageZoomPanStory />);
+    const cmp = page.locator("body");
+    const wrap = page.locator(".md-preview__image-wrap");
+    await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+    const layout = async () => {
+      const r = (b: Box) => ({ y: Math.round(b.y), height: Math.round(b.height) });
+      return {
+        panel: r(await rect(page.locator(".md-preview__panel"))),
+        frame: r(await rect(wrap)),
+        zoom: r(await rect(page.locator(".md-preview__zoom"))),
+      };
+    };
+    const at100 = await layout();
+    const fitWidth = (await geometry(wrap)).image.right - (await geometry(wrap)).image.left;
+
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(cmp.getByText("50%")).toBeVisible();
+    const g = await geometry(wrap);
+    expect(g.image.right - g.image.left, "the image really is painted at half size").toBeCloseTo(fitWidth / 2, 0);
+    expect(await layout()).toEqual(at100);
+  });
+}
+
+// A short wide image (1600×400) is far shorter than its frame at 100%: the
+// stylesheet's min-height (up to 360px) holds the frame up, not the image. So
+// the frame keeps the FRAME's 100% height below 100%, not the image's — holding
+// it at the image's 199px still dropped the header 80px at 900×700.
+const SHORT_IMAGE_AT_100 = [
+  { width: 900, height: 700, panel: { y: 123, height: 455 }, frame: { y: 199, height: 360 }, zoom: { y: 136, height: 32 } },
+  { width: 1440, height: 900, panel: { y: 223, height: 455 }, frame: { y: 299, height: 360 }, zoom: { y: 236, height: 32 } },
+  { width: 390, height: 844, panel: { y: 183, height: 477 }, frame: { y: 282, height: 360 }, zoom: { y: 221, height: 32 } },
+];
+for (const { width, height, ...expected } of SHORT_IMAGE_AT_100) {
+  test(`${width}x${height}: a short wide image zoomed out to 50% keeps the frame, panel and header of 100%`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<WideShortImageZoomStory />);
+    const cmp = page.locator("body");
+    const wrap = page.locator(".md-preview__image-wrap");
+    await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+    const layout = async () => {
+      const r = (b: Box) => ({ y: Math.round(b.y), height: Math.round(b.height) });
+      return {
+        panel: r(await rect(page.locator(".md-preview__panel"))),
+        frame: r(await rect(wrap)),
+        zoom: r(await rect(page.locator(".md-preview__zoom"))),
+      };
+    };
+    expect(await layout()).toEqual(expected);
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(cmp.getByText("50%")).toBeVisible();
+    expect(await layout()).toEqual(expected);
+  });
+}
+
+// The hold is for zooming OUT only. Zoomed in, the frame grows with the image
+// up to its max-height exactly as it always has; holding it at the 100% height
+// there would leave a 125% image scrolling inside a 360px frame.
+test("1440x900: zoomed in, a short wide image's frame grows with it as before", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mount(<WideShortImageZoomStory />);
+  const cmp = page.locator("body");
+  const wrap = page.locator(".md-preview__image-wrap");
+  await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+  const frameHeights: number[] = [];
+  frameHeights.push(Math.round((await rect(wrap)).height));
+  await cmp.getByRole("button", { name: "放大" }).click();
+  await expect(cmp.getByText("125%")).toBeVisible();
+  frameHeights.push(Math.round((await rect(wrap)).height));
+  for (let i = 0; i < 3; i++) await cmp.getByRole("button", { name: "放大" }).click();
+  await expect(cmp.getByText("200%")).toBeVisible();
+  frameHeights.push(Math.round((await rect(wrap)).height));
+  // 100%: the 360px min-height; 125%: the image's own 417px; 200%: max-height.
+  expect(frameHeights).toEqual([360, 417, 630]);
+});
+
+// The held height is re-read on resize, at 50% as at every zoom: a frame still
+// held at 900x700's 360px after shrinking to 900x460 (where 100% is 322px)
+// would push the panel past the short viewport.
+test("a resize while zoomed out re-reads the held frame height", async ({ mount, page }) => {
+  await page.setViewportSize({ width: 900, height: 700 });
+  await mount(<WideShortImageZoomStory />);
+  const cmp = page.locator("body");
+  const wrap = page.locator(".md-preview__image-wrap");
+  await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+  for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+  await expect(cmp.getByText("50%")).toBeVisible();
+  expect(Math.round((await rect(wrap)).height)).toBe(360);
+  await page.setViewportSize({ width: 900, height: 460 });
+  await expect.poll(async () => Math.round((await rect(wrap)).height)).toBe(322);
+});
+
+// With a pager (AttachmentStrip with several attachments, ChatGalleryPanel —
+// the common case) the header also carries the position counter. The counter
+// stays beside the title; the zoom group stays right up against the actions,
+// × at the far right. On a phone the name and the counter share the first row
+// and the zoom group + actions the second: counter + zoom + actions on one
+// 390 row would need 315px of the 300px there is.
+const PAGER_HEADERS = [
+  { width: 1440, height: 900, headerHeight: 57, padding: 16, zoomGap: 12, titleGap: 12 },
+  { width: 390, height: 844, headerHeight: 80, padding: 12, zoomGap: 8, titleGap: 8 },
+  { width: 320, height: 844, headerHeight: 80, padding: 12, zoomGap: 4, titleGap: 8 },
+];
+for (const { width, height, headerHeight, padding, zoomGap, titleGap } of PAGER_HEADERS) {
+  test(`width ${width}: with a pager, the counter sits beside the title and the zoom group right before the actions`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPagerStory />);
+    await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
+    await expect(page.locator(".md-preview__pager-count")).toHaveText("2 / 5");
+
+    const header = await rect(page.locator(".md-preview__header"));
+    const panel = await rect(page.locator(".md-preview__panel"));
+    const title = await rect(page.locator(".md-preview__title"));
+    const count = await rect(page.locator(".md-preview__pager-count"));
+    const zoom = await rect(page.locator(".md-preview__zoom"));
+    const actions = await rect(page.locator(".md-preview__actions"));
+    const close = await rect(page.locator(".md-preview__close"));
+    const prev = await rect(page.locator(".md-preview__pager--prev"));
+    const next = await rect(page.locator(".md-preview__pager--next"));
+    const mid = (b: Box) => Math.round(b.y + b.height / 2);
+
+    expect({
+      headerHeight: Math.round(header.height),
+      titleToCount: Math.round(count.x - title.right),
+      countOnTitleRow: Math.abs(mid(count) - mid(title)) <= 2,
+      zoomHeight: Math.round(zoom.height),
+      zoomTopFromActionsTop: Math.round(zoom.y - actions.y),
+      zoomToActions: Math.round(actions.x - zoom.right),
+      closeIsLast: Math.round(actions.right - close.right),
+      actionsToHeaderRight: Math.round(header.right - actions.right),
+      headerOverflow: await page.locator(".md-preview__header").evaluate((el) => el.scrollWidth - el.clientWidth),
+      pageOverflow: await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      chevronsFromPanelEdges: [Math.round(prev.x - panel.x), Math.round(panel.right - next.right)],
+      chevronsOnPanelMiddle: [mid(prev) - mid(panel), mid(next) - mid(panel)],
+    }).toEqual({
+      headerHeight,
+      titleToCount: titleGap,
+      countOnTitleRow: true,
+      zoomHeight: 32,
+      zoomTopFromActionsTop: 0,
+      zoomToActions: zoomGap,
+      closeIsLast: 0,
+      actionsToHeaderRight: padding,
+      headerOverflow: 0,
+      pageOverflow: 0,
+      chevronsFromPanelEdges: [11, 11],
+      chevronsOnPanelMiddle: [0, 0],
+    });
+    if (width > 720) {
+      // One row: title, counter, then the zoom group and actions on the right.
+      expect(mid(zoom)).toBe(mid(title));
+    } else {
+      // The title row first; the zoom group and actions on the row below it.
+      expect(Math.max(title.bottom, count.bottom)).toBeLessThanOrEqual(zoom.y + EPS);
+    }
+  });
+}
+
+// A long name on a phone: the name clamps to two lines in its own share of the
+// first row, the counter stays beside it, and zoom + actions keep the second.
+const LONG_TITLE = "2026-12-02-warehouse-dock-camera-export-north-gate-overnight-sequence-final-v3.png";
+const LONG_TITLE_HEADERS = [
+  { width: 390, height: 844, headerHeight: 100, titleTextHeight: 41 },
+  { width: 320, height: 844, headerHeight: 100, titleTextHeight: 41 },
+];
+for (const { width, height, headerHeight, titleTextHeight } of LONG_TITLE_HEADERS) {
+  test(`width ${width}: with a pager, a long file name clamps to two lines beside the counter`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPagerStory title={LONG_TITLE} />);
+    await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
+    await expect(page.locator(".md-preview__pager-count")).toHaveText("2 / 5");
+
+    const header = await rect(page.locator(".md-preview__header"));
+    const title = await rect(page.locator(".md-preview__title"));
+    const titleText = await rect(page.locator(".md-preview__title-text"));
+    const count = await rect(page.locator(".md-preview__pager-count"));
+    const zoom = await rect(page.locator(".md-preview__zoom"));
+    const actions = await rect(page.locator(".md-preview__actions"));
+    const close = await rect(page.locator(".md-preview__close"));
+    const textOverflow = await page
+      .locator(".md-preview__title-text")
+      .evaluate((el) => el.scrollHeight - el.clientHeight);
+
+    expect({
+      headerHeight: Math.round(header.height),
+      titleTextHeight: Math.round(titleText.height),
+      nameIsCut: textOverflow > 0,
+      countOnFirstLine: count.y >= titleText.y - EPS && count.bottom <= titleText.y + titleText.height / 2 + EPS,
+      countRightOfTitle: Math.round(count.x - title.right) >= 0,
+      countInsideHeader: count.right <= header.right + EPS,
+      zoomBelowTitleRow: Math.max(title.bottom, count.bottom) <= zoom.y + EPS,
+      zoomTopFromActionsTop: Math.round(zoom.y - actions.y),
+      closeIsLast: Math.round(actions.right - close.right),
+      headerOverflow: await page.locator(".md-preview__header").evaluate((el) => el.scrollWidth - el.clientWidth),
+      pageOverflow: await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    }).toEqual({
+      headerHeight,
+      titleTextHeight,
+      nameIsCut: true,
+      countOnFirstLine: true,
+      countRightOfTitle: true,
+      countInsideHeader: true,
+      zoomBelowTitleRow: true,
+      zoomTopFromActionsTop: 0,
+      closeIsLast: 0,
+      headerOverflow: 0,
+      pageOverflow: 0,
+    });
+  });
+}
+
+// Paging changes the image without a remount, so a zoom set on one item must
+// not carry over: the next item opens at 100% in a frame of ITS OWN 100%
+// height, not the previous item's held height. Item 2 is the short wide
+// 1600×400 image (360px frame, held by min-height), item 3 a 1000×1600 portrait.
+const PAGING_FRAMES = [
+  { width: 1440, height: 900, via: "button", shortFrame: 360, tallFrame: 630 },
+  { width: 390, height: 844, via: "ArrowRight", shortFrame: 360, tallFrame: 454 },
+] as const;
+for (const { width, height, via, shortFrame, tallFrame } of PAGING_FRAMES) {
+  test(`${width}x${height}: paging (${via}) from a zoomed-out image opens the next at 100% in its own frame height`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPagerStory mixedSizes />);
+    const cmp = page.locator("body");
+    const wrap = page.locator(".md-preview__image-wrap");
+    const readout = page.locator(".md-preview__zoom-readout");
+    const frameHeight = async () => Math.round((await rect(wrap)).height);
+    await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+    expect(await frameHeight()).toBe(shortFrame);
+
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(readout).toHaveText("50%");
+    expect(await frameHeight()).toBe(shortFrame);
+
+    if (via === "button") await page.locator(".md-preview__pager--next").click();
+    else await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".md-preview__pager-count")).toHaveText("3 / 5");
+    await expect(readout).toHaveText("100%");
+    await expect.poll(frameHeight).toBe(tallFrame);
+
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(readout).toHaveText("50%");
+    expect(await frameHeight()).toBe(tallFrame);
+  });
+}
 
 test("wheel-zoom over the image does not scroll the page behind the overlay", async ({ mount, page }) => {
   const { cmp, wrap } = await mountStory(mount, page);

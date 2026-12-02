@@ -472,7 +472,6 @@ export function WorkerDetailPanel({
     <>
       <div className="mp-card mp-identity">
         <PresenceAvatar presence={worker.presence} dotTestId="worker-detail-header-dot">
-          <Avatar size={52} {...memberAvatar(worker)} />
           {onUpdateAvatar && onRemoveAvatar ? (
             <AvatarSettingsButton
               kind="outsource"
@@ -480,8 +479,12 @@ export function WorkerDetailPanel({
               stateSrcs={worker.avatarStateUrls}
               onUpload={onUpdateAvatar}
               onRemove={onRemoveAvatar}
-            />
-          ) : null}
+            >
+              <Avatar size={52} {...memberAvatar(worker)} />
+            </AvatarSettingsButton>
+          ) : (
+            <Avatar size={52} {...memberAvatar(worker)} />
+          )}
         </PresenceAvatar>
         <div className="mp-identity__body">
           <div className="mp-identity__line">

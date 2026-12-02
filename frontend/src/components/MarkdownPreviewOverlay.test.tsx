@@ -84,6 +84,10 @@ describe("MarkdownPreviewOverlay", () => {
       document.body.querySelector<HTMLImageElement>(".md-preview__image")!;
     expect(image.src).toContain("/api/chat/attachment/att-image");
     expect(image.alt).toBe("shot.png");
+    const zoom = document.body.querySelector(".md-preview__zoom")!;
+    expect(zoom.closest(".md-preview__header")).toBe(
+      document.body.querySelector(".md-preview__header"),
+    );
     // The zoom cluster is reachable by name, not by the bare −/+ glyphs: those
     // announce as "minus"/"plus" and say nothing about what they act on, and
     // the group's label used to be a hard-coded English string invisible to the
@@ -94,6 +98,10 @@ describe("MarkdownPreviewOverlay", () => {
     expect(screen.getByText("125%")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "縮小" }));
     expect(screen.getByText("100%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "放大" }));
+    // The percentage button's name carries the number it shows (WCAG 2.5.3).
+    fireEvent.click(screen.getByRole("button", { name: "125%，重設縮放比例" }));
+    expect(screen.getByRole("button", { name: "100%，重設縮放比例" }).textContent).toBe("100%");
   });
 
   // ── Paging across a caller-owned list (T-51 ①) ────────────────────────────
@@ -727,7 +735,7 @@ describe("MarkdownPreviewOverlay", () => {
       }
 
       const picture = renderDoc({ title: "shot.png", mime: "image/png" });
-      expect(document.body.querySelector(".md-preview__image-viewport img")).toBeTruthy();
+      expect(document.body.querySelector(".md-preview__image-wrap img")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "註解" })).toBeNull();
       picture.unmount();
 

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import {
@@ -11,7 +11,7 @@ import {
 import type { MemberAvatarStateUrls } from "../types";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import { Avatar } from "./Avatar";
-import { CloseIcon, UploadIcon } from "./icons";
+import { CloseIcon } from "./icons";
 import "./card-head.css";
 import "./confirm-modal.css";
 import "./member-detail.css";
@@ -244,10 +244,8 @@ function AvatarSettingsDialog({
   );
 }
 
-/** The small upload badge on a detail panel's identity avatar; it opens the
- * four-slot editor in a dialog. Rendered inside `PresenceAvatar`, which is the
- * positioned box the badge sits on. */
-export function AvatarSettingsButton(props: AvatarEditorProps) {
+/** The identity avatar opens the four-slot editor in a dialog. */
+export function AvatarSettingsButton({ children, ...editor }: AvatarEditorProps & { children: ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -264,11 +262,11 @@ export function AvatarSettingsButton(props: AvatarEditorProps) {
         data-testid="avatar-settings-open"
         onClick={() => setOpen(true)}
       >
-        <UploadIcon size={12} />
+        {children}
       </button>
       {open ? (
         <AvatarSettingsDialog
-          {...props}
+          {...editor}
           returnFocusTo={buttonRef.current}
           onClose={() => setOpen(false)}
         />

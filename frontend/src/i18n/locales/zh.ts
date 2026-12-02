@@ -1569,6 +1569,8 @@ export const zh = {
       zoomControls: "縮放圖片",
       zoomIn: "放大",
       zoomOut: "縮小",
+      resetZoom: "重設縮放比例",
+      resetZoomLabel: (percent: number) => `${percent}%，重設縮放比例`,
       pan: "拖曳圖片移動，或用方向鍵捲動",
       comments: {
         toggle: "註解",

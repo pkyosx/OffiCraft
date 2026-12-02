@@ -290,22 +290,6 @@
   color: var(--color-text-muted);
   font-size: 13px;
 }
-/* The zoom controls must NOT live inside the pan frame. An absolutely
- * positioned child of a scroll container is laid out against its padding box,
- * so it travels with the content: panned to a far corner at 400% the cluster
- * sits ~2000px outside the frame and the user loses the −/+ that got them
- * there. This wrapper is the shared positioning parent instead.
- *
- * ⚠️ Moving the cluster back under `.md-preview__image-wrap` also silently
- * removes the reason `onPanPointerDown` no longer needs a
- * `closest(".md-preview__zoom")` bail-out: inside the frame, a press on −/+ is
- * a press on the pan surface and starts a drag. That guard was deleted WITH
- * this restructure, so putting the cluster back without restoring it turns
- * every zoom click into a drag — and the whole spec goes red at once with
- * nothing pointing at this line. Move one, look at the other. */
-.md-preview__image-viewport {
-  position: relative;
-}
 /* The pan frame. `overflow: auto` only earns its keep because the IMAGE below
  * carries the zoom as real width/height — with the zoom living in a
  * `transform` there is never any scrollable content and the magnified edges
@@ -432,29 +416,99 @@
   user-select: none;
   -webkit-user-drag: none;
 }
+/* Same border, fill and hover as the share / new-tab / download buttons next
+ * to it, so the group reads as three more of those buttons joined together. */
 .md-preview__zoom {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  flex: none;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--color-backdrop) 75%, transparent);
-  color: var(--color-on-backdrop);
+  background: color-mix(in srgb, var(--color-overlay) 3%, transparent);
+  color: var(--color-text);
 }
-/* 40px is the touch target, not a taste call: at 28px these were below every
- * mobile hit-target guideline on the one surface whose whole job is to be
- * driven by a thumb. */
+.md-preview__zoom > button {
+  background: transparent;
+  color: var(--color-text);
+  transition: color 0.15s;
+}
+.md-preview__zoom > button:hover {
+  color: var(--color-accent);
+}
+.md-preview__zoom-readout {
+  font-size: 12.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* The title and the pager counter. No box of its own except in the phone image
+ * header below: everywhere else the two are flex items of the header itself. */
+.md-preview__lead {
+  display: contents;
+}
+/* Image preview: the zoom group sits right before the actions, and the pager
+ * counter (when there is one) stays beside the title on the left. On a phone
+ * the name and the counter take the first line and zoom + actions share the
+ * second: at 390 a second line of counter + zoom + actions needs 315px of the
+ * 300px there is. */
+.md-preview__header--image {
+  justify-content: flex-start;
+}
+.md-preview__header--image .md-preview__actions {
+  margin-left: 0;
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+}
+.md-preview__header--image .md-preview__zoom {
+  margin-left: auto;
+}
+@media (max-width: 720px) {
+  .md-preview__header--image .md-preview__lead {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .md-preview__header--image .md-preview__title {
+    order: 0;
+    flex: 0 1 auto;
+  }
+  .md-preview__header--image .md-preview__zoom,
+  .md-preview__header--image .md-preview__actions {
+    order: 1;
+  }
+}
+@media (max-width: 350px) {
+  .md-preview__header--image {
+    column-gap: 4px;
+  }
+  .md-preview__header--image .md-preview__actions {
+    padding-left: 4px;
+  }
+  .md-preview__zoom-readout {
+    display: none;
+  }
+}
+/* 30px inside the group's 1px border makes the group the same 32px as the
+ * share / new-tab / download buttons beside it, at every width (owner: the
+ * phone matches them too, rather than a larger touch target). */
 .md-preview__zoom button {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 30px;
   border: 0;
-  border-radius: 6px;
   cursor: pointer;
-  font-size: 16px;
+  font-size: 14px;
+}
+.md-preview__zoom > button + button {
+  border-left: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
+}
+/* Wide enough for 「400%」 with room on both sides, and fixed so the group
+ * does not change width as the number changes. */
+.md-preview__zoom > .md-preview__zoom-readout {
+  width: 56px;
 }
 .md-preview__text {
   margin: 0;

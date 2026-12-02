@@ -135,6 +135,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "chat.mdPreview.pan",
   "chat.mdPreview.playbackSpeed",
   "chat.mdPreview.previous",
+  "chat.mdPreview.resetZoom",
   "chat.mdPreview.unavailable",
   "chat.mdPreview.unavailableHere",
   "chat.mdPreview.unavailableOpenInNewTab",

@@ -545,7 +545,6 @@ export function MemberDetailPanel({
       {/* identity card */}
       <div className="mp-card mp-identity">
         <PresenceAvatar presence={member.lifecycle} dotTestId="mp-identity-presence">
-          <Avatar size={52} {...memberAvatar(member)} />
           {onUpdateAvatar && onRemoveAvatar ? (
             <AvatarSettingsButton
               kind={avatarKindForMember(member)}
@@ -553,8 +552,12 @@ export function MemberDetailPanel({
               stateSrcs={member.avatarStateUrls}
               onUpload={onUpdateAvatar}
               onRemove={onRemoveAvatar}
-            />
-          ) : null}
+            >
+              <Avatar size={52} {...memberAvatar(member)} />
+            </AvatarSettingsButton>
+          ) : (
+            <Avatar size={52} {...memberAvatar(member)} />
+          )}
         </PresenceAvatar>
         <div className="mp-identity__body">
           <div className="mp-identity__line">

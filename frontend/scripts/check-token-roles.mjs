@@ -48,7 +48,6 @@ const THEME = "styles/theme.css";
 const SPLIT_FROM = {
   "--color-on-danger": "--color-overlay",
   "--color-on-indigo": "--color-overlay",
-  "--color-on-backdrop": "--color-overlay",
   "--color-knob": "--color-overlay",
   "--color-surface-sunken": "--color-shadow",
   "--color-backdrop": "--color-shadow",
@@ -307,7 +306,6 @@ function veilOnly(value, token) {
 // Which carved-out token the author most likely wanted, read off the call site.
 const OVERLAY_FIX = [
   [/danger|error|unread/i, "--color-on-danger"],
-  [/backdrop|lightbox|preview|scrim/i, "--color-on-backdrop"],
   [/knob|switch|toggle/i, "--color-knob"],
   [/indigo|badge|send|seg|active|tab/i, "--color-on-indigo"],
 ];
@@ -315,7 +313,7 @@ const overlayFix = (d) => {
   const hit = OVERLAY_FIX.find(([re]) => re.test(`${d.selector} ${d.prop}`));
   return hit
     ? `Use ${hit[1]}.`
-    : "Use --color-on-danger / --color-on-indigo / --color-on-backdrop / --color-knob.";
+    : "Use --color-on-danger / --color-on-indigo / --color-knob.";
 };
 const shadowFix = (d) =>
   /backdrop|lightbox|preview|scrim|modal/i.test(`${d.selector} ${d.prop}`)
