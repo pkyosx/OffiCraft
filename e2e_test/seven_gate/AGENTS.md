@@ -34,7 +34,7 @@
 - owner 追加（4c）與同事回報（4d）是另外兩個背景 counterparty，規矩和回卡 responder 一樣：只發一次、確切 PID 收尾、被拒寫進 `followup.fault`／`peer.fault`、`run.sh` 判定後讀到就以 rc 2 拒絕整輪、不得 `|| true`。同事把 agent 發給它的**第一則**訊息當成請求，延遲 `OC_SG_PEER_DELAY_MIN..MAX` 秒（每輪抽）後回一次；延遲與 stub 的等待都由 `lib/window.sh` 推導，等待短於延遲上限就拒跑。
 - `actors/stub.sh` 是 REST actor，不是 agent；它只供判定讀取與 skip-case 的負向控制。`actors/live.sh` 才是實 agent：onboard machine、啟動真 `ocwarden run`、owner activate 帶 `machine_id`、spawn claude；它只做 owner 端交辦、給機器、回卡、friction，不代做 agent 的 task/plan/step/結案。
 - live actor 預設嚴格關閉，只在 `OC_SG_LIVE_AGENT=1` 才可能花真 API 額度；錯值不得啟動。live 的結論只能來自真的跑過 live 的那一輪（`runs/<stamp>/verdict.json`），不能把 stub 綠、相依項可解析或另一支 E2E 的結果宣稱成 live 通過。
-- warden 的身分只走 token 檔（`OC_WARDEN_TOKFILE`），和正式安裝的 launchd／systemd 一樣；不要用 `OC_TOKEN`／`OC_ID` 環境變數啟動 warden。warden 會替成員重設 `OC_TOKEN` 但不重設 `OC_ID`，環境裡的機器 `OC_ID` 會傳進成員的 `ocagent listen`，成員開機後就收不到任何聊天與卡片回覆，③④⑦ 會因載體接線而紅。
+- warden 的身分只走 token 檔（`OC_WARDEN_TOKFILE`），和正式安裝的 launchd／systemd 一樣；不要用 `OC_TOKEN`／`OC_ID` 環境變數啟動 warden。warden 會替 claude 成員重設 `OC_TOKEN` 但不重設 `OC_ID`，環境裡的機器 `OC_ID` 會傳進成員的 `ocagent listen`，成員開機後就收不到任何聊天與卡片回覆，③④⑦ 會因載體接線而紅。
 - 不用 `task_system_e2e.sh` 當本載體的 live actor：它起的是 outsource worker、走另一套 namespaced 安裝／全站 reset，而本載體要 member token 與 `creator_id == agent`。可借用的只是呼叫記錄與磁碟產物驗收原語。
 
 ## 4. 時間、設定與花錢前檢查
@@ -53,7 +53,7 @@
 ## 6. carrier 與 owned-kill 安全
 
 - `run.sh` 啟動即 re-exec 到新 session；前景呼叫的 rc 合約不變，由原 pid 等 detached child。EXIT/signal trap 以及 watchdog 必須寫 `outer.rc`／`outer.status`；SIGKILL 由 watchdog 補 `137/vanished`。這保證的是呼叫者 group 被殺時可見，不保證 warden 依 PPID tree 收 member 時載體仍活著；relocate/warden kill 的限制要誠實保留。
-- live actor 只殺本 run 自己建立且寫入 ledger 的 session/PID；沒有 ledger 就殺零個。收尾先殺 warden 並等它退出，再關成員 session：warden 會監管成員，先關 session 會被它重新喚起，留下一個對著已拆站台的真 agent。每輪使用隨機 non-canonical `OC_NAMESPACE` 與對應 tmux socket，明確拒絕 canonical／空 socket；socket 隔離與 ownership ledger 兩層都不能省。
+- live actor 只殺本 run 自己建立且寫入 ledger 的 session/PID；沒有 ledger 就殺零個。收尾先殺 warden 並等它退出（逾時才送 KILL），再關成員 session：warden 會監管成員，先關 session 會被它重新喚起，留下一個對著已拆站台的真 agent。ledger 記的必須是 warden 自己的 PID，不是包著它的 shell 子行程。每輪使用隨機 non-canonical `OC_NAMESPACE` 與對應 tmux socket，明確拒絕 canonical／空 socket；socket 隔離與 ownership ledger 兩層都不能省。
 - `e2e_test/seven_gate/` 下所有 `.sh` 都在禁令射程內：不得把危險 process/file/port 操作放進會被 `tests_guard` 執行的原檔；mutant 與陽性對照只能寫 disposable copy。掃描要以目錄查詢加檔數下限，不用會過期的檔名清單；註解中的禁令說明不應讓掃描自我觸發。
 
 ## 7. 明確未做到與修改規則

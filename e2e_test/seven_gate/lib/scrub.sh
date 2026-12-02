@@ -23,8 +23,9 @@
 # secret names — the next secret would be added to run.sh by someone who never
 # reads this file. What is removed is the harness's ENTIRE namespace: every
 # exported variable named OC_SG_* or SG_*. The warden needs none of them (it is
-# handed OC_BASE / OC_TOKEN / OC_ID / OC_CLAUDE_BIN / OC_CODEX_BIN / OC_NAMESPACE
-# explicitly), so the safe set is "nothing of ours" rather than "these three".
+# handed OC_BASE / OC_WARDEN_TOKFILE / OC_CLAUDE_BIN / OC_CODEX_BIN /
+# OC_NAMESPACE explicitly), so the safe set is "nothing of ours" rather than
+# "these three".
 #
 # 🔴 AND IT PROVES ITSELF BEFORE IT IS TRUSTED. `sg_scrub_assert` builds the exact
 # child environment and looks in it — with a POSITIVE CONTROL first, because a
@@ -97,6 +98,19 @@ sg_scrub_env() {
     [[ -n "$n" ]] && args+=( -u "$n" )
   done < <(sg_scrub_names)
   env ${args[@]+"${args[@]}"} "$@"
+}
+
+# sg_scrub_exec — sg_scrub_env that REPLACES the calling shell. Only for a
+# backgrounded call (`sg_scrub_exec … &`), whose subshell it replaces so that $!
+# is the command's own pid; called in the foreground it replaces the caller.
+sg_scrub_exec() {
+  local n
+  local -a args
+  args=()
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && args+=( -u "$n" )
+  done < <(sg_scrub_names)
+  exec env ${args[@]+"${args[@]}"} "$@"
 }
 
 # sg_scrub_assert NEEDLE… — refuse unless the scrub really removes them.

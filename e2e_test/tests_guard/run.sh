@@ -3350,15 +3350,15 @@ printf "%s|%s|%s\n" "$a" "$h" "$n"' _ "$1"
     && ok "seven_gate: live.sh proves the scrub in CODE before it starts the warden" \
     || bad "seven_gate: live.sh no longer calls sg_scrub_assert — the proof is wired to nothing and ⑨'s answer rides into the agent's shell again"
   _sg26_assert_line="$(_sg26_code "$_sg26_live" | grep -n 'sg_scrub_assert' | head -1 | cut -d: -f1)"
-  _sg26_warden_line="$(_sg26_code "$_sg26_live" | grep -n 'OCWARDEN" run' | head -1 | cut -d: -f1)"
+  _sg26_warden_line="$(_sg26_code "$_sg26_live" | grep -n 'sg_warden_start ' | head -1 | cut -d: -f1)"
   if [[ -n "$_sg26_assert_line" && -n "$_sg26_warden_line" && "$_sg26_assert_line" -lt "$_sg26_warden_line" ]]; then
     ok "seven_gate: …and it proves it BEFORE the warden starts (code line $_sg26_assert_line < $_sg26_warden_line)"
   else
     bad "seven_gate: live.sh's scrub proof does not precede the warden start (assert=${_sg26_assert_line:-none} warden=${_sg26_warden_line:-none}) — a refusal after the spawn is not a refusal"
   fi
-  grep -qE 'sg_scrub_env[[:space:]]+env' <<<"$(_sg26_code "$_sg26_live")" \
-    && ok "seven_gate: …and the warden is actually launched THROUGH the scrub" \
-    || bad "seven_gate: live.sh launches the warden without sg_scrub_env — the assertion above would be proving something about an environment the warden never gets"
+  grep -qE 'sg_scrub_exec[[:space:]]+env' <<<"$(_sg26_code "$SG_DIR/lib/warden.sh")" \
+    && ok "seven_gate: …and the warden is actually launched THROUGH the scrub (lib/warden.sh)" \
+    || bad "seven_gate: lib/warden.sh launches the warden without sg_scrub_exec — the assertion above would be proving something about an environment the warden never gets"
 fi
 
 # ── 27) T-45: the independent-exec carrier is tmux, and its guard is live ────
@@ -3585,6 +3585,63 @@ else
   ok "MUT-T-45/B: removing the cmux refusal line removes the named guard (message is load-bearing)"
 fi
 
+# ── 29) seven_gate: the warden starts as an installed one does, and its pid is its own
+#
+# actors/live.sh starts the warden through lib/warden.sh. Two wirings there are
+# silent when wrong: an OC_TOKEN/OC_ID in the warden's environment hands the
+# member the wrong identity (it then never hears a chat or a card answer), and a
+# ledger pid that names the backgrounding subshell instead of the warden leaves
+# the warden running after teardown. Hermetic: a fake warden records its own pid
+# and environment; both libs are COPIED so the mutants never touch the real ones.
+SG29="$SHIMDIR/sg-warden"; mkdir -p "$SG29"
+if [[ ! -f "$SG_DIR/lib/warden.sh" ]]; then
+  bad "seven_gate: lib/warden.sh is gone — nothing starts the live warden the way an installed one starts"
+else
+  cp "$SG_DIR/lib/scrub.sh" "$SG29/scrub.sh"; cp "$SG_DIR/lib/warden.sh" "$SG29/warden.sh"
+  cat > "$SG29/fakewarden" <<'FW'
+#!/bin/bash
+d="$(dirname "$0")"; env > "$d/env.$$"; echo "$$" > "$d/pid.tmp" && mv "$d/pid.tmp" "$d/pid"; exec sleep 30
+FW
+  chmod +x "$SG29/fakewarden"
+  _sg29() { # _sg29 <scrub> <warden> -> "<ledger pid>|<warden pid>|<env file>"
+    : > "$SG29/pid"
+    env -i PATH=/usr/bin:/bin HOME="${HOME:-/tmp}" OC_TOKEN=launcher-tok OC_ID=launcher-id \
+        SG_TOKEN=owner-tok CLAUDECODE=1 bash -c '
+. "$1" || exit 9; . "$2" || exit 9
+sg_warden_start "$3" machine-tok http://127.0.0.1:1 sg-test "" "" "$3/fakewarden" "$3/log" || exit 8
+for _ in $(seq 1 50); do [ -s "$3/pid" ] && break; sleep 0.1; done
+w="$(cat "$3/pid" 2>/dev/null)"
+printf "%s|%s|%s\n" "$SG_WARDEN_PID" "$w" "$3/env.$w"
+kill "$SG_WARDEN_PID" "$w" 2>/dev/null' _ "$1" "$2" "$SG29"
+  }
+  IFS='|' read -r _l29 _w29 _e29 <<<"$(_sg29 "$SG29/scrub.sh" "$SG29/warden.sh")"
+  if [[ -n "$_w29" && "$_l29" == "$_w29" ]]; then ok "seven_gate: the ledger pid IS the warden's own pid ($_w29)"
+  else bad "seven_gate: the ledger pid '$_l29' is not the warden's pid '$_w29' — teardown would kill a shell and leave the warden running"; fi
+  _env29="$(cat "$_e29" 2>/dev/null)"
+  check "seven_gate: the warden gets no OC_TOKEN / OC_ID of its own (identity only from the token file)" "0" \
+    "$(printf '%s\n' "$_env29" | grep -cE '^(OC_TOKEN|OC_ID)=')"
+  check "seven_gate: OC_WARDEN_TOKFILE names this run's token file, which holds the machine token" "machine-tok" \
+    "$(f="$(printf '%s\n' "$_env29" | sed -n 's/^OC_WARDEN_TOKFILE=//p')"; [[ "$f" == "$SG29/warden.tok" ]] && cat "$f")"
+  check "seven_gate: the warden's token file is private (0600)" "-rw-------" "$(ls -l "$SG29/warden.tok" 2>/dev/null | cut -c1-10)"
+  check "seven_gate: no harness or launcher-session variable reaches the warden" "0" \
+    "$(printf '%s\n' "$_env29" | grep -cE '^(SG_|OC_SG_|CLAUDE|AI_AGENT)')"
+  # 29-mutants: each wiring, broken alone, must turn the matching cell red.
+  sed 's/^  exec env /  env /' "$SG29/scrub.sh" > "$SG29/scrub-noexec.sh"
+  if cmp -s "$SG29/scrub.sh" "$SG29/scrub-noexec.sh"; then bad "seven_gate: MUT-noexec did not apply to sg_scrub_exec — the line moved, so 29's pid cell is testing nothing (fix the sed)"
+  else
+    IFS='|' read -r _l29m _w29m _ <<<"$(_sg29 "$SG29/scrub-noexec.sh" "$SG29/warden.sh")"
+    if [[ -n "$_w29m" && "$_l29m" != "$_w29m" ]]; then ok "seven_gate: MUT-noexec (no exec) — the ledger pid is a subshell, and the cell can see it ($_l29m ≠ $_w29m)"
+    else bad "seven_gate: MUT-noexec left ledger '$_l29m' == warden '$_w29m' — 29's pid cell cannot fail"; fi
+  fi
+  sed 's/env -u OC_TOKEN -u OC_ID/env -u OC_TOKEN/' "$SG29/warden.sh" > "$SG29/warden-keepid.sh"
+  if cmp -s "$SG29/warden.sh" "$SG29/warden-keepid.sh"; then bad "seven_gate: MUT-keepid did not apply to lib/warden.sh — the env line moved (fix the sed)"
+  else
+    IFS='|' read -r _ _ _e29m <<<"$(_sg29 "$SG29/scrub.sh" "$SG29/warden-keepid.sh")"
+    check "seven_gate: MUT-keepid (OC_ID not unset) — the launcher's OC_ID reaches the warden, and the cell can see it" "1" \
+      "$(grep -cE '^OC_ID=launcher-id$' "$_e29m" 2>/dev/null)"
+  fi
+fi
+
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
 
@@ -3609,13 +3666,14 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # (2026-08-11, hole 191).
 #
 # SO IT IS NOW SET NEAR THE COUNT, WITH DELIBERATE SLACK, AND IT IS EXPECTED TO
-# BE EDITED. 377 today, floor 374: three assertions of room. (291/288 → 298/295
+# BE EDITED. 384 today, floor 381: three assertions of room. (291/288 → 298/295
 # when 2026-08-11's bash-3.2 round added 23e's three cells and case 26's four →
 # 303/300 when ⑤'s downgrade traded two cells away — `sg_mutant step_done` and
 # the ⑤-red/⑦-green pair — for seven in 21b-i/21b-v → 317/314 when T-45 added
 # its 22 carrier/namespace/browser assertions → 319/316 when the CI tmux
 # prerequisite and exact-call mutant were added → 377/374 when ⑩–⑭ brought their
-# drop mutants, culprit-wording, scene-text, fault-wiring and collector cells.
+# drop mutants, culprit-wording, scene-text, fault-wiring and collector cells →
+# 384/381 when case 29 pinned the warden's identity, token file and pid.
 # Each move edited the floor in the
 # same commit, which is the edit this block asks for.) The slack is measured, not guessed — deleting the whole of case 26 (then
 # 8 assertions) gave PASS=283, which was FATAL and named at 288 and GREEN at
@@ -3654,7 +3712,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=374
+PASS_FLOOR=381
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

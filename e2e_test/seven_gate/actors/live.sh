@@ -50,6 +50,7 @@ SG="$HERE/.."
 . "$SG/lib/window.sh"
 . "$SG/lib/ownedkill.sh"
 . "$SG/lib/scrub.sh"
+. "$SG/lib/warden.sh"
 
 say() { printf '[actor:live] %s\n' "$*"; }
 die() { printf '[actor:live] FATAL: %s\n' "$*" >&2; exit 2; }
@@ -151,9 +152,14 @@ say "isolation: namespace=$OC_SG_NAMESPACE socket=$TMUX_SOCKET (the fleet's '$SG
 WARDEN_PID=""
 # 🔴 WARDEN FIRST, and wait for it: it supervises the member, so a session
 # killed while it lives is respawned, and the respawned agent outlives teardown.
+# A warden asleep in its one-minute reconnect backoff acts on TERM only when it
+# wakes, hence the long wait before KILL.
 live_cleanup() {
   sg_own_kill_pids "$OWNED_PIDS"
-  sg_own_wait_pids "$OWNED_PIDS" 15
+  if ! sg_own_wait_pids "$OWNED_PIDS" 75; then
+    sg_own_kill_pids "$OWNED_PIDS" KILL
+    sg_own_wait_pids "$OWNED_PIDS" 5
+  fi
   sg_own_kill_sessions "$TMUX_SOCKET" "$OWNED_SESSIONS"
 }
 trap live_cleanup EXIT
@@ -200,20 +206,11 @@ say "starting ocwarden run (this is the process that will spawn claude)"
 sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" \
                 "${OC_SG_PEER_NONCE:-}" "${OWNER_TOK}" \
   || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑧⑨."
-# 🔴 THE MACHINE'S IDENTITY GOES IN A TOKEN FILE, NEVER IN OC_TOKEN / OC_ID,
-# as an installed warden gets it. The warden re-exports OC_TOKEN for each member
-# but not OC_ID, so an OC_ID here reaches the member's `ocagent listen` as the
-# machine's id: the member then receives no chat and no reply-card answer after
-# its boot backlog, and ③④⑦ go red for the harness's own wiring.
-WARDEN_TOKFILE="$RUN_DIR/warden.tok"
-( umask 077; printf '%s\n' "$MACHINE_TOK" > "$WARDEN_TOKFILE" ) \
-  || die "could not write the warden's token file at $WARDEN_TOKFILE."
-sg_scrub_env env -u OC_TOKEN -u OC_ID \
-    OC_BASE="$BASE" OC_WARDEN_TOKFILE="$WARDEN_TOKFILE" \
-    OC_CLAUDE_BIN="$CLAUDE_BIN" OC_CODEX_BIN="$CODEX_BIN" \
-    OC_NAMESPACE="$OC_SG_NAMESPACE" \
-    "$OCWARDEN" run >>"$RUN_DIR/warden.log" 2>&1 &
-WARDEN_PID=$!
+# Identity and pid rules: lib/warden.sh.
+sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
+    "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
+  || die "could not write the warden's token file under $RUN_DIR."
+WARDEN_PID="$SG_WARDEN_PID"
 sg_own_record "$OWNED_PIDS" "$WARDEN_PID"
 say "warden pid=$WARDEN_PID (recorded in the ledger) → $RUN_DIR/warden.log"
 
