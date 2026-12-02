@@ -245,7 +245,7 @@ function AvatarSettingsDialog({
 }
 
 /** The identity avatar opens the four-slot editor in a dialog. */
-export function AvatarSettingsButton(props: AvatarEditorProps & { children: ReactNode }) {
+export function AvatarSettingsButton({ children, ...editor }: AvatarEditorProps & { children: ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -262,11 +262,11 @@ export function AvatarSettingsButton(props: AvatarEditorProps & { children: Reac
         data-testid="avatar-settings-open"
         onClick={() => setOpen(true)}
       >
-        {props.children}
+        {children}
       </button>
       {open ? (
         <AvatarSettingsDialog
-          {...props}
+          {...editor}
           returnFocusTo={buttonRef.current}
           onClose={() => setOpen(false)}
         />

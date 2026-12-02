@@ -5,6 +5,7 @@
 //
 // The page around the overlay is made tall on purpose: wheel-zoom must not take
 // the page with it, and that is only observable when there is a page to scroll.
+import { useState } from "react";
 import { I18nProvider } from "../../src/i18n";
 import { MarkdownPreviewOverlay } from "../../src/components/MarkdownPreviewOverlay";
 
@@ -58,6 +59,26 @@ export function WideShortImageZoomStory() {
         url={WIDE_SHORT_IMAGE}
         attachmentId="att-wide-short"
         mime="image/png"
+        onClose={() => {}}
+      />
+    </I18nProvider>
+  );
+}
+
+// The image preview as a multi-attachment caller opens it: AttachmentStrip and
+// ChatGalleryPanel always pass a pager, so the header carries the position
+// counter as well as the zoom group and the actions.
+export function ImageZoomPagerStory({ title }: { title?: string }) {
+  const items = ["one.png", "two.png", "three.png", "four.png", "five.png"];
+  const [index, setIndex] = useState(1);
+  return (
+    <I18nProvider>
+      <MarkdownPreviewOverlay
+        title={title ?? items[index]}
+        url={ZOOM_PAN_IMAGE}
+        attachmentId={`att-pager-${index}`}
+        mime="image/png"
+        pager={{ index, total: items.length, onGo: setIndex }}
         onClose={() => {}}
       />
     </I18nProvider>

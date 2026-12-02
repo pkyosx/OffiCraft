@@ -326,12 +326,16 @@ export function MarkdownPreviewOverlay({
   // The image's box at 100% — the size CSS gives it after `max-width: 100%` /
   // `max-height: 70vh` have had their say. Measured rather than recomputed in
   // JS so the zoom can never disagree with the stylesheet about what "fits".
-  const [fitBox, setFitBox] = useState<{ w: number; h: number } | null>(null);
+  // `frameH` is the frame's own height in that same 100% state: the image's
+  // height OR the stylesheet's min-height, whichever is larger — a short wide
+  // image sits in a frame far taller than itself.
+  const [fitBox, setFitBox] = useState<{ w: number; h: number; frameH: number } | null>(null);
   const [panning, setPanning] = useState(false);
 
   const measureFit = useCallback(() => {
     const el = imageRef.current;
-    if (!el) return;
+    const wrap = wrapRef.current;
+    if (!el || !wrap) return;
     // Read the box the STYLESHEET would give this image — which means the
     // inline size has to come off for the duration of the read. Above 100% the
     // inline size IS the zoom, so measuring through it would just echo the zoom
@@ -342,15 +346,21 @@ export function MarkdownPreviewOverlay({
       maxWidth: el.style.maxWidth,
       maxHeight: el.style.maxHeight,
     };
+    // The frame's pinned height (below 100%) comes off too, or the frame
+    // would report the pin back as its own 100% height after a resize.
+    const wrapHeight = wrap.style.height;
     el.style.width = "";
     el.style.height = "";
     el.style.maxWidth = "";
     el.style.maxHeight = "";
+    wrap.style.height = "";
     const rect = el.getBoundingClientRect();
+    const frameH = wrap.getBoundingClientRect().height;
     Object.assign(el.style, inline);
+    wrap.style.height = wrapHeight;
     // jsdom has no layout engine, so every rect is 0×0 there; a zero box is
     // "not measured yet", never a real size to zoom from.
-    if (rect.width > 0 && rect.height > 0) setFitBox({ w: rect.width, h: rect.height });
+    if (rect.width > 0 && rect.height > 0) setFitBox({ w: rect.width, h: rect.height, frameH });
   }, []);
 
   // THE zoom seam. The zoom is the image's own LAYOUT size, so the frame gets
@@ -650,39 +660,40 @@ export function MarkdownPreviewOverlay({
   const body = (
     <div className={"md-preview__body" + (framed ? " md-preview__body--frame" : "")} ref={bodyRef}>
       {image && imageBytes !== undefined ? (
-        <div className="md-preview__image-viewport">
-          <div
-            className={
-              "md-preview__image-wrap" +
-              (fitBox !== null && zoom > 1 ? " md-preview__image-wrap--pannable" : "") +
-              (panning ? " md-preview__image-wrap--panning" : "")
-            }
-            ref={wrapRef}
-            /* Below 100% the image no longer fills the frame; holding the
-             * frame at the 100% height keeps the panel, and the zoom buttons
-             * in its header, from jumping under the pointer on every click. */
-            style={fitBox !== null && zoom < 1 ? { minHeight: fitBox.h } : undefined}
-            /* Focusable and named so the overflow is reachable without a
-             * pointer at all: arrow keys / PageUp / Home scroll a focused
-             * overflow container natively. */
-            tabIndex={0}
-            role="group"
-            aria-label={t.chat.mdPreview.pan}
-            onPointerDown={onPanPointerDown}
-          >
-            <img
-              className="md-preview__image"
-              ref={imageRef}
-              src={imageBytes}
-              /* The filename IS the alt text: it is the only thing known
-               * about these bytes, and a generic 「圖片」 would tell a screen
-               * reader nothing that the surrounding dialog did not. */
-              alt={title || t.chat.imageAlt}
-              draggable={false}
-              onLoad={measureFit}
-              style={zoomedSize}
-            />
-          </div>
+        <div
+          className={
+            "md-preview__image-wrap" +
+            (fitBox !== null && zoom > 1 ? " md-preview__image-wrap--pannable" : "") +
+            (panning ? " md-preview__image-wrap--panning" : "")
+          }
+          ref={wrapRef}
+          /* Below 100% the image no longer fills the frame; holding the
+           * frame at exactly its 100% height (not the image's: a short image
+           * sits in a frame held up by the stylesheet's min-height) keeps
+           * the panel, and the zoom buttons in its header, from jumping
+           * under the pointer on every click. Only below 100%: above it the
+           * frame has to grow with the image up to its max-height. */
+          style={fitBox !== null && zoom < 1 ? { height: fitBox.frameH } : undefined}
+          /* Focusable and named so the overflow is reachable without a
+           * pointer at all: arrow keys / PageUp / Home scroll a focused
+           * overflow container natively. */
+          tabIndex={0}
+          role="group"
+          aria-label={t.chat.mdPreview.pan}
+          onPointerDown={onPanPointerDown}
+        >
+          <img
+            className="md-preview__image"
+            ref={imageRef}
+            src={imageBytes}
+            /* The filename IS the alt text: it is the only thing known
+             * about these bytes, and a generic 「圖片」 would tell a screen
+             * reader nothing that the surrounding dialog did not. */
+            alt={title || t.chat.imageAlt}
+            draggable={false}
+            onLoad={measureFit}
+            style={zoomedSize}
+          />
         </div>
       ) : diff ? (
         /* The compare screen is DiffScreen and only DiffScreen — the
@@ -736,7 +747,7 @@ export function MarkdownPreviewOverlay({
               <button
                 type="button"
                 className="md-preview__zoom-readout"
-                aria-label={t.chat.mdPreview.resetZoom}
+                aria-label={t.chat.mdPreview.resetZoomLabel(Math.round(zoom * 100))}
                 title={t.chat.mdPreview.resetZoom}
                 onClick={() => setZoom(1)}
               >
@@ -752,19 +763,23 @@ export function MarkdownPreviewOverlay({
               </button>
             </div>
           )}
-          {/* Position within the caller's list. Digits only — nothing to
-            * translate, and it is the one thing the two chevrons cannot say:
-            * whether there are three more or three hundred.
-            *
-            * ⚠️ OUTSIDE the title span, not inside it: that span is the one
-            * that ellipsises, so a long filename would eat the counter before
-            * it eats itself. */}
-          {pager !== undefined && (
-            <span className="md-preview__pager-count">
-              {pager.index + 1} / {pager.total}
-            </span>
-          )}
         </>
+      }
+      titleExtra={
+        /* Position within the caller's list. Digits only — nothing to
+         * translate, and it is the one thing the two chevrons cannot say:
+         * whether there are three more or three hundred.
+         *
+         * ⚠️ OUTSIDE the title span, not inside it: that span is the one
+         * that ellipsises, so a long filename would eat the counter before
+         * it eats itself. It rides beside the title rather than among the
+         * header controls so the zoom group stays right up against the
+         * actions with the counter present. */
+        pager !== undefined && (
+          <span className="md-preview__pager-count">
+            {pager.index + 1} / {pager.total}
+          </span>
+        )
       }
       actions={
         <>
@@ -978,6 +993,7 @@ export function PreviewShell({
   onClose,
   closeLabel,
   closeDisabled,
+  titleExtra,
   headerExtra,
   actions,
   testId,
@@ -990,6 +1006,9 @@ export function PreviewShell({
   onClose: () => void;
   closeLabel: string;
   closeDisabled?: boolean;
+  /** Drawn right after the title, sharing the title's line on a phone image
+   * header (the pager counter). */
+  titleExtra?: ReactNode;
   headerExtra?: ReactNode;
   actions?: ReactNode;
   testId?: string;
@@ -1079,12 +1098,15 @@ export function PreviewShell({
         onClick={(e) => e.stopPropagation()}
       >
         <div className={"md-preview__header" + (hasZoomControls ? " md-preview__header--image" : "")}>
-          <span className="md-preview__title">
-            <FileTextIcon size={16} />
-            <span className="md-preview__title-text" title={title}>
-              {title}
+          <div className="md-preview__lead">
+            <span className="md-preview__title">
+              <FileTextIcon size={16} />
+              <span className="md-preview__title-text" title={title}>
+                {title}
+              </span>
             </span>
-          </span>
+            {titleExtra}
+          </div>
           {headerExtra}
           <div className="md-preview__actions">
             {actions}

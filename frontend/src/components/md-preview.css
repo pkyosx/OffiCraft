@@ -443,8 +443,16 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-/* Image preview: the zoom group sits right before the actions. On a phone the
- * name takes the first line and zoom + actions share the second. */
+/* The title and the pager counter. No box of its own except in the phone image
+ * header below: everywhere else the two are flex items of the header itself. */
+.md-preview__lead {
+  display: contents;
+}
+/* Image preview: the zoom group sits right before the actions, and the pager
+ * counter (when there is one) stays beside the title on the left. On a phone
+ * the name and the counter take the first line and zoom + actions share the
+ * second: at 390 a second line of counter + zoom + actions needs 315px of the
+ * 300px there is. */
 .md-preview__header--image {
   justify-content: flex-start;
 }
@@ -457,11 +465,18 @@
   margin-left: auto;
 }
 @media (max-width: 720px) {
+  .md-preview__header--image .md-preview__lead {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex: 1 0 100%;
+    min-width: 0;
+  }
   .md-preview__header--image .md-preview__title {
     order: 0;
+    flex: 0 1 auto;
   }
   .md-preview__header--image .md-preview__zoom,
-  .md-preview__header--image .md-preview__pager-count,
   .md-preview__header--image .md-preview__actions {
     order: 1;
   }

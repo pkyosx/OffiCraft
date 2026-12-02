@@ -1504,6 +1504,9 @@ export const en: Dict = {
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",
       resetZoom: "Reset zoom",
+      // The percentage button's accessible name: it starts with the visible
+      // number, so a voice command saying what is on screen still finds it.
+      resetZoomLabel: (percent: number) => `${percent}%, Reset zoom`,
       pan: "Drag the image to move it, or scroll with the arrow keys",
       comments: {
         toggle: "Comments",

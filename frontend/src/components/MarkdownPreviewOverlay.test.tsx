@@ -99,8 +99,9 @@ describe("MarkdownPreviewOverlay", () => {
     fireEvent.click(screen.getByRole("button", { name: "縮小" }));
     expect(screen.getByText("100%")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "放大" }));
-    fireEvent.click(screen.getByRole("button", { name: "重設縮放比例" }));
-    expect(screen.getByText("100%")).toBeTruthy();
+    // The percentage button's name carries the number it shows (WCAG 2.5.3).
+    fireEvent.click(screen.getByRole("button", { name: "125%，重設縮放比例" }));
+    expect(screen.getByRole("button", { name: "100%，重設縮放比例" }).textContent).toBe("100%");
   });
 
   // ── Paging across a caller-owned list (T-51 ①) ────────────────────────────
@@ -734,7 +735,7 @@ describe("MarkdownPreviewOverlay", () => {
       }
 
       const picture = renderDoc({ title: "shot.png", mime: "image/png" });
-      expect(document.body.querySelector(".md-preview__image-viewport img")).toBeTruthy();
+      expect(document.body.querySelector(".md-preview__image-wrap img")).toBeTruthy();
       expect(screen.queryByRole("button", { name: "註解" })).toBeNull();
       picture.unmount();
 

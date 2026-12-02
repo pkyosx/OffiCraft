@@ -321,6 +321,21 @@ describe("WorkerDetailPanel — aligned real info (T-f190 item 1)", () => {
     expect(queryTestId(document.body, "worker-detail-identity-activity")).toBeNull();
   });
 
+  it("without avatar upload handlers the identity avatar is a plain picture, not a button that opens the editor", async () => {
+    const { findByTestId } = render(
+      <I18nProvider>
+        <WorkerDetailPanel
+          worker={mkWorker({ id: "ow-1", taskId: "t-1", presence: "online", avatarUrl: "/a/o7" })}
+          onBack={() => {}}
+        />
+      </I18nProvider>,
+    );
+    const avatarSlot = (await findByTestId("worker-detail-header-dot")).closest(".presence-avatar") as HTMLElement;
+    expect(avatarSlot.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/o7");
+    expect(within(avatarSlot).queryByRole("button")).toBeNull();
+    expect(queryTestId(document.body, "avatar-settings-open")).toBeNull();
+  });
+
   it("shows honest dashes, never fabricated values, when nothing reported", async () => {
     __injectMockTask(mkTask({ id: "t-1" }));
     __injectMockOutsourceWorker(
