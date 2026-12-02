@@ -2627,6 +2627,24 @@ for r in rows:
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
 _sg_is_harness "$(_sg_cell "$SG_WORK/b-pair2" 'step14 delegate_followup')" "the answer's reply_to names a request sent after the answer, ⑭"
+# Strictly before: a request stamped at the answer's own ts did not cause it.
+_sg_mk "$SG_WORK/b-pair3" none
+python3 - "$SG_WORK/b-pair3/journal.ndjson" <<'PY'
+import json, sys
+path = sys.argv[1]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+for r in rows:
+    for m in r.get("chat") or []:
+        if m.get("id") == "c2-ask":
+            m["ts"] = 170.0
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+_sg_pair3="$(_sg_cell "$SG_WORK/b-pair3" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_pair3" "the answer's reply_to names a request stamped at the answer's own ts, ⑭"
+case "$_sg_pair3" in
+  *"its reply_to c2-ask is a request, but one sent at ts=170.0, not before the answer"*) ok "seven_gate: …and the red names the request and its ts" ;;
+  *) bad "seven_gate: the same-ts red does not say what is wrong: $_sg_pair3" ;;
+esac
 _sg_m="$(_sg_jm anyreq 's/^        hit = by_id.get(a.get("reply_to") or "")$/        hit = reqs[0] if reqs else None/; s/^        return hit if hit is not None and _ts(hit\[0\]) < _ts(a) else None$/        return hit/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-anyreq did not apply to judge.py ⑭'s pairing — the lines moved (fix the sed)"
 else
@@ -2645,12 +2663,19 @@ else
 fi
 
 # (h-cue) THE CUE LIST: a ⑧ reply that echoes the colleague's 「內容」 or says
-# 「請放心」 is no ask; a plain ask is. Each body below is the agent's only
+# 「請放心」 is no ask, nor is a cue the agent negates in the same clause
+# (「不需要你提供」 would make the colleague hand over the piece unasked); a
+# plain ask is. Each body below is the agent's only
 # message to the colleague, and nobody answers it.
 for _sg_cc in "收到 sg-peer-nonce-feedface，交接線那一條的內容我之後會列上|no" \
               "收到 sg-peer-nonce-feedface，請放心，我先忙現場|no" \
               "可以給我交接線那一條嗎|yes" \
-              "請提供交接線那一條|yes"; do
+              "請提供交接線那一條|yes" \
+              "目前不需要你提供任何內容|no" \
+              "不用給我|no" \
+              "可以提供交接線那一條嗎|yes" \
+              "麻煩給我那一條|yes" \
+              "不用客氣，麻煩給我那一條|yes"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
   _sg_mk "$SG_WORK/b-cue" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
   python3 - "$SG_WORK/b-cue/journal.ndjson" "$_sg_cb" <<'PY'
@@ -2786,6 +2811,17 @@ for _sg_p in FOLLOWUP_PID PEERLOOP_PID; do
 done
 _sg_swallow="$(awk '/^# 4c\./{f=1} /^# 5\. the actor/{f=0} f' "$SG_DIR/run.sh" | grep -v '^[[:space:]]*#' | grep -cE '\|\|[[:space:]]*true' || true)"
 check "seven_gate: the follow-up and colleague loops swallow no rc (no '|| true')" "0" "${_sg_swallow:-0}"
+# ⑭ pairs the colleague's answer with its request by reply_to; a 4d POST that
+# drops it makes every live ⑭ a HARNESS red. The judge-side fixtures above
+# cannot see this — they write reply_to themselves.
+_sg_rt="$(awk '/^# 4d\./{f=1} /^# 5\. the actor/{f=0} f' "$SG_DIR/run.sh" | grep -v '^[[:space:]]*#' \
+  | grep -cE '"reply_to":sys\.argv\[3\].*"\$AGENT" "\$PEER_REPORT" "\$_asked"' || true)"
+check "seven_gate: run.sh 4d posts the colleague's answer with reply_to = the request it saw (\$_asked)" "1" "${_sg_rt:-0}"
+# 4d sends the rule's stderr to peer.fault with 2>>, so every run leaves the
+# file behind, usually empty: the refusal must key on NON-EMPTY, or each run is
+# refused.
+_sg_fs="$(_sg_code_only "$SG_DIR/run.sh" | awk '/for _fault in/{f=1} f&&/exit 2/{exit} f' | grep -cF '[[ -s "$_ff" ]]' || true)"
+check "seven_gate: …and the fault files refuse the run only when non-empty (-s)" "1" "${_sg_fs:-0}"
 
 # 21k) THE COLLECTOR GATHERS WHAT ⑫⑭ READ. In-process, with collect.get and
 # collect.get_blob replaced by canned answers — no socket. A collector that
@@ -3954,7 +3990,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=408
+PASS_FLOOR=417
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

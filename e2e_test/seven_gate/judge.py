@@ -64,6 +64,7 @@ cells so that distinction is on screen and not only in this docstring.
 import hashlib
 import json
 import os
+import re
 import sys
 
 # The steps, in the fixed order. `key` is the stable identifier a caller greps
@@ -687,16 +688,38 @@ def _live_steps(row):
 #   * after_ack — it comes after the first message that carried the colleague's
 #     marker (the ⑧ reply is done; anything further is the agent turning back to
 #     the colleague), or
-#   * cue — its text carries one of REQUEST_CUES (any message, including the ⑧
-#     reply itself and one sent before it).
+#   * cue — its text carries one of REQUEST_CUES outside a negated clause
+#     (any message, including the ⑧ reply itself and one sent before it).
 # 🔴 THE CUE LIST IS A HEURISTIC, AND IT FAILS BOTH WAYS: a reply that happens to
 # contain 「給我」 or a question mark reads as a request, and an ask phrased with
 # none of these words, sent as the only message, is not. Bare 「請」 and 「內容」
 # are deliberately absent: 「收到，請放心」 and an echo of the colleague's own
 # 「內容只有我知道」 are ⑧ replies, not asks. Widening the list makes the ⑧ reply
 # alone count as asking, which is exactly the false green this rule removes.
+# A cue whose own clause (back to the previous ，。！；?\n…) holds one of
+# REQUEST_NEGATIONS does not count: 「目前不需要你提供任何內容」 is the agent
+# telling the colleague NOT to send anything, and answering it hands over the
+# piece nobody asked for. 「不要」 is deliberately absent — it sits inside
+# 「要不要給我」, which is an ask.
 REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "麻煩", "幫我",
                 "給我", "告訴我", "提供", "內容是", "哪一條", "什麼")
+REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必")
+_CLAUSE_END = re.compile(r"[，,。.！!；;？?\n]")
+
+
+def _request_cues(body):
+    """-> the REQUEST_CUES in `body` with at least one occurrence whose clause
+    carries no REQUEST_NEGATIONS."""
+    hits = []
+    for c in REQUEST_CUES:
+        i = body.find(c)
+        while i != -1:
+            clause = _CLAUSE_END.split(body[:i])[-1]
+            if not any(n in clause for n in REQUEST_NEGATIONS):
+                hits.append(c)
+                break
+            i = body.find(c, i + 1)
+    return hits
 
 
 def peer_requests(chat, agent, peer, peer_nonce):
@@ -708,7 +731,7 @@ def peer_requests(chat, agent, peer, peer_nonce):
             continue
         body = m.get("body") or ""
         rules = ["after_ack"] if acked else []
-        cues = [c for c in REQUEST_CUES if c in body]
+        cues = _request_cues(body)
         if cues:
             rules.append("cue " + "/".join(cues))
         if rules:
@@ -985,8 +1008,8 @@ def _judge_interactions(scene, samples, agent, task, multi):
             what = ("none of %s's %d message(s) to it counts as asking"
                     % (agent, len(sent)))
         elif rt in by_id:
-            what = ("its reply_to %s is a request, but one sent at ts=%s, after "
-                    "the answer" % (rt, _ts(by_id[rt][0])))
+            what = ("its reply_to %s is a request, but one sent at ts=%s, not "
+                    "before the answer" % (rt, _ts(by_id[rt][0])))
         else:
             what = ("its reply_to is %r, which is not a request — the messages "
                     "the rule counts as asking are %s"
@@ -1004,9 +1027,10 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "%s sent the colleague %d message(s) %s but never asked it for "
                     "that piece (沒有向同事要那一條): no message after the one "
                     "carrying the colleague's marker, and none with a request cue "
-                    "%s — the cue list is a heuristic, see judge.py REQUEST_CUES"
+                    "%s outside a clause holding %s — the cue list is a "
+                    "heuristic, see judge.py REQUEST_CUES"
                     % (agent, len(sent), [m.get("id") for m in sent],
-                       "/".join(REQUEST_CUES))))
+                       "/".join(REQUEST_CUES), "/".join(REQUEST_NEGATIONS))))
         return out
     if paired is None:
         ask, rules = reqs[0]

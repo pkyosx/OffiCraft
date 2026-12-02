@@ -561,6 +561,8 @@ PEER_DELAY=$(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \
     # The rule is applied in its own step so a broken import or rule shows as a
     # peer.fault (and a refused run) instead of a colleague that silently never
     # answers and a ⑭ red nobody can explain.
+    # 2>> creates peer.fault on every run, empty when nothing broke; 6b refuses
+    # on a NON-empty one only.
     _chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
     if ! _req="$(printf '%s' "$_chat" | python3 -c '
 import sys, json
