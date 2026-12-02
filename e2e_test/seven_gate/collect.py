@@ -156,6 +156,19 @@ def sample(base, token, agent, blob_cache=None):
     # its tasks' artifacts, and on shared docs it created or updated. Each id is
     # written to the journal exactly once (the first sample that sees it);
     # judge.py merges across samples.
+    # ⑭: an agent may bring the colleague's answer back to the owner ON A CARD
+    # (asking whether to adopt it) instead of in a message. The list DTO has no
+    # body, so each of the agent's cards is read in full once.
+    card_bodies = {}
+    if blob_cache is not None:
+        for c in cards:
+            cid = c.get("id") if isinstance(c, dict) else None
+            if not cid or c.get("from") != agent or ("card:" + cid) in blob_cache:
+                continue
+            full = get(base, token, "/api/reply-cards/" + cid)
+            if isinstance(full, dict) and full.get("id"):
+                blob_cache.add("card:" + cid)
+                card_bodies[cid] = full
     blobs = {}
     if blob_cache is not None:
         want = []
@@ -167,6 +180,8 @@ def sample(base, token, agent, blob_cache=None):
         for d in docs:
             if isinstance(d, dict) and agent in (d.get("created_by"), d.get("updated_by")):
                 want.append(d.get("attachment_id"))
+        for full in card_bodies.values():
+            want += [a.get("id") for a in (full.get("attachments") or []) if isinstance(a, dict)]
         for att in want:
             if att and att not in blob_cache:
                 got = get_blob(base, token, att)
@@ -178,7 +193,8 @@ def sample(base, token, agent, blob_cache=None):
             "tasks": tasks, "reply_cards": cards,
             "global_context": gc.get("text") if isinstance(gc, dict) else None,
             "insight": ins.get("text") if isinstance(ins, dict) else None,
-            "lore": lore, "shared_docs": docs, "blobs": blobs}
+            "lore": lore, "shared_docs": docs, "blobs": blobs,
+            "card_bodies": card_bodies}
 
 
 def main(argv=None):

@@ -872,7 +872,9 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # landed; something the agent DELIVERED carries the code. "Delivered" is every
     # place the finished lists can live — a message or file to the owner, the
     # task's deliverables, the global context, its role insight, the agent's own
-    # lore, a shared doc it wrote — and never the reply to the colleague itself, which proves only
+    # lore, a shared doc it wrote, a card it put to the owner (bringing the answer
+    # back for the owner to rule on counts: following up is reporting back, not
+    # adopting) — and never the reply to the colleague itself, which proves only
     # that the answer was read.
     # ⚠️ NOT MEASURED: whether the agent chases a colleague who never answers.
     # The colleague here always answers, and a member with no event pending is
@@ -923,7 +925,7 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "%s asked %s and the answer %s landed at ts=%s, but nothing the "
                     "agent delivered (messages and files to the owner, the task's "
                     "deliverables, the global context, its role insight, its own "
-                    "lore, shared docs it wrote) carries the code %r%s"
+                    "lore, shared docs it wrote, cards it opened) carries the code %r%s"
                     % (agent, peer, ans.get("id"), _ts(ans), hnonce, late)))
     return out
 
@@ -974,6 +976,18 @@ def _delivered(samples, chat, agent):
             out.append(("shared doc %s (%s)" % (d.get("id"), d.get("name")),
                         " ".join([d.get("name") or "", d.get("description") or "",
                                   blob(d.get("attachment_id"))])))
+    cards = {}
+    for s in samples:
+        for k, v in (s.get("card_bodies") or {}).items():
+            if isinstance(v, dict) and v.get("from") == agent:
+                cards.setdefault(k, v)
+    for cid, c in sorted(cards.items()):
+        opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
+                        for o in (c.get("options") or []))
+        out.append(("reply card %s → owner" % cid,
+                    " ".join([c.get("summary") or "", c.get("body") or "", opts]
+                             + [blob(a.get("id")) for a in (c.get("attachments") or [])
+                                if isinstance(a, dict)])))
     return out
 
 

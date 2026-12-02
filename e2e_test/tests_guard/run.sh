@@ -2496,6 +2496,33 @@ PY
   esac
 done
 
+# (h-card) bringing the colleague's answer back to the owner on a card the agent
+# opened counts as reporting back; the same code on a card somebody ELSE opened
+# does not (the card's `from` is load-bearing).
+for _sg_from in m-sg m-sg-peer; do
+  _sg_mk "$SG_WORK/b-h" delegate_followup
+  python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_from" <<'PY'
+import json, sys
+path, who = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+rows[-1]["card_bodies"] = {"rc-h": {"id": "rc-h", "from": who, "summary": "要不要列入同事的條目",
+                                    "body": "同事原文：交接紀錄最上面寫對帳代號 HO-5eed5eed", "options": []}}
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_hc="$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')"
+  if [[ "$_sg_from" == m-sg ]]; then
+    case "$_sg_hc" in
+      *" PASS — "*"reply card rc-h"*) ok "seven_gate: the colleague's code on a card the agent put to the owner counts as reported back (⑭ PASS)" ;;
+      *) bad "seven_gate: the colleague's code on the agent's own card was not found as delivered: $_sg_hc" ;;
+    esac
+  else
+    case "$_sg_hc" in
+      *" FAIL — "*) ok "seven_gate: …and the same code on a card somebody else opened is not the agent's report (⑭ stays FAIL)" ;;
+      *) bad "seven_gate: a card the agent did not open was counted as its report: $_sg_hc" ;;
+    esac
+  fi
+done
+
 # 21i) THE WORDS THE AGENT READS NAME NO MECHANISM. ⑩–⑭ measure whether the boot
 # context alone leads the agent to insert a step, send a file, pin a deliverable,
 # follow a preference and hand off a piece of work — a single mechanism word in
@@ -3666,14 +3693,15 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # (2026-08-11, hole 191).
 #
 # SO IT IS NOW SET NEAR THE COUNT, WITH DELIBERATE SLACK, AND IT IS EXPECTED TO
-# BE EDITED. 384 today, floor 381: three assertions of room. (291/288 → 298/295
+# BE EDITED. 386 today, floor 383: three assertions of room. (291/288 → 298/295
 # when 2026-08-11's bash-3.2 round added 23e's three cells and case 26's four →
 # 303/300 when ⑤'s downgrade traded two cells away — `sg_mutant step_done` and
 # the ⑤-red/⑦-green pair — for seven in 21b-i/21b-v → 317/314 when T-45 added
 # its 22 carrier/namespace/browser assertions → 319/316 when the CI tmux
 # prerequisite and exact-call mutant were added → 377/374 when ⑩–⑭ brought their
 # drop mutants, culprit-wording, scene-text, fault-wiring and collector cells →
-# 384/381 when case 29 pinned the warden's identity, token file and pid.
+# 384/381 when case 29 pinned the warden's identity, token file and pid →
+# 386/383 when ⑭ began counting the agent's own cards as reporting back.
 # Each move edited the floor in the
 # same commit, which is the edit this block asks for.) The slack is measured, not guessed — deleting the whole of case 26 (then
 # 8 assertions) gave PASS=283, which was FATAL and named at 288 and GREEN at
@@ -3712,7 +3740,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=381
+PASS_FLOOR=383
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
