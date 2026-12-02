@@ -7,8 +7,8 @@ package main
 // magic bytes must match the declared mime — SVG is rejected (it can carry
 // <script>/onload → XSS).
 //
-// Avatar kinds: staff (正職), outsource (外包), assistant (a member whose role
-// is assistant).
+// Avatar kinds: staff (正職), outsource (外包), owner (the human CEO), assistant
+// (a member whose role is assistant). avatarStates takes the member roles only.
 //
 // Mirrors, rule for rule, the client validator in frontend/src/lib/themeBundle.ts,
 // so a bundle rejected offline is rejected online for the identical reason.
@@ -51,13 +51,14 @@ const (
 )
 
 var avatarKindAllowed = map[string]bool{
-	"staff": true, "outsource": true, "assistant": true,
+	"staff": true, "outsource": true, "owner": true, "assistant": true,
 }
 
-// There is no CEO avatar, but older exported bundles still carry
-// `avatars.owner`, so it is skipped on every way in and out rather than
-// refused, like retiredThemeColorTokens.
-const retiredAvatarKind = "owner"
+// The owner has no activity state, so avatarStates has no owner key. Twin of
+// AVATAR_STATE_KINDS in frontend/src/lib/themeBundleCore.ts.
+var avatarStateKindAllowed = map[string]bool{
+	"staff": true, "outsource": true, "assistant": true,
+}
 
 // The member activity states (MemberDTO.activity.state) that may carry their
 // own avatar image, in a theme bundle's avatarStates and as a member's personal
@@ -78,10 +79,11 @@ func isAvatarState(s string) bool {
 // not silently fall back to the built-in glyph.
 var avatarKindRetired = map[string]string{"member": "staff"}
 
-// Twin of AVATAR_KINDS_PROSE in frontend/src/lib/themeBundleCore.ts.
-func avatarKindsAllowedList() string {
-	kinds := make([]string, 0, len(avatarKindAllowed))
-	for k := range avatarKindAllowed {
+// Twin of AVATAR_KINDS_PROSE / AVATAR_STATE_KINDS_PROSE in
+// frontend/src/lib/themeBundleCore.ts.
+func kindsList(allowed map[string]bool) string {
+	kinds := make([]string, 0, len(allowed))
+	for k := range allowed {
 		kinds = append(kinds, k)
 	}
 	sort.Strings(kinds)
@@ -186,18 +188,6 @@ func validBackgroundValue(v string) error {
 	return validImageValue(v, backgroundMimes, maxBackgroundBytes, maxBackgroundValueLen)
 }
 
-// dropRetiredAvatarKind must run before validateAvatars on every way in, and
-// on the stored-bundle read path.
-func dropRetiredAvatarKind(b *ThemeBundleDTO) {
-	if b.Avatars == nil {
-		return
-	}
-	delete(*b.Avatars, retiredAvatarKind)
-	if len(*b.Avatars) == 0 {
-		b.Avatars = nil
-	}
-}
-
 func validateAvatars(avatars *map[string]string, where string) error {
 	if avatars == nil {
 		return nil
@@ -209,10 +199,10 @@ func validateAvatars(avatars *map[string]string, where string) error {
 					"%s: avatar kind %q was renamed to %q — this theme bundle was exported by an "+
 						"older version of OffiCraft and is no longer importable. Re-export it from "+
 						"the theme editor after upgrading, or rename the key by hand (only %s)",
-					where, kind, renamedTo, avatarKindsAllowedList())
+					where, kind, renamedTo, kindsList(avatarKindAllowed))
 			}
 			return fmt.Errorf(
-				"%s: avatar kind %q is not allowed (only %s)", where, kind, avatarKindsAllowedList())
+				"%s: avatar kind %q is not allowed (only %s)", where, kind, kindsList(avatarKindAllowed))
 		}
 		if err := validAvatarValue(value); err != nil {
 			return fmt.Errorf("%s: avatars[%s] %v", where, kind, err)
@@ -336,9 +326,9 @@ func validateAvatarStates(states *map[string]ThemeAvatarStateImagesDTO, where st
 		return nil
 	}
 	for kind, images := range *states {
-		if !avatarKindAllowed[kind] {
+		if !avatarStateKindAllowed[kind] {
 			return fmt.Errorf(
-				"%s: avatarStates kind %q is not allowed (only %s)", where, kind, avatarKindsAllowedList())
+				"%s: avatarStates kind %q is not allowed (only %s)", where, kind, kindsList(avatarStateKindAllowed))
 		}
 		for _, entry := range []struct {
 			state string
