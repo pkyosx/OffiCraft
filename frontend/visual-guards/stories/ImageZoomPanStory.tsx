@@ -67,15 +67,27 @@ export function WideShortImageZoomStory() {
 
 // The image preview as a multi-attachment caller opens it: AttachmentStrip and
 // ChatGalleryPanel always pass a pager, so the header carries the position
-// counter as well as the zoom group and the actions.
-export function ImageZoomPagerStory({ title }: { title?: string }) {
+// counter as well as the zoom group and the actions. With `mixedSizes` the
+// item it opens on (2) is the short wide 1600×400 image and the next one (3) a
+// portrait 1000×1600 one, so paging really changes the image and the frame's
+// 100% height; otherwise every item is the same picture.
+const PORTRAIT_IMAGE =
+  `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1600'%3E` +
+  `%3Crect width='100%25' height='100%25' fill='%23163a5f'/%3E` +
+  `%3Crect x='0' y='0' width='80' height='80' fill='%23ff3b30'/%3E` +
+  `%3Crect x='920' y='1520' width='80' height='80' fill='%23af52de'/%3E%3C/svg%3E`;
+
+export function ImageZoomPagerStory({ title, mixedSizes }: { title?: string; mixedSizes?: boolean }) {
   const items = ["one.png", "two.png", "three.png", "four.png", "five.png"];
+  const urls = mixedSizes
+    ? [ZOOM_PAN_IMAGE, WIDE_SHORT_IMAGE, PORTRAIT_IMAGE, ZOOM_PAN_IMAGE, ZOOM_PAN_IMAGE]
+    : undefined;
   const [index, setIndex] = useState(1);
   return (
     <I18nProvider>
       <MarkdownPreviewOverlay
         title={title ?? items[index]}
-        url={ZOOM_PAN_IMAGE}
+        url={urls?.[index] ?? ZOOM_PAN_IMAGE}
         attachmentId={`att-pager-${index}`}
         mime="image/png"
         pager={{ index, total: items.length, onGo: setIndex }}

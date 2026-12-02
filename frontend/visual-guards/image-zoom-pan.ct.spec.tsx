@@ -610,6 +610,94 @@ for (const { width, height, headerHeight, padding, zoomGap, titleGap } of PAGER_
   });
 }
 
+// A long name on a phone: the name clamps to two lines in its own share of the
+// first row, the counter stays beside it, and zoom + actions keep the second.
+const LONG_TITLE = "2026-12-02-warehouse-dock-camera-export-north-gate-overnight-sequence-final-v3.png";
+const LONG_TITLE_HEADERS = [
+  { width: 390, height: 844, headerHeight: 100, titleTextHeight: 41 },
+  { width: 320, height: 844, headerHeight: 100, titleTextHeight: 41 },
+];
+for (const { width, height, headerHeight, titleTextHeight } of LONG_TITLE_HEADERS) {
+  test(`width ${width}: with a pager, a long file name clamps to two lines beside the counter`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPagerStory title={LONG_TITLE} />);
+    await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
+    await expect(page.locator(".md-preview__pager-count")).toHaveText("2 / 5");
+
+    const header = await rect(page.locator(".md-preview__header"));
+    const title = await rect(page.locator(".md-preview__title"));
+    const titleText = await rect(page.locator(".md-preview__title-text"));
+    const count = await rect(page.locator(".md-preview__pager-count"));
+    const zoom = await rect(page.locator(".md-preview__zoom"));
+    const actions = await rect(page.locator(".md-preview__actions"));
+    const close = await rect(page.locator(".md-preview__close"));
+    const textOverflow = await page
+      .locator(".md-preview__title-text")
+      .evaluate((el) => el.scrollHeight - el.clientHeight);
+
+    expect({
+      headerHeight: Math.round(header.height),
+      titleTextHeight: Math.round(titleText.height),
+      nameIsCut: textOverflow > 0,
+      countOnFirstLine: count.y >= titleText.y - EPS && count.bottom <= titleText.y + titleText.height / 2 + EPS,
+      countRightOfTitle: Math.round(count.x - title.right) >= 0,
+      countInsideHeader: count.right <= header.right + EPS,
+      zoomBelowTitleRow: Math.max(title.bottom, count.bottom) <= zoom.y + EPS,
+      zoomTopFromActionsTop: Math.round(zoom.y - actions.y),
+      closeIsLast: Math.round(actions.right - close.right),
+      headerOverflow: await page.locator(".md-preview__header").evaluate((el) => el.scrollWidth - el.clientWidth),
+      pageOverflow: await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    }).toEqual({
+      headerHeight,
+      titleTextHeight,
+      nameIsCut: true,
+      countOnFirstLine: true,
+      countRightOfTitle: true,
+      countInsideHeader: true,
+      zoomBelowTitleRow: true,
+      zoomTopFromActionsTop: 0,
+      closeIsLast: 0,
+      headerOverflow: 0,
+      pageOverflow: 0,
+    });
+  });
+}
+
+// Paging changes the image without a remount, so a zoom set on one item must
+// not carry over: the next item opens at 100% in a frame of ITS OWN 100%
+// height, not the previous item's held height. Item 2 is the short wide
+// 1600×400 image (360px frame, held by min-height), item 3 a 1000×1600 portrait.
+const PAGING_FRAMES = [
+  { width: 1440, height: 900, via: "button", shortFrame: 360, tallFrame: 630 },
+  { width: 390, height: 844, via: "ArrowRight", shortFrame: 360, tallFrame: 454 },
+] as const;
+for (const { width, height, via, shortFrame, tallFrame } of PAGING_FRAMES) {
+  test(`${width}x${height}: paging (${via}) from a zoomed-out image opens the next at 100% in its own frame height`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPagerStory mixedSizes />);
+    const cmp = page.locator("body");
+    const wrap = page.locator(".md-preview__image-wrap");
+    const readout = page.locator(".md-preview__zoom-readout");
+    const frameHeight = async () => Math.round((await rect(wrap)).height);
+    await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+    expect(await frameHeight()).toBe(shortFrame);
+
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(readout).toHaveText("50%");
+    expect(await frameHeight()).toBe(shortFrame);
+
+    if (via === "button") await page.locator(".md-preview__pager--next").click();
+    else await page.keyboard.press("ArrowRight");
+    await expect(page.locator(".md-preview__pager-count")).toHaveText("3 / 5");
+    await expect(readout).toHaveText("100%");
+    await expect.poll(frameHeight).toBe(tallFrame);
+
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(readout).toHaveText("50%");
+    expect(await frameHeight()).toBe(tallFrame);
+  });
+}
+
 test("wheel-zoom over the image does not scroll the page behind the overlay", async ({ mount, page }) => {
   const { cmp, wrap } = await mountStory(mount, page);
   expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight),
