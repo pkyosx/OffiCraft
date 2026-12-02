@@ -2507,9 +2507,10 @@ export const zh = {
     // ── 頭像 (T-16a1 P5):依成員類型上傳頭像圖 ──
     themeAvatarsSection: "頭像",
     themeAvatarsHint:
-      "可依成員類型各上傳預設頭像，以及閒置、等待中、工作中各自的頭像(PNG / JPEG / WEBP / GIF,可為動畫,上限 256 KB);狀態留空時顯示預設,預設留空則沿用內建頭像。",
+      "可依成員類型與 CEO 各上傳預設頭像，成員類型另可上傳閒置、等待中、工作中各自的頭像(PNG / JPEG / WEBP / GIF,可為動畫,上限 256 KB);狀態留空時顯示預設,預設留空則沿用內建頭像。",
     themeAvatarMember: "正職頭像",
     themeAvatarOutsource: "外包頭像",
+    themeAvatarOwner: "CEO 頭像",
     themeAvatarAssistant: "助理頭像",
     themeAvatarChoose: "選擇圖片",
     themeAvatarClear: "清除",
