@@ -496,14 +496,17 @@ export function MarkdownPreviewOverlay({
     wrap.scrollTop = 0;
   }, [zoom]);
 
-  // Wheel-zoom is bound natively and non-passively: React 18 attaches its
-  // listeners at the root as passive, where `e.preventDefault()` in a JSX
-  // `onWheel` is ignored and the page scrolls behind the overlay while the
-  // image zooms.
+  // A plain wheel is left to the frame's own scrolling. Only Ctrl/⌘ + wheel
+  // zooms — in Chromium and Firefox a trackpad pinch arrives as a wheel event
+  // with `ctrlKey` set.
+  // Bound natively and non-passively: React 18 attaches its listeners at the
+  // root as passive, where `e.preventDefault()` in a JSX `onWheel` is ignored
+  // and the browser zooms the whole page instead of the image.
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap || !image) return;
     const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       setZoom((current) => clampZoom(current + (e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)));
     };
