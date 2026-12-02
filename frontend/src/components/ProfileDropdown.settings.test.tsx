@@ -24,7 +24,8 @@ import { api } from "../api";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
-// This file covers the profile dialog path; ThemeSettings.test.tsx covers the illustrated default.
+// Every case in this file uses office as the default set, including reset flows.
+// ThemeSettings.test.tsx retains coverage of the four-row OffiCraft Illustrated default.
 vi.mock("../lib/themeSchedule", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../lib/themeSchedule")>()),
   DEFAULT_THEME_SET: "office",
