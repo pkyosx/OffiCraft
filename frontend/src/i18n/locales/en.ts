@@ -2388,6 +2388,8 @@ export const en: Dict = {
     poolInventoryUnavailable: "The backup list is not available",
     poolCount: (count: number) => `${count} currently stored`,
     poolEmpty: "No backups stored",
+    showBackupList: "Show backup list",
+    hideBackupList: "Hide backup list",
     oldestLabel: "Oldest",
     oldestUnavailable: "Time unavailable",
     backupTimeLabel: "Backup time",

@@ -2877,6 +2877,9 @@ function BackupHealthCard({
   const d = t.backupHealth;
   const state = backupIndicatorState(health, error);
   const reason = backupReasonText(d, health, error);
+  const [expandedPools, setExpandedPools] = useState<
+    Record<BackupPoolInventoryView["pool"], boolean>
+  >({ routine: false, premigration: false });
 
   // Elapsed since the incident opened, read off the render clock. The incident
   // outlives a server restart (the server keeps `since_ts`), so a backup broken
@@ -2972,6 +2975,9 @@ function BackupHealthCard({
       inventory?.oldestBackupTs == null
         ? d.oldestUnavailable
         : formatAbsolute(inventory.oldestBackupTs, nowSecs);
+    const expanded = expandedPools[pool];
+    const toggleId = `set-backup-pool-toggle-${pool}`;
+    const detailsId = `set-backup-pool-details-${pool}`;
 
     return (
       <section
@@ -2994,7 +3000,42 @@ function BackupHealthCard({
             <span>{oldestText}</span>
           </div>
         )}
-        {poolBackups(pool)}
+        {count != null && count > 0 && (
+          <>
+            <button
+              type="button"
+              id={toggleId}
+              className="sw-backup__pool-toggle"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              data-testid={`set-backup-pool-toggle-${pool}`}
+              onClick={() =>
+                setExpandedPools((current) => ({
+                  ...current,
+                  [pool]: !current[pool],
+                }))
+              }
+            >
+              <ChevronRightIcon
+                size={14}
+                className={`sw-backup__pool-toggle-caret${
+                  expanded ? " sw-backup__pool-toggle-caret--open" : ""
+                }`}
+              />
+              {expanded ? d.hideBackupList : d.showBackupList}
+            </button>
+            <div
+              id={detailsId}
+              className="sw-backup__pool-details"
+              role="region"
+              aria-labelledby={toggleId}
+              data-testid={`set-backup-pool-details-${pool}`}
+              hidden={!expanded}
+            >
+              {poolBackups(pool)}
+            </div>
+          </>
+        )}
       </section>
     );
   };

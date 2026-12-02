@@ -2429,6 +2429,8 @@ export const zh = {
     poolInventoryUnavailable: "目前無法讀取備份清單",
     poolCount: (count: number) => `目前 ${count} 份`,
     poolEmpty: "目前沒有備份",
+    showBackupList: "展開備份清單",
+    hideBackupList: "收合備份清單",
     oldestLabel: "最舊一份",
     oldestUnavailable: "時間無法讀取",
     backupTimeLabel: "備份時間",
