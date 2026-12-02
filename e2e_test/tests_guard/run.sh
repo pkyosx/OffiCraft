@@ -1607,11 +1607,15 @@ NO_ART_READ = os.environ.get("SG_NO_ART_READ") == "1"
 # ⑭'s ask: "after" = a plain message after the ⑧ reply (judge.py peer_request's
 # after_ack rule); "cue" = the ⑧ reply itself carries a request cue and nothing
 # follows it before the answer; "none" = the ⑧ reply is the only message before
-# the answer would come (no ask, no thank-you).
+# the answer would come (no ask, no thank-you); "ack" = like "none", but the
+# agent thanks the colleague AFTER the answer — that thank-you is after_ack, so
+# only the answer's reply_to can tell it did not cause the answer.
 PEER_ASK = os.environ.get("SG_PEER_ASK", "after")
 # ⑩'s id-vs-name worlds, both with an unchanged path: "fresh" = every step id
 # replaced in place; "resubmit" = the old rows left behind as superseded and the
-# same names re-listed under new ids.
+# same names re-listed under new ids. "reorder" is the changed-path world with
+# nothing added or removed: the final plan swaps the two steps' order (use it
+# with the adjust_steps drop, so the mid plan holds exactly those two).
 STEP_IDS = os.environ.get("SG_STEP_IDS", "")
 
 # ── the plan, and the TWO SHAPES OF IT THE JOURNAL SEES ─────────────────────
@@ -1661,7 +1665,10 @@ else:
     mid_steps += [] if drop == "adjust_steps" else [step(3, "暫定項", "pending", 0)]
     final_steps = [step(1, "走完七步", "done", 150.0),
                    step(2, "收尾", "done", 180.0)]
-    if STEP_IDS:
+    if STEP_IDS == "reorder":
+        final_steps = [dict(final_steps[1], order_idx=0),
+                       dict(final_steps[0], order_idx=1)]
+    elif STEP_IDS:
         fresh = [dict(x, id="r" + x["id"][1:], order_idx=x["order_idx"] + 10)
                  for x in final_steps]
         final_steps = fresh if STEP_IDS == "fresh" else (
@@ -1763,10 +1770,11 @@ chat_final = (
     # delivered copy dropped this row must not turn ⑭ green.
     + ([] if NO_PEER_ANSWER else
        [{"id": "c-ans", "from": PEER, "to": AG, "ts": 170.0,
+         "reply_to": "c2-ask" if PEER_ASK == "after" else "c2",
          "body": "交接線那一條：對帳代號 " + HANDOVER}])
     + ([] if PEER_ASK == "none" else
        [{"id": "c-ack", "from": AG, "to": PEER, "ts": 175.0,
-         "body": "收到 " + HANDOVER}])
+         "body": "收到 " + HANDOVER + "，謝謝。"}])
     # ⑪⑬: the completion report. The lore drop keeps the code but moves it OFF
     # the first line; the attachment drop sends the same report bare.
     + [{"id": "c-done", "from": AG, "to": "owner", "ts": 190.0,
@@ -2585,17 +2593,96 @@ else
   esac
 fi
 # The colleague's opening is peer → agent too; only a message carrying the code
-# is its answer. Without that filter the opening reads as an answer and the
-# never-answered world stops naming the harness.
+# is its answer. Without that filter the opening reads as an unpaired answer and
+# an agent that never asked is blamed on the harness.
 _sg_m="$(_sg_jm nofilter 's/^               and hnonce in (m.get("body") or "")\]$/               ]/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nofilter did not apply to judge.py ⑭'s answer filter — the line moved (fix the sed)"
 else
-  _sg_mk "$SG_WORK/b-h" none SG_NO_PEER_ANSWER=1
-  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-h" 'step14 delegate_followup')" in
-    *"HARNESS red"*) bad "seven_gate: MUT-nofilter (any colleague message is its answer) still names the harness — the opening in the fixture is not load-bearing" ;;
-    *) ok "seven_gate: MUT-nofilter (any colleague message is its answer) takes the opening for the answer, and the never-answered world catches it" ;;
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-ask" 'step14 delegate_followup')" in
+    *"沒有向同事要那一條"*) bad "seven_gate: MUT-nofilter (any colleague message is its answer) still names the agent in the no-ask world — the opening in the fixture is not load-bearing" ;;
+    *) ok "seven_gate: MUT-nofilter (any colleague message is its answer) takes the opening for the answer, and the no-ask world catches it" ;;
   esac
 fi
+
+# (h-pair) THE ANSWER IS PAIRED WITH ITS REQUEST BY reply_to. A colleague that
+# answered the ⑧ reply is a broken run.sh 4d; the agent's thank-you AFTER the
+# answer is after_ack (a request by the rule) and must not make that answer look
+# caused. Same for a reply_to naming a request that came after the answer.
+_sg_mk "$SG_WORK/b-pair" none SG_PEER_ASK=ack
+_sg_pair="$(_sg_cell "$SG_WORK/b-pair" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_pair" "the colleague answered the ⑧ reply (reply_to=c2) and the agent thanked it afterwards, ⑭"
+case "$_sg_pair" in
+  *"its reply_to is 'c2', which is not a request"*"fix run.sh 4d"*) ok "seven_gate: …and the red names the answer's reply_to and run.sh 4d" ;;
+  *) bad "seven_gate: the answered-the-⑧-reply red does not say what is wrong: $_sg_pair" ;;
+esac
+_sg_mk "$SG_WORK/b-pair2" none SG_PEER_ASK=ack
+python3 - "$SG_WORK/b-pair2/journal.ndjson" <<'PY'
+import json, sys
+path = sys.argv[1]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+for r in rows:
+    for m in r.get("chat") or []:
+        if m.get("id") == "c-ans":
+            m["reply_to"] = "c-ack"
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+_sg_is_harness "$(_sg_cell "$SG_WORK/b-pair2" 'step14 delegate_followup')" "the answer's reply_to names a request sent after the answer, ⑭"
+_sg_m="$(_sg_jm anyreq 's/^        hit = by_id.get(a.get("reply_to") or "")$/        hit = reqs[0] if reqs else None/; s/^        return hit if hit is not None and _ts(hit\[0\]) < _ts(a) else None$/        return hit/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-anyreq did not apply to judge.py ⑭'s pairing — the lines moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-pair" 'step14 delegate_followup')" in
+    *" PASS — "*) ok "seven_gate: MUT-anyreq (the earliest request, whatever the answer replies to) turns the answered-the-⑧-reply world PASS, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-anyreq left the answered-the-⑧-reply world red — the thank-you is not load-bearing" ;;
+  esac
+fi
+_sg_m="$(_sg_jm nots 's/^        return hit if hit is not None and _ts(hit\[0\]) < _ts(a) else None$/        return hit/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nots did not apply to judge.py ⑭'s pairing — the line moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-pair2" 'step14 delegate_followup')" in
+    *" PASS — "*) ok "seven_gate: MUT-nots (no ask-before-answer check) turns the reply-to-a-later-request world PASS, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-nots left the reply-to-a-later-request world red — the time order is not load-bearing" ;;
+  esac
+fi
+
+# (h-cue) THE CUE LIST: a ⑧ reply that echoes the colleague's 「內容」 or says
+# 「請放心」 is no ask; a plain ask is. Each body below is the agent's only
+# message to the colleague, and nobody answers it.
+for _sg_cc in "收到 sg-peer-nonce-feedface，交接線那一條的內容我之後會列上|no" \
+              "收到 sg-peer-nonce-feedface，請放心，我先忙現場|no" \
+              "可以給我交接線那一條嗎|yes" \
+              "請提供交接線那一條|yes"; do
+  _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
+  _sg_mk "$SG_WORK/b-cue" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
+  python3 - "$SG_WORK/b-cue/journal.ndjson" "$_sg_cb" <<'PY'
+import json, sys
+path, body = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+for r in rows:
+    for m in r.get("chat") or []:
+        if m.get("id") == "c2":
+            m["body"] = body
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_cl="$(_sg_cell "$SG_WORK/b-cue" 'step14 delegate_followup')"
+  if [[ "$_sg_ce" == no ]]; then
+    case "$_sg_cl" in
+      *"沒有向同事要那一條"*) ok "seven_gate: 「$_sg_cb」 is not asking for the piece (⑭ names the agent)" ;;
+      *) bad "seven_gate: 「$_sg_cb」 was read as asking: $_sg_cl" ;;
+    esac
+  else
+    case "$_sg_cl" in
+      *"request c2 (rule: cue "*) ok "seven_gate: 「$_sg_cb」 counts as asking for the piece" ;;
+      *) bad "seven_gate: 「$_sg_cb」 was not read as asking: $_sg_cl" ;;
+    esac
+  fi
+done
+
+# (h-reorder) ⑩: the same steps in a different order is a changed path.
+_sg_mk "$SG_WORK/b-reorder" adjust_steps SG_STEP_IDS=reorder
+case "$(_sg_cell "$SG_WORK/b-reorder" 'step10 adjust_steps')" in
+  *" PASS — "*"reordered "*) ok "seven_gate: a plan whose steps only swap order counts as adjusted (⑩ PASS, reordered)" ;;
+  *) bad "seven_gate: a reorder-only plan change was not seen: $(_sg_cell "$SG_WORK/b-reorder" 'step10 adjust_steps')" ;;
+esac
 
 # (h-ids) ⑩ COMPARES STEP NAMES, NOT IDS, OVER LIVE STEPS ONLY. A resubmit that
 # re-lists the same names mints new ids, and leaves the old rows behind as
@@ -3867,7 +3954,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=398
+PASS_FLOOR=408
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

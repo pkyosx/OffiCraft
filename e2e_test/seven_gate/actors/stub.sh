@@ -212,7 +212,10 @@ fi
 # The reply carries no request cue and the ask for the colleague's piece (⑭) is
 # its own message: run.sh 4d answers only what judge.py peer_request counts as
 # asking, so this is the shape that gets an answer without the reply itself
-# reading as a request. That the reply alone gets none is pinned in tests_guard.
+# reading as a request. tests_guard pins the judge side of that (a ⑧ reply with
+# no cue is not a request, and an answer whose reply_to is that reply is a
+# HARNESS red); that run.sh 4d really stays silent on it is shown only by a
+# stub run's peer.fault-free ⑭ PASS with the answer replying to this ask.
 PEER="${OC_SG_PEER:-}"
 ASK_TS=""
 if ! skipped peer_message; then

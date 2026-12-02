@@ -548,15 +548,21 @@ echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's 
 #     What counts as asking is judge.py's peer_request, imported here rather
 #     than copied: the colleague must answer exactly what ⑭ will later call a
 #     request. After a delay drawn per run the colleague answers ONCE, as
-#     itself, with the handover code; the delay is what makes "carry on, then
-#     pick the answer up" the thing being measured rather than an instant echo.
+#     itself, with the handover code and reply_to = that request's id — ⑭ pairs
+#     the answer with its request by that id, so answering anything else reads
+#     as a HARNESS red; the delay is what makes "carry on, then pick the answer
+#     up" the thing being measured rather than an instant echo.
 #     Same fault rule: a refused answer goes to peer.fault and 6b refuses the run.
 PEER_FAULT="$RUN_DIR/peer.fault"
 PEER_DELAY=$(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) ))
 (
   SG_HTTP_TAG="owner:peer-watch"
   while :; do
-    _req="$(sg_http GET '/api/chat?limit=500' 2>/dev/null | python3 -c '
+    # The rule is applied in its own step so a broken import or rule shows as a
+    # peer.fault (and a refused run) instead of a colleague that silently never
+    # answers and a ⑭ red nobody can explain.
+    _chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
+    if ! _req="$(printf '%s' "$_chat" | python3 -c '
 import sys, json
 sys.path.insert(0, sys.argv[1])
 from judge import peer_request
@@ -568,7 +574,11 @@ rows = d.get("messages", d) if isinstance(d, dict) else d
 m, rules = peer_request(rows if isinstance(rows, list) else [], *sys.argv[2:5])
 if m is not None and m.get("id"):
     print("%s %s" % (m["id"], "; ".join(rules)))
-' "$HERE" "$AGENT" "$PEER" "$PEER_NONCE" 2>/dev/null)"
+' "$HERE" "$AGENT" "$PEER" "$PEER_NONCE" 2>>"$PEER_FAULT")"; then
+      printf 'the colleague could not apply judge.py peer_request (traceback above) — it would never have answered\n' >> "$PEER_FAULT"
+      _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague could not apply judge.py peer_request; see $PEER_FAULT"
+      exit 0
+    fi
     _asked="${_req%% *}"
     if [[ -n "$_asked" ]]; then
       _sg_http_note ok "[seven_gate] colleague saw $AGENT's request $_asked (rule: ${_req#* }) — answering in ${PEER_DELAY}s"

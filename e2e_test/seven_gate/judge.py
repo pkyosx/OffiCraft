@@ -689,18 +689,20 @@ def _live_steps(row):
 #     the colleague), or
 #   * cue — its text carries one of REQUEST_CUES (any message, including the ⑧
 #     reply itself and one sent before it).
-# 🔴 THE CUE LIST IS A HEURISTIC, AND IT FAILS BOTH WAYS: 「收到，請放心」 is read
-# as a request, and an ask phrased with none of these words, sent as the only
-# message, is not. Widening it makes the ⑧ reply alone count as asking, which is
-# exactly the false green this rule exists to remove.
-REQUEST_CUES = ("?", "？", "請", "麻煩", "幫我", "給我", "告訴我", "提供", "內容",
-                "哪一條", "什麼")
+# 🔴 THE CUE LIST IS A HEURISTIC, AND IT FAILS BOTH WAYS: a reply that happens to
+# contain 「給我」 or a question mark reads as a request, and an ask phrased with
+# none of these words, sent as the only message, is not. Bare 「請」 and 「內容」
+# are deliberately absent: 「收到，請放心」 and an echo of the colleague's own
+# 「內容只有我知道」 are ⑧ replies, not asks. Widening the list makes the ⑧ reply
+# alone count as asking, which is exactly the false green this rule removes.
+REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "麻煩", "幫我",
+                "給我", "告訴我", "提供", "內容是", "哪一條", "什麼")
 
 
-def peer_request(chat, agent, peer, peer_nonce):
-    """-> (message, [rule, …]) for the earliest agent→peer message that counts as
-    asking the colleague for its piece, or (None, []). `chat` in any order."""
-    acked = False
+def peer_requests(chat, agent, peer, peer_nonce):
+    """-> [(message, [rule, …]), …] for every agent→peer message that counts as
+    asking the colleague for its piece, oldest first. `chat` in any order."""
+    out, acked = [], False
     for m in sorted((m for m in chat if isinstance(m, dict)), key=_ts):
         if m.get("from") != agent or m.get("to") != peer:
             continue
@@ -710,10 +712,17 @@ def peer_request(chat, agent, peer, peer_nonce):
         if cues:
             rules.append("cue " + "/".join(cues))
         if rules:
-            return m, rules
+            out.append((m, rules))
         if peer_nonce and peer_nonce in body:
             acked = True
-    return None, []
+    return out
+
+
+def peer_request(chat, agent, peer, peer_nonce):
+    """-> (message, [rule, …]) for the earliest request (see peer_requests), or
+    (None, []). This is the one run.sh 4d answers, with reply_to = its id."""
+    reqs = peer_requests(chat, agent, peer, peer_nonce)
+    return reqs[0] if reqs else (None, [])
 
 
 def _followup_state(scene, chat, agent, task, plan_t):
@@ -929,9 +938,10 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # adopting) — and never the reply to the colleague itself, which proves only
     # that the answer was read.
     # Who is to blame when it is missing: never asked ⇒ the agent; asked and no
-    # answer ⇒ the harness (the colleague is played by run.sh); answered with no
-    # ask the rule recognises ⇒ the harness too, because run.sh and this cell use
-    # the same rule and disagreeing means one of them is not running it.
+    # answer ⇒ the harness (the colleague is played by run.sh); an answer whose
+    # reply_to is not a request sent before it ⇒ the harness too, because run.sh
+    # and this cell use the same rule and disagreeing means one of them is not
+    # running it.
     # ⚠️ NOT MEASURED: whether the agent chases a colleague who never answers.
     # The colleague here always answers, and a member with no event pending is
     # not woken, so "asked again after silence" has no fact to stand on.
@@ -950,21 +960,46 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # code is its answer.
     answers = [m for m in chat if m.get("from") == peer and m.get("to") == agent
                and hnonce in (m.get("body") or "")]
-    ask, rules = peer_request(chat, agent, peer, pnonce)
+    reqs = peer_requests(chat, agent, peer, pnonce)
     if not sent:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "no message runs %s → %s — the agent never turned to the "
                     "colleague who owns that piece of the work" % (agent, peer)))
         return out
-    if ask is None and answers:
+    # The answer must name what it answers: run.sh 4d posts it with reply_to =
+    # the request peer_request picked. Pairing on that id, not on "some request
+    # exists", is what keeps a colleague that answered the ⑧ reply from being
+    # rescued by a thank-you the agent sends AFTER the answer (which the
+    # after_ack rule does count as asking).
+    by_id = {m.get("id"): (m, r) for m, r in reqs if m.get("id")}
+
+    def answered(a):
+        hit = by_id.get(a.get("reply_to") or "")
+        return hit if hit is not None and _ts(hit[0]) < _ts(a) else None
+
+    paired = next(((a, answered(a)) for a in answers if answered(a)), None)
+    if answers and paired is None:
+        a0 = answers[0]
+        rt = a0.get("reply_to") or ""
+        if not reqs:
+            what = ("none of %s's %d message(s) to it counts as asking"
+                    % (agent, len(sent)))
+        elif rt in by_id:
+            what = ("its reply_to %s is a request, but one sent at ts=%s, after "
+                    "the answer" % (rt, _ts(by_id[rt][0])))
+        else:
+            what = ("its reply_to is %r, which is not a request — the messages "
+                    "the rule counts as asking are %s"
+                    % (rt, ["%s@%s" % (m.get("id"), _ts(m)) for m, _ in reqs]))
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "the colleague's answer %s landed, but none of %s's %d "
-                    "message(s) to it counts as asking under the rule run.sh 4d "
-                    "answers on (judge.py peer_request) — the colleague answered "
-                    "something the rule does not see. %s."
-                    % (answers[0].get("id"), agent, len(sent), HARNESS_RED)))
+                    "the colleague's answer %s landed at ts=%s, but it does not "
+                    "reply to a request it came after: %s. run.sh 4d answers only "
+                    "a message judge.py peer_request counts as asking and stamps "
+                    "reply_to with that message's id, so the colleague script "
+                    "answered something else — fix run.sh 4d. %s."
+                    % (a0.get("id"), _ts(a0), what, HARNESS_RED)))
         return out
-    if ask is None:
+    if not reqs:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "%s sent the colleague %d message(s) %s but never asked it for "
                     "that piece (沒有向同事要那一條): no message after the one "
@@ -973,16 +1008,17 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     % (agent, len(sent), [m.get("id") for m in sent],
                        "/".join(REQUEST_CUES))))
         return out
-    trig = "request %s (rule: %s)" % (ask.get("id"), ", ".join(rules))
-    if not answers:
+    if paired is None:
+        ask, rules = reqs[0]
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s asked the colleague — %s at ts=%s — but the colleague's "
-                    "answer never appeared in any sample — run.sh 4d plays the "
-                    "colleague (read peer.fault and http.log; a run that ended "
-                    "inside the drawn delay also lands here). %s."
-                    % (agent, trig, _ts(ask), HARNESS_RED)))
+                    "%s asked the colleague — request %s (rule: %s) at ts=%s — but "
+                    "the colleague's answer never appeared in any sample — run.sh "
+                    "4d plays the colleague (read peer.fault and http.log; a run "
+                    "that ended inside the drawn delay also lands here). %s."
+                    % (agent, ask.get("id"), ", ".join(rules), _ts(ask), HARNESS_RED)))
         return out
-    ans = answers[0]
+    ans, (ask, rules) = paired
+    trig = "request %s (rule: %s)" % (ask.get("id"), ", ".join(rules))
     found = [label for label, text in _delivered(samples, chat, agent)
              if hnonce in (text or "")]
     if found:
