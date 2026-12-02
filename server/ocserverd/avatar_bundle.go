@@ -80,7 +80,7 @@ func isAvatarState(s string) bool {
 var avatarKindRetired = map[string]string{"member": "staff"}
 
 // Twin of AVATAR_KINDS_PROSE / AVATAR_STATE_KINDS_PROSE in
-// frontend/src/lib/themeBundleCore.ts.
+// frontend/src/lib/themeAvatars.ts.
 func kindsList(allowed map[string]bool) string {
 	kinds := make([]string, 0, len(allowed))
 	for k := range allowed {
