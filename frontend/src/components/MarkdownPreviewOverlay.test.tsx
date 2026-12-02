@@ -84,6 +84,10 @@ describe("MarkdownPreviewOverlay", () => {
       document.body.querySelector<HTMLImageElement>(".md-preview__image")!;
     expect(image.src).toContain("/api/chat/attachment/att-image");
     expect(image.alt).toBe("shot.png");
+    const zoom = document.body.querySelector(".md-preview__zoom")!;
+    expect(zoom.closest(".md-preview__header")).toBe(
+      document.body.querySelector(".md-preview__header"),
+    );
     // The zoom cluster is reachable by name, not by the bare −/+ glyphs: those
     // announce as "minus"/"plus" and say nothing about what they act on, and
     // the group's label used to be a hard-coded English string invisible to the
@@ -93,6 +97,9 @@ describe("MarkdownPreviewOverlay", () => {
     fireEvent.click(screen.getByRole("button", { name: "放大" }));
     expect(screen.getByText("125%")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "縮小" }));
+    expect(screen.getByText("100%")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "放大" }));
+    fireEvent.click(screen.getByRole("button", { name: "重設縮放比例" }));
     expect(screen.getByText("100%")).toBeTruthy();
   });
 

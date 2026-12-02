@@ -53,7 +53,7 @@ async function zoomTo400(cmp: Locator) {
   await expect(cmp.getByText("400%")).toBeVisible();
 }
 
-/** A real mouse drag on the frame, started away from the floating zoom cluster. */
+/** A real mouse drag on the image frame. */
 async function drag(page: Page, wrap: Locator, dx: number, dy: number) {
   const box = (await wrap.boundingBox())!;
   const x = box.x + box.width / 2;
@@ -224,14 +224,7 @@ test("returning to 100% recentres the image with no leftover pan offset", async 
   expect(back.image.right).toBeCloseTo(at100.image.right, 0);
 });
 
-// The controls must survive the travel. An absolutely positioned child of a
-// scroll container is laid out against its PADDING box, so a zoom cluster
-// parented to the frame rides the content: panned to the far corner at 400% it
-// measured x ≈ -2031, i.e. two thousand pixels outside the frame. Every other
-// assertion in this file stayed green through that — Playwright scrolls a
-// control back into view before clicking it, so "the button still works" is not
-// the same question as "the user can still see it".
-test("the zoom controls stay on screen while the image is panned", async ({ mount, page }) => {
+test("the header controls stay visible and the image's bottom edge is reachable at 400%", async ({ mount, page }) => {
   const { cmp, wrap } = await mountStory(mount, page);
   await zoomTo400(cmp);
   await wrap.evaluate((el) => {
@@ -239,12 +232,16 @@ test("the zoom controls stay on screen while the image is panned", async ({ moun
     el.scrollTop = el.scrollHeight;
   });
   const cluster = page.locator(".md-preview__zoom");
+  const header = (await page.locator(".md-preview__header").boundingBox())!;
+  const body = (await page.locator(".md-preview__body").boundingBox())!;
   const c = (await cluster.boundingBox())!;
-  const f = (await geometry(wrap)).frame;
-  expect(c.x, "the zoom cluster must not travel out of the frame with the content").toBeGreaterThanOrEqual(f.left - EPS);
-  expect(c.x + c.width).toBeLessThanOrEqual(f.right + EPS);
-  expect(c.y).toBeGreaterThanOrEqual(f.top - EPS);
-  expect(c.y + c.height).toBeLessThanOrEqual(f.bottom + EPS);
+  const g = await geometry(wrap);
+  expect(c.x).toBeGreaterThanOrEqual(header.x - EPS);
+  expect(c.x + c.width).toBeLessThanOrEqual(header.x + header.width + EPS);
+  expect(c.y).toBeGreaterThanOrEqual(header.y - EPS);
+  expect(c.y + c.height).toBeLessThanOrEqual(header.y + header.height + EPS);
+  expect(c.y + c.height).toBeLessThanOrEqual(body.y + EPS);
+  expect(g.image.bottom, "the bottom edge must remain visible at the end of the image scroll").toBeLessThanOrEqual(g.frame.bottom + EPS);
 });
 
 // The readout must not lie. This aspect ratio is fitted by the frame's WIDTH,
@@ -382,12 +379,41 @@ test("the zoom controls are thumb-sized at phone width", async ({ mount, page })
   const cmp = page.locator("body");
   await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
   const buttons = page.locator(".md-preview__zoom button");
-  await expect(buttons).toHaveCount(2);
+  await expect(buttons).toHaveCount(3);
   for (const name of ["縮小", "放大"]) {
     const box = (await cmp.getByRole("button", { name }).boundingBox())!;
     expect(box.width, `the ${name} control must be at least 40px wide`).toBeGreaterThanOrEqual(40);
     expect(box.height, `the ${name} control must be at least 40px tall`).toBeGreaterThanOrEqual(40);
   }
+
+  const header = page.locator(".md-preview__header");
+  const title = page.locator(".md-preview__title");
+  const zoom = page.locator(".md-preview__zoom");
+  const actions = page.locator(".md-preview__actions");
+  const [headerBox, titleBox, zoomBox, actionsBox] = await Promise.all([
+    header.boundingBox(),
+    title.boundingBox(),
+    zoom.boundingBox(),
+    actions.boundingBox(),
+  ]);
+  expect(titleBox!.y + titleBox!.height).toBeLessThanOrEqual(zoomBox!.y + EPS);
+  expect(Math.abs(zoomBox!.y - actionsBox!.y)).toBeLessThanOrEqual(EPS);
+  expect(zoomBox!.x + zoomBox!.width).toBeLessThanOrEqual(actionsBox!.x + EPS);
+  expect(actionsBox!.x + actionsBox!.width).toBeLessThanOrEqual(headerBox!.x + headerBox!.width + EPS);
+
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(page.locator(".md-preview__zoom-readout")).toBeHidden();
+  const [narrowHeader, narrowTitle, narrowZoom, narrowActions] = await Promise.all([
+    header.boundingBox(),
+    title.boundingBox(),
+    zoom.boundingBox(),
+    actions.boundingBox(),
+  ]);
+  expect(narrowTitle!.y + narrowTitle!.height).toBeLessThanOrEqual(narrowZoom!.y + EPS);
+  expect(Math.abs(narrowZoom!.y - narrowActions!.y)).toBeLessThanOrEqual(EPS);
+  expect(narrowZoom!.x + narrowZoom!.width).toBeLessThanOrEqual(narrowActions!.x + EPS);
+  expect(narrowActions!.x + narrowActions!.width).toBeLessThanOrEqual(narrowHeader!.x + narrowHeader!.width + EPS);
+  expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
 
 test("wheel-zoom over the image does not scroll the page behind the overlay", async ({ mount, page }) => {

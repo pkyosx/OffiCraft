@@ -1503,6 +1503,7 @@ export const en: Dict = {
       zoomControls: "Zoom image",
       zoomIn: "Zoom in",
       zoomOut: "Zoom out",
+      resetZoom: "Reset zoom",
       pan: "Drag the image to move it, or scroll with the arrow keys",
       comments: {
         toggle: "Comments",

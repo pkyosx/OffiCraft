@@ -679,29 +679,6 @@ export function MarkdownPreviewOverlay({
               style={zoomedSize}
             />
           </div>
-          {/* The zoom cluster is a labelled group, and each control names
-           * itself: the bare −/+ glyphs announce as "minus"/"plus" with no
-           * hint of what they act on, and the hard-coded English label the
-           * first version carried was invisible to the wording overlay. */}
-          <div className="md-preview__zoom" role="group" aria-label={t.chat.mdPreview.zoomControls}>
-            <button
-              type="button"
-              aria-label={t.chat.mdPreview.zoomOut}
-              title={t.chat.mdPreview.zoomOut}
-              onClick={() => setZoom((value) => clampZoom(value - ZOOM_STEP))}
-            >
-              −
-            </button>
-            <span>{Math.round(zoom * 100)}%</span>
-            <button
-              type="button"
-              aria-label={t.chat.mdPreview.zoomIn}
-              title={t.chat.mdPreview.zoomIn}
-              onClick={() => setZoom((value) => clampZoom(value + ZOOM_STEP))}
-            >
-              +
-            </button>
-          </div>
         </div>
       ) : diff ? (
         /* The compare screen is DiffScreen and only DiffScreen — the
@@ -737,10 +714,40 @@ export function MarkdownPreviewOverlay({
     <PreviewShell
       title={title}
       frame={framed}
+      hasZoomControls={image && imageBytes !== undefined}
       onClose={onClose}
       closeLabel={t.chat.mdPreview.close}
       headerExtra={
         <>
+          {image && imageBytes !== undefined && (
+            <div className="md-preview__zoom" role="group" aria-label={t.chat.mdPreview.zoomControls}>
+              <button
+                type="button"
+                aria-label={t.chat.mdPreview.zoomOut}
+                title={t.chat.mdPreview.zoomOut}
+                onClick={() => setZoom((value) => clampZoom(value - ZOOM_STEP))}
+              >
+                −
+              </button>
+              <button
+                type="button"
+                className="md-preview__zoom-readout"
+                aria-label={t.chat.mdPreview.resetZoom}
+                title={t.chat.mdPreview.resetZoom}
+                onClick={() => setZoom(1)}
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                aria-label={t.chat.mdPreview.zoomIn}
+                title={t.chat.mdPreview.zoomIn}
+                onClick={() => setZoom((value) => clampZoom(value + ZOOM_STEP))}
+              >
+                +
+              </button>
+            </div>
+          )}
           {/* Position within the caller's list. Digits only — nothing to
             * translate, and it is the one thing the two chevrons cannot say:
             * whether there are three more or three hundred.
@@ -963,6 +970,7 @@ function useDocumentScrollPinnedToTop() {
 export function PreviewShell({
   title,
   frame,
+  hasZoomControls,
   onClose,
   closeLabel,
   closeDisabled,
@@ -974,6 +982,7 @@ export function PreviewShell({
   title: string;
   /** The body is a page frame: the panel takes the frame's height rules. */
   frame?: boolean;
+  hasZoomControls?: boolean;
   onClose: () => void;
   closeLabel: string;
   closeDisabled?: boolean;
@@ -1065,7 +1074,7 @@ export function PreviewShell({
         className={"md-preview__panel" + (frame ? " md-preview__panel--frame" : "")}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="md-preview__header">
+        <div className={"md-preview__header" + (hasZoomControls ? " md-preview__header--image" : "")}>
           <span className="md-preview__title">
             <FileTextIcon size={16} />
             <span className="md-preview__title-text" title={title}>

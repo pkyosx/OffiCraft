@@ -290,22 +290,6 @@
   color: var(--color-text-muted);
   font-size: 13px;
 }
-/* The zoom controls must NOT live inside the pan frame. An absolutely
- * positioned child of a scroll container is laid out against its padding box,
- * so it travels with the content: panned to a far corner at 400% the cluster
- * sits ~2000px outside the frame and the user loses the −/+ that got them
- * there. This wrapper is the shared positioning parent instead.
- *
- * ⚠️ Moving the cluster back under `.md-preview__image-wrap` also silently
- * removes the reason `onPanPointerDown` no longer needs a
- * `closest(".md-preview__zoom")` bail-out: inside the frame, a press on −/+ is
- * a press on the pan surface and starts a drag. That guard was deleted WITH
- * this restructure, so putting the cluster back without restoring it turns
- * every zoom click into a drag — and the whole spec goes red at once with
- * nothing pointing at this line. Move one, look at the other. */
-.md-preview__image-viewport {
-  position: relative;
-}
 /* The pan frame. `overflow: auto` only earns its keep because the IMAGE below
  * carries the zoom as real width/height — with the zoom living in a
  * `transform` there is never any scrollable content and the magnified edges
@@ -433,17 +417,61 @@
   -webkit-user-drag: none;
 }
 .md-preview__zoom {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
+  flex: none;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--color-backdrop) 75%, transparent);
-  color: var(--color-on-backdrop);
+  background: var(--color-card);
+  color: var(--color-text);
+}
+.md-preview__zoom > button {
+  background: var(--color-card);
+  color: var(--color-text);
+}
+.md-preview__zoom > button + button {
+  border-left: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+}
+.md-preview__zoom > button:hover {
+  background: color-mix(in srgb, var(--color-overlay) 5%, var(--color-card));
+}
+.md-preview__zoom-readout {
+  min-width: 58px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.md-preview__header--image {
+  justify-content: flex-start;
+}
+.md-preview__header--image .md-preview__actions {
+  margin-left: auto;
+  padding-left: 12px;
+  border-left: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+}
+@media (max-width: 720px) {
+  .md-preview__header--image .md-preview__title {
+    order: 0;
+  }
+  .md-preview__header--image .md-preview__zoom,
+  .md-preview__header--image .md-preview__pager-count,
+  .md-preview__header--image .md-preview__actions {
+    order: 1;
+  }
+}
+@media (max-width: 350px) {
+  .md-preview__header--image {
+    column-gap: 4px;
+  }
+  .md-preview__header--image .md-preview__actions {
+    padding-left: 4px;
+  }
+  .md-preview__zoom-readout {
+    display: none;
+  }
 }
 /* 40px is the touch target, not a taste call: at 28px these were below every
  * mobile hit-target guideline on the one surface whose whole job is to be
@@ -452,9 +480,11 @@
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 6px;
   cursor: pointer;
   font-size: 16px;
+}
+.md-preview__zoom > button + button {
+  border-left: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
 }
 .md-preview__text {
   margin: 0;
