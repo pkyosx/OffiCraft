@@ -203,7 +203,7 @@ usage:
   promote   flip an existing, verified prerelease to the final release.
             Rebuilds nothing. Reads back that the flip landed.
   --notes <file>
-            promote, required: "## 這版的改動" (required) then optionally
+            promote, required: "## What's changed" (required) then optionally
             "## Announcement for station owners" — no other "## " headings, format rules in
             docs/dev/README.md. The release notes must still be just publish's
             one generated line; promote writes that line + a blank line +
@@ -526,15 +526,17 @@ cmd_promote() {
 }
 
 # ── the release notes promote --notes writes ─────────────────────────────────
-# The file is "## 這版的改動" (required, for every reader of the release page),
-# then optionally "## Announcement for station owners" (what stations relay to
-# the owner; the Chinese heading notes used before it is still accepted).
+# The file is "## What's changed" (required, for every reader of the release
+# page), then optionally "## Announcement for station owners" (what stations
+# relay to the owner). The Chinese headings notes used before them are still
+# accepted.
 # 🔴 The announcement rules mirror releaseAnnouncementSection in
 # server/ocserverd/release_announce.go, the station-side reader. A section
 # accepted here must reach the owner whole: a line the reader would end the
 # section on, or silently drop, is refused instead of shipped. Change both
 # together.
-NOTES_CHANGES_HEADING="## 這版的改動"
+NOTES_CHANGES_HEADING="## What's changed"
+NOTES_CHANGES_LEGACY_HEADING="## 這版的改動"
 ANNOUNCE_HEADING="## Announcement for station owners"
 ANNOUNCE_LEGACY_HEADING="## 給站長的新功能公告"
 ANNOUNCE_MAX_RUNES=2000
@@ -588,12 +590,13 @@ PY
 check_notes_file() {
   local rc=0
   NOTES_FILE="$1" CHANGES_HEADING="$NOTES_CHANGES_HEADING" ANNOUNCE_HEADING="$ANNOUNCE_HEADING" \
-  ANNOUNCE_LEGACY_HEADING="$ANNOUNCE_LEGACY_HEADING" \
+  CHANGES_LEGACY_HEADING="$NOTES_CHANGES_LEGACY_HEADING" ANNOUNCE_LEGACY_HEADING="$ANNOUNCE_LEGACY_HEADING" \
   ANNOUNCE_MAX_RUNES="$ANNOUNCE_MAX_RUNES" python3 -c '
 import os, re, sys, unicodedata
 
 path = os.environ["NOTES_FILE"]
 changes_h = os.environ["CHANGES_HEADING"]
+changes_legacy_h = os.environ["CHANGES_LEGACY_HEADING"]
 announce_h = os.environ["ANNOUNCE_HEADING"]
 announce_legacy_h = os.environ["ANNOUNCE_LEGACY_HEADING"]
 max_runes = int(os.environ["ANNOUNCE_MAX_RUNES"])
@@ -657,9 +660,9 @@ def bare(line):
     t = fold(line).translate(ZERO_WIDTH)
     return t.lstrip(" #>*_`~").rstrip(" :*_")
 for n, line in enumerate(lines, start=1):
-    if line.rstrip(" \t") in (changes_h, announce_h, announce_legacy_h):
+    if line.rstrip(" \t") in (changes_h, changes_legacy_h, announce_h, announce_legacy_h):
         continue
-    for h in (changes_h, announce_h, announce_legacy_h):
+    for h in (changes_h, changes_legacy_h, announce_h, announce_legacy_h):
         if bare(line) == h[3:]:
             fail("notes-format", "%s line %d looks like the %r heading but is not exactly that line (no leading space, \"## \" with one ASCII space, nothing after it); stations would not see it as the section. Line: %r" % (path, n, h, line))
 
@@ -668,7 +671,7 @@ if first is None:
     fail("notes-format", "%s is empty; its first line must be exactly %r." % (path, changes_h))
 # The reader matches a heading after trimming trailing spaces/tabs only, so
 # leading whitespace or a BOM makes it invisible to every station.
-if lines[first].rstrip(" \t") != changes_h:
+if lines[first].rstrip(" \t") not in (changes_h, changes_legacy_h):
     fail("notes-format", "%s line %d must be exactly %r (the first non-empty line, nothing before it, no leading space); found %r." % (path, first + 1, changes_h, lines[first]))
 
 # Split into sections at every "## " line: the reader ends the announcement at
@@ -680,7 +683,9 @@ for n, line in enumerate(lines[first:], start=first + 1):
         found[-1][2].append((n, line))
         continue
     h = line.rstrip(" \t")
-    if h == announce_legacy_h:
+    if h == changes_legacy_h:
+        h = changes_h
+    elif h == announce_legacy_h:
         h = announce_h
     names = [x for x, _ in SECTIONS]
     if h not in names:

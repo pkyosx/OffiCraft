@@ -3,7 +3,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # 🔴 THIS BUTTON ALWAYS FAILS: A GA IS PROMOTED LOCALLY
 # ─────────────────────────────────────────────────────────────────────────────
-# Every GA must carry a release notes file ("## 這版的改動", optionally
+# Every GA must carry a release notes file ("## What's changed", optionally
 # "## Announcement for station owners"), and a dispatch input cannot carry a file. The promote
 # step therefore calls bin/release WITHOUT --notes, bin/release refuses, and the
 # run goes red printing the command to run on a machine instead:
@@ -89,7 +89,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Existing verified prerelease tag, e.g. v0.5.256. This button can NOT promote it: a GA needs its release notes file (「## 這版的改動」, optionally 「## Announcement for station owners」), which a dispatch input cannot carry. Run bin/release promote <tag> --notes <file> locally instead (docs/dev/README.md).'
+        description: 'Existing verified prerelease tag, e.g. v0.5.256. This button can NOT promote it: a GA needs its release notes file (「## What''s changed」, optionally 「## Announcement for station owners」), which a dispatch input cannot carry. Run bin/release promote <tag> --notes <file> locally instead (docs/dev/README.md).'
         required: true
         type: string
 

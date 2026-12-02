@@ -1349,7 +1349,7 @@ GHWRITTEN="$WORK/.gh-written"   # a copy of the last --notes-file gh was handed
 export GH_BODY_FILE="$GHBODY" GH_WRITTEN_FILE="$GHWRITTEN"
 AUTO_LINE="OffiCraft $TAG (darwin-arm64, linux-amd64, linux-arm64) — built from 01234567. Install: see install.sh."
 NOTES_PLAIN="$WORK/notes-plain.md"
-printf '## 這版的改動\n\n- 修好了某件事\n' > "$NOTES_PLAIN"
+printf "## What's changed\n\n- 修好了某件事\n" > "$NOTES_PLAIN"
 # promote reads server/ocserverd/release_announce.go at the tag to pick the
 # announcement markers that tag's stations read.
 tag_repo() { # tag_repo <dir> <release_announce.go line>
@@ -1507,12 +1507,12 @@ nfile() { # nfile <name> <printf-format>  — writes $WORK/n-<name>.md
   printf "$2" > "$WORK/n-$1.md"; NF="$WORK/n-$1.md"
 }
 ANN_BODY='### 新功能\n- **功能**：站長會看到的事。\n'
-nfile both "## 這版的改動\n\n- 改了 A\n\n## Announcement for station owners\n\n$ANN_BODY"
+nfile both "## What's changed\n\n- 改了 A\n\n## Announcement for station owners\n\n$ANN_BODY"
 NF_BOTH="$NF"
 
 promote "$TAG"
 check "N1 promote without --notes → exit 2" "2" "$RC"
-case "$OUT" in *"promote needs --notes <file>"*) ok "N1 …and says it needs --notes" ;;
+case "$OUT" in *"promote needs --notes <file>: every GA carries its '## What's changed' section."*) ok "N1 …and says it needs --notes" ;;
   *) bad "N1 …and says it needs --notes (out: $(printf '%s' "$OUT" | tr '\n' '|'))" ;; esac
 check "N1 …and calls gh not once" "0" "$(gh_calls)"
 promote "$TAG" --no-announce
@@ -1537,17 +1537,19 @@ refuse_notes N2a "the notes file does not exist" notes-file --notes "$WORK/missi
 nfile empty ""
 refuse_notes N2b "an empty notes file" notes-format --notes "$NF" --no-announce
 nfile nochg "## 給站長的新功能公告\n\n$ANN_BODY"
-refuse_notes N2c "no 這版的改動 section (the announcement comes first)" notes-format --notes "$NF"
-nfile pre "前言\n## 這版的改動\n\n- 改了 A\n"
-refuse_notes N2d "text before the 這版的改動 heading" notes-format --notes "$NF" --no-announce
+refuse_notes N2c "no changes section (the announcement comes first)" notes-format --notes "$NF"
+nfile pre "前言\n## What's changed\n\n- 改了 A\n"
+refuse_notes N2d "text before the What's changed heading" notes-format --notes "$NF" --no-announce
 nfile lead " ## 這版的改動\n\n- 改了 A\n"
 refuse_notes N2e "the heading has a leading space (the reader never sees it)" notes-format --notes "$NF" --no-announce
-nfile chgempty "## 這版的改動\n\n   \n## 給站長的新功能公告\n\n$ANN_BODY"
-refuse_notes N2f "the 這版的改動 section is empty" notes-format --notes "$NF"
+nfile chgempty "## What's changed\n\n   \n## 給站長的新功能公告\n\n$ANN_BODY"
+refuse_notes N2f "the What's changed section is empty" notes-format --notes "$NF"
 nfile extra "## 這版的改動\n\n- 改了 A\n\n## 其他\n\n- x\n"
 refuse_notes N2g "a third \"## \" section" notes-format --notes "$NF" --no-announce
-nfile order "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$ANN_BODY\n## 這版的改動\n\n- 又一段\n"
-refuse_notes N2h "這版的改動 again after the announcement (order fixed, once each)" notes-format --notes "$NF"
+nfile order "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$ANN_BODY\n## What's changed\n\n- 又一段\n"
+refuse_notes N2h "the changes section again after the announcement, under its other heading (order fixed, once each)" notes-format --notes "$NF"
+nfile chgtwice "## What's changed\n\n- 改了 A\n\n## 這版的改動\n\n- 又一段\n"
+refuse_notes N2h "the changes section twice in a row, once under each heading" notes-format --notes "$NF" --no-announce
 nfile twice "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$ANN_BODY\n## 給站長的新功能公告\n\n- 再一次\n"
 refuse_notes N2i "the announcement twice" notes-format --notes "$NF"
 nfile twicemixed "## 這版的改動\n\n- 改了 A\n\n## Announcement for station owners\n\n$ANN_BODY\n## 給站長的新功能公告\n\n- 再一次\n"
@@ -1583,6 +1585,14 @@ nfile leadann "## 這版的改動\n\n- 改了 A\n\n ## 給站長的新功能公�
 refuse_notes N2s "a leading space before the announcement heading" notes-format --notes "$NF" --no-announce
 nfile h1chg "# 這版的改動\n\n- 改了 A\n"
 refuse_notes N2t "# 這版的改動 (one #)" notes-format --notes "$NF" --no-announce
+nfile h3chgen "### What's changed\n\n- 改了 A\n"
+refuse_notes N2t "### What's changed" notes-format --notes "$NF" --no-announce
+case "$OUT" in *"line 1 looks like the \"## What's changed\" heading"*) ok "N2t …and names the line and the heading" ;;
+  *) bad "N2t …and names the line and the heading (out: $(printf '%s' "$OUT" | tr '\n' '|'))" ;; esac
+nfile nospacechgen "## What's changed\n\n- 改了 A\n\n##What's changed\n\n- 又一段\n"
+refuse_notes N2t "##What's changed (no space) further down" notes-format --notes "$NF" --no-announce
+case "$OUT" in *"line 5 looks like the \"## What's changed\" heading"*) ok "N2t …and names that line" ;;
+  *) bad "N2t …and names that line (out: $(printf '%s' "$OUT" | tr '\n' '|'))" ;; esac
 nfile colon "## 這版的改動\n\n- 改了 A\n\n**給站長的新功能公告：**\n\n$ANN_BODY"
 refuse_notes N2u "a bold 給站長的新功能公告： line standing in for the heading" notes-format --notes "$NF" --no-announce
 nfile nospaceen "## 這版的改動\n\n- 改了 A\n\n##Announcement for station owners\n\n$ANN_BODY"
@@ -1590,9 +1600,9 @@ refuse_notes N2w "##Announcement for station owners (no space) with --no-announc
 
 # The words alone are ordinary content: only a line that IS the heading text
 # once its marks are peeled off is a near-miss heading.
-nfile words "## 這版的改動\n\n- 這版的改動不影響既有設定。\n- 設定頁新增「給站長的新功能公告」開關說明\n\n### 這版的改動細節\n- x\n\n## 給站長的新功能公告\n\n這版的改動主要是聊天室變快了。\n"
+nfile words "## 這版的改動\n\n- 這版的改動不影響既有設定。\n- What's changed here is small.\n- 設定頁新增「給站長的新功能公告」開關說明\n\n### 這版的改動細節\n- x\n\n## 給站長的新功能公告\n\n這版的改動主要是聊天室變快了。\n"
 promote "$TAG" --notes "$NF"
-check "N2v sentences that merely contain 這版的改動 / 給站長的新功能公告 pass" "0" "$RC"
+check "N2v sentences that merely contain 這版的改動 / What's changed / 給站長的新功能公告 pass" "0" "$RC"
 
 refuse_notes N3a "an announcement section AND --no-announce" notes-announce --notes "$NF_BOTH" --no-announce
 refuse_notes N3b "no announcement section and no --no-announce" notes-announce --notes "$NOTES_PLAIN"
@@ -1626,7 +1636,7 @@ check "N5b …wrote publish's line, a blank line, then the file" \
 
 nfile legacy "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$ANN_BODY"
 promote "$TAG" --notes "$NF"
-check "N5e an announcement under the Chinese heading notes used before still promotes" "0" "$RC"
+check "N5e changes and announcement under the Chinese headings notes used before still promote" "0" "$RC"
 check "N5e …and wrote publish's line, a blank line, then the file unchanged" \
   "$(printf '%s\n\n' "$AUTO_LINE"; cat "$NF"; printf x)" "$(cat "$GHWRITTEN"; printf x)"
 promote "$TAG" --notes "$NF" --no-announce
@@ -1651,6 +1661,9 @@ promote "$TAG" --notes "$NF"
 check "N5c CRLF and trailing spaces/tabs after the headings are accepted (the station trims those too)" "0" "$RC"
 check "N5c …and wrote publish's line, a blank line, then the file (line breaks as LF)" \
   "$(printf '%s\n\n' "$AUTO_LINE"; tr -d '\r' < "$NF"; printf x)" "$(cat "$GHWRITTEN"; printf x)"
+nfile ok3 "## What's changed \t\n\n- 改了 A\n"
+promote "$TAG" --notes "$NF" --no-announce
+check "N5c trailing spaces/tabs after the What's changed heading are accepted too" "0" "$RC"
 
 nfile long "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$(python3 -c 'print("字" * 2100)')\n"
 promote "$TAG" --notes "$NF"
