@@ -2066,9 +2066,13 @@ describe("ThemeSettings · switch by time of day", () => {
       (section(utils).getByLabelText(`${s.themeScheduleTheme} ${i + 1}`) as HTMLSelectElement).value,
     ]);
 
-  async function renderWithDusk() {
+  async function renderWithDusk(initialThemeSet?: string) {
     setToken("owner-token");
     await api.putTheme({ id: "dusk", name: "黃昏", colors: { "--color-bg": "#0a0b0c" } });
+    // Selecting a set activates its schedule; use this only for scheduled-state fixtures.
+    if (initialThemeSet) {
+      await api.patchServerSettings({ displayTheme: "office", displayThemeSet: initialThemeSet });
+    }
     return renderManage();
   }
 
@@ -2217,12 +2221,7 @@ describe("ThemeSettings · switch by time of day", () => {
   });
 
   it("saves the rows through the settings patch and shows the server's copy sorted by start", async () => {
-    const utils = await renderWithDusk();
-    await act(async () => {
-      await api.patchServerSettings({ displayThemeSet: "office" });
-    });
-    await settle();
-    await settle();
+    const utils = await renderWithDusk("office");
     expect(setSelect(utils).value).toBe("office");
     expect(rows(utils)).toEqual([
       ["06:00", "modern-office-desk-day"],
@@ -2302,9 +2301,9 @@ describe("ThemeSettings · switch by time of day", () => {
   });
 
   it("turning it off clears the saved schedule and brings back the 主題 select", async () => {
-    const utils = await renderWithDusk();
-    await turnOnSchedule(utils);
-    expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(4);
+    const utils = await renderWithDusk("office");
+    expect(scheduleSwitch(utils).getAttribute("aria-checked")).toBe("true");
+    expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(3);
 
     fireEvent.click(scheduleSwitch(utils));
     await waitFor(async () =>

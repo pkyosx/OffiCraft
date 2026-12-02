@@ -24,6 +24,11 @@ import { api } from "../api";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
+// This file covers the profile dialog path; ThemeSettings.test.tsx covers the illustrated default.
+vi.mock("../lib/themeSchedule", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/themeSchedule")>()),
+  DEFAULT_THEME_SET: "office",
+}));
 import { setToken, clearToken } from "../api/auth";
 
 const p = zh.profile;
@@ -129,7 +134,7 @@ describe("ProfileDropdown · preferences scope", () => {
     );
     fireEvent.click(within(dialog).getByRole("switch", { name: zh.settings.themeSchedule }));
     await waitFor(async () =>
-      expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(4)
+      expect((await api.getServerSettings()).displayThemeSchedule).toHaveLength(3)
     );
     await within(dialog).findByLabelText(`${zh.settings.themeScheduleStart} 1`);
 
