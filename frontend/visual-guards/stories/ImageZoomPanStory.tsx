@@ -3,7 +3,7 @@
 // square in each corner, so "can the user reach the corner" is a question about
 // real geometry rather than about which CSS property is written down.
 //
-// The page around the overlay is made tall on purpose: wheel-zoom must not take
+// The page around the overlay is made tall on purpose: the wheel must not take
 // the page with it, and that is only observable when there is a page to scroll.
 import { useState } from "react";
 import { I18nProvider } from "../../src/i18n";

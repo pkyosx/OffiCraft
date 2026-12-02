@@ -309,19 +309,6 @@ for (const height of [420, 500, 560, 700]) {
   });
 }
 
-// ⚠️ This scrolls DOWN on purpose. The first version wheeled UP from
-// `scrollY === 0`, where the page cannot move in that direction no matter what
-// the handler does — the assertion was true of every possible implementation,
-// including one with no `preventDefault` at all. Down is the direction with
-// 3000px of page underneath it to actually lose.
-//
-// What actually holds the page still is a PAIR, and it is not the obvious half:
-// deleting `e.preventDefault()` from the wheel handler leaves this green,
-// because `.md-preview__image-wrap`'s `overscroll-behavior: contain` already
-// stops the scroll chaining out to the document. Only removing BOTH moves the
-// page (measured: scrollY 120). So do not read a green here as "the JS handler
-// is doing its job", and do not drop the CSS on the grounds that the JS covers
-// it — in Chromium it is the other way round.
 // TOUCH — REMOVED 2026-08-20 on the owner's instruction (「移除觸控手勢測試」,
 // card rc-6ee58072e1da).
 //
@@ -698,17 +685,51 @@ for (const { width, height, via, shortFrame, tallFrame } of PAGING_FRAMES) {
   });
 }
 
-test("wheel-zoom over the image does not scroll the page behind the overlay", async ({ mount, page }) => {
+// The page behind is held by the shell's document scroll pin, so `scrollY`
+// cannot tell these cases apart; `defaultPrevented` is what shows who took
+// the wheel.
+test("the wheel scrolls a zoomed image, and zooms only with Ctrl or ⌘ held", async ({ mount, page }) => {
   const { cmp, wrap } = await mountStory(mount, page);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight),
-    "the story must have a scrollable page for this assertion to mean anything").toBe(true);
+  const readout = cmp.locator(".md-preview__zoom-readout");
+  const scrollTop = () => wrap.evaluate((el) => el.scrollTop);
+  await page.evaluate(() => {
+    const w = window as unknown as { wheelPrevented: boolean[] };
+    w.wheelPrevented = [];
+    window.addEventListener("wheel", (e) => w.wheelPrevented.push(e.defaultPrevented));
+  });
+  const takePrevented = () => page.evaluate(() => {
+    const w = window as unknown as { wheelPrevented: boolean[] };
+    return w.wheelPrevented.splice(0);
+  });
+  const hoverImage = async () => {
+    const box = (await wrap.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  };
 
-  const box = (await wrap.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3);
+  await hoverImage();
   for (let i = 0; i < 2; i++) await page.mouse.wheel(0, 120);
+  await expect.poll(async () => (await takePrevented()).length).toBeGreaterThan(0);
+  await expect(readout).toHaveText("100%");
 
-  await expect(cmp.getByText("50%")).toBeVisible();
-  expect(await page.evaluate(() => window.scrollY), "the page must stay put while the image zooms").toBe(0);
+  await zoomTo400(cmp);
+  await hoverImage();
+  await wrap.evaluate((el) => { el.scrollTop = 0; });
+  await page.mouse.wheel(0, 120);
+  await expect.poll(scrollTop).toBeGreaterThan(0);
+  await expect.poll(async () => {
+    await page.mouse.wheel(0, 3000);
+    return wrap.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  }).toBeLessThanOrEqual(1);
+  await expect(readout).toHaveText("400%");
+  expect(await takePrevented()).not.toContain(true);
+
+  for (const [key, shown] of [["Control", "375%"], ["Meta", "350%"]] as const) {
+    await page.keyboard.down(key);
+    await page.mouse.wheel(0, 120);
+    await page.keyboard.up(key);
+    await expect(readout).toHaveText(shown);
+    expect(await takePrevented()).toEqual([true]);
+  }
 });
 
 // A resize moves the 100% box, so the zoom factor has to be recomputed against
