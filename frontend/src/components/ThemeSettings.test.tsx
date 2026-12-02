@@ -2218,8 +2218,25 @@ describe("ThemeSettings · switch by time of day", () => {
 
   it("saves the rows through the settings patch and shows the server's copy sorted by start", async () => {
     const utils = await renderWithDusk();
-    await turnOnSchedule(utils);
-    fireEvent.click(section(utils).getByRole("button", { name: s.themeScheduleAdd }));
+    await act(async () => {
+      await api.patchServerSettings({ displayThemeSet: "office" });
+    });
+    await settle();
+    await settle();
+    expect(setSelect(utils).value).toBe("office");
+    expect(rows(utils)).toEqual([
+      ["06:00", "modern-office-desk-day"],
+      ["16:00", "modern-office-desk-dusk"],
+      ["18:30", "modern-office-desk-night"],
+    ]);
+
+    for (let i = 0; i < 2; i++) {
+      fireEvent.click(section(utils).getByRole("button", { name: s.themeScheduleAdd }));
+    }
+    fireEvent.change(startInputs(utils)[3], { target: { value: "11:30" } });
+    fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 4`), {
+      target: { value: "office-light" },
+    });
     fireEvent.change(startInputs(utils)[4], { target: { value: "05:30" } });
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 5`), {
       target: { value: "dusk" },
@@ -2231,17 +2248,17 @@ describe("ThemeSettings · switch by time of day", () => {
 
     expect((await api.getServerSettings()).displayThemeSchedule).toEqual([
       { start: "05:30", theme: "dusk" },
-      { start: "06:00", theme: "officraft-illustrated-morning" },
-      { start: "11:30", theme: "officraft-illustrated-noon" },
-      { start: "16:00", theme: "officraft-illustrated-dusk" },
-      { start: "18:30", theme: "officraft-illustrated-night" },
+      { start: "06:00", theme: "modern-office-desk-day" },
+      { start: "11:30", theme: "office-light" },
+      { start: "16:00", theme: "modern-office-desk-dusk" },
+      { start: "18:30", theme: "modern-office-desk-night" },
     ]);
     expect(rows(utils)).toEqual([
       ["05:30", "dusk"],
-      ["06:00", "officraft-illustrated-morning"],
-      ["11:30", "officraft-illustrated-noon"],
-      ["16:00", "officraft-illustrated-dusk"],
-      ["18:30", "officraft-illustrated-night"],
+      ["06:00", "modern-office-desk-day"],
+      ["11:30", "office-light"],
+      ["16:00", "modern-office-desk-dusk"],
+      ["18:30", "modern-office-desk-night"],
     ]);
     expect(section(utils).queryByText(s.themeScheduleSaveFailed)).toBeNull();
     expect(appearancePanel(utils).querySelector(".ts-link-note")).toBeNull();
