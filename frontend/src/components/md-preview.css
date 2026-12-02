@@ -476,15 +476,23 @@
     display: none;
   }
 }
-/* 40px is the touch target, not a taste call: at 28px these were below every
- * mobile hit-target guideline on the one surface whose whole job is to be
- * driven by a thumb. */
+/* Desktop: 30px inside the group's 1px border makes the group the same 32px as
+ * the share / new-tab / download buttons beside it. */
 .md-preview__zoom button {
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 30px;
   border: 0;
   cursor: pointer;
   font-size: 16px;
+}
+/* 40px is the touch target, not a taste call: at 28px these were below every
+ * mobile hit-target guideline on the one surface whose whole job is to be
+ * driven by a thumb. */
+@media (max-width: 720px) {
+  .md-preview__zoom button {
+    width: 40px;
+    height: 40px;
+  }
 }
 .md-preview__zoom > button + button {
   border-left: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
