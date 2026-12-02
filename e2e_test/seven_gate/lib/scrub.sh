@@ -37,10 +37,15 @@
 # is in the repo tree and readable. This closes the path where the answer is
 # HANDED to the agent; it does not make the answer unreachable.
 
-# The harness's own namespaces. Two prefixes, space separated. Anything the
-# warden or the agent legitimately needs is passed by NAME on the env line in
+# Namespaces the agent must not inherit, space separated. Anything the warden or
+# the agent legitimately needs is passed by NAME on the env line in
 # actors/live.sh, so widening this can only ever be safe in the wrong direction.
-: "${SG_SCRUB_PREFIXES:=OC_SG_ SG_}"
+#   OC_SG_ SG_          the harness's own secrets (above).
+#   CLAUDE AI_AGENT     the Claude Code session that LAUNCHED this run, if any.
+#                       An installed warden has none of these, and the warden's
+#                       spawn line unsets only CLAUDE_*: CLAUDECODE and AI_AGENT
+#                       would otherwise reach the measured agent.
+: "${SG_SCRUB_PREFIXES:=OC_SG_ SG_ CLAUDE AI_AGENT}"
 
 # sg_scrub_names — every EXPORTED variable in this process that belongs to the
 # harness. Prints one name per line, sorted (so two calls are comparable).

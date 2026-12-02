@@ -25,7 +25,8 @@
 - owner responder 的答覆呼叫**不得吞 rc**（曾經是行尾 `|| true`）：答覆被拒 = 那個 step 永遠出不了 `waiting_owner`、⑦ 不可能成立，而 verdict 會把這個載體自己的故障寫成 agent 的紅。每次被拒都要寫進 `$RUN_DIR/responder.fault`，`run.sh` 在判定後讀它並以 rc 2 拒絕整輪 —— 那不是 verdict，是載體的自述。
 - 答覆圈的是**帶 `ai_pick` 的那個選項**（讀完整卡取旗標），不是第一個；選項本身是 `{text, ai_pick}` 物件、卡有 `select_mode`、答覆是 `option_idxs` 清單。位置自 T-40 起不再有任何意義。
 - `actors/stub.sh` 是 REST actor，不是 agent；它只供判定讀取與 skip-case 的負向控制。`actors/live.sh` 才是實 agent：onboard machine、啟動真 `ocwarden run`、owner activate 帶 `machine_id`、spawn claude；它只做 owner 端交辦、給機器、回卡、friction，不代做 agent 的 task/plan/step/結案。
-- live actor 預設嚴格關閉，只在 `OC_SG_LIVE_AGENT=1` 才可能花真 API 額度；錯值不得啟動。真 live 路徑至今未執行過，不能把 stub 綠、相依項可解析或另一支 E2E 的結果宣稱成 live 通過。
+- live actor 預設嚴格關閉，只在 `OC_SG_LIVE_AGENT=1` 才可能花真 API 額度；錯值不得啟動。live 的結論只能來自真的跑過 live 的那一輪（`runs/<stamp>/verdict.json`），不能把 stub 綠、相依項可解析或另一支 E2E 的結果宣稱成 live 通過。
+- warden 的身分只走 token 檔（`OC_WARDEN_TOKFILE`），和正式安裝的 launchd／systemd 一樣；不要用 `OC_TOKEN`／`OC_ID` 環境變數啟動 warden。warden 會替成員重設 `OC_TOKEN` 但不重設 `OC_ID`，環境裡的機器 `OC_ID` 會傳進成員的 `ocagent listen`，成員開機後就收不到任何聊天與卡片回覆，③④⑦ 會因載體接線而紅。
 - 不用 `task_system_e2e.sh` 當本載體的 live actor：它起的是 outsource worker、走另一套 namespaced 安裝／全站 reset，而本載體要 member token 與 `creator_id == agent`。可借用的只是呼叫記錄與磁碟產物驗收原語。
 
 ## 4. 時間、設定與花錢前檢查
@@ -44,11 +45,11 @@
 ## 6. carrier 與 owned-kill 安全
 
 - `run.sh` 啟動即 re-exec 到新 session；前景呼叫的 rc 合約不變，由原 pid 等 detached child。EXIT/signal trap 以及 watchdog 必須寫 `outer.rc`／`outer.status`；SIGKILL 由 watchdog 補 `137/vanished`。這保證的是呼叫者 group 被殺時可見，不保證 warden 依 PPID tree 收 member 時載體仍活著；relocate/warden kill 的限制要誠實保留。
-- live actor 只殺本 run 自己建立且寫入 ledger 的 session/PID；沒有 ledger 就殺零個。每輪使用隨機 non-canonical `OC_NAMESPACE` 與對應 tmux socket，明確拒絕 canonical／空 socket；socket 隔離與 ownership ledger 兩層都不能省。
+- live actor 只殺本 run 自己建立且寫入 ledger 的 session/PID；沒有 ledger 就殺零個。收尾先殺 warden 並等它退出，再關成員 session：warden 會監管成員，先關 session 會被它重新喚起，留下一個對著已拆站台的真 agent。每輪使用隨機 non-canonical `OC_NAMESPACE` 與對應 tmux socket，明確拒絕 canonical／空 socket；socket 隔離與 ownership ledger 兩層都不能省。
 - `e2e_test/seven_gate/` 下所有 `.sh` 都在禁令射程內：不得把危險 process/file/port 操作放進會被 `tests_guard` 執行的原檔；mutant 與陽性對照只能寫 disposable copy。掃描要以目錄查詢加檔數下限，不用會過期的檔名清單；註解中的禁令說明不應讓掃描自我觸發。
 
 ## 7. 明確未做到與修改規則
 
-- 目前沒有真 agent 走完本關卡；live onboarding、warden、第二次帶 machine id 的 activate、真 claude、friction 皆未被端到端執行。stub 只證明載體能讀 server facts；它不證明新 agent 讀開機說明後會自發選擇這條路。
+- stub 只證明載體能讀 server facts；它不證明新 agent 讀開機說明後會自發選擇這條路，那只有 live 量得到。
 - `report_waking`／`step_done` 降級的理由與代價都不可省略：今天可能讓「根本沒報到」的 run 不被任何 gate 擋下，這是 owner 裁定的觀察界線，不是待偷偷補回的測試漏洞。
 - 新增或改 shell、judge、collector、actor 時，先讀 source 與相關 guard，再更新本檔；補 guard 要測正向、負向與 scope 漏洞。不要把票號、日期、mutant 紅數、案例編號或可變檔案清單寫回這裡。

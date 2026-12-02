@@ -115,3 +115,21 @@ sg_own_kill_pids() {
   done < "$ledger"
   return 0
 }
+
+# sg_own_wait_pids LEDGER SECONDS — wait for the ledger's pids to exit: a
+# supervisor still alive after its kill can respawn what the next step removes.
+sg_own_wait_pids() {
+  local ledger="${1:-}" secs="${2:-15}" pid alive i
+  [[ -n "$ledger" && -s "$ledger" ]] || return 0
+  for (( i = 0; i < secs; i++ )); do
+    alive=0
+    while IFS= read -r pid; do
+      [[ "$pid" =~ ^[0-9]+$ ]] || continue
+      kill -0 "$pid" 2>/dev/null && alive=1
+    done < "$ledger"
+    [[ "$alive" -eq 0 ]] && return 0
+    sleep 1
+  done
+  echo "[ownedkill] WARN: a ledger pid is still alive ${secs}s after its kill — read $ledger." >&2
+  return 1
+}
