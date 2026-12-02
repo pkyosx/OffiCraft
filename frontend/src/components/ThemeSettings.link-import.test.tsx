@@ -12,6 +12,13 @@
 // would stay green while it did.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
+
+// The default appearance follows officraft-illustrated, whose shipped files embed
+// ~1.16 MB canvas images that jsdom re-parses on every render of a thumbnail.
+vi.mock("../lib/bundledBuiltinThemes", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/bundledBuiltinThemes")>()),
+  loadBundledBuiltinTheme: async (id: string) => ({ id, name: id, colors: {} }),
+}));
 import { render, fireEvent, act, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
