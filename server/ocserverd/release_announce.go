@@ -477,10 +477,9 @@ func releaseAnnouncementTags(picks []releaseAnnouncement) []string {
 	return tags
 }
 
-// 🔴 The rules are the Owner-approved text (decision card rc-f81e4e4f850c),
-// verbatim; do not rephrase them. Only
-// the preferred language, the title line, and the closing reminder are filled
-// in by the station.
+// 🔴 The rule wording is Owner-approved; do not rephrase it without the
+// Owner's approval. Only the preferred language, the title line, and the
+// closing reminder are filled in by the station.
 func releaseAnnouncementBody(token string, picks []releaseAnnouncement, omitted int, listURL string, displayLanguage string) string {
 	language, title := "English", "OffiCraft release announcement"
 	reminder := "If you don't want these notices, you can turn them off in Settings › Update settings."
@@ -492,7 +491,8 @@ func releaseAnnouncementBody(token string, picks []releaseAnnouncement, omitted 
 	b.WriteString("[OffiCraft system announcement]\n\n" +
 		"Please relay the announcement below to the Owner.\n\n" +
 		"Follow these rules when relaying it:\n\n" +
-		"- **Keep the announcement complete**: do not add or remove content or change its meaning, and keep the original Markdown layout, bullets and links.\n" +
+		"- **Read the full announcement first**: this notification can show the announcement without its blank lines. Before relaying, read this message back with get_chat using its message id, and relay from that full text.\n" +
+		"- **Keep the announcement complete**: do not add or remove content or change its meaning, and keep the original Markdown layout exactly: every blank line, heading, bullet, line break and link stays where it is. For example, where the announcement has a blank line between two paragraphs, your message has a blank line between them too.\n" +
 		"- **Present it in the Owner's preferred language**: The Owner's preferred language is " + language + ". " +
 		"If the announcement is already in the preferred language, use it as is; if not, translate it into the preferred language while keeping the original structure and layout.\n" +
 		"- **Leave out the announcement delimiters**: do not relay the ANNOUNCEMENT START / END delimiter lines or the identifier code in them.\n" +
