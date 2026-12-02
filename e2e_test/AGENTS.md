@@ -24,7 +24,7 @@
 
 ## 3. seven_gate 是另一條載體
 
-- `e2e_test/seven_gate/` 不在 Playwright、`run_all.sh` 或 CI service run 裡；CI 只守它的 hermetic `tests_guard`。其 server-fact journal/judge、七 gate/兩 observation、live 結論的界線與產物規則只讀 `seven_gate/AGENTS.md`，本檔不複製步驟清單。
+- `e2e_test/seven_gate/` 不在 Playwright、`run_all.sh` 或 CI service run 裡；CI 只守它的 hermetic `tests_guard`。其 server-fact journal/judge、gate/observation、live 結論的界線與產物規則只讀 `seven_gate/AGENTS.md`，本檔不複製步驟清單。
 
 ## 4. online member 與誠實前置條件
 
