@@ -2749,6 +2749,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/owner/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Upload or replace the owner's personal avatar (owner only).
+         * @description - The request body is the raw image bytes — not base64 and not multipart.
+         *     - One image only: the owner has no activity state, so there is no `state` query.
+         *     - PNG, JPEG, WEBP or GIF only (animated PNG, WEBP and GIF play as animations), at most 256 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.
+         *     - Owner only: admins, ordinary agents and machine tokens cannot change the owner's avatar.
+         *     - Read it back as `owner_avatar_url` on `GET /api/settings`.
+         *     - Emits a `settings` event; a client holding the stream learns of this without polling.
+         */
+        put: operations["handle_put_owner_avatar_api_owner_avatar_put"];
+        post?: never;
+        /**
+         * Remove the owner's personal avatar (owner only).
+         * @description - Removes the owner's personal avatar. Every place that draws the owner returns to the active theme's owner avatar, then the built-in icon.
+         *     - Owner only: admins, ordinary agents and machine tokens cannot alter the owner's appearance.
+         *     - Idempotent when there is no personal avatar.
+         *     - Emits a `settings` event; a client holding the stream learns of this without polling.
+         */
+        delete: operations["handle_delete_owner_avatar_api_owner_avatar_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/push/public-key": {
         parameters: {
             query?: never;
@@ -8361,6 +8393,24 @@ export interface components {
             reason: string;
         };
         /**
+         * OwnerAvatarDTO
+         * @description Narrow result of an owner-only mutation of the owner's personal avatar. ``avatar_url`` is a newly minted authenticated blob path after upload and empty after removal; the changing blob id naturally cache-busts replacements.
+         */
+        OwnerAvatarDTO: {
+            /**
+             * Avatar Url
+             * @default
+             */
+            avatar_url: string;
+            /** Filename */
+            filename?: string | null;
+            /**
+             * Mime
+             * @default
+             */
+            mime: string;
+        };
+        /**
          * PasskeyDTO
          * @description One owner passkey as the outside is allowed to see it. There is deliberately no field for the public key, the credential id, the sign counter or the AAGUID.
          */
@@ -10509,6 +10559,12 @@ export interface components {
             onboarding?: components["schemas"]["OnboardingReportDTO"] | null;
             /** Outsource Max Parallel */
             outsource_max_parallel?: number;
+            /**
+             * Owner Avatar Url
+             * @description Authenticated URL of the owner's personal avatar, drawn wherever the cockpit pictures the owner. Empty means none; clients fall back to the active theme's owner avatar, then the built-in icon. Set and removed through `PUT` / `DELETE /api/owner/avatar`, never through `PATCH /api/settings`. Additive-optional for older clients.
+             * @default
+             */
+            owner_avatar_url: string;
             /**
              * Owner Name
              * @description The owner's display nickname shown in the cockpit topbar profile pill (T-0b41). "" = never set — the pill falls back to the localized default label.
@@ -19678,6 +19734,107 @@ export interface operations {
                 };
             };
             /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_put_owner_avatar_api_owner_avatar_put: {
+        parameters: {
+            query?: {
+                filename?: string | null;
+                mime?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Avatar stored and pointer replaced atomically. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerAvatarDTO"];
+                };
+            };
+            /** @description Image exceeds the 256 KiB cap. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Empty, unsupported or mismatched image. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Authentication, authorization, or not-found error. */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_delete_owner_avatar_api_owner_avatar_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Avatar removed, or already absent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerAvatarDTO"];
+                };
+            };
+            /** @description Authentication, authorization, or not-found error. */
             "4XX": {
                 headers: {
                     [name: string]: unknown;
