@@ -443,6 +443,8 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* Image preview: the zoom group sits right before the actions. On a phone the
+ * name takes the first line and zoom + actions share the second. */
 .md-preview__header--image {
   justify-content: flex-start;
 }

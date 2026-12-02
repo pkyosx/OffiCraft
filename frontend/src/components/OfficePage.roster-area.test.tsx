@@ -413,7 +413,7 @@ describe("OfficePage — avatars follow each member's activity", () => {
   });
 });
 
-describe("OfficePage — the member detail's avatar editor, opened from the badge on its avatar", () => {
+describe("OfficePage — the member detail's avatar editor, opened by clicking its avatar", () => {
   it("stores an upload in the slot it was made in and a removal clears only that slot", async () => {
     window.location.hash = "#office/member/mira";
     const { findByRole } = renderOffice();

@@ -132,6 +132,8 @@ describe("AvatarSettingsButton", () => {
 
   it("clicking the avatar surface opens the 頭像 dialog and uploads through its slots", async () => {
     const view = renderButton();
+    // The button wraps exactly what the caller passed (the avatar) and nothing else.
+    expect(view.trigger.innerHTML).toBe('<span data-testid="avatar-trigger-surface"></span>');
     expect(view.trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.querySelector(".avatar-editor")).toBeNull();
 

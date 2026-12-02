@@ -125,7 +125,7 @@ A mention only marks a person in the message. The mentioned member is not notifi
 
 Click the avatar on a member's row to open "Member details"; for an outsource member it opens "Outsource details". "Outsource details" has the same wake, change, stop, refocus and avatar actions as "Member details", and also shows the machine, memory used, estimated $, last operation and the "Terminal · TMUX" command. Fields:
 
-- **Avatar, name** — the avatar, "Rename". The small upload icon on the avatar's bottom-left corner ("Set avatar") opens the "Avatar" window with the four images described under "Avatar" below, each with "Upload" (or "Replace") and "Remove". Press Esc, click the × ("Close") or click outside the window to close it.
+- **Avatar, name** — the avatar, "Rename". Clicking the avatar ("Set avatar") opens the "Avatar" window with the four images described under "Avatar" below, each with "Upload" (or "Replace") and "Remove". Press Esc, click the × ("Close") or click outside the window to close it.
 - **Role** — the role under a staff member's name is a bordered button with a gear; pressing it opens that role in Settings › Roles.
 - **Wake / Stop** — one button that changes with the member's status to Wake, Stop, Accelerated stop or Force stop; Force stop asks you to confirm first.
 - **Model, AI runtime, Effort · Thinking** — the values this member reported the last time it started; "—" if it has never reported them. Model shows the full name of the model actually in use.
@@ -340,7 +340,7 @@ Chat attachments, task artifacts, files in the Collection, and their earlier ver
 - **CSV** is laid out as a table, with the first row as the header. If it is malformed or too large, it is shown as stored.
 - **YAML**, plain text, logs and code are shown as stored, with no reformatting and no changes to comments.
 - **Web pages** (`.html`) are shown as pages.
-- **Images** are shown directly; in the viewer you can zoom and drag them.
+- **Images** are shown directly; in the viewer you can zoom and drag them. The zoom buttons (−, the percentage, +) are in the title bar, left of the other buttons; click the percentage to go back to 100%.
 - **PDF** is shown directly on screen, and "Open in a new tab" and download are still available. If it cannot be shown, the reason is given and a download is offered.
 - **Videos** (`.mp4`, `.webm`, `.mov`) play directly, with play, a progress bar and volume. Below the video you can choose a playback speed of 0.5×, 1×, 1.25×, 1.5× or 2×; it starts at 1× every time you open it. Formats the browser cannot play are offered as a download.
 - Other files that the browser can only download are offered as a download.

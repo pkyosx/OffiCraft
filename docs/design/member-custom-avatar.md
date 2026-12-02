@@ -43,12 +43,12 @@ there, since it is one component. `GET /api/members?fields=light` (the Replies
 page roster) leaves `avatar_state_urls` out. The device's Animation setting
 also covers avatars: when it asks for stills, an animated image shows its first
 frame (a failed conversion keeps the animation). The editor is not shown on
-the detail panel itself: a small upload icon on the bottom-left corner of the
-identity card's avatar, mirroring the presence dot on the bottom-right (staff
-and outsource detail panel alike, one shared `AvatarSettingsButton`), opens
-it in a dialog titled Avatar: four slots (Default, Idle, Waiting, Working),
-four columns on a computer and two at phone width. Only the owner sees the
-icon.
+the detail panel itself: clicking the identity card's avatar (staff and
+outsource detail panel alike, one shared `AvatarSettingsButton` wrapping the
+avatar) opens it in a dialog titled Avatar: four slots (Default, Idle,
+Waiting, Working), four columns on a computer and two at phone width. Only
+the owner's avatar is clickable; without the upload handlers it is a plain
+picture.
 
 ## Contract and authorization
 

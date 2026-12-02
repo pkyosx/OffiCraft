@@ -136,6 +136,7 @@ var messageKeys = map[string]bool{
 	"chat.mdPreview.pan":                               true,
 	"chat.mdPreview.playbackSpeed":                     true,
 	"chat.mdPreview.previous":                          true,
+	"chat.mdPreview.resetZoom":                         true,
 	"chat.mdPreview.unavailable":                       true,
 	"chat.mdPreview.unavailableHere":                   true,
 	"chat.mdPreview.unavailableOpenInNewTab":           true,

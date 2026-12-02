@@ -365,56 +365,116 @@ for (const height of [420, 500, 560, 700]) {
 //     kept" — and per the measurement recorded in the removed block, a
 //     behavioural test could not have caught it under Chromium anyway.
 
-// The −/+ are the only way to zoom without a gesture, on the one surface whose
-// whole job is to be driven by a thumb. 40px is the floor every mobile
-// hit-target guideline agrees on; they shipped at 28px. Measured at phone width
-// because that is where it matters, and off the RENDERED box rather than the
-// stylesheet so a later padding/media-query change cannot shrink them back
-// while the declaration still reads 40.
-test("the zoom controls are thumb-sized at phone width", async ({ mount, page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await mount(<ImageZoomPanStory />);
-  // The overlay portals to `document.body` (T-76cd), so the mount root does not
-  // contain it. `body` is the smallest root that does.
-  const cmp = page.locator("body");
-  await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
-  const buttons = page.locator(".md-preview__zoom button");
-  await expect(buttons).toHaveCount(3);
-  for (const name of ["縮小", "放大"]) {
-    const box = (await cmp.getByRole("button", { name }).boundingBox())!;
-    expect(box.width, `the ${name} control must be at least 40px wide`).toBeGreaterThanOrEqual(40);
-    expect(box.height, `the ${name} control must be at least 40px tall`).toBeGreaterThanOrEqual(40);
-  }
+type Box = { x: number; y: number; right: number; bottom: number; width: number; height: number };
+async function rect(l: Locator): Promise<Box> {
+  const b = (await l.boundingBox())!;
+  return { x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height, width: b.width, height: b.height };
+}
 
-  const header = page.locator(".md-preview__header");
-  const title = page.locator(".md-preview__title");
-  const zoom = page.locator(".md-preview__zoom");
-  const actions = page.locator(".md-preview__actions");
-  const [headerBox, titleBox, zoomBox, actionsBox] = await Promise.all([
-    header.boundingBox(),
-    title.boundingBox(),
-    zoom.boundingBox(),
-    actions.boundingBox(),
-  ]);
-  expect(titleBox!.y + titleBox!.height).toBeLessThanOrEqual(zoomBox!.y + EPS);
-  expect(Math.abs(zoomBox!.y - actionsBox!.y)).toBeLessThanOrEqual(EPS);
-  expect(zoomBox!.x + zoomBox!.width).toBeLessThanOrEqual(actionsBox!.x + EPS);
-  expect(actionsBox!.x + actionsBox!.width).toBeLessThanOrEqual(headerBox!.x + headerBox!.width + EPS);
+// The zoom group is three more header buttons: the same 32px height and the
+// same row as share / new-tab / download at every width. Owner decision: the
+// phone matches the buttons beside it rather than a larger touch target.
+const HEADER_WIDTHS = [
+  { width: 1440, height: 900, gap: 12, padding: 16 },
+  { width: 390, height: 844, gap: 8, padding: 12 },
+  { width: 320, height: 844, gap: 4, padding: 12 },
+];
+for (const { width, height, gap, padding } of HEADER_WIDTHS) {
+  test(`width ${width}: the zoom group is as tall as the header's action buttons, on their row, right before them`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height });
+    await mount(<ImageZoomPanStory />);
+    await expect(page.locator(".md-preview__image-wrap")).toBeVisible();
 
-  await page.setViewportSize({ width: 320, height: 844 });
-  await expect(page.locator(".md-preview__zoom-readout")).toBeHidden();
-  const [narrowHeader, narrowTitle, narrowZoom, narrowActions] = await Promise.all([
-    header.boundingBox(),
-    title.boundingBox(),
-    zoom.boundingBox(),
-    actions.boundingBox(),
+    const header = await rect(page.locator(".md-preview__header"));
+    const title = await rect(page.locator(".md-preview__title"));
+    const zoom = await rect(page.locator(".md-preview__zoom"));
+    const actions = await rect(page.locator(".md-preview__actions"));
+    // Share, new tab and download.
+    const actionButtons = page.locator(
+      ".md-preview__actions :is(.md-preview__download, .md-preview__new-tab, .md-preview__jump)",
+    );
+    const buttons: Box[] = [];
+    for (let i = 0; i < (await actionButtons.count()); i++) buttons.push(await rect(actionButtons.nth(i)));
+
+    expect({
+      zoomHeight: Math.round(zoom.height),
+      buttonHeights: buttons.map((b) => Math.round(b.height)),
+      buttonTopsFromZoomTop: buttons.map((b) => Math.round(b.y - zoom.y)),
+      zoomToActionsGap: Math.round(actions.x - zoom.right),
+      actionsToHeaderRight: Math.round(header.right - actions.right),
+      headerOverflow: await page.locator(".md-preview__header").evaluate((el) => el.scrollWidth - el.clientWidth),
+    }).toEqual({
+      zoomHeight: 32,
+      buttonHeights: [32, 32, 32],
+      buttonTopsFromZoomTop: [0, 0, 0],
+      zoomToActionsGap: gap,
+      actionsToHeaderRight: padding,
+      headerOverflow: 0,
+    });
+
+    if (width > 720) {
+      // One row: the name on the left, the zoom group pushed right up to the actions.
+      expect(Math.round(title.y + title.height / 2)).toBe(Math.round(zoom.y + zoom.height / 2));
+      expect(title.right).toBeLessThanOrEqual(zoom.x);
+    } else {
+      // The name takes the first row; zoom and actions share the second.
+      expect(title.bottom).toBeLessThanOrEqual(zoom.y + EPS);
+    }
+    if (width <= 350) await expect(page.locator(".md-preview__zoom-readout")).toBeHidden();
+    else await expect(page.locator(".md-preview__zoom-readout")).toBeVisible();
+  });
+}
+
+// The readout is a fixed cell, so the −/+ do not shift sideways under the
+// pointer as the number gets longer or shorter.
+test("the percentage cell and the zoom group keep their width from 50% to 400%", async ({ mount, page }) => {
+  const { cmp } = await mountStory(mount, page);
+  const widths = async () => ({
+    readout: Math.round((await rect(page.locator(".md-preview__zoom-readout"))).width),
+    group: Math.round((await rect(page.locator(".md-preview__zoom"))).width),
+  });
+  const at100 = await widths();
+  for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+  await expect(cmp.getByText("50%")).toBeVisible();
+  const at50 = await widths();
+  for (let i = 0; i < 14; i++) await cmp.getByRole("button", { name: "放大" }).click();
+  await expect(cmp.getByText("400%")).toBeVisible();
+  const at400 = await widths();
+  expect([at50, at100, at400]).toEqual([
+    { readout: 56, group: 122 },
+    { readout: 56, group: 122 },
+    { readout: 56, group: 122 },
   ]);
-  expect(narrowTitle!.y + narrowTitle!.height).toBeLessThanOrEqual(narrowZoom!.y + EPS);
-  expect(Math.abs(narrowZoom!.y - narrowActions!.y)).toBeLessThanOrEqual(EPS);
-  expect(narrowZoom!.x + narrowZoom!.width).toBeLessThanOrEqual(narrowActions!.x + EPS);
-  expect(narrowActions!.x + narrowActions!.width).toBeLessThanOrEqual(narrowHeader!.x + narrowHeader!.width + EPS);
-  expect(await header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });
+
+// Below 100% the image no longer fills the frame. If the frame shrank with it,
+// the panel would shrink and re-centre, and the header (with the − the user is
+// clicking) would move under the pointer on every click.
+for (const viewport of [{ width: 900, height: 700 }, { width: 1440, height: 900 }]) {
+  test(`${viewport.width}x${viewport.height}: zooming out to 50% leaves the frame, panel and header where they were at 100%`, async ({ mount, page }) => {
+    await page.setViewportSize(viewport);
+    await mount(<ImageZoomPanStory />);
+    const cmp = page.locator("body");
+    const wrap = page.locator(".md-preview__image-wrap");
+    await expect.poll(async () => (await geometry(wrap)).image.right - (await geometry(wrap)).image.left).toBeGreaterThan(100);
+    const layout = async () => {
+      const r = (b: Box) => ({ y: Math.round(b.y), height: Math.round(b.height) });
+      return {
+        panel: r(await rect(page.locator(".md-preview__panel"))),
+        frame: r(await rect(wrap)),
+        zoom: r(await rect(page.locator(".md-preview__zoom"))),
+      };
+    };
+    const at100 = await layout();
+    const fitWidth = (await geometry(wrap)).image.right - (await geometry(wrap)).image.left;
+
+    for (let i = 0; i < 2; i++) await cmp.getByRole("button", { name: "縮小" }).click();
+    await expect(cmp.getByText("50%")).toBeVisible();
+    const g = await geometry(wrap);
+    expect(g.image.right - g.image.left, "the image really is painted at half size").toBeCloseTo(fitWidth / 2, 0);
+    expect(await layout()).toEqual(at100);
+  });
+}
 
 test("wheel-zoom over the image does not scroll the page behind the overlay", async ({ mount, page }) => {
   const { cmp, wrap } = await mountStory(mount, page);

@@ -80,6 +80,15 @@ function machineAndAccount(cell: HTMLElement): (string | null)[] {
   ];
 }
 
+/** The identity avatar corner as [tag, class, child classes] per child. */
+function cornerShape(corner: Element) {
+  return Array.from(corner.children).map((c) => [
+    c.tagName,
+    c.className,
+    Array.from(c.children).map((k) => k.className),
+  ]);
+}
+
 describe("MemberDetailPanel · presence-gated machine + account", () => {
   it("not awakened (offline) shows dash for both machine and Claude Account", async () => {
     const { container } = renderPanel(
@@ -389,6 +398,11 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     expect(getByTestId("mp-identity-presence").getAttribute("aria-label")).toBe("線上");
     expect(document.querySelector(".avatar-editor")).toBeNull();
 
+    // The avatar itself is the button; the corner holds only it and the dot.
+    expect(cornerShape(corner)).toEqual([
+      ["BUTTON", "avatar-settings__open", ["avatar"]],
+      ["SPAN", "presence-avatar__dot", ["lifecycle-dot lifecycle-dot--online-awake"]],
+    ]);
     const avatarButton = within(corner as HTMLElement).getByRole("button", { name: "設定頭像" });
     expect(avatarButton.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/busy");
     fireEvent.click(avatarButton.querySelector(".avatar__img")!);
@@ -411,9 +425,10 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
       }),
     );
     const dot = getByTestId("mp-identity-presence");
-    expect(dot.closest(".presence-avatar")!.querySelector(".avatar")).not.toBeNull();
-    expect(dot.closest(".presence-avatar")!.querySelector(".avatar-settings__open")).toBeNull();
-    expect(dot.closest(".presence-avatar")!.querySelector("button")).toBeNull();
+    expect(cornerShape(dot.closest(".presence-avatar")!)).toEqual([
+      ["SPAN", "avatar", ["avatar__img"]],
+      ["SPAN", "presence-avatar__dot", ["lifecycle-dot lifecycle-dot--online-awake"]],
+    ]);
     expect(dot.getAttribute("aria-label")).toBe("線上");
     expect(container.querySelector(".mp-identity__status .lifecycle-dot")).toBeNull();
     const icon = getByTestId("mp-identity-activity");
