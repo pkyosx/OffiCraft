@@ -2,14 +2,17 @@
 // buttons share one row, the page never scrolls sideways, and the wordmark
 // shrinks whole (same proportions, nothing cut off) rather than pushing the
 // buttons out. On a desktop too, the wordmark is never taller than those
-// buttons. The account button's line icon is drawn with the same line colour
-// and line width as the icon buttons beside it, at 18px: a little larger than
-// their 16px icons so its circle does not read smaller than they do (owner
-// rc-2fe18120e4b8, rc-8da268c2d976). Mounted on the real App so the measured markup is the shipped
-// one; jsdom has no layout, so this lives in real Chromium.
+// buttons. The account button wears the shown theme's Owner picture at 20x20,
+// vertically centred with the icon buttons beside it. Under a theme without
+// one it draws the circle-user line icon on the same centre, with the same line
+// colour and line width as those buttons, at 18px: a little larger than their
+// 16px icons so its circle does not read smaller than they do (owner
+// rc-2fe18120e4b8, rc-8da268c2d976). Mounted on the real App so the measured
+// markup is the shipped one; jsdom has no layout, so this lives in real Chromium.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { NavTabsNarrowStory } from "./stories/NavTabsNarrowStory";
+import { OWNER_IMG } from "./stories/avatarKindImages";
 
 // The notification bell hides when no service worker registers or the browser
 // has refused notifications, which is how headless Chromium starts. Stubbing
@@ -41,6 +44,12 @@ async function measure(page: Page) {
     const letters = rect(q('.topbar .brand-logo [data-part="letters"]'));
     const actions = rect(q(".topbar__actions"));
     const iconButton = rect(q(".topbar__actions .icon-btn"));
+    const pill = rect(q(".profile-pill"));
+    const slot = rect(q(".profile-pill__avatar"));
+    const picture = document.querySelector(".profile-pill__avatar img") as HTMLImageElement | null;
+    const icon = document.querySelector(".profile-pill__avatar > svg");
+    const centreY = (r: DOMRect) => (r.top + r.bottom) / 2;
+    const centreX = (r: DOMRect) => (r.left + r.right) / 2;
     const glyph = (s: string) => {
       const svg = q(s);
       const width = rect(svg).width;
@@ -64,8 +73,72 @@ async function measure(page: Page) {
       actionsRight: actions.right,
       iconButtonHeight: iconButton.height,
       buttonGlyph: glyph(".topbar__actions .icon-btn svg"),
-      accountGlyph: glyph(".profile-pill__avatar svg"),
+      accountGlyph: icon ? glyph(".profile-pill__avatar > svg") : null,
+      account: {
+        pillHeight: pill.height,
+        inset: slot.left - pill.left,
+        slot: { width: slot.width, height: slot.height, offCentreY: centreY(slot) - centreY(iconButton) },
+        picture: picture && {
+          src: picture.getAttribute("src"),
+          loaded: picture.complete && picture.naturalWidth > 0,
+          width: rect(picture).width,
+          height: rect(picture).height,
+          offCentreX: centreX(rect(picture)) - centreX(slot),
+          offCentreY: centreY(rect(picture)) - centreY(iconButton),
+        },
+        icon: icon && {
+          offCentreX: centreX(rect(icon)) - centreX(slot),
+          offCentreY: centreY(rect(icon)) - centreY(iconButton),
+        },
+      },
     };
+  });
+}
+
+type Measure = Awaited<ReturnType<typeof measure>>;
+
+function expectAccountSlot(m: Measure, at: string) {
+  expect(m.account.pillHeight, `${at} the account button's frame changed height`).toBe(34);
+  expect(m.account.inset, `${at} the account picture's slot moved inside the button`).toBe(7);
+  expect([m.account.slot.width, m.account.slot.height], `${at} the account picture's slot`).toEqual([20, 20]);
+  expect(Math.abs(m.account.slot.offCentreY), `${at} the account slot sits off the icon buttons' centre`).toBeLessThanOrEqual(0.5);
+}
+
+function expectLineIcon(m: Measure, at: string) {
+  expectAccountSlot(m, at);
+  expect(m.account.picture, `${at} the account button draws a picture without a theme Owner image`).toBeNull();
+  expect(m.accountGlyph?.width, `${at} the account icon is not 18px`).toBe(18);
+  expect(m.accountGlyph?.color, `${at} the account icon's line colour differs`).toBe(m.buttonGlyph.color);
+  expect(m.accountGlyph?.line, `${at} the account icon's line width differs`).toBeCloseTo(m.buttonGlyph.line, 2);
+  expect(Math.abs(m.account.icon!.offCentreX), `${at} the account icon is off its slot's centre`).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(m.account.icon!.offCentreY), `${at} the account icon is off the icon buttons' centre`).toBeLessThanOrEqual(0.5);
+}
+
+for (const width of [1440, 390, 320]) {
+  test(`the account button wears the theme's Owner picture at 20x20, centred with the icon buttons @${width}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await showPushBell(page);
+    const cmp = await mount(<NavTabsNarrowStory ownerAvatar />);
+    await expect(cmp.getByRole("button", { name: "開啟通知" })).toBeVisible();
+    const picture = page.locator(".profile-pill__avatar img.avatar__img");
+    await expect(picture).toHaveAttribute("src", OWNER_IMG);
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const m = await measure(page);
+    console.log(`@${width} account ` + JSON.stringify(m.account));
+    const at = `[${width}px]`;
+
+    expectAccountSlot(m, at);
+    expect(m.accountGlyph, `${at} the line icon is drawn beside the Owner picture`).toBeNull();
+    expect(m.account.picture?.loaded, `${at} the Owner picture did not load`).toBe(true);
+    expect([m.account.picture?.width, m.account.picture?.height], `${at} the Owner picture's size`).toEqual([20, 20]);
+    expect(Math.abs(m.account.picture!.offCentreX), `${at} the Owner picture is off its slot's centre`).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(m.account.picture!.offCentreY), `${at} the Owner picture is off the icon buttons' centre`).toBeLessThanOrEqual(0.5);
+    expect(m.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(m.page.client);
+    expect(m.topbar.scroll, `${at} the topbar overflows`).toBeLessThanOrEqual(m.topbar.client);
+    expect(m.actionsRight, `${at} the right-hand buttons run off screen`).toBeLessThanOrEqual(m.viewport);
   });
 }
 
@@ -83,26 +156,14 @@ for (const width of [320, 390]) {
       desktop.svg.height,
       "[1440px] the wordmark is taller than the right-hand buttons",
     ).toBeLessThan(desktop.iconButtonHeight);
-    expect(desktop.accountGlyph.width, "[1440px] the account icon is not 18px").toBe(18);
-    expect(desktop.accountGlyph.color, "[1440px] the account icon's line colour differs").toBe(
-      desktop.buttonGlyph.color,
-    );
-    expect(desktop.accountGlyph.line, "[1440px] the account icon's line width differs").toBeCloseTo(
-      desktop.buttonGlyph.line,
-      2,
-    );
+    expectLineIcon(desktop, "[1440px]");
 
     await page.setViewportSize({ width, height: 844 });
     const m = await measure(page);
     console.log(`@${width} topbar ` + JSON.stringify(m));
     const at = `[${width}px]`;
 
-    expect(m.accountGlyph.width, `${at} the account icon is not 18px`).toBe(18);
-    expect(m.accountGlyph.color, `${at} the account icon's line colour differs`).toBe(m.buttonGlyph.color);
-    expect(m.accountGlyph.line, `${at} the account icon's line width differs`).toBeCloseTo(
-      m.buttonGlyph.line,
-      2,
-    );
+    expectLineIcon(m, at);
     expect(m.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(m.page.client);
     expect(m.topbar.scroll, `${at} the topbar overflows`).toBeLessThanOrEqual(m.topbar.client);
     expect(m.actionsRight, `${at} the right-hand buttons run off screen`).toBeLessThanOrEqual(
