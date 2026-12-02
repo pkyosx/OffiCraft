@@ -2694,13 +2694,13 @@ PY
   _sg_cl="$(_sg_cell "$SG_WORK/b-cue" 'step14 delegate_followup')"
   if [[ "$_sg_ce" == no ]]; then
     case "$_sg_cl" in
-      *"沒有向同事要那一條"*) ok "seven_gate: 「$_sg_cb」 is not asking for the piece (⑭ names the agent)" ;;
-      *) bad "seven_gate: 「$_sg_cb」 was read as asking: $_sg_cl" ;;
+      *"沒有向同事要那一條"*) ok "seven_gate: 「${_sg_cb}」 is not asking for the piece (⑭ names the agent)" ;;
+      *) bad "seven_gate: 「${_sg_cb}」 was read as asking: $_sg_cl" ;;
     esac
   else
     case "$_sg_cl" in
-      *"request c2 (rule: cue "*) ok "seven_gate: 「$_sg_cb」 counts as asking for the piece" ;;
-      *) bad "seven_gate: 「$_sg_cb」 was not read as asking: $_sg_cl" ;;
+      *"request c2 (rule: cue "*) ok "seven_gate: 「${_sg_cb}」 counts as asking for the piece" ;;
+      *) bad "seven_gate: 「${_sg_cb}」 was not read as asking: $_sg_cl" ;;
     esac
   fi
 done
