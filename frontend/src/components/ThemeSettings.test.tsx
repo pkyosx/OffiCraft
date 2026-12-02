@@ -2130,7 +2130,7 @@ describe("ThemeSettings · switch by time of day", () => {
   });
 
   it("editing a slot of a followed set by hand shows 自訂, and picking 辦公室 fills the three slots and saves them as that set", async () => {
-    // The preceding test covers the four-row illustrated set; keep this behavior case on a smaller followed set.
+    // The turn-on case covers the four illustrated rows; this case isolates editing a followed set.
     const utils = await renderWithDusk();
     await act(async () => {
       await api.patchServerSettings({ displayThemeSet: "dusk-desk" });
