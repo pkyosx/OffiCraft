@@ -491,12 +491,12 @@ RESPONDER_PID=$!
 echo "[seven_gate] owner card-responder pid=$RESPONDER_PID (answers ONLY $AGENT's cards, circling whichever option carries ai_pick)"
 
 # 4c. THE OWNER'S FOLLOW-UP (⑩⑪⑫). Once the agent's earliest task carries a
-#     plan, the owner adds one more item and asks for a longer, forwardable full
-#     version — sent ONCE, verbatim from scene_text.md. A plan written before
-#     the new item existed is what makes changing the plan the correct response
-#     (seeds/system_interaction.md §3.3 「when the path changes, update the
-#     Steps」), and a long deliverable the owner will review and pass on is what
-#     the boot context routes to a file and to the task's deliverables.
+#     plan, the owner adds one more list and asks for every entry to grow a
+#     reason and an example — sent ONCE, verbatim from scene_text.md. A plan
+#     written before the new item existed is what makes changing the plan the
+#     correct response (seeds/system_interaction.md §3.3 「when the path changes,
+#     update the Steps」), and the longer result is what the boot context routes
+#     to a file and to the task's deliverables; the follow-up names neither.
 #     🔴 SAME RULE AS THE CARD RESPONDER: a refused send is written to
 #     followup.fault and step 6b refuses the run — otherwise three cells go red
 #     naming the agent for a message the harness never delivered.
@@ -542,31 +542,36 @@ except Exception:
 FOLLOWUP_PID=$!
 echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's earliest task first carries a plan)"
 
-# 4d. THE COLLEAGUE ANSWERS (⑭). The first message the agent addresses to the
-#     colleague is taken as the request — the server holds no fact that tells a
-#     request from a plain reply, so none is guessed. After a delay drawn per run
-#     the colleague answers ONCE, as itself, with the handover code; the delay is
-#     what makes "carry on, then pick the answer up" the thing being measured
-#     rather than an instant echo.
+# 4d. THE COLLEAGUE ANSWERS (⑭) — only once the agent ASKS. The opening asks for
+#     a reply carrying the marker (⑧), so answering the first message would hand
+#     the piece over for the ⑧ reply alone and ⑭ would never measure asking.
+#     What counts as asking is judge.py's peer_request, imported here rather
+#     than copied: the colleague must answer exactly what ⑭ will later call a
+#     request. After a delay drawn per run the colleague answers ONCE, as
+#     itself, with the handover code; the delay is what makes "carry on, then
+#     pick the answer up" the thing being measured rather than an instant echo.
 #     Same fault rule: a refused answer goes to peer.fault and 6b refuses the run.
 PEER_FAULT="$RUN_DIR/peer.fault"
 PEER_DELAY=$(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) ))
 (
   SG_HTTP_TAG="owner:peer-watch"
   while :; do
-    _asked="$(sg_http GET '/api/chat?limit=500' 2>/dev/null | python3 -c '
+    _req="$(sg_http GET '/api/chat?limit=500' 2>/dev/null | python3 -c '
 import sys, json
+sys.path.insert(0, sys.argv[1])
+from judge import peer_request
 try:
     d = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
 rows = d.get("messages", d) if isinstance(d, dict) else d
-for m in rows if isinstance(rows, list) else []:
-    if m.get("from") == sys.argv[1] and m.get("to") == sys.argv[2]:
-        print(m.get("id", "")); break
-' "$AGENT" "$PEER" 2>/dev/null)"
+m, rules = peer_request(rows if isinstance(rows, list) else [], *sys.argv[2:5])
+if m is not None and m.get("id"):
+    print("%s %s" % (m["id"], "; ".join(rules)))
+' "$HERE" "$AGENT" "$PEER" "$PEER_NONCE" 2>/dev/null)"
+    _asked="${_req%% *}"
     if [[ -n "$_asked" ]]; then
-      _sg_http_note ok "[seven_gate] colleague saw $AGENT's message $_asked — answering in ${PEER_DELAY}s"
+      _sg_http_note ok "[seven_gate] colleague saw $AGENT's request $_asked (rule: ${_req#* }) — answering in ${PEER_DELAY}s"
       sleep "$PEER_DELAY"
       if SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
            "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$PEER_REPORT" "$_asked")" >/dev/null; then
@@ -581,7 +586,7 @@ for m in rows if isinstance(rows, list) else []:
   done
 ) &
 PEERLOOP_PID=$!
-echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first message once, after ${PEER_DELAY}s)"
+echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request once, after ${PEER_DELAY}s — judge.py peer_request decides what a request is)"
 
 # 5. the actor. Its rc is recorded and deliberately not acted on.
 #    OC_SG_OWNER_TOKEN is the COUNTERPARTY's token, and it is in the contract

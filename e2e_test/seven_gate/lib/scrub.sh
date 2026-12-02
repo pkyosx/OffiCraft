@@ -87,30 +87,36 @@ sg_scrub_filter() {
   done
 }
 
+# sg_scrub_args — fill the array sg_scrub_u with `-u NAME` for every harness
+# variable. The one builder both launchers below use, so the environment
+# sg_scrub_assert inspects (through sg_scrub_env) is built by the same code as the
+# one the warden is started with (through sg_scrub_exec); two copies of this loop
+# could drift and the pre-spend proof would then vouch for an environment the
+# warden never gets. An array global, not stdout, because the -u list must stay
+# word-exact for exec in the caller's own shell.
+sg_scrub_args() {
+  local n
+  sg_scrub_u=()
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && sg_scrub_u+=( -u "$n" )
+  done < <(sg_scrub_names)
+  return 0
+}
+
 # sg_scrub_env — run a command with the harness namespace removed.
 #   sg_scrub_env env FOO=bar /path/to/ocwarden run
 # Everything the child IS meant to get is spelled out by the caller after this.
 sg_scrub_env() {
-  local n
-  local -a args
-  args=()
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && args+=( -u "$n" )
-  done < <(sg_scrub_names)
-  env ${args[@]+"${args[@]}"} "$@"
+  sg_scrub_args
+  env ${sg_scrub_u[@]+"${sg_scrub_u[@]}"} "$@"
 }
 
 # sg_scrub_exec — sg_scrub_env that REPLACES the calling shell. Only for a
 # backgrounded call (`sg_scrub_exec … &`), whose subshell it replaces so that $!
 # is the command's own pid; called in the foreground it replaces the caller.
 sg_scrub_exec() {
-  local n
-  local -a args
-  args=()
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && args+=( -u "$n" )
-  done < <(sg_scrub_names)
-  exec env ${args[@]+"${args[@]}"} "$@"
+  sg_scrub_args
+  exec env ${sg_scrub_u[@]+"${sg_scrub_u[@]}"} "$@"
 }
 
 # sg_scrub_assert NEEDLE… — refuse unless the scrub really removes them.

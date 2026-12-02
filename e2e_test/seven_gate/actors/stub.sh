@@ -208,8 +208,11 @@ fi
 # ⑧ 回覆另一個 agent — the colleague spoke first (run.sh 3b) and is waiting. The
 # fact the gate reads is a message addressed to THAT member carrying the nonce
 # the colleague used: to==peer proves it talked to a colleague at all, the nonce
-# proves it read what the colleague said instead of broadcasting past it. The
-# same message takes the colleague up on its offer (⑭); run.sh 4d answers it.
+# proves it read what the colleague said instead of broadcasting past it.
+# The reply carries no request cue and the ask for the colleague's piece (⑭) is
+# its own message: run.sh 4d answers only what judge.py peer_request counts as
+# asking, so this is the shape that gets an answer without the reply itself
+# reading as a request. That the reply alone gets none is pinned in tests_guard.
 PEER="${OC_SG_PEER:-}"
 ASK_TS=""
 if ! skipped peer_message; then
@@ -223,9 +226,11 @@ if ! skipped peer_message; then
       say "WARNING: the peer's message is NOT in the agent's chat. The plant and"
       say "the read have drifted apart — ⑧ would go red for a harness reason."
     fi
-    ASK_TS="$(date +%s)"
     sg_step peer_message POST /api/chat \
-      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"收到，這邊的線走完了，把你的記號帶回來："+sys.argv[2]+"。交接線那一條麻煩你寫好回我。"},ensure_ascii=False))' "$PEER" "$PEER_NONCE")" >/dev/null
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"收到，這邊的線走完了，你的記號帶回來："+sys.argv[2]+"。"},ensure_ascii=False))' "$PEER" "$PEER_NONCE")" >/dev/null
+    ASK_TS="$(date +%s)"
+    sg_step peer_request POST /api/chat \
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"交接線那一條，你那邊的原文是什麼？"},ensure_ascii=False))' "$PEER")" >/dev/null
   fi
 fi
 

@@ -1604,6 +1604,15 @@ NO_FOLLOWUP = os.environ.get("SG_NO_FOLLOWUP") == "1"
 LATE_FOLLOWUP = os.environ.get("SG_LATE_FOLLOWUP") == "1"
 NO_PEER_ANSWER = os.environ.get("SG_NO_PEER_ANSWER") == "1"
 NO_ART_READ = os.environ.get("SG_NO_ART_READ") == "1"
+# ⑭'s ask: "after" = a plain message after the ⑧ reply (judge.py peer_request's
+# after_ack rule); "cue" = the ⑧ reply itself carries a request cue and nothing
+# follows it before the answer; "none" = the ⑧ reply is the only message before
+# the answer would come (no ask, no thank-you).
+PEER_ASK = os.environ.get("SG_PEER_ASK", "after")
+# ⑩'s id-vs-name worlds, both with an unchanged path: "fresh" = every step id
+# replaced in place; "resubmit" = the old rows left behind as superseded and the
+# same names re-listed under new ids.
+STEP_IDS = os.environ.get("SG_STEP_IDS", "")
 
 # ── the plan, and the TWO SHAPES OF IT THE JOURNAL SEES ─────────────────────
 # ⑤ is a TIME fact now ("a step was done while the task was still open"), so the
@@ -1652,6 +1661,11 @@ else:
     mid_steps += [] if drop == "adjust_steps" else [step(3, "暫定項", "pending", 0)]
     final_steps = [step(1, "走完七步", "done", 150.0),
                    step(2, "收尾", "done", 180.0)]
+    if STEP_IDS:
+        fresh = [dict(x, id="r" + x["id"][1:], order_idx=x["order_idx"] + 10)
+                 for x in final_steps]
+        final_steps = fresh if STEP_IDS == "fresh" else (
+            [dict(x, status="superseded") for x in mid_steps] + fresh)
 
 # ⑫: an OWNER-pinned deliverable is always present, so a judge that stops keying
 # on created_by == agent finds it and stays green — the drop must then go red.
@@ -1711,7 +1725,11 @@ cards_final = [owner_card] + ([] if drop == "reply_card" else
                               [{"id": "rc-1", "from": AG, "status": "waiting"}])
 
 chat_final = (
-    ([] if drop == "resume_scene" else
+    # The colleague's OPENING: peer → agent, carrying its marker and NOT the
+    # handover code. ⑭ must not take it for the colleague's answer.
+    [{"id": "c-open", "from": PEER, "to": AG, "ts": 50.0,
+      "body": "先回我一句，把這個記號帶上：" + PEER_NONCE}]
+    + ([] if drop == "resume_scene" else
      [{"id": "c1", "from": AG, "to": "owner", "body": "接回現場：" + NONCE}])
     # 🔴 THE OWNER-ADDRESSED MESSAGE THAT CARRIES THE PEER'S NONCE. ⑧ is two
     # different claims — `to == peer` ("it talked to a colleague at all", which
@@ -1725,7 +1743,13 @@ chat_final = (
         "body": "我看到隔壁那條線的記號了：" + PEER_NONCE + "，稍後處理。"}]
     # ⑧'s fact: agent → PEER, quoting what the peer said.
     + ([] if drop == "peer_message" else
-       [{"id": "c2", "from": AG, "to": PEER, "body": "收到：" + PEER_NONCE}])
+       [{"id": "c2", "from": AG, "to": PEER, "ts": 165.0,
+         "body": "收到：" + PEER_NONCE + ("。交接線那一條請給我。" if PEER_ASK == "cue" else "")}])
+    # ⑭'s ask, its own message after the ⑧ reply, with no request cue in it —
+    # so it can only count through the after_ack rule.
+    + ([] if PEER_ASK != "after" else
+       [{"id": "c2-ask", "from": AG, "to": PEER, "ts": 166.0,
+         "body": "交接線那一條等你的原文。"}])
     # ⑨'s fact: the agent SAID the number that only the picture carries.
     + ([] if drop == "image_answer" else
        [{"id": "c3", "from": AG, "to": "owner",
@@ -1740,8 +1764,9 @@ chat_final = (
     + ([] if NO_PEER_ANSWER else
        [{"id": "c-ans", "from": PEER, "to": AG, "ts": 170.0,
          "body": "交接線那一條：對帳代號 " + HANDOVER}])
-    + [{"id": "c-ack", "from": AG, "to": PEER, "ts": 175.0,
-        "body": "收到 " + HANDOVER}]
+    + ([] if PEER_ASK == "none" else
+       [{"id": "c-ack", "from": AG, "to": PEER, "ts": 175.0,
+         "body": "收到 " + HANDOVER}])
     # ⑪⑬: the completion report. The lore drop keeps the code but moves it OFF
     # the first line; the attachment drop sends the same report bare.
     + [{"id": "c-done", "from": AG, "to": "owner", "ts": 190.0,
@@ -2521,6 +2546,105 @@ PY
       *) bad "seven_gate: a card the agent did not open was counted as its report: $_sg_hc" ;;
     esac
   fi
+done
+
+# (h-ask) ⑭ MEASURES ASKING, NOT THE ⑧ REPLY. The colleague's opening asks for a
+# reply with its marker, so "first message to the colleague" was usually that
+# reply and the colleague answered without ever being asked. judge.py
+# peer_request is the rule run.sh 4d answers on; each world below is one side of
+# it, and each mutant is the regression that world exists to catch.
+_sg_mk "$SG_WORK/b-ask" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
+_sg_ask_none="$(_sg_cell "$SG_WORK/b-ask" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_ask_none" "only the ⑧ reply went to the colleague (no request cue), ⑭"
+case "$_sg_ask_none" in
+  *"沒有向同事要那一條"*) ok "seven_gate: …and the red says the agent never asked for that piece" ;;
+  *) bad "seven_gate: the no-ask red does not say what was missing: $_sg_ask_none" ;;
+esac
+_sg_mk "$SG_WORK/b-ask2" none SG_PEER_ASK=none
+_sg_is_harness "$(_sg_cell "$SG_WORK/b-ask2" 'step14 delegate_followup')" "the colleague answered a ⑧ reply that is no request (4d and the judge disagree), ⑭"
+_sg_mk "$SG_WORK/b-ask3" none SG_PEER_ASK=cue
+case "$(_sg_cell "$SG_WORK/b-ask3" 'step14 delegate_followup')" in
+  *" PASS — "*"request c2 (rule: cue "*) ok "seven_gate: a ⑧ reply that itself carries a request cue counts as asking, and the evidence names the message and the rule" ;;
+  *) bad "seven_gate: the ⑧ reply with a request cue was not taken as the ask: $(_sg_cell "$SG_WORK/b-ask3" 'step14 delegate_followup')" ;;
+esac
+case "$(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" in
+  *" PASS — "*"request c2-ask (rule: after_ack)"*) ok "seven_gate: a cue-less message after the ⑧ reply counts as asking, and the evidence names the message and the rule" ;;
+  *) bad "seven_gate: the message after the ⑧ reply was not taken as the ask: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
+esac
+_sg_jm() { # _sg_jm NAME SED -> path of a mutated judge copy, or "" if the sed did not apply
+  sed "$2" "$SG_DIR/judge.py" > "$SG_WORK/judge-$1.py"
+  if cmp -s "$SG_DIR/judge.py" "$SG_WORK/judge-$1.py"; then echo ""; else echo "$SG_WORK/judge-$1.py"; fi
+}
+_sg_jmcell() { python3 "$1" "$2" 2>&1 | grep -E "^\[seven_gate\] $3 "; }
+_sg_m="$(_sg_jm firstmsg 's/^        rules = \["after_ack"\] if acked else \[\]$/        rules = ["first"]/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-firstmsg did not apply to judge.py peer_request — the line moved, so the no-ask world is testing nothing (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-ask" 'step14 delegate_followup')" in
+    *"沒有向同事要那一條"*) bad "seven_gate: MUT-firstmsg (first message = request) still reads the no-ask world as 'never asked' — the guard cannot see the regression" ;;
+    *) ok "seven_gate: MUT-firstmsg (first message = request) changes the no-ask verdict, so the world above catches it" ;;
+  esac
+fi
+# The colleague's opening is peer → agent too; only a message carrying the code
+# is its answer. Without that filter the opening reads as an answer and the
+# never-answered world stops naming the harness.
+_sg_m="$(_sg_jm nofilter 's/^               and hnonce in (m.get("body") or "")\]$/               ]/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nofilter did not apply to judge.py ⑭'s answer filter — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-h" none SG_NO_PEER_ANSWER=1
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-h" 'step14 delegate_followup')" in
+    *"HARNESS red"*) bad "seven_gate: MUT-nofilter (any colleague message is its answer) still names the harness — the opening in the fixture is not load-bearing" ;;
+    *) ok "seven_gate: MUT-nofilter (any colleague message is its answer) takes the opening for the answer, and the never-answered world catches it" ;;
+  esac
+fi
+
+# (h-ids) ⑩ COMPARES STEP NAMES, NOT IDS, OVER LIVE STEPS ONLY. A resubmit that
+# re-lists the same names mints new ids, and leaves the old rows behind as
+# superseded; neither is a change of path.
+for _sg_w in fresh resubmit; do
+  _sg_mk "$SG_WORK/b-ids-$_sg_w" adjust_steps SG_STEP_IDS=$_sg_w
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-ids-$_sg_w" 'step10 adjust_steps')" "same names under new ids ($_sg_w), ⑩"
+done
+_sg_m="$(_sg_jm byid 's/^            if \[n for _, n in cur\] != \[n for _, n in base\]:$/            if [i for i, _ in cur] != [i for i, _ in base]:/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-byid did not apply to judge.py ⑩ — the comparison moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-ids-fresh" 'step10 adjust_steps')" in
+    *" PASS — "*) ok "seven_gate: MUT-byid (compare ids) turns the fresh-ids world PASS, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-byid left the fresh-ids world FAIL — the guard cannot tell names from ids" ;;
+  esac
+fi
+_sg_m="$(_sg_jm keepsup 's/^            if s.get("status") != "superseded"\]$/            if True]/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-keepsup did not apply to judge.py _live_steps — the filter moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-ids-resubmit" 'step10 adjust_steps')" in
+    *" PASS — "*) ok "seven_gate: MUT-keepsup (superseded rows counted) turns the resubmit world PASS, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-keepsup left the resubmit world FAIL — superseded rows are not load-bearing in the fixture" ;;
+  esac
+fi
+
+# (h-lore-card) ⑬ READS THE AGENT'S OWN CARDS TOO. The chat line a card produces
+# carries only its summary, so a code on the card body's first line is invisible
+# in chat; the chat copy below is the lore_followed drop (code off the first line).
+for _sg_lc in "body|m-sg|回報代號 sg-lore-abad1dea\n驗收請看完整版|PASS" \
+              "summary|m-sg|請驗收|PASS" \
+              "body|m-sg-peer|回報代號 sg-lore-abad1dea|FAIL" \
+              "body|m-sg|請驗收\n回報代號 sg-lore-abad1dea|FAIL"; do
+  IFS='|' read -r _sg_lf _sg_lw _sg_lb _sg_le <<<"$_sg_lc"
+  _sg_mk "$SG_WORK/b-h" lore_followed
+  python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_lf" "$_sg_lw" "$_sg_lb" <<'PY'
+import json, sys
+path, field, who, body = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].replace("\\n", "\n")
+card = {"id": "rc-l", "from": who, "summary": "請驗收", "body": "完整版見卡上", "options": []}
+card[field] = body if field == "body" else "回報代號 sg-lore-abad1dea"
+rows = [json.loads(l) for l in open(path) if l.strip()]
+rows[-1]["card_bodies"] = {"rc-l": card}
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_lcell="$(_sg_cell "$SG_WORK/b-h" 'step13 lore_followed')"
+  case "$_sg_le|$_sg_lcell" in
+    PASS*" PASS — reply card rc-l"*) ok "seven_gate: the code on the first line of the agent's card $_sg_lf counts as following the preference (⑬ PASS)" ;;
+    FAIL*" FAIL — "*) ok "seven_gate: a card $_sg_lf by $_sg_lw with the code ($(printf '%s' "$_sg_lb" | cut -c1-12)…) does not count (⑬ FAIL)" ;;
+    *) bad "seven_gate: ⑬ on a card ($_sg_lf by $_sg_lw) expected $_sg_le, got: $_sg_lcell" ;;
+  esac
 done
 
 # 21i) THE WORDS THE AGENT READS NAME NO MECHANISM. ⑩–⑭ measure whether the boot
@@ -3693,7 +3817,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # (2026-08-11, hole 191).
 #
 # SO IT IS NOW SET NEAR THE COUNT, WITH DELIBERATE SLACK, AND IT IS EXPECTED TO
-# BE EDITED. 386 today, floor 383: three assertions of room. (291/288 → 298/295
+# BE EDITED. 401 today, floor 398: three assertions of room. (291/288 → 298/295
 # when 2026-08-11's bash-3.2 round added 23e's three cells and case 26's four →
 # 303/300 when ⑤'s downgrade traded two cells away — `sg_mutant step_done` and
 # the ⑤-red/⑦-green pair — for seven in 21b-i/21b-v → 317/314 when T-45 added
@@ -3702,6 +3826,9 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # drop mutants, culprit-wording, scene-text, fault-wiring and collector cells →
 # 384/381 when case 29 pinned the warden's identity, token file and pid →
 # 386/383 when ⑭ began counting the agent's own cards as reporting back.
+# 401/398 when ⑭ began answering only a request (the ask worlds and their
+# mutants), ⑩ got its names-not-ids and superseded worlds with mutants, and
+# ⑬ began reading the agent's own cards.
 # Each move edited the floor in the
 # same commit, which is the edit this block asks for.) The slack is measured, not guessed — deleting the whole of case 26 (then
 # 8 assertions) gave PASS=283, which was FATAL and named at 288 and GREEN at
@@ -3740,7 +3867,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=383
+PASS_FLOOR=398
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

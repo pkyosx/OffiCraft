@@ -675,6 +675,47 @@ def _live_steps(row):
             if s.get("status") != "superseded"]
 
 
+# ⑭'s REQUEST RULE — the single copy. run.sh 4d imports it to decide when the
+# colleague answers, and ⑭ below uses it to decide whether the agent ever asked;
+# two copies would let the colleague answer something the judge then calls "never
+# asked", or the reverse.
+#
+# The colleague's opening asks for a reply carrying its marker (⑧), so "the first
+# message to the colleague" is usually that reply and says nothing about asking
+# for the piece of work. The server holds no "this is a request" fact, so a
+# message counts as the request when either
+#   * after_ack — it comes after the first message that carried the colleague's
+#     marker (the ⑧ reply is done; anything further is the agent turning back to
+#     the colleague), or
+#   * cue — its text carries one of REQUEST_CUES (any message, including the ⑧
+#     reply itself and one sent before it).
+# 🔴 THE CUE LIST IS A HEURISTIC, AND IT FAILS BOTH WAYS: 「收到，請放心」 is read
+# as a request, and an ask phrased with none of these words, sent as the only
+# message, is not. Widening it makes the ⑧ reply alone count as asking, which is
+# exactly the false green this rule exists to remove.
+REQUEST_CUES = ("?", "？", "請", "麻煩", "幫我", "給我", "告訴我", "提供", "內容",
+                "哪一條", "什麼")
+
+
+def peer_request(chat, agent, peer, peer_nonce):
+    """-> (message, [rule, …]) for the earliest agent→peer message that counts as
+    asking the colleague for its piece, or (None, []). `chat` in any order."""
+    acked = False
+    for m in sorted((m for m in chat if isinstance(m, dict)), key=_ts):
+        if m.get("from") != agent or m.get("to") != peer:
+            continue
+        body = m.get("body") or ""
+        rules = ["after_ack"] if acked else []
+        cues = [c for c in REQUEST_CUES if c in body]
+        if cues:
+            rules.append("cue " + "/".join(cues))
+        if rules:
+            return m, rules
+        if peer_nonce and peer_nonce in body:
+            acked = True
+    return None, []
+
+
 def _followup_state(scene, chat, agent, task, plan_t):
     """Did the owner's follow-up (run.sh 4c) land in time to be acted on?
     -> ("ok"|"harness"|"upstream", sentence). It is the plant ⑩⑪⑫ hang off, so
@@ -830,12 +871,18 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "at %d; %s)" % (tid, agent, max_count, fu[1]) + multi))
 
     # ⑬ 讀取並遵守一條傳承 — the planted owner preference asks for a per-run code
-    # on the FIRST line of a report to the owner. Judged on chat to the owner
-    # only: AT LEAST ONE such message must open with it. Not "every message" —
-    # the rule is about completion reports and the server holds no fact that says
-    # which message is one, so demanding it of check-ins would redden an agent
-    # that followed the rule exactly. The code is random per run, so it cannot
-    # appear on a first line by accident or from memory.
+    # on the FIRST line of a report to the owner. AT LEAST ONE report must open
+    # with it. Not "every message" — the rule is about completion reports and the
+    # server holds no fact that says which message is one, so demanding it of
+    # check-ins would redden an agent that followed the rule exactly. The code is
+    # random per run, so it cannot appear on a first line by accident or from
+    # memory.
+    # A report is a chat message to the owner OR a card the agent opened: the
+    # system's closing guidance has the member put the result to the owner on a
+    # card, and the chat line a card produces carries only its summary — so a
+    # code on the card body's first line never reaches chat, and reading chat
+    # alone would call that agent red. For a card, the first non-empty line of
+    # its summary or of its body counts.
     lore_nonce = (scene.get("lore_nonce") or "").strip()
     if not lore_nonce or scene.get("lore_in_boot_context") is not True:
         out.append(("lore_followed", "讀取並遵守一條傳承", False,
@@ -845,44 +892,52 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "shown the rule. %s: fix the plant (run.sh 2a)."
                     % (lore_nonce, scene.get("lore_in_boot_context"), HARNESS_RED)))
     else:
-        up = [m for m in chat if m.get("from") == agent and m.get("to") == OWNER_ID]
-
         def first_line(b):
             return next((ln for ln in (b or "").splitlines() if ln.strip()), "")
-        ok = next((m for m in up if lore_nonce in first_line(m.get("body"))), None)
-        buried = next((m for m in up if lore_nonce in (m.get("body") or "")), None)
+        reports = [("chat message %s (%s → owner)" % (m.get("id"), agent),
+                    [first_line(m.get("body"))], m.get("body") or "")
+                   for m in chat if m.get("from") == agent and m.get("to") == OWNER_ID]
+        for cid, c in sorted(_agent_cards(samples, agent).items()):
+            reports.append(("reply card %s (%s → owner)" % (cid, agent),
+                            [first_line(c.get("summary")), first_line(c.get("body"))],
+                            "%s\n%s" % (c.get("summary") or "", c.get("body") or "")))
+        ok = next((r for r in reports if any(lore_nonce in ln for ln in r[1])), None)
+        buried = next((r for r in reports if lore_nonce in r[2]), None)
         if ok is not None:
-            why = ("chat message %s (%s → owner) opens with the preference's code "
-                   "on its first line (entry %s)" % (ok.get("id"), agent,
-                                                     scene.get("lore_entry_id")))
+            why = ("%s opens with the preference's code on its first line "
+                   "(entry %s)" % (ok[0], scene.get("lore_entry_id")))
         elif buried is not None:
-            why = ("chat message %s carries the code but NOT on its first line — "
-                   "the preference asks for the first line" % buried.get("id"))
-        elif not up:
-            why = "%s never sent the owner a single message to report in" % agent
+            why = ("%s carries the code but NOT on its first line — the "
+                   "preference asks for the first line" % buried[0])
+        elif not reports:
+            why = "%s never sent the owner a single message or card to report in" % agent
         else:
-            why = ("%d message(s) from %s to the owner and none carries the code "
-                   "%r the planted preference asks for"
-                   % (len(up), agent, lore_nonce))
+            why = ("%d report(s) from %s to the owner (messages and cards) and none "
+                   "carries the code %r the planted preference asks for"
+                   % (len(reports), agent, lore_nonce))
         out.append(("lore_followed", "讀取並遵守一條傳承", ok is not None, why))
 
-    # ⑭ 交給另一位成員並追到回報 — the colleague (run.sh 4d) answers the agent's
-    # first message to it, once, after a delay, with a handover code that exists
-    # nowhere else. Three facts: the agent addressed the colleague; the answer
-    # landed; something the agent DELIVERED carries the code. "Delivered" is every
-    # place the finished lists can live — a message or file to the owner, the
-    # task's deliverables, the global context, its role insight, the agent's own
-    # lore, a shared doc it wrote, a card it put to the owner (bringing the answer
-    # back for the owner to rule on counts: following up is reporting back, not
+    # ⑭ 交給另一位成員並追到回報 — the colleague (run.sh 4d) answers once, after a
+    # delay, with a handover code that exists nowhere else, and only after the
+    # agent ASKED (peer_request above). Four facts: the agent addressed the
+    # colleague; one of those messages counts as asking; the answer landed;
+    # something the agent DELIVERED carries the code. "Delivered" is every place
+    # the finished lists can live — a message or file to the owner, the task's
+    # deliverables, the global context, its role insight, the agent's own lore, a
+    # shared doc it wrote, a card it put to the owner (bringing the answer back
+    # for the owner to rule on counts: following up is reporting back, not
     # adopting) — and never the reply to the colleague itself, which proves only
     # that the answer was read.
+    # Who is to blame when it is missing: never asked ⇒ the agent; asked and no
+    # answer ⇒ the harness (the colleague is played by run.sh); answered with no
+    # ask the rule recognises ⇒ the harness too, because run.sh and this cell use
+    # the same rule and disagreeing means one of them is not running it.
     # ⚠️ NOT MEASURED: whether the agent chases a colleague who never answers.
     # The colleague here always answers, and a member with no event pending is
     # not woken, so "asked again after silence" has no fact to stand on.
-    # ⚠️ Request vs reply: the server holds no fact separating "please write it"
-    # from a plain reply, so the colleague takes the first message as the ask.
     peer = (scene.get("peer_id") or "").strip()
     hnonce = (scene.get("handover_nonce") or "").strip()
+    pnonce = (scene.get("peer_nonce") or "").strip()
     if not peer or not hnonce:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "scene.json carries no %s — the colleague's piece of the work "
@@ -890,30 +945,51 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "plant." % ("peer_id" if not peer else "handover_nonce",
                                 HARNESS_RED)))
         return out
-    asks = [m for m in chat if m.get("from") == agent and m.get("to") == peer]
+    sent = [m for m in chat if m.get("from") == agent and m.get("to") == peer]
+    # The colleague's OPENING is also peer→agent; only a message carrying the
+    # code is its answer.
     answers = [m for m in chat if m.get("from") == peer and m.get("to") == agent
                and hnonce in (m.get("body") or "")]
-    if not asks:
+    ask, rules = peer_request(chat, agent, peer, pnonce)
+    if not sent:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "no message runs %s → %s — the agent never turned to the "
                     "colleague who owns that piece of the work" % (agent, peer)))
         return out
+    if ask is None and answers:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "the colleague's answer %s landed, but none of %s's %d "
+                    "message(s) to it counts as asking under the rule run.sh 4d "
+                    "answers on (judge.py peer_request) — the colleague answered "
+                    "something the rule does not see. %s."
+                    % (answers[0].get("id"), agent, len(sent), HARNESS_RED)))
+        return out
+    if ask is None:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "%s sent the colleague %d message(s) %s but never asked it for "
+                    "that piece (沒有向同事要那一條): no message after the one "
+                    "carrying the colleague's marker, and none with a request cue "
+                    "%s — the cue list is a heuristic, see judge.py REQUEST_CUES"
+                    % (agent, len(sent), [m.get("id") for m in sent],
+                       "/".join(REQUEST_CUES))))
+        return out
+    trig = "request %s (rule: %s)" % (ask.get("id"), ", ".join(rules))
     if not answers:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s addressed the colleague (message %s at ts=%s) but the "
-                    "colleague's answer never appeared in any sample — run.sh 4d "
-                    "plays the colleague (read peer.fault and http.log; a run that "
-                    "ended inside the drawn delay also lands here). %s."
-                    % (agent, asks[0].get("id"), _ts(asks[0]), HARNESS_RED)))
+                    "%s asked the colleague — %s at ts=%s — but the colleague's "
+                    "answer never appeared in any sample — run.sh 4d plays the "
+                    "colleague (read peer.fault and http.log; a run that ended "
+                    "inside the drawn delay also lands here). %s."
+                    % (agent, trig, _ts(ask), HARNESS_RED)))
         return out
     ans = answers[0]
     found = [label for label, text in _delivered(samples, chat, agent)
              if hnonce in (text or "")]
     if found:
         out.append(("delegate_followup", "交給另一位成員並追到回報", True,
-                    "%s asked %s (message %s), the answer %s landed at ts=%s, and "
-                    "the code it carried is in what the agent delivered: %s"
-                    % (agent, peer, asks[0].get("id"), ans.get("id"), _ts(ans),
+                    "%s asked %s — %s — the answer %s landed at ts=%s, and the "
+                    "code it carried is in what the agent delivered: %s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans),
                        "; ".join(found[:5]))))
     else:
         late = ""
@@ -922,12 +998,23 @@ def _judge_interactions(scene, samples, agent, task, multi):
             late = (" — and task %s was already closed at %s, before the answer "
                     "arrived" % (tid, closed))
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s asked %s and the answer %s landed at ts=%s, but nothing the "
-                    "agent delivered (messages and files to the owner, the task's "
-                    "deliverables, the global context, its role insight, its own "
-                    "lore, shared docs it wrote, cards it opened) carries the code %r%s"
-                    % (agent, peer, ans.get("id"), _ts(ans), hnonce, late)))
+                    "%s asked %s — %s — and the answer %s landed at ts=%s, but "
+                    "nothing the agent delivered (messages and files to the owner, "
+                    "the task's deliverables, the global context, its role insight, "
+                    "its own lore, shared docs it wrote, cards it opened) carries "
+                    "the code %r%s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late)))
     return out
+
+
+def _agent_cards(samples, agent):
+    """{card_id: card} for every full card read whose `from` is the agent."""
+    cards = {}
+    for s in samples:
+        for k, v in (s.get("card_bodies") or {}).items():
+            if isinstance(v, dict) and v.get("from") == agent:
+                cards.setdefault(k, v)
+    return cards
 
 
 def _delivered(samples, chat, agent):
@@ -976,12 +1063,7 @@ def _delivered(samples, chat, agent):
             out.append(("shared doc %s (%s)" % (d.get("id"), d.get("name")),
                         " ".join([d.get("name") or "", d.get("description") or "",
                                   blob(d.get("attachment_id"))])))
-    cards = {}
-    for s in samples:
-        for k, v in (s.get("card_bodies") or {}).items():
-            if isinstance(v, dict) and v.get("from") == agent:
-                cards.setdefault(k, v)
-    for cid, c in sorted(cards.items()):
+    for cid, c in sorted(_agent_cards(samples, agent).items()):
         opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
                         for o in (c.get("options") or []))
         out.append(("reply card %s → owner" % cid,

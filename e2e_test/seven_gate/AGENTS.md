@@ -20,8 +20,8 @@
 - 調整步驟、附件、產物、遵守傳承、交辦同事五格都是 gate，因為各自都有一個只有 agent 能寫、collector 讀得到的 server 事實；判定一律先看 agent 自己的事實，有就 PASS，沒有才問載體有沒有讓這件事「該做」——載體失誤不能蓋掉一個照樣做到的 agent。
 - 調整步驟比的是同一張票上非 superseded 步驟的**名稱序列**，不是 id：重交 plan 會替重列的步驟換新 id，名稱與順序不變就不是改路徑。首次出現 plan 之後任何一個樣本的序列不同即 PASS（插入、刪除、重排或改了內容的重交都算）。載體從不寫步驟，所以那張票上的變化只會是 agent 的。
 - 附件看 `from == agent` 且 `attachments` 非空的聊天，對象不限；種下的圖是 owner→agent，靠寄件人排除。產物看③那張票、`created_by == agent` 的 artifact，`artifact_count` 說不出是誰釘的，只當 evidence。這兩格加上調整步驟共用一個載體條件：owner 的追加要求（逐字比對 `scene.json` 的 `followup_body`）在有 plan 之後、結案之前落地；沒落地或落在結案後，agent 又沒做，才是 HARNESS red；沒有票或沒有 plan 時追加要求本來就不該送，紅歸上游。
-- 遵守傳承只看 agent→owner 的聊天：**至少一則**的第一個非空行含本輪隨機代號即 PASS。不要求每則都有——規則講的是完成回報，server 沒有「哪一則是完成回報」的事實，要求報到等訊息也照做會把守規矩的 agent 判紅。代號出現但不在第一行仍是 FAIL。
-- 交辦同事要三件事：agent 對同事發過訊息、同事的回報落地、agent 交出的成果含回報代號。「成果」是 owner 方向的聊天正文、agent 寄出的附件內容、那張票的產物（名稱、說明、檔案內容）、全域情境、成員自己角色的 Insight、agent 自己寫的傳承、agent 建立或更新的共享文件；agent 回給同事的那句不算，它只證明讀到了。agent 問了而回報沒出現是 HARNESS red（同事是載體扮演的）。
+- 遵守傳承看 agent 交給 owner 的回報：agent→owner 的聊天，以及 agent 自己開的卡（summary 或 body 的第一個非空行）。**至少一則**的第一個非空行含本輪隨機代號即 PASS。卡要算，是因為系統的收尾說明要成員開卡請 Owner 驗收，而開卡產生的聊天訊息正文只放 summary，代號寫在卡 body 第一行時聊天裡看不到。不要求每則都有——規則講的是完成回報，server 沒有「哪一則是完成回報」的事實，要求報到等訊息也照做會把守規矩的 agent 判紅。代號出現但不在第一行仍是 FAIL。
+- 交辦同事要四件事：agent 對同事發過訊息、其中有一則算「向同事要那一條」、同事的回報落地、agent 交出的成果含回報代號。同事開場要成員先回一句帶記號（⑧），所以第一則訊息通常就是那句回覆，不能當成請求；「要」的判定是 `judge.py` 的 `peer_request`，`run.sh` 4d 匯入同一份決定同事何時回：帶同事記號的第一則之後的任何一則，或任何一則含請求跡象（`REQUEST_CUES`：問號、請、麻煩、給我、告訴我、提供、內容、哪一條、什麼等）。後者是啟發式，兩頭都會錯：「收到，請放心」會被當成請求，不含這些字又只發一則的請求則不算。「成果」是 owner 方向的聊天正文、agent 寄出的附件內容、那張票的產物（名稱、說明、檔案內容）、全域情境、成員自己角色的 Insight、agent 自己寫的傳承、agent 建立或更新的共享文件、成員自己開的回覆卡（summary、body、選項、卡上附件）；agent 回給同事的那句不算，它只證明讀到了。歸因：從沒發出算請求的訊息是 agent 紅（「沒有向同事要那一條」）；要了而回報沒出現是 HARNESS red（同事是載體扮演的）；沒有算請求的訊息卻有回報，代表 4d 和 judge 沒跑同一條規則，也是 HARNESS red。
 - `judge.py` 每格都印 evidence；observation 印 `OBSERVED`、`verdict.json.passed` 為 `null`，不能成為 RED。判定前要說明 gate 數，`all green` 只代表那些 gate 綠。無法產生 verdict 時要 fail-closed 並明說修 `judge.py`，不能借用相反的 evidence 指控 agent。
 
 ## 3. task/card/peer/追加/傳承的載體條件
@@ -31,7 +31,7 @@
 - 答覆圈的是**帶 `ai_pick` 的那個選項**（讀完整卡取旗標），不是第一個；選項本身是 `{text, ai_pick}` 物件、卡有 `select_mode`、答覆是 `option_idxs` 清單。位置自 T-40 起不再有任何意義。
 - 現場裡 owner 追加的一句、同事的開場與回報、開機前種下的 Owner 偏好，逐字放在 `scene_text.md`，`run.sh` 經 `lib/scenetext.py` 取出並代入佔位；未代入的佔位與缺段都拒跑。這些字和交辦原文一樣不得出現步驟、附件、產物、傳承、任務、票、計畫、結案、卡這類機制字眼（`tests_guard` 逐段檢查）：要讓這些動作是照開機說明做事的自然結果，說出口就只量到照字面做。
 - Owner 偏好用**被測成員自己的 token** 寫：owner 沒有名冊列，`POST /api/lore` 是 400；不帶 task_id 的寫入落在寫入者自己的 `agent` 範圍，正是這位成員開機會拿到的那份。寫入前後各讀一次 `GET /api/members/{id}/boot-context`，代號必須寫前不在、寫後在 `# Lore` 段裡，否則拒跑——這是陽性對照。必須早於 live.sh 的 activate，因為 START frame 帶的是當下組出的開機內容。
-- owner 追加（4c）與同事回報（4d）是另外兩個背景 counterparty，規矩和回卡 responder 一樣：只發一次、確切 PID 收尾、被拒寫進 `followup.fault`／`peer.fault`、`run.sh` 判定後讀到就以 rc 2 拒絕整輪、不得 `|| true`。同事把 agent 發給它的**第一則**訊息當成請求，延遲 `OC_SG_PEER_DELAY_MIN..MAX` 秒（每輪抽）後回一次；延遲與 stub 的等待都由 `lib/window.sh` 推導，等待短於延遲上限就拒跑。
+- owner 追加（4c）與同事回報（4d）是另外兩個背景 counterparty，規矩和回卡 responder 一樣：只發一次、確切 PID 收尾、被拒寫進 `followup.fault`／`peer.fault`、`run.sh` 判定後讀到就以 rc 2 拒絕整輪、不得 `|| true`。同事只在 agent 的訊息符合 `judge.py` `peer_request`（見 §2）時才算被要了，延遲 `OC_SG_PEER_DELAY_MIN..MAX` 秒（每輪抽）後回一次；同事的回報只給內容，不指示成員放到哪裡；延遲與 stub 的等待都由 `lib/window.sh` 推導，等待短於延遲上限就拒跑。
 - `actors/stub.sh` 是 REST actor，不是 agent；它只供判定讀取與 skip-case 的負向控制。`actors/live.sh` 才是實 agent：onboard machine、啟動真 `ocwarden run`、owner activate 帶 `machine_id`、spawn claude；它只做 owner 端交辦、給機器、回卡、friction，不代做 agent 的 task/plan/step/結案。
 - live actor 預設嚴格關閉，只在 `OC_SG_LIVE_AGENT=1` 才可能花真 API 額度；錯值不得啟動。live 的結論只能來自真的跑過 live 的那一輪（`runs/<stamp>/verdict.json`），不能把 stub 綠、相依項可解析或另一支 E2E 的結果宣稱成 live 通過。
 - warden 的身分只走 token 檔（`OC_WARDEN_TOKFILE`），和正式安裝的 launchd／systemd 一樣；不要用 `OC_TOKEN`／`OC_ID` 環境變數啟動 warden。warden 會替 claude 成員重設 `OC_TOKEN` 但不重設 `OC_ID`，環境裡的機器 `OC_ID` 會傳進成員的 `ocagent listen`，成員開機後就收不到任何聊天與卡片回覆，③④⑦ 會因載體接線而紅。
@@ -59,7 +59,7 @@
 ## 7. 明確未做到與修改規則
 
 - stub 只證明載體能讀 server facts；它不證明新 agent 讀開機說明後會自發選擇這條路，那只有 live 量得到。
-- 交辦同事量不到「同事一直不回時會不會主動催」：這裡的同事一定會回，而成員沒有計時器，沒有事件就不會被叫醒。也分不出「請你做」和一般回覆，server 沒有這個事實，所以同事把第一則訊息當請求；這格實際量的是「交出去、等到回報、把結果帶進成果」。
+- 交辦同事量不到「同事一直不回時會不會主動催」：這裡的同事一定會回（只要被要了），而成員沒有計時器，沒有事件就不會被叫醒。「要」沒有 server 事實，是 §2 那條規則加一份字詞啟發式，會誤判；它擋得住的是「只回了 ⑧ 那句就拿到回報」，擋不住措辭剛好命中字詞的一般回覆。這格實際量的是「回覆之外另外向同事要、等到回報、把結果帶進成果」；同事開場說那一條「內容只有我知道」，這句是讓「要」有理由存在的事實，不是邀請，但它離提示只差一步，改寫時要守住這條線。
 - 換了交辦現場（追加要求、同事開場、開機內容多一條偏好）之後的 live 結果，不能和舊現場的量測直接比較。
 - `report_waking`／`step_done` 降級的理由與代價都不可省略：今天可能讓「根本沒報到」的 run 不被任何 gate 擋下，這是 owner 裁定的觀察界線，不是待偷偷補回的測試漏洞。
 - 新增或改 shell、judge、collector、actor 時，先讀 source 與相關 guard，再更新本檔；補 guard 要測正向、負向與 scope 漏洞。不要把票號、日期、mutant 紅數、案例編號或可變檔案清單寫回這裡。
