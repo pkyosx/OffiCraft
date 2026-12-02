@@ -170,10 +170,6 @@ const TOKEN_META: Record<string, TokenMeta> = {
   },
   // T-081b:同 --color-on-accent / --color-on-warn 一族 —— 壓在某個底色上的前景,
   // 對比對象是那個底色而不是頁面底色。
-  "--color-on-backdrop": {
-    group: "text",
-    label: { zh: "遮罩上文字", en: "Text on backdrop" },
-  },
   "--color-on-danger": {
     group: "text",
     label: { zh: "危險上文字", en: "Text on danger" },

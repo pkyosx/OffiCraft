@@ -42,7 +42,6 @@
     "--color-main-bg": "#fbf3e6b3",
     "--color-nav-bg": "#f7ecdab3",
     "--color-on-accent": "#ffffff",
-    "--color-on-backdrop": "#fdf6e9",
     "--color-on-danger": "#ffffff",
     "--color-on-indigo": "#2a1a0c",
     "--color-on-warn": "#ffffff",

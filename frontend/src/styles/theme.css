@@ -94,10 +94,9 @@
   --color-overlay: #fff;   /* border/hover/背景 白疊層基色;淺色主題覆寫成深色即自動翻轉 */
   --color-shadow: #000;    /* box-shadow 黑 */
   --color-scrim: #0a0c12;  /* modal/picker 背景遮罩(深藍黑,非純黑) */
-  /* T-081b:以下三個自上面兩個色槽拆出,各自只做一件事。 */
+  /* T-081b:以下兩個自上面兩個色槽拆出,各自只做一件事。 */
   --color-surface-sunken: var(--color-shadow);  /* 自 --color-shadow 拆出:下沉一層表面的背景淡染基色 */
   --color-backdrop: var(--color-shadow);        /* 自 --color-shadow 拆出:燈箱/預覽遮罩基色,--color-scrim 的半透明對應物 */
-  --color-on-backdrop: var(--color-overlay);     /* 自 --color-overlay 拆出:坐在遮罩上的前景(燈箱關閉鈕的字與圓底) */
 
   /* 任務狀態 / badge 長尾 */
   --color-wait-external: #a08bd6;      /* 等待外部 status/step badge 紫 */
@@ -240,7 +239,6 @@
   --color-scrim: #233c44;
   --color-surface-sunken: #87a4aa;
   --color-backdrop: #17313a;
-  --color-on-backdrop: #f8f4e9;
   --color-wait-external: #6d4d87;
   --color-wait-external-text: #684884;
   --color-dep: #245f72;

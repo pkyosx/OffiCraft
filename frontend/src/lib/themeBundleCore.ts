@@ -588,6 +588,7 @@ export type WordingValidator = (
 export const RETIRED_THEME_COLOR_TOKENS: ReadonlySet<string> = new Set([
   "--color-logo-grad-from",
   "--color-logo-grad-to",
+  "--color-on-backdrop",
 ]);
 
 /** `avatars` without the removed CEO key, or undefined when nothing is left. */

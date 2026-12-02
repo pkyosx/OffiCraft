@@ -48,7 +48,6 @@ var themeColorTokens = map[string]bool{
 	"--color-main-bg":               true,
 	"--color-nav-bg":                true,
 	"--color-on-accent":             true,
-	"--color-on-backdrop":           true,
 	"--color-on-danger":             true,
 	"--color-on-indigo":             true,
 	"--color-on-warn":               true,

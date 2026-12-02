@@ -39,7 +39,7 @@ var reservedThemeIDs = displayThemeAllowed
 
 // Older theme files and stored themes still carry these. They are skipped on
 // every way in and out rather than refused, so those files keep importing.
-var retiredThemeColorTokens = []string{"--color-logo-grad-from", "--color-logo-grad-to"}
+var retiredThemeColorTokens = []string{"--color-logo-grad-from", "--color-logo-grad-to", "--color-on-backdrop"}
 
 func dropRetiredThemeEntries(b *ThemeBundleDTO) {
 	for _, token := range retiredThemeColorTokens {
