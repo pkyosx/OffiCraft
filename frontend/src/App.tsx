@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useI18n } from "./i18n";
+import { useActiveAvatars, useI18n } from "./i18n";
 import { useHashRoute } from "./lib/hashRoute";
 import type { NavTabKey } from "./lib/themeBundle";
 import {
@@ -15,6 +15,7 @@ import {
   MonitorIcon,
   CircleUserIcon,
 } from "./components/icons";
+import { Avatar } from "./components/Avatar";
 import { InstantHint, isInHint } from "./components/InstantHint";
 import { dueToneOf } from "./lib/dueDate";
 import { TopbarBrand } from "./components/BrandLogo";
@@ -76,6 +77,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   // The owner nickname is server-backed (T-0b41), so the topbar pill syncs
   // across devices; t.user is the fallback until the fetch lands / when unset.
   const { ownerName: userName, setOwnerName } = useOwnerName(t.user);
+  const ownerAvatar = useActiveAvatars()?.owner;
   const chatSuggestedReplies = useChatSuggestedReplies();
   const taskManualSuggestedReplies = useTaskManualSuggestedReplies();
   // No 備份健康 indicator in the topbar (T-5e71, owner 2026-08-02): the backup
@@ -305,7 +307,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
               onClick={() => setProfileOpen((o) => !o)}
             >
               <span className="profile-pill__avatar">
-                <CircleUserIcon size={18} />
+                {ownerAvatar ? <Avatar size={20} kind="owner" /> : <CircleUserIcon size={18} />}
               </span>
               <span className="profile-pill__name">{userName}</span>
               <ChevronDownIcon size={15} className="profile-pill__chevron" />

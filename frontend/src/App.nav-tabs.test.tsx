@@ -80,13 +80,13 @@ describe("主導覽分頁", () => {
     expect(tab?.querySelector("svg")).toBeNull();
   });
 
-  it("under a custom theme with its own staff picture, the top bar still draws the OffiCraft wordmark and the line-icon account button, and the wordmark returns to 辦公室", async () => {
+  it("under a custom theme with its own Owner picture, the top bar still draws the OffiCraft wordmark, the account button wears that picture at 20px, and the wordmark returns to 辦公室", async () => {
     localStorage.setItem(TOKEN_KEY, "live-owner-token");
     await mockApi.putTheme({
       id: "branded",
       name: "自訂",
       colors: { "--color-bg": "#101018" },
-      avatars: { staff: SECRETS_IMG },
+      avatars: { owner: SECRETS_IMG },
     });
     history.replaceState(null, "", window.location.pathname + "#secrets");
     renderApp();
@@ -97,12 +97,37 @@ describe("主導覽分頁", () => {
     expect(Array.from(document.querySelector(".topbar__brand")?.children ?? [])).toEqual([home]);
     expect(home.title).toBe("回首頁");
     expect(Array.from(home.children, (el) => el.tagName)).toEqual(["svg"]);
-    const accountIcon = document.querySelector(".profile-pill__avatar");
-    expect(Array.from(accountIcon?.children ?? [], (el) => el.tagName)).toEqual(["svg"]);
-    expect(accountIcon?.querySelector("svg")?.getAttribute("stroke")).toBe("currentColor");
+    const picture = document.querySelector(".profile-pill__avatar > .avatar > img.avatar__img");
+    expect(picture?.getAttribute("src")).toBe(SECRETS_IMG);
+    expect([picture?.getAttribute("width"), picture?.getAttribute("height")]).toEqual(["20", "20"]);
 
     fireEvent.click(home);
     expect(document.querySelector(".nav-tabs .nav-tab--active")?.textContent).toBe("辦公室");
+  });
+
+  it("the account button follows a theme switch: the line icon under a theme without an Owner picture, the picture under one with it, and the line icon again after switching away", async () => {
+    localStorage.setItem(TOKEN_KEY, "live-owner-token");
+    await mockApi.putTheme({ id: "plain", name: "無頭像", colors: { "--color-bg": "#101018" }, avatars: { staff: SECRETS_IMG } });
+    await mockApi.putTheme({ id: "ceo", name: "CEO", colors: { "--color-bg": "#101018" }, avatars: { owner: SECRETS_IMG } });
+    renderApp();
+    const account = () => Array.from(document.querySelector(".profile-pill__avatar")?.children ?? []);
+    const isLineIcon = () => {
+      const [only, ...rest] = account();
+      return rest.length === 0 && only?.tagName === "svg" && only.getAttribute("stroke") === "currentColor";
+    };
+
+    expect(isLineIcon()).toBe(true);
+    act(() => ctx.setTheme("plain"));
+    await waitFor(() => expect(ctx.activeThemeBundle?.id).toBe("plain"));
+    expect(isLineIcon()).toBe(true);
+
+    act(() => ctx.setTheme("ceo"));
+    await waitFor(() =>
+      expect(account()[0]?.querySelector("img.avatar__img")?.getAttribute("src")).toBe(SECRETS_IMG),
+    );
+
+    act(() => ctx.setTheme("plain"));
+    await waitFor(() => expect(isLineIcon()).toBe(true));
   });
 
   it("the nav row is 辦公室 / 請示 / 任務 / 密鑰 / 收藏 / 傳承 / 監控, in that order", () => {
