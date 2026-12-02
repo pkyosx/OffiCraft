@@ -159,7 +159,7 @@
   align-items: center;
   gap: 9px;
   height: 34px;
-  padding: 0 11px 0 8px;
+  padding: 0 11px 0 6px;
   border-radius: 9px;
   border: 1px solid color-mix(in srgb, var(--color-overlay) 5%, transparent);
   background: var(--color-card);
@@ -169,6 +169,11 @@
 .profile-pill__avatar {
   display: grid;
   place-items: center;
+  width: 20px;
+  height: 20px;
+  /* Sizing/centering box only: the theme's Owner image (Avatar) carries its
+     own rounded frame and background, so a frame here would draw a second one.
+     Without that image the 18px line icon sits on the same centre. */
   color: var(--color-text-muted);
 }
 

@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { render, fireEvent, waitFor, within } from "@testing-library/react";
-import { I18nProvider } from "../i18n";
+import { render, fireEvent, waitFor, within, act } from "@testing-library/react";
+import { I18nProvider, useI18n } from "../i18n";
 import { SharedDocsPage } from "./SharedDocsPage";
-import { __resetMock } from "../api/mock";
+import { __resetMock, __setMockNoAppearance, mockApi } from "../api/mock";
+import { TOKEN_KEY } from "../api/auth";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
 import { codeForStatus } from "../api/errorCodes";
@@ -237,6 +238,39 @@ describe("SharedDocsPage", () => {
       [["編輯名稱與說明 Shot", "編輯名稱與說明"], ["版本紀錄 Shot", "版本紀錄"]],
       [["編輯連結 API 規格", "編輯連結"], ["版本紀錄 API 規格", "版本紀錄"]],
     ]);
+  });
+
+  it("the owner's 建立者 chip wears the shown theme's Owner avatar, and the person glyph under a theme without one", async () => {
+    const ownerImg =
+      "data:image/png;base64," + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7));
+    __setMockNoAppearance();
+    localStorage.setItem(TOKEN_KEY, "live-owner-token");
+    await mockApi.putTheme({ id: "ceo", name: "CEO", colors: { "--color-bg": "#101018" }, avatars: { owner: ownerImg } });
+    await mockApi.putTheme({ id: "plain", name: "Plain", colors: { "--color-bg": "#101018" } });
+    const boardId = await api.createSharedDoc({ kind: "link", name: "Board", description: "", url: "https://example.com/board" });
+    let i18n = null as unknown as ReturnType<typeof useI18n>;
+    function Capture() {
+      i18n = useI18n();
+      return null;
+    }
+    const { container } = render(
+      <I18nProvider>
+        <Capture />
+        <SharedDocsPage />
+      </I18nProvider>,
+    );
+    const avatar = () =>
+      container.querySelector(`[data-doc-id="${boardId}"] [data-testid="shared-doc-creator"] .avatar`)!;
+
+    await waitFor(() => expect(avatar()).not.toBeNull());
+    act(() => i18n.setTheme("ceo"));
+    await waitFor(() => expect(i18n.activeThemeBundle?.id).toBe("ceo"));
+    await waitFor(() => expect(avatar().querySelector("img.avatar__img")?.getAttribute("src")).toBe(ownerImg));
+
+    act(() => i18n.setTheme("plain"));
+    await waitFor(() => expect(i18n.activeThemeBundle?.id).toBe("plain"));
+    expect(avatar().querySelector("img")).toBeNull();
+    expect(avatar().querySelector("svg.avatar__glyph")).not.toBeNull();
   });
 
   it("the ID shows six characters after sd- behind the copy icon, and its one button copies the full id and shows a check and 已複製", async () => {

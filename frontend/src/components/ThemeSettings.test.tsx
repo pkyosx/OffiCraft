@@ -948,7 +948,7 @@ describe("ThemeSettings · avatar uploads", () => {
     }));
   }
 
-  it("offers a default and three state images per role, and saves only the state images that are set", async () => {
+  it("offers a default and three state images per member role and a default image only for the CEO, and saves only the images that are set", async () => {
     setToken("owner-token");
     const utils = await renderManage();
     const png = (n: number) =>
@@ -958,7 +958,7 @@ describe("ThemeSettings · avatar uploads", () => {
       id: "moods",
       name: "心情",
       colors: { "--color-bg": "#101018" },
-      avatars: { staff: png(1) },
+      avatars: { staff: png(1), owner: png(7) },
       avatarStates: {
         staff: { idle: png(6), busy: png(2) },
         outsource: { idle: png(3) },
@@ -977,6 +977,7 @@ describe("ThemeSettings · avatar uploads", () => {
       "外包頭像 閒置",
       "外包頭像 等待中",
       "外包頭像 工作中",
+      "CEO 頭像 預設",
       "助理頭像 預設",
       "助理頭像 閒置",
       "助理頭像 等待中",
@@ -988,14 +989,22 @@ describe("ThemeSettings · avatar uploads", () => {
     expect(cellImages).toEqual([
       png(1), png(6), null, png(2),
       null, png(3), null, null,
+      png(7),
       null, null, null, png(5),
     ]);
 
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 4]);
     const picked = inputs.find((i) => i.name === "外包頭像 等待中")!.input;
     fireEvent.change(picked, { target: { files: [new File([bytes], "w.png", { type: "image/png" })] } });
+    const ownerPick = inputs.find((i) => i.name === "CEO 頭像 預設")!.input;
+    fireEvent.change(ownerPick, {
+      target: { files: [new File([bytes.map((b, i) => (i === 8 ? 8 : b))], "o.png", { type: "image/png" })] },
+    });
     await waitFor(() =>
       expect(picked.closest(".ts-avatar-cell")?.querySelector("img.avatar__img")?.getAttribute("src")).toBe(png(4))
+    );
+    await waitFor(() =>
+      expect(ownerPick.closest(".ts-avatar-cell")?.querySelector("img.avatar__img")?.getAttribute("src")).toBe(png(8))
     );
     for (const name of ["正職頭像 工作中", "外包頭像 閒置"]) {
       const cell = inputs.find((i) => i.name === name)!.input.closest(".ts-avatar-cell")!;
@@ -1004,7 +1013,7 @@ describe("ThemeSettings · avatar uploads", () => {
 
     await clickSave(utils);
     const saved = await savedTheme("moods");
-    expect(saved.avatars).toEqual({ staff: png(1) });
+    expect(saved.avatars).toEqual({ staff: png(1), owner: png(8) });
     expect(saved.avatarStates).toEqual({
       staff: { idle: png(6) },
       outsource: { waiting: png(4) },

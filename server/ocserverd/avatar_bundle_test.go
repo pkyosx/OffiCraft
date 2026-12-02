@@ -67,7 +67,7 @@ func TestValidateAvatars(t *testing.T) {
 		t.Fatalf("validateAvatars(nil): %v", err)
 	}
 	gif := imageDataURI("image/gif", []byte("GIF89a"))
-	values := map[string]string{"staff": valid, "outsource": gif, "assistant": valid}
+	values := map[string]string{"staff": valid, "outsource": gif, "owner": valid, "assistant": valid}
 	if err := validateAvatars(&values, "theme[0]"); err != nil {
 		t.Fatalf("validateAvatars(valid): %v", err)
 	}
@@ -308,7 +308,7 @@ func imageDataURI(mime string, raw []byte) string {
 // avatarKindAllowed fails HERE, and the failure names the map and the key rather
 // than surfacing as some unrelated theme test going red.
 func TestAvatarKindSetIsStaffNotMember(t *testing.T) {
-	want := map[string]bool{"staff": true, "outsource": true, "assistant": true}
+	want := map[string]bool{"staff": true, "outsource": true, "owner": true, "assistant": true}
 	if !reflect.DeepEqual(avatarKindAllowed, want) {
 		t.Fatalf("avatarKindAllowed = %v, want %v — T-57 renamed the 正職 avatar kind "+
 			"`member` to `staff`; putting `member` back here silently strands every "+

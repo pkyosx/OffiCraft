@@ -1555,6 +1555,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "settings.themeAvatarInvalid",
   "settings.themeAvatarMember",
   "settings.themeAvatarOutsource",
+  "settings.themeAvatarOwner",
   "settings.themeAvatarsHint",
   "settings.themeAvatarsSection",
   "settings.themeBgMotion",

@@ -510,12 +510,12 @@ function RowActions({
 }
 
 /** 建立者: who made the doc, as an avatar chip that opens their chat; the owner
- * wears the profile pill's avatar and has no chat. */
+ * wears the theme's Owner avatar and has no chat. */
 function CreatorChip({ id, name, member }: { id: string; name: string; member: Member | undefined }) {
   const { t } = useI18n();
   const avatar = member ? memberDefaultAvatar(member) : null;
   if (id === "owner") {
-    return <MemberChip name={name} avatar={{ kind: null }} testId="shared-doc-creator" />;
+    return <MemberChip name={name} avatar={{ kind: "owner" }} testId="shared-doc-creator" />;
   }
   return (
     <MemberChatChip

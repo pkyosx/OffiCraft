@@ -2464,9 +2464,10 @@ export const en: Dict = {
     // ── avatars (T-16a1 P5): per-member-type avatar image upload ──
     themeAvatarsSection: "Avatars",
     themeAvatarsHint:
-      "Upload a default avatar per member type, plus one each for Idle, Waiting and Working (PNG / JPEG / WEBP / GIF, animated allowed, max 256 KB). An empty state shows the default; an empty default keeps the built-in avatar.",
+      "Upload a default avatar per member type and for the CEO; member types can also have one each for Idle, Waiting and Working (PNG / JPEG / WEBP / GIF, animated allowed, max 256 KB). An empty state shows the default; an empty default keeps the built-in avatar.",
     themeAvatarMember: "Staff avatar",
     themeAvatarOutsource: "Outsource avatar",
+    themeAvatarOwner: "CEO avatar",
     themeAvatarAssistant: "Assistant avatar",
     themeAvatarChoose: "Choose image",
     themeAvatarClear: "Clear",

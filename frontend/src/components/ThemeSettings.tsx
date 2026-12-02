@@ -7,6 +7,7 @@ import { MESSAGE_KEYS } from "../i18n/messageKeys.generated";
 import {
   MAX_CUSTOM_THEMES,
   AVATAR_KINDS,
+  AVATAR_STATE_KINDS,
   AVATAR_STATES,
   PICKER_BUILTIN_THEMES,
   RESERVED_THEME_IDS,
@@ -111,18 +112,21 @@ const FONT_SLOTS = [
   { token: "--font-title", labelKey: "themeFontTitle" },
 ] as const;
 
-// The avatar rows the editor offers: 正職 staff / 外包 outsource / 助理
-// assistant, each with a default image and one per activity state (validated
-// client-side, embedded as a base64 data URI so it travels inside the bundle).
+// The avatar rows the editor offers: 正職 staff / 外包 outsource / CEO owner /
+// 助理 assistant, each with a default image; the member roles also take one per
+// activity state (validated client-side, embedded as a base64 data URI so it
+// travels inside the bundle).
 type AvatarLabelKey =
   | "themeAvatarMember"
   | "themeAvatarOutsource"
+  | "themeAvatarOwner"
   | "themeAvatarAssistant";
 const AVATAR_COLUMNS: (AvatarState | undefined)[] = [undefined, ...AVATAR_STATES];
 type AvatarStateImages = NonNullable<ThemeBundle["avatarStates"]>;
 const AVATAR_SLOTS: { kind: AvatarKind; labelKey: AvatarLabelKey }[] = [
   { kind: "staff", labelKey: "themeAvatarMember" },
   { kind: "outsource", labelKey: "themeAvatarOutsource" },
+  { kind: "owner", labelKey: "themeAvatarOwner" },
   { kind: "assistant", labelKey: "themeAvatarAssistant" },
 ];
 
@@ -544,7 +548,7 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
 
   // `state` undefined = the role's default image.
   function setAvatar(kind: AvatarKind, state: AvatarState | undefined, value: string) {
-    if (!state) {
+    if (!state || kind === "owner") {
       setEditAvatars((prev) => {
         const next = { ...prev };
         if (value) next[kind] = value;
@@ -689,6 +693,8 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
     for (const kind of AVATAR_KINDS) {
       const v = editAvatars[kind];
       if (typeof v === "string" && v !== "") avatars[kind] = v;
+    }
+    for (const kind of AVATAR_STATE_KINDS) {
       const states: Partial<Record<AvatarState, string>> = {};
       for (const state of AVATAR_STATES) {
         const sv = editAvatarStates[kind]?.[state];
@@ -1069,10 +1075,11 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                   <div className="ts-avatar-label" id={rowId}>
                     {t.settings[labelKey]}
                   </div>
-                  {AVATAR_COLUMNS.map((state) => {
+                  {(kind === "owner" ? [undefined] : AVATAR_COLUMNS).map((state) => {
                     const slot = `${kind}:${state ?? "default"}`;
                     const cellId = `${avatarIdBase}-${kind}-${state ?? "default"}`;
-                    const src = state ? editAvatarStates[kind]?.[state] : editAvatars[kind];
+                    const src =
+                      state && kind !== "owner" ? editAvatarStates[kind]?.[state] : editAvatars[kind];
                     return (
                       <div key={slot} className="ts-avatar-cell" data-slot={slot}>
                         <span className="ts-avatar-cell__label" id={cellId}>

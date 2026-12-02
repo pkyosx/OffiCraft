@@ -284,7 +284,7 @@ describe("parseImportedBundle", () => {
     expect("bundle" in res && res.skippedWording).toEqual([]);
   });
 
-  it("carries the avatars and avatarStates overlays through and leaves out an older file's CEO avatar", () => {
+  it("carries the avatars overlay, the Owner avatar included, and the avatarStates overlay through", () => {
     const pngAvatar =
       "data:image/png;base64," +
       btoa(
@@ -305,25 +305,25 @@ describe("parseImportedBundle", () => {
         id: "faced",
         name: "Faced",
         colors: { "--color-accent": "#0b1020" },
-        avatars: { outsource: pngAvatar },
+        avatars: { outsource: pngAvatar, owner: pngAvatar },
         avatarStates: { staff: { busy: gifAvatar }, assistant: { idle: pngAvatar } },
       },
       skippedWording: [],
     });
   });
 
-  it("imports a file whose only avatar is the CEO's without an avatars overlay", () => {
+  it("refuses a file that carries per-state images for the Owner", () => {
     const res = parseImportedBundle(
       JSON.stringify({
         id: "solo",
         name: "Solo",
         colors: { "--color-accent": "#0b1020" },
         avatars: { owner: "data:image/png;base64,iVBORw0KGgoAAQ==" },
+        avatarStates: { owner: { idle: "data:image/png;base64,iVBORw0KGgoAAQ==" } },
       })
     );
     expect(res).toEqual({
-      bundle: { id: "solo", name: "Solo", colors: { "--color-accent": "#0b1020" } },
-      skippedWording: [],
+      error: 'theme: avatarStates kind "owner" is not allowed (only assistant, outsource, staff)',
     });
   });
 

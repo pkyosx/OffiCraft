@@ -54,17 +54,20 @@ function pngHeader(dataUrl: string) {
 }
 
 describe("the shipped bundled built-in themes", () => {
-  const deskAssistants = DESK_THEME_IDS.map(
+  const deskAvatars = DESK_THEME_IDS.map(
     (id) =>
-      (JSON.parse(readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")) as ThemeBundle)
-        .avatars?.assistant
+      (JSON.parse(readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")) as ThemeBundle).avatars
   );
 
-  it("the desk themes all draw the assistant as one square opaque PNG", () => {
+  it("the desk themes all draw the assistant as one square opaque PNG and the CEO with one same PNG", () => {
+    const deskAssistants = deskAvatars.map((avatars) => avatars?.assistant);
     expect(new Set(deskAssistants).size).toBe(1);
     const [assistant] = deskAssistants;
     expect(assistant).toMatch(/^data:image\/png;base64,/);
     expect(pngHeader(assistant!)).toEqual({ width: 128, height: 128, colorType: 2 });
+    const deskOwners = deskAvatars.map((avatars) => avatars?.owner);
+    expect(new Set(deskOwners).size).toBe(1);
+    expect(deskOwners[0]).toMatch(/^data:image\/png;base64,/);
   });
 
   for (const { id } of BUNDLED_BUILTIN_THEMES) {

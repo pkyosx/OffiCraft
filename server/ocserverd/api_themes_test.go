@@ -179,7 +179,7 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 		})
 	})
 
-	t.Run("a stored theme's unknown wording code, logo, CEO avatar and logo-gradient colours are left out of the answer while everything else survives", func(t *testing.T) {
+	t.Run("a stored theme's unknown wording code, logo and logo-gradient colours are left out of the answer while everything else, the Owner avatar included, survives", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		if err := d.PutCustomTheme("dusk", `{"id":"dusk","name":"Dusk",`+
 			`"colors":{"--color-bg":"#101418","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30"},`+
@@ -200,7 +200,10 @@ func TestHandleGetThemeApiThemesThemeIdGet(t *testing.T) {
 			"colors":   map[string]any{"--color-bg": "#101418"},
 			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "活兒"}},
 			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
-			"avatars":  map[string]any{"assistant": "data:image/png;base64,iVBORw0KGgoE"},
+			"avatars": map[string]any{
+				"owner":     "data:image/png;base64,iVBORw0KGgoD",
+				"assistant": "data:image/png;base64,iVBORw0KGgoE",
+			},
 		})
 	})
 
@@ -281,7 +284,7 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 		apiThemeList(t, h, owner, map[string]any{"id": "dusk", "name": "Dusk"})
 	})
 
-	t.Run("a first write files the theme without an older file's logo, CEO avatar and logo-gradient colours, and the receipt says it was created", func(t *testing.T) {
+	t.Run("a first write files the theme with its Owner avatar but without an older file's logo and logo-gradient colours, and the receipt says it was created", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		dashboard := apiTestListen(t, api, "")
 
@@ -301,26 +304,20 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 		_, stored := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
 		apiWantBody(t, stored, map[string]any{
 			"id": "dusk", "name": "Dusk", "colors": map[string]any{"--color-bg": "#101418"},
-			"avatars": map[string]any{"staff": "data:image/png;base64,iVBORw0KGgoE"},
+			"avatars": map[string]any{
+				"owner": "data:image/png;base64,iVBORw0KGgoD",
+				"staff": "data:image/png;base64,iVBORw0KGgoE",
+			},
 		})
 	})
 
-	t.Run("a bundle whose only avatar is the CEO's is filed with no avatars at all", func(t *testing.T) {
-		_, h, _, owner := newAPITestServer(t)
-
-		status, data := apiJSON(t, h, "PUT", "/api/themes/dusk", owner,
-			`{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},`+
-				`"avatars":{"owner":"data:image/png;base64,iVBORw0KGgoD"}}`)
-		if status != 200 {
-			t.Fatalf("want 200, got %d (%v)", status, data)
-		}
-		_, stored := apiJSON(t, h, "GET", "/api/themes/dusk", owner, "")
-		apiWantBody(t, stored, map[string]any{
-			"id": "dusk", "name": "Dusk", "colors": map[string]any{"--color-bg": "#101418"},
-		})
-	})
-
-	avatarStateRefusals := []struct{ name, body, message string }{
+	avatarRefusals := []struct{ name, body, message string }{
+		{
+			name: "an SVG Owner avatar",
+			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
+				`"avatars":{"owner":"data:image/svg+xml;base64,PHN2Zy8+"}}`,
+			message: `theme "dusk": avatars[owner] mime "image/svg+xml" is not an allowed image type (only image/png, image/jpeg, image/webp, image/gif)`,
+		},
 		{
 			name: "per-state images for the owner",
 			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
@@ -352,7 +349,7 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 			message: `theme "dusk": avatarStates[staff][busy] mime "image/svg+xml" is not an allowed image type (only image/png, image/jpeg, image/webp, image/gif)`,
 		},
 	}
-	for _, tc := range avatarStateRefusals {
+	for _, tc := range avatarRefusals {
 		t.Run(tc.name+" is refused 422 and nothing is filed", func(t *testing.T) {
 			api, h, _, owner := newAPITestServer(t)
 			dashboard := apiTestListen(t, api, "")
@@ -703,7 +700,7 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		)
 	})
 
-	t.Run("an unknown wording code, a logo, the CEO avatar and the logo-gradient and on-backdrop colours are dropped and everything else is kept", func(t *testing.T) {
+	t.Run("an unknown wording code, a logo and the logo-gradient and on-backdrop colours are dropped and everything else, the Owner avatar included, is kept", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		id := apiThemeFile(t, d, "att-000000000a04", `{"id":"dusk","name":"Dusk",`+
 			`"colors":{"--color-bg":"#101418","--color-text":"#f0f0f0","--color-logo-grad-from":"#1f5a48","--color-logo-grad-to":"#123a30","--color-on-backdrop":"#f8f4e9"},`+
@@ -723,7 +720,10 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 			"wording":  map[string]any{"zh": map[string]any{"nav.tasks": "Quests"}},
 			"fonts":    map[string]any{"--font-sans": `"Yuanti TC", "Yuanti SC", sans-serif`},
 			"navIcons": map[string]any{"tasks": "data:image/png;base64,iVBORw0KGgoC"},
-			"avatars":  map[string]any{"outsource": "data:image/png;base64,iVBORw0KGgoE"},
+			"avatars": map[string]any{
+				"owner":     "data:image/png;base64,iVBORw0KGgoD",
+				"outsource": "data:image/png;base64,iVBORw0KGgoE",
+			},
 		})
 	})
 

@@ -45,7 +45,6 @@ func dropRetiredThemeEntries(b *ThemeBundleDTO) {
 	for _, token := range retiredThemeColorTokens {
 		delete(b.Colors, token)
 	}
-	dropRetiredAvatarKind(b)
 }
 
 // Unicode CATEGORIES, not hand-listed codepoints: a listed set let every
