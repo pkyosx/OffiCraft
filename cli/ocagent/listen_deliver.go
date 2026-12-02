@@ -202,7 +202,7 @@ func (q *deliveryQueue) Write(p []byte) (int, error) {
 		}
 		if token, isBatch := batchMarkerToken(line); isBatch {
 			q.queued = append(q.queued, deliveryItem{batch: token})
-		} else if q.filter.shouldForward(line) {
+		} else if q.filter.shouldForward(line) || q.continuesQueuedEvent(line) {
 			q.queued = append(q.queued, deliveryItem{line: line})
 			if strings.HasPrefix(line, agentLinePrefix+"listen:") {
 				diagLines = append(diagLines, line)
@@ -226,6 +226,16 @@ func (q *deliveryQueue) Write(p []byte) (int, error) {
 		}
 	}
 	return len(p), nil
+}
+
+// A blank line inside a body arrives as indentation alone (renderMessageBody),
+// which forwardToMember drops as chatter. Its event is printed in one Write, so
+// the header is still the last queued item when that line comes in.
+func (q *deliveryQueue) continuesQueuedEvent(line string) bool {
+	if line == "" || strings.TrimSpace(line) != "" || len(q.queued) == 0 {
+		return false
+	}
+	return q.queued[len(q.queued)-1].batch == ""
 }
 
 // The listener stamps the line with a trailing `[ts=…]`, so the token is the

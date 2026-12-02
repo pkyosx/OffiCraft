@@ -87,14 +87,14 @@ func TestModWriter(t *testing.T) {
 		}
 	})
 
-	t.Run("a payload with quotes, markup and continuation lines stays one JSON line", func(t *testing.T) {
+	t.Run("a payload with quotes, markup, continuation and blank body lines stays one JSON line", func(t *testing.T) {
 		var out, diag bytes.Buffer
 		w := newModWriter(&out, &diag)
 
-		w.Write([]byte("[ocagent] chat from owner (#c-2): 看 \"這個\" <b>&\n    第二行\ttab\\\n"))
+		w.Write([]byte("[ocagent] chat from owner (#c-2): 看 \"這個\" <b>&\n    第二行\ttab\\\n    \n    ---\n    \n    第三段\n\n"))
 		w.flushToMod()
 
-		want := `{"submit":"[ocagent] chat from owner (#c-2): 看 \"這個\" <b>&\n    第二行\ttab\\"}` + "\n"
+		want := `{"submit":"[ocagent] chat from owner (#c-2): 看 \"這個\" <b>&\n    第二行\ttab\\\n    \n    ---\n    \n    第三段"}` + "\n"
 		if out.String() != want {
 			t.Errorf("out = %q, want %q", out.String(), want)
 		}
@@ -243,10 +243,10 @@ func TestModWriter(t *testing.T) {
 		}
 	})
 
-	t.Run("an empty batch still gets its marker", func(t *testing.T) {
+	t.Run("an empty batch still gets its marker and a blank line after it is not submitted", func(t *testing.T) {
 		var out, diag bytes.Buffer
 		w := newModWriter(&out, &diag)
-		w.Write([]byte("[ocagent] listen: batch 4\n"))
+		w.Write([]byte("[ocagent] listen: batch 4\n    \n"))
 		w.flushToMod()
 
 		if want := `{"batch":"4"}` + "\n"; out.String() != want {
