@@ -658,6 +658,10 @@ export function MarkdownPreviewOverlay({
               (panning ? " md-preview__image-wrap--panning" : "")
             }
             ref={wrapRef}
+            /* Below 100% the image no longer fills the frame; holding the
+             * frame at the 100% height keeps the panel, and the zoom buttons
+             * in its header, from jumping under the pointer on every click. */
+            style={fitBox !== null && zoom < 1 ? { minHeight: fitBox.h } : undefined}
             /* Focusable and named so the overflow is reachable without a
              * pointer at all: arrow keys / PageUp / Home scroll a focused
              * overflow container natively. */
