@@ -15,8 +15,8 @@ interface AvatarProps {
   size?: number;
   /** The role this avatar stands for: 正職 "staff" (the default) / 外包
    * "outsource" / 助理 "assistant" / the human CEO "owner" (default image only,
-   * never a state image). null = no role avatar: straight to the glyph. */
-  kind?: AvatarKind | null;
+   * never a state image). */
+  kind?: AvatarKind;
   /** The member's personal default image. */
   src?: string;
   /** The member's personal per-state images. */
@@ -75,9 +75,9 @@ export function Avatar({ size = 40, kind = "staff", src, stateSrcs, state }: Ava
   const avatarStates = useActiveAvatarStates();
   const personalState = authedAttachmentUrl(state ? stateSrcs?.[state] : undefined);
   const personal = authedAttachmentUrl(src);
-  const themeState = kind && kind !== "owner" && state ? avatarStates?.[kind]?.[state] : undefined;
-  const theme = kind ? avatars?.[kind] : undefined;
-  const builtin = kind ? BUILTIN_AVATARS[kind] : undefined;
+  const themeState = kind !== "owner" && state ? avatarStates?.[kind]?.[state] : undefined;
+  const theme = avatars?.[kind];
+  const builtin = BUILTIN_AVATARS[kind];
   const [failed, setFailed] = useState<string[]>([]);
   useEffect(() => setFailed([]), [personalState, personal, themeState, theme, builtin]);
   const selected = [personalState, personal, themeState, theme, builtin].find(

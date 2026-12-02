@@ -17,7 +17,7 @@ export function avatarKindForMember(m: {
 /** Everything Avatar needs to draw one person. `state` picks the per-state
  * images; null or absent draws the default ones. */
 export interface AvatarSource {
-  kind: AvatarKind | null;
+  kind: AvatarKind;
   src?: string;
   stateSrcs?: MemberAvatarStateUrls;
   state?: AvatarState | null;
