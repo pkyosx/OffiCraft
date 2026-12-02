@@ -439,9 +439,9 @@
   color: var(--color-accent);
 }
 .md-preview__zoom-readout {
-  min-width: 44px;
   font-size: 12.5px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .md-preview__header--image {
   justify-content: flex-start;
@@ -495,6 +495,11 @@
 }
 .md-preview__zoom > button + button {
   border-left: 1px solid color-mix(in srgb, var(--color-overlay) 10%, transparent);
+}
+/* Wide enough for 「400%」 with room on both sides, and fixed so the group
+ * does not change width as the number changes. */
+.md-preview__zoom > .md-preview__zoom-readout {
+  width: 56px;
 }
 .md-preview__text {
   margin: 0;
