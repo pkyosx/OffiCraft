@@ -41,6 +41,22 @@ vi.mock("../lib/themeSets", async (importOriginal) => {
     ],
   };
 });
+// The shipped files embed canvas images of up to 1.16 MB that jsdom re-parses on
+// every render of a thumbnail showing one; the schedule cases ran into the 5 s
+// timeout on CI. Each picture is swapped for a 1×1 PNG, so it is still drawn.
+vi.mock("../lib/bundledBuiltinThemes", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../lib/bundledBuiltinThemes")>();
+  const pixel =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+  return {
+    ...real,
+    loadBundledBuiltinTheme: async (id: string) => {
+      const bundle = await real.loadBundledBuiltinTheme(id);
+      const backgrounds = bundle.backgrounds && Object.fromEntries(Object.keys(bundle.backgrounds).map((k) => [k, pixel]));
+      return { ...bundle, backgrounds };
+    },
+  };
+});
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
