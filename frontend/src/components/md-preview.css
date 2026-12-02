@@ -448,9 +448,12 @@
   justify-content: flex-start;
 }
 .md-preview__header--image .md-preview__actions {
-  margin-left: auto;
+  margin-left: 0;
   padding-left: 12px;
   border-left: 1px solid color-mix(in srgb, var(--color-overlay) 12%, transparent);
+}
+.md-preview__header--image .md-preview__zoom {
+  margin-left: auto;
 }
 @media (max-width: 720px) {
   .md-preview__header--image .md-preview__title {

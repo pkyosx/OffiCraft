@@ -237,7 +237,7 @@ describe("WorkerDetailPanel — aligned real info (T-f190 item 1)", () => {
     expect((await findByTestId("worker-detail-cost")).textContent).toBe("$4");
   });
 
-  it("shows the worker's 目前狀態 box first in the 運行狀況 card, its state as the name-front glyph and no summary, the dot and the upload badge on the avatar corner of its waiting image, the badge opening the four slots, and the status icon before the codename; no section and a still unknown mark hinting 狀態未知 for an online worker without activity; a stopped worker gets the moon instead", async () => {
+  it("shows the worker's status, makes the identity avatar open its four-slot editor, and keeps presence separate from activity", async () => {
     __injectMockTask(mkTask({ id: "t-1" }));
     __injectMockOutsourceWorker(
       mkWorker({
@@ -282,7 +282,8 @@ describe("WorkerDetailPanel — aligned real info (T-f190 item 1)", () => {
     const dot = await first.findByTestId("worker-detail-header-dot");
     expect(dot.closest(".presence-avatar")!.querySelector(".avatar__img")?.getAttribute("src")).toBe("/a/o7-waiting");
     expect(document.querySelector(".avatar-editor")).toBeNull();
-    fireEvent.click(within(dot.closest(".presence-avatar") as HTMLElement).getByRole("button", { name: "設定頭像" }));
+    const avatarButton = within(dot.closest(".presence-avatar") as HTMLElement).getByRole("button", { name: "設定頭像" });
+    fireEvent.click(avatarButton.querySelector(".avatar__img")!);
     const avatarDialog = screen.getByRole("dialog", { name: "頭像" });
     expect(
       Array.from(avatarDialog.querySelectorAll(".avatar-editor__label")).map((l) => l.textContent),

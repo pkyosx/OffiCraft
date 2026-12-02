@@ -67,41 +67,29 @@
   flex: 1;
   min-width: 0;
 }
-/* Bottom-left on purpose: the bottom-right corner belongs to the presence dot. */
 .avatar-settings__open {
-  position: absolute;
-  bottom: -4px;
-  left: -6px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  flex: none;
+  width: 52px;
+  height: 52px;
   padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 50%;
-  background: var(--color-card);
-  box-shadow: 0 0 0 2px var(--presence-ring, var(--color-bg));
-  color: var(--color-text-muted);
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s;
-}
-.avatar-settings__open::before {
-  content: "";
-  position: absolute;
-  inset: -5px;
-  border-radius: 50%;
+  transition: box-shadow 0.15s;
 }
 .avatar-settings__open:hover,
 .avatar-settings__open[aria-expanded="true"] {
-  border-color: var(--color-accent);
-  color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 .avatar-settings__open:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
 }
-.avatar-settings__open svg {
+.avatar-settings__open .avatar {
   display: block;
 }
 .avatar-settings.confirm-modal:focus {

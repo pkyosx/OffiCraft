@@ -122,20 +122,22 @@ describe("AvatarSettingsButton", () => {
     const onRemove = vi.fn(async (_state?: string) => {});
     const view = render(
       <I18nProvider>
-        <AvatarSettingsButton kind="staff" onUpload={onUpload} onRemove={onRemove} />
+        <AvatarSettingsButton kind="staff" onUpload={onUpload} onRemove={onRemove}>
+          <span data-testid="avatar-trigger-surface" />
+        </AvatarSettingsButton>
       </I18nProvider>,
     );
-    return { ...view, onUpload, onRemove, badge: view.getByRole("button", { name: "設定頭像" }) };
+    return { ...view, onUpload, onRemove, trigger: view.getByRole("button", { name: "設定頭像" }) };
   }
 
-  it("opens the 頭像 dialog with focus inside and uploads through its slots", async () => {
+  it("clicking the avatar surface opens the 頭像 dialog and uploads through its slots", async () => {
     const view = renderButton();
-    expect(view.badge.getAttribute("aria-expanded")).toBe("false");
+    expect(view.trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.querySelector(".avatar-editor")).toBeNull();
 
-    fireEvent.click(view.badge);
+    fireEvent.click(view.getByTestId("avatar-trigger-surface"));
     const dialog = screen.getByRole("dialog", { name: "頭像" });
-    expect(view.badge.getAttribute("aria-expanded")).toBe("true");
+    expect(view.trigger.getAttribute("aria-expanded")).toBe("true");
     expect(dialog.contains(document.activeElement)).toBe(true);
     expect(
       Array.from(dialog.querySelectorAll(".avatar-editor__label")).map((l) => l.textContent),
@@ -149,22 +151,22 @@ describe("AvatarSettingsButton", () => {
     await waitFor(() => expect(view.onUpload).toHaveBeenLastCalledWith(file, "waiting"));
   });
 
-  it("closes on Escape and on the close button, returning focus to the badge", () => {
+  it("closes on Escape and on the close button, returning focus to the avatar", () => {
     const view = renderButton();
-    fireEvent.click(view.badge);
+    fireEvent.click(view.trigger);
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(view.badge);
+    expect(document.activeElement).toBe(view.trigger);
 
-    fireEvent.click(view.badge);
+    fireEvent.click(view.trigger);
     fireEvent.click(screen.getByRole("button", { name: "關閉" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(document.activeElement).toBe(view.badge);
+    expect(document.activeElement).toBe(view.trigger);
   });
 
   it("closes on a press outside the box but not on one inside it", () => {
     const view = renderButton();
-    fireEvent.click(view.badge);
+    fireEvent.click(view.trigger);
     const dialog = screen.getByRole("dialog", { name: "頭像" });
     const box = dialog.querySelector(".avatar-settings__box")!;
 
