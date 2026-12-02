@@ -2057,7 +2057,7 @@ describe("ThemeSettings · switch by time of day", () => {
   const startInputs = (utils: ReturnType<typeof render>) =>
     utils.queryAllByLabelText(new RegExp(`^${s.themeScheduleStart} \\d$`)) as HTMLInputElement[];
   const setSelect = (utils: ReturnType<typeof render>) =>
-    utils.getByRole("combobox", { name: s.themeScheduleSet }) as HTMLSelectElement;
+    within(appearancePanel(utils)).getByRole("combobox", { name: s.themeScheduleSet }) as HTMLSelectElement;
   const setOptions = (utils: ReturnType<typeof render>) =>
     Array.from(setSelect(utils).options).map((o) => [o.value, o.textContent]);
   const rows = (utils: ReturnType<typeof render>) =>
@@ -2130,12 +2130,17 @@ describe("ThemeSettings · switch by time of day", () => {
   });
 
   it("editing a slot of a followed set by hand shows 自訂, and picking 辦公室 fills the three slots and saves them as that set", async () => {
+    // The preceding test covers the four-row illustrated set; keep this behavior case on a smaller followed set.
     const utils = await renderWithDusk();
-    await turnOnSchedule(utils);
-    expect(setSelect(utils).value).toBe("officraft-illustrated");
+    await act(async () => {
+      await api.patchServerSettings({ displayThemeSet: "dusk-desk" });
+    });
+    await settle();
+    await settle();
+    expect(setSelect(utils).value).toBe("dusk-desk");
 
     fireEvent.change(section(utils).getByLabelText(`${s.themeScheduleTheme} 2`), {
-      target: { value: "dusk" },
+      target: { value: "office" },
     });
     await settle();
     expect(setSelect(utils).value).toBe("");
