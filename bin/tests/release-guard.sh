@@ -1548,6 +1548,8 @@ nfile extra "## 這版的改動\n\n- 改了 A\n\n## 其他\n\n- x\n"
 refuse_notes N2g "a third \"## \" section" notes-format --notes "$NF" --no-announce
 nfile order "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$ANN_BODY\n## What's changed\n\n- 又一段\n"
 refuse_notes N2h "the changes section again after the announcement, under its other heading (order fixed, once each)" notes-format --notes "$NF"
+nfile chgtwice "## What's changed\n\n- 改了 A\n\n## 這版的改動\n\n- 又一段\n"
+refuse_notes N2h "the changes section twice in a row, once under each heading" notes-format --notes "$NF" --no-announce
 nfile twice "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$ANN_BODY\n## 給站長的新功能公告\n\n- 再一次\n"
 refuse_notes N2i "the announcement twice" notes-format --notes "$NF"
 nfile twicemixed "## 這版的改動\n\n- 改了 A\n\n## Announcement for station owners\n\n$ANN_BODY\n## 給站長的新功能公告\n\n- 再一次\n"
@@ -1659,6 +1661,9 @@ promote "$TAG" --notes "$NF"
 check "N5c CRLF and trailing spaces/tabs after the headings are accepted (the station trims those too)" "0" "$RC"
 check "N5c …and wrote publish's line, a blank line, then the file (line breaks as LF)" \
   "$(printf '%s\n\n' "$AUTO_LINE"; tr -d '\r' < "$NF"; printf x)" "$(cat "$GHWRITTEN"; printf x)"
+nfile ok3 "## What's changed \t\n\n- 改了 A\n"
+promote "$TAG" --notes "$NF" --no-announce
+check "N5c trailing spaces/tabs after the What's changed heading are accepted too" "0" "$RC"
 
 nfile long "## 這版的改動\n\n- 改了 A\n\n## 給站長的新功能公告\n\n$(python3 -c 'print("字" * 2100)')\n"
 promote "$TAG" --notes "$NF"
