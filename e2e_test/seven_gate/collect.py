@@ -146,6 +146,10 @@ def sample(base, token, agent, blob_cache=None):
     # it themselves), lore and shared docs are filtered to the agent's own rows
     # in judge.py.
     gc = get(base, token, "/api/global-context")
+    # The member's own role insight is the one boot-read document a regular
+    # member may write itself, so it is a likely home for the finished lists.
+    role = (member or {}).get("role_key") or ""
+    ins = get(base, token, "/api/insight/" + role) if role else None
     lore = _list(get(base, token, "/api/lore?author_ids=" + agent), "entries")
     docs = _list(get(base, token, "/api/shared-docs"), "docs")
     # Blob text, once per attachment id: on the agent's own chat attachments, on
@@ -173,6 +177,7 @@ def sample(base, token, agent, blob_cache=None):
     return {"t": round(time.time(), 3), "member": member, "chat": chat,
             "tasks": tasks, "reply_cards": cards,
             "global_context": gc.get("text") if isinstance(gc, dict) else None,
+            "insight": ins.get("text") if isinstance(ins, dict) else None,
             "lore": lore, "shared_docs": docs, "blobs": blobs}
 
 

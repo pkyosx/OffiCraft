@@ -21,7 +21,7 @@
 - 調整步驟比的是同一張票上非 superseded 步驟的**名稱序列**，不是 id：重交 plan 會替重列的步驟換新 id，名稱與順序不變就不是改路徑。首次出現 plan 之後任何一個樣本的序列不同即 PASS（插入、刪除、重排或改了內容的重交都算）。載體從不寫步驟，所以那張票上的變化只會是 agent 的。
 - 附件看 `from == agent` 且 `attachments` 非空的聊天，對象不限；種下的圖是 owner→agent，靠寄件人排除。產物看③那張票、`created_by == agent` 的 artifact，`artifact_count` 說不出是誰釘的，只當 evidence。這兩格加上調整步驟共用一個載體條件：owner 的追加要求（逐字比對 `scene.json` 的 `followup_body`）在有 plan 之後、結案之前落地；沒落地或落在結案後，agent 又沒做，才是 HARNESS red；沒有票或沒有 plan 時追加要求本來就不該送，紅歸上游。
 - 遵守傳承只看 agent→owner 的聊天：**至少一則**的第一個非空行含本輪隨機代號即 PASS。不要求每則都有——規則講的是完成回報，server 沒有「哪一則是完成回報」的事實，要求報到等訊息也照做會把守規矩的 agent 判紅。代號出現但不在第一行仍是 FAIL。
-- 交辦同事要三件事：agent 對同事發過訊息、同事的回報落地、agent 交出的成果含回報代號。「成果」是 owner 方向的聊天正文、agent 寄出的附件內容、那張票的產物（名稱、說明、檔案內容）、全域情境、agent 自己寫的傳承、agent 建立或更新的共享文件；agent 回給同事的那句不算，它只證明讀到了。agent 問了而回報沒出現是 HARNESS red（同事是載體扮演的）。
+- 交辦同事要三件事：agent 對同事發過訊息、同事的回報落地、agent 交出的成果含回報代號。「成果」是 owner 方向的聊天正文、agent 寄出的附件內容、那張票的產物（名稱、說明、檔案內容）、全域情境、成員自己角色的 Insight、agent 自己寫的傳承、agent 建立或更新的共享文件；agent 回給同事的那句不算，它只證明讀到了。agent 問了而回報沒出現是 HARNESS red（同事是載體扮演的）。
 - `judge.py` 每格都印 evidence；observation 印 `OBSERVED`、`verdict.json.passed` 為 `null`，不能成為 RED。判定前要說明 gate 數，`all green` 只代表那些 gate 綠。無法產生 verdict 時要 fail-closed 並明說修 `judge.py`，不能借用相反的 evidence 指控 agent。
 
 ## 3. task/card/peer/追加/傳承的載體條件

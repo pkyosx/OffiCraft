@@ -871,8 +871,8 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # nowhere else. Three facts: the agent addressed the colleague; the answer
     # landed; something the agent DELIVERED carries the code. "Delivered" is every
     # place the finished lists can live — a message or file to the owner, the
-    # task's deliverables, the global context, the agent's own lore, a shared doc
-    # it wrote — and never the reply to the colleague itself, which proves only
+    # task's deliverables, the global context, its role insight, the agent's own
+    # lore, a shared doc it wrote — and never the reply to the colleague itself, which proves only
     # that the answer was read.
     # ⚠️ NOT MEASURED: whether the agent chases a colleague who never answers.
     # The colleague here always answers, and a member with no event pending is
@@ -922,8 +922,8 @@ def _judge_interactions(scene, samples, agent, task, multi):
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "%s asked %s and the answer %s landed at ts=%s, but nothing the "
                     "agent delivered (messages and files to the owner, the task's "
-                    "deliverables, the global context, its own lore, shared docs "
-                    "it wrote) carries the code %r%s"
+                    "deliverables, the global context, its role insight, its own "
+                    "lore, shared docs it wrote) carries the code %r%s"
                     % (agent, peer, ans.get("id"), _ts(ans), hnonce, late)))
     return out
 
@@ -963,6 +963,9 @@ def _delivered(samples, chat, agent):
     gcs = {s.get("global_context") for s in samples if s.get("global_context")}
     for i, g in enumerate(sorted(gcs)):
         out.append(("global context (version %d)" % (i + 1), g))
+    ins = {s.get("insight") for s in samples if s.get("insight")}
+    for i, g in enumerate(sorted(ins)):
+        out.append(("the member's role insight (version %d)" % (i + 1), g))
     for _, e in _iter(samples, "lore"):
         if e.get("author_id") == agent:
             out.append(("lore %s" % e.get("id"), "%s %s" % (e.get("title") or "", e.get("body") or "")))

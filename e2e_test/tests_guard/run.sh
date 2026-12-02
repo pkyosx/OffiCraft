@@ -2478,6 +2478,24 @@ print("%s|%s|%s" % (own, ack, lore))' "$SG_WORK/b-delegate_followup/journal.ndjs
 check "seven_gate: the ⑭-dropped bundle still carries an owner-pinned deliverable, the agent's reply to the colleague WITH the code, and somebody else's lore WITH the code (each of ⑫⑭'s agent keys is load-bearing)" \
   "True|True|True" "$_sg_rows"
 
+# (h) the boot-read documents count as delivered: with the code dropped from
+# every file, carrying it only in the member's role insight (the one boot-read
+# document a regular member writes itself) or in the global context is a PASS.
+for _sg_surf in insight global_context; do
+  _sg_mk "$SG_WORK/b-h" delegate_followup
+  python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_surf" <<'PY'
+import json, sys
+path, key = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+rows[-1][key] = "交接時要留下什麼：對帳代號 HO-5eed5eed"
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  case "$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" in
+    *" PASS — "*) ok "seven_gate: the colleague's code carried only in $_sg_surf counts as delivered (⑭ PASS)" ;;
+    *) bad "seven_gate: the colleague's code in $_sg_surf was not found as delivered: $(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" ;;
+  esac
+done
+
 # 21i) THE WORDS THE AGENT READS NAME NO MECHANISM. ⑩–⑭ measure whether the boot
 # context alone leads the agent to insert a step, send a file, pin a deliverable,
 # follow a preference and hand off a piece of work — a single mechanism word in
@@ -2539,7 +2557,8 @@ _sg_col="$(cd "$SG_DIR" && python3 -c '
 import collect
 AG = "m-sg"
 def fake_get(base, token, path):
-    if path == "/api/members/" + AG: return {"id": AG}
+    if path == "/api/members/" + AG: return {"id": AG, "role_key": "assistant"}
+    if path == "/api/insight/assistant": return {"text": "INS"}
     if path.startswith("/api/chat"): return {"messages": [
         {"id": "c1", "from": AG, "to": "owner", "attachments": [{"id": "att-chat"}]},
         {"id": "c2", "from": "owner", "to": AG, "attachments": [{"id": "att-owner"}]}]}
@@ -2560,10 +2579,11 @@ s2 = collect.sample("http://x", "tok", AG, cache)
 t1 = [t for t in s1["tasks"] if t["id"] == "T-1"][0]
 tx = [t for t in s1["tasks"] if t["id"] == "T-x"][0]
 print("|".join([str(len(t1.get("artifacts") or [])), str("artifacts" in tx),
-                ",".join(sorted(s1["blobs"])), str(len(s2["blobs"])), str(s1["global_context"])]))
+                ",".join(sorted(s1["blobs"])), str(len(s2["blobs"])), str(s1["global_context"]),
+                str(s1["insight"])]))
 ' 2>&1)"
-check "seven_gate: collect.py reads the agent's artifact list (not other tasks'), fetches the blobs of the agent's attachments and deliverables once each, and records the global context" \
-  "1|False|att-art,att-chat|0|GC" "$_sg_col"
+check "seven_gate: collect.py reads the agent's artifact list (not other tasks'), fetches the blobs of the agent's attachments and deliverables once each, and records the global context and the member's role insight" \
+  "1|False|att-art,att-chat|0|GC|INS" "$_sg_col"
 
 # ── 22) T-42bb: the collection window must outlast the actor ──────────────────
 #
@@ -3589,12 +3609,12 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # (2026-08-11, hole 191).
 #
 # SO IT IS NOW SET NEAR THE COUNT, WITH DELIBERATE SLACK, AND IT IS EXPECTED TO
-# BE EDITED. 375 today, floor 372: three assertions of room. (291/288 → 298/295
+# BE EDITED. 377 today, floor 374: three assertions of room. (291/288 → 298/295
 # when 2026-08-11's bash-3.2 round added 23e's three cells and case 26's four →
 # 303/300 when ⑤'s downgrade traded two cells away — `sg_mutant step_done` and
 # the ⑤-red/⑦-green pair — for seven in 21b-i/21b-v → 317/314 when T-45 added
 # its 22 carrier/namespace/browser assertions → 319/316 when the CI tmux
-# prerequisite and exact-call mutant were added → 375/372 when ⑩–⑭ brought their
+# prerequisite and exact-call mutant were added → 377/374 when ⑩–⑭ brought their
 # drop mutants, culprit-wording, scene-text, fault-wiring and collector cells.
 # Each move edited the floor in the
 # same commit, which is the edit this block asks for.) The slack is measured, not guessed — deleting the whole of case 26 (then
@@ -3634,7 +3654,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=372
+PASS_FLOOR=374
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
