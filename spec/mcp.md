@@ -35,12 +35,24 @@
 
 | method | behaviour |
 |---|---|
-| `initialize` | result `{protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:"officraft", version:<VERSION>}}`. `protocolVersion` MUST echo the client's requested `params.protocolVersion` when it is a non-empty string, else default `"2025-06-18"`. |
+| `initialize` | result `{protocolVersion, capabilities:{tools:{listChanged:false}}, serverInfo:{name:"officraft", version:<VERSION>}, instructions}`. `protocolVersion` MUST echo the client's requested `params.protocolVersion` when it is a non-empty string, else default `"2025-06-18"`. `instructions` is §2.1. |
 | `ping` | result `{}` |
 | `tools/list` | result `{"tools":[<descriptor>...]}` in catalog (route-table) order, narrowed to the caller's class (§4.2) |
 | `tools/call` | §3 |
 | `notifications/*` **or any id-less request** | fire-and-forget: MUST answer HTTP **202 with a JSON `null` body** — no JSON-RPC envelope (a request without an `id` key is a notification even outside the `notifications/` namespace) |
 | anything else | error `-32601` |
+
+### 2.1 `initialize` instructions
+
+The `initialize` result MUST carry `instructions` (MCP `InitializeResult.instructions`),
+a string MCP clients may add to the model's context as guidance for the whole server. It tells the
+model to read a tool's input schema before its first call to that tool and to build the
+arguments from it, and how to load that schema in Claude Code, where it is not loaded until
+asked for. The string is exactly:
+
+`Before your first call to any OffiCraft tool in a session, read that tool's input schema and build the arguments from it. In Claude Code the schema is not loaded until you ask for it: call ToolSearch with query "select:mcp__officraft__<tool name>".`
+
+It is the same for every caller and every requested `protocolVersion`.
 
 ## 3. `tools/call` — the argument split and result mapping
 
