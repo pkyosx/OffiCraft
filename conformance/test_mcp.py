@@ -7,7 +7,8 @@ transport behaviour, MUST by MUST:
   * §1  envelope: one JSON-RPC object per POST, errors ride HTTP 200, the
         closed error-code set (-32700/-32600/-32601/-32602) with its exact
         trigger conditions, id:null when the request id is unknowable;
-  * §2  methods: initialize (protocolVersion echo/default, serverInfo),
+  * §2  methods: initialize (protocolVersion echo/default, serverInfo,
+        instructions),
         ping, tools/list order, notification → HTTP 202 no body,
         unknown method → -32601;
   * §3  tools/call: -32602 on every params violation INCLUDING unknown tool;
@@ -100,13 +101,19 @@ def _error(r: httpx.Response, code: int, id: Any = "__any__") -> dict[str, Any]:
 # ── §2 methods ────────────────────────────────────────────────────────────────
 
 
-def test_initialize_echoes_protocol_version(client, owner_token) -> None:
+def test_initialize_echoes_protocol_version_and_carries_instructions(client, owner_token) -> None:
     r = _rpc(client, owner_token, "initialize", {"protocolVersion": "2099-01-01"})
     result = _result(r)
     assert result["protocolVersion"] == "2099-01-01", result
     assert result["capabilities"] == {"tools": {"listChanged": False}}, result
     assert result["serverInfo"]["name"] == "officraft", result
     assert result["serverInfo"]["version"], result
+    assert result["instructions"] == (
+        "Before your first call to any OffiCraft tool in a session, read that tool's input"
+        " schema and build the arguments from it. In Claude Code the schema is not loaded"
+        " until you ask for it: call ToolSearch with query"
+        ' "select:mcp__officraft__<tool name>".'
+    ), result
 
 
 def test_initialize_defaults_protocol_version(client, owner_token) -> None:

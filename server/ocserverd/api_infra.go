@@ -1053,6 +1053,7 @@ func (s *apiServer) HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request) 
 			"protocolVersion": requestedVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 			"serverInfo":      map[string]any{"name": "officraft", "version": appVersion},
+			"instructions":    mcpServerInstructions,
 		})
 		return
 

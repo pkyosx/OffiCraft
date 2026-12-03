@@ -232,6 +232,11 @@ func withToolUsageHint(tool string, status int, raw []byte) []byte {
 	return out
 }
 
+// mcpServerInstructions is Owner-reviewed wording; keep it verbatim.
+const mcpServerInstructions = `Before your first call to any OffiCraft tool in a session, read that tool's input schema ` +
+	`and build the arguments from it. In Claude Code the schema is not loaded until you ask for it: ` +
+	`call ToolSearch with query "select:mcp__officraft__<tool name>".`
+
 // toolUsageHint is Owner-approved wording; keep it verbatim.
 func toolUsageHint(tool string) string {
 	return `To see how to call this tool, read its input schema before retrying: in Claude Code, ` +

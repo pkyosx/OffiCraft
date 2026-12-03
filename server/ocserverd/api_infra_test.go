@@ -2723,8 +2723,10 @@ func apiWantCatalogSubsequence(t *testing.T, catalog []any, names []string) {
 	}
 }
 
+const mcpInstructionsWant = `Before your first call to any OffiCraft tool in a session, read that tool's input schema and build the arguments from it. In Claude Code the schema is not loaded until you ask for it: call ToolSearch with query "select:mcp__officraft__<tool name>".`
+
 func TestHandleMcpApiMcpPost(t *testing.T) {
-	t.Run("initialize echoes the protocol version the client asked for and names the station", func(t *testing.T) {
+	t.Run("initialize echoes the protocol version the client asked for, names the station and tells the client to read tool schemas first", func(t *testing.T) {
 		_, h, owner := apiTestMCPServer(t)
 
 		status, data := apiMCP(t, h, owner,
@@ -2740,6 +2742,7 @@ func TestHandleMcpApiMcpPost(t *testing.T) {
 				"protocolVersion": "2024-11-05",
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 				"serverInfo":      map[string]any{"name": "officraft", "version": appVersion},
+				"instructions":    mcpInstructionsWant,
 			},
 		})
 	})
@@ -2759,6 +2762,7 @@ func TestHandleMcpApiMcpPost(t *testing.T) {
 				"protocolVersion": "2025-06-18",
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 				"serverInfo":      map[string]any{"name": "officraft", "version": appVersion},
+				"instructions":    mcpInstructionsWant,
 			},
 		})
 	})
