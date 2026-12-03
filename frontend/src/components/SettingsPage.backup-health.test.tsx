@@ -147,7 +147,7 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     expect(screen.getByTestId("set-backup-newest").textContent).not.toBe("—");
   });
 
-  it("shows the schedule, per-pool retention and current backup history", async () => {
+  it("shows pool summaries by default and expands each backup history on request", async () => {
     await openSection();
     await waitFor(() =>
       expect(screen.getByTestId("set-backup-retention").textContent).toContain(
@@ -167,6 +167,36 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     expect(
       screen.getByTestId("set-backup-pool-premigration").textContent,
     ).toContain("2");
+
+    const routineToggle = screen.getByTestId("set-backup-pool-toggle-routine");
+    const routineDetails = screen.getByTestId("set-backup-pool-details-routine");
+    const premigrationToggle = screen.getByTestId(
+      "set-backup-pool-toggle-premigration",
+    );
+    const premigrationDetails = screen.getByTestId(
+      "set-backup-pool-details-premigration",
+    );
+    expect(routineToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(routineDetails.hidden).toBe(true);
+    expect(premigrationToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(premigrationDetails.hidden).toBe(true);
+
+    fireEvent.click(routineToggle);
+    expect(routineToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(routineDetails.hidden).toBe(false);
+    expect(premigrationToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(premigrationDetails.hidden).toBe(true);
+
+    fireEvent.click(premigrationToggle);
+    expect(premigrationToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(premigrationDetails.hidden).toBe(false);
+
+    fireEvent.click(routineToggle);
+    expect(routineToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(routineDetails.hidden).toBe(true);
+    expect(premigrationDetails.hidden).toBe(false);
+
+    fireEvent.click(routineToggle);
     const routineFiles = screen.getByTestId("set-backup-files-routine");
     expect(routineFiles.textContent).toContain(b.backupTimeLabel);
     expect(routineFiles.textContent).toContain(b.backupTimeUnavailable);

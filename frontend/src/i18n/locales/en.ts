@@ -2805,7 +2805,7 @@ export const en: Dict = {
     // person who needs them is the one turning the knob.
     backupRetain: "Backups kept",
     backupRetainSub:
-      "How many data backups to keep (1–20, counted in backups, not days); anything past this number is permanently deleted at the next backup. Routine and pre-upgrade backups each keep this many, so there can be up to twice as many in all.",
+      "How many data backups to keep (1–20, counted in backups, not days). Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
     backupRetainUnit: "backups",
     // T-122 (+ the lore list, T-33): the three suggested-reply lists. One row
     // per box and not one shared row, deliberately — answering a reply card,
