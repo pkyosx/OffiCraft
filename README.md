@@ -7,7 +7,14 @@
 
 **Craft your own AI office.** OffiCraft is an AI studio that runs on your own computer: you hire a few long-term AI members, hand them **whole** pieces of work, and use a web console to see how far they have got and to answer when they need your go-ahead. What runs is the Claude Code or Codex already on your machine, so the setup you have built on it still applies (your Claude Code skills, plugins, and MCP servers all stay exactly as they are).
 
-[![OffiCraft introduction video](https://img.youtube.com/vi/oAznsSj8GuM/maxresdefault.jpg)](https://youtu.be/oAznsSj8GuM)
+**Watch the introduction video** — click the image below to play it on YouTube:
+
+[![Watch the OffiCraft introduction video on YouTube](https://img.youtube.com/vi/kAwrsC-sk4A/maxresdefault.jpg)](https://www.youtube.com/watch?v=kAwrsC-sk4A&list=PLFWOM66Q2vTM)
+
+More videos on YouTube:
+
+- [Tutorial videos](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM) — step-by-step how-tos for using OffiCraft.
+- [Update videos](https://www.youtube.com/playlist?list=PLD9uDgRdSr5g) — what changed in each release.
 
 ---
 
