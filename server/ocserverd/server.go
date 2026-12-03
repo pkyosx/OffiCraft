@@ -384,6 +384,10 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 // Build identity is captured ONCE so the probes report the RUNNING code's sha:
 // an autodeploy that pulls a new sha but fails to restart keeps reporting the old.
 func newAPIServer(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, root assetRoot) *apiServer {
+	return newAPIServerWithBuild(dal, hub, keys, tokenTTL, root, gitSHA(), gitTime())
+}
+
+func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, root assetRoot, processSHA, processTime string) *apiServer {
 	// Assembly is a WRITE against the store (expiry sweep) and rehydrates the
 	// warden-command FIFO into this hub: a second apiServer over a DAL a live one
 	// is using would land the same pending command in two hubs.
@@ -391,8 +395,8 @@ func newAPIServer(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, root assetR
 		hub.BindWardenCommandStore(dal)
 	}
 	return &apiServer{
-		processSHA:                       gitSHA(),
-		processTime:                      gitTime(),
+		processSHA:                       processSHA,
+		processTime:                      processTime,
 		dal:                              dal,
 		hub:                              hub,
 		telemetry:                        newMemStore(),
@@ -505,6 +509,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		fmt.Fprintf(out, "[ocserverd] FATAL: serve supports sqlite DSNs only for now (got %q)\n", dsn)
 		return 1
 	}
+	processSHA, processTime := gitSHA(), gitTime()
 	db, err := openSQLite(dbPath)
 	if err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: open %s: %v\n", dbPath, err)
@@ -513,7 +518,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	defer db.Close()
 	// Snapshot BEFORE migrations: a migration, not the binary swap, is what can
 	// hurt the data. Never fatal on purpose — a failed backup must not become an outage.
-	backupBeforeMigrations(db, dbPath, time.Now())
+	backupBeforeMigrations(db, dbPath, time.Now(), processSHA)
 	if err := runMigrations(db); err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: goose up: %v\n", err)
 		return 1
@@ -550,7 +555,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		fmt.Fprintf(out, "[ocserverd] FATAL: load signing keys: %v\n", err)
 		return 1
 	}
-	api := newAPIServer(dal, NewHub(), keys, auth.ownerTokenTTL, ".")
+	api := newAPIServerWithBuild(dal, NewHub(), keys, auth.ownerTokenTTL, ".", processSHA, processTime)
 	api.adoptSettings(auth)
 	// A conformance/e2e harness seam that re-points the GitHub release pages;
 	// normal deployments never set it.
@@ -610,7 +615,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	// cadence: the failure it exists to catch is "the cadence never ran at all".
 	api.backupHealth = armBackupHealth(dal, dbPath, time.Now())
 	startBackupHealthWatchdog(api.backupHealth, backupWatchdogCadence)
-	startBackupCadence(dal.wdb, dbPath, backupCadence, api.backupHealth)
+	startBackupCadence(dal.wdb, dbPath, backupCadence, api.backupHealth, api.processSHA)
 	api.startServerDiskUsage(dbPath, stationRootFor(cfg.Server.Namespace))
 	// The bind host is hardwired loopback (B2): expose via a tunnel, never a direct
 	// non-loopback bind.

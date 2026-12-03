@@ -182,8 +182,24 @@ func TestCmdBackup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ReadDir(backups): %v", err)
 	}
-	if len(files) != 1 || !strings.Contains(files[0].Name(), "-manual.db") {
-		t.Fatalf("backup files = %#v, want one manual backup", files)
+	var backups, metadata int
+	for _, file := range files {
+		if isEngineBackup(file.Name()) {
+			backups++
+			if !strings.Contains(file.Name(), "-manual.db") {
+				t.Errorf("backup file = %q, want manual backup", file.Name())
+			}
+		}
+		if isEngineBackupGitSHAMetadata(file.Name()) {
+			metadata++
+		}
+	}
+	wantMetadata := 0
+	if version := strings.TrimSpace(gitSHA()); version != "" && version != "unknown" {
+		wantMetadata = 1
+	}
+	if backups != 1 || metadata != wantMetadata {
+		t.Fatalf("backup directory entries = %#v, want one restorable manual backup and %d metadata sidecars", files, wantMetadata)
 	}
 
 	var unsupported strings.Builder

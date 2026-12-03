@@ -775,22 +775,25 @@ func TestReport(t *testing.T) {
 func TestEstimatedNextScheduledBackupTS(t *testing.T) {
 	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 
-	t.Run("uses the next interval when the schedule is not due yet", func(t *testing.T) {
+	t.Run("uses the latest scheduled backup even when newer snapshots use other reasons", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
 		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
 			t.Fatalf("make backup directory: %v", err)
 		}
 		newest := now.Add(-time.Hour)
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(newest.Add(-backupInterval), backupReasonScheduled)))
 		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(newest, backupReasonScheduled)))
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(now.Add(-10*time.Minute), backupReasonPreMigration)))
+		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(now.Add(-5*time.Minute), backupReasonManual)))
 
 		got := estimatedNextScheduledBackupTS(dbPath, now)
-		want := float64(newest.Add(backupInterval + backupCadence/2).Unix())
+		want := float64(newest.Add(backupInterval).Unix())
 		if got == nil || *got != want {
 			t.Errorf("estimatedNextScheduledBackupTS = %v, want %v", got, want)
 		}
 	})
 
-	t.Run("estimates the next check when a scheduled backup is already due", func(t *testing.T) {
+	t.Run("uses the current time when a scheduled backup is overdue", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
 		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
 			t.Fatalf("make backup directory: %v", err)
@@ -799,7 +802,7 @@ func TestEstimatedNextScheduledBackupTS(t *testing.T) {
 		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(newest, backupReasonScheduled)))
 
 		got := estimatedNextScheduledBackupTS(dbPath, now)
-		want := float64(now.Add(backupCadence / 2).Unix())
+		want := float64(now.Unix())
 		if got == nil || *got != want {
 			t.Errorf("estimatedNextScheduledBackupTS = %v, want %v", got, want)
 		}
@@ -808,7 +811,7 @@ func TestEstimatedNextScheduledBackupTS(t *testing.T) {
 	t.Run("estimates the first attempt when no scheduled backup exists", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
 		got := estimatedNextScheduledBackupTS(dbPath, now)
-		want := float64(now.Add(backupCadence / 2).Unix())
+		want := float64(now.Unix())
 		if got == nil || *got != want {
 			t.Errorf("estimatedNextScheduledBackupTS = %v, want %v", got, want)
 		}

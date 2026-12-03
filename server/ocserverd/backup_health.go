@@ -136,6 +136,10 @@ func newestScheduledBackup(dbPath string, now time.Time) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
+	return newestScheduledBackupFromFiles(files, now)
+}
+
+func newestScheduledBackupFromFiles(files []os.DirEntry, now time.Time) (time.Time, bool) {
 	for _, f := range files { // already newest-first
 		if backupReasonIn(f.Name()) != backupReasonScheduled {
 			continue
@@ -272,29 +276,17 @@ func estimatedNextScheduledBackupTS(dbPath string, now time.Time) *float64 {
 	}
 
 	next := now
-	for _, file := range files {
-		if backupReasonIn(file.Name()) != backupReasonScheduled {
-			continue
-		}
-		newest, ok := parseBackupStamp(file.Name())
-		if !ok || newest.After(now) {
-			continue
-		}
+	if newest, ok := newestScheduledBackupFromFiles(files, now); ok {
 		next = newest.Add(backupInterval)
 		if next.Before(now) {
 			next = now
 		}
-		break
 	}
-	// The scheduler polls every 15 minutes, so estimate the next check at the midpoint.
-	next = next.Add(backupCadence / 2)
 	ts := epochOf(next)
 	return &ts
 }
 
-// report serves the DURABLE verdict only and never re-derives health from the
-// filesystem, so the indicator, the monitor card and the watchdog cannot
-// disagree.
+// report combines the durable verdict with the current backup inventory and schedule estimate.
 func (m *backupHealthMonitor) report() BackupHealthDTO {
 	backupIntervalSecs := int(backupInterval.Seconds())
 	dto := BackupHealthDTO{

@@ -590,6 +590,10 @@ func TestNewAPIServer(t *testing.T) {
 	if api.processSHA != "server-test-sha" || api.processTime != "2026-09-08T12:34:56+08:00" {
 		t.Fatalf("process identity = %q / %q", api.processSHA, api.processTime)
 	}
+	started := newAPIServerWithBuild(nil, nil, keys, 1234, "/server-root", "startup-sha", "startup-time")
+	if started.processSHA != "startup-sha" || started.processTime != "startup-time" {
+		t.Fatalf("provided process identity = %q / %q", started.processSHA, started.processTime)
+	}
 	if api.dal != d || api.hub != hub || api.keys != keys || api.ownerTokenTTL != 1234 || api.root != "/server-root" {
 		t.Fatalf("carrier dependencies = dal:%v hub:%v keys:%v ttl:%d root:%q", api.dal == d, api.hub == hub, api.keys == keys, api.ownerTokenTTL, api.root)
 	}

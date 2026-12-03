@@ -270,7 +270,7 @@ type backupDB interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time.Time, retain int) (backupResult, error) {
+func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time.Time, retain int, serverGitSHA string) (backupResult, error) {
 	res := backupResult{Reason: reason}
 	dir := backupDirFor(dbPath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -320,10 +320,15 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 		return res, fmt.Errorf("vacuum into %s: %w", partial, err)
 	}
 	res.Took = time.Since(started)
-	if err := os.WriteFile(metadataPartial, []byte(gitSHA()+"\n"), 0o600); err != nil {
-		_ = os.Remove(partial)
-		_ = os.Remove(metadataPartial)
-		return res, fmt.Errorf("write backup git SHA metadata %s: %w", metadataPartial, err)
+	metadataReady := false
+	version := strings.TrimSpace(serverGitSHA)
+	if version != "" && version != "unknown" {
+		if err := os.WriteFile(metadataPartial, []byte(version+"\n"), 0o600); err != nil {
+			log.Printf("[backup] WARNING could not write git SHA metadata for %s: %v", final, err)
+			_ = os.Remove(metadataPartial)
+		} else {
+			metadataReady = true
+		}
 	}
 
 	if err := os.Rename(partial, final); err != nil {
@@ -331,10 +336,16 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 		_ = os.Remove(metadataPartial)
 		return res, fmt.Errorf("publish backup: %w", err)
 	}
-	if err := os.Rename(metadataPartial, metadata); err != nil {
-		_ = os.Remove(final)
-		_ = os.Remove(metadataPartial)
-		return res, fmt.Errorf("publish backup git SHA metadata: %w", err)
+	if metadataReady {
+		if err := os.Rename(metadataPartial, metadata); err != nil {
+			log.Printf("[backup] WARNING could not publish git SHA metadata for %s: %v", final, err)
+			_ = os.Remove(metadataPartial)
+			if err := removeBackupGitSHA(final); err != nil {
+				log.Printf("[backup] WARNING could not clear stale git SHA metadata for %s: %v", final, err)
+			}
+		}
+	} else if err := removeBackupGitSHA(final); err != nil {
+		log.Printf("[backup] WARNING could not clear stale git SHA metadata for %s: %v", final, err)
 	}
 	if err := os.Chmod(final, 0o600); err != nil {
 		log.Printf("[backup] could not tighten permissions on %s: %v", final, err)
@@ -491,11 +502,11 @@ func logBackupOutcome(res backupResult, err error) {
 	}
 }
 
-func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *backupHealthMonitor) {
+func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *backupHealthMonitor, serverGitSHA string) {
 	go func() {
 		for {
 			time.Sleep(tick)
-			surviveLockInTx("backup cadence", func() { backupTick(db, dbPath, time.Now(), health) })
+			surviveLockInTx("backup cadence", func() { backupTick(db, dbPath, time.Now(), health, serverGitSHA) })
 		}
 	}()
 }
@@ -503,14 +514,14 @@ func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *
 // backupTick asks newestScheduledBackup, not newestBackupTime: counting every
 // reason let each pre-migration snapshot defer the schedule by a full interval
 // (a 14h hole, three times in three days).
-func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthMonitor) (taken bool) {
+func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthMonitor, serverGitSHA string) (taken bool) {
 	// newestScheduledBackup is asked as of `now`, so it never returns a future
 	// stamp: `< backupInterval` is true for every negative age, and one
 	// future-stamped file would stop backups forever.
 	if newest, ok := newestScheduledBackup(dbPath, now); ok && now.Sub(newest) < backupInterval {
 		return false
 	}
-	res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, liveBackupRetain(db))
+	res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, liveBackupRetain(db), serverGitSHA)
 	logBackupOutcome(res, err)
 	health.noteScheduledOutcome(res, err, now)
 	return err == nil && res.Skipped == ""
@@ -521,12 +532,12 @@ func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthM
 // a copy of the outcome, not a retreat from it. A check of either door must read
 // the snapshot's contents (no goose_db_version), not just that a file appeared;
 // a third caller needs its own check.
-func backupBeforeMigrations(db *sql.DB, dbPath string, now time.Time) {
+func backupBeforeMigrations(db *sql.DB, dbPath string, now time.Time, serverGitSHA string) {
 	info, err := os.Stat(dbPath)
 	if err != nil || info.Size() == 0 {
 		return
 	}
-	res, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, liveBackupRetain(db))
+	res, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, liveBackupRetain(db), serverGitSHA)
 	logBackupOutcome(res, err)
 	if err != nil || res.Skipped != "" {
 		log.Printf("[backup] proceeding with migrations WITHOUT a fresh pre-migration backup")

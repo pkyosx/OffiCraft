@@ -17,7 +17,8 @@ import { I18nProvider } from "../i18n";
 import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
 import type { BackupHealthView } from "../types";
-import { __resetMock } from "../api/mock";
+import { formatAbsolute } from "../lib/dateFormat";
+import { __resetMock, mockApi } from "../api/mock";
 
 const state = { health: null as BackupHealthView | null, error: false };
 vi.mock("../hooks/useBackupHealth", () => ({
@@ -148,25 +149,38 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
   });
 
   it("shows pool summaries by default and expands each backup history on request", async () => {
+    await mockApi.patchServerSettings({ backupRetain: 9 });
     await openSection();
     await waitFor(() =>
       expect(screen.getByTestId("set-backup-retention").textContent).toContain(
-        b.retentionSummary(5),
+        b.retentionSummary(9),
       ),
     );
 
-    expect(screen.getByTestId("set-backup-interval").textContent).toContain("6h");
+    expect(
+      screen.getByTestId("set-backup-interval").textContent,
+    ).toContain("6h");
     expect(screen.getByText(b.retentionCleanupHint)).toBeTruthy();
-    expect(screen.getByTestId("set-backup-next").textContent?.trim()).not.toBe(
-      b.nextScheduledUnavailable,
-    );
-    expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain("3");
+    expect(
+      screen
+        .getByTestId("set-backup-next")
+        .querySelector("strong")?.textContent,
+    ).toBe(formatAbsolute(1785626100, Math.floor(Date.now() / 1000)));
+    expect(
+      screen.getByTestId("set-backup-pool-routine").textContent,
+    ).toContain("3");
     expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain(
       b.oldestLabel,
+    );
+    expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain(
+      formatAbsolute(1785340800, Math.floor(Date.now() / 1000)),
     );
     expect(
       screen.getByTestId("set-backup-pool-premigration").textContent,
     ).toContain("2");
+    expect(
+      screen.getByTestId("set-backup-pool-premigration").textContent,
+    ).toContain(formatAbsolute(1785254400, Math.floor(Date.now() / 1000)));
 
     const routineToggle = screen.getByTestId("set-backup-pool-toggle-routine");
     const routineDetails = screen.getByTestId("set-backup-pool-details-routine");
@@ -205,8 +219,55 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     expect(routineFiles.textContent).toContain(b.serverVersionUnrecorded);
     expect(routineFiles.textContent).toContain("f6f5e1c");
     expect(
-      screen.getByTestId("set-backup-files-premigration").textContent,
-    ).toContain(b.backupTypePremigration);
+      Array.from(routineFiles.querySelectorAll(".sw-backup__file-date")).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual([
+      formatAbsolute(1785600000, Math.floor(Date.now() / 1000)),
+      formatAbsolute(1785513600, Math.floor(Date.now() / 1000)),
+      b.backupTimeUnavailable,
+    ]);
+    const routineFilesByIndex = [0, 1, 2].map((index) =>
+      screen.getByTestId(`set-backup-file-routine-${index}`),
+    );
+    expect(
+      routineFilesByIndex[0].querySelector(".sw-backup__file-type")?.textContent,
+    ).toContain(b.backupTypeScheduled);
+    expect(
+      routineFilesByIndex[1].querySelector(".sw-backup__file-type")?.textContent,
+    ).toContain(b.backupTypeManual);
+    expect(
+      routineFilesByIndex[2].querySelector(".sw-backup__file-type")?.textContent,
+    ).toContain(b.backupTypeScheduled);
+    expect(
+      routineFilesByIndex[0].querySelector(".sw-backup__file-version")?.textContent,
+    ).toBe("f6f5e1c");
+    expect(
+      routineFilesByIndex[1].querySelector(".sw-backup__file-unrecorded")?.textContent,
+    ).toBe(b.serverVersionUnrecorded);
+    expect(
+      routineFilesByIndex[2].querySelector(".sw-backup__file-unrecorded")?.textContent,
+    ).toBe(b.serverVersionUnrecorded);
+    const premigrationFiles = screen.getByTestId("set-backup-files-premigration");
+    expect(
+      Array.from(premigrationFiles.querySelectorAll(".sw-backup__file-date")).map(
+        (item) => item.textContent,
+      ),
+    ).toEqual([
+      formatAbsolute(1785600000, Math.floor(Date.now() / 1000)),
+      formatAbsolute(1785254400, Math.floor(Date.now() / 1000)),
+    ]);
+    expect(premigrationFiles.textContent).toContain(b.backupTypePremigration);
+    expect(
+      screen
+        .getByTestId("set-backup-file-premigration-0")
+        .querySelector(".sw-backup__file-version")?.textContent,
+    ).toBe("a34cd01");
+    expect(
+      screen
+        .getByTestId("set-backup-file-premigration-1")
+        .querySelector(".sw-backup__file-unrecorded")?.textContent,
+    ).toBe(b.serverVersionUnrecorded);
     expect(screen.getByTestId("set-backup-threshold").textContent).toContain("12h");
     expect(screen.getByText(b.failureThresholdHint)).toBeTruthy();
   });
@@ -229,7 +290,7 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
         },
       ],
     };
-    await openSection();
+    const utils = await openSection();
 
     expect(screen.getByTestId("set-backup-pool-routine").textContent).toContain(
       b.poolInventoryUnavailable,
@@ -239,6 +300,30 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     );
     fireEvent.click(screen.getByTestId("set-backup-retention-settings"));
     expect(await screen.findByLabelText(s.backupRetain)).toBeTruthy();
+
+    utils.unmount();
+    state.health = {
+      ...healthy(),
+      backupPools: [
+        {
+          pool: "routine",
+          backupCount: 2,
+          oldestBackupTs: 1785340800,
+          backups: [],
+        },
+        {
+          pool: "premigration",
+          backupCount: 0,
+          oldestBackupTs: null,
+          backups: [],
+        },
+      ],
+    };
+    await openSection();
+    fireEvent.click(screen.getByTestId("set-backup-pool-toggle-routine"));
+    expect(screen.getByTestId("set-backup-files-routine").textContent).toContain(
+      b.poolInventoryUnavailable,
+    );
   });
 
   it("shows a STALE backup — a previous one exists, but the schedule went quiet", async () => {
@@ -289,12 +374,21 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
       detail: "the backup watchdog has not reported yet",
       newestBackupTs: null,
       newestBackupAgeSecs: null,
+      backupIntervalSecs: null,
+      nextScheduledBackupTs: null,
+      backupPools: null,
     };
     await openSection();
     const el = await status();
     expect(el.dataset.backupState).toBe("unknown");
     expect(screen.getByTestId("set-backup-reason").textContent?.trim()).not.toBe(
       "",
+    );
+    expect(screen.getByTestId("set-backup-interval").textContent).toContain(
+      b.scheduleUnavailable,
+    );
+    expect(screen.getByTestId("set-backup-next").textContent).toContain(
+      b.nextScheduledUnavailable,
     );
   });
 

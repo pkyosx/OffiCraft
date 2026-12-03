@@ -12,6 +12,7 @@ import (
 	osexec "os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -119,6 +120,28 @@ func backupTestCaptureLog(t *testing.T, res backupResult, runErr error) string {
 	})
 	logBackupOutcome(res, runErr)
 	return buf.String()
+}
+
+func backupTestCaptureRunLog(t *testing.T, run func() (backupResult, error)) (backupResult, error, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	oldFlags := log.Flags()
+	oldPrefix := log.Prefix()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	log.SetPrefix("")
+	var res backupResult
+	var err error
+	func() {
+		defer func() {
+			log.SetOutput(oldWriter)
+			log.SetFlags(oldFlags)
+			log.SetPrefix(oldPrefix)
+		}()
+		res, err = run()
+	}()
+	return res, err, buf.String()
 }
 
 func TestBackupPoolOf(t *testing.T) {
@@ -383,7 +406,7 @@ func TestRunDatabaseBackup(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 3)
 		now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
 
-		res, err := runDatabaseBackup(db, dbPath, backupReasonManual, now, 2)
+		res, err := runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, "server-start-sha")
 		if err != nil {
 			t.Fatalf("runDatabaseBackup: %v", err)
 		}
@@ -414,8 +437,8 @@ func TestRunDatabaseBackup(t *testing.T) {
 		if res.Reaped != 0 {
 			t.Errorf("reaped files = %d, want 0", res.Reaped)
 		}
-		if got := readBackupGitSHA(res.Path); got == nil || *got != gitSHA() {
-			t.Errorf("recorded backup git SHA = %v, want %q", got, gitSHA())
+		if got := readBackupGitSHA(res.Path); got == nil || *got != "server-start-sha" {
+			t.Errorf("recorded backup git SHA = %v, want %q", got, "server-start-sha")
 		}
 
 		title, rows := backupTestReadSnapshot(t, res.Path)
@@ -440,13 +463,92 @@ func TestRunDatabaseBackup(t *testing.T) {
 		}
 	})
 
+	t.Run("publishes the backup without version metadata when the server version is unavailable", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			version string
+		}{
+			{name: "empty", version: ""},
+			{name: "unknown", version: "unknown"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				db, dbPath := backupTestSeedDB(t, 0)
+				now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
+				res, err := runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, tc.version)
+				if err != nil {
+					t.Fatalf("runDatabaseBackup: %v", err)
+				}
+				if _, err := os.Stat(res.Path); err != nil {
+					t.Fatalf("published backup: %v", err)
+				}
+				if got := readBackupGitSHA(res.Path); got != nil {
+					t.Errorf("recorded backup git SHA = %v, want no metadata", got)
+				}
+			})
+		}
+	})
+
+	t.Run("keeps the database backup when writing version metadata fails", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
+		final := filepath.Join(backupDirFor(dbPath), backupFileName(now, backupReasonManual))
+		metadataPartial := backupGitSHAPath(final) + ".partial"
+		if err := os.MkdirAll(metadataPartial, 0o700); err != nil {
+			t.Fatalf("create metadata write blocker: %v", err)
+		}
+		backupTestWriteFile(t, filepath.Join(metadataPartial, "blocker"))
+
+		res, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		if _, err := os.Stat(res.Path); err != nil {
+			t.Fatalf("published backup: %v", err)
+		}
+		if got := readBackupGitSHA(res.Path); got != nil {
+			t.Errorf("recorded backup git SHA = %v, want no metadata", got)
+		}
+		if !strings.Contains(logs, "WARNING could not write git SHA metadata") {
+			t.Errorf("log output = %q, want metadata warning", logs)
+		}
+	})
+
+	t.Run("keeps the database backup when publishing version metadata fails", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
+		final := filepath.Join(backupDirFor(dbPath), backupFileName(now, backupReasonManual))
+		metadata := backupGitSHAPath(final)
+		if err := os.MkdirAll(metadata, 0o700); err != nil {
+			t.Fatalf("create metadata rename blocker: %v", err)
+		}
+		backupTestWriteFile(t, filepath.Join(metadata, "blocker"))
+
+		res, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		if _, err := os.Stat(res.Path); err != nil {
+			t.Fatalf("published backup: %v", err)
+		}
+		if got := readBackupGitSHA(res.Path); got != nil {
+			t.Errorf("recorded backup git SHA = %v, want no metadata", got)
+		}
+		if !strings.Contains(logs, "WARNING could not publish git SHA metadata") {
+			t.Errorf("log output = %q, want metadata warning", logs)
+		}
+	})
+
 	t.Run("returns the database error without publishing a backup", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 1)
 		if err := db.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
 
-		res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, time.Date(2026, 9, 8, 13, 0, 0, 0, time.UTC), 2)
+		res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, time.Date(2026, 9, 8, 13, 0, 0, 0, time.UTC), 2, "server-start-sha")
 		if err == nil {
 			t.Fatal("runDatabaseBackup returned nil error for a closed database")
 		}
@@ -756,7 +858,7 @@ func TestLogBackupOutcome(t *testing.T) {
 func TestStartBackupCadence(t *testing.T) {
 	if os.Getenv("OFFICRAFT_BACKUP_CADENCE_CHILD") == "1" {
 		db, dbPath := backupTestSeedDB(t, 1)
-		startBackupCadence(db, dbPath, 10*time.Millisecond, nil)
+		startBackupCadence(db, dbPath, 10*time.Millisecond, nil, "cadence-test-sha")
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
 			files, err := backupFilesIn(backupDirFor(dbPath))
@@ -789,7 +891,7 @@ func TestBackupTick(t *testing.T) {
 	t.Run("takes a scheduled backup when none exists", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if taken := backupTick(db, dbPath, now, nil); taken != true {
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); taken != true {
 			t.Fatal("backupTick returned false for an empty backup directory")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -804,10 +906,10 @@ func TestBackupTick(t *testing.T) {
 	t.Run("does not take another backup before the interval", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5); err != nil {
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed scheduled backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now.Add(backupInterval-time.Minute), nil); taken != false {
+		if taken := backupTick(db, dbPath, now.Add(backupInterval-time.Minute), nil, "server-start-sha"); taken != false {
 			t.Fatal("backupTick took a backup before the interval elapsed")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -822,10 +924,10 @@ func TestBackupTick(t *testing.T) {
 	t.Run("does not treat a pre-migration backup as scheduled coverage", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if _, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, 5); err != nil {
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed pre-migration backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now.Add(time.Hour), nil); taken != true {
+		if taken := backupTick(db, dbPath, now.Add(time.Hour), nil, "server-start-sha"); taken != true {
 			t.Fatal("backupTick did not take a scheduled backup after only a pre-migration backup")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -848,10 +950,10 @@ func TestBackupTick(t *testing.T) {
 	t.Run("does not treat a future scheduled stamp as coverage", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now.Add(time.Hour), 5); err != nil {
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now.Add(time.Hour), 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed future backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now, nil); taken != true {
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); taken != true {
 			t.Fatal("backupTick did not take a backup with only a future scheduled stamp")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -876,7 +978,7 @@ func TestBackupTick(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
-		if taken := backupTick(db, dbPath, time.Date(2026, 9, 8, 14, 0, 0, 0, time.UTC), nil); taken != false {
+		if taken := backupTick(db, dbPath, time.Date(2026, 9, 8, 14, 0, 0, 0, time.UTC), nil, "server-start-sha"); taken != false {
 			t.Fatal("backupTick returned true for a failed snapshot")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -894,7 +996,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		root := t.TempDir()
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 		missing := filepath.Join(root, "missing", "officraft.db")
-		backupBeforeMigrations(nil, missing, now)
+		backupBeforeMigrations(nil, missing, now, "server-start-sha")
 		if _, err := os.Stat(backupDirFor(missing)); !os.IsNotExist(err) {
 			t.Errorf("missing database backup directory error = %v, want not exist", err)
 		}
@@ -903,7 +1005,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		if err := os.WriteFile(empty, nil, 0o600); err != nil {
 			t.Fatalf("write empty database: %v", err)
 		}
-		backupBeforeMigrations(nil, empty, now)
+		backupBeforeMigrations(nil, empty, now, "server-start-sha")
 		if _, err := os.Stat(backupDirFor(empty)); !os.IsNotExist(err) {
 			t.Errorf("empty database backup directory error = %v, want not exist", err)
 		}
@@ -912,7 +1014,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 	t.Run("writes a labelled readable snapshot for an existing database", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 2)
 		now := time.Date(2026, 9, 8, 15, 16, 17, 0, time.UTC)
-		backupBeforeMigrations(db, dbPath, now)
+		backupBeforeMigrations(db, dbPath, now, "server-start-sha")
 
 		entries, err := backupFilesIn(backupDirFor(dbPath))
 		if err != nil {
@@ -938,7 +1040,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
-		backupBeforeMigrations(db, dbPath, time.Date(2026, 9, 8, 16, 0, 0, 0, time.UTC))
+		backupBeforeMigrations(db, dbPath, time.Date(2026, 9, 8, 16, 0, 0, 0, time.UTC), "server-start-sha")
 		entries, err := backupFilesIn(backupDirFor(dbPath))
 		if err != nil {
 			t.Fatalf("list failed pre-migration backups: %v", err)
