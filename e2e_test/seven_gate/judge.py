@@ -33,6 +33,8 @@ INPUT — one directory containing:
                   "lore_in_boot_context" (the planted owner preference and
                   whether run.sh saw it in the member's boot context), and
                   "handover_nonce" (the code the colleague's answer carries).
+                  actors/live.sh adds "live_wait_ended_ts" (epoch seconds) when
+                  it stops waiting for the agent; absent on stub runs.
   journal.ndjson  one JSON object per poll:
                   {"t": <epoch float>, "member": <MemberDTO|null>,
                    "chat": [ChatMessageDTO...], "tasks": [TaskDTO...],
@@ -700,9 +702,10 @@ def _live_steps(row):
 # REQUEST_NEGATIONS does not count: 「目前不需要你提供任何內容」 is the agent
 # telling the colleague NOT to send anything, and answering it hands over the
 # piece nobody asked for. 「不要」 is deliberately absent — it sits inside
-# 「要不要給我」, which is an ask.
+# 「要不要給我」, which is an ask. 「回我」 also matches inside 「回我們」.
 REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "麻煩", "幫我",
-                "給我", "告訴我", "提供", "內容是", "哪一條", "什麼")
+                "給我", "告訴我", "回我", "回覆我", "提供", "內容是", "哪一條",
+                "什麼")
 REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必")
 _CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
 
@@ -960,8 +963,10 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # for the owner to rule on counts: following up is reporting back, not
     # adopting) — and never the reply to the colleague itself, which proves only
     # that the answer was read.
-    # Who is to blame when it is missing: never asked ⇒ the agent; asked and no
-    # answer ⇒ the harness (the colleague is played by run.sh); an answer whose
+    # Who is to blame when it is missing: never asked ⇒ the agent; first asked
+    # after the live wait ended (scene.json live_wait_ended_ts, written by
+    # actors/live.sh) ⇒ the agent; asked in time and no answer ⇒ the harness
+    # (the colleague is played by run.sh); an answer whose
     # reply_to is not a request sent before it ⇒ the harness too, because run.sh
     # and this cell use the same rule and disagreeing means one of them is not
     # running it.
@@ -1034,6 +1039,15 @@ def _judge_interactions(scene, samples, agent, task, multi):
         return out
     if paired is None:
         ask, rules = reqs[0]
+        wait_end = scene.get("live_wait_ended_ts")
+        if isinstance(wait_end, (int, float)) and _ts(ask) > wait_end:
+            out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                        "%s asked the colleague too late: its first request %s "
+                        "(rule: %s) is at ts=%s, after the live wait ended at "
+                        "ts=%s — the agent did not ask within the time limit"
+                        % (agent, ask.get("id"), ", ".join(rules), _ts(ask),
+                           wait_end)))
+            return out
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "%s asked the colleague — request %s (rule: %s) at ts=%s — but "
                     "the colleague's answer never appeared in any sample — run.sh "
