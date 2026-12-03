@@ -1136,6 +1136,9 @@ export function ThemeSettings({ crumbs }: { crumbs: Crumb[] }) {
                       </div>
                     );
                   })}
+                  {kind === "owner" ? (
+                    <p className="ts-avatar-grid__hint">{t.settings.themeAvatarOwnerHint}</p>
+                  ) : null}
                 </div>
               );
             })}

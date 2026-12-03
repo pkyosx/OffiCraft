@@ -1557,6 +1557,7 @@ var messageKeys = map[string]bool{
 	"settings.themeAvatarMember":                       true,
 	"settings.themeAvatarOutsource":                    true,
 	"settings.themeAvatarOwner":                        true,
+	"settings.themeAvatarOwnerHint":                    true,
 	"settings.themeAvatarsHint":                        true,
 	"settings.themeAvatarsSection":                     true,
 	"settings.themeBgMotion":                           true,

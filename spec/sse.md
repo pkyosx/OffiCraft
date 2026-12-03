@@ -257,7 +257,7 @@ is the M1 freeze):
 | `chat_read` | read-watermark advance | patch |
 | `chat_group` | group set replaced (`PUT /api/chat/groups`); a new outsource worker auto-joined to a group by its task type | patch |
 | `chat_suggested_reply` | one member's list replaced (`PUT /api/chat/suggested-replies/{member_id}`) | patch |
-| `settings` | a `PATCH /api/settings` that stored at least one field; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
+| `settings` | a `PATCH /api/settings` that stored at least one field; a `PUT /api/owner/avatar`, or a `DELETE /api/owner/avatar` that removed one; a theme delete that also cleared `display_theme` or rewrote `display_theme_schedule` (`DELETE /api/themes/{theme_id}`). Creating, editing or deleting a theme without touching those two settings does NOT emit it — a theme list is re-read when the theme settings are opened | patch |
 | `reply_card` | reply-card create / answer / answer revision / expire / the owner's snooze or unsnooze | patch |
 | `task` | any durable task write (create / status / priority / plan / step / deps / executor assignment / terminate); a change to the workspace due-soon lead | patch |
 | `task_manual` | manual create / edit / delete | patch |

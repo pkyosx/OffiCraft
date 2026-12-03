@@ -41,6 +41,9 @@ async function openMfa() {
         onClose={vi.fn()}
         userName="使用者"
         setOwnerName={vi.fn()}
+        ownerAvatarUrl=""
+        uploadOwnerAvatar={vi.fn()}
+        removeOwnerAvatar={vi.fn()}
       />
     </I18nProvider>,
   );

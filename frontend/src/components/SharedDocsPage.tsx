@@ -2,6 +2,7 @@
 // reads by `sd-` id. The list is one card per document, like 傳承; #shared-docs/<id> opens one document.
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useOwnerAvatarUrl } from "../hooks/useOwnerAvatar";
 import { useI18n } from "../i18n";
 import { api, viewerIsOwner } from "../api";
 import { authedAttachmentUrl } from "../api/http";
@@ -513,9 +514,16 @@ function RowActions({
  * wears the theme's Owner avatar and has no chat. */
 function CreatorChip({ id, name, member }: { id: string; name: string; member: Member | undefined }) {
   const { t } = useI18n();
+  const ownerAvatarUrl = useOwnerAvatarUrl();
   const avatar = member ? memberDefaultAvatar(member) : null;
   if (id === "owner") {
-    return <MemberChip name={name} avatar={{ kind: "owner" }} testId="shared-doc-creator" />;
+    return (
+      <MemberChip
+        name={name}
+        avatar={{ kind: "owner", src: ownerAvatarUrl || undefined }}
+        testId="shared-doc-creator"
+      />
+    );
   }
   return (
     <MemberChatChip

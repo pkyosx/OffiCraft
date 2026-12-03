@@ -1021,6 +1021,8 @@ func collectSurvivingBlobRefs(tx *writeTx, into map[string]bool) error {
 		`SELECT attachment_id FROM task_artifact_history`,
 		`SELECT attachment_id FROM shared_doc`,
 		`SELECT attachment_id FROM shared_doc_history`,
+		`SELECT attachment_id FROM (SELECT value AS attachment_id FROM setting WHERE key = '` +
+			settingOwnerAvatarAttachmentID + `')`,
 	} {
 		if err := collectBlobIDColumn(tx, query, into); err != nil {
 			return err
@@ -1276,6 +1278,50 @@ func (d *DAL) DeleteMemberAvatar(memberID string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+// ReplaceOwnerAvatar stores the owner's personal avatar: the new blob, the
+// setting pointer and the deletion of the replaced blob commit together.
+func (d *DAL) ReplaceOwnerAvatar(avatar ChatAttachment) error {
+	return d.inTx(func(tx *writeTx) error {
+		previous, err := getSettingOn(tx, settingOwnerAvatarAttachmentID)
+		if err != nil {
+			return err
+		}
+		if err := putChatAttachmentOn(tx, avatar); err != nil {
+			return err
+		}
+		if err := putSettingOn(tx, settingOwnerAvatarAttachmentID, avatar.ID); err != nil {
+			return err
+		}
+		if previous != nil && *previous != "" && *previous != avatar.ID {
+			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, *previous); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// DeleteOwnerAvatar is idempotent; removed reports whether there was one.
+func (d *DAL) DeleteOwnerAvatar() (removed bool, err error) {
+	err = d.inTx(func(tx *writeTx) error {
+		previous, err := getSettingOn(tx, settingOwnerAvatarAttachmentID)
+		if err != nil || previous == nil {
+			return err
+		}
+		if err := deleteSettingOn(tx, settingOwnerAvatarAttachmentID); err != nil {
+			return err
+		}
+		if *previous != "" {
+			if _, err := tx.Exec(`DELETE FROM chat_attachment WHERE id = ?`, *previous); err != nil {
+				return err
+			}
+		}
+		removed = true
+		return nil
+	})
+	return removed, err
 }
 
 // ReplaceMemberAvatarState has ReplaceMemberAvatar's semantics for one

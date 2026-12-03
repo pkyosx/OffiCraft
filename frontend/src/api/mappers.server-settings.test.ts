@@ -66,4 +66,11 @@ describe("toServerSettings", () => {
     expect(toServerSettings(settingsFromServer()).taskDueSoonLeadMinutes).toBe(1440);
     expect(toServerSettings(settingsFromServer({ task_due_soon_lead_minutes: 90 })).taskDueSoonLeadMinutes).toBe(90);
   });
+
+  it("under a server that omits owner_avatar_url, it reads as no personal avatar; a sent URL is carried as is", () => {
+    expect(toServerSettings(settingsFromServer()).ownerAvatarUrl).toBe("");
+    expect(
+      toServerSettings(settingsFromServer({ owner_avatar_url: "/api/chat/attachment/ava-1" })).ownerAvatarUrl,
+    ).toBe("/api/chat/attachment/ava-1");
+  });
 });

@@ -45,7 +45,28 @@ describe("mock personal-avatar mutation parity", () => {
     expect(seen).toEqual(["member", "member"]);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-avatar");
 
+    seen.length = 0;
+    await mockApi.updateOwnerAvatar(file);
+    await mockApi.removeOwnerAvatar();
+    await mockApi.removeOwnerAvatar();
+    expect(seen).toEqual(["settings", "settings"]);
+
     unsubscribe();
+  });
+
+  it("serves the owner's one image on settings, replacing and removing it like the server", async () => {
+    let n = 0;
+    vi.mocked(URL.createObjectURL).mockImplementation(() => `blob:owner-${++n}`);
+    const file = new File(["png"], "me.png", { type: "image/png" });
+    expect((await mockApi.getServerSettings()).ownerAvatarUrl).toBe("");
+
+    expect(await mockApi.updateOwnerAvatar(file)).toBe("blob:owner-1");
+    expect(await mockApi.updateOwnerAvatar(file)).toBe("blob:owner-2");
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:owner-1");
+    expect((await mockApi.getServerSettings()).ownerAvatarUrl).toBe("blob:owner-2");
+
+    await mockApi.removeOwnerAvatar();
+    expect((await mockApi.getServerSettings()).ownerAvatarUrl).toBe("");
   });
 
   it("keeps one image per activity state beside the default one, like the server", async () => {

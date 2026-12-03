@@ -362,6 +362,20 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			// Same T-c826 ruling as PUT.
 			MCPExclude: true,
 		}),
+		Gated(principalOwner, routeDef{
+			Method:  http.MethodPut,
+			Path:    "/api/owner/avatar",
+			Handler: w.HandlePutOwnerAvatarApiOwnerAvatarPut,
+			// Owner ruling: the owner's own identity; no agent, admin
+			// included, may set or remove it, and it is off the MCP surface.
+			MCPExclude: true,
+		}),
+		Gated(principalOwner, routeDef{
+			Method:     http.MethodDelete,
+			Path:       "/api/owner/avatar",
+			Handler:    w.HandleDeleteOwnerAvatarApiOwnerAvatarDelete,
+			MCPExclude: true,
+		}),
 		Gated(principalAdminAgent, routeDef{
 			Method:  "POST",
 			Path:    "/api/members/{member_id}/activate",

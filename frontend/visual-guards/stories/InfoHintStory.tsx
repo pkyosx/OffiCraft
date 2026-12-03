@@ -62,7 +62,15 @@ export function InfoHintStory({ mode }: { mode: "settings" | "menu" | "dialog" |
               <button className="profile-pill" type="button">
                 <span className="profile-pill__name">使用者</span>
               </button>
-              <ProfileDropdown open onClose={() => {}} userName="使用者" setOwnerName={() => {}} />
+              <ProfileDropdown
+                open
+                onClose={() => {}}
+                userName="使用者"
+                setOwnerName={() => {}}
+                ownerAvatarUrl=""
+                uploadOwnerAvatar={async () => {}}
+                removeOwnerAvatar={async () => {}}
+              />
             </div>
           </div>
         </header>

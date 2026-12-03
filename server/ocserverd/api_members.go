@@ -288,7 +288,53 @@ func avatarStateParam(w http.ResponseWriter, state *string) (string, bool) {
 	return *state, true
 }
 
-// A fresh ava- id makes every replacement cache-safe.
+// readAvatarUpload validates a raw avatar body for the member and owner PUT
+// routes. ok=false means the refusal has been written. A fresh ava- id makes
+// every replacement cache-safe.
+func readAvatarUpload(w http.ResponseWriter, r *http.Request, mime, name *string) (ChatAttachment, bool) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxAvatarBytes+1))
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, "could not read avatar image")
+		return ChatAttachment{}, false
+	}
+	if len(raw) > maxAvatarBytes {
+		writeError(w, http.StatusRequestEntityTooLarge,
+			fmt.Sprintf("avatar image is too large (max %d bytes)", maxAvatarBytes))
+		return ChatAttachment{}, false
+	}
+	if len(raw) == 0 {
+		writeError(w, http.StatusUnprocessableEntity, "avatar image is empty")
+		return ChatAttachment{}, false
+	}
+	actualMime := sniffAttachmentMime(raw)
+	if !avatarMimeAllowed(actualMime) {
+		writeError(w, http.StatusUnprocessableEntity,
+			"avatar must be PNG, JPEG, WEBP or GIF raster bytes")
+		return ChatAttachment{}, false
+	}
+	if mime != nil {
+		declared := strings.TrimSpace(*mime)
+		if declared != "" && declared != actualMime {
+			writeError(w, http.StatusUnprocessableEntity,
+				fmt.Sprintf("avatar mime %q does not match image bytes %q", declared, actualMime))
+			return ChatAttachment{}, false
+		}
+	}
+	var filename *string
+	if name != nil {
+		trimmed := strings.TrimSpace(*name)
+		if trimmed != "" {
+			filename = &trimmed
+		}
+	}
+	return ChatAttachment{
+		ID:       "ava-" + newHexID(12),
+		Mime:     actualMime,
+		Data:     raw,
+		Filename: filename,
+	}, true
+}
+
 func (s *apiServer) HandlePutMemberAvatarApiMembersMemberIdAvatarPut(
 	w http.ResponseWriter,
 	r *http.Request,
@@ -313,46 +359,9 @@ func (s *apiServer) HandlePutMemberAvatarApiMembersMemberIdAvatarPut(
 	if !ok {
 		return
 	}
-	raw, err := io.ReadAll(io.LimitReader(r.Body, maxAvatarBytes+1))
-	if err != nil {
-		writeError(w, http.StatusUnprocessableEntity, "could not read avatar image")
+	avatar, ok := readAvatarUpload(w, r, params.Mime, params.Filename)
+	if !ok {
 		return
-	}
-	if len(raw) > maxAvatarBytes {
-		writeError(w, http.StatusRequestEntityTooLarge,
-			fmt.Sprintf("avatar image is too large (max %d bytes)", maxAvatarBytes))
-		return
-	}
-	if len(raw) == 0 {
-		writeError(w, http.StatusUnprocessableEntity, "avatar image is empty")
-		return
-	}
-	actualMime := sniffAttachmentMime(raw)
-	if !avatarMimeAllowed(actualMime) {
-		writeError(w, http.StatusUnprocessableEntity,
-			"avatar must be PNG, JPEG, WEBP or GIF raster bytes")
-		return
-	}
-	if params.Mime != nil {
-		declared := strings.TrimSpace(*params.Mime)
-		if declared != "" && declared != actualMime {
-			writeError(w, http.StatusUnprocessableEntity,
-				fmt.Sprintf("avatar mime %q does not match image bytes %q", declared, actualMime))
-			return
-		}
-	}
-	var filename *string
-	if params.Filename != nil {
-		trimmed := strings.TrimSpace(*params.Filename)
-		if trimmed != "" {
-			filename = &trimmed
-		}
-	}
-	avatar := ChatAttachment{
-		ID:       "ava-" + newHexID(12),
-		Mime:     actualMime,
-		Data:     raw,
-		Filename: filename,
 	}
 	if state == "" {
 		err = s.dal.ReplaceMemberAvatar(m.ID, avatar)
@@ -365,7 +374,7 @@ func (s *apiServer) HandlePutMemberAvatarApiMembersMemberIdAvatarPut(
 		return
 	}
 	s.publishMemberAvatarChanged(*m, requestTrigger(r))
-	writeJSON(w, http.StatusOK, memberAvatarResult(*m, state, avatar.ID, actualMime, filename))
+	writeJSON(w, http.StatusOK, memberAvatarResult(*m, state, avatar.ID, avatar.Mime, avatar.Filename))
 }
 
 func (s *apiServer) HandleDeleteMemberAvatarApiMembersMemberIdAvatarDelete(

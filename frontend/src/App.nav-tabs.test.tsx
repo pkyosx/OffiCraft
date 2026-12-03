@@ -130,6 +130,38 @@ describe("主導覽分頁", () => {
     await waitFor(() => expect(isLineIcon()).toBe(true));
   });
 
+  it("the account button and the account menu's header wear the owner's personal avatar over the theme's Owner picture, following another tab's upload and removal live", async () => {
+    let n = 0;
+    const { createObjectURL, revokeObjectURL } = URL;
+    URL.createObjectURL = vi.fn(() => `blob:owner-${++n}`);
+    URL.revokeObjectURL = vi.fn();
+    try {
+      localStorage.setItem(TOKEN_KEY, "live-owner-token");
+      await mockApi.putTheme({ id: "ceo", name: "CEO", colors: { "--color-bg": "#101018" }, avatars: { owner: SECRETS_IMG } });
+      renderApp();
+      act(() => ctx.setTheme("ceo"));
+      const pill = () => document.querySelector(".profile-pill__avatar img.avatar__img")?.getAttribute("src");
+      const header = () =>
+        screen.getByRole("button", { name: zh.mp.avatarsOpen }).querySelector("img.avatar__img")?.getAttribute("src");
+      await waitFor(() => expect(pill()).toBe(SECRETS_IMG));
+      fireEvent.click(document.querySelector(".profile-pill")!);
+      expect(header()).toBe(SECRETS_IMG);
+
+      await act(() => mockApi.updateOwnerAvatar(new File(["png"], "me.png", { type: "image/png" })));
+
+      await waitFor(() => expect(pill()).toBe("blob:owner-1"));
+      expect(header()).toBe("blob:owner-1");
+
+      await act(() => mockApi.removeOwnerAvatar());
+
+      await waitFor(() => expect(pill()).toBe(SECRETS_IMG));
+      expect(header()).toBe(SECRETS_IMG);
+    } finally {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    }
+  });
+
   it("the nav row is 辦公室 / 請示 / 任務 / 密鑰 / 收藏 / 傳承 / 監控, in that order", () => {
     renderApp();
     expect(tabLabels()).toEqual([

@@ -303,6 +303,30 @@ describe("httpApi · owner avatar mutations", () => {
     expect(method).toBe("DELETE");
     expect(body).toBeUndefined();
   });
+
+  it("the owner's own avatar PUTs the File bytes raw to /api/owner/avatar with source metadata, and DELETE sends no body", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ avatar_url: "/api/chat/attachment/ava-9", mime: "image/png", filename: "me.png" })
+    );
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+    await expect(httpApi.updateOwnerAvatar(new File([bytes], "me.png", { type: "image/png" }))).resolves.toBe(
+      "/api/chat/attachment/ava-9"
+    );
+    const calls = fetchMock.mock.calls as unknown as [Request][];
+    const req = calls[calls.length - 1][0];
+    const url = new URL(req.url);
+    expect([req.method, url.pathname, url.searchParams.get("filename"), url.searchParams.get("mime")]).toEqual([
+      "PUT", "/api/owner/avatar", "me.png", "image/png",
+    ]);
+    expect(req.headers.get("Content-Type")).toBe("application/octet-stream");
+    expect(new Uint8Array(await req.clone().arrayBuffer())).toEqual(bytes);
+
+    fetchMock.mockImplementation(async () => jsonResponse({ avatar_url: "" }));
+    await httpApi.removeOwnerAvatar();
+    const { url: deleted, method, body } = await lastRequest();
+    expect([deleted, method, body]).toEqual(["/api/owner/avatar", "DELETE", undefined]);
+  });
 });
 
 describe("httpApi · perf-light query contracts (T-2b9d/cf91/ec2c)", () => {

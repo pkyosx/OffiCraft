@@ -3003,6 +3003,13 @@ type OnboardingStepDTO struct {
 	Reason *string `json:"reason,omitempty"`
 }
 
+// OwnerAvatarDTO Narrow result of an owner-only mutation of the owner's personal avatar. “avatar_url“ is a newly minted authenticated blob path after upload and empty after removal; the changing blob id naturally cache-busts replacements.
+type OwnerAvatarDTO struct {
+	AvatarUrl string  `json:"avatar_url"`
+	Filename  *string `json:"filename,omitempty"`
+	Mime      *string `json:"mime,omitempty"`
+}
+
 // PasskeyDTO One owner passkey as the outside is allowed to see it. There is deliberately no field for the public key, the credential id, the sign counter or the AAGUID.
 type PasskeyDTO struct {
 	// CloneWarningTs Epoch seconds of the newest sign-in this passkey refused because its sign counter went backwards, which suggests the authenticator was cloned; null when that has never happened. The flag stays until the passkey is deleted.
@@ -4312,6 +4319,9 @@ type SettingsDTO struct {
 	// Onboarding The first-run onboarding report (T-ba62), or null when onboarding never ran on this database. Governance-gated (owner/admin) by virtue of living on GET /api/settings — a failed step's detail can carry local paths, so it must never reach the PUBLIC /api/auth/status probe.
 	Onboarding           *OnboardingReportDTO `json:"onboarding,omitempty"`
 	OutsourceMaxParallel *int                 `json:"outsource_max_parallel,omitempty"`
+
+	// OwnerAvatarUrl Authenticated URL of the owner's personal avatar, drawn wherever the cockpit pictures the owner. Empty means none; clients fall back to the active theme's owner avatar, then the built-in icon. Set and removed through `PUT` / `DELETE /api/owner/avatar`, never through `PATCH /api/settings`. Additive-optional for older clients.
+	OwnerAvatarUrl *string `json:"owner_avatar_url,omitempty"`
 
 	// OwnerName The owner's display nickname shown in the cockpit topbar profile pill (T-0b41). "" = never set — the pill falls back to the localized default label.
 	OwnerName *string `json:"owner_name,omitempty"`
@@ -5951,6 +5961,12 @@ type HandleGetMemberResumeSummaryApiMembersMemberIdResumeSummaryGetParams struct
 	IncludeDeleteNotices *string `form:"include_delete_notices,omitempty" json:"include_delete_notices,omitempty"`
 }
 
+// HandlePutOwnerAvatarApiOwnerAvatarPutParams defines parameters for HandlePutOwnerAvatarApiOwnerAvatarPut.
+type HandlePutOwnerAvatarApiOwnerAvatarPutParams struct {
+	Filename *string `form:"filename,omitempty" json:"filename,omitempty"`
+	Mime     *string `form:"mime,omitempty" json:"mime,omitempty"`
+}
+
 // HandleListReplyCardsApiReplyCardsGetParams defines parameters for HandleListReplyCardsApiReplyCardsGet.
 type HandleListReplyCardsApiReplyCardsGetParams struct {
 	Status   *string `form:"status,omitempty" json:"status,omitempty"`
@@ -7008,6 +7024,12 @@ type ServerInterface interface {
 	// Read an outsource member's boot-context preview (owner/admin).
 	// (GET /api/outsource-workers/{id}/boot-context)
 	HandleGetWorkerBootContextApiOutsourceWorkersIdBootContextGet(w http.ResponseWriter, r *http.Request, id string)
+	// Remove the owner's personal avatar (owner only).
+	// (DELETE /api/owner/avatar)
+	HandleDeleteOwnerAvatarApiOwnerAvatarDelete(w http.ResponseWriter, r *http.Request)
+	// Upload or replace the owner's personal avatar (owner only).
+	// (PUT /api/owner/avatar)
+	HandlePutOwnerAvatarApiOwnerAvatarPut(w http.ResponseWriter, r *http.Request, params HandlePutOwnerAvatarApiOwnerAvatarPutParams)
 	// Read the VAPID public key used to subscribe this owner's browser.
 	// (GET /api/push/public-key)
 	HandleGetPushPublicKeyApiPushPublicKeyGet(w http.ResponseWriter, r *http.Request)
@@ -10770,6 +10792,66 @@ func (siw *ServerInterfaceWrapper) HandleGetWorkerBootContextApiOutsourceWorkers
 	handler.ServeHTTP(w, r)
 }
 
+// HandleDeleteOwnerAvatarApiOwnerAvatarDelete operation middleware
+func (siw *ServerInterfaceWrapper) HandleDeleteOwnerAvatarApiOwnerAvatarDelete(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleDeleteOwnerAvatarApiOwnerAvatarDelete(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandlePutOwnerAvatarApiOwnerAvatarPut operation middleware
+func (siw *ServerInterfaceWrapper) HandlePutOwnerAvatarApiOwnerAvatarPut(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params HandlePutOwnerAvatarApiOwnerAvatarPutParams
+
+	// ------------- Optional query parameter "filename" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "filename", r.URL.Query(), &params.Filename, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "filename"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "filename", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "mime" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mime", r.URL.Query(), &params.Mime, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "mime"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mime", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandlePutOwnerAvatarApiOwnerAvatarPut(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleGetPushPublicKeyApiPushPublicKeyGet operation middleware
 func (siw *ServerInterfaceWrapper) HandleGetPushPublicKeyApiPushPublicKeyGet(w http.ResponseWriter, r *http.Request) {
 
@@ -13764,6 +13846,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/offboard", wrapper.HandleReplaceOffboardApiOffboardPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/offboard/reset", wrapper.HandleResetOffboardApiOffboardResetPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/outsource-workers/{id}/boot-context", wrapper.HandleGetWorkerBootContextApiOutsourceWorkersIdBootContextGet)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/owner/avatar", wrapper.HandleDeleteOwnerAvatarApiOwnerAvatarDelete)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/owner/avatar", wrapper.HandlePutOwnerAvatarApiOwnerAvatarPut)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/push/public-key", wrapper.HandleGetPushPublicKeyApiPushPublicKeyGet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/push/subscription", wrapper.HandleDeletePushSubscriptionApiPushSubscriptionDelete)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/push/subscription", wrapper.HandleCreatePushSubscriptionApiPushSubscriptionPost)

@@ -69,7 +69,7 @@
 ## 4. attachment、文件與 context
 
 - chat、task message、create/answer reply card 的四個 attachment 寫入面，都要先驗證全部 attachment（至少 `id` 與 `data_b64`）再寫任何 row；使用帶 attachments 的原子 DAL seam，不把 blob、message、card 拆成可留下半筆的多次呼叫。
-- 一般 blob reference、avatar reference、artifact reference 不可混用。avatar 是 stable member id 綁 `member.avatar_attachment_id`（預設圖）或 `member_avatar_state` 的一列（idle／waiting／busy 各一張）的單一 owner blob；replacement、remove 與 rollback 同 transaction 維護 pointer/blob，`member_avatar_state` 也要留在 `collectSurvivingBlobRefs` 裡。SSE 只發 delta，不攜帶圖片 bytes。
+- 一般 blob reference、avatar reference、artifact reference 不可混用。avatar 是 stable member id 綁 `member.avatar_attachment_id`（預設圖）或 `member_avatar_state` 的一列（idle／waiting／busy 各一張）的單一 owner blob；replacement、remove 與 rollback 同 transaction 維護 pointer/blob，`member_avatar_state` 也要留在 `collectSurvivingBlobRefs` 裡。owner 自己的頭像沒有成員列，pointer 是 `setting` 表的 `owner.avatar_attachment_id`，同樣規則、同樣要留在 `collectSurvivingBlobRefs` 裡。SSE 只發 delta，不攜帶圖片 bytes。
 - `GET /api/chat/attachments/{attachment_id}/share-link` 的授權在 mint seam（`principalMachine`），回傳 server-relative 的 path；blob GET 仍是 streaming／MCPExclude。不要把 share link 當成登入後的短期 URL。sig **沒有到期時間、也不能單條撤銷**，但 T-62 之後**不再是不可撤銷**：它由當時在簽的那把金鑰派生，那把金鑰離開簽章金鑰環（設定 › 簽章金鑰的「移除」）時，它簽過的每一條連結同時失效 —— 粗粒度、由人決定時機。`?sig=` 有**兩種**，另一種是比較連結（`GET /api/diff`，T-59），兩者的 HMAC 標籤刻意分開、不能互相冒用，但**派生的是同一把環上金鑰**，所以生死完全一致；domain separation 是分「哪一種授權」，不是分壽命。哪一列吃哪一種，由 `RouteSpec.ShareSig` 帶的 verifier 決定，不在這裡列。
 - 文件 history list 只回 metadata；body 用指定 kind + key 的 `get_document_version` 逐筆取，seed 用 `get_document_seed`。role definition、task manual SOP 的 restore 需要文件仍存在。SOP 自己一條有 cap/history 的序列，purpose、display、assignee 不在 version body 裡。文件跟著預設內容時（沒有覆蓋或覆蓋是 tombstone）snapshot 回 `{}`、不留版本，該狀態由 seed 那一列代表；舊資料裡的 tombstone 版本在 DAL 讀取時隱藏（list／get／restore／diff 都當不存在），不刪列。
 - context cap 的三個 key 是 duty、insight、manual SOP，各自 accessor，可調範圍 100 到 250000；`global_context` 與 `task.description` 不套這組 cap。長度單位是 Unicode rune，不是 byte。
@@ -83,7 +83,7 @@
 - hardware stale 會收回數值但保留 timestamp；runtimes stale 保留 map 並標 `runtime_capabilities_stale`，因為 placement 仍需要最後能力資訊。machines 的列集合由 active warden roster 決定，不由 telemetry keys 決定；離線仍在冊要列，removed 不列，telemetry 不會復活 removed machine。
 - `warden_shape` 是 warden 自報的 closed enum；`bin_status` 才是 server 以回報指紋和 embedded binary 比對出的結果。不要從另一個欄位推導缺席值。hardware 錯型別保留後由 read side 以 `hardware_invalid` 指名 fresh sample 的宣告鍵；runtimes 錯型別在 ingest 400，未宣告 hardware key 不算 invalid。
 - `GET /api/monitoring` 的 sessions = active staff + live outsource workers；每個 model、runtime、effort、machine 等 telemetry 欄都只讀該 actor 的自報值，沒有 roster/config fallback。reported launch facts 落 durable 欄位，re-exec 後仍在；outsource DTO 的 model/effort 仍是 owner intent，不能拿 monitoring 值回寫編輯設定。released worker 不在 sessions，但仍在 actors/cost。
-- avatar endpoint 的 owner gate、`MCPExclude`、warden/machine target 422、raw PNG/JPEG/WEBP/GIF magic bytes、256 KiB 上限與 `state` query（不帶＝預設圖，其他值 422）是現行 wire；一般成員寫入不得改 avatar pointer，專用 mutator 才能改，每次 replacement 產生新的 `ava-` id。
+- avatar endpoint（成員的與 `/api/owner/avatar`）的 owner gate、`MCPExclude`、warden/machine target 422（只有成員的）、raw PNG/JPEG/WEBP/GIF magic bytes、256 KiB 上限與 `state` query（不帶＝預設圖，其他值 422）是現行 wire；一般成員寫入不得改 avatar pointer，專用 mutator 才能改，每次 replacement 產生新的 `ava-` id。
 
 ## 6. command receipt 與操作可見性
 

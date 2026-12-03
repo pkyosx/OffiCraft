@@ -366,6 +366,7 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.updaterCheckIntervalSecs = auth.updaterCheckIntervalSecs
 	s.updaterAnnounceFeatures = auth.updaterAnnounceFeatures
 	s.ownerName = auth.ownerName
+	s.ownerAvatarAttachmentID = auth.ownerAvatarAttachmentID
 	s.pushContactEmail = auth.pushContactEmail
 	s.displayTheme = auth.displayTheme
 	s.displayLanguage = auth.displayLanguage

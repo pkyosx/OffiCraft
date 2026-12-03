@@ -2468,6 +2468,7 @@ export const en: Dict = {
     themeAvatarMember: "Staff avatar",
     themeAvatarOutsource: "Outsource avatar",
     themeAvatarOwner: "CEO avatar",
+    themeAvatarOwnerHint: "A personal avatar set in the account menu (top right) is shown instead.",
     themeAvatarAssistant: "Assistant avatar",
     themeAvatarChoose: "Choose image",
     themeAvatarClear: "Clear",

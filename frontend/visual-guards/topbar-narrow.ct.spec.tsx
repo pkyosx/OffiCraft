@@ -13,6 +13,7 @@ import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { NavTabsNarrowStory } from "./stories/NavTabsNarrowStory";
 import { OWNER_IMG } from "./stories/avatarKindImages";
+import { expectCentredIn } from "./centred";
 
 // The notification bell hides when no service worker registers or the browser
 // has refused notifications, which is how headless Chromium starts. Stubbing
@@ -139,6 +140,52 @@ for (const width of [1440, 390, 320]) {
     expect(m.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(m.page.client);
     expect(m.topbar.scroll, `${at} the topbar overflows`).toBeLessThanOrEqual(m.topbar.client);
     expect(m.actionsRight, `${at} the right-hand buttons run off screen`).toBeLessThanOrEqual(m.viewport);
+  });
+}
+
+for (const width of [390, 430]) {
+  test(`the account button wears the owner's personal avatar at 20x20, and the account menu's 40px avatar opens the 頭像 dialog with its upload and remove inside the screen @${width}`, async ({
+    mount,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await mount(<NavTabsNarrowStory personalAvatar />);
+    const picture = page.locator(".profile-pill__avatar img.avatar__img");
+    await expect(picture).toHaveAttribute("src", /^blob:/);
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+    const m = await measure(page);
+    const at = `[${width}px]`;
+    expectAccountSlot(m, at);
+    expect([m.account.picture?.width, m.account.picture?.height], `${at} the personal picture's size`).toEqual([20, 20]);
+
+    await page.locator(".profile-pill").click();
+    const avatarButton = page.getByRole("button", { name: "設定頭像" });
+    await expect(avatarButton.locator("img.avatar__img")).toHaveAttribute("src", /^blob:/);
+    const box = await avatarButton.boundingBox();
+    expect([box?.width, box?.height], `${at} the avatar button's tap target`).toEqual([40, 40]);
+    const menuPicture = await avatarButton.locator(".avatar").boundingBox();
+    expect([menuPicture?.width, menuPicture?.height], `${at} the menu avatar fills its button`).toEqual([40, 40]);
+    await expectCentredIn(avatarButton, "img.avatar__img", `${at} the menu picture`);
+
+    await avatarButton.click();
+    const dialog = page.getByRole("dialog", { name: "頭像" });
+    const dialogBox = await dialog.locator(".avatar-settings__box").boundingBox();
+    expect(dialogBox!.x, `${at} the dialog runs off the left edge`).toBeGreaterThanOrEqual(0);
+    expect(dialogBox!.x + dialogBox!.width, `${at} the dialog runs off the right edge`).toBeLessThanOrEqual(width);
+    for (const name of ["更換", "移除"]) {
+      const b = await dialog.getByRole("button", { name, exact: true }).boundingBox();
+      expect(b!.x, `${at} ${name} leaves the dialog`).toBeGreaterThanOrEqual(dialogBox!.x);
+      expect(b!.x + b!.width, `${at} ${name} leaves the dialog`).toBeLessThanOrEqual(dialogBox!.x + dialogBox!.width);
+    }
+    const after = await measure(page);
+    expect(after.page.scroll, `${at} the page scrolls sideways`).toBeLessThanOrEqual(after.page.client);
+
+    await dialog.getByRole("button", { name: "移除", exact: true }).click();
+    await expect(dialog.locator("img.avatar__img")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.locator(".profile-pill").click();
+    await expect(avatarButton.locator("svg.avatar__glyph")).toBeVisible();
+    await expectCentredIn(avatarButton, "svg.avatar__glyph", `${at} the menu's fallback glyph`);
   });
 }
 

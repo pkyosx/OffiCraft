@@ -226,6 +226,20 @@ import { client, handleUnauthorized } from "./client";
 // left here are the two schema-external `?token=` paths below (SSE downlink +
 // attachment URLs — they cannot carry a header).
 
+// Materialize the bytes before crossing openapi-fetch's schema boundary.
+// Passing a File object through a generated `string` body type is cross-realm
+// fragile (and can stringify to "[object File]"); ArrayBuffer is an unambiguous
+// BodyInit in browsers and tests alike.
+function readFileBytes(file: File): Promise<ArrayBuffer> {
+  return new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () =>
+      reject(reader.error ?? new Error("failed to read avatar file"));
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.readAsArrayBuffer(file);
+  });
+}
+
 // A gated attachment blob (`/api/chat/attachment/<id>`) is fetched by a bare
 // `<img src>` / download `<a href>`, which cannot carry an `Authorization`
 // header → the request would 401. PERMANENTLY HAND-WRITTEN — this is a URL
@@ -1044,17 +1058,7 @@ export const httpApi: Api = {
     file: File,
     state?: AvatarState,
   ): Promise<string> {
-    // Materialize the bytes before crossing openapi-fetch's schema boundary.
-    // Passing a File object through a generated `string` body type is
-    // cross-realm fragile (and can stringify to "[object File]"); ArrayBuffer
-    // is an unambiguous BodyInit in browsers and tests alike.
-    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () =>
-        reject(reader.error ?? new Error("failed to read avatar file"));
-      reader.onload = () => resolve(reader.result as ArrayBuffer);
-      reader.readAsArrayBuffer(file);
-    });
+    const bytes = await readFileBytes(file);
     const wire = unwrap(
       await client.PUT("/api/members/{member_id}/avatar", {
         params: {
@@ -1082,6 +1086,28 @@ export const httpApi: Api = {
         params: { path: { member_id: id }, query: { state } },
       }),
     );
+  },
+
+  async updateOwnerAvatar(file: File): Promise<string> {
+    const bytes = await readFileBytes(file);
+    const wire = unwrap(
+      await client.PUT("/api/owner/avatar", {
+        params: {
+          query: {
+            filename: file.name || undefined,
+            mime: file.type || undefined,
+          },
+        },
+        headers: { "Content-Type": "application/octet-stream" },
+        body: bytes as unknown as string,
+        bodySerializer: (body) => body as unknown as BodyInit,
+      }),
+    );
+    return wire.avatar_url ?? "";
+  },
+
+  async removeOwnerAvatar(): Promise<void> {
+    unwrap(await client.DELETE("/api/owner/avatar", {}));
   },
 
   async activateMember(

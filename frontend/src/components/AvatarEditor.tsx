@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { forwardRef, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
+import { fitAvatarFile } from "../lib/avatarFit";
 import {
   AVATAR_MIME_WHITELIST,
   AVATAR_STATES,
-  MAX_AVATAR_BYTES,
   type AvatarKind,
   type AvatarState,
 } from "../lib/themeBundle";
@@ -16,7 +16,6 @@ import "./card-head.css";
 import "./confirm-modal.css";
 import "./member-detail.css";
 
-const AVATAR_MIMES = new Set<string>(AVATAR_MIME_WHITELIST);
 const SLOT_SIZE = 52;
 
 interface AvatarEditorProps {
@@ -27,6 +26,7 @@ interface AvatarEditorProps {
   /** `state` undefined = the default image. */
   onUpload: (file: File, state?: AvatarState) => Promise<void>;
   onRemove: (state?: AvatarState) => Promise<void>;
+  defaultOnly?: boolean;
 }
 
 function AvatarSlot({
@@ -54,17 +54,18 @@ function AvatarSlot({
   async function choose(file?: File) {
     if (!file) return;
     setError("");
-    if (!AVATAR_MIMES.has(file.type)) {
-      setError(t.mp.avatarTypeError);
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      setError(t.mp.avatarTooLarge);
-      return;
-    }
     setBusy(true);
     try {
-      await onUpload(file);
+      const fitted = await fitAvatarFile(file);
+      if (fitted.kind === "unsupported") {
+        setError(t.mp.avatarTypeError);
+        return;
+      }
+      if (fitted.kind === "tooLarge") {
+        setError(t.mp.avatarTooLarge);
+        return;
+      }
+      await onUpload(fitted.file);
     } catch {
       setError(t.mp.avatarSaveError);
     } finally {
@@ -136,12 +137,12 @@ function AvatarSlot({
   );
 }
 
-/** Owner-only editor for one stable member id's personal images: the default
- * one and one per activity state. */
-export function AvatarEditor({ kind, src, stateSrcs, onUpload, onRemove }: AvatarEditorProps) {
+/** Owner-only editor for one avatar's personal images: the default one and,
+ * unless `defaultOnly`, one per activity state. */
+export function AvatarEditor({ kind, src, stateSrcs, onUpload, onRemove, defaultOnly }: AvatarEditorProps) {
   const { t } = useI18n();
   return (
-    <div className="avatar-editor" data-testid="avatar-editor">
+    <div className={`avatar-editor${defaultOnly ? " avatar-editor--single" : ""}`} data-testid="avatar-editor">
       <AvatarSlot
         label={t.mp.avatarSlotDefault}
         hint={src ? "" : t.mp.avatarSlotThemeHint}
@@ -150,7 +151,7 @@ export function AvatarEditor({ kind, src, stateSrcs, onUpload, onRemove }: Avata
         onUpload={(file) => onUpload(file)}
         onRemove={() => onRemove()}
       />
-      {AVATAR_STATES.map((state) => {
+      {defaultOnly ? null : AVATAR_STATES.map((state) => {
         const url = stateSrcs?.[state];
         return (
           <AvatarSlot
@@ -178,7 +179,7 @@ export function AvatarEditor({ kind, src, stateSrcs, onUpload, onRemove }: Avata
   );
 }
 
-function AvatarSettingsDialog({
+export function AvatarSettingsDialog({
   returnFocusTo,
   onClose,
   ...editor
@@ -244,26 +245,39 @@ function AvatarSettingsDialog({
   );
 }
 
-/** The identity avatar opens the four-slot editor in a dialog. */
-export function AvatarSettingsButton({ children, ...editor }: AvatarEditorProps & { children: ReactNode }) {
+/** The 設定頭像 button wrapping an identity avatar. `expanded` is left out
+ * where the button unmounts as its dialog opens. */
+export const AvatarSettingsOpenButton = forwardRef<
+  HTMLButtonElement,
+  { expanded?: boolean; onOpen: () => void; children: ReactNode }
+>(function AvatarSettingsOpenButton({ expanded, onOpen, children }, ref) {
   const { t } = useI18n();
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="avatar-settings__open"
+      aria-label={t.mp.avatarsOpen}
+      title={t.mp.avatarsOpen}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
+      data-testid="avatar-settings-open"
+      onClick={onOpen}
+    >
+      {children}
+    </button>
+  );
+});
+
+/** The identity avatar opens the avatar editor in a dialog. */
+export function AvatarSettingsButton({ children, ...editor }: AvatarEditorProps & { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        className="avatar-settings__open"
-        aria-label={t.mp.avatarsOpen}
-        title={t.mp.avatarsOpen}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        data-testid="avatar-settings-open"
-        onClick={() => setOpen(true)}
-      >
+      <AvatarSettingsOpenButton ref={buttonRef} expanded={open} onOpen={() => setOpen(true)}>
         {children}
-      </button>
+      </AvatarSettingsOpenButton>
       {open ? (
         <AvatarSettingsDialog
           {...editor}

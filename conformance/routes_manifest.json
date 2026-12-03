@@ -281,6 +281,20 @@
   },
   {
     "auth": "gated",
+    "mcp_tool": null,
+    "method": "DELETE",
+    "path": "/api/owner/avatar",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "PUT",
+    "path": "/api/owner/avatar",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
     "mcp_tool": "activate_member",
     "method": "POST",
     "path": "/api/members/{member_id}/activate",

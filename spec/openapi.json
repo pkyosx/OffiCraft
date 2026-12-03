@@ -4851,6 +4851,38 @@
         "title": "OnboardingStepDTO",
         "type": "object"
       },
+      "OwnerAvatarDTO": {
+        "additionalProperties": false,
+        "description": "Narrow result of an owner-only mutation of the owner's personal avatar. ``avatar_url`` is a newly minted authenticated blob path after upload and empty after removal; the changing blob id naturally cache-busts replacements.",
+        "properties": {
+          "avatar_url": {
+            "default": "",
+            "title": "Avatar Url",
+            "type": "string"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "mime": {
+            "default": "",
+            "title": "Mime",
+            "type": "string"
+          }
+        },
+        "required": [
+          "avatar_url"
+        ],
+        "title": "OwnerAvatarDTO",
+        "type": "object"
+      },
       "PasskeyDTO": {
         "additionalProperties": false,
         "description": "One owner passkey as the outside is allowed to see it. There is deliberately no field for the public key, the credential id, the sign counter or the AAGUID.",
@@ -8407,6 +8439,12 @@
           "outsource_max_parallel": {
             "title": "Outsource Max Parallel",
             "type": "integer"
+          },
+          "owner_avatar_url": {
+            "default": "",
+            "description": "Authenticated URL of the owner's personal avatar, drawn wherever the cockpit pictures the owner. Empty means none; clients fall back to the active theme's owner avatar, then the built-in icon. Set and removed through `PUT` / `DELETE /api/owner/avatar`, never through `PATCH /api/settings`. Additive-optional for older clients.",
+            "title": "Owner Avatar Url",
+            "type": "string"
           },
           "owner_name": {
             "default": "",
@@ -21961,6 +21999,154 @@
 
 
 
+    "/api/owner/avatar": {
+      "delete": {
+        "description": "- Removes the owner's personal avatar. Every place that draws the owner returns to the active theme's owner avatar, then the built-in icon.\n- Owner only: admins, ordinary agents and machine tokens cannot alter the owner's appearance.\n- Idempotent when there is no personal avatar.\n- Emits a `settings` event; a client holding the stream learns of this without polling.",
+        "operationId": "handle_delete_owner_avatar_api_owner_avatar_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerAvatarDTO"
+                }
+              }
+            },
+            "description": "Avatar removed, or already absent."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Authentication, authorization, or not-found error."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Remove the owner's personal avatar (owner only).",
+        "x-mcp": {
+          "include": false
+        }
+      },
+      "put": {
+        "description": "- The request body is the raw image bytes — not base64 and not multipart.\n- One image only: the owner has no activity state, so there is no `state` query.\n- PNG, JPEG, WEBP or GIF only (animated PNG, WEBP and GIF play as animations), at most 256 KiB decoded; SVG is rejected and a declared `mime` must match the bytes.\n- Owner only: admins, ordinary agents and machine tokens cannot change the owner's avatar.\n- Read it back as `owner_avatar_url` on `GET /api/settings`.\n- Emits a `settings` event; a client holding the stream learns of this without polling.",
+        "operationId": "handle_put_owner_avatar_api_owner_avatar_put",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "filename",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Filename"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mime",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Mime"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "title": "Body",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerAvatarDTO"
+                }
+              }
+            },
+            "description": "Avatar stored and pointer replaced atomically."
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Image exceeds the 256 KiB cap."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Empty, unsupported or mismatched image."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Authentication, authorization, or not-found error."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Upload or replace the owner's personal avatar (owner only).",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
     "/api/push/public-key": {
       "get": {
         "description": "- Returns the VAPID public key the owner's browser needs to create a push subscription.",

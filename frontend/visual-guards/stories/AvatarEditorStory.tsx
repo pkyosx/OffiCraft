@@ -127,3 +127,56 @@ export function AvatarEditorStory() {
     </I18nProvider>
   );
 }
+
+function ReceivedEditor({ testId, defaultOnly }: { testId: string; defaultOnly?: boolean }) {
+  const [received, setReceived] = useState("");
+  return (
+    <div data-testid={testId}>
+      <AvatarEditor
+        kind={defaultOnly ? "owner" : "staff"}
+        defaultOnly={defaultOnly}
+        onUpload={async (file, state) => {
+          const bitmap = await createImageBitmap(file);
+          const probe = document.createElement("canvas");
+          probe.width = bitmap.width;
+          probe.height = bitmap.height;
+          const ctx = probe.getContext("2d")!;
+          ctx.drawImage(bitmap, 0, 0);
+          const dominant = (fx: number, fy: number) => {
+            const [r, , b] = ctx.getImageData(Math.floor(bitmap.width * fx), Math.floor(bitmap.height * fy), 1, 1).data;
+            return r > b ? "red" : "blue";
+          };
+          const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+          setReceived(
+            JSON.stringify({
+              name: file.name,
+              type: file.type,
+              size: file.size,
+              head: Array.from(head, (b) => b.toString(16).padStart(2, "0")).join(""),
+              width: bitmap.width,
+              height: bitmap.height,
+              state: state ?? null,
+              corners: [dominant(0.1, 0.1), dominant(0.9, 0.1), dominant(0.1, 0.9)],
+            }),
+          );
+          bitmap.close();
+        }}
+        onRemove={async () => {}}
+      />
+      <output data-testid={`${testId}-received`}>{received}</output>
+    </div>
+  );
+}
+
+/** A member editor and the Owner's single-slot editor that print what they
+ * were asked to upload. */
+export function AvatarEditorFitStory() {
+  return (
+    <I18nProvider>
+      <main style={{ display: "grid", gap: 12, padding: 16 }}>
+        <ReceivedEditor testId="member-editor" />
+        <ReceivedEditor testId="owner-editor" defaultOnly />
+      </main>
+    </I18nProvider>
+  );
+}
