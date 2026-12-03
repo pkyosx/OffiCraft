@@ -3937,7 +3937,7 @@ func TestHandleSetTaskPriorityApiTasksTaskIdPriorityPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", `invalid request body: json: unknown field "urgency"`)
+		apiWantError(t, data, "validation_error", `invalid request body: unknown field "urgency". This tool does not accept it.`)
 	})
 
 	t.Run("a body that is not JSON answers 422", func(t *testing.T) {
@@ -3948,7 +3948,7 @@ func TestHandleSetTaskPriorityApiTasksTaskIdPriorityPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: unexpected end of JSON input")
+		apiWantError(t, data, "validation_error", "invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("an agent that is not the task's executor answers 403", func(t *testing.T) {
@@ -4334,7 +4334,7 @@ func TestHandlePostTaskMessageApiTasksTaskIdMessagePost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: unexpected end of JSON input")
+		apiWantError(t, data, "validation_error", "invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("a message carrying neither text nor an attachment answers 400", func(t *testing.T) {
@@ -8506,7 +8506,7 @@ func TestHandleReplaceTaskArtifactApiTasksTaskIdArtifactArtifactIdReplacePost(t 
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: unexpected end of JSON input")
+		apiWantError(t, data, "validation_error", "invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("a name over the character cap answers 400 naming both numbers", func(t *testing.T) {

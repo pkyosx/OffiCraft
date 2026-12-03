@@ -222,7 +222,7 @@ func TestHandleFetchThemeApiThemeFetchPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 		dashboard.wantFrames()
 	})
 

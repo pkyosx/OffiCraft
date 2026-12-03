@@ -324,7 +324,7 @@ func TestDecodeJSONBodyStrict(t *testing.T) {
 		apiWantValue(t, "ok", any(ok), any(false))
 		apiWantValue(t, "status", any(float64(rec.Code)), any(422))
 		apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
-			`invalid request body: json: unknown field "notes"`)
+			`invalid request body: unknown field "notes". This tool does not accept it.`)
 	})
 
 	t.Run("a required key the caller omitted answers false and names the field", func(t *testing.T) {
@@ -385,7 +385,7 @@ func TestDecodeJSONBodyKeys(t *testing.T) {
 		apiWantValue(t, "sent is nil", any(keys == nil), any(true))
 		apiWantValue(t, "status", any(float64(rec.Code)), any(422))
 		apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
-			`invalid request body: json: unknown field "notes"`)
+			`invalid request body: unknown field "notes". This tool does not accept it.`)
 	})
 
 	t.Run("an unknown key nested inside an edit is refused the same way, not silently dropped", func(t *testing.T) {
@@ -395,7 +395,7 @@ func TestDecodeJSONBodyKeys(t *testing.T) {
 		apiWantValue(t, "sent is nil", any(keys == nil), any(true))
 		apiWantValue(t, "status", any(float64(rec.Code)), any(422))
 		apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
-			`invalid request body: json: unknown field "old_text"`)
+			`invalid request body: unknown field "old_text". This tool does not accept it.`)
 	})
 
 	t.Run("a required key is refused 422 naming the field, and an empty body counts as omitting it", func(t *testing.T) {
@@ -412,14 +412,16 @@ func TestDecodeJSONBodyKeys(t *testing.T) {
 		apiWantError(t, apiHelpersWritten(t, recEmpty), "validation_error", "field required: edits")
 	})
 
-	t.Run("a body that is not JSON is refused 422 carrying the parser's own complaint", func(t *testing.T) {
-		_, keys, ok, rec := apiHelpersDecode(t, `{{{`, "edits")
+	t.Run("a body that is not JSON, or is cut short, is refused 422 saying so without quoting the parser", func(t *testing.T) {
+		for _, body := range []string{`{{{`, `{"edits":[{"old":"sk-live-123`} {
+			_, keys, ok, rec := apiHelpersDecode(t, body, "edits")
 
-		apiWantValue(t, "ok", any(ok), any(false))
-		apiWantValue(t, "sent is nil", any(keys == nil), any(true))
-		apiWantValue(t, "status", any(float64(rec.Code)), any(422))
-		apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			apiWantValue(t, "ok", any(ok), any(false))
+			apiWantValue(t, "sent is nil", any(keys == nil), any(true))
+			apiWantValue(t, "status", any(float64(rec.Code)), any(422))
+			apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
+				"invalid request body: the arguments are not valid JSON.")
+		}
 	})
 
 	t.Run("two JSON values back to back are refused rather than the first one being taken", func(t *testing.T) {
@@ -429,7 +431,61 @@ func TestDecodeJSONBodyKeys(t *testing.T) {
 		apiWantValue(t, "sent is nil", any(keys == nil), any(true))
 		apiWantValue(t, "status", any(float64(rec.Code)), any(422))
 		apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
-			"invalid request body: invalid character '{' after top-level value")
+			"invalid request body: the arguments are not valid JSON.")
+	})
+
+	t.Run("a value of the wrong JSON kind is refused 422 naming the field path, the kind received and the shape wanted, never the value", func(t *testing.T) {
+		for _, tc := range []struct{ body, message string }{
+			{`{"edits":"[]"}`, `invalid request body: field "edits" received a string, but it must be an array. ` +
+				`Send the JSON value itself, not a quoted string.`},
+			{`{"edits":["sk-live-123"]}`, `invalid request body: field "edits[0]" received a string, but it must be an object. ` +
+				`Send the JSON value itself, not a quoted string.`},
+			{`{"edits":[{"old":"a"},{"old":42}]}`, `invalid request body: field "edits[1].old" received a number, but it must be a string or null.`},
+			{`{"edits":[],"allow_shrink":"true"}`, `invalid request body: field "allow_shrink" received a string, but it must be a boolean or null. ` +
+				`Send the JSON value itself, not a quoted string.`},
+			{`{"edits":{}}`, `invalid request body: field "edits" received an object, but it must be an array.`},
+			{`["sk-live-123"]`, `invalid request body: received an array, but the body must be a JSON object.`},
+		} {
+			_, keys, ok, rec := apiHelpersDecode(t, tc.body, "edits")
+
+			apiWantValue(t, tc.body+" ok", any(ok), any(false))
+			apiWantValue(t, tc.body+" sent is nil", any(keys == nil), any(true))
+			apiWantValue(t, tc.body+" status", any(float64(rec.Code)), any(422))
+			apiWantError(t, apiHelpersWritten(t, rec), "validation_error", tc.message)
+		}
+	})
+
+	t.Run("integers, map values and fixed-size targets are named in JSON words with their index or key; out-of-range numbers and unusual map keys are named plainly", func(t *testing.T) {
+		type probe struct {
+			Count  int            `json:"count"`
+			Small  *uint8         `json:"small"`
+			Ratio  float64        `json:"ratio"`
+			Limits map[string]int `json:"limits"`
+			Pair   [2]bool        `json:"pair"`
+			Pct    any            `json:"pct"`
+		}
+		for _, tc := range []struct{ body, message string }{
+			{`{"count":1.5}`, `invalid request body: field "count" received a number, but it must be an integer.`},
+			{`{"small":300}`, `invalid request body: field "small" received a number that is out of range for this field.`},
+			{`{"small":-1}`, `invalid request body: field "small" received a number that is out of range for this field.`},
+			{`{"ratio":1e400}`, `invalid request body: field "ratio" received a number that is out of range for this field.`},
+			{`{"pct":1e400}`, `invalid request body: field "pct" received a number that is out of range for this field.`},
+			{`{"limits":{"cpu":"4"}}`, `invalid request body: field "limits.cpu" received a string, but it must be an integer. ` +
+				`Send the JSON value itself, not a quoted string.`},
+			{`{"limits":{"a\" b.c\n":"4"}}`, `invalid request body: field "limits[\"a\\\" b.c\\n\"]" received a string, but it must be an integer. ` +
+				`Send the JSON value itself, not a quoted string.`},
+			{`{"pair":[true,1]}`, `invalid request body: field "pair[1]" received a number, but it must be a boolean.`},
+		} {
+			var dst probe
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest("POST", "/api/probe", strings.NewReader(tc.body))
+
+			_, ok := decodeJSONBodyKeys(rec, req, &dst)
+
+			apiWantValue(t, tc.body+" ok", any(ok), any(false))
+			apiWantValue(t, tc.body+" status", any(float64(rec.Code)), any(422))
+			apiWantError(t, apiHelpersWritten(t, rec), "validation_error", tc.message)
+		}
 	})
 }
 
@@ -1342,7 +1398,7 @@ func TestDecodeJSONBody(t *testing.T) {
 		}
 		apiWantValue(t, "status", any(float64(rec.Code)), any(422))
 		apiWantError(t, apiHelpersWritten(t, rec), "validation_error",
-			`invalid request body: json: unknown field "notes"`)
+			`invalid request body: unknown field "notes". This tool does not accept it.`)
 	})
 }
 

@@ -1241,7 +1241,7 @@ func TestSetLoreEntryScope(t *testing.T) {
 	t.Run("a body carrying scope_key or missing scope_kind is 422", func(t *testing.T) {
 		e := seedScopedLore(t, st.api, staff, "", "壞掉的請求")
 		for _, tc := range []struct{ body, msg string }{
-			{`{"scope_kind":"everyone","scope_key":"x"}`, `invalid request body: json: unknown field "scope_key"`},
+			{`{"scope_kind":"everyone","scope_key":"x"}`, `invalid request body: unknown field "scope_key". This tool does not accept it.`},
 			{`{}`, "field required: scope_kind"},
 		} {
 			status, data := apiJSON(t, st.h, "POST", "/api/lore/"+e.ID+"/scope", st.admin, tc.body)
@@ -1557,7 +1557,9 @@ func TestWriteLoreToolCallWithoutATypeHandsTheAgentTheFiveValues(t *testing.T) {
 	want := `{"error":{"code":"validation_error","message":"lore_type is required — nothing was written. ` +
 		`Set it to the entry's type: instruction_conflict (instruction conflict), instruction_supplement (instruction supplement), ` +
 		`owner_decision (owner decision), owner_preference (owner preference) or other. ` +
-		`Put the type in lore_type, not as a prefix in the title."}}`
+		`Put the type in lore_type, not as a prefix in the title. To see how to call this tool, read its input schema ` +
+		`before retrying: in Claude Code, call ToolSearch with query \"select:mcp__officraft__write_lore_entry\"; ` +
+		`in other runtimes, read the \"write_lore_entry\" entry returned by MCP tools/list."}}`
 	if len(content) != 1 || first["type"] != "text" || first["text"] != want {
 		t.Fatalf("the agent must receive the whole refusal, got %v", content)
 	}
@@ -1989,7 +1991,7 @@ func TestEditLoreEntry(t *testing.T) {
 				`lore_type must be one of instruction_conflict, instruction_supplement, owner_decision, ` +
 					`owner_preference or other — got ""; nothing was written`},
 			{"a field the edit does not take", st.user, `{"title":"新","state":"retired"}`, http.StatusUnprocessableEntity,
-				"validation_error", `invalid request body: json: unknown field "state"`},
+				"validation_error", `invalid request body: unknown field "state". This tool does not accept it.`},
 			{"a warden", warden, `{"title":"機器改"}`, http.StatusForbidden, "forbidden", "principal not permitted"},
 			{"no credential", "", `{"title":"沒人改"}`, http.StatusUnauthorized, "unauthorized", "missing credentials"},
 		} {

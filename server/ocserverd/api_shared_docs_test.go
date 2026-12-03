@@ -467,7 +467,7 @@ func TestHandleReplaceSharedDocApiSharedDocsDocIdReplacePost(t *testing.T) {
 		{"a blank name answers 400", `{"name":" ","attachment_id":"att-000000000000"}`, "validation_error",
 			"name cannot be blank: omit it to keep the current name", 400},
 		{"an unknown field answers 422", `{"kind":"link"}`, "validation_error",
-			`invalid request body: json: unknown field "kind"`, 422},
+			`invalid request body: unknown field "kind". This tool does not accept it.`, 422},
 	}
 	for _, tc := range refusals {
 		t.Run(tc.name, func(t *testing.T) {

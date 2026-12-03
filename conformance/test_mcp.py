@@ -280,6 +280,15 @@ def _text(result: dict[str, Any]) -> str:
     return item["text"]
 
 
+def _usage_hint(tool: str) -> str:
+    """spec §3.3: the sentence a tools/call validation_error message ends with."""
+    return (
+        "To see how to call this tool, read its input schema before retrying: in "
+        f'Claude Code, call ToolSearch with query "select:mcp__officraft__{tool}"; '
+        f'in other runtimes, read the "{tool}" entry returned by MCP tools/list.'
+    )
+
+
 def test_call_get_route_list_result(client, owner_token) -> None:
     """GET tool returning a top-level ARRAY: isError false, text carries the
     raw JSON, structuredContent MUST be ABSENT (spec §3.3)."""
@@ -345,7 +354,8 @@ def test_call_write_route_validation_is_the_handler_s(client, owner_token) -> No
     assert body["error"]["code"] == "validation_error", body
     assert body["error"]["message"] == (
         "a staff member requires a role_key; hire the member through "
-        "POST /api/roles, which mints a role and its member together"
+        "POST /api/roles, which mints a role and its member together. "
+        + _usage_hint("hire_member")
     ), body
 
 
@@ -363,7 +373,9 @@ def test_call_write_route_rejects_unknown_role_without_hiring(client, owner_toke
     assert result["isError"] is True, result
     body = json.loads(_text(result))
     assert body["error"]["code"] == "validation_error", body
-    assert body["error"]["message"] == "role 'conf-mcp-no-such-role' not found", body
+    assert body["error"]["message"] == (
+        "role 'conf-mcp-no-such-role' not found. " + _usage_hint("hire_member")
+    ), body
     after = json.loads(_text(_call(client, owner_token, "get_members", {})))
     assert len(after) == len(before), (len(before), len(after))
 
@@ -411,8 +423,40 @@ def test_call_missing_path_param_returns_precise_validation(
     assert result["isError"] is True, result
     body = json.loads(_text(result))
     assert body["error"]["code"] == "validation_error", body
-    assert body["error"]["message"] == "field required: member_id", body
+    assert body["error"]["message"] == (
+        "field required: member_id. " + _usage_hint("activate_member")
+    ), body
     assert result["structuredContent"] == body
+
+
+def test_call_type_mismatch_names_the_field_and_only_the_tool_reply_ends_with_the_usage_hint(
+    client, agent_a
+) -> None:
+    """spec §3.3: the same refused body reads the same over REST and MCP, and
+    only the tools/call reply ends with where to read the input schema."""
+    arguments = {
+        "kind": "decision",
+        "summary": "linked_task sent as text",
+        "options": [{"text": "a"}],
+        "linked_task": "null",
+    }
+    message = (
+        'invalid request body: field "linked_task" received a string, but it must '
+        "be an object or null. Send the JSON value itself, not a quoted string."
+    )
+
+    result = _call(client, agent_a.token, "create_reply_card", arguments)
+    assert result["isError"] is True, result
+    body = json.loads(_text(result))
+    assert body == {"error": {
+        "code": "validation_error",
+        "message": message + " " + _usage_hint("create_reply_card"),
+    }}, body
+    assert result["structuredContent"] == body
+
+    rest = client.post("/api/reply-cards", json=arguments, headers=_auth(agent_a.token))
+    assert rest.status_code == 422, f"{rest.status_code} {rest.text}"
+    assert rest.json() == {"error": {"code": "validation_error", "message": message}}, rest.text
 
 
 @pytest.mark.parametrize("value", [".", "..", "../members", "../roles"])
@@ -424,7 +468,9 @@ def test_call_path_param_rejects_route_reinterpretation(
     assert result["isError"] is True, result
     body = json.loads(_text(result))
     assert body["error"]["code"] == "validation_error", body
-    assert body["error"]["message"] == "invalid path: type_key", body
+    assert body["error"]["message"] == (
+        "invalid path: type_key. " + _usage_hint("get_task_manual")
+    ), body
     assert result["structuredContent"] == body
 
 

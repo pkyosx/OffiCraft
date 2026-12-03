@@ -192,6 +192,53 @@ func (s *apiServer) loopbackCall(r *http.Request, method, reqPath, rawQuery stri
 	return rec.status, rec.body.Bytes(), nil
 }
 
+// withToolUsageHint (spec/mcp.md §3.3) belongs to tools/call only: the REST
+// reply, which the web UI and ocagent read, must stay without the sentence.
+func withToolUsageHint(tool string, status int, raw []byte) []byte {
+	if status != http.StatusBadRequest && status != http.StatusUnprocessableEntity {
+		return raw
+	}
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal(raw, &envelope) != nil {
+		return raw
+	}
+	var refusal map[string]json.RawMessage
+	if json.Unmarshal(envelope["error"], &refusal) != nil {
+		return raw
+	}
+	var code, message string
+	if json.Unmarshal(refusal["code"], &code) != nil || code != "validation_error" {
+		return raw
+	}
+	if json.Unmarshal(refusal["message"], &message) != nil {
+		return raw
+	}
+	separator := " "
+	if !strings.HasSuffix(message, ".") && !strings.HasSuffix(message, "?") && !strings.HasSuffix(message, "!") {
+		separator = ". "
+	}
+	hinted, err := json.Marshal(message + separator + toolUsageHint(tool))
+	if err != nil {
+		return raw
+	}
+	refusal["message"] = hinted
+	if envelope["error"], err = json.Marshal(refusal); err != nil {
+		return raw
+	}
+	out, err := json.Marshal(envelope)
+	if err != nil {
+		return raw
+	}
+	return out
+}
+
+// toolUsageHint is Owner-approved wording; keep it verbatim.
+func toolUsageHint(tool string) string {
+	return `To see how to call this tool, read its input schema before retrying: in Claude Code, ` +
+		`call ToolSearch with query "select:mcp__officraft__` + tool + `"; in other runtimes, ` +
+		`read the "` + tool + `" entry returned by MCP tools/list.`
+}
+
 // callToolResult (spec/mcp.md §3.3): a route 4xx is a successful JSON-RPC result
 // with isError, never a JSON-RPC error; numbers stay json.Number so the
 // structuredContent re-marshal is literal-exact.

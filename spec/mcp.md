@@ -55,10 +55,12 @@ path / query / body:
 1. **Path params**: for each `{param}` in the route's path template, pop that key from
    `arguments` and substitute `str(value)` into the path. A missing, `null`, empty, or
    whitespace-only string path value MUST return a tool result with `isError: true` and the
-   REST-style 422 `validation_error` envelope (`field required: <param>`); it MUST NOT be
+   REST-style 422 `validation_error` envelope (`field required: <param>`, followed by the
+   §3.3 closing sentence); it MUST NOT be
    substituted as an empty segment. Non-empty path values containing `/`, or equal to
    `.` or `..`, MUST return a tool result with `isError: true` and the REST-style 422
-   `validation_error` envelope (`invalid path: <param>`); they MUST NOT reach loopback
+   `validation_error` envelope (`invalid path: <param>`, followed by the §3.3 closing
+   sentence); they MUST NOT reach loopback
    dispatch. Other non-empty path values continue to reach the loopback path handling,
    which still applies its existing `path.Clean` before dispatch.
 2. **GET routes**: every remaining non-`None` key becomes a query parameter
@@ -93,7 +95,20 @@ The sub-response `(status, raw_body)` wraps into a `CallToolResult`:
 ```
 
 - `content` MUST be a single text item carrying the raw response body (empty string for an
-  empty body).
+  empty body), with one exception: when the route answered 400 or 422 with the error
+  envelope whose `code` is `"validation_error"`, its `message` MUST end with this
+  sentence, `<tool>` being the called tool's name:
+
+  `To see how to call this tool, read its input schema before retrying: in Claude Code, call ToolSearch with query "select:mcp__officraft__<tool>"; in other runtimes, read the "<tool>" entry returned by MCP tools/list.`
+
+  It is separated from the route's message by a space, or by `. ` when that message does
+  not already end in `.`, `?` or `!`. The sentence goes on every such refusal, not only
+  on those about the arguments' shape (a type mismatch, an unknown field, a missing
+  required field, arguments that are not valid JSON): a handler's own refusal that
+  answers 400/422 `validation_error` for another reason, such as content over a size
+  cap, carries it too. Everything else in the envelope stays as the route wrote it, and
+  the sentence MUST NOT appear on any other status or code or on the REST response
+  itself (only `tools/call` adds it).
 - `isError` MUST be `status >= 400`. A 4xx/5xx from the route (401/403/404/409/422 …) is a
   **successful JSON-RPC result with `isError: true`** — never a JSON-RPC error.
 - `structuredContent` MUST be present **iff** the body parses as a JSON **object**. A

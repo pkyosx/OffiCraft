@@ -1722,7 +1722,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character 'o' in literal null (expecting 'u')")
+			"invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("a request without a token answers 401", func(t *testing.T) {

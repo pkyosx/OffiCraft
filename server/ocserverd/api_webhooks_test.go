@@ -274,7 +274,7 @@ func TestHandleCreateWebhookApiMembersMemberIdWebhooksPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: json: unknown field \"note\"")
+		apiWantError(t, data, "validation_error", "invalid request body: unknown field \"note\". This tool does not accept it.")
 		apiWantWebhookList(t, h, owner, "kip")
 	})
 
@@ -286,7 +286,7 @@ func TestHandleCreateWebhookApiMembersMemberIdWebhooksPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character 'o' in literal null (expecting 'u')")
+			"invalid request body: the arguments are not valid JSON.")
 		apiWantWebhookList(t, h, owner, "kip")
 	})
 
@@ -460,7 +460,7 @@ func TestHandleUpdateWebhookApiMembersMemberIdWebhooksEndpointIdPatch(t *testing
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: json: unknown field \"endpoint_id\"")
+		apiWantError(t, data, "validation_error", "invalid request body: unknown field \"endpoint_id\". This tool does not accept it.")
 		apiWantWebhookList(t, h, owner, "kip", apiWebhookAlertsRow(minted))
 	})
 

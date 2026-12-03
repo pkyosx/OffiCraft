@@ -983,6 +983,49 @@ func TestHandleCreateReplyCardApiReplyCardsPost(t *testing.T) {
 		apiTestWantNoReplyCards(t, h, owner)
 	})
 
+	t.Run("a value of the wrong JSON kind answers 422 naming the field and opens no card", func(t *testing.T) {
+		for _, tc := range []struct{ body, message string }{
+			{`{"kind":"decision","summary":"s","options":[{"text":"出"}],"linked_task":"null"}`,
+				`invalid request body: field "linked_task" received a string, but it must be an object or null. ` +
+					`Send the JSON value itself, not a quoted string.`},
+			{`{"kind":"decision","summary":"s","options":"[{\"text\":\"出\"}]","linked_task":null}`,
+				`invalid request body: field "options" received a string, but it must be an array. ` +
+					`Send the JSON value itself, not a quoted string.`},
+			{`{"kind":"decision","summary":"s","options":[{"text":"出","ai_pick":"yes"}],"linked_task":null}`,
+				`invalid request body: field "options[0].ai_pick" received a string, but it must be a boolean or null. ` +
+					`Send the JSON value itself, not a quoted string.`},
+		} {
+			api, h, _, owner := newAPITestServer(t)
+			agent := apiTestAgentToken(t, api, "mira", "")
+			dashboard := apiTestListen(t, api, "")
+
+			status, data := apiJSON(t, h, "POST", "/api/reply-cards", agent, tc.body)
+			if status != 422 {
+				t.Fatalf("%s: want 422, got %d (%v)", tc.body, status, data)
+			}
+			apiWantError(t, data, "validation_error", tc.message)
+			dashboard.wantFrames()
+			apiTestWantNoReplyCards(t, h, owner)
+		}
+	})
+
+	t.Run("a summary sent as the text null is stored as that text", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "mira", "")
+
+		status, data := apiJSON(t, h, "POST", "/api/reply-cards", agent,
+			`{"kind":"decision","summary":"null","options":[{"text":"出"}],"linked_task":null}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		cardID, _ := data["id"].(string)
+		status, card := apiJSON(t, h, "GET", "/api/reply-cards/"+cardID, owner, "")
+		if status != 200 {
+			t.Fatalf("read back: want 200, got %d (%v)", status, card)
+		}
+		apiWantValue(t, "summary", card["summary"], "null")
+	})
+
 	t.Run("an omitted summary key answers 422 and opens no card", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "mira", "")
@@ -3355,9 +3398,11 @@ func TestHandleSnoozeReplyCardApiReplyCardsCardIdSnoozePut(t *testing.T) {
 
 	for _, tc := range []struct{ name, body, message string }{
 		{"a body without snoozed_until_ts", `{}`, "field required: snoozed_until_ts"},
-		{"an unknown key", `{"snoozed_until_ts":null,"id":"rc-1"}`, `invalid request body: json: unknown field "id"`},
+		{"an unknown key", `{"snoozed_until_ts":null,"id":"rc-1"}`,
+			`invalid request body: unknown field "id". This tool does not accept it.`},
 		{"a time sent as text", `{"snoozed_until_ts":"tomorrow"}`,
-			"invalid request body: json: cannot unmarshal string into Go struct field ReplyCardSnoozeUpdateDTO.snoozed_until_ts of type float64"},
+			`invalid request body: field "snoozed_until_ts" received a string, but it must be a number or null. ` +
+				`Send the JSON value itself, not a quoted string.`},
 	} {
 		t.Run(tc.name+" answers 422 and leaves the card as it was", func(t *testing.T) {
 			api, h, _, owner := newAPITestServer(t)

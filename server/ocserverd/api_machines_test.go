@@ -1450,7 +1450,7 @@ func TestHandleClaimMachineTokenApiMachinesClaimPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: unexpected end of JSON input")
+		apiWantError(t, data, "validation_error", "invalid request body: the arguments are not valid JSON.")
 	})
 }
 
@@ -2785,7 +2785,7 @@ func TestHandleUpdateAccountApiAccountsAccountIdPatch(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", `invalid request body: json: unknown field "note"`)
+		apiWantError(t, data, "validation_error", `invalid request body: unknown field "note". This tool does not accept it.`)
 		apiTestWantAccountAliases(t, d, map[string]string{})
 	})
 
@@ -2889,7 +2889,7 @@ func TestHandleUpdateMachineApiMachinesMachineIdPatch(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", `invalid request body: json: unknown field "note"`)
+		apiWantError(t, data, "validation_error", `invalid request body: unknown field "note". This tool does not accept it.`)
 		apiTestWantMachineDisplayName(t, h, owner, ServerSelfHost, "This server")
 	})
 
