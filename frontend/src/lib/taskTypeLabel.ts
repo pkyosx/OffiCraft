@@ -7,6 +7,7 @@ const BUILTIN_TYPE_NAME_LEAF = new Map<string, BuiltinTypeNameLeaf>([
   ["builtin-role-design", "roleDesign"],
   ["builtin-task-manual-design", "taskManualDesign"],
   ["builtin-remote-access", "remoteAccess"],
+  ["builtin-github-discussions", "githubDiscussions"],
 ]);
 
 /** A task type's display label. The server now ships the built-in types under

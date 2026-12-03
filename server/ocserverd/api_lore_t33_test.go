@@ -1669,6 +1669,7 @@ func TestListLoreBudgets(t *testing.T) {
 			budgetTarget("manual", "builtin-remote-access", 12, 0, 0, 0),
 			budgetTarget("manual", "builtin-role-design", 12, 0, 0, 0),
 			budgetTarget("manual", "builtin-task-manual-design", 12, 0, 0, 0),
+			budgetTarget("manual", "builtin-github-discussions", 12, 0, 0, 0),
 			budgetTarget("manual", "tm-budget", 12, 10, 3, 1),
 		}})
 	})
@@ -1686,6 +1687,7 @@ func TestListLoreBudgets(t *testing.T) {
 			budgetTarget("manual", "builtin-remote-access", 12, 0, 0, 0),
 			budgetTarget("manual", "builtin-role-design", 12, 0, 0, 0),
 			budgetTarget("manual", "builtin-task-manual-design", 12, 0, 0, 0),
+			budgetTarget("manual", "builtin-github-discussions", 12, 0, 0, 0),
 			budgetTarget("manual", "tm-budget", 12, 10, 3, 1),
 		}})
 		apiWantBody(t, droppedByTitle(t, "scope_kind=agent&scope_key=m-scope-user"), map[string]any{
