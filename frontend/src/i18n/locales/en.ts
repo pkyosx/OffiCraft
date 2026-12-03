@@ -2365,7 +2365,7 @@ export const en: Dict = {
     statusUnknown: "Cannot tell",
     reasonNeverRan: "No scheduled backup has ever produced a retreat point.",
     reasonStale:
-      "The newest scheduled backup is past its freshness window \u2014 the schedule may have stopped.",
+      "The newest scheduled backup is older than the failure threshold \u2014 the schedule may have stopped.",
     reasonFailed:
       "The most recent scheduled backup failed or was skipped, so no new retreat point was created.",
     reasonUnknown:
@@ -2374,8 +2374,36 @@ export const en: Dict = {
       "The backup status could not be loaded from the server, so whether you have a retreat point is unknown.",
     newestLabel: "Newest scheduled backup",
     newestNever: "never",
+    scheduleIntervalLabel: "Scheduled backup interval",
+    scheduleUnavailable: "Not available",
+    nextScheduledLabel: "Next scheduled backup (approx.)",
+    nextScheduledUnavailable: "Not available",
+    retentionLabel: "Retention per pool",
+    retentionSummary: (count: number) => `Up to ${count} backups per pool`,
+    retentionUnavailable: "Retention setting could not be read",
+    retentionCleanupHint:
+      "Backups above the limit are permanently deleted when the next backup finishes.",
+    routinePoolLabel: "Scheduled and manual backups",
+    preMigrationPoolLabel: "Pre-upgrade backups",
+    poolInventoryUnavailable: "The backup list is not available",
+    poolCount: (count: number) => `${count} currently stored`,
+    poolEmpty: "No backups stored",
+    showBackupList: "Show backup list",
+    hideBackupList: "Hide backup list",
+    oldestLabel: "Oldest",
+    oldestUnavailable: "Time unavailable",
+    backupTimeLabel: "Backup time",
+    backupTimeUnavailable: "Time unavailable",
+    backupTypeLabel: "Type",
+    backupTypeScheduled: "Scheduled",
+    backupTypeManual: "Manual",
+    backupTypePremigration: "Pre-upgrade",
+    serverVersionLabel: "Server version",
+    serverVersionUnrecorded: "Not recorded",
     sinceLabel: "Failing for",
-    staleAfterLabel: "Freshness window",
+    failureThresholdLabel: "Failure threshold",
+    failureThresholdHint:
+      "The status changes to failing when the newest scheduled backup is older than this.",
     detailLabel: "Server diagnostic",
     ago: "ago",
     loading: "Loading\u2026",
@@ -2777,7 +2805,7 @@ export const en: Dict = {
     // person who needs them is the one turning the knob.
     backupRetain: "Backups kept",
     backupRetainSub:
-      "How many data backups to keep (1–20, counted in backups, not days); anything past this number is permanently deleted at the next backup. Routine and pre-upgrade backups each keep this many, so there can be up to twice as many in all.",
+      "How many data backups to keep (1–20, counted in backups, not days). Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
     backupRetainUnit: "backups",
     // T-122 (+ the lore list, T-33): the three suggested-reply lists. One row
     // per box and not one shared row, deliberately — answering a reply card,

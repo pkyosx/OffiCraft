@@ -50,8 +50,9 @@ const (
 
 	backupStaleFactor = 2
 
-	backupFilePrefix = "officraft-"
-	backupFileSuffix = ".db"
+	backupFilePrefix   = "officraft-"
+	backupFileSuffix   = ".db"
+	backupGitSHASuffix = ".git-sha"
 )
 
 type backupReason string
@@ -84,6 +85,11 @@ func backupPoolOf(name string) backupPool {
 
 func backupReasonIn(name string) backupReason {
 	rest := strings.TrimSuffix(strings.TrimPrefix(name, backupFilePrefix), backupFileSuffix)
+	for _, reason := range []backupReason{backupReasonScheduled, backupReasonManual, backupReasonPreMigration} {
+		if strings.HasSuffix(rest, "-"+string(reason)) {
+			return reason
+		}
+	}
 	parts := strings.Split(rest, "-")
 	if len(parts) < 3 {
 		return ""
@@ -91,8 +97,33 @@ func backupReasonIn(name string) backupReason {
 	return backupReason(strings.Join(parts[2:], "-"))
 }
 
-func backupDirFor(dbPath string) string   { return filepath.Join(filepath.Dir(dbPath), "backups") }
-func backupTrashFor(dbPath string) string { return filepath.Join(filepath.Dir(dbPath), "trash") }
+func backupDirFor(dbPath string) string         { return filepath.Join(filepath.Dir(dbPath), "backups") }
+func backupTrashFor(dbPath string) string       { return filepath.Join(filepath.Dir(dbPath), "trash") }
+func backupGitSHAPath(backupPath string) string { return backupPath + backupGitSHASuffix }
+
+func isEngineBackupGitSHAMetadata(name string) bool {
+	return strings.HasSuffix(name, backupGitSHASuffix) && isEngineBackup(strings.TrimSuffix(name, backupGitSHASuffix))
+}
+
+func readBackupGitSHA(backupPath string) *string {
+	raw, err := os.ReadFile(backupGitSHAPath(backupPath))
+	if err != nil {
+		return nil
+	}
+	sha := strings.TrimSpace(string(raw))
+	if sha == "" {
+		return nil
+	}
+	return &sha
+}
+
+func removeBackupGitSHA(backupPath string) error {
+	err := os.Remove(backupGitSHAPath(backupPath))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}
 
 type backupResult struct {
 	Path     string
@@ -143,6 +174,69 @@ func backupFilesIn(dir string) ([]os.DirEntry, error) {
 	return mine, nil
 }
 
+func backupPoolInventory(dbPath string) []BackupPoolInventoryDTO {
+	dir := backupDirFor(dbPath)
+	files, err := backupFilesIn(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		files, err = nil, nil
+	}
+
+	pools := []backupPool{backupPoolRoutine, backupPoolPreMigration}
+	if err != nil {
+		var unavailableFiles []BackupFileInventoryDTO
+		backups := &unavailableFiles
+		return []BackupPoolInventoryDTO{
+			{Pool: BackupPoolInventoryDTOPool(pools[0]), Backups: backups},
+			{Pool: BackupPoolInventoryDTOPool(pools[1]), Backups: backups},
+		}
+	}
+
+	filesByPool := map[backupPool][]os.DirEntry{}
+	for _, file := range files {
+		pool := backupPoolOf(file.Name())
+		filesByPool[pool] = append(filesByPool[pool], file)
+	}
+
+	result := make([]BackupPoolInventoryDTO, 0, len(pools))
+	for _, pool := range pools {
+		poolFiles := filesByPool[pool]
+		count := len(poolFiles)
+		var oldest *float64
+		for _, file := range poolFiles {
+			stamp, ok := parseBackupStamp(file.Name())
+			if !ok || (oldest != nil && !stamp.Before(time.Unix(int64(*oldest), 0))) {
+				continue
+			}
+			value := epochOf(stamp)
+			oldest = &value
+		}
+		result = append(result, BackupPoolInventoryDTO{
+			Pool:           BackupPoolInventoryDTOPool(pool),
+			BackupCount:    &count,
+			OldestBackupTs: oldest,
+			Backups:        backupFileInventory(dir, poolFiles),
+		})
+	}
+	return result
+}
+
+func backupFileInventory(dir string, files []os.DirEntry) *[]BackupFileInventoryDTO {
+	backups := make([]BackupFileInventoryDTO, 0, len(files))
+	for _, file := range files {
+		var backupTS *float64
+		if stamp, ok := parseBackupStamp(file.Name()); ok {
+			value := epochOf(stamp)
+			backupTS = &value
+		}
+		backups = append(backups, BackupFileInventoryDTO{
+			BackupTs:     backupTS,
+			BackupType:   BackupFileInventoryDTOBackupType(backupReasonIn(file.Name())),
+			ServerGitSha: readBackupGitSHA(filepath.Join(dir, file.Name())),
+		})
+	}
+	return &backups
+}
+
 func newestBackupTime(dir string) (time.Time, bool) {
 	files, err := backupFilesIn(dir)
 	if err != nil || len(files) == 0 {
@@ -176,7 +270,7 @@ type backupDB interface {
 	QueryRow(query string, args ...any) *sql.Row
 }
 
-func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time.Time, retain int) (backupResult, error) {
+func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time.Time, retain int, serverGitSHA string) (backupResult, error) {
 	res := backupResult{Reason: reason}
 	dir := backupDirFor(dbPath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -210,7 +304,10 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 
 	final := filepath.Join(dir, backupFileName(now, reason))
 	partial := final + ".partial"
+	metadata := backupGitSHAPath(final)
+	metadataPartial := metadata + ".partial"
 	_ = os.Remove(partial)
+	_ = os.Remove(metadataPartial)
 
 	started := time.Now()
 	// VACUUM INTO is SQLite's online backup: it reads the "-wal" sidecar and
@@ -219,13 +316,36 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 	// this Exec holds the write pool's only connection (openSQLite caps it at 1).
 	if _, err := db.Exec(`VACUUM INTO ?`, partial); err != nil {
 		_ = os.Remove(partial)
+		_ = os.Remove(metadataPartial)
 		return res, fmt.Errorf("vacuum into %s: %w", partial, err)
 	}
 	res.Took = time.Since(started)
+	metadataReady := false
+	version := strings.TrimSpace(serverGitSHA)
+	if version != "" && version != "unknown" {
+		if err := os.WriteFile(metadataPartial, []byte(version+"\n"), 0o600); err != nil {
+			log.Printf("[backup] WARNING could not write git SHA metadata for %s: %v", final, err)
+			_ = os.Remove(metadataPartial)
+		} else {
+			metadataReady = true
+		}
+	}
 
 	if err := os.Rename(partial, final); err != nil {
 		_ = os.Remove(partial)
+		_ = os.Remove(metadataPartial)
 		return res, fmt.Errorf("publish backup: %w", err)
+	}
+	if metadataReady {
+		if err := os.Rename(metadataPartial, metadata); err != nil {
+			log.Printf("[backup] WARNING could not publish git SHA metadata for %s: %v", final, err)
+			_ = os.Remove(metadataPartial)
+			if err := removeBackupGitSHA(final); err != nil {
+				log.Printf("[backup] WARNING could not clear stale git SHA metadata for %s: %v", final, err)
+			}
+		}
+	} else if err := removeBackupGitSHA(final); err != nil {
+		log.Printf("[backup] WARNING could not clear stale git SHA metadata for %s: %v", final, err)
 	}
 	if err := os.Chmod(final, 0o600); err != nil {
 		log.Printf("[backup] could not tighten permissions on %s: %v", final, err)
@@ -308,6 +428,9 @@ func rotateBackups(dbPath string, keep int) ([]string, error) {
 		if err := os.Remove(path); err != nil {
 			return deleted, fmt.Errorf("retire %s: %w", e.Name(), err)
 		}
+		if err := removeBackupGitSHA(path); err != nil {
+			return deleted, fmt.Errorf("retire metadata for %s: %w", e.Name(), err)
+		}
 		deleted = append(deleted, e.Name())
 	}
 	return deleted, nil
@@ -336,10 +459,25 @@ func reapBackupTrash(dbPath string) (int, error) {
 	}
 	reaped := 0
 	for _, e := range files {
-		if err := os.Remove(filepath.Join(trash, e.Name())); err != nil {
+		path := filepath.Join(trash, e.Name())
+		if err := os.Remove(path); err != nil {
 			return reaped, fmt.Errorf("reap trash/%s: %w", e.Name(), err)
 		}
+		if err := removeBackupGitSHA(path); err != nil {
+			return reaped, fmt.Errorf("reap trash metadata for %s: %w", e.Name(), err)
+		}
 		reaped++
+	}
+	entries, err := os.ReadDir(trash)
+	if err != nil {
+		return reaped, err
+	}
+	for _, e := range entries {
+		if !e.IsDir() && isEngineBackupGitSHAMetadata(e.Name()) {
+			if err := os.Remove(filepath.Join(trash, e.Name())); err != nil {
+				return reaped, fmt.Errorf("reap orphan trash metadata %s: %w", e.Name(), err)
+			}
+		}
 	}
 	return reaped, nil
 }
@@ -364,11 +502,11 @@ func logBackupOutcome(res backupResult, err error) {
 	}
 }
 
-func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *backupHealthMonitor) {
+func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *backupHealthMonitor, serverGitSHA string) {
 	go func() {
 		for {
 			time.Sleep(tick)
-			surviveLockInTx("backup cadence", func() { backupTick(db, dbPath, time.Now(), health) })
+			surviveLockInTx("backup cadence", func() { backupTick(db, dbPath, time.Now(), health, serverGitSHA) })
 		}
 	}()
 }
@@ -376,14 +514,14 @@ func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *
 // backupTick asks newestScheduledBackup, not newestBackupTime: counting every
 // reason let each pre-migration snapshot defer the schedule by a full interval
 // (a 14h hole, three times in three days).
-func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthMonitor) (taken bool) {
+func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthMonitor, serverGitSHA string) (taken bool) {
 	// newestScheduledBackup is asked as of `now`, so it never returns a future
 	// stamp: `< backupInterval` is true for every negative age, and one
 	// future-stamped file would stop backups forever.
 	if newest, ok := newestScheduledBackup(dbPath, now); ok && now.Sub(newest) < backupInterval {
 		return false
 	}
-	res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, liveBackupRetain(db))
+	res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, liveBackupRetain(db), serverGitSHA)
 	logBackupOutcome(res, err)
 	health.noteScheduledOutcome(res, err, now)
 	return err == nil && res.Skipped == ""
@@ -394,12 +532,12 @@ func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthM
 // a copy of the outcome, not a retreat from it. A check of either door must read
 // the snapshot's contents (no goose_db_version), not just that a file appeared;
 // a third caller needs its own check.
-func backupBeforeMigrations(db *sql.DB, dbPath string, now time.Time) {
+func backupBeforeMigrations(db *sql.DB, dbPath string, now time.Time, serverGitSHA string) {
 	info, err := os.Stat(dbPath)
 	if err != nil || info.Size() == 0 {
 		return
 	}
-	res, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, liveBackupRetain(db))
+	res, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, liveBackupRetain(db), serverGitSHA)
 	logBackupOutcome(res, err)
 	if err != nil || res.Skipped != "" {
 		log.Printf("[backup] proceeding with migrations WITHOUT a fresh pre-migration backup")

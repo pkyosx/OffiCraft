@@ -41,6 +41,8 @@ import type {
   VersionView,
   ReleaseCheckView,
   BackupHealthView,
+  BackupFileInventoryView,
+  BackupPoolInventoryView,
   SigningKeyView,
   SecretView,
   PasskeyView,
@@ -1866,6 +1868,24 @@ export function toBackupHealth(w: WireBackupHealth): BackupHealthView {
     newestBackupTs: w.newest_backup_ts ?? null,
     newestBackupAgeSecs: w.newest_backup_age_secs ?? null,
     staleAfterSecs: w.stale_after_secs,
+    backupIntervalSecs: w.backup_interval_secs ?? null,
+    nextScheduledBackupTs: w.next_scheduled_backup_ts ?? null,
+    backupPools:
+      w.backup_pools?.map(
+        (pool): BackupPoolInventoryView => ({
+          pool: pool.pool,
+          backupCount: pool.backup_count,
+          oldestBackupTs: pool.oldest_backup_ts,
+          backups:
+            pool.backups?.map(
+              (backup): BackupFileInventoryView => ({
+                backupTs: backup.backup_ts,
+                backupType: backup.backup_type,
+                serverGitSha: backup.server_git_sha,
+              }),
+            ) ?? null,
+        }),
+      ) ?? null,
     sinceTs: w.since_ts ?? null,
     checkedTs: w.checked_ts ?? null,
   };

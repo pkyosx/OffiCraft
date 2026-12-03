@@ -236,7 +236,7 @@ func TestAScheduledBackupGivesUpWhileTheWriteConnectionIsHeldAndTheNextOneLands(
 
 			var taken bool
 			recoveryWithin(t, "a backup tick while the write connection is held", func() {
-				taken = backupTick(d.wdb, path, first, nil)
+				taken = backupTick(d.wdb, path, first, nil, "recovery-test-sha")
 			})
 
 			if taken {
@@ -253,7 +253,7 @@ func TestAScheduledBackupGivesUpWhileTheWriteConnectionIsHeldAndTheNextOneLands(
 			_ = tx.Rollback()
 			held = false
 			recoveryWithin(t, "the next backup tick", func() {
-				taken = backupTick(d.wdb, path, first.Add(backupInterval), nil)
+				taken = backupTick(d.wdb, path, first.Add(backupInterval), nil, "recovery-test-sha")
 			})
 
 			if !taken {
@@ -300,7 +300,9 @@ func TestABackupThatCouldNotReadItsRetainSettingDeletesNoOldBackups(t *testing.T
 			// The connection is held while the tick reads the retain setting and
 			// given back as soon as that read gives up, so the snapshot itself runs.
 			tick := make(chan bool, 1)
-			go func() { tick <- backupTick(d.wdb, path, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), nil) }()
+			go func() {
+				tick <- backupTick(d.wdb, path, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), nil, "recovery-test-sha")
+			}()
 			select {
 			case <-retainGaveUp:
 			case <-time.After(reentryAnswerWithin):

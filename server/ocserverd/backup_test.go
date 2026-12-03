@@ -12,6 +12,7 @@ import (
 	osexec "os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -77,6 +78,13 @@ func backupTestWriteFile(t *testing.T, path string) {
 	}
 }
 
+func backupTestWriteGitSHA(t *testing.T, backupPath, sha string) {
+	t.Helper()
+	if err := os.WriteFile(backupGitSHAPath(backupPath), []byte(sha+"\n"), 0o600); err != nil {
+		t.Fatalf("write backup git SHA: %v", err)
+	}
+}
+
 func backupTestFindFile(t *testing.T, root, name string) string {
 	t.Helper()
 	var found string
@@ -114,6 +122,28 @@ func backupTestCaptureLog(t *testing.T, res backupResult, runErr error) string {
 	return buf.String()
 }
 
+func backupTestCaptureRunLog(t *testing.T, run func() (backupResult, error)) (backupResult, error, string) {
+	t.Helper()
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	oldFlags := log.Flags()
+	oldPrefix := log.Prefix()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	log.SetPrefix("")
+	var res backupResult
+	var err error
+	func() {
+		defer func() {
+			log.SetOutput(oldWriter)
+			log.SetFlags(oldFlags)
+			log.SetPrefix(oldPrefix)
+		}()
+		res, err = run()
+	}()
+	return res, err, buf.String()
+}
+
 func TestBackupPoolOf(t *testing.T) {
 	cases := []struct {
 		name string
@@ -143,6 +173,7 @@ func TestBackupReasonIn(t *testing.T) {
 	}{
 		{name: "reads the pre-migration reason", file: "officraft-20260908-120000-premigration.db", want: "premigration"},
 		{name: "reads the scheduled reason", file: "officraft-20260908-120000-scheduled.db", want: "scheduled"},
+		{name: "reads a known reason when the timestamp is malformed", file: "officraft-invalid-scheduled.db", want: "scheduled"},
 		{name: "reads the manual reason", file: "officraft-20260908-120000-manual.db", want: "manual"},
 		{name: "preserves an unrecognised reason label", file: "officraft-20260908-120000-checkpoint.db", want: "checkpoint"},
 		{name: "returns empty when no reason field exists", file: "officraft-20260908-120000.db", want: ""},
@@ -214,6 +245,86 @@ func TestBackupFilesIn(t *testing.T) {
 	if err == nil {
 		t.Error("backupFilesIn on a missing directory returned nil error")
 	}
+}
+
+func TestBackupPoolInventory(t *testing.T) {
+	t.Run("counts engine backups by pool and reports the oldest parseable timestamp", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
+			t.Fatalf("make backup directory: %v", err)
+		}
+		for _, name := range []string{
+			"officraft-20260908-120000-scheduled.db",
+			"officraft-20260908-110000-manual.db",
+			"officraft-invalid-scheduled.db",
+			"officraft-20260908-100000-premigration.db",
+			"legacy-backup.db",
+		} {
+			backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), name))
+		}
+		backupTestWriteGitSHA(t, filepath.Join(backupDirFor(dbPath), "officraft-20260908-120000-scheduled.db"), "newer-sha")
+
+		got := backupPoolInventory(dbPath)
+		if len(got) != 2 {
+			t.Fatalf("backupPoolInventory returned %d pools, want 2", len(got))
+		}
+		if got[0].Pool != BackupPoolInventoryDTOPool(backupPoolRoutine) || got[1].Pool != BackupPoolInventoryDTOPool(backupPoolPreMigration) {
+			t.Fatalf("pool order = %q, %q", got[0].Pool, got[1].Pool)
+		}
+		if got[0].BackupCount == nil || *got[0].BackupCount != 3 {
+			t.Errorf("routine backup count = %v, want 3", got[0].BackupCount)
+		}
+		wantRoutineOldest := float64(time.Date(2026, 9, 8, 11, 0, 0, 0, time.UTC).Unix())
+		if got[0].OldestBackupTs == nil || *got[0].OldestBackupTs != wantRoutineOldest {
+			t.Errorf("routine oldest timestamp = %v, want %v", got[0].OldestBackupTs, wantRoutineOldest)
+		}
+		if got[0].Backups == nil || len(*got[0].Backups) != 3 {
+			t.Fatalf("routine backups = %v, want three entries", got[0].Backups)
+		}
+		routineBackups := *got[0].Backups
+		if routineBackups[0].BackupType != BackupFileInventoryDTOBackupTypeScheduled || routineBackups[0].BackupTs != nil || routineBackups[0].ServerGitSha != nil {
+			t.Errorf("routine backup with an invalid timestamp = %+v, want scheduled without timestamp or recorded SHA", routineBackups[0])
+		}
+		if routineBackups[1].BackupType != BackupFileInventoryDTOBackupTypeScheduled || routineBackups[1].ServerGitSha == nil || *routineBackups[1].ServerGitSha != "newer-sha" {
+			t.Errorf("newest timestamped routine backup = %+v, want scheduled with recorded SHA", routineBackups[1])
+		}
+		if routineBackups[1].BackupTs == nil || *routineBackups[1].BackupTs != float64(time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC).Unix()) {
+			t.Errorf("newest timestamped routine backup timestamp = %v, want 12:00 UTC", routineBackups[1].BackupTs)
+		}
+		if routineBackups[2].BackupType != BackupFileInventoryDTOBackupTypeManual || routineBackups[2].ServerGitSha != nil {
+			t.Errorf("legacy routine backup = %+v, want manual with no recorded SHA", routineBackups[2])
+		}
+		if got[1].BackupCount == nil || *got[1].BackupCount != 1 {
+			t.Errorf("premigration backup count = %v, want 1", got[1].BackupCount)
+		}
+		wantPremigrationOldest := float64(time.Date(2026, 9, 8, 10, 0, 0, 0, time.UTC).Unix())
+		if got[1].OldestBackupTs == nil || *got[1].OldestBackupTs != wantPremigrationOldest {
+			t.Errorf("premigration oldest timestamp = %v, want %v", got[1].OldestBackupTs, wantPremigrationOldest)
+		}
+		if got[1].Backups == nil || len(*got[1].Backups) != 1 || (*got[1].Backups)[0].BackupType != BackupFileInventoryDTOBackupTypePremigration {
+			t.Errorf("premigration backups = %v, want one premigration entry", got[1].Backups)
+		}
+	})
+
+	t.Run("a missing backup directory is an empty inventory", func(t *testing.T) {
+		got := backupPoolInventory(filepath.Join(t.TempDir(), "officraft.db"))
+		for _, pool := range got {
+			if pool.BackupCount == nil || *pool.BackupCount != 0 || pool.OldestBackupTs != nil || pool.Backups == nil || len(*pool.Backups) != 0 {
+				t.Errorf("pool %q = %+v, want empty inventory", pool.Pool, pool)
+			}
+		}
+	})
+
+	t.Run("a non-directory backup path leaves inventory counts unknown", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		backupTestWriteFile(t, backupDirFor(dbPath))
+		got := backupPoolInventory(dbPath)
+		for _, pool := range got {
+			if pool.BackupCount != nil || pool.OldestBackupTs != nil {
+				t.Errorf("pool %q = %+v, want unknown inventory", pool.Pool, pool)
+			}
+		}
+	})
 }
 
 func TestNewestBackupTime(t *testing.T) {
@@ -295,7 +406,7 @@ func TestRunDatabaseBackup(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 3)
 		now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
 
-		res, err := runDatabaseBackup(db, dbPath, backupReasonManual, now, 2)
+		res, err := runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, "server-start-sha")
 		if err != nil {
 			t.Fatalf("runDatabaseBackup: %v", err)
 		}
@@ -326,6 +437,9 @@ func TestRunDatabaseBackup(t *testing.T) {
 		if res.Reaped != 0 {
 			t.Errorf("reaped files = %d, want 0", res.Reaped)
 		}
+		if got := readBackupGitSHA(res.Path); got == nil || *got != "server-start-sha" {
+			t.Errorf("recorded backup git SHA = %v, want %q", got, "server-start-sha")
+		}
 
 		title, rows := backupTestReadSnapshot(t, res.Path)
 		if title != "備份哨兵" {
@@ -349,13 +463,92 @@ func TestRunDatabaseBackup(t *testing.T) {
 		}
 	})
 
+	t.Run("publishes the backup without version metadata when the server version is unavailable", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			version string
+		}{
+			{name: "empty", version: ""},
+			{name: "unknown", version: "unknown"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				db, dbPath := backupTestSeedDB(t, 0)
+				now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
+				res, err := runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, tc.version)
+				if err != nil {
+					t.Fatalf("runDatabaseBackup: %v", err)
+				}
+				if _, err := os.Stat(res.Path); err != nil {
+					t.Fatalf("published backup: %v", err)
+				}
+				if got := readBackupGitSHA(res.Path); got != nil {
+					t.Errorf("recorded backup git SHA = %v, want no metadata", got)
+				}
+			})
+		}
+	})
+
+	t.Run("keeps the database backup when writing version metadata fails", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
+		final := filepath.Join(backupDirFor(dbPath), backupFileName(now, backupReasonManual))
+		metadataPartial := backupGitSHAPath(final) + ".partial"
+		if err := os.MkdirAll(metadataPartial, 0o700); err != nil {
+			t.Fatalf("create metadata write blocker: %v", err)
+		}
+		backupTestWriteFile(t, filepath.Join(metadataPartial, "blocker"))
+
+		res, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		if _, err := os.Stat(res.Path); err != nil {
+			t.Fatalf("published backup: %v", err)
+		}
+		if got := readBackupGitSHA(res.Path); got != nil {
+			t.Errorf("recorded backup git SHA = %v, want no metadata", got)
+		}
+		if !strings.Contains(logs, "WARNING could not write git SHA metadata") {
+			t.Errorf("log output = %q, want metadata warning", logs)
+		}
+	})
+
+	t.Run("keeps the database backup when publishing version metadata fails", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		now := time.Date(2026, 9, 8, 12, 34, 56, 0, time.UTC)
+		final := filepath.Join(backupDirFor(dbPath), backupFileName(now, backupReasonManual))
+		metadata := backupGitSHAPath(final)
+		if err := os.MkdirAll(metadata, 0o700); err != nil {
+			t.Fatalf("create metadata rename blocker: %v", err)
+		}
+		backupTestWriteFile(t, filepath.Join(metadata, "blocker"))
+
+		res, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(db, dbPath, backupReasonManual, now, 2, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		if _, err := os.Stat(res.Path); err != nil {
+			t.Fatalf("published backup: %v", err)
+		}
+		if got := readBackupGitSHA(res.Path); got != nil {
+			t.Errorf("recorded backup git SHA = %v, want no metadata", got)
+		}
+		if !strings.Contains(logs, "WARNING could not publish git SHA metadata") {
+			t.Errorf("log output = %q, want metadata warning", logs)
+		}
+	})
+
 	t.Run("returns the database error without publishing a backup", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 1)
 		if err := db.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
 
-		res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, time.Date(2026, 9, 8, 13, 0, 0, 0, time.UTC), 2)
+		res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, time.Date(2026, 9, 8, 13, 0, 0, 0, time.UTC), 2, "server-start-sha")
 		if err == nil {
 			t.Fatal("runDatabaseBackup returned nil error for a closed database")
 		}
@@ -435,6 +628,8 @@ func TestRotateBackups(t *testing.T) {
 	for _, name := range allBackups {
 		backupTestWriteFile(t, filepath.Join(dir, name))
 	}
+	backupTestWriteGitSHA(t, filepath.Join(dir, "officraft-20260908-100000-scheduled.db"), "retired-sha")
+	backupTestWriteGitSHA(t, filepath.Join(dir, "officraft-20260908-120000-scheduled.db"), "kept-sha")
 	foreign := filepath.Join(dir, "officraft.db.bak-pre-v0.5.39")
 	partial := filepath.Join(dir, "officraft-20260908-140000-scheduled.db.partial")
 	backupTestWriteFile(t, foreign)
@@ -478,6 +673,12 @@ func TestRotateBackups(t *testing.T) {
 		if found := backupTestFindFile(t, filepath.Dir(dbPath), name); found != "" {
 			t.Errorf("deleted backup %q still exists at %q", name, found)
 		}
+		if _, err := os.Stat(backupGitSHAPath(filepath.Join(dir, name))); !os.IsNotExist(err) {
+			t.Errorf("metadata for deleted backup %q remains: %v", name, err)
+		}
+	}
+	if got := readBackupGitSHA(filepath.Join(dir, "officraft-20260908-120000-scheduled.db")); got == nil || *got != "kept-sha" {
+		t.Errorf("metadata for retained backup = %v, want kept-sha", got)
 	}
 	for _, path := range []string{foreign, partial, directory} {
 		if _, err := os.Stat(path); err != nil {
@@ -527,6 +728,9 @@ func TestReapBackupTrash(t *testing.T) {
 		for _, name := range matching {
 			backupTestWriteFile(t, filepath.Join(trash, name))
 		}
+		backupTestWriteGitSHA(t, filepath.Join(trash, matching[0]), "trash-sha")
+		orphanMetadata := backupGitSHAPath(filepath.Join(trash, "officraft-20260908-080000-manual.db"))
+		backupTestWriteFile(t, orphanMetadata)
 		foreign := filepath.Join(trash, "officraft.db.bak-pre-v0.5.39")
 		partial := filepath.Join(trash, "officraft-20260908-080000-manual.db.partial")
 		backupTestWriteFile(t, foreign)
@@ -547,6 +751,12 @@ func TestReapBackupTrash(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(trash, name)); !os.IsNotExist(err) {
 				t.Errorf("legacy backup %q remains: %v", name, err)
 			}
+			if _, err := os.Stat(backupGitSHAPath(filepath.Join(trash, name))); !os.IsNotExist(err) {
+				t.Errorf("legacy metadata %q remains: %v", name, err)
+			}
+		}
+		if _, err := os.Stat(orphanMetadata); !os.IsNotExist(err) {
+			t.Errorf("orphan metadata remains: %v", err)
 		}
 		for _, path := range []string{foreign, partial, directory} {
 			if _, err := os.Stat(path); err != nil {
@@ -648,7 +858,7 @@ func TestLogBackupOutcome(t *testing.T) {
 func TestStartBackupCadence(t *testing.T) {
 	if os.Getenv("OFFICRAFT_BACKUP_CADENCE_CHILD") == "1" {
 		db, dbPath := backupTestSeedDB(t, 1)
-		startBackupCadence(db, dbPath, 10*time.Millisecond, nil)
+		startBackupCadence(db, dbPath, 10*time.Millisecond, nil, "cadence-test-sha")
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
 			files, err := backupFilesIn(backupDirFor(dbPath))
@@ -681,7 +891,7 @@ func TestBackupTick(t *testing.T) {
 	t.Run("takes a scheduled backup when none exists", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if taken := backupTick(db, dbPath, now, nil); taken != true {
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); taken != true {
 			t.Fatal("backupTick returned false for an empty backup directory")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -691,15 +901,23 @@ func TestBackupTick(t *testing.T) {
 		if len(entries) != 1 || entries[0].Name() != "officraft-20260908-120000-scheduled.db" {
 			t.Errorf("backups = %v, want [officraft-20260908-120000-scheduled.db]", entries)
 		}
+		metadataPath := backupGitSHAPath(filepath.Join(backupDirFor(dbPath), backupFileName(now, backupReasonScheduled)))
+		metadata, err := os.ReadFile(metadataPath)
+		if err != nil {
+			t.Fatalf("read scheduled backup version: %v", err)
+		}
+		if got := string(metadata); got != "server-start-sha\n" {
+			t.Errorf("scheduled backup version = %q, want %q", got, "server-start-sha\n")
+		}
 	})
 
 	t.Run("does not take another backup before the interval", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5); err != nil {
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed scheduled backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now.Add(backupInterval-time.Minute), nil); taken != false {
+		if taken := backupTick(db, dbPath, now.Add(backupInterval-time.Minute), nil, "server-start-sha"); taken != false {
 			t.Fatal("backupTick took a backup before the interval elapsed")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -714,10 +932,10 @@ func TestBackupTick(t *testing.T) {
 	t.Run("does not treat a pre-migration backup as scheduled coverage", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if _, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, 5); err != nil {
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonPreMigration, now, 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed pre-migration backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now.Add(time.Hour), nil); taken != true {
+		if taken := backupTick(db, dbPath, now.Add(time.Hour), nil, "server-start-sha"); taken != true {
 			t.Fatal("backupTick did not take a scheduled backup after only a pre-migration backup")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -740,10 +958,10 @@ func TestBackupTick(t *testing.T) {
 	t.Run("does not treat a future scheduled stamp as coverage", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now.Add(time.Hour), 5); err != nil {
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now.Add(time.Hour), 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed future backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now, nil); taken != true {
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); taken != true {
 			t.Fatal("backupTick did not take a backup with only a future scheduled stamp")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -768,7 +986,7 @@ func TestBackupTick(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
-		if taken := backupTick(db, dbPath, time.Date(2026, 9, 8, 14, 0, 0, 0, time.UTC), nil); taken != false {
+		if taken := backupTick(db, dbPath, time.Date(2026, 9, 8, 14, 0, 0, 0, time.UTC), nil, "server-start-sha"); taken != false {
 			t.Fatal("backupTick returned true for a failed snapshot")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -786,7 +1004,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		root := t.TempDir()
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 		missing := filepath.Join(root, "missing", "officraft.db")
-		backupBeforeMigrations(nil, missing, now)
+		backupBeforeMigrations(nil, missing, now, "server-start-sha")
 		if _, err := os.Stat(backupDirFor(missing)); !os.IsNotExist(err) {
 			t.Errorf("missing database backup directory error = %v, want not exist", err)
 		}
@@ -795,7 +1013,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		if err := os.WriteFile(empty, nil, 0o600); err != nil {
 			t.Fatalf("write empty database: %v", err)
 		}
-		backupBeforeMigrations(nil, empty, now)
+		backupBeforeMigrations(nil, empty, now, "server-start-sha")
 		if _, err := os.Stat(backupDirFor(empty)); !os.IsNotExist(err) {
 			t.Errorf("empty database backup directory error = %v, want not exist", err)
 		}
@@ -804,7 +1022,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 	t.Run("writes a labelled readable snapshot for an existing database", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 2)
 		now := time.Date(2026, 9, 8, 15, 16, 17, 0, time.UTC)
-		backupBeforeMigrations(db, dbPath, now)
+		backupBeforeMigrations(db, dbPath, now, "server-start-sha")
 
 		entries, err := backupFilesIn(backupDirFor(dbPath))
 		if err != nil {
@@ -830,7 +1048,7 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		if err := db.Close(); err != nil {
 			t.Fatalf("close database: %v", err)
 		}
-		backupBeforeMigrations(db, dbPath, time.Date(2026, 9, 8, 16, 0, 0, 0, time.UTC))
+		backupBeforeMigrations(db, dbPath, time.Date(2026, 9, 8, 16, 0, 0, 0, time.UTC), "server-start-sha")
 		entries, err := backupFilesIn(backupDirFor(dbPath))
 		if err != nil {
 			t.Fatalf("list failed pre-migration backups: %v", err)

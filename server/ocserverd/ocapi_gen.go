@@ -32,6 +32,45 @@ func (e AgentRuntime) Valid() bool {
 	}
 }
 
+// Defines values for BackupFileInventoryDTOBackupType.
+const (
+	BackupFileInventoryDTOBackupTypeManual       BackupFileInventoryDTOBackupType = "manual"
+	BackupFileInventoryDTOBackupTypePremigration BackupFileInventoryDTOBackupType = "premigration"
+	BackupFileInventoryDTOBackupTypeScheduled    BackupFileInventoryDTOBackupType = "scheduled"
+)
+
+// Valid indicates whether the value is a known member of the BackupFileInventoryDTOBackupType enum.
+func (e BackupFileInventoryDTOBackupType) Valid() bool {
+	switch e {
+	case BackupFileInventoryDTOBackupTypeManual:
+		return true
+	case BackupFileInventoryDTOBackupTypePremigration:
+		return true
+	case BackupFileInventoryDTOBackupTypeScheduled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BackupPoolInventoryDTOPool.
+const (
+	BackupPoolInventoryDTOPoolPremigration BackupPoolInventoryDTOPool = "premigration"
+	BackupPoolInventoryDTOPoolRoutine      BackupPoolInventoryDTOPool = "routine"
+)
+
+// Valid indicates whether the value is a known member of the BackupPoolInventoryDTOPool enum.
+func (e BackupPoolInventoryDTOPool) Valid() bool {
+	switch e {
+	case BackupPoolInventoryDTOPoolPremigration:
+		return true
+	case BackupPoolInventoryDTOPoolRoutine:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BootDocKind.
 const (
 	AcceleratedStop             BootDocKind = "accelerated_stop"
@@ -1057,6 +1096,21 @@ type AuthStatusDTO struct {
 	PasswordSet           bool  `json:"password_set"`
 }
 
+// BackupFileInventoryDTO One current backup file. backup_ts is read from the UTC timestamp in the backup filename; server_git_sha is the server build recorded when this backup was created.
+type BackupFileInventoryDTO struct {
+	// BackupTs Backup creation time as a Unix timestamp in seconds, or null when the filename timestamp cannot be parsed.
+	BackupTs *float64 `json:"backup_ts"`
+
+	// BackupType Why the backup was created.
+	BackupType BackupFileInventoryDTOBackupType `json:"backup_type"`
+
+	// ServerGitSha Server git SHA recorded at backup creation; null when the backup has no recorded version, including existing backups created before version metadata was added.
+	ServerGitSha *string `json:"server_git_sha"`
+}
+
+// BackupFileInventoryDTOBackupType Why the backup was created.
+type BackupFileInventoryDTOBackupType string
+
 // BackupHealthDTO Whether the SCHEDULED database backup is still producing retreat points
 // (`GET /api/backup-health`). This is the cockpit-visible half of the backup
 // engine: before it existed every failure signal was a `log.Printf` line in a
@@ -1085,6 +1139,21 @@ type AuthStatusDTO struct {
 // dead schedule look alive, so they are not counted here even though they sit in
 // the same directory.
 //
+// `backup_interval_secs` is the nominal interval between scheduled backups.
+// `next_scheduled_backup_ts` estimates the next scheduled attempt from that
+// interval and the scheduler's next check; it can be delayed until the next
+// 15-minute check.
+//
+// `backup_pools` reports the current files in the routine pool (scheduled and
+// manual) and the pre-migration pool. Each pool includes its actual file count,
+// oldest file timestamp and per-file creation timestamp, backup type, and server
+// git SHA. Existing files without recorded version metadata have a null
+// `server_git_sha`. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. A null count
+// and null file list mean the directory could not be read; an empty file list
+// means it was readable and empty. A null oldest timestamp means the pool is
+// empty or its oldest timestamp is unavailable. The configured retention limit is already available as
+// `backup_retain` from `GET /api/settings` and applies to both pools.
+//
 // `stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a
 // second hand-written duration; the cockpit displays the server's number rather
 // than recomputing one.
@@ -1094,15 +1163,41 @@ type AuthStatusDTO struct {
 // still reads red on day three. `checked_ts` is when the watchdog last evaluated
 // (null = never, which is exactly the `unknown` case).
 type BackupHealthDTO struct {
-	CheckedTs           *float64 `json:"checked_ts,omitempty"`
-	Code                string   `json:"code"`
-	Detail              string   `json:"detail"`
-	NewestBackupAgeSecs *float64 `json:"newest_backup_age_secs,omitempty"`
-	NewestBackupTs      *float64 `json:"newest_backup_ts,omitempty"`
-	SinceTs             *float64 `json:"since_ts,omitempty"`
-	StaleAfterSecs      float64  `json:"stale_after_secs"`
-	Status              string   `json:"status"`
+	// BackupIntervalSecs Nominal interval between scheduled backups, in seconds.
+	BackupIntervalSecs *int `json:"backup_interval_secs,omitempty"`
+
+	// BackupPools When present, contains one entry for each pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. If a pool cannot be read, backup_count and backups are null. Retention limits come from backup_retain in GET /api/settings.
+	BackupPools         *[]BackupPoolInventoryDTO `json:"backup_pools,omitempty"`
+	CheckedTs           *float64                  `json:"checked_ts,omitempty"`
+	Code                string                    `json:"code"`
+	Detail              string                    `json:"detail"`
+	NewestBackupAgeSecs *float64                  `json:"newest_backup_age_secs,omitempty"`
+	NewestBackupTs      *float64                  `json:"newest_backup_ts,omitempty"`
+
+	// NextScheduledBackupTs Estimated next scheduled backup attempt as a Unix timestamp in seconds; null when it cannot be estimated.
+	NextScheduledBackupTs *float64 `json:"next_scheduled_backup_ts,omitempty"`
+	SinceTs               *float64 `json:"since_ts,omitempty"`
+	StaleAfterSecs        float64  `json:"stale_after_secs"`
+	Status                string   `json:"status"`
 }
+
+// BackupPoolInventoryDTO The current files in one backup pool. Backups are sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. backup_count and backups are null when the pool could not be read; backups is an empty array when it was read successfully and contains no files. oldest_backup_ts is null when the pool is empty or its oldest timestamp is unavailable.
+type BackupPoolInventoryDTO struct {
+	// BackupCount Number of current backup files, or null when the pool could not be read.
+	BackupCount *int `json:"backup_count"`
+
+	// Backups Current files sorted by filename descending; the filename's fixed-width UTC timestamp puts newer backups first. Null when the pool could not be read, or an empty array when the pool is readable and empty.
+	Backups *[]BackupFileInventoryDTO `json:"backups,omitempty"`
+
+	// OldestBackupTs Oldest backup's Unix timestamp in seconds, or null when the pool is empty or its timestamp is unavailable.
+	OldestBackupTs *float64 `json:"oldest_backup_ts"`
+
+	// Pool routine includes scheduled and manual backups; premigration contains pre-upgrade backups.
+	Pool BackupPoolInventoryDTOPool `json:"pool"`
+}
+
+// BackupPoolInventoryDTOPool routine includes scheduled and manual backups; premigration contains pre-upgrade backups.
+type BackupPoolInventoryDTOPool string
 
 // BootCommandResultDTO A machine's boot command, re-fetchable anytime
 // (“GET /api/machines/{machine_id}/boot-command“).

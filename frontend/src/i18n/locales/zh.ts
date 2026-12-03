@@ -2408,7 +2408,7 @@ export const zh = {
     statusUnknown: "無法判斷",
     // 為什麼是紅的 —— 由 code 推導的那一句(不是 server 的 detail)。
     reasonNeverRan: "排程備份從來沒有成功產生過還原點。",
-    reasonStale: "最新的排程備份已經超過保鮮期，備份可能已經停掉了。",
+    reasonStale: "最新的排程備份已超過異常判定時間，備份可能已停止。",
     reasonFailed: "最近一次排程備份失敗或被略過，沒有產生新的還原點。",
     // unknown 的兩種來源分開講:伺服器說它還沒評估 vs 座艙根本問不到伺服器。
     reasonUnknown: "目前無法判斷有沒有可用的還原點，請稍後再查看。",
@@ -2416,8 +2416,34 @@ export const zh = {
     // 事實列
     newestLabel: "最新排程備份",
     newestNever: "從來沒有",
+    scheduleIntervalLabel: "定時備份間隔",
+    scheduleUnavailable: "目前無法讀取",
+    nextScheduledLabel: "下次定時備份（約）",
+    nextScheduledUnavailable: "目前無法估計",
+    retentionLabel: "每組保留上限",
+    retentionSummary: (count: number) => `每組最多保留 ${count} 份`,
+    retentionUnavailable: "無法讀取保留份數",
+    retentionCleanupHint: "超過保留上限的備份會在下一份備份完成時永久刪除。",
+    routinePoolLabel: "定時與手動備份",
+    preMigrationPoolLabel: "升級前備份",
+    poolInventoryUnavailable: "目前無法讀取備份清單",
+    poolCount: (count: number) => `目前 ${count} 份`,
+    poolEmpty: "目前沒有備份",
+    showBackupList: "展開備份清單",
+    hideBackupList: "收合備份清單",
+    oldestLabel: "最舊一份",
+    oldestUnavailable: "時間無法讀取",
+    backupTimeLabel: "備份時間",
+    backupTimeUnavailable: "時間無法讀取",
+    backupTypeLabel: "類型",
+    backupTypeScheduled: "定時",
+    backupTypeManual: "手動",
+    backupTypePremigration: "升級前",
+    serverVersionLabel: "伺服器版本",
+    serverVersionUnrecorded: "未記錄",
     sinceLabel: "異常已持續",
-    staleAfterLabel: "保鮮期",
+    failureThresholdLabel: "異常判定時間",
+    failureThresholdHint: "最新的排程備份超過這段時間，狀態會顯示為異常。",
     detailLabel: "伺服器診斷",
     // 時間後綴(接在 3d 4h 這種長度後面)
     ago: "前",
@@ -2850,7 +2876,7 @@ export const zh = {
     // 旋鈕的人。「每類各計」只放在 ⓘ,欄位旁的單位只寫「份」(owner)。
     backupRetain: "備份保留份數",
     backupRetainSub:
-      "要保留幾份資料備份（1–20，算的是份數不是天數），超過的會在下一次備份時永久刪除。日常備份與升級前備份各自保留這麼多份，所以最多會有兩倍。",
+      "要保留幾份資料備份（1–20，算的是份數不是天數）。定時與手動備份共用一組；升級前備份是另一組。每組最多保留這個份數；超過上限的備份會在下一份備份完成時永久刪除。",
     backupRetainUnit: "份",
     // T-122:建議回覆清單(T-33 加上第三份)。刻意是一格一個訊息框而不是共用
     // 一格——請示卡的回覆、任務訊息與傳承條目的訊息是三件不同的對話,同一句話

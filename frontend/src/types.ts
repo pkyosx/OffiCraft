@@ -1287,10 +1287,29 @@ export interface BackupHealthView {
   newestBackupAgeSecs: number | null;
   /** The server's derived freshness window in seconds (never recomputed here). */
   staleAfterSecs: number;
+  /** Nominal interval between scheduled backups; null when served by an older server. */
+  backupIntervalSecs?: number | null;
+  /** Approximate next scheduled attempt (epoch seconds); null when unavailable. */
+  nextScheduledBackupTs?: number | null;
+  /** Current pool inventories; null when the server does not provide them. */
+  backupPools?: BackupPoolInventoryView[] | null;
   /** When the CURRENT incident started (epoch seconds); null while healthy. */
   sinceTs: number | null;
   /** When the watchdog last evaluated; null = never (that IS the unknown case). */
   checkedTs: number | null;
+}
+
+export interface BackupPoolInventoryView {
+  pool: "routine" | "premigration";
+  backupCount: number | null;
+  oldestBackupTs: number | null;
+  backups?: BackupFileInventoryView[] | null;
+}
+
+export interface BackupFileInventoryView {
+  backupTs: number | null;
+  backupType: "scheduled" | "manual" | "premigration";
+  serverGitSha: string | null;
 }
 
 /** The closed backup-health verdict. `unknown` is "we cannot tell", never a

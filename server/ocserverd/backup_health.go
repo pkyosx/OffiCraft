@@ -14,6 +14,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -135,6 +136,10 @@ func newestScheduledBackup(dbPath string, now time.Time) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
+	return newestScheduledBackupFromFiles(files, now)
+}
+
+func newestScheduledBackupFromFiles(files []os.DirEntry, now time.Time) (time.Time, bool) {
 	for _, f := range files { // already newest-first
 		if backupReasonIn(f.Name()) != backupReasonScheduled {
 			continue
@@ -264,17 +269,39 @@ func (m *backupHealthMonitor) noteScheduledOutcomeOnce(res backupResult, runErr 
 	return m.save(st)
 }
 
-// report serves the DURABLE verdict only and never re-derives health from the
-// filesystem, so the indicator, the monitor card and the watchdog cannot
-// disagree.
+func estimatedNextScheduledBackupTS(dbPath string, now time.Time) *float64 {
+	files, err := backupFilesIn(backupDirFor(dbPath))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+
+	next := now
+	if newest, ok := newestScheduledBackupFromFiles(files, now); ok {
+		next = newest.Add(backupInterval)
+		if next.Before(now) {
+			next = now
+		}
+	}
+	ts := epochOf(next)
+	return &ts
+}
+
+// report combines the durable verdict with the current backup inventory and schedule estimate.
 func (m *backupHealthMonitor) report() BackupHealthDTO {
+	backupIntervalSecs := int(backupInterval.Seconds())
 	dto := BackupHealthDTO{
-		Status:         backupHealthUnknown,
-		StaleAfterSecs: backupStaleAfter().Seconds(),
+		BackupIntervalSecs: &backupIntervalSecs,
+		Status:             backupHealthUnknown,
+		StaleAfterSecs:     backupStaleAfter().Seconds(),
 	}
 	if m == nil {
 		dto.Detail = "backup health is not being watched on this server"
 		return dto
+	}
+	if m.dbPath != "" {
+		pools := backupPoolInventory(m.dbPath)
+		dto.BackupPools = &pools
+		dto.NextScheduledBackupTs = estimatedNextScheduledBackupTS(m.dbPath, time.Now())
 	}
 	st, _ := m.load()
 	if st == nil {

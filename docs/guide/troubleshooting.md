@@ -228,10 +228,10 @@ The database is in `~/.officraft/server/data/` and consists of three files: `off
 
 There are two ways to make a complete backup:
 
-- **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a single file containing all the data in `~/.officraft/server/data/backups/`. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
+- **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a restorable `.db` file in `~/.officraft/server/data/backups/`. A separate `.git-sha` sidecar may record the build version for display; restore the `.db` file only. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
 - **Copy after stopping**: after the server stops, copy all three files together, or copy the whole `data` folder.
 
-Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade), or `manual`. Routine backups and pre-upgrade backups each keep "Backups kept" copies (Settings › Advanced settings; default 5, range 1–20), and any beyond that are deleted at the next backup.
+Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade), or `manual`. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to "Backups kept" copies (Settings › Advanced settings; default 5, range 1–20), and any beyond that are permanently deleted when the next backup finishes.
 
 ### Take vault.key with you when you change computers
 

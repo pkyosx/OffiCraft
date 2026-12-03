@@ -135,16 +135,16 @@ describe("T-8 — backup retention N is an adjustable setting", () => {
     expect(BACKUP_RETAIN_MIN).toBe(1);
   });
 
-  it("the ⓘ says N counts backups not days, each backup type keeps N, and the excess is permanently deleted; the unit beside the field is the bare unit", async () => {
+  it("the ⓘ explains the backup count, pools, and deletion rule in both locales", async () => {
     // The failures: a reader sets 5 and believes they bought 5 days of history,
     // or 5 files on disk (routine and pre-upgrade backups keep separate quotas),
     // or that lowering it merely hides backups — it deletes them.
     expect(await retainCopyIn("zh")).toEqual({
-      info: "要保留幾份資料備份（1–20，算的是份數不是天數），超過的會在下一次備份時永久刪除。日常備份與升級前備份各自保留這麼多份，所以最多會有兩倍。",
+      info: "要保留幾份資料備份（1–20，算的是份數不是天數）。定時與手動備份共用一組；升級前備份是另一組。每組最多保留這個份數；超過上限的備份會在下一份備份完成時永久刪除。",
       unit: "份",
     });
     expect(await retainCopyIn("en")).toEqual({
-      info: "How many data backups to keep (1–20, counted in backups, not days); anything past this number is permanently deleted at the next backup. Routine and pre-upgrade backups each keep this many, so there can be up to twice as many in all.",
+      info: "How many data backups to keep (1–20, counted in backups, not days). Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
       unit: "backups",
     });
   });

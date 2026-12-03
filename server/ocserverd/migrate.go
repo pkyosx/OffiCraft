@@ -129,7 +129,7 @@ func cmdBackup(env func(string) string, out io.Writer) int {
 		return 1
 	}
 	defer db.Close()
-	res, err := runDatabaseBackup(db, path, backupReasonManual, time.Now(), liveBackupRetain(db))
+	res, err := runDatabaseBackup(db, path, backupReasonManual, time.Now(), liveBackupRetain(db), gitSHA())
 	logBackupOutcome(res, err)
 	if err != nil {
 		fmt.Fprintf(out, "[ocserverd] backup FAILED: %v\n", err)
@@ -159,7 +159,7 @@ func cmdMigrate(env func(string) string, out io.Writer) int {
 		return 1
 	}
 	defer db.Close()
-	backupBeforeMigrations(db, path, time.Now())
+	backupBeforeMigrations(db, path, time.Now(), gitSHA())
 	if err := runMigrations(db); err != nil {
 		fmt.Fprintf(out, "[ocserverd] FATAL: goose up: %v\n", err)
 		return 1

@@ -129,12 +129,19 @@ func backupDirBytes(dir string) (rotated, strays int64, err error) {
 	if err != nil {
 		return 0, 0, err
 	}
+	backupNames := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		if !e.IsDir() && isEngineBackup(e.Name()) {
+			backupNames[e.Name()] = true
+		}
+	}
 	for _, e := range entries {
 		n, err := treeAllocatedBytes(filepath.Join(dir, e.Name()))
 		if err != nil {
 			return 0, 0, err
 		}
-		if !e.IsDir() && isEngineBackup(e.Name()) {
+		metadataForBackup := isEngineBackupGitSHAMetadata(e.Name()) && backupNames[strings.TrimSuffix(e.Name(), backupGitSHASuffix)]
+		if !e.IsDir() && (isEngineBackup(e.Name()) || metadataForBackup) {
 			rotated += n
 		} else {
 			strays += n

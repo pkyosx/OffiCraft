@@ -7,6 +7,8 @@ import type {
   RoleSummaryView,
   VersionView,
   ReleaseCheckView,
+  BackupFileInventoryView,
+  BackupPoolInventoryView,
 } from "../types";
 import { api, type ServerSettingsView, type ServerSettingsPatch } from "../api";
 import { ApiError } from "../api/errors";
@@ -19,6 +21,7 @@ import {
   backupReasonText,
 } from "../lib/backupHealth";
 import { formatDuration } from "../lib/duration";
+import { formatAbsolute } from "../lib/dateFormat";
 import {
   DUE_SOON_LEAD_MINUTES_MAX,
   DUE_SOON_LEAD_MINUTES_MIN,
@@ -657,6 +660,7 @@ export function SettingsPage({
         saveError={params.saveError}
         onSave={params.save}
         onClearSaveError={params.clearSaveError}
+        onOpenRetentionSettings={() => setView({ kind: "advanced" })}
         crumbs={[crumbRoot, { label: t.settings.software }]}
       />
     );
@@ -2368,6 +2372,7 @@ function SoftwareUpdate({
   saveError,
   onSave,
   onClearSaveError,
+  onOpenRetentionSettings,
   crumbs,
 }: {
   version: VersionView | null;
@@ -2377,6 +2382,7 @@ function SoftwareUpdate({
   saveError: boolean;
   onSave: (patch: ServerSettingsPatch) => Promise<void>;
   onClearSaveError: () => void;
+  onOpenRetentionSettings: () => void;
   crumbs: Crumb[];
 }) {
   const { t } = useI18n();
@@ -2838,7 +2844,10 @@ function SoftwareUpdate({
       {/* ── 備份健康 (T-5e71, owner 2026-08-02) ── the backup verdict lives
           HERE, under 系統更新與備份, and nowhere else: it used to sit on the
           monitor page plus a topbar light, which the owner did not want. */}
-      <BackupHealthCard />
+      <BackupHealthCard
+        backupRetain={settings?.backupRetain ?? null}
+        onOpenRetentionSettings={onOpenRetentionSettings}
+      />
     </div>
   );
 }
@@ -2856,12 +2865,21 @@ function SoftwareUpdate({
  *  - `unknown` (and a failed load, and a load still in flight) renders muted,
  *    never green. A retreat point we cannot see must not look like one we have.
  */
-function BackupHealthCard() {
+function BackupHealthCard({
+  backupRetain,
+  onOpenRetentionSettings,
+}: {
+  backupRetain: number | null;
+  onOpenRetentionSettings: () => void;
+}) {
   const { t } = useI18n();
   const { health, loading, error } = useBackupHealth();
   const d = t.backupHealth;
   const state = backupIndicatorState(health, error);
   const reason = backupReasonText(d, health, error);
+  const [expandedPools, setExpandedPools] = useState<
+    Record<BackupPoolInventoryView["pool"], boolean>
+  >({ routine: false, premigration: false });
 
   // Elapsed since the incident opened, read off the render clock. The incident
   // outlives a server restart (the server keeps `since_ts`), so a backup broken
@@ -2869,6 +2887,158 @@ function BackupHealthCard() {
   const nowSecs = Math.floor(Date.now() / 1000);
   const sinceSecs =
     health?.sinceTs != null ? Math.max(0, nowSecs - health.sinceTs) : null;
+  const retentionText =
+    backupRetain == null
+      ? d.retentionUnavailable
+      : d.retentionSummary(backupRetain);
+  const poolInventory = (pool: BackupPoolInventoryView["pool"]) =>
+    health?.backupPools?.find((item) => item.pool === pool);
+  const backupTypeText: Record<BackupFileInventoryView["backupType"], string> = {
+    scheduled: d.backupTypeScheduled,
+    manual: d.backupTypeManual,
+    premigration: d.backupTypePremigration,
+  };
+  const poolBackups = (pool: BackupPoolInventoryView["pool"]) => {
+    const inventory = poolInventory(pool);
+    if (
+      !inventory ||
+      inventory.backupCount == null ||
+      inventory.backupCount === 0
+    ) {
+      return null;
+    }
+    if (!inventory.backups?.length) {
+      return (
+        <div className="sw-backup__hint" data-testid={`set-backup-files-${pool}`}>
+          {d.poolInventoryUnavailable}
+        </div>
+      );
+    }
+    return (
+      <ul
+        className="sw-backup__pool-backups"
+        data-testid={`set-backup-files-${pool}`}
+      >
+        {inventory.backups.map((backup, index) => (
+          <li
+            key={`${pool}-${index}`}
+            className="sw-backup__file"
+            data-testid={`set-backup-file-${pool}-${index}`}
+          >
+            <div className="sw-backup__file-head">
+              <div className="sw-backup__file-time">
+                <span className="sw-backup__label">{d.backupTimeLabel}</span>
+                <span className="sw-backup__file-date">
+                  {backup.backupTs == null
+                    ? d.backupTimeUnavailable
+                    : formatAbsolute(backup.backupTs, nowSecs)}
+                </span>
+              </div>
+              <span className="sw-backup__file-type">
+                <span className="sw-backup__file-type-label">
+                  {d.backupTypeLabel}
+                </span>
+                {backupTypeText[backup.backupType]}
+              </span>
+            </div>
+            <div className="sw-backup__file-version-row">
+              <span className="sw-backup__label">{d.serverVersionLabel}</span>
+              {backup.serverGitSha == null ? (
+                <span className="sw-backup__file-unrecorded">
+                  {d.serverVersionUnrecorded}
+                </span>
+              ) : (
+                <code className="sw-backup__file-version">
+                  {backup.serverGitSha}
+                </code>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    );
+  };
+
+  const poolCard = (
+    pool: BackupPoolInventoryView["pool"],
+    label: string,
+  ) => {
+    const inventory = poolInventory(pool);
+    const count = inventory?.backupCount;
+    const countText =
+      count == null
+        ? d.poolInventoryUnavailable
+        : count === 0
+          ? d.poolEmpty
+          : d.poolCount(count);
+    const oldestText =
+      inventory?.oldestBackupTs == null
+        ? d.oldestUnavailable
+        : formatAbsolute(inventory.oldestBackupTs, nowSecs);
+    const expanded = expandedPools[pool];
+    const toggleId = `set-backup-pool-toggle-${pool}`;
+    const detailsId = `set-backup-pool-details-${pool}`;
+
+    return (
+      <section
+        className="sw-backup__pool"
+        data-testid={`set-backup-pool-${pool}`}
+        aria-labelledby={`set-backup-pool-title-${pool}`}
+      >
+        <div className="sw-backup__pool-head">
+          <h3
+            className="sw-backup__pool-title"
+            id={`set-backup-pool-title-${pool}`}
+          >
+            {label}
+          </h3>
+          <span className="sw-backup__pool-count">{countText}</span>
+        </div>
+        {count != null && count > 0 && (
+          <div className="sw-backup__pool-oldest">
+            <span className="sw-backup__label">{d.oldestLabel}</span>
+            <span>{oldestText}</span>
+          </div>
+        )}
+        {count != null && count > 0 && (
+          <>
+            <button
+              type="button"
+              id={toggleId}
+              className="sw-backup__pool-toggle"
+              aria-expanded={expanded}
+              aria-controls={detailsId}
+              data-testid={`set-backup-pool-toggle-${pool}`}
+              onClick={() =>
+                setExpandedPools((current) => ({
+                  ...current,
+                  [pool]: !current[pool],
+                }))
+              }
+            >
+              <ChevronRightIcon
+                size={14}
+                className={`sw-backup__pool-toggle-caret${
+                  expanded ? " sw-backup__pool-toggle-caret--open" : ""
+                }`}
+              />
+              {expanded ? d.hideBackupList : d.showBackupList}
+            </button>
+            <div
+              id={detailsId}
+              className="sw-backup__pool-details"
+              role="region"
+              aria-labelledby={toggleId}
+              data-testid={`set-backup-pool-details-${pool}`}
+              hidden={!expanded}
+            >
+              {poolBackups(pool)}
+            </div>
+          </>
+        )}
+      </section>
+    );
+  };
 
   return (
     <>
@@ -2893,46 +3063,121 @@ function BackupHealthCard() {
               </div>
             )}
             <div className="sw-backup__facts">
-              <div className="sw-backup__row">
-                <span className="sw-backup__label">{d.newestLabel}</span>
-                <span className="sw-backup__value" data-testid="set-backup-newest">
-                  {/* "Never" is a fact, not a missing value — it is precisely
-                      the never_ran alarm, so it gets words rather than a
-                      dash. */}
-                  {health && health.newestBackupAgeSecs != null
-                    ? `${formatDuration(health.newestBackupAgeSecs)} ${d.ago}`
-                    : health
-                      ? d.newestNever
-                      : "—"}
-                </span>
-              </div>
-              {sinceSecs != null && (
-                <div className="sw-backup__row">
-                  <span className="sw-backup__label">{d.sinceLabel}</span>
-                  <span className="sw-backup__value" data-testid="set-backup-since">
-                    {formatDuration(sinceSecs)}
+              <div className="sw-backup__overview">
+                {health && (
+                  <>
+                    <div
+                      className="sw-backup__metric"
+                      data-testid="set-backup-interval"
+                    >
+                      <span className="sw-backup__metric-label">
+                        {d.scheduleIntervalLabel}
+                      </span>
+                      <strong className="sw-backup__metric-value">
+                        {health.backupIntervalSecs == null
+                          ? d.scheduleUnavailable
+                          : formatDuration(health.backupIntervalSecs)}
+                      </strong>
+                    </div>
+                    <div
+                      className="sw-backup__metric"
+                      data-testid="set-backup-next"
+                    >
+                      <span className="sw-backup__metric-label">
+                        {d.nextScheduledLabel}
+                      </span>
+                      <strong className="sw-backup__metric-value">
+                        {health.nextScheduledBackupTs == null
+                          ? d.nextScheduledUnavailable
+                          : formatAbsolute(health.nextScheduledBackupTs, nowSecs)}
+                      </strong>
+                    </div>
+                  </>
+                )}
+                <div
+                  className="sw-backup__metric sw-backup__metric--retention"
+                  data-testid="set-backup-retention"
+                >
+                  <span className="sw-backup__metric-label">
+                    {d.retentionLabel}
                   </span>
-                </div>
-              )}
-              {health && (
-                <div className="sw-backup__row">
-                  <span className="sw-backup__label">{d.staleAfterLabel}</span>
-                  <span className="sw-backup__value">
-                    {formatDuration(health.staleAfterSecs)}
-                  </span>
-                </div>
-              )}
-              {health && health.detail !== "" && (
-                <div className="sw-backup__row">
-                  <span className="sw-backup__label">{d.detailLabel}</span>
-                  <span
-                    className="sw-backup__value sw-backup__value--code"
-                    data-testid="set-backup-detail"
+                  <strong className="sw-backup__metric-value">
+                    {retentionText}
+                  </strong>
+                  <button
+                    type="button"
+                    className="crumbs__link sw-backup__settings-link"
+                    data-testid="set-backup-retention-settings"
+                    onClick={onOpenRetentionSettings}
                   >
-                    {health.detail}
+                    {t.settings.backupRetain}
+                  </button>
+                </div>
+              </div>
+              {health && (
+                <>
+                  <div className="sw-backup__hint">{d.retentionCleanupHint}</div>
+                  <div className="sw-backup__pools">
+                    {poolCard("routine", d.routinePoolLabel)}
+                    {poolCard("premigration", d.preMigrationPoolLabel)}
+                  </div>
+                </>
+              )}
+              <div className="sw-backup__diagnostics">
+                <div className="sw-backup__row">
+                  <span className="sw-backup__label">{d.newestLabel}</span>
+                  <span className="sw-backup__value" data-testid="set-backup-newest">
+                    {/* "Never" is a fact, not a missing value — it is precisely
+                        the never_ran alarm, so it gets words rather than a
+                        dash. */}
+                    {health && health.newestBackupAgeSecs != null
+                      ? `${formatDuration(health.newestBackupAgeSecs)} ${d.ago}`
+                      : health
+                        ? d.newestNever
+                        : "—"}
                   </span>
                 </div>
-              )}
+                {sinceSecs != null && (
+                  <div className="sw-backup__row">
+                    <span className="sw-backup__label">{d.sinceLabel}</span>
+                    <span
+                      className="sw-backup__value"
+                      data-testid="set-backup-since"
+                    >
+                      {formatDuration(sinceSecs)}
+                    </span>
+                  </div>
+                )}
+                {health && (
+                  <>
+                    <div
+                      className="sw-backup__row"
+                      data-testid="set-backup-threshold"
+                    >
+                      <span className="sw-backup__label">
+                        {d.failureThresholdLabel}
+                      </span>
+                      <span className="sw-backup__value">
+                        {formatDuration(health.staleAfterSecs)}
+                      </span>
+                    </div>
+                    <div className="sw-backup__hint">
+                      {d.failureThresholdHint}
+                    </div>
+                  </>
+                )}
+                {health && health.detail !== "" && (
+                  <div className="sw-backup__row sw-backup__row--wide">
+                    <span className="sw-backup__label">{d.detailLabel}</span>
+                    <span
+                      className="sw-backup__value sw-backup__value--code"
+                      data-testid="set-backup-detail"
+                    >
+                      {health.detail}
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
