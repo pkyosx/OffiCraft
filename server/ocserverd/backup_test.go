@@ -901,6 +901,14 @@ func TestBackupTick(t *testing.T) {
 		if len(entries) != 1 || entries[0].Name() != "officraft-20260908-120000-scheduled.db" {
 			t.Errorf("backups = %v, want [officraft-20260908-120000-scheduled.db]", entries)
 		}
+		metadataPath := backupGitSHAPath(filepath.Join(backupDirFor(dbPath), backupFileName(now, backupReasonScheduled)))
+		metadata, err := os.ReadFile(metadataPath)
+		if err != nil {
+			t.Fatalf("read scheduled backup version: %v", err)
+		}
+		if got := string(metadata); got != "server-start-sha\n" {
+			t.Errorf("scheduled backup version = %q, want %q", got, "server-start-sha\n")
+		}
 	})
 
 	t.Run("does not take another backup before the interval", func(t *testing.T) {
