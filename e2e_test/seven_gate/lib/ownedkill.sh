@@ -98,11 +98,12 @@ sg_own_kill_sessions() {
   return 0
 }
 
-# sg_own_kill_pids LEDGER — same rule for processes: exact pids we recorded.
+# sg_own_kill_pids LEDGER [SIGNAL] — same rule for processes: exact pids we
+# recorded. SIGNAL defaults to TERM.
 # Never a name, never a pattern; `pkill -f` / `killall` are banned outright
 # because the fleet runs the same binaries with the same argv.
 sg_own_kill_pids() {
-  local ledger="${1:-}"
+  local ledger="${1:-}" sig="${2:-TERM}"
   if [[ -z "$ledger" || ! -s "$ledger" ]]; then
     echo "[ownedkill] no pid ledger at '${ledger:-<unset>}' — killing NOTHING." >&2
     return 0
@@ -110,8 +111,26 @@ sg_own_kill_pids() {
   local pid
   while IFS= read -r pid; do
     [[ "$pid" =~ ^[0-9]+$ ]] || continue
-    echo "[ownedkill] kill $pid (from the ledger)" >&2
-    kill "$pid" 2>/dev/null
+    echo "[ownedkill] kill -$sig $pid (from the ledger)" >&2
+    kill "-$sig" "$pid" 2>/dev/null
   done < "$ledger"
   return 0
+}
+
+# sg_own_wait_pids LEDGER SECONDS — wait for the ledger's pids to exit: a
+# supervisor still alive after its kill can respawn what the next step removes.
+sg_own_wait_pids() {
+  local ledger="${1:-}" secs="${2:-15}" pid alive i
+  [[ -n "$ledger" && -s "$ledger" ]] || return 0
+  for (( i = 0; i < secs; i++ )); do
+    alive=0
+    while IFS= read -r pid; do
+      [[ "$pid" =~ ^[0-9]+$ ]] || continue
+      kill -0 "$pid" 2>/dev/null && alive=1
+    done < "$ledger"
+    [[ "$alive" -eq 0 ]] && return 0
+    sleep 1
+  done
+  echo "[ownedkill] WARN: a ledger pid is still alive ${secs}s after its kill — read $ledger." >&2
+  return 1
 }

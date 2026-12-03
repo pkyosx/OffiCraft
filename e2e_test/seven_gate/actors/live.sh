@@ -13,13 +13,8 @@
 #
 #   OC_SG_LIVE_AGENT=1 OC_SG_ACTOR=actors/live.sh bash e2e_test/seven_gate/run.sh
 #
-# 🔴 NEVER RUN BY THE AUTHOR OF THIS FILE. It was written against the API
-# contracts and against e2e_test/tests/05_machine_onboarding_spawn.live-agent.spec.js,
-# which is the SAME chain (onboard → `ocwarden run` → activate → tmux+claude) and
-# is the only place in this repo where that chain has actually been executed.
-# The first person to press the button should expect to debug it, and every call
-# it makes writes its status and body to http.log so that debugging is reading,
-# not guessing.
+# Every call it makes writes its status and body to http.log, so debugging a
+# live run is reading, not guessing.
 #
 # ── WHAT THIS FILE MAY AND MAY NOT DO ───────────────────────────────────────
 #
@@ -55,6 +50,7 @@ SG="$HERE/.."
 . "$SG/lib/window.sh"
 . "$SG/lib/ownedkill.sh"
 . "$SG/lib/scrub.sh"
+. "$SG/lib/warden.sh"
 
 say() { printf '[actor:live] %s\n' "$*"; }
 die() { printf '[actor:live] FATAL: %s\n' "$*" >&2; exit 2; }
@@ -154,9 +150,17 @@ say "isolation: namespace=$OC_SG_NAMESPACE socket=$TMUX_SOCKET (the fleet's '$SG
 # ones that look like ours". See lib/ownedkill.sh for why a missing ledger kills
 # nothing at all. run.sh's own trap takes the server down.
 WARDEN_PID=""
+# 🔴 WARDEN FIRST, and wait for it: it supervises the member, so a session
+# killed while it lives is respawned, and the respawned agent outlives teardown.
+# A warden asleep in its one-minute reconnect backoff acts on TERM only when it
+# wakes, hence the long wait before KILL.
 live_cleanup() {
-  sg_own_kill_sessions "$TMUX_SOCKET" "$OWNED_SESSIONS"
   sg_own_kill_pids "$OWNED_PIDS"
+  if ! sg_own_wait_pids "$OWNED_PIDS" 75; then
+    sg_own_kill_pids "$OWNED_PIDS" KILL
+    sg_own_wait_pids "$OWNED_PIDS" 5
+  fi
+  sg_own_kill_sessions "$TMUX_SOCKET" "$OWNED_SESSIONS"
 }
 trap live_cleanup EXIT
 
@@ -202,12 +206,11 @@ say "starting ocwarden run (this is the process that will spawn claude)"
 sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" \
                 "${OC_SG_PEER_NONCE:-}" "${OWNER_TOK}" \
   || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑧⑨."
-sg_scrub_env env -u OC_WARDEN_TOKFILE \
-    OC_BASE="$BASE" OC_TOKEN="$MACHINE_TOK" OC_ID="$MACHINE" \
-    OC_CLAUDE_BIN="$CLAUDE_BIN" OC_CODEX_BIN="$CODEX_BIN" \
-    OC_NAMESPACE="$OC_SG_NAMESPACE" \
-    "$OCWARDEN" run >>"$RUN_DIR/warden.log" 2>&1 &
-WARDEN_PID=$!
+# Identity and pid rules: lib/warden.sh.
+sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
+    "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
+  || die "could not write the warden's token file under $RUN_DIR."
+WARDEN_PID="$SG_WARDEN_PID"
 sg_own_record "$OWNED_PIDS" "$WARDEN_PID"
 say "warden pid=$WARDEN_PID (recorded in the ledger) → $RUN_DIR/warden.log"
 

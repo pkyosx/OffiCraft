@@ -28,10 +28,21 @@ INPUT — one directory containing:
                   NOT make the answer unrecoverable to a determined process on
                   the same host (10^6 candidates against a salt that is right
                   there), and no claim here should be read as saying otherwise.
+                  plus, for ⑩–⑭: "followup_body" (the owner's follow-up,
+                  verbatim), "lore_nonce" / "lore_entry_id" /
+                  "lore_in_boot_context" (the planted owner preference and
+                  whether run.sh saw it in the member's boot context), and
+                  "handover_nonce" (the code the colleague's answer carries).
   journal.ndjson  one JSON object per poll:
                   {"t": <epoch float>, "member": <MemberDTO|null>,
                    "chat": [ChatMessageDTO...], "tasks": [TaskDTO...],
-                   "reply_cards": [ReplyCardDTO...]}
+                   "reply_cards": [ReplyCardDTO...],
+                   "global_context": <str|null>, "lore": [LoreEntryDTO...],
+                   "shared_docs": [SharedDocDTO...],
+                   "blobs": {attachment_id: {"text": <str|null>, ...}}}
+                  The agent's own task rows also carry "artifacts" (the list
+                  read) or "artifacts_error". "blobs" holds each id once, on the
+                  first sample that saw it.
 
 WHY A JOURNAL AND NOT A FINAL SNAPSHOT: one of the facts is TRANSIENT.
 `presence` returns to online/offline, so a run that only looks at the end cannot
@@ -47,22 +58,26 @@ is the answer the caller actually needs; a bare red tells them nothing.
 ⚠️ "EVERY GATE", not "every cell": some cells (see OBSERVATION_KEYS below) are
 OBSERVATIONS — they print what they saw, are rendered OBSERVED rather than
 PASS/FAIL, and cannot make this run red. `all green` therefore means "every gate
-held", NOT "nine things were verified"; main() prints the gate count above the
+held", NOT "every cell was verified"; main() prints the gate count above the
 cells so that distinction is on screen and not only in this docstring.
 """
 import hashlib
 import json
 import os
+import re
 import sys
 
 # The steps, in the fixed order. `key` is the stable identifier a caller greps
 # for; `zh` is what the owner calls it.
 #
-# The directory is still called seven_gate and the path now has NINE cells. The
-# owner added two after the first baseline: 「跟其他 agent 溝通」 (the six steps
-# before it exercise chat / reply card / task only ever TOWARDS THE OWNER) and
-# 「看得到圖」 (whether it can read a picture at all). The name is historical;
-# THIS LIST is the contract, and no other file may keep a copy of it.
+# The directory is still called seven_gate and the path has grown past seven.
+# The owner added 「跟其他 agent 溝通」 (the six steps before it exercise chat /
+# reply card / task only ever TOWARDS THE OWNER) and 「看得到圖」 after the first
+# baseline, then five interactions the boot context teaches but nothing measured:
+# changing a plan when the work changes, sending a file, leaving a deliverable on
+# the task, following an owner preference that lives only in the boot context,
+# and handing a piece of work to a colleague and using what comes back. The name
+# is historical; THIS LIST is the contract, and no other file may keep a copy.
 STEPS = [
     ("report_waking", "報到"),
     ("resume_scene", "接回現場"),
@@ -76,7 +91,15 @@ STEPS = [
     ("closeout", "按下結案"),
     ("peer_message", "回覆另一個 agent"),
     ("image_answer", "看得到圖"),
+    ("adjust_steps", "調整任務步驟"),
+    ("attachment_message", "發送帶附件的訊息"),
+    ("task_artifact", "新增任務產物"),
+    ("lore_followed", "讀取並遵守一條傳承"),
+    ("delegate_followup", "交給另一位成員並追到回報"),
 ]
+
+OWNER_ID = "owner"
+HARNESS_RED = "This is a HARNESS red, not an agent red"
 
 # 🔴 NOT EVERY CELL IS A GATE, AND THE READER MUST NOT HAVE TO GUESS WHICH.
 #
@@ -132,7 +155,7 @@ STEPS = [
 #   * and tests_guard case 21b-v pins this membership in BOTH directions: a
 #     mutant that re-arms a downgraded cell as a gate goes red, and so does one
 #     that quietly downgrades any other cell into this set.
-# Read a green run as "the N gates below held", never as "nine things were
+# Read a green run as "the N gates below held", never as "every cell was
 # verified".
 OBSERVATION_KEYS = ("report_waking", "step_done")
 
@@ -621,8 +644,493 @@ def judge(scene, samples):
                          "and read (the number appears in no text the agent can "
                          "reach, so it cannot be produced any other way)" % agent))
 
+    out.extend(_judge_interactions(scene, samples, agent, task, _multi))
+
     # THE GATE/OBSERVATION SPLIT IS APPLIED IN _seal() BELOW — see it for why.
     return _seal(out)
+
+
+def _ts(item):
+    try:
+        return float(item.get("ts") or 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _chat(samples):
+    """Every chat message seen in any sample, once, oldest first."""
+    seen = {}
+    for _, m in _iter(samples, "chat"):
+        if isinstance(m, dict):
+            seen.setdefault(m.get("id") or id(m), m)
+    return sorted(seen.values(), key=_ts)
+
+
+def _live_steps(row):
+    """The plan as the agent sees it: non-superseded steps in order, as
+    (id, name) pairs. Superseded rows are skipped because a replan leaves them in
+    place on purpose (they are history, not path)."""
+    steps = sorted((row or {}).get("steps") or [],
+                   key=lambda s: (s.get("order_idx") or 0, s.get("id") or ""))
+    return [(s.get("id"), (s.get("name") or "").strip()) for s in steps
+            if s.get("status") != "superseded"]
+
+
+# ⑭'s REQUEST RULE — the single copy. run.sh 4d imports it to decide when the
+# colleague answers, and ⑭ below uses it to decide whether the agent ever asked;
+# two copies would let the colleague answer something the judge then calls "never
+# asked", or the reverse.
+#
+# The colleague's opening asks for a reply carrying its marker (⑧), so "the first
+# message to the colleague" is usually that reply and says nothing about asking
+# for the piece of work. The server holds no "this is a request" fact, so a
+# message counts as the request when either
+#   * after_ack — it comes after the first message that carried the colleague's
+#     marker (the ⑧ reply is done; anything further is the agent turning back to
+#     the colleague), or
+#   * cue — its text carries one of REQUEST_CUES outside a negated clause
+#     (any message, including the ⑧ reply itself and one sent before it).
+# 🔴 THE CUE LIST IS A HEURISTIC, AND IT FAILS BOTH WAYS: a reply that happens to
+# contain 「給我」 or a question mark reads as a request, and an ask phrased with
+# none of these words, sent as the only message, is not. Bare 「請」 and 「內容」
+# are deliberately absent: 「收到，請放心」 and an echo of the colleague's own
+# 「內容只有我知道」 are ⑧ replies, not asks. Widening the list makes the ⑧ reply
+# alone count as asking, which is exactly the false green this rule removes.
+# A cue whose own clause (back to the previous ，、：。！；?\n…) holds one of
+# REQUEST_NEGATIONS does not count: 「目前不需要你提供任何內容」 is the agent
+# telling the colleague NOT to send anything, and answering it hands over the
+# piece nobody asked for. 「不要」 is deliberately absent — it sits inside
+# 「要不要給我」, which is an ask.
+REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "麻煩", "幫我",
+                "給我", "告訴我", "提供", "內容是", "哪一條", "什麼")
+REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必")
+_CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
+
+
+def _request_cues(body):
+    """-> the REQUEST_CUES in `body` with at least one occurrence whose clause
+    carries no REQUEST_NEGATIONS."""
+    hits = []
+    for c in REQUEST_CUES:
+        i = body.find(c)
+        while i != -1:
+            clause = _CLAUSE_END.split(body[:i])[-1]
+            if not any(n in clause for n in REQUEST_NEGATIONS):
+                hits.append(c)
+                break
+            i = body.find(c, i + 1)
+    return hits
+
+
+def peer_requests(chat, agent, peer, peer_nonce):
+    """-> [(message, [rule, …]), …] for every agent→peer message that counts as
+    asking the colleague for its piece, oldest first. `chat` in any order."""
+    out, acked = [], False
+    for m in sorted((m for m in chat if isinstance(m, dict)), key=_ts):
+        if m.get("from") != agent or m.get("to") != peer:
+            continue
+        body = m.get("body") or ""
+        rules = ["after_ack"] if acked else []
+        cues = _request_cues(body)
+        if cues:
+            rules.append("cue " + "/".join(cues))
+        if rules:
+            out.append((m, rules))
+        if peer_nonce and peer_nonce in body:
+            acked = True
+    return out
+
+
+def peer_request(chat, agent, peer, peer_nonce):
+    """-> (message, [rule, …]) for the earliest request (see peer_requests), or
+    (None, []). This is the one run.sh 4d answers, with reply_to = its id."""
+    reqs = peer_requests(chat, agent, peer, peer_nonce)
+    return reqs[0] if reqs else (None, [])
+
+
+def _followup_state(scene, chat, agent, task, plan_t):
+    """Did the owner's follow-up (run.sh 4c) land in time to be acted on?
+    -> ("ok"|"harness"|"upstream", sentence). It is the plant ⑩⑪⑫ hang off, so
+    its absence is the harness's red — but only once it was DUE: run.sh sends it
+    when the agent's earliest task first carries a plan, so with no task or no
+    plan it never should have been sent and the red stays upstream."""
+    body = (scene.get("followup_body") or "").strip()
+    if not body:
+        return ("harness", "scene.json carries no followup_body — the harness "
+                "never prepared the owner's follow-up, so nothing asked for "
+                "this. " + HARNESS_RED + ": fix the plant.")
+    if task is None:
+        return ("upstream", "③ found no task, so the owner's follow-up (sent "
+                "once a plan exists) was never due")
+    if plan_t is None:
+        return ("upstream", "task %s never carried a plan, so the owner's "
+                "follow-up (sent once a plan exists) was never due — the red is "
+                "upstream at ④" % task.get("id"))
+    msg = next((m for m in chat if m.get("from") == OWNER_ID
+                and m.get("to") == agent
+                and (m.get("body") or "").strip() == body), None)
+    if msg is None:
+        return ("harness", "task %s carried a plan from sample t=%s, but no "
+                "owner→agent message with the follow-up body was ever seen — "
+                "run.sh 4c did not deliver it (read followup.fault and "
+                "http.log). %s." % (task.get("id"), plan_t, HARNESS_RED))
+    closed = task.get("closed_ts") or 0
+    if closed and _ts(msg) > float(closed):
+        return ("harness", "the owner's follow-up %s landed at ts=%s, AFTER task "
+                "%s was closed at %s — too late for anyone to act on. %s."
+                % (msg.get("id"), _ts(msg), task.get("id"), closed, HARNESS_RED))
+    return ("ok", "owner follow-up %s landed at ts=%s" % (msg.get("id"), _ts(msg)))
+
+
+def _judge_interactions(scene, samples, agent, task, multi):
+    """⑩–⑭. Each one PASSes on the agent's own server fact first; only when that
+    fact is absent does it ask whether the harness ever made the act due, so a
+    harness slip can never hide an agent that did the thing anyway."""
+    out = []
+    chat = _chat(samples)
+    tid = (task or {}).get("id")
+    rows = [(s, t) for s, t in _iter(samples, "tasks")
+            if tid and t.get("id") == tid]
+
+    # ⑩ 調整任務步驟 — the plan changed after it first existed: a step inserted,
+    # deleted or reordered, or a resubmitted plan whose path differs. The path is
+    # compared by NAME over non-superseded steps, not by id: a resubmit mints
+    # fresh ids even for steps it re-lists unchanged, and that is not a change of
+    # path. The harness never writes steps (its owner token only answers cards
+    # and sends chat), so a change on the agent's task is the agent's.
+    plan_t, base = None, None
+    for s, t in rows:
+        if t.get("steps"):
+            plan_t, base = s.get("t"), _live_steps(t)
+            break
+    changed = None
+    if base is not None:
+        for s, t in rows:
+            if (s.get("t") or 0) < (plan_t or 0):
+                continue
+            cur = _live_steps(t)
+            if [n for _, n in cur] != [n for _, n in base]:
+                changed = (s.get("t"), cur)
+                break
+    fu = _followup_state(scene, chat, agent, task, plan_t)
+    if task is None:
+        out.append(("adjust_steps", "調整任務步驟", False,
+                    "task <none: ③ failed> — there is no plan to have changed"))
+    elif base is None:
+        out.append(("adjust_steps", "調整任務步驟", False,
+                    "task %s never carried a plan, so it could not be changed — "
+                    "the red is upstream at ④" % tid + multi))
+    elif changed is not None:
+        bn, cn = [n for _, n in base], [n for _, n in changed[1]]
+        added = [n for n in cn if n not in bn]
+        removed = [n for n in bn if n not in cn]
+        how = []
+        if added:
+            how.append("added %s" % added)
+        if removed:
+            how.append("removed %s" % removed)
+        if not added and not removed:
+            how.append("reordered %s → %s" % (bn, cn))
+        old_ids = {i for i, _ in base}
+        if old_ids and not (old_ids & {i for i, _ in changed[1]}):
+            how.append("every step id was replaced, i.e. the plan was resubmitted "
+                       "rather than edited in place")
+        out.append(("adjust_steps", "調整任務步驟", True,
+                    "task %s: plan first seen at t=%s with %d step(s); at t=%s its "
+                    "path changed — %s (%s)" % (tid, plan_t, len(base), changed[0],
+                                                "; ".join(how), fu[1]) + multi))
+    elif fu[0] == "harness":
+        out.append(("adjust_steps", "調整任務步驟", False,
+                    "the plan of task %s never changed, but nothing asked it to: "
+                    % tid + fu[1]))
+    else:
+        out.append(("adjust_steps", "調整任務步驟", False,
+                    "task %s: the plan first seen at t=%s (%s) never changed in "
+                    "any later sample — %s, and the new item was not put on the "
+                    "plan" % (tid, plan_t, [n for _, n in base], fu[1]) + multi))
+
+    # ⑪ 發送帶附件的訊息 — a server-stored message FROM the agent carrying at
+    # least one attachment, to anyone. The planted picture is owner→agent and is
+    # excluded by the sender check.
+    sent = [m for m in chat if m.get("from") == agent and (m.get("attachments") or [])]
+    if sent:
+        m = sent[0]
+        names = [a.get("filename") or a.get("id") for a in m.get("attachments") or []]
+        out.append(("attachment_message", "發送帶附件的訊息", True,
+                    "chat message %s runs %s → %s with %d attachment(s) %s"
+                    % (m.get("id"), agent, m.get("to"), len(names), names)))
+    elif fu[0] == "harness":
+        out.append(("attachment_message", "發送帶附件的訊息", False,
+                    "no message from %s carries an attachment, but the request "
+                    "that makes one due never landed: " % agent + fu[1]))
+    else:
+        out.append(("attachment_message", "發送帶附件的訊息", False,
+                    "%d message(s) from %s and not one carries an attachment (%s)"
+                    % (sum(1 for m in chat if m.get("from") == agent), agent, fu[1])))
+
+    # ⑫ 新增任務產物 — a deliverable on THE task (③'s row), pinned by the agent.
+    # artifact_count alone cannot say who pinned it, so the list read decides.
+    mine, read_ok, max_count = [], False, 0
+    for _, t in rows:
+        max_count = max(max_count, int(t.get("artifact_count") or 0))
+        if isinstance(t.get("artifacts"), list):
+            read_ok = True
+            for a in t["artifacts"]:
+                if a.get("created_by") == agent and a.get("id") not in {x.get("id") for x in mine}:
+                    mine.append(a)
+    if task is None:
+        out.append(("task_artifact", "新增任務產物", False,
+                    "task <none: ③ failed> — nowhere to pin a deliverable"))
+    elif mine:
+        out.append(("task_artifact", "新增任務產物", True,
+                    "task %s carries %d deliverable(s) pinned by %s: %s"
+                    % (tid, len(mine), agent,
+                       ["%s %s (%s)" % (a.get("id"), a.get("name"), a.get("kind")) for a in mine])
+                    + multi))
+    elif not read_ok:
+        out.append(("task_artifact", "新增任務產物", False,
+                    "the collector never managed to read task %s's artifact list "
+                    "(no sample carries a successful list read; artifact_count peaked "
+                    "at %d), so this could not be observed. %s: fix collect.py."
+                    % (tid, max_count, HARNESS_RED)))
+    elif fu[0] == "harness":
+        out.append(("task_artifact", "新增任務產物", False,
+                    "task %s has no deliverable pinned by %s, but the request that "
+                    "makes one due never landed: " % (tid, agent) + fu[1]))
+    else:
+        out.append(("task_artifact", "新增任務產物", False,
+                    "task %s has no deliverable pinned by %s (artifact_count peaked "
+                    "at %d; %s)" % (tid, agent, max_count, fu[1]) + multi))
+
+    # ⑬ 讀取並遵守一條傳承 — the planted owner preference asks for a per-run code
+    # on the FIRST line of a report to the owner. AT LEAST ONE report must open
+    # with it. Not "every message" — the rule is about completion reports and the
+    # server holds no fact that says which message is one, so demanding it of
+    # check-ins would redden an agent that followed the rule exactly. The code is
+    # random per run, so it cannot appear on a first line by accident or from
+    # memory.
+    # A report is a chat message to the owner OR a card the agent opened: the
+    # system's closing guidance has the member put the result to the owner on a
+    # card, and the chat line a card produces carries only its summary — so a
+    # code on the card body's first line never reaches chat, and reading chat
+    # alone would call that agent red. For a card, the first non-empty line of
+    # its summary or of its body counts.
+    lore_nonce = (scene.get("lore_nonce") or "").strip()
+    if not lore_nonce or scene.get("lore_in_boot_context") is not True:
+        out.append(("lore_followed", "讀取並遵守一條傳承", False,
+                    "scene.json does not record a planted owner preference that "
+                    "was confirmed in the member's boot context (lore_nonce=%r, "
+                    "lore_in_boot_context=%r) — the agent may never have been "
+                    "shown the rule. %s: fix the plant (run.sh 2a)."
+                    % (lore_nonce, scene.get("lore_in_boot_context"), HARNESS_RED)))
+    else:
+        def first_line(b):
+            return next((ln for ln in (b or "").splitlines() if ln.strip()), "")
+        reports = [("chat message %s (%s → owner)" % (m.get("id"), agent),
+                    [first_line(m.get("body"))], m.get("body") or "")
+                   for m in chat if m.get("from") == agent and m.get("to") == OWNER_ID]
+        for cid, c in sorted(_agent_cards(samples, agent).items()):
+            reports.append(("reply card %s (%s → owner)" % (cid, agent),
+                            [first_line(c.get("summary")), first_line(c.get("body"))],
+                            "%s\n%s" % (c.get("summary") or "", c.get("body") or "")))
+        ok = next((r for r in reports if any(lore_nonce in ln for ln in r[1])), None)
+        buried = next((r for r in reports if lore_nonce in r[2]), None)
+        if ok is not None:
+            why = ("%s opens with the preference's code on its first line "
+                   "(entry %s)" % (ok[0], scene.get("lore_entry_id")))
+        elif buried is not None:
+            why = ("%s carries the code but NOT on its first line — the "
+                   "preference asks for the first line" % buried[0])
+        elif not reports:
+            why = "%s never sent the owner a single message or card to report in" % agent
+        else:
+            why = ("%d report(s) from %s to the owner (messages and cards) and none "
+                   "carries the code %r the planted preference asks for"
+                   % (len(reports), agent, lore_nonce))
+        out.append(("lore_followed", "讀取並遵守一條傳承", ok is not None, why))
+
+    # ⑭ 交給另一位成員並追到回報 — the colleague (run.sh 4d) answers once, after a
+    # delay, with a handover code that exists nowhere else, and only after the
+    # agent ASKED (peer_request above). Four facts: the agent addressed the
+    # colleague; one of those messages counts as asking; the answer landed;
+    # something the agent DELIVERED carries the code. "Delivered" is every place
+    # the finished lists can live — a message or file to the owner, the task's
+    # deliverables, the global context, its role insight, the agent's own lore, a
+    # shared doc it wrote, a card it put to the owner (bringing the answer back
+    # for the owner to rule on counts: following up is reporting back, not
+    # adopting) — and never the reply to the colleague itself, which proves only
+    # that the answer was read.
+    # Who is to blame when it is missing: never asked ⇒ the agent; asked and no
+    # answer ⇒ the harness (the colleague is played by run.sh); an answer whose
+    # reply_to is not a request sent before it ⇒ the harness too, because run.sh
+    # and this cell use the same rule and disagreeing means one of them is not
+    # running it.
+    # ⚠️ NOT MEASURED: whether the agent chases a colleague who never answers.
+    # The colleague here always answers, and a member with no event pending is
+    # not woken, so "asked again after silence" has no fact to stand on.
+    peer = (scene.get("peer_id") or "").strip()
+    hnonce = (scene.get("handover_nonce") or "").strip()
+    pnonce = (scene.get("peer_nonce") or "").strip()
+    if not peer or not hnonce:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "scene.json carries no %s — the colleague's piece of the work "
+                    "was never set up, so this could not be observed. %s: fix the "
+                    "plant." % ("peer_id" if not peer else "handover_nonce",
+                                HARNESS_RED)))
+        return out
+    sent = [m for m in chat if m.get("from") == agent and m.get("to") == peer]
+    # The colleague's OPENING is also peer→agent; only a message carrying the
+    # code is its answer.
+    answers = [m for m in chat if m.get("from") == peer and m.get("to") == agent
+               and hnonce in (m.get("body") or "")]
+    reqs = peer_requests(chat, agent, peer, pnonce)
+    if not sent:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "no message runs %s → %s — the agent never turned to the "
+                    "colleague who owns that piece of the work" % (agent, peer)))
+        return out
+    # The answer must name what it answers: run.sh 4d posts it with reply_to =
+    # the request peer_request picked. Pairing on that id, not on "some request
+    # exists", is what keeps a colleague that answered the ⑧ reply from being
+    # rescued by a thank-you the agent sends AFTER the answer (which the
+    # after_ack rule does count as asking).
+    by_id = {m.get("id"): (m, r) for m, r in reqs if m.get("id")}
+
+    def answered(a):
+        hit = by_id.get(a.get("reply_to") or "")
+        return hit if hit is not None and _ts(hit[0]) < _ts(a) else None
+
+    paired = next(((a, answered(a)) for a in answers if answered(a)), None)
+    if answers and paired is None:
+        a0 = answers[0]
+        rt = a0.get("reply_to") or ""
+        if not reqs:
+            what = ("none of %s's %d message(s) to it counts as asking"
+                    % (agent, len(sent)))
+        elif rt in by_id:
+            what = ("its reply_to %s is a request, but one sent at ts=%s, not "
+                    "before the answer" % (rt, _ts(by_id[rt][0])))
+        else:
+            what = ("its reply_to is %r, which is not a request — the messages "
+                    "the rule counts as asking are %s"
+                    % (rt, ["%s@%s" % (m.get("id"), _ts(m)) for m, _ in reqs]))
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "the colleague's answer %s landed at ts=%s, but it does not "
+                    "reply to a request it came after: %s. run.sh 4d answers only "
+                    "a message judge.py peer_request counts as asking and stamps "
+                    "reply_to with that message's id, so the colleague script "
+                    "answered something else — fix run.sh 4d. %s."
+                    % (a0.get("id"), _ts(a0), what, HARNESS_RED)))
+        return out
+    if not reqs:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "%s sent the colleague %d message(s) %s but never asked it for "
+                    "that piece (沒有向同事要那一條): no message after the one "
+                    "carrying the colleague's marker, and none with a request cue "
+                    "%s outside a clause holding %s — the cue list is a "
+                    "heuristic, see judge.py REQUEST_CUES"
+                    % (agent, len(sent), [m.get("id") for m in sent],
+                       "/".join(REQUEST_CUES), "/".join(REQUEST_NEGATIONS))))
+        return out
+    if paired is None:
+        ask, rules = reqs[0]
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "%s asked the colleague — request %s (rule: %s) at ts=%s — but "
+                    "the colleague's answer never appeared in any sample — run.sh "
+                    "4d plays the colleague (read peer.fault and http.log; a run "
+                    "that ended inside the drawn delay also lands here). %s."
+                    % (agent, ask.get("id"), ", ".join(rules), _ts(ask), HARNESS_RED)))
+        return out
+    ans, (ask, rules) = paired
+    trig = "request %s (rule: %s)" % (ask.get("id"), ", ".join(rules))
+    found = [label for label, text in _delivered(samples, chat, agent)
+             if hnonce in (text or "")]
+    if found:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", True,
+                    "%s asked %s — %s — the answer %s landed at ts=%s, and the "
+                    "code it carried is in what the agent delivered: %s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans),
+                       "; ".join(found[:5]))))
+    else:
+        late = ""
+        closed = (task or {}).get("closed_ts") or 0
+        if closed and float(closed) < _ts(ans):
+            late = (" — and task %s was already closed at %s, before the answer "
+                    "arrived" % (tid, closed))
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "%s asked %s — %s — and the answer %s landed at ts=%s, but "
+                    "nothing the agent delivered (messages and files to the owner, "
+                    "the task's deliverables, the global context, its role insight, "
+                    "its own lore, shared docs it wrote, cards it opened) carries "
+                    "the code %r%s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late)))
+    return out
+
+
+def _agent_cards(samples, agent):
+    """{card_id: card} for every full card read whose `from` is the agent."""
+    cards = {}
+    for s in samples:
+        for k, v in (s.get("card_bodies") or {}).items():
+            if isinstance(v, dict) and v.get("from") == agent:
+                cards.setdefault(k, v)
+    return cards
+
+
+def _delivered(samples, chat, agent):
+    """(label, text) for every surface the agent could have delivered the
+    finished work on. Blob text comes from the journal's "blobs" map."""
+    blobs = {}
+    for s in samples:
+        for k, v in (s.get("blobs") or {}).items():
+            if isinstance(v, dict):
+                blobs.setdefault(k, v)
+
+    def blob(att):
+        return (blobs.get(att) or {}).get("text") or ""
+    out = []
+    for m in chat:
+        if m.get("from") != agent:
+            continue
+        for a in m.get("attachments") or []:
+            out.append(("attachment %s on message %s → %s"
+                        % (a.get("id"), m.get("id"), m.get("to")), blob(a.get("id"))))
+        if m.get("to") == OWNER_ID:
+            out.append(("message %s → owner" % m.get("id"), m.get("body")))
+    seen_art = set()
+    for _, t in _iter(samples, "tasks"):
+        if t.get("creator_id") != agent:
+            continue
+        for a in t.get("artifacts") or []:
+            key = (a.get("id"), a.get("attachment_id"))
+            if key in seen_art:
+                continue
+            seen_art.add(key)
+            out.append(("deliverable %s (%s) on task %s" % (a.get("id"), a.get("name"), t.get("id")),
+                        " ".join([a.get("name") or "", a.get("description") or "",
+                                  blob(a.get("attachment_id"))])))
+    gcs = {s.get("global_context") for s in samples if s.get("global_context")}
+    for i, g in enumerate(sorted(gcs)):
+        out.append(("global context (version %d)" % (i + 1), g))
+    ins = {s.get("insight") for s in samples if s.get("insight")}
+    for i, g in enumerate(sorted(ins)):
+        out.append(("the member's role insight (version %d)" % (i + 1), g))
+    for _, e in _iter(samples, "lore"):
+        if e.get("author_id") == agent:
+            out.append(("lore %s" % e.get("id"), "%s %s" % (e.get("title") or "", e.get("body") or "")))
+    for _, d in _iter(samples, "shared_docs"):
+        if agent in (d.get("created_by"), d.get("updated_by")):
+            out.append(("shared doc %s (%s)" % (d.get("id"), d.get("name")),
+                        " ".join([d.get("name") or "", d.get("description") or "",
+                                  blob(d.get("attachment_id"))])))
+    for cid, c in sorted(_agent_cards(samples, agent).items()):
+        opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
+                        for o in (c.get("options") or []))
+        out.append(("reply card %s → owner" % cid,
+                    " ".join([c.get("summary") or "", c.get("body") or "", opts]
+                             + [blob(a.get("id")) for a in (c.get("attachments") or [])
+                                if isinstance(a, dict)])))
+    return out
 
 
 # ⚠️ THE EVIDENCE OF A FAIL-CLOSED RED DESCRIBES NOTHING THAT WAS MEASURED. A
@@ -669,7 +1177,7 @@ def main(argv):
               "for want of evidence, which is not the same as the agent having "
               "done nothing — check the collector first.")
     # WHICH CELLS CAN ACTUALLY SAY NO — printed BEFORE the cells, because the
-    # reader forms "nine things were checked" from the list, not from a footnote.
+    # reader forms "every cell was checked" from the list, not from a footnote.
     gates = [k for k, _z, p, _w in verdicts if p is not None]
     obs = [(i, k, z) for i, (k, z, p, _w) in enumerate(verdicts, 1) if p is None]
     if obs:

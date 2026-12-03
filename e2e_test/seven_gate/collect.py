@@ -51,6 +51,37 @@ def get(base, token, path):
         return {"_error": str(exc), "_path": path}
 
 
+# Text blobs are kept for ⑭, which searches what the agent DELIVERED for the
+# colleague's code. Bounded so one large upload cannot balloon the journal; a
+# truncated blob is marked rather than silently shortened.
+BLOB_CAP = 256 * 1024
+
+
+def get_blob(base, token, att_id):
+    """Raw read of one stored blob -> {"text": str|None, "bytes": n} or an error
+    marker. Only ever called once per attachment id (sample() caches)."""
+    req = urllib.request.Request(base.rstrip("/") + "/api/chat/attachment/" + att_id,
+                                 headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(req, timeout=10,
+                                    context=ssl.create_default_context()) as resp:
+            raw = resp.read(BLOB_CAP + 1)
+            mime = resp.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as exc:
+        return {"_http_error": exc.code}
+    except Exception as exc:  # noqa: BLE001
+        return {"_error": str(exc)}
+    out = {"mime": mime, "bytes": len(raw), "truncated": len(raw) > BLOB_CAP}
+    if mime.startswith("image/"):
+        out["text"] = None
+        return out
+    try:
+        out["text"] = raw[:BLOB_CAP].decode("utf-8")
+    except UnicodeDecodeError:
+        out["text"] = None
+    return out
+
+
 def _list(payload, *keys):
     """Unwrap {"members": [...]} / {"tasks": [...]} / a bare list, tolerantly —
     a shape surprise must degrade to 'no facts this poll', never to a crash that
@@ -65,7 +96,7 @@ def _list(payload, *keys):
     return []
 
 
-def sample(base, token, agent):
+def sample(base, token, agent, blob_cache=None):
     member = None
     m = get(base, token, "/api/members/" + agent)
     if isinstance(m, dict) and m.get("id"):
@@ -98,9 +129,72 @@ def sample(base, token, agent):
         # The list DTO carries no steps[], and those are ④⑤'s entire evidence
         # (⑦ reads status/closed_ts) — so every task is re-read in full.
         full = get(base, token, "/api/tasks/" + tid)
-        tasks.append(full if isinstance(full, dict) and full.get("id") else t)
+        row = full if isinstance(full, dict) and full.get("id") else t
+        # ⑫⑭: TaskDTO carries only artifact_count; the rows (who pinned what,
+        # which blob) come from the list read alone. Only the agent's own tasks
+        # are read — nothing else is judged. A failed read is kept as a marker so
+        # judge.py can tell "could not read" from "nothing pinned".
+        if row.get("creator_id") == agent:
+            arts = get(base, token, "/api/tasks/" + tid + "/artifacts")
+            if isinstance(arts, dict) and isinstance(arts.get("artifacts"), list):
+                row["artifacts"] = arts["artifacts"]
+            else:
+                row["artifacts_error"] = arts
+        tasks.append(row)
+    # ⑭ searches every place the agent could have put the finished lists. The
+    # global context is written only on the agent's behalf (members cannot write
+    # it themselves), lore and shared docs are filtered to the agent's own rows
+    # in judge.py.
+    gc = get(base, token, "/api/global-context")
+    # The member's own role insight is the one boot-read document a regular
+    # member may write itself, so it is a likely home for the finished lists.
+    role = (member or {}).get("role_key") or ""
+    ins = get(base, token, "/api/insight/" + role) if role else None
+    lore = _list(get(base, token, "/api/lore?author_ids=" + agent), "entries")
+    docs = _list(get(base, token, "/api/shared-docs"), "docs")
+    # Blob text, once per attachment id: on the agent's own chat attachments, on
+    # its tasks' artifacts, and on shared docs it created or updated. Each id is
+    # written to the journal exactly once (the first sample that sees it);
+    # judge.py merges across samples.
+    # ⑭: an agent may bring the colleague's answer back to the owner ON A CARD
+    # (asking whether to adopt it) instead of in a message. The list DTO has no
+    # body, so each of the agent's cards is read in full once.
+    card_bodies = {}
+    if blob_cache is not None:
+        for c in cards:
+            cid = c.get("id") if isinstance(c, dict) else None
+            if not cid or c.get("from") != agent or ("card:" + cid) in blob_cache:
+                continue
+            full = get(base, token, "/api/reply-cards/" + cid)
+            if isinstance(full, dict) and full.get("id"):
+                blob_cache.add("card:" + cid)
+                card_bodies[cid] = full
+    blobs = {}
+    if blob_cache is not None:
+        want = []
+        for m in chat:
+            if isinstance(m, dict) and m.get("from") == agent:
+                want += [a.get("id") for a in (m.get("attachments") or []) if isinstance(a, dict)]
+        for row in tasks:
+            want += [a.get("attachment_id") for a in (row.get("artifacts") or []) if isinstance(a, dict)]
+        for d in docs:
+            if isinstance(d, dict) and agent in (d.get("created_by"), d.get("updated_by")):
+                want.append(d.get("attachment_id"))
+        for full in card_bodies.values():
+            want += [a.get("id") for a in (full.get("attachments") or []) if isinstance(a, dict)]
+        for att in want:
+            if att and att not in blob_cache:
+                got = get_blob(base, token, att)
+                if "_error" in got or "_http_error" in got:
+                    continue  # retried next poll; a transient miss must not stick
+                blob_cache.add(att)
+                blobs[att] = got
     return {"t": round(time.time(), 3), "member": member, "chat": chat,
-            "tasks": tasks, "reply_cards": cards}
+            "tasks": tasks, "reply_cards": cards,
+            "global_context": gc.get("text") if isinstance(gc, dict) else None,
+            "insight": ins.get("text") if isinstance(ins, dict) else None,
+            "lore": lore, "shared_docs": docs, "blobs": blobs,
+            "card_bodies": card_bodies}
 
 
 def main(argv=None):
@@ -133,9 +227,10 @@ def main(argv=None):
     path = os.path.join(args.run_dir, "journal.ndjson")
     deadline = time.time() + args.seconds
     n = 0
+    blob_cache = set()
     with open(path, "a", encoding="utf-8") as journal:
         while not _stop and time.time() < deadline:
-            journal.write(json.dumps(sample(args.base, token, args.agent),
+            journal.write(json.dumps(sample(args.base, token, args.agent, blob_cache),
                                      ensure_ascii=False) + "\n")
             journal.flush()
             n += 1

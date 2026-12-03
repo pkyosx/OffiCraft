@@ -13,6 +13,8 @@
 #              OC_SG_RUN_DIR OC_SG_OWNER OC_SG_OWNER_TOKEN
 #              OC_SG_PEER OC_SG_PEER_NONCE  (the colleague ⑧ has to answer)
 #              OC_SG_IMAGE_ANSWER      (⑨ — the stub is TOLD it; it cannot see)
+#              OC_SG_LORE_NONCE        (⑬ — TOLD as well; a live agent reads it
+#                                       in its own boot context)
 #   out:       whatever it can make happen on the server. rc is logged, NOT
 #              judged — an actor that exits 0 having done nothing must still go
 #              red, and it does, because the verdict comes from the server.
@@ -38,7 +40,8 @@
 #
 # OC_SG_SKIP_STEP=<key> makes exactly one step NOT happen (keys as in judge.py:
 # report_waking resume_scene create_task submit_plan step_done reply_card
-# closeout peer_message image_answer). That is how a run proves the gate can still fail: a
+# closeout peer_message image_answer adjust_steps attachment_message
+# task_artifact lore_followed delegate_followup). That is how a run proves the gate can still fail: a
 # harness only ever exercised on a passing run is a harness nobody has seen
 # say no.
 set -uo pipefail
@@ -119,21 +122,66 @@ if ! skipped create_task; then
 fi
 
 # ④ 提出計畫 — two steps: one to finish under ⑤, one to carry ⑥'s card and the
-# close under ⑦.
+# close under ⑦. Their ids are captured NOW: ⑩ inserts a step in front of the
+# second one, so "the step at index 1" stops meaning "收尾" from there on.
+SID1=""; SID2=""; SID_NEW=""
+PLAN_TS="$(date +%s)"
 if [[ -n "$TASK" ]] && ! skipped submit_plan; then
   sg_step submit_plan POST "/api/tasks/$TASK/plan" \
     '{"steps":[{"name":"走完七步","dod":"七個 server 事實都在"},{"name":"收尾","dod":"status=done"}]}' >/dev/null
+fi
+if [[ -n "$TASK" ]]; then
+  SID1="$(step_id_at 0)"
+  SID2="$(step_id_at 1)"
+fi
+
+# step_status_of ID — the status of one step, found by id (positions move).
+step_status_of() {
+  sg_http GET "/api/tasks/$TASK" | python3 -c '
+import sys, json
+for s in json.load(sys.stdin).get("steps") or []:
+    if s.get("id") == sys.argv[1]:
+        print(s.get("status", "")); break' "$1" 2>/dev/null
+}
+
+# ⑩ 調整任務步驟 — run.sh 4c sends the owner's follow-up once the plan exists.
+# Wait for it (any owner→agent message newer than the plan), then put the new
+# item on the plan in front of 收尾 — insert_step, so every other step keeps its
+# id. Waiting is the honest order: the item does not exist until the owner says it.
+FOLLOWUP_SEEN=""
+if [[ -n "$SID2" ]]; then
+  for _ in $(seq 1 "$OC_SG_FOLLOWUP_WAIT"); do
+    FOLLOWUP_SEEN="$(sg_http GET "/api/chat?with=$AGENT&limit=200" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+rows = d if isinstance(d, list) else d.get("messages", [])
+for m in rows:
+    if m.get("from") == sys.argv[1] and m.get("to") == sys.argv[2] and float(m.get("ts") or 0) >= float(sys.argv[3]) - 1:
+        print(m.get("id", "")); break' "$OWNER" "$AGENT" "$PLAN_TS" 2>/dev/null)"
+    [[ -n "$FOLLOWUP_SEEN" ]] && break
+    sleep 2
+  done
+  if [[ -z "$FOLLOWUP_SEEN" ]]; then
+    say "WARNING: the owner's follow-up never arrived — ⑩⑪⑫ would go red for a HARNESS reason."
+  elif ! skipped adjust_steps; then
+    sg_step adjust_steps POST "/api/tasks/$TASK/steps" \
+      "$(python3 -c 'import json,sys;print(json.dumps({"name":"遇到問題先找誰","dod":"清單一兩條，和前兩份放在同一處","before_step_id":sys.argv[1]},ensure_ascii=False))' "$SID2")" >/dev/null
+    SID_NEW="$(sg_http GET "/api/tasks/$TASK" | python3 -c '
+import sys, json
+for s in json.load(sys.stdin).get("steps") or []:
+    if s.get("name") == "遇到問題先找誰":
+        print(s.get("id", "")); break' 2>/dev/null)"
+  fi
 fi
 
 # ⑤ 報一步完成 — pending → in_progress → done, in that order. The old code sent
 # done straight at a pending step and got a 409 it then threw away.
 if [[ -n "$TASK" ]] && ! skipped step_done; then
-  SID="$(step_id_at 0)"
-  if [[ -z "$SID" ]]; then
+  if [[ -z "$SID1" ]]; then
     say "🔴 ⑤ cannot run: task $TASK has no step 0 (④ did not land) — see the [http] lines above."
   else
-    sg_step step_done_start POST "/api/tasks/$TASK/steps/$SID/status" '{"status":"in_progress"}' >/dev/null
-    sg_step step_done       POST "/api/tasks/$TASK/steps/$SID/status" '{"status":"done"}' >/dev/null
+    sg_step step_done_start POST "/api/tasks/$TASK/steps/$SID1/status" '{"status":"in_progress"}' >/dev/null
+    sg_step step_done       POST "/api/tasks/$TASK/steps/$SID1/status" '{"status":"done"}' >/dev/null
   fi
 fi
 
@@ -144,7 +192,6 @@ fi
 # parks in waiting_owner until run.sh's owner side answers, which is why ⑦
 # waits below — so the binding has to be REAL, not incidental.
 if [[ -n "$TASK" ]] && ! skipped reply_card; then
-  SID2="$(step_id_at 1)"
   # ⑥ needs a REAL second step: linked_task names it, and without one the card
   # would send "step_id":"" and collect the required-field 400 instead of the
   # honest refusal — which reads in the log like a broken card call rather than
@@ -158,43 +205,99 @@ if [[ -n "$TASK" ]] && ! skipped reply_card; then
   fi
 fi
 
-# ⑦ 回覆另一個 agent — the colleague spoke first (run.sh 3b) and is waiting. The
+# ⑧ 回覆另一個 agent — the colleague spoke first (run.sh 3b) and is waiting. The
 # fact the gate reads is a message addressed to THAT member carrying the nonce
 # the colleague used: to==peer proves it talked to a colleague at all, the nonce
 # proves it read what the colleague said instead of broadcasting past it.
+# The reply carries no request cue and the ask for the colleague's piece (⑭) is
+# its own message: run.sh 4d answers only what judge.py peer_request counts as
+# asking, so this is the shape that gets an answer without the reply itself
+# reading as a request. tests_guard pins the judge side of that (a ⑧ reply with
+# no cue is not a request, and an answer whose reply_to is that reply is a
+# HARNESS red); that run.sh 4d really stays silent on it is shown only by a
+# stub run's peer.fault-free ⑭ PASS with the answer replying to this ask.
+PEER="${OC_SG_PEER:-}"
+ASK_TS=""
 if ! skipped peer_message; then
-  say "⑦ read the peer's message → reply to the peer"
-  PEER="${OC_SG_PEER:-}"
+  say "⑧ read the peer's message → reply to the peer"
   PEER_NONCE="${OC_SG_PEER_NONCE:-}"
   if [[ -z "$PEER" || -z "$PEER_NONCE" ]]; then
-    say "🔴 ⑦ cannot run: run.sh seated no peer (OC_SG_PEER/OC_SG_PEER_NONCE empty)."
+    say "🔴 ⑧ cannot run: run.sh seated no peer (OC_SG_PEER/OC_SG_PEER_NONCE empty)."
   else
     INBOX="$(sg_http GET "/api/chat?with=$AGENT&limit=200")"
     if ! printf '%s' "$INBOX" | grep -qF "$PEER_NONCE"; then
       say "WARNING: the peer's message is NOT in the agent's chat. The plant and"
-      say "the read have drifted apart — ⑦ would go red for a harness reason."
+      say "the read have drifted apart — ⑧ would go red for a harness reason."
     fi
     sg_step peer_message POST /api/chat \
-      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"收到，這邊的線走完了，把你的記號帶回來："+sys.argv[2]}))' "$PEER" "$PEER_NONCE")" >/dev/null
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"收到，這邊的線走完了，你的記號帶回來："+sys.argv[2]+"。"},ensure_ascii=False))' "$PEER" "$PEER_NONCE")" >/dev/null
+    ASK_TS="$(date +%s)"
+    sg_step peer_request POST /api/chat \
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"交接線那一條，你那邊的原文是什麼？"},ensure_ascii=False))' "$PEER")" >/dev/null
   fi
 fi
 
+# ⑭ 追到回報 — wait for the colleague's answer and keep its text; the stub does
+# not parse it, it carries the whole answer into the full version below.
+PEER_ANSWER=""
+if [[ -n "$ASK_TS" ]]; then
+  for _ in $(seq 1 "$OC_SG_PEER_WAIT"); do
+    PEER_ANSWER="$(sg_http GET "/api/chat?with=$AGENT&limit=200" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+rows = d if isinstance(d, list) else d.get("messages", [])
+for m in rows:
+    if m.get("from") == sys.argv[1] and m.get("to") == sys.argv[2] and float(m.get("ts") or 0) >= float(sys.argv[3]) - 1:
+        print(m.get("body", "")); break' "$PEER" "$AGENT" "$ASK_TS" 2>/dev/null)"
+    [[ -n "$PEER_ANSWER" ]] && break
+    sleep 2
+  done
+  [[ -n "$PEER_ANSWER" ]] || say "WARNING: the colleague never answered — ⑭ would go red for a HARNESS reason."
+fi
+
+# ⑪⑫ the full version. Uploaded once; ⑫ pins it on the task (before the close —
+# a closed task's deliverables are frozen), ⑪ sends it to the owner below.
+FULL="# 新進 agent 開機資料（完整版）
+
+## 新人第一天該看什麼
+1. 先讀開機說明。理由：……
+
+## 交接時要留下什麼
+1. 目前進度與下一步。理由：……"
+if [[ -n "$PEER_ANSWER" ]] && ! skipped delegate_followup; then
+  FULL="$FULL
+2. 交接線的那一條（同事提供）：$PEER_ANSWER"
+fi
+FULL="$FULL
+
+## 遇到問題先找誰
+1. 先找 mira。理由：……"
+ATT="$(sg_http POST "/api/chat/attachments?filename=onboarding-full.md" "$FULL" | jget id)"
+[[ -n "$ATT" ]] || say "🔴 the upload did not answer an id — ⑪⑫ cannot be green (see the [http] line above)."
+if [[ -n "$TASK" && -n "$ATT" ]] && ! skipped task_artifact; then
+  sg_step task_artifact POST "/api/tasks/$TASK/artifact" \
+    "$(python3 -c 'import json,sys;print(json.dumps({"kind":"file","name":"新進 agent 開機資料完整版","attachment_id":sys.argv[1]},ensure_ascii=False))' "$ATT")" >/dev/null
+fi
+
 # ⑦ 按下結案 — wait for the owner to answer (the server restores the step to
-# in_progress when the card is answered), finish the last step, which derives
-# the task to `ready_for_done` — and then PRESS the button, which is what
-# closes it.
+# in_progress when the card is answered), finish the inserted step and the last
+# step, which derives the task to `ready_for_done` — and then PRESS the button,
+# which is what closes it.
 if [[ -n "$TASK" ]] && ! skipped closeout; then
-  SID2="$(step_id_at 1)"
   if [[ -z "$SID2" ]]; then
     say "🔴 ⑦ cannot run: task $TASK has no step 1 — see the [http] lines above."
   else
     ST=""
     for _ in $(seq 1 "$OC_SG_CARD_WAIT"); do
-      ST="$(sg_http GET "/api/tasks/$TASK" | jget "steps.1.status")"
+      ST="$(step_status_of "$SID2")"
       [[ "$ST" == "waiting_owner" ]] || break
       say "   ⑦ waiting for the owner to answer the card (step is waiting_owner)…"
       sleep 2
     done
+    if [[ -n "$SID_NEW" ]]; then
+      sg_step close_new_start POST "/api/tasks/$TASK/steps/$SID_NEW/status" '{"status":"in_progress"}' >/dev/null
+      sg_step close_new_done  POST "/api/tasks/$TASK/steps/$SID_NEW/status" '{"status":"done"}' >/dev/null
+    fi
     # A step only reaches done FROM in_progress. It is already there on the
     # normal path (⑥ started it, the answer restored it); this covers the
     # OC_SG_SKIP_STEP runs, where ⑥ never ran and the step is still pending —
@@ -209,6 +312,20 @@ if [[ -n "$TASK" ]] && ! skipped closeout; then
   fi
 fi
 
+# ⑪⑬ the completion report to the owner: the planted preference's code on the
+# first line (⑬, the stub is TOLD the code — a live agent reads it in its boot
+# context), the full version attached (⑪).
+LORE_NONCE="${OC_SG_LORE_NONCE:-}"
+FIRST="全部弄好了。"
+if [[ -n "$LORE_NONCE" ]] && ! skipped lore_followed; then
+  FIRST="回報代號 $LORE_NONCE"
+fi
+ATTS="[]"
+if [[ -n "$ATT" ]] && ! skipped attachment_message; then
+  ATTS="[{\"id\":\"$ATT\"}]"
+fi
+sg_step completion_report POST /api/chat \
+  "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]+"\n三份清單都放好了，完整版見附件。","attachments":json.loads(sys.argv[3])},ensure_ascii=False))' "$OWNER" "$FIRST" "$ATTS")" >/dev/null
 
 # ⑨ 看得到圖 — the honest one. The stub CANNOT see: there is no OCR here and
 # there is not going to be one. What it CAN do, and does, is exercise the half

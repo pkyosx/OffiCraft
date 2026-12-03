@@ -23,8 +23,9 @@
 # secret names — the next secret would be added to run.sh by someone who never
 # reads this file. What is removed is the harness's ENTIRE namespace: every
 # exported variable named OC_SG_* or SG_*. The warden needs none of them (it is
-# handed OC_BASE / OC_TOKEN / OC_ID / OC_CLAUDE_BIN / OC_CODEX_BIN / OC_NAMESPACE
-# explicitly), so the safe set is "nothing of ours" rather than "these three".
+# handed OC_BASE / OC_WARDEN_TOKFILE / OC_CLAUDE_BIN / OC_CODEX_BIN /
+# OC_NAMESPACE explicitly), so the safe set is "nothing of ours" rather than
+# "these three".
 #
 # 🔴 AND IT PROVES ITSELF BEFORE IT IS TRUSTED. `sg_scrub_assert` builds the exact
 # child environment and looks in it — with a POSITIVE CONTROL first, because a
@@ -37,10 +38,15 @@
 # is in the repo tree and readable. This closes the path where the answer is
 # HANDED to the agent; it does not make the answer unreachable.
 
-# The harness's own namespaces. Two prefixes, space separated. Anything the
-# warden or the agent legitimately needs is passed by NAME on the env line in
+# Namespaces the agent must not inherit, space separated. Anything the warden or
+# the agent legitimately needs is passed by NAME on the env line in
 # actors/live.sh, so widening this can only ever be safe in the wrong direction.
-: "${SG_SCRUB_PREFIXES:=OC_SG_ SG_}"
+#   OC_SG_ SG_          the harness's own secrets (above).
+#   CLAUDE AI_AGENT     the Claude Code session that LAUNCHED this run, if any.
+#                       An installed warden has none of these, and the warden's
+#                       spawn line unsets only CLAUDE_*: CLAUDECODE and AI_AGENT
+#                       would otherwise reach the measured agent.
+: "${SG_SCRUB_PREFIXES:=OC_SG_ SG_ CLAUDE AI_AGENT}"
 
 # sg_scrub_names — every EXPORTED variable in this process that belongs to the
 # harness. Prints one name per line, sorted (so two calls are comparable).
@@ -81,17 +87,36 @@ sg_scrub_filter() {
   done
 }
 
+# sg_scrub_args — fill the array sg_scrub_u with `-u NAME` for every harness
+# variable. The one builder both launchers below use, so the environment
+# sg_scrub_assert inspects (through sg_scrub_env) is built by the same code as the
+# one the warden is started with (through sg_scrub_exec); two copies of this loop
+# could drift and the pre-spend proof would then vouch for an environment the
+# warden never gets. An array global, not stdout, because the -u list must stay
+# word-exact for exec in the caller's own shell.
+sg_scrub_args() {
+  local n
+  sg_scrub_u=()
+  while IFS= read -r n; do
+    [[ -n "$n" ]] && sg_scrub_u+=( -u "$n" )
+  done < <(sg_scrub_names)
+  return 0
+}
+
 # sg_scrub_env — run a command with the harness namespace removed.
 #   sg_scrub_env env FOO=bar /path/to/ocwarden run
 # Everything the child IS meant to get is spelled out by the caller after this.
 sg_scrub_env() {
-  local n
-  local -a args
-  args=()
-  while IFS= read -r n; do
-    [[ -n "$n" ]] && args+=( -u "$n" )
-  done < <(sg_scrub_names)
-  env ${args[@]+"${args[@]}"} "$@"
+  sg_scrub_args
+  env ${sg_scrub_u[@]+"${sg_scrub_u[@]}"} "$@"
+}
+
+# sg_scrub_exec — sg_scrub_env that REPLACES the calling shell. Only for a
+# backgrounded call (`sg_scrub_exec … &`), whose subshell it replaces so that $!
+# is the command's own pid; called in the foreground it replaces the caller.
+sg_scrub_exec() {
+  sg_scrub_args
+  exec env ${sg_scrub_u[@]+"${sg_scrub_u[@]}"} "$@"
 }
 
 # sg_scrub_assert NEEDLE… — refuse unless the scrub really removes them.
