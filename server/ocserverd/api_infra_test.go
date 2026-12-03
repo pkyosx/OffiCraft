@@ -2192,7 +2192,7 @@ func TestHandleResetAccountCostApiAccountsCostResetPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 		if row := apiTestAccount(t, h, owner, "acct/x"); row["cost"] != 2.5 {
 			t.Fatalf("a refused reset must clear nothing, got %v", row)
 		}
@@ -3222,17 +3222,11 @@ func TestHandleMcpApiMcpPost(t *testing.T) {
 			if status != 200 {
 				t.Fatalf("%s: want 200, got %d (%v)", probe.arguments, status, data)
 			}
-			refusal := `{"error":{"code":"validation_error","message":"` + probe.message + `"}}`
+			message := probe.message + ". " + apiTestToolUsageHint("get_member")
 			apiWantBody(t, data, map[string]any{
 				"jsonrpc": "2.0",
 				"id":      11,
-				"result": map[string]any{
-					"content": []any{map[string]any{"type": "text", "text": refusal}},
-					"isError": true,
-					"structuredContent": map[string]any{
-						"error": map[string]any{"code": "validation_error", "message": probe.message},
-					},
-				},
+				"result":  apiTestValidationToolResult(t, message),
 			})
 		}
 		dashboard.wantFrames()
@@ -3310,19 +3304,48 @@ func TestHandleMcpApiMcpPost(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		message := "status must be one of not_started, in_progress, waiting_owner, " +
-			"waiting_external, reassigning, done, terminated, duplicated"
+			"waiting_external, reassigning, done, terminated, duplicated. " + apiTestToolUsageHint("list_tasks")
 		apiWantBody(t, data, map[string]any{
 			"jsonrpc": "2.0",
 			"id":      14,
-			"result": map[string]any{
-				"content": []any{map[string]any{"type": "text",
-					"text": `{"error":{"code":"validation_error","message":"` + message + `"}}`}},
-				"isError": true,
-				"structuredContent": map[string]any{
-					"error": map[string]any{"code": "validation_error", "message": message},
-				},
-			},
+			"result":  apiTestValidationToolResult(t, message),
 		})
+	})
+
+	t.Run("a tools/call whose arguments do not fit is refused naming the field, ends with where to read the tool's schema, and opens nothing", func(t *testing.T) {
+		api, h, owner := apiTestMCPServer(t)
+		agent := apiTestAgentToken(t, api, "mira", "")
+		dashboard := apiTestListen(t, api, "")
+		hint := apiTestToolUsageHint("create_reply_card")
+
+		for _, probe := range []struct{ arguments, message string }{
+			{`{"kind":"decision","summary":"s","options":[{"text":"a"}],"linked_task":"null"}`,
+				`invalid request body: field "linked_task" received a string, but it must be an object or null. ` +
+					`Send the JSON value itself, not a quoted string. ` + hint},
+			{`{"kind":"decision","summary":"s","options":["a","b"],"linked_task":null}`,
+				`invalid request body: field "options[0]" received a string, but it must be an object. ` +
+					`Send the JSON value itself, not a quoted string. ` + hint},
+			{`{"kind":"decision","summary":"s","options":[{"text":"a"}],"linked_task":null,"task":"T-1"}`,
+				`invalid request body: unknown field "task". This tool does not accept it. ` + hint},
+			{`{"kind":"decision","options":[{"text":"a"}],"linked_task":null}`,
+				`field required: summary. ` + hint},
+			{`{"kind":"poll","summary":"s","options":[{"text":"a"}],"linked_task":null}`,
+				`kind must be 'decision' or 'action' or 'secret'. ` + hint},
+		} {
+			status, data := apiMCP(t, h, agent,
+				`{"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"create_reply_card","arguments":`+probe.arguments+`}}`)
+
+			if status != 200 {
+				t.Fatalf("%s: want 200, got %d (%v)", probe.arguments, status, data)
+			}
+			apiWantBody(t, data, map[string]any{
+				"jsonrpc": "2.0",
+				"id":      18,
+				"result":  apiTestValidationToolResult(t, probe.message),
+			})
+		}
+		dashboard.wantFrames()
+		apiTestWantNoReplyCards(t, h, owner)
 	})
 
 	t.Run("a route's own 4xx comes back as a successful JSON-RPC result carrying isError", func(t *testing.T) {
@@ -3793,6 +3816,26 @@ func apiTestMCPServer(t *testing.T) (*apiServer, http.Handler, string) {
 	api, h, _, owner := newAPITestServer(t)
 	api.loopback = h
 	return api, h, owner
+}
+
+func apiTestToolUsageHint(tool string) string {
+	return `To see how to call this tool, read its input schema before retrying: in Claude Code, ` +
+		`call ToolSearch with query "select:mcp__officraft__` + tool + `"; in other runtimes, ` +
+		`read the "` + tool + `" entry returned by MCP tools/list.`
+}
+
+func apiTestValidationToolResult(t *testing.T, message string) map[string]any {
+	t.Helper()
+	refusal := map[string]any{"error": map[string]any{"code": "validation_error", "message": message}}
+	text, err := json.Marshal(refusal)
+	if err != nil {
+		t.Fatalf("marshal refusal: %v", err)
+	}
+	return map[string]any{
+		"content":           []any{map[string]any{"type": "text", "text": string(text)}},
+		"isError":           true,
+		"structuredContent": refusal,
+	}
 }
 
 // apiMCP posts one JSON-RPC envelope at POST /api/mcp and answers the decoded

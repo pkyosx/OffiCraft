@@ -1582,7 +1582,7 @@ func TestHandleReplaceSystemInteractionApiSystemInteractionPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: json: unknown field \"note\"")
+		apiWantError(t, data, "validation_error", "invalid request body: unknown field \"note\". This tool does not accept it.")
 		dashboard.wantFrames()
 	})
 

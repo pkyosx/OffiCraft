@@ -338,7 +338,7 @@ func TestHandleCreateScheduledMessageApiMembersMemberIdScheduledMessagesPost(t *
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: json: unknown field \"note\"")
+		apiWantError(t, data, "validation_error", "invalid request body: unknown field \"note\". This tool does not accept it.")
 		apiWantScheduledList(t, h, owner, "kip")
 	})
 
@@ -527,7 +527,7 @@ func TestHandleUpdateScheduledMessageApiMembersMemberIdScheduledMessagesSchedule
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: json: unknown field \"member_id\"")
+		apiWantError(t, data, "validation_error", "invalid request body: unknown field \"member_id\". This tool does not accept it.")
 		apiWantScheduledList(t, h, owner, "kip", apiScheduledStandupRow(id))
 	})
 

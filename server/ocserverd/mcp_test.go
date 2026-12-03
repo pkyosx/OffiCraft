@@ -412,3 +412,60 @@ func TestCallToolResult(t *testing.T) {
 		t.Fatalf("structuredContent = %#v, want %#v", structured, want)
 	}
 }
+
+func TestWithToolUsageHint(t *testing.T) {
+	hint := `To see how to call this tool, read its input schema before retrying: in Claude Code, ` +
+		`call ToolSearch with query \"select:mcp__officraft__create_reply_card\"; in other runtimes, ` +
+		`read the \"create_reply_card\" entry returned by MCP tools/list.`
+	tests := []struct {
+		name   string
+		status int
+		raw    string
+		want   string
+	}{
+		{
+			name:   "a validation refusal ending in a full stop gains the hint after a space",
+			status: 422,
+			raw:    `{"error":{"code":"validation_error","message":"invalid request body: unknown field \"task\". This tool does not accept it."}}`,
+			want:   `{"error":{"code":"validation_error","message":"invalid request body: unknown field \"task\". This tool does not accept it. ` + hint + `"}}`,
+		},
+		{
+			name:   "a validation refusal without closing punctuation is closed with a full stop before the hint",
+			status: 400,
+			raw:    `{"error":{"code":"validation_error","message":"field required: linked_task"}}`,
+			want:   `{"error":{"code":"validation_error","message":"field required: linked_task. ` + hint + `"}}`,
+		},
+		{
+			name:   "a not_found refusal is handed through byte for byte",
+			status: 404,
+			raw:    `{"error":{"code":"not_found","message":"task 'T-9' not found"}}`,
+			want:   `{"error":{"code":"not_found","message":"task 'T-9' not found"}}`,
+		},
+		{
+			name:   "a conflict refusal is handed through byte for byte",
+			status: 409,
+			raw:    `{"error":{"code":"conflict","message":"task is closed"}}`,
+			want:   `{"error":{"code":"conflict","message":"task is closed"}}`,
+		},
+		{
+			name:   "a success body is handed through byte for byte, even one shaped like a validation refusal",
+			status: 200,
+			raw:    `{"error":{"code":"validation_error","message":"stored as text"}}`,
+			want:   `{"error":{"code":"validation_error","message":"stored as text"}}`,
+		},
+		{
+			name:   "a body that is not JSON is handed through byte for byte",
+			status: 422,
+			raw:    `validation_error`,
+			want:   `validation_error`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := string(withToolUsageHint("create_reply_card", tt.status, []byte(tt.raw))); got != tt.want {
+				t.Fatalf("got  %s\nwant %s", got, tt.want)
+			}
+		})
+	}
+}

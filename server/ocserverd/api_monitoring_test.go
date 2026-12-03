@@ -107,7 +107,7 @@ func TestHandleIngestAgentContextApiAgentContextPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character 'o' in literal null (expecting 'u')")
+			"invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("a request without a token answers 401", func(t *testing.T) {
@@ -484,7 +484,7 @@ func TestHandleIngestAgentActivityApiAgentActivityPost(t *testing.T) {
 		{"a wait without a kind answers 422", `{"busy": false, "subagents": [], "waits": [{"description": "x"}]}`,
 			422, "validation_error", "field required: waits[0].kind"},
 		{"an undeclared key answers 422", `{"busy": false, "subagents": [], "agent_id": "mira"}`,
-			422, "validation_error", `invalid request body: json: unknown field "agent_id"`},
+			422, "validation_error", `invalid request body: unknown field "agent_id". This tool does not accept it.`},
 		{"fifty-one waits answer 400", `{"busy": false, "subagents": [], "waits": [` + strings.Join(tooMany, ",") + `]}`,
 			400, "validation_error", "waits carries 51 items, over the 50-item limit"},
 		{"fifty-one sub-agents answer 400", `{"busy": false, "subagents": [` +
@@ -511,7 +511,8 @@ func TestHandleIngestAgentActivityApiAgentActivityPost(t *testing.T) {
 		{"a negative next_ts answers 400", `{"busy": false, "subagents": [], "waits": [{"kind": "schedule", "next_ts": -1}]}`,
 			400, "validation_error", "waits[0].next_ts must be a non-negative number"},
 		{"a recurring that is not a boolean answers 422", `{"busy": false, "subagents": [], "waits": [{"kind": "schedule", "recurring": "yes"}]}`,
-			422, "validation_error", "invalid request body: json: cannot unmarshal string into Go struct field agentActivityIngestWait.waits.recurring of type bool"},
+			422, "validation_error", `invalid request body: field "waits[0].recurring" received a string, but it must be a boolean. ` +
+				`Send the JSON value itself, not a quoted string.`},
 		{"a negative busy_since on a main turn answers 400", `{"busy": true, "busy_since": -1, "subagents": []}`,
 			400, "validation_error", "busy_since must be a non-negative number"},
 	} {
@@ -1747,7 +1748,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character 'o' in literal null (expecting 'u')")
+			"invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("a request without a token answers 401", func(t *testing.T) {

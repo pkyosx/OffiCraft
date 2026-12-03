@@ -744,7 +744,7 @@ func TestHandleBootstrapApiBootstrapPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character 'o' in literal null (expecting 'u')")
+			"invalid request body: the arguments are not valid JSON.")
 	})
 
 	t.Run("a member that is not on the roster answers 404", func(t *testing.T) {

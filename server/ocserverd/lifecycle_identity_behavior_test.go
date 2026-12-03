@@ -505,6 +505,10 @@ var identityGateExpectedCount = map[string]int{
 	"wire.go :: newTaskArtifactDTO :: a.Kind == ArtifactKindLink": 2,
 }
 
+const reflectKindIsNotAMemberKind = "this compares the reflect.Kind of a Go type while " +
+	"working out which JSON shape a request field takes; it classifies Go types, not a Member " +
+	"identity, so it is a scanner false positive."
+
 // identityGateLedger is THE LIST. Every identity gate in the package's
 // production sources, with the reason it is legitimate.
 //
@@ -588,6 +592,51 @@ var identityGateLedger = map[string]string{
 	// syntax while locating migration registrations; it never compares a
 	// Member identity, so it is a documented scanner false positive.
 	"migration_lock.go :: registrarLocations :: lit.Kind != token.STRING": "this compares a Go AST token kind with token.STRING while locating migration registrations; it classifies syntax, not a Member identity, so it is a scanner false positive.",
+
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() == reflect.Array":              reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() == reflect.Pointer":            reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Array":     reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Bool":      reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Float32":   reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Float64":   reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Int":       reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Int16":     reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Int32":     reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Int64":     reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Int8":      reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Interface": reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Map":       reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Slice":     reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.String":    reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Struct":    reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Uint":      reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Uint16":    reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Uint32":    reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Uint64":    reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Uint8":     reflectKindIsNotAMemberKind,
+	"api_helpers.go :: findBodyTypeMismatch :: t.Kind() switch case reflect.Uintptr":   reflectKindIsNotAMemberKind,
+	"api_helpers.go :: isByteSlice :: t.Elem().Kind() == reflect.Uint8":                reflectKindIsNotAMemberKind,
+	"api_helpers.go :: isByteSlice :: t.Kind() == reflect.Slice":                       reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() == reflect.Pointer":                  reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Array":           reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Bool":            reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Float32":         reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Float64":         reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Int":             reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Int16":           reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Int32":           reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Int64":           reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Int8":            reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Map":             reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Slice":           reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.String":          reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Struct":          reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Uint":            reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Uint16":          reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Uint32":          reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Uint64":          reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Uint8":           reflectKindIsNotAMemberKind,
+	"api_helpers.go :: jsonShapeWords :: t.Kind() switch case reflect.Uintptr":         reflectKindIsNotAMemberKind,
 
 	// ── the lifecycle entry filter ─────────────────────────────────────────
 	"lifecycle_roster.go :: lifecyclePolicyFor :: m.Kind == KindWarden": "" +

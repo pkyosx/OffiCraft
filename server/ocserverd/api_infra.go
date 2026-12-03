@@ -1113,7 +1113,7 @@ func (s *apiServer) HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request) 
 				rpcError(w, id, rpcInternalError, "tool validation failed: "+marshalErr.Error())
 				return
 			}
-			rpcResult(w, id, callToolResult(status, raw))
+			rpcResult(w, id, callToolResult(status, withToolUsageHint(name, status, raw)))
 			return
 		}
 		status, raw, err := s.loopbackCall(r, spec.Method, reqPath, rawQuery, body)
@@ -1121,7 +1121,7 @@ func (s *apiServer) HandleMcpApiMcpPost(w http.ResponseWriter, r *http.Request) 
 			rpcError(w, id, rpcInternalError, "tool call failed: "+err.Error())
 			return
 		}
-		rpcResult(w, id, callToolResult(status, raw))
+		rpcResult(w, id, callToolResult(status, withToolUsageHint(name, status, raw)))
 		return
 	}
 

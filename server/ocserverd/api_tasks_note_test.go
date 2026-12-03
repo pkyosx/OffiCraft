@@ -281,7 +281,7 @@ func TestHandleUpdateTaskStepNoteApiTasksTaskIdStepsStepIdNotePost(t *testing.T)
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 
 		_, step := apiJSON(t, h, "GET", "/api/tasks/T-1/steps/"+stepID, owner, "")
 		apiWantValue(t, "step.note", step["note"], "first pass")
@@ -639,7 +639,7 @@ func TestHandlePatchTaskStepNoteApiTasksTaskIdStepsStepIdNotePatchPost(t *testin
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 
 		_, step := apiJSON(t, h, "GET", "/api/tasks/T-1/steps/"+stepID, owner, "")
 		apiWantValue(t, "step.note", step["note"], "halfway through")

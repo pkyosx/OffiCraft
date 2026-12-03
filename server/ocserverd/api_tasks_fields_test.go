@@ -442,14 +442,14 @@ func TestHandleUpdateTaskApiTasksTaskIdPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			`invalid request body: json: unknown field "status"`)
+			`invalid request body: unknown field "status". This tool does not accept it.`)
 
 		status, data = apiJSON(t, h, "POST", "/api/tasks/T-1", agent, "{{{")
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 
 		_, task := apiJSON(t, h, "GET", "/api/tasks/T-1", owner, "")
 		apiWantValue(t, "task.title", task["title"], "Ship it")

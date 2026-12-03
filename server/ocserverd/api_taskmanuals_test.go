@@ -972,7 +972,7 @@ func TestHandleUpdateTaskManualApiTaskManualsTypeKeyPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", "invalid request body: json: unknown field \"text\"")
+		apiWantError(t, data, "validation_error", "invalid request body: unknown field \"text\". This tool does not accept it.")
 		dashboard.wantFrames()
 		apiTestWantTaskManual(t, h, owner, "tm-quote", map[string]any{
 			"type_key":         "tm-quote",

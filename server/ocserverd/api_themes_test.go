@@ -328,7 +328,7 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 			name: "a state no member reports",
 			body: `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"},` +
 				`"avatarStates":{"staff":{"offline":"data:image/png;base64,iVBORw0KGgoD"}}}`,
-			message: `invalid request body: json: unknown field "offline"`,
+			message: `invalid request body: unknown field "offline". This tool does not accept it.`,
 		},
 		{
 			name: "a null state image",
@@ -481,7 +481,7 @@ func TestHandlePutThemeApiThemesThemeIdPut(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 		dashboard.wantFrames()
 		apiThemeAbsent(t, h, owner, "dusk")
 	})
@@ -813,7 +813,7 @@ func TestHandleImportThemeApiThemesImportPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", `invalid request body: json: unknown field "id"`)
+		apiWantError(t, data, "validation_error", `invalid request body: unknown field "id". This tool does not accept it.`)
 	})
 
 	t.Run("at the theme cap a new theme is refused 422 and a replace still lands", func(t *testing.T) {

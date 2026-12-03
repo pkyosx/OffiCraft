@@ -679,6 +679,19 @@ func TestHandlePostChatApiChatPost(t *testing.T) {
 		apiWantError(t, data, "validation_error", "a message may carry at most 10 attachments")
 	})
 
+	t.Run("attachments sent as a list of ids answers 422 naming the first element as needing an object", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+
+		status, data := apiJSON(t, h, "POST", "/api/chat", owner,
+			`{"to":"mira","body":"hi","attachments":["att-1"]}`)
+		if status != 422 {
+			t.Fatalf("want 422, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "validation_error",
+			`invalid request body: field "attachments[0]" received a string, but it must be an object. `+
+				`Send the JSON value itself, not a quoted string.`)
+	})
+
 	t.Run("an empty body with no attachment answers 400", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 

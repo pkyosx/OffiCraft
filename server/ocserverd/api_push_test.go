@@ -778,7 +778,7 @@ func TestHandleCreatePushSubscriptionApiPushSubscriptionPost(t *testing.T) {
 		if status != 422 {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
-		apiWantError(t, data, "validation_error", `invalid request body: json: unknown field "user_id"`)
+		apiWantError(t, data, "validation_error", `invalid request body: unknown field "user_id". This tool does not accept it.`)
 		dashboard.wantFrames()
 		pushed()
 		apiWantPushTargets(t, d)
@@ -794,7 +794,7 @@ func TestHandleCreatePushSubscriptionApiPushSubscriptionPost(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 		dashboard.wantFrames()
 		pushed()
 		apiWantPushTargets(t, d)
@@ -910,7 +910,7 @@ func TestHandleDeletePushSubscriptionApiPushSubscriptionDelete(t *testing.T) {
 			t.Fatalf("want 422, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error",
-			"invalid request body: invalid character '{' looking for beginning of object key string")
+			"invalid request body: the arguments are not valid JSON.")
 		dashboard.wantFrames()
 		pushed()
 		apiWantSeededPushTargets(t, d)

@@ -3,12 +3,15 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -104,16 +107,13 @@ func decodeJSONBodyKeys(w http.ResponseWriter, r *http.Request, dst any, require
 	}
 	sent, err := decodeJSONStrict(raw, dst, required...)
 	if err != nil {
-		msg := err.Error()
-		var missing missingJSONFieldError
-		if !errors.As(err, &missing) {
-			msg = "invalid request body: " + msg
-		}
-		writeError(w, http.StatusUnprocessableEntity, msg)
+		writeError(w, http.StatusUnprocessableEntity, requestBodyRefusal(err, raw, dst))
 		return nil, false
 	}
 	return sent, true
 }
+
+var errMultipleJSONValues = errors.New("multiple JSON values")
 
 type missingJSONFieldError string
 
@@ -132,7 +132,7 @@ func decodeJSONStrict(raw []byte, dst any, required ...string) (map[string]bool,
 		}
 		if err := dec.Decode(&struct{}{}); err != io.EOF {
 			if err == nil {
-				return nil, errors.New("multiple JSON values")
+				return nil, errMultipleJSONValues
 			}
 			return nil, err
 		}
@@ -147,6 +147,367 @@ func decodeJSONStrict(raw []byte, dst any, required ...string) (map[string]bool,
 		sent[name] = true
 	}
 	return sent, nil
+}
+
+// requestBodyRefusal: 🔴 the type-mismatch and invalid-JSON texts name only the
+// JSON kind, never the received value — bodies carry secrets and the parser's
+// own text can echo them (map keys may appear in the path). Any other decode
+// error is still passed through as is.
+func requestBodyRefusal(err error, raw []byte, dst any) string {
+	var missing missingJSONFieldError
+	if errors.As(err, &missing) {
+		return missing.Error()
+	}
+	const prefix = "invalid request body: "
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &typeErr) {
+		return prefix + typeMismatchRefusal(typeErr, raw, dst)
+	}
+	var syntaxErr *json.SyntaxError
+	if errors.As(err, &syntaxErr) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, errMultipleJSONValues) {
+		return prefix + "the arguments are not valid JSON."
+	}
+	if name, unknown := strings.CutPrefix(err.Error(), "json: unknown field "); unknown {
+		return prefix + "unknown field " + name + ". This tool does not accept it."
+	}
+	return prefix + err.Error()
+}
+
+func typeMismatchRefusal(typeErr *json.UnmarshalTypeError, raw []byte, dst any) string {
+	got := typeErr.Value
+	if kind, _, _ := strings.Cut(got, " "); kind != "" {
+		got = kind
+	}
+	if got == "bool" {
+		got = "boolean"
+	}
+	mismatch := bodyTypeMismatch{path: typeErr.Field, received: got, want: typeErr.Type}
+	if found, ok := findBodyTypeMismatch(raw, reflect.TypeOf(dst), nil, false); ok && found.fieldsOnly() == typeErr.Field {
+		mismatch = found
+	}
+	path := mismatch.renderedPath()
+	if path == "" {
+		return "received " + jsonKindWithArticle(mismatch.received) + ", but the body must be a JSON object."
+	}
+	if mismatch.outOfRange {
+		return fmt.Sprintf(`field %q received a number that is out of range for this field.`, path)
+	}
+	want := jsonShapeWords(mismatch.want)
+	if mismatch.nullable {
+		want += " or null"
+	}
+	msg := fmt.Sprintf(`field %q received %s, but it must be %s.`,
+		path, jsonKindWithArticle(mismatch.received), want)
+	if mismatch.received == "string" {
+		msg += " Send the JSON value itself, not a quoted string."
+	}
+	return msg
+}
+
+type bodyPathStep struct {
+	field string
+	index string
+}
+
+type bodyTypeMismatch struct {
+	steps      []bodyPathStep
+	path       string
+	received   string
+	want       reflect.Type
+	nullable   bool
+	outOfRange bool
+}
+
+func (m bodyTypeMismatch) renderedPath() string {
+	if m.steps == nil {
+		return m.path
+	}
+	var b strings.Builder
+	for _, step := range m.steps {
+		if step.field != "" {
+			if b.Len() > 0 {
+				b.WriteByte('.')
+			}
+			b.WriteString(step.field)
+			continue
+		}
+		b.WriteString(step.index)
+	}
+	return b.String()
+}
+
+// fieldsOnly is the path the way encoding/json's UnmarshalTypeError.Field
+// spells it: struct field names only, no array index or map key.
+func (m bodyTypeMismatch) fieldsOnly() string {
+	names := make([]string, 0, len(m.steps))
+	for _, step := range m.steps {
+		if step.field != "" {
+			names = append(names, step.field)
+		}
+	}
+	return strings.Join(names, ".")
+}
+
+var (
+	jsonUnmarshalerType = reflect.TypeFor[json.Unmarshaler]()
+	textUnmarshalerType = reflect.TypeFor[encoding.TextUnmarshaler]()
+	jsonNumberType      = reflect.TypeFor[json.Number]()
+)
+
+func jsonKindOf(raw []byte) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	switch trimmed[0] {
+	case '{':
+		return "object"
+	case '[':
+		return "array"
+	case '"':
+		return "string"
+	case 't', 'f':
+		return "boolean"
+	case 'n':
+		return "null"
+	}
+	return "number"
+}
+
+func jsonKindWithArticle(kind string) string {
+	switch kind {
+	case "null":
+		return "null"
+	case "object", "array", "integer":
+		return "an " + kind
+	}
+	return "a " + kind
+}
+
+func jsonShapeWords(t reflect.Type) string {
+	if t == nil {
+		return "a different JSON value"
+	}
+	for t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == jsonNumberType {
+		return "a number"
+	}
+	if !reflect.PointerTo(t).Implements(jsonUnmarshalerType) && reflect.PointerTo(t).Implements(textUnmarshalerType) {
+		return "a string"
+	}
+	switch t.Kind() {
+	case reflect.Struct, reflect.Map:
+		return "an object"
+	case reflect.Slice:
+		if isByteSlice(t) {
+			return "a string"
+		}
+		return "an array"
+	case reflect.Array:
+		return "an array"
+	case reflect.String:
+		return "a string"
+	case reflect.Bool:
+		return "a boolean"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return "an integer"
+	case reflect.Float32, reflect.Float64:
+		return "a number"
+	}
+	return "a different JSON value"
+}
+
+// findBodyTypeMismatch walks raw against t in document order, the order
+// encoding/json reports its first type error in, to recover what that error
+// drops: array indexes, map keys and whether the target took null. A type with
+// its own UnmarshalJSON is opaque here; the caller falls back to the error's
+// own field path when the walk and the error disagree.
+func findBodyTypeMismatch(raw []byte, t reflect.Type, at []bodyPathStep, nullable bool) (bodyTypeMismatch, bool) {
+	kind := jsonKindOf(raw)
+	if kind == "" || kind == "null" {
+		return bodyTypeMismatch{}, false
+	}
+	if t.Kind() == reflect.Pointer && !t.Implements(jsonUnmarshalerType) && !t.Implements(textUnmarshalerType) {
+		return findBodyTypeMismatch(raw, t.Elem(), at, true)
+	}
+	if t.Implements(jsonUnmarshalerType) || reflect.PointerTo(t).Implements(jsonUnmarshalerType) {
+		return bodyTypeMismatch{}, false
+	}
+	mismatch := func() (bodyTypeMismatch, bool) {
+		return bodyTypeMismatch{steps: append([]bodyPathStep{}, at...), received: kind, want: t, nullable: nullable}, true
+	}
+	outOfRange := func() (bodyTypeMismatch, bool) {
+		found, _ := mismatch()
+		found.outOfRange = true
+		return found, true
+	}
+	if t.Implements(textUnmarshalerType) || reflect.PointerTo(t).Implements(textUnmarshalerType) {
+		if kind != "string" {
+			return mismatch()
+		}
+		return bodyTypeMismatch{}, false
+	}
+	switch t.Kind() {
+	case reflect.Interface:
+		if kind == "number" && t.NumMethod() == 0 {
+			if _, err := strconv.ParseFloat(string(bytes.TrimSpace(raw)), 64); err != nil {
+				return outOfRange()
+			}
+		}
+		return bodyTypeMismatch{}, false
+	case reflect.Struct:
+		if kind != "object" {
+			return mismatch()
+		}
+		fields := jsonFieldsOf(t)
+		return findInObject(raw, func(key string) (reflect.Type, string, bool) {
+			if f, ok := fields[key]; ok {
+				return f.typ, f.name, true
+			}
+			for name, f := range fields {
+				if strings.EqualFold(name, key) {
+					return f.typ, f.name, true
+				}
+			}
+			return nil, "", false
+		}, at)
+	case reflect.Map:
+		if kind != "object" {
+			return mismatch()
+		}
+		return findInObject(raw, func(key string) (reflect.Type, string, bool) {
+			return t.Elem(), "", true
+		}, at)
+	case reflect.Slice, reflect.Array:
+		if isByteSlice(t) && kind == "string" {
+			return bodyTypeMismatch{}, false
+		}
+		if kind != "array" {
+			return mismatch()
+		}
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return bodyTypeMismatch{}, false
+		}
+		for i, item := range items {
+			if t.Kind() == reflect.Array && i >= t.Len() {
+				break
+			}
+			step := bodyPathStep{index: "[" + strconv.Itoa(i) + "]"}
+			if found, ok := findBodyTypeMismatch(item, t.Elem(), append(at[:len(at):len(at)], step), false); ok {
+				return found, true
+			}
+		}
+		return bodyTypeMismatch{}, false
+	case reflect.String:
+		if kind == "string" || (t == jsonNumberType && kind == "number") {
+			return bodyTypeMismatch{}, false
+		}
+		return mismatch()
+	case reflect.Bool:
+		if kind != "boolean" {
+			return mismatch()
+		}
+		return bodyTypeMismatch{}, false
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		literal := string(bytes.TrimSpace(raw))
+		if kind != "number" || strings.ContainsAny(literal, ".eE") {
+			return mismatch()
+		}
+		if _, err := strconv.ParseInt(literal, 10, t.Bits()); err != nil {
+			return outOfRange()
+		}
+		return bodyTypeMismatch{}, false
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		literal := string(bytes.TrimSpace(raw))
+		if kind != "number" || strings.ContainsAny(literal, ".eE") {
+			return mismatch()
+		}
+		if _, err := strconv.ParseUint(literal, 10, t.Bits()); err != nil {
+			return outOfRange()
+		}
+		return bodyTypeMismatch{}, false
+	case reflect.Float32, reflect.Float64:
+		if kind != "number" {
+			return mismatch()
+		}
+		if _, err := strconv.ParseFloat(string(bytes.TrimSpace(raw)), t.Bits()); err != nil {
+			return outOfRange()
+		}
+		return bodyTypeMismatch{}, false
+	}
+	return bodyTypeMismatch{}, false
+}
+
+func isByteSlice(t reflect.Type) bool {
+	return t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8
+}
+
+func findInObject(raw []byte, member func(key string) (reflect.Type, string, bool), at []bodyPathStep) (bodyTypeMismatch, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := dec.Token(); err != nil {
+		return bodyTypeMismatch{}, false
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return bodyTypeMismatch{}, false
+		}
+		key, _ := tok.(string)
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return bodyTypeMismatch{}, false
+		}
+		typ, name, known := member(key)
+		if !known {
+			continue
+		}
+		step := bodyPathStep{field: name}
+		if name == "" {
+			step = bodyPathStep{index: mapKeyStep(key)}
+		}
+		if found, ok := findBodyTypeMismatch(value, typ, append(at[:len(at):len(at)], step), false); ok {
+			return found, true
+		}
+	}
+	return bodyTypeMismatch{}, false
+}
+
+func mapKeyStep(key string) string {
+	plain := key != "" && strings.IndexFunc(key, func(r rune) bool {
+		return !(r == '_' || r == '-' || 'a' <= r && r <= 'z' || 'A' <= r && r <= 'Z' || '0' <= r && r <= '9')
+	}) < 0
+	if plain {
+		return "." + key
+	}
+	return "[" + strconv.Quote(key) + "]"
+}
+
+type jsonField struct {
+	name  string
+	typ   reflect.Type
+	depth int
+}
+
+func jsonFieldsOf(t reflect.Type) map[string]jsonField {
+	fields := map[string]jsonField{}
+	for _, f := range reflect.VisibleFields(t) {
+		tag := f.Tag.Get("json")
+		name, _, _ := strings.Cut(tag, ",")
+		if !f.IsExported() || tag == "-" || (f.Anonymous && name == "") {
+			continue
+		}
+		if name == "" {
+			name = f.Name
+		}
+		if taken, ok := fields[name]; !ok || len(f.Index) < taken.depth {
+			fields[name] = jsonField{name: name, typ: f.Type, depth: len(f.Index)}
+		}
+	}
+	return fields
 }
 
 // relocateNeedsMachineMsg: a relocate must name a machine (owner ruling
