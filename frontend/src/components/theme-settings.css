@@ -335,6 +335,13 @@
   align-self: center;
   margin-bottom: 0;
 }
+.ts-avatar-grid__hint {
+  grid-column: 3 / -1;
+  align-self: center;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
 .ts-avatar-cell {
   display: flex;
   min-width: 0;
@@ -358,7 +365,8 @@
   .ts-avatar-grid__row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ts-avatar-grid__row > .ts-avatar-label {
+  .ts-avatar-grid__row > .ts-avatar-label,
+  .ts-avatar-grid__hint {
     grid-column: 1 / -1;
   }
   .ts-avatar-cell__label {

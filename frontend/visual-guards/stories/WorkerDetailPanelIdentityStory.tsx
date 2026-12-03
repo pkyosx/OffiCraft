@@ -31,11 +31,11 @@ const worker: OutsourceWorkerView = {
   delegatedBy: "",
 };
 
-export function WorkerDetailPanelIdentityStory() {
+export function WorkerDetailPanelIdentityStory({ avatarUrl = worker.avatarUrl }: { avatarUrl?: string }) {
   return (
     <I18nProvider>
       <WorkerDetailPanel
-        worker={worker}
+        worker={{ ...worker, avatarUrl }}
         onBack={() => {}}
         onUpdateAvatar={async () => {}}
         onRemoveAvatar={async () => {}}

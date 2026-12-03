@@ -27,17 +27,6 @@
   padding: 10px 10px 12px;
 }
 
-.profile-dd__avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--color-overlay) 6%, transparent);
-  color: var(--color-text-muted);
-  flex-shrink: 0;
-}
-
 .profile-dd__ident {
   display: flex;
   flex-direction: column;

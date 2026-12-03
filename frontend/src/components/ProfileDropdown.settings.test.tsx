@@ -35,7 +35,15 @@ import { setToken, clearToken } from "../api/auth";
 const p = zh.profile;
 
 /** The menu with its trigger, the way App mounts it: onClose really closes it. */
-function MenuWithTrigger() {
+function MenuWithTrigger({
+  ownerAvatarUrl = "",
+  uploadOwnerAvatar = vi.fn(async () => {}),
+  removeOwnerAvatar = vi.fn(async () => {}),
+}: {
+  ownerAvatarUrl?: string;
+  uploadOwnerAvatar?: (file: File) => Promise<void>;
+  removeOwnerAvatar?: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(true);
   return (
     <div>
@@ -47,6 +55,9 @@ function MenuWithTrigger() {
         onClose={() => setOpen(false)}
         userName="使用者"
         setOwnerName={vi.fn()}
+        ownerAvatarUrl={ownerAvatarUrl}
+        uploadOwnerAvatar={uploadOwnerAvatar}
+        removeOwnerAvatar={removeOwnerAvatar}
       />
     </div>
   );
@@ -232,7 +243,7 @@ describe("ProfileDropdown · preferences scope", () => {
 describe("ProfileDropdown · change password", () => {
   it("changes the password through the seam and confirms inline", async () => {
     const utils = render(
-      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} /></I18nProvider>,
+      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} /></I18nProvider>,
     );
     fireEvent.click(utils.getByText(p.accountSecurity));
     fireEvent.click(utils.getByText(p.changePassword));
@@ -254,7 +265,7 @@ describe("ProfileDropdown · change password", () => {
 
   it("keeps a wrong current password an inline error (no logout bounce)", async () => {
     const utils = render(
-      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} /></I18nProvider>,
+      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} /></I18nProvider>,
     );
     fireEvent.click(utils.getByText(p.accountSecurity));
     fireEvent.click(utils.getByText(p.changePassword));
@@ -273,7 +284,7 @@ describe("ProfileDropdown · change password", () => {
 
   it("rejects a short or mismatched new password locally", async () => {
     const utils = render(
-      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} /></I18nProvider>,
+      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} /></I18nProvider>,
     );
     fireEvent.click(utils.getByText(p.accountSecurity));
     fireEvent.click(utils.getByText(p.changePassword));
@@ -303,7 +314,7 @@ describe("ProfileDropdown · change password", () => {
 describe("ProfileDropdown · notification email", () => {
   it("enables Save only for unsaved edits and disables it again after saving", async () => {
     const utils = render(
-      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} /></I18nProvider>,
+      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} /></I18nProvider>,
     );
     fireEvent.click(utils.getByText(p.pushContactEmail));
     const input = await utils.findByLabelText(p.pushContactEmail);
@@ -318,11 +329,83 @@ describe("ProfileDropdown · notification email", () => {
   });
 });
 
+describe("ProfileDropdown · avatar", () => {
+  const renderMenu = (props: Parameters<typeof MenuWithTrigger>[0]) =>
+    render(
+      <I18nProvider>
+        <MenuWithTrigger {...props} />
+      </I18nProvider>,
+    );
+
+  const openAvatarDialog = (utils: ReturnType<typeof render>) => {
+    fireEvent.click(utils.getByRole("button", { name: zh.mp.avatarsOpen }));
+    return utils.getByRole("dialog", { name: zh.mp.avatarsTitle });
+  };
+
+  it("the header avatar wears the personal image, else the person glyph, and is the member editor's 設定頭像 button wrapping only the picture", () => {
+    const withImage = renderMenu({ ownerAvatarUrl: "blob:owner-face" });
+    const button = withImage.getByRole("button", { name: zh.mp.avatarsOpen });
+    expect(button.className).toContain("avatar-settings__open");
+    expect(button.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(button.getAttribute("title")).toBe(zh.mp.avatarsOpen);
+    expect(Array.from(button.children).map((c) => c.className)).toEqual(["avatar"]);
+    expect(button.querySelector("img.avatar__img")?.getAttribute("src")).toBe("blob:owner-face");
+    withImage.unmount();
+
+    const without = renderMenu({});
+    const glyphButton = without.getByRole("button", { name: zh.mp.avatarsOpen });
+    expect(glyphButton.querySelector("img")).toBeNull();
+    expect(glyphButton.querySelector("svg.avatar__glyph")).not.toBeNull();
+  });
+
+  it("clicking the avatar closes the menu and opens the 頭像 dialog with the one default slot; closing it returns focus to the menu's trigger", () => {
+    const utils = renderMenu({ ownerAvatarUrl: "blob:owner-face" });
+    const dialog = openAvatarDialog(utils);
+
+    expect(utils.queryByRole("menu")).toBeNull();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    const slot = within(dialog).getByRole("group", { name: zh.mp.avatarSlotDefault });
+    expect(slot.querySelector("img.avatar__img")?.getAttribute("src")).toBe("blob:owner-face");
+    expect(
+      Array.from(dialog.querySelectorAll(".avatar-editor__slot button")).map((b) => b.textContent),
+    ).toEqual([zh.mp.avatarSlotReplace, zh.mp.avatarSlotRemove]);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(utils.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(utils.getByRole("button", { name: "pill" }));
+  });
+
+  it("a file picked in the dialog is uploaded as the owner's avatar, and its remove removes it", async () => {
+    const upload = vi.fn(async () => {});
+    const remove = vi.fn(async () => {});
+    const utils = renderMenu({ ownerAvatarUrl: "blob:owner-face", uploadOwnerAvatar: upload, removeOwnerAvatar: remove });
+    const dialog = openAvatarDialog(utils);
+    const file = new File(["png"], "me.png", { type: "image/png" });
+
+    fireEvent.change(within(dialog).getByLabelText(zh.mp.avatarUpload), { target: { files: [file] } });
+    await waitFor(() => expect(upload).toHaveBeenCalledWith(file));
+
+    fireEvent.click(within(dialog).getByRole("button", { name: zh.mp.avatarSlotRemove }));
+    await waitFor(() => expect(remove).toHaveBeenCalledTimes(1));
+  });
+
+  it("an upload the server refuses shows the member editor's save error in the dialog", async () => {
+    const utils = renderMenu({ uploadOwnerAvatar: vi.fn(async () => Promise.reject(new Error("413"))) });
+    const dialog = openAvatarDialog(utils);
+
+    fireEvent.change(within(dialog).getByLabelText(zh.mp.avatarUpload), {
+      target: { files: [new File(["png"], "me.png", { type: "image/png" })] },
+    });
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(zh.mp.avatarSaveError);
+  });
+});
+
 describe("ProfileDropdown · menu levels", () => {
   function renderMenu(language: "zh" | "en" = "zh") {
     localStorage.setItem("oc.language", language);
     return render(
-      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} /></I18nProvider>,
+      <I18nProvider><ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} /></I18nProvider>,
     );
   }
   const rowTexts = (root: HTMLElement) =>

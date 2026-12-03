@@ -35,14 +35,23 @@ function OwnerThemeSeeder({ children }: { children: ReactNode }) {
 
 /** `due` replaces the mock's task count, so the 任務 tab's dot state is fixed;
  * `window.__taskCountServed` turns true once App has read it. `ownerAvatar`
- * wears a theme that carries an Owner image. */
+ * wears a theme that carries an Owner image; `personalAvatar` uploads that
+ * image as the owner's own avatar instead. */
 export function NavTabsNarrowStory({
   due,
   ownerAvatar,
+  personalAvatar,
 }: {
   due?: "none" | "soon" | "overdue";
   ownerAvatar?: boolean;
+  personalAvatar?: boolean;
 }) {
+  useState(() => {
+    if (!personalAvatar) return;
+    void fetch(OWNER_IMG)
+      .then((r) => r.blob())
+      .then((blob) => api.updateOwnerAvatar(new File([blob], "me.png", { type: "image/png" })));
+  });
   useState(() => {
     if (!due) return;
     api.getTaskCount = async () => {

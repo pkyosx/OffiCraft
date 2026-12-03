@@ -1539,6 +1539,9 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	if err := d.ReplaceSharedDoc(SharedDocReplacement{ID: "sd-1", AttachmentID: "att-shared"}, nil); err != nil {
 		t.Fatalf("ReplaceSharedDoc: %v", err)
 	}
+	if err := d.ReplaceOwnerAvatar(ChatAttachment{ID: "ava-owner", Mime: "image/png", Data: []byte("owner face")}); err != nil {
+		t.Fatalf("ReplaceOwnerAvatar: %v", err)
+	}
 
 	var got []string
 	if err := d.inTx(func(tx *writeTx) error {
@@ -1554,6 +1557,7 @@ func TestCollectSurvivingBlobRefs(t *testing.T) {
 	want := []string{
 		"already-there", "att-answer", "att-artifact", "att-avatar",
 		"att-chat", "att-question", "att-retired", "att-shared", "att-shared-retired", "ava-busy",
+		"ava-owner",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("the liveness verdict:\n got %v\nwant %v", got, want)
@@ -1904,6 +1908,81 @@ func TestDeleteMemberAvatar(t *testing.T) {
 	}
 	if ids := dalStoredBlobIDs(t, d); !reflect.DeepEqual(ids, want) {
 		t.Fatalf("want %v, got %v", want, ids)
+	}
+}
+
+func TestReplaceOwnerAvatar(t *testing.T) {
+	d := newAPITestDAL(t)
+	bob := dalTestMember("bob", "Bob")
+	bob.AvatarAttachmentID = "ava-bob"
+	dalPutMember(t, d, bob)
+	dalPutBlobs(t, d, "ava-bob", "att-unrelated")
+
+	first := ChatAttachment{ID: "ava-owner-1", Mime: "image/png", Data: []byte("first face")}
+	if err := d.ReplaceOwnerAvatar(first); err != nil {
+		t.Fatalf("ReplaceOwnerAvatar: %v", err)
+	}
+	dalWantOwnerAvatarSetting(t, d, "ava-owner-1")
+	got, err := d.GetChatAttachment("ava-owner-1")
+	if err != nil {
+		t.Fatalf("GetChatAttachment: %v", err)
+	}
+	if !reflect.DeepEqual(got, &first) {
+		t.Fatalf("the fresh blob is stored:\n got %+v\nwant %+v", got, first)
+	}
+
+	if err := d.ReplaceOwnerAvatar(ChatAttachment{ID: "ava-owner-2", Mime: "image/jpeg", Data: []byte("second face")}); err != nil {
+		t.Fatalf("ReplaceOwnerAvatar(second): %v", err)
+	}
+	dalWantOwnerAvatarSetting(t, d, "ava-owner-2")
+	want := []string{"att-unrelated", "ava-bob", "ava-owner-2"}
+	if ids := dalStoredBlobIDs(t, d); !reflect.DeepEqual(ids, want) {
+		t.Fatalf("the prior owner blob is deleted and nobody else's is touched: want %v, got %v", want, ids)
+	}
+}
+
+func TestDeleteOwnerAvatar(t *testing.T) {
+	d := newAPITestDAL(t)
+	dalPutBlobs(t, d, "att-unrelated")
+	if err := d.ReplaceOwnerAvatar(ChatAttachment{ID: "ava-owner", Mime: "image/png", Data: []byte("face")}); err != nil {
+		t.Fatalf("ReplaceOwnerAvatar: %v", err)
+	}
+
+	removed, err := d.DeleteOwnerAvatar()
+	if err != nil || !removed {
+		t.Fatalf("DeleteOwnerAvatar: removed=%v, err=%v; want true, nil", removed, err)
+	}
+	dalWantOwnerAvatarSetting(t, d, "")
+	want := []string{"att-unrelated"}
+	if ids := dalStoredBlobIDs(t, d); !reflect.DeepEqual(ids, want) {
+		t.Fatalf("the owner blob goes and nothing else does: want %v, got %v", want, ids)
+	}
+
+	removed, err = d.DeleteOwnerAvatar()
+	if err != nil || removed {
+		t.Fatalf("DeleteOwnerAvatar with nothing stored: removed=%v, err=%v; want false, nil", removed, err)
+	}
+	if ids := dalStoredBlobIDs(t, d); !reflect.DeepEqual(ids, want) {
+		t.Fatalf("want %v, got %v", want, ids)
+	}
+}
+
+// dalWantOwnerAvatarSetting: "" means the setting row is absent.
+func dalWantOwnerAvatarSetting(t *testing.T, d *DAL, want string) {
+	t.Helper()
+	v, err := d.GetSetting(settingOwnerAvatarAttachmentID)
+	if err != nil {
+		t.Fatalf("GetSetting: %v", err)
+	}
+	got := ""
+	if v != nil {
+		got = *v
+		if got == "" {
+			t.Fatalf("the owner avatar setting row holds an empty id instead of being absent")
+		}
+	}
+	if got != want {
+		t.Fatalf("owner avatar setting = %q, want %q", got, want)
 	}
 }
 

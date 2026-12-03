@@ -14,13 +14,15 @@ import {
   BellIcon,
   LogOutIcon,
   KeyIcon,
-  UserIcon,
 } from "./icons";
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
 import { InfoHint, TitleWithInfo } from "./InfoHint";
+import { Avatar } from "./Avatar";
+import { AvatarSettingsDialog, AvatarSettingsOpenButton } from "./AvatarEditor";
+import "./member-detail.css";
 import "./profile-dropdown.css";
 
 interface ProfileDropdownProps {
@@ -34,6 +36,10 @@ interface ProfileDropdownProps {
   userName: string;
   /** Commit an edited nickname to the server (PATCH /api/settings). */
   setOwnerName: (next: string) => void;
+  /** The owner's personal avatar URL; "" = none. */
+  ownerAvatarUrl: string;
+  uploadOwnerAvatar: (file: File) => Promise<void>;
+  removeOwnerAvatar: () => Promise<void>;
 }
 
 type View =
@@ -47,7 +53,8 @@ type View =
 
 /**
  * Profile menu that drops from the topbar profile pill.
- *  - main view: profile header (inline rename), Preferences row, Log out.
+ *  - main view: profile header (avatar dialog, inline rename),
+ *    Preferences row, Log out.
  *  - preferences view: which theme is on screen + 主題設定… (the same dialog
  *    設定 › 主題 opens) + Language (中文 / English) + Layout (窄版 / 寬版).
  *  - main view rows: preferences, notification email, 帳號安全.
@@ -71,6 +78,9 @@ export function ProfileDropdown({
   onLogout,
   userName,
   setOwnerName,
+  ownerAvatarUrl,
+  uploadOwnerAvatar,
+  removeOwnerAvatar,
 }: ProfileDropdownProps) {
   const { t, language, setLanguage, wide, setWide, resetPreferences, msg } = useI18n();
   const rowsId = useId();
@@ -86,6 +96,29 @@ export function ProfileDropdown({
       onClose={() => setThemeDialogOpen(false)}
     />
   );
+  const [avatarDialogOpen, setAvatarDialogOpen] = useState(false);
+  const avatarDialogReturn = useRef<HTMLElement | null>(null);
+  const avatarDialog = avatarDialogOpen && (
+    <AvatarSettingsDialog
+      kind="owner"
+      src={ownerAvatarUrl || undefined}
+      defaultOnly
+      onUpload={(file) => uploadOwnerAvatar(file)}
+      onRemove={() => removeOwnerAvatar()}
+      returnFocusTo={avatarDialogReturn.current}
+      onClose={() => setAvatarDialogOpen(false)}
+    />
+  );
+  const dialogs = themeDialog || avatarDialog ? (
+    <>
+      {themeDialog}
+      {avatarDialog}
+    </>
+  ) : null;
+
+  function menuTrigger(): HTMLElement | null {
+    return rootRef.current?.parentElement?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? null;
+  }
 
   const [view, setView] = useState<View>("main");
 
@@ -192,7 +225,7 @@ export function ProfileDropdown({
     }
   }, [mfaPending?.otpauthUri, t.profile.mfaQrAlt]);
 
-  if (!open) return themeDialog || null;
+  if (!open) return dialogs;
 
   function handleLogout() {
     // Resets local preferences to their initial state (theme/language). The
@@ -428,9 +461,15 @@ export function ProfileDropdown({
         <>
           {/* profile header — inline rename (Enter save / Esc cancel) */}
           <div className="profile-dd__head">
-            <span className="profile-dd__avatar">
-              <UserIcon size={18} />
-            </span>
+            <AvatarSettingsOpenButton
+              onOpen={() => {
+                avatarDialogReturn.current = menuTrigger();
+                setAvatarDialogOpen(true);
+                onClose();
+              }}
+            >
+              <Avatar size={40} kind="owner" src={ownerAvatarUrl || undefined} />
+            </AvatarSettingsOpenButton>
             <div className="profile-dd__ident">
               <span className="profile-dd__label">{t.profile.title}</span>
               <InlineEdit
@@ -538,10 +577,7 @@ export function ProfileDropdown({
             <div className="profile-dd__section-label">{t.profile.theme}</div>
             <ThemeEntryRow
               onOpen={() => {
-                themeDialogReturn.current =
-                  rootRef.current?.parentElement?.querySelector<HTMLElement>(
-                    '[aria-haspopup="menu"]'
-                  ) ?? null;
+                themeDialogReturn.current = menuTrigger();
                 setThemeDialogOpen(true);
                 onClose();
               }}

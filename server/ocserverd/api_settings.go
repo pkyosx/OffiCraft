@@ -960,6 +960,46 @@ func (s *apiServer) publishSettings(trigger string) {
 	s.hub.Publish("settings", "patch", "settings", wireOwnerID, nil, audienceOwnerOnly(), trigger)
 }
 
+func (s *apiServer) HandlePutOwnerAvatarApiOwnerAvatarPut(
+	w http.ResponseWriter,
+	r *http.Request,
+	params HandlePutOwnerAvatarApiOwnerAvatarPutParams,
+) {
+	avatar, ok := readAvatarUpload(w, r, params.Mime, params.Filename)
+	if !ok {
+		return
+	}
+	unlockMu := s.settingsWriteMu.Acquire()
+	defer unlockMu()
+	if err := s.dal.ReplaceOwnerAvatar(avatar); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.applySettings(func() { s.ownerAvatarAttachmentID = avatar.ID })
+	s.publishSettings(requestTrigger(r))
+	mime := avatar.Mime
+	writeJSON(w, http.StatusOK, OwnerAvatarDTO{
+		AvatarUrl: memberAvatarURL(avatar.ID),
+		Mime:      &mime,
+		Filename:  avatar.Filename,
+	})
+}
+
+func (s *apiServer) HandleDeleteOwnerAvatarApiOwnerAvatarDelete(w http.ResponseWriter, r *http.Request) {
+	unlockMu := s.settingsWriteMu.Acquire()
+	defer unlockMu()
+	removed, err := s.dal.DeleteOwnerAvatar()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if removed {
+		s.applySettings(func() { s.ownerAvatarAttachmentID = "" })
+		s.publishSettings(requestTrigger(r))
+	}
+	writeJSON(w, http.StatusOK, OwnerAvatarDTO{AvatarUrl: ""})
+}
+
 func (s *apiServer) settingsView() settingsDTO {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
@@ -999,6 +1039,7 @@ func (s *apiServer) settingsView() settingsDTO {
 		UpdaterCheckIntervalSecs:         s.updaterCheckIntervalSecs,
 		UpdaterAnnounceFeatures:          s.updaterAnnounceFeatures,
 		OwnerName:                        s.ownerName,
+		OwnerAvatarURL:                   memberAvatarURL(s.ownerAvatarAttachmentID),
 		PushContactEmail:                 s.pushContactEmail,
 		DisplayTheme:                     s.displayTheme,
 		DisplayLanguage:                  s.displayLanguage,

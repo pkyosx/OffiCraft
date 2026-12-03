@@ -1502,6 +1502,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     // Owner nickname (T-0b41; schema-optional for DTO-compat — the Go wire
     // always emits it). "" = never set; the profile pill substitutes t.user.
     ownerName: w.owner_name ?? "",
+    ownerAvatarUrl: w.owner_avatar_url ?? "",
     // 建議回覆 (T-122; the 傳承 list T-33), THREE independent lists. Read
     // structurally through the one module that knows the wire names: a server
     // predating T-122 omits all of them and one predating T-33 omits the last,

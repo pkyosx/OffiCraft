@@ -68,6 +68,20 @@ picture.
   an oversized body receives `413`.
 - A successful mutation returns a narrow `MemberAvatarDTO`.
 
+The editor (the member dialog and the owner's single slot alike) refuses an
+unsupported type in the browser, and shrinks a PNG, JPEG or WebP pick over
+the cap before uploading it (`frontend/src/lib/avatarFit.ts`): it decodes the
+image with its EXIF orientation applied, crops the centered square, scales it
+down to at most 512 px a side, and re-encodes it (JPEG stays JPEG, PNG and
+WebP become WebP so transparency survives, or PNG where the browser cannot
+encode WebP), lowering quality and then size until the result fits. The
+uploaded `filename` and `mime` follow the bytes produced. A pick already
+within the cap is uploaded untouched. A GIF over the cap is refused instead,
+since re-encoding would freeze its animation; a pick over 25 MiB or 50
+megapixels (checked before its pixels are decoded, so a huge panorama cannot
+exhaust a phone's memory), or one that cannot be decoded or made to fit, is
+refused with the same too-large message.
+
 The browser-side checks exist for fast feedback, but server validation is the
 security boundary. Route authorization, rather than a hidden UI control, is the
 permission boundary.
@@ -106,3 +120,32 @@ blob cleanup, idempotent removal, validation failures,
 unsupported member kinds, owner-only/MCP-excluded routing, DTO compatibility,
 frontend fallback behavior, and editor feedback. Generated OpenAPI clients are
 regenerated from `spec/openapi.json`; generated files are not hand edited.
+
+## The owner's own avatar
+
+The owner is not a member row, so his personal image has its own pair of
+routes and its own pointer, with the member routes' formats, cap and errors:
+
+- `PUT /api/owner/avatar` (raw body, optional `filename` / `mime` query, no
+  `state`: one image only, replace semantics) answers `OwnerAvatarDTO`;
+  `DELETE /api/owner/avatar` is idempotent. Both are owner-only (admin agents
+  are refused too) and excluded from MCP.
+- Read side: `SettingsDTO.owner_avatar_url` on `GET /api/settings`, beside
+  `owner_name`; `PATCH /api/settings` cannot set it. Either route that changed
+  something emits the `settings` SSE topic, which the cockpit's
+  `useOwnerAvatar` answers by rereading settings, so other tabs and devices
+  follow without a reload.
+- Storage: the `setting` row `owner.avatar_attachment_id` holds an `ava-` blob
+  id in `chat_attachment` (no migration). Replace and remove are one
+  transaction each, deleting the previous blob, and `collectSurvivingBlobRefs`
+  lists the setting row so no sweep collects a live owner avatar.
+- Display order, wherever the owner is pictured (the account button at the top
+  right, the account menu's header, his creator chip in the collection): his
+  personal image, the theme's `avatars.owner`, then the fallback (the account
+  button's circle-user line icon, the person glyph elsewhere).
+- The account menu's header avatar is the member detail panel's avatar
+  button (`avatar-settings__open`, 「設定頭像」): clicking it closes the menu
+  and opens the same 「頭像」 dialog (`AvatarSettingsDialog`) with only the
+  default slot, whose upload / replace / remove, refusals, busy and error
+  states are the member editor's. Closing the dialog returns focus to the
+  account button, since the menu that held the avatar is gone.

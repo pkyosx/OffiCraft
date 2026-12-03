@@ -3,9 +3,10 @@
 // Writes evidence screenshots when AVATAR_EDITOR_SHOT_DIR is provided.
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator, Page } from "@playwright/test";
-import { AvatarEditorGridStory, AvatarEditorStory } from "./stories/AvatarEditorStory";
+import { AvatarEditorFitStory, AvatarEditorGridStory, AvatarEditorStory } from "./stories/AvatarEditorStory";
 import { MEMBER_IMG } from "./stories/avatarKindImages";
 import { WorkerDetailPanelIdentityStory } from "./stories/WorkerDetailPanelIdentityStory";
+import { expectCentredIn } from "./centred";
 
 const SHOT_DIR =
   process.env.AVATAR_EDITOR_SHOT_DIR ?? "test-results/avatar-editor";
@@ -45,7 +46,7 @@ async function expectNoHorizontalOverflow(page: Page, box: Locator, width: numbe
 for (const viewport of VIEWPORTS) {
   const { width } = viewport;
 
-  test(`width ${width}: avatar editor covers success, loading, error, and keyboard focus`, async ({
+  test(`width ${width}: avatar editor covers success, loading, error (clearing the picked file so the same one can be picked again), and keyboard focus`, async ({
     mount,
     page,
   }) => {
@@ -85,6 +86,7 @@ for (const viewport of VIEWPORTS) {
     await expect(
       defaultSlot(error).locator("button.avatar-editor__button"),
     ).toBeEnabled();
+    await expect(defaultSlot(error).locator('input[type="file"]')).toHaveValue("");
 
     await expectNoHorizontalOverflow(page, page.getByTestId("avatar-editor-matrix"), width);
     await page.screenshot({
@@ -134,7 +136,7 @@ for (const viewport of VIEWPORTS) {
 for (const viewport of VIEWPORTS) {
   const { width } = viewport;
 
-  test(`width ${width}: clicking the real worker detail avatar opens the four slots in a 頭像 dialog without overflow`, async ({
+  test(`width ${width}: the real worker detail avatar centres its picture or fallback glyph, and clicking it opens the four slots in a 頭像 dialog without overflow`, async ({
     mount,
     page,
   }) => {
@@ -151,6 +153,7 @@ for (const viewport of VIEWPORTS) {
     expect([buttonBox.x, buttonBox.y, buttonBox.width, buttonBox.height].map(Math.round)).toEqual(
       [avatarBox.x, avatarBox.y, 52, 52].map(Math.round),
     );
+    await expectCentredIn(avatarButton, "img.avatar__img", `[${width}px] the picture`);
     await expectNoHorizontalOverflow(page, cmp.locator(".mp-identity"), width);
     await page.screenshot({ path: `${SHOT_DIR}/avatar-button-panel-${width}.png` });
 
@@ -186,5 +189,105 @@ for (const viewport of VIEWPORTS) {
     await avatarButton.click();
     await page.mouse.click(4, 4);
     await expect(page.getByRole("dialog", { name: "頭像" })).toHaveCount(0);
+
+    await cmp.update(<WorkerDetailPanelIdentityStory avatarUrl="" />);
+    await expect(avatarButton.locator("svg.avatar__glyph")).toBeVisible();
+    await expectCentredIn(avatarButton, "svg.avatar__glyph", `[${width}px] the fallback glyph`);
   });
 }
+
+/** Random pixels, red in the left half and blue in the right half, so the
+ * result cannot be compressed under the limit and its orientation is visible. */
+async function noiseImage(page: Page, mime: string, width: number, height: number, name: string) {
+  const base64 = await page.evaluate(
+    async ({ mime, width, height }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d")!;
+      const pixels = ctx.createImageData(width, height);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const left = (i / 4) % width < width / 2;
+        const value = 128 + Math.floor(Math.random() * 128);
+        pixels.data[i] = left ? value : Math.floor(Math.random() * 64);
+        pixels.data[i + 1] = Math.floor(Math.random() * 64);
+        pixels.data[i + 2] = left ? Math.floor(Math.random() * 64) : value;
+        pixels.data[i + 3] = 255;
+      }
+      ctx.putImageData(pixels, 0, 0);
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), mime, 1));
+      if (blob.type !== mime) throw new Error(`browser produced ${blob.type}`);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = "";
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    },
+    { mime, width, height },
+  );
+  return { name, mimeType: mime, buffer: Buffer.from(base64, "base64") };
+}
+
+/** Inserts an EXIF APP1 segment saying "rotate 90° clockwise to display". */
+function withExifRotation(jpeg: Buffer): Buffer {
+  const tiff = Buffer.from([
+    0x4d, 0x4d, 0x00, 0x2a, 0x00, 0x00, 0x00, 0x08,
+    0x00, 0x01,
+    0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x00, 0x06, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+  ]);
+  const payload = Buffer.concat([Buffer.from("Exif\0\0", "binary"), tiff]);
+  const length = Buffer.alloc(2);
+  length.writeUInt16BE(payload.length + 2);
+  return Buffer.concat([jpeg.subarray(0, 2), Buffer.from([0xff, 0xe1]), length, payload, jpeg.subarray(2)]);
+}
+
+const MAGIC: Record<string, (head: string) => boolean> = {
+  "image/jpeg": (head) => head.startsWith("ffd8ff"),
+  "image/webp": (head) => head.startsWith("52494646") && head.slice(16, 24) === "57454250",
+  "image/png": (head) => head.startsWith("89504e47"),
+};
+
+test("an over-limit photo is cropped square, downsized and uploaded within 256 KiB as bytes matching its type", async ({
+  mount,
+  page,
+}) => {
+  const cmp = await mount(<AvatarEditorFitStory />);
+  const photo = await noiseImage(page, "image/jpeg", 1600, 1000, "photo.jpg");
+  const cases = [
+    {
+      editor: "member-editor",
+      slot: "工作中",
+      file: { ...photo, buffer: withExifRotation(photo.buffer) },
+      state: "busy",
+      type: "image/jpeg",
+      corners: ["red", "red", "blue"],
+    },
+    {
+      editor: "owner-editor",
+      slot: "預設",
+      file: await noiseImage(page, "image/png", 1600, 600, "shot.png"),
+      state: null,
+      type: "image/webp",
+      corners: ["red", "blue", "red"],
+    },
+  ];
+  for (const c of cases) {
+    expect(c.file.buffer.length).toBeGreaterThan(256 * 1024);
+    await cmp
+      .getByTestId(c.editor)
+      .getByRole("group", { name: c.slot })
+      .locator('input[type="file"]')
+      .setInputFiles(c.file);
+    const received = cmp.getByTestId(`${c.editor}-received`);
+    await expect(received).not.toBeEmpty({ timeout: 15_000 });
+    const got = JSON.parse((await received.textContent())!);
+    expect(got.size).toBeLessThanOrEqual(256 * 1024);
+    expect(got.width).toBe(got.height);
+    expect(got.width).toBeLessThanOrEqual(512);
+    expect(got.type).toBe(c.type);
+    expect(MAGIC[got.type](got.head), got.head).toBe(true);
+    expect(got.name.endsWith(c.type === "image/jpeg" ? ".jpg" : ".webp")).toBe(true);
+    expect(got.state).toBe(c.state);
+    expect(got.corners).toEqual(c.corners);
+  }
+});

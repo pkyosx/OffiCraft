@@ -72,8 +72,6 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 52px;
-  height: 52px;
   padding: 0;
   border: 0;
   border-radius: 11px;
@@ -88,9 +86,6 @@
 .avatar-settings__open:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
-}
-.avatar-settings__open .avatar {
-  display: block;
 }
 .avatar-settings.confirm-modal:focus {
   outline: none;
@@ -119,6 +114,9 @@
   .avatar-editor {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+.avatar-editor--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 .avatar-editor__slot {
   display: flex;

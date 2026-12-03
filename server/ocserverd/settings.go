@@ -144,9 +144,13 @@ const (
 	// An absent row reads true (release_announce.go).
 	settingUpdaterAnnounceFeatures = "updater.announce_features"
 	// display.language reaches every member's boot context (userLanguageBlock);
-	// owner.name and the other display.* never enter an agent read path. "" =
-	// never set: the frontend falls back to its localized default / cached value.
+	// owner.name, owner.avatar_attachment_id and the other display.* never enter
+	// an agent read path. "" = never set: the frontend falls back to its
+	// localized default / cached value.
 	settingOwnerName = "owner.name"
+	// The ava- blob it names is voted alive by collectSurvivingBlobRefs; only
+	// ReplaceOwnerAvatar / DeleteOwnerAvatar move it.
+	settingOwnerAvatarAttachmentID = "owner.avatar_attachment_id"
 	// settingPushContactEmail is the VAPID subject handed to push gateways. ""
 	// means delivery is refused outright rather than attempted with a made-up
 	// address: Apple answers BadJwtToken for an unreachable domain, which takes
@@ -310,6 +314,7 @@ type authSettings struct {
 	updaterCheckIntervalSecs         int
 	updaterAnnounceFeatures          bool
 	ownerName                        string
+	ownerAvatarAttachmentID          string
 	pushContactEmail                 string
 	displayTheme                     string
 	displayLanguage                  string
@@ -939,6 +944,11 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 		return out, err
 	} else if v != nil {
 		out.ownerName = *v
+	}
+	if v, err := d.GetSetting(settingOwnerAvatarAttachmentID); err != nil {
+		return out, err
+	} else if v != nil {
+		out.ownerAvatarAttachmentID = *v
 	}
 	if v, err := d.GetSetting(settingPushContactEmail); err != nil {
 		return out, err

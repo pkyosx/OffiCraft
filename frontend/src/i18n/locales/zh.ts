@@ -2511,6 +2511,7 @@ export const zh = {
     themeAvatarMember: "正職頭像",
     themeAvatarOutsource: "外包頭像",
     themeAvatarOwner: "CEO 頭像",
+    themeAvatarOwnerHint: "在右上角帳號選單設定的個人頭像會優先顯示。",
     themeAvatarAssistant: "助理頭像",
     themeAvatarChoose: "選擇圖片",
     themeAvatarClear: "清除",

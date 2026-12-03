@@ -17,8 +17,8 @@ class (the RBAC route table that landed with service/authz.py):
     routes from the owner floor onto THIS one, so most of the office's
     privileged verbs now have two positive faces, not one;
   * ``requires="owner"``    → everything below owner (admin included) is 403.
-    Seven rows are intentionally here: the original five account/browser
-    controls plus the owner-managed member-avatar PUT/DELETE pair.
+    Only a few rows are intentionally here: the account/browser controls
+    plus the owner-managed member-avatar and owner-avatar PUT/DELETE pairs.
 
 The capability ladder (rank): machine/warden=0 < agent=1 < admin_agent=2 <
 owner=3; enforcement is rank(principal) >= rank(requires). Below-floor cells
@@ -265,6 +265,41 @@ def _check_matrix_member_avatar_delete(
     )
     assert old.status_code == 404, (
         f"avatar DELETE matrix row left its seeded blob reachable: "
+        f"{old.status_code} {old.text[:200]}"
+    )
+
+
+def _matrix_owner_avatar_delete_path(ctx: Ctx, identity: str) -> str:
+    """Seed the owner-positive DELETE face; denied faces stay side-effect free."""
+    path = "/api/owner/avatar"
+    if identity == "owner":
+        seeded = ctx.client.put(
+            path + "?mime=image/png",
+            content=_AVATAR_PNG_BYTES,
+            headers={"Authorization": f"Bearer {ctx.owner_token}"},
+        )
+        assert seeded.status_code == 200, (
+            f"owner avatar DELETE matrix seed failed: {seeded.status_code} {seeded.text}"
+        )
+        url = seeded.json()["avatar_url"]
+        assert url.startswith("/api/chat/attachment/ava-")
+        ctx._avatar_delete_urls["owner-avatar:" + identity] = url
+    return path
+
+
+def _check_matrix_owner_avatar_delete(
+    ctx: Ctx, identity: str, response: httpx.Response
+) -> None:
+    if identity != "owner":
+        return
+    assert response.json()["avatar_url"] == "", response.json()
+    old_url = ctx._avatar_delete_urls.pop("owner-avatar:" + identity)
+    old = ctx.client.get(
+        old_url,
+        headers={"Authorization": f"Bearer {ctx.owner_token}"},
+    )
+    assert old.status_code == 404, (
+        f"owner avatar DELETE matrix row left its seeded blob reachable: "
         f"{old.status_code} {old.text[:200]}"
     )
 
@@ -926,6 +961,18 @@ MATRIX: dict[str, Route] = {
         path=_matrix_member_avatar_delete_path,
         notes="personal visual identity stays owner-only (T-c826)",
         check=_check_matrix_member_avatar_delete,
+    ),
+    "PUT /api/owner/avatar": Route(
+        requires="owner",
+        path=lambda _ctx, _i: "/api/owner/avatar",
+        body=_AVATAR_PNG_BYTES,
+        notes="the owner's own avatar; no agent, admin included, sets it",
+    ),
+    "DELETE /api/owner/avatar": Route(
+        requires="owner",
+        path=_matrix_owner_avatar_delete_path,
+        notes="the owner's own avatar; no agent, admin included, removes it",
+        check=_check_matrix_owner_avatar_delete,
     ),
     "POST /api/members/{member_id}/activate": Route(
         requires="admin_agent",

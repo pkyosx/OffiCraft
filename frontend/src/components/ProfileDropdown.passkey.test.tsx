@@ -32,7 +32,7 @@ function stubWebAuthn() {
 async function openPasskeys() {
   const utils = render(
     <I18nProvider>
-      <ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} />
+      <ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} />
     </I18nProvider>,
   );
   fireEvent.click(utils.getByText("帳號安全"));

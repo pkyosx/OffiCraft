@@ -133,6 +133,7 @@ class HCtx:
     _put_theme_id: str | None = field(default=None, repr=False)
     _put_theme_set_id: str | None = field(default=None, repr=False)
     _avatar_to_delete_url: str | None = field(default=None, repr=False)
+    _owner_avatar_to_delete_url: str | None = field(default=None, repr=False)
     _reorder_step_ids: list[str] = field(default_factory=list, repr=False)
 
     def token(self, identity: str) -> str | None:
@@ -558,6 +559,47 @@ def _check_avatar_delete(ctx: HCtx, r: httpx.Response) -> None:
         f"{old.status_code} {old.text[:200]}"
     )
     ctx._avatar_to_delete_url = None
+
+
+def _check_owner_avatar_put(ctx: HCtx, r: httpx.Response) -> None:
+    _expect(
+        r,
+        lambda d: d["avatar_url"].startswith("/api/chat/attachment/ava-")
+        and d["mime"] == "image/png"
+        and d["filename"] == "conf-owner.png",
+    )
+    url = r.json()["avatar_url"]
+    settings = ctx.client.get("/api/settings", headers=_auth(ctx.owner_token))
+    assert settings.json()["owner_avatar_url"] == url, settings.json()
+    served = ctx.client.get(url, headers=_auth(ctx.owner_token))
+    assert served.status_code == 200 and served.content == _PNG_BYTES
+
+
+def _seeded_owner_avatar_delete_path(ctx: HCtx) -> str:
+    path = "/api/owner/avatar"
+    seeded = ctx.client.put(
+        path + "?mime=image/png",
+        content=_PNG_BYTES,
+        headers=_auth(ctx.owner_token),
+    )
+    assert seeded.status_code == 200, f"owner avatar delete seed failed: {seeded.text}"
+    url = seeded.json()["avatar_url"]
+    assert url.startswith("/api/chat/attachment/ava-"), seeded.json()
+    ctx._owner_avatar_to_delete_url = url
+    return path
+
+
+def _check_owner_avatar_delete(ctx: HCtx, r: httpx.Response) -> None:
+    assert r.json()["avatar_url"] == "", r.json()
+    assert ctx._owner_avatar_to_delete_url is not None, "DELETE row ran without its seed"
+    old = ctx.client.get(ctx._owner_avatar_to_delete_url, headers=_auth(ctx.owner_token))
+    assert old.status_code == 404, (
+        f"DELETE left the owner's previous avatar blob reachable: "
+        f"{old.status_code} {old.text[:200]}"
+    )
+    settings = ctx.client.get("/api/settings", headers=_auth(ctx.owner_token))
+    assert settings.json()["owner_avatar_url"] == "", settings.json()
+    ctx._owner_avatar_to_delete_url = None
 
 
 def _check_bootstrap_role_only(_ctx: HCtx, r: httpx.Response) -> None:
@@ -2461,6 +2503,15 @@ HAPPY: dict[str, Happy] = {
     "DELETE /api/members/{member_id}/avatar": Happy(
         path=_seeded_avatar_delete_path,
         check=_check_avatar_delete,
+    ),
+    "PUT /api/owner/avatar": Happy(
+        path=lambda _ctx: "/api/owner/avatar?filename=conf-owner.png&mime=image/png",
+        body=_PNG_BYTES,
+        check=_check_owner_avatar_put,
+    ),
+    "DELETE /api/owner/avatar": Happy(
+        path=_seeded_owner_avatar_delete_path,
+        check=_check_owner_avatar_delete,
     ),
     "POST /api/members/{member_id}/activate": Happy(
         path=lambda ctx: f"/api/members/{ctx.fresh_member()}/activate",

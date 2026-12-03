@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -82,6 +83,7 @@ func apiTestShippedSettings() map[string]any {
 		"updater_announce_features":            true,
 		"developer_mode":                       false,
 		"owner_name":                           "",
+		"owner_avatar_url":                     "",
 		"push_contact_email":                   "",
 		"display_theme":                        "officraft-illustrated-morning",
 		"display_language":                     "en",
@@ -95,6 +97,178 @@ func apiTestShippedSettings() map[string]any {
 		"suggested_replies_chat":               []any{},
 		"onboarding":                           nil,
 	}
+}
+
+func TestHandlePutOwnerAvatarApiOwnerAvatarPut(t *testing.T) {
+	t.Run("raster bytes answer the minted address, reach GET /api/settings across a restart, and fan the settings delta to the owner only", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		dashboard := apiTestListen(t, api, "")
+		admin := apiTestListen(t, api, "mira")
+
+		rec := apiRequest(t, h, "PUT", "/api/owner/avatar?filename=%20me.png%20&mime=image/png", owner, apiTestPNGBytes)
+		if rec.Code != 200 {
+			t.Fatalf("want 200, got %d (%s)", rec.Code, rec.Body.String())
+		}
+		var data map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &data); err != nil {
+			t.Fatalf("non-JSON body: %s", rec.Body.String())
+		}
+		apiWantBody(t, data, map[string]any{
+			"avatar_url": apiAnyString,
+			"mime":       "image/png",
+			"filename":   "me.png",
+		})
+		url := data["avatar_url"].(string)
+		if !strings.HasPrefix(url, "/api/chat/attachment/ava-") {
+			t.Fatalf("avatar_url %q is not an ava- blob address", url)
+		}
+		dashboard.wantFrames(apiTestSettingsFrame(1, "owner"))
+		admin.wantFrames()
+
+		_, settings := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		apiWantValue(t, "owner_avatar_url", settings["owner_avatar_url"], url)
+		_, h2, _, _ := apiTestStackOn(t, d, true)
+		_, settings = apiJSON(t, h2, "GET", "/api/settings", owner, "")
+		apiWantValue(t, "owner_avatar_url after a restart", settings["owner_avatar_url"], url)
+		blob, err := d.GetChatAttachment(apiTestBlobIDOf(url))
+		if err != nil || blob == nil || string(blob.Data) != apiTestPNGBytes || blob.Mime != "image/png" {
+			t.Fatalf("stored blob: %+v, %v", blob, err)
+		}
+	})
+
+	t.Run("a replacement mints a new address and deletes the blob it replaced", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+		member := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+		first := apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes)
+
+		second := apiTestPutOwnerAvatar(t, h, owner, apiTestGIFBytes)
+
+		if second == first {
+			t.Fatalf("a replacement must mint a new address, got %q twice", second)
+		}
+		want := []string{apiTestBlobIDOf(member), apiTestBlobIDOf(second)}
+		sort.Strings(want)
+		if got := dalStoredBlobIDs(t, d); !reflect.DeepEqual(got, want) {
+			t.Fatalf("stored blobs = %v, want %v (the first owner image %q must be gone)", got, want, first)
+		}
+		_, settings := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		apiWantValue(t, "owner_avatar_url", settings["owner_avatar_url"], second)
+	})
+
+	for _, tc := range []struct {
+		name   string
+		target string
+		body   string
+		status int
+		code   string
+		detail string
+	}{
+		{"bytes that are no raster image", "/api/owner/avatar", "<svg/>", 422,
+			"validation_error", "avatar must be PNG, JPEG, WEBP or GIF raster bytes"},
+		{"an empty body", "/api/owner/avatar", "", 422,
+			"validation_error", "avatar image is empty"},
+		{"a declared mime the bytes contradict", "/api/owner/avatar?mime=image/jpeg", apiTestPNGBytes, 422,
+			"validation_error", `avatar mime "image/jpeg" does not match image bytes "image/png"`},
+		{"one byte over 256 KiB", "/api/owner/avatar", apiTestPNGBytes + strings.Repeat("x", 262145-len(apiTestPNGBytes)), 413,
+			"client_error", "avatar image is too large (max 262144 bytes)"},
+	} {
+		t.Run(tc.name+" is refused, keeps the existing avatar and fans nothing", func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			existing := apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes)
+			dashboard := apiTestListen(t, api, "")
+
+			status, data := apiJSON(t, h, "PUT", tc.target, owner, tc.body)
+			if status != tc.status {
+				t.Fatalf("want %d, got %d (%v)", tc.status, status, data)
+			}
+			apiWantError(t, data, tc.code, tc.detail)
+			dashboard.wantFrames()
+			_, settings := apiJSON(t, h, "GET", "/api/settings", owner, "")
+			apiWantValue(t, "owner_avatar_url", settings["owner_avatar_url"], existing)
+			if got := dalStoredBlobIDs(t, d); !reflect.DeepEqual(got, []string{apiTestBlobIDOf(existing)}) {
+				t.Fatalf("stored blobs = %v, want only the existing avatar", got)
+			}
+		})
+	}
+
+	t.Run("an image of exactly 256 KiB is stored", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+
+		apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes+strings.Repeat("x", 262144-len(apiTestPNGBytes)))
+	})
+
+	for _, class := range []principalClass{principalAdminAgent, principalAgent, principalMachine} {
+		t.Run(class.String()+" token answers 403 and stores nothing", func(t *testing.T) {
+			api, h, d, _ := newAPITestServer(t)
+			tok := apiTestPrincipalToken(t, api, d, class, "caller")
+
+			status, data := apiJSON(t, h, "PUT", "/api/owner/avatar", tok, apiTestPNGBytes)
+			if status != 403 {
+				t.Fatalf("want 403, got %d (%v)", status, data)
+			}
+			if got := dalStoredBlobIDs(t, d); len(got) != 0 {
+				t.Fatalf("want no blob stored, got %v", got)
+			}
+		})
+	}
+}
+
+func TestHandleDeleteOwnerAvatarApiOwnerAvatarDelete(t *testing.T) {
+	t.Run("removing the avatar answers the empty address, deletes its blob, clears the settings field and fans the settings delta", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		member := apiTestPutAvatar(t, h, owner, "kip", "", apiTestPNGBytes)
+		apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "DELETE", "/api/owner/avatar", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{"avatar_url": ""})
+		dashboard.wantFrames(apiTestSettingsFrame(3, "owner"))
+		_, settings := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		apiWantValue(t, "owner_avatar_url", settings["owner_avatar_url"], "")
+		if got := dalStoredBlobIDs(t, d); !reflect.DeepEqual(got, []string{apiTestBlobIDOf(member)}) {
+			t.Fatalf("stored blobs = %v, want only the member's avatar", got)
+		}
+	})
+
+	t.Run("removing when there is none answers 200 with the empty address and fans nothing", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "DELETE", "/api/owner/avatar", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{"avatar_url": ""})
+		dashboard.wantFrames()
+	})
+
+	for _, class := range []principalClass{principalAdminAgent, principalAgent, principalMachine} {
+		t.Run(class.String()+" token answers 403 and keeps the avatar", func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			existing := apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes)
+			tok := apiTestPrincipalToken(t, api, d, class, "caller")
+
+			status, data := apiJSON(t, h, "DELETE", "/api/owner/avatar", tok, "")
+			if status != 403 {
+				t.Fatalf("want 403, got %d (%v)", status, data)
+			}
+			_, settings := apiJSON(t, h, "GET", "/api/settings", owner, "")
+			apiWantValue(t, "owner_avatar_url", settings["owner_avatar_url"], existing)
+		})
+	}
+}
+
+func apiTestPutOwnerAvatar(t *testing.T, h http.Handler, owner, body string) string {
+	t.Helper()
+	status, data := apiJSON(t, h, "PUT", "/api/owner/avatar", owner, body)
+	if status != 200 {
+		t.Fatalf("PUT /api/owner/avatar: want 200, got %d (%v)", status, data)
+	}
+	url, _ := data["avatar_url"].(string)
+	return url
 }
 
 // The appearance migration 00136 writes on a fresh install.
@@ -1342,6 +1516,18 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantError(t, data, "validation_error", "owner_name must be at most 80 characters")
 	})
 
+	t.Run("an owner_avatar_url answers 422 and leaves the owner's avatar as it was", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+		existing := apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes)
+
+		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"owner_avatar_url":""}`)
+		if status != 422 {
+			t.Fatalf("want 422, got %d (%v)", status, data)
+		}
+		_, settings := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		apiWantValue(t, "owner_avatar_url", settings["owner_avatar_url"], existing)
+	})
+
 	t.Run("a push_contact_email that is not an address answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
@@ -1720,6 +1906,10 @@ func TestSettingsView(t *testing.T) {
 	got = api.settingsView()
 	if got.OwnerName != "Studio Nine" || !reflect.DeepEqual(got.SuggestedRepliesReplyCard, []string{"yes"}) {
 		t.Fatalf("settingsView did not expose live settings: %+v", got)
+	}
+	avatarURL := apiTestPutOwnerAvatar(t, h, owner, apiTestPNGBytes)
+	if got := api.settingsView().OwnerAvatarURL; got != avatarURL {
+		t.Fatalf("settingsView owner avatar = %q, want %q", got, avatarURL)
 	}
 	got.SuggestedRepliesReplyCard[0] = "changed"
 	if api.suggestedRepliesReplyCard[0] != "yes" {

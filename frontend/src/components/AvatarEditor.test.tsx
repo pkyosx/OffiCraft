@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n";
 import { AvatarEditor, AvatarSettingsButton } from "./AvatarEditor";
+import { browserAvatarCodec } from "../lib/avatarFit";
 import type { MemberAvatarStateUrls } from "../types";
 
 function renderEditor(
@@ -32,6 +33,8 @@ function slot(view: ReturnType<typeof renderEditor>, label: string) {
 }
 
 describe("AvatarEditor", () => {
+  afterEach(() => vi.restoreAllMocks());
+
   it("shows the default slot and one slot per activity state, empty state slots saying they use the default", () => {
     const view = renderEditor(undefined, undefined, "blob:personal", { waiting: "blob:waiting" });
     const slots = Array.from(view.container.querySelectorAll(".avatar-editor__slot")).map((el) => ({
@@ -47,6 +50,35 @@ describe("AvatarEditor", () => {
       { label: "等待中", image: "blob:waiting", empty: false, hint: null, buttons: ["更換", "移除"] },
       { label: "工作中", image: null, empty: true, hint: "沿用預設", buttons: ["上傳"] },
     ]);
+  });
+
+  it("with defaultOnly shows the default slot alone and uploads an over-limit PNG as a downsized WEBP", async () => {
+    vi.spyOn(browserAvatarCodec, "load").mockResolvedValue({
+      element: new Image(),
+      width: 2000,
+      height: 1200,
+      release: () => {},
+    });
+    vi.spyOn(browserAvatarCodec, "encode").mockImplementation(async (_image, _side, _edge, mime) =>
+      new Blob([new Uint8Array(50_000)], { type: mime }),
+    );
+    const onUpload = vi.fn(async (_file: File) => {});
+    const view = render(
+      <I18nProvider>
+        <AvatarEditor kind="owner" defaultOnly onUpload={onUpload} onRemove={vi.fn()} />
+      </I18nProvider>,
+    );
+    fireEvent.change(view.getByLabelText("更換頭像"), {
+      target: { files: [new File([new Uint8Array(900_000)], "boss.png", { type: "image/png" })] },
+    });
+    await waitFor(() => expect(onUpload).toHaveBeenCalledOnce());
+    expect([onUpload.mock.calls[0][0].name, onUpload.mock.calls[0][0].type]).toEqual(["boss.webp", "image/webp"]);
+    expect(
+      Array.from(view.container.querySelectorAll(".avatar-editor__slot")).map((el) => [
+        el.querySelector(".avatar-editor__label")?.textContent,
+        el.querySelector(".avatar-editor__hint")?.textContent,
+      ]),
+    ).toEqual([["預設", "沿用主題頭像"]]);
   });
 
   it("uploads to and removes from the slot it was used on", async () => {
@@ -66,7 +98,8 @@ describe("AvatarEditor", () => {
     await waitFor(() => expect(view.onRemove).toHaveBeenLastCalledWith());
   });
 
-  it("rejects unsupported and oversized files before calling the API, and passes a GIF of exactly 256 KiB on", async () => {
+  it("rejects unsupported files, over-limit GIFs and unreadable over-limit images before calling the API, and passes a GIF of exactly 256 KiB on untouched", async () => {
+    vi.spyOn(browserAvatarCodec, "load").mockRejectedValue(new Error("unreadable image"));
     const view = renderEditor();
     const input = slot(view, "預設").getByLabelText("更換頭像");
     fireEvent.change(input, {
@@ -77,25 +110,47 @@ describe("AvatarEditor", () => {
     expect((await view.findByRole("alert")).textContent).toBe(
       "只支援 PNG、JPEG、WEBP 或 GIF",
     );
-    expect(view.onUpload).not.toHaveBeenCalled();
 
-    fireEvent.change(input, {
-      target: {
-        files: [
-          new File([new Uint8Array(262145)], "big.png", {
-            type: "image/png",
-          }),
-        ],
-      },
-    });
-    expect((await view.findByRole("alert")).textContent).toBe(
-      "圖片不可超過 256 KiB",
-    );
+    for (const file of [
+      new File([new Uint8Array(262145)], "big.png", { type: "image/png" }),
+      new File([new Uint8Array(262145)], "big.gif", { type: "image/gif" }),
+    ]) {
+      fireEvent.change(input, { target: { files: [file] } });
+      await waitFor(() =>
+        expect(view.queryByRole("alert")?.textContent).toBe("圖片不可超過 256 KiB"),
+      );
+      fireEvent.change(input, { target: { files: [new File(["<svg/>"], "x.svg", { type: "image/svg+xml" })] } });
+      await waitFor(() => expect(view.queryByRole("alert")?.textContent).toBe("只支援 PNG、JPEG、WEBP 或 GIF"));
+    }
     expect(view.onUpload).not.toHaveBeenCalled();
 
     const gif = new File([new Uint8Array(262144)], "wave.gif", { type: "image/gif" });
     fireEvent.change(input, { target: { files: [gif] } });
     await waitFor(() => expect(view.onUpload).toHaveBeenCalledWith(gif));
+  });
+
+  it("uploads an over-limit photo as a downsized JPEG within the limit, showing 處理中… meanwhile", async () => {
+    let finishEncode!: () => void;
+    vi.spyOn(browserAvatarCodec, "load").mockResolvedValue({
+      element: new Image(),
+      width: 3024,
+      height: 4032,
+      release: () => {},
+    });
+    vi.spyOn(browserAvatarCodec, "encode").mockImplementation(
+      (_image, _side, _edge, mime) =>
+        new Promise((resolve) => {
+          finishEncode = () => resolve(new Blob([new Uint8Array(70_000)], { type: mime }));
+        }),
+    );
+    const view = renderEditor();
+    const photo = new File([new Uint8Array(3_000_000)], "IMG_0420.JPG", { type: "image/jpeg" });
+    fireEvent.change(slot(view, "等待中").getByLabelText("更換頭像"), { target: { files: [photo] } });
+    await waitFor(() => expect(slot(view, "等待中").getByRole("button", { name: "處理中…" })).toBeTruthy());
+    finishEncode();
+    await waitFor(() => expect(view.onUpload).toHaveBeenCalledOnce());
+    const [sent, state] = view.onUpload.mock.calls[0];
+    expect([sent.name, sent.type, sent.size, state]).toEqual(["IMG_0420.jpg", "image/jpeg", 70_000, "waiting"]);
   });
 
   it("keeps the visually hidden inputs out of the keyboard tab order", () => {

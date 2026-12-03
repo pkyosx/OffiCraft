@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor, within, act } from "@testing-library/react";
+import { useState, type ReactNode } from "react";
 import { I18nProvider, useI18n } from "../i18n";
 import { SharedDocsPage } from "./SharedDocsPage";
+import { OwnerAvatarProvider } from "../hooks/useOwnerAvatar";
 import { __resetMock, __setMockNoAppearance, mockApi } from "../api/mock";
 import { TOKEN_KEY } from "../api/auth";
 import { api } from "../api";
@@ -240,7 +242,7 @@ describe("SharedDocsPage", () => {
     ]);
   });
 
-  it("the owner's 建立者 chip wears the shown theme's Owner avatar, and the person glyph under a theme without one", async () => {
+  it("the owner's 建立者 chip wears his personal avatar over the shown theme's Owner avatar, the theme's without one, and the person glyph under a theme without either", async () => {
     const ownerImg =
       "data:image/png;base64," + btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7));
     __setMockNoAppearance();
@@ -253,10 +255,18 @@ describe("SharedDocsPage", () => {
       i18n = useI18n();
       return null;
     }
+    let setPersonal!: (url: string) => void;
+    function PersonalAvatar({ children }: { children: ReactNode }) {
+      const [url, set] = useState("");
+      setPersonal = set;
+      return <OwnerAvatarProvider value={url}>{children}</OwnerAvatarProvider>;
+    }
     const { container } = render(
       <I18nProvider>
         <Capture />
-        <SharedDocsPage />
+        <PersonalAvatar>
+          <SharedDocsPage />
+        </PersonalAvatar>
       </I18nProvider>,
     );
     const avatar = () =>
@@ -266,6 +276,11 @@ describe("SharedDocsPage", () => {
     act(() => i18n.setTheme("ceo"));
     await waitFor(() => expect(i18n.activeThemeBundle?.id).toBe("ceo"));
     await waitFor(() => expect(avatar().querySelector("img.avatar__img")?.getAttribute("src")).toBe(ownerImg));
+
+    act(() => setPersonal("blob:owner-personal"));
+    expect(avatar().querySelector("img.avatar__img")?.getAttribute("src")).toBe("blob:owner-personal");
+    act(() => setPersonal(""));
+    expect(avatar().querySelector("img.avatar__img")?.getAttribute("src")).toBe(ownerImg);
 
     act(() => i18n.setTheme("plain"));
     await waitFor(() => expect(i18n.activeThemeBundle?.id).toBe("plain"));

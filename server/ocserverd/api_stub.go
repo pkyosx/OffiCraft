@@ -127,6 +127,8 @@ type apiServer struct {
 
 	ownerName string
 
+	ownerAvatarAttachmentID string
+
 	pushContactEmail string
 
 	displayTheme    string

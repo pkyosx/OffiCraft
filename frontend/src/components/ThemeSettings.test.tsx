@@ -964,7 +964,7 @@ describe("ThemeSettings · avatar uploads", () => {
     }));
   }
 
-  it("offers a default and three state images per member role and a default image only for the CEO, and saves only the images that are set", async () => {
+  it("offers a default and three state images per member role and a default image only for the CEO, notes on the CEO row that his personal avatar wins, and saves only the images that are set", async () => {
     setToken("owner-token");
     const utils = await renderManage();
     const png = (n: number) =>
@@ -999,6 +999,11 @@ describe("ThemeSettings · avatar uploads", () => {
       "助理頭像 等待中",
       "助理頭像 工作中",
     ]);
+    const hints = Array.from(utils.container.querySelectorAll(".ts-avatar-grid__hint"), (hint) => [
+      hint.closest(".ts-avatar-grid__row")?.querySelector(".ts-avatar-label")?.textContent,
+      hint.textContent,
+    ]);
+    expect(hints).toEqual([[s.themeAvatarOwner, s.themeAvatarOwnerHint]]);
     const cellImages = Array.from(
       imageSlots(utils, s.themeAvatarMember).querySelectorAll(".ts-avatar-cell")
     ).map((cell) => cell.querySelector("img.avatar__img")?.getAttribute("src") ?? null);

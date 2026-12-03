@@ -2830,6 +2830,7 @@ const DEFAULT_MOCK_SETTINGS = {
   // Owner nickname (T-0b41) — "" out of the box, mirroring the server (the
   // profile pill shows the localized default until the owner sets a nickname).
   owner_name: "",
+  owner_avatar_url: "",
   // 建議回覆 (T-122; the 傳承 list T-33) — EVERY list empty out of the box,
   // mirroring the server. Empty means the box shows no chips at all, which is
   // the state a fresh install is in. Written through api/suggestedReplies.ts so
@@ -3606,6 +3607,21 @@ const mockApiImpl = {
   async removeMemberAvatar(id: string, state?: AvatarState): Promise<void> {
     setMockAvatar(id, state, "");
     emitTopic("member");
+  },
+
+  async updateOwnerAvatar(file: File): Promise<string> {
+    const url = URL.createObjectURL(file);
+    revokeBlobUrl(mockServerSettings.owner_avatar_url);
+    mockServerSettings.owner_avatar_url = url;
+    emitTopic("settings");
+    return url;
+  },
+
+  async removeOwnerAvatar(): Promise<void> {
+    if (!mockServerSettings.owner_avatar_url) return;
+    revokeBlobUrl(mockServerSettings.owner_avatar_url);
+    mockServerSettings.owner_avatar_url = "";
+    emitTopic("settings");
   },
 
   async activateMember(

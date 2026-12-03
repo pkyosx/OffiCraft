@@ -142,6 +142,9 @@ type settingsDTO struct {
 	DeveloperMode bool `json:"developer_mode"`
 
 	OwnerName string `json:"owner_name"`
+	// OwnerAvatarURL: "" = no personal avatar; written only by PUT / DELETE
+	// /api/owner/avatar.
+	OwnerAvatarURL string `json:"owner_avatar_url"`
 	// PushContactEmail is the VAPID subject; "" = Web Push is not delivered at all.
 	PushContactEmail string `json:"push_contact_email"`
 	// DisplayTheme / DisplayLanguage: "" = never set — the frontend keeps its

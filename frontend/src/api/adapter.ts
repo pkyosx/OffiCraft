@@ -1430,6 +1430,10 @@ export interface ServerSettingsView {
   /** The owner's display nickname shown in the topbar profile pill (T-0b41).
    * "" = never set — the caller falls back to the localized default (`t.user`). */
   ownerName: string;
+  /** The owner's personal avatar (server-relative blob URL); "" = none, so the
+   * theme's owner avatar, then the built-in icon, is drawn instead. Written
+   * only through updateOwnerAvatar / removeOwnerAvatar. */
+  ownerAvatarUrl: string;
   /** The 建議回覆 offered under a 請示卡 reply box (T-122), configured in 參數設定.
    * Empty = the owner configured none, which renders nothing at all. Read
    * through `api/suggestedReplies.ts`, the only module that knows the wire
@@ -2166,6 +2170,11 @@ export interface Api {
   updateMemberAvatar(id: string, file: File, state?: AvatarState): Promise<string>;
   /** Owner-only removal of the default image, or of one state's image. */
   removeMemberAvatar(id: string, state?: AvatarState): Promise<void>;
+  /** The owner's own avatar (one image, replace semantics); same formats and
+   * 256 KiB cap as a member avatar. Answers the new image's URL. */
+  updateOwnerAvatar(file: File): Promise<string>;
+  /** Idempotent removal of the owner's own avatar. */
+  removeOwnerAvatar(): Promise<void>;
   /**
    * Write desired_state=online INTENT — and, when `machineId` is given, BIND the agent
    * to that machine (sent as `{machine_id}` in the activate body; the field was

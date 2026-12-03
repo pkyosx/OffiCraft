@@ -36,6 +36,7 @@ import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
 import { PushNotifications } from "./components/PushNotifications";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
+import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
 import { ChatSuggestedRepliesProvider, useChatSuggestedReplies } from "./hooks/useChatSuggestedReplies";
 import {
   TaskManualSuggestedRepliesProvider,
@@ -77,7 +78,8 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
   // The owner nickname is server-backed (T-0b41), so the topbar pill syncs
   // across devices; t.user is the fallback until the fetch lands / when unset.
   const { ownerName: userName, setOwnerName } = useOwnerName(t.user);
-  const ownerAvatar = useActiveAvatars()?.owner;
+  const themeOwnerAvatar = useActiveAvatars()?.owner;
+  const { ownerAvatarUrl, uploadOwnerAvatar, removeOwnerAvatar } = useOwnerAvatar();
   const chatSuggestedReplies = useChatSuggestedReplies();
   const taskManualSuggestedReplies = useTaskManualSuggestedReplies();
   // No 備份健康 indicator in the topbar (T-5e71, owner 2026-08-02): the backup
@@ -260,6 +262,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     // say the same name the pill does (T-4e95 — he set 「韓立」 and the thread
     // was still printing the theme's default word for the human).
     <OwnerNameProvider value={userName}>
+    <OwnerAvatarProvider value={ownerAvatarUrl}>
     <ChatSuggestedRepliesProvider value={chatSuggestedReplies}>
     <TaskManualSuggestedRepliesProvider value={taskManualSuggestedReplies}>
     {/* A compare link anywhere in the studio's markdown opens the comparison
@@ -307,7 +310,11 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
               onClick={() => setProfileOpen((o) => !o)}
             >
               <span className="profile-pill__avatar">
-                {ownerAvatar ? <Avatar size={20} kind="owner" /> : <CircleUserIcon size={18} />}
+                {ownerAvatarUrl || themeOwnerAvatar ? (
+                  <Avatar size={20} kind="owner" src={ownerAvatarUrl || undefined} />
+                ) : (
+                  <CircleUserIcon size={18} />
+                )}
               </span>
               <span className="profile-pill__name">{userName}</span>
               <ChevronDownIcon size={15} className="profile-pill__chevron" />
@@ -318,6 +325,9 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
               onLogout={onLogout}
               userName={userName}
               setOwnerName={setOwnerName}
+              ownerAvatarUrl={ownerAvatarUrl}
+              uploadOwnerAvatar={uploadOwnerAvatar}
+              removeOwnerAvatar={removeOwnerAvatar}
             />
           </div>
         </div>
@@ -489,6 +499,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     </DiffModalHost>
     </TaskManualSuggestedRepliesProvider>
     </ChatSuggestedRepliesProvider>
+    </OwnerAvatarProvider>
     </OwnerNameProvider>
   );
 }
