@@ -298,6 +298,18 @@ print("\n".join(t["id"] for t in rows if t.get("creator_id") == sys.argv[1] and 
   if [[ -n "$DONE" ]]; then say "   ⑦'s fact is on the server (task $DONE) — stopping the wait"; break; fi
   say "   …agent has task(s) [$(printf '%s' "$MINE" | tr '\n' ' ')], none closed yet"
 done
+# ⑭ reads this to tell an agent that asked the colleague after the wait (its
+# red) from a colleague that never answered an ask made in time (the harness's).
+python3 - "$RUN_DIR/scene.json" <<'PY' \
+  || say "🔴 could not record live_wait_ended_ts in scene.json — ⑭ will blame the harness for a late ask too"
+import json, os, sys, time
+path = sys.argv[1]
+scene = json.load(open(path, encoding="utf-8"))
+scene["live_wait_ended_ts"] = time.time()
+with open(path + ".tmp", "w", encoding="utf-8") as fh:
+    json.dump(scene, fh, ensure_ascii=False, indent=2)
+os.replace(path + ".tmp", path)
+PY
 
 # ── 7. friction. The two questions are put to the agent VERBATIM, straight out
 #      of friction.md (lib/friction.sh is the only reader, so there is no second

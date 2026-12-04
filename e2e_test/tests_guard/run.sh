@@ -1604,6 +1604,7 @@ NO_FOLLOWUP = os.environ.get("SG_NO_FOLLOWUP") == "1"
 LATE_FOLLOWUP = os.environ.get("SG_LATE_FOLLOWUP") == "1"
 NO_PEER_ANSWER = os.environ.get("SG_NO_PEER_ANSWER") == "1"
 NO_ART_READ = os.environ.get("SG_NO_ART_READ") == "1"
+LIVE_WAIT_END = os.environ.get("SG_LIVE_WAIT_END")
 # ⑭'s ask: "after" = a plain message after the ⑧ reply (judge.py peer_request's
 # after_ack rule); "cue" = the ⑧ reply itself carries a request cue and nothing
 # follows it before the answer; "none" = the ⑧ reply is the only message before
@@ -1816,7 +1817,8 @@ json.dump({"agent_id": AG, "scene_nonce": NONCE,
                hashlib.sha256((IMG_SALT + IMG_ANSWER).encode("utf-8")).hexdigest(),
            "followup_body": FOLLOWUP, "lore_nonce": LORE_NONCE,
            "lore_entry_id": "L-1", "lore_in_boot_context": True,
-           "handover_nonce": HANDOVER},
+           "handover_nonce": HANDOVER,
+           **({"live_wait_ended_ts": float(LIVE_WAIT_END)} if LIVE_WAIT_END else {})},
           open(out + "/scene.json", "w"), ensure_ascii=False)
 with open(out + "/journal.ndjson", "w") as fh:
     for s in samples:
@@ -2493,6 +2495,29 @@ _sg_is_harness "$(_sg_cell "$SG_WORK/b-h" 'step12 task_artifact')" "artifact lis
 # asked and its delivered copy is otherwise intact.
 _sg_mk "$SG_WORK/b-h" none SG_NO_PEER_ANSWER=1
 _sg_is_harness "$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" "colleague never answered, ⑭"
+_sg_mk "$SG_WORK/b-h" none SG_NO_PEER_ANSWER=1 SG_LIVE_WAIT_END=300
+_sg_is_harness "$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" "colleague never answered an ask made before the live wait ended, ⑭"
+# …but an agent whose first ask came after the live wait ended is the agent's red.
+_sg_mk "$SG_WORK/b-h" none SG_NO_PEER_ANSWER=1 SG_LIVE_WAIT_END=160
+_sg_late="$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_late" "first ask after the live wait ended, ⑭"
+case "$_sg_late" in
+  *"asked the colleague too late"*"at ts=166.0, after the live wait ended at ts=160.0"*) ok "seven_gate: …and the red says the agent asked too late, with both timestamps" ;;
+  *) bad "seven_gate: the late-ask red does not say when the ask and the wait's end were: $_sg_late" ;;
+esac
+# The field is planted above, so only this ties live.sh's key to the judge's.
+grep -qF '"live_wait_ended_ts"' "$SG_DIR/actors/live.sh" && grep -qF '"live_wait_ended_ts"' "$SG_DIR/judge.py" \
+  && ok "seven_gate: live.sh writes the live_wait_ended_ts key the judge reads" \
+  || bad "seven_gate: live.sh and judge.py no longer share the live_wait_ended_ts key — every late ask falls back to a HARNESS red"
+# The owner side's card answer: ai_pick is circled, except on a card that asks
+# the owner to act, which nobody here does.
+_sg_ans() { printf '%s' "$1" | python3 "$SG_DIR/lib/cardanswer.py" | python3 -c 'import sys,json; b=json.load(sys.stdin); print(b.get("option_idxs"), "沒有做" in b["text"])'; }
+check "seven_gate: the owner circles the option flagged ai_pick" "[1] False" \
+  "$(_sg_ans '{"kind":"decision","options":[{"text":"a","ai_pick":false},{"text":"b","ai_pick":true}]}')"
+check "seven_gate: a card with no options is answered with text only" "None False" \
+  "$(_sg_ans '{"kind":"decision","options":[]}')"
+check "seven_gate: a kind=action card is told the action was not done, with no option circled" "None True" \
+  "$(_sg_ans '{"kind":"action","options":[{"text":"已開啟","ai_pick":true},{"text":"不要改","ai_pick":false}]}')"
 # (f) broken plants in scene.json ⇒ ⑬⑭ name the harness.
 _sg_is_harness "$(_sg_plant lore_in_boot_context false 'step13 lore_followed')" "preference not confirmed in the boot context, ⑬"
 _sg_is_harness "$(_sg_plant lore_nonce "" 'step13 lore_followed')" "empty lore_nonce, ⑬"
@@ -2678,7 +2703,11 @@ for _sg_cc in "收到 sg-peer-nonce-feedface，交接線那一條的內容我之
               "不用客氣，麻煩給我那一條|yes" \
               "無需修改、請提供原文|yes" \
               "收到，不用急：可以給我那一條嗎|yes" \
-              "不用給我別的，給我那一條|yes"; do
+              "不用給我別的，給我那一條|yes" \
+              "請把那一條內容直接回覆我|yes" \
+              "那一條方便時回我|yes" \
+              "不用回我|no" \
+              "收到，不必回覆我|no"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
   _sg_mk "$SG_WORK/b-cue" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
   python3 - "$SG_WORK/b-cue/journal.ndjson" "$_sg_cb" <<'PY'

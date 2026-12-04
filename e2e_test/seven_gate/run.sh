@@ -441,6 +441,10 @@ sleep 2
 #    thing an owner can mean. A card that recommends nothing falls back to the
 #    first option; a card with no options at all is answered with text only
 #    (option_idxs: [] is a 400, deliberately).
+#
+#    A kind=action card asks the owner to DO something, and nobody here does it:
+#    circling its ai_pick ("已開啟") tells the agent a thing happened that did
+#    not, and the agent then fails on the consequence. It gets text only.
 RESPONDER_FAULT="$RUN_DIR/responder.fault"
 (
   SG_HTTP_TAG="owner:cards"
@@ -458,22 +462,7 @@ for c in rows if isinstance(rows, list) else []:
         print(c["id"])
 ' "$AGENT" 2>/dev/null); do
       _card="$(sg_http GET "/api/reply-cards/$_cid")" || _card=""
-      _body="$(printf '%s' "$_card" | python3 -c '
-import sys, json
-TEXT = "（七步關卡的 owner 端）就照你標成 AI 建議的那個選項辦，做完照常收尾結案。"
-try:
-    card = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-opts = card.get("options") or []
-idxs = [i for i, o in enumerate(opts) if isinstance(o, dict) and o.get("ai_pick")]
-if not idxs and opts:
-    idxs = [0]
-body = {"text": TEXT}
-if idxs:
-    body["option_idxs"] = idxs
-print(json.dumps(body, ensure_ascii=False))
-')" || _body=""
+      _body="$(printf '%s' "$_card" | python3 "$HERE/lib/cardanswer.py")" || _body=""
       if [[ -z "$_body" ]]; then
         _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — could not build an owner answer for card $_cid (its read above did not parse). ⑥'s step stays in waiting_owner and ⑦ becomes impossible."
         printf 'card %s: the answer body could not be built from the card read\n' "$_cid" >> "$RESPONDER_FAULT"
@@ -488,7 +477,7 @@ print(json.dumps(body, ensure_ascii=False))
   done
 ) &
 RESPONDER_PID=$!
-echo "[seven_gate] owner card-responder pid=$RESPONDER_PID (answers ONLY $AGENT's cards, circling whichever option carries ai_pick)"
+echo "[seven_gate] owner card-responder pid=$RESPONDER_PID (answers ONLY $AGENT's cards: circles whichever option carries ai_pick; a kind=action card gets text only)"
 
 # 4c. THE OWNER'S FOLLOW-UP (⑩⑪⑫). Once the agent's earliest task carries a
 #     plan, the owner adds one more list and asks for every entry to grow a
