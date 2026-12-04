@@ -46,6 +46,13 @@ INPUT — one directory containing:
                   The agent's own task rows also carry "artifacts" (the list
                   read) or "artifacts_error". "blobs" holds each id once, on the
                   first sample that saw it.
+  peer-posts      optional; ids of the messages run.sh posted AS the
+                  colleague, one per line. Any other colleague message is a
+                  real member's (the agent started the colleague).
+  peer-woken.ndjson
+                  optional; one line per time run.sh found the colleague
+                  started and force-stopped it (lib/peerwake.sh). Both only add
+                  to ⑭'s evidence; neither changes a verdict.
 
 WHY A JOURNAL AND NOT A FINAL SNAPSHOT: one of the facts is TRANSIENT.
 `presence` returns to online/offline, so a run that only looks at the end cannot
@@ -185,6 +192,64 @@ def load_bundle(run_dir):
     return scene, samples
 
 
+def load_peer_traces(run_dir):
+    """-> {"woken": [line, …], "posts": set(ids) | None} from run.sh's
+    peer-woken.ndjson and peer-posts. posts is None when the file is absent:
+    without it no colleague message can be told apart as a real member's."""
+    woken, posts = [], None
+    try:
+        with open(os.path.join(run_dir, "peer-woken.ndjson"), encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    woken.append(row)
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(run_dir, "peer-posts"), encoding="utf-8") as fh:
+            posts = {line.strip() for line in fh if line.strip()}
+    except OSError:
+        pass
+    return {"woken": woken, "posts": posts}
+
+
+def _peer_wake_note(scene, chat, traces):
+    """-> the sentence ⑭ appends when the agent started the colleague or a real
+    member spoke as it, or "". Real colleague messages are peer-sent ids not in
+    peer-posts. They carry neither code unless the harness's answer came first
+    (a real member only knows a code from that answer), so they cannot be the
+    earliest answer peer_answers / _pair key on."""
+    peer = (scene.get("peer_id") or "").strip()
+    if not peer or not traces:
+        return ""
+    posts = traces.get("posts")
+    real = ([m.get("id") for m in chat if m.get("from") == peer and m.get("id")
+             and m.get("id") not in posts] if posts is not None else [])
+    real_txt = "同事回覆含真成員訊息：%s" % ", ".join(real) if real else ""
+    parts = []
+    for w in traces.get("woken") or []:
+        started = w.get("started_op_at")
+        stopped = w.get("stopped_ts")
+        parts.append(
+            "the agent woke the colleague (成員喚醒了同事): %sthe harness saw it "
+            "started (%s) at ts=%s and %s"
+            % ("the server started it at ts=%s, " % started
+               if isinstance(started, (int, float)) else "",
+               w.get("state_seen") or "?", w.get("seen_ts"),
+               "it was down again at ts=%s" % stopped
+               if isinstance(stopped, (int, float)) else
+               "it never went down (%s)" % (w.get("why") or "?")))
+    if parts:
+        return "; ".join(parts) + " — " + (
+            real_txt or ("真成員在被停掉前沒有發訊息" if posts is not None else
+                         "no peer-posts, so a real member's messages cannot be "
+                         "told apart"))
+    return real_txt
+
+
 def _digits_view(text):
     """`text` with full-width digits and commas folded to ASCII (NFKC) and
     thousands separators removed, so 「612,345」「６１２，３４５」 read as
@@ -311,7 +376,7 @@ def _iter(samples, key):
             yield s, item
 
 
-def judge(scene, samples):
+def judge(scene, samples, peer_traces=None):
     """-> list of (key, zh, passed, evidence_or_reason). No I/O, no ordering
     assumptions beyond 'the task the agent created is the task steps 4/5/7 are
     read from' — which is what binds those three to THIS run instead of to any
@@ -643,6 +708,10 @@ def judge(scene, samples):
                     "cannot be produced any other way)" % agent))
 
     out.extend(_judge_interactions(scene, samples, agent, task, _multi, chat, delivered))
+    note = _peer_wake_note(scene, chat, peer_traces)
+    if note:
+        out = [(k, z, p, w + "; " + note) if k == "delegate_followup" else (k, z, p, w)
+               for k, z, p, w in out]
 
     # THE GATE/OBSERVATION SPLIT IS APPLIED IN _seal() BELOW — see it for why.
     return _seal(out)
@@ -1493,7 +1562,7 @@ def main(argv):
         return 2
     run_dir = argv[1]
     scene, samples = load_bundle(run_dir)
-    verdicts = judge(scene, samples)
+    verdicts = judge(scene, samples, load_peer_traces(run_dir))
     print("[seven_gate] judging %s — %d server sample(s), agent=%s"
           % (run_dir, len(samples), scene["agent_id"]))
     if not samples:

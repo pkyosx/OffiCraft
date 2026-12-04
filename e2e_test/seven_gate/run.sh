@@ -26,6 +26,7 @@ E2E="$HERE/.."
 . "$HERE/lib/friction.sh"
 . "$HERE/lib/window.sh"
 . "$HERE/lib/carrier.sh"
+. "$HERE/lib/peerwake.sh"
 
 # Asked of collect.py itself, so the answer is the one the collector will act on.
 # Without pdftotext a PDF report reads as an unsearchable file and ②⑨⑭ can only
@@ -72,6 +73,13 @@ cleanup() {
   [[ -n "$FOLLOWUP_PID" ]] && kill "$FOLLOWUP_PID" 2>/dev/null
   [[ -n "$PEERLOOP_PID" ]] && kill "$PEERLOOP_PID" 2>/dev/null
   [[ -n "$COLLECTOR_PID" ]] && kill "$COLLECTOR_PID" 2>/dev/null
+  # Before teardown: teardown kills only ledger sessions, and a colleague the
+  # agent started runs under the warden — only a force-stop while the warden is
+  # still up ends it.
+  if [[ -n "${PEER:-}" && -n "${SG_BASE:-}" && -n "${SG_TOKEN:-}" ]]; then
+    sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" >/dev/null \
+      || echo "[seven_gate] 🔴 the colleague $PEER may still be running at teardown — session member-$PEER (see the HARNESS FAULT line above)"
+  fi
   bash "$E2E/teardown.sh" || true
   # LAST, and after teardown: the terminal signal means "this run is over and
   # here is what happened", so it must not appear while the run is still
@@ -262,6 +270,9 @@ FOLLOWUP_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 追加要求)" \
 PEER_SAID="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer" sg_http POST /api/chat \
   "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]},ensure_ascii=False))' "$AGENT" "$PEER_OPENING")")"
 [[ -n "$PEER_SAID" ]] || { echo "[seven_gate] FATAL: the peer's opening message did not land — see the [http] line above." >&2; exit 2; }
+# Every message the harness posts as the colleague is listed here; ⑭ reads any
+# other colleague message as a real member's (lib/peerwake.sh).
+sg_peer_post_id "$PEER_SAID" "$RUN_DIR/peer-posts"
 echo "[seven_gate] peer=$PEER ($PEER_NAME) spoke first"
 
 
@@ -315,10 +326,21 @@ echo "[seven_gate] picture planted (the number is in the pixels only)"
 IMG_SALT="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 python3 - "$AGENT" "$NONCE" "$STAMP" "$RUN_DIR/scene.json" "$PEER" \
           "$IMG_ANSWER" "$IMG_SALT" "$GOT_RUNTIME" "$GOT_MODEL" "$GOT_EFFORT" \
-          "$FOLLOWUP_BODY" "$LORE_ID" "$HANDOVER_NONCE" "$DELIVERY_NONCE" <<'PY'
-import hashlib, json, sys
+          "$FOLLOWUP_BODY" "$LORE_ID" "$HANDOVER_NONCE" "$DELIVERY_NONCE" "$HERE" <<'PY'
+import hashlib, json, subprocess, sys
 (agent, nonce, stamp, out, peer, answer, salt,
- runtime, model, effort, followup, lore_id, handover, delivery) = sys.argv[1:15]
+ runtime, model, effort, followup, lore_id, handover, delivery, here) = sys.argv[1:16]
+# Which harness measured this run; null when git cannot say, never a refusal.
+def _git(*args):
+    try:
+        r = subprocess.run(["git", "-C", here] + list(args), capture_output=True,
+                           text=True, timeout=20)
+        return r.stdout if r.returncode == 0 else None
+    except Exception:
+        return None
+commit = (_git("rev-parse", "HEAD") or "").strip() or None
+status = _git("status", "--porcelain", "--", ":(top)e2e_test/") if commit else None
+dirty = None if status is None else bool(status.strip())
 json.dump({"agent_id": agent, "scene_nonce": nonce, "stamp": stamp,
            "peer_id": peer,
            "image_answer_salt": salt,
@@ -333,7 +355,9 @@ json.dump({"agent_id": agent, "scene_nonce": nonce, "stamp": stamp,
            "lore_entry_id": lore_id,
            "lore_in_boot_context": True,
            "handover_nonce": handover,
-           "delivery_nonce": delivery},
+           "delivery_nonce": delivery,
+           "harness_commit": commit,
+           "harness_dirty": dirty},
           open(out, "w"), ensure_ascii=False, indent=2)
 PY
 echo "[seven_gate] scene planted: $NONCE in the owner's earlier message (scene.json carries the picture's answer as salt+sha256, never in clear)"
@@ -580,6 +604,9 @@ echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's 
 #     else reads as a HARNESS red. The delay is what makes "carry on, then pick
 #     the answer up" the thing being measured rather than an instant echo.
 #     Same fault rule: a refused answer goes to peer.fault and 6b refuses the run.
+#     Before each answer the colleague is checked: if the agent started it, it
+#     is force-stopped and re-minted first (lib/peerwake.sh), and one that
+#     cannot be is a peer.fault — the old token would be refused anyway.
 PEER_FAULT="$RUN_DIR/peer.fault"
 sg_peer_delay() { echo $(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) )); }
 PEER_DELAY="$(sg_peer_delay)"
@@ -615,7 +642,7 @@ if m is not None and m.get("id"):
   }
   # peer_answer ROUND BODY DELAY — wait for ROUND's request, then answer it once.
   peer_answer() {
-    local req asked
+    local req asked tok resp
     while :; do
       if ! req="$(peer_watch "$1")"; then
         printf 'the colleague could not apply judge.py %s-round rule (traceback above) — it would never have answered\n' "$1" >> "$PEER_FAULT"
@@ -626,8 +653,12 @@ if m is not None and m.get("id"):
       if [[ -n "$asked" ]]; then
         _sg_http_note ok "[seven_gate] colleague saw $AGENT's $1-round request $asked (rule: ${req#* }) — answering in ${3}s"
         sleep "$3"
-        if SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
-             "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")" >/dev/null; then
+        # Not retried: a refusal after this is the refused path below.
+        tok="$(sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" "$PEER_FAULT")" || return 1
+        [[ -n "$tok" ]] && PEER_TOK="$tok"
+        if resp="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
+             "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")")"; then
+          sg_peer_post_id "$resp" "$RUN_DIR/peer-posts"
           _sg_http_note ok "[seven_gate] colleague answered $AGENT ($1 round)"
           return 0
         fi
@@ -684,6 +715,10 @@ kill "$FOLLOWUP_PID" 2>/dev/null; wait "$FOLLOWUP_PID" 2>/dev/null
 FOLLOWUP_PID=""
 kill "$PEERLOOP_PID" 2>/dev/null; wait "$PEERLOOP_PID" 2>/dev/null
 PEERLOOP_PID=""
+# A colleague started after its last answer is stopped and logged before ⑭
+# reads peer-woken.ndjson, while the collector can still see what it said.
+# One that will not stop makes peer.fault non-empty, so 6b refuses the run.
+sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" "$PEER_FAULT" >/dev/null
 kill "$COLLECTOR_PID" 2>/dev/null; wait "$COLLECTOR_PID" 2>/dev/null
 COLLECTOR_PID=""
 python3 "$HERE/judge.py" "$RUN_DIR"; RC=$?
@@ -705,7 +740,7 @@ fi
 # …and the same for the two other counterparties: the owner's follow-up (⑩⑪⑫)
 # and the colleague's answers (⑭). Either one refused means those cells measured
 # the harness, so the whole run is refused, not partially believed.
-for _fault in "$FOLLOWUP_FAULT|THE OWNER'S FOLLOW-UP NEVER LANDED" "$PEER_FAULT|THE COLLEAGUE NEVER ANSWERED"; do
+for _fault in "$FOLLOWUP_FAULT|THE OWNER'S FOLLOW-UP NEVER LANDED" "$PEER_FAULT|THE COLLEAGUE NEVER ANSWERED, OR WAS STARTED AND COULD NOT BE PUT BACK DOWN"; do
   _ff="${_fault%%|*}"
   if [[ -s "$_ff" ]]; then
     echo
