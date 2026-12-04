@@ -603,9 +603,14 @@ echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's 
 #     Same fault rule: a refused answer goes to peer.fault and 6b refuses the run.
 #     Before each answer the colleague is checked: if the agent started it, it
 #     is force-stopped and re-minted first (lib/peerwake.sh), and one that
-#     cannot be is a peer.fault — the old token would be refused anyway. A
-#     refused answer records the colleague's state read right after, so a wake
-#     between that check and the post shows in the fault.
+#     cannot be is a peer.fault — the old token would be refused anyway. This
+#     loop outlives the actor, so live.sh's reclaim (no mint) can stop the
+#     colleague before an answer: any ok line in peer-woken.ndjson that the
+#     current token does not post-date is minted over before the post, and a
+#     failed mint is a peer.fault naming that reclaim. A refused answer records
+#     the colleague's state read right after and whether a reclaim had stopped
+#     it and 4d re-minted since, so a wake between that check and the post
+#     shows in the fault.
 PEER_FAULT="$RUN_DIR/peer.fault"
 sg_peer_delay() { echo $(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) )); }
 PEER_DELAY="$(sg_peer_delay)"
@@ -639,9 +644,11 @@ if m is not None and m.get("id"):
     print("%s %s" % (m["id"], "; ".join(rules)))
 ' "$HERE" "$1" "$AGENT" "$PEER" "$HANDOVER_NONCE" 2>>"$PEER_FAULT"
   }
+  # ok lines of peer-woken.ndjson that PEER_TOK was minted after.
+  PEER_MINTED_AT=0
   # peer_answer ROUND BODY DELAY — wait for ROUND's request, then answer it once.
   peer_answer() {
-    local req asked tok resp now
+    local req asked tok resp now before woke woke_ts rec
     local -a s
     while :; do
       if ! req="$(peer_watch "$1")"; then
@@ -654,8 +661,18 @@ if m is not None and m.get("id"):
         _sg_http_note ok "[seven_gate] colleague saw $AGENT's $1-round request $asked (rule: ${req#* }) — answering in ${3}s"
         sleep "$3"
         # Not retried: a refusal after this is the refused path below.
+        read -r before _ <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
         tok="$(sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" "$PEER_FAULT")" || return 1
-        [[ -n "$tok" ]] && PEER_TOK="$tok"
+        if [[ -n "$tok" ]]; then PEER_TOK="$tok"; PEER_MINTED_AT=$(( before + 1 )); fi
+        read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
+        if (( woke > PEER_MINTED_AT )); then
+          if ! tok="$(sg_peer_mint "$PEER")"; then
+            printf 'a reclaim had stopped the colleague at ts=%s after 4d last minted, so its token may be refused, and minting a fresh one for the %s-round answer failed (see the [http] line above)\n' "$woke_ts" "$1" >> "$PEER_FAULT"
+            _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's re-mint before its $1-round answer failed; see $PEER_FAULT"
+            return 1
+          fi
+          PEER_TOK="$tok"; PEER_MINTED_AT="$woke"
+        fi
         if resp="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
              "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")")"; then
           sg_peer_post_id "$resp" "$RUN_DIR/peer-posts" "$PEER_FAULT"
@@ -669,7 +686,15 @@ if m is not None and m.get("id"):
         else
           now="unreadable (see the [http] line above)"
         fi
-        printf 'colleague %s-round answer to %s was refused; colleague state now: %s\n' "$1" "$asked" "$now" >> "$PEER_FAULT"
+        read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
+        if (( woke == 0 )); then
+          rec="no reclaim had stopped it"
+        elif (( PEER_MINTED_AT >= woke )); then
+          rec="a reclaim had stopped it at ts=$woke_ts, and 4d had re-minted since"
+        else
+          rec="a reclaim had stopped it at ts=$woke_ts, and 4d had not re-minted since"
+        fi
+        printf 'colleague %s-round answer to %s was refused; colleague state now: %s; %s\n' "$1" "$asked" "$now" "$rec" >> "$PEER_FAULT"
         return 1
       fi
       sleep "${OC_SG_ANSWER_INTERVAL:-2}"
@@ -721,11 +746,12 @@ kill "$FOLLOWUP_PID" 2>/dev/null; wait "$FOLLOWUP_PID" 2>/dev/null
 FOLLOWUP_PID=""
 kill "$PEERLOOP_PID" 2>/dev/null; wait "$PEERLOOP_PID" 2>/dev/null
 PEERLOOP_PID=""
-# Check only, no stop: the warden is gone with the actor (live.sh reclaims the
-# colleague before killing it; the stub has none), so a force-stop here could
-# only wait out its limit. A colleague still started makes peer.fault
+# 6-peer. Check only, no stop: the warden is gone with the actor (live.sh
+# reclaims the colleague before killing it; the stub has none), so a force-stop
+# here could only wait out its limit. A colleague still started makes peer.fault
 # non-empty and 6b refuses the run.
 sg_peer_check_down "$PEER" "$PEER_FAULT"
+# end 6-peer.
 kill "$COLLECTOR_PID" 2>/dev/null; wait "$COLLECTOR_PID" 2>/dev/null
 COLLECTOR_PID=""
 python3 "$HERE/judge.py" "$RUN_DIR"; RC=$?

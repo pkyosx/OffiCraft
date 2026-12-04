@@ -3386,6 +3386,10 @@ check "seven_gate: run.sh 4d posts the colleague's answer with reply_to = the re
 # (post:<id>:<token>, force-stop, mint) so a re-minted token is visible.
 # SG4D_REFUSE_POST=N refuses the Nth post and starts the colleague at that
 # moment: a wake between 4d's check and its post.
+# SG4D_LIVE_RECLAIM_AFTER=N plays live.sh's reclaim after the Nth post: an ok
+# line in peer-woken.ndjson, the colleague down again, and the original token
+# refused from then on (the real session's report_waking raised the floor).
+# SG4D_MINT_FAIL=1 makes /api/mint answer without a token.
 SG4D="$SG_WORK/4d"; mkdir -p "$SG4D"
 _sg_4d_block="$(awk '/^# 4d\./{f=1} f{print} /^PEERLOOP_PID=\$!$/{if(f) exit}' "$SG_DIR/run.sh")"
 _sg_4d() { # _sg_4d NAME CHAT_JSON WAIT_LOOPS -> "<posts, ;-joined>|<loop exited: yes/no>|<peer.fault bytes>"
@@ -3407,7 +3411,9 @@ if path == "/api/members/m-peer/force-stop":
     call("force-stop"); open(stopped, "w").close()
     print(json.dumps({"id": "m-peer"})); sys.exit(0)
 if path == "/api/mint":
-    call("mint"); print(json.dumps({"token": "peer-tok2"})); sys.exit(0)
+    call("mint")
+    print(json.dumps({} if os.environ.get("SG4D_MINT_FAIL") == "1" else {"token": "peer-tok2"}))
+    sys.exit(0)
 if path == "/api/members/m-peer":
     wake = int(os.environ.get("SG4D_WAKE_AFTER") or 0)
     woke = wake > 0 and sum(1 for m in chat if m["id"].startswith("p")) >= wake
@@ -3425,6 +3431,9 @@ n = 1 + sum(1 for m in chat if m["id"].startswith("p"))
 if os.environ.get("SG4D_REFUSE_POST") == str(n):
     call("refused:p%d" % n); open(late, "w").close()
     print(json.dumps({"error": "unauthorized"})); sys.exit(8)
+if tok == "peer-tok" and os.path.exists(os.path.join(d, "floor")):
+    call("refused:p%d:%s" % (n, tok))
+    print(json.dumps({"error": "unauthorized"})); sys.exit(8)
 call("post:p%d:%s" % (n, tok))
 m = {"id": "p%d" % n, "from": "m-peer" if tok in ("peer-tok", "peer-tok2") else "?", "to": b["to"],
      "ts": 100.0 * n, "body": b["body"], "reply_to": b.get("reply_to", "")}
@@ -3432,6 +3441,11 @@ chat.append(m)
 json.dump(chat, open(p, "w", encoding="utf-8"), ensure_ascii=False)
 open(os.path.join(d, "posts.log"), "a", encoding="utf-8").write(
     "%s>%s:%s\n" % (m["id"], m["reply_to"], m["body"][:2]))
+if os.environ.get("SG4D_LIVE_RECLAIM_AFTER") == str(n):
+    open(os.path.join(d, "floor"), "w").close()
+    open(os.path.join(d, "peer-woken.ndjson"), "a").write(json.dumps(
+        {"seen_ts": 150.5, "state_seen": "online online", "started_op_at": 149.0,
+         "stopped_ts": 151.0, "ok": True, "why": "stopped through force-stop"}) + "\n")
 print(json.dumps(m))
 PY
 }
@@ -3540,9 +3554,27 @@ print("%d|%s|%s" % (len(rows), r.get("ok"), r.get("stopped_ts")))' "$SG4D/stuck/
   # check: the fault carries the state re-read after the refusal.
   _sg_rf="$(SG4D_REFUSE_POST=2 _sg_4d late "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
   case "$_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" in
-    "p1>q:QC;|yes|"[1-9]*"|"*"second-round answer to s was refused; colleague state now: desired=online presence=online last_op=start"*)
-      ok "seven_gate: run.sh 4d writes the colleague's state re-read after a refused answer into peer.fault (a wake between the check and the post is visible)" ;;
+    "p1>q:QC;|yes|"[1-9]*"|"*"second-round answer to s was refused; colleague state now: desired=online presence=online last_op=start; no reclaim had stopped it"*)
+      ok "seven_gate: run.sh 4d writes the colleague's state re-read after a refused answer, and that no reclaim had stopped it, into peer.fault (a wake between the check and the post is visible)" ;;
     *) bad "seven_gate: run.sh 4d with the answer refused after a late wake: want the first answer and a peer.fault naming desired=online presence=online last_op=start, got: $_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" ;;
+  esac
+  # live.sh's reclaim (no mint) stopped the colleague after the first answer
+  # while 4d kept running: 4d's own check finds it down, yet the original
+  # token is refused, so 4d mints before the second answer.
+  _sg_lr="$(SG4D_LIVE_RECLAIM_AFTER=1 _sg_4d livereclaim "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d mints before an answer when live.sh's reclaim stopped the colleague after 4d's last token, and posts with the new token" \
+    "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;mint;post:p2:peer-tok2;" "$_sg_lr|$(tr "\n" ";" < "$SG4D/livereclaim/calls.log")"
+  _sg_lm="$(SG4D_LIVE_RECLAIM_AFTER=1 SG4D_MINT_FAIL=1 _sg_4d remintfail "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  case "$_sg_lm|$(tr "\n" ";" < "$SG4D/remintfail/calls.log")|$(cat "$SG4D/remintfail/peer.fault" 2>/dev/null)" in
+    "p1>q:QC;|yes|"[1-9]*"|post:p1:peer-tok;mint;|"*"a reclaim had stopped the colleague at ts=151.0"*"minting a fresh one for the second-round answer failed"*)
+      ok "seven_gate: …a failed re-mint posts nothing and peer.fault names the reclaim that made it necessary" ;;
+    *) bad "seven_gate: run.sh 4d with live.sh's reclaim and a failing mint: want no second post and a peer.fault naming the reclaim at ts=151.0 and the mint, got: $_sg_lm|$(tr "\n" ";" < "$SG4D/remintfail/calls.log")|$(cat "$SG4D/remintfail/peer.fault" 2>/dev/null)" ;;
+  esac
+  SG4D_LIVE_RECLAIM_AFTER=1 SG4D_REFUSE_POST=2 _sg_4d remintrefused "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75 >/dev/null
+  case "$(cat "$SG4D/remintrefused/peer.fault" 2>/dev/null)" in
+    *"second-round answer to s was refused; "*"; a reclaim had stopped it at ts=151.0, and 4d had re-minted since"*)
+      ok "seven_gate: …and an answer refused after that re-mint says the reclaim's stop time and that 4d had re-minted since" ;;
+    *) bad "seven_gate: the refused answer after a reclaim does not say the reclaim's time and the re-mint: $(cat "$SG4D/remintrefused/peer.fault" 2>/dev/null)" ;;
   esac
 fi
 # lib/peerwake.sh on its own, and actors/live.sh's EXIT trap, against a fake
@@ -3551,7 +3583,12 @@ fi
 # calls.log gets get/force-stop/mint with the token used, and the fake ledger
 # kills append kill-ledger / kill-sessions to the same file, so their order
 # against the force-stop is read, not inferred. A call made without
-# SG_HTTP_MAX_TIME=10 is logged with "!unbounded".
+# SG_HTTP_MAX_TIME in 1..10 is logged with "!unbounded".
+# sleep and peerwake's clock are a fake clock (each sleep is one second)
+# unless SGPW_REALTIME=1. FAKE_GET_DELAY=S delays every member read by S
+# seconds; FAKE_SLOW_GET=S makes each read after a force-stop take S seconds,
+# cut to SG_HTTP_MAX_TIME (then refused) like curl --max-time, and logs that
+# read's SG_HTTP_MAX_TIME to mt.log.
 SGPW="$SG_WORK/peerwake"; mkdir -p "$SGPW"
 _sg_live_fns="$(awk '/^live_[a-z_]*\(\) \{/{f=1} f{print} f&&/^\}$/{f=0}' "$SG_DIR/actors/live.sh")"
 _sg_pw() { # _sg_pw NAME STATE AFTER CODE -> CODE's stdout
@@ -3563,16 +3600,22 @@ _sg_pw() { # _sg_pw NAME STATE AFTER CODE -> CODE's stdout
 set -uo pipefail
 . "$HERE_SG/lib/peerwake.sh"
 _sg_http_note() { :; }
-sleep() { :; }
+if [[ -z "${SGPW_REALTIME:-}" ]]; then
+  echo 0 > "$FAKE_DIR/clock"
+  sleep() { echo $(( $(cat "$FAKE_DIR/clock") + 1 )) > "$FAKE_DIR/clock"; }
+  _sg_peer_clock() { cat "$FAKE_DIR/clock"; }
+fi
 sg_http() {
   python3 - "$FAKE_DIR" "$1" "$2" "${SG_TOKEN:-}" "${SG_HTTP_MAX_TIME:-}" <<'"'"'PY'"'"'
-import json, os, sys
+import json, os, sys, time
 d, method, path, tok, mt = sys.argv[1:6]
 def call(x):
-    open(os.path.join(d, "calls.log"), "a").write(x + ("" if mt == "10" else "!unbounded") + "\n")
+    bounded = mt.isdigit() and 1 <= int(mt) <= 10
+    open(os.path.join(d, "calls.log"), "a").write(x + ("" if bounded else "!unbounded") + "\n")
 st = os.path.join(d, "state")
 if path == "/api/members/m-peer/force-stop":
     call("force-stop:" + tok)
+    open(os.path.join(d, "stop-asked"), "w").close()
     if os.environ.get("FAKE_STOP") == "refused":
         print(json.dumps({"error": "no"})); sys.exit(8)
     after = open(os.path.join(d, "after")).read()
@@ -3585,6 +3628,13 @@ if path == "/api/mint":
     sys.exit(0)
 if path == "/api/members/m-peer":
     call("get:" + tok)
+    time.sleep(float(os.environ.get("FAKE_GET_DELAY") or 0))
+    slow = float(os.environ.get("FAKE_SLOW_GET") or 0)
+    if slow and os.path.exists(os.path.join(d, "stop-asked")):
+        open(os.path.join(d, "mt.log"), "a").write((mt or "-") + "\n")
+        if mt.isdigit() and int(mt) < slow:
+            time.sleep(int(mt)); sys.exit(28)
+        time.sleep(slow)
     s = open(st).read().split()
     if s == ["REFUSED"]:
         print(json.dumps({"error": "forbidden"})); sys.exit(8)
@@ -3682,6 +3732,106 @@ print(json.loads(open(sys.argv[1]).readline()).get("ok"))' "$SGPW/lcup/peer-woke
     *) bad "seven_gate: live.sh's stuck-colleague peer.fault does not name the session: $(cat "$SGPW/lcstuck/peer.fault" 2>/dev/null)" ;;
   esac
 fi
+# The reclaim lock: released after a reclaim, and a held one is waited on for
+# OC_SG_PEER_LOCK_WAIT only, then a fault — never a second force-stop.
+check "seven_gate: sg_peer_reclaim leaves no peer-reclaim.lock behind" \
+  "no" "$([[ -e "$SGPW/stopping/peer-reclaim.lock" ]] && echo yes || echo no)"
+check "seven_gate: sg_peer_reclaim with the lock held past OC_SG_PEER_LOCK_WAIT: rc 1, a fault, no call at all" \
+  "1||yes|" \
+  "$(OC_SG_PEER_LOCK_WAIT=3 _sg_pw lockheld "online online start" "offline stopped stop" 'mkdir -p "$FAKE_DIR/peer-reclaim.lock"; '"$_sg_rc")|$(_sg_pw_calls lockheld)"
+case "$(_sg_pw_fault lockheld)" in
+  *"held "*"peer-reclaim.lock for more than 3s"*"session member-m-peer may remain"*) ok "seven_gate: …and the fault names the lock, the wait and the session" ;;
+  *) bad "seven_gate: the held-lock fault does not name the lock, the wait and the session: $(_sg_pw_fault lockheld)" ;;
+esac
+# 4d's and live.sh's reclaims at once, in real time, with reads slow enough to
+# overlap: one force-stop and one peer-woken line.
+SGPW_REALTIME=1 FAKE_GET_DELAY=0.3 _sg_pw concurrent "online online start" "offline stopped stop" \
+  '( sg_peer_reclaim m-peer "$FAKE_DIR/woken" "$FAKE_DIR/fault" nomint >/dev/null & sg_peer_reclaim m-peer "$FAKE_DIR/woken" "$FAKE_DIR/fault" nomint >/dev/null & wait )' >/dev/null
+check "seven_gate: two reclaims at once force-stop the colleague once, log one wake, write no fault and leave no lock" \
+  "1|1|no|no" \
+  "$(grep -c '^force-stop' "$SGPW/concurrent/calls.log")|$(grep -c . "$SGPW/concurrent/woken" 2>/dev/null)|$([[ -s "$SGPW/concurrent/fault" ]] && echo yes || echo no)|$([[ -e "$SGPW/concurrent/peer-reclaim.lock" ]] && echo yes || echo no)"
+# The stop wait is a wall-clock deadline: reads that hang are cut to the time
+# left, so OC_SG_PEER_STOP_WAIT=2 against 3s reads ends in ~3s (a poll count
+# with 10s reads took ~8s). The 6s bar leaves room for a loaded machine; the
+# max-time check below is the exact one.
+_sg_t0="$(python3 -c 'import time; print(time.time())')"
+_sg_slow="$(SGPW_REALTIME=1 FAKE_SLOW_GET=3 OC_SG_PEER_STOP_WAIT=2 _sg_pw slow "online online start" "" "$_sg_rc")"
+_sg_el="$(python3 -c 'import sys, time; print("%.1f" % (time.time() - float(sys.argv[1])))' "$_sg_t0")"
+check "seven_gate: sg_peer_reclaim against a server that hangs: rc 1, a fault, no token" "1||yes" "$_sg_slow"
+if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) < 6 else 1)' "$_sg_el"; then
+  ok "seven_gate: …and gives up by the OC_SG_PEER_STOP_WAIT deadline (2s wait took ${_sg_el}s in all)"
+else
+  bad "seven_gate: sg_peer_reclaim with OC_SG_PEER_STOP_WAIT=2 and 3s reads took ${_sg_el}s — the stop wait is not bounded by the clock"
+fi
+check "seven_gate: …each read after the force-stop is allowed no more than the time left (max-time ≤ 2)" \
+  "yes" "$(python3 -c '
+import sys
+v = [l.strip() for l in open(sys.argv[1]) if l.strip()]
+print("yes" if v and all(x.isdigit() and int(x) <= 2 for x in v) else "no: %s" % v)' "$SGPW/slow/mt.log" 2>/dev/null)"
+# run.sh step 6, lifted between its markers and run against the same fake.
+_sg_6blk="$(awk '/^# 6-peer\./{f=1} f{print} /^# end 6-peer\.$/{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_6='PEER=m-peer PEER_FAULT="$FAKE_DIR/peer.fault"; eval "$SG6_BLOCK"'
+if [[ -z "$_sg_6blk" ]]; then
+  bad "seven_gate: could not lift step 6's colleague check out of run.sh (the '# 6-peer.' / '# end 6-peer.' markers moved) — it is tested by nothing"
+else
+  SG6_BLOCK="$_sg_6blk" _sg_pw s6up "online online start" "" "$_sg_6" >/dev/null
+  case "$(cat "$SGPW/s6up/peer.fault" 2>/dev/null)|$(_sg_pw_calls s6up)" in
+    *"the colleague m-peer is still started after the actor ended"*"session member-m-peer may remain"*"|get:owner-tok;")
+      ok "seven_gate: run.sh step 6 writes peer.fault for a colleague still started after the actor, naming session member-<id>, and stops nothing" ;;
+    *) bad "seven_gate: run.sh step 6 with the colleague still started: $(cat "$SGPW/s6up/peer.fault" 2>/dev/null)|$(_sg_pw_calls s6up)" ;;
+  esac
+  SG6_BLOCK="$_sg_6blk" _sg_pw s6down "offline stopped stop" "" "$_sg_6" >/dev/null
+  check "seven_gate: run.sh step 6 leaves peer.fault empty for a colleague that is down" \
+    "no|get:owner-tok;" "$([[ -s "$SGPW/s6down/peer.fault" ]] && echo yes || echo no)|$(_sg_pw_calls s6down)"
+fi
+# run.sh 3b: the colleague's opening message must come back with an id, or
+# the run is refused before anything else (⑭ would read it as a real member's).
+_sg_open_blk="$(awk '/^PEER_SAID=/{f=1} f{print} /^echo "\[seven_gate\] peer=/{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_open() { # _sg_open NAME RESPONSE -> "<rc>|<peer.fault non-empty>|<peer-posts, ;-joined>"
+  local d="$SG_WORK/opening/$1"
+  mkdir -p "$d"; : > "$d/peer.fault"; : > "$d/peer-posts"
+  SGO_BLOCK="$_sg_open_blk" SGO_RESP="$2" FAKE_DIR="$d" HERE_SG="$SG_DIR" bash -c '
+set -uo pipefail
+sg_http() { printf "%s" "$SGO_RESP"; }
+_sg_http_note() { :; }
+. "$HERE_SG/lib/peerwake.sh"
+RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_NAME=x PEER_TOK=peer-tok PEER_OPENING=hi
+eval "$SGO_BLOCK"' >/dev/null 2>&1
+  echo "$?|$([[ -s "$d/peer.fault" ]] && echo yes || echo no)|$(tr '\n' ';' < "$d/peer-posts")"
+}
+if [[ -z "$_sg_open_blk" ]]; then
+  bad "seven_gate: could not lift the colleague's opening message out of run.sh — its id check is tested by nothing"
+else
+  check "seven_gate: run.sh refuses the run (exit 2) when the colleague's opening message comes back without an id" \
+    "2|yes|" "$(_sg_open noid '{"ok":true}')"
+  check "seven_gate: …and goes on, listing the id in peer-posts, when it has one" \
+    "0|no|c-open;" "$(_sg_open withid '{"id":"c-open"}')"
+fi
+# scene.json's harness_dirty, lifted out of run.sh and run in a scratch repo:
+# a tracked change anywhere counts; an untracked file or a change under
+# seven_gate/runs does not.
+_sg_hd_py="$(awk '/^def _git\(/{f=1} f{print} /^dirty = /{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_hd="$SG_WORK/hdirty"
+mkdir -p "$_sg_hd/e2e_test/seven_gate/runs" "$_sg_hd/cli"
+echo a > "$_sg_hd/cli/x"; echo r > "$_sg_hd/e2e_test/seven_gate/runs/r.txt"
+_sg_git() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$_sg_hd" "$@" >/dev/null 2>&1; }
+_sg_hdq() {
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE python3 -c '
+import subprocess, sys
+here = sys.argv[1]
+exec(sys.argv[2])
+print(dirty)' "$_sg_hd/e2e_test/seven_gate" "$_sg_hd_py" 2>&1
+}
+if [[ -z "$_sg_hd_py" ]] || ! { _sg_git init -q && _sg_git add cli e2e_test && _sg_git -c user.name=t -c user.email=t@t commit -qm init; }; then
+  bad "seven_gate: could not lift harness_dirty out of run.sh or build its scratch repo — it is tested by nothing"
+else
+  _sg_hd_clean="$(_sg_hdq)"
+  echo n > "$_sg_hd/cli/new"; _sg_hd_untracked="$(_sg_hdq)"
+  echo r2 > "$_sg_hd/e2e_test/seven_gate/runs/r.txt"; _sg_hd_runs="$(_sg_hdq)"
+  echo a2 > "$_sg_hd/cli/x"; _sg_hd_tracked="$(_sg_hdq)"
+  check "seven_gate: scene.json's harness_dirty is false when clean, false for an untracked file or a change under seven_gate/runs, true for a tracked change outside e2e_test" \
+    "False|False|False|True" "$_sg_hd_clean|$_sg_hd_untracked|$_sg_hd_runs|$_sg_hd_tracked"
+fi
 # lib/http.sh passes --max-time only when SG_HTTP_MAX_TIME is set.
 _sg_mt="$SG_WORK/maxtime"; mkdir -p "$_sg_mt/bin"
 cat > "$_sg_mt/bin/curl" <<'SH'
@@ -3699,8 +3849,8 @@ check "seven_gate: lib/http.sh passes no --max-time when SG_HTTP_MAX_TIME is uns
   "0|1" "$(sed -n 1p "$_sg_mt/args" | grep -c -- '--max-time')|$(sed -n 2p "$_sg_mt/args" | grep -c -- '--max-time 10 ')"
 # ⑭ with the colleague started: run.sh's peer-woken.ndjson and peer-posts only
 # add to the evidence. A colleague message not in peer-posts is a real member's.
-_sg_wake_world() { # _sg_wake_world DIR [REAL_MSG_ID]
-  _sg_mk "$1" none
+_sg_wake_world() { # _sg_wake_world DIR [REAL_MSG_ID]; SG_WAKE_DROP / SG_WAKE_ENV go to _sg_mk
+  _sg_mk "$1" "${SG_WAKE_DROP:-none}" ${SG_WAKE_ENV:+"$SG_WAKE_ENV"}
   printf 'c-open\nc-ans\nc-ans2\n' > "$1/peer-posts"
   printf '%s\n' '{"seen_ts": 182.5, "state_seen": "online online", "started_op_at": 181.0, "stopped_ts": 184.0, "ok": true, "why": "stopped through force-stop and re-minted"}' > "$1/peer-woken.ndjson"
   [[ -n "${2:-}" ]] || return 0
@@ -3722,6 +3872,17 @@ _sg_wake_world "$SG_WORK/b-wake-quiet"
 case "$(_sg_cell "$SG_WORK/b-wake-quiet" 'step14 delegate_followup')" in
   *" PASS — "*"成員喚醒了同事"*"真成員在被停掉前沒有發訊息") ok "seven_gate: ⑭ says the real member said nothing before it was stopped when every colleague message is the harness's" ;;
   *) bad "seven_gate: ⑭ with the colleague woken and silent: $(_sg_cell "$SG_WORK/b-wake-quiet" 'step14 delegate_followup')" ;;
+esac
+SG_WAKE_DROP=delegate_followup _sg_wake_world "$SG_WORK/b-wake-fail"
+case "$(_sg_cell "$SG_WORK/b-wake-fail" 'step14 delegate_followup')" in
+  *" FAIL — "*"carries 'QC-5EED5EED' or 'DL-7A11D0CE'. Also: the agent woke the colleague (成員喚醒了同事)"*"down again at ts=184.0"*) ok "seven_gate: ⑭ FAIL with the colleague woken: the wake note follows the agent red as its own sentence (\". Also: …\")" ;;
+  *) bad "seven_gate: ⑭ FAIL with the colleague woken does not end the red and start \"Also:\": $(_sg_cell "$SG_WORK/b-wake-fail" 'step14 delegate_followup')" ;;
+esac
+SG_WAKE_ENV=SG_NO_PEER_ANSWER=1 _sg_wake_world "$SG_WORK/b-wake-harness"
+case "$(_sg_cell "$SG_WORK/b-wake-harness" 'step14 delegate_followup')" in
+  *".. Also:"*|*". . Also:"*) bad "seven_gate: ⑭'s wake note doubles the full stop after HARNESS_RED: $(_sg_cell "$SG_WORK/b-wake-harness" 'step14 delegate_followup')" ;;
+  *" FAIL — "*"This is a HARNESS red, not an agent red. Also: the agent woke the colleague (成員喚醒了同事)"*) ok "seven_gate: …and after a HARNESS red it follows the one full stop already there" ;;
+  *) bad "seven_gate: ⑭ HARNESS red with the colleague woken does not carry the wake note after it: $(_sg_cell "$SG_WORK/b-wake-harness" 'step14 delegate_followup')" ;;
 esac
 case "$(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" in
   *"成員喚醒了同事"*|*"真成員"*) bad "seven_gate: ⑭ reports a wake in a run that has no peer-woken.ndjson: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
@@ -5187,7 +5348,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=697
+PASS_FLOOR=714
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
