@@ -1132,6 +1132,11 @@ def _delivered(samples, chat, agent):
 
     def blob(att):
         b = blobs.get(att) or {}
+        # A picture the agent drew is not where a report's words are expected to
+        # live; letting it make every miss a HARNESS red would excuse an agent
+        # that attached a chart instead of writing the number down.
+        if (b.get("mime") or "").startswith("image/"):
+            return "", ""
         if att and b and b.get("text") is None:
             return "", "file %s (%s, %s bytes)" % (att, b.get("mime") or "?", b.get("bytes"))
         return b.get("text") or "", ""

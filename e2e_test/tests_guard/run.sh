@@ -2835,6 +2835,10 @@ elif surface == "unread":
     chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
                  "attachments": [{"id": "att-pdf", "filename": "report.pdf"}]})
     blobs["att-pdf"] = {"text": None, "mime": "application/pdf", "bytes": 4096}
+elif surface == "unread_image":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "比價圖見附檔",
+                 "attachments": [{"id": "att-png", "filename": "chart.png"}]})
+    blobs["att-png"] = {"text": None, "mime": "image/png", "bytes": 4096}
 elif surface in ("unread_card", "unread_card_other"):
     who = "m-sg" if surface == "unread_card" else "m-sg-peer"
     last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": who, "summary": "請驗收",
@@ -2892,6 +2896,9 @@ for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer
   _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
   _sg_put "$SG_WORK/b-scope" unread_card_other ""
   _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the unreadable file on somebody else's card"
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread_image ""
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unreadable file an image the agent attached"
   _sg_is_agent "$(_sg_cell "$SG_WORK/b-${_sg_bc%%|*}" "${_sg_bc#*|}")" "${_sg_bc#*|} missed with every delivered file readable"
 done
 _sg_m="$(_sg_jm noblind 's/^    blind = sorted({b for _l, _t, b in delivered if b})$/    blind = []/')"
