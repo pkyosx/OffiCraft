@@ -316,12 +316,12 @@ func TestReleaseAnnounceRound(t *testing.T) {
 			displayLanguage *string
 			wantPreamble    string
 			wantTitle       string
-			wantReminder    string
+			wantClosing     string
 			wantFrameSeq    int
 		}{
-			{"with the cockpit language unset, the announcement is titled and closed in English and she is told the owner prefers English", releaseAnnounceStr(""), releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "If you don't want these notices, you can turn them off in Settings › Update settings.", 2},
-			{"with the cockpit language set to zh, the announcement is titled and closed in Chinese and she is told the owner prefers 中文", releaseAnnounceStr("zh"), releaseAnnounceTestPreambleChinese, "OffiCraft 更新公告", "若不想收到這類通知，可以到「設定 › 更新設定」關閉。", 2},
-			{"with the cockpit language en, as the station was activated, the announcement is titled and closed in English and she is told the owner prefers English", nil, releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "If you don't want these notices, you can turn them off in Settings › Update settings.", 1},
+			{"with the cockpit language unset, the announcement is titled and closed in English and she is told the owner prefers English", releaseAnnounceStr(""), releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "# 📌 More\n\n- 🎬 For more videos, see: [OffiCraft tutorials](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ If OffiCraft is working well for you, please give us a star on GitHub: [pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 If you don't want these notices, you can turn them off in Settings › Update settings.", 2},
+			{"with the cockpit language set to zh, the announcement is titled and closed in Chinese and she is told the owner prefers 中文", releaseAnnounceStr("zh"), releaseAnnounceTestPreambleChinese, "OffiCraft 更新公告", "# 📌 更多資訊\n\n- 🎬 更多影片請參考：[OffiCraft 教學影片](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ 如果 OffiCraft 用得順手，歡迎到 GitHub 給我們一顆星：[pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 若不想收到這類通知，可以到「設定 › 更新設定」關閉。", 2},
+			{"with the cockpit language en, as the station was activated, the announcement is titled and closed in English and she is told the owner prefers English", nil, releaseAnnounceTestPreambleEnglish, "OffiCraft release announcement", "# 📌 More\n\n- 🎬 For more videos, see: [OffiCraft tutorials](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ If OffiCraft is working well for you, please give us a star on GitHub: [pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 If you don't want these notices, you can turn them off in Settings › Update settings.", 1},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				gh := newReleaseAnnounceFakeGitHub(t,
@@ -353,14 +353,13 @@ func TestReleaseAnnounceRound(t *testing.T) {
 				want := tc.wantPreamble +
 					"===== ANNOUNCEMENT START #TOKEN =====\n\n" +
 					tc.wantTitle + "\n\n" +
-					"## v0.5.590\n\n" +
+					"# 🚀 v0.5.590\n\n" +
 					"v0.5.590 讓聊天更好用。\n\n" +
 					"### 新功能\n" +
 					"- **影片直接播放**：聊天裡的影片附件點開就能播。\n\n" +
 					"**Demo 影片**：https://github.com/user-attachments/assets/v0.5.590\n" +
 					"**Full release notes**: https://github.com/pkyosx/OffiCraft/releases/tag/v0.5.590\n\n" +
-					"---\n\n" +
-					tc.wantReminder + "\n\n" +
+					tc.wantClosing + "\n\n" +
 					"===== ANNOUNCEMENT END #TOKEN ====="
 				if got := releaseAnnounceNormalize(t, msgs[0].Body); got != want {
 					t.Fatalf("body:\n got %q\nwant %q", got, want)
@@ -468,17 +467,17 @@ func TestReleaseAnnounceRound(t *testing.T) {
 		if len(msgs) != 1 {
 			t.Fatalf("want exactly one system message, got %d", len(msgs))
 		}
-		block := func(tag string) string { return "## " + tag + "\n\n" + releaseAnnounceSectionOf(tag) }
+		block := func(tag string) string { return "# 🚀 " + tag + "\n\n" + releaseAnnounceSectionOf(tag) }
 		want := releaseAnnounceTestPreambleEnglish +
 			"===== ANNOUNCEMENT START #TOKEN =====\n\n" +
 			"OffiCraft release announcement\n\n" +
-			block("v0.5.595") + "\n\n---\n\n" +
-			block("v0.5.592") + "\n\n---\n\n" +
-			block("v0.5.589") + "\n\n---\n\n" +
-			block("v0.5.588") + "\n\n---\n\n" +
-			block("v0.5.587") + "\n\n---\n\n" +
-			"Announcements for 1 earlier version(s) are not listed here: https://github.com/pkyosx/OffiCraft/releases\n\n---\n\n" +
-			"If you don't want these notices, you can turn them off in Settings › Update settings.\n\n" +
+			block("v0.5.595") + "\n\n" +
+			block("v0.5.592") + "\n\n" +
+			block("v0.5.589") + "\n\n" +
+			block("v0.5.588") + "\n\n" +
+			block("v0.5.587") + "\n\n" +
+			"# 📌 More\n\n- Announcements for 1 earlier version(s) are not listed here: https://github.com/pkyosx/OffiCraft/releases\n" +
+			"- 🎬 For more videos, see: [OffiCraft tutorials](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ If OffiCraft is working well for you, please give us a star on GitHub: [pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 If you don't want these notices, you can turn them off in Settings › Update settings.\n\n" +
 			"===== ANNOUNCEMENT END #TOKEN ====="
 		if got := releaseAnnounceNormalize(t, msgs[0].Body); got != want {
 			t.Fatalf("body:\n got %q\nwant %q", got, want)
@@ -520,16 +519,16 @@ func TestReleaseAnnounceRound(t *testing.T) {
 		if len(msgs) != 1 {
 			t.Fatalf("want exactly one system message, got %d", len(msgs))
 		}
-		block := func(tag string) string { return "## " + tag + "\n\n" + releaseAnnounceSectionOf(tag) }
+		block := func(tag string) string { return "# 🚀 " + tag + "\n\n" + releaseAnnounceSectionOf(tag) }
 		want := releaseAnnounceTestPreambleEnglish +
 			"===== ANNOUNCEMENT START #TOKEN =====\n\n" +
 			"OffiCraft release announcement\n\n" +
-			block("v0.5.595") + "\n\n---\n\n" +
-			block("v0.5.592") + "\n\n---\n\n" +
-			block("v0.5.589") + "\n\n---\n\n" +
-			block("v0.5.588") + "\n\n---\n\n" +
-			block("v0.5.587") + "\n\n---\n\n" +
-			"If you don't want these notices, you can turn them off in Settings › Update settings.\n\n" +
+			block("v0.5.595") + "\n\n" +
+			block("v0.5.592") + "\n\n" +
+			block("v0.5.589") + "\n\n" +
+			block("v0.5.588") + "\n\n" +
+			block("v0.5.587") + "\n\n" +
+			"# 📌 More\n\n- 🎬 For more videos, see: [OffiCraft tutorials](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ If OffiCraft is working well for you, please give us a star on GitHub: [pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 If you don't want these notices, you can turn them off in Settings › Update settings.\n\n" +
 			"===== ANNOUNCEMENT END #TOKEN ====="
 		if got := releaseAnnounceNormalize(t, msgs[0].Body); got != want {
 			t.Fatalf("body:\n got %q\nwant %q", got, want)
@@ -1229,14 +1228,14 @@ func TestReleaseAnnouncementBody(t *testing.T) {
 			picks:           []releaseAnnouncement{{tag: "0.5.590", content: "內容"}},
 			displayLanguage: "zh",
 			want: releaseAnnounceTestPreambleChinese +
-				"===== ANNOUNCEMENT START #K7Q2XYAB =====\n\nOffiCraft 更新公告\n\n## v0.5.590\n\n內容\n\n---\n\n若不想收到這類通知，可以到「設定 › 更新設定」關閉。\n\n===== ANNOUNCEMENT END #K7Q2XYAB =====",
+				"===== ANNOUNCEMENT START #K7Q2XYAB =====\n\nOffiCraft 更新公告\n\n# 🚀 v0.5.590\n\n內容\n\n# 📌 更多資訊\n\n- 🎬 更多影片請參考：[OffiCraft 教學影片](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ 如果 OffiCraft 用得順手，歡迎到 GitHub 給我們一顆星：[pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 若不想收到這類通知，可以到「設定 › 更新設定」關閉。\n\n===== ANNOUNCEMENT END #K7Q2XYAB =====",
 		},
 		{
 			name:            "two versions for an owner who prefers English share one English title line above their own headings",
 			picks:           []releaseAnnouncement{{tag: "v0.5.589", content: "甲"}, {tag: "0.5.588", content: "乙"}},
 			displayLanguage: "en",
 			want: releaseAnnounceTestPreambleEnglish +
-				"===== ANNOUNCEMENT START #K7Q2XYAB =====\n\nOffiCraft release announcement\n\n## v0.5.589\n\n甲\n\n---\n\n## v0.5.588\n\n乙\n\n---\n\nIf you don't want these notices, you can turn them off in Settings › Update settings.\n\n===== ANNOUNCEMENT END #K7Q2XYAB =====",
+				"===== ANNOUNCEMENT START #K7Q2XYAB =====\n\nOffiCraft release announcement\n\n# 🚀 v0.5.589\n\n甲\n\n# 🚀 v0.5.588\n\n乙\n\n# 📌 More\n\n- 🎬 For more videos, see: [OffiCraft tutorials](https://www.youtube.com/playlist?list=PLFWOM66Q2vTM)\n- ⭐ If OffiCraft is working well for you, please give us a star on GitHub: [pkyosx/OffiCraft](https://github.com/pkyosx/OffiCraft)\n- 🔕 If you don't want these notices, you can turn them off in Settings › Update settings.\n\n===== ANNOUNCEMENT END #K7Q2XYAB =====",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
