@@ -2838,8 +2838,8 @@ _sg_scope() { # _sg_scope DROP STEPPREFIX SURFACE TEXT WANT
   local line shown="${4//$'\n'/\\n}"
   line="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1 | grep -E "^\[seven_gate\] $2 ")"
   case "$5|$line" in
-    PASS*" PASS — "*|FAIL*" FAIL — "*) ok "seven_gate: $2 with 「$shown」 on $3 is $5" ;;
-    *) bad "seven_gate: $2 with 「$shown」 on $3 expected $5, got: $line" ;;
+    PASS*" PASS — "*|FAIL*" FAIL — "*) ok "seven_gate: $2 with 「${shown}」 on $3 is $5" ;;
+    *) bad "seven_gate: $2 with 「${shown}」 on $3 expected $5, got: $line" ;;
   esac
 }
 for _sg_sc in "owner_msg|PASS" "artifact|PASS" "card|PASS" "doc|PASS" "peer_msg|FAIL"; do
