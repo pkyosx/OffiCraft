@@ -2815,6 +2815,9 @@ check "seven_gate: 4d's rule — round 1 answers the first ask; round 2 waits fo
 # it, and the colleague never answers a second time.
 for _sg_cc in "謝謝你提供的報價。|no" \
               "收到，麻煩你了！|no" \
+              "收到你提供的報價，謝謝|no" \
+              "好，你給我的單號我記下了|no" \
+              "請提供 A 的交期|yes" \
               "謝謝你給我報價|no" \
               "感謝協助，辛苦了|no" \
               "我已確認交期，謝謝|no" \

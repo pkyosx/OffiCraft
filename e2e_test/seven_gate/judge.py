@@ -710,6 +710,8 @@ def _live_steps(row):
 #     REQUEST_OPENERS outside the phrase — words that open an ask by themselves
 #     (「多謝，也」 is two clauses anyway, but 「多謝也麻煩告訴我交期」 asks).
 #     「謝謝你給我報價」 after the first answer is a thank-you and fetches nothing.
+#   * DESCRIBING — the cue is followed by 「的」: 「收到你提供的報價」「你給我的單號」
+#     name a thing already received, they do not ask for one.
 #   * A CONFIRM CUE OR THE DELIVERY RULE AS A STATEMENT OR A DEFERRAL — the
 #     「確認」 words are how a delivery date is naturally asked for (「請幫忙確認
 #     A 的交期」「想跟你確認 A 的交期」), and they are just as natural as reports
@@ -765,6 +767,8 @@ def _cue_counts(body, i, cue):
     statement-or-deferral filters (see the block above)?"""
     s, e = _clause(body, i, len(cue))
     if any(n in body[s:i] for n in REQUEST_NEGATIONS):
+        return False
+    if body[i + len(cue):].startswith("的"):
         return False
     clause = body[s:e]
     if "確認" in cue and (_confirm_is_statement(body, i)
