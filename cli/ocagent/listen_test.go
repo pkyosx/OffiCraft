@@ -2,12 +2,14 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1330,7 +1332,8 @@ func TestHandleReplyCard(t *testing.T) {
 
 		handleReplyCard(client, cfg, frame("rc-1", "m-1"), seen, "owner", &out)
 
-		want := "[ocagent] reply-card rc-1 answered: picked [0] \"改\" | asked: 要不要改 schema? · by owner\n"
+		want := "[ocagent] reply-card rc-1 answered: picked [0] \"改\" | asked: 要不要改 schema? · by owner" +
+			" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1352,7 +1355,8 @@ func TestHandleReplyCard(t *testing.T) {
 		handleReplyCard(client, cfg, frame("rc-1", "m-1"), seen, "owner", &out)
 
 		want := "[ocagent] reply-card rc-1: the owner provided the secret for card rc-1, " +
-			"retrievable with `ocagent secret run` or `ocagent secret write` | asked: the deploy key · by owner\n"
+			"retrievable with `ocagent secret run` or `ocagent secret write` | asked: the deploy key · by owner" +
+			" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1423,7 +1427,7 @@ func TestHandleReplyCard(t *testing.T) {
 		handleReplyCard(client, cfg, frameAboutTask("rc-7", "m-2", "m-1"), seen, "owner", &out)
 
 		want := "[ocagent] reply-card rc-7 answered: picked [0] \"走 A\" | asked: 出貨路線? " +
-			"| opened by m-2 about your task T-1 · by owner\n"
+			"| opened by m-2 about your task T-1 · by owner — read the full card with get_reply_card(card_id=\"rc-7\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1503,14 +1507,14 @@ func TestHandleReplyCard(t *testing.T) {
 		}
 	})
 
-	t.Run("a refetch fault says the card DID change", func(t *testing.T) {
+	t.Run("a refetch fault says the card DID change and spells the read call", func(t *testing.T) {
 		client := newRoutedHTTP(nil)
 		var out bytes.Buffer
 
 		handleReplyCard(client, cfg, frame("rc-6", "m-1"), newSeen(t), "owner", &out)
 
 		want := "[ocagent] reply-card rc-6 changed but refetch failed (HTTP 404) — " +
-			"read it manually (get_reply_card).\n"
+			"read it manually with get_reply_card(card_id=\"rc-6\").\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1532,21 +1536,64 @@ func TestHandleReplyCard(t *testing.T) {
 func TestPrintReplyCardAnswered(t *testing.T) {
 	card := map[string]any{"summary": "要不要改 schema?", "answer": map[string]any{"text": "改"}}
 
-	t.Run("the live path carries who answered", func(t *testing.T) {
+	t.Run("the live path carries who answered and ends with the exact read call", func(t *testing.T) {
 		var out bytes.Buffer
 		printReplyCardAnswered(&out, "rc-1", card, "", "owner")
-		want := "[ocagent] reply-card rc-1 answered: \"改\" | asked: 要不要改 schema? · by owner\n"
+		want := "[ocagent] reply-card rc-1 answered: \"改\" | asked: 要不要改 schema? · by owner" +
+			" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
 	})
 
-	t.Run("the drain path has no frame and adds no suffix", func(t *testing.T) {
+	t.Run("the drain path has no frame and adds no attribution, only the read call", func(t *testing.T) {
 		var out bytes.Buffer
 		printReplyCardAnswered(&out, "rc-1", card, "", "")
-		want := "[ocagent] reply-card rc-1 answered: \"改\" | asked: 要不要改 schema?\n"
+		want := "[ocagent] reply-card rc-1 answered: \"改\" | asked: 要不要改 schema?" +
+			" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
+		}
+	})
+}
+
+func TestReplyCardReadCall(t *testing.T) {
+	t.Run("spells a call the MCP catalog accepts", func(t *testing.T) {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "spec", "mcp-catalog.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var catalog struct {
+			Tools []struct {
+				Name        string `json:"name"`
+				InputSchema struct {
+					Properties map[string]any `json:"properties"`
+					Required   []string       `json:"required"`
+				} `json:"inputSchema"`
+			} `json:"tools"`
+		}
+		if err := json.Unmarshal(raw, &catalog); err != nil {
+			t.Fatal(err)
+		}
+		var properties map[string]any
+		var required []string
+		found := false
+		for _, tool := range catalog.Tools {
+			if tool.Name == replyCardFullReadTool {
+				found = true
+				properties, required = tool.InputSchema.Properties, tool.InputSchema.Required
+			}
+		}
+		if !found {
+			t.Fatalf("the catalog has no tool %q", replyCardFullReadTool)
+		}
+		if _, ok := properties[replyCardReadParam]; !ok || !slices.Contains(required, replyCardReadParam) {
+			t.Errorf("%s does not require %q: properties %v, required %v",
+				replyCardFullReadTool, replyCardReadParam, properties, required)
+		}
+		if got, want := replyCardReadCall("rc-29466d643747"),
+			`get_reply_card(card_id="rc-29466d643747")`; got != want {
+			t.Errorf("replyCardReadCall = %q, want %q", got, want)
 		}
 	})
 }
@@ -1565,7 +1612,8 @@ func TestPrintReplyCardAnsweredSecretCard(t *testing.T) {
 			var out bytes.Buffer
 			printReplyCardAnswered(&out, "rc-1", card(state, empty), "", "owner")
 			want := "[ocagent] reply-card rc-1: the owner provided the secret for card rc-1, " +
-				"retrievable with `ocagent secret run` or `ocagent secret write` | asked: the deploy key · by owner\n"
+				"retrievable with `ocagent secret run` or `ocagent secret write` | asked: the deploy key · by owner" +
+				" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 			if out.String() != want {
 				t.Errorf("printed %q, want %q", out.String(), want)
 			}
@@ -1576,7 +1624,8 @@ func TestPrintReplyCardAnsweredSecretCard(t *testing.T) {
 		var out bytes.Buffer
 		printReplyCardAnswered(&out, "rc-1", card("provided", empty), " | opened by mira about your task T-1", "")
 		want := "[ocagent] reply-card rc-1: the owner provided the secret for card rc-1, only its author can retrieve it" +
-			" | asked: the deploy key | opened by mira about your task T-1\n"
+			" | asked: the deploy key | opened by mira about your task T-1" +
+			" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1585,7 +1634,8 @@ func TestPrintReplyCardAnsweredSecretCard(t *testing.T) {
 	t.Run("a replied card takes the normal answered line", func(t *testing.T) {
 		var out bytes.Buffer
 		printReplyCardAnswered(&out, "rc-1", card("replied", map[string]any{"text": "哪個環境?"}), "", "owner")
-		want := "[ocagent] reply-card rc-1 answered: \"哪個環境?\" | asked: the deploy key · by owner\n"
+		want := "[ocagent] reply-card rc-1 answered: \"哪個環境?\" | asked: the deploy key · by owner" +
+			" — read the full card with get_reply_card(card_id=\"rc-1\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1882,8 +1932,8 @@ func TestDrainReplyCards(t *testing.T) {
 		if n := drainReplyCards(client, cfg, seen, &out); n != 3 {
 			t.Errorf("printed %d lines, want 3", n)
 		}
-		want := "[ocagent] reply-card rc-1 answered: \"舊的\" | asked: q1\n" +
-			"[ocagent] reply-card rc-2 answered: \"新的\" | asked: q2\n" +
+		want := "[ocagent] reply-card rc-1 answered: \"舊的\" | asked: q1 — read the full card with get_reply_card(card_id=\"rc-1\")\n" +
+			"[ocagent] reply-card rc-2 answered: \"新的\" | asked: q2 — read the full card with get_reply_card(card_id=\"rc-2\")\n" +
 			"[ocagent] reply-card rc-3 EXPIRED (no answer) | asked: q3 — " +
 			"settled without an answer: if the question still matters, open a FRESH card " +
 			"with current context; if not, proceed / close out. Any held step/task was " +
@@ -1934,7 +1984,8 @@ func TestDrainReplyCards(t *testing.T) {
 		if n := drainReplyCards(client, cfg, loadReplyCardSeen(path), &out); n != 1 {
 			t.Errorf("printed %d lines, want 1", n)
 		}
-		want := "[ocagent] reply-card rc-5 answered: \"走 A\" | asked: q5 | opened by m-2 about your task T-1\n"
+		want := "[ocagent] reply-card rc-5 answered: \"走 A\" | asked: q5 | opened by m-2 about your task T-1" +
+			" — read the full card with get_reply_card(card_id=\"rc-5\")\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
