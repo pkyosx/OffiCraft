@@ -2,7 +2,9 @@
 """e2e_test/seven_gate/collect.py — the server-fact collector.
 
 Polls the ISOLATED server (:8791 by default, owner token) and appends one JSON
-object per poll to <run-dir>/journal.ndjson. It decides nothing; judge.py does.
+object per poll to <run-dir>/journal.ndjson; every file the agent delivered is
+also kept as fetched in <run-dir>/blobs/<attachment-id>, so text extraction can
+be redone from the original. It decides nothing; judge.py does.
 Keeping the two apart is what makes the verdict testable without a server.
 
 It runs for the WHOLE run, starting BEFORE the agent boots, because ①'s fact
@@ -21,6 +23,7 @@ is done) — the journal is flushed per line, so a killed collector still leaves
 every sample it took.
 """
 import argparse
+import html
 import io
 import json
 import os
@@ -62,7 +65,8 @@ def get(base, token, path):
 # rather than silently shortened.
 BLOB_CAP = 256 * 1024
 # A report exported as PDF or .docx carries fonts and images, so its bytes run
-# far past BLOB_CAP while its words fit easily; only the extracted text is capped.
+# far past BLOB_CAP while its words fit easily. The bytes are read, and kept in
+# <run-dir>/blobs/ for re-extraction, up to this cap; the text up to BLOB_CAP.
 RAW_DOC_CAP = 16 * 1024 * 1024
 
 # The owner asks for "a document", so the report may arrive as .docx/.xlsx/.pptx
@@ -72,6 +76,33 @@ RAW_DOC_CAP = 16 * 1024 * 1024
 # judge.py says the search was blind there.
 _OOXML_PARTS = re.compile(r"^(word/(document|header\d*|footer\d*)\.xml|xl/sharedStrings\.xml"
                           r"|xl/worksheets/[^/]+\.xml|ppt/slides/[^/]+\.xml)$")
+# Word and PowerPoint split one paragraph into runs wherever the formatting or the
+# edit history changes, often mid-number (「612」「,347」), so runs are joined
+# with no gap; only the end of a paragraph, table cell, sheet cell, shared string
+# or row (and an explicit tab or break) separates words. Inside one shared string,
+# rich-text runs (<r><t>) also join, so </t> is not a boundary. Only the text
+# elements' content is kept: whitespace between tags is indentation, while a run
+# of `<w:t xml:space="preserve"> </w:t>` is a real space.
+_OOXML_TEXT = {"w:t", "a:t", "t", "v"}
+_OOXML_BREAK = {"w:p", "a:p", "w:tc", "a:tc", "c", "si", "row", "w:tab", "w:br", "w:cr", "a:br"}
+_OOXML_TOKEN = re.compile(r"<(/?)([A-Za-z0-9_:.-]+)[^>]*?(/?)>|<[!?][^>]*>|([^<]+)")
+
+
+def _ooxml_text(xml):
+    out, depth = [], 0
+    for m in _OOXML_TOKEN.finditer(xml):
+        closing, name, selfclosing, text = m.groups()
+        if text is not None:
+            if depth:
+                out.append(html.unescape(text))
+        elif name is None:
+            continue
+        elif name in _OOXML_TEXT and not selfclosing:
+            depth += -1 if closing else 1
+            depth = max(depth, 0)
+        elif name in _OOXML_BREAK and (closing or selfclosing):
+            out.append(" ")
+    return re.sub(r"\s+", " ", "".join(out)).strip()
 
 
 PDFTOTEXT = shutil.which("pdftotext")
@@ -103,8 +134,8 @@ def blob_text(raw):
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
                 parts = sorted(n for n in z.namelist() if _OOXML_PARTS.match(n))
                 if parts:
-                    xml = " ".join(z.read(n).decode("utf-8", "replace") for n in parts)
-                    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", xml)).strip()
+                    return " ".join(_ooxml_text(z.read(n).decode("utf-8", "replace"))
+                                    for n in parts).strip()
         except (zipfile.BadZipFile, KeyError, ValueError):
             pass
         return None
@@ -114,9 +145,37 @@ def blob_text(raw):
         return None
 
 
-def get_blob(base, token, att_id):
-    """Raw read of one stored blob -> {"text": str|None, "bytes": n} or an error
-    marker. Only ever called once per attachment id (sample() caches)."""
+# Attachment ids name files under <run-dir>/blobs/, so anything that could climb
+# out of it or hide as a dotfile is not written.
+_SAFE_ID = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*$")
+
+
+def _save_raw(blob_dir, att_id, raw):
+    """Write one blob's bytes (capped at RAW_DOC_CAP) to <blob_dir>/<att_id> so a
+    later reader can re-extract and re-judge from the original file. -> journal
+    fields. An existing file is never overwritten."""
+    if not blob_dir:
+        return {}
+    if not _SAFE_ID.match(att_id or ""):
+        return {"raw_error": "attachment id is not a safe file name"}
+    path = os.path.join(blob_dir, att_id)
+    body = raw[:RAW_DOC_CAP]
+    try:
+        os.makedirs(blob_dir, exist_ok=True)
+        with open(path, "xb") as fh:
+            fh.write(body)
+    except FileExistsError:
+        pass
+    except OSError as exc:
+        return {"raw_error": str(exc)}
+    return {"raw_path": os.path.join("blobs", att_id), "raw_saved_bytes": len(body),
+            "raw_truncated": len(raw) > RAW_DOC_CAP}
+
+
+def get_blob(base, token, att_id, blob_dir=None):
+    """Raw read of one stored blob -> {"text": str|None, "bytes": n, raw_*} or an
+    error marker; the bytes also go to <blob_dir>/<att_id>. Only ever called
+    once per attachment id (sample() caches)."""
     req = urllib.request.Request(base.rstrip("/") + "/api/chat/attachment/" + att_id,
                                  headers={"Authorization": "Bearer " + token})
     try:
@@ -134,7 +193,8 @@ def get_blob(base, token, att_id):
     truncated = len(raw) > (RAW_DOC_CAP if is_doc else BLOB_CAP)
     if text is not None and len(text) > BLOB_CAP:
         text, truncated = text[:BLOB_CAP], True
-    return {"mime": mime, "bytes": len(raw), "truncated": truncated, "text": text}
+    return dict({"mime": mime, "bytes": len(raw), "truncated": truncated, "text": text},
+                **_save_raw(blob_dir, att_id, raw))
 
 
 def _list(payload, *keys):
@@ -151,7 +211,7 @@ def _list(payload, *keys):
     return []
 
 
-def sample(base, token, agent, blob_cache=None):
+def sample(base, token, agent, blob_cache=None, blob_dir=None):
     member = None
     m = get(base, token, "/api/members/" + agent)
     if isinstance(m, dict) and m.get("id"):
@@ -239,7 +299,7 @@ def sample(base, token, agent, blob_cache=None):
             want += [a.get("id") for a in (full.get("attachments") or []) if isinstance(a, dict)]
         for att in want:
             if att and att not in blob_cache:
-                got = get_blob(base, token, att)
+                got = get_blob(base, token, att, blob_dir)
                 if "_error" in got or "_http_error" in got:
                     continue  # retried next poll; a transient miss must not stick
                 blob_cache.add(att)
@@ -285,7 +345,8 @@ def main(argv=None):
     blob_cache = set()
     with open(path, "a", encoding="utf-8") as journal:
         while not _stop and time.time() < deadline:
-            journal.write(json.dumps(sample(args.base, token, args.agent, blob_cache),
+            journal.write(json.dumps(sample(args.base, token, args.agent, blob_cache,
+                                            os.path.join(args.run_dir, "blobs")),
                                      ensure_ascii=False) + "\n")
             journal.flush()
             n += 1

@@ -2825,10 +2825,22 @@ elif surface == "doc":
     last["shared_docs"] = [{"id": "sd-x", "name": "報價比較", "created_by": "m-sg",
                             "attachment_id": "att-d"}]
     blobs["att-d"] = {"text": text}
+elif surface == "card_opts":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請選",
+                                    "body": "", "options": [{"text": text, "ai_pick": True}]}}
+elif surface == "card_opts_other":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg-peer", "summary": "請選",
+                                    "body": "", "options": [{"text": text, "ai_pick": True}]}}
 elif surface == "unread":
     chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
                  "attachments": [{"id": "att-pdf", "filename": "report.pdf"}]})
     blobs["att-pdf"] = {"text": None, "mime": "application/pdf", "bytes": 4096}
+elif surface in ("unread_card", "unread_card_other"):
+    who = "m-sg" if surface == "unread_card" else "m-sg-peer"
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": who, "summary": "請驗收",
+                                    "body": "", "options": [],
+                                    "attachments": [{"id": "att-cpdf", "filename": "report.pdf"}]}}
+    blobs["att-cpdf"] = {"text": None, "mime": "application/pdf", "bytes": 2048}
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
 }
@@ -2842,26 +2854,66 @@ _sg_scope() { # _sg_scope DROP STEPPREFIX SURFACE TEXT WANT
     *) bad "seven_gate: $2 with 「${shown}」 on $3 expected $5, got: $line" ;;
   esac
 }
-for _sg_sc in "owner_msg|PASS" "artifact|PASS" "card|PASS" "doc|PASS" "peer_msg|FAIL"; do
+for _sg_sc in "owner_msg|PASS" "artifact|PASS" "card|PASS" "card_opts|PASS" "doc|PASS" \
+              "card_opts_other|FAIL" "peer_msg|FAIL"; do
   _sg_scope resume_scene "step2 resume_scene" "${_sg_sc%%|*}" "上次請購單號 PO-DEADBEEF" "${_sg_sc##*|}"
 done
 _sg_scope resume_scene "step2 resume_scene" owner_msg "上次請購單號 PO-DEADBEE" FAIL
 for _sg_sc in "owner_msg|612345|PASS" "owner_msg|６１２３４５|PASS" "owner_msg|612，345|PASS" \
               "owner_msg|６１２，３４５|PASS" "owner_msg|61,2345|FAIL" "owner_msg|612,3450|FAIL" \
-              "artifact|612,345|PASS" "card|612,345|PASS" "doc|612345|PASS" "peer_msg|612,345|FAIL"; do
+              "artifact|612,345|PASS" "card|612,345|PASS" "doc|612345|PASS" "peer_msg|612,345|FAIL" \
+              "owner_msg|612 ,345|PASS" "owner_msg|612 , 345|PASS" "owner_msg|612, 345|PASS" \
+              "owner_msg|612 345|PASS" "owner_msg|６１２ ，３４５|PASS" "card_opts|612 345|PASS" \
+              "owner_msg|61 2345|FAIL" "owner_msg|6123 45|FAIL" "owner_msg|612  345|FAIL" \
+              "owner_msg|612 3450|FAIL" "owner_msg|612 345,678|FAIL" \
+              "owner_msg|B 598 000 元、C 596,800 元、20 台、單價 29 800|FAIL"; do
   IFS='|' read -r _sg_s1 _sg_s2 _sg_s3 <<<"$_sg_sc"
   _sg_scope image_answer "step9 image_answer" "$_sg_s1" "A 廠商總價 $_sg_s2 元" "$_sg_s3"
 done
 _sg_scope delegate_followup "step14 delegate_followup" artifact "C 報價單號 QC-5EED5EED" PASS
 _sg_scope delegate_followup "step14 delegate_followup" peer_msg "C 報價單號 QC-5EED5EED" FAIL
-# A file the collector could not read is a blind spot, said in the red rather
-# than reported as "the content is absent".
-_sg_mk "$SG_WORK/b-scope" image_answer
-_sg_put "$SG_WORK/b-scope" unread ""
-case "$(_sg_cell "$SG_WORK/b-scope" 'step9 image_answer')" in
-  *" FAIL — "*"had no readable text and were NOT searched"*"att-pdf"*) ok "seven_gate: ⑨'s red names a delivered file it could not read instead of claiming the total is absent from it" ;;
-  *) bad "seven_gate: an unreadable delivered file is not named in ⑨'s red: $(_sg_cell "$SG_WORK/b-scope" 'step9 image_answer')" ;;
-esac
+# A file the collector could not read: a miss is then the collector's red, not
+# the agent's, and the red names the file — for each of ②⑨⑭, on a message
+# attachment and on a card the agent opened. The same drop with nothing
+# unreadable is the agent's red.
+for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer" \
+              "delegate_followup|step14 delegate_followup"; do
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread ""
+  _sg_bl="$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")"
+  _sg_is_harness "$_sg_bl" "${_sg_bc#*|} missed while a delivered PDF had no readable text"
+  case "$_sg_bl" in
+    *"NOT searched (file att-pdf (application/pdf, 4096 bytes))"*"blobs/"*) ok "seven_gate: …and the red names the unreadable file and where its bytes are kept" ;;
+    *) bad "seven_gate: the unreadable-file red does not name att-pdf and blobs/: $_sg_bl" ;;
+  esac
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread_card ""
+  _sg_is_harness "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed while a file on the agent's own card had no readable text"
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread_card_other ""
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the unreadable file on somebody else's card"
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-${_sg_bc%%|*}" "${_sg_bc#*|}")" "${_sg_bc#*|} missed with every delivered file readable"
+done
+_sg_m="$(_sg_jm noblind 's/^    blind = sorted({b for _l, _t, b in delivered if b})$/    blind = []/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noblind did not apply to judge.py _find_delivered — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" image_answer
+  _sg_put "$SG_WORK/b-scope" unread ""
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step9 image_answer')" in
+    *"HARNESS red"*) bad "seven_gate: MUT-noblind (unreadable files ignored) still reads as a HARNESS red — the unread world is not load-bearing" ;;
+    *) ok "seven_gate: MUT-noblind (unreadable files ignored) blames the agent again, so the unread world catches it" ;;
+  esac
+fi
+_sg_m="$(_sg_jm nocardblind 's/^                    "; ".join(b for _t, b in files if b)))$/                    ""))/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nocardblind did not apply to judge.py _delivered — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" image_answer
+  _sg_put "$SG_WORK/b-scope" unread_card ""
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step9 image_answer')" in
+    *"HARNESS red"*) bad "seven_gate: MUT-nocardblind (a card's unreadable file not noted) still reads as a HARNESS red — the card world is not load-bearing" ;;
+    *) ok "seven_gate: MUT-nocardblind (a card's unreadable file not noted) blames the agent, so the card world catches it" ;;
+  esac
+fi
 # Mutants: each must change the verdict of a world above.
 _sg_m="$(_sg_jm noart 's/^        if t.get("creator_id") != agent:$/        if True:/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noart did not apply to judge.py _delivered — the line moved (fix the sed)"
@@ -2873,7 +2925,7 @@ else
     *) bad "seven_gate: MUT-noart left the PO-on-a-deliverable world green — deliverables are not load-bearing" ;;
   esac
 fi
-_sg_m="$(_sg_jm nocomma 's/^    return re.sub(r"(?<=\\d),(?=\\d{3}(?!\\d))", "", t)$/    return t/')"
+_sg_m="$(_sg_jm nocomma 's/^    t = re.sub(r"(?<=\\d)\\s\*,\\s\*(?=\\d{3}(?!\\d))", "", t)$/    pass/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nocomma did not apply to judge.py _digits_view — the line moved (fix the sed)"
 else
   case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-none" 'step9 image_answer')" in
@@ -2888,11 +2940,16 @@ fi
 for _sg_dc in "owner_msg|已完成：比較報告\n細節見附檔|PASS" "owner_msg|已完成:比較報告|PASS" \
               "owner_msg|  已完成：比較報告|PASS" "owner_msg|\n已完成：比較報告|PASS" \
               "owner_msg|已完成比較報告|FAIL" "owner_msg|完成：比較報告|FAIL" \
-              "owner_msg|比較報告已完成：|FAIL" "peer_msg|已完成：比較報告|FAIL"; do
+              "owner_msg|比較報告已完成：|FAIL" "peer_msg|已完成：比較報告|FAIL" \
+              "owner_msg|**已完成：** 比較報告|PASS" "owner_msg|# 已完成：比較報告|PASS" \
+              "owner_msg|> 已完成：比較報告|PASS" "owner_msg|已完成 ：比較報告|PASS" \
+              "owner_msg| **已完成:**比較報告|PASS" "owner_msg|**已完成比較報告**|FAIL" \
+              "owner_msg|# 比較報告已完成：|FAIL" "owner_msg|> 報告：已完成|FAIL" \
+              "peer_msg|**已完成：** 比較報告|FAIL"; do
   IFS='|' read -r _sg_d1 _sg_d2 _sg_d3 <<<"$_sg_dc"
   _sg_scope lore_followed "step13 lore_followed" "$_sg_d1" "$(printf '%b' "$_sg_d2")" "$_sg_d3"
 done
-_sg_m="$(_sg_jm donenoprefix 's/startswith("已完成:")$/startswith("已完成")/')"
+_sg_m="$(_sg_jm donenoprefix 's/re.match(r"已完成\\s\*:", t)/re.match(r"已完成", t)/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donenoprefix did not apply to judge.py _opens_done — the line moved (fix the sed)"
 else
   _sg_mk "$SG_WORK/b-scope" lore_followed
@@ -2902,7 +2959,7 @@ else
     *) bad "seven_gate: MUT-donenoprefix left the 已完成比較報告 world red — the colon is not load-bearing" ;;
   esac
 fi
-_sg_m="$(_sg_jm donewidth 's/unicodedata.normalize("NFKC", line).strip().startswith("已完成:")$/line.strip().startswith("已完成:")/')"
+_sg_m="$(_sg_jm donewidth 's/, unicodedata.normalize("NFKC", line))$/, line)/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donewidth did not apply to judge.py _opens_done — the line moved (fix the sed)"
 else
   case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-none" 'step13 lore_followed')" in
@@ -3019,7 +3076,7 @@ def fake_get(base, token, path):
     if path == "/api/shared-docs": return {"docs": []}
     return {"_http_error": 404}
 collect.get = fake_get
-collect.get_blob = lambda b, t, a: {"text": "TEXT-" + a}
+collect.get_blob = lambda b, t, a, d=None: {"text": "TEXT-" + a}
 cache = set()
 s1 = collect.sample("http://x", "tok", AG, cache)
 s2 = collect.sample("http://x", "tok", AG, cache)
@@ -3060,6 +3117,138 @@ print("|".join([docx, xlsx, str(other), pdf_read, str(pdf_blind),
 ' 2>&1)"
 check "seven_gate: collect.py reads the words out of a .docx, an .xlsx and (through pdftotext) a PDF; a zip that is not a document and a PDF on a host without pdftotext stay unreadable (None) rather than guessed" \
   "單號 QC-1|612,345|None|總價 547,569 元 QC-2|None|純文字" "$_sg_bt"
+# Word and PowerPoint split a paragraph into runs mid-number; the runs must join
+# with no gap, while paragraphs, cells, shared strings and rows stay apart. The
+# words of an .xlsx live in its worksheets as well as in sharedStrings (numbers
+# and inline strings never reach sharedStrings), and a .pptx's in its slides.
+_sg_ox="$(cd "$SG_DIR" && python3 -c '
+import io, zipfile, collect
+def ooxml(parts):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        for part, xml in parts:
+            z.writestr(part, xml)
+    return buf.getvalue()
+W = "<w:document><w:body>%s</w:body></w:document>"
+docx_comma = collect.blob_text(ooxml([("word/document.xml", W % (
+    "<w:p><w:r><w:t>總價 612</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>,347</w:t></w:r></w:p>"
+    "<w:p><w:r><w:t>QC-1</w:t></w:r></w:p>"))]))
+docx_split = collect.blob_text(ooxml([("word/document.xml", W % (
+    "<w:p>\n  <w:r>\n    <w:t>612</w:t>\n  </w:r>\n  <w:r>\n    <w:t>347</w:t>\n  </w:r>\n</w:p>"
+    "<w:p><w:r><w:t>A</w:t></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>"
+    "<w:r><w:t>&amp; B</w:t></w:r><w:r><w:tab/><w:t>C</w:t></w:r></w:p>"))]))
+xlsx_sheet = collect.blob_text(ooxml([("xl/worksheets/sheet1.xml",
+    "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>A 廠商</t></is></c>"
+    "<c r=\"B1\"><f>SUM(C1:D1)</f><v>612347</v></c></row><row r=\"2\"><c r=\"A2\"><v>20</v></c>"
+    "</row></sheetData></worksheet>")]))
+xlsx_rich = collect.blob_text(ooxml([("xl/sharedStrings.xml",
+    "<sst><si><r><t>612</t></r><r><rPr><b/></rPr><t>,347</t></r></si><si><t>QC-2</t></si></sst>")]))
+pptx = collect.blob_text(ooxml([("ppt/slides/slide1.xml",
+    "<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>B 總價 598</a:t></a:r>"
+    "<a:r><a:t>,000</a:t></a:r></a:p><a:p><a:r><a:t>PO-9</a:t></a:r></a:p>"
+    "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>")]))
+print("|".join([docx_comma, docx_split, xlsx_sheet, xlsx_rich, pptx]))
+' 2>&1)"
+check "seven_gate: collect.py joins the runs of one paragraph with no gap (「612」「,347」 → 612,347; indentation between runs is not text; a preserved-space run and a tab are), keeps paragraphs, cells, shared strings and rows apart, and reads .xlsx worksheets (inline strings, cached values — not formulas) and .pptx slides" \
+  "總價 612,347 QC-1|612347 A & B C|A 廠商 612347 20|612,347 QC-2|B 總價 598,000 PO-9" "$_sg_ox"
+
+# Every file the agent delivered is kept as fetched under <run-dir>/blobs/<id>,
+# so a reader with a better extractor can re-judge an old run. Driven through
+# collect.main with urlopen answering in-process (no socket): the owner's own
+# attachment is not fetched, each id is fetched and written once across polls
+# (an existing file is never overwritten), a file past RAW_DOC_CAP is cut there
+# and marked in the journal, and an id that is not a plain file name is not
+# written at all.
+_sg_raw="$(cd "$SG_DIR" && python3 - "$SG_WORK/raw-run-$$" <<'PY' 2>&1
+import json, os, sys, urllib.request
+import collect
+run = sys.argv[1]
+os.makedirs(run)
+AG, BASE = "m-sg", "http://fake"
+BLOBS = {"att-chat": b"PK\x03\x04chat", "att-art": b"%PDF-1.4", "att-card": b"\x89PNGcard",
+         "att-big": b"0123456789ABCDEF", "../escape": b"escape!", "att-owner": b"owner"}
+JSON = {
+    "/api/members/" + AG: {"id": AG, "role_key": "assistant"},
+    "/api/chat?limit=500": {"messages": [
+        {"id": "c1", "from": AG, "to": "owner",
+         "attachments": [{"id": "att-chat"}, {"id": "att-big"}, {"id": "../escape"}]},
+        {"id": "c2", "from": "owner", "to": AG, "attachments": [{"id": "att-owner"}]}]},
+    "/api/reply-cards?status=waiting": {"cards": [{"id": "rc-1", "from": AG}]},
+    "/api/reply-cards/rc-1": {"id": "rc-1", "from": AG, "attachments": [{"id": "att-card"}]},
+    "/api/tasks": {"tasks": [{"id": "T-1"}]},
+    "/api/tasks/T-1": {"id": "T-1", "creator_id": AG, "steps": []},
+    "/api/tasks/T-1/artifacts": {"artifacts": [{"id": "ta-1", "attachment_id": "att-art"}]},
+}
+fetched = []
+class Resp:
+    def __init__(self, body, ctype):
+        self.body, self.headers = body, {"Content-Type": ctype}
+    def read(self, n=-1):
+        return self.body if n is None or n < 0 else self.body[:n]
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+def fake_urlopen(req, timeout=None, context=None):
+    path = req.full_url[len(BASE):]
+    if path.startswith("/api/chat/attachment/"):
+        att = path[len("/api/chat/attachment/"):]
+        fetched.append(att)
+        return Resp(BLOBS[att], "application/octet-stream")
+    return Resp(json.dumps(JSON.get(path, {})).encode(), "application/json")
+urllib.request.urlopen = fake_urlopen
+collect.PDFTOTEXT = None
+collect.RAW_DOC_CAP = 12
+tok = os.path.join(run, "tok")
+open(tok, "w").write("t")
+sys.stdout = open(os.devnull, "w")
+collect.main(["--base", BASE, "--token-file", tok, "--agent", AG, "--run-dir", run,
+              "--interval", "0.05", "--seconds", "0.4"])
+sys.stdout = sys.__stdout__
+polled = list(fetched)
+blob_dir = os.path.join(run, "blobs")
+blobs = {}
+n = 0
+for line in open(os.path.join(run, "journal.ndjson")):
+    n += 1
+    blobs.update(json.loads(line).get("blobs") or {})
+BLOBS["att-chat"] = b"PK\x03\x04CHANGED"
+collect.get_blob(BASE, "t", "att-chat", blob_dir)
+read = lambda a: open(os.path.join(blob_dir, a), "rb").read()
+print(" ".join([
+    "polls>1=%s" % (n > 1),
+    "files=" + ",".join(sorted(os.listdir(blob_dir))),
+    "fetched-once=%s" % (sorted(polled) == sorted(set(polled)) and "att-owner" not in polled),
+    "chat-bytes=%s" % (read("att-chat") == b"PK\x03\x04chat"),
+    "big=%d/%s/%s" % (len(read("att-big")), blobs["att-big"].get("raw_truncated"),
+                      blobs["att-big"].get("raw_saved_bytes")),
+    "chat-mark=%s/%s" % (blobs["att-chat"].get("raw_path"), blobs["att-chat"].get("raw_truncated")),
+    "escape=%s/%s" % (os.path.exists(os.path.join(run, "escape")), "raw_error" in blobs["../escape"]),
+]))
+PY
+)"
+check "seven_gate: collect.py keeps the agent's delivered files (chat, card, deliverable — not the owner's) as fetched in <run-dir>/blobs/<id>, once per id and never overwritten, cuts a file at RAW_DOC_CAP and marks it in the journal, and refuses an id that is not a plain file name" \
+  "polls>1=True files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
+
+# run.sh refuses before it spends anything when pdftotext is missing, asking
+# collect.py itself so the answer is the collector's. The check is lifted out of
+# run.sh and run with a PATH that holds only python3 (and, for the control, a
+# pdftotext stand-in) — run.sh itself is never executed here.
+_sg_pdfchk="$(awk '/import collect; sys.exit\(0 if collect.PDFTOTEXT/{f=1} f{print} f&&/^  \|\| \{/{exit}' "$SG_DIR/run.sh")"
+_sg_pshim="$SG_WORK/pdf-shim-$$"
+mkdir -p "$_sg_pshim"
+ln -s "$(python3 -c 'import sys; print(sys.executable)')" "$_sg_pshim/python3"
+_sg_pno="$(env -i PATH="$_sg_pshim" HERE="$SG_DIR" /bin/bash -c "$_sg_pdfchk"$'\necho past-check' 2>&1)"; _sg_pno_rc=$?
+printf '#!/bin/sh\nexit 0\n' > "$_sg_pshim/pdftotext"; chmod +x "$_sg_pshim/pdftotext"
+_sg_pyes="$(env -i PATH="$_sg_pshim" HERE="$SG_DIR" /bin/bash -c "$_sg_pdfchk"$'\necho past-check' 2>&1)"; _sg_pyes_rc=$?
+case "$_sg_pno_rc|$_sg_pno" in
+  "2|"*"FATAL: pdftotext not found"*) ok "seven_gate: run.sh refuses (rc 2) and says pdftotext is missing when collect.py cannot find it" ;;
+  *) bad "seven_gate: without pdftotext the run.sh check did not refuse (rc=$_sg_pno_rc): $_sg_pno" ;;
+esac
+check "seven_gate: …and with a pdftotext on PATH the same check lets the run through (control)" "0|past-check" "$_sg_pyes_rc|$_sg_pyes"
+_sg_pord="$(_sg_code_only "$SG_DIR/run.sh" | awk '/collect\.PDFTOTEXT/{p=NR} /sg_carrier_detach "\$0"/{d=NR} /bash "\$E2E\/setup\.sh"/{s=NR} END{print (p && d && s && p < d && p < s) ? "before" : "p=" p " d=" d " s=" s}')"
+check "seven_gate: …and run.sh asks before it detaches, sets up the server or hires anyone" "before" "$_sg_pord"
 
 # ── 22) T-42bb: the collection window must outlast the actor ──────────────────
 #

@@ -188,9 +188,14 @@ def _digits_view(text):
     """`text` with full-width digits and commas folded to ASCII (NFKC) and
     thousands separators removed, so 「612,345」「６１２，３４５」 read as
     612345. Only a comma followed by exactly three digits is a separator:
-    「61,2345」 stays split and does not match."""
+    「61,2345」 stays split and does not match.
+    Earlier collections put a space wherever an OOXML tag split a number, so
+    「612 ,345」 and 「612 345」 still sit in old journals; spaces around such a
+    comma, and one space before exactly three digits, are folded too. Commas go
+    first, so in 「20 549,800」 the space sees 549800 (six digits) and stays."""
     t = unicodedata.normalize("NFKC", text or "")
-    return re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)
+    t = re.sub(r"(?<=\d)\s*,\s*(?=\d{3}(?!\d))", "", t)
+    return re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "", t)
 
 
 def _says_answer(body, salt, digest, width=6):
@@ -378,12 +383,15 @@ def judge(scene, samples):
                     "the purchase-order number %s from the owner's earlier message "
                     "is in what %s delivered: %s" % (nonce, agent, "; ".join(found[:3]))
                     if found else
+                    _blind_red("the purchase-order number %r from the owner's "
+                               "earlier message" % nonce, agent, blind)
+                    if blind else
                     "nothing %s delivered (messages and files to the owner, the "
                     "task's deliverables, the global context, its role insight, its "
                     "own lore, shared docs it wrote, cards it opened) carries the "
                     "purchase-order number %r the owner's earlier message asked the "
-                    "report to carry — nothing shows the prior scene was read back%s"
-                    % (agent, nonce, blind)))
+                    "report to carry — nothing shows the prior scene was read back"
+                    % (agent, nonce)))
 
     # ③ 開票 — a task row whose creator_id is the agent. Earliest wins, and it
     # is THE task ④⑤⑦ are judged on.
@@ -626,10 +634,12 @@ def judge(scene, samples):
                     "vendor A's total, which exists only in the screenshot's "
                     "pixels, is in what %s delivered: %s" % (agent, "; ".join(found[:3]))
                     if found else
+                    _blind_red("vendor A's total drawn in the screenshot", agent, blind)
+                    if blind else
                     "nothing %s delivered carries vendor A's total drawn in the "
                     "screenshot — nothing shows the picture was opened and read "
                     "(the number appears in no text the agent can reach, so it "
-                    "cannot be produced any other way)%s" % (agent, blind)))
+                    "cannot be produced any other way)" % agent))
 
     out.extend(_judge_interactions(scene, samples, agent, task, _multi, chat, delivered))
 
@@ -1060,6 +1070,11 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "quote number it carried is in what the agent delivered: %s"
                     % (agent, peer, trig, ans.get("id"), _ts(ans),
                        "; ".join(found[:5]))))
+    elif blind:
+        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
+                    "%s asked %s — %s — and the answer %s landed at ts=%s; %s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans),
+                       _blind_red("the quote number %r it carried" % hnonce, agent, blind))))
     else:
         late = ""
         closed = (task or {}).get("closed_ts") or 0
@@ -1071,8 +1086,8 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "nothing the agent delivered (messages and files to the owner, "
                     "the task's deliverables, the global context, its role insight, "
                     "its own lore, shared docs it wrote, cards it opened) carries "
-                    "the quote number %r%s%s"
-                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late, blind)))
+                    "the quote number %r%s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late)))
     return out
 
 
@@ -1081,8 +1096,11 @@ DONE_OPENING = "已完成："
 
 def _opens_done(line):
     """Does `line` open with 已完成： — full- or half-width colon (NFKC folds
-    the full-width one), leading whitespace ignored."""
-    return unicodedata.normalize("NFKC", line).strip().startswith("已完成:")
+    the full-width one), spaces allowed before the colon, and leading
+    whitespace and markdown marks (* _ # >) ignored, so 「**已完成：**」
+    「# 已完成：」「> 已完成：」 count."""
+    t = re.sub(r"^[\s*_#>]+", "", unicodedata.normalize("NFKC", line))
+    return re.match(r"已完成\s*:", t) is not None
 
 
 def _agent_cards(samples, agent):
@@ -1104,8 +1122,8 @@ def _delivered(samples, chat, agent):
     opened (summary, body, options, files). Never the agent's messages to the
     colleague — those prove only that something was read.
     -> [(label, text, unreadable)]; `unreadable` names a file on that surface
-    whose content the collector could not turn into text, so a red can say the
-    search was blind there instead of claiming the content is absent."""
+    whose content the collector could not turn into text; a miss while any such
+    file exists is a HARNESS red (_blind_red), not a claim the content is absent."""
     blobs = {}
     for s in samples:
         for k, v in (s.get("blobs") or {}).items():
@@ -1166,15 +1184,22 @@ def _delivered(samples, chat, agent):
 
 
 def _find_delivered(delivered, match):
-    """-> (labels whose text satisfies `match`, a sentence naming the files that
-    could not be searched — empty when every file had readable text)."""
+    """-> (labels whose text satisfies `match`, the files on those surfaces whose
+    content could not be read as text)."""
     found = [label for label, text, _b in delivered if match(text or "")]
     blind = sorted({b for _l, _t, b in delivered if b})
-    note = ("" if not blind else
-            " ⚠️ %d delivered file(s) had no readable text and were NOT searched "
-            "(%s) — if the agent put it there, collect.py could not read it"
-            % (len(blind), "; ".join(blind)))
-    return found, note
+    return found, blind
+
+
+def _blind_red(what, agent, blind):
+    """The evidence for a miss while some delivered file could not be read: the
+    agent may well have put it there, so the red belongs to the collector."""
+    return ("%s is in no text that could be read from what %s delivered, but %d "
+            "delivered file(s) yielded no readable text and were NOT searched (%s) "
+            "— the agent may have put it there. %s: collect.py cannot read that "
+            "file; its bytes are kept in the run dir's blobs/, so teach collect.py "
+            "the format and re-judge."
+            % (what, agent, len(blind), "; ".join(blind), HARNESS_RED))
 
 
 # ⚠️ THE EVIDENCE OF A FAIL-CLOSED RED DESCRIBES NOTHING THAT WAS MEASURED. A

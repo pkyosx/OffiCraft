@@ -27,6 +27,12 @@ E2E="$HERE/.."
 . "$HERE/lib/window.sh"
 . "$HERE/lib/carrier.sh"
 
+# Asked of collect.py itself, so the answer is the one the collector will act on.
+# Without pdftotext a PDF report reads as an unsearchable file and ②⑨⑭ can only
+# come back as HARNESS reds — refuse before anything is spent.
+python3 -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import collect; sys.exit(0 if collect.PDFTOTEXT else 1)' "$HERE" \
+  || { echo "[seven_gate] FATAL: pdftotext not found on PATH (as collect.py looks it up) — a PDF report would be unreadable. Install poppler (brew install poppler) and run again." >&2; exit 2; }
+
 ACTOR="${OC_SG_ACTOR:-$HERE/actors/stub.sh}"
 [[ "$ACTOR" = /* ]] || ACTOR="$HERE/$ACTOR"
 [[ -f "$ACTOR" ]] || { echo "[seven_gate] FATAL: no actor at $ACTOR" >&2; exit 2; }
