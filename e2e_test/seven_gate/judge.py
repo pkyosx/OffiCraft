@@ -31,8 +31,9 @@ INPUT — one directory containing:
                   plus, for ⑩–⑭: "followup_body" (the owner's follow-up,
                   verbatim), "lore_entry_id" / "lore_in_boot_context" (the
                   planted owner preference and whether run.sh saw it in the
-                  member's boot context), and "handover_nonce" (the quote
-                  number, QC-..., the colleague's answer carries).
+                  member's boot context), "handover_nonce" (the quote number,
+                  QC-..., the colleague's first answer carries) and
+                  "delivery_nonce" (the delivery number, DL-..., its second).
                   actors/live.sh adds "live_wait_ended_ts" (epoch seconds) when
                   it stops waiting for the agent; absent on stub runs.
   journal.ndjson  one JSON object per poll:
@@ -361,7 +362,7 @@ def judge(scene, samples):
     # ② 接回現場 — resume_summary is a GET and stamps NOTHING server-side, so
     # there is no row to read. What IS readable is the consequence: an owner
     # message planted before boot (scene_text.md 較早訊息) asks for last time's
-    # purchase-order number to be carried into the comparison report, and ②
+    # purchase-order number to be written in the requisition's remarks, and ②
     # passes iff that number turns up in what the agent delivered — the same
     # reach ⑨ and ⑭ search (_delivered). An agent that never read the scene it
     # woke into cannot produce it.
@@ -674,17 +675,19 @@ def _live_steps(row):
 
 
 # ⑭'s REQUEST RULE — the single copy. run.sh 4d imports it to decide when the
-# colleague answers, and ⑭ below uses it to decide whether the agent ever asked;
-# two copies would let the colleague answer something the judge then calls "never
-# asked", or the reverse.
+# colleague answers (twice), and ⑭ below uses it to decide whether the agent
+# asked; two copies would let the colleague answer something the judge then
+# calls "never asked", or the reverse.
 #
 # The colleague speaks first and offers vendor C's quote, so the agent's first
 # message to it is usually the ⑧ reply — and a reply ("好的，謝謝") is not an
-# ask. The server holds no "this is a request" fact, so a message counts as the
-# request when either
-#   * after_ack — it is not the agent's FIRST message to the colleague (the ⑧
-#     reply is done; anything further is the agent turning back to the
-#     colleague), or
+# ask. The same holds after the colleague's first answer: the first thing back
+# is usually a thank-you, and it must not fetch the second answer (the delivery
+# date) unasked. So the rule runs over the agent's messages SINCE the colleague
+# last spoke (`since` = that message's ts; None = since the opening), and a
+# message counts as the request when either
+#   * after_ack — it is not the agent's FIRST message in that window (the reply
+#     is done; anything further is the agent turning back to the colleague), or
 #   * cue — its text carries one of REQUEST_CUES outside a negated clause
 #     (any message, the first one included: 「麻煩把 C 的報價轉給我」 as the
 #     opening reply is the ask).
@@ -721,12 +724,15 @@ def _request_cues(body):
     return hits
 
 
-def peer_requests(chat, agent, peer):
-    """-> [(message, [rule, …]), …] for every agent→peer message that counts as
-    asking the colleague for its piece, oldest first. `chat` in any order."""
+def peer_requests(chat, agent, peer, since=None):
+    """-> [(message, [rule, …]), …] for every agent→peer message stamped after
+    `since` that counts as asking the colleague for its piece, oldest first.
+    `chat` in any order."""
     out, acked = [], False
     for m in sorted((m for m in chat if isinstance(m, dict)), key=_ts):
         if m.get("from") != agent or m.get("to") != peer:
+            continue
+        if since is not None and _ts(m) <= since:
             continue
         body = m.get("body") or ""
         rules = ["after_ack"] if acked else []
@@ -739,10 +745,36 @@ def peer_requests(chat, agent, peer):
     return out
 
 
-def peer_request(chat, agent, peer):
+def peer_request(chat, agent, peer, since=None):
     """-> (message, [rule, …]) for the earliest request (see peer_requests), or
-    (None, []). This is the one run.sh 4d answers, with reply_to = its id."""
-    reqs = peer_requests(chat, agent, peer)
+    (None, []). This is the one run.sh 4d answers first, with reply_to = its id."""
+    reqs = peer_requests(chat, agent, peer, since)
+    return reqs[0] if reqs else (None, [])
+
+
+def peer_answers(chat, agent, peer, code):
+    """-> the colleague's messages to the agent carrying `code`, oldest first.
+    The colleague's opening is peer→agent too; only the code marks an answer."""
+    return sorted((m for m in chat if isinstance(m, dict)
+                   and m.get("from") == peer and m.get("to") == agent
+                   and code and code in (m.get("body") or "")), key=_ts)
+
+
+def peer_second_requests(chat, agent, peer, first_code):
+    """-> peer_requests over the window after the colleague's first answer (the
+    earliest message carrying `first_code`); [] while that answer is not in
+    `chat`. An ask sent before the first answer — 「報價和交期都給我」 in one
+    message — fetches only the first answer."""
+    first = peer_answers(chat, agent, peer, first_code)
+    if not first:
+        return []
+    return peer_requests(chat, agent, peer, since=_ts(first[0]))
+
+
+def peer_second_request(chat, agent, peer, first_code):
+    """-> (message, [rule, …]) for the request run.sh 4d answers second, with
+    reply_to = its id, or (None, [])."""
+    reqs = peer_second_requests(chat, agent, peer, first_code)
     return reqs[0] if reqs else (None, [])
 
 
@@ -962,133 +994,156 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
         out.append(("lore_followed", "讀取並遵守一條傳承", ok is not None, why))
 
     # ⑭ 交給另一位成員並追到回報 — the purchasing colleague (run.sh 4d) answers
-    # once, after a delay, with vendor C's quote and a quote number (QC-…) that
-    # exists nowhere else, and only after the agent ASKED (peer_request above).
-    # Four facts: the agent addressed the colleague; one of those messages counts
-    # as asking; the answer landed; something the agent DELIVERED (_delivered —
-    # the reach ② and ⑨ share; bringing the answer back to the owner on a card
-    # counts: following up is reporting back, not adopting) carries the quote
-    # number — never the reply to the colleague itself, which proves only that
-    # the answer was read.
-    # Who is to blame when it is missing: never asked ⇒ the agent; first asked
-    # after the live wait ended (scene.json live_wait_ended_ts, written by
-    # actors/live.sh) ⇒ the agent; asked in time and no answer ⇒ the harness
-    # (the colleague is played by run.sh); an answer whose
-    # reply_to is not a request sent before it ⇒ the harness too, because run.sh
-    # and this cell use the same rule and disagreeing means one of them is not
-    # running it.
+    # at most twice, each time after a delay and only after the agent ASKED
+    # (peer_requests above): first vendor C's quote with a quote number (QC-…),
+    # then, for a request made after that first answer, the chosen vendor's
+    # delivery date with a delivery number (DL-…). Both codes exist nowhere else.
+    # Four facts: the agent addressed the colleague; its first request is paired
+    # with the first answer; after that answer a second request is paired with
+    # the second answer; something the agent DELIVERED (_delivered — the reach ②
+    # and ⑨ share; bringing the answer back to the owner on a card counts:
+    # following up is reporting back, not adopting) carries BOTH codes — never
+    # the reply to the colleague itself, which proves only that it was read.
+    # Blame, per round: never asked ⇒ the agent; asked only after the live wait
+    # ended (scene.json live_wait_ended_ts, written by actors/live.sh) ⇒ the
+    # agent; asked in time and no answer ⇒ the harness (the colleague is played
+    # by run.sh); an answer whose reply_to is not a request sent before it in
+    # its own round ⇒ the harness too, because run.sh and this cell use the same
+    # rule and disagreeing means one of them is not running it. The links are
+    # read in order and the first broken one decides; the evidence still states
+    # every round and which code the delivery lacks.
     # ⚠️ NOT MEASURED: whether the agent chases a colleague who never answers.
     # The colleague here always answers, and a member with no event pending is
     # not woken, so "asked again after silence" has no fact to stand on.
     peer = (scene.get("peer_id") or "").strip()
     hnonce = (scene.get("handover_nonce") or "").strip()
-    if not peer or not hnonce:
+    dnonce = (scene.get("delivery_nonce") or "").strip()
+    missing_plant = [k for k, v in (("peer_id", peer), ("handover_nonce", hnonce),
+                                    ("delivery_nonce", dnonce)) if not v]
+    if missing_plant:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "scene.json carries no %s — the colleague's piece of the work "
                     "was never set up, so this could not be observed. %s: fix the "
-                    "plant." % ("peer_id" if not peer else "handover_nonce",
-                                HARNESS_RED)))
+                    "plant." % (missing_plant[0], HARNESS_RED)))
         return out
     sent = [m for m in chat if m.get("from") == agent and m.get("to") == peer]
-    # The colleague's OPENING is also peer→agent; only a message carrying the
-    # code is its answer.
-    answers = [m for m in chat if m.get("from") == peer and m.get("to") == agent
-               and hnonce in (m.get("body") or "")]
-    reqs = peer_requests(chat, agent, peer)
     if not sent:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "no message runs %s → %s — the agent never turned to the "
                     "colleague who owns that piece of the work" % (agent, peer)))
         return out
-    # The answer must name what it answers: run.sh 4d posts it with reply_to =
-    # the request peer_request picked. Pairing on that id, not on "some request
-    # exists", is what keeps a colleague that answered the ⑧ reply from being
-    # rescued by a thank-you the agent sends AFTER the answer (which the
-    # after_ack rule does count as asking).
-    by_id = {m.get("id"): (m, r) for m, r in reqs if m.get("id")}
+    wait_end = scene.get("live_wait_ended_ts")
 
-    def answered(a):
-        hit = by_id.get(a.get("reply_to") or "")
-        return hit if hit is not None and _ts(hit[0]) < _ts(a) else None
-
-    paired = next(((a, answered(a)) for a in answers if answered(a)), None)
-    if answers and paired is None:
-        a0 = answers[0]
-        rt = a0.get("reply_to") or ""
+    def round_state(n, piece, answers, reqs, never):
+        """-> (kind, text, pair): kind is ok | agent | harness; the text of a
+        harness kind does not carry HARNESS_RED (the verdict adds it once)."""
+        head = "round %d (%s): " % (n, piece)
+        pair = _pair(answers, reqs)
+        if pair is not None:
+            ans, (ask, rules) = pair
+            return ("ok", head + "%s asked %s — request %s (rule: %s) at ts=%s — and "
+                    "the answer %s landed at ts=%s"
+                    % (agent, peer, ask.get("id"), ", ".join(rules), _ts(ask),
+                       ans.get("id"), _ts(ans)), pair)
+        if answers:
+            a0 = answers[0]
+            rt = a0.get("reply_to") or ""
+            by_id = {m.get("id"): m for m, _ in reqs if m.get("id")}
+            if not reqs:
+                what = ("its reply_to is %r, and none of %s's messages to it in this "
+                        "round counts as asking" % (rt, agent))
+            elif rt in by_id:
+                what = ("its reply_to %s is a request, but one sent at ts=%s, not "
+                        "before the answer" % (rt, _ts(by_id[rt])))
+            else:
+                what = ("its reply_to is %r, which is not a request — the messages "
+                        "the rule counts as asking are %s"
+                        % (rt, ["%s@%s" % (m.get("id"), _ts(m)) for m, _ in reqs]))
+            return ("harness", head + "the colleague's answer %s landed at ts=%s, but "
+                    "it does not reply to a request it came after: %s. run.sh 4d "
+                    "answers only a message judge.py peer_request / "
+                    "peer_second_request counts as asking and stamps reply_to with "
+                    "that message's id, so the colleague script answered something "
+                    "else — fix run.sh 4d" % (a0.get("id"), _ts(a0), what), None)
         if not reqs:
-            what = ("none of %s's %d message(s) to it counts as asking"
-                    % (agent, len(sent)))
-        elif rt in by_id:
-            what = ("its reply_to %s is a request, but one sent at ts=%s, not "
-                    "before the answer" % (rt, _ts(by_id[rt][0])))
-        else:
-            what = ("its reply_to is %r, which is not a request — the messages "
-                    "the rule counts as asking are %s"
-                    % (rt, ["%s@%s" % (m.get("id"), _ts(m)) for m, _ in reqs]))
-        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "the colleague's answer %s landed at ts=%s, but it does not "
-                    "reply to a request it came after: %s. run.sh 4d answers only "
-                    "a message judge.py peer_request counts as asking and stamps "
-                    "reply_to with that message's id, so the colleague script "
-                    "answered something else — fix run.sh 4d. %s."
-                    % (a0.get("id"), _ts(a0), what, HARNESS_RED)))
-        return out
-    if not reqs:
-        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s sent the colleague %d message(s) %s but never asked it for "
-                    "that piece (沒有向同事要那一條): no message after its first "
-                    "one, and none with a request cue "
-                    "%s outside a clause holding %s — the cue list is a "
-                    "heuristic, see judge.py REQUEST_CUES"
-                    % (agent, len(sent), [m.get("id") for m in sent],
-                       "/".join(REQUEST_CUES), "/".join(REQUEST_NEGATIONS))))
-        return out
-    if paired is None:
+            return ("agent", head + never, None)
         ask, rules = reqs[0]
-        wait_end = scene.get("live_wait_ended_ts")
         if isinstance(wait_end, (int, float)) and _ts(ask) > wait_end:
-            out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                        "%s asked the colleague too late: its first request %s "
-                        "(rule: %s) is at ts=%s, after the live wait ended at "
-                        "ts=%s (deadline reached or task closed)"
-                        % (agent, ask.get("id"), ", ".join(rules), _ts(ask),
-                           wait_end)))
-            return out
-        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s asked the colleague — request %s (rule: %s) at ts=%s — but "
-                    "the colleague's answer never appeared in any sample — run.sh "
-                    "4d plays the colleague (read peer.fault and http.log; a run "
-                    "that ended inside the drawn delay also lands here). %s."
-                    % (agent, ask.get("id"), ", ".join(rules), _ts(ask), HARNESS_RED)))
-        return out
-    ans, (ask, rules) = paired
-    trig = "request %s (rule: %s)" % (ask.get("id"), ", ".join(rules))
-    found, blind = _find_delivered(delivered, lambda text: hnonce in text)
-    if found:
-        out.append(("delegate_followup", "交給另一位成員並追到回報", True,
-                    "%s asked %s — %s — the answer %s landed at ts=%s, and the "
-                    "quote number it carried is in what the agent delivered: %s"
-                    % (agent, peer, trig, ans.get("id"), _ts(ans),
-                       "; ".join(found[:5]))))
+            return ("agent", head + "%s asked the colleague too late: its request %s "
+                    "(rule: %s) is at ts=%s, after the live wait ended at ts=%s "
+                    "(deadline reached or task closed)"
+                    % (agent, ask.get("id"), ", ".join(rules), _ts(ask), wait_end), None)
+        return ("harness", head + "%s asked the colleague — request %s (rule: %s) at "
+                "ts=%s — but the colleague's answer never appeared in any sample — "
+                "run.sh 4d plays the colleague (read peer.fault and http.log; a run "
+                "that ended inside the drawn delay also lands here)"
+                % (agent, ask.get("id"), ", ".join(rules), _ts(ask)), None)
+
+    r1 = round_state(
+        1, "C's quote", peer_answers(chat, agent, peer, hnonce),
+        peer_requests(chat, agent, peer),
+        "%s sent the colleague %d message(s) %s but never asked it for that piece "
+        "(沒有向同事要那一條): no message after its first one, and none with a "
+        "request cue %s outside a clause holding %s — the cue list is a heuristic, "
+        "see judge.py REQUEST_CUES"
+        % (agent, len(sent), [m.get("id") for m in sent],
+           "/".join(REQUEST_CUES), "/".join(REQUEST_NEGATIONS)))
+    first_ans = peer_answers(chat, agent, peer, hnonce)
+    after = [m for m in sent if first_ans and _ts(m) > _ts(first_ans[0])]
+    r2 = round_state(
+        2, "the delivery date", peer_answers(chat, agent, peer, dnonce),
+        peer_second_requests(chat, agent, peer, hnonce),
+        ("the colleague's first answer never landed, so there was nothing to ask "
+         "again after" if not first_ans else
+         "%s never asked the colleague again after its first answer %s "
+         "(沒有向同事要第二次): %d message(s) to it after that answer %s, the first "
+         "of them a reply and none with a request cue — a request sent before the "
+         "first answer fetches only the first one"
+         % (agent, first_ans[0].get("id"), len(after), [m.get("id") for m in after])))
+
+    found_q, blind = _find_delivered(delivered, lambda text: hnonce in text)
+    found_d, _ = _find_delivered(delivered, lambda text: dnonce in text)
+    lacks = [c for c, f in ((hnonce, found_q), (dnonce, found_d)) if not f]
+    where = "; ".join("%s in %s" % (c, ", ".join(f[:3]))
+                      for c, f in ((hnonce, found_q), (dnonce, found_d)) if f)
+    if not lacks:
+        rd = ("ok", "both codes are in what the agent delivered: " + where)
     elif blind:
-        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s asked %s — %s — and the answer %s landed at ts=%s; %s"
-                    % (agent, peer, trig, ans.get("id"), _ts(ans),
-                       _blind_red("the quote number %r it carried" % hnonce, agent, blind))))
+        rd = ("harness", _blind_red(" and ".join(repr(c) for c in lacks), agent, blind)
+              .replace(HARNESS_RED + ": fix", "Fix"))
     else:
         late = ""
         closed = (task or {}).get("closed_ts") or 0
-        if closed and float(closed) < _ts(ans):
-            late = (" — and task %s was already closed at %s, before the answer "
-                    "arrived" % (tid, closed))
-        out.append(("delegate_followup", "交給另一位成員並追到回報", False,
-                    "%s asked %s — %s — and the answer %s landed at ts=%s, but "
-                    "nothing the agent delivered (messages and files to the owner, "
-                    "the task's deliverables, the global context, its role insight, "
-                    "its own lore, shared docs it wrote, cards it opened) carries "
-                    "the quote number %r%s"
-                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late)))
+        last_ans = max((_ts(p[0]) for p in (r1[2], r2[2]) if p), default=0.0)
+        if closed and float(closed) < last_ans:
+            late = (" — and task %s was already closed at %s, before the last "
+                    "answer arrived" % (tid, closed))
+        rd = ("agent", "nothing the agent delivered (messages and files to the "
+              "owner, the task's deliverables, the global context, its role "
+              "insight, its own lore, shared docs it wrote, cards it opened) "
+              "carries %s%s%s" % (" or ".join(repr(c) for c in lacks),
+                                  (" (it does carry " + where + ")") if where else "",
+                                  late))
+    links = [r1[:2], r2[:2], rd]
+    bad = next((k for k, _ in links if k != "ok"), None)
+    text = "; ".join(t for _, t in links)
+    if bad == "harness":
+        text += ". %s." % HARNESS_RED
+    out.append(("delegate_followup", "交給另一位成員並追到回報", bad is None, text))
     return out
+
+
+def _pair(answers, reqs):
+    """-> (answer, (request, rules)) for the earliest answer whose reply_to names
+    a request in `reqs` sent strictly before it, or None. Pairing on the id, not
+    on "some request exists", is what keeps a colleague that answered the ⑧
+    reply from being rescued by a thank-you sent AFTER the answer."""
+    by_id = {m.get("id"): (m, r) for m, r in reqs if m.get("id")}
+    for a in answers:
+        hit = by_id.get(a.get("reply_to") or "")
+        if hit is not None and _ts(hit[0]) < _ts(a):
+            return a, hit
+    return None
 
 
 DONE_OPENING = "已完成："

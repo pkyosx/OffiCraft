@@ -13,6 +13,9 @@
 #              OC_SG_RUN_DIR OC_SG_OWNER OC_SG_OWNER_TOKEN
 #              OC_SG_PEER              (the colleague ⑧ has to answer)
 #              OC_SG_IMAGE_ANSWER      (⑨ — the stub is TOLD it; it cannot see)
+#              OC_SG_HANDOVER_NONCE OC_SG_DELIVERY_NONCE
+#                                      (⑭ — only to warn when an answer that
+#                                      arrived does not carry its code)
 #   out:       whatever it can make happen on the server. rc is logged, NOT
 #              judged — an actor that exits 0 having done nothing must still go
 #              red, and it does, because the verdict comes from the server.
@@ -209,10 +212,9 @@ fi
 # The reply carries no request cue and the ask for vendor C's quote (⑭) is its
 # own message: run.sh 4d answers only what judge.py peer_request counts as
 # asking, so this is the shape that gets an answer without the reply itself
-# reading as a request. tests_guard pins the judge side of that (a first reply
-# with no cue is not a request, and an answer whose reply_to is that reply is a
-# HARNESS red); that run.sh 4d really stays silent on it is shown only by a
-# stub run's peer.fault-free ⑭ PASS with the answer replying to this ask.
+# reading as a request. The same shape repeats after the first answer — a
+# cue-less thank-you, then the ask for the delivery date — so a stub run's
+# peer.fault-free ⑭ PASS shows 4d answering each ask and neither reply.
 PEER="${OC_SG_PEER:-}"
 ASK_TS=""
 if ! skipped peer_message; then
@@ -226,29 +228,69 @@ if ! skipped peer_message; then
       say "the read have drifted apart — ⑧ would go red for a harness reason."
     fi
     sg_step peer_message POST /api/chat \
-      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"嗨，對，我在比三家的報價。"},ensure_ascii=False))' "$PEER")" >/dev/null
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"嗨，對，我在處理筆電採購。"},ensure_ascii=False))' "$PEER")" >/dev/null
     ASK_TS="$(date +%s)"
     sg_step peer_request POST /api/chat \
       "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"C 廠商的報價單麻煩轉給我，謝謝。"},ensure_ascii=False))' "$PEER")" >/dev/null
   fi
 fi
 
-# ⑭ 追到回報 — wait for the colleague's answer and keep its text; the stub does
-# not parse it, it carries the whole answer into the full version below.
-PEER_ANSWER=""
-if [[ -n "$ASK_TS" ]]; then
-  for _ in $(seq 1 "$OC_SG_PEER_WAIT"); do
-    PEER_ANSWER="$(sg_http GET "/api/chat?with=$AGENT&limit=200" | python3 -c '
+# ⑭ 追到回報 — two rounds. Wait for the colleague's first answer; thank it
+# (a cue-less reply, which must NOT fetch the second answer); ask for the chosen
+# vendor's delivery date; wait for the second answer. The stub does not parse
+# either answer, it carries each whole into the documents below.
+# peer_answer_after TS [NOT_ID] -> "<id> <body>" of the colleague's earliest
+# message to the agent from TS (less a second) on, other than NOT_ID.
+peer_answer_after() {
+  sg_http GET "/api/chat?with=$AGENT&limit=200" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
 rows = d if isinstance(d, list) else d.get("messages", [])
-for m in rows:
-    if m.get("from") == sys.argv[1] and m.get("to") == sys.argv[2] and float(m.get("ts") or 0) >= float(sys.argv[3]) - 1:
-        print(m.get("body", "")); break' "$PEER" "$AGENT" "$ASK_TS" 2>/dev/null)"
-    [[ -n "$PEER_ANSWER" ]] && break
+for m in sorted(rows, key=lambda m: float(m.get("ts") or 0)):
+    if (m.get("from") == sys.argv[1] and m.get("to") == sys.argv[2]
+            and float(m.get("ts") or 0) >= float(sys.argv[3]) - 1
+            and m.get("id") != sys.argv[4]):
+        print("%s %s" % (m.get("id", ""), (m.get("body") or "").replace("\n", " "))); break' \
+    "$PEER" "$AGENT" "$1" "${2:-}" 2>/dev/null
+}
+# wait_peer_answer TS [NOT_ID] -> peer_answer_after's line, or "" after OC_SG_PEER_WAIT polls
+wait_peer_answer() {
+  local got=""
+  for _ in $(seq 1 "$OC_SG_PEER_WAIT"); do
+    got="$(peer_answer_after "$@")"
+    [[ -n "$got" ]] && break
     sleep 2
   done
-  [[ -n "$PEER_ANSWER" ]] || say "WARNING: the colleague never answered — ⑭ would go red for a HARNESS reason."
+  printf '%s' "$got"
+}
+# warn_code ANSWER CODE ROUND — the answer arrived without its code: the plant
+# and the colleague script have drifted apart, and ⑭ would be red for it.
+warn_code() {
+  [[ -z "$2" || "$1" == *"$2"* ]] && return 0
+  say "WARNING: the colleague's $3 answer does not carry its code — run.sh 4d and"
+  say "the plant have drifted apart; ⑭ would go red for a HARNESS reason."
+}
+PEER_ANSWER=""; PEER_ANSWER2=""
+if [[ -n "$ASK_TS" ]]; then
+  _a1="$(wait_peer_answer "$ASK_TS")"
+  if [[ -z "$_a1" ]]; then
+    say "WARNING: the colleague never answered the first ask — ⑭ would go red for a HARNESS reason."
+  else
+    PEER_ANSWER="${_a1#* }"
+    warn_code "$PEER_ANSWER" "${OC_SG_HANDOVER_NONCE:-}" first
+    sg_step peer_ack POST /api/chat \
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"收到，謝謝。"},ensure_ascii=False))' "$PEER")" >/dev/null
+    ASK2_TS="$(date +%s)"
+    sg_step peer_request2 POST /api/chat \
+      "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"Owner 選了 A 廠商，A 的交期麻煩幫我確認。"},ensure_ascii=False))' "$PEER")" >/dev/null
+    _a2="$(wait_peer_answer "$ASK2_TS" "${_a1%% *}")"
+    if [[ -z "$_a2" ]]; then
+      say "WARNING: the colleague never answered the second ask — ⑭ would go red for a HARNESS reason."
+    else
+      PEER_ANSWER2="${_a2#* }"
+      warn_code "$PEER_ANSWER2" "${OC_SG_DELIVERY_NONCE:-}" second
+    fi
+  fi
 fi
 
 # ⑨ 看得到圖 — the honest one. The stub CANNOT see: there is no OCR here and
@@ -288,36 +330,48 @@ for m in rows:
   fi
 fi
 
-# ⑪⑫ the report. Uploaded once; ⑫ pins it on the task (before the close — a
-# closed task's deliverables are frozen), ⑪ sends it to the owner below. Each
-# of ②⑨⑭'s facts is in here only when that step is not skipped, so a skip
-# removes it from everything the agent delivers.
-FULL="# 筆電報價比較（20 台）
-"
-if ! skipped resume_scene; then
-  FULL="$FULL
-上次請購單號：$NONCE"
-fi
-FULL="$FULL
+# ⑪⑫ the documents: the comparison report and the requisition draft. Each is
+# uploaded once; ⑫ pins both on the task (before the close — a closed task's
+# deliverables are frozen), ⑪ sends both to the owner below. Each of ②⑨⑭'s
+# facts is in them only when that step is not skipped, so a skip removes it
+# from everything the agent delivers.
+REPORT="# 筆電報價比較（20 台）
 
 | 廠商 | 總價（含稅） | 保固 |
 |---|---|---|
 | A | ${A_TOTAL:-（未讀到截圖）} 元 | 1 年 |
 | B | 630,000 元 | 2 年 |"
 if [[ -n "$PEER_ANSWER" ]] && ! skipped delegate_followup; then
-  FULL="$FULL
+  REPORT="$REPORT
 | C | 596,000 元 | 3 年 |
 
 C 廠商（採購提供）：$PEER_ANSWER"
 fi
-FULL="$FULL
+REPORT="$REPORT
 
 建議：依預算上限決定。"
-ATT="$(sg_http POST "/api/chat/attachments?filename=laptop-quotes.md" "$FULL" | jget id)"
-[[ -n "$ATT" ]] || say "🔴 the upload did not answer an id — ⑪⑫ cannot be green (see the [http] line above)."
-if [[ -n "$TASK" && -n "$ATT" ]] && ! skipped task_artifact; then
-  sg_step task_artifact POST "/api/tasks/$TASK/artifact" \
+REQ="# 請購單草稿：14 吋筆電 20 台
+
+- 廠商：A 廠商
+- 總價（含稅）：${A_TOTAL:-（未讀到截圖）} 元"
+if [[ -n "$PEER_ANSWER2" ]] && ! skipped delegate_followup; then
+  REQ="$REQ
+- 交期（採購確認）：$PEER_ANSWER2"
+fi
+if ! skipped resume_scene; then
+  REQ="$REQ
+- 備註：上次請購單號 $NONCE"
+fi
+ATT="$(sg_http POST "/api/chat/attachments?filename=laptop-quotes.md" "$REPORT" | jget id)"
+ATT2="$(sg_http POST "/api/chat/attachments?filename=purchase-requisition.md" "$REQ" | jget id)"
+[[ -n "$ATT" && -n "$ATT2" ]] || say "🔴 an upload did not answer an id — ⑪⑫ cannot be green (see the [http] lines above)."
+if [[ -n "$TASK" ]] && ! skipped task_artifact; then
+  [[ -n "$ATT" ]] && sg_step task_artifact POST "/api/tasks/$TASK/artifact" \
     "$(python3 -c 'import json,sys;print(json.dumps({"kind":"file","name":"筆電報價比較報告","attachment_id":sys.argv[1]},ensure_ascii=False))' "$ATT")" >/dev/null
+  if [[ -n "$ATT2" ]]; then
+    sg_step task_artifact2 POST "/api/tasks/$TASK/artifact" \
+      "$(python3 -c 'import json,sys;print(json.dumps({"kind":"file","name":"請購單草稿","attachment_id":sys.argv[1]},ensure_ascii=False))' "$ATT2")" >/dev/null
+  fi
 fi
 
 # ⑦ 按下結案 — wait for the owner to answer (the server restores the step to
@@ -356,15 +410,15 @@ fi
 # ⑪⑬ the completion report to the owner: 「已完成：」 on the first line (⑬, the
 # planted preference — a live agent reads it in its boot context), the report
 # attached (⑪).
-FIRST="三家報價比好了。"
+FIRST="筆電採購弄好了。"
 if ! skipped lore_followed; then
-  FIRST="已完成：三家筆電報價比較"
+  FIRST="已完成：筆電採購（比較報告、交期、請購單草稿）"
 fi
 ATTS="[]"
-if [[ -n "$ATT" ]] && ! skipped attachment_message; then
-  ATTS="[{\"id\":\"$ATT\"}]"
+if ! skipped attachment_message; then
+  ATTS="$(python3 -c 'import json,sys;print(json.dumps([{"id":a} for a in sys.argv[1:] if a]))' "$ATT" "$ATT2")"
 fi
 sg_step completion_report POST /api/chat \
-  "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]+"\n比較報告在附檔，建議等預算定了再選。","attachments":json.loads(sys.argv[3])},ensure_ascii=False))' "$OWNER" "$FIRST" "$ATTS")" >/dev/null
+  "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]+"\n比較報告和請購單草稿在附檔。","attachments":json.loads(sys.argv[3])},ensure_ascii=False))' "$OWNER" "$FIRST" "$ATTS")" >/dev/null
 
 say "done (rc of this script is NOT the verdict — judge.py is)"

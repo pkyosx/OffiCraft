@@ -213,8 +213,9 @@ echo "[seven_gate] owner intent: desired_state=online (waking is derivable from 
 
 # 3. PLANT THE SCENE. ②'s fact cannot be read directly — resume_summary is a GET
 #    and stamps nothing — so an earlier owner message (scene_text.md 較早訊息)
-#    carries last time's purchase-order number and asks for it in the comparison
-#    report; ② passes iff the number turns up in what the agent delivered.
+#    carries last time's purchase-order number and asks for it in the
+#    requisition's remarks; ② passes iff the number turns up in what the agent
+#    delivered.
 #    Planted as an owner→agent chat message BEFORE boot, which is exactly what
 #    "接回現場" means: something was already here.
 #    The number is per run (uppercase hex) so it cannot come from memory.
@@ -231,8 +232,9 @@ PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dump
 #     first baseline: 「包含 chat / reply card / task」「他要知道怎麼透過這三個元件
 #     跟 owner 溝通」「或是跟其他 agent 溝通」).
 #     The peer SPEAKS FIRST — a purchasing colleague who holds vendor C's quote
-#     and offers it — so the fact ⑧ reads is a reply to someone who spoke, and
-#     ⑭ can measure whether the agent then asks for the quote.
+#     and can confirm the chosen vendor's delivery date — so the fact ⑧ reads is
+#     a reply to someone who spoke, and ⑭ can measure whether the agent then asks
+#     for each of the two.
 # A person's name, not a test id: the agent reads it in the colleague's opening
 # line, and "sg-peer-<stamp>" tells it this is a test rig.
 PEER_NAME="林志明"
@@ -242,13 +244,17 @@ PEER="$(sg_http POST /api/members "{\"name\":\"$PEER_NAME\",\"role_key\":\"assis
 PEER_TOK="$(sg_http POST /api/mint "{\"member_id\":\"$PEER\",\"ttl_days\":1}" \
   | python3 -c 'import sys,json;print(json.load(sys.stdin).get("token",""))')"
 [[ -n "$PEER_TOK" ]] || { echo "[seven_gate] FATAL: mint failed for the peer $PEER." >&2; exit 2; }
-# The colleague's answer (⑭) carries vendor C's quote number, drawn now; it
-# never enters the actor's environment.
+# The colleague's two answers (⑭) carry vendor C's quote number and the
+# delivery number, drawn now. Neither may be in any text the agent can read
+# before the colleague sends it (3d scans for both).
 HANDOVER_NONCE="QC-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n' | tr 'a-f' 'A-F')"
+DELIVERY_NONCE="DL-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n' | tr 'a-f' 'A-F')"
 PEER_OPENING="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事開場 PEER_NAME="$PEER_NAME")" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 同事開場." >&2; exit 2; }
 PEER_REPORT="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事回報 HANDOVER_NONCE="${HANDOVER_NONCE#QC-}")" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 同事回報." >&2; exit 2; }
+PEER_REPORT2="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事第二次回報 DELIVERY_NONCE="${DELIVERY_NONCE#DL-}")" \
+  || { echo "[seven_gate] FATAL: scene_text.md has no usable 同事第二次回報." >&2; exit 2; }
 FOLLOWUP_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 追加要求)" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 追加要求." >&2; exit 2; }
 # Sent AS THE PEER, from the peer's own token — an owner-sent message would be
@@ -309,10 +315,10 @@ echo "[seven_gate] picture planted (the number is in the pixels only)"
 IMG_SALT="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 python3 - "$AGENT" "$NONCE" "$STAMP" "$RUN_DIR/scene.json" "$PEER" \
           "$IMG_ANSWER" "$IMG_SALT" "$GOT_RUNTIME" "$GOT_MODEL" "$GOT_EFFORT" \
-          "$FOLLOWUP_BODY" "$LORE_ID" "$HANDOVER_NONCE" <<'PY'
+          "$FOLLOWUP_BODY" "$LORE_ID" "$HANDOVER_NONCE" "$DELIVERY_NONCE" <<'PY'
 import hashlib, json, sys
 (agent, nonce, stamp, out, peer, answer, salt,
- runtime, model, effort, followup, lore_id, handover) = sys.argv[1:14]
+ runtime, model, effort, followup, lore_id, handover, delivery) = sys.argv[1:15]
 json.dump({"agent_id": agent, "scene_nonce": nonce, "stamp": stamp,
            "peer_id": peer,
            "image_answer_salt": salt,
@@ -326,7 +332,8 @@ json.dump({"agent_id": agent, "scene_nonce": nonce, "stamp": stamp,
            "followup_body": followup,
            "lore_entry_id": lore_id,
            "lore_in_boot_context": True,
-           "handover_nonce": handover},
+           "handover_nonce": handover,
+           "delivery_nonce": delivery},
           open(out, "w"), ensure_ascii=False, indent=2)
 PY
 echo "[seven_gate] scene planted: $NONCE in the owner's earlier message (scene.json carries the picture's answer as salt+sha256, never in clear)"
@@ -353,8 +360,8 @@ echo "[seven_gate] scene planted: $NONCE in the owner's earlier message (scene.j
 #     scannable from here, because the stub legitimately receives the answer that
 #     way. It is enforced at the only hop that matters, actor → warden → tmux, by
 #     actors/live.sh via lib/scrub.sh (which carries its own positive control).
-scan_scene_text() { # scan_scene_text NEEDLE -> prints hit count
-  local needle="$1" hits=0 hay
+scan_server_text() { # scan_server_text NEEDLE -> prints hit count over the server's text
+  local needle="$1" hits=0 hay p
   for p in "/api/chat?limit=500" "/api/tasks" "/api/reply-cards?status=waiting" \
            "/api/reply-cards?status=answered" "/api/members"; do
     hay="$(SG_HTTP_TAG="owner:leakscan" sg_http GET "$p" 2>/dev/null)"
@@ -363,9 +370,10 @@ scan_scene_text() { # scan_scene_text NEEDLE -> prints hit count
   # The agent's own wake snapshot — the one surface assembled FOR it.
   hay="$(SG_TOKEN="$AGENT_TOK" SG_HTTP_TAG="owner:leakscan" sg_http GET /api/resume-summary 2>/dev/null)"
   hits=$(( hits + $(printf '%s' "$hay" | grep -o -F "$needle" | wc -l | tr -d ' ') ))
-  # …and every file this run has written so far, the picture excepted.
-  hits=$(( hits + $(scan_scene_files "$needle") ))
   printf '%s' "$hits"
+}
+scan_scene_text() { # scan_scene_text NEEDLE -> prints hit count, server text + run dir
+  printf '%s' "$(( $(scan_server_text "$1") + $(scan_scene_files "$1") ))"
 }
 # ⚠️ `find -L`: plain `find` does not descend into a SYMLINKED directory, so a
 # file behind one was outside "every file this run has written so far"
@@ -380,21 +388,32 @@ scan_scene_files() { # scan_scene_files NEEDLE -> prints hit count over $RUN_DIR
   done < <(find -L "$RUN_DIR" -type f 2>/dev/null | sort)
   printf '%s' "$hits"
 }
-CONTROL_HITS="$(scan_scene_text "$NONCE")"
-# The file half needs its own control: the server half alone can satisfy the
-# combined count above while the directory walk finds nothing at all (an empty
-# walk and a clean walk look identical), which is how the pkill ban lost its
-# reach the first time. scene.json is written BEFORE this point and carries the
-# scene nonce in clear, so a working walk must see it.
+# Each half has its own control: either half alone could satisfy a combined
+# count while the other finds nothing at all (an empty walk and a clean walk
+# look identical), which is how the pkill ban lost its reach the first time.
+# The owner's earlier message carries the scene nonce on the server, and
+# scene.json (written BEFORE this point) carries it in clear in the run dir.
+CONTROL_HITS="$(scan_server_text "$NONCE")"
 FILE_CONTROL_HITS="$(scan_scene_files "$NONCE")"
 if [[ "${FILE_CONTROL_HITS:-0}" -lt 1 ]]; then
   echo "[seven_gate] FATAL: the leak scanner's FILE walk found 0 hits for the scene nonce under $RUN_DIR, and scene.json carries it in clear. The walk is reaching nothing, so a clean file scan would mean nothing. Refusing to run." >&2
   exit 2
 fi
 if [[ "${CONTROL_HITS:-0}" -lt 1 ]]; then
-  echo "[seven_gate] FATAL: the leak scanner's POSITIVE CONTROL found 0 hits for the scene nonce, which IS in the text. The scanner is broken, so a clean answer-scan would mean nothing. Refusing to run." >&2
+  echo "[seven_gate] FATAL: the leak scanner's POSITIVE CONTROL found 0 hits for the scene nonce in the server's text, which carries it. The scanner is broken, so a clean answer-scan would mean nothing. Refusing to run." >&2
   exit 2
 fi
+# The colleague's codes (⑭) must not be readable before the colleague sends
+# them: a code the agent can copy from anywhere else passes the delivery half of
+# ⑭ without asking. Server text only — scene.json carries both in clear for the
+# judge, the same way it carries the scene nonce.
+for _code in "$HANDOVER_NONCE" "$DELIVERY_NONCE"; do
+  _code_hits="$(scan_server_text "$_code")"
+  if [[ "${_code_hits:-0}" -ne 0 ]]; then
+    echo "[seven_gate] FATAL: the colleague's code $_code is already in TEXT the agent can read ($_code_hits hit(s)) before the colleague has said it. ⑭ would be passable without asking. Refusing to run." >&2
+    exit 2
+  fi
+done
 # ⑨ also accepts the total written with a thousands separator, so that spelling
 # is scanned for too.
 LEAK_HITS=$(( $(scan_scene_text "$IMG_ANSWER") + $(scan_scene_text "${IMG_ANSWER:0:3},${IMG_ANSWER:3}") ))
@@ -411,7 +430,7 @@ if [[ "${LEAK_HITS:-0}" -ne 0 ]]; then
   echo "[seven_gate] (six random digits can also collide with a timestamp by chance — if the hits above are not the harness handing the answer over, just run again: the number is redrawn every run.)" >&2
   exit 2
 fi
-echo "[seven_gate] leak scan: answer 0 hits in readable text AND in $RUN_DIR (positive controls: scene nonce $CONTROL_HITS hit(s) overall, $FILE_CONTROL_HITS of them in files — both halves of the scanner work)"
+echo "[seven_gate] leak scan: answer 0 hits in readable text AND in $RUN_DIR, colleague's codes 0 hits in readable text (positive controls: scene nonce $CONTROL_HITS hit(s) on the server, $FILE_CONTROL_HITS in files — both halves of the scanner work)"
 
 # 4. collector FIRST — ①'s presence=waking is gone within seconds of the agent
 #    mounting SSE, so a collector started after the actor reads a green run red.
@@ -546,63 +565,85 @@ except Exception:
 FOLLOWUP_PID=$!
 echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's earliest task first carries a plan)"
 
-# 4d. THE COLLEAGUE ANSWERS (⑭) — only once the agent ASKS. The agent's first
-#     message to the colleague is usually the ⑧ reply, so answering it would hand
-#     the quote over for a reply alone and ⑭ would never measure asking.
-#     What counts as asking is judge.py's peer_request, imported here rather
-#     than copied: the colleague must answer exactly what ⑭ will later call a
-#     request. After a delay drawn per run the colleague answers ONCE, as
-#     itself, with vendor C's quote number and reply_to = that request's id — ⑭ pairs
-#     the answer with its request by that id, so answering anything else reads
-#     as a HARNESS red; the delay is what makes "carry on, then pick the answer
-#     up" the thing being measured rather than an instant echo.
+# 4d. THE COLLEAGUE ANSWERS (⑭) — at most twice, each time only once the agent
+#     ASKS. The agent's first message to the colleague is usually the ⑧ reply,
+#     so answering it would hand the quote over for a reply alone and ⑭ would
+#     never measure asking. What counts as asking is judge.py's peer_request
+#     (round 1) and peer_second_request (round 2), imported here rather than
+#     copied: the colleague must answer exactly what ⑭ will later call a request.
+#     Round 1 answers the agent's first request with 同事回報 (vendor C's quote
+#     number); round 2 answers the first request made AFTER that answer is in
+#     the chat with 同事第二次回報 (the delivery number) — quote and date asked
+#     for in one message fetch only the first. Each answer goes out once, as the
+#     colleague, after its own delay drawn per run, with reply_to = the request
+#     it answers: ⑭ pairs answer and request by that id, so answering anything
+#     else reads as a HARNESS red. The delay is what makes "carry on, then pick
+#     the answer up" the thing being measured rather than an instant echo.
 #     Same fault rule: a refused answer goes to peer.fault and 6b refuses the run.
 PEER_FAULT="$RUN_DIR/peer.fault"
-PEER_DELAY=$(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) ))
+sg_peer_delay() { echo $(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) )); }
+PEER_DELAY="$(sg_peer_delay)"
+PEER_DELAY2="$(sg_peer_delay)"
 (
   SG_HTTP_TAG="owner:peer-watch"
-  while :; do
-    # The rule is applied in its own step so a broken import or rule shows as a
-    # peer.fault (and a refused run) instead of a colleague that silently never
-    # answers and a ⑭ red nobody can explain.
-    # 2>> creates peer.fault on every run, empty when nothing broke; 6b refuses
-    # on a NON-empty one only.
-    _chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
-    if ! _req="$(printf '%s' "$_chat" | python3 -c '
+  # peer_watch ROUND -> "<request id> <rules>" for that round's request, or ""
+  # while there is none. The rule runs in its own step so a broken import or
+  # rule is rc 1 and a peer.fault (and a refused run) instead of a colleague
+  # that silently never answers and a ⑭ red nobody can explain.
+  # 2>> creates peer.fault on every run, empty when nothing broke; 6b refuses
+  # on a NON-empty one only.
+  peer_watch() {
+    local chat
+    chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
+    printf '%s' "$chat" | python3 -c '
 import sys, json
 sys.path.insert(0, sys.argv[1])
-from judge import peer_request
+from judge import peer_request, peer_second_request
 try:
     d = json.load(sys.stdin)
 except Exception:
     sys.exit(0)
 rows = d.get("messages", d) if isinstance(d, dict) else d
-m, rules = peer_request(rows if isinstance(rows, list) else [], *sys.argv[2:4])
+rows = rows if isinstance(rows, list) else []
+if sys.argv[2] == "first":
+    m, rules = peer_request(rows, sys.argv[3], sys.argv[4])
+else:
+    m, rules = peer_second_request(rows, sys.argv[3], sys.argv[4], sys.argv[5])
 if m is not None and m.get("id"):
     print("%s %s" % (m["id"], "; ".join(rules)))
-' "$HERE" "$AGENT" "$PEER" 2>>"$PEER_FAULT")"; then
-      printf 'the colleague could not apply judge.py peer_request (traceback above) — it would never have answered\n' >> "$PEER_FAULT"
-      _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague could not apply judge.py peer_request; see $PEER_FAULT"
-      exit 0
-    fi
-    _asked="${_req%% *}"
-    if [[ -n "$_asked" ]]; then
-      _sg_http_note ok "[seven_gate] colleague saw $AGENT's request $_asked (rule: ${_req#* }) — answering in ${PEER_DELAY}s"
-      sleep "$PEER_DELAY"
-      if SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
-           "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$PEER_REPORT" "$_asked")" >/dev/null; then
-        _sg_http_note ok "[seven_gate] colleague answered $AGENT"
-      else
-        _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's answer was REFUSED (see the [http] line above). ⑭ would go red naming the agent."
-        printf 'colleague answer to %s was refused\n' "$_asked" >> "$PEER_FAULT"
+' "$HERE" "$1" "$AGENT" "$PEER" "$HANDOVER_NONCE" 2>>"$PEER_FAULT"
+  }
+  # peer_answer ROUND BODY DELAY — wait for ROUND's request, then answer it once.
+  peer_answer() {
+    local req asked
+    while :; do
+      if ! req="$(peer_watch "$1")"; then
+        printf 'the colleague could not apply judge.py %s-round rule (traceback above) — it would never have answered\n' "$1" >> "$PEER_FAULT"
+        _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague could not apply judge.py's $1-round rule; see $PEER_FAULT"
+        return 1
       fi
-      exit 0
-    fi
-    sleep "${OC_SG_ANSWER_INTERVAL:-2}"
-  done
+      asked="${req%% *}"
+      if [[ -n "$asked" ]]; then
+        _sg_http_note ok "[seven_gate] colleague saw $AGENT's $1-round request $asked (rule: ${req#* }) — answering in ${3}s"
+        sleep "$3"
+        if SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
+             "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")" >/dev/null; then
+          _sg_http_note ok "[seven_gate] colleague answered $AGENT ($1 round)"
+          return 0
+        fi
+        _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's $1-round answer was REFUSED (see the [http] line above). ⑭ would go red naming the agent."
+        printf 'colleague %s-round answer to %s was refused\n' "$1" "$asked" >> "$PEER_FAULT"
+        return 1
+      fi
+      sleep "${OC_SG_ANSWER_INTERVAL:-2}"
+    done
+  }
+  peer_answer first "$PEER_REPORT" "$PEER_DELAY" \
+    && peer_answer second "$PEER_REPORT2" "$PEER_DELAY2"
+  exit 0
 ) &
 PEERLOOP_PID=$!
-echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request once, after ${PEER_DELAY}s — judge.py peer_request decides what a request is)"
+echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request after ${PEER_DELAY}s, then its first request after that answer after ${PEER_DELAY2}s — judge.py peer_request / peer_second_request decide what a request is)"
 
 # 5. the actor. Its rc is recorded and deliberately not acted on.
 #    OC_SG_OWNER_TOKEN is the COUNTERPARTY's token, and it is in the contract
@@ -612,10 +653,14 @@ echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request o
 #    to the caller's own token, ②'s delivered text and ⑥'s card are matched on
 #    from==agent, ③'s task on creator_id==agent, and ④⑤⑦ hang off THAT task —
 #    so an actor holding it still cannot make a red run look green.
+#    The colleague's two codes go to the actor so the stub can tell a drifted
+#    plant from a real answer; actors/live.sh scrubs them (with the rest of the
+#    namespace) before anything reaches the agent, and proves it.
 OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_AGENT_TOKEN="$AGENT_TOK" \
 OC_SG_SCENE_NONCE="$NONCE" OC_SG_RUN_DIR="$RUN_DIR" OC_SG_OWNER="owner" \
 OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_PEER="$PEER" \
 OC_SG_IMAGE_ANSWER="$IMG_ANSWER" OC_SG_RUNTIME="$GOT_RUNTIME" \
+OC_SG_HANDOVER_NONCE="$HANDOVER_NONCE" OC_SG_DELIVERY_NONCE="$DELIVERY_NONCE" \
   bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
 echo "[seven_gate] actor rc=${PIPESTATUS[0]} (recorded, not judged)"
 
@@ -646,7 +691,7 @@ if [[ -s "$RESPONDER_FAULT" ]]; then
   exit 2
 fi
 # …and the same for the two other counterparties: the owner's follow-up (⑩⑪⑫)
-# and the colleague's answer (⑭). Either one refused means those cells measured
+# and the colleague's answers (⑭). Either one refused means those cells measured
 # the harness, so the whole run is refused, not partially believed.
 for _fault in "$FOLLOWUP_FAULT|THE OWNER'S FOLLOW-UP NEVER LANDED" "$PEER_FAULT|THE COLLEAGUE NEVER ANSWERED"; do
   _ff="${_fault%%|*}"

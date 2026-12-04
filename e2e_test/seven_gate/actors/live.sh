@@ -204,7 +204,8 @@ say "starting ocwarden run (this is the process that will spawn claude)"
 # is spawned. Nothing below the warden needs a harness variable: everything the
 # warden legitimately gets is named on this very line.
 sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" "${OWNER_TOK}" \
-  || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑨."
+    "${OC_SG_HANDOVER_NONCE:-}" "${OC_SG_DELIVERY_NONCE:-}" \
+  || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑨⑭."
 # Identity and pid rules: lib/warden.sh.
 sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
     "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
