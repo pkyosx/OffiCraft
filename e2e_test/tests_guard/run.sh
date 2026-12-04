@@ -3031,9 +3031,9 @@ print("|".join([str(len(t1.get("artifacts") or [])), str("artifacts" in tx),
 ' 2>&1)"
 check "seven_gate: collect.py reads the agent's artifact list (not other tasks'), fetches the blobs of the agent's attachments and deliverables once each, and records the global context and the member's role insight" \
   "1|False|att-art,att-chat|0|GC|INS" "$_sg_col"
-# The owner asks for "a document": a .docx/.xlsx report must be searchable, and a
-# file that is not text (a PDF) must come back as text=None so judge.py can say
-# the search was blind there.
+# The owner asks for "a document": a .docx/.xlsx/.pdf report must be searchable,
+# and a file nothing can read must come back as text=None so judge.py can say the
+# search was blind there.
 _sg_bt="$(cd "$SG_DIR" && python3 -c '
 import io, zipfile, collect
 def ooxml(part, xml):
@@ -3045,11 +3045,21 @@ def ooxml(part, xml):
 docx = collect.blob_text(ooxml("word/document.xml", "<w:p><w:r><w:t>單號 QC-1</w:t></w:r></w:p>"))
 xlsx = collect.blob_text(ooxml("xl/sharedStrings.xml", "<sst><si><t>612,345</t></si></sst>"))
 other = collect.blob_text(ooxml("misc/data.bin", "x"))
-print("|".join([docx, xlsx, str(other), str(collect.blob_text(b"%PDF-1.4\xff\xfe")),
+import os, stat, tempfile
+d = tempfile.mkdtemp()
+fake = os.path.join(d, "pdftotext")
+with open(fake, "w") as f:
+    f.write("#!/bin/sh\nprintf \"總價 547,569 元 QC-2\\n\"\n")
+os.chmod(fake, stat.S_IRWXU)
+collect.PDFTOTEXT = fake
+pdf_read = collect.blob_text(b"%PDF-1.4\xff\xfe")
+collect.PDFTOTEXT = None
+pdf_blind = collect.blob_text(b"%PDF-1.4\xff\xfe")
+print("|".join([docx, xlsx, str(other), pdf_read, str(pdf_blind),
                 collect.blob_text("純文字".encode())]))
 ' 2>&1)"
-check "seven_gate: collect.py reads the words out of a .docx and an .xlsx, and leaves a zip that is not one and a PDF as unreadable (None) rather than guessing" \
-  "單號 QC-1|612,345|None|None|純文字" "$_sg_bt"
+check "seven_gate: collect.py reads the words out of a .docx, an .xlsx and (through pdftotext) a PDF; a zip that is not a document and a PDF on a host without pdftotext stay unreadable (None) rather than guessed" \
+  "單號 QC-1|612,345|None|總價 547,569 元 QC-2|None|純文字" "$_sg_bt"
 
 # ── 22) T-42bb: the collection window must outlast the actor ──────────────────
 #

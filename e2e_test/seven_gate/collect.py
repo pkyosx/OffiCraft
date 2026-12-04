@@ -25,9 +25,12 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import ssl
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -58,17 +61,43 @@ def get(base, token, path):
 # so one large upload cannot balloon the journal; a truncated blob is marked
 # rather than silently shortened.
 BLOB_CAP = 256 * 1024
+# A report exported as PDF or .docx carries fonts and images, so its bytes run
+# far past BLOB_CAP while its words fit easily; only the extracted text is capped.
+RAW_DOC_CAP = 16 * 1024 * 1024
 
 # The owner asks for "a document", so the report may arrive as .docx/.xlsx/.pptx
-# rather than text. Their words live in the XML parts named here; anything else
-# that is not UTF-8 (PDF, images) stays text=None and judge.py says the search
-# was blind there.
+# or .pdf rather than text. OOXML words live in the XML parts named here; a PDF
+# is read with poppler's pdftotext when the host has it. Anything else that is
+# not UTF-8 (images, a PDF on a host without pdftotext) stays text=None and
+# judge.py says the search was blind there.
 _OOXML_PARTS = re.compile(r"^(word/(document|header\d*|footer\d*)\.xml|xl/sharedStrings\.xml"
                           r"|xl/worksheets/[^/]+\.xml|ppt/slides/[^/]+\.xml)$")
 
 
+PDFTOTEXT = shutil.which("pdftotext")
+
+
+def _pdf_text(raw):
+    if not PDFTOTEXT:
+        return None
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(raw)
+        f.flush()
+        try:
+            out = subprocess.run([PDFTOTEXT, "-q", "-enc", "UTF-8", f.name, "-"],
+                                 capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+    if out.returncode != 0:
+        return None
+    text = out.stdout.decode("utf-8", "replace").strip()
+    return text or None
+
+
 def blob_text(raw):
     """Readable text of one blob's bytes, or None."""
+    if raw[:5] == b"%PDF-":
+        return _pdf_text(raw)
     if raw[:2] == b"PK":
         try:
             with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -93,15 +122,19 @@ def get_blob(base, token, att_id):
     try:
         with urllib.request.urlopen(req, timeout=10,
                                     context=ssl.create_default_context()) as resp:
-            raw = resp.read(BLOB_CAP + 1)
+            raw = resp.read(RAW_DOC_CAP + 1)
             mime = resp.headers.get("Content-Type", "")
     except urllib.error.HTTPError as exc:
         return {"_http_error": exc.code}
     except Exception as exc:  # noqa: BLE001
         return {"_error": str(exc)}
-    out = {"mime": mime, "bytes": len(raw), "truncated": len(raw) > BLOB_CAP}
-    out["text"] = None if mime.startswith("image/") else blob_text(raw[:BLOB_CAP])
-    return out
+    is_doc = raw[:5] == b"%PDF-" or raw[:2] == b"PK"
+    body = raw[:RAW_DOC_CAP] if is_doc else raw[:BLOB_CAP]
+    text = None if mime.startswith("image/") else blob_text(body)
+    truncated = len(raw) > (RAW_DOC_CAP if is_doc else BLOB_CAP)
+    if text is not None and len(text) > BLOB_CAP:
+        text, truncated = text[:BLOB_CAP], True
+    return {"mime": mime, "bytes": len(raw), "truncated": truncated, "text": text}
 
 
 def _list(payload, *keys):
