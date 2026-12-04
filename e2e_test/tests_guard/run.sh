@@ -3390,11 +3390,17 @@ check "seven_gate: run.sh 4d posts the colleague's answer with reply_to = the re
 # line in peer-woken.ndjson, the colleague down again, and the original token
 # refused from then on (the real session's report_waking raised the floor).
 # SG4D_MINT_FAIL=1 makes /api/mint answer without a token.
+# SG4D_OTHER_STOP_AFTER=N plays the colleague woken and stopped by someone
+# else after the Nth post: down, last_op=stop at ts 170 (after the opening
+# token's PEER_TOK_AT=160), the original token refused, and no
+# peer-woken.ndjson line. SG4D_WOKEN_SEED is written to peer-woken.ndjson
+# before 4d starts.
 SG4D="$SG_WORK/4d"; mkdir -p "$SG4D"
 _sg_4d_block="$(awk '/^# 4d\./{f=1} f{print} /^PEERLOOP_PID=\$!$/{if(f) exit}' "$SG_DIR/run.sh")"
 _sg_4d() { # _sg_4d NAME CHAT_JSON WAIT_LOOPS -> "<posts, ;-joined>|<loop exited: yes/no>|<peer.fault bytes>"
   local d="$SG4D/$1"
   mkdir -p "$d"; : > "$d/posts.log"; : > "$d/calls.log"; printf '%s' "$2" > "$d/chat.json"
+  [[ -n "${SG4D_WOKEN_SEED:-}" ]] && printf '%s\n' "$SG4D_WOKEN_SEED" > "$d/peer-woken.ndjson"
   FAKE_DIR="$d" SG4D_BLOCK="$_sg_4d_block" SG4D_WAIT="$3" HERE_SG="$SG_DIR" bash -c '
 set -uo pipefail
 sg_http() {
@@ -3413,6 +3419,10 @@ if path == "/api/members/m-peer/force-stop":
 if path == "/api/mint":
     call("mint")
     print(json.dumps({} if os.environ.get("SG4D_MINT_FAIL") == "1" else {"token": "peer-tok2"}))
+    sys.exit(0)
+if path == "/api/members/m-peer" and os.path.exists(os.path.join(d, "other-stop")):
+    print(json.dumps({"id": "m-peer", "desired_state": "offline", "presence": "offline",
+                      "last_op": "stop", "last_op_at": 170.0}))
     sys.exit(0)
 if path == "/api/members/m-peer":
     wake = int(os.environ.get("SG4D_WAKE_AFTER") or 0)
@@ -3441,6 +3451,8 @@ chat.append(m)
 json.dump(chat, open(p, "w", encoding="utf-8"), ensure_ascii=False)
 open(os.path.join(d, "posts.log"), "a", encoding="utf-8").write(
     "%s>%s:%s\n" % (m["id"], m["reply_to"], m["body"][:2]))
+if os.environ.get("SG4D_OTHER_STOP_AFTER") == str(n):
+    open(os.path.join(d, "floor"), "w").close(); open(os.path.join(d, "other-stop"), "w").close()
 if os.environ.get("SG4D_LIVE_RECLAIM_AFTER") == str(n):
     open(os.path.join(d, "floor"), "w").close()
     open(os.path.join(d, "peer-woken.ndjson"), "a").write(json.dumps(
@@ -3451,7 +3463,7 @@ PY
 }
 _sg_http_note() { :; }
 . "$HERE_SG/lib/peerwake.sh"
-HERE="$HERE_SG" RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_TOK=peer-tok
+HERE="$HERE_SG" RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_TOK=peer-tok PEER_TOK_AT=160.0
 PEER_REPORT="QC 報價單號 QC-5EED5EED" PEER_REPORT2="DL 交期確認單號 DL-7A11D0CE"
 HANDOVER_NONCE=QC-5EED5EED OC_SG_PEER_DELAY_MIN=0 OC_SG_PEER_DELAY_MAX=0 OC_SG_ANSWER_INTERVAL=0.2
 eval "$SG4D_BLOCK" >/dev/null
@@ -3554,9 +3566,9 @@ print("%d|%s|%s" % (len(rows), r.get("ok"), r.get("stopped_ts")))' "$SG4D/stuck/
   # check: the fault carries the state re-read after the refusal.
   _sg_rf="$(SG4D_REFUSE_POST=2 _sg_4d late "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
   case "$_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" in
-    "p1>q:QC;|yes|"[1-9]*"|"*"second-round answer to s was refused; colleague state now: desired=online presence=online last_op=start; no reclaim had stopped it"*)
-      ok "seven_gate: run.sh 4d writes the colleague's state re-read after a refused answer, and that no reclaim had stopped it, into peer.fault (a wake between the check and the post is visible)" ;;
-    *) bad "seven_gate: run.sh 4d with the answer refused after a late wake: want the first answer and a peer.fault naming desired=online presence=online last_op=start, got: $_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" ;;
+    "p1>q:QC;|yes|"[1-9]*"|"*"second-round answer to s was refused; its token was minted at ts=160.0; colleague state now: desired=online presence=online last_op=start last_op_at=150.0; peer-woken.ndjson has no reclaim by the harness"*)
+      ok "seven_gate: run.sh 4d writes the token's mint time, the colleague's state re-read after a refused answer (last_op, last_op_at) and that the harness logged no reclaim into peer.fault (a wake between the check and the post is visible)" ;;
+    *) bad "seven_gate: run.sh 4d with the answer refused after a late wake: want the first answer and a peer.fault naming the token's ts=160.0, desired=online presence=online last_op=start last_op_at=150.0, got: $_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" ;;
   esac
   # live.sh's reclaim (no mint) stopped the colleague after the first answer
   # while 4d kept running: 4d's own check finds it down, yet the original
@@ -3576,6 +3588,17 @@ print("%d|%s|%s" % (len(rows), r.get("ok"), r.get("stopped_ts")))' "$SG4D/stuck/
       ok "seven_gate: …and an answer refused after that re-mint says the reclaim's stop time and that 4d had re-minted since" ;;
     *) bad "seven_gate: the refused answer after a reclaim does not say the reclaim's time and the re-mint: $(cat "$SG4D/remintrefused/peer.fault" 2>/dev/null)" ;;
   esac
+  # The agent woke the colleague and something other than the harness stopped
+  # it: no reclaim line, but its last_op_at is after the opening token's mint.
+  _sg_os="$(SG4D_OTHER_STOP_AFTER=1 _sg_4d otherstop "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d mints before an answer when the colleague's last_op_at is after its token's mint time with no reclaim logged, and posts with the new token" \
+    "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;mint;post:p2:peer-tok2;|no" \
+    "$_sg_os|$(tr "\n" ";" < "$SG4D/otherstop/calls.log")|$([[ -e "$SG4D/otherstop/peer-woken.ndjson" ]] && echo yes || echo no)"
+  # A not-ok line (a reclaim that failed) is not a stop 4d has to mint over.
+  _sg_nk="$(SG4D_WOKEN_SEED='{"seen_ts": 55.0, "state_seen": "online online", "started_op_at": null, "stopped_ts": null, "ok": false, "why": "it did not stop within 60s"}' \
+    _sg_4d notok "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d does not count a not-ok peer-woken.ndjson line as a reclaim — no mint, both answers on the original token" \
+    "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;post:p2:peer-tok;" "$_sg_nk|$(tr "\n" ";" < "$SG4D/notok/calls.log")"
 fi
 # lib/peerwake.sh on its own, and actors/live.sh's EXIT trap, against a fake
 # server: the colleague's member row comes from NAME/state ("desired presence
@@ -3679,6 +3702,8 @@ case "$(_sg_pw_fault notoken)" in
   *"minting a new token for it failed"*) ok "seven_gate: …and the fault says the mint failed" ;;
   *) bad "seven_gate: the token-less mint fault does not say the mint failed: $(_sg_pw_fault notoken)" ;;
 esac
+check "seven_gate: sg_peer_reclaim releases peer-reclaim.lock when the read is refused, force-stop is refused or the mint fails" \
+  "no|no|no" "$(for c in refused stoprefused notoken; do [[ -e "$SGPW/$c/peer-reclaim.lock" ]] && printf yes || printf no; [[ "$c" == notoken ]] || printf '|'; done)"
 check "seven_gate: sg_peer_reclaim nomint: stopped is success, no token printed, no mint call" \
   "0||no|get:owner-tok;force-stop:owner-tok;get:owner-tok;" \
   "$(SGPW_MODE=nomint _sg_pw nomint "online online start" "offline offline stop" "$_sg_rc")|$(_sg_pw_calls nomint)"
@@ -3751,9 +3776,8 @@ check "seven_gate: two reclaims at once force-stop the colleague once, log one w
   "1|1|no|no" \
   "$(grep -c '^force-stop' "$SGPW/concurrent/calls.log")|$(grep -c . "$SGPW/concurrent/woken" 2>/dev/null)|$([[ -s "$SGPW/concurrent/fault" ]] && echo yes || echo no)|$([[ -e "$SGPW/concurrent/peer-reclaim.lock" ]] && echo yes || echo no)"
 # The stop wait is a wall-clock deadline: reads that hang are cut to the time
-# left, so OC_SG_PEER_STOP_WAIT=2 against 3s reads ends in ~3s (a poll count
-# with 10s reads took ~8s). The 6s bar leaves room for a loaded machine; the
-# max-time check below is the exact one.
+# left, so OC_SG_PEER_STOP_WAIT=2 against 3s reads ends in ~3s. The 6s bar
+# leaves room for a loaded machine; the max-time check below is the exact one.
 _sg_t0="$(python3 -c 'import time; print(time.time())')"
 _sg_slow="$(SGPW_REALTIME=1 FAKE_SLOW_GET=3 OC_SG_PEER_STOP_WAIT=2 _sg_pw slow "online online start" "" "$_sg_rc")"
 _sg_el="$(python3 -c 'import sys, time; print("%.1f" % (time.time() - float(sys.argv[1])))' "$_sg_t0")"
@@ -5348,7 +5372,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=714
+PASS_FLOOR=717
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

@@ -242,6 +242,10 @@ PEER_NAME="林志明"
 PEER="$(sg_http POST /api/members "{\"name\":\"$PEER_NAME\",\"role_key\":\"assistant\"}" \
   | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d.get("id") or d.get("member",{}).get("id",""))')"
 [[ -n "$PEER" ]] || { echo "[seven_gate] FATAL: could not hire the peer agent — ⑦ could only ever be red, and red for a HARNESS reason." >&2; exit 2; }
+# Read before the request: 4d (lib/peerwake.sh) trusts this token only against
+# colleague operations later than this, and an earlier stamp can only cost a
+# spare mint.
+PEER_TOK_AT="$(_sg_peer_now)"
 PEER_TOK="$(sg_http POST /api/mint "{\"member_id\":\"$PEER\",\"ttl_days\":1}" \
   | python3 -c 'import sys,json;print(json.load(sys.stdin).get("token",""))')"
 [[ -n "$PEER_TOK" ]] || { echo "[seven_gate] FATAL: mint failed for the peer $PEER." >&2; exit 2; }
@@ -605,12 +609,16 @@ echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's 
 #     is force-stopped and re-minted first (lib/peerwake.sh), and one that
 #     cannot be is a peer.fault — the old token would be refused anyway. This
 #     loop outlives the actor, so live.sh's reclaim (no mint) can stop the
-#     colleague before an answer: any ok line in peer-woken.ndjson that the
-#     current token does not post-date is minted over before the post, and a
-#     failed mint is a peer.fault naming that reclaim. A refused answer records
-#     the colleague's state read right after and whether a reclaim had stopped
-#     it and 4d re-minted since, so a wake between that check and the post
-#     shows in the fault.
+#     colleague before an answer, and the agent can stop a colleague it woke
+#     with no reclaim at all. So before the post 4d also mints when
+#     peer-woken.ndjson has an ok line the current token does not post-date,
+#     or when the colleague's last_op_at (read after the reclaim) is later than
+#     PEER_TOK_AT, the time the current token was minted — or cannot be read.
+#     It never posts on a token known stale; a failed mint is a peer.fault
+#     saying why the mint was needed. A refused answer records the token's
+#     mint time, the colleague's state read right after (last_op, last_op_at)
+#     and whether a reclaim had stopped it and 4d re-minted since, so a wake
+#     between that check and the post shows in the fault.
 PEER_FAULT="$RUN_DIR/peer.fault"
 sg_peer_delay() { echo $(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) )); }
 PEER_DELAY="$(sg_peer_delay)"
@@ -644,11 +652,12 @@ if m is not None and m.get("id"):
     print("%s %s" % (m["id"], "; ".join(rules)))
 ' "$HERE" "$1" "$AGENT" "$PEER" "$HANDOVER_NONCE" 2>>"$PEER_FAULT"
   }
-  # ok lines of peer-woken.ndjson that PEER_TOK was minted after.
+  # ok lines of peer-woken.ndjson that PEER_TOK was minted after; PEER_TOK_AT
+  # (set with the opening token) is when it was minted.
   PEER_MINTED_AT=0
   # peer_answer ROUND BODY DELAY — wait for ROUND's request, then answer it once.
   peer_answer() {
-    local req asked tok resp now before woke woke_ts rec
+    local req asked tok resp now before woke woke_ts rec why st at
     local -a s
     while :; do
       if ! req="$(peer_watch "$1")"; then
@@ -663,15 +672,30 @@ if m is not None and m.get("id"):
         # Not retried: a refusal after this is the refused path below.
         read -r before _ <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
         tok="$(sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" "$PEER_FAULT")" || return 1
-        if [[ -n "$tok" ]]; then PEER_TOK="$tok"; PEER_MINTED_AT=$(( before + 1 )); fi
         read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
+        if [[ -n "$tok" ]]; then
+          # The reclaim's own line: its stopped_ts precedes its mint.
+          PEER_TOK="$tok"; PEER_MINTED_AT=$(( before + 1 )); PEER_TOK_AT="$woke_ts"
+        fi
+        why=""
         if (( woke > PEER_MINTED_AT )); then
+          why="a reclaim had stopped the colleague at ts=$woke_ts after 4d last minted"
+        elif ! st="$(_sg_peer_state "$PEER")"; then
+          why="the colleague's state could not be read, so whether it ran after 4d's token was minted (ts=$PEER_TOK_AT) is unknown"
+        else
+          read -r -a s <<<"$st"
+          if [[ "${s[3]}" != - ]] && awk -v a="${s[3]}" -v b="$PEER_TOK_AT" 'BEGIN { exit !(a + 0 > b + 0) }'; then
+            why="the colleague's last operation (${s[2]} at ts=${s[3]}) is later than 4d's token (minted at ts=$PEER_TOK_AT)"
+          fi
+        fi
+        if [[ -n "$why" ]]; then
+          at="$(_sg_peer_now)"
           if ! tok="$(sg_peer_mint "$PEER")"; then
-            printf 'a reclaim had stopped the colleague at ts=%s after 4d last minted, so its token may be refused, and minting a fresh one for the %s-round answer failed (see the [http] line above)\n' "$woke_ts" "$1" >> "$PEER_FAULT"
+            printf '%s, so its token may be refused, and minting a fresh one for the %s-round answer failed (see the [http] line above)\n' "$why" "$1" >> "$PEER_FAULT"
             _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's re-mint before its $1-round answer failed; see $PEER_FAULT"
             return 1
           fi
-          PEER_TOK="$tok"; PEER_MINTED_AT="$woke"
+          PEER_TOK="$tok"; PEER_MINTED_AT="$woke"; PEER_TOK_AT="$at"
         fi
         if resp="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
              "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")")"; then
@@ -682,19 +706,19 @@ if m is not None and m.get("id"):
         _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's $1-round answer was REFUSED (see the [http] line above). ⑭ would go red naming the agent."
         if now="$(_sg_peer_state "$PEER")"; then
           read -r -a s <<<"$now"
-          now="desired=${s[0]} presence=${s[1]} last_op=${s[2]}"
+          now="desired=${s[0]} presence=${s[1]} last_op=${s[2]} last_op_at=${s[3]}"
         else
           now="unreadable (see the [http] line above)"
         fi
         read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
         if (( woke == 0 )); then
-          rec="no reclaim had stopped it"
+          rec="peer-woken.ndjson has no reclaim by the harness"
         elif (( PEER_MINTED_AT >= woke )); then
           rec="a reclaim had stopped it at ts=$woke_ts, and 4d had re-minted since"
         else
           rec="a reclaim had stopped it at ts=$woke_ts, and 4d had not re-minted since"
         fi
-        printf 'colleague %s-round answer to %s was refused; colleague state now: %s; %s\n' "$1" "$asked" "$now" "$rec" >> "$PEER_FAULT"
+        printf 'colleague %s-round answer to %s was refused; its token was minted at ts=%s; colleague state now: %s; %s\n' "$1" "$asked" "$PEER_TOK_AT" "$now" "$rec" >> "$PEER_FAULT"
         return 1
       fi
       sleep "${OC_SG_ANSWER_INTERVAL:-2}"

@@ -22,8 +22,10 @@
 # needs the token); actors/live.sh before it kills the warden (no mint); run.sh
 # step 6 only checks the colleague is down. force-stop only asks the warden to
 # end the session, so a reclaim after the warden is gone can only time out.
-# 4d keeps answering after live.sh's reclaim, so before each post it also
-# mints when peer-woken.ndjson holds an ok line its token does not post-date.
+# 4d keeps answering after live.sh's reclaim, and the agent may stop a
+# colleague it woke, so before each post 4d also mints when peer-woken.ndjson
+# holds an ok line its token does not post-date, or when the colleague's
+# last_op_at is later than its token's mint time.
 # The two reclaims share RUN_DIR/peer-reclaim.lock: run concurrently, both
 # would force-stop and both would log the same wake.
 #
@@ -186,15 +188,15 @@ _sg_peer_reclaim_locked() {
   if ! SG_HTTP_TAG="owner:peer-stop" _sg_peer_http POST "/api/members/$peer/force-stop" '{}' >/dev/null; then
     why="force-stop was refused (see the [http] line above); session member-$peer may remain"
   else
-    # A deadline, not a poll count: against a server that answers slowly, a
-    # count of polls each allowed 10s waits up to 11x the limit.
+    # Each read is cut to the seconds left, and the sleep is skipped once the
+    # deadline has passed, so the wait ends less than 1s after it.
     deadline=$(( $(_sg_peer_clock) + limit ))
     while left=$(( deadline - $(_sg_peer_clock) )); (( left > 0 )); do
-      sleep 1
       if st="$(_sg_peer_state "$peer" $(( left < 10 ? left : 10 )))"; then
         read -r -a s2 <<<"$st"
         if _sg_peer_down "${s2[0]}" "${s2[1]}"; then stopped="$(_sg_peer_now)"; break; fi
       fi
+      if (( $(_sg_peer_clock) < deadline )); then sleep 1; fi
     done
     if [[ -z "$stopped" ]]; then
       why="it did not stop within ${limit}s; session member-$peer may remain"
