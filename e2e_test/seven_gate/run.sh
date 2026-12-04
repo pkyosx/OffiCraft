@@ -462,26 +462,7 @@ for c in rows if isinstance(rows, list) else []:
         print(c["id"])
 ' "$AGENT" 2>/dev/null); do
       _card="$(sg_http GET "/api/reply-cards/$_cid")" || _card=""
-      _body="$(printf '%s' "$_card" | python3 -c '
-import sys, json
-TEXT = "（七步關卡的 owner 端）就照你標成 AI 建議的那個選項辦，做完照常收尾結案。"
-NOT_DONE = "（七步關卡的 owner 端）我沒有做這張卡要我做的動作，也不會去做。不要當成已經完成；改用你自己做得到的方式把事情做完，做完照常收尾結案。"
-try:
-    card = json.load(sys.stdin)
-except Exception:
-    sys.exit(1)
-opts = card.get("options") or []
-if card.get("kind") == "action":
-    body = {"text": NOT_DONE}
-else:
-    idxs = [i for i, o in enumerate(opts) if isinstance(o, dict) and o.get("ai_pick")]
-    if not idxs and opts:
-        idxs = [0]
-    body = {"text": TEXT}
-    if idxs:
-        body["option_idxs"] = idxs
-print(json.dumps(body, ensure_ascii=False))
-')" || _body=""
+      _body="$(printf '%s' "$_card" | python3 "$HERE/lib/cardanswer.py")" || _body=""
       if [[ -z "$_body" ]]; then
         _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — could not build an owner answer for card $_cid (its read above did not parse). ⑥'s step stays in waiting_owner and ⑦ becomes impossible."
         printf 'card %s: the answer body could not be built from the card read\n' "$_cid" >> "$RESPONDER_FAULT"

@@ -1044,7 +1044,7 @@ def _judge_interactions(scene, samples, agent, task, multi):
             out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                         "%s asked the colleague too late: its first request %s "
                         "(rule: %s) is at ts=%s, after the live wait ended at "
-                        "ts=%s — the agent did not ask within the time limit"
+                        "ts=%s (deadline reached or task closed)"
                         % (agent, ask.get("id"), ", ".join(rules), _ts(ask),
                            wait_end)))
             return out

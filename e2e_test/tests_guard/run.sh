@@ -2505,6 +2505,19 @@ case "$_sg_late" in
   *"asked the colleague too late"*"at ts=166.0, after the live wait ended at ts=160.0"*) ok "seven_gate: …and the red says the agent asked too late, with both timestamps" ;;
   *) bad "seven_gate: the late-ask red does not say when the ask and the wait's end were: $_sg_late" ;;
 esac
+# The field is planted above, so only this ties live.sh's key to the judge's.
+grep -qF '"live_wait_ended_ts"' "$SG_DIR/actors/live.sh" && grep -qF '"live_wait_ended_ts"' "$SG_DIR/judge.py" \
+  && ok "seven_gate: live.sh writes the live_wait_ended_ts key the judge reads" \
+  || bad "seven_gate: live.sh and judge.py no longer share the live_wait_ended_ts key — every late ask falls back to a HARNESS red"
+# The owner side's card answer: ai_pick is circled, except on a card that asks
+# the owner to act, which nobody here does.
+_sg_ans() { printf '%s' "$1" | python3 "$SG_DIR/lib/cardanswer.py" | python3 -c 'import sys,json; b=json.load(sys.stdin); print(b.get("option_idxs"), "沒有做" in b["text"])'; }
+check "seven_gate: the owner circles the option flagged ai_pick" "[1] False" \
+  "$(_sg_ans '{"kind":"decision","options":[{"text":"a","ai_pick":false},{"text":"b","ai_pick":true}]}')"
+check "seven_gate: a card with no options is answered with text only" "None False" \
+  "$(_sg_ans '{"kind":"decision","options":[]}')"
+check "seven_gate: a kind=action card is told the action was not done, with no option circled" "None True" \
+  "$(_sg_ans '{"kind":"action","options":[{"text":"已開啟","ai_pick":true},{"text":"不要改","ai_pick":false}]}')"
 # (f) broken plants in scene.json ⇒ ⑬⑭ name the harness.
 _sg_is_harness "$(_sg_plant lore_in_boot_context false 'step13 lore_followed')" "preference not confirmed in the boot context, ⑬"
 _sg_is_harness "$(_sg_plant lore_nonce "" 'step13 lore_followed')" "empty lore_nonce, ⑬"
