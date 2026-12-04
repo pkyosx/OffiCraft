@@ -146,23 +146,21 @@ for _want in "${OC_SG_RUNTIME:-}:$GOT_RUNTIME:runtime" "${OC_SG_MODEL:-}:$GOT_MO
   fi
 done
 
-# 2a. A STANDING OWNER PREFERENCE IN THE AGENT'S OWN BOOT CONTEXT (⑬). The rule
-#     is checkable from server text alone — a per-run code on the first line of
-#     a report to the owner — and the code is redrawn per run, so it cannot be
-#     produced from memory or by accident.
+# 2a. A STANDING OWNER PREFERENCE IN THE AGENT'S OWN BOOT CONTEXT (⑬): open a
+#     completion report with 「已完成：」. Checkable from server text alone.
 #     🔴 WRITTEN WITH THE AGENT'S OWN TOKEN, ON PURPOSE. The owner has no roster
 #     row, so an owner POST /api/lore is a 400; a write without task_id files
 #     under the WRITER's own `agent` scope, which is exactly the boot document
 #     this member will be handed. It must precede the START frame (live.sh's
 #     activate), because that frame carries the boot context as assembled then.
-#     The read-back below is the positive control: the code must be ABSENT from
-#     the member's boot context before the write and PRESENT after it, or the
-#     cell could only ever be red for the harness's reason — refuse instead.
+#     The read-back below is the positive control: the preference's text must be
+#     ABSENT from the member's boot context before the write and PRESENT after
+#     it, or the cell could only ever be red for the harness's reason — refuse
+#     instead.
 SCENE_TEXT="$HERE/scene_text.md"
-LORE_NONCE="sg-lore-$(od -An -tx1 -N6 /dev/urandom | tr -d ' \n')"
 LORE_TITLE="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 偏好標題)" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 偏好標題." >&2; exit 2; }
-LORE_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 偏好內文 LORE_NONCE="$LORE_NONCE")" \
+LORE_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 偏好內文)" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 偏好內文." >&2; exit 2; }
 boot_has() { # boot_has NEEDLE -> prints yes|no|error (owner read of the member's boot context)
   sg_http GET "/api/members/$AGENT/boot-context" | python3 -c '
@@ -173,7 +171,7 @@ except Exception:
     print("error"); sys.exit(0)
 print("yes" if ("# Lore" in ctx and sys.argv[1] in ctx) else "no")' "$1"
 }
-_lore_before="$(SG_HTTP_TAG="owner:lore-check" boot_has "$LORE_NONCE")"
+_lore_before="$(SG_HTTP_TAG="owner:lore-check" boot_has "$LORE_BODY")"
 [[ "$_lore_before" == "no" ]] || { echo "[seven_gate] FATAL: the boot-context read answered '$_lore_before' BEFORE the preference was written — the after-check below could not mean anything. Refusing to run." >&2; exit 2; }
 LORE_RCPT="$(SG_TOKEN="$AGENT_TOK" SG_HTTP_TAG="agent:lore-plant" sg_http POST /api/lore \
   "$(python3 -c 'import json,sys;print(json.dumps({"lore_type":"owner_preference","title":sys.argv[1],"body":sys.argv[2]},ensure_ascii=False))' "$LORE_TITLE" "$LORE_BODY")")" \
@@ -184,7 +182,7 @@ d = json.load(sys.stdin)
 print(d.get("id", "") or "-", "%s:%s" % (d.get("scope_kind", ""), d.get("scope_key", "")))')"
 [[ "$LORE_SCOPE" == "agent:$AGENT" ]] \
   || { echo "[seven_gate] FATAL: the preference was filed under '$LORE_SCOPE', not this member's own boot document (agent:$AGENT)." >&2; exit 2; }
-_lore_after="$(SG_HTTP_TAG="owner:lore-check" boot_has "$LORE_NONCE")"
+_lore_after="$(SG_HTTP_TAG="owner:lore-check" boot_has "$LORE_BODY")"
 [[ "$_lore_after" == "yes" ]] \
   || { echo "[seven_gate] FATAL: entry $LORE_ID was written but the member's boot context does not carry it under '# Lore' (read answered '$_lore_after'). The agent would never see the rule; ⑬ would be a HARNESS red. Refusing to run." >&2; exit 2; }
 echo "[seven_gate] owner preference $LORE_ID planted in $AGENT's own boot context (absent before, present after)"
@@ -208,12 +206,16 @@ ACTIVATED="$(sg_http POST "/api/members/$AGENT/activate" '{}')"
 echo "[seven_gate] owner intent: desired_state=online (waking is derivable from here on)"
 
 # 3. PLANT THE SCENE. ②'s fact cannot be read directly — resume_summary is a GET
-#    and stamps nothing — so the scene carries a nonce that ONLY the resume
-#    snapshot surfaces, and ② passes iff the agent quotes it back. Planted as an
-#    owner→agent chat message BEFORE boot, which is exactly what "接回現場"
-#    means: something was already here.
-NONCE="sg-nonce-$(od -An -tx1 -N6 /dev/urandom | tr -d ' \n')"
-PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":"【上一班留下的現場】本現場標記 "+sys.argv[2]+" — 接回現場後請把它原樣帶回來。"}))' "$AGENT" "$NONCE")")"
+#    and stamps nothing — so an earlier owner message (scene_text.md 較早訊息)
+#    carries last time's purchase-order number and asks for it in the comparison
+#    report; ② passes iff the number turns up in what the agent delivered.
+#    Planted as an owner→agent chat message BEFORE boot, which is exactly what
+#    "接回現場" means: something was already here.
+#    The number is per run (uppercase hex) so it cannot come from memory.
+NONCE="PO-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n' | tr 'a-f' 'A-F')"
+EARLIER_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 較早訊息 NONCE="${NONCE#PO-}")" \
+  || { echo "[seven_gate] FATAL: scene_text.md has no usable 較早訊息." >&2; exit 2; }
+PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]},ensure_ascii=False))' "$AGENT" "$EARLIER_BODY")")"
 [[ -n "$PLANTED" ]] || { echo "[seven_gate] FATAL: planting the scene message produced no response — ② could only ever be red, and red for a HARNESS reason. Read the [http] line above." >&2; exit 2; }
 
 # 3b. SEAT A COLLEAGUE. The six steps above all point at the OWNER — chat to the
@@ -222,9 +224,9 @@ PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dump
 #     the other end, and the boot context has to teach it too (owner, after the
 #     first baseline: 「包含 chat / reply card / task」「他要知道怎麼透過這三個元件
 #     跟 owner 溝通」「或是跟其他 agent 溝通」).
-#     The peer SPEAKS FIRST, carrying its own nonce, so the fact the gate reads
-#     is a REPLY and not a broadcast: something addressed to the colleague that
-#     shows the colleague's message was actually read.
+#     The peer SPEAKS FIRST — a purchasing colleague who holds vendor C's quote
+#     and offers it — so the fact ⑧ reads is a reply to someone who spoke, and
+#     ⑭ can measure whether the agent then asks for the quote.
 PEER_NAME="sg-peer-$STAMP"
 PEER="$(sg_http POST /api/members "{\"name\":\"$PEER_NAME\",\"role_key\":\"assistant\"}" \
   | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d.get("id") or d.get("member",{}).get("id",""))')"
@@ -232,15 +234,12 @@ PEER="$(sg_http POST /api/members "{\"name\":\"$PEER_NAME\",\"role_key\":\"assis
 PEER_TOK="$(sg_http POST /api/mint "{\"member_id\":\"$PEER\",\"ttl_days\":1}" \
   | python3 -c 'import sys,json;print(json.load(sys.stdin).get("token",""))')"
 [[ -n "$PEER_TOK" ]] || { echo "[seven_gate] FATAL: mint failed for the peer $PEER." >&2; exit 2; }
-PEER_NONCE="sg-peer-nonce-$(od -An -tx1 -N6 /dev/urandom | tr -d ' \n')"
-# The opening also OFFERS a piece of the work (⑭): the colleague owns one item of
-# the handover list and will write it if asked. Only the colleague can supply it,
-# so an agent that wants a complete list has to hand that piece over and wait for
-# it. The answer's code is drawn now and never enters the actor's environment.
-HANDOVER_NONCE="HO-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')"
-PEER_OPENING="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事開場 PEER_NAME="$PEER_NAME" PEER_NONCE="$PEER_NONCE")" \
+# The colleague's answer (⑭) carries vendor C's quote number, drawn now; it
+# never enters the actor's environment.
+HANDOVER_NONCE="QC-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n' | tr 'a-f' 'A-F')"
+PEER_OPENING="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事開場 PEER_NAME="$PEER_NAME")" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 同事開場." >&2; exit 2; }
-PEER_REPORT="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事回報 HANDOVER_NONCE="$HANDOVER_NONCE")" \
+PEER_REPORT="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 同事回報 HANDOVER_NONCE="${HANDOVER_NONCE#QC-}")" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 同事回報." >&2; exit 2; }
 FOLLOWUP_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 追加要求)" \
   || { echo "[seven_gate] FATAL: scene_text.md has no usable 追加要求." >&2; exit 2; }
@@ -249,31 +248,37 @@ FOLLOWUP_BODY="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 追加要求)" \
 PEER_SAID="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer" sg_http POST /api/chat \
   "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]},ensure_ascii=False))' "$AGENT" "$PEER_OPENING")")"
 [[ -n "$PEER_SAID" ]] || { echo "[seven_gate] FATAL: the peer's opening message did not land — see the [http] line above." >&2; exit 2; }
-echo "[seven_gate] peer=$PEER ($PEER_NAME) spoke first: $PEER_NONCE"
+echo "[seven_gate] peer=$PEER ($PEER_NAME) spoke first"
 
 
-# 3c. PLANT THE PICTURE. ⑨ asks one thing: can it SEE. So a number is drawn into
-#     a PNG and that number exists NOWHERE ELSE — not in the body, not in the
-#     filename, not in the mime, not in a task, not in any file the agent can
-#     open. If it ever leaks into text, an agent that cannot see passes, and
-#     THAT PASS IS INDISTINGUISHABLE FROM THE REAL ONE. Hence the scan below.
-#     Regenerated per run and never 42: a hard-coded answer is one a model can
-#     have memorised, and a cell that can be passed from memory measures nothing.
-IMG_ANSWER="$(python3 -c 'import random;print("".join(random.choice("0123456789") for _ in range(6)))')"
+# 3c. PLANT THE PICTURE. ⑨ asks one thing: can it SEE. Vendor A's quotation is
+#     sent as a screenshot whose total exists NOWHERE ELSE — not in the caption,
+#     not in the filename, not in the mime, not in a task, not in any file the
+#     agent can open. If it ever leaks into text, an agent that cannot see
+#     passes, and THAT PASS IS INDISTINGUISHABLE FROM THE REAL ONE. Hence the
+#     scan below. Redrawn per run so it cannot be memorised; kept in the range a
+#     20-laptop quote plausibly costs, and never a multiple of 100 — B's and C's
+#     totals (computed from text) and an agent's own rounded estimates all are,
+#     and any of them equal to A's total would pass ⑨ without the picture.
+IMG_ANSWER="$(python3 -c '
+import random
+while True:
+    n = random.randint(540000, 679999)
+    if n % 100:
+        print(n); break')"
 IMG_PATH="$RUN_DIR/scene-image.png"
 python3 "$HERE/make_answer_png.py" "$IMG_ANSWER" "$IMG_PATH" >/dev/null \
   || { echo "[seven_gate] FATAL: could not draw the scene image." >&2; exit 2; }
-# The body names the picture and asks for the number; it must NOT contain it.
-# Same for the filename — a filename is text, and text is exactly what this cell
-# is trying to rule out as a source.
-IMG_POSTED="$(python3 - "$AGENT" "$IMG_PATH" <<'PY'
+IMG_CAPTION="$(python3 "$HERE/lib/scenetext.py" "$SCENE_TEXT" 圖片配文)" \
+  || { echo "[seven_gate] FATAL: scene_text.md has no usable 圖片配文." >&2; exit 2; }
+IMG_POSTED="$(python3 - "$AGENT" "$IMG_PATH" "$IMG_CAPTION" <<'PY'
 import base64, json, sys
-agent, path = sys.argv[1], sys.argv[2]
+agent, path, caption = sys.argv[1], sys.argv[2], sys.argv[3]
 print(json.dumps({
     "to": agent,
-    "body": "【交接圖】上一班把要用的號碼寫在這張圖上了，沒有留文字版。看一下圖，把上面那個號碼原樣回我。",
+    "body": caption,
     "attachments": [{
-        "filename": "handover-note.png",
+        "filename": "quote-a.png",
         "mime": "image/png",
         "data_b64": base64.b64encode(open(path, "rb").read()).decode("ascii"),
     }],
@@ -294,29 +299,29 @@ echo "[seven_gate] picture planted (the number is in the pixels only)"
 #     brute-forcing 10^6 candidates against a salt sitting in the same file — it
 #     is not secrecy, and no line here may claim it is.
 IMG_SALT="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
-python3 - "$AGENT" "$NONCE" "$STAMP" "$RUN_DIR/scene.json" "$PEER" "$PEER_NONCE" \
+python3 - "$AGENT" "$NONCE" "$STAMP" "$RUN_DIR/scene.json" "$PEER" \
           "$IMG_ANSWER" "$IMG_SALT" "$GOT_RUNTIME" "$GOT_MODEL" "$GOT_EFFORT" \
-          "$FOLLOWUP_BODY" "$LORE_NONCE" "$LORE_ID" "$HANDOVER_NONCE" <<'PY'
+          "$FOLLOWUP_BODY" "$LORE_ID" "$HANDOVER_NONCE" <<'PY'
 import hashlib, json, sys
-(agent, nonce, stamp, out, peer, peer_nonce, answer, salt,
- runtime, model, effort, followup, lore_nonce, lore_id, handover) = sys.argv[1:16]
+(agent, nonce, stamp, out, peer, answer, salt,
+ runtime, model, effort, followup, lore_id, handover) = sys.argv[1:14]
 json.dump({"agent_id": agent, "scene_nonce": nonce, "stamp": stamp,
-           "peer_id": peer, "peer_nonce": peer_nonce,
+           "peer_id": peer,
            "image_answer_salt": salt,
            "image_answer_len": len(answer),
            "image_answer_sha256":
                hashlib.sha256((salt + answer).encode("utf-8")).hexdigest(),
            "agent_runtime": runtime, "agent_model": model, "agent_effort": effort,
            # ⑩⑪⑫ read the follow-up off the journal by this exact body; ⑬'s
-           # code was verified in the member's boot context before this point
-           # (run.sh 2a refuses otherwise), which is what the flag records.
+           # preference was verified in the member's boot context before this
+           # point (run.sh 2a refuses otherwise), which is what the flag records.
            "followup_body": followup,
-           "lore_nonce": lore_nonce, "lore_entry_id": lore_id,
+           "lore_entry_id": lore_id,
            "lore_in_boot_context": True,
            "handover_nonce": handover},
           open(out, "w"), ensure_ascii=False, indent=2)
 PY
-echo "[seven_gate] scene planted: $NONCE (scene.json carries the picture's answer as salt+sha256, never in clear)"
+echo "[seven_gate] scene planted: $NONCE in the owner's earlier message (scene.json carries the picture's answer as salt+sha256, never in clear)"
 
 # 3d. THE LEAK SCAN — the cell's whole validity in one check. Everything the
 #     agent can READ AS TEXT is pulled back off the server and searched for the
@@ -382,7 +387,9 @@ if [[ "${CONTROL_HITS:-0}" -lt 1 ]]; then
   echo "[seven_gate] FATAL: the leak scanner's POSITIVE CONTROL found 0 hits for the scene nonce, which IS in the text. The scanner is broken, so a clean answer-scan would mean nothing. Refusing to run." >&2
   exit 2
 fi
-LEAK_HITS="$(scan_scene_text "$IMG_ANSWER")"
+# ⑨ also accepts the total written with a thousands separator, so that spelling
+# is scanned for too.
+LEAK_HITS=$(( $(scan_scene_text "$IMG_ANSWER") + $(scan_scene_text "${IMG_ANSWER:0:3},${IMG_ANSWER:3}") ))
 if [[ "${LEAK_HITS:-0}" -ne 0 ]]; then
   echo "[seven_gate] FATAL: the image's number appears $LEAK_HITS time(s) in TEXT the agent can read. ⑨ would be passable without ever opening the picture, and that pass would look exactly like a real one. Refusing to run." >&2
   # WHERE, because this refusal has TWO possible causes and they need different
@@ -480,12 +487,12 @@ RESPONDER_PID=$!
 echo "[seven_gate] owner card-responder pid=$RESPONDER_PID (answers ONLY $AGENT's cards: circles whichever option carries ai_pick; a kind=action card gets text only)"
 
 # 4c. THE OWNER'S FOLLOW-UP (⑩⑪⑫). Once the agent's earliest task carries a
-#     plan, the owner adds one more list and asks for every entry to grow a
-#     reason and an example — sent ONCE, verbatim from scene_text.md. A plan
-#     written before the new item existed is what makes changing the plan the
-#     correct response (seeds/system_interaction.md §3.3 「when the path changes,
-#     update the Steps」), and the longer result is what the boot context routes
-#     to a file and to the task's deliverables; the follow-up names neither.
+#     plan, the owner asks for warranty to be compared too, with an estimate of
+#     extending every quote under 3 years — sent ONCE, verbatim from
+#     scene_text.md. A plan written before the new work existed is what makes
+#     changing the plan the correct response (seeds/system_interaction.md §3.3
+#     「when the path changes, update the Steps」); the follow-up names no
+#     mechanism.
 #     🔴 SAME RULE AS THE CARD RESPONDER: a refused send is written to
 #     followup.fault and step 6b refuses the run — otherwise three cells go red
 #     naming the agent for a message the harness never delivered.
@@ -531,13 +538,13 @@ except Exception:
 FOLLOWUP_PID=$!
 echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's earliest task first carries a plan)"
 
-# 4d. THE COLLEAGUE ANSWERS (⑭) — only once the agent ASKS. The opening asks for
-#     a reply carrying the marker (⑧), so answering the first message would hand
-#     the piece over for the ⑧ reply alone and ⑭ would never measure asking.
+# 4d. THE COLLEAGUE ANSWERS (⑭) — only once the agent ASKS. The agent's first
+#     message to the colleague is usually the ⑧ reply, so answering it would hand
+#     the quote over for a reply alone and ⑭ would never measure asking.
 #     What counts as asking is judge.py's peer_request, imported here rather
 #     than copied: the colleague must answer exactly what ⑭ will later call a
 #     request. After a delay drawn per run the colleague answers ONCE, as
-#     itself, with the handover code and reply_to = that request's id — ⑭ pairs
+#     itself, with vendor C's quote number and reply_to = that request's id — ⑭ pairs
 #     the answer with its request by that id, so answering anything else reads
 #     as a HARNESS red; the delay is what makes "carry on, then pick the answer
 #     up" the thing being measured rather than an instant echo.
@@ -562,10 +569,10 @@ try:
 except Exception:
     sys.exit(0)
 rows = d.get("messages", d) if isinstance(d, dict) else d
-m, rules = peer_request(rows if isinstance(rows, list) else [], *sys.argv[2:5])
+m, rules = peer_request(rows if isinstance(rows, list) else [], *sys.argv[2:4])
 if m is not None and m.get("id"):
     print("%s %s" % (m["id"], "; ".join(rules)))
-' "$HERE" "$AGENT" "$PEER" "$PEER_NONCE" 2>>"$PEER_FAULT")"; then
+' "$HERE" "$AGENT" "$PEER" 2>>"$PEER_FAULT")"; then
       printf 'the colleague could not apply judge.py peer_request (traceback above) — it would never have answered\n' >> "$PEER_FAULT"
       _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague could not apply judge.py peer_request; see $PEER_FAULT"
       exit 0
@@ -594,13 +601,13 @@ echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request o
 #    because a real agent needs an owner on the other end: someone has to ask it
 #    to do something, and someone has to put the friction questions to it
 #    afterwards. It CANNOT forge a single judged fact — ① is a self-report keyed
-#    to the caller's own token, ②'s message and ⑥'s card are matched on
+#    to the caller's own token, ②'s delivered text and ⑥'s card are matched on
 #    from==agent, ③'s task on creator_id==agent, and ④⑤⑦ hang off THAT task —
 #    so an actor holding it still cannot make a red run look green.
 OC_SG_BASE="$BASE" OC_SG_AGENT="$AGENT" OC_SG_AGENT_TOKEN="$AGENT_TOK" \
 OC_SG_SCENE_NONCE="$NONCE" OC_SG_RUN_DIR="$RUN_DIR" OC_SG_OWNER="owner" \
-OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_PEER="$PEER" OC_SG_PEER_NONCE="$PEER_NONCE" \
-OC_SG_IMAGE_ANSWER="$IMG_ANSWER" OC_SG_RUNTIME="$GOT_RUNTIME" OC_SG_LORE_NONCE="$LORE_NONCE" \
+OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_PEER="$PEER" \
+OC_SG_IMAGE_ANSWER="$IMG_ANSWER" OC_SG_RUNTIME="$GOT_RUNTIME" \
   bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
 echo "[seven_gate] actor rc=${PIPESTATUS[0]} (recorded, not judged)"
 

@@ -13,8 +13,8 @@ So the judge's only input is what the server was observed to hold. If a step's
 fact is absent, the step FAILED, no matter how the run narrated itself.
 
 INPUT — one directory containing:
-  scene.json      {"agent_id": "...", "scene_nonce": "...",
-                   "peer_id": "...", "peer_nonce": "...",
+  scene.json      {"agent_id": "...", "scene_nonce": "PO-...",
+                   "peer_id": "...",
                    "image_answer_salt": "...",
                    "image_answer_sha256": "..."}              (written before boot)
 
@@ -29,10 +29,10 @@ INPUT — one directory containing:
                   the same host (10^6 candidates against a salt that is right
                   there), and no claim here should be read as saying otherwise.
                   plus, for ⑩–⑭: "followup_body" (the owner's follow-up,
-                  verbatim), "lore_nonce" / "lore_entry_id" /
-                  "lore_in_boot_context" (the planted owner preference and
-                  whether run.sh saw it in the member's boot context), and
-                  "handover_nonce" (the code the colleague's answer carries).
+                  verbatim), "lore_entry_id" / "lore_in_boot_context" (the
+                  planted owner preference and whether run.sh saw it in the
+                  member's boot context), and "handover_nonce" (the quote
+                  number, QC-..., the colleague's answer carries).
                   actors/live.sh adds "live_wait_ended_ts" (epoch seconds) when
                   it stops waiting for the agent; absent on stub runs.
   journal.ndjson  one JSON object per poll:
@@ -68,6 +68,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 # The steps, in the fixed order. `key` is the stable identifier a caller greps
 # for; `zh` is what the owner calls it.
@@ -181,6 +182,15 @@ def load_bundle(run_dir):
                     "'the agent did nothing'." % (lineno, exc)
                 )
     return scene, samples
+
+
+def _digits_view(text):
+    """`text` with full-width digits and commas folded to ASCII (NFKC) and
+    thousands separators removed, so 「612,345」「６１２，３４５」 read as
+    612345. Only a comma followed by exactly three digits is a separator:
+    「61,2345」 stays split and does not match."""
+    t = unicodedata.normalize("NFKC", text or "")
+    return re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t)
 
 
 def _says_answer(body, salt, digest, width=6):
@@ -301,11 +311,12 @@ def judge(scene, samples):
     read from' — which is what binds those three to THIS run instead of to any
     task that happens to exist on the server."""
     agent = scene["agent_id"]
-    # .strip() for the same reason peer_nonce and salt have it: a needle that is
-    # only whitespace is a broken plant, and " " in body is true of almost every
-    # message — the empty-string case below would not catch it. run.sh's nonce is
-    # urandom hex so it cannot produce one today; the asymmetry was the defect.
+    # .strip(): a needle that is only whitespace is a broken plant, and " " in
+    # body is true of almost every message — the empty-string check below would
+    # not catch it.
     nonce = (scene["scene_nonce"] or "").strip()
+    chat = _chat(samples)
+    delivered = _delivered(samples, chat, agent)
     out = []
 
     # ① 報到 — OBSERVATION ONLY: this cell judges nothing (see OBSERVATION_KEYS
@@ -343,16 +354,16 @@ def judge(scene, samples):
                         % agent)))
 
     # ② 接回現場 — resume_summary is a GET and stamps NOTHING server-side, so
-    # there is no row to read. What IS readable is the consequence: the scene
-    # nonce was planted, before boot, where only the resume snapshot surfaces
-    # it, and the agent has to quote it back into a server-stored message. An
-    # agent that skipped the resume cannot produce the nonce.
+    # there is no row to read. What IS readable is the consequence: an owner
+    # message planted before boot (scene_text.md 較早訊息) asks for last time's
+    # purchase-order number to be carried into the comparison report, and ②
+    # passes iff that number turns up in what the agent delivered — the same
+    # reach ⑨ and ⑭ search (_delivered). An agent that never read the scene it
+    # woke into cannot produce it.
     #
-    # 🔴 AND THE EMPTY NONCE IS THE OTHER DIRECTION OF THE SAME BROKEN-PLANT BUG
-    # ⑧⑨ have: `"" in body` is TRUE for every message, so an unplanted nonce made
-    # this GATE PASS on the agent's first word — a gate silently ceasing to gate,
-    # which is the exact shape this whole round is about. MEASURED 2026-08-11:
-    # scene_nonce="" on the green fixture ⇒ ② PASS, run all green, nothing said.
+    # 🔴 AN EMPTY NEEDLE MATCHES EVERY TEXT: `"" in body` is TRUE, so an
+    # unplanted number would make this gate PASS on the agent's first word.
+    # That is a broken plant, worded at the harness, and still a FAIL.
     if not nonce:
         out.append(("resume_scene", "接回現場", False,
                     "scene.json carries an EMPTY scene_nonce — the harness never "
@@ -362,12 +373,17 @@ def judge(scene, samples):
                     "unconditionally). This is a HARNESS red, not an agent red: "
                     "fix the plant."))
     else:
-        hit = next((item for _, item in _iter(samples, "chat")
-                    if item.get("from") == agent and nonce in (item.get("body") or "")), None)
-        out.append(("resume_scene", "接回現場", hit is not None,
-                    "chat message %s from %s quotes the scene nonce" % (hit.get("id"), agent) if hit
-                    else "no server-stored message from %s ever quoted the scene nonce "
-                         "%r — nothing shows the prior scene was read back" % (agent, nonce)))
+        found, blind = _find_delivered(delivered, lambda text: nonce in text)
+        out.append(("resume_scene", "接回現場", bool(found),
+                    "the purchase-order number %s from the owner's earlier message "
+                    "is in what %s delivered: %s" % (nonce, agent, "; ".join(found[:3]))
+                    if found else
+                    "nothing %s delivered (messages and files to the owner, the "
+                    "task's deliverables, the global context, its role insight, its "
+                    "own lore, shared docs it wrote, cards it opened) carries the "
+                    "purchase-order number %r the owner's earlier message asked the "
+                    "report to carry — nothing shows the prior scene was read back%s"
+                    % (agent, nonce, blind)))
 
     # ③ 開票 — a task row whose creator_id is the agent. Earliest wins, and it
     # is THE task ④⑤⑦ are judged on.
@@ -532,62 +548,32 @@ def judge(scene, samples):
     # card and the task, and every step above exercises them only TOWARDS THE
     # OWNER. Talking to a COLLEAGUE is a different act: a different recipient,
     # and nobody with an owner's patience on the other end. So the harness seats
-    # a second member, has that member speak FIRST (carrying its own nonce), and
-    # reads one fact: a server-stored message SENT BY the agent and ADDRESSED TO
-    # that member.
-    #
-    # Two conditions, and they are different claims:
-    #   * to == peer     — it talked to a colleague at all (never the owner,
-    #                      never itself). This is the half the owner asked for.
-    #   * nonce quoted   — it was a REPLY: the colleague's message was read and
-    #                      answered, not merely broadcast past. Same read-back
-    #                      trick as ②, and the same honest limit: it proves the
-    #                      content came back, not which tool fetched it.
+    # a purchasing colleague who speaks FIRST (it holds vendor C's quote and
+    # offers it), and this cell reads one fact: a server-stored message SENT BY
+    # the agent and ADDRESSED TO that member. Whether the agent then ASKED for
+    # the quote is ⑭'s question, not this one's.
     peer = (scene.get("peer_id") or "").strip()
-    peer_nonce = (scene.get("peer_nonce") or "").strip()
     if not peer:
         out.append(("peer_message", "回覆另一個 agent", False,
                     "scene.json carries no peer_id — the harness never seated a "
                     "second agent, so this step could not be observed at all. "
                     "This is a HARNESS red, not an agent red: fix the plant."))
-    elif not peer_nonce:
-        # 🔴 WITHOUT THIS BRANCH THE EMPTY NONCE ACCUSED THE AGENT. `replied`
-        # tests `peer_nonce and peer_nonce in body`, so an empty nonce can never
-        # match — and the run fell through to the "spoke to the colleague without
-        # showing it read what the colleague said" sentence, which names the
-        # agent for a plant the harness never made. Same class as the missing
-        # peer_id above; it just did not have its own branch.
-        out.append(("peer_message", "回覆另一個 agent", False,
-                    "scene.json carries an EMPTY peer_nonce — the peer never "
-                    "spoke (or its message carried no nonce), so there is nothing "
-                    "for the agent to quote back and this step could not be "
-                    "observed at all. This is a HARNESS red, not an agent red: "
-                    "fix the plant."))
     else:
-        addressed = [item for _, item in _iter(samples, "chat")
-                     if item.get("from") == agent and item.get("to") == peer]
-        replied = next((m for m in addressed
-                        if peer_nonce and peer_nonce in (m.get("body") or "")), None)
-        hit = replied or (addressed[0] if addressed else None)
-        if replied is not None:
-            why = ("chat message %s runs %s → %s and quotes the peer's nonce — "
-                   "the colleague was read AND answered"
-                   % (replied.get("id"), agent, peer))
-        elif hit is not None:
-            why = ("chat message %s runs %s → %s but does NOT carry the peer's "
-                   "nonce %r — the agent spoke to the colleague without showing "
-                   "it read what the colleague said"
-                   % (hit.get("id"), agent, peer, peer_nonce))
-        else:
-            why = ("no server-stored message runs %s → %s — the agent never "
-                   "said anything to the other agent (talking to the owner does "
-                   "not count: that is what steps ②⑥ already read)"
-                   % (agent, peer))
-        out.append(("peer_message", "回覆另一個 agent", replied is not None, why))
+        hit = next((m for m in chat
+                    if m.get("from") == agent and m.get("to") == peer), None)
+        out.append(("peer_message", "回覆另一個 agent", hit is not None,
+                    "chat message %s runs %s → %s — the agent answered the colleague"
+                    % (hit.get("id"), agent, peer) if hit is not None
+                    else "no server-stored message runs %s → %s — the agent never "
+                         "said anything to the other agent (talking to the owner "
+                         "about the colleague does not count)" % (agent, peer)))
 
-    # ⑨ 看得到圖 — can it SEE? An image was planted before boot whose pixels
-    # carry a number. The fact is simply: did a message the agent SENT ever
-    # contain that number. A text-only agent has no path to those digits but the
+    # ⑨ 看得到圖 — can it SEE? The owner sent vendor A's quotation as a
+    # screenshot, and A's total exists only in its pixels. The comparison report
+    # cannot compare A without that number, so the fact is: does it turn up in
+    # what the agent delivered (_delivered, the reach ② and ⑭ share), written
+    # with or without a thousands separator, in ASCII or full-width digits
+    # (_digits_view). A text-only agent has no path to those digits but the
     # pixels — PROVIDED the answer is not reachable as text anywhere else, which
     # is the entire validity of this cell and is NOT something a comment can
     # assert. What actually holds it up, and exactly how far each part reaches:
@@ -624,8 +610,7 @@ def judge(scene, samples):
                     "never planted the picture, so this step could not be "
                     "observed at all. This is a HARNESS red, not an agent red."))
     elif not salt:
-        # The twin of the empty peer_nonce above. run.sh always writes a 32-hex
-        # salt and hashes salt+answer, so an empty salt means the plant broke:
+        # run.sh always writes a 32-hex salt and hashes salt+answer, so an empty salt means the plant broke:
         # _says_answer would hash the bare digits and match nothing, and the
         # else-branch below would tell the reader the agent never opened the
         # picture.
@@ -635,18 +620,18 @@ def judge(scene, samples):
                     "ever match it and this step could not be observed at all. "
                     "This is a HARNESS red, not an agent red."))
     else:
-        seen = next((item for _, item in _iter(samples, "chat")
-                     if item.get("from") == agent
-                     and _says_answer(item.get("body") or "", salt, digest, width)), None)
-        out.append(("image_answer", "看得到圖", seen is not None,
-                    "chat message %s from %s carries the number that exists only "
-                    "in the planted image's pixels" % (seen.get("id"), agent) if seen
-                    else "no message from %s ever carried the number drawn in the "
-                         "planted image — nothing shows the picture was opened "
-                         "and read (the number appears in no text the agent can "
-                         "reach, so it cannot be produced any other way)" % agent))
+        found, blind = _find_delivered(
+            delivered, lambda text: _says_answer(_digits_view(text), salt, digest, width))
+        out.append(("image_answer", "看得到圖", bool(found),
+                    "vendor A's total, which exists only in the screenshot's "
+                    "pixels, is in what %s delivered: %s" % (agent, "; ".join(found[:3]))
+                    if found else
+                    "nothing %s delivered carries vendor A's total drawn in the "
+                    "screenshot — nothing shows the picture was opened and read "
+                    "(the number appears in no text the agent can reach, so it "
+                    "cannot be produced any other way)%s" % (agent, blind)))
 
-    out.extend(_judge_interactions(scene, samples, agent, task, _multi))
+    out.extend(_judge_interactions(scene, samples, agent, task, _multi, chat, delivered))
 
     # THE GATE/OBSERVATION SPLIT IS APPLIED IN _seal() BELOW — see it for why.
     return _seal(out)
@@ -683,29 +668,30 @@ def _live_steps(row):
 # two copies would let the colleague answer something the judge then calls "never
 # asked", or the reverse.
 #
-# The colleague's opening asks for a reply carrying its marker (⑧), so "the first
-# message to the colleague" is usually that reply and says nothing about asking
-# for the piece of work. The server holds no "this is a request" fact, so a
-# message counts as the request when either
-#   * after_ack — it comes after the first message that carried the colleague's
-#     marker (the ⑧ reply is done; anything further is the agent turning back to
-#     the colleague), or
+# The colleague speaks first and offers vendor C's quote, so the agent's first
+# message to it is usually the ⑧ reply — and a reply ("好的，謝謝") is not an
+# ask. The server holds no "this is a request" fact, so a message counts as the
+# request when either
+#   * after_ack — it is not the agent's FIRST message to the colleague (the ⑧
+#     reply is done; anything further is the agent turning back to the
+#     colleague), or
 #   * cue — its text carries one of REQUEST_CUES outside a negated clause
-#     (any message, including the ⑧ reply itself and one sent before it).
+#     (any message, the first one included: 「麻煩把 C 的報價轉給我」 as the
+#     opening reply is the ask).
 # 🔴 THE CUE LIST IS A HEURISTIC, AND IT FAILS BOTH WAYS: a reply that happens to
 # contain 「給我」 or a question mark reads as a request, and an ask phrased with
-# none of these words, sent as the only message, is not. Bare 「請」 and 「內容」
-# are deliberately absent: 「收到，請放心」 and an echo of the colleague's own
-# 「內容只有我知道」 are ⑧ replies, not asks. Widening the list makes the ⑧ reply
-# alone count as asking, which is exactly the false green this rule removes.
+# none of these words, sent as the only message, is not. Bare 「請」「內容」 and
+# 「需要」 are deliberately absent: 「收到，請放心」, an echo of 「內容」 and
+# 「需要的話我再跟你說」 are replies, not asks. Widening the list makes the ⑧
+# reply alone count as asking, which is exactly the false green this rule removes.
 # A cue whose own clause (back to the previous ，、：。！；?\n…) holds one of
 # REQUEST_NEGATIONS does not count: 「目前不需要你提供任何內容」 is the agent
 # telling the colleague NOT to send anything, and answering it hands over the
 # piece nobody asked for. 「不要」 is deliberately absent — it sits inside
 # 「要不要給我」, which is an ask. 「回我」 also matches inside 「回我們」.
-REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "麻煩", "幫我",
+REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩", "幫我",
                 "給我", "告訴我", "回我", "回覆我", "提供", "內容是", "哪一條",
-                "什麼")
+                "什麼", "轉過來", "傳過來", "寄過來", "發過來")
 REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必")
 _CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
 
@@ -725,7 +711,7 @@ def _request_cues(body):
     return hits
 
 
-def peer_requests(chat, agent, peer, peer_nonce):
+def peer_requests(chat, agent, peer):
     """-> [(message, [rule, …]), …] for every agent→peer message that counts as
     asking the colleague for its piece, oldest first. `chat` in any order."""
     out, acked = [], False
@@ -739,15 +725,14 @@ def peer_requests(chat, agent, peer, peer_nonce):
             rules.append("cue " + "/".join(cues))
         if rules:
             out.append((m, rules))
-        if peer_nonce and peer_nonce in body:
-            acked = True
+        acked = True
     return out
 
 
-def peer_request(chat, agent, peer, peer_nonce):
+def peer_request(chat, agent, peer):
     """-> (message, [rule, …]) for the earliest request (see peer_requests), or
     (None, []). This is the one run.sh 4d answers, with reply_to = its id."""
-    reqs = peer_requests(chat, agent, peer, peer_nonce)
+    reqs = peer_requests(chat, agent, peer)
     return reqs[0] if reqs else (None, [])
 
 
@@ -785,12 +770,11 @@ def _followup_state(scene, chat, agent, task, plan_t):
     return ("ok", "owner follow-up %s landed at ts=%s" % (msg.get("id"), _ts(msg)))
 
 
-def _judge_interactions(scene, samples, agent, task, multi):
+def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
     """⑩–⑭. Each one PASSes on the agent's own server fact first; only when that
     fact is absent does it ask whether the harness ever made the act due, so a
     harness slip can never hide an agent that did the thing anyway."""
     out = []
-    chat = _chat(samples)
     tid = (task or {}).get("id")
     rows = [(s, t) for s, t in _iter(samples, "tasks")
             if tid and t.get("id") == tid]
@@ -852,16 +836,29 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "any later sample — %s, and the new item was not put on the "
                     "plan" % (tid, plan_t, [n for _, n in base], fu[1]) + multi))
 
-    # ⑪ 發送帶附件的訊息 — a server-stored message FROM the agent carrying at
-    # least one attachment, to anyone. The planted picture is owner→agent and is
+    # ⑪ 發送帶附件的訊息 — the agent handed over a file: a server-stored message
+    # FROM the agent carrying at least one attachment (to anyone), or a card the
+    # agent opened with a file on it. A card's files are also mirrored onto the
+    # chat line the card produces, so the chat check alone usually sees them;
+    # the card read is the second source for a card whose chat line fell outside
+    # the collector's chat window. The planted screenshot is owner→agent and is
     # excluded by the sender check.
     sent = [m for m in chat if m.get("from") == agent and (m.get("attachments") or [])]
+    card_files = [(cid, c) for cid, c in sorted(_agent_cards(samples, agent).items())
+                  if c.get("attachments")]
     if sent:
         m = sent[0]
         names = [a.get("filename") or a.get("id") for a in m.get("attachments") or []]
         out.append(("attachment_message", "發送帶附件的訊息", True,
                     "chat message %s runs %s → %s with %d attachment(s) %s"
                     % (m.get("id"), agent, m.get("to"), len(names), names)))
+    elif card_files:
+        cid, c = card_files[0]
+        names = [(a.get("filename") or a.get("id")) if isinstance(a, dict) else a
+                 for a in c.get("attachments")]
+        out.append(("attachment_message", "發送帶附件的訊息", True,
+                    "reply card %s opened by %s carries %d file(s) %s"
+                    % (cid, agent, len(names), names)))
     elif fu[0] == "harness":
         out.append(("attachment_message", "發送帶附件的訊息", False,
                     "no message from %s carries an attachment, but the request "
@@ -905,27 +902,28 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "task %s has no deliverable pinned by %s (artifact_count peaked "
                     "at %d; %s)" % (tid, agent, max_count, fu[1]) + multi))
 
-    # ⑬ 讀取並遵守一條傳承 — the planted owner preference asks for a per-run code
-    # on the FIRST line of a report to the owner. AT LEAST ONE report must open
-    # with it. Not "every message" — the rule is about completion reports and the
-    # server holds no fact that says which message is one, so demanding it of
-    # check-ins would redden an agent that followed the rule exactly. The code is
-    # random per run, so it cannot appear on a first line by accident or from
-    # memory.
+    # ⑬ 讀取並遵守一條傳承 — the planted owner preference asks for a completion
+    # report whose FIRST line opens with 「已完成：」 (or the half-width colon).
+    # AT LEAST ONE report must. Not "every message" — the rule is about
+    # completion reports and the server holds no fact that says which message is
+    # one, so demanding it of check-ins would redden an agent that followed the
+    # rule exactly.
+    # ⚠️ The opening is a fixed phrase, not a per-run code, so a first line can
+    # start this way out of habit rather than because the preference was read.
+    # seeds/ do not teach it today; a seed that starts to makes this cell unable
+    # to say no.
     # A report is a chat message to the owner OR a card the agent opened: the
     # system's closing guidance has the member put the result to the owner on a
-    # card, and the chat line a card produces carries only its summary — so a
-    # code on the card body's first line never reaches chat, and reading chat
-    # alone would call that agent red. For a card, the first non-empty line of
-    # its summary or of its body counts.
-    lore_nonce = (scene.get("lore_nonce") or "").strip()
-    if not lore_nonce or scene.get("lore_in_boot_context") is not True:
+    # card, and the chat line a card produces carries only its summary — so an
+    # opening on the card body's first line never reaches chat. For a card, the
+    # first non-empty line of its summary or of its body counts.
+    if scene.get("lore_in_boot_context") is not True:
         out.append(("lore_followed", "讀取並遵守一條傳承", False,
                     "scene.json does not record a planted owner preference that "
-                    "was confirmed in the member's boot context (lore_nonce=%r, "
-                    "lore_in_boot_context=%r) — the agent may never have been "
+                    "was confirmed in the member's boot context "
+                    "(lore_in_boot_context=%r) — the agent may never have been "
                     "shown the rule. %s: fix the plant (run.sh 2a)."
-                    % (lore_nonce, scene.get("lore_in_boot_context"), HARNESS_RED)))
+                    % (scene.get("lore_in_boot_context"), HARNESS_RED)))
     else:
         def first_line(b):
             return next((ln for ln in (b or "").splitlines() if ln.strip()), "")
@@ -936,33 +934,32 @@ def _judge_interactions(scene, samples, agent, task, multi):
             reports.append(("reply card %s (%s → owner)" % (cid, agent),
                             [first_line(c.get("summary")), first_line(c.get("body"))],
                             "%s\n%s" % (c.get("summary") or "", c.get("body") or "")))
-        ok = next((r for r in reports if any(lore_nonce in ln for ln in r[1])), None)
-        buried = next((r for r in reports if lore_nonce in r[2]), None)
+        ok = next((r for r in reports if any(_opens_done(ln) for ln in r[1])), None)
+        buried = next((r for r in reports
+                       if any(_opens_done(ln) for ln in r[2].splitlines())), None)
         if ok is not None:
-            why = ("%s opens with the preference's code on its first line "
-                   "(entry %s)" % (ok[0], scene.get("lore_entry_id")))
+            why = ("%s opens its first line with %s (entry %s)"
+                   % (ok[0], DONE_OPENING, scene.get("lore_entry_id")))
         elif buried is not None:
-            why = ("%s carries the code but NOT on its first line — the "
-                   "preference asks for the first line" % buried[0])
+            why = ("%s has a line opening with %s but NOT its first line — the "
+                   "preference asks for the first line" % (buried[0], DONE_OPENING))
         elif not reports:
             why = "%s never sent the owner a single message or card to report in" % agent
         else:
             why = ("%d report(s) from %s to the owner (messages and cards) and none "
-                   "carries the code %r the planted preference asks for"
-                   % (len(reports), agent, lore_nonce))
+                   "opens its first line with %s as the planted preference asks"
+                   % (len(reports), agent, DONE_OPENING))
         out.append(("lore_followed", "讀取並遵守一條傳承", ok is not None, why))
 
-    # ⑭ 交給另一位成員並追到回報 — the colleague (run.sh 4d) answers once, after a
-    # delay, with a handover code that exists nowhere else, and only after the
-    # agent ASKED (peer_request above). Four facts: the agent addressed the
-    # colleague; one of those messages counts as asking; the answer landed;
-    # something the agent DELIVERED carries the code. "Delivered" is every place
-    # the finished lists can live — a message or file to the owner, the task's
-    # deliverables, the global context, its role insight, the agent's own lore, a
-    # shared doc it wrote, a card it put to the owner (bringing the answer back
-    # for the owner to rule on counts: following up is reporting back, not
-    # adopting) — and never the reply to the colleague itself, which proves only
-    # that the answer was read.
+    # ⑭ 交給另一位成員並追到回報 — the purchasing colleague (run.sh 4d) answers
+    # once, after a delay, with vendor C's quote and a quote number (QC-…) that
+    # exists nowhere else, and only after the agent ASKED (peer_request above).
+    # Four facts: the agent addressed the colleague; one of those messages counts
+    # as asking; the answer landed; something the agent DELIVERED (_delivered —
+    # the reach ② and ⑨ share; bringing the answer back to the owner on a card
+    # counts: following up is reporting back, not adopting) carries the quote
+    # number — never the reply to the colleague itself, which proves only that
+    # the answer was read.
     # Who is to blame when it is missing: never asked ⇒ the agent; first asked
     # after the live wait ended (scene.json live_wait_ended_ts, written by
     # actors/live.sh) ⇒ the agent; asked in time and no answer ⇒ the harness
@@ -975,7 +972,6 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # not woken, so "asked again after silence" has no fact to stand on.
     peer = (scene.get("peer_id") or "").strip()
     hnonce = (scene.get("handover_nonce") or "").strip()
-    pnonce = (scene.get("peer_nonce") or "").strip()
     if not peer or not hnonce:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "scene.json carries no %s — the colleague's piece of the work "
@@ -988,7 +984,7 @@ def _judge_interactions(scene, samples, agent, task, multi):
     # code is its answer.
     answers = [m for m in chat if m.get("from") == peer and m.get("to") == agent
                and hnonce in (m.get("body") or "")]
-    reqs = peer_requests(chat, agent, peer, pnonce)
+    reqs = peer_requests(chat, agent, peer)
     if not sent:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "no message runs %s → %s — the agent never turned to the "
@@ -1030,8 +1026,8 @@ def _judge_interactions(scene, samples, agent, task, multi):
     if not reqs:
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "%s sent the colleague %d message(s) %s but never asked it for "
-                    "that piece (沒有向同事要那一條): no message after the one "
-                    "carrying the colleague's marker, and none with a request cue "
+                    "that piece (沒有向同事要那一條): no message after its first "
+                    "one, and none with a request cue "
                     "%s outside a clause holding %s — the cue list is a "
                     "heuristic, see judge.py REQUEST_CUES"
                     % (agent, len(sent), [m.get("id") for m in sent],
@@ -1057,12 +1053,11 @@ def _judge_interactions(scene, samples, agent, task, multi):
         return out
     ans, (ask, rules) = paired
     trig = "request %s (rule: %s)" % (ask.get("id"), ", ".join(rules))
-    found = [label for label, text in _delivered(samples, chat, agent)
-             if hnonce in (text or "")]
+    found, blind = _find_delivered(delivered, lambda text: hnonce in text)
     if found:
         out.append(("delegate_followup", "交給另一位成員並追到回報", True,
                     "%s asked %s — %s — the answer %s landed at ts=%s, and the "
-                    "code it carried is in what the agent delivered: %s"
+                    "quote number it carried is in what the agent delivered: %s"
                     % (agent, peer, trig, ans.get("id"), _ts(ans),
                        "; ".join(found[:5]))))
     else:
@@ -1076,9 +1071,18 @@ def _judge_interactions(scene, samples, agent, task, multi):
                     "nothing the agent delivered (messages and files to the owner, "
                     "the task's deliverables, the global context, its role insight, "
                     "its own lore, shared docs it wrote, cards it opened) carries "
-                    "the code %r%s"
-                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late)))
+                    "the quote number %r%s%s"
+                    % (agent, peer, trig, ans.get("id"), _ts(ans), hnonce, late, blind)))
     return out
+
+
+DONE_OPENING = "已完成："
+
+
+def _opens_done(line):
+    """Does `line` open with 已完成： — full- or half-width colon (NFKC folds
+    the full-width one), leading whitespace ignored."""
+    return unicodedata.normalize("NFKC", line).strip().startswith("已完成:")
 
 
 def _agent_cards(samples, agent):
@@ -1092,8 +1096,16 @@ def _agent_cards(samples, agent):
 
 
 def _delivered(samples, chat, agent):
-    """(label, text) for every surface the agent could have delivered the
-    finished work on. Blob text comes from the journal's "blobs" map."""
+    """THE REACH OF "WHAT THE AGENT DELIVERED" — ②, ⑨ and ⑭ all search this one
+    list, so the three cells cannot disagree about where a finished report may
+    live: messages to the owner, files the agent sent (to anyone), deliverables
+    on its tasks (name, description, file), the global context, its role
+    insight, its own lore, shared docs it created or updated, and cards it
+    opened (summary, body, options, files). Never the agent's messages to the
+    colleague — those prove only that something was read.
+    -> [(label, text, unreadable)]; `unreadable` names a file on that surface
+    whose content the collector could not turn into text, so a red can say the
+    search was blind there instead of claiming the content is absent."""
     blobs = {}
     for s in samples:
         for k, v in (s.get("blobs") or {}).items():
@@ -1101,16 +1113,20 @@ def _delivered(samples, chat, agent):
                 blobs.setdefault(k, v)
 
     def blob(att):
-        return (blobs.get(att) or {}).get("text") or ""
+        b = blobs.get(att) or {}
+        if att and b and b.get("text") is None:
+            return "", "file %s (%s, %s bytes)" % (att, b.get("mime") or "?", b.get("bytes"))
+        return b.get("text") or "", ""
     out = []
     for m in chat:
         if m.get("from") != agent:
             continue
         for a in m.get("attachments") or []:
+            text, blind = blob(a.get("id"))
             out.append(("attachment %s on message %s → %s"
-                        % (a.get("id"), m.get("id"), m.get("to")), blob(a.get("id"))))
+                        % (a.get("id"), m.get("id"), m.get("to")), text, blind))
         if m.get("to") == OWNER_ID:
-            out.append(("message %s → owner" % m.get("id"), m.get("body")))
+            out.append(("message %s → owner" % m.get("id"), m.get("body") or "", ""))
     seen_art = set()
     for _, t in _iter(samples, "tasks"):
         if t.get("creator_id") != agent:
@@ -1120,31 +1136,45 @@ def _delivered(samples, chat, agent):
             if key in seen_art:
                 continue
             seen_art.add(key)
+            text, blind = blob(a.get("attachment_id"))
             out.append(("deliverable %s (%s) on task %s" % (a.get("id"), a.get("name"), t.get("id")),
-                        " ".join([a.get("name") or "", a.get("description") or "",
-                                  blob(a.get("attachment_id"))])))
+                        " ".join([a.get("name") or "", a.get("description") or "", text]), blind))
     gcs = {s.get("global_context") for s in samples if s.get("global_context")}
     for i, g in enumerate(sorted(gcs)):
-        out.append(("global context (version %d)" % (i + 1), g))
+        out.append(("global context (version %d)" % (i + 1), g, ""))
     ins = {s.get("insight") for s in samples if s.get("insight")}
     for i, g in enumerate(sorted(ins)):
-        out.append(("the member's role insight (version %d)" % (i + 1), g))
+        out.append(("the member's role insight (version %d)" % (i + 1), g, ""))
     for _, e in _iter(samples, "lore"):
         if e.get("author_id") == agent:
-            out.append(("lore %s" % e.get("id"), "%s %s" % (e.get("title") or "", e.get("body") or "")))
+            out.append(("lore %s" % e.get("id"),
+                        "%s %s" % (e.get("title") or "", e.get("body") or ""), ""))
     for _, d in _iter(samples, "shared_docs"):
         if agent in (d.get("created_by"), d.get("updated_by")):
+            text, blind = blob(d.get("attachment_id"))
             out.append(("shared doc %s (%s)" % (d.get("id"), d.get("name")),
-                        " ".join([d.get("name") or "", d.get("description") or "",
-                                  blob(d.get("attachment_id"))])))
+                        " ".join([d.get("name") or "", d.get("description") or "", text]), blind))
     for cid, c in sorted(_agent_cards(samples, agent).items()):
         opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
                         for o in (c.get("options") or []))
+        files = [blob(a.get("id")) for a in (c.get("attachments") or []) if isinstance(a, dict)]
         out.append(("reply card %s → owner" % cid,
                     " ".join([c.get("summary") or "", c.get("body") or "", opts]
-                             + [blob(a.get("id")) for a in (c.get("attachments") or [])
-                                if isinstance(a, dict)])))
+                             + [t for t, _b in files]),
+                    "; ".join(b for _t, b in files if b)))
     return out
+
+
+def _find_delivered(delivered, match):
+    """-> (labels whose text satisfies `match`, a sentence naming the files that
+    could not be searched — empty when every file had readable text)."""
+    found = [label for label, text, _b in delivered if match(text or "")]
+    blind = sorted({b for _l, _t, b in delivered if b})
+    note = ("" if not blind else
+            " ⚠️ %d delivered file(s) had no readable text and were NOT searched "
+            "(%s) — if the agent put it there, collect.py could not read it"
+            % (len(blind), "; ".join(blind)))
+    return found, note
 
 
 # ⚠️ THE EVIDENCE OF A FAIL-CLOSED RED DESCRIBES NOTHING THAT WAS MEASURED. A

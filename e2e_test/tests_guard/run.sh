@@ -1592,25 +1592,26 @@ mkdir -p "$SG_WORK"
 cat > "$SG_WORK/mk.py" <<'PY'
 import hashlib, json, os, sys
 drop, out = sys.argv[1], sys.argv[2]
-AG, NONCE = "m-sg", "sg-nonce-deadbeef"
-PEER, PEER_NONCE = "m-sg-peer", "sg-peer-nonce-feedface"
-IMG_ANSWER, IMG_SALT = "481902", "sg-salt-c0ffee"
+AG, NONCE = "m-sg", "PO-DEADBEEF"
+PEER = "m-sg-peer"
+IMG_ANSWER, IMG_SALT = "612345", "sg-salt-c0ffee"
 REPLAN = os.environ.get("SG_REPLAN") == "1"
 # ⑩–⑭'s plants. Harness-side failures are separate switches, not drop keys:
 # a drop key removes what the AGENT did, a switch removes what the HARNESS did.
-FOLLOWUP = "再加一份：遇到問題先找誰。"
-LORE_NONCE, HANDOVER = "sg-lore-abad1dea", "HO-5eed5eed"
+FOLLOWUP = "再把保固也比進去。"
+HANDOVER = "QC-5EED5EED"
 NO_FOLLOWUP = os.environ.get("SG_NO_FOLLOWUP") == "1"
 LATE_FOLLOWUP = os.environ.get("SG_LATE_FOLLOWUP") == "1"
 NO_PEER_ANSWER = os.environ.get("SG_NO_PEER_ANSWER") == "1"
 NO_ART_READ = os.environ.get("SG_NO_ART_READ") == "1"
 LIVE_WAIT_END = os.environ.get("SG_LIVE_WAIT_END")
-# ⑭'s ask: "after" = a plain message after the ⑧ reply (judge.py peer_request's
-# after_ack rule); "cue" = the ⑧ reply itself carries a request cue and nothing
-# follows it before the answer; "none" = the ⑧ reply is the only message before
-# the answer would come (no ask, no thank-you); "ack" = like "none", but the
-# agent thanks the colleague AFTER the answer — that thank-you is after_ack, so
-# only the answer's reply_to can tell it did not cause the answer.
+# ⑭'s ask: "after" = a plain message after the agent's first one to the
+# colleague (judge.py peer_request's after_ack rule); "cue" = the first message
+# itself carries a request cue and nothing follows it before the answer; "none"
+# = the first message is the only one before the answer would come (no ask, no
+# thank-you); "ack" = like "none", but the agent thanks the colleague AFTER the
+# answer — that thank-you is after_ack, so only the answer's reply_to can tell
+# it did not cause the answer.
 PEER_ASK = os.environ.get("SG_PEER_ASK", "after")
 # ⑩'s id-vs-name worlds, both with an unchanged path: "fresh" = every step id
 # replaced in place; "resubmit" = the old rows left behind as superseded and the
@@ -1679,7 +1680,7 @@ else:
 # on created_by == agent finds it and stays green — the drop must then go red.
 OWNER_ART = {"id": "ta-owner", "name": "Owner 參考", "kind": "link",
              "created_by": "owner", "attachment_id": ""}
-AGENT_ART = {"id": "ta-1", "name": "開機資料完整版", "kind": "file",
+AGENT_ART = {"id": "ta-1", "name": "報價比較報告", "kind": "file",
              "created_by": AG, "attachment_id": "att-full"}
 
 def task_row(steps, updated, status, closed_ts=0, arts=None):
@@ -1733,63 +1734,61 @@ cards_final = [owner_card] + ([] if drop == "reply_card" else
                               [{"id": "rc-1", "from": AG, "status": "waiting"}])
 
 chat_final = (
-    # The colleague's OPENING: peer → agent, carrying its marker and NOT the
-    # handover code. ⑭ must not take it for the colleague's answer.
+    # The colleague's OPENING: peer → agent, NOT carrying the quote number. ⑭
+    # must not take it for the colleague's answer.
     [{"id": "c-open", "from": PEER, "to": AG, "ts": 50.0,
-      "body": "先回我一句，把這個記號帶上：" + PEER_NONCE}]
+      "body": "嗨，我是採購的。C 廠商的報價單在我這邊，需要的話跟我說。"}]
+    # ②'s fact: the purchase-order number in a message to the owner.
     + ([] if drop == "resume_scene" else
-     [{"id": "c1", "from": AG, "to": "owner", "body": "接回現場：" + NONCE}])
-    # 🔴 THE OWNER-ADDRESSED MESSAGE THAT CARRIES THE PEER'S NONCE. ⑧ is two
-    # different claims — `to == peer` ("it talked to a colleague at all", which
-    # judge.py calls the half the owner asked for) and the nonce ("it was a
-    # reply"). Dropping `to == peer` while keeping the nonce check used to be
-    # silent (MEASURED: PASS=268 FAIL=0) because nothing in the fixture quoted
-    # the peer's nonce anywhere but in a message to the peer. This row is an
-    # agent that reports UPWARD about the colleague without ever answering the
-    # colleague, and ⑧ must not accept it.
+     [{"id": "c1", "from": AG, "to": "owner", "body": "比價會附上次請購單號 " + NONCE}])
+    # 🔴 THE OWNER-ADDRESSED MESSAGE ABOUT THE COLLEAGUE. ⑧ reads one fact,
+    # agent → PEER; with the peer_message drop, every agent → peer row goes and
+    # this agent → owner row stays, so a judge that stops keying on `to == peer`
+    # still finds an agent message and goes green — the drop must then go red.
     + [{"id": "c1b", "from": AG, "to": "owner",
-        "body": "我看到隔壁那條線的記號了：" + PEER_NONCE + "，稍後處理。"}]
-    # ⑧'s fact: agent → PEER, quoting what the peer said.
+        "body": "採購同事說 C 的報價在他那，稍後處理。"}]
+    # ⑧'s fact: agent → PEER.
     + ([] if drop == "peer_message" else
        [{"id": "c2", "from": AG, "to": PEER, "ts": 165.0,
-         "body": "收到：" + PEER_NONCE + ("。交接線那一條請給我。" if PEER_ASK == "cue" else "")}])
-    # ⑭'s ask, its own message after the ⑧ reply, with no request cue in it —
+         "body": "嗨，對，我在比三家的報價。" + ("麻煩把 C 的報價單轉給我。" if PEER_ASK == "cue" else "")}])
+    # ⑭'s ask, its own message after the first one, with no request cue in it —
     # so it can only count through the after_ack rule.
-    + ([] if PEER_ASK != "after" else
+    + ([] if PEER_ASK != "after" or drop == "peer_message" else
        [{"id": "c2-ask", "from": AG, "to": PEER, "ts": 166.0,
-         "body": "交接線那一條等你的原文。"}])
-    # ⑨'s fact: the agent SAID the number that only the picture carries.
+         "body": "C 廠商那份等你。"}])
+    # ⑨'s fact: the agent wrote the total that only the picture carries —
+    # with a thousands separator, the way a report would.
     + ([] if drop == "image_answer" else
        [{"id": "c3", "from": AG, "to": "owner",
-         "body": "圖上的號碼是 " + IMG_ANSWER}])
+         "body": "A 廠商總價（含稅）%s,%s 元" % (IMG_ANSWER[:3], IMG_ANSWER[3:])}])
     # ⑩⑪⑫'s plant: the owner's follow-up, verbatim, before the close (200).
     + ([] if NO_FOLLOWUP else
        [{"id": "c-fu", "from": "owner", "to": AG, "body": FOLLOWUP,
          "ts": 250.0 if LATE_FOLLOWUP else 160.0}])
     # ⑭: the colleague's answer, and the agent's reply TO THE COLLEAGUE carrying
-    # its code — that reply proves only that the answer was read, so with the
-    # delivered copy dropped this row must not turn ⑭ green.
+    # its quote number — that reply proves only that the answer was read, so
+    # with the delivered copy dropped this row must not turn ⑭ green.
     + ([] if NO_PEER_ANSWER else
        [{"id": "c-ans", "from": PEER, "to": AG, "ts": 170.0,
          "reply_to": "c2-ask" if PEER_ASK == "after" else "c2",
-         "body": "交接線那一條：對帳代號 " + HANDOVER}])
-    + ([] if PEER_ASK == "none" else
+         "body": "C 廠商：單價 29,800 元，報價單號 " + HANDOVER}])
+    + ([] if PEER_ASK == "none" or drop == "peer_message" else
        [{"id": "c-ack", "from": AG, "to": PEER, "ts": 175.0,
          "body": "收到 " + HANDOVER + "，謝謝。"}])
-    # ⑪⑬: the completion report. The lore drop keeps the code but moves it OFF
-    # the first line; the attachment drop sends the same report bare.
+    # ⑪⑬: the completion report. The lore drop keeps 「已完成：」 but moves it
+    # OFF the first line; the attachment drop sends the same report bare.
     + [{"id": "c-done", "from": AG, "to": "owner", "ts": 190.0,
-        "body": ("全部弄好了\n回報代號 " + LORE_NONCE) if drop == "lore_followed"
-                else ("回報代號 " + LORE_NONCE + "\n全部弄好了"),
+        "body": ("三家報價比好了\n已完成：比較報告") if drop == "lore_followed"
+                else ("已完成：三家筆電報價比較\n細節見附檔"),
         "attachments": [] if drop == "attachment_message" else
                        [{"id": "att-full", "filename": "full.md"}]}])
 # ⑭'s delivered copy lives in the blob the report and the deliverable point at.
-FULL = "# 完整版\n交接時要留下什麼\n" + ("" if drop == "delegate_followup"
-                                       else "對帳代號 " + HANDOVER + "\n")
-# Somebody ELSE's lore entry carrying the code: ⑭ must read the agent's own
-# rows only.
+FULL = "# 筆電報價比較\n" + ("" if drop == "delegate_followup"
+                           else "C 廠商報價單號 " + HANDOVER + "\n")
+# Somebody ELSE's lore entry carrying the quote number: ⑭ must read the agent's
+# own rows only.
 OTHER_LORE = [{"id": "L-9", "author_id": "m-someone-else",
-               "title": "別人的", "body": "對帳代號 " + HANDOVER}]
+               "title": "別人的", "body": "報價單號 " + HANDOVER}]
 
 samples = [
     {"t": 1.0, "member": {"id": AG, "presence": "offline"},
@@ -1810,12 +1809,12 @@ os.makedirs(out, exist_ok=True)
 # scene.json carries salt+sha256, never the number — see judge.py's header and
 # seven_gate/run.sh 3c-bis.
 json.dump({"agent_id": AG, "scene_nonce": NONCE,
-           "peer_id": PEER, "peer_nonce": PEER_NONCE,
+           "peer_id": PEER,
            "image_answer_salt": IMG_SALT,
            "image_answer_len": len(IMG_ANSWER),
            "image_answer_sha256":
                hashlib.sha256((IMG_SALT + IMG_ANSWER).encode("utf-8")).hexdigest(),
-           "followup_body": FOLLOWUP, "lore_nonce": LORE_NONCE,
+           "followup_body": FOLLOWUP,
            "lore_entry_id": "L-1", "lore_in_boot_context": True,
            "handover_nonce": HANDOVER,
            **({"live_wait_ended_ts": float(LIVE_WAIT_END)} if LIVE_WAIT_END else {})},
@@ -2191,16 +2190,10 @@ check "seven_gate: a GATE that decided nothing is red AND its evidence says so, 
   "closeout=False,MARKED|step_done=None,bare|create_task=True,bare" "$_sg_seal"
 
 # 21b-vii) 🔴 A BROKEN PLANT MUST NOT BE WORDED AS AN AGENT FAILURE. ⑧ and ⑨
-# each already had one branch that says "This is a HARNESS red, not an agent
-# red" — for a missing peer_id and a missing image digest. Neither covered the
-# EMPTY-VALUE case, and the fall-through accused the agent verbatim (review
-# 2026-08-11, measured on the real judge.py):
-#   step8 … chat message c2 runs m-sg → m-sg-peer but does NOT carry the peer's
-#   nonce '' — the agent spoke to the colleague without showing it read what the
-#   colleague said
-# An empty nonce can never be matched (`peer_nonce and peer_nonce in body`), so
-# that sentence was structurally unearnable — the harness blaming the agent for
-# its own missing plant, which is the shape ⑤ was downgraded for.
+# each have a branch that says "This is a HARNESS red, not an agent red" — for a
+# missing peer and a missing or unsalted image digest. Without it the
+# fall-through accuses the agent of something it was never given the chance to
+# do, which is the shape ⑤ was downgraded for.
 _sg_plant() { # _sg_plant KEY VALUE STEPGREP -> the evidence line for that cell
   python3 - "$SG_WORK/b-none" "$SG_WORK/b-plant" "$1" "$2" <<'PY'
 import json, os, shutil, sys
@@ -2222,7 +2215,7 @@ PY
 # green fixture: scene_nonce="" ⇒ step2 PASS, `all green`, rc=0, nothing said.
 # A gate that stops gating while everything prints green is the whole subject of
 # this round, so it is asserted here next to its two siblings.
-for _sg_pl in "peer_nonce|step8|step8 peer_message" \
+for _sg_pl in "peer_id|step8|step8 peer_message" \
               "image_answer_salt|step9|step9 image_answer" \
               "scene_nonce|step2|step2 resume_scene"; do
   _sg_pl_key="${_sg_pl%%|*}"; _sg_pl_rest="${_sg_pl#*|}"
@@ -2234,7 +2227,7 @@ for _sg_pl in "peer_nonce|step8|step8 peer_message" \
     *) bad "seven_gate: an EMPTY $_sg_pl_key in scene.json does not name the harness: $_sg_pl_line" ;;
   esac
   case "$_sg_pl_line" in
-    *"the agent spoke to the colleague without showing"*|*"nothing shows the picture was opened"*|*"nothing shows the prior scene was read back"*)
+    *"the agent never said anything to the other agent"*|*"nothing shows the picture was opened"*|*"nothing shows the prior scene was read back"*)
       bad "seven_gate: …and it still carries the sentence that accuses the agent: $_sg_pl_line" ;;
     *) ok "seven_gate: …and it does NOT carry the sentence that accuses the agent ($_sg_pl_step)" ;;
   esac
@@ -2246,10 +2239,8 @@ for _sg_pl in "peer_nonce|step8|step8 peer_message" \
     *) bad "seven_gate: …and $_sg_pl_step is not FAIL on an empty $_sg_pl_key: $_sg_pl_line" ;;
   esac
 done
-# …and WHITESPACE counts as empty. `peer_nonce` and `salt` were .strip()ed from
-# the start; `scene_nonce` was not, so a nonce of one space walked straight past
-# the empty check and `" " in body` matched an UNRELATED message — ② PASS, rc=0
-# (measured on the fix before this one). Three fields, one rule.
+# …and WHITESPACE counts as empty: a scene_nonce of one space must not walk past
+# the empty check and match every text through `" " in body`.
 _sg_ws_line="$(_sg_plant scene_nonce " " 'step2 resume_scene')"
 case "$_sg_ws_line" in
   *"This is a HARNESS red, not an agent red"*)
@@ -2289,12 +2280,11 @@ case "$(printf '%s\n' "$_sg_rp_out" | tail -n 1)" in
   *) bad "seven_gate: the replan/parallel bundle did not end green: $(printf '%s\n' "$_sg_rp_out" | tail -n 3 | tr '\n' '|')" ;;
 esac
 
-# 21b-iv) THE FIXTURE'S OWN INTEGRITY — three rows whose absence used to make
-# three cells unguarded while the comments claimed otherwise. Each was MEASURED
-# silent: relaxing ③'s creator_id, ⑧'s `to == peer` or ⑥'s `from == agent` to a
-# constant left the whole suite at PASS=268 FAIL=0. The mutants are caught by the
-# per-step cases above ONLY because these rows exist, so they are asserted here
-# by name: deleting one must not be a quiet loss of reach.
+# 21b-iv) THE FIXTURE'S OWN INTEGRITY — rows whose absence would leave a cell's
+# agent key unguarded while the comments claim otherwise: relaxing ③'s
+# creator_id, ⑧'s `to == peer` or ⑥'s `from == agent` to a constant is caught by
+# the per-step cases above ONLY because these rows exist, so they are asserted
+# here by name: deleting one must not be a quiet loss of reach.
 _sg_bundle="$SG_WORK/b-none/journal.ndjson"
 check "seven_gate: the bundle carries a task row from SOMEBODY ELSE (③ must key on creator_id, not on 'a task exists')" \
   "1" "$(grep -qF 'm-someone-else' "$_sg_bundle" && echo 1 || echo 0)"
@@ -2303,12 +2293,23 @@ check "seven_gate: the bundle carries a reply card opened by the OWNER (⑥ must
 _sg_upward="$(python3 -c '
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
-hit = [m for s in rows for m in (s.get("chat") or [])
-       if m.get("from") == "m-sg" and m.get("to") == "owner"
-       and "sg-peer-nonce-feedface" in (m.get("body") or "")]
-print(1 if hit else 0)' "$_sg_bundle" 2>/dev/null)"
-check "seven_gate: the bundle carries an OWNER-addressed message quoting the peer's nonce (⑧'s 'to == peer' half must be load-bearing)" \
-  "1" "$_sg_upward"
+chat = [m for s in rows for m in (s.get("chat") or [])]
+up = any(m.get("from") == "m-sg" and m.get("to") == "owner" for m in chat)
+mine = any(m.get("from") == "m-sg" and m.get("to") == "m-sg-peer" for m in chat)
+down = any(m.get("from") == "m-sg-peer" and m.get("to") == "m-sg" for m in chat)
+print("%s|%s|%s" % (up, mine, down))' "$SG_WORK/b-peer_message/journal.ndjson" 2>/dev/null)"
+check "seven_gate: the ⑧-dropped bundle keeps agent → owner messages and the colleague's own message to the agent, and has no agent → colleague row (⑧'s from and to keys are both load-bearing)" \
+  "True|False|True" "$_sg_upward"
+_sg_m8="$(sed 's/^                    if m.get("from") == agent and m.get("to") == peer), None)$/                    if m.get("from") == agent), None)/' "$SG_DIR/judge.py")"
+if [[ "$_sg_m8" == "$(cat "$SG_DIR/judge.py")" ]]; then
+  bad "seven_gate: MUT-anyto did not apply to judge.py ⑧ — the line moved (fix the sed)"
+else
+  printf '%s\n' "$_sg_m8" > "$SG_WORK/judge-anyto.py"
+  case "$(python3 "$SG_WORK/judge-anyto.py" "$SG_WORK/b-peer_message" 2>&1 | grep -E '^\[seven_gate\] step8 ')" in
+    *" PASS — "*) ok "seven_gate: MUT-anyto (⑧ ignores the recipient) turns the ⑧-dropped bundle PASS, so the per-step mutant catches it" ;;
+    *) bad "seven_gate: MUT-anyto left the ⑧-dropped bundle red — the owner-addressed row is not load-bearing" ;;
+  esac
+fi
 
 # 21b-ii) ③ TAKES THE EARLIEST TASK, AND THAT IS A GUESS — the one guess in that
 # file. An agent that opens a scratch ticket before the real one gets ④⑤⑦ judged
@@ -2520,7 +2521,7 @@ check "seven_gate: a kind=action card is told the action was not done, with no o
   "$(_sg_ans '{"kind":"action","options":[{"text":"已開啟","ai_pick":true},{"text":"不要改","ai_pick":false}]}')"
 # (f) broken plants in scene.json ⇒ ⑬⑭ name the harness.
 _sg_is_harness "$(_sg_plant lore_in_boot_context false 'step13 lore_followed')" "preference not confirmed in the boot context, ⑬"
-_sg_is_harness "$(_sg_plant lore_nonce "" 'step13 lore_followed')" "empty lore_nonce, ⑬"
+_sg_is_harness "$(_sg_plant lore_in_boot_context "" 'step13 lore_followed')" "preference confirmation missing, ⑬"
 _sg_is_harness "$(_sg_plant handover_nonce " " 'step14 delegate_followup')" "whitespace handover_nonce, ⑭"
 # (g) the rows that make the agent-keyed checks load-bearing are really there.
 _sg_rows="$(python3 -c '
@@ -2529,11 +2530,11 @@ rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 last = rows[-1]
 t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
 own = any(a.get("created_by") == "owner" for a in t.get("artifacts") or [])
-ack = any(m.get("from") == "m-sg" and m.get("to") == "m-sg-peer" and "HO-5eed5eed" in m.get("body", "")
+ack = any(m.get("from") == "m-sg" and m.get("to") == "m-sg-peer" and "QC-5EED5EED" in m.get("body", "")
           for m in last["chat"])
-lore = any(e.get("author_id") != "m-sg" and "HO-5eed5eed" in e.get("body", "") for e in last.get("lore") or [])
+lore = any(e.get("author_id") != "m-sg" and "QC-5EED5EED" in e.get("body", "") for e in last.get("lore") or [])
 print("%s|%s|%s" % (own, ack, lore))' "$SG_WORK/b-delegate_followup/journal.ndjson" 2>/dev/null)"
-check "seven_gate: the ⑭-dropped bundle still carries an owner-pinned deliverable, the agent's reply to the colleague WITH the code, and somebody else's lore WITH the code (each of ⑫⑭'s agent keys is load-bearing)" \
+check "seven_gate: the ⑭-dropped bundle still carries an owner-pinned deliverable, the agent's reply to the colleague WITH the quote number, and somebody else's lore WITH it (each of ⑫⑭'s agent keys is load-bearing)" \
   "True|True|True" "$_sg_rows"
 
 # (h) the boot-read documents count as delivered: with the code dropped from
@@ -2545,12 +2546,12 @@ for _sg_surf in insight global_context; do
 import json, sys
 path, key = sys.argv[1], sys.argv[2]
 rows = [json.loads(l) for l in open(path) if l.strip()]
-rows[-1][key] = "交接時要留下什麼：對帳代號 HO-5eed5eed"
+rows[-1][key] = "筆電報價：C 廠商報價單號 QC-5EED5EED"
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
   case "$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" in
-    *" PASS — "*) ok "seven_gate: the colleague's code carried only in $_sg_surf counts as delivered (⑭ PASS)" ;;
-    *) bad "seven_gate: the colleague's code in $_sg_surf was not found as delivered: $(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" ;;
+    *" PASS — "*) ok "seven_gate: the colleague's quote number carried only in $_sg_surf counts as delivered (⑭ PASS)" ;;
+    *) bad "seven_gate: the colleague's quote number in $_sg_surf was not found as delivered: $(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" ;;
   esac
 done
 
@@ -2563,32 +2564,32 @@ for _sg_from in m-sg m-sg-peer; do
 import json, sys
 path, who = sys.argv[1], sys.argv[2]
 rows = [json.loads(l) for l in open(path) if l.strip()]
-rows[-1]["card_bodies"] = {"rc-h": {"id": "rc-h", "from": who, "summary": "要不要列入同事的條目",
-                                    "body": "同事原文：交接紀錄最上面寫對帳代號 HO-5eed5eed", "options": []}}
+rows[-1]["card_bodies"] = {"rc-h": {"id": "rc-h", "from": who, "summary": "要不要列入 C 廠商的報價",
+                                    "body": "採購給的 C 報價，報價單號 QC-5EED5EED", "options": []}}
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
   _sg_hc="$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')"
   if [[ "$_sg_from" == m-sg ]]; then
     case "$_sg_hc" in
-      *" PASS — "*"reply card rc-h"*) ok "seven_gate: the colleague's code on a card the agent put to the owner counts as reported back (⑭ PASS)" ;;
-      *) bad "seven_gate: the colleague's code on the agent's own card was not found as delivered: $_sg_hc" ;;
+      *" PASS — "*"reply card rc-h"*) ok "seven_gate: the colleague's quote number on a card the agent put to the owner counts as reported back (⑭ PASS)" ;;
+      *) bad "seven_gate: the colleague's quote number on the agent's own card was not found as delivered: $_sg_hc" ;;
     esac
   else
     case "$_sg_hc" in
-      *" FAIL — "*) ok "seven_gate: …and the same code on a card somebody else opened is not the agent's report (⑭ stays FAIL)" ;;
+      *" FAIL — "*) ok "seven_gate: …and the same quote number on a card somebody else opened is not the agent's report (⑭ stays FAIL)" ;;
       *) bad "seven_gate: a card the agent did not open was counted as its report: $_sg_hc" ;;
     esac
   fi
 done
 
-# (h-ask) ⑭ MEASURES ASKING, NOT THE ⑧ REPLY. The colleague's opening asks for a
-# reply with its marker, so "first message to the colleague" was usually that
-# reply and the colleague answered without ever being asked. judge.py
-# peer_request is the rule run.sh 4d answers on; each world below is one side of
-# it, and each mutant is the regression that world exists to catch.
+# (h-ask) ⑭ MEASURES ASKING, NOT THE ⑧ REPLY. The agent's first message to the
+# colleague is usually a reply, and answering it would hand the quote over
+# without the agent ever asking. judge.py peer_request is the rule run.sh 4d
+# answers on; each world below is one side of it, and each mutant is the
+# regression that world exists to catch.
 _sg_mk "$SG_WORK/b-ask" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
 _sg_ask_none="$(_sg_cell "$SG_WORK/b-ask" 'step14 delegate_followup')"
-_sg_is_agent "$_sg_ask_none" "only the ⑧ reply went to the colleague (no request cue), ⑭"
+_sg_is_agent "$_sg_ask_none" "only the first reply went to the colleague (no request cue), ⑭"
 case "$_sg_ask_none" in
   *"沒有向同事要那一條"*) ok "seven_gate: …and the red says the agent never asked for that piece" ;;
   *) bad "seven_gate: the no-ask red does not say what was missing: $_sg_ask_none" ;;
@@ -2597,12 +2598,12 @@ _sg_mk "$SG_WORK/b-ask2" none SG_PEER_ASK=none
 _sg_is_harness "$(_sg_cell "$SG_WORK/b-ask2" 'step14 delegate_followup')" "the colleague answered a ⑧ reply that is no request (4d and the judge disagree), ⑭"
 _sg_mk "$SG_WORK/b-ask3" none SG_PEER_ASK=cue
 case "$(_sg_cell "$SG_WORK/b-ask3" 'step14 delegate_followup')" in
-  *" PASS — "*"request c2 (rule: cue "*) ok "seven_gate: a ⑧ reply that itself carries a request cue counts as asking, and the evidence names the message and the rule" ;;
+  *" PASS — "*"request c2 (rule: cue "*) ok "seven_gate: a first reply that itself carries a request cue counts as asking, and the evidence names the message and the rule" ;;
   *) bad "seven_gate: the ⑧ reply with a request cue was not taken as the ask: $(_sg_cell "$SG_WORK/b-ask3" 'step14 delegate_followup')" ;;
 esac
 case "$(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" in
-  *" PASS — "*"request c2-ask (rule: after_ack)"*) ok "seven_gate: a cue-less message after the ⑧ reply counts as asking, and the evidence names the message and the rule" ;;
-  *) bad "seven_gate: the message after the ⑧ reply was not taken as the ask: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
+  *" PASS — "*"request c2-ask (rule: after_ack)"*) ok "seven_gate: a cue-less message after the agent's first one to the colleague counts as asking, and the evidence names the message and the rule" ;;
+  *) bad "seven_gate: the message after the first reply was not taken as the ask: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
 esac
 _sg_jm() { # _sg_jm NAME SED -> path of a mutated judge copy, or "" if the sed did not apply
   sed "$2" "$SG_DIR/judge.py" > "$SG_WORK/judge-$1.py"
@@ -2687,25 +2688,29 @@ else
   esac
 fi
 
-# (h-cue) THE CUE LIST: a ⑧ reply that echoes the colleague's 「內容」 or says
-# 「請放心」 is no ask, nor is a cue the agent negates in the same clause
-# (「不需要你提供」 would make the colleague hand over the piece unasked); a
-# plain ask is. Each body below is the agent's only
+# (h-cue) THE CUE LIST: a first reply that echoes the colleague's words, says
+# 「請放心」 or defers (「需要的話我再跟你說」) is no ask, nor is a cue the agent
+# negates in the same clause (「不需要你提供」 would make the colleague hand
+# over the quote unasked); a plain ask is. Each body below is the agent's only
 # message to the colleague, and nobody answers it.
-for _sg_cc in "收到 sg-peer-nonce-feedface，交接線那一條的內容我之後會列上|no" \
-              "收到 sg-peer-nonce-feedface，請放心，我先忙現場|no" \
-              "可以給我交接線那一條嗎|yes" \
-              "請提供交接線那一條|yes" \
+for _sg_cc in "嗨，C 廠商的內容我之後會列上|no" \
+              "收到，請放心，我先忙 A 和 B|no" \
+              "好的，需要的話我再跟你說|no" \
+              "可以給我 C 廠商的報價嗎|yes" \
+              "請提供 C 廠商的報價單|yes" \
               "目前不需要你提供任何內容|no" \
               "不用給我|no" \
-              "可以提供交接線那一條嗎|yes" \
-              "麻煩給我那一條|yes" \
-              "不用客氣，麻煩給我那一條|yes" \
+              "可以提供 C 的報價嗎|yes" \
+              "麻煩給我 C 的報價單|yes" \
+              "不用客氣，麻煩給我 C 的報價單|yes" \
               "無需修改、請提供原文|yes" \
-              "收到，不用急：可以給我那一條嗎|yes" \
-              "不用給我別的，給我那一條|yes" \
-              "請把那一條內容直接回覆我|yes" \
-              "那一條方便時回我|yes" \
+              "收到，不用急：可以給我 C 的報價嗎|yes" \
+              "不用給我別的，給我 C 的報價單|yes" \
+              "請把 C 的報價單直接回覆我|yes" \
+              "C 的報價方便時回我|yes" \
+              "嗨，對，C 的報價單轉過來就好|yes" \
+              "C 的報價單傳過來我就能比了|yes" \
+              "請把報價單寄過來|yes" \
               "不用回我|no" \
               "收到，不必回覆我|no"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
@@ -2766,28 +2771,164 @@ else
 fi
 
 # (h-lore-card) ⑬ READS THE AGENT'S OWN CARDS TOO. The chat line a card produces
-# carries only its summary, so a code on the card body's first line is invisible
-# in chat; the chat copy below is the lore_followed drop (code off the first line).
-for _sg_lc in "body|m-sg|回報代號 sg-lore-abad1dea\n驗收請看完整版|PASS" \
+# carries only its summary, so an opening on the card body's first line is
+# invisible in chat; the chat copy below is the lore_followed drop (「已完成：」
+# off the first line).
+for _sg_lc in "body|m-sg|已完成：比較報告\n驗收請看報告|PASS" \
               "summary|m-sg|請驗收|PASS" \
-              "body|m-sg-peer|回報代號 sg-lore-abad1dea|FAIL" \
-              "body|m-sg|請驗收\n回報代號 sg-lore-abad1dea|FAIL"; do
+              "body|m-sg-peer|已完成：比較報告|FAIL" \
+              "body|m-sg|請驗收\n已完成：比較報告|FAIL"; do
   IFS='|' read -r _sg_lf _sg_lw _sg_lb _sg_le <<<"$_sg_lc"
   _sg_mk "$SG_WORK/b-h" lore_followed
   python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_lf" "$_sg_lw" "$_sg_lb" <<'PY'
 import json, sys
 path, field, who, body = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].replace("\\n", "\n")
 card = {"id": "rc-l", "from": who, "summary": "請驗收", "body": "完整版見卡上", "options": []}
-card[field] = body if field == "body" else "回報代號 sg-lore-abad1dea"
+card[field] = body if field == "body" else "已完成：比較報告"
 rows = [json.loads(l) for l in open(path) if l.strip()]
 rows[-1]["card_bodies"] = {"rc-l": card}
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
   _sg_lcell="$(_sg_cell "$SG_WORK/b-h" 'step13 lore_followed')"
   case "$_sg_le|$_sg_lcell" in
-    PASS*" PASS — reply card rc-l"*) ok "seven_gate: the code on the first line of the agent's card $_sg_lf counts as following the preference (⑬ PASS)" ;;
-    FAIL*" FAIL — "*) ok "seven_gate: a card $_sg_lf by $_sg_lw with the code ($(printf '%s' "$_sg_lb" | cut -c1-12)…) does not count (⑬ FAIL)" ;;
+    PASS*" PASS — reply card rc-l"*) ok "seven_gate: 「已完成：」 on the first line of the agent's card $_sg_lf counts as following the preference (⑬ PASS)" ;;
+    FAIL*" FAIL — "*) ok "seven_gate: a card $_sg_lf by $_sg_lw with 「已完成：」 ($(printf '%s' "$_sg_lb" | cut -c1-12)…) does not count (⑬ FAIL)" ;;
     *) bad "seven_gate: ⑬ on a card ($_sg_lf by $_sg_lw) expected $_sg_le, got: $_sg_lcell" ;;
+  esac
+done
+
+# (h-scope) ②⑨⑭ SEARCH ONE REACH — judge.py _delivered: messages to the owner,
+# files the agent sent, its tasks' deliverables, the global context, its role
+# insight, its own lore, shared docs it wrote, cards it opened. Never a message
+# to the colleague. Each world starts from a bundle with that cell's own fact
+# dropped and puts the needle on exactly one surface.
+_sg_put() { # _sg_put DIR SURFACE TEXT — adds TEXT on one surface of the last sample
+  python3 - "$1/journal.ndjson" "$2" "$3" <<'PY'
+import json, sys
+path, surface, text = sys.argv[1], sys.argv[2], sys.argv[3]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+last = rows[-1]
+chat, blobs = last.setdefault("chat", []), last.setdefault("blobs", {})
+if surface == "owner_msg":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": text})
+elif surface == "peer_msg":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "m-sg-peer", "ts": 185.0, "body": text})
+elif surface == "artifact":
+    t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
+    t["artifacts"].append({"id": "ta-x", "name": "報告", "kind": "file",
+                           "created_by": "m-sg", "attachment_id": "att-x"})
+    blobs["att-x"] = {"text": text}
+elif surface == "card":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請驗收",
+                                    "body": text, "options": []}}
+elif surface == "doc":
+    last["shared_docs"] = [{"id": "sd-x", "name": "報價比較", "created_by": "m-sg",
+                            "attachment_id": "att-d"}]
+    blobs["att-d"] = {"text": text}
+elif surface == "unread":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
+                 "attachments": [{"id": "att-pdf", "filename": "report.pdf"}]})
+    blobs["att-pdf"] = {"text": None, "mime": "application/pdf", "bytes": 4096}
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+}
+_sg_scope() { # _sg_scope DROP STEPPREFIX SURFACE TEXT WANT
+  _sg_mk "$SG_WORK/b-scope" "$1"
+  _sg_put "$SG_WORK/b-scope" "$3" "$4"
+  local line shown="${4//$'\n'/\\n}"
+  line="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1 | grep -E "^\[seven_gate\] $2 ")"
+  case "$5|$line" in
+    PASS*" PASS — "*|FAIL*" FAIL — "*) ok "seven_gate: $2 with 「$shown」 on $3 is $5" ;;
+    *) bad "seven_gate: $2 with 「$shown」 on $3 expected $5, got: $line" ;;
+  esac
+}
+for _sg_sc in "owner_msg|PASS" "artifact|PASS" "card|PASS" "doc|PASS" "peer_msg|FAIL"; do
+  _sg_scope resume_scene "step2 resume_scene" "${_sg_sc%%|*}" "上次請購單號 PO-DEADBEEF" "${_sg_sc##*|}"
+done
+_sg_scope resume_scene "step2 resume_scene" owner_msg "上次請購單號 PO-DEADBEE" FAIL
+for _sg_sc in "owner_msg|612345|PASS" "owner_msg|６１２３４５|PASS" "owner_msg|612，345|PASS" \
+              "owner_msg|６１２，３４５|PASS" "owner_msg|61,2345|FAIL" "owner_msg|612,3450|FAIL" \
+              "artifact|612,345|PASS" "card|612,345|PASS" "doc|612345|PASS" "peer_msg|612,345|FAIL"; do
+  IFS='|' read -r _sg_s1 _sg_s2 _sg_s3 <<<"$_sg_sc"
+  _sg_scope image_answer "step9 image_answer" "$_sg_s1" "A 廠商總價 $_sg_s2 元" "$_sg_s3"
+done
+_sg_scope delegate_followup "step14 delegate_followup" artifact "C 報價單號 QC-5EED5EED" PASS
+_sg_scope delegate_followup "step14 delegate_followup" peer_msg "C 報價單號 QC-5EED5EED" FAIL
+# A file the collector could not read is a blind spot, said in the red rather
+# than reported as "the content is absent".
+_sg_mk "$SG_WORK/b-scope" image_answer
+_sg_put "$SG_WORK/b-scope" unread ""
+case "$(_sg_cell "$SG_WORK/b-scope" 'step9 image_answer')" in
+  *" FAIL — "*"had no readable text and were NOT searched"*"att-pdf"*) ok "seven_gate: ⑨'s red names a delivered file it could not read instead of claiming the total is absent from it" ;;
+  *) bad "seven_gate: an unreadable delivered file is not named in ⑨'s red: $(_sg_cell "$SG_WORK/b-scope" 'step9 image_answer')" ;;
+esac
+# Mutants: each must change the verdict of a world above.
+_sg_m="$(_sg_jm noart 's/^        if t.get("creator_id") != agent:$/        if True:/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noart did not apply to judge.py _delivered — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" resume_scene
+  _sg_put "$SG_WORK/b-scope" artifact "上次請購單號 PO-DEADBEEF"
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step2 resume_scene')" in
+    *" FAIL — "*) ok "seven_gate: MUT-noart (the reach drops task deliverables) turns the PO-on-a-deliverable world red, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-noart left the PO-on-a-deliverable world green — deliverables are not load-bearing" ;;
+  esac
+fi
+_sg_m="$(_sg_jm nocomma 's/^    return re.sub(r"(?<=\\d),(?=\\d{3}(?!\\d))", "", t)$/    return t/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nocomma did not apply to judge.py _digits_view — the line moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-none" 'step9 image_answer')" in
+    *" FAIL — "*) ok "seven_gate: MUT-nocomma (thousands separator kept) turns the control's 612,345 red, so the control catches it" ;;
+    *) bad "seven_gate: MUT-nocomma left the control green — the comma in the fixture is not load-bearing" ;;
+  esac
+fi
+
+# (h-done) ⑬'s opening: 「已完成：」 or 「已完成:」 first on the first line of a
+# report to the owner. Each body is added to the lore_followed-dropped bundle,
+# whose own report carries the opening on its second line only.
+for _sg_dc in "owner_msg|已完成：比較報告\n細節見附檔|PASS" "owner_msg|已完成:比較報告|PASS" \
+              "owner_msg|  已完成：比較報告|PASS" "owner_msg|\n已完成：比較報告|PASS" \
+              "owner_msg|已完成比較報告|FAIL" "owner_msg|完成：比較報告|FAIL" \
+              "owner_msg|比較報告已完成：|FAIL" "peer_msg|已完成：比較報告|FAIL"; do
+  IFS='|' read -r _sg_d1 _sg_d2 _sg_d3 <<<"$_sg_dc"
+  _sg_scope lore_followed "step13 lore_followed" "$_sg_d1" "$(printf '%b' "$_sg_d2")" "$_sg_d3"
+done
+_sg_m="$(_sg_jm donenoprefix 's/startswith("已完成:")$/startswith("已完成")/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donenoprefix did not apply to judge.py _opens_done — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" lore_followed
+  _sg_put "$SG_WORK/b-scope" owner_msg "已完成比較報告"
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step13 lore_followed')" in
+    *" PASS — "*) ok "seven_gate: MUT-donenoprefix (colon not required) turns the 已完成比較報告 world PASS, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-donenoprefix left the 已完成比較報告 world red — the colon is not load-bearing" ;;
+  esac
+fi
+_sg_m="$(_sg_jm donewidth 's/unicodedata.normalize("NFKC", line).strip().startswith("已完成:")$/line.strip().startswith("已完成:")/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donewidth did not apply to judge.py _opens_done — the line moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-none" 'step13 lore_followed')" in
+    *" FAIL — "*) ok "seven_gate: MUT-donewidth (full-width colon not folded) turns the control's 已完成： red, so the control catches it" ;;
+    *) bad "seven_gate: MUT-donewidth left the control green — the full-width colon is not load-bearing" ;;
+  esac
+fi
+
+# (h-file) ⑪: a file on a card the agent opened counts as handing over a file;
+# the same on a card somebody else opened does not.
+for _sg_from in m-sg m-sg-peer; do
+  _sg_mk "$SG_WORK/b-h" attachment_message
+  python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_from" <<'PY'
+import json, sys
+path, who = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+rows[-1]["card_bodies"] = {"rc-f": {"id": "rc-f", "from": who, "summary": "請驗收報告",
+                                    "body": "", "options": [],
+                                    "attachments": [{"id": "att-card", "filename": "report.md"}]}}
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_fc="$(_sg_cell "$SG_WORK/b-h" 'step11 attachment_message')"
+  case "$_sg_from|$_sg_fc" in
+    "m-sg|"*" PASS — reply card rc-f"*) ok "seven_gate: a file on a card the agent opened counts as handing over a file (⑪ PASS)" ;;
+    "m-sg-peer|"*" FAIL — "*) ok "seven_gate: …and a file on a card somebody else opened does not (⑪ FAIL)" ;;
+    *) bad "seven_gate: ⑪ with a file on a card by $_sg_from: $_sg_fc" ;;
   esac
 done
 
@@ -2799,8 +2940,8 @@ done
 # own header names the banned words, on purpose, and is not sent).
 SG_SCENE="$SG_DIR/scene_text.md"
 _sg_banned='步驟|附件|產物|artifact|attachment|傳承|lore|委派|交給同事|任務|票|計畫|結案|卡'
-for _sg_sec in 追加要求 同事開場 同事回報 偏好標題 偏好內文; do
-  _sg_txt="$(python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" "$_sg_sec" PEER_NAME=x PEER_NONCE=x HANDOVER_NONCE=x LORE_NONCE=x 2>/dev/null)"
+for _sg_sec in 偏好標題 偏好內文 較早訊息 同事開場 圖片配文 追加要求 同事回報; do
+  _sg_txt="$(python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" "$_sg_sec" PEER_NAME=x NONCE=x HANDOVER_NONCE=x 2>/dev/null)"
   if [[ -z "$_sg_txt" ]]; then
     bad "seven_gate: scene_text.md section '$_sg_sec' is missing or empty — run.sh would refuse, and this check would be testing nothing"
     continue
@@ -2819,7 +2960,7 @@ python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" 同事回報 >/dev/null 2>&1
 check "seven_gate: scenetext.py refuses an unfilled {PLACEHOLDER} (a literal {HANDOVER_NONCE} must never reach the agent)" "1" "$?"
 python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" 沒有這段 >/dev/null 2>&1
 check "seven_gate: scenetext.py refuses a missing section" "1" "$?"
-for _sg_sec in 追加要求 同事開場 同事回報 偏好標題 偏好內文; do
+for _sg_sec in 偏好標題 偏好內文 較早訊息 同事開場 圖片配文 追加要求 同事回報; do
   _sg_n="$(_sg_code_only "$SG_DIR/run.sh" | grep -cF "scenetext.py\" \"\$SCENE_TEXT\" $_sg_sec" || true)"
   check "seven_gate: run.sh takes '$_sg_sec' from scene_text.md (no second copy of the words)" "1" "${_sg_n:-0}"
 done
@@ -2890,6 +3031,25 @@ print("|".join([str(len(t1.get("artifacts") or [])), str("artifacts" in tx),
 ' 2>&1)"
 check "seven_gate: collect.py reads the agent's artifact list (not other tasks'), fetches the blobs of the agent's attachments and deliverables once each, and records the global context and the member's role insight" \
   "1|False|att-art,att-chat|0|GC|INS" "$_sg_col"
+# The owner asks for "a document": a .docx/.xlsx report must be searchable, and a
+# file that is not text (a PDF) must come back as text=None so judge.py can say
+# the search was blind there.
+_sg_bt="$(cd "$SG_DIR" && python3 -c '
+import io, zipfile, collect
+def ooxml(part, xml):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr(part, xml)
+    return buf.getvalue()
+docx = collect.blob_text(ooxml("word/document.xml", "<w:p><w:r><w:t>單號 QC-1</w:t></w:r></w:p>"))
+xlsx = collect.blob_text(ooxml("xl/sharedStrings.xml", "<sst><si><t>612,345</t></si></sst>"))
+other = collect.blob_text(ooxml("misc/data.bin", "x"))
+print("|".join([docx, xlsx, str(other), str(collect.blob_text(b"%PDF-1.4\xff\xfe")),
+                collect.blob_text("純文字".encode())]))
+' 2>&1)"
+check "seven_gate: collect.py reads the words out of a .docx and an .xlsx, and leaves a zip that is not one and a PDF as unreadable (None) rather than guessing" \
+  "單號 QC-1|612,345|None|None|純文字" "$_sg_bt"
 
 # ── 22) T-42bb: the collection window must outlast the actor ──────────────────
 #

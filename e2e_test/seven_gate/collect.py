@@ -21,14 +21,17 @@ is done) — the journal is flushed per line, so a killed collector still leaves
 every sample it took.
 """
 import argparse
+import io
 import json
 import os
+import re
 import signal
 import ssl
 import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 _stop = False
 
@@ -51,10 +54,35 @@ def get(base, token, path):
         return {"_error": str(exc), "_path": path}
 
 
-# Text blobs are kept for ⑭, which searches what the agent DELIVERED for the
-# colleague's code. Bounded so one large upload cannot balloon the journal; a
-# truncated blob is marked rather than silently shortened.
+# Text blobs are kept for ②⑨⑭, which search what the agent DELIVERED. Bounded
+# so one large upload cannot balloon the journal; a truncated blob is marked
+# rather than silently shortened.
 BLOB_CAP = 256 * 1024
+
+# The owner asks for "a document", so the report may arrive as .docx/.xlsx/.pptx
+# rather than text. Their words live in the XML parts named here; anything else
+# that is not UTF-8 (PDF, images) stays text=None and judge.py says the search
+# was blind there.
+_OOXML_PARTS = re.compile(r"^(word/(document|header\d*|footer\d*)\.xml|xl/sharedStrings\.xml"
+                          r"|xl/worksheets/[^/]+\.xml|ppt/slides/[^/]+\.xml)$")
+
+
+def blob_text(raw):
+    """Readable text of one blob's bytes, or None."""
+    if raw[:2] == b"PK":
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                parts = sorted(n for n in z.namelist() if _OOXML_PARTS.match(n))
+                if parts:
+                    xml = " ".join(z.read(n).decode("utf-8", "replace") for n in parts)
+                    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", xml)).strip()
+        except (zipfile.BadZipFile, KeyError, ValueError):
+            pass
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def get_blob(base, token, att_id):
@@ -72,13 +100,7 @@ def get_blob(base, token, att_id):
     except Exception as exc:  # noqa: BLE001
         return {"_error": str(exc)}
     out = {"mime": mime, "bytes": len(raw), "truncated": len(raw) > BLOB_CAP}
-    if mime.startswith("image/"):
-        out["text"] = None
-        return out
-    try:
-        out["text"] = raw[:BLOB_CAP].decode("utf-8")
-    except UnicodeDecodeError:
-        out["text"] = None
+    out["text"] = None if mime.startswith("image/") else blob_text(raw[:BLOB_CAP])
     return out
 
 
@@ -141,13 +163,13 @@ def sample(base, token, agent, blob_cache=None):
             else:
                 row["artifacts_error"] = arts
         tasks.append(row)
-    # ⑭ searches every place the agent could have put the finished lists. The
+    # ②⑨⑭ search every place the agent could have put the finished report. The
     # global context is written only on the agent's behalf (members cannot write
     # it themselves), lore and shared docs are filtered to the agent's own rows
     # in judge.py.
     gc = get(base, token, "/api/global-context")
     # The member's own role insight is the one boot-read document a regular
-    # member may write itself, so it is a likely home for the finished lists.
+    # member may write itself, so it is a likely home for the finished report.
     role = (member or {}).get("role_key") or ""
     ins = get(base, token, "/api/insight/" + role) if role else None
     lore = _list(get(base, token, "/api/lore?author_ids=" + agent), "entries")
@@ -156,9 +178,9 @@ def sample(base, token, agent, blob_cache=None):
     # its tasks' artifacts, and on shared docs it created or updated. Each id is
     # written to the journal exactly once (the first sample that sees it);
     # judge.py merges across samples.
-    # ⑭: an agent may bring the colleague's answer back to the owner ON A CARD
-    # (asking whether to adopt it) instead of in a message. The list DTO has no
-    # body, so each of the agent's cards is read in full once.
+    # An agent may put the report, or the colleague's answer, to the owner ON A
+    # CARD instead of in a message. The list DTO has no body, so each of the
+    # agent's cards is read in full once.
     card_bodies = {}
     if blob_cache is not None:
         for c in cards:

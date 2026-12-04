@@ -195,17 +195,16 @@ say "starting ocwarden run (this is the process that will spawn claude)"
 # it can. `ocwarden run` execs without setting cmd.Env, so the child inherits
 # os.Environ(), and the tmux session it opens inherits that in turn: whatever is
 # in THIS process's environment when the line below runs ends up one `env` away
-# from the real agent. It used to be everything — ②'s scene nonce, ⑧'s peer
-# nonce, ⑨'S ANSWER, and SG_TOKEN (the owner's). A blind agent could have read
+# from the real agent. It used to be everything — ②'s purchase-order number,
+# ⑨'S ANSWER, and SG_TOKEN (the owner's). A blind agent could have read
 # the number and produced a green indistinguishable from a real one.
 # lib/scrub.sh removes the whole OC_SG_*/SG_* namespace rather than three named
 # secrets (the next secret would be added by someone who never reads this), and
 # sg_scrub_assert PROVES the removal — with a positive control — before anything
 # is spawned. Nothing below the warden needs a harness variable: everything the
 # warden legitimately gets is named on this very line.
-sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" \
-                "${OC_SG_PEER_NONCE:-}" "${OWNER_TOK}" \
-  || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑧⑨."
+sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" "${OWNER_TOK}" \
+  || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑨."
 # Identity and pid rules: lib/warden.sh.
 sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
     "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
