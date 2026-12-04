@@ -50,8 +50,9 @@ INPUT — one directory containing:
                   colleague, one per line. Any other colleague message is a
                   real member's (the agent started the colleague).
   peer-woken.ndjson
-                  optional; one line per time run.sh found the colleague
-                  started and force-stopped it (lib/peerwake.sh). Both only add
+                  optional; one line per time run.sh 4d or actors/live.sh
+                  found the colleague started and force-stopped it
+                  (lib/peerwake.sh). Both only add
                   to ⑭'s evidence; neither changes a verdict.
 
 WHY A JOURNAL AND NOT A FINAL SNAPSHOT: one of the facts is TRANSIENT.
@@ -710,7 +711,9 @@ def judge(scene, samples, peer_traces=None):
     out.extend(_judge_interactions(scene, samples, agent, task, _multi, chat, delivered))
     note = _peer_wake_note(scene, chat, peer_traces)
     if note:
-        out = [(k, z, p, w + "; " + note) if k == "delegate_followup" else (k, z, p, w)
+        # Its own sentence: the evidence may already end in HARNESS_RED's.
+        out = [(k, z, p, w.rstrip().rstrip(".;") + ". Also: " + note)
+               if k == "delegate_followup" else (k, z, p, w)
                for k, z, p, w in out]
 
     # THE GATE/OBSERVATION SPLIT IS APPLIED IN _seal() BELOW — see it for why.
