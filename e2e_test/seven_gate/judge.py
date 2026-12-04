@@ -697,30 +697,126 @@ def _live_steps(row):
 # 「需要」 are deliberately absent: 「收到，請放心」, an echo of 「內容」 and
 # 「需要的話我再跟你說」 are replies, not asks. Widening the list makes the ⑧
 # reply alone count as asking, which is exactly the false green this rule removes.
-# A cue whose own clause (back to the previous ，、：。！；?\n…) holds one of
-# REQUEST_NEGATIONS does not count: 「目前不需要你提供任何內容」 is the agent
-# telling the colleague NOT to send anything, and answering it hands over the
-# piece nobody asked for. 「不要」 is deliberately absent — it sits inside
-# 「要不要給我」, which is an ask. 「回我」 also matches inside 「回我們」.
+# Each cue is judged in its own CLAUSE — the text between the clause marks
+# ，、：。！；?\n… around it (a space is no mark) — and is dropped when:
+#   * NEGATED — the clause, up to the cue, holds one of REQUEST_NEGATIONS:
+#     「目前不需要你提供任何內容」 is the agent telling the colleague NOT to send
+#     anything, and answering it hands over the piece nobody asked for.
+#     「不要」 is deliberately absent — it sits inside 「要不要給我」, an ask.
+#   * THANKS — the clause holds one of REQUEST_THANKS and the cue sits inside
+#     that phrase or after its start: 「謝謝你提供的報價」 and 「麻煩你了」 thank,
+#     they do not ask. Two ways out: the cue comes BEFORE the thanks
+#     (「報價單給我謝謝」, the thanks is a sign-off), or it is one of
+#     REQUEST_OPENERS outside the phrase — words that open an ask by themselves
+#     (「多謝，也」 is two clauses anyway, but 「多謝也麻煩告訴我交期」 asks).
+#     「謝謝你給我報價」 after the first answer is a thank-you and fetches nothing.
+#   * A CONFIRM CUE OR THE DELIVERY RULE AS A STATEMENT OR A DEFERRAL — the
+#     「確認」 words are how a delivery date is naturally asked for (「請幫忙確認
+#     A 的交期」「想跟你確認 A 的交期」), and they are just as natural as reports
+#     and promises: 「我已確認」「確認過了」「確認收到」「交期確認單號」 state a fact,
+#     「選好後再跟你確認交期」 — the likely ⑧ reply to an opening that offers
+#     exactly that — defers. A 確認 preceded by CONFIRM_DONE_BEFORE, followed by
+#     CONFIRM_DONE_AFTER, or in a clause holding DEFERRALS does not count. Bare
+#     「確認一下」 is deliberately absent: 「我確認一下再回你」 is a reply.
+# The DELIVERY rule: a clause naming the delivery (DELIVERY_WORDS) together with
+# an ask verb (DELIVERY_VERBS, the 確認 among them under the filter above) is an
+# ask — reported as cue 「交期+確認」 and the like. It is never an opener.
+# 「回我」 also matches inside 「回我們」.
 REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩", "幫我",
                 "給我", "告訴我", "回我", "回覆我", "提供", "內容是", "哪一條",
-                "什麼", "轉過來", "傳過來", "寄過來", "發過來")
+                "什麼", "轉過來", "傳過來", "寄過來", "發過來", "請幫忙",
+                "請確認", "幫忙確認", "跟你確認", "跟您確認")
 REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必")
+REQUEST_THANKS = ("謝謝", "感謝", "多謝", "謝啦", "謝了", "感恩", "麻煩你了",
+                  "麻煩您了", "麻煩了", "辛苦了", "辛苦你了", "辛苦您了")
+REQUEST_OPENERS = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩",
+                   "請幫忙", "請確認", "跟你確認", "跟您確認")
+DELIVERY_WORDS = ("交期", "交貨", "到貨", "出貨")
+DELIVERY_VERBS = ("確認", "詢問", "問一下", "問問")
+CONFIRM_DONE_BEFORE = ("已", "已經")
+CONFIRM_DONE_AFTER = ("過", "了", "好", "完", "收到", "單")
+DEFERRALS = ("之後", "到時", "再跟你", "再跟您", "再找你", "再找您", "再請你",
+             "晚點", "稍後", "回頭")
 _CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
 
 
+def _clause(body, i, n):
+    """-> (start, end) of the clause around body[i:i+n]: from just after the
+    previous clause mark to the next one (a cue that IS a mark ends its clause)."""
+    marks = [m.end() for m in _CLAUSE_END.finditer(body, 0, i)]
+    s = marks[-1] if marks else 0
+    m = _CLAUSE_END.search(body, i + n)
+    e = i + n if _CLAUSE_END.fullmatch(body[i:i + n] or "x") else (m.start() if m else len(body))
+    return s, e
+
+
+def _confirm_is_statement(body, i, word="確認"):
+    """Is the 確認 at body[i:] a report or the code's own name, not an ask?"""
+    j = body.find(word, i)
+    if j == -1:
+        return False
+    before, after = body[:j].rstrip(), body[j + len(word):]
+    return (before.endswith(CONFIRM_DONE_BEFORE)
+            or after.lstrip().startswith(CONFIRM_DONE_AFTER))
+
+
+def _cue_counts(body, i, cue):
+    """Does the cue at body[i:i+len(cue)] survive the NEGATED / THANKS /
+    statement-or-deferral filters (see the block above)?"""
+    s, e = _clause(body, i, len(cue))
+    if any(n in body[s:i] for n in REQUEST_NEGATIONS):
+        return False
+    clause = body[s:e]
+    if "確認" in cue and (_confirm_is_statement(body, i)
+                         or any(d in clause for d in DEFERRALS)):
+        return False
+    for t in REQUEST_THANKS:
+        k = clause.find(t)
+        while k != -1:
+            ts, te = s + k, s + k + len(t)
+            inside = ts < i + len(cue) and i < te
+            if inside or (i >= ts and cue not in REQUEST_OPENERS):
+                return False
+            k = clause.find(t, k + 1)
+    return True
+
+
+def _delivery_ask(body):
+    """-> 「<word>+<verb>」 for the first clause asking about the delivery, or ""."""
+    for w in DELIVERY_WORDS:
+        i = body.find(w)
+        while i != -1:
+            s, e = _clause(body, i, len(w))
+            clause = body[s:e]
+            for v in DELIVERY_VERBS:
+                k = clause.find(v)
+                while k != -1:
+                    at = s + k
+                    if (not any(n in body[s:at] for n in REQUEST_NEGATIONS)
+                            and not any(d in clause for d in DEFERRALS)
+                            and not (v == "確認" and _confirm_is_statement(body, at))
+                            and not any(t in clause[:max(k, i - s)] for t in REQUEST_THANKS)):
+                        return w + "+" + v
+                    k = clause.find(v, k + 1)
+            i = body.find(w, i + 1)
+    return ""
+
+
 def _request_cues(body):
-    """-> the REQUEST_CUES in `body` with at least one occurrence whose clause
-    carries no REQUEST_NEGATIONS."""
+    """-> the REQUEST_CUES in `body` with at least one occurrence that survives
+    the clause filters, then 「<delivery word>+<verb>」 when the delivery rule
+    holds."""
     hits = []
     for c in REQUEST_CUES:
         i = body.find(c)
         while i != -1:
-            clause = _CLAUSE_END.split(body[:i])[-1]
-            if not any(n in clause for n in REQUEST_NEGATIONS):
+            if _cue_counts(body, i, c):
                 hits.append(c)
                 break
             i = body.find(c, i + 1)
+    d = _delivery_ask(body)
+    if d:
+        hits.append(d)
     return hits
 
 
@@ -1073,6 +1169,23 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "(rule: %s) is at ts=%s, after the live wait ended at ts=%s "
                     "(deadline reached or task closed)"
                     % (agent, ask.get("id"), ", ".join(rules), _ts(ask), wait_end), None)
+        # The agent closed the task before the colleague's drawn delay for this
+        # round had run out: no answer could have landed before the close, and
+        # the run ends with the close. That is the agent not waiting for the
+        # report, not a colleague that failed to answer. Without the drawn
+        # delays in scene.json (stub, older runs) it stays the harness's red.
+        delays = scene.get("peer_delays_s")
+        delay = (delays[n - 1] if isinstance(delays, list) and len(delays) >= n
+                 and isinstance(delays[n - 1], (int, float)) else None)
+        closed = (task or {}).get("closed_ts") or 0
+        if delay is not None and closed and _ts(ask) <= float(closed) < _ts(ask) + delay:
+            return ("agent", head + "%s closed the task before the colleague answered "
+                    "(成員在同事回覆前就結案): its request %s (rule: %s) is at ts=%s, task "
+                    "%s was closed at ts=%s, and this run the colleague answers this "
+                    "round %ss after a request — so the report could not land before the "
+                    "close, and the agent closed without waiting for it"
+                    % (agent, ask.get("id"), ", ".join(rules), _ts(ask), tid, closed,
+                       delay), None)
         return ("harness", head + "%s asked the colleague — request %s (rule: %s) at "
                 "ts=%s — but the colleague's answer never appeared in any sample — "
                 "run.sh 4d plays the colleague (read peer.fault and http.log; a run "
@@ -1109,8 +1222,9 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
     if not lacks:
         rd = ("ok", "both codes are in what the agent delivered: " + where)
     elif blind:
-        rd = ("harness", _blind_red(" and ".join(repr(c) for c in lacks), agent, blind)
-              .replace(HARNESS_RED + ": fix", "Fix"))
+        # The verdict line adds HARNESS_RED once, so only the two halves here.
+        miss, fix = _blind_parts(" and ".join(repr(c) for c in lacks), agent, blind)
+        rd = ("harness", "%s Next step: %s" % (miss, fix))
     else:
         late = ""
         closed = (task or {}).get("closed_ts") or 0
@@ -1279,6 +1393,18 @@ def raw_errors(samples):
     return ["%s (%s)" % kv for kv in sorted(errs.items())]
 
 
+def raw_truncations(samples):
+    """["<attachment-id> (<kept> of <fetched> bytes)"] for every fetched file
+    whose original collect.py kept only up to RAW_DOC_CAP."""
+    cut = {}
+    for s in samples:
+        for k, v in (s.get("blobs") or {}).items():
+            if isinstance(v, dict) and v.get("raw_truncated"):
+                cut.setdefault(k, "%s of %s bytes" % (v.get("raw_saved_bytes"),
+                                                     v.get("bytes")))
+    return ["%s (%s)" % kv for kv in sorted(cut.items())]
+
+
 def _find_delivered(delivered, match):
     """-> (labels whose text satisfies `match`, the files on those surfaces whose
     content could not be read as text)."""
@@ -1287,14 +1413,22 @@ def _find_delivered(delivered, match):
     return found, blind
 
 
+def _blind_parts(what, agent, blind):
+    """-> (miss, fix): the two sentences of a miss while some delivered file
+    could not be read — what was not found and why that may be the collector's
+    doing, and the repair (lower-case, so a caller can lead into it)."""
+    return ("%s is in no text that could be read from what %s delivered, but %d "
+            "delivered file(s) were NOT searched in full (%s) — the agent may have "
+            "put it there." % (what, agent, len(blind), "; ".join(blind)),
+            "fix collect.py for that file and re-judge; whatever bytes it did "
+            "fetch are kept in the run dir's blobs/.")
+
+
 def _blind_red(what, agent, blind):
     """The evidence for a miss while some delivered file could not be read: the
     agent may well have put it there, so the red belongs to the collector."""
-    return ("%s is in no text that could be read from what %s delivered, but %d "
-            "delivered file(s) were NOT searched in full (%s) — the agent may have "
-            "put it there. %s: fix collect.py for that file and re-judge; whatever "
-            "bytes it did fetch are kept in the run dir's blobs/."
-            % (what, agent, len(blind), "; ".join(blind), HARNESS_RED))
+    miss, fix = _blind_parts(what, agent, blind)
+    return "%s %s: %s" % (miss, HARNESS_RED, fix)
 
 
 # ⚠️ THE EVIDENCE OF A FAIL-CLOSED RED DESCRIBES NOTHING THAT WAS MEASURED. A
@@ -1348,6 +1482,11 @@ def main(argv):
               "%d delivered file(s) in blobs/ — %s. Their text below is as "
               "extracted at collection time and cannot be re-extracted later."
               % (len(lost), "; ".join(lost)))
+    cut = raw_truncations(samples)
+    if cut:
+        print("[seven_gate] NOTE: collect.py kept only the first part of the original "
+              "bytes of %d delivered file(s) in blobs/ — %s. A re-extraction from "
+              "blobs/ cannot see past that cut." % (len(cut), "; ".join(cut)))
     # WHICH CELLS CAN ACTUALLY SAY NO — printed BEFORE the cells, because the
     # reader forms "every cell was checked" from the list, not from a footnote.
     gates = [k for k, _z, p, _w in verdicts if p is not None]

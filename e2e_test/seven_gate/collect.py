@@ -161,7 +161,9 @@ def _raw_error(att_id, why):
 def _save_raw(blob_dir, att_id, raw):
     """Write one blob's bytes (capped at RAW_DOC_CAP) to <blob_dir>/<att_id> so a
     later reader can re-extract and re-judge from the original file. -> journal
-    fields. An existing file is never overwritten."""
+    fields. An existing file is never overwritten; the fields then describe the
+    file that is there (its size), and anything at that path that is not a
+    regular file is an error, not a kept original."""
     if not blob_dir:
         return {}
     if not _SAFE_ID.match(att_id or ""):
@@ -173,11 +175,15 @@ def _save_raw(blob_dir, att_id, raw):
         try:
             with open(path, "xb") as fh:
                 fh.write(body)
+            saved = len(body)
         except FileExistsError:
-            pass
+            if os.path.islink(path) or not os.path.isfile(path):
+                return _raw_error(att_id, "%s already exists and is not a regular "
+                                  "file" % os.path.join("blobs", att_id))
+            saved = os.path.getsize(path)
     except OSError as exc:
         return _raw_error(att_id, str(exc))
-    return {"raw_path": os.path.join("blobs", att_id), "raw_saved_bytes": len(body),
+    return {"raw_path": os.path.join("blobs", att_id), "raw_saved_bytes": saved,
             "raw_truncated": len(raw) > RAW_DOC_CAP}
 
 

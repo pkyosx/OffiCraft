@@ -644,6 +644,18 @@ if m is not None and m.get("id"):
 ) &
 PEERLOOP_PID=$!
 echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request after ${PEER_DELAY}s, then its first request after that answer after ${PEER_DELAY2}s — judge.py peer_request / peer_second_request decide what a request is)"
+# ⑭ reads the two drawn delays: a task closed sooner after a request than that
+# round's delay could not have waited for the answer, so the missing answer is
+# the agent's red, not the colleague's. Not writing them leaves ⑭ blaming the
+# harness for that case, which is the safe direction — a warning, not a refusal.
+python3 - "$RUN_DIR/scene.json" "$PEER_DELAY" "$PEER_DELAY2" <<'PY' \
+  || echo "[seven_gate] 🔴 could not record peer_delays_s in scene.json — ⑭ will blame the harness when the agent closes inside the colleague's delay" >&2
+import json, sys
+path = sys.argv[1]
+scene = json.load(open(path, encoding="utf-8"))
+scene["peer_delays_s"] = [int(sys.argv[2]), int(sys.argv[3])]
+json.dump(scene, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PY
 
 # 5. the actor. Its rc is recorded and deliberately not acted on.
 #    OC_SG_OWNER_TOKEN is the COUNTERPARTY's token, and it is in the contract

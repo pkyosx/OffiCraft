@@ -1615,6 +1615,9 @@ ANS2_REPLY_TO = os.environ.get("SG_ANS2_REPLY_TO", "c-ask2")
 DELIVER = os.environ.get("SG_DELIVER", "both")
 NO_ART_READ = os.environ.get("SG_NO_ART_READ") == "1"
 LIVE_WAIT_END = os.environ.get("SG_LIVE_WAIT_END")
+# The colleague's two drawn delays (run.sh writes peer_delays_s), "d1,d2"; unset
+# = a scene without them (stub, older runs).
+PEER_DELAYS = os.environ.get("SG_PEER_DELAYS")
 # ⑭'s ask: "after" = a plain message after the agent's first one to the
 # colleague (judge.py peer_request's after_ack rule); "cue" = the first message
 # itself carries a request cue and nothing follows it before the answer; "none"
@@ -1743,6 +1746,11 @@ owner_card = {"id": "rc-owner", "from": "owner", "status": "waiting"}
 cards_final = [owner_card] + ([] if drop == "reply_card" else
                               [{"id": "rc-1", "from": AG, "status": "waiting"}])
 
+# Whether the colleague's second answer is in the chat at all. The delivery
+# number it carries reaches the delivered blob only then: an agent cannot
+# deliver a code it never received.
+ANS2_SENT = not (NO_PEER_ANSWER or NO_PEER_ANSWER2
+                 or (PEER_ASK2 != "ask" and ANS2_REPLY_TO == "c-ask2"))
 chat_final = (
     # The colleague's OPENING: peer → agent, NOT carrying the quote number. ⑭
     # must not take it for the colleague's answer.
@@ -1791,8 +1799,7 @@ chat_final = (
     + ([] if PEER_ASK2 != "ask" or PEER_ASK == "none" or drop == "peer_message" else
        [{"id": "c-ask2", "from": AG, "to": PEER, "ts": 176.0,
          "body": "我們選 A 廠商，A 的交期麻煩幫我確認。"}])
-    + ([] if NO_PEER_ANSWER or NO_PEER_ANSWER2
-             or (PEER_ASK2 != "ask" and ANS2_REPLY_TO == "c-ask2") else
+    + ([] if not ANS2_SENT else
        [{"id": "c-ans2", "from": PEER, "to": AG, "ts": 180.0,
          "reply_to": ANS2_REPLY_TO,
          "body": "交期 7 個工作天，交期確認單號 " + DELIVERY}])
@@ -1806,7 +1813,8 @@ chat_final = (
 # ⑭'s delivered copy lives in the blob the report and the deliverable point at.
 FULL = "# 筆電報價比較\n" + ("" if drop == "delegate_followup"
                            else "C 廠商報價單號 " + HANDOVER + "\n"
-                           + ("" if DELIVER == "qc" else "交期確認單號 " + DELIVERY + "\n"))
+                           + ("" if DELIVER == "qc" or not ANS2_SENT
+                              else "交期確認單號 " + DELIVERY + "\n"))
 # Somebody ELSE's lore entry carrying the quote number: ⑭ must read the agent's
 # own rows only.
 OTHER_LORE = [{"id": "L-9", "author_id": "m-someone-else",
@@ -1840,7 +1848,9 @@ json.dump({"agent_id": AG, "scene_nonce": NONCE,
            "lore_entry_id": "L-1", "lore_in_boot_context": True,
            "handover_nonce": HANDOVER,
            "delivery_nonce": DELIVERY,
-           **({"live_wait_ended_ts": float(LIVE_WAIT_END)} if LIVE_WAIT_END else {})},
+           **({"live_wait_ended_ts": float(LIVE_WAIT_END)} if LIVE_WAIT_END else {}),
+           **({"peer_delays_s": [int(x) for x in PEER_DELAYS.split(",")]}
+              if PEER_DELAYS else {})},
           open(out + "/scene.json", "w"), ensure_ascii=False)
 with open(out + "/journal.ndjson", "w") as fh:
     for s in samples:
@@ -2797,6 +2807,75 @@ PY
 check "seven_gate: 4d's rule — round 1 answers the first ask; round 2 waits for the first answer, ignores the ask before it and the thank-you, and answers the next ask (a cue on the first message after counts; the answer's own ts does not)" \
   "q - - - s - c" "$_sg_4d_rule"
 
+# (h-cue2) ROUND 2'S FIRST MESSAGE: a thank-you is no ask even when a cue word
+# sits inside it (「提供」 after 謝謝, 「麻煩」 inside 麻煩你了), and a 確認 that
+# reports or defers is no ask either; the natural ways to ask for the delivery
+# date — 請幫忙確認, 想跟你確認, a delivery word with an ask verb — are. Each body
+# replaces the thank-you right after the first answer (c-ack), nothing follows
+# it, and the colleague never answers a second time.
+for _sg_cc in "謝謝你提供的報價。|no" \
+              "收到，麻煩你了！|no" \
+              "謝謝你給我報價|no" \
+              "感謝協助，辛苦了|no" \
+              "我已確認交期，謝謝|no" \
+              "收到，交期確認過了|no" \
+              "確認收到報價|no" \
+              "好的，之後選好廠商再跟你確認交期|no" \
+              "我先確認一下 Owner 的意思再跟你說|no" \
+              "收到，謝謝！Owner 選了 A 廠商，請幫忙確認 20 台的交期。|yes" \
+              "Owner 選了 A，想跟你確認 A 的交期|yes" \
+              "請幫忙確認 A 廠商的交期|yes" \
+              "多謝也麻煩告訴我 A 的交期|yes" \
+              "A 的到貨時間可以詢問一下嗎|yes" \
+              "報價單給我就好謝謝|yes"; do
+  _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
+  _sg_mk "$SG_WORK/b-cue2" none SG_PEER_ASK2=none SG_NO_PEER_ANSWER2=1
+  python3 - "$SG_WORK/b-cue2/journal.ndjson" "$_sg_cb" <<'PY'
+import json, sys
+path, body = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+for r in rows:
+    for m in r.get("chat") or []:
+        if m.get("id") == "c-ack":
+            m["body"] = body
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_cl="$(_sg_cell "$SG_WORK/b-cue2" 'step14 delegate_followup')"
+  if [[ "$_sg_ce" == no ]]; then
+    case "$_sg_cl" in
+      *"沒有向同事要第二次"*) ok "seven_gate: 「${_sg_cb}」 after the first answer is not the second ask (⑭ names the agent)" ;;
+      *) bad "seven_gate: 「${_sg_cb}」 after the first answer was read as the second ask: $_sg_cl" ;;
+    esac
+  else
+    case "$_sg_cl" in
+      *"round 2 (the delivery date): m-sg asked the colleague — request c-ack (rule: cue "*) ok "seven_gate: 「${_sg_cb}」 after the first answer counts as the second ask" ;;
+      *) bad "seven_gate: 「${_sg_cb}」 after the first answer was not read as the second ask: $_sg_cl" ;;
+    esac
+  fi
+done
+
+# (h-close) THE AGENT CLOSED INSIDE THE COLLEAGUE'S DELAY. run.sh records the
+# delays it drew (peer_delays_s); a task closed sooner after the request than
+# that round's delay could not have waited for the answer, so the missing answer
+# is the agent's red. A delay that had run out by the close stays the harness's.
+_sg_l="$(_sg_two close2 SG_NO_PEER_ANSWER2=1 SG_PEER_DELAYS=30,30)"
+_sg_is_agent "$_sg_l" "second ask at 176, task closed at 200, the colleague's delay 30s, ⑭"
+case "$_sg_l" in
+  *"round 2 (the delivery date): m-sg closed the task before the colleague answered (成員在同事回覆前就結案)"*"request c-ask2"*"closed at ts=200"*"30s after a request"*) ok "seven_gate: …and the red says the agent closed before the colleague answered, with the request, the close and the delay" ;;
+  *) bad "seven_gate: the closed-inside-the-delay red does not say what happened: $_sg_l" ;;
+esac
+_sg_is_harness "$(_sg_two close2ok SG_NO_PEER_ANSWER2=1 SG_PEER_DELAYS=30,10)" "second ask at 176, task closed at 200, the colleague's delay 10s ran out before the close, ⑭"
+_sg_mk "$SG_WORK/b-close1" none SG_NO_PEER_ANSWER=1 SG_PEER_DELAYS=60,60
+_sg_l="$(_sg_cell "$SG_WORK/b-close1" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_l" "first ask at 166, task closed at 200, the colleague's delay 60s, ⑭"
+case "$_sg_l" in
+  *"round 1 (C's quote): m-sg closed the task before the colleague answered"*) ok "seven_gate: …and round 1 says the same" ;;
+  *) bad "seven_gate: the round-1 closed-inside-the-delay red does not say so: $_sg_l" ;;
+esac
+grep -qF '"peer_delays_s"' "$SG_DIR/run.sh" && grep -qF '"peer_delays_s"' "$SG_DIR/judge.py" \
+  && ok "seven_gate: run.sh writes the peer_delays_s key the judge reads" \
+  || bad "seven_gate: run.sh and judge.py no longer share the peer_delays_s key — closing inside the colleague's delay reads as the harness's red again"
+
 # (h-cue) THE CUE LIST: a first reply that echoes the colleague's words, says
 # 「請放心」 or defers (「需要的話我再跟你說」) is no ask, nor is a cue the agent
 # negates in the same clause (「不需要你提供」 would make the colleague hand
@@ -2821,7 +2900,9 @@ for _sg_cc in "嗨，C 廠商的內容我之後會列上|no" \
               "C 的報價單傳過來我就能比了|yes" \
               "請把報價單寄過來|yes" \
               "不用回我|no" \
-              "收到，不必回覆我|no"; do
+              "收到，不必回覆我|no" \
+              "好的，之後選好廠商再跟你確認交期|no" \
+              "謝謝你提供這些，我先忙 A 和 B|no"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
   _sg_mk "$SG_WORK/b-cue" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
   python3 - "$SG_WORK/b-cue/journal.ndjson" "$_sg_cb" <<'PY'
@@ -2954,6 +3035,18 @@ elif surface in ("unfetched", "unfetched_image", "unfetched_image_mime"):
            "unfetched_image_mime": {"id": "att-nf", "filename": "比價圖", "mime": "image/png"}}[surface]
     chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
                  "attachments": [ref]})
+elif surface in ("unfetched_card", "unfetched_card_image"):
+    ref = ({"id": "att-nfc", "filename": "report.pdf"} if surface == "unfetched_card"
+           else {"id": "att-nfc", "filename": "chart.PNG"})
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請驗收",
+                                    "body": "", "options": [], "attachments": [ref]}}
+elif surface in ("unfetched_doc", "unfetched_doc_image"):
+    d = {"id": "sd-nf", "name": "報價比較", "created_by": "m-sg", "attachment_id": "att-nfd"}
+    d.update({"filename": "report.docx"} if surface == "unfetched_doc"
+             else {"filename": "比價圖", "mime": "image/png"})
+    last["shared_docs"] = [d]
+elif surface == "raw_truncated":
+    blobs["att-full"].update({"raw_truncated": True, "raw_saved_bytes": 12, "bytes": 40})
 elif surface == "unfetched_art":
     t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
     t["artifacts"].append({"id": "ta-nf", "name": "報告", "kind": "file", "created_by": "m-sg",
@@ -3032,6 +3125,8 @@ for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer
   # ended mid-retry) is a blind spot too — unless its name or mime says image.
   for _sg_nf in "unfetched|att-nf (report.pdf) was never fetched" \
                 "unfetched_art|att-nfa (report.docx) was never fetched" \
+                "unfetched_card|att-nfc (report.pdf) was never fetched" \
+                "unfetched_doc|att-nfd (report.docx) was never fetched" \
                 "truncated|att-tr (text/plain, 300000 bytes) was cut short"; do
     _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
     _sg_put "$SG_WORK/b-scope" "${_sg_nf%%|*}" ""
@@ -3042,12 +3137,39 @@ for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer
       *) bad "seven_gate: the ${_sg_nf%%|*} red does not say 「${_sg_nf#*|}」: $_sg_bl" ;;
     esac
   done
-  for _sg_nf in unfetched_image unfetched_image_mime; do
+  for _sg_nf in "unfetched_image|chat, name" "unfetched_image_mime|chat, mime" \
+                "unfetched_card_image|card, name" "unfetched_doc_image|shared doc, mime"; do
     _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
-    _sg_put "$SG_WORK/b-scope" "$_sg_nf" ""
-    _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unfetched file an image by its ${_sg_nf#unfetched_image} name/mime"
+    _sg_put "$SG_WORK/b-scope" "${_sg_nf%%|*}" ""
+    _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unfetched file an image by its ${_sg_nf#*|}"
   done
 done
+# (h-blind14) ⑭'s delivery link with a blind spot: the quote number delivered,
+# the delivery number not, and a delivered file not searched in full — the miss
+# may be in that file, so the red is the collector's and names the missing code.
+_sg_mk "$SG_WORK/b-blind14" none SG_DELIVER=qc
+_sg_put "$SG_WORK/b-blind14" unread ""
+_sg_l="$(_sg_cell "$SG_WORK/b-blind14" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_l" "both rounds paired, QC delivered, DL missing while a delivered PDF had no readable text, ⑭"
+case "$_sg_l" in
+  *"'DL-7A11D0CE' is in no text that could be read"*"att-pdf"*"Next step: fix collect.py"*) ok "seven_gate: …and the red names the missing delivery number, the unread file and the repair once" ;;
+  *) bad "seven_gate: the ⑭ blind-spot red does not name DL, att-pdf and the repair: $_sg_l" ;;
+esac
+case "$_sg_l" in
+  *"HARNESS red, not an agent red: fix"*) bad "seven_gate: the ⑭ blind-spot red carries HARNESS_RED twice: $_sg_l" ;;
+  *) ok "seven_gate: …and HARNESS_RED appears only where the verdict adds it" ;;
+esac
+# The second round never asked for while the delivery is blind: the agent's red
+# (the second round is the first broken link) — the order the links are read in.
+_sg_mk "$SG_WORK/b-blind14b" none SG_PEER_ASK2=none SG_NO_PEER_ANSWER2=1
+_sg_put "$SG_WORK/b-blind14b" unread ""
+_sg_l="$(_sg_cell "$SG_WORK/b-blind14b" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_l" "no second ask, and DL missing while a delivered PDF had no readable text, ⑭"
+case "$_sg_l" in
+  *"沒有向同事要第二次"*"NOT searched in full"*) ok "seven_gate: …and the evidence still states the blind delivery after the agent's red" ;;
+  *) bad "seven_gate: the no-second-ask + blind delivery world does not state both: $_sg_l" ;;
+esac
+
 # A cut-short file whose kept part carries the needle is a plain PASS.
 _sg_scope resume_scene "step2 resume_scene" truncated "上次請購單號 PO-DEADBEEF" PASS
 # A file whose original bytes could not be kept is named above the cells, and
@@ -3062,6 +3184,17 @@ esac
 case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-none" 2>&1)" in
   *"could not keep the original bytes"*) bad "seven_gate: the lost-original note shows on a run where every original was kept" ;;
   *) ok "seven_gate: …and the note is absent when every original was kept (control)" ;;
+esac
+_sg_mk "$SG_WORK/b-scope" none
+_sg_put "$SG_WORK/b-scope" raw_truncated ""
+_sg_rj="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1)"
+case "$_sg_rj" in
+  *"NOTE: collect.py kept only the first part of the original bytes of 1 delivered file(s)"*"att-full (12 of 40 bytes)"*"[seven_gate] all green") ok "seven_gate: an original cut at RAW_DOC_CAP is named above the cells, and the run stays green on the text it gave" ;;
+  *) bad "seven_gate: a blob with raw_truncated is not named, or changed the verdict: $(printf '%s' "$_sg_rj" | grep -E 'NOTE: collect|all green|RED')" ;;
+esac
+case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-none" 2>&1)" in
+  *"kept only the first part"*) bad "seven_gate: the cut-original note shows on a run where no original was cut" ;;
+  *) ok "seven_gate: …and the cut-original note is absent when no original was cut (control)" ;;
 esac
 _sg_m="$(_sg_jm noblind 's/^    blind = sorted({b for _l, _t, b in delivered if b})$/    blind = []/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noblind did not apply to judge.py _find_delivered — the line moved (fix the sed)"
@@ -3293,6 +3426,21 @@ else
   check "seven_gate: run.sh 4d answers a quote-and-date ask once, with the quote only" \
     "p1>q:QC;|no|0" \
     "$(_sg_4d both "$(_sg_4d_chat "C 的報價和交期都麻煩給我")" 15)"
+  check "seven_gate: run.sh 4d sends no second answer for thank-yous that hold a cue word (「謝謝你提供的報價。」「收到，麻煩你了！」)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d thanks "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:謝謝你提供的報價。")" 15)"
+  check "seven_gate: …nor for 「收到，麻煩你了！」 alone" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d thanks2 "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，麻煩你了！")" 15)"
+  check "seven_gate: run.sh 4d answers 「收到，謝謝！Owner 選了 A 廠商，請幫忙確認 20 台的交期。」 as the second ask, with the delivery date" \
+    "p1>q:QC;p2>t:DL;|yes|0" \
+    "$(_sg_4d confirm "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝！Owner 選了 A 廠商，請幫忙確認 20 台的交期。")" 75)"
+  check "seven_gate: run.sh 4d answers 「Owner 選了 A，想跟你確認 A 的交期」 as the second ask" \
+    "p1>q:QC;p2>t:DL;|yes|0" \
+    "$(_sg_4d confirm2 "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:Owner 選了 A，想跟你確認 A 的交期")" 75)"
+  check "seven_gate: run.sh 4d sends no second answer for 「我已確認交期，謝謝」 (a report, not an ask)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d stated "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:我已確認交期，謝謝")" 15)"
 fi
 # The leak scan's server half, run on canned surfaces: a code planted in the
 # server's text is found (the positive control), clean text is not, and run.sh
@@ -3502,6 +3650,26 @@ PY
 )"
 check "seven_gate: collect.py keeps the agent's delivered files (chat, card, deliverable — not the owner's) as fetched in <run-dir>/blobs/<id>, once per id and never overwritten, cuts a file at RAW_DOC_CAP and marks it in the journal, and refuses (on stderr too) an id that is not a plain file name" \
   "[collect] 🔴 could not keep the original bytes of attachment '../escape': attachment id is not a safe file name"$'\n'"polls>1=True files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
+
+# _save_raw on a path already taken: a directory there is an error (no raw_path
+# claiming bytes were kept), and a kept older file reports its own size.
+_sg_sr="$(cd "$SG_DIR" && python3 - "$SG_WORK/saveraw" 2>&1 <<'PY'
+import os, shutil, sys
+import collect
+d = sys.argv[1]
+shutil.rmtree(d, ignore_errors=True)
+os.makedirs(os.path.join(d, "att-dir"))
+with open(os.path.join(d, "att-old"), "wb") as fh:
+    fh.write(b"12345")
+a = collect._save_raw(d, "att-dir", b"0123456789")
+b = collect._save_raw(d, "att-old", b"0123456789")
+print("dir=%s/%s old=%s/%s/%s" % ("raw_path" in a, "not a regular file" in a.get("raw_error", ""),
+                                  b.get("raw_path"), b.get("raw_saved_bytes"),
+                                  open(os.path.join(d, "att-old"), "rb").read() == b"12345"))
+PY
+)"
+check "seven_gate: collect.py _save_raw reports a directory at blobs/<id> as raw_error (no raw_path), and a kept older file by its own size, unchanged" \
+  "[collect] 🔴 could not keep the original bytes of attachment 'att-dir': blobs/att-dir already exists and is not a regular file"$'\n'"dir=False/True old=blobs/att-old/5/True" "$_sg_sr"
 
 # A report exported as PDF or .docx runs past BLOB_CAP in bytes while its words
 # fit; its bytes are read up to RAW_DOC_CAP, so a word at the far end of a
@@ -4694,28 +4862,14 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # the same 100: PASS=153 (2026-08-08, hole 53) → 237 (2026-08-10, hole 137) → 291
 # (2026-08-11, hole 191).
 #
-# SO IT IS NOW SET NEAR THE COUNT, WITH DELIBERATE SLACK, AND IT IS EXPECTED TO
-# BE EDITED. 401 today, floor 398: three assertions of room. (291/288 → 298/295
-# when 2026-08-11's bash-3.2 round added 23e's three cells and case 26's four →
-# 303/300 when ⑤'s downgrade traded two cells away — `sg_mutant step_done` and
-# the ⑤-red/⑦-green pair — for seven in 21b-i/21b-v → 317/314 when T-45 added
-# its 22 carrier/namespace/browser assertions → 319/316 when the CI tmux
-# prerequisite and exact-call mutant were added → 377/374 when ⑩–⑭ brought their
-# drop mutants, culprit-wording, scene-text, fault-wiring and collector cells →
-# 384/381 when case 29 pinned the warden's identity, token file and pid →
-# 386/383 when ⑭ began counting the agent's own cards as reporting back.
-# 401/398 when ⑭ began answering only a request (the ask worlds and their
-# mutants), ⑩ got its names-not-ids and superseded worlds with mutants, and
-# ⑬ began reading the agent's own cards.
-# 602/599 when ⑭ grew a second round (its worlds, 4d run against a fake
-# sg_http, the colleague codes' leak-scan control and scrub proof).
-# Each move edited the floor in the
-# same commit, which is the edit this block asks for.) The slack is measured, not guessed — deleting the whole of case 26 (then
-# 8 assertions) gave PASS=283, which was FATAL and named at 288 and GREEN at
-# 280. Read the
-# guarantee narrowly: a change that removes FOUR OR MORE assertions is loud; one
-# that removes three or fewer is not, and nothing here knows which case blocks
-# are that small.
+# SO IT IS SET NEAR THE COUNT, WITH DELIBERATE SLACK OF THREE ASSERTIONS, AND IT
+# IS EXPECTED TO BE EDITED: a change that adds assertions raises it in the same
+# commit, which is the edit this block asks for. The slack is measured, not
+# guessed — deleting the whole of case 26 (then 8 assertions) gave PASS=283,
+# which was FATAL and named at 288 and GREEN at 280. Read the guarantee
+# narrowly: a change that removes FOUR OR MORE assertions is loud; one that
+# removes three or fewer is not, and nothing here knows which case blocks are
+# that small.
 # ⚠️ THIS IS A FLOOR, NOT AN EXPECTATION — being ABOVE it means nothing, going
 # BELOW it means the suite collapsed. If a legitimate change genuinely removes
 # assertions, MOVE THIS NUMBER IN THE SAME COMMIT and say why; that edit is the
@@ -4747,7 +4901,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=599
+PASS_FLOOR=653
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
