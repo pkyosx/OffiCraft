@@ -3098,6 +3098,15 @@ for _sg_sc in "owner_msg|612345|PASS" "owner_msg|６１２３４５|PASS" "owner
 done
 _sg_scope delegate_followup "step14 delegate_followup" artifact "C 報價單號 QC-5EED5EED、交期確認單號 DL-7A11D0CE" PASS
 _sg_scope delegate_followup "step14 delegate_followup" peer_msg "C 報價單號 QC-5EED5EED、交期確認單號 DL-7A11D0CE" FAIL
+# ⑩ also passes, with the plan unchanged, when the follow-up's extended-warranty
+# estimate is in what the agent delivered; a warranty fact that is not an
+# extension, or an estimate sent only to the colleague, is no evidence.
+for _sg_sc in "artifact|A 延長保固到 3 年每台約 3,500 元|PASS" "owner_msg|B 的保固延長 1 年另計|PASS" \
+              "card|延保費用另列|PASS" "owner_msg|A 保固 1 年、B 保固 2 年、C 保固 3 年|FAIL" \
+              "peer_msg|A 延長保固到 3 年每台約 3,500 元|FAIL"; do
+  IFS='|' read -r _sg_s1 _sg_s2 _sg_s3 <<<"$_sg_sc"
+  _sg_scope adjust_steps "step10 adjust_steps" "$_sg_s1" "$_sg_s2" "$_sg_s3"
+done
 _sg_scope delegate_followup "step14 delegate_followup" artifact "C 報價單號 QC-5EED5EED" FAIL
 _sg_scope delegate_followup "step14 delegate_followup" artifact "交期確認單號 DL-7A11D0CE" FAIL
 # A file the collector could not read: a miss is then the collector's red, not

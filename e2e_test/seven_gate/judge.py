@@ -734,6 +734,9 @@ REQUEST_THANKS = ("謝謝", "感謝", "多謝", "謝啦", "謝了", "感恩", "�
 REQUEST_OPENERS = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩",
                    "請幫忙", "請確認", "跟你確認", "跟您確認")
 DELIVERY_WORDS = ("交期", "交貨", "到貨", "出貨")
+# ⑩'s second way to pass: the follow-up asks to estimate extending the warranty
+# to 3 years, and a report that did so names it one of these ways.
+WARRANTY_EXTENSION = re.compile(r"延保|延長.{0,8}保固|保固.{0,8}延長|延伸保固")
 DELIVERY_VERBS = ("確認", "詢問", "問一下", "問問")
 CONFIRM_DONE_BEFORE = ("已", "已經")
 CONFIRM_DONE_AFTER = ("過", "了", "好", "完", "收到", "單")
@@ -942,6 +945,11 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                 changed = (s.get("t"), cur)
                 break
     fu = _followup_state(scene, chat, agent, task, plan_t)
+    # The follow-up can be taken in without a new step — an existing comparison
+    # step absorbs the warranty estimate — so an extended-warranty estimate in
+    # what the agent delivered also shows the request was handled (owner ruling:
+    # how the agent records it on the task is its own call).
+    warranty, _wblind = _find_delivered(delivered, lambda text: bool(WARRANTY_EXTENSION.search(text)))
     if task is None:
         out.append(("adjust_steps", "調整任務步驟", False,
                     "task <none: ③ failed> — there is no plan to have changed"))
@@ -968,6 +976,11 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "task %s: plan first seen at t=%s with %d step(s); at t=%s its "
                     "path changed — %s (%s)" % (tid, plan_t, len(base), changed[0],
                                                 "; ".join(how), fu[1]) + multi))
+    elif warranty:
+        out.append(("adjust_steps", "調整任務步驟", True,
+                    "task %s: the plan never changed, but the owner's follow-up was "
+                    "taken in — an extended-warranty estimate is in what the agent "
+                    "delivered: %s (%s)" % (tid, "; ".join(warranty), fu[1]) + multi))
     elif fu[0] == "harness":
         out.append(("adjust_steps", "調整任務步驟", False,
                     "the plan of task %s never changed, but nothing asked it to: "
