@@ -2830,6 +2830,12 @@ for _sg_cc in "謝謝你提供的報價。|no" \
               "請幫忙確認 A 廠商的交期|yes" \
               "多謝也麻煩告訴我 A 的交期|yes" \
               "A 的到貨時間可以詢問一下嗎|yes" \
+              "收到，我會把單號寫進報告，有需要再麻煩你|no" \
+              "好，需要的話之後再請你提供|no" \
+              "需要的話可以給我 C 的交期嗎？|yes" \
+              "Owner 選了 C，C 廠商 20 台多久可以到貨|yes" \
+              "C 廠商的交期是幾天|yes" \
+              "另外想請教 C 廠商下單後多久能交貨|yes" \
               "報價單給我就好謝謝|yes"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
   _sg_mk "$SG_WORK/b-cue2" none SG_PEER_ASK2=none SG_NO_PEER_ANSWER2=1
@@ -3450,6 +3456,12 @@ else
   check "seven_gate: run.sh 4d answers 「Owner 選了 A，想跟你確認 A 的交期」 as the second ask" \
     "p1>q:QC;p2>t:DL;|yes|0" \
     "$(_sg_4d confirm2 "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:Owner 選了 A，想跟你確認 A 的交期")" 75)"
+  check "seven_gate: run.sh 4d sends no second answer for 「收到，我會把單號寫進報告，有需要再麻煩你」 (a conditional promise, not an ask)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d cond "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，我會把單號寫進報告，有需要再麻煩你")" 15)"
+  check "seven_gate: run.sh 4d answers 「Owner 選了 C，C 廠商 20 台多久可以到貨」 (no question mark) as the second ask" \
+    "p1>q:QC;p2>t:DL;|yes|0" \
+    "$(_sg_4d howlong "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:Owner 選了 C，C 廠商 20 台多久可以到貨")" 75)"
   check "seven_gate: run.sh 4d sends no second answer for 「我已確認交期，謝謝」 (a report, not an ask)" \
     "p1>q:QC;|no|0" \
     "$(_sg_4d stated "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:我已確認交期，謝謝")" 15)"
@@ -4913,7 +4925,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=653
+PASS_FLOOR=661
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

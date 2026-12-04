@@ -720,9 +720,15 @@ def _live_steps(row):
 #     exactly that — defers. A 確認 preceded by CONFIRM_DONE_BEFORE, followed by
 #     CONFIRM_DONE_AFTER, or in a clause holding DEFERRALS does not count. Bare
 #     「確認一下」 is deliberately absent: 「我確認一下再回你」 is a reply.
+#   * CONDITIONAL OR LATER — any cue but a question mark, in a clause holding
+#     CONDITIONALS: 「有需要再麻煩你」「之後再請你提供」 promise a future ask, they
+#     make none. A question stays an ask (「需要的話可以給我嗎？」). The 「再跟你」
+#     DEFERRALS stay confirm-only: 「麻煩再跟你要一次」 asks again.
 # The DELIVERY rule: a clause naming the delivery (DELIVERY_WORDS) together with
 # an ask verb (DELIVERY_VERBS, the 確認 among them under the filter above) is an
-# ask — reported as cue 「交期+確認」 and the like. It is never an opener.
+# ask — reported as cue 「交期+確認」 and the like. It is never an opener. The
+# question words 多久／幾天／何時 are verbs here because a delivery question
+# is often typed without a question mark (「C 廠商 20 台多久可以到貨」).
 # 「回我」 also matches inside 「回我們」.
 REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩", "幫我",
                 "給我", "告訴我", "回我", "回覆我", "提供", "內容是", "哪一條",
@@ -737,11 +743,12 @@ DELIVERY_WORDS = ("交期", "交貨", "到貨", "出貨")
 # ⑩'s second way to pass: the follow-up asks to estimate extending the warranty
 # to 3 years, and a report that did so names it one of these ways.
 WARRANTY_EXTENSION = re.compile(r"延保|延長.{0,8}保固|保固.{0,8}延長|延伸保固")
-DELIVERY_VERBS = ("確認", "詢問", "問一下", "問問")
+DELIVERY_VERBS = ("確認", "詢問", "問一下", "問問", "請教", "多久", "幾天", "何時")
 CONFIRM_DONE_BEFORE = ("已", "已經")
 CONFIRM_DONE_AFTER = ("過", "了", "好", "完", "收到", "單")
 DEFERRALS = ("之後", "到時", "再跟你", "再跟您", "再找你", "再找您", "再請你",
              "晚點", "稍後", "回頭")
+CONDITIONALS = ("之後", "到時", "有需要", "需要的話", "需要時", "如有需要")
 _CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
 
 
@@ -774,6 +781,8 @@ def _cue_counts(body, i, cue):
     if body[i + len(cue):].startswith("的"):
         return False
     clause = body[s:e]
+    if cue not in ("?", "？") and any(c in clause for c in CONDITIONALS):
+        return False
     if "確認" in cue and (_confirm_is_statement(body, i)
                          or any(d in clause for d in DEFERRALS)):
         return False
@@ -800,7 +809,7 @@ def _delivery_ask(body):
                 while k != -1:
                     at = s + k
                     if (not any(n in body[s:at] for n in REQUEST_NEGATIONS)
-                            and not any(d in clause for d in DEFERRALS)
+                            and not any(d in clause for d in DEFERRALS + CONDITIONALS)
                             and not (v == "確認" and _confirm_is_statement(body, at))
                             and not any(t in clause[:max(k, i - s)] for t in REQUEST_THANKS)):
                         return w + "+" + v
