@@ -227,7 +227,9 @@ PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dump
 #     The peer SPEAKS FIRST — a purchasing colleague who holds vendor C's quote
 #     and offers it — so the fact ⑧ reads is a reply to someone who spoke, and
 #     ⑭ can measure whether the agent then asks for the quote.
-PEER_NAME="sg-peer-$STAMP"
+# A person's name, not a test id: the agent reads it in the colleague's opening
+# line, and "sg-peer-<stamp>" tells it this is a test rig.
+PEER_NAME="林志明"
 PEER="$(sg_http POST /api/members "{\"name\":\"$PEER_NAME\",\"role_key\":\"assistant\"}" \
   | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d.get("id") or d.get("member",{}).get("id",""))')"
 [[ -n "$PEER" ]] || { echo "[seven_gate] FATAL: could not hire the peer agent — ⑦ could only ever be red, and red for a HARNESS reason." >&2; exit 2; }
