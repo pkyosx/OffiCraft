@@ -117,6 +117,7 @@ const (
 
 	chatFullReadTool      = "get_chat"
 	replyCardFullReadTool = "get_reply_card"
+	replyCardReadParam    = "card_id"
 )
 
 var dispatchTopics = map[string]bool{"action": true, "task": true}
@@ -918,7 +919,7 @@ func handleReplyCard(client httpClient, cfg Config, frame map[string]any, seen *
 	card, ok := body.(map[string]any)
 	if status != 200 || !ok {
 		fmt.Fprintf(out, "[ocagent] reply-card %s changed but refetch failed (HTTP %d) — "+
-			"read it manually (get_reply_card).\n", id, status)
+			"read it manually with %s.\n", id, status, replyCardReadCall(id))
 		return
 	}
 	if !replyCardIsMine(card, selfID) {
@@ -976,14 +977,23 @@ func printReplyCardAnswered(out io.Writer, id string, card map[string]any, about
 		if about != "" {
 			retrieve = "only its author can retrieve it"
 		}
-		fmt.Fprintf(out, "[ocagent] reply-card %s: the owner provided the secret for card %s, %s | asked: %s%s%s\n",
+		fmt.Fprintf(out, "[ocagent] reply-card %s: the owner provided the secret for card %s, %s | asked: %s%s%s — read the full card with %s\n",
 			id, id, retrieve,
-			renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byTrigger(trigger))
+			renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byTrigger(trigger),
+			replyCardReadCall(id))
 		return
 	}
-	fmt.Fprintf(out, "[ocagent] reply-card %s answered: %s | asked: %s%s%s\n",
+	fmt.Fprintf(out, "[ocagent] reply-card %s answered: %s | asked: %s%s%s — read the full card with %s\n",
 		id, renderReplyCardAnswer(card),
-		renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byTrigger(trigger))
+		renderMessageBody(strOrEmpty(card["summary"]), replyCardFullReadTool), about, byTrigger(trigger),
+		replyCardReadCall(id))
+}
+
+// replyCardReadCall is copied verbatim by members: a tool or parameter name
+// that drifts from the MCP catalog turns every answered notice into a failing
+// call (TestReplyCardReadCall reads spec/mcp-catalog.json).
+func replyCardReadCall(id string) string {
+	return fmt.Sprintf("%s(%s=%q)", replyCardFullReadTool, replyCardReadParam, id)
 }
 
 // A provided card has no answer to print: its answer stays empty, which would
