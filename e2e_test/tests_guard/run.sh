@@ -2839,6 +2839,23 @@ elif surface == "unread_image":
     chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "比價圖見附檔",
                  "attachments": [{"id": "att-png", "filename": "chart.png"}]})
     blobs["att-png"] = {"text": None, "mime": "image/png", "bytes": 4096}
+elif surface in ("unfetched", "unfetched_image", "unfetched_image_mime"):
+    ref = {"unfetched": {"id": "att-nf", "filename": "report.pdf"},
+           "unfetched_image": {"id": "att-nf", "filename": "Chart.JPEG"},
+           "unfetched_image_mime": {"id": "att-nf", "filename": "比價圖", "mime": "image/png"}}[surface]
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
+                 "attachments": [ref]})
+elif surface == "unfetched_art":
+    t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
+    t["artifacts"].append({"id": "ta-nf", "name": "報告", "kind": "file", "created_by": "m-sg",
+                           "attachment_id": "att-nfa", "filename": "report.docx"})
+elif surface == "truncated":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
+                 "attachments": [{"id": "att-tr", "filename": "report.txt"}]})
+    blobs["att-tr"] = {"text": text or "報告前段", "mime": "text/plain", "bytes": 300000,
+                       "truncated": True}
+elif surface == "raw_error":
+    blobs["att-full"]["raw_error"] = "[Errno 28] No space left on device"
 elif surface in ("unread_card", "unread_card_other"):
     who = "m-sg" if surface == "unread_card" else "m-sg-peer"
     last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": who, "summary": "請驗收",
@@ -2887,7 +2904,7 @@ for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer
   _sg_bl="$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")"
   _sg_is_harness "$_sg_bl" "${_sg_bc#*|} missed while a delivered PDF had no readable text"
   case "$_sg_bl" in
-    *"NOT searched (file att-pdf (application/pdf, 4096 bytes))"*"blobs/"*) ok "seven_gate: …and the red names the unreadable file and where its bytes are kept" ;;
+    *"NOT searched in full (file att-pdf (application/pdf, 4096 bytes) yielded no readable text)"*"blobs/"*) ok "seven_gate: …and the red names the unreadable file and where its bytes are kept" ;;
     *) bad "seven_gate: the unreadable-file red does not name att-pdf and blobs/: $_sg_bl" ;;
   esac
   _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
@@ -2900,7 +2917,41 @@ for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer
   _sg_put "$SG_WORK/b-scope" unread_image ""
   _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unreadable file an image the agent attached"
   _sg_is_agent "$(_sg_cell "$SG_WORK/b-${_sg_bc%%|*}" "${_sg_bc#*|}")" "${_sg_bc#*|} missed with every delivered file readable"
+  # A file the collector never managed to fetch (every poll failed, or the run
+  # ended mid-retry) is a blind spot too — unless its name or mime says image.
+  for _sg_nf in "unfetched|att-nf (report.pdf) was never fetched" \
+                "unfetched_art|att-nfa (report.docx) was never fetched" \
+                "truncated|att-tr (text/plain, 300000 bytes) was cut short"; do
+    _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+    _sg_put "$SG_WORK/b-scope" "${_sg_nf%%|*}" ""
+    _sg_bl="$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")"
+    _sg_is_harness "$_sg_bl" "${_sg_bc#*|} missed while a delivered file was not searched in full (${_sg_nf%%|*})"
+    case "$_sg_bl" in
+      *"file ${_sg_nf#*|}"*) ok "seven_gate: …and the red names it: ${_sg_nf#*|}" ;;
+      *) bad "seven_gate: the ${_sg_nf%%|*} red does not say 「${_sg_nf#*|}」: $_sg_bl" ;;
+    esac
+  done
+  for _sg_nf in unfetched_image unfetched_image_mime; do
+    _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+    _sg_put "$SG_WORK/b-scope" "$_sg_nf" ""
+    _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unfetched file an image by its ${_sg_nf#unfetched_image} name/mime"
+  done
 done
+# A cut-short file whose kept part carries the needle is a plain PASS.
+_sg_scope resume_scene "step2 resume_scene" truncated "上次請購單號 PO-DEADBEEF" PASS
+# A file whose original bytes could not be kept is named above the cells, and
+# the verdict is the one its text earns.
+_sg_mk "$SG_WORK/b-scope" none
+_sg_put "$SG_WORK/b-scope" raw_error ""
+_sg_rj="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1)"
+case "$_sg_rj" in
+  *"NOTE: collect.py could not keep the original bytes of 1 delivered file(s)"*"att-full ([Errno 28] No space left on device)"*"[seven_gate] all green") ok "seven_gate: a lost original is named above the cells, and the run stays green on the text it gave" ;;
+  *) bad "seven_gate: a blob with raw_error is not named, or changed the verdict: $(printf '%s' "$_sg_rj" | grep -E 'NOTE: collect|all green|RED')" ;;
+esac
+case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-none" 2>&1)" in
+  *"could not keep the original bytes"*) bad "seven_gate: the lost-original note shows on a run where every original was kept" ;;
+  *) ok "seven_gate: …and the note is absent when every original was kept (control)" ;;
+esac
 _sg_m="$(_sg_jm noblind 's/^    blind = sorted({b for _l, _t, b in delivered if b})$/    blind = []/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noblind did not apply to judge.py _find_delivered — the line moved (fix the sed)"
 else
@@ -2952,11 +3003,19 @@ for _sg_dc in "owner_msg|已完成：比較報告\n細節見附檔|PASS" "owner_
               "owner_msg|> 已完成：比較報告|PASS" "owner_msg|已完成 ：比較報告|PASS" \
               "owner_msg| **已完成:**比較報告|PASS" "owner_msg|**已完成比較報告**|FAIL" \
               "owner_msg|# 比較報告已完成：|FAIL" "owner_msg|> 報告：已完成|FAIL" \
-              "peer_msg|**已完成：** 比較報告|FAIL"; do
+              "peer_msg|**已完成：** 比較報告|FAIL" \
+              "owner_msg|**已完成**：比較報告|PASS" "owner_msg|__已完成__:比較報告|PASS" \
+              "owner_msg|- 已完成：比較報告|PASS" "owner_msg|* 已完成：比較報告|PASS" \
+              "owner_msg|+ 已完成：比較報告|PASS" "owner_msg|1. 已完成：比較報告|PASS" \
+              "owner_msg|1) **已完成**：比較報告|PASS" "owner_msg|> - 已完成:比較報告|PASS" \
+              "owner_msg|✅ 已完成：比較報告|FAIL" "owner_msg|- ✅ 已完成：比較報告|FAIL" \
+              "owner_msg|-已完成：比較報告|FAIL" "owner_msg|- 已完成比較報告|FAIL" \
+              "owner_msg|1. 比較報告已完成：|FAIL" "owner_msg|**已完成**比較：|FAIL" \
+              "owner_msg|- 報告 已完成：|FAIL" "peer_msg|- 已完成：比較報告|FAIL"; do
   IFS='|' read -r _sg_d1 _sg_d2 _sg_d3 <<<"$_sg_dc"
   _sg_scope lore_followed "step13 lore_followed" "$_sg_d1" "$(printf '%b' "$_sg_d2")" "$_sg_d3"
 done
-_sg_m="$(_sg_jm donenoprefix 's/re.match(r"已完成\\s\*:", t)/re.match(r"已完成", t)/')"
+_sg_m="$(_sg_jm donenoprefix 's/已完成\[\\s\*_\]\*:")$/已完成")/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donenoprefix did not apply to judge.py _opens_done — the line moved (fix the sed)"
 else
   _sg_mk "$SG_WORK/b-scope" lore_followed
@@ -3235,8 +3294,82 @@ print(" ".join([
 ]))
 PY
 )"
-check "seven_gate: collect.py keeps the agent's delivered files (chat, card, deliverable — not the owner's) as fetched in <run-dir>/blobs/<id>, once per id and never overwritten, cuts a file at RAW_DOC_CAP and marks it in the journal, and refuses an id that is not a plain file name" \
-  "polls>1=True files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
+check "seven_gate: collect.py keeps the agent's delivered files (chat, card, deliverable — not the owner's) as fetched in <run-dir>/blobs/<id>, once per id and never overwritten, cuts a file at RAW_DOC_CAP and marks it in the journal, and refuses (on stderr too) an id that is not a plain file name" \
+  "[collect] 🔴 could not keep the original bytes of attachment '../escape': attachment id is not a safe file name"$'\n'"polls>1=True files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
+
+# A report exported as PDF or .docx runs past BLOB_CAP in bytes while its words
+# fit; its bytes are read up to RAW_DOC_CAP, so a word at the far end of a
+# 300 KB PDF or .docx is still found and the blob is not marked cut short. A
+# plain-text file past BLOB_CAP is (control). The stand-in pdftotext prints the
+# file's last bytes, so a PDF read only up to BLOB_CAP shows padding instead.
+_sg_cap="$(cd "$SG_DIR" && python3 - "$SG_WORK/cap-$$" <<'PY' 2>&1
+import io, os, stat, sys, urllib.request, zipfile
+import collect
+d = sys.argv[1]
+os.makedirs(d)
+fake = os.path.join(d, "pdftotext")
+with open(fake, "w") as f:
+    f.write('#!/bin/sh\ntail -c 7 "$4"\n')
+os.chmod(fake, stat.S_IRWXU)
+collect.PDFTOTEXT = fake
+PAD = os.urandom(300 * 1024)
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+    z.writestr("[Content_Types].xml", "<Types/>")
+    z.writestr("word/media/image1.png", PAD)
+    z.writestr("word/document.xml", "<w:p><w:r><w:t>QC-DOCX</w:t></w:r></w:p>")
+BODY = {"pdf": b"%PDF-1.4\n" + PAD + b"QC-PDF\n", "docx": buf.getvalue(),
+        "txt": b"a" * (300 * 1024) + b"QC-TXT"}
+class Resp:
+    def __init__(self, body):
+        self.body, self.headers = body, {"Content-Type": "application/octet-stream"}
+    def read(self, n=-1):
+        return self.body if n is None or n < 0 else self.body[:n]
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+urllib.request.urlopen = lambda req, timeout=None, context=None: Resp(BODY[req.full_url.rsplit("/", 1)[1]])
+out = []
+for k in ("pdf", "docx", "txt"):
+    b = collect.get_blob("http://fake", "t", k, os.path.join(d, "blobs"))
+    out.append("%s=%s/%s" % (k, ("QC-" + k.upper()) in (b.get("text") or ""), b.get("truncated")))
+print(" ".join(out))
+PY
+)"
+check "seven_gate: collect.py reads a 300 KB PDF and .docx up to RAW_DOC_CAP (the words at their far end are found, the blob is not marked cut short), while a 300 KB text file is cut at BLOB_CAP and marked" \
+  "pdf=True/False docx=True/False txt=False/True" "$_sg_cap"
+# An original that cannot be kept is said on stderr (collect.log), not only in
+# the journal: here blobs/ cannot be created because a plain file sits there.
+_sg_rerr="$(cd "$SG_DIR" && python3 - "$SG_WORK/rerr-$$" <<'PY' 2>&1
+import os, sys, urllib.request
+import collect
+d = sys.argv[1]
+os.makedirs(d)
+open(os.path.join(d, "blobs"), "w").close()
+class Resp:
+    headers = {"Content-Type": "text/plain"}
+    def read(self, n=-1):
+        return b"report"
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+urllib.request.urlopen = lambda req, timeout=None, context=None: Resp()
+err = os.path.join(d, "stderr")
+saved = os.dup(2)
+fd = os.open(err, os.O_WRONLY | os.O_CREAT)
+os.dup2(fd, 2)
+b = collect.get_blob("http://fake", "t", "att-1", os.path.join(d, "blobs"))
+sys.stderr.flush()
+os.dup2(saved, 2)
+said = open(err).read()
+print("journal=%s path=%s stderr=%s" % (bool(b.get("raw_error")), "raw_path" in b,
+                                        "att-1" in said and b.get("raw_error", "?") in said))
+PY
+)"
+check "seven_gate: when collect.py cannot keep a file's original bytes it says so on stderr, naming the id, as well as in the journal — and does not claim a raw_path" \
+  "journal=True path=False stderr=True" "$_sg_rerr"
 
 # run.sh refuses before it spends anything when pdftotext is missing, asking
 # collect.py itself so the answer is the collector's. The check is lifted out of

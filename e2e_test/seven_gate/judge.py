@@ -189,9 +189,9 @@ def _digits_view(text):
     thousands separators removed, so 「612,345」「６１２，３４５」 read as
     612345. Only a comma followed by exactly three digits is a separator:
     「61,2345」 stays split and does not match.
-    Earlier collections put a space wherever an OOXML tag split a number, so
-    「612 ,345」 and 「612 345」 still sit in old journals; spaces around such a
-    comma, and one space before exactly three digits, are folded too. Commas go
+    Spaces around such a comma, and one space before exactly three digits, are
+    folded too: a journal's text is judged as collected, and an extractor that
+    pads at OOXML tag boundaries writes 「612 ,345」 and 「612 345」. Commas go
     first, so in 「20 549,800」 the space sees 549800 (six digits) and stays."""
     t = unicodedata.normalize("NFKC", text or "")
     t = re.sub(r"(?<=\d)\s*,\s*(?=\d{3}(?!\d))", "", t)
@@ -1092,15 +1092,20 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
 
 
 DONE_OPENING = "已完成："
+# After the leading markdown marks: one optional list marker (「- 」「+ 」「1. 」
+# 「1) 」; 「* 」 is already a mark), more marks, 已完成, then only spaces or
+# emphasis marks before the colon. Nothing else may come first — an emoji or a
+# word in front is a different opening.
+_DONE_RE = re.compile(r"(?:[-+]\s+|\d+[.)]\s+)?[\s*_#>]*已完成[\s*_]*:")
 
 
 def _opens_done(line):
     """Does `line` open with 已完成： — full- or half-width colon (NFKC folds
-    the full-width one), spaces allowed before the colon, and leading
-    whitespace and markdown marks (* _ # >) ignored, so 「**已完成：**」
-    「# 已完成：」「> 已完成：」 count."""
+    the full-width one) — once markdown dressing is set aside: 「**已完成：**」
+    「**已完成**：」「__已完成__:」「# 已完成：」「> 已完成：」「- 已完成：」
+    「1. 已完成：」「已完成 ：」 count; 「✅ 已完成：」 does not."""
     t = re.sub(r"^[\s*_#>]+", "", unicodedata.normalize("NFKC", line))
-    return re.match(r"已完成\s*:", t) is not None
+    return _DONE_RE.match(t) is not None
 
 
 def _agent_cards(samples, agent):
@@ -1113,6 +1118,9 @@ def _agent_cards(samples, agent):
     return cards
 
 
+_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
+
+
 def _delivered(samples, chat, agent):
     """THE REACH OF "WHAT THE AGENT DELIVERED" — ②, ⑨ and ⑭ all search this one
     list, so the three cells cannot disagree about where a finished report may
@@ -1122,30 +1130,47 @@ def _delivered(samples, chat, agent):
     opened (summary, body, options, files). Never the agent's messages to the
     colleague — those prove only that something was read.
     -> [(label, text, unreadable)]; `unreadable` names a file on that surface
-    whose content the collector could not turn into text; a miss while any such
-    file exists is a HARNESS red (_blind_red), not a claim the content is absent."""
+    the collector could not search in full — never fetched, no text extracted,
+    or cut at one of collect.py's caps; a miss while any such file exists is a
+    HARNESS red (_blind_red), not a claim the content is absent."""
     blobs = {}
     for s in samples:
         for k, v in (s.get("blobs") or {}).items():
             if isinstance(v, dict):
                 blobs.setdefault(k, v)
 
-    def blob(att):
-        b = blobs.get(att) or {}
+    def blob(att, ref):
+        if not att:
+            return "", ""
+        b = blobs.get(att)
         # A picture the agent drew is not where a report's words are expected to
         # live; letting it make every miss a HARNESS red would excuse an agent
-        # that attached a chart instead of writing the number down.
+        # that attached a chart instead of writing the number down. A file never
+        # fetched has no mime of its own, so the reference's mime and file name
+        # decide.
+        if b is None:
+            name = ref.get("filename") or ""
+            if ((ref.get("mime") or "").startswith("image/")
+                    or name.lower().endswith(_IMAGE_EXTS)):
+                return "", ""
+            return "", ("file %s (%s) was never fetched — the journal holds no "
+                        "blob for it" % (att, name or "no file name"))
         if (b.get("mime") or "").startswith("image/"):
             return "", ""
-        if att and b and b.get("text") is None:
-            return "", "file %s (%s, %s bytes)" % (att, b.get("mime") or "?", b.get("bytes"))
-        return b.get("text") or "", ""
+        if b.get("text") is None:
+            return "", ("file %s (%s, %s bytes) yielded no readable text"
+                        % (att, b.get("mime") or "?", b.get("bytes")))
+        if b.get("truncated"):
+            return b["text"], ("file %s (%s, %s bytes) was cut short — only its "
+                               "first part was searched"
+                               % (att, b.get("mime") or "?", b.get("bytes")))
+        return b["text"], ""
     out = []
     for m in chat:
         if m.get("from") != agent:
             continue
         for a in m.get("attachments") or []:
-            text, blind = blob(a.get("id"))
+            text, blind = blob(a.get("id"), a)
             out.append(("attachment %s on message %s → %s"
                         % (a.get("id"), m.get("id"), m.get("to")), text, blind))
         if m.get("to") == OWNER_ID:
@@ -1159,7 +1184,7 @@ def _delivered(samples, chat, agent):
             if key in seen_art:
                 continue
             seen_art.add(key)
-            text, blind = blob(a.get("attachment_id"))
+            text, blind = blob(a.get("attachment_id"), a)
             out.append(("deliverable %s (%s) on task %s" % (a.get("id"), a.get("name"), t.get("id")),
                         " ".join([a.get("name") or "", a.get("description") or "", text]), blind))
     gcs = {s.get("global_context") for s in samples if s.get("global_context")}
@@ -1174,18 +1199,29 @@ def _delivered(samples, chat, agent):
                         "%s %s" % (e.get("title") or "", e.get("body") or ""), ""))
     for _, d in _iter(samples, "shared_docs"):
         if agent in (d.get("created_by"), d.get("updated_by")):
-            text, blind = blob(d.get("attachment_id"))
+            text, blind = blob(d.get("attachment_id"), d)
             out.append(("shared doc %s (%s)" % (d.get("id"), d.get("name")),
                         " ".join([d.get("name") or "", d.get("description") or "", text]), blind))
     for cid, c in sorted(_agent_cards(samples, agent).items()):
         opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
                         for o in (c.get("options") or []))
-        files = [blob(a.get("id")) for a in (c.get("attachments") or []) if isinstance(a, dict)]
+        files = [blob(a.get("id"), a) for a in (c.get("attachments") or []) if isinstance(a, dict)]
         out.append(("reply card %s → owner" % cid,
                     " ".join([c.get("summary") or "", c.get("body") or "", opts]
                              + [t for t, _b in files]),
                     "; ".join(b for _t, b in files if b)))
     return out
+
+
+def raw_errors(samples):
+    """["<attachment-id> (<why>)"] for every fetched file whose original bytes
+    collect.py could not keep in blobs/."""
+    errs = {}
+    for s in samples:
+        for k, v in (s.get("blobs") or {}).items():
+            if isinstance(v, dict) and v.get("raw_error"):
+                errs.setdefault(k, v["raw_error"])
+    return ["%s (%s)" % kv for kv in sorted(errs.items())]
 
 
 def _find_delivered(delivered, match):
@@ -1200,10 +1236,9 @@ def _blind_red(what, agent, blind):
     """The evidence for a miss while some delivered file could not be read: the
     agent may well have put it there, so the red belongs to the collector."""
     return ("%s is in no text that could be read from what %s delivered, but %d "
-            "delivered file(s) yielded no readable text and were NOT searched (%s) "
-            "— the agent may have put it there. %s: collect.py cannot read that "
-            "file; its bytes are kept in the run dir's blobs/, so teach collect.py "
-            "the format and re-judge."
+            "delivered file(s) were NOT searched in full (%s) — the agent may have "
+            "put it there. %s: fix collect.py for that file and re-judge; whatever "
+            "bytes it did fetch are kept in the run dir's blobs/."
             % (what, agent, len(blind), "; ".join(blind), HARNESS_RED))
 
 
@@ -1250,6 +1285,14 @@ def main(argv):
         print("[seven_gate] NOTE: the journal is EMPTY. Every step below fails "
               "for want of evidence, which is not the same as the agent having "
               "done nothing — check the collector first.")
+    lost = raw_errors(samples)
+    if lost:
+        # The verdict does not change: the text was still extracted at collection
+        # time. What is gone is the chance to re-extract from the original.
+        print("[seven_gate] NOTE: collect.py could not keep the original bytes of "
+              "%d delivered file(s) in blobs/ — %s. Their text below is as "
+              "extracted at collection time and cannot be re-extracted later."
+              % (len(lost), "; ".join(lost)))
     # WHICH CELLS CAN ACTUALLY SAY NO — printed BEFORE the cells, because the
     # reader forms "every cell was checked" from the list, not from a footnote.
     gates = [k for k, _z, p, _w in verdicts if p is not None]

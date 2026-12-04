@@ -150,6 +150,14 @@ def blob_text(raw):
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-][A-Za-z0-9._-]*$")
 
 
+def _raw_error(att_id, why):
+    # The journal alone is read only when someone re-judges; collect.log is where
+    # a run's own reader looks, and a lost original cannot be re-fetched later.
+    print("[collect] 🔴 could not keep the original bytes of attachment %r: %s"
+          % (att_id, why), file=sys.stderr, flush=True)
+    return {"raw_error": why}
+
+
 def _save_raw(blob_dir, att_id, raw):
     """Write one blob's bytes (capped at RAW_DOC_CAP) to <blob_dir>/<att_id> so a
     later reader can re-extract and re-judge from the original file. -> journal
@@ -157,17 +165,18 @@ def _save_raw(blob_dir, att_id, raw):
     if not blob_dir:
         return {}
     if not _SAFE_ID.match(att_id or ""):
-        return {"raw_error": "attachment id is not a safe file name"}
+        return _raw_error(att_id, "attachment id is not a safe file name")
     path = os.path.join(blob_dir, att_id)
     body = raw[:RAW_DOC_CAP]
     try:
         os.makedirs(blob_dir, exist_ok=True)
-        with open(path, "xb") as fh:
-            fh.write(body)
-    except FileExistsError:
-        pass
+        try:
+            with open(path, "xb") as fh:
+                fh.write(body)
+        except FileExistsError:
+            pass
     except OSError as exc:
-        return {"raw_error": str(exc)}
+        return _raw_error(att_id, str(exc))
     return {"raw_path": os.path.join("blobs", att_id), "raw_saved_bytes": len(body),
             "raw_truncated": len(raw) > RAW_DOC_CAP}
 
