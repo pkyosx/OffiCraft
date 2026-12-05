@@ -510,7 +510,7 @@ describe("LorePage — 訊息框", () => {
     await waitFor(() => expect(posted.map((p) => p.body)).toEqual(["[LoreID=L-7] 收到"]));
   });
 
-  it("carries staged files on the same message and sends with no text at all", async () => {
+  it("offers videos to the picker and carries staged files on the same message, sending with no text at all", async () => {
     stubList(page([mkEntry({ id: "L-7", authorId: "mira" })]));
     const { container } = await renderOpen();
     await waitFor(() => expect(renderedIds(container)).toHaveLength(1));
@@ -522,15 +522,23 @@ describe("LorePage — 訊息框", () => {
     const fileInput = row.querySelector<HTMLInputElement>(
       '[data-testid="lore-message-box"] input[type="file"]',
     )!;
+    expect(fileInput.accept).toBe(
+      "image/*,video/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx",
+    );
     fireEvent.change(fileInput, {
-      target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] },
+      target: {
+        files: [
+          new File(["hello"], "note.txt", { type: "text/plain" }),
+          new File(["moov"], "IMG_0001.MOV", { type: "video/quicktime" }),
+        ],
+      },
     });
     await waitFor(() => expect(sendButton(row).disabled).toBe(false));
     fireEvent.click(sendButton(row));
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0].body).toBe("[LoreID=L-7] ");
-    expect(posted[0].attachments!.map((a) => a.filename)).toEqual(["note.txt"]);
+    expect(posted[0].attachments!.map((a) => a.filename)).toEqual(["note.txt", "IMG_0001.MOV"]);
   });
 
   it("keeps the draft and says so when the send fails", async () => {

@@ -48,8 +48,8 @@ function answeredCard(over: Partial<ReplyCard> = {}): ReplyCard {
   });
 }
 
-function txtFile(name: string): File {
-  return new File(["hello"], name, { type: "text/plain" });
+function movFile(name: string): File {
+  return new File(["moov"], name, { type: "video/quicktime" });
 }
 
 function renderWaiting(
@@ -95,17 +95,20 @@ function renderAnswered(
 }
 
 describe("ReplyCardWaitingBody", () => {
-  it("restores the typed text, staged file and quote after the card is unmounted and mounted again", async () => {
+  it("restores the typed text, a picked video and the quote after the card is unmounted and mounted again", async () => {
     saveChatDraftQuote(replyCardAnswerDraftKey("rc-1"), "要引用的段落");
     const first = renderWaiting(mkCard());
+    expect(
+      (first.container.querySelector(".chat__file-input") as HTMLInputElement).accept,
+    ).toBe("image/*,video/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx");
     fireEvent.change(first.input(), { target: { value: "先寫一半" } });
-    first.pick(txtFile("plan.txt"));
+    first.pick(movFile("IMG_0001.MOV"));
     await waitFor(() => expect(first.files()).toHaveLength(1));
     first.unmount();
 
     const second = renderWaiting(mkCard());
     expect(second.input().value).toBe("先寫一半");
-    expect(second.files()).toEqual(["plan.txt5 B×"]);
+    expect(second.files()).toEqual(["IMG_0001.MOV4 B×"]);
     expect(second.quote()).toBe("引用原文要引用的段落");
   });
 

@@ -72,6 +72,10 @@ function txtFile(name: string): File {
   return new File(["hello"], name, { type: "text/plain" });
 }
 
+function movFile(name: string): File {
+  return new File(["moov"], name, { type: "video/quicktime" });
+}
+
 /** Count staged preview tiles (image thumbs + file chips). */
 function previewCount(container: HTMLElement): number {
   return container.querySelectorAll(
@@ -87,21 +91,24 @@ describe("ChatArea multi-attachment composer", () => {
     Element.prototype.scrollIntoView = vi.fn();
   });
 
-  it("stages SEVERAL picked files at once (multiple file input)", async () => {
+  it("offers images, videos and documents to the picker and stages SEVERAL picked files at once", async () => {
     const { container } = renderChat();
     const input = container.querySelector(
       ".chat__file-input",
     ) as HTMLInputElement;
     expect(input).toBeTruthy();
     expect(input.multiple).toBe(true);
+    expect(input.accept).toBe(
+      "image/*,video/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx",
+    );
 
     fireEvent.change(input, {
-      target: { files: [pngFile("a.png"), txtFile("b.txt")] },
+      target: { files: [pngFile("a.png"), txtFile("b.txt"), movFile("IMG_0001.MOV")] },
     });
-    await waitFor(() => expect(previewCount(container)).toBe(2));
-    // Mixed kinds: one image thumb + one file chip.
+    await waitFor(() => expect(previewCount(container)).toBe(3));
+    // Mixed kinds: one image thumb + two file chips.
     expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1);
-    expect(container.querySelectorAll(".chat__preview-file").length).toBe(1);
+    expect(container.querySelectorAll(".chat__preview-file").length).toBe(2);
   });
 
   it("stages EVERY pasted image on a multi-image clipboard, naming a nameless one so it stays an image", async () => {
@@ -184,6 +191,27 @@ describe("ChatArea multi-attachment composer", () => {
     const err = container.querySelector(".chat__preview-error");
     expect(err).toBeTruthy();
     expect(err?.textContent).toContain("10");
+  });
+
+  it("refuses a picked video over 100 MB with a too-large notice that stays while the rest of the pick stages and clears on the next pick", async () => {
+    const { container } = renderChat();
+    const tooLarge = movFile("RPReplay_Final1.MOV");
+    Object.defineProperty(tooLarge, "size", { value: 100 * 1024 * 1024 + 1 });
+    const atLimit = movFile("IMG_0002.MOV");
+    Object.defineProperty(atLimit, "size", { value: 100 * 1024 * 1024 });
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [tooLarge, atLimit, txtFile("notes.txt")] },
+    });
+    await waitFor(() => expect(previewCount(container)).toBe(2));
+    expect(container.querySelector(".chat__preview-error")?.textContent).toBe(
+      "檔案太大（上限 100 MB）",
+    );
+
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [txtFile("later.txt")] },
+    });
+    await waitFor(() => expect(previewCount(container)).toBe(3));
+    expect(container.querySelector(".chat__preview-error")).toBeNull();
   });
 
   it("refuses to SEND an over-cap draft, and says why (R11-3)", async () => {

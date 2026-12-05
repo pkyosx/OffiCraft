@@ -89,7 +89,7 @@ describe("task card message box — attachments", () => {
     expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1);
   });
 
-  it("picking files via the paperclip's hidden input stages them (image thumb + file chip)", async () => {
+  it("picking images, videos and documents via the paperclip's hidden input stages them (image thumb + file chips)", async () => {
     __injectMockTask(mkTask({}));
     const { container, findByTestId } = renderPage();
     await findByTestId("task-msg-attach"); // the paperclip affordance exists
@@ -98,12 +98,21 @@ describe("task card message box — attachments", () => {
     ) as HTMLInputElement;
     expect(fileInput).toBeTruthy();
     expect(fileInput.multiple).toBe(true);
+    expect(fileInput.accept).toBe(
+      "image/*,video/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx",
+    );
     fireEvent.change(fileInput, {
-      target: { files: [pngFile("a.png"), txtFile("b.txt")] },
+      target: {
+        files: [
+          pngFile("a.png"),
+          txtFile("b.txt"),
+          new File(["moov"], "IMG_0001.MOV", { type: "video/quicktime" }),
+        ],
+      },
     });
-    await waitFor(() => expect(previewCount(container)).toBe(2));
+    await waitFor(() => expect(previewCount(container)).toBe(3));
     expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1);
-    expect(container.querySelectorAll(".chat__preview-file").length).toBe(1);
+    expect(container.querySelectorAll(".chat__preview-file").length).toBe(2);
   });
 
   it("send carries ALL staged attachments on the API call, alongside the body", async () => {

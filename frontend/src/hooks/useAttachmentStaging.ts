@@ -25,11 +25,11 @@ const CHAT_FILE_MAX_BYTES = 100 * 1024 * 1024;
 // fit stay staged.
 export const CHAT_MAX_ATTACHMENTS = 10;
 
-/** `accept` for the file picker: images plus common office/doc/text/archive
- * types (an allow-anything wildcard is avoided — an explicit list is
- * friendlier on iOS, but we keep it broad). */
+/** `accept` for the file picker: images, videos and common
+ * office/doc/text/archive types. On iOS the photo library only lists videos
+ * when `video/*` is here. */
 export const ATTACH_ACCEPT =
-  "image/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
+  "image/*,video/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx";
 
 /** ONE staged attachment held in a composer until the message is sent (or
  * cleared/removed). The clipboard-paste, attach-button and drag-drop paths all
@@ -204,9 +204,9 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
   const stored = useDraftStoreSlot(perMount ? null : target);
   const slot = perMount ? ephemeral : stored;
 
-  // Read a File → data-URI, size-check (image ≤ 20 MB, other ≤ 100 MB, mirroring
-  // the backend), and APPEND it to the staged attachments. Over-size → surface
-  // an error, skip the file; over the COUNT cap → surface an error, drop the
+  // Size-check (image ≤ 20 MB, other ≤ 100 MB, mirroring the backend), read a
+  // File → data-URI, and APPEND it to the staged attachments. Over-size →
+  // surface an error, skip the file; over the COUNT cap → surface an error, drop the
   // overflow (the ones that fit stay). The count guard lives INSIDE the
   // functional update because FileReader completions land asynchronously —
   // checking a stale snapshot would race a multi-file batch past the cap.
@@ -215,22 +215,27 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
     // they chose the file, and the commit below writes into THAT slot whatever
     // is on screen when the read finishes.
     const pickedInto = slot;
+    const filename = file.name || pastedImageName(file.type);
+    const isImage = attachmentMimeForName(filename).startsWith("image/");
+    const limit = isImage ? CHAT_IMAGE_MAX_BYTES : CHAT_FILE_MAX_BYTES;
+    const refusedAsTooLarge = (size: number): boolean => {
+      if (size <= limit) return false;
+      pickedInto.setError(
+        isImage
+          ? t.chat.imageTooLarge
+          : t.chat.attachTooLarge(Math.round(limit / (1024 * 1024))),
+      );
+      return true;
+    };
+    // Checked before reading too: a phone video can be gigabytes, and reading
+    // it into a data-URI first can kill the tab before any message shows.
+    if (refusedAsTooLarge(file.size)) return;
     const reader = new FileReader();
     reader.onload = () => {
       const dataUri = typeof reader.result === "string" ? reader.result : "";
       if (!dataUri) return;
-      const filename = file.name || pastedImageName(file.type);
-      const isImage = attachmentMimeForName(filename).startsWith("image/");
       const size = estimateDataUriBytes(dataUri);
-      const limit = isImage ? CHAT_IMAGE_MAX_BYTES : CHAT_FILE_MAX_BYTES;
-      if (size > limit) {
-        pickedInto.setError(
-          isImage
-            ? t.chat.imageTooLarge
-            : t.chat.attachTooLarge(Math.round(limit / (1024 * 1024))),
-        );
-        return;
-      }
+      if (refusedAsTooLarge(size)) return;
       const attachment: PendingAttachment = {
         key: `pa-${++pendingAttachmentSeq}`,
         filename,
@@ -246,14 +251,15 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
         }
         return [...prev, attachment];
       });
-      pickedInto.setError(
-        refused ? t.chat.attachTooMany(CHAT_MAX_ATTACHMENTS) : null,
-      );
+      if (refused) pickedInto.setError(t.chat.attachTooMany(CHAT_MAX_ATTACHMENTS));
     };
     reader.readAsDataURL(file);
   }
 
   function stageFiles(files: File[]) {
+    // Cleared once per pick, not per file: a sibling that reads fine must not
+    // wipe a refusal raised earlier in the same batch.
+    slot.setError(null);
     for (const file of files) stageFile(file);
   }
 
