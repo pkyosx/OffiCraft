@@ -11,7 +11,11 @@
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { ChatInterAgentScrollbackStory } from "./stories/ChatInterAgentScrollbackStory";
-import { NORMAL_TOTAL } from "./stories/chatInterAgentScrollbackFixtures";
+import {
+  INTER_ATTACHMENT,
+  NORMAL_ATTACHMENT,
+  NORMAL_TOTAL,
+} from "./stories/chatInterAgentScrollbackFixtures";
 import { ChatThreadLoadingStory } from "./stories/ChatThreadLoadingStory";
 
 test("一頁幾乎全是成員間對話時,往上捲仍然載得到更舊的訊息", async ({
@@ -185,4 +189,82 @@ test("長對話不停往上轉滾輪,不必停下來也一頁接一頁載入", a
     counts[counts.length - 1],
     `不停轉 5 秒,每秒的列數依序是 ${counts.join(" → ")}`,
   ).toBeGreaterThanOrEqual(120);
+});
+
+// 附件檢視畫面開著時載入更早的一頁:那一頁會併進最上面的成員間對話塊、也會在
+// owner↔成員訊息前面多出幾段。落地之後檢視畫面要還開著。
+const VIEWER = ".md-preview";
+
+async function rowTop(page: Page, filename: string) {
+  const row = page.locator("[data-msg-id]").filter({ has: page.getByTitle(filename) });
+  return (await row.boundingBox())!.y;
+}
+
+async function waitForOlderPage(page: Page, rowsBefore: number) {
+  const rows = page.locator("[data-msg-id]");
+  await expect.poll(async () => await rows.count()).toBeGreaterThan(rowsBefore);
+  await page.waitForTimeout(200);
+}
+
+// 面板比這一頁矮一點,捲軸停在最下面時離頂端仍不到觸發距離:檢視畫面蓋住整個視窗,
+// 滾輪落在它上面也會往上載入。
+test("檢視畫面開著時往上轉滾輪載入更早的訊息,檢視畫面不關、位置不跳", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mount(<ChatInterAgentScrollbackStory heightPx={480} olderLatencyMs={1500} />);
+  const rows = page.locator("[data-msg-id]");
+  await expect(page.locator(".chat__msg")).toHaveCount(2);
+  const rowsBefore = await rows.count();
+
+  await page.getByTitle(NORMAL_ATTACHMENT).click();
+  await expect(page.locator(VIEWER)).toBeVisible();
+  const b = (await page.locator(".chat__messages").boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.wheel(0, -600);
+  await page.waitForTimeout(300);
+  expect(await rows.count(), "這一格必須在那一頁落地之前量到").toBe(rowsBefore);
+  const before = await rowTop(page, NORMAL_ATTACHMENT);
+
+  await waitForOlderPage(page, rowsBefore);
+
+  await expect(page.locator(VIEWER)).toBeVisible();
+  const after = await rowTop(page, NORMAL_ATTACHMENT);
+  expect(
+    Math.abs(after - before),
+    `那一列被搬了 ${Math.round(after - before)}px`,
+  ).toBeLessThanOrEqual(2);
+});
+
+// 展開之後面板捲得動,檢視畫面蓋著時滾輪捲不到它,所以先往上捲到頂、在那一頁
+// 還沒落地時打開附件。先往下捲一下,是讓面板記得讀的人已經不在最底下。
+test("在展開的成員間對話裡開著附件時更早的訊息落地,檢視畫面不關、那一塊仍展開", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mount(<ChatInterAgentScrollbackStory olderLatencyMs={1500} />);
+  const toggles = page.locator(".chat__inter-toggle");
+  await expect(toggles).toHaveCount(3);
+  await toggles.first().click();
+  const rows = page.locator("[data-msg-id]");
+  const rowsBefore = await rows.count();
+
+  await page.locator(".chat__messages").hover();
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(300);
+  await page.mouse.wheel(0, -5000);
+  await page.waitForTimeout(100);
+  await page.getByTitle(INTER_ATTACHMENT).click();
+  await expect(page.locator(VIEWER)).toBeVisible();
+  expect(await rows.count(), "這一格必須在那一頁落地之前量到").toBe(rowsBefore);
+
+  await waitForOlderPage(page, rowsBefore);
+
+  await expect(page.locator(VIEWER)).toBeVisible();
+  await expect(page.locator('.chat__inter-toggle[aria-expanded="true"]')).toHaveCount(1);
+  await expect(
+    page.locator(".chat__inter--expanded").getByTitle(INTER_ATTACHMENT),
+  ).toBeVisible();
 });

@@ -900,6 +900,32 @@ export function ChatArea({
       }
       return next;
     });
+  // An inter-agent block keeps the React key it was first drawn with: an older
+  // page merging into it changes its first message, and a key that followed
+  // that would remount the block and close any attachment preview open inside.
+  const interKeyByMsgRef = useRef(new Map<string, string>());
+  const days = useMemo(() => {
+    const prev = interKeyByMsgRef.current;
+    const next = new Map<string, string>();
+    const out = splitByDay(messages).map((day) => {
+      const used = new Set<string>();
+      const groups = groupMessages(day.items).map((group) => {
+        if (group.kind !== "inter") return group;
+        const candidates = [
+          ...group.messages.flatMap((m) => prev.get(m.id) ?? []),
+          group.id,
+        ];
+        const key =
+          candidates.find((k) => !used.has(k)) ?? `${group.id}#${used.size}`;
+        used.add(key);
+        for (const m of group.messages) next.set(m.id, key);
+        return { ...group, key };
+      });
+      return { ...day, groups };
+    });
+    interKeyByMsgRef.current = next;
+    return out;
+  }, [messages]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Hidden native file input the attach button triggers (the iPhone fix — no
   // Cmd+V needed; tap the paperclip → OS file/photo picker).
@@ -2473,12 +2499,13 @@ export function ChatArea({
   // toggle stays as a collapse affordance, followed by the real message rows.
   function renderInterAgentGroup(group: {
     id: string;
+    key: string;
     messages: ChatMessage[];
   }) {
     const expanded = groupExpanded(group);
     return (
       <div
-        key={`inter-${group.id}`}
+        key={`inter-${group.key}`}
         className={`chat__inter${expanded ? " chat__inter--expanded" : ""}`}
       >
         <button
@@ -2793,7 +2820,7 @@ export function ChatArea({
                * through, and the group's end pushes it off naturally (no JS
                * scroll tracking). The label is judged against the render
                * clock; per-message times keep their existing hh:mm format. */}
-              {splitByDay(messages).map((day) => {
+              {days.map((day) => {
                 const dayLabel = formatDayLabel(
                   day.dayTs,
                   Date.now() / 1000,
@@ -2808,9 +2835,12 @@ export function ChatArea({
                     >
                       <span className="chat__day-pill">{dayLabel}</span>
                     </div>
-                    {groupMessages(day.items).map((group) =>
+                    {/* Flat, so a message row's key is its own id rather than
+                     * the index of the run it sits in — a loaded older page
+                     * shifts those indexes and would remount every row. */}
+                    {day.groups.flatMap((group) =>
                       group.kind === "inter"
-                        ? renderInterAgentGroup(group)
+                        ? [renderInterAgentGroup(group)]
                         : group.messages.map((m) => renderMessage(m)),
                     )}
                   </div>

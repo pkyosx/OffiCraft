@@ -13,7 +13,12 @@ import { api } from "../../src/api";
 import type { ChatMessage } from "../../src/api/adapter";
 import type { Member } from "../../src/types";
 import "../../src/components/office.css";
-import { OLDER_PAGES, TOTAL_MESSAGES } from "./chatInterAgentScrollbackFixtures";
+import {
+  INTER_ATTACHMENT,
+  NORMAL_ATTACHMENT,
+  OLDER_PAGES,
+  TOTAL_MESSAGES,
+} from "./chatInterAgentScrollbackFixtures";
 
 const OWNER = "owner";
 const PEER = "m-cccccccccccc";
@@ -72,6 +77,26 @@ function pushPage() {
 // it — every page a scrollback pulls is again mostly collapsed.
 for (let page = 0; page < OLDER_PAGES + 1; page += 1) pushPage();
 
+// The opening page carries two files: one in the first 成員間對話 block, one on the
+// last owner↔peer bubble. A scrollback page merges into that first block and
+// adds groups in front of the bubble.
+const OPENING = log.length - 30;
+function attach(index: number, filename: string) {
+  log[index].attachments = [
+    {
+      id: `att-${log[index].id}`,
+      url: `/api/chat/attachments/att-${log[index].id}`,
+      filename,
+      mime: "video/mp4",
+      isImage: false,
+    },
+  ];
+}
+attach(OPENING + 13, INTER_ATTACHMENT);
+attach(OPENING + 27, NORMAL_ATTACHMENT);
+
+let latencyMs = 0;
+
 api.listChat = async (
   _withId: string,
   limit?: number,
@@ -79,6 +104,7 @@ api.listChat = async (
 ) => {
   const size = limit ?? 30;
   if (cursor) {
+    if (latencyMs) await new Promise((r) => setTimeout(r, latencyMs));
     return log
       .filter(
         (m) =>
@@ -120,13 +146,16 @@ const peer: Member = {
 
 export function ChatInterAgentScrollbackStory({
   widthPx = 1280,
-}: { widthPx?: number } = {}) {
+  heightPx = 720,
+  olderLatencyMs = 0,
+}: { widthPx?: number; heightPx?: number; olderLatencyMs?: number } = {}) {
+  latencyMs = olderLatencyMs;
   return (
     <I18nProvider>
       <div
         style={{
           width: widthPx,
-          height: 720,
+          height: heightPx,
           display: "grid",
           gridTemplateColumns: "1fr",
           background: "var(--color-main-bg)",
