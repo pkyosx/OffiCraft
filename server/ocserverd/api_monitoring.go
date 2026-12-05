@@ -43,6 +43,16 @@ func (s *apiServer) HandleIngestAgentContextApiAgentContextPost(w http.ResponseW
 		count := int(value)
 		compactions = &count
 	}
+	var window *int
+	if body.AutoCompactWindow != nil {
+		value, ok := body.AutoCompactWindow.(float64)
+		if !ok || value <= 0 || value != math.Trunc(value) {
+			writeError(w, http.StatusBadRequest, "auto_compact_window must be a positive integer")
+			return
+		}
+		tokens := int(value)
+		window = &tokens
+	}
 	agentID := currentActor(r)
 	rateLimits := map[string]any{}
 	if body.RateLimits != nil {
@@ -61,6 +71,9 @@ func (s *apiServer) HandleIngestAgentContextApiAgentContextPost(w http.ResponseW
 	entry["context_pct_ts"] = now
 	if compactions != nil {
 		entry["compaction_count"] = *compactions
+	}
+	if window != nil {
+		entry["auto_compact_window"] = *window
 	}
 	s.gauge.Set(agentID, entry)
 	// No agent consumes the context signal on the wire (it drives the server-side
@@ -1231,16 +1244,17 @@ func (s *apiServer) HandleGetMonitoringApiMonitoringGet(w http.ResponseWriter, r
 			// not look applied.
 			Runtime: m.ActualRuntime,
 			// Likewise reported, with no fallback to m.Model for either kind.
-			Model:           m.ActualModel,
-			Effort:          effort,
-			Machine:         resolveDisplay(machineNames, src.host),
-			Account:         resolveSessionAccount(rt.account),
-			Presence:        src.presence,
-			ContextPct:      rt.contextPct,
-			CompactionCount: rt.compactionCount,
-			Cost:            rt.cost,
-			BankedCost:      rt.bankedCost,
-			Tokens:          entryObj(entry, "tokens"),
+			Model:             m.ActualModel,
+			Effort:            effort,
+			Machine:           resolveDisplay(machineNames, src.host),
+			Account:           resolveSessionAccount(rt.account),
+			Presence:          src.presence,
+			ContextPct:        rt.contextPct,
+			CompactionCount:   rt.compactionCount,
+			AutoCompactWindow: rt.autoCompactWindow,
+			Cost:              rt.cost,
+			BankedCost:        rt.bankedCost,
+			Tokens:            entryObj(entry, "tokens"),
 		})
 	}
 

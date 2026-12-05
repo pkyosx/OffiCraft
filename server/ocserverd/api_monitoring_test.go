@@ -38,12 +38,12 @@ func TestHandleIngestAgentContextApiAgentContextPost(t *testing.T) {
 		apiWantBody(t, sessions["mira"], want)
 	})
 
-	t.Run("a report carrying a compaction count answers the same two-field receipt, and both numbers are readable afterwards", func(t *testing.T) {
+	t.Run("a report carrying a compaction count and an auto-compact window answers the same two-field receipt, every number is readable afterwards, and a later report omitting both keeps them", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "mira", "")
 
 		status, data := apiJSON(t, h, "POST", "/api/agent/context", agent,
-			`{"context_pct":10,"compaction_count":3,"rate_limits":{"five_hour":{"used_pct":12}}}`)
+			`{"context_pct":10,"compaction_count":3,"auto_compact_window":400000,"rate_limits":{"five_hour":{"used_pct":12}}}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
@@ -60,7 +60,34 @@ func TestHandleIngestAgentContextApiAgentContextPost(t *testing.T) {
 		want := apiTestMonitoringSession("mira", "Mira", "Assistant")
 		want["context_pct"] = 10
 		want["compaction_count"] = 3
+		want["auto_compact_window"] = 400000
 		apiWantBody(t, sessions["mira"], want)
+
+		status, data = apiJSON(t, h, "POST", "/api/agent/context", agent, `{"context_pct":5}`)
+		if status != 200 {
+			t.Fatalf("follow-up: want 200, got %d (%v)", status, data)
+		}
+		status, view = apiJSON(t, h, "GET", "/api/monitoring", owner, "")
+		if status != 200 {
+			t.Fatalf("monitoring after follow-up: want 200, got %d (%v)", status, view)
+		}
+		sessions = apiTestSessionsByID(t, view, "mira", "kip", "m-server-self")
+		want["context_pct"] = 5
+		apiWantBody(t, sessions["mira"], want)
+	})
+
+	t.Run("an auto_compact_window that is not a positive integer answers 400", func(t *testing.T) {
+		for _, raw := range []string{"0", "-1", "1.5", `"400000"`} {
+			api, h, _, _ := newAPITestServer(t)
+			agent := apiTestAgentToken(t, api, "mira", "")
+
+			status, data := apiJSON(t, h, "POST", "/api/agent/context", agent,
+				`{"context_pct":10,"auto_compact_window":`+raw+`}`)
+			if status != 400 {
+				t.Fatalf("auto_compact_window=%s: want 400, got %d (%v)", raw, status, data)
+			}
+			apiWantError(t, data, "validation_error", "auto_compact_window must be a positive integer")
+		}
 	})
 
 	t.Run("a context_pct that is not a number answers 400", func(t *testing.T) {
@@ -2415,7 +2442,7 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 	t.Run("a reported context gauge answers 200 carrying it on that member's session row", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "mira", "")
-		apiJSON(t, h, "POST", "/api/agent/context", agent, `{"context_pct":37,"compaction_count":2}`)
+		apiJSON(t, h, "POST", "/api/agent/context", agent, `{"context_pct":37,"compaction_count":2,"auto_compact_window":1000000}`)
 
 		status, data := apiJSON(t, h, "GET", "/api/monitoring", owner, "")
 		if status != 200 {
@@ -2425,6 +2452,7 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 		want := apiTestMonitoringSession("mira", "Mira", "Assistant")
 		want["context_pct"] = 37
 		want["compaction_count"] = 2
+		want["auto_compact_window"] = 1000000
 		apiWantBody(t, sessions["mira"], want)
 		apiWantBody(t, sessions["kip"], apiTestMonitoringSession("kip", "Kip", ""))
 	})

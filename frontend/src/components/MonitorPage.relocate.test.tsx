@@ -72,6 +72,7 @@ const session = (over: Partial<MonSessionView> = {}): MonSessionView => ({
   status: "online",
   contextPct: 42,
   compactionCount: null,
+  autoCompactWindow: null,
   cost: null,
   bankedCost: null,
   ...over,

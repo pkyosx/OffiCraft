@@ -24,6 +24,7 @@ function mkSession(over: Partial<MonSessionView> = {}): MonSessionView {
     status: "online",
     contextPct: null,
     compactionCount: null,
+    autoCompactWindow: null,
     cost: null,
     bankedCost: null,
     ...over,

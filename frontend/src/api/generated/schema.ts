@@ -5145,6 +5145,11 @@ export interface components {
          */
         AgentContextIngestDTO: {
             /**
+             * Auto Compact Window
+             * @description Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Like compaction_count, an omitted value keeps the last one reported in this session.
+             */
+            auto_compact_window?: unknown;
+            /**
              * Compaction Count
              * @description Optional non-negative live Codex compaction count. Identity remains the verified JWT sub.
              */
@@ -8355,6 +8360,11 @@ export interface components {
              * @default
              */
             account: string;
+            /**
+             * Auto Compact Window
+             * @description The auto-compact window, in tokens, the session last reported: the denominator of context_pct. null before the first report, and for runtimes that do not report one (Codex).
+             */
+            auto_compact_window?: number | null;
             /** Banked Cost */
             banked_cost?: number | null;
             /**

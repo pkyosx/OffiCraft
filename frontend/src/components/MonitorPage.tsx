@@ -1762,6 +1762,33 @@ function CutoverEffectMark({ effect }: { effect: CutoverEffect }) {
   );
 }
 
+// ⚠️ Must equal the autoCompactWindow that cli/ocwarden/spawn.go
+// (buildStatuslineSettings) launches every Claude member with; if the two part,
+// every Claude member's context cell carries the warning.
+const EXPECTED_AUTO_COMPACT_WINDOW = 1_000_000;
+
+/** The warning beside a context percentage whose denominator is not the window
+ * members are launched with, so the percentage (and the handover thresholds
+ * read against it) measures a different conversation length. */
+function AutoCompactWindowMark({ window }: { window: number | null }) {
+  const { msg } = useI18n();
+  if (
+    window == null ||
+    Math.abs(window - EXPECTED_AUTO_COMPACT_WINDOW) <= EXPECTED_AUTO_COMPACT_WINDOW * 0.1
+  ) {
+    return null;
+  }
+  return (
+    <>
+      {" "}
+      <WarningMark
+        hint={msg.monitorAutoCompactWindowHint(window, EXPECTED_AUTO_COMPACT_WINDOW)}
+        testId="mon-auto-compact-window-warning"
+      />
+    </>
+  );
+}
+
 /** The marker that turns a blank hardware cell into a STATEMENT: the number is
  * missing because the sample expired, not because this machine has never been
  * measured. It is the same `mon-stale` chip the runtime-readiness cell uses —
@@ -2742,6 +2769,7 @@ export function SessionRow({
       </td>
       <td data-label={t.monitor.sessionCol.context}>
         {contextText(cells.context, session.runtime, session.compactionCount, dash, t.mp.compactionCount)}
+        <AutoCompactWindowMark window={session.autoCompactWindow} />
       </td>
       <td data-label={t.monitor.sessionCol.estCost}>
         {cells.estCost != null ? formatCost(cells.estCost) : dash}
@@ -2855,6 +2883,7 @@ export function OutsourceSessionRow({
       </td>
       <td data-label={t.monitor.sessionCol.context}>
         {contextText(cells.context, session?.runtime ?? "", session?.compactionCount ?? null, dash, t.mp.compactionCount)}
+        <AutoCompactWindowMark window={session?.autoCompactWindow ?? null} />
       </td>
       <td data-label={t.monitor.sessionCol.estCost}>
         {cells.estCost != null ? formatCost(cells.estCost) : dash}

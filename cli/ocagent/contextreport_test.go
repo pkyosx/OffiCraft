@@ -49,7 +49,7 @@ func readFileString(t *testing.T, path string) string {
 }
 
 func TestCmdContextReport(t *testing.T) {
-	const payload = `{"context_window":{"used_percentage":40},"cost":{"total_cost_usd":2}}`
+	const payload = `{"context_window":{"total_input_tokens":400000,"used_percentage":40},"cost":{"total_cost_usd":2}}`
 	const wantLine = "\x1b[90m████░░░░░░\x1b[0m \x1b[32m40%\x1b[0m\x1b[90m | \x1b[0m\x1b[33m$2.00\x1b[0m\n"
 
 	t.Run("an accepted burst stamps the throttle window and clears the backoff", func(t *testing.T) {
@@ -162,7 +162,7 @@ func TestCmdContextReport(t *testing.T) {
 					1000.0, strings.NewReader(payload), &out, &errOut)
 
 				want := []string{
-					`POST /api/agent/context {"context_pct":40}`,
+					`POST /api/agent/context {"context_pct":40,"auto_compact_window":1000000}`,
 					`POST /api/monitoring/telemetry {"runtime":"claude","cost":2,"machine":"m-server-self",` +
 						`"model_call":{"last_success_ts":985.5}}`,
 				}
@@ -801,25 +801,42 @@ func TestCompactDuration(t *testing.T) {
 
 func TestStatuslinePct(t *testing.T) {
 	cases := []struct {
-		name     string
-		payload  string
-		wantPct  float64
-		wantHave bool
+		name       string
+		payload    string
+		wantPct    float64
+		wantHave   bool
+		wantWindow int
 	}{
-		{"a measured pct", `{"context_window":{"used_percentage":41.5}}`, 41.5, true},
-		{"a negative pct clamps to 0", `{"context_window":{"used_percentage":-4}}`, 0, true},
-		{"an over-range pct clamps to 100", `{"context_window":{"used_percentage":140}}`, 100, true},
-		{"a null pct is not measured", `{"context_window":{"used_percentage":null}}`, 0, false},
-		{"a bool pct is not measured", `{"context_window":{"used_percentage":true}}`, 0, false},
-		{"a missing context_window is not measured", `{}`, 0, false},
-		{"an unparseable payload is not measured", "not json", 0, false},
+		{"a measured pct", `{"context_window":{"used_percentage":41.5}}`, 41.5, true, 0},
+		{"a negative pct clamps to 0", `{"context_window":{"used_percentage":-4}}`, 0, true, 0},
+		{"an over-range pct clamps to 100", `{"context_window":{"used_percentage":140}}`, 100, true, 0},
+		{"a null pct is not measured", `{"context_window":{"used_percentage":null}}`, 0, false, 0},
+		{"a bool pct is not measured", `{"context_window":{"used_percentage":true}}`, 0, false, 0},
+		{"a missing context_window is not measured", `{}`, 0, false, 0},
+		{"an unparseable payload is not measured", "not json", 0, false, 0},
+		{"tokens at 40% derive the window they fill",
+			`{"context_window":{"total_input_tokens":160000,"used_percentage":40}}`, 40, true, 400000},
+		{"tokens at exactly 10% derive the window",
+			`{"context_window":{"total_input_tokens":100000,"used_percentage":10}}`, 10, true, 1000000},
+		{"a derived window rounds to a whole token",
+			`{"context_window":{"total_input_tokens":100001,"used_percentage":30}}`, 30, true, 333337},
+		{"tokens under 10% derive no window",
+			`{"context_window":{"total_input_tokens":90000,"used_percentage":9}}`, 9, true, 0},
+		{"tokens at the 100% clamp derive no window",
+			`{"context_window":{"total_input_tokens":1200000,"used_percentage":100}}`, 100, true, 0},
+		{"no token count derives no window",
+			`{"context_window":{"used_percentage":40}}`, 40, true, 0},
+		{"a zero token count derives no window",
+			`{"context_window":{"total_input_tokens":0,"used_percentage":40}}`, 40, true, 0},
+		{"a non-numeric token count derives no window",
+			`{"context_window":{"total_input_tokens":"160000","used_percentage":40}}`, 40, true, 0},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			pct, have := statuslinePct(tc.payload)
-			if pct != tc.wantPct || have != tc.wantHave {
-				t.Errorf("statuslinePct(%q) = (%v, %v), want (%v, %v)",
-					tc.payload, pct, have, tc.wantPct, tc.wantHave)
+			pct, have, window := statuslinePct(tc.payload)
+			if pct != tc.wantPct || have != tc.wantHave || window != tc.wantWindow {
+				t.Errorf("statuslinePct(%q) = (%v, %v, %v), want (%v, %v, %v)",
+					tc.payload, pct, have, window, tc.wantPct, tc.wantHave, tc.wantWindow)
 			}
 		})
 	}

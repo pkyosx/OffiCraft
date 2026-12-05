@@ -129,6 +129,8 @@ func buildMCPConfig(base, token string) string {
 // reports, and so of the station's handover thresholds. Left unset, Claude Code picks
 // its own window (near 400k on 1M models since 2.1.334) and a member is handed over at
 // 40% of the conversation length the thresholds were set for.
+// ⚠️ The monitoring page's EXPECTED_AUTO_COMPACT_WINDOW must change together with
+// this value, or every Claude member shows the auto-compact window warning.
 func buildStatuslineSettings() string {
 	return "{\n" +
 		"  \"skipDangerousModePermissionPrompt\": true,\n" +
