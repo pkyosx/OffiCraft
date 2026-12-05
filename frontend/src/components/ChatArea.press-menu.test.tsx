@@ -11,10 +11,12 @@ import { ChatArea } from "./ChatArea";
 import type { Member } from "../types";
 import type { ChatMessage } from "../api/adapter";
 import { resetChatDrafts } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
 import { api } from "../api";
 
 let messages: ChatMessage[] = [];
 const NOW = 1_800_000_000;
+const send = vi.fn(() => Promise.resolve());
 
 vi.mock("../hooks/useWorkerCodenames", () => ({
   useWorkerCodenames: () => new Map(),
@@ -23,7 +25,7 @@ vi.mock("../hooks/useChat", () => ({
   useChat: () => ({
     messages,
     peerLastReadTs: 0,
-    send: vi.fn(() => Promise.resolve()),
+    send,
     markRead: vi.fn(() => Promise.resolve()),
   }),
 }));
@@ -126,6 +128,9 @@ beforeEach(() => {
   vi.setSystemTime(NOW * 1000);
   hoverNone = true;
   resetChatDrafts();
+  resetOutgoing();
+  send.mockReset();
+  send.mockImplementation(() => Promise.resolve());
   Element.prototype.scrollIntoView = () => {};
   Range.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 10, 10);
   Object.defineProperty(window, "matchMedia", {
@@ -237,6 +242,27 @@ describe("ChatArea long-press sheet", () => {
     hold(bubbleOf(container, "mine"), 500);
     choose("刪除");
     expect(document.querySelector("[data-testid='chat-delete-confirm']")).not.toBeNull();
+  });
+
+  it("on a message that failed to send, offers only 刪除, which takes it off the screen and sends nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    send.mockImplementation(() => Promise.reject(new Error("offline")));
+    const { container } = renderChat();
+    fireEvent.change(container.querySelector(".chat__input") as HTMLTextAreaElement, {
+      target: { value: "沒送出去" },
+    });
+    fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+    await act(async () => {});
+    const row = container.querySelector<HTMLElement>('[data-testid="outgoing-message"]')!;
+    expect(row.dataset.state).toBe("failed");
+
+    hold(row.querySelector(".chat__msg-bubble")!, 500);
+    expect(menuLabels()).toEqual(["刪除"]);
+    choose("刪除");
+
+    expect(container.querySelector('[data-testid="outgoing-message"]')).toBeNull();
+    expect(document.querySelector("[data-testid='chat-delete-confirm']")).toBeNull();
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("after a long press, the first keyboard activation of a message's button is not swallowed", async () => {

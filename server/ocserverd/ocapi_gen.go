@@ -1393,9 +1393,9 @@ type ChatAttachmentDTO struct {
 // (ambiguous intent). An item with neither “id“ nor “data_b64“ is a
 // 400 (T-e2b2: it used to be dropped silently, so a sender that named a file it
 // never sent got a success and the recipient got nothing). The reply-card ANSWER face is
-// inline-only: it decodes “data_b64“ and has never resolved “id“ references,
-// so an item carrying only an “id“ there is a 400 (T-e2b2 — it used to be
-// dropped silently).
+// reference-only: it takes “id“ alone, and an item carrying “data_b64“
+// there is a 400 that says to upload the file first (“POST /api/chat/attachments“,
+// “ocagent upload“).
 //
 // “filename“ is capped at 128 CHARACTERS (Unicode runes, so 128 CJK characters fit — it is not a byte count) on BOTH paths, inline and the streaming upload seam; a longer one is REFUSED with a 400 and never truncated. The cap binds NEW writes only.
 type ChatAttachmentInputDTO struct {
@@ -3267,7 +3267,7 @@ type ReplyCardAnswerDTO struct {
 	Text         *string `json:"text,omitempty"`
 }
 
-// ReplyCardAnswerPostDTO The owner's answer to a reply card: the quick-reply “option_idxs“ (a LIST of indices into the card's “options“) and/or free “text“, plus optional “attachments“ (same input shape + limits as chat attachments; blobs land in the shared chat-attachment store). An answer must carry at least one of the three — an empty answer is rejected 400, and “option_idxs: []“ counts as EMPTY, not as an answer. Every index must fall in “[0, len(options))“; a “single“ card accepts at most one (two is a 400). The stored list is deduped and sorted ascending, so “[2,0]“ and “[0,2]“ store identically. POST answers a WAITING card (the one-shot close); PUT revises an ANSWERED card's answer (重新決定 — status stays answered).
+// ReplyCardAnswerPostDTO The owner's answer to a reply card: the quick-reply “option_idxs“ (a LIST of indices into the card's “options“) and/or free “text“, plus optional “attachments“ (each an “{id}“ of a file already uploaded with “POST /api/chat/attachments“ / “ocagent upload“; inline “data_b64“ is a 400; the same count limit as chat attachments). An answer must carry at least one of the three — an empty answer is rejected 400, and “option_idxs: []“ counts as EMPTY, not as an answer. Every index must fall in “[0, len(options))“; a “single“ card accepts at most one (two is a 400). The stored list is deduped and sorted ascending, so “[2,0]“ and “[0,2]“ store identically. POST answers a WAITING card (the one-shot close); PUT revises an ANSWERED card's answer (重新決定 — status stays answered).
 type ReplyCardAnswerPostDTO struct {
 	Attachments *[]ChatAttachmentInputDTO `json:"attachments,omitempty"`
 

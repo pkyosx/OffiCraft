@@ -206,7 +206,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
   it("sends comments on a document linked from a card's body to the card's author", async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 合約" })) as unknown as typeof fetch;
-    const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+    const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     localStorage.setItem(
       "oc_doc_comments:att-eeeeeeeeeeee",
       JSON.stringify([{ id: "c1", excerpt: "合約", comment: "第三條要改" }]),

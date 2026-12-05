@@ -131,7 +131,7 @@ describe("ChatArea image rendering", () => {
     fireEvent.change(input, { target: { files: [file] } });
 
     const thumb = await waitFor(() => {
-      const el = container.querySelector("img.chat__preview-image");
+      const el = container.querySelector("img.chat__preview-image[src]");
       expect(el).toBeTruthy();
       return el as HTMLImageElement;
     });

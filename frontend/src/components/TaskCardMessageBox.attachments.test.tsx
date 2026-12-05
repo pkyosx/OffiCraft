@@ -89,7 +89,7 @@ describe("task card message box — attachments", () => {
     expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1);
   });
 
-  it("picking files via the paperclip's hidden input stages them (image thumb + file chip)", async () => {
+  it("picking images, videos and documents via the paperclip's hidden input stages them (image thumb + file chips)", async () => {
     __injectMockTask(mkTask({}));
     const { container, findByTestId } = renderPage();
     await findByTestId("task-msg-attach"); // the paperclip affordance exists
@@ -98,17 +98,29 @@ describe("task card message box — attachments", () => {
     ) as HTMLInputElement;
     expect(fileInput).toBeTruthy();
     expect(fileInput.multiple).toBe(true);
+    expect(fileInput.accept).toBe(
+      "image/*,video/*,.pdf,.txt,.log,.csv,.json,.md,.zip,.doc,.docx,.xls,.xlsx,.ppt,.pptx",
+    );
     fireEvent.change(fileInput, {
-      target: { files: [pngFile("a.png"), txtFile("b.txt")] },
+      target: {
+        files: [
+          pngFile("a.png"),
+          txtFile("b.txt"),
+          new File(["moov"], "IMG_0001.MOV", { type: "video/quicktime" }),
+        ],
+      },
     });
-    await waitFor(() => expect(previewCount(container)).toBe(2));
+    await waitFor(() => expect(previewCount(container)).toBe(3));
     expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1);
-    expect(container.querySelectorAll(".chat__preview-file").length).toBe(1);
+    expect(container.querySelectorAll(".chat__preview-file").length).toBe(2);
   });
 
   it("send carries ALL staged attachments on the API call, alongside the body", async () => {
     __injectMockTask(mkTask({}));
     const spy = vi.spyOn(api, "postTaskMessage");
+    const upload = vi
+      .spyOn(api, "uploadAttachment")
+      .mockImplementation(async (_file, name) => `att-${name}`);
     const { container, findByTestId } = renderPage();
     await findByTestId("task-msg-attach");
     const fileInput = container.querySelector(
@@ -126,13 +138,14 @@ describe("task card message box — attachments", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     const [id, msg] = spy.mock.calls[0];
     expect(id).toBe("task-att-1");
-    expect(msg.body).toBe("附上檔案");
-    expect(msg.attachments).toHaveLength(2);
-    expect(Object.keys(msg.attachments![0]).sort()).toEqual(["dataB64", "filename"]);
-    expect(msg.attachments![0].filename).toBe("a.png");
-    expect(msg.attachments![0].dataB64.startsWith("data:image/png")).toBe(true);
-    expect(Object.keys(msg.attachments![1]).sort()).toEqual(["dataB64", "filename"]);
-    expect(msg.attachments![1].filename).toBe("b.txt");
+    expect(msg).toEqual({
+      body: "附上檔案",
+      attachments: [{ id: "att-a.png" }, { id: "att-b.txt" }],
+    });
+    expect(upload.mock.calls.map(([file, name]) => [(file as File).name, name])).toEqual([
+      ["a.png", "a.png"],
+      ["b.txt", "b.txt"],
+    ]);
   });
 
   it("a successful send clears the staged attachments AND the draft", async () => {

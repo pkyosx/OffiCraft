@@ -761,7 +761,7 @@ test-frontend-ct: build-frontend-deps
 	NPM="$$(oc_npm)"; \
 	echo "[test-frontend-ct] real-browser CT layout guards + paint guards"; \
 	export PLAYWRIGHT_BROWSERS_PATH="$${PLAYWRIGHT_BROWSERS_PATH:-$$HOME/Library/Caches/ms-playwright}"; \
-	(cd frontend && npx --no-install playwright install chromium >/dev/null 2>&1 || true); \
+	(cd frontend && npx --no-install playwright install chromium webkit >/dev/null 2>&1 || true); \
 	(cd frontend && "$$NPM" run --silent test:ct); \
 	$(DONE)
 

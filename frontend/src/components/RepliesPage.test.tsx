@@ -53,8 +53,10 @@ import {
   selectRepliesTab,
 } from "../test/tasksFilter";
 import { api } from "../api";
+import { resetOutgoing } from "../lib/outbox";
 import type { ReplyCard } from "../api/adapter";
 import { ApiError } from "../api/errors";
+import { hasRegisteredUnsavedWork } from "../lib/unsavedInput";
 
 // Unlisted-identity cache: fixed map (the hook has its own tests) — only
 // "ow-rel" (released worker) and "m-left" (dismissed staff) resolve; other ids
@@ -261,6 +263,7 @@ let clipboard: string[] = [];
 
 beforeEach(() => {
   __resetMock();
+  resetOutgoing();
   window.location.hash = "";
   clipboard = [];
   Object.defineProperty(navigator, "clipboard", {
@@ -566,7 +569,7 @@ describe("RepliesPage", () => {
   //「回覆失敗，請稍後重試」and leaving the dead card on screen would send the owner
   // down a road that is 409 every time. Assert the DISTINCT message (a shared string would make this test
   // pass on the buggy code too) and the re-pull that clears the card.
-  it("a 409 answer says the card is stale — never 請稍後重試 — and re-pulls the pane", async () => {
+  it("a 409 answer says the card is stale — never 請稍後重試 — re-pulls the pane and keeps no unsent answer", async () => {
     __injectMockReplyCard(mkCard({}));
     const answerSpy = vi
       .spyOn(api, "answerReplyCard")
@@ -593,13 +596,17 @@ describe("RepliesPage", () => {
     await waitFor(() =>
       expect(listSpy.mock.calls.length).toBeGreaterThan(before)
     );
+    await waitFor(() => {
+      expect(screen.queryByTestId("outgoing-answer")).toBeNull();
+      expect(hasRegisteredUnsavedWork()).toBe(false);
+    });
   });
 
   // The SAME branch must be wired on 重新決定 (doReanswer), not only on the
   // first answer — a card whose task closed while the owner was revising is the
   // identical dead end (G12: without this the doReanswer catch could keep the
   // old wording and every test would still pass).
-  it("a 409 on 重新決定 says the card is stale too", async () => {
+  it("a 409 on 重新決定 says the card is stale too, and the card shows its standing answer with no unsent one", async () => {
     __injectMockReplyCard(
       mkCard({
         status: "answered",
@@ -621,11 +628,16 @@ describe("RepliesPage", () => {
 
     const notice = await findByTestId("replies-action-error");
     expect(notice.textContent).toBe(zh.replies.answerStale);
+    await waitFor(() => {
+      expect(screen.queryByTestId("outgoing-answer")).toBeNull();
+      expect(hasRegisteredUnsavedWork()).toBe(false);
+    });
+    expect(screen.getByTestId("final-answer").textContent).toBe("你選的寄出");
   });
 
   // The regression side: a NON-409 failure keeps the retry wording — the 409
   // branch must not swallow honest transient errors.
-  it("a 500 answer keeps the retryable 回覆失敗，請稍後重試 wording and the quoted passage", async () => {
+  it("a 500 answer keeps the retryable 回覆失敗，請稍後重試 wording, and the card shows the answer not sent with its quoted passage", async () => {
     __injectMockReplyCard(mkCard({ body: "收件人寫在附件裡" }));
     vi.spyOn(api, "answerReplyCard").mockRejectedValue(
       new ApiError("http 500 for POST /api/reply-cards/rc-1/answer", 500,
@@ -640,9 +652,13 @@ describe("RepliesPage", () => {
 
     const notice = await findByTestId("replies-action-error");
     expect(notice.textContent).toBe(zh.replies.answerError);
-    expect(
-      card.querySelector('[data-testid="reply-composer-quote"]')?.textContent,
-    ).toBe("引用原文收件人");
+    await waitFor(() =>
+      expect(
+        card.querySelector<HTMLElement>('[data-testid="outgoing-answer"]')?.dataset.state,
+      ).toBe("failed"),
+    );
+    expect(card.querySelector(".reply-card__quote")?.textContent).toBe("引用原文收件人");
+    expect(card.querySelector('[data-testid="outgoing-resend"]')).not.toBeNull();
   });
 
   it("answering via the typed composer closes the card with the free text as the answer, quoting the passage selected from the question", async () => {

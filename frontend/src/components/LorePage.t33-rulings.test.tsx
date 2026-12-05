@@ -95,6 +95,7 @@ async function messageRecipientOf(row: HTMLElement): Promise<string> {
   const to: string[] = [];
   vi.spyOn(api, "postChat").mockImplementation(async (m) => {
     to.push(m.to);
+    return "c-1";
   });
   fireEvent.change(row.querySelector('[data-testid="lore-msg-input"]')!, {
     target: { value: "還適用嗎" },

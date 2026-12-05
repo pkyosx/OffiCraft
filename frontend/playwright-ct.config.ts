@@ -51,5 +51,9 @@ export default defineConfig({
     ctViteConfig: { resolve: { alias: [NO_SEASONAL_SCHEDULE_ALIAS, ZH_DEFAULT_LANGUAGE_ALIAS] } },
     trace: "off",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, grepInvert: /@webkit/ },
+    // Guards whose bug only WebKit (Safari, every iPhone browser) produces.
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, grep: /@webkit/ },
+  ],
 });

@@ -122,6 +122,16 @@ def _open_card(client, asker: AgentIdentity, summary="need a call",
     return card
 
 
+def _upload_png(client, token: str, filename: str) -> str:
+    """Upload the test PNG through the streaming seam; answers its id."""
+    r = client.post(
+        f"/api/chat/attachments?filename={filename}",
+        content=base64.b64decode(_PNG_B64), headers=_auth(token),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
 def _answer(client, owner_token, card_id: str, body: dict, method="POST"):
     return client.request(
         method, f"/api/reply-cards/{card_id}/answer",
@@ -617,8 +627,7 @@ def test_list_rows_are_light_title_plus_decision_only(client, owner_token, asker
     long_text = "答" * 400
     assert _answer(client, owner_token, heavy["id"], {
         "option_idxs": [0], "text": long_text,
-        "attachments": [{"data_b64": _PNG_B64, "filename": "p.png",
-                         "mime": "image/png"}],
+        "attachments": [{"id": _upload_png(client, owner_token, "p.png")}],
     }).status_code == 200
 
     waiting_pane = client.get(
@@ -706,8 +715,7 @@ def test_answer_reaches_the_agent_with_card_context(
         r = _answer(client, owner_token, card["id"], {
             "option_idxs": [1],
             "text": "see the screenshot",
-            "attachments": [{"data_b64": _PNG_B64, "filename": "proof.png",
-                             "mime": "image/png"}],
+            "attachments": [{"id": _upload_png(client, owner_token, "proof.png")}],
         })
         assert r.status_code == 200, r.text
 

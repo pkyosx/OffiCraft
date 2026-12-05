@@ -1745,24 +1745,15 @@ function validateReplyAnswer(card: ReplyCard, answer: ReplyCardAnswerInput) {
   }
 }
 
-/** Build the stored answer view from the input — attachments echo back as
- * data-URI refs (the mock has no served blob endpoint), the SAME rule as
- * postChat, so previews render identically in mock mode. */
+/** Build the stored answer view from the input — attachments are the uploaded
+ * blobs the answer names, the SAME rule as postChat. */
 function toStoredReplyAnswer(
+  cardId: string,
   answer: ReplyCardAnswerInput,
-  stamp: number
 ): NonNullable<ReplyCard["answer"]> {
-  const attachments: ChatAttachmentView[] = (answer.attachments ?? []).map(
-    (att, i) => {
-      const mime = attachmentMimeForName(att.filename ?? "");
-      return {
-        id: `mock-rc-att-${stamp}-${i}`,
-        url: att.dataB64,
-        filename: att.filename || "",
-        mime,
-        isImage: mime.startsWith("image/"),
-      };
-    }
+  const attachments = mockReferencedAttachments(
+    answer.attachments,
+    `answer /api/reply-cards/${cardId}/answer`,
   );
   const idxs = answer.optionIdxs ?? [];
   const replyExcerpt = normalizeReplyExcerpt(answer.replyExcerpt ?? "");
@@ -3417,6 +3408,30 @@ interface MockBlob {
   filename: string;
   mime: string;
   text: string | null;
+  /** A `data:` URI of the bytes, so a message carrying this blob can show it
+   * (the mock has no served blob endpoint). */
+  url?: string;
+}
+
+/** The stored attachment views a write's `{id}` references name — an unknown
+ * id is the server's 400. */
+function mockReferencedAttachments(
+  inputs: ChatAttachmentInput[] | undefined,
+  where: string,
+): ChatAttachmentView[] {
+  return (inputs ?? []).map((att) => {
+    const blob = mockBlobs[att.id];
+    if (!blob) {
+      throw mockApiError(`http 400 for ${where}`, 400, `attachment '${att.id}' not found`);
+    }
+    return {
+      id: att.id,
+      url: blob.url ?? `/api/chat/attachment/${att.id}`,
+      filename: blob.filename,
+      mime: blob.mime,
+      isImage: blob.mime.startsWith("image/"),
+    };
+  });
 }
 
 const MOCK_SHARED_DOC_KEEP = 3;
@@ -4671,26 +4686,17 @@ const mockApiImpl = {
     // adapter's signature (a caller that sends meta must not fail to compile
     // against the mock); pretending to store it would be the dishonest half.
     meta?: Record<string, unknown>;
-  }): Promise<void> {
+  }): Promise<string> {
     // Record the owner's message into the in-memory log and echo it back. The
     // sender is MOCK_OWNER_ID ("owner") — matching the real backend, which
     // stamps `from` from the owner JWT sub (the fixed owner id "owner"), so the
     // owner's message reads as "me" in the UI in both modes. HONEST: we store
-    // ONLY this message — no auto-generated reply. Every generic attachment
-    // (image OR file) echoes back as its own data-URI `url` (the mock has no
-    // served blob endpoint), so previews/downloads still render in mock mode —
-    // the SAME list-per-message rule as the http adapter.
+    // ONLY this message — no auto-generated reply. Every attachment is a blob
+    // `uploadAttachment` stored, served back as its data-URI `url` (the mock
+    // has no served blob endpoint), so previews/downloads still render in
+    // mock mode.
     const stamp = Date.now();
-    const attachments = (msg.attachments ?? []).map((att, i) => {
-      const mime = attachmentMimeForName(att.filename ?? "");
-      return {
-        id: `mock-att-${stamp}-${i}`,
-        url: att.dataB64,
-        filename: att.filename || "",
-        mime,
-        isImage: mime.startsWith("image/"),
-      };
-    });
+    const attachments = mockReferencedAttachments(msg.attachments, "/api/chat");
     const replyExcerpt = normalizeReplyExcerpt(msg.replyExcerpt ?? "");
     if (replyExcerpt && !msg.replyTo) {
       throw mockApiError(
@@ -4746,6 +4752,7 @@ const mockApiImpl = {
     // answer the same four keys. This list is HAND-WRITTEN and nothing asserts
     // it against the DTO — check `ChatPostReceiptDTO` in api/generated/schema.ts
     // before trusting it.)
+    return sent.id;
   },
 
   async markChatRead(mark: {
@@ -5082,10 +5089,11 @@ const mockApiImpl = {
       );
     }
     validateReplyAnswer(card, answer);
+    const stored = toStoredReplyAnswer(id, answer);
     const stamp = Date.now();
     card.status = "answered";
     card.answeredTs = stamp / 1000;
-    card.answer = toStoredReplyAnswer(answer, stamp);
+    card.answer = stored;
     card.snoozedUntilTs = null;
     if (card.secret) card.secret = { ...card.secret, state: "replied" };
     emitTopic("reply_card");
@@ -5116,9 +5124,9 @@ const mockApiImpl = {
       );
     }
     validateReplyAnswer(card, answer);
-    const stamp = Date.now();
-    card.answeredTs = stamp / 1000;
-    card.answer = toStoredReplyAnswer(answer, stamp);
+    const stored = toStoredReplyAnswer(id, answer);
+    card.answeredTs = Date.now() / 1000;
+    card.answer = stored;
     emitTopic("reply_card");
     return mockReplyCardWriteReceipt(card);
   },
@@ -6033,6 +6041,7 @@ const mockApiImpl = {
         "a message needs a body or attachments"
       );
     }
+    const attachments = mockReferencedAttachments(msg.attachments, `POST /api/tasks/${id}/message`);
     const stamp = Date.now();
     // Server parity: the stored body is the TRIMMED text prefixed with the
     // task's display number so the executor sees which task the ruling is
@@ -6052,7 +6061,7 @@ const mockApiImpl = {
       to: t.executorId,
       body,
       ts: stamp / 1000,
-      attachments: [],
+      attachments,
       replyCardId: null,
       taskId: t.id,
     });
@@ -7276,19 +7285,25 @@ const mockApiImpl = {
     return toSecret(row);
   },
 
-  async uploadAttachment(file: Blob, filename: string): Promise<string> {
+  async uploadAttachment(
+    file: Blob,
+    filename: string,
+    onProgress?: (sentBytes: number) => void,
+  ): Promise<string> {
     const id = `att-${mockHex12()}`;
     const mime = attachmentMimeForName(filename);
     const textual = mime.startsWith("text/") || mime === "application/json";
-    const text = textual
-      ? await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onerror = () => reject(reader.error ?? new Error("read failed"));
-          reader.onload = () => resolve(reader.result as string);
-          reader.readAsText(file);
-        })
-      : null;
-    mockBlobs[id] = { filename, mime, text };
+    const read = (how: "text" | "url") =>
+      new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(reader.error ?? new Error("read failed"));
+        reader.onload = () => resolve(reader.result as string);
+        if (how === "text") reader.readAsText(file);
+        else reader.readAsDataURL(file);
+      });
+    const text = textual ? await read("text") : null;
+    mockBlobs[id] = { filename, mime, text, url: await read("url") };
+    onProgress?.(file.size);
     return id;
   },
 

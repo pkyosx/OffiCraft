@@ -104,23 +104,32 @@ describe("mock reply-card api", () => {
     );
   });
 
-  it("answer attachments are typed by their filename's extension, never by the data-URI", async () => {
+  it("answer attachments are the uploaded files, typed by their filename's extension", async () => {
     __injectMockReplyCard(mkCard({ id: "rc-1" }));
-    const png = "data:image/png;base64,iVBORw0KGgo=";
+    const png = new Blob(["png"], { type: "image/png" });
+    const ids = [
+      await mockApi.uploadAttachment(png, "shot.PNG"),
+      await mockApi.uploadAttachment(png, "notes.txt"),
+      await mockApi.uploadAttachment(png, ""),
+    ];
     const card = await mockApi.answerReplyCard("rc-1", {
-      attachments: [
-        { dataB64: png, filename: "shot.PNG" },
-        { dataB64: png, filename: "notes.txt" },
-        { dataB64: png },
-      ],
+      attachments: ids.map((id) => ({ id })),
     });
     expect(
-      card.answer?.attachments.map((a) => [a.filename, a.mime, a.isImage]),
+      card.answer?.attachments.map((a) => [a.id, a.filename, a.mime, a.isImage]),
     ).toEqual([
-      ["shot.PNG", "image/png", true],
-      ["notes.txt", "text/plain", false],
-      ["", "application/octet-stream", false],
+      [ids[0], "shot.PNG", "image/png", true],
+      [ids[1], "notes.txt", "text/plain", false],
+      [ids[2], "", "application/octet-stream", false],
     ]);
+  });
+
+  it("an answer naming an attachment nothing was uploaded under is a 400 and leaves the card waiting", async () => {
+    __injectMockReplyCard(mkCard({ id: "rc-1" }));
+    expect(
+      await statusOf(mockApi.answerReplyCard("rc-1", { attachments: [{ id: "att-000000000000" }] })),
+    ).toBe(400);
+    expect((await mockApi.getReplyCard("rc-1")).status).toBe("waiting");
   });
 
   it("a typed counter-question is a real answer and closes the card too", async () => {

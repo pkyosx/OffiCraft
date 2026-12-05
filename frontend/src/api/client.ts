@@ -61,6 +61,28 @@ const baseUrl =
     ? window.location.origin
     : "http://localhost";
 
+/** The ApiError a non-2xx answer becomes, read off the unified error envelope
+ * `{"error":{"code","message"}}` when the body carries one (a proxy error page
+ * or a dropped body yields honest empties). Shared with the XMLHttpRequest
+ * upload in http.ts, which does not ride this client. */
+export function apiErrorFromResponse(
+  status: number,
+  method: string,
+  pathAndQuery: string,
+  body: unknown,
+): ApiError {
+  const err = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+  // Preserve the historical getJson/sendJson error-message format verbatim:
+  // `http <status> for <METHOD> </api/path?query>` (path + query only,
+  // never the origin). Structured callers read .status/.code instead.
+  return new ApiError(
+    `http ${status} for ${method} ${pathAndQuery}`,
+    status,
+    typeof err?.code === "string" ? err.code : "",
+    typeof err?.message === "string" ? err.message : "",
+  );
+}
+
 const authMiddleware: Middleware = {
   onRequest({ request }) {
     const t = ownerToken();
@@ -69,29 +91,18 @@ const authMiddleware: Middleware = {
   async onResponse({ request, response }) {
     if (response.status === 401) handleUnauthorized();
     if (!response.ok) {
-      // Read the unified error envelope `{"error":{"code","message"}}` off the
-      // body (best-effort: a non-JSON body — proxy error page — yields honest
-      // empties, never a second throw).
-      let code = "";
-      let serverMessage = "";
+      let body: unknown = null;
       try {
-        const body: unknown = await response.clone().json();
-        const err = (body as { error?: { code?: unknown; message?: unknown } })
-          ?.error;
-        if (typeof err?.code === "string") code = err.code;
-        if (typeof err?.message === "string") serverMessage = err.message;
+        body = await response.clone().json();
       } catch {
         // Not JSON / no body — keep the honest empties.
       }
-      // Preserve the historical getJson/sendJson error-message format verbatim:
-      // `http <status> for <METHOD> </api/path?query>` (path + query only,
-      // never the origin). Structured callers read .status/.code instead.
       const url = new URL(request.url);
-      throw new ApiError(
-        `http ${response.status} for ${request.method} ${url.pathname}${url.search}`,
+      throw apiErrorFromResponse(
         response.status,
-        code,
-        serverMessage
+        request.method,
+        `${url.pathname}${url.search}`,
+        body,
       );
     }
   },
@@ -105,12 +116,22 @@ export const client = createClient<paths>({
   // stubbing working and is behavior-identical in production.
   fetch: (request) => globalThis.fetch(request),
 });
-const writesInFlight = new Set<Request>();
+const writesInFlight = new Set<object>();
 
 /** Whether a write (anything but GET/HEAD) has been sent and not yet answered.
  * A page reload in that window aborts the write after its composer was cleared. */
 export function hasWritesInFlight(): boolean {
   return writesInFlight.size > 0;
+}
+
+/** Counts a write sent outside this client as in flight until the returned
+ * function is called. */
+export function trackWriteInFlight(): () => void {
+  const write = {};
+  writesInFlight.add(write);
+  return () => {
+    writesInFlight.delete(write);
+  };
 }
 
 const writesInFlightMiddleware: Middleware = {

@@ -229,7 +229,7 @@ describe("chat .md attachment comments", () => {
     document.body.querySelector(".doc-comments__recipient strong")?.textContent;
 
   it("addresses comments on any attachment in the room to the room's peer, including one another agent sent that peer", async () => {
-    const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+    const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     messages = [
       { ...msgWith([md("att-from-nova")]), id: "msg-n", from: "m2", to: "m1" },
       { ...msgWith([md("att-from-owner")]), id: "msg-o", from: "owner", to: "m1" },
@@ -324,7 +324,7 @@ describe("chat message links to a stored attachment", () => {
   });
 
   it("takes comments on a document opened from a link in the room and sends them to the room's peer, even on a message between two agents", async () => {
-    const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+    const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 設計稿" })) as unknown as typeof fetch;
     localStorage.setItem(
       "oc_doc_comments:att-aaaaaaaaaaaa",
@@ -441,7 +441,7 @@ describe("chat message links to a stored attachment", () => {
   });
 
   it("sends comments on a document linked from a reply card in the room to the card's author", async () => {
-    const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+    const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 設計稿" })) as unknown as typeof fetch;
     vi.spyOn(api, "getReplyCard").mockResolvedValue({
       id: "rc-nova", from: "m2", kind: "decision", summary: "要採用嗎？",

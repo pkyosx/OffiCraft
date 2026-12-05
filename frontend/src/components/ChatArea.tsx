@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
 } from "react";
 import { flushSync } from "react-dom";
 import { useI18n } from "../i18n";
@@ -19,13 +18,21 @@ import { autosizeTextarea } from "../lib/autosize";
 import {
   getChatDraft,
   saveChatDraftText,
-  subscribeChatDraft,
-  updateChatDraftAttachments,
 } from "../lib/chatDraftStore";
+import { api } from "../api";
+import {
+  discardOutgoing,
+  retryOutgoing,
+  sendOutgoing,
+  useOutgoing,
+  type OutgoingMessage,
+  type OutgoingTransport,
+} from "../lib/outbox";
+import { OutgoingBubble } from "./OutgoingAttachments";
 import { useChat } from "../hooks/useChat";
 import { useWorkerCodenames } from "../hooks/useWorkerCodenames";
 import { useOwnerDisplayName } from "../hooks/useOwnerName";
-import { formatDayLabel, splitByDay } from "../lib/dateFormat";
+import { dayStartOf, formatDayLabel, splitByDay } from "../lib/dateFormat";
 import {
   ATTACH_ACCEPT,
   CHAT_MAX_ATTACHMENTS,
@@ -122,6 +129,12 @@ import { DispatchAlert } from "./DispatchAlert";
 // (NOT "ceo"). The mock stamps the same (MOCK_OWNER_ID) so a message reads as
 // "me" (right-aligned, from=你) in BOTH mock and real mode.
 const OWNER_ID = "owner";
+
+interface ChatOutgoingPayload {
+  replyTo?: string;
+  replyExcerpt?: string;
+}
+const SENT_MESSAGE_SHOWN_TIMEOUT_MS = 10_000;
 const CHAT_CARD_ROOT = "[data-testid='chat-reply-card']";
 
 // ⚠️ `oneLine()` USED TO LIVE HERE AND WAS DELETED 2026-08-21. It collapsed
@@ -739,32 +752,6 @@ export function ChatArea({
   const [draft, setDraft] = useState(() => getChatDraft(member.id)?.text ?? "");
   const [suggestedRepliesOpen, setSuggestedRepliesOpen] = useState(false);
   const suggestedRepliesButtonRef = useRef<HTMLButtonElement>(null);
-  // 🔴 THE TEXT IS SUBSCRIBED TOO, NOT JUST READ ONCE (T-48, R14-1.3). The
-  // staged files have been a subscription since R13-2; the text was still a
-  // lazy init, and a lazy init is a place a message can WAIT but never a place
-  // it can ARRIVE. What arrives is a FAILED SEND: submit() clears the composer
-  // optimistically, and when the POST comes back with an error the failure arm
-  // writes the words back into this room's draft — deliberately into the store
-  // rather than into state, because the owner may have walked out. Walk out and
-  // back in before the failure lands (a switch to another room and back is
-  // enough — that is a fresh mount) and the store held the words while the
-  // composer showed an empty box; the next keystroke persisted the empty box
-  // over them. The message was gone, and the owner never saw it at all.
-  //
-  // ONLY INTO AN EMPTY COMPOSER, which is the same field-by-field rule the
-  // failure arm itself uses: what the owner can see and is typing wins, because
-  // two texts cannot occupy one composer.
-  const storedDraftText = useSyncExternalStore(
-    useCallback(
-      (cb: () => void) => subscribeChatDraft(member.id, cb),
-      [member.id],
-    ),
-    useCallback(() => getChatDraft(member.id)?.text ?? "", [member.id]),
-  );
-  useEffect(() => {
-    if (storedDraftText === "") return;
-    setDraft((cur) => (cur === "" ? storedDraftText : cur));
-  }, [storedDraftText]);
   // T-4e95 「回覆這則」: the message the composer is currently replying to, or
   // null in the ordinary send state. It rides the DRAFT store, not just this
   // component's state, for the same reason the text does — a 跳頁-and-back that
@@ -926,6 +913,15 @@ export function ChatArea({
     interKeyByMsgRef.current = next;
     return out;
   }, [messages]);
+  const outgoing = useOutgoing<ChatOutgoingPayload>(member.id);
+  // A sent message leaves the outbox only after the refetch that brings it in,
+  // so from the moment it is in the thread its outgoing row is hidden; without
+  // this both show at once. An anchor window is not the tail, so none show.
+  const visibleOutgoing = useMemo(() => {
+    if (hasNewer || outgoing.length === 0) return [];
+    const inThread = new Set(messages.map((m) => m.id));
+    return outgoing.filter((o) => o.postedId === null || !inThread.has(o.postedId));
+  }, [outgoing, messages, hasNewer]);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Hidden native file input the attach button triggers (the iPhone fix — no
   // Cmd+V needed; tap the paperclip → OS file/photo picker).
@@ -990,7 +986,7 @@ export function ChatArea({
   // The composer is a multi-line textarea (desktop: Enter sends, Shift+Enter
   // breaks a line; mobile: Enter breaks a line — see onKeyDown). Auto-grow to
   // the draft on EVERY draft change —
-  // typing, the optimistic clear in submit(), and the failure restore all set
+  // typing, the clear in submit() and a draft arriving from the store all set
   // state, so sizing off the draft (not just typing events) keeps the box
   // honest in each path. CSS max-height caps the growth; past it the textarea
   // scrolls its own overflow so a long draft is always fully reachable.
@@ -1904,7 +1900,23 @@ export function ChatArea({
     const ro = new ResizeObserver(() => setLatestInView(isLatestRowInView(el)));
     for (const child of Array.from(el.children)) ro.observe(child);
     return () => ro.disconnect();
-  }, [messages]);
+  }, [messages, visibleOutgoing.length]);
+
+  // A reader at the bottom stays there while a message is being sent: when it
+  // is added, changes state (傳送中 → 未送出 → 傳送中) or is replaced by the
+  // stored message.
+  // ⚠️ A layout effect on purpose: when a row at the bottom is replaced or
+  // re-laid out, WebKit moves `scrollTop` up, and the scroll event reporting it
+  // is dispatched before a passive effect runs — `onMessagesScroll` then reads
+  // the displaced position as the reader having scrolled away, and nothing
+  // follows the message in.
+  const outgoingShape = visibleOutgoing.map((m) => `${m.id}:${m.state}`).join(" ");
+  useLayoutEffect(() => {
+    const box = messagesRef.current;
+    if (!box || !session.nearBottom) return;
+    box.scrollTop = box.scrollHeight;
+    setLatestInView(isLatestRowInView(box));
+  }, [outgoingShape, session]);
 
   // ①② WHICH bottom affordance is on screen — at most ONE, ever (owner: the
   // preview strip 讓位 rule). Derived in one place so the exclusion is a single
@@ -1969,101 +1981,92 @@ export function ChatArea({
     stageFiles(files);
   }
 
-  async function submit() {
+  const shownIdsRef = useRef<ReadonlySet<string>>(new Set());
+  const shownWaiters = useRef(new Map<string, () => void>());
+  useEffect(() => {
+    const ids = new Set(messages.map((m) => m.id));
+    shownIdsRef.current = ids;
+    for (const [id, done] of shownWaiters.current) {
+      if (!ids.has(id)) continue;
+      shownWaiters.current.delete(id);
+      done();
+    }
+  }, [messages]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const waiters = shownWaiters.current;
+    return () => {
+      mounted.current = false;
+      for (const done of waiters.values()) done();
+      waiters.clear();
+    };
+  }, []);
+
+  function chatTransport(peer: string): OutgoingTransport<ChatOutgoingPayload> {
+    return {
+      deliver: async (m, ids, posted) => {
+        const sent = { id: "" };
+        await send(
+          m.text,
+          ids.length > 0 ? ids.map((id) => ({ id })) : undefined,
+          m.payload.replyTo,
+          m.payload.replyExcerpt,
+          (id) => {
+            sent.id = id;
+            posted(id);
+          },
+        );
+        // Resolving lets the outbox drop the row, and that store update renders
+        // ahead of the thread update still pending from the refresh: the row
+        // would vanish a paint before the message appears, and the shrink in
+        // between scrolls a reader at the bottom away from it. So wait until
+        // the message is on screen; that same commit hides the row. A wait
+        // registered after the room unmounted would never be released, and an
+        // unbounded one keeps the row (and the update-banner block) forever
+        // when the refresh fails and no chat event follows.
+        const id = sent.id;
+        if (id && mounted.current && !shownIdsRef.current.has(id)) {
+          const waiters = shownWaiters.current;
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+              waiters.delete(id);
+              resolve();
+            }, SENT_MESSAGE_SHOWN_TIMEOUT_MS);
+            waiters.set(id, () => {
+              clearTimeout(timer);
+              resolve();
+            });
+          });
+        }
+      },
+      alreadyDelivered: async (ids) =>
+        (await api.listChatAttachments(peer)).some(
+          (a) => a.from === OWNER_ID && ids.includes(a.id),
+        ),
+    };
+  }
+
+  function submit() {
     if (!canSend) return;
     // Sending my own message always scrolls to the bottom, even if I had scrolled
     // up to read history — my just-sent message should be visible.
     session.nearBottom = true;
-    // Snapshot the composer, then OPTIMISTICALLY clear it BEFORE the server
-    // round-trip. `send()` awaits the POST + a refetch (seconds); if we only
-    // cleared after that await, the draft stays populated meanwhile and a second
-    // Enter re-fires submit() on the SAME draft → a duplicate send. Clearing up
-    // front makes canSend false immediately, so the repeat Enter is a no-op. On
-    // failure we restore the snapshot below so the user's message is never
-    // silently swallowed.
-    const draftSnapshot = draft;
-    const attachmentsSnapshot = pendingAttachments;
-    const replyTargetSnapshot = replyTarget;
-    // 🔴 WHICH ROOM THIS SEND BELONGS TO. The restore below runs after an await,
-    // and the owner can switch peers during it — this component is REUSED across
-    // peers, so the restore landed in whoever was on screen when the failure came
-    // back, and the save effect then persisted it into THAT peer's draft. The
-    // reply target makes it worse than untidy, and worse than it used to be: the
-    // server's `sameChatConversation` refusal was deleted on 2026-08-21, so a
-    // target from another room is no longer 400'd — it is accepted, and the new
-    // room's message goes out quoting a sentence from a conversation it has
-    // nothing to do with, which the recipient then reads as context. The failure
-    // mode flipped from a visible refusal to a silent mis-send.
-    const sendPeer = member.id;
-    // ALL staged attachments ride the SAME message, in staged order.
-    const attachments = attachmentsSnapshot.map((a) => ({
-      dataB64: a.dataUri,
-      ...(a.filename ? { filename: a.filename } : {}),
-    }));
+    if (hasNewer) jumpToLatest();
+    sendOutgoing(
+      member.id,
+      {
+        text: linkMentions(draft, mentionRoster.candidates).trim(),
+        files: pendingAttachments,
+        payload: { replyTo: replyTarget?.id, replyExcerpt: replyTarget?.excerpt },
+      },
+      chatTransport(member.id),
+    );
     setDraft("");
     clearAttachments();
     // Cleared with the rest of the composer: a reply target that survived its
     // own send would silently attach itself to the NEXT message too.
     setReplyTarget(null);
-    try {
-      await send(
-        linkMentions(draftSnapshot, mentionRoster.candidates),
-        attachments.length > 0 ? attachments : undefined,
-        replyTargetSnapshot?.id,
-        replyTargetSnapshot?.excerpt,
-      );
-    } catch (e) {
-      console.warn("ChatArea: send failed, restoring composer", e);
-      // 🔴 RESTORE INTO THE ROOM IT WAS TYPED IN — NOT nowhere. An earlier
-      // version of this arm was a bare `return` on the reasoning that "that
-      // room's draft still holds it". IT DOES NOT: the optimistic clear at the
-      // top of submit() empties both halves of the draft, and an all-empty
-      // draft is DELETED from the store, not stored blank. So the bare return
-      // traded a visible mistake for "text, attachments AND reply target
-      // silently gone for good, with only a console.warn". That is worse, and
-      // it is exactly what this arm exists to prevent.
-      //
-      // Writing to the store rather than to state also covers the case where
-      // this component is gone entirely (跳頁 or a switch mid-flight): setState
-      // on an unmounted component discards the content just as quietly.
-      //
-      // FIELD BY FIELD, which is the rule the state restores below also use:
-      // fill only what the room does not already hold. The first version of
-      // this write was all-or-nothing on the whole draft, and a reviewer found
-      // the gap that opens: go back to that room, stage one image and type
-      // nothing, and the room is no longer "empty" — so the whole write was
-      // skipped and the failed message's TEXT and reply target went with it.
-      //
-      // What this still cannot save: if the owner has retyped in that room,
-      // their words win and the failed message's words are gone. Two texts
-      // cannot occupy one composer, and theirs is the one they can see. Said
-      // out loud rather than left to be discovered.
-      const stored = getChatDraft(sendPeer);
-      const restoredTarget = stored?.replyTo
-        ? { id: stored.replyTo, excerpt: stored.replyExcerpt }
-        : replyTargetSnapshot;
-      saveChatDraftText(
-        sendPeer,
-        stored && stored.text ? stored.text : draftSnapshot,
-        restoredTarget?.id,
-        restoredTarget?.excerpt,
-      );
-      updateChatDraftAttachments(sendPeer, (prev) =>
-        prev.length > 0 ? prev : attachmentsSnapshot,
-      );
-      // 🔴 THE FILES NEED NO SECOND RESTORE, AND THE TEXT'S IS A NO-OP WHEN
-      // NOBODY IS LOOKING (T-48, R13-2/R13-5). The staged rows ARE the write
-      // above: this composer reads that slot, so if it is still on screen the
-      // files are already back. The text and the reply target live in component
-      // state, so they are put back here — and if the owner has left, this
-      // component is unmounted (`key={peerId}`) and React drops both writes,
-      // which is why there is no "is this still my room?" line: there is no
-      // other room this component can be showing.
-      setDraft((cur) => (cur ? cur : draftSnapshot));
-      // Put the target back only if the owner has not already aimed at
-      // something else while the send was in flight.
-      setReplyTarget((cur) => (cur ? cur : replyTargetSnapshot));
-    }
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -2153,6 +2156,20 @@ export function ChatArea({
   }
 
   function pressMenuItems(id: string): PressMenuItem[] {
+    const out = visibleOutgoing.find((o) => o.id === id);
+    if (out) {
+      return out.state === "failed"
+        ? [
+            {
+              key: "delete",
+              label: t.chat.deleteAction,
+              icon: <TrashIcon size={13} />,
+              onSelect: () => discardOutgoing(member.id, out.id),
+              danger: true,
+            },
+          ]
+        : [];
+    }
     const m = messages.find((x) => x.id === id);
     if (!m || chatDelete.deletedTsOf(m) > 0) return [];
     const mine = m.from === OWNER_ID;
@@ -2494,6 +2511,23 @@ export function ChatArea({
     );
   }
 
+  function renderOutgoing(m: OutgoingMessage<ChatOutgoingPayload>) {
+    return (
+      <OutgoingBubble
+        key={m.id}
+        message={m}
+        pressed={m.id === pressMenu}
+        body={
+          <MentionOpenerContext.Provider value={openMention}>
+            <Markdown source={m.text} className="chat__msg-text doc-md" breaks />
+          </MentionOpenerContext.Provider>
+        }
+        onResend={() => retryOutgoing(member.id, m.id, chatTransport(member.id))}
+        onDiscard={() => discardOutgoing(member.id, m.id)}
+      />
+    );
+  }
+
   // Render one collapsible INTER-AGENT block. Collapsed (default): a single
   // toggle row announcing "N messages between agents · expand". Expanded: the
   // toggle stays as a collapse affordance, followed by the real message rows.
@@ -2535,6 +2569,7 @@ export function ChatArea({
     );
   }
 
+  const todayTs = dayStartOf(Date.now() / 1000);
   const showSuggestedReplies = Boolean(onSaveSuggestedReplies || onRetrySuggestedReplies) && !composerLocked;
 
   return (
@@ -2756,7 +2791,7 @@ export function ChatArea({
          * 息」 at a conversation that is about to have some. */}
         {initialLoading ? (
           <ChatThreadLoading />
-        ) : messages.length > 0 ? (
+        ) : messages.length > 0 || visibleOutgoing.length > 0 ? (
           <ReplyCardQuoteProvider>
             {selectingId ? (
               <ChatSelectionModeBar
@@ -2820,7 +2855,7 @@ export function ChatArea({
                * through, and the group's end pushes it off naturally (no JS
                * scroll tracking). The label is judged against the render
                * clock; per-message times keep their existing hh:mm format. */}
-              {days.map((day) => {
+              {days.map((day, i) => {
                 const dayLabel = formatDayLabel(
                   day.dayTs,
                   Date.now() / 1000,
@@ -2843,9 +2878,24 @@ export function ChatArea({
                         ? [renderInterAgentGroup(group)]
                         : group.messages.map((m) => renderMessage(m)),
                     )}
+                    {i === days.length - 1 &&
+                      day.dayTs === todayTs &&
+                      visibleOutgoing.map((m) => renderOutgoing(m))}
                   </div>
                 );
               })}
+              {visibleOutgoing.length > 0 && days[days.length - 1]?.dayTs !== todayTs && (
+                <div key="outgoing" className="chat__day-group">
+                  <div
+                    className="chat__day-divider"
+                    role="separator"
+                    aria-label={t.chat.dateToday}
+                  >
+                    <span className="chat__day-pill">{t.chat.dateToday}</span>
+                  </div>
+                  {visibleOutgoing.map((m) => renderOutgoing(m))}
+                </div>
+              )}
               {/* Bottom sentinel — scrolled into view to follow new messages. */}
               <div ref={endRef} className="chat__scroll-anchor" aria-hidden />
             </div>
@@ -3058,7 +3108,7 @@ export function ChatArea({
                   setMdPreview({
                     kind: "staged-image",
                     title: att.filename || t.chat.pastedImageAlt,
-                    imageSrc: att.dataUri,
+                    imageSrc: att.previewUri,
                   })
                 }
               />

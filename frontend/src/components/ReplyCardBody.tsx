@@ -35,9 +35,11 @@
 // box and keeps the composer as is; its answered body is the value's state unless
 // the owner replied in words instead, which reads as any other answer.
 //
-// Error surfacing stays with the CALLER: onAnswer/onReanswer rejecting keeps
-// the composer content (ReplyComposer's contract) / the standing answer; the
-// caller shows its own error notice.
+// A typed answer goes through the outbox (lib/outbox): the box closes at once
+// and the answer shows where the answered card shows its answer until the card
+// carries it; a failed one stays there with its resend. onAnswer/onReanswer
+// rejecting is what marks it failed, and the caller still shows its own error
+// notice.
 
 import {
   useCallback,
@@ -48,11 +50,7 @@ import {
 } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
-import type {
-  ChatAttachmentInput,
-  ReplyCard,
-  ReplyCardAnswerInput,
-} from "../api/adapter";
+import type { ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
 import {
   AttachmentLinkCommentsContext,
   useAttachmentLinkComments,
@@ -83,9 +81,25 @@ import {
   getChatDraft,
   replyCardAnswerDraftKey,
   replyCardReanswerDraftKey,
+  restoreChatDraft,
   saveChatDraftQuote,
   subscribeChatDraft,
 } from "../lib/chatDraftStore";
+import { api } from "../api";
+import { isHttpStatus } from "../api/errors";
+import {
+  discardOutgoing,
+  getOutgoing,
+  retryOutgoing,
+  sendOutgoing,
+  takeOutgoing,
+  useOutgoing,
+  type OutgoingMessage,
+  type OutgoingTransport,
+} from "../lib/outbox";
+import { unlinkMentions } from "../lib/mentionLinks";
+import type { PendingAttachment } from "../hooks/useAttachmentStaging";
+import { OutgoingFileChips, OutgoingSendState } from "./OutgoingAttachments";
 
 /** Add or remove `idx` from a MULTI card's staged selection. The result is kept
  * SORTED ASCENDING so the staged set is a function of WHICH chips are ticked and
@@ -131,28 +145,203 @@ function initialSelection(card: ReplyCard): number[] {
 function answerInput(
   selected: number[],
   text: string,
-  attachments: ChatAttachmentInput[],
+  attachmentIds: string[],
   replyExcerpt: string,
 ): ReplyCardAnswerInput {
   return {
     ...(selected.length > 0 ? { optionIdxs: selected } : {}),
     text,
     ...(replyExcerpt ? { replyExcerpt } : {}),
-    attachments,
+    attachments: attachmentIds.map((id) => ({ id })),
   };
 }
 
-/** The quoted passage under a card's final answer. */
-function ReplyAnswerQuote({ card }: { card: ReplyCard }) {
+/** What an answer in the outbox carries besides its text and files. */
+interface OutgoingAnswer {
+  optionIdxs: number[];
+  replyExcerpt: string;
+}
+
+function answerTransport(
+  draftKey: string,
+  cardId: string,
+  submit: (input: ReplyCardAnswerInput) => Promise<void>,
+): OutgoingTransport<OutgoingAnswer> {
+  return {
+    // A 409 card can never take this answer, and on the replies page it leaves
+    // the pane that would draw the failed row: kept, it is invisible,
+    // undeletable and holds off the reload to a new build.
+    deliver: async (m, ids) => {
+      try {
+        await submit(answerInput(m.payload.optionIdxs, m.text, ids, m.payload.replyExcerpt));
+      } catch (e) {
+        if (isHttpStatus(e, 409)) discardOutgoing(draftKey, m.id);
+        throw e;
+      }
+    },
+    alreadyDelivered: async (ids) =>
+      ((await api.getReplyCard(cardId)).answer?.attachments ?? []).some((a) => ids.includes(a.id)),
+  };
+}
+
+/** Queue the answer a card face is sending; the face shows it from the outbox
+ * (`ReplyCardOutgoingAnswer`) until the card itself carries it. */
+function sendAnswer(
+  draftKey: string,
+  cardId: string,
+  answer: { selected: number[]; text: string; files: PendingAttachment[]; replyExcerpt: string },
+  submit: (input: ReplyCardAnswerInput) => Promise<void>,
+): void {
+  sendOutgoing(
+    draftKey,
+    {
+      text: answer.text,
+      files: answer.files,
+      payload: { optionIdxs: answer.selected, replyExcerpt: answer.replyExcerpt },
+    },
+    answerTransport(draftKey, cardId, submit),
+  );
+}
+
+/** Take a failed answer out of the outbox and back into the box it was typed
+ * in; answers the options it had circled. */
+function reopenAnswer(draftKey: string, id: string): number[] {
+  const back = takeOutgoing<OutgoingAnswer>(draftKey, id);
+  if (!back) return [];
+  restoreChatDraft(draftKey, {
+    text: unlinkMentions(back.text),
+    attachments: back.files,
+    quote: back.payload.replyExcerpt,
+  });
+  return back.payload.optionIdxs;
+}
+
+/** 你選的 (+ AI 建議 when a circled option carries aiPick), the circled
+ * options and the typed text: the answer a card stores, and the one still on
+ * its way in the same place. */
+function ReplyAnswerRow({
+  card,
+  optionIdxs,
+  text,
+  testId,
+  state,
+}: {
+  card: ReplyCard;
+  optionIdxs: number[];
+  text: string;
+  testId: string;
+  state?: string;
+}) {
   const { t } = useI18n();
-  const quote = card.answer?.replyExcerpt;
+  const mentionRoster = useMentionRosterContext();
+  const isAiPick = optionIdxs.some((i) => card.options[i]?.aiPick);
+  return (
+    <div className="reply-card__answer" data-testid={testId} data-state={state}>
+      <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
+      {isAiPick && <span className="reply-tag reply-tag--ai">{t.replies.aiPick}</span>}
+      <span className="reply-card__answer-text">
+        {optionIdxs.map((i) => (
+          <span className="reply-card__answer-option" data-testid="reply-answer-option" key={i}>
+            {card.options[i]?.text ?? ""}
+          </span>
+        ))}
+        {text && (
+          <span className="reply-card__answer-free">
+            <MentionText text={text} opener={mentionRoster?.opener ?? null} />
+          </span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** The quoted passage under an answer. */
+function ReplyAnswerQuote({ quote, testId }: { quote: string | undefined; testId?: string }) {
+  const { t } = useI18n();
   if (!quote) return null;
   return (
-    <div className="reply-card__quote" data-testid="final-answer-quote">
+    <div className="reply-card__quote" data-testid={testId}>
       <span className="reply-card__quote-label">{t.replies.quoteLabel}</span>
       <span className="reply-card__quote-text">{quote}</span>
     </div>
   );
+}
+
+function ReplyOptionsToggle({ expanded, onToggle }: { expanded: boolean; onToggle: () => void }) {
+  const { t } = useI18n();
+  return (
+    <button type="button" className="reply-card__toggle" aria-expanded={expanded} onClick={onToggle}>
+      <ChevronRightIcon
+        size={13}
+        className={`reply-card__caret${expanded ? " reply-card__caret--open" : ""}`}
+      />
+      <span>{expanded ? t.replies.collapseOptions : t.replies.viewOptions}</span>
+    </button>
+  );
+}
+
+/** An answer the owner sent that the server has not taken yet, drawn where the
+ * answered card shows its answer. Once it failed, 查看當初選項 → 重新決定 takes
+ * it back into the box to change it. */
+function ReplyCardOutgoingAnswer({
+  card,
+  message,
+  onResend,
+  onRedecide,
+}: {
+  card: ReplyCard;
+  message: OutgoingMessage<OutgoingAnswer>;
+  onResend: () => void;
+  onRedecide: () => void;
+}) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const noOptionsToReview = card.kind === "secret";
+  const failed = message.state === "failed";
+  return (
+    <>
+      <ReplyAnswerRow
+        card={card}
+        optionIdxs={message.payload.optionIdxs}
+        text={message.text}
+        testId="outgoing-answer"
+        state={message.state}
+      />
+      <ReplyAnswerQuote quote={message.payload.replyExcerpt} />
+      <div className="reply-card__outgoing">
+        <OutgoingFileChips
+          message={message}
+          className="reply-card__answer-atts"
+          imageClassName="reply-card__answer-image"
+        />
+        <div className="chat__msg-sidemeta">
+          <OutgoingSendState message={message} onResend={onResend} />
+        </div>
+      </div>
+      {failed && !noOptionsToReview && (
+        <ReplyOptionsToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
+      )}
+      {failed && (expanded || noOptionsToReview) && (
+        <div className="reply-card__past">
+          {!noOptionsToReview && <ReplyOptionChips card={card} pickable={false} />}
+          <button type="button" className="reply-card__redecide" onClick={onRedecide}>
+            {t.replies.redecide}
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** A card that is no longer waiting cannot take the answer that was on its way
+ * to it: answered elsewhere, expired, or this very answer landed with its reply
+ * lost. Kept, it would be drawn nowhere and would hold off the reload to a new
+ * build. */
+function useDropUnsentAnswer(cardId: string) {
+  useEffect(() => {
+    const key = replyCardAnswerDraftKey(cardId);
+    for (const m of getOutgoing(key)) discardOutgoing(key, m.id);
+  }, [cardId]);
 }
 
 /** The quick-reply option chips. `pickable: false` renders them as a static
@@ -684,6 +873,21 @@ export function ReplyCardWaitingBody({
     setExcerpt(quoted);
     focusRef.current?.();
   });
+  const outgoing = useOutgoing<OutgoingAnswer>(draftKey);
+  const pending = outgoing[outgoing.length - 1];
+  if (pending) {
+    return (
+      <ReplyCardOutgoingAnswer
+        card={card}
+        message={pending}
+        onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onAnswer))}
+        onRedecide={() => {
+          const idxs = reopenAnswer(draftKey, pending.id);
+          setSelected(card.selectMode === "multi" ? idxs : []);
+        }}
+      />
+    );
+  }
   return (
     <>
       {card.kind === "secret" ? (
@@ -715,9 +919,12 @@ export function ReplyCardWaitingBody({
         focusRef={focusRef}
         quote={excerpt}
         onClearQuote={() => setExcerpt("")}
-        onSend={async (body, attachments) => {
-          await onAnswer(
-            answerInput(takeClicked() ?? selected, body, attachments, excerpt),
+        onSend={(body, files) => {
+          sendAnswer(
+            draftKey,
+            card.id,
+            { selected: takeClicked() ?? selected, text: body, files, replyExcerpt: excerpt },
+            onAnswer,
           );
           setSelected([]);
           setExcerpt("");
@@ -733,6 +940,7 @@ export function ReplyCardWaitingBody({
  * matters. */
 export function ReplyCardExpiredBody({ card }: { card: ReplyCard }) {
   const { t } = useI18n();
+  useDropUnsentAnswer(card.id);
   if (card.kind === "secret") {
     return (
       <div className="reply-card__answer" data-testid="secret-face" data-secret-state="expired">
@@ -778,6 +986,7 @@ export function ReplyCardAnsweredBody({
   card: ReplyCard;
   onReanswer: (input: ReplyCardAnswerInput) => Promise<void>;
 }) {
+  useDropUnsentAnswer(card.id);
   const state = card.kind === "secret" ? card.secret?.state : undefined;
   if (state === "provided" || state === "retrieved") {
     return <ReplyCardSecretValueFace card={card} />;
@@ -799,7 +1008,6 @@ function ReplyCardStandingAnswer({
 }) {
   const { t } = useI18n();
   const noOptionsToReview = card.kind === "secret";
-  const mentionRoster = useMentionRosterContext();
   const draftKey = replyCardReanswerDraftKey(card.id);
   // A 重新決定 left half-written reopens in edit mode, so a collapse or a page
   // switch hands the draft straight back.
@@ -808,9 +1016,6 @@ function ReplyCardStandingAnswer({
 
   const ans = card.answer;
   const optionIdxs = ans?.optionIdxs ?? [];
-  // AI 建議 on the final row is a property of the OPTIONS that were circled,
-  // read off each one's own aiPick — never off index 0.
-  const isAiPick = optionIdxs.some((i) => card.options[i]?.aiPick);
   // What 重新決定 has staged. Seeded from the standing answer when edit mode
   // opens, so "change one of my three picks" does not start from nothing.
   const [selected, setSelected] = useState<number[]>(() =>
@@ -821,10 +1026,8 @@ function ReplyCardStandingAnswer({
   const [excerpt, setExcerpt] = useDraftQuote(draftKey);
   const { pick, sendNowRef, takeClicked } = useChipPick(card, setSelected);
 
-  async function doReanswer(input: ReplyCardAnswerInput) {
-    await onReanswer(input);
-    setEditing(false);
-  }
+  const outgoing = useOutgoing<OutgoingAnswer>(draftKey);
+  const pending = outgoing[outgoing.length - 1];
 
   // Seed edit mode from the standing answer so 「改掉三個裡的一個」 does not
   // start from nothing — MULTI only. A single card stages nothing (its click
@@ -857,54 +1060,39 @@ function ReplyCardStandingAnswer({
     setEditing(false);
   }
 
+  if (pending) {
+    return (
+      <ReplyCardOutgoingAnswer
+        card={card}
+        message={pending}
+        onResend={() => retryOutgoing(draftKey, pending.id, answerTransport(draftKey, card.id, onReanswer))}
+        onRedecide={() => {
+          const idxs = reopenAnswer(draftKey, pending.id);
+          setExpanded(true);
+          setSelected(card.selectMode === "multi" ? idxs : []);
+          setExcerpt(getChatDraft(draftKey)?.quote ?? "");
+          setEditing(true);
+        }}
+      />
+    );
+  }
+
   return (
     <>
-      {/* The FINAL answer: 你選的 always; AI 建議 additionally when one of the
-       * circled options carries aiPick (spec: 若選的正是 AI 建議，另標). An
-       * answer may carry SEVERAL options AND typed text — all of them render;
-       * showing only the first would silently drop the rest of the decision. */}
-      <div className="reply-card__answer" data-testid="final-answer">
-        <span className="reply-tag reply-tag--pick">{t.replies.yourPick}</span>
-        {isAiPick && (
-          <span className="reply-tag reply-tag--ai">{t.replies.aiPick}</span>
-        )}
-        <span className="reply-card__answer-text">
-          {optionIdxs.map((i) => (
-            <span
-              className="reply-card__answer-option"
-              data-testid="reply-answer-option"
-              key={i}
-            >
-              {card.options[i]?.text ?? ""}
-            </span>
-          ))}
-          {ans?.text && (
-            <span className="reply-card__answer-free">
-              <MentionText text={ans.text} opener={mentionRoster?.opener ?? null} />
-            </span>
-          )}
-        </span>
-      </div>
-      <ReplyAnswerQuote card={card} />
+      {/* An answer may carry SEVERAL options AND typed text — all of them
+       * render; showing only the first would silently drop the rest of the
+       * decision. */}
+      <ReplyAnswerRow
+        card={card}
+        optionIdxs={optionIdxs}
+        text={ans?.text ?? ""}
+        testId="final-answer"
+      />
+      <ReplyAnswerQuote quote={ans?.replyExcerpt} testId="final-answer-quote" />
       <ReplyAnswerAttachments card={card} />
 
       {!noOptionsToReview && (
-        <button
-          type="button"
-          className="reply-card__toggle"
-          aria-expanded={expanded}
-          onClick={toggleExpanded}
-        >
-          <ChevronRightIcon
-            size={13}
-            className={`reply-card__caret${
-              expanded ? " reply-card__caret--open" : ""
-            }`}
-          />
-          <span>
-            {expanded ? t.replies.collapseOptions : t.replies.viewOptions}
-          </span>
-        </button>
+        <ReplyOptionsToggle expanded={expanded} onToggle={toggleExpanded} />
       )}
 
       {(expanded || noOptionsToReview) && (
@@ -933,16 +1121,20 @@ function ReplyCardStandingAnswer({
                 sendNowRef={sendNowRef}
                 quote={excerpt}
                 onClearQuote={() => setExcerpt("")}
-                onSend={(body, attachments) =>
-                  doReanswer(
-                    answerInput(
-                      takeClicked() ?? selected,
-                      body,
-                      attachments,
-                      excerpt,
-                    ),
-                  )
-                }
+                onSend={(body, files) => {
+                  sendAnswer(
+                    draftKey,
+                    card.id,
+                    {
+                      selected: takeClicked() ?? selected,
+                      text: body,
+                      files,
+                      replyExcerpt: excerpt,
+                    },
+                    onReanswer,
+                  );
+                  setEditing(false);
+                }}
               />
               <button
                 type="button"

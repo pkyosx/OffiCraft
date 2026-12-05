@@ -335,13 +335,10 @@ export interface ChatAnchor {
   endId?: string;
 }
 
-/** A staged attachment carried on a posted chat message (a pasted image OR an
- * uploaded file). `dataB64` is a data-URI (`data:<mime>;base64,…`) OR bare
- * base64 — the server accepts either. The server types it by `filename`'s
- * extension alone; without one it is stored as a download. */
+/** An attachment carried on a posted chat message, task message or reply-card
+ * answer: the id `uploadAttachment` answered for a file already uploaded. */
 export interface ChatAttachmentInput {
-  dataB64: string;
-  filename?: string;
+  id: string;
 }
 
 /** Browser-owned Web Push endpoint. These are encryption keys from the
@@ -2466,11 +2463,11 @@ export interface Api {
    * with every other link that key signed (T-62). Callers prefix the page
    * origin to form the absolute, sendable URL. Unknown id → 404 (throws). */
   getChatAttachmentShareLink(attachmentId: string): Promise<string>;
-  /** Post a chat message. May carry text and/or MULTIPLE generic `attachments`
-   * (pasted images AND/OR uploaded files, mixed), sent to the server as the
-   * `attachments` list of `{data_b64, filename?, mime?}` objects — all riding
-   * the SAME message. Empty (no body AND no attachments) is rejected by the
-   * server (400); over the server's count cap (10) is a 400 too. */
+  /** Post a chat message; answers the new message's id. May carry text and/or
+   * MULTIPLE `attachments` (pasted images AND/OR files, mixed, each uploaded
+   * first) — all riding the SAME message. Empty (no body AND no attachments)
+   * is rejected by the server (400); over the server's count cap (10) is a 400
+   * too. */
   postChat(msg: {
     to: string;
     body: string;
@@ -2494,7 +2491,7 @@ export interface Api {
      * OVERWRITES `attachments` when the post carries any. Every other key is
      * stored verbatim. Omitted ⇒ no keys of its own. */
     meta?: Record<string, unknown>;
-  }): Promise<void>;
+  }): Promise<string>;
   /** Mark a conversation (with `peer`) read up to `lastReadTs` — the caller's own
    * read watermark (reader = the verified JWT sub server-side; anti-spoof). The
    * watermark is monotonic; a stale ts is a no-op. Answers a bounded receipt —
@@ -3144,8 +3141,13 @@ export interface Api {
   /** DELETE /api/secrets/{id} — permanent. */
   deleteSecret(id: string): Promise<SecretView>;
   /** POST /api/chat/attachments — store one file's raw bytes; answers the
-   * new attachment id. The filename's extension decides the stored type. */
-  uploadAttachment(file: Blob, filename: string): Promise<string>;
+   * new attachment id. The filename's extension decides the stored type.
+   * `onProgress` hears the bytes sent so far. */
+  uploadAttachment(
+    file: Blob,
+    filename: string,
+    onProgress?: (sentBytes: number) => void,
+  ): Promise<string>;
   /** GET /api/shared-docs — sorted by name. */
   listSharedDocs(): Promise<SharedDocView[]>;
   /** GET /api/shared-docs/{id} — with the content inline when it is text. */
