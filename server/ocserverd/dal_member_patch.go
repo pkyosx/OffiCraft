@@ -115,6 +115,12 @@ func mfBankedCost(v float64) memberField {
 	return memberField{col: "banked_cost", val: v, insertOnly: true}
 }
 
+// Moves only together with banked_cost (AddMemberBankedCost) or on a session
+// boundary; a whole-row writer's stale figure would re-bank or drop spend.
+func mfSessionCostBanked(v float64) memberField {
+	return memberField{col: "session_cost_banked", val: v, insertOnly: true}
+}
+
 // The five last_op* columns move together so the write and its SSE delta cannot
 // drift apart.
 func mfLastOp(v string) memberField {
@@ -186,6 +192,7 @@ func memberWholeRow(m Member) []memberField {
 		mfWakingSince(m.WakingSince), mfStoppingSince(m.StoppingSince),
 		mfStoppedSince(m.StoppedSince), mfRefocusSince(m.RefocusSince),
 		mfRefocusOp(m.RefocusOp), mfBankedCost(m.BankedCost),
+		mfSessionCostBanked(m.SessionCostBanked),
 		mfLastOp(m.LastOp), mfLastOpOK(m.LastOpOK), mfLastOpLog(m.LastOpLog),
 		mfLastOpReason(m.LastOpReason), mfLastOpAt(m.LastOpAt),
 		mfRosterStatus(m.RosterStatus),

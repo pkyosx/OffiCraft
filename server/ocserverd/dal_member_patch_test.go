@@ -207,6 +207,7 @@ func TestMemberWholeRow(t *testing.T) {
 		{col: "refocus_since", val: 1700000005.0, insertOnly: true},
 		{col: "refocus_op", val: "refocus", insertOnly: true},
 		{col: "banked_cost", val: 12.5, insertOnly: true},
+		{col: "session_cost_banked", val: 3.5, insertOnly: true},
 		{col: "last_op", val: "stop", insertOnly: true},
 		{col: "last_op_ok", val: true, insertOnly: true},
 		{col: "last_op_log", val: "log line", insertOnly: true},

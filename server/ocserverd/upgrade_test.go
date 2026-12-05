@@ -1400,39 +1400,63 @@ func TestUpgradeTargetFromLeftover(t *testing.T) {
 }
 
 func TestScheduleUpgradeRestart(t *testing.T) {
-	called := make(chan string, 1)
-	api := &apiServer{}
-	var gotEnv []string
-	api.upgradeRestart = func(path string, env []string) {
-		if !api.stationShuttingDown.Load() {
-			t.Errorf("restart seam ran before shutdown marker was set")
-		}
-		gotEnv = env
-		called <- path
-	}
-	t.Setenv(upgradeHandoffEnvKey, "stale v0.0.1")
-
-	api.scheduleUpgradeRestart("/tmp/ocserverd", "v1.2.3")
-	select {
-	case got := <-called:
-		if got != "/tmp/ocserverd" {
-			t.Fatalf("restart path: %q", got)
-		}
-		var handoffs []string
-		for _, kv := range gotEnv {
-			if strings.HasPrefix(kv, upgradeHandoffEnvKey+"=") {
-				handoffs = append(handoffs, kv)
+	t.Run("the restart seam runs under the shutdown marker with the handoff env, and the marker is cleared when it returns", func(t *testing.T) {
+		called := make(chan string, 1)
+		api := &apiServer{}
+		var gotEnv []string
+		api.upgradeRestart = func(path string, env []string) {
+			if !api.stationShuttingDown.Load() {
+				t.Errorf("restart seam ran before shutdown marker was set")
 			}
+			gotEnv = env
+			called <- path
 		}
-		if want := []string{upgradeHandoffEnvKey + "=" + appVersion + " v1.2.3"}; !reflect.DeepEqual(handoffs, want) {
-			t.Fatalf("handoff env: %v, want %v", handoffs, want)
+		t.Setenv(upgradeHandoffEnvKey, "stale v0.0.1")
+
+		api.scheduleUpgradeRestart("/tmp/ocserverd", "v1.2.3")
+		select {
+		case got := <-called:
+			if got != "/tmp/ocserverd" {
+				t.Fatalf("restart path: %q", got)
+			}
+			var handoffs []string
+			for _, kv := range gotEnv {
+				if strings.HasPrefix(kv, upgradeHandoffEnvKey+"=") {
+					handoffs = append(handoffs, kv)
+				}
+			}
+			if want := []string{upgradeHandoffEnvKey + "=" + appVersion + " v1.2.3"}; !reflect.DeepEqual(handoffs, want) {
+				t.Fatalf("handoff env: %v, want %v", handoffs, want)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("restart seam was not called")
 		}
-	case <-time.After(time.Second):
-		t.Fatal("restart seam was not called")
-	}
-	if api.stationShuttingDown.Load() {
-		t.Fatal("shutdown marker was not cleared after restart seam returned")
-	}
+		if api.stationShuttingDown.Load() {
+			t.Fatal("shutdown marker was not cleared after restart seam returned")
+		}
+	})
+
+	t.Run("a session that ends with the old process has everything it reported banked", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 7)
+		restarted := make(chan struct{})
+		api.upgradeRestart = func(string, []string) { close(restarted) }
+
+		api.scheduleUpgradeRestart("/tmp/ocserverd", "v1.2.3")
+
+		select {
+		case <-restarted:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the restart seam never ran")
+		}
+		_, h, _, _ = apiTestStackOn(t, d, true)
+		want := apiTestMonitoringSession("kip", "Kip", "")
+		want["banked_cost"] = 7
+		apiWantBody(t, apiTestSession(t, h, owner, "kip"), want)
+	})
 }
 
 func TestHandleUpgradeApiUpdateUpgradePost(t *testing.T) {

@@ -1529,7 +1529,7 @@ func TestNewOutsourceMemberDTO_GoldenWireShape(t *testing.T) {
 
 func TestFoldActorRuntime_Mainline(t *testing.T) {
 	t.Run("nil maps and zero banked fold all-empty", func(t *testing.T) {
-		f := foldActorRuntime(nil, nil, 0, RuntimeClaude)
+		f := foldActorRuntime(nil, nil, 0, 0, RuntimeClaude)
 		if f.account != "" || f.cost != nil || f.contextPct != nil || f.bankedCost != nil {
 			t.Fatalf("empty fold = %+v, want all zero", f)
 		}
@@ -1537,7 +1537,7 @@ func TestFoldActorRuntime_Mainline(t *testing.T) {
 	t.Run("reported facts fold through", func(t *testing.T) {
 		f := foldActorRuntime(
 			map[string]any{"account": "raw-key-1", accountRuntimeKey: RuntimeClaude, "cost": 2.5},
-			map[string]any{"context_pct": 37.0}, 1.25, RuntimeClaude)
+			map[string]any{"context_pct": 37.0}, 1.25, 0, RuntimeClaude)
 		if f.account != "raw-key-1" {
 			t.Errorf("legacy non-Codex account = %q, want raw-key-1", f.account)
 		}
@@ -1554,24 +1554,24 @@ func TestFoldActorRuntime_Mainline(t *testing.T) {
 	t.Run("wrong-typed entries fold empty not fabricated", func(t *testing.T) {
 		f := foldActorRuntime(
 			map[string]any{"account": 7, "cost": "x"},
-			map[string]any{"context_pct": "high"}, 0, RuntimeClaude)
+			map[string]any{"context_pct": "high"}, 0, 0, RuntimeClaude)
 		if f.account != "" || f.cost != nil || f.contextPct != nil || f.bankedCost != nil {
 			t.Fatalf("mistyped fold = %+v, want all zero", f)
 		}
 	})
 	t.Run("account provenance blocks a foreign runtime but keeps its own", func(t *testing.T) {
 		tele := map[string]any{"account": "codex:8906abc", accountRuntimeKey: RuntimeCodex}
-		if got := foldActorRuntime(tele, nil, 0, RuntimeClaude).account; got != "" {
+		if got := foldActorRuntime(tele, nil, 0, 0, RuntimeClaude).account; got != "" {
 			t.Fatalf("claude account = %q, want empty for codex provenance", got)
 		}
-		if got := foldActorRuntime(tele, nil, 0, RuntimeCodex).account; got != "codex:8906abc" {
+		if got := foldActorRuntime(tele, nil, 0, 0, RuntimeCodex).account; got != "codex:8906abc" {
 			t.Fatalf("codex account = %q, want its own key", got)
 		}
 	})
 	t.Run("unproven legacy account is fail-closed for both runtimes", func(t *testing.T) {
 		tele := map[string]any{"account": "legacy-key"}
 		for _, runtime := range []string{RuntimeClaude, RuntimeCodex} {
-			if got := foldActorRuntime(tele, nil, 0, runtime).account; got != "" {
+			if got := foldActorRuntime(tele, nil, 0, 0, runtime).account; got != "" {
 				t.Fatalf("%s legacy account = %q, want empty", runtime, got)
 			}
 		}
@@ -1581,7 +1581,7 @@ func TestFoldActorRuntime_Mainline(t *testing.T) {
 		// account must never be admitted by matching against it — that is the
 		// silent degrade into "whichever runtime reported last".
 		tele := map[string]any{"account": "unstamped-key", "runtime": RuntimeClaude}
-		if got := foldActorRuntime(tele, nil, 0, RuntimeClaude).account; got != "" {
+		if got := foldActorRuntime(tele, nil, 0, 0, RuntimeClaude).account; got != "" {
 			t.Fatalf("unstamped account admitted via the mutable runtime field: %q", got)
 		}
 	})

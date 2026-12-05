@@ -848,7 +848,7 @@ func TestFoldActorRuntime(t *testing.T) {
 	t.Run("a full telemetry and gauge entry folds every fact, with the account proven by its runtime stamp", func(t *testing.T) {
 		tele := map[string]any{"cost": 1.25, "account": "acct-1", accountRuntimeKey: "claude"}
 		gauge := map[string]any{"context_pct": 42.0, "compaction_count": 3}
-		got := foldActorRuntime(tele, gauge, 9.5, "claude")
+		got := foldActorRuntime(tele, gauge, 9.5, 0, "claude")
 		if got.account != "acct-1" {
 			t.Fatalf("foldActorRuntime account = %q, want %q", got.account, "acct-1")
 		}
@@ -867,7 +867,7 @@ func TestFoldActorRuntime(t *testing.T) {
 	})
 
 	t.Run("nil maps and a zero banked cost fold all-empty rather than to fabricated zeros", func(t *testing.T) {
-		got := foldActorRuntime(nil, nil, 0, "claude")
+		got := foldActorRuntime(nil, nil, 0, 0, "claude")
 		if !reflect.DeepEqual(got, actorRuntimeFold{}) {
 			t.Fatalf("foldActorRuntime(nothing reported) = %+v, want the zero fold", got)
 		}
@@ -875,22 +875,22 @@ func TestFoldActorRuntime(t *testing.T) {
 
 	t.Run("an account whose runtime stamp disagrees with the actor's runtime is not served", func(t *testing.T) {
 		tele := map[string]any{"account": "acct-1", accountRuntimeKey: "codex"}
-		if got := foldActorRuntime(tele, nil, 0, "claude"); got.account != "" {
+		if got := foldActorRuntime(tele, nil, 0, 0, "claude"); got.account != "" {
 			t.Fatalf("foldActorRuntime(runtime mismatch).account = %q, want the empty string", got.account)
 		}
 		unstamped := map[string]any{"account": "acct-1"}
-		if got := foldActorRuntime(unstamped, nil, 0, "claude"); got.account != "" {
+		if got := foldActorRuntime(unstamped, nil, 0, 0, "claude"); got.account != "" {
 			t.Fatalf("foldActorRuntime(unstamped account).account = %q, want the empty string", got.account)
 		}
 		stamped := map[string]any{"account": "acct-1", accountRuntimeKey: "claude"}
-		if got := foldActorRuntime(stamped, nil, 0, ""); got.account != "acct-1" {
+		if got := foldActorRuntime(stamped, nil, 0, 0, ""); got.account != "acct-1" {
 			t.Fatalf("foldActorRuntime(blank actor runtime normalises to claude).account = %q, want %q",
 				got.account, "acct-1")
 		}
 	})
 
 	t.Run("a zero cost and a zero context percentage are reported, but a zero banked cost is not", func(t *testing.T) {
-		got := foldActorRuntime(map[string]any{"cost": 0.0}, map[string]any{"context_pct": 0.0}, 0, "claude")
+		got := foldActorRuntime(map[string]any{"cost": 0.0}, map[string]any{"context_pct": 0.0}, 0, 0, "claude")
 		if got.cost == nil || *got.cost != 0 {
 			t.Fatalf("foldActorRuntime(zero cost).cost = %v, want a pointer to 0", got.cost)
 		}
@@ -900,26 +900,44 @@ func TestFoldActorRuntime(t *testing.T) {
 		if got.bankedCost != nil {
 			t.Fatalf("foldActorRuntime(zero banked).bankedCost = %v, want nil", got.bankedCost)
 		}
-		if neg := foldActorRuntime(nil, nil, -2.5, "claude"); neg.bankedCost == nil || *neg.bankedCost != -2.5 {
+		if neg := foldActorRuntime(nil, nil, -2.5, 0, "claude"); neg.bankedCost == nil || *neg.bankedCost != -2.5 {
 			t.Fatalf("foldActorRuntime(negative banked).bankedCost = %v, want a pointer to -2.5", neg.bankedCost)
 		}
 	})
 
 	t.Run("a compaction count of the wrong Go type, or a negative one, is not served", func(t *testing.T) {
-		if got := foldActorRuntime(nil, map[string]any{"compaction_count": 3.0}, 0, "claude"); got.compactionCount != nil {
+		if got := foldActorRuntime(nil, map[string]any{"compaction_count": 3.0}, 0, 0, "claude"); got.compactionCount != nil {
 			t.Fatalf("foldActorRuntime(float compaction_count) = %v, want nil", got.compactionCount)
 		}
-		if got := foldActorRuntime(nil, map[string]any{"compaction_count": -1}, 0, "claude"); got.compactionCount != nil {
+		if got := foldActorRuntime(nil, map[string]any{"compaction_count": -1}, 0, 0, "claude"); got.compactionCount != nil {
 			t.Fatalf("foldActorRuntime(negative compaction_count) = %v, want nil", got.compactionCount)
 		}
-		zero := foldActorRuntime(nil, map[string]any{"compaction_count": 0}, 0, "claude")
+		zero := foldActorRuntime(nil, map[string]any{"compaction_count": 0}, 0, 0, "claude")
 		if zero.compactionCount == nil || *zero.compactionCount != 0 {
 			t.Fatalf("foldActorRuntime(zero compaction_count) = %v, want a pointer to 0", zero.compactionCount)
 		}
 	})
 
+	t.Run("while a session's figure is live, banked_cost leaves out the part of it already banked; with none live it is the whole column", func(t *testing.T) {
+		cost, banked, whole := 8.0, 3.0, 8.0
+		if got := foldActorRuntime(map[string]any{"cost": 8.0}, nil, 8, 5, "claude"); !reflect.DeepEqual(got,
+			actorRuntimeFold{cost: &cost, bankedCost: &banked}) {
+			t.Fatalf("live fold = %+v", got)
+		}
+		if got := foldActorRuntime(map[string]any{}, nil, 8, 5, "claude"); !reflect.DeepEqual(got,
+			actorRuntimeFold{bankedCost: &whole}) {
+			t.Fatalf("fold with nothing live = %+v", got)
+		}
+		first, second := 0.1, 0.2
+		residue := first + second
+		if got := foldActorRuntime(map[string]any{"cost": 0.3}, nil, residue, 0.3, "claude"); !reflect.DeepEqual(got,
+			actorRuntimeFold{cost: floatPtr(0.3)}) {
+			t.Fatalf("fold whose session holds the whole column = %+v", got)
+		}
+	})
+
 	t.Run("a cost of the wrong Go type is not served", func(t *testing.T) {
-		if got := foldActorRuntime(map[string]any{"cost": "1.25"}, nil, 0, "claude"); got.cost != nil {
+		if got := foldActorRuntime(map[string]any{"cost": "1.25"}, nil, 0, 0, "claude"); got.cost != nil {
 			t.Fatalf("foldActorRuntime(string cost).cost = %v, want nil", got.cost)
 		}
 	})

@@ -519,6 +519,7 @@ func (s *apiServer) scheduleUpgradeRestart(exePath, tag string) {
 	// honestly.
 	s.markStationShutdown()
 	go func() {
+		s.bankAllLiveCosts()
 		restart(exePath, env)
 		s.clearStationShutdown()
 	}()
