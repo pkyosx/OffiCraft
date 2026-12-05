@@ -1157,6 +1157,11 @@ func (s *apiServer) HandleExpireReplyCardApiReplyCardsCardIdExpirePost(w http.Re
 		return
 	}
 	now := nowSecs()
+	// An owner's or admin's expire records the time with no reason: the refusal says only when.
+	destroyReason := ""
+	if currentActor(r) == card.FromMember {
+		destroyReason = secretDestroyedAuthorExpired
+	}
 	retainedDestroyed := false
 	settled, rel, err := s.settleReplyCardOn(card.ID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
 		if err := expireGate(*cur); err != nil {
@@ -1164,7 +1169,10 @@ func (s *apiServer) HandleExpireReplyCardApiReplyCardsCardIdExpirePost(w http.Re
 		}
 		if cur.Status != replyCardStatusWaiting {
 			retainedDestroyed = cur.SecretRetrievedTS > 0
-			return destroySecretCardValueOn(tx, cur, now)
+			if secretCardPastDeadline(*cur, now) {
+				return destroySecretCardValueOn(tx, cur, now, deadlineDestroyReason(*cur))
+			}
+			return destroySecretCardValueOn(tx, cur, now, destroyReason)
 		}
 		cur.Status = replyCardStatusExpired
 		cur.ExpiredTS = now

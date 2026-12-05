@@ -2662,10 +2662,11 @@ type selfSecretsDTO struct {
 }
 
 type secretValueDTO struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Note  string `json:"note"`
-	Value string `json:"value"`
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Note      string   `json:"note"`
+	Value     string   `json:"value"`
+	ExpiresTS *float64 `json:"expires_ts"`
 }
 
 type secretRevealDTO struct {

@@ -10384,6 +10384,12 @@ export interface components {
          * @description One retrieved secret. `value` is the plaintext; the caller must not print or store it.
          */
         SecretValueDTO: {
+            /**
+             * Expires Ts
+             * @description For a secret reply card's value: when the station destroys it, the same instant the card's `secret.expires_ts` reports after this retrieval. null for a stored secret (`sec-`…), which has no retention, and for a card value destroyed by this retrieval itself.
+             * @default null
+             */
+            expires_ts: number | null;
             /** Id */
             id: string;
             /** Name */

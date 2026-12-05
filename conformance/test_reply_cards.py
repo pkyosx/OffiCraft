@@ -41,6 +41,7 @@ window cutoff (boundary inclusive) is pinned by the server's unit tests
 from __future__ import annotations
 
 import base64
+import re
 import time
 
 import pytest
@@ -1226,14 +1227,16 @@ def test_secret_card_provide_then_retrieve(client, owner_token, asker):
 
     r = _reveal(client, asker.token, card_id)
     assert r.status_code == 200, r.text
-    assert r.json() == {"secrets": [{"id": card_id, "name": "the deploy key", "note": "",
-                                     "value": _SECRET_VALUE}]}
     retrieved = _get_card(client, owner_token, card_id)["secret"]
     assert retrieved["state"] == "retrieved"
     assert retrieved["retrieved_ts"] and retrieved["expires_ts"]
+    revealed = {"secrets": [{"id": card_id, "name": "the deploy key", "note": "",
+                             "value": _SECRET_VALUE, "expires_ts": retrieved["expires_ts"]}]}
+    assert r.json() == revealed
 
     r = _reveal(client, asker.token, card_id)
     assert r.status_code == 200, r.text
+    assert r.json() == revealed
     assert _get_card(client, owner_token, card_id)["secret"] == retrieved
 
 
@@ -1264,7 +1267,9 @@ def test_secret_card_reveal_refusals_are_all_or_nothing(client, owner_token, ask
 
     waiting = _open_secret_card(client, asker)
     r = _reveal(client, asker.token, card_id, waiting)
-    assert r.status_code == 409 and _SECRET_VALUE not in r.text, r.text
+    assert r.status_code == 409, r.text
+    assert r.json() == {"error": {"code": "conflict",
+                                  "message": f"the owner has not provided a value on {waiting} yet"}}
     assert _get_card(client, owner_token, card_id)["secret"]["retrieved_ts"] is None
 
     assert _reveal(client, owner_token, card_id).status_code == 403
@@ -1276,6 +1281,10 @@ def test_secret_card_answer_expire_and_reanswer(client, owner_token, asker):
     replied = _open_secret_card(client, asker)
     assert _answer(client, owner_token, replied, {"text": "which one?"}).status_code == 200
     assert _get_card(client, owner_token, replied)["secret"]["state"] == "replied"
+    r = _reveal(client, asker.token, replied)
+    assert r.status_code == 409, r.text
+    assert r.json() == {"error": {"code": "conflict",
+                                  "message": f"{replied} was answered with a message, not a value"}}
     assert _provide(client, owner_token, replied).status_code == 409
     r = client.put(f"/api/reply-cards/{replied}/answer", json={"text": "that one"},
                    headers=_auth(owner_token))
@@ -1288,7 +1297,13 @@ def test_secret_card_answer_expire_and_reanswer(client, owner_token, asker):
     assert r.status_code == 409, r.text
     r = client.post(f"/api/reply-cards/{unretrieved}/expire", headers=_auth(owner_token))
     assert r.status_code == 200 and r.json()["status"] == "expired", r.text
-    assert _reveal(client, asker.token, unretrieved).status_code == 409
+    r = _reveal(client, asker.token, unretrieved)
+    assert r.status_code == 409, r.text
+    assert set(r.json()) == {"error"} and r.json()["error"]["code"] == "conflict", r.text
+    # No controlled clock over HTTP: the instant is checked for shape only.
+    assert re.fullmatch(
+        rf"the value of {unretrieved} was destroyed at \d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ",
+        r.json()["error"]["message"]), r.text
 
     retained = _open_secret_card(client, asker)
     assert _provide(client, owner_token, retained).status_code == 200
@@ -1296,7 +1311,13 @@ def test_secret_card_answer_expire_and_reanswer(client, owner_token, asker):
     r = client.post(f"/api/reply-cards/{retained}/expire", headers=_auth(asker.token))
     assert r.status_code == 200 and r.json()["status"] == "answered", r.text
     assert _get_card(client, owner_token, retained)["secret"]["expires_ts"] is None
-    assert _reveal(client, asker.token, retained).status_code == 409
+    r = _reveal(client, asker.token, retained)
+    assert r.status_code == 409, r.text
+    assert set(r.json()) == {"error"} and r.json()["error"]["code"] == "conflict", r.text
+    assert re.fullmatch(
+        rf"the value of {retained} was destroyed at \d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\dZ, "
+        r"when its author expired the card",
+        r.json()["error"]["message"]), r.text
     assert client.post(f"/api/reply-cards/{retained}/expire",
                        headers=_auth(asker.token)).status_code == 409
 
