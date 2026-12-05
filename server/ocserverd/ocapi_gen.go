@@ -928,6 +928,9 @@ type AgentActivityWaitDTO struct {
 // report its OWN context. “context_pct“ is permissive so the handler returns a
 // clean 400 (not a Pydantic 422) on a non-numeric value.
 type AgentContextIngestDTO struct {
+	// AutoCompactWindow Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Like compaction_count, an omitted value keeps the last one reported in this session.
+	AutoCompactWindow interface{} `json:"auto_compact_window,omitempty"`
+
 	// CompactionCount Optional non-negative live Codex compaction count. Identity remains the verified JWT sub.
 	CompactionCount interface{}             `json:"compaction_count,omitempty"`
 	ContextPct      interface{}             `json:"context_pct,omitempty"`
@@ -3050,8 +3053,11 @@ type MonitoringMachineDTO struct {
 // from), honest-empty until a source reports one — mirrors the “account“ tag
 // the accounts[] fold groups by, so the per-member detail row can show it.
 type MonitoringSessionDTO struct {
-	Account    *string  `json:"account,omitempty"`
-	BankedCost *float64 `json:"banked_cost,omitempty"`
+	Account *string `json:"account,omitempty"`
+
+	// AutoCompactWindow The auto-compact window, in tokens, the session last reported: the denominator of context_pct. null before the first report, and for runtimes that do not report one (Codex).
+	AutoCompactWindow *int     `json:"auto_compact_window,omitempty"`
+	BankedCost        *float64 `json:"banked_cost,omitempty"`
 
 	// CompactionCount Codex App Server compactions in this live session; null for Claude or before the first Codex report.
 	CompactionCount *int     `json:"compaction_count,omitempty"`

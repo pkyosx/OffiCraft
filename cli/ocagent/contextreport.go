@@ -26,7 +26,8 @@ const reportBackoffCapSecs = 300.0
 // No agent_id: the server refuses keys AgentContextIngestDTO does not declare
 // (422); identity is the verified JWT sub.
 type contextBody struct {
-	ContextPct float64 `json:"context_pct"`
+	ContextPct        float64 `json:"context_pct"`
+	AutoCompactWindow int     `json:"auto_compact_window,omitempty"`
 }
 
 // Values pass through raw: the server parses resets_at as a unix-epoch number,
@@ -75,7 +76,7 @@ func cmdContextReport(client httpClient, cfg Config, env func(string) string, no
 	if raw, err := io.ReadAll(stdin); err == nil {
 		payload = string(raw)
 	}
-	pct, havePct := statuslinePct(payload)
+	pct, havePct, window := statuslinePct(payload)
 
 	// OC_BASE CLASSIFICATION: SIGNAL ONLY — stderr line, never a refusal.
 	// Kyle, T-86 option 丙: statusLine runs this every turn, so a refusal would
@@ -92,7 +93,8 @@ func cmdContextReport(client httpClient, cfg Config, env func(string) string, no
 		if !reportThrottled(stamp, now, reportThrottleSecs) && !reportBackedOff(backoff, now) {
 			delivered := true
 			if havePct {
-				delivered = reportPost(client, cfg, "/api/agent/context", contextBody{ContextPct: pct}, errOut) && delivered
+				delivered = reportPost(client, cfg, "/api/agent/context",
+					contextBody{ContextPct: pct, AutoCompactWindow: window}, errOut) && delivered
 			}
 			// Sent even when no usage was measured: runtime/account/machine must still
 			// reach monitoring, or it keeps showing a stale account for a live session.
@@ -263,7 +265,7 @@ func effortLabel(obj map[string]any) string {
 }
 
 func contextBarSegment(payload string) string {
-	pct, ok := statuslinePct(payload)
+	pct, ok, _ := statuslinePct(payload)
 	if !ok {
 		return ""
 	}
@@ -361,20 +363,28 @@ func compactDuration(seconds float64) string {
 	return fmt.Sprintf("%dm", m)
 }
 
-func statuslinePct(payload string) (float64, bool) {
+// The status line has no field for the auto-compact window, so it is derived
+// from the tokens and the percentage of that window they fill (0 = not derived).
+// used_percentage arrives rounded to a whole percent and clamped at 100: below
+// 10% the rounding alone moves the result by more than 5%, and at 100 the
+// tokens may be past the window.
+func statuslinePct(payload string) (pct float64, ok bool, autoCompactWindow int) {
 	obj, ok := safeJSON(payload).(map[string]any)
 	if !ok {
-		return 0, false
+		return 0, false, 0
 	}
 	cw, ok := obj["context_window"].(map[string]any)
 	if !ok {
-		return 0, false
+		return 0, false, 0
 	}
-	pct, ok := cw["used_percentage"].(float64)
+	raw, ok := cw["used_percentage"].(float64)
 	if !ok {
-		return 0, false
+		return 0, false, 0
 	}
-	return math.Max(0.0, math.Min(100.0, pct)), true
+	if tokens, ok := cw["total_input_tokens"].(float64); ok && tokens > 0 && raw >= 10 && raw < 100 {
+		autoCompactWindow = int(math.Round(tokens * 100 / raw))
+	}
+	return math.Max(0.0, math.Min(100.0, raw)), true, autoCompactWindow
 }
 
 func reportStampPath(cfg Config) string {

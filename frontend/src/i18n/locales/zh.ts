@@ -2085,6 +2085,9 @@ export const zh = {
     // 寫成字串模板的話,白名單收不到它,那兩個字就永遠換不掉(T-081b)。
     measuredAgoLead: "量於",
     measuredAgoTail: "前",
+    autoCompactWindowLead: "記憶壓縮上限約",
+    autoCompactWindowMid: "token，預期",
+    autoCompactWindowTail: "token。",
     limitReached: "已達上限",
     diskUsage: {
       column: "磁碟",

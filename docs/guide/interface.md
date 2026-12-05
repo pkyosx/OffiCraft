@@ -593,6 +593,7 @@ For how members retrieve secrets, see "How members fetch secrets" in [Architectu
 
 - Member, Machine, Account, Model, Memory used, est. $. Outsource members have an extra outsource badge.
 - The status dot is at the bottom right of each avatar, the same dot as in the Office member list, for members and outsource members alike. The line under the name shows the role (for outsource members, the task) and any sign-in warning.
+- An exclamation mark after Memory used means the member's memory compaction limit is more than 10% away from the expected 1 million tokens, so the percentage is measured against a different limit. Hover over it to see the limit.
 
 For installing machines and signing in to Claude and Codex, see [Install, upgrade, and uninstall](install.md). For resolving warnings, see [Troubleshooting and FAQ](troubleshooting.md).
 

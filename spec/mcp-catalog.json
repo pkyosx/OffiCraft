@@ -2060,6 +2060,19 @@
       "description": "Ingest an agent's context gauge (in-memory; bad body \u2192 400). Answers with a bounded receipt (``agent_id``, ``ts``), not the stored entry echoed back \u2014 call ``get_monitoring`` when you need the rest.",
       "inputSchema": {
         "properties": {
+          "auto_compact_window": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional: the auto-compact window, in tokens, that the session's context_pct is a percentage of. A positive integer; anything else is a 400. Claude members derive it from the status line and omit it when the percentage is too small to derive it from. Like compaction_count, an omitted value keeps the last one reported in this session.",
+            "title": "Auto Compact Window"
+          },
           "compaction_count": {
             "anyOf": [
               {

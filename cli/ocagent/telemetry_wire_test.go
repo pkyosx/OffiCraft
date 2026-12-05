@@ -50,19 +50,26 @@ func TestContextReportUplinkBodies(t *testing.T) {
 	}{
 		{
 			name: "every source measured",
-			payload: `{"context_window":{"used_percentage":41.5},` +
+			payload: `{"context_window":{"total_input_tokens":166000,"used_percentage":41.5},` +
 				`"cost":{"total_cost_usd":1.25},` +
 				`"rate_limits":{"five_hour":{"used_percentage":30,"resets_at":1720000000},` +
 				`"seven_day":{"used_percentage":60,"resets_at":1720500000}},` +
 				`"model":{"id":"claude-opus-5","display_name":"Opus"},` +
 				`"effort":{"level":"high"},"transcript_path":"` + transcript + `"}`,
 			wantPaths:   []string{"/api/agent/context", "/api/monitoring/telemetry"},
-			wantContext: `{"context_pct":41.5}`,
+			wantContext: `{"context_pct":41.5,"auto_compact_window":400000}`,
 			wantTelemetry: `{"runtime":"claude","rate_limits":{"five_hour":{"used_percentage":30,` +
 				`"resets_at":1720000000},"seven_day":{"used_percentage":60,"resets_at":1720500000}},` +
 				`"cost":1.25,"tokens":{"burned":12,"output":3,"cache_read":11},` +
 				`"account":"au-1/org-1","account_label":"kyle@x.io(OffiCraft)",` +
 				`"machine":"lab-1","effort":"high","model":"claude-opus-5"}`,
+		},
+		{
+			name:          "a pct under 10% reports the pct without a window",
+			payload:       `{"context_window":{"total_input_tokens":36000,"used_percentage":9}}`,
+			wantPaths:     []string{"/api/agent/context", "/api/monitoring/telemetry"},
+			wantContext:   `{"context_pct":9}`,
+			wantTelemetry: identityOnly,
 		},
 		{
 			name:          "nothing measured yet",

@@ -512,6 +512,7 @@ func (s *apiServer) clearSessionState(id string) {
 		// A Codex compaction count carried over a refocus would immediately recycle
 		// the fresh replacement session.
 		delete(entry, "compaction_count")
+		delete(entry, "auto_compact_window")
 		// Both halves of the context report too: actionableContextPct (the gate) ignores
 		// a pct not newer than boot_ts, but foldActorRuntime (the cockpit, wire.go) shows
 		// it raw, so a leftover pair would display a number no threshold acts on. With
@@ -551,7 +552,7 @@ type sessionAnchorSnapshot struct {
 	gauge             map[string]any
 }
 
-var sessionAnchorGaugeKeys = []string{"compaction_count", "context_pct", "context_pct_ts"}
+var sessionAnchorGaugeKeys = []string{"auto_compact_window", "compaction_count", "context_pct", "context_pct_ts"}
 
 // clearSessionBootTSForStart is clearSessionBootTS for a START dispatch. A START
 // is only a request: the warden refuses it with session_already_exists when the
@@ -664,6 +665,7 @@ func (s *apiServer) restoreRefusedStartAnchor(id, rpc string, ok *bool, reason s
 		}
 	}
 	restoreAbsent("compaction_count", "compaction_count")
+	restoreAbsent("auto_compact_window", "auto_compact_window")
 	restoreAbsent("context_pct_ts", "context_pct", "context_pct_ts")
 	s.gauge.Set(id, entry)
 

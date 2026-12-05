@@ -204,6 +204,7 @@ export interface Messages {
   // ── monitor › machines › disk usage ──
   monitorDiskOtherMembers: (count: number) => string;
   monitorLimitReached: (resetsAt: number | null, now: number) => string;
+  monitorAutoCompactWindowHint: (window: number, expected: number) => string;
   // ── monitor › machines ──
   machineBootstrapErrorDetail: (detail: string) => string;
   machineBootstrapFailed: (exitCode: number) => string;
@@ -284,6 +285,10 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   // The list separator between two codes: a join, not vocabulary.
   const listSep = language === "zh" ? "、" : ", ";
   const num = (n: number) => n.toLocaleString("en-US");
+  const tokenCount = (n: number): string => {
+    if (language === "zh") return `${num(Math.round(n / 10_000))} 萬`;
+    return n >= 999_500 ? `${Math.round(n / 100_000) / 10}M` : `${num(Math.round(n / 1000))}K`;
+  };
   /** How many numbers a scattered `custom` set prints before the rest is
    * carried by a count (owner ruling, T-49e7 round 2: 「最多列 4 個」). */
   const LIST_CAP = 4;
@@ -352,6 +357,8 @@ export function makeMessages(t: Dict, language: Lang): Messages {
       resetsAt === null
         ? mon.limitReached
         : `${mon.limitReached} · ${resetsAtText(resetsAt, now)}`,
+    monitorAutoCompactWindowHint: (window, expected) =>
+      `${mon.autoCompactWindowLead} ${tokenCount(window)} ${mon.autoCompactWindowMid} ${tokenCount(expected)} ${mon.autoCompactWindowTail}`,
     // 「3版」/「3 versions」 — the artifact row's versions entry (T-60). Only
     // ever printed for n > 1 (one version is not a history), so the tail needs
     // no singular twin.

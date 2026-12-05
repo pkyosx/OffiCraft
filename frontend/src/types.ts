@@ -595,6 +595,8 @@ export interface MonSessionView {
   status: MemberStatus;
   contextPct: number | null;
   compactionCount: number | null;
+  /** The auto-compact window (tokens) `contextPct` is a percentage of. */
+  autoCompactWindow: number | null;
   cost: number | null;
   bankedCost: number | null;
 }

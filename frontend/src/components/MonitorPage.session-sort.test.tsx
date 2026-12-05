@@ -68,6 +68,7 @@ const session = (over: Partial<MonSessionView> = {}): MonSessionView => ({
   status: "online",
   contextPct: 42,
   compactionCount: null,
+  autoCompactWindow: null,
   cost: 3.5,
   bankedCost: null,
   ...over,
@@ -674,5 +675,44 @@ describe("MonitorPage AI Sessions — column sort", () => {
       )
     );
     expect(marks).toEqual([["Claude 伺服器異常"], [], ["Claude 伺服器異常"], []]);
+  });
+
+  it("a member or outsource worker whose auto-compact window is more than 10% off 1M shows a mark naming the window beside the context, and a window within 10% or none shows the context alone", async () => {
+    listMembers.mockResolvedValue([]);
+    getMonitoring.mockResolvedValue({
+      accounts: [],
+      machines: [],
+      sessions: [
+        session({ id: "mem-eva", name: "Eva", contextPct: 42, autoCompactWindow: 401_234 }),
+        session({ id: "mem-kai", name: "Kai", contextPct: 42, autoCompactWindow: 1_100_000 }),
+        session({ id: "mem-lin", name: "Lin", contextPct: 42, autoCompactWindow: null }),
+        session({ id: "ow-1", contextPct: 71, autoCompactWindow: 1_120_000 }),
+        session({ id: "ow-2", contextPct: 71, autoCompactWindow: 900_000 }),
+      ],
+    });
+    listOutsourceWorkers.mockResolvedValue([
+      worker(),
+      worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 500 }),
+    ]);
+    renderMonitor();
+
+    await screen.findByText("Eva");
+    await screen.findAllByTestId("mon-outsource-row");
+    const contextCells = sessionRows().map((r) => {
+      const cell = r.querySelectorAll("td")[4];
+      return {
+        text: cell.textContent,
+        marks: Array.from(
+          cell.querySelectorAll('[data-testid="mon-auto-compact-window-warning"]')
+        ).map((m) => m.getAttribute("aria-label")),
+      };
+    });
+    expect(contextCells).toEqual([
+      { text: "42% ", marks: ["記憶壓縮上限約 40 萬 token，預期 100 萬 token。"] },
+      { text: "42%", marks: [] },
+      { text: "42%", marks: [] },
+      { text: "71% ", marks: ["記憶壓縮上限約 112 萬 token，預期 100 萬 token。"] },
+      { text: "71%", marks: [] },
+    ]);
   });
 });

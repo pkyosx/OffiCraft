@@ -650,20 +650,21 @@ type agentTelemetryReceiptDTO struct {
 }
 
 type monitoringSessionDTO struct {
-	ID              string         `json:"id"`
-	Name            string         `json:"name"`
-	Role            string         `json:"role"`
-	Runtime         string         `json:"runtime"`
-	Model           string         `json:"model"`
-	Effort          string         `json:"effort"`
-	Machine         string         `json:"machine"`
-	Account         string         `json:"account"`
-	Presence        string         `json:"presence"`
-	ContextPct      *float64       `json:"context_pct"`
-	CompactionCount *int           `json:"compaction_count,omitempty"`
-	Cost            *float64       `json:"cost"`
-	BankedCost      *float64       `json:"banked_cost"`
-	Tokens          map[string]any `json:"tokens"`
+	ID                string         `json:"id"`
+	Name              string         `json:"name"`
+	Role              string         `json:"role"`
+	Runtime           string         `json:"runtime"`
+	Model             string         `json:"model"`
+	Effort            string         `json:"effort"`
+	Machine           string         `json:"machine"`
+	Account           string         `json:"account"`
+	Presence          string         `json:"presence"`
+	ContextPct        *float64       `json:"context_pct"`
+	CompactionCount   *int           `json:"compaction_count,omitempty"`
+	AutoCompactWindow *int           `json:"auto_compact_window,omitempty"`
+	Cost              *float64       `json:"cost"`
+	BankedCost        *float64       `json:"banked_cost"`
+	Tokens            map[string]any `json:"tokens"`
 }
 
 // costResetDTO carries the PRE-reset figures: spend has no per-charge ledger,
@@ -2303,11 +2304,12 @@ func newTaskManualListItemDTO(m TaskManual, sopCapChars int) (taskManualListItem
 // (api_monitoring.go) and the outsource worker DTO. account is the RAW
 // telemetry key; each caller applies its own display resolution.
 type actorRuntimeFold struct {
-	account         string
-	cost            *float64
-	contextPct      *float64
-	compactionCount *int
-	bankedCost      *float64
+	account           string
+	cost              *float64
+	contextPct        *float64
+	compactionCount   *int
+	autoCompactWindow *int
+	bankedCost        *float64
 }
 
 func foldActorRuntime(tele, gauge map[string]any, banked float64, actorRuntime string) actorRuntimeFold {
@@ -2321,6 +2323,9 @@ func foldActorRuntime(tele, gauge map[string]any, banked float64, actorRuntime s
 	}
 	if count, ok := gauge["compaction_count"].(int); ok && count >= 0 {
 		f.compactionCount = &count
+	}
+	if window, ok := gauge["auto_compact_window"].(int); ok && window > 0 {
+		f.autoCompactWindow = &window
 	}
 	if banked != 0 {
 		b := banked

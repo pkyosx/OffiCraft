@@ -1286,6 +1286,7 @@ function toMonSession(w: WireMonSession): MonSessionView {
     // fabricated number.
     contextPct: w.context_pct ?? null,
     compactionCount: w.compaction_count ?? null,
+    autoCompactWindow: w.auto_compact_window ?? null,
     cost: w.cost ?? null,
     bankedCost: w.banked_cost ?? null,
   };

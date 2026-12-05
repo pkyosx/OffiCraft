@@ -2027,6 +2027,9 @@ export const en: Dict = {
     // now. Without this the two read as if taken together.
     measuredAgoLead: "measured",
     measuredAgoTail: "ago",
+    autoCompactWindowLead: "Memory compaction limit is about",
+    autoCompactWindowMid: "tokens; expected",
+    autoCompactWindowTail: "tokens.",
     limitReached: "Limit reached",
     diskUsage: {
       column: "Disk",

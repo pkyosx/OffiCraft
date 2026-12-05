@@ -967,7 +967,7 @@ func TestClearSessionBootTS(t *testing.T) {
 		agent := apiTestAgentToken(t, api, "kip", "")
 		api.onFirstConnect("kip")
 		if status, data := apiJSON(t, h, "POST", "/api/agent/context", agent,
-			`{"context_pct":45,"compaction_count":3}`); status != 200 {
+			`{"context_pct":45,"compaction_count":3,"auto_compact_window":400000}`); status != 200 {
 			t.Fatalf("context ingest: want 200, got %d (%v)", status, data)
 		}
 		if err := d.SetMemberHandoverNoticedTS("kip", 1700000007); err != nil {
@@ -1152,12 +1152,13 @@ func TestRestoreRefusedStartAnchor(t *testing.T) {
 		api.restoreRefusedStartAnchor("kip", "start", boolPtr(false), infraClobberReason)
 
 		infraWantSession(t, api, d, "kip", 1700000000, 1700000000, map[string]any{
-			"boot_ts":          1700000000.0,
-			"compaction_count": 3,
-			"context_pct":      12.0,
-			"context_pct_ts":   reported["context_pct_ts"],
-			"rate_limits":      map[string]any{},
-			"ts":               reported["ts"],
+			"auto_compact_window": 400000,
+			"boot_ts":             1700000000.0,
+			"compaction_count":    3,
+			"context_pct":         12.0,
+			"context_pct_ts":      reported["context_pct_ts"],
+			"rate_limits":         map[string]any{},
+			"ts":                  reported["ts"],
 		})
 		if api.claimHandoverNotice("kip", api.gauge.Get("kip")) {
 			t.Fatalf("the restored session must not be granted a second notice")
@@ -3587,12 +3588,13 @@ const infraClobberReason = `session_already_exists: tmux session "member-kip" is
 // infraSeededGauge is the gauge entry infraSeedAnchoredSession leaves behind.
 func infraSeededGauge() map[string]any {
 	return map[string]any{
-		"boot_ts":          1700000000.0,
-		"compaction_count": 3,
-		"context_pct":      45.0,
-		"context_pct_ts":   1700000100.0,
-		"rate_limits":      map[string]any{},
-		"ts":               1700000100.0,
+		"auto_compact_window": 400000,
+		"boot_ts":             1700000000.0,
+		"compaction_count":    3,
+		"context_pct":         45.0,
+		"context_pct_ts":      1700000100.0,
+		"rate_limits":         map[string]any{},
+		"ts":                  1700000100.0,
 	}
 }
 

@@ -74,6 +74,7 @@ function mkSession(id: string, name: string): MonSessionView {
     status: "online",
     contextPct: 42,
     compactionCount: null,
+    autoCompactWindow: null,
     cost: 3.5,
     bankedCost: null,
   };
