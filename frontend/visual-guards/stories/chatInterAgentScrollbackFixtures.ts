@@ -13,3 +13,7 @@ export const TOTAL_MESSAGES = (OLDER_PAGES + 1) * 30;
 /** The owner↔peer bubbles in the whole stream — 2 per page. They are the rows a
  * guard can count without expanding anything. */
 export const NORMAL_TOTAL = (OLDER_PAGES + 1) * 2;
+/** The file on the opening page's first 成員間對話 block. */
+export const INTER_ATTACHMENT = "inter-run-clip.mp4";
+/** The file on the opening page's last owner↔peer bubble. */
+export const NORMAL_ATTACHMENT = "owner-thread-clip.mp4";
