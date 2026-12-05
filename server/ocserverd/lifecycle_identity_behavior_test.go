@@ -985,7 +985,7 @@ var identityGateLedger = map[string]string{
 		"the T-a9d6 offboard-in-progress exemption: a member working its offboard " +
 		"sequence keeps its SSE. Excluded for wardens because a warden has no offboard " +
 		"sequence to work — machine-vs-person.",
-	"api_infra.go :: bankLiveCost :: m.Kind != KindOutsource": "" +
+	"api_infra.go :: bankLiveCostTo :: m.Kind != KindOutsource": "" +
 		"staff banking writes and publishes immediately, while an outsource member " +
 		"uses the worker write funnel and lets the presence edge publish the same " +
 		"member invalidation after this fold returns. The stored amount and public " +

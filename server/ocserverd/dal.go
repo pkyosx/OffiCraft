@@ -101,8 +101,11 @@ type Member struct {
 	// not at the auth gate: renew-credential lets a machine mint and present a
 	// fresh credential once while still running on the old one. On the wire only
 	// as MachineDTO.token_key_id.
-	TokenKeyID         string
-	BankedCost         float64
+	TokenKeyID string
+	BankedCost float64
+	// SessionCostBanked: how much of the running session's cumulative reported
+	// cost is already in BankedCost. Never on the wire.
+	SessionCostBanked  float64
 	LastOp             string
 	LastOpOK           *bool
 	LastOpLog          string
@@ -131,7 +134,7 @@ const memberColumns = `id, name, kind, role_key, runtime, model, actual_model, e
 	actual_runtime, actual_effort,
 	desired_state, desired_machine_id, last_machine_id, session_boot_ts,
 	waking_since, stopping_since, stopped_since, refocus_since, refocus_op, banked_cost,
-	last_op, last_op_ok, last_op_log, last_op_reason, last_op_at, roster_status,
+	session_cost_banked, last_op, last_op_ok, last_op_log, last_op_reason, last_op_at, roster_status,
 	linked_task_id, codename, created_ts, released_ts, activated_ts,
 	avatar_attachment_id, forced_stop_at, handover_noticed_ts, agent_iat_floor,
 	restart_after_stop, token_key_id`
@@ -145,7 +148,7 @@ func scanMember(row interface{ Scan(...any) error }) (Member, error) {
 		&m.ActualRuntime, &m.ActualEffort,
 		&m.DesiredState, &m.DesiredMachineID, &m.LastMachineID, &m.SessionBootTS,
 		&m.WakingSince, &m.StoppingSince, &m.StoppedSince, &m.RefocusSince, &m.RefocusOp,
-		&m.BankedCost,
+		&m.BankedCost, &m.SessionCostBanked,
 		&m.LastOp, &lastOpOK, &m.LastOpLog, &m.LastOpReason, &m.LastOpAt, &m.RosterStatus,
 		&linkedTaskID, &codename, &m.CreatedTS, &m.ReleasedTS, &m.ActivatedTS,
 		&m.AvatarAttachmentID, &m.ForcedStopAt, &m.HandoverNoticedTS, &m.AgentIatFloor,
@@ -261,29 +264,38 @@ func createMemberOn(ex sqlExecer, m Member) error {
 	return insertMemberRow(ex, memberWholeRow(m))
 }
 
-func (d *DAL) AddMemberBankedCost(id string, delta float64) error {
+func (d *DAL) AddMemberBankedCost(id string, delta, sessionCostBanked float64) error {
 	_, err := d.wdb.Exec(
-		`UPDATE member SET banked_cost = banked_cost + ? WHERE id = ?`, delta, id)
+		`UPDATE member SET banked_cost = banked_cost + ?, session_cost_banked = ? WHERE id = ?`,
+		delta, sessionCostBanked, id)
 	return err
 }
 
-func (d *DAL) ZeroMemberBankedCost(id string) (float64, error) {
-	var had float64
-	err := d.inTx(func(tx *writeTx) error {
-		switch err := tx.QueryRow(`SELECT banked_cost FROM member WHERE id = ?`, id).Scan(&had); {
+func (d *DAL) SetMemberSessionCostBanked(id string, v float64) error {
+	_, err := d.wdb.Exec(`UPDATE member SET session_cost_banked = ? WHERE id = ?`, v, id)
+	return err
+}
+
+// ZeroMemberBankedCost clears banked_cost and session_cost_banked and returns
+// what they held. The session baseline goes too: banked_cost no longer holds any
+// of the running session, so its next report is banked from zero.
+func (d *DAL) ZeroMemberBankedCost(id string) (banked, sessionBanked float64, err error) {
+	err = d.inTx(func(tx *writeTx) error {
+		switch err := tx.QueryRow(`SELECT banked_cost, session_cost_banked FROM member WHERE id = ?`, id).
+			Scan(&banked, &sessionBanked); {
 		case err == sql.ErrNoRows:
-			had = 0
+			banked, sessionBanked = 0, 0
 			return nil
 		case err != nil:
 			return err
 		}
-		_, err := tx.Exec(`UPDATE member SET banked_cost = 0 WHERE id = ?`, id)
+		_, err := tx.Exec(`UPDATE member SET banked_cost = 0, session_cost_banked = 0 WHERE id = ?`, id)
 		return err
 	})
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return had, nil
+	return banked, sessionBanked, nil
 }
 
 func (d *DAL) SetMemberHandoverNoticedTS(id string, ts float64) error {

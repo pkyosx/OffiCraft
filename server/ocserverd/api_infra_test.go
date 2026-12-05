@@ -60,6 +60,26 @@ func TestMarkStationShutdown(t *testing.T) {
 	})
 }
 
+func TestBeginSignalShutdown(t *testing.T) {
+	t.Run("a session that ends with the station has everything it reported banked, and the station reads as shutting down", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 7)
+
+		api.beginSignalShutdown()
+
+		if got := api.sseContextDetachReason(); got != "station-shutdown" {
+			t.Fatalf("want station-shutdown, got %q", got)
+		}
+		_, h, _, _ = apiTestStackOn(t, d, true)
+		want := apiTestMonitoringSession("kip", "Kip", "")
+		want["banked_cost"] = 7
+		apiWantBody(t, apiTestSession(t, h, owner, "kip"), want)
+	})
+}
+
 func TestClearStationShutdown(t *testing.T) {
 	t.Run("clearing the marker puts the reason back and lets a stream be held open again", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
@@ -1292,6 +1312,27 @@ func TestOnLastDisconnect(t *testing.T) {
 			t.Fatalf("want 2.5 banked exactly once, got %v", row["banked_cost"])
 		}
 	})
+
+	t.Run("a session that drops and resumes three times, once reporting the same figure again, ends with exactly its own cumulative figure banked, and the cockpit sum never moves on a drop", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+
+		for _, cost := range []float64{1.5, 4, 4, 10} {
+			infraTestReportCost(t, h, agent, cost)
+			if got := infraTestCostSum(t, h, owner, "kip"); got != cost {
+				t.Fatalf("after reporting %v the cockpit sums to %v", cost, got)
+			}
+
+			api.onLastDisconnect("kip")
+
+			if got := infraTestCostSum(t, h, owner, "kip"); got != cost {
+				t.Fatalf("the drop after %v moved the cockpit sum to %v", cost, got)
+			}
+		}
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 10 {
+			t.Fatalf("want the session's 10 banked, got %v", got)
+		}
+	})
 }
 
 func TestPublishOutsourcePresenceEdge(t *testing.T) {
@@ -1451,6 +1492,59 @@ func TestBankLiveCost(t *testing.T) {
 		}
 		dashboard.wantFrames()
 	})
+
+	t.Run("a fold whose roster row cannot be read banks nothing and keeps the live figure, so the next fold banks the session once", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.bankLiveCost("kip")
+		infraTestReportCost(t, h, agent, 9)
+		if _, err := d.wdb.Exec(`UPDATE member SET waking_since = 'unreadable' WHERE id = 'kip'`); err != nil {
+			t.Fatalf("break the row: %v", err)
+		}
+
+		api.bankLiveCost("kip")
+
+		if _, err := d.wdb.Exec(`UPDATE member SET waking_since = 0 WHERE id = 'kip'`); err != nil {
+			t.Fatalf("mend the row: %v", err)
+		}
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 4 {
+			t.Fatalf("want only the earlier 4 banked, got %v", got)
+		}
+		api.bankLiveCost("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 9 {
+			t.Fatalf("want the session's 9 banked, got %v", got)
+		}
+	})
+
+	t.Run("a session that dropped mid-way banks only what it added since when it ends", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 9)
+
+		api.bankLiveCost("kip")
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 9 {
+			t.Fatalf("want the session's 9 banked, got %v", got)
+		}
+	})
+
+	t.Run("a worker that dropped mid-task leaves with exactly its task's cumulative figure banked", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusActive)
+		worker := apiTestAgentToken(t, api, "ow-abc123", "")
+		infraTestReportCost(t, h, worker, 3)
+		api.onLastDisconnect("ow-abc123")
+		infraTestReportCost(t, h, worker, 5)
+
+		api.bankLiveCost("ow-abc123")
+
+		if got := infraTestMember(t, d, "ow-abc123").BankedCost; got != 5 {
+			t.Fatalf("want the task's 5 banked, got %v", got)
+		}
+	})
 }
 
 func TestDropLiveCost(t *testing.T) {
@@ -1531,6 +1625,26 @@ func TestDropLiveCost(t *testing.T) {
 			t.Fatalf("second drop: want nil, got %v", *second)
 		}
 	})
+
+	t.Run("after a mid-session bank the session's whole live figure is removed and reported back", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 6)
+
+		got := api.dropLiveCost("kip")
+
+		if got == nil {
+			t.Fatal("want the 6 it removed, got nil")
+		}
+		if *got != 6 {
+			t.Fatalf("want the 6 it removed, got %v", *got)
+		}
+		want := apiTestMonitoringSession("kip", "Kip", "")
+		want["banked_cost"] = 4
+		apiWantBody(t, apiTestSession(t, h, owner, "kip"), want)
+	})
 }
 
 func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
@@ -1605,6 +1719,36 @@ func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
 		})
 		subject.wantFrames(memberFrame)
 		bystander.wantFrames()
+	})
+
+	t.Run("a reset mid-session answers the figures the cockpit showed, and the session's later figure is banked whole across a station crash", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 3)
+		api.onLastDisconnect("kip")
+		infraTestReportWaking(t, h, agent)
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 6)
+
+		status, data := apiJSON(t, h, "POST", "/api/members/kip/cost/reset", owner, "")
+
+		if status != 200 {
+			t.Fatalf("reset: want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, map[string]any{
+			"member_id":           "kip",
+			"cleared_cost":        6,
+			"cleared_banked_cost": 3,
+		})
+		apiWantBody(t, apiTestSession(t, h, owner, "kip"), apiTestMonitoringSession("kip", "Kip", ""))
+		next, h, _, _ := apiTestStackOn(t, d, true)
+		agent = apiTestAgentToken(t, next, "kip", "")
+		infraTestReportCost(t, h, agent, 7)
+		next.onLastDisconnect("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 7 {
+			t.Fatalf("want the session's 7 banked, got %v", got)
+		}
 	})
 
 	t.Run("the durable figure a finished session banked is cleared and returned as the receipt", func(t *testing.T) {
@@ -1814,7 +1958,7 @@ func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
 	t.Run("a released worker's banked cost is cleared and returned as the receipt", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusReleased)
-		if err := d.AddMemberBankedCost("ow-abc123", 4); err != nil {
+		if err := d.AddMemberBankedCost("ow-abc123", 4, 0); err != nil {
 			t.Fatalf("AddMemberBankedCost: %v", err)
 		}
 		dashboard := apiTestListen(t, api, "")
@@ -1865,7 +2009,7 @@ func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
 		t.Run(shape+": a member dismissed after the handler read it is still cleared and its banked cost returned", func(t *testing.T) {
 			d, hook, path := windowDAL(t, shape)
 			_, h, _, owner := newAPITestServerOn(t, d)
-			if err := d.AddMemberBankedCost("kip", 4); err != nil {
+			if err := d.AddMemberBankedCost("kip", 4, 0); err != nil {
 				t.Fatalf("AddMemberBankedCost: %v", err)
 			}
 			hook.execAfterRead(t, path, "FROM member WHERE id",
@@ -2057,6 +2201,198 @@ func TestStartAccountSpendSession(t *testing.T) {
 		}
 		if row := apiTestSession(t, h, owner, "kip"); row["cost"] != 2.5 {
 			t.Fatalf("the live figure must survive, got %v", row["cost"])
+		}
+	})
+}
+
+func TestStartCostSession(t *testing.T) {
+	t.Run("a new session whose figure is no lower than the last one's is banked whole on top of it", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+
+		infraTestReportWaking(t, h, agent)
+
+		infraTestReportCost(t, h, agent, 6)
+		api.onLastDisconnect("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 10 {
+			t.Fatalf("want 4 + 6 banked, got %v", got)
+		}
+	})
+
+	t.Run("what the previous session left unbanked is banked before the new session counts from zero", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		previous := infraTestPreviousSessionToken(t, api, "kip")
+		infraTestReportCost(t, h, previous, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, previous, 7)
+		agent := apiTestAgentToken(t, api, "kip", "")
+
+		infraTestReportWaking(t, h, agent)
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 7 {
+			t.Fatalf("want the previous session's 7 banked, got %v", got)
+		}
+		infraTestReportCost(t, h, agent, 2)
+		api.onLastDisconnect("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 9 {
+			t.Fatalf("want 7 + 2 banked, got %v", got)
+		}
+	})
+
+	for _, c := range []struct {
+		first, sumAfterWaking, banked float64
+	}{
+		{first: 0.5, sumAfterWaking: 4.5, banked: 6},
+		{first: 5, sumAfterWaking: 9, banked: 10},
+	} {
+		t.Run(fmt.Sprintf("a new session that reports %v before its waking report is counted once on top of the previous session", c.first), func(t *testing.T) {
+			api, h, d, owner := newAPITestServer(t)
+			previous := infraTestPreviousSessionToken(t, api, "kip")
+			infraTestReportCost(t, h, previous, 4)
+			api.onLastDisconnect("kip")
+			agent := apiTestAgentToken(t, api, "kip", "")
+			infraTestReportCost(t, h, agent, c.first)
+
+			infraTestReportWaking(t, h, agent)
+
+			if got := infraTestCostSum(t, h, owner, "kip"); got != c.sumAfterWaking {
+				t.Fatalf("after the waking report the cockpit sums to %v, want %v", got, c.sumAfterWaking)
+			}
+			infraTestReportCost(t, h, agent, c.banked-4)
+			api.onLastDisconnect("kip")
+			if got := infraTestMember(t, d, "kip").BankedCost; got != c.banked {
+				t.Fatalf("want %v banked, got %v", c.banked, got)
+			}
+		})
+	}
+
+	t.Run("a station crash after a waking report measures the new session from zero", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportWaking(t, h, agent)
+		infraTestReportCost(t, h, agent, 5)
+
+		next, h, _, _ := apiTestStackOn(t, d, true)
+		agent = apiTestAgentToken(t, next, "kip", "")
+		infraTestReportCost(t, h, agent, 6)
+		next.onLastDisconnect("kip")
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 10 {
+			t.Fatalf("want 4 + the new session's 6 banked, got %v", got)
+		}
+	})
+}
+
+func TestSettleCostBaseline(t *testing.T) {
+	t.Run("a session that keeps reporting through a station crash is banked exactly its cumulative figure", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 7)
+		infraTestReportCost(t, h, agent, 9)
+
+		next, h, _, _ := apiTestStackOn(t, d, true)
+		agent = apiTestAgentToken(t, next, "kip", "")
+		infraTestReportCost(t, h, agent, 10)
+
+		if got := infraTestCostSum(t, h, owner, "kip"); got != 10 {
+			t.Fatalf("right after the crash the cockpit sums to %v, want the 10 reported", got)
+		}
+		infraTestReportCost(t, h, agent, 12)
+		next.onLastDisconnect("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 12 {
+			t.Fatalf("want the session's 12 banked, got %v", got)
+		}
+	})
+
+	t.Run("a session that ended during a station crash loses only what it reported after its last bank", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 9)
+
+		next, h, _, _ := apiTestStackOn(t, d, true)
+		agent = apiTestAgentToken(t, next, "kip", "")
+		infraTestReportCost(t, h, agent, 3)
+		next.onLastDisconnect("kip")
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 7 {
+			t.Fatalf("want 4 + the new session's 3 banked, got %v", got)
+		}
+	})
+
+	t.Run("a new session told apart by its lower figure is not measured against the old baseline after a crash", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		infraTestReportCost(t, h, agent, 1)
+
+		next, h, _, _ := apiTestStackOn(t, d, true)
+		agent = apiTestAgentToken(t, next, "kip", "")
+		infraTestReportCost(t, h, agent, 5)
+		next.onLastDisconnect("kip")
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 9 {
+			t.Fatalf("want 4 + the new session's 5 banked, got %v", got)
+		}
+	})
+
+	t.Run("a report whose roster row cannot be read leaves the session's baseline alone, so nothing already banked is banked again", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 4)
+		api.onLastDisconnect("kip")
+		if _, err := d.wdb.Exec(`UPDATE member SET waking_since = 'unreadable' WHERE id = 'kip'`); err != nil {
+			t.Fatalf("break the row: %v", err)
+		}
+
+		infraTestReportCost(t, h, agent, 6)
+
+		if _, err := d.wdb.Exec(`UPDATE member SET waking_since = 0 WHERE id = 'kip'`); err != nil {
+			t.Fatalf("mend the row: %v", err)
+		}
+		api.onLastDisconnect("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 6 {
+			t.Fatalf("want the session's 6 banked, got %v", got)
+		}
+	})
+
+	t.Run("a session first seen by a fresh station is counted from zero", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		api.onFirstConnect("kip")
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 2)
+
+		api.onLastDisconnect("kip")
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 2 {
+			t.Fatalf("want 2 banked, got %v", got)
+		}
+	})
+}
+
+func TestBankAllLiveCosts(t *testing.T) {
+	t.Run("every actor's unbanked figure is banked whether or not it is connected, and a second pass adds nothing", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusActive)
+		infraTestReportCost(t, h, apiTestAgentToken(t, api, "kip", ""), 4)
+		infraTestReportCost(t, h, apiTestAgentToken(t, api, "ow-abc123", ""), 3)
+
+		api.bankAllLiveCosts()
+		api.bankAllLiveCosts()
+
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 4 {
+			t.Fatalf("want kip's 4 banked once, got %v", got)
+		}
+		if got := infraTestMember(t, d, "ow-abc123").BankedCost; got != 3 {
+			t.Fatalf("want the worker's 3 banked once, got %v", got)
 		}
 	})
 }
@@ -3627,6 +3963,41 @@ func infraWantSession(t *testing.T, api *apiServer, d *DAL, id string, bootTS, c
 		t.Fatalf("cached notice claim: want %v, got %v", claim, got)
 	}
 	apiTestWantEqual(t, "gauge entry", api.gauge.Get(id), gauge)
+}
+
+func infraTestReportCost(t *testing.T, h http.Handler, token string, cost float64) {
+	t.Helper()
+	body := fmt.Sprintf(`{"cost":%v}`, cost)
+	if status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", token, body); status != 200 {
+		t.Fatalf("telemetry %s: want 200, got %d (%v)", body, status, data)
+	}
+}
+
+// infraTestCostSum is the total the cockpit shows: live cost plus banked_cost.
+func infraTestCostSum(t *testing.T, h http.Handler, owner, id string) float64 {
+	t.Helper()
+	row := apiTestSession(t, h, owner, id)
+	live, _ := row["cost"].(float64)
+	banked, _ := row["banked_cost"].(float64)
+	return live + banked
+}
+
+func infraTestReportWaking(t *testing.T, h http.Handler, token string) {
+	t.Helper()
+	if status, data := apiJSON(t, h, "POST", "/api/self/waking", token, ""); status != 200 {
+		t.Fatalf("report waking: want 200, got %d (%v)", status, data)
+	}
+}
+
+// infraTestPreviousSessionToken is a credential issued before any apiTestAgentToken
+// minted later in the test: a session that a later waking report replaces.
+func infraTestPreviousSessionToken(t *testing.T, api *apiServer, id string) string {
+	t.Helper()
+	tok, err := mintJWT(id, "agent", 3600, api.keys.signingSecret(), time.Now().Unix()-300, "")
+	if err != nil {
+		t.Fatalf("mintJWT: %v", err)
+	}
+	return tok
 }
 
 // infraTestMember reads one roster row back, for the durable half of an edge

@@ -54,6 +54,14 @@ func (s *apiServer) cancelStationContext() {
 	}
 }
 
+// beginSignalShutdown banks live costs while the streams still stand: cutting
+// them fires disconnect edges that would bank the same figures concurrently.
+func (s *apiServer) beginSignalShutdown() {
+	s.markStationShutdown()
+	s.bankAllLiveCosts()
+	s.cancelStationContext()
+}
+
 func detachReasonForLog(reason string) string {
 	if reason == sseDetachReasonUnset {
 		return sseDetachReasonPeerClosed
@@ -692,37 +700,98 @@ func (s *apiServer) publishOutsourcePresenceEdge(memberID string) {
 	s.publishOutsourceWorker(*worker, triggerServer)
 }
 
-// bankLiveCost folds an actor's live telemetry cost into its durable
-// banked_cost. It pops BEFORE the write on purpose: exactly-once banking on an
-// edge that is not retried (a failed write only logs). An id that resolves to
-// neither kind keeps its live figure.
-func (s *apiServer) bankLiveCost(actorID string) {
-	entry := s.telemetry.Get(actorID)
-	cost, ok := entry["cost"].(float64)
-	if !ok {
+// costIatKey is the iat of the credential that reported the live "cost". A new
+// session can report before its waking report lands, and that waking must not
+// bank the new session's figure as the previous session's remainder. A cost
+// report on an older credential than the stored one's is dropped: the new
+// session has already moved the baseline to zero, so the old session's figure
+// would be banked again from zero.
+const costIatKey = "cost_iat"
+
+// settleCostBaseline runs on each cost report. Reports are cumulative per
+// session and a session outlives its stream, so member.session_cost_banked
+// records how much of the running session banked_cost already holds; a figure
+// below it is a new session counting from zero. A failed read changes nothing:
+// the next report asks again.
+func (s *apiServer) settleCostBaseline(actorID string, cost float64) {
+	m, err := s.dal.GetMember(actorID)
+	if err != nil || m == nil || cost >= m.SessionCostBanked {
 		return
 	}
-	pop := func() {
+	if err := s.dal.SetMemberSessionCostBanked(actorID, 0); err != nil {
+		fmt.Fprintf(os.Stderr, "[bank] session baseline reset failed for %q: %v\n", actorID, err)
+	}
+}
+
+// startCostSession: a waking report starts a session counting from zero. A live
+// figure reported on an older credential is what the previous session left
+// unbanked, and is banked first in the same write: a takeover replaces its
+// stream without a last-disconnect edge.
+func (s *apiServer) startCostSession(actorID string, wakingIat float64) {
+	entry := s.telemetry.Get(actorID)
+	if _, live := entry["cost"].(float64); live && wakingIat > 0 {
+		if reportedIat, _ := entry[costIatKey].(float64); reportedIat >= wakingIat {
+			if err := s.dal.SetMemberSessionCostBanked(actorID, 0); err != nil {
+				fmt.Fprintf(os.Stderr, "[bank] session baseline reset failed for %q: %v\n", actorID, err)
+			}
+			return
+		}
+	}
+	s.bankLiveCostTo(actorID, true)
+}
+
+// bankAllLiveCosts runs as the station goes down: a re-exec runs no SSE
+// handler's disconnect edge.
+func (s *apiServer) bankAllLiveCosts() {
+	if s.telemetry == nil {
+		return
+	}
+	for id, entry := range s.telemetry.Snapshot() {
+		if _, ok := entry["cost"]; ok {
+			s.bankLiveCost(id)
+		}
+	}
+}
+
+// bankLiveCost folds the part of an actor's live telemetry cost its session has
+// not banked yet into banked_cost. It pops BEFORE the write on purpose:
+// exactly-once banking on an edge that is not retried (a failed write only
+// logs). An id without a readable roster row keeps its live figure.
+func (s *apiServer) bankLiveCost(actorID string) { s.bankLiveCostTo(actorID, false) }
+
+// bankLiveCostTo with newSession also moves the session baseline to zero in the
+// same write.
+func (s *apiServer) bankLiveCostTo(actorID string, newSession bool) {
+	entry := s.telemetry.Get(actorID)
+	cost, live := entry["cost"].(float64)
+	if !live && !newSession {
+		return
+	}
+	m, err := s.dal.GetMember(actorID)
+	if err != nil || m == nil {
+		return
+	}
+	delta, baseline := 0.0, m.SessionCostBanked
+	if live {
+		delta = max(cost-m.SessionCostBanked, 0)
+		baseline = cost
 		delete(entry, "cost")
 		s.telemetry.Set(actorID, entry)
 	}
-	if m, err := s.dal.GetMember(actorID); err == nil && m != nil && m.Kind != KindOutsource {
-		pop()
-		if err := s.dal.AddMemberBankedCost(actorID, cost); err != nil {
-			fmt.Fprintf(os.Stderr, "[bank] cost bank failed for member %q: %v\n", actorID, err)
+	if newSession {
+		baseline = 0
+	}
+	if delta != 0 || baseline != m.SessionCostBanked {
+		if err := s.dal.AddMemberBankedCost(actorID, delta, baseline); err != nil {
+			fmt.Fprintf(os.Stderr, "[bank] cost bank failed for %q: %v\n", actorID, err)
 			return
 		}
+	}
+	if live && m.Kind != KindOutsource {
 		// Not decoration: the wind-down / recycle hooks key on a member delta naming
 		// self, and this fold runs on the last-disconnect edge.
-		m.BankedCost += cost
+		m.BankedCost += delta
 		s.publishMemberPatch(*m, actorID)
-		return
-	}
-	if w, err := s.dal.GetOutsourceWorker(actorID); err == nil && w != nil {
-		pop()
-		if err := s.dal.AddMemberBankedCost(actorID, cost); err != nil {
-			fmt.Fprintf(os.Stderr, "[bank] cost bank failed for worker %q: %v\n", actorID, err)
-		}
 	}
 }
 
@@ -776,7 +845,7 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 	}
 	var staff *Member
 	var worker *OutsourceWorker
-	var clearedBankedFig float64
+	var clearedBankedFig, clearedSessionBanked float64
 	err := s.dal.inTx(func(*writeTx) error {
 		var err error
 		if staff, worker, err = target(); err != nil {
@@ -784,7 +853,7 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 		}
 		// 🔴 A single-column write: banked_cost is insert-only, so a row write would
 		// land nothing.
-		clearedBankedFig, err = s.dal.ZeroMemberBankedCost(memberId)
+		clearedBankedFig, clearedSessionBanked, err = s.dal.ZeroMemberBankedCost(memberId)
 		return err
 	})
 	if err != nil {
@@ -792,19 +861,21 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 		return
 	}
 	// 🔴 Durable write first, live drop second.
-	clearedBanked := nonZeroCost(clearedBankedFig)
 	var cleared *float64
 	if staff != nil {
 		staff.BankedCost = 0
+		staff.SessionCostBanked = 0
 		// A member that has left fans as op "remove", as the worker arm does; no
 		// subscriber acts on the op, each refetches on the topic.
 		s.publishMemberPatch(*staff, requestTrigger(r))
 		cleared = s.dropLiveCost(memberId)
 	} else {
 		worker.BankedCost = 0
+		worker.SessionCostBanked = 0
 		cleared = s.dropLiveCost(memberId)
 		s.publishOutsourceWorker(*worker, requestTrigger(r))
 	}
+	clearedBanked := nonZeroCost(bankedCostOnWire(clearedBankedFig, clearedSessionBanked, cleared != nil))
 	s.publishMonitoringSignal(memberId, requestTrigger(r))
 	writeJSON(w, http.StatusOK, costResetDTO{
 		MemberID:          memberId,
@@ -815,8 +886,8 @@ func (s *apiServer) HandleResetCostApiMembersMemberIdCostResetPost(w http.Respon
 
 // accountSpendAccountedKey is the account accumulator's own high-water mark on
 // the telemetry entry. 🔴 Separate from "cost" on purpose: the ingest overwrites
-// "cost" in place before the accrual runs, and bankLiveCost deletes "cost" at
-// session end — a baseline there would vanish and the next report would be
+// "cost" in place before the accrual runs, and bankLiveCost deletes "cost" on
+// every bank — a baseline there would vanish and the next report would be
 // credited a second time. Banking must NOT clear this key.
 const accountSpendAccountedKey = "cost_accounted"
 

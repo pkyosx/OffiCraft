@@ -660,8 +660,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	shutdownDone := make(chan struct{})
 	go func() {
 		<-signalCtx.Done()
-		api.markStationShutdown()
-		api.cancelStationContext()
+		api.beginSignalShutdown()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), stationShutdownTimeout)
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)

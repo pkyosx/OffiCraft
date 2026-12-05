@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"strings"
 	"unicode/utf8"
 )
@@ -2312,10 +2313,11 @@ type actorRuntimeFold struct {
 	bankedCost        *float64
 }
 
-func foldActorRuntime(tele, gauge map[string]any, banked float64, actorRuntime string) actorRuntimeFold {
+func foldActorRuntime(tele, gauge map[string]any, banked, sessionCostBanked float64, actorRuntime string) actorRuntimeFold {
 	f := actorRuntimeFold{}
 	f.account = telemetryAccount(tele, actorRuntime)
-	if c, ok := tele["cost"].(float64); ok {
+	c, live := tele["cost"].(float64)
+	if live {
 		f.cost = &c
 	}
 	if pct, ok := gauge["context_pct"].(float64); ok {
@@ -2327,11 +2329,26 @@ func foldActorRuntime(tele, gauge map[string]any, banked float64, actorRuntime s
 	if window, ok := gauge["auto_compact_window"].(int); ok && window > 0 {
 		f.autoCompactWindow = &window
 	}
-	if banked != 0 {
-		b := banked
+	if b := bankedCostOnWire(banked, sessionCostBanked, live); b != 0 {
 		f.bankedCost = &b
 	}
 	return f
+}
+
+// bankedCostOnWire: banked_cost holds what a session has banked so far, and its
+// live cost is that session's whole figure, so while one is live the wire's
+// banked_cost leaves that part out and cost + banked_cost counts it once.
+func bankedCostOnWire(banked, sessionCostBanked float64, live bool) float64 {
+	if !live {
+		return banked
+	}
+	v := banked - sessionCostBanked
+	// Banked deltas and the session figure are summed differently, so an exact
+	// zero can come back as float residue and would show as a banked figure.
+	if math.Abs(v) < 1e-9 {
+		return 0
+	}
+	return v
 }
 
 func (s *apiServer) newOutsourceMemberDTO(w OutsourceWorker, task *Task, p outsourceWorkerProjection) memberDTO {
@@ -2346,7 +2363,7 @@ func (s *apiServer) newOutsourceMemberDTO(w OutsourceWorker, task *Task, p outso
 	if p.spawnTarget != "" && p.machineDisplay != nil {
 		dto.Machine = p.machineDisplay(p.spawnTarget)
 	}
-	rt := foldActorRuntime(p.tele, p.gaugeEntry, w.BankedCost, w.Runtime)
+	rt := foldActorRuntime(p.tele, p.gaugeEntry, w.BankedCost, w.SessionCostBanked, w.Runtime)
 	dto.Cost = rt.cost
 	dto.ContextPct = rt.contextPct
 	dto.CompactionCount = rt.compactionCount

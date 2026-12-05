@@ -2263,6 +2263,7 @@ func dalTestWorker(id string) OutsourceWorker {
 		DesiredState:       "online",
 		RestartAfterStop:   true,
 		BankedCost:         12.5,
+		SessionCostBanked:  3.5,
 		AvatarAttachmentID: "ava-1",
 	}
 }
