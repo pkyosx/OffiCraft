@@ -35,6 +35,10 @@ const (
 
 	replyCardExcerptTooLongMsg = "reply_excerpt is %d chars, over the %d-char limit — it is " +
 		"refused rather than shortened; quote a shorter piece of the card"
+
+	replyCardAnswerInlineAttachmentMsg = "an answer attachment must reference an uploaded " +
+		"file by id; inline data_b64 is not accepted here (upload it first via " +
+		"POST /api/chat/attachments or ocagent upload, then send its id)"
 )
 
 // The payload is a hint, never the answer (spec/sse.md §2.2). The hub always
@@ -746,32 +750,15 @@ func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	for _, a := range inputs {
-		if strOrEmpty(a.DataB64) != "" && trimmedOrEmpty(a.Id) != "" {
-			writeError(w, http.StatusBadRequest,
-				"attachment carries both id and data_b64")
-			return
-		}
 		if strOrEmpty(a.DataB64) != "" {
-			continue
-		}
-		if trimmedOrEmpty(a.Id) != "" {
-			writeError(w, http.StatusBadRequest,
-				"an answer attachment must carry data_b64; a stored-blob id "+
-					"reference is not accepted on this face")
+			writeError(w, http.StatusBadRequest, replyCardAnswerInlineAttachmentMsg)
 			return
 		}
-		writeError(w, http.StatusBadRequest,
-			"attachment carries neither id nor data_b64")
-		return
 	}
-	var decoded []*ChatAttachment
-	for _, a := range inputs {
-		att, err := decodeChatAttachment(strOrEmpty(a.DataB64), strOrEmpty(a.Filename))
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		decoded = append(decoded, att)
+	resolved, status, problem := s.resolveChatAttachmentInputs(inputs)
+	if problem != "" {
+		writeError(w, status, problem)
+		return
 	}
 	text := trimmedOrEmpty(body.Text)
 	// ⚠️ Not checked against the card's text: a selection of the rendered card
@@ -782,22 +769,18 @@ func (s *apiServer) applyReplyCardAnswer(w http.ResponseWriter, r *http.Request,
 			fmt.Sprintf(replyCardExcerptTooLongMsg, n, chatReplyExcerptMaxChars))
 		return
 	}
-	if len(optionIdxs) == 0 && text == "" && len(decoded) == 0 {
+	if len(optionIdxs) == 0 && text == "" && len(resolved) == 0 {
 		writeError(w, http.StatusBadRequest,
 			"answer must carry an option, text, or an attachment")
 		return
 	}
-	// Blobs go in the same write as the card that names them: nothing reclaims
-	// a blob no record references (collectOrphanBlobs walks from record refs).
-	refs := []any{}
-	fresh := make([]ChatAttachment, 0, len(decoded))
-	for _, att := range decoded {
-		fresh = append(fresh, *att)
-		refs = append(refs, attachmentRef(att))
-	}
+	refs, fresh := pendingAttachments(resolved)
 	now := nowSecs()
 	settled, rel, err := s.settleReplyCard(card.ID, now, fresh, func(cur *ReplyCard, getTask func(string) (*Task, error)) error {
 		if err := gate(*cur, getTask); err != nil {
+			return err
+		}
+		if err := s.referencedAttachmentsGone(resolved); err != nil {
 			return err
 		}
 		cur.Status = replyCardStatusAnswered

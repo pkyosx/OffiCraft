@@ -4,19 +4,30 @@
 // message), the per-message multi-attachment rendering, and the M2-4 composer
 // lock interaction (a locked composer stages nothing — not even via drop).
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, fireEvent, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, fireEvent, waitFor, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ChatArea } from "./ChatArea";
 import type { Member } from "../types";
-import type { ChatMessage } from "../api/adapter";
+import type { ChatAttachmentInput, ChatMessage } from "../api/adapter";
+import { api } from "../api";
 import {
   resetChatDrafts,
   updateChatDraftAttachments,
 } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
+import { hasRegisteredUnsavedWork } from "../lib/unsavedInput";
 
 let messages: ChatMessage[] = [];
-const send = vi.fn(() => Promise.resolve());
+const send = vi.fn<
+  (
+    body: string,
+    attachments?: ChatAttachmentInput[],
+    replyTo?: string,
+    replyExcerpt?: string,
+    onPosted?: (id: string) => void,
+  ) => Promise<void>
+>(() => Promise.resolve());
 
 vi.mock("../hooks/useChat", () => ({
   useChat: () => ({
@@ -83,12 +94,50 @@ function previewCount(container: HTMLElement): number {
   ).length;
 }
 
+/** A file of `bytes` without allocating them: staging and the progress text
+ * only read `size`. */
+function bigFile(name: string, bytes: number): File {
+  const f = txtFile(name);
+  Object.defineProperty(f, "size", { value: bytes });
+  return f;
+}
+
+function outgoingRows(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>('[data-testid="outgoing-message"]'));
+}
+
+function ownMessage(id: string, body: string, attachmentIds: string[]): ChatMessage {
+  return {
+    id,
+    from: "owner",
+    to: "m1",
+    body,
+    ts: Date.now() / 1000,
+    replyCardId: null,
+    attachments: attachmentIds.map((a) => ({
+      id: a,
+      url: `/api/chat/attachment/${a}`,
+      filename: "rec.mov",
+      mime: "video/quicktime",
+      isImage: false,
+    })),
+  };
+}
+
 describe("ChatArea multi-attachment composer", () => {
   beforeEach(() => {
     messages = [];
-    send.mockClear();
+    send.mockReset();
+    send.mockImplementation(() => Promise.resolve());
+    resetOutgoing();
+    resetChatDrafts();
     localStorage.clear();
     Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it("offers images, videos and documents to the picker and stages SEVERAL picked files at once", async () => {
@@ -122,39 +171,291 @@ describe("ChatArea multi-attachment composer", () => {
     await waitFor(() => expect(previewCount(container)).toBe(2));
     expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(2);
 
+    const upload = vi
+      .spyOn(api, "uploadAttachment")
+      .mockImplementation(async (_file, name) => `att-${name}`);
     fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    const [, attachments] = send.mock.calls[0] as unknown as [string, { filename?: string }[]];
-    expect(attachments.map((a) => a.filename)).toEqual(["p1.png", "pasted-image.png"]);
+    expect(upload.mock.calls.map(([, name]) => name)).toEqual(["p1.png", "pasted-image.png"]);
+    expect(send.mock.calls[0][1]).toEqual([{ id: "att-p1.png" }, { id: "att-pasted-image.png" }]);
   });
 
-  it("sends ALL staged attachments on ONE message and clears the stage", async () => {
+  it("uploads each staged file's own bytes, then sends ALL of them on ONE message, and clears the stage at once", async () => {
+    const upload = vi
+      .spyOn(api, "uploadAttachment")
+      .mockImplementation(async (_file, name) => `att-${name}`);
     const { container } = renderChat();
-    const fileInput = container.querySelector(
-      ".chat__file-input",
-    ) as HTMLInputElement;
-    fireEvent.change(fileInput, {
-      target: { files: [pngFile("a.png"), txtFile("b.txt")] },
+    const a = pngFile("a.png");
+    const b = txtFile("b.txt");
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [a, b] },
     });
     await waitFor(() => expect(previewCount(container)).toBe(2));
 
     const draft = container.querySelector(".chat__input") as HTMLTextAreaElement;
     fireEvent.change(draft, { target: { value: "here you go" } });
     fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+    expect(previewCount(container)).toBe(0);
+    expect(draft.value).toBe("");
 
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    const [body, attachments] = send.mock.calls[0] as unknown as [
-      string,
-      { dataB64: string; filename?: string }[],
-    ];
-    expect(body).toBe("here you go");
-    expect(attachments).toHaveLength(2);
-    expect(Object.keys(attachments[0]).sort()).toEqual(["dataB64", "filename"]);
-    expect(attachments[0].filename).toBe("a.png");
-    expect(Object.keys(attachments[1]).sort()).toEqual(["dataB64", "filename"]);
-    expect(attachments[1].filename).toBe("b.txt");
-    // The stage is cleared after the send.
-    await waitFor(() => expect(previewCount(container)).toBe(0));
+    expect(upload.mock.calls.map(([file, name]) => [file, name])).toEqual([
+      [a, "a.png"],
+      [b, "b.txt"],
+    ]);
+    expect(send.mock.calls[0].slice(0, 4)).toEqual([
+      "here you go",
+      [{ id: "att-a.png" }, { id: "att-b.txt" }],
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("shows a sending message at the bottom whose upload rings advance with each file's upload, with the file's name and total size, an image's thumbnail, and 傳送中… in the time's place", async () => {
+    let progress: (sent: number) => void = () => {};
+    vi.spyOn(api, "uploadAttachment").mockImplementation((_file, _name, onProgress) => {
+      progress = onProgress!;
+      return new Promise<string>(() => {});
+    });
+    messages = [ownMessage("c-1", "之前的", [])];
+    const { container } = renderChat();
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [bigFile("screen-recording-1205.mov", 50646630), pngFile("shot.png")] },
+    });
+    await waitFor(() =>
+      expect(container.querySelector(".chat__preview-image")?.getAttribute("src")).toBe(
+        "data:image/png;base64,iVBORw==",
+      ),
+    );
+    fireEvent.change(container.querySelector(".chat__input") as HTMLTextAreaElement, {
+      target: { value: "錄好的螢幕錄影" },
+    });
+    fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+    act(() => progress(21286093));
+    const ringValues = () =>
+      Array.from(outgoingRows(container)[0].querySelectorAll('[role="progressbar"]')).map((r) => [
+        r.getAttribute("aria-label"),
+        r.getAttribute("aria-valuenow"),
+      ]);
+    expect(ringValues()).toEqual([
+      ["screen-recording-1205.mov", "42"],
+      ["shot.png", "0"],
+    ]);
+    act(() => progress(48000000));
+    expect(ringValues()).toEqual([
+      ["screen-recording-1205.mov", "94"],
+      ["shot.png", "0"],
+    ]);
+
+    const rows = Array.from(container.querySelectorAll<HTMLElement>(".chat__messages [data-msg-id]"));
+    expect(rows.map((r) => r.dataset.msgId)).toEqual(["c-1", "out-" + rows[1].dataset.msgId!.slice(4)]);
+    const row = outgoingRows(container)[0];
+    expect(row.dataset.state).toBe("sending");
+    expect(row.querySelector('[data-testid="outgoing-sending"]')?.textContent).toBe("傳送中…");
+    expect(row.querySelector('[data-testid="outgoing-file"]')?.textContent).toBe(
+      "screen-recording-1205.mov48.3 MB",
+    );
+    expect(row.querySelector("img.chat__msg-image")?.getAttribute("src")).toBe(
+      "data:image/png;base64,iVBORw==",
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("replaces the sending message with the stored one, never showing both", async () => {
+    vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-1");
+    const view = renderChat();
+    send.mockImplementation((_body, _atts, _rt, _ex, onPosted) => {
+      messages = [ownMessage("c-9", "here you go", ["att-1"])];
+      onPosted!("c-9");
+      return new Promise<void>(() => {});
+    });
+    fireEvent.change(view.container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [txtFile("rec.mov")] },
+    });
+    await waitFor(() => expect(previewCount(view.container)).toBe(1));
+    fireEvent.change(view.container.querySelector(".chat__input") as HTMLTextAreaElement, {
+      target: { value: "here you go" },
+    });
+    fireEvent.click(view.container.querySelector(".chat__send") as HTMLElement);
+
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(
+      Array.from(view.container.querySelectorAll<HTMLElement>(".chat__messages [data-msg-id]")).map(
+        (r) => r.dataset.msgId,
+      ),
+    ).toEqual(["c-9"]);
+  });
+
+  it.each([["upload"], ["post"]])(
+    "leaving the room during the %s and coming back after it lands shows the message once, with nothing left sending or unsaved",
+    async (phase) => {
+      let finishUpload: (id: string) => void = () => {};
+      vi.spyOn(api, "uploadAttachment").mockImplementation(
+        () => new Promise<string>((r) => (finishUpload = r)),
+      );
+      let finishPost: () => void = () => {};
+      send.mockImplementation(async (_body, _atts, _rt, _ex, onPosted) => {
+        if (phase === "post") await new Promise<void>((r) => (finishPost = r));
+        onPosted!("c-9");
+      });
+      const view = renderChat();
+      fireEvent.change(view.container.querySelector(".chat__file-input") as HTMLInputElement, {
+        target: { files: [txtFile("rec.mov")] },
+      });
+      await waitFor(() => expect(previewCount(view.container)).toBe(1));
+      fireEvent.click(view.container.querySelector(".chat__send") as HTMLElement);
+      await waitFor(() => expect(outgoingRows(view.container)).toHaveLength(1));
+
+      if (phase === "upload") view.unmount();
+      await act(async () => finishUpload("att-1"));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      if (phase === "post") {
+        view.unmount();
+        await act(async () => finishPost());
+      }
+      messages = [ownMessage("c-9", "", ["att-1"])];
+
+      const back = renderChat();
+      await waitFor(() => expect(hasRegisteredUnsavedWork()).toBe(false));
+      expect(outgoingRows(back.container)).toEqual([]);
+      expect(
+        Array.from(back.container.querySelectorAll<HTMLElement>(".chat__messages [data-msg-id]")).map(
+          (r) => r.dataset.msgId,
+        ),
+      ).toEqual(["c-9"]);
+    },
+  );
+
+  it("a sent message that never reaches the thread stops showing as sending after 10 seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-1");
+      send.mockImplementation(async (_body, _atts, _rt, _ex, onPosted) => onPosted!("c-9"));
+      const { container } = renderChat();
+      fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+        target: { files: [txtFile("rec.mov")] },
+      });
+      await waitFor(() => expect(previewCount(container)).toBe(1));
+      fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(outgoingRows(container).map((r) => r.dataset.state)).toEqual(["sending"]);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(outgoingRows(container)).toEqual([]);
+      expect(hasRegisteredUnsavedWork()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failed upload marks the message not sent with the resend button, and a resend delivers it", async () => {
+    const upload = vi
+      .spyOn(api, "uploadAttachment")
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue("att-2");
+    const { container } = renderChat();
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [bigFile("rec.mov", 50646630)] },
+    });
+    await waitFor(() => expect(previewCount(container)).toBe(1));
+    fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+
+    const resend = await waitFor(() => {
+      const el = container.querySelector<HTMLButtonElement>('[data-testid="outgoing-resend"]');
+      if (!el) throw new Error("not failed yet");
+      return el;
+    });
+    expect(resend.getAttribute("aria-label")).toBe("重新傳送");
+    expect(outgoingRows(container)[0].querySelector('[data-testid="outgoing-file"]')?.textContent).toBe(
+      "rec.mov未送出 · 48.3 MB",
+    );
+    expect(send).not.toHaveBeenCalled();
+
+    fireEvent.click(resend);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0][1]).toEqual([{ id: "att-2" }]);
+    expect(upload).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(outgoingRows(container)).toEqual([]));
+  });
+
+  it("resending a message whose file already uploaded sends the message again without uploading the file again", async () => {
+    const upload = vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-3");
+    vi.spyOn(api, "listChatAttachments").mockResolvedValue([]);
+    send.mockRejectedValueOnce(new Error("http 502"));
+    const { container } = renderChat();
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [txtFile("rec.mov")] },
+    });
+    await waitFor(() => expect(previewCount(container)).toBe(1));
+    fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+    const resend = await waitFor(() => {
+      const el = container.querySelector<HTMLButtonElement>('[data-testid="outgoing-resend"]');
+      if (!el) throw new Error("not failed yet");
+      return el;
+    });
+
+    fireEvent.click(resend);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1][1]).toEqual([{ id: "att-3" }]);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a resend finds the message already stored with the same file and sends nothing more", async () => {
+    vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-4");
+    const gallery = vi
+      .spyOn(api, "listChatAttachments")
+      .mockResolvedValue(
+        ownMessage("c-4", "", ["att-4"]).attachments.map((a) => ({
+          ...a,
+          messageId: "c-4",
+          from: "owner",
+          fromName: "",
+          to: "m1",
+          ts: Date.now() / 1000,
+        })),
+      );
+    send.mockRejectedValueOnce(new Error("timeout"));
+    const { container } = renderChat();
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [txtFile("rec.mov")] },
+    });
+    await waitFor(() => expect(previewCount(container)).toBe(1));
+    fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+    const resend = await waitFor(() => {
+      const el = container.querySelector<HTMLButtonElement>('[data-testid="outgoing-resend"]');
+      if (!el) throw new Error("not failed yet");
+      return el;
+    });
+
+    fireEvent.click(resend);
+    await waitFor(() => expect(outgoingRows(container)).toEqual([]));
+    expect(gallery.mock.calls).toEqual([["m1"]]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("deleting a failed message from its toolbar only takes it off the screen", async () => {
+    vi.spyOn(api, "uploadAttachment").mockRejectedValue(new Error("network"));
+    const { container } = renderChat();
+    fireEvent.change(container.querySelector(".chat__input") as HTMLTextAreaElement, {
+      target: { value: "沒送出去" },
+    });
+    fireEvent.change(container.querySelector(".chat__file-input") as HTMLInputElement, {
+      target: { files: [txtFile("rec.mov")] },
+    });
+    await waitFor(() => expect(previewCount(container)).toBe(1));
+    fireEvent.click(container.querySelector(".chat__send") as HTMLElement);
+    const del = await waitFor(() => {
+      const el = container.querySelector<HTMLButtonElement>('[data-testid="outgoing-message"] .chat__msg-delete');
+      if (!el) throw new Error("not failed yet");
+      return el;
+    });
+
+    fireEvent.click(del);
+    expect(outgoingRows(container)).toEqual([]);
+    expect((container.querySelector(".chat__input") as HTMLTextAreaElement).value).toBe("");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("removes ONE staged attachment without touching its siblings", async () => {
@@ -224,9 +525,9 @@ describe("ChatArea multi-attachment composer", () => {
     updateChatDraftAttachments("m1", () =>
       Array.from({ length: 12 }, (_, i) => ({
         key: `k${i}`,
-        dataUri: "data:text/plain;base64,aGk=",
+        file: new Blob(["hi"]),
+        previewUri: "",
         filename: `f${i}.txt`,
-        mime: "text/plain",
         size: 2,
         isImage: false,
       })),

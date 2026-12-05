@@ -216,8 +216,14 @@ import { suggestedRepliesPatchFields } from "./suggestedReplies";
 import { ownerToken, setToken } from "./auth";
 import { ApiError, parseRetryAfter } from "./errors";
 import { fetchDiffPair } from "./diff";
+import type { WireChatAttachmentInput } from "./wire";
 import type { DiffParams } from "../lib/diffLink";
-import { client, handleUnauthorized } from "./client";
+import {
+  apiErrorFromResponse,
+  client,
+  handleUnauthorized,
+  trackWriteInFlight,
+} from "./client";
 
 // Auth is cross-cutting and lives in ONE place each: owner-JWT sourcing
 // (localStorage `oc_token` + VITE_OC_TOKEN fallback) is api/auth.ts
@@ -974,6 +980,13 @@ function unwrap<T>(res: { data?: T }): T {
   return res.data as T;
 }
 
+/** Staged attachments → the wire's `{id}` references. The generated item type
+ * still lists `data_b64` because chat and task messages also take inline
+ * bytes; the cockpit never sends any. */
+function attachmentRefs(attachments: ChatAttachmentInput[]) {
+  return attachments.map((a) => ({ id: a.id })) as unknown as WireChatAttachmentInput[];
+}
+
 /** View answer input → the wire `ReplyCardAnswerPostDTO` body. POST (answer)
  * and PUT (重新決定) share the exact same body shape. An absent option list /
  * text is sent as its honest wire default (null / ""); attachments are omitted
@@ -996,10 +1009,7 @@ function toAnswerBody(answer: ReplyCardAnswerInput) {
     reply_excerpt: answer.replyExcerpt ?? "",
     ...(attachments.length > 0
       ? {
-          attachments: attachments.map((a) => ({
-            data_b64: a.dataB64,
-            ...(a.filename ? { filename: a.filename } : {}),
-          })),
+          attachments: attachmentRefs(attachments),
         }
       : {}),
   };
@@ -1717,7 +1727,7 @@ export const httpApi: Api = {
     replyTo?: string;
     replyExcerpt?: string;
     meta?: Record<string, unknown>;
-  }): Promise<void> {
+  }): Promise<string> {
     // POST /api/chat {to, body, attachments?} -> ChatPostReceiptDTO. The write
     // answers with a bounded receipt (T-91) — id, ts, to, attachments — not the
     // posted message. This list read "id, ts, attachments" while a draft kept
@@ -1728,14 +1738,12 @@ export const httpApi: Api = {
     // The chat thread reconciles via its own "chat" SSE topic,
     // exactly as it already did. The server still stamps from/id/ts from the
     // verified JWT sub. Addressing is by id (msg.to is a
-    // member id). Pasted images AND/OR picked files ride together as the
-    // generic `attachments` list of {data_b64, filename?, mime?} objects
-    // (data_b64 = data-URI or bare base64) — all on the SAME message; omitted
-    // when empty so a text-only post is unchanged. The old singular
-    // `attachment` field was removed server-side (beta — the list is the sole
-    // path, capped at 10 per message).
+    // member id). Pasted images AND/OR picked files, already uploaded, ride
+    // together as the `attachments` list of {id} references — all on the SAME
+    // message; omitted when empty so a text-only post is unchanged. The list
+    // is capped at 10 per message. Answers the new message's id.
     const attachments = msg.attachments ?? [];
-    await client.POST("/api/chat", {
+    const receipt = await client.POST("/api/chat", {
       body: {
         to: msg.to,
         body: msg.body,
@@ -1757,14 +1765,12 @@ export const httpApi: Api = {
         ...(msg.meta ? { meta: msg.meta } : {}),
         ...(attachments.length > 0
           ? {
-              attachments: attachments.map((a) => ({
-                data_b64: a.dataB64,
-                ...(a.filename ? { filename: a.filename } : {}),
-              })),
+              attachments: attachmentRefs(attachments),
             }
           : {}),
       },
     });
+    return unwrap(receipt).id;
   },
 
   async markChatRead(mark: {
@@ -2234,10 +2240,7 @@ export const httpApi: Api = {
         body: msg.body,
         ...(attachments.length > 0
           ? {
-              attachments: attachments.map((a) => ({
-                data_b64: a.dataB64,
-                ...(a.filename ? { filename: a.filename } : {}),
-              })),
+              attachments: attachmentRefs(attachments),
             }
           : {}),
       },
@@ -2799,24 +2802,47 @@ export const httpApi: Api = {
     );
   },
 
-  async uploadAttachment(file: Blob, filename: string): Promise<string> {
-    // FileReader rather than Blob.arrayBuffer, for the same cross-realm reason
-    // as updateMemberAvatar.
-    const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(reader.error ?? new Error("failed to read file"));
-      reader.onload = () => resolve(reader.result as ArrayBuffer);
-      reader.readAsArrayBuffer(file);
+  uploadAttachment(
+    file: Blob,
+    filename: string,
+    onProgress?: (sentBytes: number) => void,
+  ): Promise<string> {
+    // XMLHttpRequest rather than the fetch client: fetch reports no upload
+    // progress. Auth, 401 and the error envelope are handled the way the
+    // client middleware handles them.
+    const path = `/api/chat/attachments?filename=${encodeURIComponent(filename)}`;
+    return new Promise<string>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const settled = trackWriteInFlight();
+      xhr.open("POST", path);
+      const token = ownerToken();
+      if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.onprogress = (e) => onProgress?.(e.loaded);
+      xhr.onload = () => {
+        settled();
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          // Not JSON — an error keeps the honest empties; a 2xx is refused below.
+        }
+        if (xhr.status === 401) handleUnauthorized();
+        if (xhr.status < 200 || xhr.status >= 300) {
+          reject(apiErrorFromResponse(xhr.status, "POST", path, body));
+          return;
+        }
+        const id = (body as { id?: unknown } | null)?.id;
+        if (typeof id === "string") resolve(id);
+        else reject(new Error(`upload answered no attachment id for POST ${path}`));
+      };
+      xhr.onerror = () => {
+        settled();
+        reject(new TypeError(`network error for POST ${path}`));
+      };
+      xhr.onabort = xhr.onerror;
+      xhr.send(file);
     });
-    const wire = unwrap(
-      await client.POST("/api/chat/attachments", {
-        params: { query: { filename } },
-        headers: { "Content-Type": "application/octet-stream" },
-        body: bytes as unknown as string,
-        bodySerializer: (body) => body as unknown as BodyInit,
-      }),
-    );
-    return wire.id;
   },
 
   async listSharedDocs(): Promise<SharedDocView[]> {

@@ -44,7 +44,7 @@
 import type { PendingAttachment } from "../hooks/useAttachmentStaging";
 
 /** A saved composer draft for one peer: the text plus the staged attachments
- * (held as the same fully-serializable `PendingAttachment` the composer uses). */
+ * (held as the same `PendingAttachment` the composer uses). */
 export interface ChatDraft {
   text: string;
   attachments: PendingAttachment[];

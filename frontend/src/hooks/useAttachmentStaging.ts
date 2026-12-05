@@ -34,10 +34,11 @@ export const ATTACH_ACCEPT =
 /** ONE staged attachment held in a composer until the message is sent (or
  * cleared/removed). The clipboard-paste, attach-button and drag-drop paths all
  * funnel into this ONE shape; several may be staged at once (files + images
- * mixed) and are sent together on the SAME message. `dataUri` is a
- * `data:<mime>;base64,…` string (what FileReader.readAsDataURL yields), `size`
- * is the raw decoded byte estimate, `key` is a client-side list identity (for
- * React keys + per-item removal — duplicate filenames are legal).
+ * mixed) and are sent together on the SAME message. `file` is what gets
+ * uploaded; `previewUri` is a `data:` URI read for an image's thumbnail and ""
+ * for any other file, which is never read into memory. `key` is a client-side
+ * list identity (for React keys + per-item removal — duplicate filenames are
+ * legal).
  *
  * ⚠️ THERE IS NO `target` FIELD ANY MORE, AND THAT IS THE POINT (T-48, R13-2).
  * A row used to be stamped with the room it was picked for, because every room's
@@ -46,21 +47,18 @@ export const ATTACH_ACCEPT =
  * this?" is answered by where it is, not by a field somebody has to compare. */
 export interface PendingAttachment {
   key: string;
-  dataUri: string;
+  file: Blob;
+  previewUri: string;
   filename: string;
   size: number;
   isImage: boolean;
+  /** Set when the file came back from a message that was not sent, whose
+   * upload had already landed. */
+  uploadedId?: string;
 }
 
 // Monotonic client-side key mint for staged attachments.
 let pendingAttachmentSeq = 0;
-
-/** Estimate raw decoded byte size from a data-URI's base64 body. */
-function estimateDataUriBytes(dataUri: string): number {
-  const b64 = dataUri.split(",", 2)[1] ?? "";
-  const padding = b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0;
-  return Math.floor((b64.length * 3) / 4) - padding;
-}
 
 /** Human-readable size for a staged file chip (e.g. "12 KB", "3.4 MB"). */
 export function formatAttachmentSize(bytes: number): string {
@@ -73,9 +71,9 @@ export function formatAttachmentSize(bytes: number): string {
  * files are written into, not a label they are compared against.
  *
  * 🔴 THIS HOOK HAS NO `await`, AND THAT IS WHY THE SLOT HAD TO BE DURABLE.
- * `stageFile` hands the file to `FileReader` and returns; the commit happens
- * later, inside `reader.onload`. Reading a 100 MB drop or a large pasted
- * screenshot takes SECONDS, and the surface that picked it can be gone by then
+ * `stageFile` hands an image to `FileReader` and returns; its thumbnail lands
+ * later, inside `reader.onload`. Reading a large pasted screenshot takes
+ * SECONDS, and the surface that picked it can be gone by then
  * — a different conversation on screen, or no conversation at all because the
  * page was left. The measured results of putting that list in component state
  * were a file appearing in the wrong room's composer (R9-1), a file destroyed
@@ -99,7 +97,7 @@ export interface AttachmentStaging {
    * null when none. */
   attachError: string | null;
   /** The ONE multi-file funnel: paste, picker and drag-drop all go through
-   * here, one FileReader per file. */
+   * here. */
   stageFiles: (files: File[]) => void;
   /** Paste handler: stage EVERY image/* item on the clipboard (a multi-image
    * paste stages them all). A paste with no image falls through untouched. */
@@ -204,12 +202,11 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
   const stored = useDraftStoreSlot(perMount ? null : target);
   const slot = perMount ? ephemeral : stored;
 
-  // Size-check (image ≤ 20 MB, other ≤ 100 MB, mirroring the backend), read a
-  // File → data-URI, and APPEND it to the staged attachments. Over-size →
-  // surface an error, skip the file; over the COUNT cap → surface an error, drop the
-  // overflow (the ones that fit stay). The count guard lives INSIDE the
-  // functional update because FileReader completions land asynchronously —
-  // checking a stale snapshot would race a multi-file batch past the cap.
+  // Size-check (image ≤ 20 MB, other ≤ 100 MB, mirroring the backend) and
+  // APPEND the file to the staged attachments in pick order; an image's
+  // thumbnail is read afterwards and filled into its row. Over-size → surface
+  // an error, skip the file; over the COUNT cap → surface an error, drop the
+  // overflow (the ones that fit stay).
   function stageFile(file: File) {
     // Captured at PICK time: this is the slot the owner was composing into when
     // they chose the file, and the commit below writes into THAT slot whatever
@@ -218,40 +215,43 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
     const filename = file.name || pastedImageName(file.type);
     const isImage = attachmentMimeForName(filename).startsWith("image/");
     const limit = isImage ? CHAT_IMAGE_MAX_BYTES : CHAT_FILE_MAX_BYTES;
-    const refusedAsTooLarge = (size: number): boolean => {
-      if (size <= limit) return false;
+    if (file.size > limit) {
       pickedInto.setError(
         isImage
           ? t.chat.imageTooLarge
           : t.chat.attachTooLarge(Math.round(limit / (1024 * 1024))),
       );
-      return true;
+      return;
+    }
+    const attachment: PendingAttachment = {
+      key: `pa-${++pendingAttachmentSeq}`,
+      file,
+      previewUri: "",
+      filename,
+      size: file.size,
+      isImage,
     };
-    // Checked before reading too: a phone video can be gigabytes, and reading
-    // it into a data-URI first can kill the tab before any message shows.
-    if (refusedAsTooLarge(file.size)) return;
+    let refused = false;
+    pickedInto.update((prev) => {
+      if (prev.length >= CHAT_MAX_ATTACHMENTS) {
+        refused = true;
+        return prev;
+      }
+      return [...prev, attachment];
+    });
+    if (refused) {
+      pickedInto.setError(t.chat.attachTooMany(CHAT_MAX_ATTACHMENTS));
+      return;
+    }
+    if (!isImage) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const dataUri = typeof reader.result === "string" ? reader.result : "";
-      if (!dataUri) return;
-      const size = estimateDataUriBytes(dataUri);
-      if (refusedAsTooLarge(size)) return;
-      const attachment: PendingAttachment = {
-        key: `pa-${++pendingAttachmentSeq}`,
-        filename,
-        dataUri,
-        size,
-        isImage,
-      };
-      let refused = false;
-      pickedInto.update((prev) => {
-        if (prev.length >= CHAT_MAX_ATTACHMENTS) {
-          refused = true;
-          return prev;
-        }
-        return [...prev, attachment];
-      });
-      if (refused) pickedInto.setError(t.chat.attachTooMany(CHAT_MAX_ATTACHMENTS));
+      const previewUri = typeof reader.result === "string" ? reader.result : "";
+      pickedInto.update((prev) =>
+        prev.some((a) => a.key === attachment.key)
+          ? prev.map((a) => (a.key === attachment.key ? { ...a, previewUri } : a))
+          : prev,
+      );
     };
     reader.readAsDataURL(file);
   }

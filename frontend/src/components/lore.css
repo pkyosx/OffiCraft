@@ -880,8 +880,7 @@ button.lore-row__status-icon--staged {
   max-height: 320px;
   overflow-y: auto;
 }
-.lore-row__editor-error,
-.lore-row__message-error {
+.lore-row__editor-error {
   font-size: 12px;
   color: var(--color-danger);
 }

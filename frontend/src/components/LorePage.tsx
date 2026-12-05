@@ -37,7 +37,6 @@ import { useI18n } from "../i18n";
 import { taskTypeLabel } from "../lib/taskTypeLabel";
 import { api, viewerMaySetLoreScope } from "../api";
 import type {
-  ChatAttachmentInput,
   LoreBudgetTargetView,
   LoreEntryEdit,
   LoreEntryPageView,
@@ -83,6 +82,14 @@ import {
 import { Avatar } from "./Avatar";
 import { MemberChatChip, MemberChip } from "./MemberChip";
 import { OWNER_ID } from "../lib/ownerUnread";
+import {
+  discardOutgoing,
+  retryOutgoing,
+  sendOutgoing,
+  useOutgoing,
+  type OutgoingTransport,
+} from "../lib/outbox";
+import { OutgoingBubble } from "./OutgoingAttachments";
 import { HeadingBody } from "./ChatGroupHeading";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { DocumentHistoryWindows } from "./DocumentHistoryEntry";
@@ -2511,8 +2518,6 @@ function LoreMessageBox({
   const isMobile = useIsMobile();
   const suggestedReplies = useSuggestedRepliesLoreMessage();
   const [draft, setDraft] = useState("");
-  const [sending, setSending] = useState(false);
-  const [failed, setFailed] = useState(false);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isComposingRef = useRef(false);
@@ -2524,8 +2529,9 @@ function LoreMessageBox({
     removeAttachment,
     clearAttachments,
   } = useAttachmentStaging(STAGING_TARGET_PER_MOUNT);
+  const slot = `lore-message:${entryId}`;
+  const outgoing = useOutgoing<null>(slot);
   const canSend =
-    !sending &&
     recipient.roster === undefined &&
     (draft.trim().length > 0 || pendingAttachments.length > 0);
   const placeholder =
@@ -2539,29 +2545,33 @@ function LoreMessageBox({
     if (boxRef.current) autosizeTextarea(boxRef.current);
   }, [draft]);
 
-  async function send() {
+  function messageTransport(): OutgoingTransport<null> {
+    const to = recipient.id;
+    return {
+      deliver: async (m, ids) => {
+        await api.postChat({
+          to,
+          body: `[LoreID=${entryId}] ${m.text}`,
+          meta: { lore_entry_id: entryId },
+          ...(ids.length > 0 ? { attachments: ids.map((id) => ({ id })) } : {}),
+        });
+      },
+      alreadyDelivered: async (ids) =>
+        (await api.listChatAttachments(to)).some(
+          (a) => a.from === OWNER_ID && ids.includes(a.id),
+        ),
+    };
+  }
+
+  function send() {
     if (!canSend) return;
-    const attachments: ChatAttachmentInput[] = pendingAttachments.map((a) => ({
-      dataB64: a.dataUri,
-      ...(a.filename ? { filename: a.filename } : {}),
-    }));
-    setSending(true);
-    try {
-      await api.postChat({
-        to: recipient.id,
-        body: `[LoreID=${entryId}] ${draft.trim()}`,
-        meta: { lore_entry_id: entryId },
-        ...(attachments.length > 0 ? { attachments } : {}),
-      });
-      setDraft("");
-      clearAttachments();
-      setFailed(false);
-    } catch (e) {
-      console.warn("LorePage: lore message failed", e);
-      setFailed(true);
-    } finally {
-      setSending(false);
-    }
+    sendOutgoing(
+      slot,
+      { text: draft.trim(), files: pendingAttachments, payload: null },
+      messageTransport(),
+    );
+    setDraft("");
+    clearAttachments();
   }
 
   function onKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -2573,6 +2583,19 @@ function LoreMessageBox({
 
   return (
     <div className="lore-row__message" data-testid="lore-message-box">
+      {outgoing.length > 0 && (
+        <div className="task-card__outgoing">
+          {outgoing.map((m) => (
+            <OutgoingBubble
+              key={m.id}
+              message={m}
+              body={<Markdown source={m.text} className="chat__msg-text doc-md" breaks />}
+              onResend={() => retryOutgoing(slot, m.id, messageTransport())}
+              onDiscard={() => discardOutgoing(slot, m.id)}
+            />
+          ))}
+        </div>
+      )}
       {(pendingAttachments.length > 0 || attachError) && (
         <ComposerAttachmentPreview
           pendingAttachments={pendingAttachments}
@@ -2595,7 +2618,6 @@ function LoreMessageBox({
           className="chat__attach"
           aria-label={t.chat.attachLabel}
           title={t.chat.attachLabel}
-          disabled={sending}
           data-testid="lore-msg-attach"
           onClick={() => fileInputRef.current?.click()}
         >
@@ -2606,7 +2628,6 @@ function LoreMessageBox({
           className="chat__input"
           rows={1}
           value={draft}
-          disabled={sending}
           placeholder={placeholder}
           aria-label={placeholder}
           data-testid="lore-msg-input"
@@ -2641,11 +2662,6 @@ function LoreMessageBox({
           boxRef.current?.focus();
         }}
       />
-      {failed && (
-        <div className="lore-row__message-error" role="status" data-testid="lore-msg-failed">
-          {t.tasks.messageError}
-        </div>
-      )}
     </div>
   );
 }

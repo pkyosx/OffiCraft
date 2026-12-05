@@ -105,11 +105,17 @@ import {
 } from "../hooks/useAttachmentStaging";
 import {
   clearChatDraft,
-  getChatDraft,
   openDraftAttachErrorScope,
-  restoreChatDraft,
   taskMessageDraftKey,
 } from "../lib/chatDraftStore";
+import {
+  discardOutgoing,
+  retryOutgoing,
+  sendOutgoing,
+  useOutgoing,
+  type OutgoingTransport,
+} from "../lib/outbox";
+import { OutgoingBubble } from "./OutgoingAttachments";
 import { useDraftText } from "../hooks/useDraftText";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { appendSuggestion, SuggestedReplies } from "./SuggestedReplies";
@@ -527,7 +533,7 @@ export function TaskCard({
   // reply-card controls, attachment thumbnails (img[role=button] → Lightbox,
   // T-5e8a), markdown links, modals — do their own job, never flip the card.
   function onCardToggleClick(e: React.MouseEvent<HTMLElement>) {
-    if (isCardToggleClick(e)) setExpanded((v) => !v);
+    if (isCardToggleClick(e, ".task-card__outgoing")) setExpanded((v) => !v);
   }
 
   // 🔴 T-6630 ③ — collapsing the WHOLE task must leave you looking at that task.
@@ -1116,8 +1122,6 @@ export function TaskCard({
   // ── message box (owner → executor) ─────────────────────────────────────────
   const draftKey = taskMessageDraftKey(task.id);
   const [draft, setDraft] = useDraftText(draftKey);
-  const [sending, setSending] = useState(false);
-  const [msgError, setMsgError] = useState(false);
   const isComposingRef = useRef(false);
   // Phone viewport → Enter inserts a newline, send button sends (same rule as
   // the chat composer; no physical keyboard means Shift+Enter is impossible).
@@ -1157,9 +1161,7 @@ export function TaskCard({
   useEffect(() => openDraftAttachErrorScope(draftKey), [draftKey]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canSend =
-    !sending &&
-    !unassigned &&
-    (draft.trim().length > 0 || pendingAttachments.length > 0);
+    !unassigned && (draft.trim().length > 0 || pendingAttachments.length > 0);
 
   // Multi-line message box (Enter sends, Shift+Enter breaks a line — same as
   // the chat composer / ReplyComposer): auto-grow the textarea to the draft so
@@ -1169,29 +1171,38 @@ export function TaskCard({
     if (draftRef.current) autosizeTextarea(draftRef.current);
   }, [draft]);
 
-  async function sendMessage() {
+  const outgoing = useOutgoing<null>(draftKey);
+
+  function messageTransport(): OutgoingTransport<null> {
+    const executorId = task.executorId;
+    return {
+      deliver: (m, ids) =>
+        onSendMessage(
+          task.id,
+          m.text,
+          ids.map((id) => ({ id })),
+        ),
+      alreadyDelivered: async (ids) =>
+        executorId !== "" &&
+        (await api.listChatAttachments(executorId)).some(
+          (a) => a.from === OWNER_ID && ids.includes(a.id),
+        ),
+    };
+  }
+
+  function sendMessage() {
     if (!canSend) return;
-    const attachments: ChatAttachmentInput[] = pendingAttachments.map((a) => ({
-      dataB64: a.dataUri,
-      ...(a.filename ? { filename: a.filename } : {}),
-    }));
-    // Cleared before the send, as the chat composer does: a box remounted while
-    // the request is in flight must not show (and resend) the text it carries.
-    const snapshot = getChatDraft(draftKey);
-    const body = linkMentions(draft.trim(), mentionRoster.candidates);
-    setSending(true);
+    sendOutgoing(
+      draftKey,
+      {
+        text: linkMentions(draft.trim(), mentionRoster.candidates),
+        files: pendingAttachments,
+        payload: null,
+      },
+      messageTransport(),
+    );
     clearChatDraft(draftKey);
     clearAttachments();
-    try {
-      await onSendMessage(task.id, body, attachments);
-      setMsgError(false);
-    } catch (e) {
-      console.warn("TaskCard: message send failed", e);
-      if (snapshot) restoreChatDraft(draftKey, snapshot);
-      setMsgError(true);
-    } finally {
-      setSending(false);
-    }
   }
 
   function onMsgKeyDown(e: React.KeyboardEvent<HTMLTextAreaElement>) {
@@ -2310,6 +2321,21 @@ export function TaskCard({
       {/* Staged-attachment preview strip — same markup/classes as the chat
        * composer / ReplyComposer (office.css, already imported by TasksPage):
        * one visual language for "composing a message". */}
+      {/* A sent message shows here, in the executor's chat look, until the
+       * server has it: this card has no thread of its own to put it in. */}
+      {outgoing.length > 0 && (
+        <div className="task-card__outgoing">
+          {outgoing.map((m) => (
+            <OutgoingBubble
+              key={m.id}
+              message={m}
+              body={<Markdown source={m.text} className="chat__msg-text doc-md" breaks />}
+              onResend={() => retryOutgoing(draftKey, m.id, messageTransport())}
+              onDiscard={() => discardOutgoing(draftKey, m.id)}
+            />
+          ))}
+        </div>
+      )}
       {!executorHasLeft && (pendingAttachments.length > 0 || attachError) && (
         <ComposerAttachmentPreview
           pendingAttachments={pendingAttachments}
@@ -2348,7 +2374,7 @@ export function TaskCard({
             className="chat__input"
             rows={1}
             value={draft}
-            disabled={unassigned || sending}
+            disabled={unassigned}
             placeholder={t.tasks.messagePlaceholder(
               unassigned
                 ? t.tasks.unassigned
@@ -2405,15 +2431,13 @@ export function TaskCard({
           }}
         />
       )}
-      {msgError && <div className="task-card__error">{t.tasks.messageError}</div>}
 
       {/* ── description (v5, owner 2026-07-17「task details 應該在回覆訊息的
            下面」): the 詳細敘述 sits BELOW the 傳訊息給 ○○… composer — the
            owner's "回覆訊息" is the message box, and his ruling moved ONLY this
            block (the meta column 任務類型/負責人/建立者 stays up in the head; the
            workflow's embedded reply cards are untouched). Placed after the
-           composer's own msgError so the send-failure notice stays attached to
-           the box it belongs to, and before the workflow so the timeline keeps
+           composer, and before the workflow so the timeline keeps
            the card's tail. Still EXPANDED-ONLY — the collapsed card stays
            compact — and still hydrated from the full task, so it appears once
            detail lands. ── */}

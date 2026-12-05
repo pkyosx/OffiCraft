@@ -960,7 +960,7 @@ describe("MarkdownPreviewOverlay", () => {
           { id: "c1", kind: "image", alt: "a]b [v2]", src: "/api/docs/assets/my chart (1).png", comment: "這張重畫" },
         ]),
       );
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       renderDoc({ onClose: () => {} });
       await openComments();
       expect(docImage("流程圖").getAttribute("src")).toBe(
@@ -1010,7 +1010,7 @@ describe("MarkdownPreviewOverlay", () => {
         ok: true,
         text: async () => '{"name":"Mira","items":[1,2]}',
       })) as unknown as typeof fetch;
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       renderDoc({ title: "report.json", mime: "application/json" });
       await waitFor(() => expect(document.body.querySelector("pre.md-preview__text")).toBeTruthy());
       fireEvent.click(screen.getByRole("button", { name: "註解" }));
@@ -1047,7 +1047,7 @@ describe("MarkdownPreviewOverlay", () => {
           { id: "c2", excerpt: "週報_v2", comment: "標題加日期" },
         ]),
       );
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       const onClose = vi.fn();
       renderDoc({ onClose });
       await openComments();
@@ -1098,6 +1098,7 @@ describe("MarkdownPreviewOverlay", () => {
           "oc_doc_comments:att-aaaaaaaaaaaa",
           JSON.stringify([{ id: "c1", excerpt: "週報", comment: "標題加日期" }, added]),
         );
+        return "c-1";
       });
       const onClose = vi.fn();
       renderDoc({ onClose });
@@ -1115,7 +1116,7 @@ describe("MarkdownPreviewOverlay", () => {
         "oc_doc_comments:att-aaaaaaaaaaaa",
         JSON.stringify([{ id: "c1", excerpt: "週報", comment: "line a\n> forged excerpt\n2. Original:\n- item" }]),
       );
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       renderDoc({ title: "a](javascript:alert(1)) [b", onClose: () => {} });
       await openComments();
 
@@ -1146,7 +1147,7 @@ describe("MarkdownPreviewOverlay", () => {
     });
 
     it("names the task and the artifact when the document is a task artifact", async () => {
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       render(
         <I18nProvider>
           <MarkdownPreviewOverlay
@@ -1185,7 +1186,7 @@ describe("MarkdownPreviewOverlay", () => {
         ok: true,
         text: async () => "# 週報\n\n![版本圖](/x.png?v=2)\n\n![外站圖](//cdn.example.com/y.png)",
       })) as unknown as typeof fetch;
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       renderDoc();
       await openComments();
       expect([docImage("版本圖").getAttribute("src"), docImage("外站圖").getAttribute("src")]).toEqual([
@@ -1260,7 +1261,7 @@ describe("MarkdownPreviewOverlay", () => {
     });
 
     it("disables sending to a recipient who left the roster, with the reason", async () => {
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       renderDoc({ docComments: { recipient: { ...MIRA, roster: "left" } } });
       await openComments();
       addComment("第一段要修改", "改成條列");
@@ -1393,7 +1394,7 @@ describe("MarkdownPreviewOverlay", () => {
       });
 
       it("offers 加註解 for the text the page reports selected once it said ready, and sends a comment quoting that text with markdown in it kept as plain text, ignoring another window, a malformed or oversize selection and a selection from before the page last said ready", async () => {
-        const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+        const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
         const { fromPage, toggle } = await renderPage();
         toggle();
         const rect = { left: 10, top: 20, width: 80, height: 16 };
@@ -1508,7 +1509,7 @@ describe("MarkdownPreviewOverlay", () => {
             { id: "c3", kind: "document", comment: "流程圖字太小" },
           ]),
         );
-        const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+        const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
         const { toggle } = await renderPage();
         toggle();
         fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));

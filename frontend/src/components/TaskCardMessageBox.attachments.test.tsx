@@ -118,6 +118,9 @@ describe("task card message box — attachments", () => {
   it("send carries ALL staged attachments on the API call, alongside the body", async () => {
     __injectMockTask(mkTask({}));
     const spy = vi.spyOn(api, "postTaskMessage");
+    const upload = vi
+      .spyOn(api, "uploadAttachment")
+      .mockImplementation(async (_file, name) => `att-${name}`);
     const { container, findByTestId } = renderPage();
     await findByTestId("task-msg-attach");
     const fileInput = container.querySelector(
@@ -135,13 +138,14 @@ describe("task card message box — attachments", () => {
     await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
     const [id, msg] = spy.mock.calls[0];
     expect(id).toBe("task-att-1");
-    expect(msg.body).toBe("附上檔案");
-    expect(msg.attachments).toHaveLength(2);
-    expect(Object.keys(msg.attachments![0]).sort()).toEqual(["dataB64", "filename"]);
-    expect(msg.attachments![0].filename).toBe("a.png");
-    expect(msg.attachments![0].dataB64.startsWith("data:image/png")).toBe(true);
-    expect(Object.keys(msg.attachments![1]).sort()).toEqual(["dataB64", "filename"]);
-    expect(msg.attachments![1].filename).toBe("b.txt");
+    expect(msg).toEqual({
+      body: "附上檔案",
+      attachments: [{ id: "att-a.png" }, { id: "att-b.txt" }],
+    });
+    expect(upload.mock.calls.map(([file, name]) => [(file as File).name, name])).toEqual([
+      ["a.png", "a.png"],
+      ["b.txt", "b.txt"],
+    ]);
   });
 
   it("a successful send clears the staged attachments AND the draft", async () => {

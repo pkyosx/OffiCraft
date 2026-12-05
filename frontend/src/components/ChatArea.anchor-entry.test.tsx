@@ -282,7 +282,7 @@ vi.mock("../api", () => ({
     markChatRead: async (b: { peer: string; lastReadTs: number }) => {
       markReads.push(b.lastReadTs);
     },
-    postChat: async () => ({}),
+    postChat: async () => "",
     subscribeEvents: (fn: (topic: string, delta?: SseDelta) => void) => {
       sinks.push(fn);
       return () => {

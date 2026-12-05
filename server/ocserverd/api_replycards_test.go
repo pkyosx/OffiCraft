@@ -2004,6 +2004,42 @@ func TestApplyReplyCardAnswer(t *testing.T) {
 			t.Fatalf("card changed after invalid answer = %#v", stored)
 		}
 	})
+
+	t.Run("an attachment carrying inline data_b64 answers 400 naming the upload route and stores nothing", func(t *testing.T) {
+		api, _, d, owner := newAPITestServer(t)
+		card := ReplyCard{
+			ID: "rc-1", FromMember: "kip", Kind: replyCardKindDecision,
+			Summary: "choose", Options: []ReplyCardOption{{Text: "yes"}},
+			SelectMode: "single", Status: "waiting", CreatedTS: 12,
+		}
+		if err := d.PutReplyCard(card); err != nil {
+			t.Fatalf("PutReplyCard: %v", err)
+		}
+		dashboard := apiTestListen(t, api, "")
+		var req *http.Request
+		taskTestUnderCaller(t, api, d, owner, func(r *http.Request) {
+			req = r
+			r.Body = io.NopCloser(strings.NewReader(
+				`{"text":"go","attachments":[{"filename":"answer.txt","data_b64":"aGVsbG8="}]}`))
+		})
+		rec := httptest.NewRecorder()
+		api.applyReplyCardAnswer(rec, req, card, firstAnswerGate)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("applyReplyCardAnswer status = %d, want 400 (%s)", rec.Code, rec.Body.String())
+		}
+		apiWantError(t, apiTestDecodeJSONBody(t, rec), "validation_error",
+			"an answer attachment must reference an uploaded file by id; inline data_b64 is not "+
+				"accepted here (upload it first via POST /api/chat/attachments or ocagent upload, "+
+				"then send its id)")
+		dashboard.wantFrames()
+		if blobs := dalStoredBlobIDs(t, d); len(blobs) != 0 {
+			t.Fatalf("a refused answer stored blobs %v", blobs)
+		}
+		stored, err := d.GetReplyCard(card.ID)
+		if err != nil || stored == nil || stored.Status != "waiting" {
+			t.Fatalf("card after refused answer = %#v, %v", stored, err)
+		}
+	})
 }
 
 func TestReleaseCardHold(t *testing.T) {
@@ -2228,62 +2264,6 @@ func TestAnsweringACardAnnouncesOnlyAfterTheWriteLands(t *testing.T) {
 // that also releases the step and the task, and nothing in this package ever
 // sent an answer carrying inline bytes, so the callsite could stop passing them
 // and every test still passed.
-func TestAnsweringACardStoresItsInlineAttachment(t *testing.T) {
-	api, _, d, _ := newAPITestServer(t)
-	task := dalTestTask("T-1")
-	task.Status = TaskStatusWaitingOwner
-	task.WaitingReason = ""
-	task.ClosedTS = 0
-	step := dalTestStep("ts-1", task.ID)
-	step.Status = StepStatusWaitingOwner
-	step.ReplyCardID = "rc-1"
-	card := ReplyCard{
-		ID: "rc-1", FromMember: "kip", Kind: "decision",
-		Status: replyCardStatusWaiting, TaskID: task.ID, TaskStepID: step.ID,
-	}
-	for _, w := range []func() error{
-		func() error { return d.PutTask(task) },
-		func() error { return d.PutTaskStep(step) },
-		func() error { return d.PutReplyCard(card) },
-	} {
-		if err := w(); err != nil {
-			t.Fatalf("seed: %v", err)
-		}
-	}
-
-	rec := answerCard(t, api, "rc-1", map[string]any{
-		"text": "go",
-		"attachments": []map[string]any{
-			{"filename": "answer.txt", "mime": "text/plain", "data_b64": "aGVsbG8="},
-		},
-	})
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("answer: %d %s", rec.Code, rec.Body.String())
-	}
-	blobs := dalStoredBlobIDs(t, d)
-	if len(blobs) != 1 {
-		t.Fatalf("the answer's blob must be stored: got %v", blobs)
-	}
-	stored, err := d.GetReplyCard("rc-1")
-	if err != nil || stored == nil {
-		t.Fatalf("card: %#v, %v", stored, err)
-	}
-	if len(stored.AnswerAttachments) != 1 {
-		t.Fatalf("the card must name its answer blob: %#v", stored.AnswerAttachments)
-	}
-	ref, _ := stored.AnswerAttachments[0].(map[string]any)
-	if ref["id"] != blobs[0] || ref["filename"] != "answer.txt" {
-		t.Fatalf("the card's ref must name the stored blob: ref=%#v stored=%v", ref, blobs)
-	}
-	// The release still happened in the same write — the attachment rides the
-	// transaction, it does not replace it.
-	if got, err := d.GetTask("T-1"); err != nil || got == nil ||
-		got.Status != TaskStatusInProgress {
-		t.Fatalf("task after an answer with an attachment = %#v, %v", got, err)
-	}
-}
-
 func TestExpireWaitingCards(t *testing.T) {
 	t.Run("the sweep expires only selected waiting cards and publishes their terminal state", func(t *testing.T) {
 		api, _, d, _ := newAPITestServer(t)
@@ -2631,6 +2611,102 @@ func TestHandleAnswerReplyCardApiReplyCardsCardIdAnswerPost(t *testing.T) {
 		wantPushed()
 		wantWaiting(t, h, owner, cardID)
 	})
+
+	t.Run("an answer naming an uploaded file stores that file's reference and releases the step in the same write", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		task := dalTestTask("T-1")
+		task.Status = TaskStatusWaitingOwner
+		task.WaitingReason = ""
+		task.ClosedTS = 0
+		step := dalTestStep("ts-1", task.ID)
+		step.Status = StepStatusWaitingOwner
+		step.ReplyCardID = "rc-1"
+		card := ReplyCard{
+			ID: "rc-1", FromMember: "kip", Kind: "decision",
+			Status: replyCardStatusWaiting, TaskID: task.ID, TaskStepID: step.ID,
+		}
+		name := "answer.txt"
+		for _, w := range []func() error{
+			func() error { return d.PutTask(task) },
+			func() error { return d.PutTaskStep(step) },
+			func() error { return d.PutReplyCard(card) },
+			func() error {
+				return d.PutChatAttachment(ChatAttachment{
+					ID: "att-000000000001", Mime: "text/plain", Data: []byte("hello"), Filename: &name,
+				})
+			},
+		} {
+			if err := w(); err != nil {
+				t.Fatalf("seed: %v", err)
+			}
+		}
+
+		rec := answerCard(t, api, "rc-1", map[string]any{
+			"text":        "go",
+			"attachments": []map[string]any{{"id": "att-000000000001"}},
+		})
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("answer: %d %s", rec.Code, rec.Body.String())
+		}
+		stored, err := d.GetReplyCard("rc-1")
+		if err != nil || stored == nil {
+			t.Fatalf("card: %#v, %v", stored, err)
+		}
+		if !reflect.DeepEqual(stored.AnswerAttachments, []any{
+			map[string]any{"id": "att-000000000001", "mime": "text/plain", "filename": "answer.txt"},
+		}) {
+			t.Fatalf("stored answer attachments = %#v", stored.AnswerAttachments)
+		}
+		if blobs := dalStoredBlobIDs(t, d); !reflect.DeepEqual(blobs, []string{"att-000000000001"}) {
+			t.Fatalf("blobs after the answer = %v", blobs)
+		}
+		if got, err := d.GetTask("T-1"); err != nil || got == nil ||
+			got.Status != TaskStatusInProgress {
+			t.Fatalf("task after an answer with an attachment = %#v, %v", got, err)
+		}
+	})
+
+	t.Run("an answer naming a file id that was never uploaded answers 400 and leaves the card waiting", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
+		cardID := openSingle(t, h, agent)
+		dashboard := apiTestListen(t, api, "")
+
+		status, data := apiJSON(t, h, "POST", "/api/reply-cards/"+cardID+"/answer", owner,
+			`{"text":"see this","attachments":[{"id":"att-nosuchblob"}]}`)
+
+		if status != http.StatusBadRequest {
+			t.Fatalf("want 400, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "validation_error", "attachment 'att-nosuchblob' not found")
+		dashboard.wantFrames()
+		wantWaiting(t, h, owner, cardID)
+	})
+
+	for _, shape := range windowDALShapes {
+		t.Run(shape+": an attachment deleted after the handler read it answers 400 and leaves the card waiting", func(t *testing.T) {
+			d, hook, path := windowDAL(t, shape)
+			api, h, _, owner := newAPITestServerOn(t, d)
+			agent := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
+			cardID := openSingle(t, h, agent)
+			_, uploaded := apiJSON(t, h, "POST", "/api/chat/attachments", owner,
+				`{"filename":"report.txt","data_b64":"aGVsbG8="}`)
+			attachmentID, _ := uploaded["id"].(string)
+			hook.execAfterRead(t, path, "FROM chat_attachment WHERE id",
+				`DELETE FROM chat_attachment WHERE id = ?`, attachmentID)
+
+			status, data := windowJSON(t, h, "POST", "/api/reply-cards/"+cardID+"/answer", owner,
+				`{"text":"see this","attachments":[{"id":"`+attachmentID+`"}]}`)
+
+			hook.wantFiredOnce(t)
+			if status != http.StatusBadRequest {
+				t.Fatalf("want 400, got %d (%v)", status, data)
+			}
+			apiWantError(t, data, "validation_error", "attachment '"+attachmentID+"' not found")
+			wantWaiting(t, h, owner, cardID)
+		})
+	}
 
 	t.Run("an excerpt over 1000 characters answers 400 and leaves the card waiting; one at the limit is stored whole", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)

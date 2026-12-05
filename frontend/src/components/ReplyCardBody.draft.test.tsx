@@ -1,8 +1,14 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { I18nProvider } from "../i18n";
-import { ReplyCardAnsweredBody, ReplyCardWaitingBody } from "./ReplyCardBody";
-import type { ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
+import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
+import {
+  ReplyCardAnsweredBody,
+  ReplyCardExpiredBody,
+  ReplyCardWaitingBody,
+} from "./ReplyCardBody";
+import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
 import {
   getChatAttachError,
   getChatDraft,
@@ -11,6 +17,18 @@ import {
   saveChatDraftQuote,
   setChatAttachError,
 } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
+import { hasRegisteredUnsavedWork } from "../lib/unsavedInput";
+import { api } from "../api";
+
+beforeEach(() => {
+  resetOutgoing();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function mkCard(over: Partial<ReplyCard> = {}): ReplyCard {
   return {
@@ -52,19 +70,40 @@ function movFile(name: string): File {
   return new File(["moov"], name, { type: "video/quicktime" });
 }
 
+const workers: OutsourceWorkerView[] = [
+  {
+    id: "ow-7",
+    codename: "O-7",
+    model: "",
+    effort: "",
+    status: "active",
+    taskId: "t-492",
+    taskNo: "T-492",
+    taskTitle: "Fix chat mention list",
+  },
+];
+
+function Roster({ children }: { children: ReactNode }) {
+  const roster = useMentionRoster([], workers, { backTo: "replies" });
+  return <MentionRosterContext.Provider value={roster}>{children}</MentionRosterContext.Provider>;
+}
+
 function renderWaiting(
   card: ReplyCard,
   onAnswer: (input: ReplyCardAnswerInput) => Promise<void> = async () => {},
 ) {
   const u = render(
     <I18nProvider>
-      <ReplyCardWaitingBody card={card} onAnswer={onAnswer} />
+      <Roster>
+        <ReplyCardWaitingBody card={card} onAnswer={onAnswer} />
+      </Roster>
     </I18nProvider>,
   );
   return {
     ...u,
     input: () => u.container.querySelector(".chat__input") as HTMLTextAreaElement,
     send: () => u.container.querySelector(".chat__send") as HTMLButtonElement,
+    outgoing: () => u.container.querySelector<HTMLElement>('[data-testid="outgoing-answer"]'),
     quote: () => u.queryByTestId("reply-composer-quote")?.textContent ?? null,
     files: () =>
       [...u.container.querySelectorAll(".chat__preview-file")].map(
@@ -91,6 +130,7 @@ function renderAnswered(
     ...u,
     input: () => u.container.querySelector(".chat__input") as HTMLTextAreaElement | null,
     quote: () => u.queryByTestId("reply-composer-quote")?.textContent ?? null,
+    outgoing: () => u.container.querySelector<HTMLElement>('[data-testid="outgoing-answer"]'),
   };
 }
 
@@ -153,38 +193,156 @@ describe("ReplyCardWaitingBody", () => {
     expect(renderWaiting(mkCard()).input().value).toBe("留著");
   });
 
-  it("shows an empty box in a card remounted while the answer is in flight, and puts the text back there if the answer fails", async () => {
+  it("shows the answer as sending where 你選的 goes, closing the options and the box, in a card remounted while it is in flight; a failure marks it not sent and the resend answers once without uploading the file again", async () => {
+    const upload = vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-000000000007");
+    vi.spyOn(api, "getReplyCard").mockResolvedValue(mkCard());
     let fail: () => void = () => {};
-    const first = renderWaiting(
-      mkCard(),
-      () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline")))),
-    );
+    const sent: ReplyCardAnswerInput[] = [];
+    const onAnswer = vi
+      .fn<(input: ReplyCardAnswerInput) => Promise<void>>()
+      .mockImplementationOnce(
+        () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline")))),
+      )
+      .mockImplementation(async (input) => {
+        sent.push(input);
+      });
+    const first = renderWaiting(mkCard(), onAnswer);
+    fireEvent.click(first.getByText("走空運"));
     fireEvent.change(first.input(), { target: { value: "送出途中切頁" } });
+    first.pick(movFile("IMG_0001.MOV"));
+    await waitFor(() => expect(first.files()).toHaveLength(1));
     fireEvent.click(first.send());
     first.unmount();
 
-    const second = renderWaiting(mkCard());
-    expect(second.input().value).toBe("");
-    expect(second.send().disabled).toBe(true);
+    const second = renderWaiting(mkCard(), onAnswer);
+    expect(second.input()).toBeNull();
+    expect(second.container.querySelector(".reply-card__options")).toBeNull();
+    expect(second.outgoing()!.textContent).toBe("你選的走空運送出途中切頁");
+    expect(second.getByTestId("outgoing-sending").textContent).toBe("傳送中…");
+    expect(second.outgoing()!.dataset.state).toBe("sending");
 
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
     fail();
-    await waitFor(() => expect(second.input().value).toBe("送出途中切頁"));
+    const resend = await waitFor(() => second.getByLabelText("重新傳送"));
+    expect(second.outgoing()!.dataset.state).toBe("failed");
+    expect(second.getByText("查看當初選項")).toBeTruthy();
+
+    fireEvent.click(resend);
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      optionIdxs: [1],
+      text: "送出途中切頁",
+      attachments: [{ id: "att-000000000007" }],
+    });
+    expect(upload).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(second.outgoing()).toBeNull());
   });
 
-  it("keeps the typed text after a failed answer", async () => {
-    const sent: ReplyCardAnswerInput[] = [];
-    const first = renderWaiting(mkCard(), async (input) => {
-      sent.push(input);
-      throw new Error("offline");
-    });
-    fireEvent.change(first.input(), { target: { value: "送不出去" } });
-    fireEvent.click(first.send());
-    await waitFor(() => expect(sent).toHaveLength(1));
-    await waitFor(() => expect(first.send().disabled).toBe(false));
-    first.unmount();
+  it("a resend of an answer that landed while its reply was lost finds it on the card and answers nothing more", async () => {
+    vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-000000000008");
+    vi.spyOn(api, "getReplyCard").mockResolvedValue(
+      answeredCard({
+        answer: {
+          optionIdxs: [1],
+          text: "已經送到了",
+          attachments: [
+            { id: "att-000000000008", url: "/api/chat/attachments/att-000000000008", filename: "IMG_0001.MOV", mime: "video/quicktime", isImage: false },
+          ],
+          replyExcerpt: "",
+        },
+      }),
+    );
+    const onAnswer = vi
+      .fn<(input: ReplyCardAnswerInput) => Promise<void>>()
+      .mockRejectedValue(new Error("timeout"));
+    const u = renderWaiting(mkCard(), onAnswer);
+    fireEvent.click(u.getByText("走空運"));
+    fireEvent.change(u.input(), { target: { value: "已經送到了" } });
+    u.pick(movFile("IMG_0001.MOV"));
+    await waitFor(() => expect(u.files()).toHaveLength(1));
+    fireEvent.click(u.send());
+    const resend = await waitFor(() => u.getByLabelText("重新傳送"));
 
-    const second = renderWaiting(mkCard());
-    expect(second.input().value).toBe("送不出去");
+    fireEvent.click(resend);
+    await waitFor(() => expect(u.outgoing()).toBeNull());
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a failed answer once the card is answered or expired: no 未送出 comes back and nothing unsaved holds off a reload", async () => {
+    const bodies = {
+      answered: () =>
+        render(
+          <I18nProvider>
+            <ReplyCardAnsweredBody card={answeredCard()} onReanswer={async () => {}} />
+          </I18nProvider>,
+        ),
+      expired: () =>
+        render(
+          <I18nProvider>
+            <ReplyCardExpiredBody card={mkCard({ status: "expired" })} />
+          </I18nProvider>,
+        ),
+    };
+    for (const [status, renderSettled] of Object.entries(bodies)) {
+      const waiting = renderWaiting(mkCard(), async () => {
+        throw new Error("offline");
+      });
+      fireEvent.change(waiting.input(), { target: { value: `沒送到（${status}）` } });
+      fireEvent.click(waiting.send());
+      await waitFor(() => expect(waiting.outgoing()!.dataset.state).toBe("failed"));
+      expect(hasRegisteredUnsavedWork()).toBe(true);
+      waiting.unmount();
+
+      renderSettled().unmount();
+
+      expect(hasRegisteredUnsavedWork()).toBe(false);
+      const again = renderWaiting(mkCard());
+      expect(again.outgoing()).toBeNull();
+      again.unmount();
+    }
+  });
+
+  it("after a failed answer, 查看當初選項 → 重新決定 brings the unsent text as typed (@name, not a link), file and ticks back into the box, and its send does not upload the file again", async () => {
+    const upload = vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-000000000001");
+    const sent: ReplyCardAnswerInput[] = [];
+    const onAnswer = vi
+      .fn<(input: ReplyCardAnswerInput) => Promise<void>>()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockImplementation(async (input) => {
+        sent.push(input);
+      });
+    const u = renderWaiting(mkCard(), onAnswer);
+    fireEvent.click(u.getByText("走空運"));
+    fireEvent.change(u.input(), { target: { value: "@O-7 送不出去" } });
+    u.pick(movFile("IMG_0001.MOV"));
+    await waitFor(() => expect(u.files()).toHaveLength(1));
+    fireEvent.click(u.send());
+
+    await waitFor(() => expect(u.outgoing()!.dataset.state).toBe("failed"));
+    expect(u.outgoing()!.textContent).toBe("你選的走空運@O-7 送不出去");
+    expect(
+      Array.from(u.container.querySelectorAll('[data-testid="outgoing-file"]')).map((c) => c.textContent),
+    ).toEqual(["IMG_0001.MOV未送出 · 4 B"]);
+    fireEvent.click(u.getByText("查看當初選項"));
+    fireEvent.click(u.getByText("重新決定"));
+
+    expect(u.outgoing()).toBeNull();
+    expect(u.input().value).toBe("@O-7 送不出去");
+    expect(u.files()).toEqual(["IMG_0001.MOV4 B×"]);
+    expect(
+      Array.from(u.container.querySelectorAll('[data-testid="reply-option"]')).map(
+        (o) => (o as HTMLElement).dataset.selected,
+      ),
+    ).toEqual(["false", "true"]);
+
+    fireEvent.click(u.send());
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      optionIdxs: [1],
+      text: "[@O-7](/#office/worker/ow-7) 送不出去",
+      attachments: [{ id: "att-000000000001" }],
+    });
+    expect(upload).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -236,7 +394,7 @@ describe("ReplyCardAnsweredBody", () => {
     expect(second.input()).toBeNull();
   });
 
-  it("clears the 重新決定 draft after a successful re-answer and keeps it after a failed one", async () => {
+  it("a failed re-answer stays as not sent in the answer's place, 重新決定 brings its text back, and a successful one leaves no draft", async () => {
     const failing = renderAnswered(answeredCard(), async () => {
       throw new Error("offline");
     });
@@ -244,13 +402,18 @@ describe("ReplyCardAnsweredBody", () => {
     fireEvent.click(failing.getByText("重新決定"));
     fireEvent.change(failing.input()!, { target: { value: "改不過去" } });
     fireEvent.click(failing.container.querySelector(".chat__send")!);
-    await waitFor(() => expect(failing.input()?.value).toBe("改不過去"));
+    expect(failing.input()).toBeNull();
+    await waitFor(() => expect(failing.outgoing()!.dataset.state).toBe("failed"));
+    expect(failing.queryByTestId("final-answer")).toBeNull();
     failing.unmount();
 
     const succeeding = renderAnswered(answeredCard());
+    fireEvent.click(succeeding.getByText("查看當初選項"));
+    fireEvent.click(succeeding.getByText("重新決定"));
     expect(succeeding.input()?.value).toBe("改不過去");
     fireEvent.click(succeeding.container.querySelector(".chat__send")!);
-    await waitFor(() => expect(succeeding.input()).toBeNull());
+    await waitFor(() => expect(succeeding.outgoing()).toBeNull());
+    expect(succeeding.input()).toBeNull();
     expect(getChatDraft(replyCardReanswerDraftKey("rc-1"))).toBeUndefined();
   });
 

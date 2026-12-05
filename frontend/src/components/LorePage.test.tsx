@@ -367,6 +367,7 @@ describe("LorePage — 訊息框", () => {
     const posted: Posted[] = [];
     vi.spyOn(api, "postChat").mockImplementation(async (m) => {
       posted.push({ to: m.to, body: m.body, meta: m.meta, attachments: m.attachments });
+      return "c-1";
     });
     return posted;
   }
@@ -516,6 +517,7 @@ describe("LorePage — 訊息框", () => {
     await waitFor(() => expect(renderedIds(container)).toHaveLength(1));
     openAllRows(container);
     const posted = capturePosts();
+    vi.spyOn(api, "uploadAttachment").mockImplementation(async (_file, name) => `att-${name}`);
     const row = rowById(container, "L-7");
     expect(sendButton(row).disabled).toBe(true);
 
@@ -538,11 +540,18 @@ describe("LorePage — 訊息框", () => {
 
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0].body).toBe("[LoreID=L-7] ");
-    expect(posted[0].attachments!.map((a) => a.filename)).toEqual(["note.txt", "IMG_0001.MOV"]);
+    expect(posted[0].attachments).toEqual([{ id: "att-note.txt" }, { id: "att-IMG_0001.MOV" }]);
   });
 
-  it("keeps the draft and says so when the send fails", async () => {
-    vi.spyOn(api, "postChat").mockRejectedValue(new Error("boom"));
+  it("a failed send stays above the emptied box as not sent, and its resend sends it once without uploading the file again", async () => {
+    const posted: { body: string; attachments: unknown }[] = [];
+    const upload = vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-000000000010");
+    vi.spyOn(api, "postChat")
+      .mockRejectedValueOnce(new Error("boom"))
+      .mockImplementation(async (m) => {
+        posted.push({ body: m.body, attachments: m.attachments });
+        return "c-1";
+      });
     vi.spyOn(console, "warn").mockImplementation(() => {});
     stubList(page([mkEntry({ id: "L-7", authorId: "mira" })]));
     const { container } = await renderOpen();
@@ -551,14 +560,63 @@ describe("LorePage — 訊息框", () => {
     const row = rowById(container, "L-7");
 
     fireEvent.change(box(row), { target: { value: "這條還適用嗎" } });
+    fireEvent.change(
+      row.querySelector<HTMLInputElement>('[data-testid="lore-message-box"] input[type="file"]')!,
+      { target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] } },
+    );
+    await waitFor(() => expect(sendButton(row).disabled).toBe(false));
     fireEvent.click(sendButton(row));
 
+    const failed = await waitFor(() => {
+      const el = row.querySelector<HTMLElement>('[data-testid="outgoing-message"][data-state="failed"]');
+      if (!el) throw new Error("no failed message");
+      return el;
+    });
+    expect(box(row).value).toBe("");
+    expect(failed.querySelector(".chat__msg-text")?.textContent).toBe("這條還適用嗎");
+    expect(failed.querySelector('[data-testid="outgoing-file"]')?.textContent).toBe("note.txt未送出 · 5 B");
+    fireEvent.click(failed.querySelector('[data-testid="outgoing-resend"]')!);
+
     await waitFor(() =>
-      expect(row.querySelector('[data-testid="lore-msg-failed"]')?.textContent).toBe(
-        "訊息送出失敗，請稍後重試",
-      ),
+      expect(posted).toEqual([
+        { body: "[LoreID=L-7] 這條還適用嗎", attachments: [{ id: "att-000000000010" }] },
+      ]),
     );
-    expect(box(row).value).toBe("這條還適用嗎");
+    await waitFor(() => expect(row.querySelector('[data-testid="outgoing-message"]')).toBeNull());
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a resend of a message that landed while its reply was lost finds it in the author's chat and sends nothing more", async () => {
+    const upload = vi.spyOn(api, "uploadAttachment");
+    const realPost = api.postChat.bind(api);
+    const post = vi.spyOn(api, "postChat").mockImplementationOnce(async (m) => {
+      await realPost(m);
+      throw new Error("timeout");
+    });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubList(page([mkEntry({ id: "L-7", authorId: "mira" })]));
+    const { container } = await renderOpen();
+    await waitFor(() => expect(renderedIds(container)).toHaveLength(1));
+    openAllRows(container);
+    const row = rowById(container, "L-7");
+
+    fireEvent.change(box(row), { target: { value: "其實送到了" } });
+    fireEvent.change(
+      row.querySelector<HTMLInputElement>('[data-testid="lore-message-box"] input[type="file"]')!,
+      { target: { files: [new File(["hello"], "note.txt", { type: "text/plain" })] } },
+    );
+    await waitFor(() => expect(sendButton(row).disabled).toBe(false));
+    fireEvent.click(sendButton(row));
+    const resend = await waitFor(() => {
+      const el = row.querySelector<HTMLElement>('[data-testid="outgoing-resend"]');
+      if (!el) throw new Error("not failed yet");
+      return el;
+    });
+
+    fireEvent.click(resend);
+    await waitFor(() => expect(row.querySelector('[data-testid="outgoing-message"]')).toBeNull());
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(1);
   });
 
   it("offers the 傳承 suggested replies, and a pick fills the box without sending", async () => {

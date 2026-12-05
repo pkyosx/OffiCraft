@@ -6,6 +6,7 @@ import type { Member } from "../types";
 import type { ChatMessage, OutsourceWorkerView } from "../api/adapter";
 import { pushEscapeLayer } from "../lib/escapeLayers";
 import { getChatDraft } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
 import { __resetMock, __injectMockReplyCard } from "../api/mock";
 import { api } from "../api";
 
@@ -84,6 +85,7 @@ function renderChat() {
 
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
+  resetOutgoing();
   messages = [];
   mobile = false;
   send.mockReset();
@@ -211,17 +213,29 @@ describe("ChatArea @mention picker", () => {
     );
   });
 
-  it("send fails → composer and draft get the plain @name text back, not the links", async () => {
-    send.mockImplementation(() => Promise.reject(new Error("offline")));
+  it("send fails → the box stays empty, the not-sent message reads the name, and its resend carries the links", async () => {
+    send.mockImplementationOnce(() => Promise.reject(new Error("offline")));
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const { input, type } = renderChat();
+    const { container, input, type } = renderChat();
     type("@Mira 在嗎");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
-    expect(send.mock.calls[0][0]).toBe("[@Mira](/#office/member/m1) 在嗎");
-    expect(input.value).toBe("@Mira 在嗎");
-    expect(getChatDraft("m1")?.text).toBe("@Mira 在嗎");
+    const failed = await waitFor(() => {
+      const el = container.querySelector<HTMLElement>('[data-testid="outgoing-message"][data-state="failed"]');
+      if (!el) throw new Error("not failed yet");
+      return el;
+    });
+    expect(input.value).toBe("");
+    expect(getChatDraft("m1")).toBeUndefined();
+    expect(failed.querySelector(".chat__msg-text")?.textContent).toBe("@Mira 在嗎");
+
+    fireEvent.click(failed.querySelector('[data-testid="outgoing-resend"]')!);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls.map((c) => c[0])).toEqual([
+      "[@Mira](/#office/member/m1) 在嗎",
+      "[@Mira](/#office/member/m1) 在嗎",
+    ]);
   });
 
   it("a mention in the draft → marked in the box, and Backspace after it removes it whole", () => {

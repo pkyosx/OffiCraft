@@ -6,10 +6,9 @@
 // (same caps + funnels as the chat composer) and the preview strip reuses the
 // chat composer's classes — one visual language for "composing a message".
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useDraftText } from "../hooks/useDraftText";
 import { useI18n } from "../i18n";
-import type { ChatAttachmentInput } from "../api/adapter";
 import { autosizeTextarea } from "../lib/autosize";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { enterShouldSend } from "../lib/composerKeys";
@@ -20,13 +19,12 @@ import {
 } from "../hooks/useMentionComposer";
 import { ChatMentionList } from "./ChatMentionList";
 import { MentionHighlight } from "./MentionHighlight";
-import { ATTACH_ACCEPT, useAttachmentStaging } from "../hooks/useAttachmentStaging";
 import {
-  clearChatDraft,
-  getChatDraft,
-  openDraftAttachErrorScope,
-  restoreChatDraft,
-} from "../lib/chatDraftStore";
+  ATTACH_ACCEPT,
+  useAttachmentStaging,
+  type PendingAttachment,
+} from "../hooks/useAttachmentStaging";
+import { clearChatDraft, openDraftAttachErrorScope } from "../lib/chatDraftStore";
 import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { appendSuggestion, SuggestedReplies } from "./SuggestedReplies";
 import { useSuggestedRepliesReplyCard } from "../hooks/useSuggestedReplies";
@@ -72,22 +70,17 @@ export function ReplyComposer({
    * + staged attachments) as part of an answer the CARD is submitting for its
    * own reason — a single-select chip click, which IS the decision. The
    * empty-answer refusal does not apply there (the click carries the option),
-   * so the callback bypasses `canSend`; the in-flight latch still holds, so a
-   * second click during the POST cannot double-answer. */
+   * so the callback bypasses `canSend`. A second click cannot answer twice
+   * because the card swaps this box out for the answer it is sending. */
   sendNowRef?: React.MutableRefObject<(() => void) | null>;
   focusRef?: React.MutableRefObject<(() => void) | null>;
-  /** Submit the answer — the typed text and attachments, which the caller
-   * combines with whatever it has staged. Never called on a wholly empty
-   * answer. The promise rejecting keeps the composer content so nothing is
-   * lost. */
-  onSend: (body: string, attachments: ChatAttachmentInput[]) => Promise<void>;
+  /** Submit the answer — the typed text and staged files, which the caller
+   * combines with whatever it has staged and hands to the outbox. Never
+   * called on a wholly empty answer. The box is emptied as it is called. */
+  onSend: (body: string, files: PendingAttachment[]) => void;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useDraftText(draftKey);
-  // Busy-latch while the answer POST is in flight: the send button disables so
-  // a double Enter/click can never double-answer (the server would 409 the
-  // second one — we just never fire it).
-  const [sending, setSending] = useState(false);
   const {
     pendingAttachments,
     attachError,
@@ -124,10 +117,9 @@ export function ReplyComposer({
   });
 
   const canSend =
-    !sending &&
-    (hasSelection ||
-      draft.trim().length > 0 ||
-      pendingAttachments.length > 0);
+    hasSelection ||
+    draft.trim().length > 0 ||
+    pendingAttachments.length > 0;
 
   // Multi-line composer (desktop: Enter sends, Shift+Enter breaks a line;
   // mobile: Enter breaks a line — same as the chat composer): auto-grow the
@@ -140,29 +132,13 @@ export function ReplyComposer({
 
   useEffect(() => openDraftAttachErrorScope(draftKey), [draftKey]);
 
-  async function submit({ force = false }: { force?: boolean } = {}) {
-    if (sending) return;
+  function submit({ force = false }: { force?: boolean } = {}) {
     if (!force && !canSend) return;
     const body = draft.trim();
-    const attachments: ChatAttachmentInput[] = pendingAttachments.map((a) => ({
-      dataB64: a.dataUri,
-      ...(a.filename ? { filename: a.filename } : {}),
-    }));
-    // Cleared before the send, as the chat composer does: a box remounted while
-    // the request is in flight must not show (and resend) the text it carries.
-    const snapshot = getChatDraft(draftKey);
-    setSending(true);
+    const files = pendingAttachments;
     clearChatDraft(draftKey);
     clearAttachments();
-    try {
-      await onSend(linkMentions(body, candidates), attachments);
-    } catch {
-      // The CALLER surfaces the error notice (this component has no error strip
-      // of its own).
-      if (snapshot) restoreChatDraft(draftKey, snapshot);
-    } finally {
-      setSending(false);
-    }
+    onSend(linkMentions(body, candidates), files);
   }
 
   // Re-published on EVERY render so the callback the card holds closes over

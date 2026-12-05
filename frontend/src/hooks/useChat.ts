@@ -170,6 +170,9 @@ interface UseChat {
     /** The selected piece of the `replyTo` message; omitted on a whole-message
      * reply. */
     replyExcerpt?: string,
+    /** Hears the stored message's id as soon as the server answers, before the
+     * refetch that brings it into the thread. */
+    onPosted?: (id: string) => void,
   ) => Promise<void>;
   // Mark this conversation read up to `lastReadTs` (the owner's own watermark) —
   // called when the owner enters / scrolls to the bottom of the thread.
@@ -1163,18 +1166,20 @@ export function useChat(
       attachments?: ChatAttachmentInput[],
       replyTo?: string,
       replyExcerpt?: string,
+      onPosted?: (id: string) => void,
     ) => {
       const trimmed = body.trim();
       // Allow sending when EITHER text or attachments are present; reject only a
       // truly empty message (no text AND no attachments) — mirrors the server's 400.
       if (!trimmed && !(attachments && attachments.length > 0)) return;
-      await api.postChat({
+      const id = await api.postChat({
         to: withId,
         body: trimmed,
         attachments,
         replyTo,
         ...(replyExcerpt ? { replyExcerpt } : {}),
       });
+      onPosted?.(id);
       // Reconcile by refetch so the sent message appears immediately.
       //
       // 🔴 ONCE THE POST HAS RETURNED, THIS SEND HAS SUCCEEDED. The refresh

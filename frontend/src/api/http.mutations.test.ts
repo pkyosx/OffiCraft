@@ -897,6 +897,26 @@ describe("httpApi · postChat carries the reply link (T-4e95)", () => {
     expect(excerpted.reply_excerpt).toBe("被選的\n兩行");
   });
 
+  it("sends uploaded attachments as id references and answers the stored message's id", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ id: "c-9", ts: 3, to: "m1", attachments: [] }),
+    );
+    expect(
+      await httpApi.postChat({
+        to: "m1",
+        body: "附檔",
+        attachments: [{ id: "att-000000000001" }, { id: "att-000000000002" }],
+      }),
+    ).toBe("c-9");
+    expect(JSON.parse(String((await lastRequest()).body))).toEqual({
+      to: "m1",
+      body: "附檔",
+      reply_to: "",
+      reply_excerpt: "",
+      attachments: [{ id: "att-000000000001" }, { id: "att-000000000002" }],
+    });
+  });
+
   it("sends the empty string — the wire's 'replies to nothing' — otherwise", async () => {
     // Both directions matter: always-"" and always-a-target are each a way to
     // break this, and one assertion alone cannot tell them apart.
@@ -1042,11 +1062,12 @@ describe("httpApi · reply-card answer body (ReplyCardAnswerPostDTO)", () => {
     });
   });
 
-  it("revises through PUT with the exact same body shape, quoted passage included", async () => {
+  it("revises through PUT with the exact same body shape, quoted passage and uploaded attachments included", async () => {
     fetchMock.mockImplementation(async () => jsonResponse(WIRE_CARD));
     await httpApi.reanswerReplyCard("rc-1", {
       optionIdxs: [2, 0],
       replyExcerpt: "哪幾條線",
+      attachments: [{ id: "att-000000000001" }],
     });
     const { url, method, body } = await lastRequest();
     expect(url).toBe("/api/reply-cards/rc-1/answer");
@@ -1055,6 +1076,7 @@ describe("httpApi · reply-card answer body (ReplyCardAnswerPostDTO)", () => {
       option_idxs: [0, 2],
       text: "",
       reply_excerpt: "哪幾條線",
+      attachments: [{ id: "att-000000000001" }],
     });
   });
 
