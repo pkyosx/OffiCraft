@@ -1282,6 +1282,7 @@ func (s *apiServer) HandleReportWakingApiSelfWakingPost(w http.ResponseWriter, r
 	// A new generation counts spend from zero, so its first cost is not read as an
 	// increase over the previous session's.
 	s.startAccountSpendSession(m.ID)
+	s.startCostSession(m.ID, callerIat(r))
 	if m.Kind == KindOutsource {
 		// Marked before the funnel publishes, so a refetch on that patch sees it. A
 		// failed wake leaves it inert: the floor never reaches this iat.

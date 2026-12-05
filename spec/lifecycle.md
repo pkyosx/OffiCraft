@@ -769,22 +769,54 @@ the DB). A rewrite MUST keep them ephemeral — persisting any of them is a beha
 **One narrow, deliberate exception**: the warden-command FIFO mirrors the `update` verb (and
 only that verb) to a durable table, because that one command has no compensating re-decision;
 the row is written on enqueue and forgotten when the frame reaches the socket. Nothing else
-in this section may be persisted, and the mirror stores an ORDER, not observed state:
+in this section may be persisted, and the mirror stores an ORDER, not observed state. The
+cost folds described below the table do not persist a store either: they write accounting
+figures into member columns, and the telemetry store still starts empty:
 
 | store | keyed by | written by | read by | restart semantics |
 |---|---|---|---|---|
 | context gauge (inventory #3) | verified caller `sub` | `POST /api/agent/context` (merge: MUST NOT clobber `boot_ts`; stamps `context_pct`, `rate_limits`, `ts`, `context_pct_ts`); SSE connect stamps `boot_ts` | context-high band, auto-recycle, monitoring fold | empty on restart (honest-empty; reporter refills) |
 | session activity | verified caller `sub` | `POST /api/agent/activity` (whole-snapshot REPLACE, not merge); each entry keeps the reporting token's `iat`, and a report on an older token than the stored one's is dropped; `POST /api/self/waking` deletes the entry only when an older token than the caller's wrote it (a caller token without `iat` deletes it unconditionally); a report whose derived `MemberDTO.activity` differs (ignoring `ts`) sends an owner-only `member` patch | `MemberDTO.activity`, served only on the owner's reads and only while `presence` is `online` or `stopping`, or `waking` when the entry is the booting session's own: on a token newer than `agent_iat_floor` and issued no earlier than the second of the wake's `waking_since`, or at the floor once that session has itself reported waking since `waking_since` (an entry on an older token is not served; tokens issued in the same second are not told apart) | empty on restart: `activity` reads null until the session reports again; a `waking` session that had already reported waking before the restart reads null until it is `online` (the record of its wake is in memory too) |
-| warden telemetry (inventory #5) | verified caller `sub` | `POST /api/monitoring/telemetry` — partial-report MERGE: only supplied fields (`rate_limits`/`tokens`/`hardware`/`cost`/`effort`/`runtime`/`runtimes`/`self_update`/`command_result`, `machine`/`account` tags) overwrite; `model_call` is the one block that does not overwrite: its success time and its failure are each merged with the stored one by keeping the LARGER time, so a repeated, reordered or lost report changes nothing; a merge that changes a member's `model_call_warnings` sends that member's patch, and a stored `rate_limit` failure carrying `resets_at` pushes once more when that time passes; `runtimes` is a value-free provider readiness map and MUST NOT contain credential material; an all-absent body is 400 | monitoring fold; disconnect-edge bank and runtime-capable placement; `model_call_warnings` / `model_call_last_success_ts` and the account card's `limit_reached` | empty on restart; a purely-banked account disappears from the monitoring fold until re-reported (honest-empty by design); both model-call times are forgotten, so `model_call_last_success_ts` reads 0 and no model-call warning shows until the next report |
+| warden telemetry (inventory #5) | verified caller `sub` | `POST /api/monitoring/telemetry` — partial-report MERGE: only supplied fields (`rate_limits`/`tokens`/`hardware`/`cost`/`effort`/`runtime`/`runtimes`/`self_update`/`command_result`, `machine`/`account` tags) overwrite; `model_call` is the one block that does not overwrite: its success time and its failure are each merged with the stored one by keeping the LARGER time, so a repeated, reordered or lost report changes nothing; a merge that changes a member's `model_call_warnings` sends that member's patch, and a stored `rate_limit` failure carrying `resets_at` pushes once more when that time passes; `runtimes` is a value-free provider readiness map and MUST NOT contain credential material; an all-absent body is 400 | monitoring fold; disconnect-edge bank and runtime-capable placement; `model_call_warnings` / `model_call_last_success_ts` and the account card's `limit_reached` | empty on restart; the next `cost` report is measured against `member.session_cost_banked`; a purely-banked account disappears from the monitoring fold until re-reported (honest-empty by design); both model-call times are forgotten, so `model_call_last_success_ts` reads 0 and no model-call warning shows until the next report |
 | reconcile store (inventory #7) | member id | producer tick (per-member reconcile state: `last_command`, `last_command_at`, `stop_deadline`, attempts/backoff/circuit) | producer tick | forgotten on restart → the "awaiting presence"/dedupe windows reset; the next tick re-decides from presence (self-healing) |
 | runtime-login relay | login id (one in flight per machine + runtime) | owner/admin start, code, cancel; the machine's own warden report (`POST /api/monitoring/runtime-login`) | `GET /api/machines/{machine_id}/runtime-login/{login_id}`; `runtime_login` signal | empty on restart (every login reads 404); the auth URL, the pasted code and codex's one-time `user_code` are never written anywhere, and `login_*` frames are never mirrored to `warden_command_queue`. The relay is NOT gated by `--no-reconcile` (§4.1): it is an owner action, not this producer's dispatch |
 | runtime-upgrade relay | upgrade id (one in flight per machine + runtime) | owner/admin start; the machine's own warden report (`POST /api/monitoring/runtime-upgrade`) | `GET /api/machines/{machine_id}/runtime-upgrade/{upgrade_id}`; `runtime_upgrade` signal | empty on restart (every upgrade reads 404); `runtime_upgrade` frames are never mirrored to `warden_command_queue`. NOT gated by `--no-reconcile` (§4.1), for the same reason as the runtime-login relay |
 | warden-command FIFO (inventory #6) | warden member id | producer dispatch | SSE warden band | pending frames dropped **for every verb except `update`**, and re-folded next tick from observed presence; `update` alone has a durable mirror (`warden_command_queue`) and is restored into the FIFO on restart, because nothing re-derives "the owner asked this machine to upgrade". START is excluded on top of that — its `args` carry a live `member_token` (spec/sse.md §7) |
 
 **Cost is a dual-state field**: `cost` lives live in telemetry (memory) and is folded into
-the durable `member.banked_cost` exactly once per online→offline edge, then popped
-(spec/sse.md §5.2). A rewrite MUST preserve exactly-once-per-edge banking
-(pop-after-fold makes the fold idempotent against a re-fired edge).
+the durable `member.banked_cost` on the last-disconnect edge (spec/sse.md §5.2), on the
+stop paths, on a waking report and as the station goes down. Each fold pops the live
+figure before its write, so a re-fired edge finds nothing to bank; a rewrite MUST keep
+that exactly-once property. Reported `cost` is cumulative per session and a session
+outlives its stream, so a fold banks only the part above `member.session_cost_banked` —
+how much of the running session `banked_cost` already holds — and writes the new figure
+there in the same statement. That column is an accounting figure and never on the wire.
+A report below it is a new session counting from zero. A waking report starts one too: a
+live figure reported on an older credential than the waking one is what the previous
+session left unbanked and is banked first, in the same write; a figure reported on the
+waking credential or a newer one already belongs to the new session and is not. A `cost`
+report on an older credential than the one that reported the stored figure is dropped,
+the same rule as the session activity store. A cost
+reset zeroes both columns, so the running session is banked from zero from its next
+report on.
+Known gaps, each under-counting or double-counting one session:
+- A late report whose figure is below what its own session has already banked reads as
+  a new session, and that session's whole figure is banked again.
+- A new session that reports before its waking report replaces the previous session's
+  live figure, and the previous session's later reports are dropped, so whatever the
+  previous session had not banked yet is never banked.
+- Two credentials issued in the same second are not told apart (the `iat` is whole
+  seconds), so the two rules above that compare credentials treat both sessions as one:
+  at the waking report the previous session's unbanked figure is taken as the new
+  session's and is never banked, and a previous-session report after the new session's
+  first one is not dropped.
+On the wire, `cost` is the live figure and `banked_cost` is the column without the part of
+that live figure already banked; with no live figure, `banked_cost` is the whole column. So
+`cost` + `banked_cost` is everything reported so far, the same before and after a drop and
+after a reconnecting session reports again. After any restart, including a crash that
+skipped the shutdown fold, a session's next report is measured against the column, so a
+session that keeps reporting loses nothing; a crash still loses what a session reported
+only to the dead process if it ends before reporting to the new one.
 
 Identity-from-token: both ingest stores MUST key on the **verified token `sub`**, never a
 self-reported agent id. A non-numeric `context_pct`, or

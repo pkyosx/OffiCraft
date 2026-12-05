@@ -404,9 +404,11 @@ Two side effects are bound to the presence edges. These are
   roster row or not waking is a no-op. Best-effort: a failure MUST NOT break the connection
   setup.
 - **Last-disconnect (online→offline)**: the instant a member's LAST listener drops, the
-  server MUST fold the member's live telemetry `cost` (from the in-memory telemetry store,
-  see spec/lifecycle.md §3 and inventory #5) into the durable `member.banked_cost`, then
-  **pop** the live `cost` entry so a re-fired edge cannot double-bank.
+  server MUST fold the part of the member's live telemetry `cost` this session has not
+  banked yet (from the in-memory telemetry store, see spec/lifecycle.md §3 and inventory
+  #5) into the durable `member.banked_cost`, recording in the same write how much of the
+  session is now banked (`member.session_cost_banked`, spec/lifecycle.md §3). The live
+  `cost` entry is **popped** before that write, so a re-fired edge cannot double-bank.
   Edge-safe: the hook fires only when the close actually removed a live listener AND no
   other listener keeps the member online; an idempotent/repeated close
   MUST NOT re-fire it. No telemetry entry → skip. Best-effort: never raises into teardown.
