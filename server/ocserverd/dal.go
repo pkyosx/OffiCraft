@@ -1846,13 +1846,18 @@ type ReplyCard struct {
 	SecretProvidedTS     float64
 	SecretRetrievedTS    float64
 	SecretDestroyAfterTS float64
+	// Set where the value is destroyed; never on the wire. 0 and "" on a value
+	// destroyed before they were recorded.
+	SecretDestroyedTS     float64
+	SecretDestroyedReason string
 }
 
 const replyCardColumns = `id, from_member, kind, summary, body, options,
 	select_mode, status, created_ts, answered_ts, expired_ts, chat_message_id,
 	answer_option_idxs, answer_text, answer_attachments, attachments,
 	task_id, task_step_id, answer_reply_excerpt, snoozed_until_ts,
-	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts`
+	secret_provided_ts, secret_retrieved_ts, secret_destroy_after_ts,
+	secret_destroyed_ts, secret_destroyed_reason`
 
 func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 	var c ReplyCard
@@ -1865,6 +1870,7 @@ func scanReplyCard(row interface{ Scan(...any) error }) (ReplyCard, error) {
 		&optionIdxs, &c.AnswerText, &answerAttachments, &attachments,
 		&c.TaskID, &c.TaskStepID, &c.AnswerReplyExcerpt, &c.SnoozedUntilTS,
 		&c.SecretProvidedTS, &c.SecretRetrievedTS, &c.SecretDestroyAfterTS,
+		&c.SecretDestroyedTS, &c.SecretDestroyedReason,
 	)
 	if err != nil {
 		return ReplyCard{}, err
@@ -2095,7 +2101,7 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 	}
 	_, err = ex.Exec(`
 		INSERT INTO reply_card (`+replyCardColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			from_member = excluded.from_member, kind = excluded.kind,
 			summary = excluded.summary, body = excluded.body,
@@ -2113,13 +2119,16 @@ func putReplyCardOn(ex sqlExecer, c ReplyCard) error {
 			snoozed_until_ts = excluded.snoozed_until_ts,
 			secret_provided_ts = excluded.secret_provided_ts,
 			secret_retrieved_ts = excluded.secret_retrieved_ts,
-			secret_destroy_after_ts = excluded.secret_destroy_after_ts`,
+			secret_destroy_after_ts = excluded.secret_destroy_after_ts,
+			secret_destroyed_ts = excluded.secret_destroyed_ts,
+			secret_destroyed_reason = excluded.secret_destroyed_reason`,
 		c.ID, c.FromMember, c.Kind, c.Summary, c.Body, string(optionsBlob),
 		selectMode, c.Status, c.CreatedTS, c.AnsweredTS, c.ExpiredTS,
 		c.ChatMessageID,
 		optionIdxs, c.AnswerText, string(answerAttachmentsBlob),
 		string(attachmentsBlob), c.TaskID, c.TaskStepID, c.AnswerReplyExcerpt,
 		snoozedUntil, c.SecretProvidedTS, c.SecretRetrievedTS, c.SecretDestroyAfterTS,
+		c.SecretDestroyedTS, c.SecretDestroyedReason,
 	)
 	return err
 }

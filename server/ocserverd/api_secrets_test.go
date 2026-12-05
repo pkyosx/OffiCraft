@@ -314,7 +314,7 @@ func TestHandleUpdateSecretApiSecretsSecretIdPatch(t *testing.T) {
 		}
 		_, data := f.reveal(t, f.agent, id)
 		apiWantBody(t, data, map[string]any{"secrets": []any{
-			map[string]any{"id": id, "name": "n", "note": "", "value": "fake-value-2"},
+			map[string]any{"id": id, "name": "n", "note": "", "value": "fake-value-2", "expires_ts": nil},
 		}})
 	})
 
@@ -424,8 +424,8 @@ func TestHandleRevealSelfSecretsApiSelfSecretsRevealPost(t *testing.T) {
 			t.Fatalf("status %d %v", status, data)
 		}
 		apiWantBody(t, data, map[string]any{"secrets": []any{
-			map[string]any{"id": b, "name": "b", "note": "", "value": "fake-value-2"},
-			map[string]any{"id": a, "name": "a", "note": "na", "value": apiTestSecretValue},
+			map[string]any{"id": b, "name": "b", "note": "", "value": "fake-value-2", "expires_ts": nil},
+			map[string]any{"id": a, "name": "a", "note": "na", "value": apiTestSecretValue, "expires_ts": nil},
 		}})
 		for _, id := range []string{a, b} {
 			if ts := f.row(t, id).LastAccessedTS; ts == nil || *ts < before {

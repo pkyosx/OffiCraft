@@ -1232,14 +1232,14 @@
     {
       "id": "ocagent-secret-run-reveal-hop",
       "source": "cli/ocagent/secret.go",
-      "callsite": "values, rerr := revealSecrets(client, cfg, ids)",
+      "callsite": "values, revealed, rerr := revealSecrets(client, cfg, ids)",
       "kind": "seam",
       "seam_reason": "`secret run` reaches ocagent-secret-reveal (one call for all its ids)."
     },
     {
       "id": "ocagent-secret-write-reveal-hop",
       "source": "cli/ocagent/secret.go",
-      "callsite": "values, rerr := revealSecrets(client, cfg, []string{id})",
+      "callsite": "values, revealed, rerr := revealSecrets(client, cfg, []string{id})",
       "kind": "seam",
       "seam_reason": "`secret write` reaches ocagent-secret-reveal with its one id."
     }

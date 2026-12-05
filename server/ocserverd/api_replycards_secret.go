@@ -184,8 +184,7 @@ func (f *revealRefusals) write(w http.ResponseWriter) {
 		writeError(w, http.StatusForbidden, "only a secret card's author may retrieve its value: "+
 			strings.Join(f.notAuthor, ", "))
 	default:
-		writeError(w, http.StatusConflict, "no retrievable value on secret card(s): "+
-			strings.Join(f.unavailable, ", ")+" — not provided, already destroyed, past its deadline, or its task is closed")
+		writeError(w, http.StatusConflict, strings.Join(f.unavailable, "; "))
 	}
 }
 
@@ -221,12 +220,69 @@ func resolveRevealTargetOn(tx *writeTx, id, actor string, now float64, refused *
 	if err != nil {
 		return nil, err
 	}
-	pastDeadline := card.SecretDestroyAfterTS > 0 && now >= card.SecretDestroyAfterTS
-	if sealed == nil || closed || pastDeadline {
-		refused.unavailable = append(refused.unavailable, id)
+	if state := unretrievableSecretCardState(*card, sealed != nil, closed, now); state != "" {
+		refused.unavailable = append(refused.unavailable, state)
 		return nil, nil
 	}
 	return &revealTarget{card: card, sealed: sealed}, nil
+}
+
+const (
+	secretDestroyedRetentionEnded = "retention_ended"
+	secretDestroyedNotRetrieved   = "not_retrieved"
+	secretDestroyedAuthorExpired  = "author_expired"
+	secretDestroyedTaskClosed     = "task_closed"
+	secretDestroyedAuthorLeft     = "author_left"
+)
+
+// 🔴 Owner ruling: each sentence states what happened to this card's value and
+// nothing else — no advice, no guess at what the member will do next.
+func unretrievableSecretCardState(c ReplyCard, sealed, taskClosed bool, now float64) string {
+	switch {
+	case c.Status == replyCardStatusWaiting:
+		return "the owner has not provided a value on " + c.ID + " yet"
+	case c.SecretProvidedTS <= 0 && c.Status == replyCardStatusAnswered:
+		return c.ID + " was answered with a message, not a value"
+	case c.SecretProvidedTS <= 0:
+		return c.ID + " expired before the owner provided a value"
+	case !sealed:
+		return secretValueDestroyedSentence(c.ID, c.SecretDestroyedReason, c.SecretDestroyedTS)
+	case secretCardPastDeadline(c, now):
+		return secretValueDestroyedSentence(c.ID, deadlineDestroyReason(c), c.SecretDestroyAfterTS)
+	case taskClosed:
+		return "the value of " + c.ID + " is not retrievable: its task is closed"
+	}
+	return ""
+}
+
+func secretCardPastDeadline(c ReplyCard, now float64) bool {
+	return c.SecretDestroyAfterTS > 0 && now >= c.SecretDestroyAfterTS
+}
+
+func deadlineDestroyReason(c ReplyCard) string {
+	if c.SecretRetrievedTS > 0 {
+		return secretDestroyedRetentionEnded
+	}
+	return secretDestroyedNotRetrieved
+}
+
+// author_left has no sentence: a departed author is refused before any card is read.
+func secretValueDestroyedSentence(cardID, reason string, ts float64) string {
+	at := time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
+	switch reason {
+	case secretDestroyedRetentionEnded:
+		return "the value of " + cardID + " was destroyed automatically at " + at + ", when its retention period ended"
+	case secretDestroyedNotRetrieved:
+		return "the value of " + cardID + " was destroyed automatically at " + at + ", when its deadline passed without a retrieval"
+	case secretDestroyedAuthorExpired:
+		return "the value of " + cardID + " was destroyed at " + at + ", when its author expired the card"
+	case secretDestroyedTaskClosed:
+		return "the value of " + cardID + " was destroyed at " + at + ", when its task was closed"
+	}
+	if ts <= 0 {
+		return "the value of " + cardID + " was destroyed"
+	}
+	return "the value of " + cardID + " was destroyed at " + at
 }
 
 func secretCardTaskClosedOn(q sqlRowQuerier, card ReplyCard) (bool, error) {
@@ -246,8 +302,7 @@ func stampSecretCardRetrievedOn(tx *writeTx, card *ReplyCard, now float64, reten
 	card.SecretRetrievedTS = now
 	card.SecretDestroyAfterTS = now + float64(retention)
 	if retention == 0 {
-		card.SecretDestroyAfterTS = 0
-		if err := deleteReplyCardSecretOn(tx, card.ID); err != nil {
+		if err := destroySecretCardValueOn(tx, card, now, secretDestroyedRetentionEnded); err != nil {
 			return err
 		}
 	}
@@ -256,11 +311,18 @@ func stampSecretCardRetrievedOn(tx *writeTx, card *ReplyCard, now float64, reten
 
 // destroySecretCardValueOn ends a live value. Unretrieved, the card closes as
 // expired; retrieved, it stays answered, since the author already has the value.
-func destroySecretCardValueOn(tx *writeTx, cur *ReplyCard, now float64) error {
+func destroySecretCardValueOn(tx *writeTx, cur *ReplyCard, now float64, reason string) error {
 	if err := deleteReplyCardSecretOn(tx, cur.ID); err != nil {
 		return err
 	}
+	cur.SecretDestroyedTS = now
+	if reason == secretDestroyedRetentionEnded || reason == secretDestroyedNotRetrieved {
+		// The refusal names the deadline before any sweep; a sweep's own time
+		// (late after downtime) would change that sentence.
+		cur.SecretDestroyedTS = cur.SecretDestroyAfterTS
+	}
 	cur.SecretDestroyAfterTS = 0
+	cur.SecretDestroyedReason = reason
 	if cur.SecretRetrievedTS <= 0 {
 		cur.Status = replyCardStatusExpired
 		cur.ExpiredTS = now
@@ -280,14 +342,14 @@ func (s *apiServer) sweepSecretCards(now float64, trigger string) (int, error) {
 	var firstErr error
 	for _, c := range cards {
 		settled, _, err := s.settleReplyCardOn(c.ID, now, nil, func(tx *writeTx, cur *ReplyCard, _ func(string) (*Task, error)) error {
-			due, err := secretCardDestroyDueOn(tx, *cur, now)
+			reason, err := secretCardDestroyReasonOn(tx, *cur, now)
 			if err != nil {
 				return err
 			}
-			if !due {
+			if reason == "" {
 				return errReplyCardSettledMeanwhile
 			}
-			return destroySecretCardValueOn(tx, cur, now)
+			return destroySecretCardValueOn(tx, cur, now, reason)
 		})
 		if errors.Is(err, errReplyCardSettledMeanwhile) {
 			continue
@@ -308,19 +370,26 @@ func (s *apiServer) sweepSecretCards(now float64, trigger string) (int, error) {
 	return n, firstErr
 }
 
-func secretCardDestroyDueOn(tx *writeTx, card ReplyCard, now float64) (bool, error) {
-	if card.SecretDestroyAfterTS > 0 && now >= card.SecretDestroyAfterTS {
-		return true, nil
+// secretCardDestroyReasonOn returns "" while the value is not due.
+func secretCardDestroyReasonOn(tx *writeTx, card ReplyCard, now float64) (string, error) {
+	if secretCardPastDeadline(card, now) {
+		return deadlineDestroyReason(card), nil
 	}
 	closed, err := secretCardTaskClosedOn(tx, card)
-	if err != nil || closed {
-		return closed, err
+	if err != nil {
+		return "", err
+	}
+	if closed {
+		return secretDestroyedTaskClosed, nil
 	}
 	author, err := membersOn(tx)(card.FromMember)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	return author == nil || author.RosterStatus != RosterStatusActive, nil
+	if author == nil || author.RosterStatus != RosterStatusActive {
+		return secretDestroyedAuthorLeft, nil
+	}
+	return "", nil
 }
 
 func (s *apiServer) sweepSecretCardsBestEffort(trigger string) {

@@ -665,6 +665,12 @@ var authzOutsideRouteTable = map[string]string{
 		"Caller-vs-resource — 'is this MY card' is a per-card fact (FromMember, stamped " +
 		"at create time), so no principal class can express it and the route table " +
 		"cannot hold this guard. Answering is untouched and still governance.",
+	"api_replycards.go :: HandleExpireReplyCardApiReplyCardsCardIdExpirePost :: currentActor(r) == card.FromMember": "" +
+		"REFUSES NOBODY: callerMayExpireCard has already admitted the caller. It only picks " +
+		"the reason recorded when this expire destroys a secret card's value — author_expired " +
+		"when the author did it, none when the owner or an admin did — and the author's later " +
+		"refused retrieval states that reason, so recording it for anyone else would make " +
+		"that sentence false.",
 	"api_taskmanuals.go :: callerMaySetAssignee :: principalAtLeast(s.principalOfRequest(r), principalAdminAgent)": "" +
 		"assigning a manual to someone else is an admin act; assigning to yourself is " +
 		"not. Caller-vs-target again.",

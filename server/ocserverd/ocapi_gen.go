@@ -4258,10 +4258,12 @@ type SecretUpdateDTO struct {
 
 // SecretValueDTO One retrieved secret. `value` is the plaintext; the caller must not print or store it.
 type SecretValueDTO struct {
-	Id    string `json:"id"`
-	Name  string `json:"name"`
-	Note  string `json:"note"`
-	Value string `json:"value"`
+	// ExpiresTs For a secret reply card's value: when the station destroys it, the same instant the card's `secret.expires_ts` reports after this retrieval. null for a stored secret (`sec-`…), which has no retention, and for a card value destroyed by this retrieval itself.
+	ExpiresTs *float64 `json:"expires_ts,omitempty"`
+	Id        string   `json:"id"`
+	Name      string   `json:"name"`
+	Note      string   `json:"note"`
+	Value     string   `json:"value"`
 }
 
 // SecretsDTO Every secret, ordered by `created_ts`, without values.

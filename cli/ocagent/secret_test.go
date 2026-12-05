@@ -30,6 +30,33 @@ func revealBody(pairs ...string) string {
 	return `{"secrets":[` + strings.Join(parts, ",") + `]}`
 }
 
+// cardAndSecretRevealBody answers rc-00000000000a with fakeValue1 and
+// sec-00000000000b with fakeValue2; cardExpires is spliced into the card's entry.
+func cardAndSecretRevealBody(cardExpires string) string {
+	return `{"secrets":[{"id":"rc-00000000000a","name":"n","note":"","value":"` + fakeValue1 + `"` + cardExpires + `},` +
+		`{"id":"sec-00000000000b","name":"n","note":"","value":"` + fakeValue2 + `","expires_ts":null}]}`
+}
+
+var cardRetrievalCases = []struct {
+	name, cardExpires, line string
+}{
+	{"a retained card value", `,"expires_ts":1767225600.75`,
+		": retrieved the value of rc-00000000000a; the station destroys it automatically at 2026-01-01T00:00:00Z, " +
+			"and it can be retrieved again until then.\n"},
+	{"a card value destroyed by this retrieval", `,"expires_ts":null`,
+		": retrieved the value of rc-00000000000a; the station destroyed it with this retrieval.\n"},
+	{"an older station that does not send expires_ts", ``, ""},
+}
+
+// stubLocalZone puts the process off UTC for one test, so a time printed in
+// the local zone cannot pass for UTC on a host that runs in UTC.
+func stubLocalZone(t *testing.T) {
+	t.Helper()
+	saved := time.Local
+	time.Local = time.FixedZone("UTC+5:45", 5*3600+45*60)
+	t.Cleanup(func() { time.Local = saved })
+}
+
 func assertNoValue(t *testing.T, where string, texts ...string) {
 	t.Helper()
 	for _, s := range texts {
@@ -212,6 +239,7 @@ func TestParseEnvBindings(t *testing.T) {
 }
 
 func TestCmdSecretRun(t *testing.T) {
+	stubLocalZone(t)
 	run := func(t *testing.T, reply *cannedHTTP, envs []string, script string) (int, string, string) {
 		t.Helper()
 		var out, errOut bytes.Buffer
@@ -282,16 +310,26 @@ func TestCmdSecretRun(t *testing.T) {
 		}
 	})
 
-	t.Run("a card id works like a secret id", func(t *testing.T) {
-		client := canned(200, revealBody("rc-00000000000a", fakeValue1))
-		rc, out, errOut := run(t, client, []string{"A=rc-00000000000a"}, `printf '%s\n' "$A"`)
-		if rc != 0 || out != "***\n" {
-			t.Fatalf("got (%d, %q, %q), want (0, masked value)", rc, out, errOut)
-		}
-		if len(client.sent) != 1 || !strings.Contains(string(client.sent[0].body), `"ids":["rc-00000000000a"]`) {
-			t.Fatalf("reveal sent %+v", client.sent)
-		}
-	})
+	for _, tc := range cardRetrievalCases {
+		t.Run("a card id works like a secret id, and stderr says before the command starts when the card value goes: "+tc.name, func(t *testing.T) {
+			client := canned(200, cardAndSecretRevealBody(tc.cardExpires))
+			rc, out, errOut := run(t, client, []string{"A=rc-00000000000a", "B=sec-00000000000b"},
+				`printf 'child stderr\n' >&2; printf '%s %s\n' "$A" "$B"`)
+			if rc != 0 || out != "*** ***\n" {
+				t.Fatalf("got (%d, %q, %q), want (0, masked values)", rc, out, errOut)
+			}
+			want := "child stderr\n"
+			if tc.line != "" {
+				want = "[ocagent] secret run" + tc.line + want
+			}
+			if errOut != want {
+				t.Fatalf("stderr = %q, want %q", errOut, want)
+			}
+			if len(client.sent) != 1 || !strings.Contains(string(client.sent[0].body), `"ids":["rc-00000000000a","sec-00000000000b"]`) {
+				t.Fatalf("reveal sent %+v", client.sent)
+			}
+		})
+	}
 
 	t.Run("a command that cannot be found fails before any reveal, so no value is spent", func(t *testing.T) {
 		var out, errOut bytes.Buffer
@@ -307,12 +345,12 @@ func TestCmdSecretRun(t *testing.T) {
 	})
 
 	t.Run("a 409 exits 7 with the station's message and runs nothing", func(t *testing.T) {
-		client := canned(409, `{"error":{"code":"conflict","message":"no retrievable value on secret card(s): rc-00000000000a"}}`)
+		client := canned(409, `{"error":{"code":"conflict","message":"the owner has not provided a value on rc-00000000000a yet"}}`)
 		rc, out, errOut := run(t, client, []string{"A=rc-00000000000a"}, `echo ran`)
 		if rc != 7 || out != "" {
 			t.Fatalf("got (%d, %q), want (7, nothing run)", rc, out)
 		}
-		if want := "[ocagent] secret run: refused (HTTP 409): no retrievable value on secret card(s): rc-00000000000a\n"; errOut != want {
+		if want := "[ocagent] secret run: refused (HTTP 409): the owner has not provided a value on rc-00000000000a yet\n"; errOut != want {
 			t.Fatalf("stderr = %q, want %q", errOut, want)
 		}
 	})
@@ -598,6 +636,7 @@ func TestMaskWriter(t *testing.T) {
 }
 
 func TestCmdSecretWrite(t *testing.T) {
+	stubLocalZone(t)
 	t.Run("writes the value 0600 and prints only the path", func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "deploy.key")
 		var out, errOut bytes.Buffer
@@ -639,21 +678,36 @@ func TestCmdSecretWrite(t *testing.T) {
 		}
 	})
 
-	t.Run("a card id writes like a secret id, and a 409 exits 7 and writes nothing", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "deploy.key")
+	for _, tc := range cardRetrievalCases {
+		t.Run("a card id writes like a secret id, and stderr says when the card value goes: "+tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "deploy.key")
+			var out, errOut bytes.Buffer
+			body := `{"secrets":[{"id":"rc-00000000000a","name":"n","note":"","value":"` + fakeValue1 + `"` + tc.cardExpires + `}]}`
+			if rc := cmdSecretWrite(canned(200, body), secretCfg, "rc-00000000000a", path, false, &out, &errOut); rc != 0 {
+				t.Fatalf("rc = %d (stderr %q), want 0", rc, errOut.String())
+			}
+			if out.String() != "Wrote "+path+"\n" {
+				t.Fatalf("stdout = %q", out.String())
+			}
+			want := ""
+			if tc.line != "" {
+				want = "[ocagent] secret write" + tc.line
+			}
+			if errOut.String() != want {
+				t.Fatalf("stderr = %q, want %q", errOut.String(), want)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != fakeValue1 {
+				t.Fatalf("file holds %q (%v)", got, err)
+			}
+		})
+	}
+
+	t.Run("a 409 on a card id exits 7 with the station's message and writes nothing", func(t *testing.T) {
 		var out, errOut bytes.Buffer
-		if rc := cmdSecretWrite(canned(200, revealBody("rc-00000000000a", fakeValue1)), secretCfg, "rc-00000000000a", path, false, &out, &errOut); rc != 0 {
-			t.Fatalf("rc = %d (stderr %q), want 0", rc, errOut.String())
-		}
-		if got, err := os.ReadFile(path); err != nil || string(got) != fakeValue1 {
-			t.Fatalf("file holds %q (%v)", got, err)
-		}
 		refused := filepath.Join(t.TempDir(), "deploy.key")
-		out.Reset()
-		errOut.Reset()
-		rc := cmdSecretWrite(canned(409, `{"error":{"code":"conflict","message":"no retrievable value on secret card(s): rc-00000000000a"}}`),
+		rc := cmdSecretWrite(canned(409, `{"error":{"code":"conflict","message":"rc-00000000000a was answered with a message, not a value"}}`),
 			secretCfg, "rc-00000000000a", refused, false, &out, &errOut)
-		if want := "[ocagent] secret write: refused (HTTP 409): no retrievable value on secret card(s): rc-00000000000a\n"; rc != 7 || errOut.String() != want {
+		if want := "[ocagent] secret write: refused (HTTP 409): rc-00000000000a was answered with a message, not a value\n"; rc != 7 || errOut.String() != want {
 			t.Fatalf("got (%d, %q), want (7, %q)", rc, errOut.String(), want)
 		}
 		if _, err := os.Stat(refused); !os.IsNotExist(err) {

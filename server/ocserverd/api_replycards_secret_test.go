@@ -83,6 +83,46 @@ func (f apiTestSecretFixture) setDeadline(t *testing.T, cardID string, ts float6
 	}
 }
 
+func (f apiTestSecretFixture) wantRefusal(t *testing.T, message string, ids ...string) {
+	t.Helper()
+	status, data := f.reveal(t, f.agent, ids...)
+	if status != http.StatusConflict {
+		t.Fatalf("reveal %v: %d %v, want 409", ids, status, data)
+	}
+	apiWantError(t, data, "conflict", message)
+}
+
+// wantRefusalBetween expects the refusal sentence naming one whole second
+// from since to until: the destroying handlers read the wall clock.
+func (f apiTestSecretFixture) wantRefusalBetween(t *testing.T, caller, cardID string, since, until float64, sentence func(at string) string) {
+	t.Helper()
+	status, data := f.reveal(t, caller, cardID)
+	if status != http.StatusConflict {
+		t.Fatalf("reveal %s: %d %v, want 409", cardID, status, data)
+	}
+	got, _ := data["error"].(map[string]any)["message"].(string)
+	want := sentence(apiTestRFC3339(since))
+	for sec := int64(since) + 1; sec <= int64(until) && got != want; sec++ {
+		if candidate := sentence(apiTestRFC3339(float64(sec))); candidate == got {
+			want = candidate
+		}
+	}
+	apiWantError(t, data, "conflict", want)
+}
+
+func apiTestRFC3339(ts float64) string {
+	return time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
+}
+
+// apiTestStubLocalZone puts the process off UTC for one test, so a time
+// printed in the local zone cannot pass for UTC on a host that runs in UTC.
+func apiTestStubLocalZone(t *testing.T) {
+	t.Helper()
+	saved := time.Local
+	time.Local = time.FixedZone("UTC+5:45", 5*3600+45*60)
+	t.Cleanup(func() { time.Local = saved })
+}
+
 func (f apiTestSecretFixture) exec(t *testing.T, statement string) {
 	t.Helper()
 	if _, err := f.d.wdb.Exec(statement); err != nil {
@@ -565,11 +605,12 @@ func TestSecretCardValueNeverLeaves(t *testing.T) {
 		t.Fatalf("reveal: %d %v", status, data)
 	}
 	apiWantBody(t, data, map[string]any{"secrets": []any{map[string]any{
-		"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue,
+		"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue, "expires_ts": apiAnyNumber,
 	}}})
 }
 
 func TestRevealSecretCard(t *testing.T) {
+	apiTestStubLocalZone(t)
 	t.Run("the first retrieval returns the value and stamps the retention, and the delta reaches the owner only", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		cardID := f.providedCard(t)
@@ -581,7 +622,7 @@ func TestRevealSecretCard(t *testing.T) {
 			t.Fatalf("reveal: %d %v", status, data)
 		}
 		apiWantBody(t, data, map[string]any{"secrets": []any{map[string]any{
-			"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue,
+			"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue, "expires_ts": apiAnyNumber,
 		}}})
 		dashboard.wantFrames(apiTestSecretCardFrame(cardID, "kip", "answered", "kip"))
 		author.wantFrames()
@@ -591,16 +632,19 @@ func TestRevealSecretCard(t *testing.T) {
 			t.Fatalf("stored card = %#v", stored)
 		}
 		f.wantCiphertext(t, cardID, true)
-		apiWantValue(t, "secret", any(f.secretBlock(t, cardID)), any(map[string]any{
+		block := f.secretBlock(t, cardID)
+		apiWantValue(t, "secret", any(block), any(map[string]any{
 			"state": "retrieved", "provided_ts": apiAnyNumber, "retrieved_ts": apiAnyNumber, "expires_ts": apiAnyNumber,
 		}))
+		apiWantValue(t, "expires_ts", data["secrets"].([]any)[0].(map[string]any)["expires_ts"], block["expires_ts"])
 	})
 
 	t.Run("a second retrieval inside the window changes nothing and tells nobody", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		cardID := f.providedCard(t)
-		if status, data := f.reveal(t, f.agent, cardID); status != 200 {
-			t.Fatalf("first: %d %v", status, data)
+		status, first := f.reveal(t, f.agent, cardID)
+		if status != 200 {
+			t.Fatalf("first: %d %v", status, first)
 		}
 		before := f.card(t, cardID)
 		dashboard := apiTestListen(t, f.api, "")
@@ -608,7 +652,10 @@ func TestRevealSecretCard(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("second: %d %v", status, data)
 		}
-		apiWantValue(t, "value", data["secrets"].([]any)[0].(map[string]any)["value"], apiTestCardSecretValue)
+		apiWantBody(t, data, map[string]any{"secrets": []any{map[string]any{
+			"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue,
+			"expires_ts": first["secrets"].([]any)[0].(map[string]any)["expires_ts"],
+		}}})
 		after := f.card(t, cardID)
 		if after.SecretRetrievedTS != before.SecretRetrievedTS || after.SecretDestroyAfterTS != before.SecretDestroyAfterTS {
 			t.Fatalf("deadline moved: %#v -> %#v", before, after)
@@ -622,14 +669,9 @@ func TestRevealSecretCard(t *testing.T) {
 		if status, _ := f.reveal(t, f.agent, cardID); status != 200 {
 			t.Fatalf("first: %d", status)
 		}
-		f.setDeadline(t, cardID, nowSecs()-1)
+		f.setDeadline(t, cardID, 1767225600)
 		before := f.card(t, cardID)
-		status, data := f.reveal(t, f.agent, cardID)
-		if status != http.StatusConflict {
-			t.Fatalf("status %d %v, want 409", status, data)
-		}
-		apiWantError(t, data, "conflict", "no retrievable value on secret card(s): "+cardID+
-			" — not provided, already destroyed, past its deadline, or its task is closed")
+		f.wantRefusal(t, "the value of "+cardID+" was destroyed automatically at 2026-01-01T00:00:00Z, when its retention period ended", cardID)
 		if after := f.card(t, cardID); after.SecretDestroyAfterTS != before.SecretDestroyAfterTS {
 			t.Fatalf("a refused reveal wrote: %#v", after)
 		}
@@ -643,14 +685,16 @@ func TestRevealSecretCard(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("reveal: %d %v", status, data)
 		}
-		apiWantValue(t, "value", data["secrets"].([]any)[0].(map[string]any)["value"], apiTestCardSecretValue)
+		apiWantBody(t, data, map[string]any{"secrets": []any{map[string]any{
+			"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue, "expires_ts": nil,
+		}}})
 		f.wantCiphertext(t, cardID, false)
-		apiWantValue(t, "secret", any(f.secretBlock(t, cardID)), any(map[string]any{
+		block := f.secretBlock(t, cardID)
+		apiWantValue(t, "secret", any(block), any(map[string]any{
 			"state": "retrieved", "provided_ts": apiAnyNumber, "retrieved_ts": apiAnyNumber, "expires_ts": nil,
 		}))
-		if status, _ := f.reveal(t, f.agent, cardID); status != http.StatusConflict {
-			t.Fatalf("second: %d, want 409", status)
-		}
+		f.wantRefusal(t, "the value of "+cardID+" was destroyed automatically at "+apiTestRFC3339(block["retrieved_ts"].(float64))+
+			", when its retention period ended", cardID)
 	})
 
 	t.Run("retention 0 with a card write that fails keeps the ciphertext and returns no value", func(t *testing.T) {
@@ -721,21 +765,37 @@ func TestRevealSecretCard(t *testing.T) {
 		apiWantError(t, data, "not_found", "unknown secret id(s): "+plain+", rc-000000000000, sec-000000000000")
 	})
 
-	t.Run("a waiting card, a replied card and a closed task are refused as no retrievable value", func(t *testing.T) {
+	t.Run("a card without a retrievable value is refused with a sentence stating that card's state", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		waiting := f.openSecretCard(t, "k")
 		replied := f.openSecretCard(t, "k")
 		if status, _ := apiJSON(t, f.h, "POST", "/api/reply-cards/"+replied+"/answer", f.owner, `{"text":"no"}`); status != 200 {
 			t.Fatalf("answer failed")
 		}
-		for _, id := range []string{waiting, replied} {
-			if status, data := f.reveal(t, f.agent, id); status != http.StatusConflict {
-				t.Fatalf("%s: %d %v", id, status, data)
-			}
+		expiredWaiting := f.openSecretCard(t, "k")
+		if status, _ := apiJSON(t, f.h, "POST", "/api/reply-cards/"+expiredWaiting+"/expire", f.agent, `{}`); status != 200 {
+			t.Fatalf("expire failed")
 		}
+		unretrievedPastDeadline := f.providedCard(t)
+		f.setDeadline(t, unretrievedPastDeadline, 1767225600)
+		destroyedUnrecorded := f.providedCard(t)
+		f.exec(t, `DELETE FROM reply_card_secret WHERE card_id = '`+destroyedUnrecorded+`'`)
+
+		f.wantRefusal(t, "the owner has not provided a value on "+waiting+" yet", waiting)
+		f.wantRefusal(t, replied+" was answered with a message, not a value", replied)
+		f.wantRefusal(t, expiredWaiting+" expired before the owner provided a value", expiredWaiting)
+		f.wantRefusal(t, "the value of "+unretrievedPastDeadline+
+			" was destroyed automatically at 2026-01-01T00:00:00Z, when its deadline passed without a retrieval", unretrievedPastDeadline)
+		f.wantRefusal(t, "the value of "+destroyedUnrecorded+" was destroyed", destroyedUnrecorded)
+		f.wantRefusal(t, "the owner has not provided a value on "+waiting+" yet; "+
+			replied+" was answered with a message, not a value", waiting, replied)
+
 		executor, _ := apiTestTwoStepTask(t, f.api, f.h, f.owner)
 		about := apiTestOpenReplyCard(t, f.h, executor, `{"kind":"secret","summary":"k","options":[],"linked_task":null,"about_task_id":"T-1"}`)
 		f.provide(t, about, apiTestCardSecretValue)
+		aboutPastDeadline := apiTestOpenReplyCard(t, f.h, executor, `{"kind":"secret","summary":"k","options":[],"linked_task":null,"about_task_id":"T-1"}`)
+		f.provide(t, aboutPastDeadline, apiTestCardSecretValue)
+		f.setDeadline(t, aboutPastDeadline, 1767225600)
 		task, err := f.d.GetTask("T-1")
 		if err != nil || task == nil {
 			t.Fatalf("GetTask: %v", err)
@@ -744,9 +804,17 @@ func TestRevealSecretCard(t *testing.T) {
 		if err := f.d.inTx(func(tx *writeTx) error { return putTaskOn(tx, *task, taskWriteUpsert) }); err != nil {
 			t.Fatal(err)
 		}
-		if status, data := f.reveal(t, executor, about); status != http.StatusConflict {
+		status, data := f.reveal(t, executor, about)
+		if status != http.StatusConflict {
 			t.Fatalf("closed task: %d %v", status, data)
 		}
+		apiWantError(t, data, "conflict", "the value of "+about+" is not retrievable: its task is closed")
+		status, data = f.reveal(t, executor, aboutPastDeadline)
+		if status != http.StatusConflict {
+			t.Fatalf("closed task past the deadline: %d %v", status, data)
+		}
+		apiWantError(t, data, "conflict", "the value of "+aboutPastDeadline+
+			" was destroyed automatically at 2026-01-01T00:00:00Z, when its deadline passed without a retrieval")
 	})
 
 	t.Run("mixed ids are all or nothing: one refusal returns no value and writes nothing", func(t *testing.T) {
@@ -798,8 +866,8 @@ func TestRevealSecretCard(t *testing.T) {
 			t.Fatalf("reveal: %d %v", status, data)
 		}
 		apiWantBody(t, data, map[string]any{"secrets": []any{
-			map[string]any{"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue},
-			map[string]any{"id": sec, "name": "n", "note": "note", "value": apiTestSecretValue},
+			map[string]any{"id": cardID, "name": "the deploy key", "note": "", "value": apiTestCardSecretValue, "expires_ts": apiAnyNumber},
+			map[string]any{"id": sec, "name": "n", "note": "note", "value": apiTestSecretValue, "expires_ts": nil},
 		}})
 	})
 
@@ -863,6 +931,7 @@ func TestAnswerOnSecretCard(t *testing.T) {
 }
 
 func TestExpireSecretCard(t *testing.T) {
+	apiTestStubLocalZone(t)
 	expire := func(t *testing.T, f apiTestSecretFixture, token, id string) (int, map[string]any) {
 		t.Helper()
 		return apiJSON(t, f.h, "POST", "/api/reply-cards/"+id+"/expire", token, `{}`)
@@ -902,10 +971,34 @@ func TestExpireSecretCard(t *testing.T) {
 		apiWantValue(t, "secret", any(f.secretBlock(t, cardID)), any(map[string]any{
 			"state": "expired", "provided_ts": apiAnyNumber, "retrieved_ts": nil, "expires_ts": nil,
 		}))
-		if status, _ := f.reveal(t, f.agent, cardID); status != http.StatusConflict {
-			t.Fatalf("reveal after expiry: %d", status)
-		}
+		f.wantRefusal(t, "the value of "+cardID+" was destroyed at "+apiTestRFC3339(data["expired_ts"].(float64)), cardID)
 	})
+
+	for _, tc := range []struct {
+		name      string
+		retrieved bool
+		status    string
+		cause     string
+	}{
+		{"unretrieved", false, "expired", "when its deadline passed without a retrieval"},
+		{"retrieved", true, "answered", "when its retention period ended"},
+	} {
+		t.Run(tc.name+": a value already past its deadline is recorded as destroyed by its deadline, so the refusal does not change", func(t *testing.T) {
+			f := newAPITestSecretFixture(t)
+			cardID := f.providedCard(t)
+			if tc.retrieved {
+				f.reveal(t, f.agent, cardID)
+			}
+			f.setDeadline(t, cardID, 1767225600)
+			sentence := "the value of " + cardID + " was destroyed automatically at 2026-01-01T00:00:00Z, " + tc.cause
+			f.wantRefusal(t, sentence, cardID)
+			if status, data := expire(t, f, f.agent, cardID); status != 200 || data["status"] != tc.status {
+				t.Fatalf("expire: %d %v", status, data)
+			}
+			f.wantCiphertext(t, cardID, false)
+			f.wantRefusal(t, sentence, cardID)
+		})
+	}
 
 	t.Run("a retrieved card loses its ciphertext, stays answered, and only the owner is told", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
@@ -913,6 +1006,7 @@ func TestExpireSecretCard(t *testing.T) {
 		f.reveal(t, f.agent, cardID)
 		dashboard := apiTestListen(t, f.api, "")
 		author := apiTestListen(t, f.api, "kip")
+		since := nowSecs()
 		status, data := expire(t, f, f.agent, cardID)
 		if status != 200 || data["status"] != "answered" {
 			t.Fatalf("expire: %d %v", status, data)
@@ -923,6 +1017,9 @@ func TestExpireSecretCard(t *testing.T) {
 		apiWantValue(t, "secret", any(f.secretBlock(t, cardID)), any(map[string]any{
 			"state": "retrieved", "provided_ts": apiAnyNumber, "retrieved_ts": apiAnyNumber, "expires_ts": nil,
 		}))
+		f.wantRefusalBetween(t, f.agent, cardID, since, nowSecs(), func(at string) string {
+			return "the value of " + cardID + " was destroyed at " + at + ", when its author expired the card"
+		})
 	})
 
 	for _, shape := range windowDALShapes {
@@ -1011,6 +1108,7 @@ func TestExpireSecretCard(t *testing.T) {
 }
 
 func TestSweepSecretCards(t *testing.T) {
+	apiTestStubLocalZone(t)
 	t.Run("nothing is due: the value stays and nobody is told", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		cardID := f.providedCard(t)
@@ -1026,9 +1124,10 @@ func TestSweepSecretCards(t *testing.T) {
 	t.Run("an unretrieved value past its deadline expires the card with the normal notice", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		cardID := f.providedCard(t)
+		f.setDeadline(t, cardID, 1767225600)
 		dashboard := apiTestListen(t, f.api, "")
 		author := apiTestListen(t, f.api, "kip")
-		n, err := f.api.sweepSecretCards(f.card(t, cardID).SecretDestroyAfterTS, "sweep")
+		n, err := f.api.sweepSecretCards(1767225600, "sweep")
 		if err != nil || n != 1 {
 			t.Fatalf("sweep: %d %v", n, err)
 		}
@@ -1040,24 +1139,29 @@ func TestSweepSecretCards(t *testing.T) {
 		want := apiTestSecretCardFrame(cardID, "kip", "expired", "sweep")
 		dashboard.wantFrames(want)
 		author.wantFrames(want)
+		f.wantRefusal(t, "the value of "+cardID+" was destroyed automatically at 2026-01-01T00:00:00Z, when its deadline passed without a retrieval", cardID)
 	})
 
-	t.Run("a retrieved value past its deadline is destroyed quietly, and the card stays answered", func(t *testing.T) {
+	t.Run("a retrieved value past its deadline is destroyed quietly, the card stays answered, and a late sweep keeps the refusal", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		cardID := f.providedCard(t)
 		f.reveal(t, f.agent, cardID)
+		f.setDeadline(t, cardID, 1767225600)
+		sentence := "the value of " + cardID + " was destroyed automatically at 2026-01-01T00:00:00Z, when its retention period ended"
+		f.wantRefusal(t, sentence, cardID)
 		dashboard := apiTestListen(t, f.api, "")
 		author := apiTestListen(t, f.api, "kip")
-		n, err := f.api.sweepSecretCards(f.card(t, cardID).SecretDestroyAfterTS+1, "sweep")
+		n, err := f.api.sweepSecretCards(1767225600+3600, "boot-reconcile")
 		if err != nil || n != 1 {
 			t.Fatalf("sweep: %d %v", n, err)
 		}
 		f.wantCiphertext(t, cardID, false)
-		dashboard.wantFrames(apiTestSecretCardFrame(cardID, "kip", "answered", "sweep"))
+		dashboard.wantFrames(apiTestSecretCardFrame(cardID, "kip", "answered", "boot-reconcile"))
 		author.wantFrames()
 		apiWantValue(t, "secret", any(f.secretBlock(t, cardID)), any(map[string]any{
 			"state": "retrieved", "provided_ts": apiAnyNumber, "retrieved_ts": apiAnyNumber, "expires_ts": nil,
 		}))
+		f.wantRefusal(t, sentence, cardID)
 	})
 
 	t.Run("dismissing the author destroys the value at once", func(t *testing.T) {
@@ -1083,13 +1187,13 @@ func TestSweepSecretCards(t *testing.T) {
 		if err := f.d.putMemberWholeRowForTest(*m); err != nil {
 			t.Fatal(err)
 		}
-		if n, err := f.api.sweepSecretCards(nowSecs(), "sweep"); err != nil || n != 1 {
+		if n, err := f.api.sweepSecretCards(1767225600, "sweep"); err != nil || n != 1 {
 			t.Fatalf("sweep: %d %v", n, err)
 		}
 		f.wantCiphertext(t, cardID, false)
 	})
 
-	t.Run("closing the task destroys the value at once, retrieved or not", func(t *testing.T) {
+	t.Run("closing the task destroys the value at once, retrieved or not, and a deadline already passed is the recorded cause", func(t *testing.T) {
 		f := newAPITestSecretFixture(t)
 		executor, _ := apiTestTwoStepTask(t, f.api, f.h, f.owner)
 		open := func() string {
@@ -1097,10 +1201,14 @@ func TestSweepSecretCards(t *testing.T) {
 			f.provide(t, id, apiTestCardSecretValue)
 			return id
 		}
-		unretrieved, retrieved := open(), open()
-		if status, data := f.reveal(t, executor, retrieved); status != 200 {
-			t.Fatalf("reveal: %d %v", status, data)
+		unretrieved, retrieved, pastDeadline := open(), open(), open()
+		for _, id := range []string{retrieved, pastDeadline} {
+			if status, data := f.reveal(t, executor, id); status != 200 {
+				t.Fatalf("reveal: %d %v", status, data)
+			}
 		}
+		f.setDeadline(t, pastDeadline, 1767225600)
+		since := nowSecs()
 		if status, data := apiJSON(t, f.h, "POST", "/api/tasks/T-1/mark-terminated", f.owner, `{}`); status != 200 {
 			t.Fatalf("terminate: %d %v", status, data)
 		}
@@ -1112,6 +1220,18 @@ func TestSweepSecretCards(t *testing.T) {
 		if got := f.card(t, retrieved).Status; got != "answered" {
 			t.Fatalf("retrieved status %q", got)
 		}
+		until := nowSecs()
+		for _, id := range []string{unretrieved, retrieved} {
+			f.wantRefusalBetween(t, executor, id, since, until, func(at string) string {
+				return "the value of " + id + " was destroyed at " + at + ", when its task was closed"
+			})
+		}
+		f.wantCiphertext(t, pastDeadline, false)
+		status, data := f.reveal(t, executor, pastDeadline)
+		if status != http.StatusConflict {
+			t.Fatalf("reveal %s: %d %v", pastDeadline, status, data)
+		}
+		apiWantError(t, data, "conflict", "the value of "+pastDeadline+" was destroyed automatically at 2026-01-01T00:00:00Z, when its retention period ended")
 	})
 
 	for _, tc := range []struct {

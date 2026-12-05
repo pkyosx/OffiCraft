@@ -205,6 +205,8 @@ type selfSecret struct {
 type revealedSecret struct {
 	ID    string `json:"id"`
 	Value string `json:"value"`
+	// Raw, so an older station that omits it (len 0) differs from null.
+	ExpiresTS json.RawMessage `json:"expires_ts"`
 }
 
 type secretRequestError struct {
@@ -354,19 +356,19 @@ func fetchSelfSecrets(client httpClient, cfg Config) ([]selfSecret, *secretReque
 
 // revealSecrets is the ONE request that answers with values. Its error strings
 // never include the response body.
-func revealSecrets(client httpClient, cfg Config, ids []string) (map[string]string, *secretRequestError) {
+func revealSecrets(client httpClient, cfg Config, ids []string) (map[string]string, []revealedSecret, *secretRequestError) {
 	status, text := httpRequest(client, http.MethodPost, cfg.Base+selfSecretRevealPath, cfg.Token, map[string]any{"ids": ids})
 	if status != http.StatusOK {
 		if status == 0 {
-			return nil, &secretRequestError{1, "request failed (network): " + text}
+			return nil, nil, &secretRequestError{1, "request failed (network): " + text}
 		}
-		return nil, statusError(status, text)
+		return nil, nil, statusError(status, text)
 	}
 	var body struct {
 		Secrets []revealedSecret `json:"secrets"`
 	}
 	if err := json.Unmarshal([]byte(text), &body); err != nil {
-		return nil, &secretRequestError{5, "200 but the body is not the requested secrets"}
+		return nil, nil, &secretRequestError{5, "200 but the body is not the requested secrets"}
 	}
 	values := make(map[string]string, len(body.Secrets))
 	for _, s := range body.Secrets {
@@ -374,10 +376,31 @@ func revealSecrets(client httpClient, cfg Config, ids []string) (map[string]stri
 	}
 	for _, id := range ids {
 		if _, ok := values[id]; !ok {
-			return nil, &secretRequestError{5, "200 but the answer is missing " + id}
+			return nil, nil, &secretRequestError{5, "200 but the answer is missing " + id}
 		}
 	}
-	return values, nil
+	return values, body.Secrets, nil
+}
+
+// printCardRetrievals says, per card value, when the station destroys it. It
+// writes to errOut directly, past any mask, so it must never name a value.
+func printCardRetrievals(errOut io.Writer, label string, revealed []revealedSecret) {
+	for _, s := range revealed {
+		if !secretCardIDShape.MatchString(s.ID) || len(s.ExpiresTS) == 0 {
+			continue
+		}
+		if string(s.ExpiresTS) == "null" {
+			fmt.Fprintf(errOut, "[ocagent] %s: retrieved the value of %s; the station destroyed it with this retrieval.\n", label, s.ID)
+			continue
+		}
+		var ts float64
+		if err := json.Unmarshal(s.ExpiresTS, &ts); err != nil {
+			continue
+		}
+		at := time.Unix(int64(ts), 0).UTC().Format(time.RFC3339)
+		fmt.Fprintf(errOut, "[ocagent] %s: retrieved the value of %s; the station destroys it automatically at %s, "+
+			"and it can be retrieved again until then.\n", label, s.ID, at)
+	}
 }
 
 func printSecretBlock(out io.Writer, s selfSecret) {
@@ -525,11 +548,12 @@ func runSecretCommand(client httpClient, cfg Config, envs []string, stdinJSONID 
 		fmt.Fprintf(errOut, "[ocagent] secret run: cannot start %s: %v\n", cmdArgs[0], err)
 		return 1
 	}
-	values, rerr := revealSecrets(client, cfg, ids)
+	values, revealed, rerr := revealSecrets(client, cfg, ids)
 	if rerr != nil {
 		fmt.Fprintf(errOut, "[ocagent] secret run: %s\n", rerr.msg)
 		return rerr.code
 	}
+	printCardRetrievals(errOut, "secret run", revealed)
 
 	env := append([]string{}, environ...)
 	maskValues := make([]string, 0, len(values))
@@ -842,11 +866,12 @@ func cmdSecretWrite(client httpClient, cfg Config, id, path string, force bool, 
 	}
 	probe.Close()
 	os.Remove(probe.Name())
-	values, rerr := revealSecrets(client, cfg, []string{id})
+	values, revealed, rerr := revealSecrets(client, cfg, []string{id})
 	if rerr != nil {
 		fmt.Fprintf(errOut, "[ocagent] secret write: %s\n", rerr.msg)
 		return rerr.code
 	}
+	printCardRetrievals(errOut, "secret write", revealed)
 	if err := writeFileAtomic0600(path, []byte(values[id]), force); err != nil {
 		fmt.Fprintf(errOut, "[ocagent] secret write: %v\n", err)
 		return 1

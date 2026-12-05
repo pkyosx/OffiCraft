@@ -310,14 +310,16 @@ func (s *apiServer) HandleRevealSelfSecretsApiSelfSecretsRevealPost(w http.Respo
 				if err != nil {
 					return err
 				}
-				out.Secrets = append(out.Secrets, secretValueDTO{ID: target.card.ID, Name: target.card.Summary, Note: "", Value: value})
-				if target.card.SecretRetrievedTS > 0 {
-					continue
+				if target.card.SecretRetrievedTS <= 0 {
+					if err := stampSecretCardRetrievedOn(tx, target.card, now, retention); err != nil {
+						return err
+					}
+					stamped = append(stamped, *target.card)
 				}
-				if err := stampSecretCardRetrievedOn(tx, target.card, now, retention); err != nil {
-					return err
-				}
-				stamped = append(stamped, *target.card)
+				out.Secrets = append(out.Secrets, secretValueDTO{
+					ID: target.card.ID, Name: target.card.Summary, Note: "", Value: value,
+					ExpiresTS: positiveTS(target.card.SecretDestroyAfterTS),
+				})
 				continue
 			}
 			sec := target.secret
