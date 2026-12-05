@@ -124,10 +124,16 @@ func buildMCPConfig(base, token string) string {
 // and a logged-in config gets a "try the fullscreen renderer?" dialog; either holds
 // the member before its boot. "fullscreen" is what that dialog's default answer
 // turns on, i.e. what members already run with.
+//
+// autoCompactWindow is the denominator of the context percentage the status line
+// reports, and so of the station's handover thresholds. Left unset, Claude Code picks
+// its own window (near 400k on 1M models since 2.1.334) and a member is handed over at
+// 40% of the conversation length the thresholds were set for.
 func buildStatuslineSettings() string {
 	return "{\n" +
 		"  \"skipDangerousModePermissionPrompt\": true,\n" +
 		"  \"tui\": \"fullscreen\",\n" +
+		"  \"autoCompactWindow\": 1000000,\n" +
 		"  \"statusLine\": {\n" +
 		"    \"type\": \"command\",\n" +
 		"    \"command\": \"ocagent context-report\"\n" +
