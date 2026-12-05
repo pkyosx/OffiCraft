@@ -228,6 +228,13 @@ var builtinTaskManuals = []builtinTaskManual{
 		Fields:      []ManualField{},
 		Assignee:    map[string]any{"kind": TaskExecutorStaff, "member_id": seedMiraID},
 	},
+	{
+		TypeKey:     "builtin-github-discussions",
+		DisplayName: "Post to GitHub Discussions",
+		Purpose:     "Help the Owner report a problem with OffiCraft, suggest a feature, or start a discussion on GitHub Discussions: prepare the post, and after the Owner approves it, post it through `gh` with a GitHub account the Owner confirmed, or give the Owner a pre-filled link to submit.",
+		Fields:      []ManualField{},
+		Assignee:    map[string]any{"kind": TaskExecutorStaff, "member_id": seedMiraID},
+	},
 }
 
 func builtinTaskManualFor(typeKey string) (builtinTaskManual, bool) {

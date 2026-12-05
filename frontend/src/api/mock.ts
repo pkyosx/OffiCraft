@@ -1255,6 +1255,18 @@ const MOCK_TASK_MANUAL_SEEDS: readonly StoredTaskManual[] = [
     isSeed: true,
     isDefault: true,
   },
+  {
+    typeKey: "builtin-github-discussions",
+    displayName: "Post to GitHub Discussions",
+    purpose:
+      "Help the Owner report a problem with OffiCraft, suggest a feature, or start a discussion on GitHub Discussions: prepare the post, and after the Owner approves it, post it through `gh` with a GitHub account the Owner confirmed, or give the Owner a pre-filled link to submit.",
+    fields: [],
+    sopMd: "# 到 GitHub Discussions 發文\n\n（mock 內建手冊）\n",
+    assignee: { kind: "staff", memberId: "mira" },
+    updatedTs: 0,
+    isSeed: true,
+    isDefault: true,
+  },
 ];
 
 function taskManualSeed(typeKey: string): StoredTaskManual | undefined {
