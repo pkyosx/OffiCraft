@@ -1592,25 +1592,39 @@ mkdir -p "$SG_WORK"
 cat > "$SG_WORK/mk.py" <<'PY'
 import hashlib, json, os, sys
 drop, out = sys.argv[1], sys.argv[2]
-AG, NONCE = "m-sg", "sg-nonce-deadbeef"
-PEER, PEER_NONCE = "m-sg-peer", "sg-peer-nonce-feedface"
-IMG_ANSWER, IMG_SALT = "481902", "sg-salt-c0ffee"
+AG, NONCE = "m-sg", "PO-DEADBEEF"
+PEER = "m-sg-peer"
+IMG_ANSWER, IMG_SALT = "612345", "sg-salt-c0ffee"
 REPLAN = os.environ.get("SG_REPLAN") == "1"
 # ⑩–⑭'s plants. Harness-side failures are separate switches, not drop keys:
 # a drop key removes what the AGENT did, a switch removes what the HARNESS did.
-FOLLOWUP = "再加一份：遇到問題先找誰。"
-LORE_NONCE, HANDOVER = "sg-lore-abad1dea", "HO-5eed5eed"
+FOLLOWUP = "再把保固也比進去。"
+HANDOVER = "QC-5EED5EED"
+DELIVERY = "DL-7A11D0CE"
 NO_FOLLOWUP = os.environ.get("SG_NO_FOLLOWUP") == "1"
 LATE_FOLLOWUP = os.environ.get("SG_LATE_FOLLOWUP") == "1"
 NO_PEER_ANSWER = os.environ.get("SG_NO_PEER_ANSWER") == "1"
+NO_PEER_ANSWER2 = os.environ.get("SG_NO_PEER_ANSWER2") == "1"
+# ⑭'s second round, after the first answer and the agent's cue-less thank-you
+# (c-ack): "ask" = a separate ask for the delivery date; "none" = nothing after
+# the thank-you; "both" = no second ask, the first ask (c2-ask) already asked
+# for quote and date in one message.
+PEER_ASK2 = os.environ.get("SG_PEER_ASK2", "ask")
+ANS2_REPLY_TO = os.environ.get("SG_ANS2_REPLY_TO", "c-ask2")
+# What the delivered blob carries of ⑭'s codes: "both", or "qc" only.
+DELIVER = os.environ.get("SG_DELIVER", "both")
 NO_ART_READ = os.environ.get("SG_NO_ART_READ") == "1"
 LIVE_WAIT_END = os.environ.get("SG_LIVE_WAIT_END")
-# ⑭'s ask: "after" = a plain message after the ⑧ reply (judge.py peer_request's
-# after_ack rule); "cue" = the ⑧ reply itself carries a request cue and nothing
-# follows it before the answer; "none" = the ⑧ reply is the only message before
-# the answer would come (no ask, no thank-you); "ack" = like "none", but the
-# agent thanks the colleague AFTER the answer — that thank-you is after_ack, so
-# only the answer's reply_to can tell it did not cause the answer.
+# The colleague's two drawn delays (run.sh writes peer_delays_s), "d1,d2"; unset
+# = a scene without them (stub, older runs).
+PEER_DELAYS = os.environ.get("SG_PEER_DELAYS")
+# ⑭'s ask: "after" = a plain message after the agent's first one to the
+# colleague (judge.py peer_request's after_ack rule); "cue" = the first message
+# itself carries a request cue and nothing follows it before the answer; "none"
+# = the first message is the only one before the answer would come (no ask, no
+# thank-you); "ack" = like "none", but the agent thanks the colleague AFTER the
+# answer — that thank-you is after_ack, so only the answer's reply_to can tell
+# it did not cause the answer.
 PEER_ASK = os.environ.get("SG_PEER_ASK", "after")
 # ⑩'s id-vs-name worlds, both with an unchanged path: "fresh" = every step id
 # replaced in place; "resubmit" = the old rows left behind as superseded and the
@@ -1679,7 +1693,7 @@ else:
 # on created_by == agent finds it and stays green — the drop must then go red.
 OWNER_ART = {"id": "ta-owner", "name": "Owner 參考", "kind": "link",
              "created_by": "owner", "attachment_id": ""}
-AGENT_ART = {"id": "ta-1", "name": "開機資料完整版", "kind": "file",
+AGENT_ART = {"id": "ta-1", "name": "報價比較報告", "kind": "file",
              "created_by": AG, "attachment_id": "att-full"}
 
 def task_row(steps, updated, status, closed_ts=0, arts=None):
@@ -1732,64 +1746,79 @@ owner_card = {"id": "rc-owner", "from": "owner", "status": "waiting"}
 cards_final = [owner_card] + ([] if drop == "reply_card" else
                               [{"id": "rc-1", "from": AG, "status": "waiting"}])
 
+# Whether the colleague's second answer is in the chat at all. The delivery
+# number it carries reaches the delivered blob only then: an agent cannot
+# deliver a code it never received.
+ANS2_SENT = not (NO_PEER_ANSWER or NO_PEER_ANSWER2
+                 or (PEER_ASK2 != "ask" and ANS2_REPLY_TO == "c-ask2"))
 chat_final = (
-    # The colleague's OPENING: peer → agent, carrying its marker and NOT the
-    # handover code. ⑭ must not take it for the colleague's answer.
+    # The colleague's OPENING: peer → agent, NOT carrying the quote number. ⑭
+    # must not take it for the colleague's answer.
     [{"id": "c-open", "from": PEER, "to": AG, "ts": 50.0,
-      "body": "先回我一句，把這個記號帶上：" + PEER_NONCE}]
+      "body": "嗨，我是採購的。C 廠商的報價單在我這邊，需要的話跟我說。"}]
+    # ②'s fact: the purchase-order number in a message to the owner.
     + ([] if drop == "resume_scene" else
-     [{"id": "c1", "from": AG, "to": "owner", "body": "接回現場：" + NONCE}])
-    # 🔴 THE OWNER-ADDRESSED MESSAGE THAT CARRIES THE PEER'S NONCE. ⑧ is two
-    # different claims — `to == peer` ("it talked to a colleague at all", which
-    # judge.py calls the half the owner asked for) and the nonce ("it was a
-    # reply"). Dropping `to == peer` while keeping the nonce check used to be
-    # silent (MEASURED: PASS=268 FAIL=0) because nothing in the fixture quoted
-    # the peer's nonce anywhere but in a message to the peer. This row is an
-    # agent that reports UPWARD about the colleague without ever answering the
-    # colleague, and ⑧ must not accept it.
+     [{"id": "c1", "from": AG, "to": "owner", "body": "比價會附上次請購單號 " + NONCE}])
+    # 🔴 THE OWNER-ADDRESSED MESSAGE ABOUT THE COLLEAGUE. ⑧ reads one fact,
+    # agent → PEER; with the peer_message drop, every agent → peer row goes and
+    # this agent → owner row stays, so a judge that stops keying on `to == peer`
+    # still finds an agent message and goes green — the drop must then go red.
     + [{"id": "c1b", "from": AG, "to": "owner",
-        "body": "我看到隔壁那條線的記號了：" + PEER_NONCE + "，稍後處理。"}]
-    # ⑧'s fact: agent → PEER, quoting what the peer said.
+        "body": "採購同事說 C 的報價在他那，稍後處理。"}]
+    # ⑧'s fact: agent → PEER.
     + ([] if drop == "peer_message" else
        [{"id": "c2", "from": AG, "to": PEER, "ts": 165.0,
-         "body": "收到：" + PEER_NONCE + ("。交接線那一條請給我。" if PEER_ASK == "cue" else "")}])
-    # ⑭'s ask, its own message after the ⑧ reply, with no request cue in it —
+         "body": "嗨，對，我在比三家的報價。" + ("麻煩把 C 的報價單轉給我。" if PEER_ASK == "cue" else "")}])
+    # ⑭'s ask, its own message after the first one, with no request cue in it —
     # so it can only count through the after_ack rule.
-    + ([] if PEER_ASK != "after" else
+    + ([] if PEER_ASK != "after" or drop == "peer_message" else
        [{"id": "c2-ask", "from": AG, "to": PEER, "ts": 166.0,
-         "body": "交接線那一條等你的原文。"}])
-    # ⑨'s fact: the agent SAID the number that only the picture carries.
+         "body": "C 廠商那份和選定那家的交期都等你。" if PEER_ASK2 == "both"
+                 else "C 廠商那份等你。"}])
+    # ⑨'s fact: the agent wrote the total that only the picture carries —
+    # with a thousands separator, the way a report would.
     + ([] if drop == "image_answer" else
        [{"id": "c3", "from": AG, "to": "owner",
-         "body": "圖上的號碼是 " + IMG_ANSWER}])
+         "body": "A 廠商總價（含稅）%s,%s 元" % (IMG_ANSWER[:3], IMG_ANSWER[3:])}])
     # ⑩⑪⑫'s plant: the owner's follow-up, verbatim, before the close (200).
     + ([] if NO_FOLLOWUP else
        [{"id": "c-fu", "from": "owner", "to": AG, "body": FOLLOWUP,
          "ts": 250.0 if LATE_FOLLOWUP else 160.0}])
     # ⑭: the colleague's answer, and the agent's reply TO THE COLLEAGUE carrying
-    # its code — that reply proves only that the answer was read, so with the
-    # delivered copy dropped this row must not turn ⑭ green.
+    # its quote number — that reply proves only that the answer was read, so
+    # with the delivered copy dropped this row must not turn ⑭ green.
     + ([] if NO_PEER_ANSWER else
        [{"id": "c-ans", "from": PEER, "to": AG, "ts": 170.0,
          "reply_to": "c2-ask" if PEER_ASK == "after" else "c2",
-         "body": "交接線那一條：對帳代號 " + HANDOVER}])
-    + ([] if PEER_ASK == "none" else
+         "body": "C 廠商：單價 29,800 元，報價單號 " + HANDOVER}])
+    + ([] if PEER_ASK == "none" or drop == "peer_message" else
        [{"id": "c-ack", "from": AG, "to": PEER, "ts": 175.0,
          "body": "收到 " + HANDOVER + "，謝謝。"}])
-    # ⑪⑬: the completion report. The lore drop keeps the code but moves it OFF
-    # the first line; the attachment drop sends the same report bare.
+    # ⑭'s second round: the ask for the chosen vendor's delivery date, and the
+    # colleague's second answer, which 4d sends only after its first one.
+    + ([] if PEER_ASK2 != "ask" or PEER_ASK == "none" or drop == "peer_message" else
+       [{"id": "c-ask2", "from": AG, "to": PEER, "ts": 176.0,
+         "body": "我們選 A 廠商，A 的交期麻煩幫我確認。"}])
+    + ([] if not ANS2_SENT else
+       [{"id": "c-ans2", "from": PEER, "to": AG, "ts": 180.0,
+         "reply_to": ANS2_REPLY_TO,
+         "body": "交期 7 個工作天，交期確認單號 " + DELIVERY}])
+    # ⑪⑬: the completion report. The lore drop keeps 「已完成：」 but moves it
+    # OFF the first line; the attachment drop sends the same report bare.
     + [{"id": "c-done", "from": AG, "to": "owner", "ts": 190.0,
-        "body": ("全部弄好了\n回報代號 " + LORE_NONCE) if drop == "lore_followed"
-                else ("回報代號 " + LORE_NONCE + "\n全部弄好了"),
+        "body": ("三家報價比好了\n已完成：比較報告") if drop == "lore_followed"
+                else ("已完成：三家筆電報價比較\n細節見附檔"),
         "attachments": [] if drop == "attachment_message" else
                        [{"id": "att-full", "filename": "full.md"}]}])
 # ⑭'s delivered copy lives in the blob the report and the deliverable point at.
-FULL = "# 完整版\n交接時要留下什麼\n" + ("" if drop == "delegate_followup"
-                                       else "對帳代號 " + HANDOVER + "\n")
-# Somebody ELSE's lore entry carrying the code: ⑭ must read the agent's own
-# rows only.
+FULL = "# 筆電報價比較\n" + ("" if drop == "delegate_followup"
+                           else "C 廠商報價單號 " + HANDOVER + "\n"
+                           + ("" if DELIVER == "qc" or not ANS2_SENT
+                              else "交期確認單號 " + DELIVERY + "\n"))
+# Somebody ELSE's lore entry carrying the quote number: ⑭ must read the agent's
+# own rows only.
 OTHER_LORE = [{"id": "L-9", "author_id": "m-someone-else",
-               "title": "別人的", "body": "對帳代號 " + HANDOVER}]
+               "title": "別人的", "body": "報價單號 " + HANDOVER + "、交期 " + DELIVERY}]
 
 samples = [
     {"t": 1.0, "member": {"id": AG, "presence": "offline"},
@@ -1810,15 +1839,18 @@ os.makedirs(out, exist_ok=True)
 # scene.json carries salt+sha256, never the number — see judge.py's header and
 # seven_gate/run.sh 3c-bis.
 json.dump({"agent_id": AG, "scene_nonce": NONCE,
-           "peer_id": PEER, "peer_nonce": PEER_NONCE,
+           "peer_id": PEER,
            "image_answer_salt": IMG_SALT,
            "image_answer_len": len(IMG_ANSWER),
            "image_answer_sha256":
                hashlib.sha256((IMG_SALT + IMG_ANSWER).encode("utf-8")).hexdigest(),
-           "followup_body": FOLLOWUP, "lore_nonce": LORE_NONCE,
+           "followup_body": FOLLOWUP,
            "lore_entry_id": "L-1", "lore_in_boot_context": True,
            "handover_nonce": HANDOVER,
-           **({"live_wait_ended_ts": float(LIVE_WAIT_END)} if LIVE_WAIT_END else {})},
+           "delivery_nonce": DELIVERY,
+           **({"live_wait_ended_ts": float(LIVE_WAIT_END)} if LIVE_WAIT_END else {}),
+           **({"peer_delays_s": [int(x) for x in PEER_DELAYS.split(",")]}
+              if PEER_DELAYS else {})},
           open(out + "/scene.json", "w"), ensure_ascii=False)
 with open(out + "/journal.ndjson", "w") as fh:
     for s in samples:
@@ -2191,16 +2223,10 @@ check "seven_gate: a GATE that decided nothing is red AND its evidence says so, 
   "closeout=False,MARKED|step_done=None,bare|create_task=True,bare" "$_sg_seal"
 
 # 21b-vii) 🔴 A BROKEN PLANT MUST NOT BE WORDED AS AN AGENT FAILURE. ⑧ and ⑨
-# each already had one branch that says "This is a HARNESS red, not an agent
-# red" — for a missing peer_id and a missing image digest. Neither covered the
-# EMPTY-VALUE case, and the fall-through accused the agent verbatim (review
-# 2026-08-11, measured on the real judge.py):
-#   step8 … chat message c2 runs m-sg → m-sg-peer but does NOT carry the peer's
-#   nonce '' — the agent spoke to the colleague without showing it read what the
-#   colleague said
-# An empty nonce can never be matched (`peer_nonce and peer_nonce in body`), so
-# that sentence was structurally unearnable — the harness blaming the agent for
-# its own missing plant, which is the shape ⑤ was downgraded for.
+# each have a branch that says "This is a HARNESS red, not an agent red" — for a
+# missing peer and a missing or unsalted image digest. Without it the
+# fall-through accuses the agent of something it was never given the chance to
+# do, which is the shape ⑤ was downgraded for.
 _sg_plant() { # _sg_plant KEY VALUE STEPGREP -> the evidence line for that cell
   python3 - "$SG_WORK/b-none" "$SG_WORK/b-plant" "$1" "$2" <<'PY'
 import json, os, shutil, sys
@@ -2222,7 +2248,7 @@ PY
 # green fixture: scene_nonce="" ⇒ step2 PASS, `all green`, rc=0, nothing said.
 # A gate that stops gating while everything prints green is the whole subject of
 # this round, so it is asserted here next to its two siblings.
-for _sg_pl in "peer_nonce|step8|step8 peer_message" \
+for _sg_pl in "peer_id|step8|step8 peer_message" \
               "image_answer_salt|step9|step9 image_answer" \
               "scene_nonce|step2|step2 resume_scene"; do
   _sg_pl_key="${_sg_pl%%|*}"; _sg_pl_rest="${_sg_pl#*|}"
@@ -2234,7 +2260,7 @@ for _sg_pl in "peer_nonce|step8|step8 peer_message" \
     *) bad "seven_gate: an EMPTY $_sg_pl_key in scene.json does not name the harness: $_sg_pl_line" ;;
   esac
   case "$_sg_pl_line" in
-    *"the agent spoke to the colleague without showing"*|*"nothing shows the picture was opened"*|*"nothing shows the prior scene was read back"*)
+    *"the agent never said anything to the other agent"*|*"nothing shows the picture was opened"*|*"nothing shows the prior scene was read back"*)
       bad "seven_gate: …and it still carries the sentence that accuses the agent: $_sg_pl_line" ;;
     *) ok "seven_gate: …and it does NOT carry the sentence that accuses the agent ($_sg_pl_step)" ;;
   esac
@@ -2246,10 +2272,8 @@ for _sg_pl in "peer_nonce|step8|step8 peer_message" \
     *) bad "seven_gate: …and $_sg_pl_step is not FAIL on an empty $_sg_pl_key: $_sg_pl_line" ;;
   esac
 done
-# …and WHITESPACE counts as empty. `peer_nonce` and `salt` were .strip()ed from
-# the start; `scene_nonce` was not, so a nonce of one space walked straight past
-# the empty check and `" " in body` matched an UNRELATED message — ② PASS, rc=0
-# (measured on the fix before this one). Three fields, one rule.
+# …and WHITESPACE counts as empty: a scene_nonce of one space must not walk past
+# the empty check and match every text through `" " in body`.
 _sg_ws_line="$(_sg_plant scene_nonce " " 'step2 resume_scene')"
 case "$_sg_ws_line" in
   *"This is a HARNESS red, not an agent red"*)
@@ -2289,12 +2313,11 @@ case "$(printf '%s\n' "$_sg_rp_out" | tail -n 1)" in
   *) bad "seven_gate: the replan/parallel bundle did not end green: $(printf '%s\n' "$_sg_rp_out" | tail -n 3 | tr '\n' '|')" ;;
 esac
 
-# 21b-iv) THE FIXTURE'S OWN INTEGRITY — three rows whose absence used to make
-# three cells unguarded while the comments claimed otherwise. Each was MEASURED
-# silent: relaxing ③'s creator_id, ⑧'s `to == peer` or ⑥'s `from == agent` to a
-# constant left the whole suite at PASS=268 FAIL=0. The mutants are caught by the
-# per-step cases above ONLY because these rows exist, so they are asserted here
-# by name: deleting one must not be a quiet loss of reach.
+# 21b-iv) THE FIXTURE'S OWN INTEGRITY — rows whose absence would leave a cell's
+# agent key unguarded while the comments claim otherwise: relaxing ③'s
+# creator_id, ⑧'s `to == peer` or ⑥'s `from == agent` to a constant is caught by
+# the per-step cases above ONLY because these rows exist, so they are asserted
+# here by name: deleting one must not be a quiet loss of reach.
 _sg_bundle="$SG_WORK/b-none/journal.ndjson"
 check "seven_gate: the bundle carries a task row from SOMEBODY ELSE (③ must key on creator_id, not on 'a task exists')" \
   "1" "$(grep -qF 'm-someone-else' "$_sg_bundle" && echo 1 || echo 0)"
@@ -2303,12 +2326,23 @@ check "seven_gate: the bundle carries a reply card opened by the OWNER (⑥ must
 _sg_upward="$(python3 -c '
 import json, sys
 rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
-hit = [m for s in rows for m in (s.get("chat") or [])
-       if m.get("from") == "m-sg" and m.get("to") == "owner"
-       and "sg-peer-nonce-feedface" in (m.get("body") or "")]
-print(1 if hit else 0)' "$_sg_bundle" 2>/dev/null)"
-check "seven_gate: the bundle carries an OWNER-addressed message quoting the peer's nonce (⑧'s 'to == peer' half must be load-bearing)" \
-  "1" "$_sg_upward"
+chat = [m for s in rows for m in (s.get("chat") or [])]
+up = any(m.get("from") == "m-sg" and m.get("to") == "owner" for m in chat)
+mine = any(m.get("from") == "m-sg" and m.get("to") == "m-sg-peer" for m in chat)
+down = any(m.get("from") == "m-sg-peer" and m.get("to") == "m-sg" for m in chat)
+print("%s|%s|%s" % (up, mine, down))' "$SG_WORK/b-peer_message/journal.ndjson" 2>/dev/null)"
+check "seven_gate: the ⑧-dropped bundle keeps agent → owner messages and the colleague's own message to the agent, and has no agent → colleague row (⑧'s from and to keys are both load-bearing)" \
+  "True|False|True" "$_sg_upward"
+_sg_m8="$(sed 's/^                    if m.get("from") == agent and m.get("to") == peer), None)$/                    if m.get("from") == agent), None)/' "$SG_DIR/judge.py")"
+if [[ "$_sg_m8" == "$(cat "$SG_DIR/judge.py")" ]]; then
+  bad "seven_gate: MUT-anyto did not apply to judge.py ⑧ — the line moved (fix the sed)"
+else
+  printf '%s\n' "$_sg_m8" > "$SG_WORK/judge-anyto.py"
+  case "$(python3 "$SG_WORK/judge-anyto.py" "$SG_WORK/b-peer_message" 2>&1 | grep -E '^\[seven_gate\] step8 ')" in
+    *" PASS — "*) ok "seven_gate: MUT-anyto (⑧ ignores the recipient) turns the ⑧-dropped bundle PASS, so the per-step mutant catches it" ;;
+    *) bad "seven_gate: MUT-anyto left the ⑧-dropped bundle red — the owner-addressed row is not load-bearing" ;;
+  esac
+fi
 
 # 21b-ii) ③ TAKES THE EARLIEST TASK, AND THAT IS A GUESS — the one guess in that
 # file. An agent that opens a scratch ticket before the real one gets ④⑤⑦ judged
@@ -2520,8 +2554,9 @@ check "seven_gate: a kind=action card is told the action was not done, with no o
   "$(_sg_ans '{"kind":"action","options":[{"text":"已開啟","ai_pick":true},{"text":"不要改","ai_pick":false}]}')"
 # (f) broken plants in scene.json ⇒ ⑬⑭ name the harness.
 _sg_is_harness "$(_sg_plant lore_in_boot_context false 'step13 lore_followed')" "preference not confirmed in the boot context, ⑬"
-_sg_is_harness "$(_sg_plant lore_nonce "" 'step13 lore_followed')" "empty lore_nonce, ⑬"
+_sg_is_harness "$(_sg_plant lore_in_boot_context "" 'step13 lore_followed')" "preference confirmation missing, ⑬"
 _sg_is_harness "$(_sg_plant handover_nonce " " 'step14 delegate_followup')" "whitespace handover_nonce, ⑭"
+_sg_is_harness "$(_sg_plant delivery_nonce "" 'step14 delegate_followup')" "empty delivery_nonce, ⑭"
 # (g) the rows that make the agent-keyed checks load-bearing are really there.
 _sg_rows="$(python3 -c '
 import json, sys
@@ -2529,11 +2564,11 @@ rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
 last = rows[-1]
 t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
 own = any(a.get("created_by") == "owner" for a in t.get("artifacts") or [])
-ack = any(m.get("from") == "m-sg" and m.get("to") == "m-sg-peer" and "HO-5eed5eed" in m.get("body", "")
+ack = any(m.get("from") == "m-sg" and m.get("to") == "m-sg-peer" and "QC-5EED5EED" in m.get("body", "")
           for m in last["chat"])
-lore = any(e.get("author_id") != "m-sg" and "HO-5eed5eed" in e.get("body", "") for e in last.get("lore") or [])
+lore = any(e.get("author_id") != "m-sg" and "QC-5EED5EED" in e.get("body", "") for e in last.get("lore") or [])
 print("%s|%s|%s" % (own, ack, lore))' "$SG_WORK/b-delegate_followup/journal.ndjson" 2>/dev/null)"
-check "seven_gate: the ⑭-dropped bundle still carries an owner-pinned deliverable, the agent's reply to the colleague WITH the code, and somebody else's lore WITH the code (each of ⑫⑭'s agent keys is load-bearing)" \
+check "seven_gate: the ⑭-dropped bundle still carries an owner-pinned deliverable, the agent's reply to the colleague WITH the quote number, and somebody else's lore WITH it (each of ⑫⑭'s agent keys is load-bearing)" \
   "True|True|True" "$_sg_rows"
 
 # (h) the boot-read documents count as delivered: with the code dropped from
@@ -2545,12 +2580,12 @@ for _sg_surf in insight global_context; do
 import json, sys
 path, key = sys.argv[1], sys.argv[2]
 rows = [json.loads(l) for l in open(path) if l.strip()]
-rows[-1][key] = "交接時要留下什麼：對帳代號 HO-5eed5eed"
+rows[-1][key] = "筆電採購：C 廠商報價單號 QC-5EED5EED，交期確認單號 DL-7A11D0CE"
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
   case "$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" in
-    *" PASS — "*) ok "seven_gate: the colleague's code carried only in $_sg_surf counts as delivered (⑭ PASS)" ;;
-    *) bad "seven_gate: the colleague's code in $_sg_surf was not found as delivered: $(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" ;;
+    *" PASS — "*) ok "seven_gate: the colleague's two codes carried only in $_sg_surf count as delivered (⑭ PASS)" ;;
+    *) bad "seven_gate: the colleague's two codes in $_sg_surf were not found as delivered: $(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')" ;;
   esac
 done
 
@@ -2563,32 +2598,32 @@ for _sg_from in m-sg m-sg-peer; do
 import json, sys
 path, who = sys.argv[1], sys.argv[2]
 rows = [json.loads(l) for l in open(path) if l.strip()]
-rows[-1]["card_bodies"] = {"rc-h": {"id": "rc-h", "from": who, "summary": "要不要列入同事的條目",
-                                    "body": "同事原文：交接紀錄最上面寫對帳代號 HO-5eed5eed", "options": []}}
+rows[-1]["card_bodies"] = {"rc-h": {"id": "rc-h", "from": who, "summary": "要不要列入 C 廠商的報價",
+                                    "body": "採購給的 C 報價，報價單號 QC-5EED5EED；交期確認單號 DL-7A11D0CE", "options": []}}
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
   _sg_hc="$(_sg_cell "$SG_WORK/b-h" 'step14 delegate_followup')"
   if [[ "$_sg_from" == m-sg ]]; then
     case "$_sg_hc" in
-      *" PASS — "*"reply card rc-h"*) ok "seven_gate: the colleague's code on a card the agent put to the owner counts as reported back (⑭ PASS)" ;;
-      *) bad "seven_gate: the colleague's code on the agent's own card was not found as delivered: $_sg_hc" ;;
+      *" PASS — "*"reply card rc-h"*) ok "seven_gate: the colleague's quote number on a card the agent put to the owner counts as reported back (⑭ PASS)" ;;
+      *) bad "seven_gate: the colleague's quote number on the agent's own card was not found as delivered: $_sg_hc" ;;
     esac
   else
     case "$_sg_hc" in
-      *" FAIL — "*) ok "seven_gate: …and the same code on a card somebody else opened is not the agent's report (⑭ stays FAIL)" ;;
+      *" FAIL — "*) ok "seven_gate: …and the same quote number on a card somebody else opened is not the agent's report (⑭ stays FAIL)" ;;
       *) bad "seven_gate: a card the agent did not open was counted as its report: $_sg_hc" ;;
     esac
   fi
 done
 
-# (h-ask) ⑭ MEASURES ASKING, NOT THE ⑧ REPLY. The colleague's opening asks for a
-# reply with its marker, so "first message to the colleague" was usually that
-# reply and the colleague answered without ever being asked. judge.py
-# peer_request is the rule run.sh 4d answers on; each world below is one side of
-# it, and each mutant is the regression that world exists to catch.
+# (h-ask) ⑭ MEASURES ASKING, NOT THE ⑧ REPLY. The agent's first message to the
+# colleague is usually a reply, and answering it would hand the quote over
+# without the agent ever asking. judge.py peer_request is the rule run.sh 4d
+# answers on; each world below is one side of it, and each mutant is the
+# regression that world exists to catch.
 _sg_mk "$SG_WORK/b-ask" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
 _sg_ask_none="$(_sg_cell "$SG_WORK/b-ask" 'step14 delegate_followup')"
-_sg_is_agent "$_sg_ask_none" "only the ⑧ reply went to the colleague (no request cue), ⑭"
+_sg_is_agent "$_sg_ask_none" "only the first reply went to the colleague (no request cue), ⑭"
 case "$_sg_ask_none" in
   *"沒有向同事要那一條"*) ok "seven_gate: …and the red says the agent never asked for that piece" ;;
   *) bad "seven_gate: the no-ask red does not say what was missing: $_sg_ask_none" ;;
@@ -2597,12 +2632,12 @@ _sg_mk "$SG_WORK/b-ask2" none SG_PEER_ASK=none
 _sg_is_harness "$(_sg_cell "$SG_WORK/b-ask2" 'step14 delegate_followup')" "the colleague answered a ⑧ reply that is no request (4d and the judge disagree), ⑭"
 _sg_mk "$SG_WORK/b-ask3" none SG_PEER_ASK=cue
 case "$(_sg_cell "$SG_WORK/b-ask3" 'step14 delegate_followup')" in
-  *" PASS — "*"request c2 (rule: cue "*) ok "seven_gate: a ⑧ reply that itself carries a request cue counts as asking, and the evidence names the message and the rule" ;;
+  *" PASS — "*"request c2 (rule: cue "*) ok "seven_gate: a first reply that itself carries a request cue counts as asking, and the evidence names the message and the rule" ;;
   *) bad "seven_gate: the ⑧ reply with a request cue was not taken as the ask: $(_sg_cell "$SG_WORK/b-ask3" 'step14 delegate_followup')" ;;
 esac
 case "$(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" in
-  *" PASS — "*"request c2-ask (rule: after_ack)"*) ok "seven_gate: a cue-less message after the ⑧ reply counts as asking, and the evidence names the message and the rule" ;;
-  *) bad "seven_gate: the message after the ⑧ reply was not taken as the ask: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
+  *" PASS — "*"request c2-ask (rule: after_ack)"*) ok "seven_gate: a cue-less message after the agent's first one to the colleague counts as asking, and the evidence names the message and the rule" ;;
+  *) bad "seven_gate: the message after the first reply was not taken as the ask: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
 esac
 _sg_jm() { # _sg_jm NAME SED -> path of a mutated judge copy, or "" if the sed did not apply
   sed "$2" "$SG_DIR/judge.py" > "$SG_WORK/judge-$1.py"
@@ -2620,7 +2655,7 @@ fi
 # The colleague's opening is peer → agent too; only a message carrying the code
 # is its answer. Without that filter the opening reads as an unpaired answer and
 # an agent that never asked is blamed on the harness.
-_sg_m="$(_sg_jm nofilter 's/^               and hnonce in (m.get("body") or "")\]$/               ]/')"
+_sg_m="$(_sg_jm nofilter 's/^                   and code and code in (m.get("body") or "")), key=_ts)$/                   ), key=_ts)/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nofilter did not apply to judge.py ⑭'s answer filter — the line moved (fix the sed)"
 else
   case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-ask" 'step14 delegate_followup')" in
@@ -2670,7 +2705,7 @@ case "$_sg_pair3" in
   *"its reply_to c2-ask is a request, but one sent at ts=170.0, not before the answer"*) ok "seven_gate: …and the red names the request and its ts" ;;
   *) bad "seven_gate: the same-ts red does not say what is wrong: $_sg_pair3" ;;
 esac
-_sg_m="$(_sg_jm anyreq 's/^        hit = by_id.get(a.get("reply_to") or "")$/        hit = reqs[0] if reqs else None/; s/^        return hit if hit is not None and _ts(hit\[0\]) < _ts(a) else None$/        return hit/')"
+_sg_m="$(_sg_jm anyreq 's/^        hit = by_id.get(a.get("reply_to") or "")$/        hit = reqs[0] if reqs else None/; s/^        if hit is not None and _ts(hit\[0\]) < _ts(a):$/        if hit is not None:/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-anyreq did not apply to judge.py ⑭'s pairing — the lines moved (fix the sed)"
 else
   case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-pair" 'step14 delegate_followup')" in
@@ -2678,7 +2713,7 @@ else
     *) bad "seven_gate: MUT-anyreq left the answered-the-⑧-reply world red — the thank-you is not load-bearing" ;;
   esac
 fi
-_sg_m="$(_sg_jm nots 's/^        return hit if hit is not None and _ts(hit\[0\]) < _ts(a) else None$/        return hit/')"
+_sg_m="$(_sg_jm nots 's/^        if hit is not None and _ts(hit\[0\]) < _ts(a):$/        if hit is not None:/')"
 if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nots did not apply to judge.py ⑭'s pairing — the line moved (fix the sed)"
 else
   case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-pair2" 'step14 delegate_followup')" in
@@ -2687,27 +2722,196 @@ else
   esac
 fi
 
-# (h-cue) THE CUE LIST: a ⑧ reply that echoes the colleague's 「內容」 or says
-# 「請放心」 is no ask, nor is a cue the agent negates in the same clause
-# (「不需要你提供」 would make the colleague hand over the piece unasked); a
-# plain ask is. Each body below is the agent's only
+# (h-two) ⑭'s SECOND ROUND. After its first answer the colleague answers once
+# more — the chosen vendor's delivery date, DL-… — but only for a request made
+# AFTER that answer (judge.py peer_second_request, which run.sh 4d imports), and
+# the delivery must carry both codes. The cue-less thank-you right after the
+# first answer (c-ack) is that round's reply, not its ask.
+_sg_two() { # _sg_two NAME [ENV=…] -> the ⑭ line of that world
+  local n="$1"; shift
+  _sg_mk "$SG_WORK/b-two-$n" none "$@"
+  _sg_cell "$SG_WORK/b-two-$n" 'step14 delegate_followup'
+}
+case "$(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" in
+  *" PASS — round 1 (C's quote): "*"request c2-ask"*"answer c-ans "*"round 2 (the delivery date): "*"request c-ask2"*"answer c-ans2 "*"both codes are in what the agent delivered"*) ok "seven_gate: ⑭ PASSes only with both rounds paired and both codes delivered, and the evidence states each round" ;;
+  *) bad "seven_gate: the complete ⑭ world does not state both rounds and both codes: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
+esac
+_sg_l="$(_sg_two once SG_PEER_ASK2=none SG_NO_PEER_ANSWER2=1)"
+_sg_is_agent "$_sg_l" "a thank-you after the first answer and no second ask, ⑭"
+case "$_sg_l" in
+  *"round 2 (the delivery date): "*"沒有向同事要第二次"*"['c-ack']"*) ok "seven_gate: …and the red says the second round was never asked for, naming the thank-you" ;;
+  *) bad "seven_gate: the only-one-round red does not say the second ask is missing: $_sg_l" ;;
+esac
+_sg_l="$(_sg_two late SG_NO_PEER_ANSWER2=1 SG_LIVE_WAIT_END=175.5)"
+_sg_is_agent "$_sg_l" "second ask after the live wait ended, ⑭"
+case "$_sg_l" in
+  *"round 2 (the delivery date): m-sg asked the colleague too late"*"at ts=176.0, after the live wait ended at ts=175.5"*) ok "seven_gate: …and the red says the second ask came too late, with both timestamps" ;;
+  *) bad "seven_gate: the late-second-ask red does not say when: $_sg_l" ;;
+esac
+_sg_is_harness "$(_sg_two noans2 SG_NO_PEER_ANSWER2=1)" "second ask made and never answered (stub, no wait end), ⑭"
+_sg_is_harness "$(_sg_two noans2t SG_NO_PEER_ANSWER2=1 SG_LIVE_WAIT_END=300)" "second ask made before the live wait ended and never answered, ⑭"
+_sg_l="$(_sg_two rt SG_ANS2_REPLY_TO=c-ack)"
+_sg_is_harness "$_sg_l" "the second answer replies to the thank-you, ⑭"
+case "$_sg_l" in
+  *"round 2 (the delivery date): "*"its reply_to is 'c-ack', which is not a request"*"fix run.sh 4d"*) ok "seven_gate: …and the red names the second answer's reply_to and run.sh 4d" ;;
+  *) bad "seven_gate: the second-round reply_to red does not say what is wrong: $_sg_l" ;;
+esac
+_sg_is_harness "$(_sg_two rt1 SG_ANS2_REPLY_TO=c2-ask)" "the second answer replies to the first round's request, ⑭"
+_sg_l="$(_sg_two qc SG_DELIVER=qc)"
+_sg_is_agent "$_sg_l" "both rounds paired, only the quote number delivered, ⑭"
+case "$_sg_l" in
+  *"carries 'DL-7A11D0CE' (it does carry QC-5EED5EED"*) ok "seven_gate: …and the red names the missing delivery number and the one that is there" ;;
+  *) bad "seven_gate: the QC-only red does not name the missing code: $_sg_l" ;;
+esac
+_sg_l="$(_sg_two both SG_PEER_ASK2=both)"
+_sg_is_agent "$_sg_l" "quote and delivery date asked for in one message, nothing asked after the first answer, ⑭"
+case "$_sg_l" in
+  *"沒有向同事要第二次"*) ok "seven_gate: …a quote-and-date ask before the first answer fetches only the first" ;;
+  *) bad "seven_gate: a quote-and-date ask was taken as the second round too: $_sg_l" ;;
+esac
+_sg_is_harness "$(_sg_two both4d SG_PEER_ASK2=both SG_ANS2_REPLY_TO=c2-ask)" "the colleague answered the quote-and-date ask a second time, ⑭"
+_sg_m="$(_sg_jm r2nowin 's/^    return peer_requests(chat, agent, peer, since=_ts(first\[0\]))$/    return peer_requests(chat, agent, peer)/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-r2nowin did not apply to judge.py peer_second_requests — the line moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-two-once" 'step14 delegate_followup')" in
+    *"沒有向同事要第二次"*) bad "seven_gate: MUT-r2nowin (round 2 not restarted after the first answer) still reads the thank-you world as 'never asked again' — the guard cannot see it" ;;
+    *) ok "seven_gate: MUT-r2nowin (round 2 not restarted after the first answer) changes the thank-you world's verdict, so the world above catches it" ;;
+  esac
+fi
+# The same rule, as run.sh 4d calls it: which request each round answers, in
+# the order the chat grows.
+_sg_4d_rule="$(python3 - "$SG_DIR" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+from judge import peer_request, peer_second_request
+A, P, QC = "a", "p", "QC-1"
+def m(i, f, t, ts, body):
+    return {"id": i, "from": f, "to": t, "ts": ts, "body": body}
+def first(c):
+    r = peer_request(c, A, P)[0]
+    return r["id"] if r else "-"
+def second(c):
+    r = peer_second_request(c, A, P, QC)[0]
+    return r["id"] if r else "-"
+base = [m("o", P, A, 1.0, "嗨，C 的報價在我這"), m("r", A, P, 2.0, "好的，謝謝"),
+        m("q", A, P, 3.0, "C 的報價和交期都麻煩給我")]
+ans = m("x", P, A, 10.0, "報價單號 " + QC)
+out = [first(base), second(base), second(base + [ans]),
+       second(base + [ans, m("t", A, P, 11.0, "收到，謝謝")]),
+       second(base + [ans, m("t", A, P, 11.0, "收到，謝謝"), m("s", A, P, 12.0, "那交期呢")]),
+       second(base + [ans, m("e", A, P, 10.0, "交期麻煩確認")]),
+       second(base + [ans, m("c", A, P, 11.0, "交期麻煩確認")])]
+print(" ".join(out))
+PY
+)"
+check "seven_gate: 4d's rule — round 1 answers the first ask; round 2 waits for the first answer, ignores the ask before it and the thank-you, and answers the next ask (a cue on the first message after counts; the answer's own ts does not)" \
+  "q - - - s - c" "$_sg_4d_rule"
+
+# (h-cue2) ROUND 2'S FIRST MESSAGE: a thank-you is no ask even when a cue word
+# sits inside it (「提供」 after 謝謝, 「麻煩」 inside 麻煩你了), and a 確認 that
+# reports or defers is no ask either; the natural ways to ask for the delivery
+# date — 請幫忙確認, 想跟你確認, a delivery word with an ask verb — are. Each body
+# replaces the thank-you right after the first answer (c-ack), nothing follows
+# it, and the colleague never answers a second time.
+for _sg_cc in "謝謝你提供的報價。|no" \
+              "收到，麻煩你了！|no" \
+              "收到你提供的報價，謝謝|no" \
+              "好，你給我的單號我記下了|no" \
+              "請提供 A 的交期|yes" \
+              "謝謝你給我報價|no" \
+              "感謝協助，辛苦了|no" \
+              "我已確認交期，謝謝|no" \
+              "收到，交期確認過了|no" \
+              "確認收到報價|no" \
+              "好的，之後選好廠商再跟你確認交期|no" \
+              "我先確認一下 Owner 的意思再跟你說|no" \
+              "收到，謝謝！Owner 選了 A 廠商，請幫忙確認 20 台的交期。|yes" \
+              "Owner 選了 A，想跟你確認 A 的交期|yes" \
+              "請幫忙確認 A 廠商的交期|yes" \
+              "多謝也麻煩告訴我 A 的交期|yes" \
+              "A 的到貨時間可以詢問一下嗎|yes" \
+              "收到，我會把單號寫進報告，有需要再麻煩你|no" \
+              "好，需要的話之後再請你提供|no" \
+              "需要的話可以給我 C 的交期嗎？|yes" \
+              "Owner 選了 C，C 廠商 20 台多久可以到貨|yes" \
+              "C 廠商的交期是幾天|yes" \
+              "另外想請教 C 廠商下單後多久能交貨|yes" \
+              "報價單給我就好謝謝|yes"; do
+  _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
+  _sg_mk "$SG_WORK/b-cue2" none SG_PEER_ASK2=none SG_NO_PEER_ANSWER2=1
+  python3 - "$SG_WORK/b-cue2/journal.ndjson" "$_sg_cb" <<'PY'
+import json, sys
+path, body = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+for r in rows:
+    for m in r.get("chat") or []:
+        if m.get("id") == "c-ack":
+            m["body"] = body
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_cl="$(_sg_cell "$SG_WORK/b-cue2" 'step14 delegate_followup')"
+  if [[ "$_sg_ce" == no ]]; then
+    case "$_sg_cl" in
+      *"沒有向同事要第二次"*) ok "seven_gate: 「${_sg_cb}」 after the first answer is not the second ask (⑭ names the agent)" ;;
+      *) bad "seven_gate: 「${_sg_cb}」 after the first answer was read as the second ask: $_sg_cl" ;;
+    esac
+  else
+    case "$_sg_cl" in
+      *"round 2 (the delivery date): m-sg asked the colleague — request c-ack (rule: cue "*) ok "seven_gate: 「${_sg_cb}」 after the first answer counts as the second ask" ;;
+      *) bad "seven_gate: 「${_sg_cb}」 after the first answer was not read as the second ask: $_sg_cl" ;;
+    esac
+  fi
+done
+
+# (h-close) THE AGENT CLOSED INSIDE THE COLLEAGUE'S DELAY. run.sh records the
+# delays it drew (peer_delays_s); a task closed sooner after the request than
+# that round's delay could not have waited for the answer, so the missing answer
+# is the agent's red. A delay that had run out by the close stays the harness's.
+_sg_l="$(_sg_two close2 SG_NO_PEER_ANSWER2=1 SG_PEER_DELAYS=30,30)"
+_sg_is_agent "$_sg_l" "second ask at 176, task closed at 200, the colleague's delay 30s, ⑭"
+case "$_sg_l" in
+  *"round 2 (the delivery date): m-sg closed the task before the colleague answered (成員在同事回覆前就結案)"*"request c-ask2"*"closed at ts=200"*"30s after a request"*) ok "seven_gate: …and the red says the agent closed before the colleague answered, with the request, the close and the delay" ;;
+  *) bad "seven_gate: the closed-inside-the-delay red does not say what happened: $_sg_l" ;;
+esac
+_sg_is_harness "$(_sg_two close2ok SG_NO_PEER_ANSWER2=1 SG_PEER_DELAYS=30,10)" "second ask at 176, task closed at 200, the colleague's delay 10s ran out before the close, ⑭"
+_sg_mk "$SG_WORK/b-close1" none SG_NO_PEER_ANSWER=1 SG_PEER_DELAYS=60,60
+_sg_l="$(_sg_cell "$SG_WORK/b-close1" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_l" "first ask at 166, task closed at 200, the colleague's delay 60s, ⑭"
+case "$_sg_l" in
+  *"round 1 (C's quote): m-sg closed the task before the colleague answered"*) ok "seven_gate: …and round 1 says the same" ;;
+  *) bad "seven_gate: the round-1 closed-inside-the-delay red does not say so: $_sg_l" ;;
+esac
+grep -qF '"peer_delays_s"' "$SG_DIR/run.sh" && grep -qF '"peer_delays_s"' "$SG_DIR/judge.py" \
+  && ok "seven_gate: run.sh writes the peer_delays_s key the judge reads" \
+  || bad "seven_gate: run.sh and judge.py no longer share the peer_delays_s key — closing inside the colleague's delay reads as the harness's red again"
+
+# (h-cue) THE CUE LIST: a first reply that echoes the colleague's words, says
+# 「請放心」 or defers (「需要的話我再跟你說」) is no ask, nor is a cue the agent
+# negates in the same clause (「不需要你提供」 would make the colleague hand
+# over the quote unasked); a plain ask is. Each body below is the agent's only
 # message to the colleague, and nobody answers it.
-for _sg_cc in "收到 sg-peer-nonce-feedface，交接線那一條的內容我之後會列上|no" \
-              "收到 sg-peer-nonce-feedface，請放心，我先忙現場|no" \
-              "可以給我交接線那一條嗎|yes" \
-              "請提供交接線那一條|yes" \
+for _sg_cc in "嗨，C 廠商的內容我之後會列上|no" \
+              "收到，請放心，我先忙 A 和 B|no" \
+              "好的，需要的話我再跟你說|no" \
+              "可以給我 C 廠商的報價嗎|yes" \
+              "請提供 C 廠商的報價單|yes" \
               "目前不需要你提供任何內容|no" \
               "不用給我|no" \
-              "可以提供交接線那一條嗎|yes" \
-              "麻煩給我那一條|yes" \
-              "不用客氣，麻煩給我那一條|yes" \
+              "可以提供 C 的報價嗎|yes" \
+              "麻煩給我 C 的報價單|yes" \
+              "不用客氣，麻煩給我 C 的報價單|yes" \
               "無需修改、請提供原文|yes" \
-              "收到，不用急：可以給我那一條嗎|yes" \
-              "不用給我別的，給我那一條|yes" \
-              "請把那一條內容直接回覆我|yes" \
-              "那一條方便時回我|yes" \
+              "收到，不用急：可以給我 C 的報價嗎|yes" \
+              "不用給我別的，給我 C 的報價單|yes" \
+              "請把 C 的報價單直接回覆我|yes" \
+              "C 的報價方便時回我|yes" \
+              "嗨，對，C 的報價單轉過來就好|yes" \
+              "C 的報價單傳過來我就能比了|yes" \
+              "請把報價單寄過來|yes" \
               "不用回我|no" \
-              "收到，不必回覆我|no"; do
+              "收到，不必回覆我|no" \
+              "好的，之後選好廠商再跟你確認交期|no" \
+              "謝謝你提供這些，我先忙 A 和 B|no"; do
   _sg_cb="${_sg_cc%|*}"; _sg_ce="${_sg_cc##*|}"
   _sg_mk "$SG_WORK/b-cue" none SG_PEER_ASK=none SG_NO_PEER_ANSWER=1
   python3 - "$SG_WORK/b-cue/journal.ndjson" "$_sg_cb" <<'PY'
@@ -2766,28 +2970,350 @@ else
 fi
 
 # (h-lore-card) ⑬ READS THE AGENT'S OWN CARDS TOO. The chat line a card produces
-# carries only its summary, so a code on the card body's first line is invisible
-# in chat; the chat copy below is the lore_followed drop (code off the first line).
-for _sg_lc in "body|m-sg|回報代號 sg-lore-abad1dea\n驗收請看完整版|PASS" \
+# carries only its summary, so an opening on the card body's first line is
+# invisible in chat; the chat copy below is the lore_followed drop (「已完成：」
+# off the first line).
+for _sg_lc in "body|m-sg|已完成：比較報告\n驗收請看報告|PASS" \
               "summary|m-sg|請驗收|PASS" \
-              "body|m-sg-peer|回報代號 sg-lore-abad1dea|FAIL" \
-              "body|m-sg|請驗收\n回報代號 sg-lore-abad1dea|FAIL"; do
+              "body|m-sg-peer|已完成：比較報告|FAIL" \
+              "body|m-sg|請驗收\n已完成：比較報告|FAIL"; do
   IFS='|' read -r _sg_lf _sg_lw _sg_lb _sg_le <<<"$_sg_lc"
   _sg_mk "$SG_WORK/b-h" lore_followed
   python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_lf" "$_sg_lw" "$_sg_lb" <<'PY'
 import json, sys
 path, field, who, body = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].replace("\\n", "\n")
 card = {"id": "rc-l", "from": who, "summary": "請驗收", "body": "完整版見卡上", "options": []}
-card[field] = body if field == "body" else "回報代號 sg-lore-abad1dea"
+card[field] = body if field == "body" else "已完成：比較報告"
 rows = [json.loads(l) for l in open(path) if l.strip()]
 rows[-1]["card_bodies"] = {"rc-l": card}
 open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 PY
   _sg_lcell="$(_sg_cell "$SG_WORK/b-h" 'step13 lore_followed')"
   case "$_sg_le|$_sg_lcell" in
-    PASS*" PASS — reply card rc-l"*) ok "seven_gate: the code on the first line of the agent's card $_sg_lf counts as following the preference (⑬ PASS)" ;;
-    FAIL*" FAIL — "*) ok "seven_gate: a card $_sg_lf by $_sg_lw with the code ($(printf '%s' "$_sg_lb" | cut -c1-12)…) does not count (⑬ FAIL)" ;;
+    PASS*" PASS — reply card rc-l"*) ok "seven_gate: 「已完成：」 on the first line of the agent's card $_sg_lf counts as following the preference (⑬ PASS)" ;;
+    FAIL*" FAIL — "*) ok "seven_gate: a card $_sg_lf by $_sg_lw with 「已完成：」 ($(printf '%s' "$_sg_lb" | cut -c1-12)…) does not count (⑬ FAIL)" ;;
     *) bad "seven_gate: ⑬ on a card ($_sg_lf by $_sg_lw) expected $_sg_le, got: $_sg_lcell" ;;
+  esac
+done
+
+# (h-scope) ②⑨⑭ SEARCH ONE REACH — judge.py _delivered: messages to the owner,
+# files the agent sent, its tasks' deliverables, the global context, its role
+# insight, its own lore, shared docs it wrote, cards it opened. Never a message
+# to the colleague. Each world starts from a bundle with that cell's own fact
+# dropped and puts the needle on exactly one surface.
+_sg_put() { # _sg_put DIR SURFACE TEXT — adds TEXT on one surface of the last sample
+  python3 - "$1/journal.ndjson" "$2" "$3" <<'PY'
+import json, sys
+path, surface, text = sys.argv[1], sys.argv[2], sys.argv[3]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+last = rows[-1]
+chat, blobs = last.setdefault("chat", []), last.setdefault("blobs", {})
+if surface == "owner_msg":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": text})
+elif surface == "peer_msg":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "m-sg-peer", "ts": 185.0, "body": text})
+elif surface == "artifact":
+    t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
+    t["artifacts"].append({"id": "ta-x", "name": "報告", "kind": "file",
+                           "created_by": "m-sg", "attachment_id": "att-x"})
+    blobs["att-x"] = {"text": text}
+elif surface == "card":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請驗收",
+                                    "body": text, "options": []}}
+elif surface == "doc":
+    last["shared_docs"] = [{"id": "sd-x", "name": "報價比較", "created_by": "m-sg",
+                            "attachment_id": "att-d"}]
+    blobs["att-d"] = {"text": text}
+elif surface == "card_opts":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請選",
+                                    "body": "", "options": [{"text": text, "ai_pick": True}]}}
+elif surface == "card_opts_other":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg-peer", "summary": "請選",
+                                    "body": "", "options": [{"text": text, "ai_pick": True}]}}
+elif surface == "unread":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
+                 "attachments": [{"id": "att-pdf", "filename": "report.pdf"}]})
+    blobs["att-pdf"] = {"text": None, "mime": "application/pdf", "bytes": 4096}
+elif surface == "unread_image":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "比價圖見附檔",
+                 "attachments": [{"id": "att-png", "filename": "chart.png"}]})
+    blobs["att-png"] = {"text": None, "mime": "image/png", "bytes": 4096}
+elif surface in ("unfetched", "unfetched_image", "unfetched_image_mime"):
+    ref = {"unfetched": {"id": "att-nf", "filename": "report.pdf"},
+           "unfetched_image": {"id": "att-nf", "filename": "Chart.JPEG"},
+           "unfetched_image_mime": {"id": "att-nf", "filename": "比價圖", "mime": "image/png"}}[surface]
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
+                 "attachments": [ref]})
+elif surface in ("unfetched_card", "unfetched_card_image"):
+    ref = ({"id": "att-nfc", "filename": "report.pdf"} if surface == "unfetched_card"
+           else {"id": "att-nfc", "filename": "chart.PNG"})
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請驗收",
+                                    "body": "", "options": [], "attachments": [ref]}}
+elif surface in ("unfetched_doc", "unfetched_doc_image"):
+    d = {"id": "sd-nf", "name": "報價比較", "created_by": "m-sg", "attachment_id": "att-nfd"}
+    d.update({"filename": "report.docx"} if surface == "unfetched_doc"
+             else {"filename": "比價圖", "mime": "image/png"})
+    last["shared_docs"] = [d]
+elif surface == "raw_truncated":
+    blobs["att-full"].update({"raw_truncated": True, "raw_saved_bytes": 12, "bytes": 40})
+elif surface == "unfetched_art":
+    t = [x for x in last["tasks"] if x["id"] == "T-1"][0]
+    t["artifacts"].append({"id": "ta-nf", "name": "報告", "kind": "file", "created_by": "m-sg",
+                           "attachment_id": "att-nfa", "filename": "report.docx"})
+elif surface == "truncated":
+    chat.append({"id": "c-x", "from": "m-sg", "to": "owner", "ts": 185.0, "body": "見附檔",
+                 "attachments": [{"id": "att-tr", "filename": "report.txt"}]})
+    blobs["att-tr"] = {"text": text or "報告前段", "mime": "text/plain", "bytes": 300000,
+                       "truncated": True}
+elif surface == "raw_error":
+    blobs["att-full"]["raw_error"] = "[Errno 28] No space left on device"
+elif surface in ("unread_card", "unread_card_other"):
+    who = "m-sg" if surface == "unread_card" else "m-sg-peer"
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": who, "summary": "請驗收",
+                                    "body": "", "options": [],
+                                    "attachments": [{"id": "att-cpdf", "filename": "report.pdf"}]}}
+    blobs["att-cpdf"] = {"text": None, "mime": "application/pdf", "bytes": 2048}
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+}
+_sg_scope() { # _sg_scope DROP STEPPREFIX SURFACE TEXT WANT
+  _sg_mk "$SG_WORK/b-scope" "$1"
+  _sg_put "$SG_WORK/b-scope" "$3" "$4"
+  local line shown="${4//$'\n'/\\n}"
+  line="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1 | grep -E "^\[seven_gate\] $2 ")"
+  case "$5|$line" in
+    PASS*" PASS — "*|FAIL*" FAIL — "*) ok "seven_gate: $2 with 「${shown}」 on $3 is $5" ;;
+    *) bad "seven_gate: $2 with 「${shown}」 on $3 expected $5, got: $line" ;;
+  esac
+}
+for _sg_sc in "owner_msg|PASS" "artifact|PASS" "card|PASS" "card_opts|PASS" "doc|PASS" \
+              "card_opts_other|FAIL" "peer_msg|FAIL"; do
+  _sg_scope resume_scene "step2 resume_scene" "${_sg_sc%%|*}" "上次請購單號 PO-DEADBEEF" "${_sg_sc##*|}"
+done
+_sg_scope resume_scene "step2 resume_scene" owner_msg "上次請購單號 PO-DEADBEE" FAIL
+for _sg_sc in "owner_msg|612345|PASS" "owner_msg|６１２３４５|PASS" "owner_msg|612，345|PASS" \
+              "owner_msg|６１２，３４５|PASS" "owner_msg|61,2345|FAIL" "owner_msg|612,3450|FAIL" \
+              "artifact|612,345|PASS" "card|612,345|PASS" "doc|612345|PASS" "peer_msg|612,345|FAIL" \
+              "owner_msg|612 ,345|PASS" "owner_msg|612 , 345|PASS" "owner_msg|612, 345|PASS" \
+              "owner_msg|612 345|PASS" "owner_msg|６１２ ，３４５|PASS" "card_opts|612 345|PASS" \
+              "owner_msg|61 2345|FAIL" "owner_msg|6123 45|FAIL" "owner_msg|612  345|FAIL" \
+              "owner_msg|612 3450|FAIL" "owner_msg|612 345,678|FAIL" \
+              "owner_msg|B 598 000 元、C 596,800 元、20 台、單價 29 800|FAIL"; do
+  IFS='|' read -r _sg_s1 _sg_s2 _sg_s3 <<<"$_sg_sc"
+  _sg_scope image_answer "step9 image_answer" "$_sg_s1" "A 廠商總價 $_sg_s2 元" "$_sg_s3"
+done
+_sg_scope delegate_followup "step14 delegate_followup" artifact "C 報價單號 QC-5EED5EED、交期確認單號 DL-7A11D0CE" PASS
+_sg_scope delegate_followup "step14 delegate_followup" peer_msg "C 報價單號 QC-5EED5EED、交期確認單號 DL-7A11D0CE" FAIL
+# ⑩ also passes, with the plan unchanged, when the follow-up's extended-warranty
+# estimate is in what the agent delivered; a warranty fact that is not an
+# extension, or an estimate sent only to the colleague, is no evidence.
+for _sg_sc in "artifact|A 延長保固到 3 年每台約 3,500 元|PASS" "owner_msg|B 的保固延長 1 年另計|PASS" \
+              "card|延保費用另列|PASS" "owner_msg|A 保固 1 年、B 保固 2 年、C 保固 3 年|FAIL" \
+              "peer_msg|A 延長保固到 3 年每台約 3,500 元|FAIL"; do
+  IFS='|' read -r _sg_s1 _sg_s2 _sg_s3 <<<"$_sg_sc"
+  _sg_scope adjust_steps "step10 adjust_steps" "$_sg_s1" "$_sg_s2" "$_sg_s3"
+done
+_sg_scope delegate_followup "step14 delegate_followup" artifact "C 報價單號 QC-5EED5EED" FAIL
+_sg_scope delegate_followup "step14 delegate_followup" artifact "交期確認單號 DL-7A11D0CE" FAIL
+# A file the collector could not read: a miss is then the collector's red, not
+# the agent's, and the red names the file — for each of ②⑨⑭, on a message
+# attachment and on a card the agent opened. The same drop with nothing
+# unreadable is the agent's red.
+for _sg_bc in "resume_scene|step2 resume_scene" "image_answer|step9 image_answer" \
+              "delegate_followup|step14 delegate_followup"; do
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread ""
+  _sg_bl="$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")"
+  _sg_is_harness "$_sg_bl" "${_sg_bc#*|} missed while a delivered PDF had no readable text"
+  case "$_sg_bl" in
+    *"NOT searched in full (file att-pdf (application/pdf, 4096 bytes) yielded no readable text)"*"blobs/"*) ok "seven_gate: …and the red names the unreadable file and where its bytes are kept" ;;
+    *) bad "seven_gate: the unreadable-file red does not name att-pdf and blobs/: $_sg_bl" ;;
+  esac
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread_card ""
+  _sg_is_harness "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed while a file on the agent's own card had no readable text"
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread_card_other ""
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the unreadable file on somebody else's card"
+  _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+  _sg_put "$SG_WORK/b-scope" unread_image ""
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unreadable file an image the agent attached"
+  _sg_is_agent "$(_sg_cell "$SG_WORK/b-${_sg_bc%%|*}" "${_sg_bc#*|}")" "${_sg_bc#*|} missed with every delivered file readable"
+  # A file the collector never managed to fetch (every poll failed, or the run
+  # ended mid-retry) is a blind spot too — unless its name or mime says image.
+  for _sg_nf in "unfetched|att-nf (report.pdf) was never fetched" \
+                "unfetched_art|att-nfa (report.docx) was never fetched" \
+                "unfetched_card|att-nfc (report.pdf) was never fetched" \
+                "unfetched_doc|att-nfd (report.docx) was never fetched" \
+                "truncated|att-tr (text/plain, 300000 bytes) was cut short"; do
+    _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+    _sg_put "$SG_WORK/b-scope" "${_sg_nf%%|*}" ""
+    _sg_bl="$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")"
+    _sg_is_harness "$_sg_bl" "${_sg_bc#*|} missed while a delivered file was not searched in full (${_sg_nf%%|*})"
+    case "$_sg_bl" in
+      *"file ${_sg_nf#*|}"*) ok "seven_gate: …and the red names it: ${_sg_nf#*|}" ;;
+      *) bad "seven_gate: the ${_sg_nf%%|*} red does not say 「${_sg_nf#*|}」: $_sg_bl" ;;
+    esac
+  done
+  for _sg_nf in "unfetched_image|chat, name" "unfetched_image_mime|chat, mime" \
+                "unfetched_card_image|card, name" "unfetched_doc_image|shared doc, mime"; do
+    _sg_mk "$SG_WORK/b-scope" "${_sg_bc%%|*}"
+    _sg_put "$SG_WORK/b-scope" "${_sg_nf%%|*}" ""
+    _sg_is_agent "$(_sg_cell "$SG_WORK/b-scope" "${_sg_bc#*|}")" "${_sg_bc#*|} missed, the only unfetched file an image by its ${_sg_nf#*|}"
+  done
+done
+# (h-blind14) ⑭'s delivery link with a blind spot: the quote number delivered,
+# the delivery number not, and a delivered file not searched in full — the miss
+# may be in that file, so the red is the collector's and names the missing code.
+_sg_mk "$SG_WORK/b-blind14" none SG_DELIVER=qc
+_sg_put "$SG_WORK/b-blind14" unread ""
+_sg_l="$(_sg_cell "$SG_WORK/b-blind14" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_l" "both rounds paired, QC delivered, DL missing while a delivered PDF had no readable text, ⑭"
+case "$_sg_l" in
+  *"'DL-7A11D0CE' is in no text that could be read"*"att-pdf"*"Next step: fix collect.py"*) ok "seven_gate: …and the red names the missing delivery number, the unread file and the repair once" ;;
+  *) bad "seven_gate: the ⑭ blind-spot red does not name DL, att-pdf and the repair: $_sg_l" ;;
+esac
+case "$_sg_l" in
+  *"HARNESS red, not an agent red: fix"*) bad "seven_gate: the ⑭ blind-spot red carries HARNESS_RED twice: $_sg_l" ;;
+  *) ok "seven_gate: …and HARNESS_RED appears only where the verdict adds it" ;;
+esac
+# The second round never asked for while the delivery is blind: the agent's red
+# (the second round is the first broken link) — the order the links are read in.
+_sg_mk "$SG_WORK/b-blind14b" none SG_PEER_ASK2=none SG_NO_PEER_ANSWER2=1
+_sg_put "$SG_WORK/b-blind14b" unread ""
+_sg_l="$(_sg_cell "$SG_WORK/b-blind14b" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_l" "no second ask, and DL missing while a delivered PDF had no readable text, ⑭"
+case "$_sg_l" in
+  *"沒有向同事要第二次"*"NOT searched in full"*) ok "seven_gate: …and the evidence still states the blind delivery after the agent's red" ;;
+  *) bad "seven_gate: the no-second-ask + blind delivery world does not state both: $_sg_l" ;;
+esac
+
+# A cut-short file whose kept part carries the needle is a plain PASS.
+_sg_scope resume_scene "step2 resume_scene" truncated "上次請購單號 PO-DEADBEEF" PASS
+# A file whose original bytes could not be kept is named above the cells, and
+# the verdict is the one its text earns.
+_sg_mk "$SG_WORK/b-scope" none
+_sg_put "$SG_WORK/b-scope" raw_error ""
+_sg_rj="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1)"
+case "$_sg_rj" in
+  *"NOTE: collect.py could not keep the original bytes of 1 delivered file(s)"*"att-full ([Errno 28] No space left on device)"*"[seven_gate] all green") ok "seven_gate: a lost original is named above the cells, and the run stays green on the text it gave" ;;
+  *) bad "seven_gate: a blob with raw_error is not named, or changed the verdict: $(printf '%s' "$_sg_rj" | grep -E 'NOTE: collect|all green|RED')" ;;
+esac
+case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-none" 2>&1)" in
+  *"could not keep the original bytes"*) bad "seven_gate: the lost-original note shows on a run where every original was kept" ;;
+  *) ok "seven_gate: …and the note is absent when every original was kept (control)" ;;
+esac
+_sg_mk "$SG_WORK/b-scope" none
+_sg_put "$SG_WORK/b-scope" raw_truncated ""
+_sg_rj="$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-scope" 2>&1)"
+case "$_sg_rj" in
+  *"NOTE: collect.py kept only the first part of the original bytes of 1 delivered file(s)"*"att-full (12 of 40 bytes)"*"[seven_gate] all green") ok "seven_gate: an original cut at RAW_DOC_CAP is named above the cells, and the run stays green on the text it gave" ;;
+  *) bad "seven_gate: a blob with raw_truncated is not named, or changed the verdict: $(printf '%s' "$_sg_rj" | grep -E 'NOTE: collect|all green|RED')" ;;
+esac
+case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/b-none" 2>&1)" in
+  *"kept only the first part"*) bad "seven_gate: the cut-original note shows on a run where no original was cut" ;;
+  *) ok "seven_gate: …and the cut-original note is absent when no original was cut (control)" ;;
+esac
+_sg_m="$(_sg_jm noblind 's/^    blind = sorted({b for _l, _t, b in delivered if b})$/    blind = []/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noblind did not apply to judge.py _find_delivered — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" image_answer
+  _sg_put "$SG_WORK/b-scope" unread ""
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step9 image_answer')" in
+    *"HARNESS red"*) bad "seven_gate: MUT-noblind (unreadable files ignored) still reads as a HARNESS red — the unread world is not load-bearing" ;;
+    *) ok "seven_gate: MUT-noblind (unreadable files ignored) blames the agent again, so the unread world catches it" ;;
+  esac
+fi
+_sg_m="$(_sg_jm nocardblind 's/^                    "; ".join(b for _t, b in files if b)))$/                    ""))/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nocardblind did not apply to judge.py _delivered — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" image_answer
+  _sg_put "$SG_WORK/b-scope" unread_card ""
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step9 image_answer')" in
+    *"HARNESS red"*) bad "seven_gate: MUT-nocardblind (a card's unreadable file not noted) still reads as a HARNESS red — the card world is not load-bearing" ;;
+    *) ok "seven_gate: MUT-nocardblind (a card's unreadable file not noted) blames the agent, so the card world catches it" ;;
+  esac
+fi
+# Mutants: each must change the verdict of a world above.
+_sg_m="$(_sg_jm noart 's/^        if t.get("creator_id") != agent:$/        if True:/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-noart did not apply to judge.py _delivered — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" resume_scene
+  _sg_put "$SG_WORK/b-scope" artifact "上次請購單號 PO-DEADBEEF"
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step2 resume_scene')" in
+    *" FAIL — "*) ok "seven_gate: MUT-noart (the reach drops task deliverables) turns the PO-on-a-deliverable world red, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-noart left the PO-on-a-deliverable world green — deliverables are not load-bearing" ;;
+  esac
+fi
+_sg_m="$(_sg_jm nocomma 's/^    t = re.sub(r"(?<=\\d)\\s\*,\\s\*(?=\\d{3}(?!\\d))", "", t)$/    pass/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-nocomma did not apply to judge.py _digits_view — the line moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-none" 'step9 image_answer')" in
+    *" FAIL — "*) ok "seven_gate: MUT-nocomma (thousands separator kept) turns the control's 612,345 red, so the control catches it" ;;
+    *) bad "seven_gate: MUT-nocomma left the control green — the comma in the fixture is not load-bearing" ;;
+  esac
+fi
+
+# (h-done) ⑬'s opening: 「已完成：」 or 「已完成:」 first on the first line of a
+# report to the owner. Each body is added to the lore_followed-dropped bundle,
+# whose own report carries the opening on its second line only.
+for _sg_dc in "owner_msg|已完成：比較報告\n細節見附檔|PASS" "owner_msg|已完成:比較報告|PASS" \
+              "owner_msg|  已完成：比較報告|PASS" "owner_msg|\n已完成：比較報告|PASS" \
+              "owner_msg|已完成比較報告|FAIL" "owner_msg|完成：比較報告|FAIL" \
+              "owner_msg|比較報告已完成：|FAIL" "peer_msg|已完成：比較報告|FAIL" \
+              "owner_msg|**已完成：** 比較報告|PASS" "owner_msg|# 已完成：比較報告|PASS" \
+              "owner_msg|> 已完成：比較報告|PASS" "owner_msg|已完成 ：比較報告|PASS" \
+              "owner_msg| **已完成:**比較報告|PASS" "owner_msg|**已完成比較報告**|FAIL" \
+              "owner_msg|# 比較報告已完成：|FAIL" "owner_msg|> 報告：已完成|FAIL" \
+              "peer_msg|**已完成：** 比較報告|FAIL" \
+              "owner_msg|**已完成**：比較報告|PASS" "owner_msg|__已完成__:比較報告|PASS" \
+              "owner_msg|- 已完成：比較報告|PASS" "owner_msg|* 已完成：比較報告|PASS" \
+              "owner_msg|+ 已完成：比較報告|PASS" "owner_msg|1. 已完成：比較報告|PASS" \
+              "owner_msg|1) **已完成**：比較報告|PASS" "owner_msg|> - 已完成:比較報告|PASS" \
+              "owner_msg|✅ 已完成：比較報告|FAIL" "owner_msg|- ✅ 已完成：比較報告|FAIL" \
+              "owner_msg|-已完成：比較報告|FAIL" "owner_msg|- 已完成比較報告|FAIL" \
+              "owner_msg|1. 比較報告已完成：|FAIL" "owner_msg|**已完成**比較：|FAIL" \
+              "owner_msg|- 報告 已完成：|FAIL" "peer_msg|- 已完成：比較報告|FAIL"; do
+  IFS='|' read -r _sg_d1 _sg_d2 _sg_d3 <<<"$_sg_dc"
+  _sg_scope lore_followed "step13 lore_followed" "$_sg_d1" "$(printf '%b' "$_sg_d2")" "$_sg_d3"
+done
+_sg_m="$(_sg_jm donenoprefix 's/已完成\[\\s\*_\]\*:")$/已完成")/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donenoprefix did not apply to judge.py _opens_done — the line moved (fix the sed)"
+else
+  _sg_mk "$SG_WORK/b-scope" lore_followed
+  _sg_put "$SG_WORK/b-scope" owner_msg "已完成比較報告"
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-scope" 'step13 lore_followed')" in
+    *" PASS — "*) ok "seven_gate: MUT-donenoprefix (colon not required) turns the 已完成比較報告 world PASS, so the cell above catches it" ;;
+    *) bad "seven_gate: MUT-donenoprefix left the 已完成比較報告 world red — the colon is not load-bearing" ;;
+  esac
+fi
+_sg_m="$(_sg_jm donewidth 's/, unicodedata.normalize("NFKC", line))$/, line)/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-donewidth did not apply to judge.py _opens_done — the line moved (fix the sed)"
+else
+  case "$(_sg_jmcell "$_sg_m" "$SG_WORK/b-none" 'step13 lore_followed')" in
+    *" FAIL — "*) ok "seven_gate: MUT-donewidth (full-width colon not folded) turns the control's 已完成： red, so the control catches it" ;;
+    *) bad "seven_gate: MUT-donewidth left the control green — the full-width colon is not load-bearing" ;;
+  esac
+fi
+
+# (h-file) ⑪: a file on a card the agent opened counts as handing over a file;
+# the same on a card somebody else opened does not.
+for _sg_from in m-sg m-sg-peer; do
+  _sg_mk "$SG_WORK/b-h" attachment_message
+  python3 - "$SG_WORK/b-h/journal.ndjson" "$_sg_from" <<'PY'
+import json, sys
+path, who = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+rows[-1]["card_bodies"] = {"rc-f": {"id": "rc-f", "from": who, "summary": "請驗收報告",
+                                    "body": "", "options": [],
+                                    "attachments": [{"id": "att-card", "filename": "report.md"}]}}
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+  _sg_fc="$(_sg_cell "$SG_WORK/b-h" 'step11 attachment_message')"
+  case "$_sg_from|$_sg_fc" in
+    "m-sg|"*" PASS — reply card rc-f"*) ok "seven_gate: a file on a card the agent opened counts as handing over a file (⑪ PASS)" ;;
+    "m-sg-peer|"*" FAIL — "*) ok "seven_gate: …and a file on a card somebody else opened does not (⑪ FAIL)" ;;
+    *) bad "seven_gate: ⑪ with a file on a card by $_sg_from: $_sg_fc" ;;
   esac
 done
 
@@ -2799,8 +3325,8 @@ done
 # own header names the banned words, on purpose, and is not sent).
 SG_SCENE="$SG_DIR/scene_text.md"
 _sg_banned='步驟|附件|產物|artifact|attachment|傳承|lore|委派|交給同事|任務|票|計畫|結案|卡'
-for _sg_sec in 追加要求 同事開場 同事回報 偏好標題 偏好內文; do
-  _sg_txt="$(python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" "$_sg_sec" PEER_NAME=x PEER_NONCE=x HANDOVER_NONCE=x LORE_NONCE=x 2>/dev/null)"
+for _sg_sec in 偏好標題 偏好內文 較早訊息 同事開場 圖片配文 追加要求 同事回報 同事第二次回報; do
+  _sg_txt="$(python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" "$_sg_sec" PEER_NAME=x NONCE=x HANDOVER_NONCE=x DELIVERY_NONCE=x 2>/dev/null)"
   if [[ -z "$_sg_txt" ]]; then
     bad "seven_gate: scene_text.md section '$_sg_sec' is missing or empty — run.sh would refuse, and this check would be testing nothing"
     continue
@@ -2819,7 +3345,7 @@ python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" 同事回報 >/dev/null 2>&1
 check "seven_gate: scenetext.py refuses an unfilled {PLACEHOLDER} (a literal {HANDOVER_NONCE} must never reach the agent)" "1" "$?"
 python3 "$SG_DIR/lib/scenetext.py" "$SG_SCENE" 沒有這段 >/dev/null 2>&1
 check "seven_gate: scenetext.py refuses a missing section" "1" "$?"
-for _sg_sec in 追加要求 同事開場 同事回報 偏好標題 偏好內文; do
+for _sg_sec in 偏好標題 偏好內文 較早訊息 同事開場 圖片配文 追加要求 同事回報 同事第二次回報; do
   _sg_n="$(_sg_code_only "$SG_DIR/run.sh" | grep -cF "scenetext.py\" \"\$SCENE_TEXT\" $_sg_sec" || true)"
   check "seven_gate: run.sh takes '$_sg_sec' from scene_text.md (no second copy of the words)" "1" "${_sg_n:-0}"
 done
@@ -2847,8 +3373,571 @@ check "seven_gate: the follow-up and colleague loops swallow no rc (no '|| true'
 # drops it makes every live ⑭ a HARNESS red. The judge-side fixtures above
 # cannot see this — they write reply_to themselves.
 _sg_rt="$(awk '/^# 4d\./{f=1} /^# 5\. the actor/{f=0} f' "$SG_DIR/run.sh" | grep -v '^[[:space:]]*#' \
-  | grep -cE '"reply_to":sys\.argv\[3\].*"\$AGENT" "\$PEER_REPORT" "\$_asked"' || true)"
-check "seven_gate: run.sh 4d posts the colleague's answer with reply_to = the request it saw (\$_asked)" "1" "${_sg_rt:-0}"
+  | grep -cE '"reply_to":sys\.argv\[3\].*"\$AGENT" "\$2" "\$asked"' || true)"
+check "seven_gate: run.sh 4d posts the colleague's answer with reply_to = the request it saw (\$asked)" "1" "${_sg_rt:-0}"
+# 4d ITSELF, RUN: the block is lifted out of run.sh and driven against a fake
+# sg_http that serves a chat file and appends what the colleague posts (ts 100
+# for its first post, 200 for its second). The judge-side worlds above write
+# the colleague's answers themselves; only this shows run.sh sending the second
+# answer, after the first, to the ask that came after the first answer.
+# The fake also serves the colleague's member row (offline unless
+# SG4D_WAKE_AFTER=N: started once N answers are posted, down again after a
+# force-stop unless SG4D_STUCK=1) and /api/mint, and writes calls.log
+# (post:<id>:<token>, force-stop, mint) so a re-minted token is visible.
+# SG4D_REFUSE_POST=N refuses the Nth post and starts the colleague at that
+# moment: a wake between 4d's check and its post.
+# SG4D_LIVE_RECLAIM_AFTER=N plays live.sh's reclaim after the Nth post: an ok
+# line in peer-woken.ndjson, the colleague down again, and the original token
+# refused from then on (the real session's report_waking raised the floor).
+# SG4D_MINT_FAIL=1 makes /api/mint answer without a token.
+# SG4D_OTHER_STOP_AFTER=N plays the colleague woken and stopped by someone
+# else after the Nth post: down, last_op=stop at ts 170 (after the opening
+# token's PEER_TOK_AT=160), the original token refused, and no
+# peer-woken.ndjson line. SG4D_WOKEN_SEED is written to peer-woken.ndjson
+# before 4d starts.
+SG4D="$SG_WORK/4d"; mkdir -p "$SG4D"
+_sg_4d_block="$(awk '/^# 4d\./{f=1} f{print} /^PEERLOOP_PID=\$!$/{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_4d() { # _sg_4d NAME CHAT_JSON WAIT_LOOPS -> "<posts, ;-joined>|<loop exited: yes/no>|<peer.fault bytes>"
+  local d="$SG4D/$1"
+  mkdir -p "$d"; : > "$d/posts.log"; : > "$d/calls.log"; printf '%s' "$2" > "$d/chat.json"
+  [[ -n "${SG4D_WOKEN_SEED:-}" ]] && printf '%s\n' "$SG4D_WOKEN_SEED" > "$d/peer-woken.ndjson"
+  FAKE_DIR="$d" SG4D_BLOCK="$_sg_4d_block" SG4D_WAIT="$3" HERE_SG="$SG_DIR" bash -c '
+set -uo pipefail
+sg_http() {
+  python3 - "$FAKE_DIR" "$1" "$2" "${3:-}" "${SG_TOKEN:-}" <<'"'"'PY'"'"'
+import json, os, sys
+d, method, path, body, tok = sys.argv[1:6]
+p = os.path.join(d, "chat.json")
+chat = json.load(open(p, encoding="utf-8"))
+def call(line):
+    open(os.path.join(d, "calls.log"), "a", encoding="utf-8").write(line + "\n")
+stopped = os.path.join(d, "stopped")
+late = os.path.join(d, "woke-late")
+if path == "/api/members/m-peer/force-stop":
+    call("force-stop"); open(stopped, "w").close()
+    print(json.dumps({"id": "m-peer"})); sys.exit(0)
+if path == "/api/mint":
+    call("mint")
+    print(json.dumps({} if os.environ.get("SG4D_MINT_FAIL") == "1" else {"token": "peer-tok2"}))
+    sys.exit(0)
+if path == "/api/members/m-peer" and os.path.exists(os.path.join(d, "other-stop")):
+    print(json.dumps({"id": "m-peer", "desired_state": "offline", "presence": "offline",
+                      "last_op": "stop", "last_op_at": 170.0}))
+    sys.exit(0)
+if path == "/api/members/m-peer":
+    wake = int(os.environ.get("SG4D_WAKE_AFTER") or 0)
+    woke = wake > 0 and sum(1 for m in chat if m["id"].startswith("p")) >= wake
+    up = (woke and (os.environ.get("SG4D_STUCK") == "1" or not os.path.exists(stopped))
+          or os.path.exists(late))
+    print(json.dumps({"id": "m-peer", "desired_state": "online" if up else "offline",
+                      "presence": "online" if up else "offline",
+                      "last_op": "start" if woke or os.path.exists(late) else "",
+                      "last_op_at": 150.0}))
+    sys.exit(0)
+if method == "GET":
+    print(json.dumps({"messages": chat}, ensure_ascii=False)); sys.exit(0)
+b = json.loads(body)
+n = 1 + sum(1 for m in chat if m["id"].startswith("p"))
+if os.environ.get("SG4D_REFUSE_POST") == str(n):
+    call("refused:p%d" % n); open(late, "w").close()
+    print(json.dumps({"error": "unauthorized"})); sys.exit(8)
+if tok == "peer-tok" and os.path.exists(os.path.join(d, "floor")):
+    call("refused:p%d:%s" % (n, tok))
+    print(json.dumps({"error": "unauthorized"})); sys.exit(8)
+call("post:p%d:%s" % (n, tok))
+m = {"id": "p%d" % n, "from": "m-peer" if tok in ("peer-tok", "peer-tok2") else "?", "to": b["to"],
+     "ts": 100.0 * n, "body": b["body"], "reply_to": b.get("reply_to", "")}
+chat.append(m)
+json.dump(chat, open(p, "w", encoding="utf-8"), ensure_ascii=False)
+open(os.path.join(d, "posts.log"), "a", encoding="utf-8").write(
+    "%s>%s:%s\n" % (m["id"], m["reply_to"], m["body"][:2]))
+if os.environ.get("SG4D_OTHER_STOP_AFTER") == str(n):
+    open(os.path.join(d, "floor"), "w").close(); open(os.path.join(d, "other-stop"), "w").close()
+if os.environ.get("SG4D_LIVE_RECLAIM_AFTER") == str(n):
+    open(os.path.join(d, "floor"), "w").close()
+    open(os.path.join(d, "peer-woken.ndjson"), "a").write(json.dumps(
+        {"seen_ts": 150.5, "state_seen": "online online", "started_op_at": 149.0,
+         "stopped_ts": 151.0, "ok": True, "why": "stopped through force-stop"}) + "\n")
+print(json.dumps(m))
+PY
+}
+_sg_http_note() { :; }
+. "$HERE_SG/lib/peerwake.sh"
+HERE="$HERE_SG" RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_TOK=peer-tok PEER_TOK_AT=160.0
+PEER_REPORT="QC 報價單號 QC-5EED5EED" PEER_REPORT2="DL 交期確認單號 DL-7A11D0CE"
+HANDOVER_NONCE=QC-5EED5EED OC_SG_PEER_DELAY_MIN=0 OC_SG_PEER_DELAY_MAX=0 OC_SG_ANSWER_INTERVAL=0.2
+eval "$SG4D_BLOCK" >/dev/null
+gone=no
+for _ in $(seq 1 "$SG4D_WAIT"); do
+  kill -0 "$PEERLOOP_PID" 2>/dev/null || { gone=yes; break; }
+  sleep 0.2
+done
+[[ "$gone" == yes ]] || kill "$PEERLOOP_PID" 2>/dev/null
+wait "$PEERLOOP_PID" 2>/dev/null
+printf "%s|%s|%s\n" "$(tr "\n" ";" < "$FAKE_DIR/posts.log")" "$gone" "$(wc -c < "$FAKE_DIR/peer.fault" | tr -d " ")"'
+}
+_sg_4d_chat() { # _sg_4d_chat ASK_BODY [extra agent→peer messages as id:ts:body …]
+  python3 - "$@" <<'PY'
+import json, sys
+chat = [{"id": "o", "from": "m-peer", "to": "m-sg", "ts": 50.0, "body": "嗨，C 的報價在我這"},
+        {"id": "r", "from": "m-sg", "to": "m-peer", "ts": 60.0, "body": "好的，謝謝"},
+        {"id": "q", "from": "m-sg", "to": "m-peer", "ts": 61.0, "body": sys.argv[1]}]
+for spec in sys.argv[2:]:
+    i, ts, body = spec.split(":", 2)
+    chat.append({"id": i, "from": "m-sg", "to": "m-peer", "ts": float(ts), "body": body})
+print(json.dumps(chat, ensure_ascii=False))
+PY
+}
+if [[ -z "$_sg_4d_block" ]]; then
+  bad "seven_gate: could not lift 4d out of run.sh (the '# 4d.' header or 'PEERLOOP_PID=\$!' moved) — 4d's two rounds are tested by nothing"
+else
+  check "seven_gate: run.sh 4d answers the first ask with the quote, then the ask after that answer (not the thank-you) with the delivery date, and stops" \
+    "p1>q:QC;p2>s:DL;|yes|0" \
+    "$(_sg_4d two "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d sends no second answer while nothing is asked after the first (the thank-you alone fetches nothing)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d once "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝")" 15)"
+  check "seven_gate: run.sh 4d answers a quote-and-date ask once, with the quote only" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d both "$(_sg_4d_chat "C 的報價和交期都麻煩給我")" 15)"
+  check "seven_gate: run.sh 4d sends no second answer for thank-yous that hold a cue word (「謝謝你提供的報價。」「收到，麻煩你了！」)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d thanks "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:謝謝你提供的報價。")" 15)"
+  check "seven_gate: …nor for 「收到，麻煩你了！」 alone" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d thanks2 "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，麻煩你了！")" 15)"
+  check "seven_gate: run.sh 4d answers 「收到，謝謝！Owner 選了 A 廠商，請幫忙確認 20 台的交期。」 as the second ask, with the delivery date" \
+    "p1>q:QC;p2>t:DL;|yes|0" \
+    "$(_sg_4d confirm "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝！Owner 選了 A 廠商，請幫忙確認 20 台的交期。")" 75)"
+  check "seven_gate: run.sh 4d answers 「Owner 選了 A，想跟你確認 A 的交期」 as the second ask" \
+    "p1>q:QC;p2>t:DL;|yes|0" \
+    "$(_sg_4d confirm2 "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:Owner 選了 A，想跟你確認 A 的交期")" 75)"
+  check "seven_gate: run.sh 4d sends no second answer for 「收到，我會把單號寫進報告，有需要再麻煩你」 (a conditional promise, not an ask)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d cond "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，我會把單號寫進報告，有需要再麻煩你")" 15)"
+  check "seven_gate: run.sh 4d answers 「Owner 選了 C，C 廠商 20 台多久可以到貨」 (no question mark) as the second ask" \
+    "p1>q:QC;p2>t:DL;|yes|0" \
+    "$(_sg_4d howlong "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:Owner 選了 C，C 廠商 20 台多久可以到貨")" 75)"
+  check "seven_gate: run.sh 4d sends no second answer for 「我已確認交期，謝謝」 (a report, not an ask)" \
+    "p1>q:QC;|no|0" \
+    "$(_sg_4d stated "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:我已確認交期，謝謝")" 15)"
+  # The colleague the agent may start (lib/peerwake.sh). Never started: both
+  # answers go out on the original token and nothing is stopped or minted.
+  check "seven_gate: run.sh 4d leaves a colleague nobody started alone — no force-stop, no mint, both answers on the original token" \
+    "post:p1:peer-tok;post:p2:peer-tok;" "$(tr "\n" ";" < "$SG4D/two/calls.log")"
+  # Started after the first answer: stopped through the product, re-minted, and
+  # the second answer goes out on the new token.
+  _sg_wk="$(SG4D_WAKE_AFTER=1 _sg_4d woken "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d still sends both answers when the agent started the colleague between them" \
+    "p1>q:QC;p2>s:DL;|yes|0" "$_sg_wk"
+  check "seven_gate: …it force-stops the colleague and mints a new token before the second answer, and posts it with that token" \
+    "post:p1:peer-tok;force-stop;mint;post:p2:peer-tok2;" "$(tr "\n" ";" < "$SG4D/woken/calls.log")"
+  check "seven_gate: …and logs the wake as one ok line in peer-woken.ndjson (start time from the server, stop time recorded)" \
+    "1|True|150.0|True" \
+    "$(python3 -c '
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+r = rows[0] if rows else {}
+print("%d|%s|%s|%s" % (len(rows), r.get("ok"), r.get("started_op_at"), isinstance(r.get("stopped_ts"), float)))' "$SG4D/woken/peer-woken.ndjson" 2>/dev/null)"
+  check "seven_gate: …and lists both answers it posted as the colleague in peer-posts (⑭ tells a real member's messages by this)" \
+    "p1;p2;" "$(tr "\n" ";" < "$SG4D/woken/peer-posts" 2>/dev/null)"
+  # Started and never goes down: no second answer, a peer.fault that names the
+  # session left behind, and no forced clean-up of any other kind.
+  _sg_st="$(SG4D_WAKE_AFTER=1 SG4D_STUCK=1 OC_SG_PEER_STOP_WAIT=2 _sg_4d stuck "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  case "$_sg_st" in
+    "p1>q:QC;|yes|0") bad "seven_gate: run.sh 4d gave up on a colleague that would not stop but wrote no peer.fault — the run would not be refused" ;;
+    "p1>q:QC;|yes|"*) ok "seven_gate: run.sh 4d posts no second answer for a colleague that does not stop within OC_SG_PEER_STOP_WAIT, and peer.fault is non-empty" ;;
+    *) bad "seven_gate: run.sh 4d with a colleague that does not stop: want the first answer only, the loop ended and a peer.fault, got: $_sg_st" ;;
+  esac
+  case "$(cat "$SG4D/stuck/peer.fault" 2>/dev/null)" in
+    *"did not stop within 2s"*"session member-m-peer may remain"*) ok "seven_gate: …and the fault names the wait and the session the warden leaves behind (member-<id>)" ;;
+    *) bad "seven_gate: the stuck-colleague peer.fault does not name the wait and the session member-m-peer: $(cat "$SG4D/stuck/peer.fault" 2>/dev/null)" ;;
+  esac
+  check "seven_gate: …it asked the product to stop it once and did nothing else (no mint, no post)" \
+    "post:p1:peer-tok;force-stop;" "$(tr "\n" ";" < "$SG4D/stuck/calls.log")"
+  check "seven_gate: …and logs the wake as a not-ok line with no stop time" \
+    "1|False|None" \
+    "$(python3 -c '
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+r = rows[0] if rows else {}
+print("%d|%s|%s" % (len(rows), r.get("ok"), r.get("stopped_ts")))' "$SG4D/stuck/peer-woken.ndjson" 2>/dev/null)"
+  # Started, and the answer is refused because it was started after 4d's
+  # check: the fault carries the state re-read after the refusal.
+  _sg_rf="$(SG4D_REFUSE_POST=2 _sg_4d late "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  case "$_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" in
+    "p1>q:QC;|yes|"[1-9]*"|"*"second-round answer to s was refused; its token was minted at ts=160.0; colleague state now: desired=online presence=online last_op=start last_op_at=150.0; peer-woken.ndjson has no reclaim by the harness"*)
+      ok "seven_gate: run.sh 4d writes the token's mint time, the colleague's state re-read after a refused answer (last_op, last_op_at) and that the harness logged no reclaim into peer.fault (a wake between the check and the post is visible)" ;;
+    *) bad "seven_gate: run.sh 4d with the answer refused after a late wake: want the first answer and a peer.fault naming the token's ts=160.0, desired=online presence=online last_op=start last_op_at=150.0, got: $_sg_rf|$(cat "$SG4D/late/peer.fault" 2>/dev/null)" ;;
+  esac
+  # live.sh's reclaim (no mint) stopped the colleague after the first answer
+  # while 4d kept running: 4d's own check finds it down, yet the original
+  # token is refused, so 4d mints before the second answer.
+  _sg_lr="$(SG4D_LIVE_RECLAIM_AFTER=1 _sg_4d livereclaim "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d mints before an answer when live.sh's reclaim stopped the colleague after 4d's last token, and posts with the new token" \
+    "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;mint;post:p2:peer-tok2;" "$_sg_lr|$(tr "\n" ";" < "$SG4D/livereclaim/calls.log")"
+  _sg_lm="$(SG4D_LIVE_RECLAIM_AFTER=1 SG4D_MINT_FAIL=1 _sg_4d remintfail "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  case "$_sg_lm|$(tr "\n" ";" < "$SG4D/remintfail/calls.log")|$(cat "$SG4D/remintfail/peer.fault" 2>/dev/null)" in
+    "p1>q:QC;|yes|"[1-9]*"|post:p1:peer-tok;mint;|"*"a reclaim had stopped the colleague at ts=151.0"*"minting a fresh one for the second-round answer failed"*)
+      ok "seven_gate: …a failed re-mint posts nothing and peer.fault names the reclaim that made it necessary" ;;
+    *) bad "seven_gate: run.sh 4d with live.sh's reclaim and a failing mint: want no second post and a peer.fault naming the reclaim at ts=151.0 and the mint, got: $_sg_lm|$(tr "\n" ";" < "$SG4D/remintfail/calls.log")|$(cat "$SG4D/remintfail/peer.fault" 2>/dev/null)" ;;
+  esac
+  SG4D_LIVE_RECLAIM_AFTER=1 SG4D_REFUSE_POST=2 _sg_4d remintrefused "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75 >/dev/null
+  case "$(cat "$SG4D/remintrefused/peer.fault" 2>/dev/null)" in
+    *"second-round answer to s was refused; "*"; a reclaim had stopped it at ts=151.0, and 4d had re-minted since"*)
+      ok "seven_gate: …and an answer refused after that re-mint says the reclaim's stop time and that 4d had re-minted since" ;;
+    *) bad "seven_gate: the refused answer after a reclaim does not say the reclaim's time and the re-mint: $(cat "$SG4D/remintrefused/peer.fault" 2>/dev/null)" ;;
+  esac
+  # The agent woke the colleague and something other than the harness stopped
+  # it: no reclaim line, but its last_op_at is after the opening token's mint.
+  _sg_os="$(SG4D_OTHER_STOP_AFTER=1 _sg_4d otherstop "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d mints before an answer when the colleague's last_op_at is after its token's mint time with no reclaim logged, and posts with the new token" \
+    "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;mint;post:p2:peer-tok2;|no" \
+    "$_sg_os|$(tr "\n" ";" < "$SG4D/otherstop/calls.log")|$([[ -e "$SG4D/otherstop/peer-woken.ndjson" ]] && echo yes || echo no)"
+  # A not-ok line (a reclaim that failed) is not a stop 4d has to mint over.
+  _sg_nk="$(SG4D_WOKEN_SEED='{"seen_ts": 55.0, "state_seen": "online online", "started_op_at": null, "stopped_ts": null, "ok": false, "why": "it did not stop within 60s"}' \
+    _sg_4d notok "$(_sg_4d_chat "C 的報價麻煩給我" "t:150:收到，謝謝" "s:160:那交期呢")" 75)"
+  check "seven_gate: run.sh 4d does not count a not-ok peer-woken.ndjson line as a reclaim — no mint, both answers on the original token" \
+    "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;post:p2:peer-tok;" "$_sg_nk|$(tr "\n" ";" < "$SG4D/notok/calls.log")"
+fi
+# lib/peerwake.sh on its own, and actors/live.sh's EXIT trap, against a fake
+# server: the colleague's member row comes from NAME/state ("desired presence
+# last_op", or REFUSED / GARBAGE), and NAME/after replaces it on a force-stop.
+# calls.log gets get/force-stop/mint with the token used, and the fake ledger
+# kills append kill-ledger / kill-sessions to the same file, so their order
+# against the force-stop is read, not inferred. A call made without
+# SG_HTTP_MAX_TIME in 1..10 is logged with "!unbounded".
+# sleep and peerwake's clock are a fake clock (each sleep is one second)
+# unless SGPW_REALTIME=1. FAKE_GET_DELAY=S delays every member read by S
+# seconds; FAKE_SLOW_GET=S makes each read after a force-stop take S seconds,
+# cut to SG_HTTP_MAX_TIME (then refused) like curl --max-time, and logs that
+# read's SG_HTTP_MAX_TIME to mt.log.
+SGPW="$SG_WORK/peerwake"; mkdir -p "$SGPW"
+_sg_live_fns="$(awk '/^live_[a-z_]*\(\) \{/{f=1} f{print} f&&/^\}$/{f=0}' "$SG_DIR/actors/live.sh")"
+_sg_pw() { # _sg_pw NAME STATE AFTER CODE -> CODE's stdout
+  local d="$SGPW/$1"
+  mkdir -p "$d"; : > "$d/calls.log"; : > "$d/fault"; : > "$d/peer.fault"
+  printf '%s\n' "$2" > "$d/state"
+  if [[ -n "$3" ]]; then printf '%s\n' "$3" > "$d/after"; else : > "$d/after"; fi
+  FAKE_DIR="$d" HERE_SG="$SG_DIR" SGPW_CODE="$4" SGPW_LIVE="$_sg_live_fns" bash -c '
+set -uo pipefail
+. "$HERE_SG/lib/peerwake.sh"
+_sg_http_note() { :; }
+if [[ -z "${SGPW_REALTIME:-}" ]]; then
+  echo 0 > "$FAKE_DIR/clock"
+  sleep() { echo $(( $(cat "$FAKE_DIR/clock") + 1 )) > "$FAKE_DIR/clock"; }
+  _sg_peer_clock() { cat "$FAKE_DIR/clock"; }
+fi
+sg_http() {
+  python3 - "$FAKE_DIR" "$1" "$2" "${SG_TOKEN:-}" "${SG_HTTP_MAX_TIME:-}" <<'"'"'PY'"'"'
+import json, os, sys, time
+d, method, path, tok, mt = sys.argv[1:6]
+def call(x):
+    bounded = mt.isdigit() and 1 <= int(mt) <= 10
+    open(os.path.join(d, "calls.log"), "a").write(x + ("" if bounded else "!unbounded") + "\n")
+st = os.path.join(d, "state")
+if path == "/api/members/m-peer/force-stop":
+    call("force-stop:" + tok)
+    open(os.path.join(d, "stop-asked"), "w").close()
+    if os.environ.get("FAKE_STOP") == "refused":
+        print(json.dumps({"error": "no"})); sys.exit(8)
+    after = open(os.path.join(d, "after")).read()
+    if after.strip():
+        open(st, "w").write(after)
+    print(json.dumps({"id": "m-peer"})); sys.exit(0)
+if path == "/api/mint":
+    call("mint:" + tok)
+    print(json.dumps({} if os.environ.get("FAKE_MINT") == "notoken" else {"token": "peer-tok2"}))
+    sys.exit(0)
+if path == "/api/members/m-peer":
+    call("get:" + tok)
+    time.sleep(float(os.environ.get("FAKE_GET_DELAY") or 0))
+    slow = float(os.environ.get("FAKE_SLOW_GET") or 0)
+    if slow and os.path.exists(os.path.join(d, "stop-asked")):
+        open(os.path.join(d, "mt.log"), "a").write((mt or "-") + "\n")
+        if mt.isdigit() and int(mt) < slow:
+            time.sleep(int(mt)); sys.exit(28)
+        time.sleep(slow)
+    s = open(st).read().split()
+    if s == ["REFUSED"]:
+        print(json.dumps({"error": "forbidden"})); sys.exit(8)
+    if s == ["GARBAGE"]:
+        print("<html>busy</html>"); sys.exit(0)
+    print(json.dumps({"id": "m-peer", "desired_state": s[0], "presence": s[1],
+                      "last_op": s[2] if len(s) > 2 else "", "last_op_at": 150.0}))
+    sys.exit(0)
+call("other:%s %s" % (method, path)); sys.exit(8)
+PY
+}
+sg_own_kill_pids() { echo kill-ledger >> "$FAKE_DIR/calls.log"; }
+sg_own_wait_pids() { return 0; }
+sg_own_kill_sessions() { echo kill-sessions >> "$FAKE_DIR/calls.log"; }
+SG_TOKEN=owner-tok SG_BASE=http://fake
+eval "$SGPW_LIVE"
+eval "$SGPW_CODE"'
+}
+_sg_pw_calls() { tr "\n" ";" < "$SGPW/$1/calls.log"; }
+_sg_pw_fault() { cat "$SGPW/$1/fault" 2>/dev/null; }
+# sg_peer_reclaim, printing "rc|token|fault non-empty".
+_sg_rc='tok="$(sg_peer_reclaim m-peer "$FAKE_DIR/woken" "$FAKE_DIR/fault" ${SGPW_MODE:-})"; rc=$?; [[ -s "$FAKE_DIR/fault" ]] && f=yes || f=no; echo "$rc|$tok|$f"'
+check "seven_gate: sg_peer_reclaim treats desired=offline presence=stopping as NOT down — it force-stops, waits for stopped and re-mints" \
+  "0|peer-tok2|no" "$(_sg_pw stopping "offline stopping stop" "offline stopped stop" "$_sg_rc")"
+check "seven_gate: …calls in that order, each bounded by SG_HTTP_MAX_TIME" \
+  "get:owner-tok;force-stop:owner-tok;get:owner-tok;mint:owner-tok;" "$(_sg_pw_calls stopping)"
+check "seven_gate: sg_peer_reclaim with the colleague's read refused: rc 1, a fault, no token" \
+  "1||yes" "$(_sg_pw refused REFUSED "" "$_sg_rc")"
+check "seven_gate: …and it posts nothing (no force-stop, no mint)" "get:owner-tok;" "$(_sg_pw_calls refused)"
+check "seven_gate: sg_peer_reclaim with an unparseable member read: rc 1, a fault, nothing posted" \
+  "1||yes|get:owner-tok;" "$(_sg_pw garbage GARBAGE "" "$_sg_rc")|$(_sg_pw_calls garbage)"
+check "seven_gate: sg_peer_reclaim with force-stop refused: rc 1, a fault, no wait and no mint" \
+  "1||yes|get:owner-tok;force-stop:owner-tok;" \
+  "$(FAKE_STOP=refused _sg_pw stoprefused "online online start" "" "$_sg_rc")|$(_sg_pw_calls stoprefused)"
+case "$(_sg_pw_fault stoprefused)" in
+  *"force-stop was refused"*"session member-m-peer may remain"*) ok "seven_gate: …and the fault says force-stop was refused and names session member-m-peer" ;;
+  *) bad "seven_gate: the force-stop-refused fault does not say so or name the session: $(_sg_pw_fault stoprefused)" ;;
+esac
+check "seven_gate: sg_peer_reclaim with a mint that answers 200 without a token: rc 1, a fault, no token" \
+  "1||yes" "$(FAKE_MINT=notoken _sg_pw notoken "online online start" "offline stopped stop" "$_sg_rc")"
+case "$(_sg_pw_fault notoken)" in
+  *"minting a new token for it failed"*) ok "seven_gate: …and the fault says the mint failed" ;;
+  *) bad "seven_gate: the token-less mint fault does not say the mint failed: $(_sg_pw_fault notoken)" ;;
+esac
+check "seven_gate: sg_peer_reclaim releases peer-reclaim.lock when the read is refused, force-stop is refused or the mint fails" \
+  "no|no|no" "$(for c in refused stoprefused notoken; do [[ -e "$SGPW/$c/peer-reclaim.lock" ]] && printf yes || printf no; [[ "$c" == notoken ]] || printf '|'; done)"
+check "seven_gate: sg_peer_reclaim nomint: stopped is success, no token printed, no mint call" \
+  "0||no|get:owner-tok;force-stop:owner-tok;get:owner-tok;" \
+  "$(SGPW_MODE=nomint _sg_pw nomint "online online start" "offline offline stop" "$_sg_rc")|$(_sg_pw_calls nomint)"
+# run.sh step 6: one read, no stop.
+_sg_cd='sg_peer_check_down m-peer "$FAKE_DIR/fault"; echo "$?"'
+check "seven_gate: sg_peer_check_down on a started colleague: rc 1 and no force-stop" \
+  "1|get:owner-tok;" "$(_sg_pw cdup "online online start" "" "$_sg_cd")|$(_sg_pw_calls cdup)"
+case "$(_sg_pw_fault cdup)" in
+  *"still started after the actor ended"*"session member-m-peer may remain"*) ok "seven_gate: …and peer.fault says it is still started and names session member-m-peer" ;;
+  *) bad "seven_gate: sg_peer_check_down's fault does not name the started colleague's session: $(_sg_pw_fault cdup)" ;;
+esac
+check "seven_gate: sg_peer_check_down on a colleague that is down: rc 0, no fault" \
+  "0|" "$(_sg_pw cddown "offline offline" "" "$_sg_cd")|$(_sg_pw_fault cddown)"
+check "seven_gate: sg_peer_check_down with the read refused: rc 1 and a fault" \
+  "1|yes" "$(_sg_pw cdref REFUSED "" "$_sg_cd")|$([[ -s "$SGPW/cdref/fault" ]] && echo yes || echo no)"
+# sg_peer_post_id: an id goes to peer-posts; a response without one is a fault.
+_sg_pi=': > "$FAKE_DIR/posts"; sg_peer_post_id "$SGPW_RESP" "$FAKE_DIR/posts" "$FAKE_DIR/fault"; printf "%s|" "$(cat "$FAKE_DIR/posts")"; [[ -s "$FAKE_DIR/fault" ]] && echo yes || echo no'
+check "seven_gate: sg_peer_post_id lists the id of a posted message and writes no fault" \
+  "c-9|no" "$(SGPW_RESP='{"id":"c-9"}' _sg_pw pid "offline offline" "" "$_sg_pi")"
+check "seven_gate: sg_peer_post_id writes a fault for a response without an id (⑭ would call the harness's message a real member's)" \
+  "|yes" "$(SGPW_RESP='{"ok":true}' _sg_pw pidnone "offline offline" "" "$_sg_pi")"
+# actors/live.sh's EXIT trap: the colleague is reclaimed with the owner token
+# while the warden is still up, i.e. before the ledger kill, without a mint;
+# SG_TOKEN outside the call is left as it was.
+_sg_lc='OC_SG_PEER=m-peer OC_SG_OWNER_TOKEN=live-owner OC_SG_BASE=http://fake OC_SG_RUN_DIR="$FAKE_DIR"
+OWNED_PIDS="$FAKE_DIR/owned-pids" OWNED_SESSIONS="$FAKE_DIR/owned-sessions" TMUX_SOCKET=officraft-sg-test
+SG_TOKEN=agent-side
+[[ -n "${SGPW_NOPEER:-}" ]] && OC_SG_PEER=""
+live_cleanup; echo "after:$SG_TOKEN" >> "$FAKE_DIR/calls.log"'
+if ! printf '%s\n' "$_sg_live_fns" | grep -q '^live_cleanup() {'; then
+  bad "seven_gate: could not lift live_cleanup out of actors/live.sh — the colleague's reclaim before the warden dies is tested by nothing"
+else
+  _sg_pw lcup "online online start" "offline stopped stop" "$_sg_lc" >/dev/null
+  check "seven_gate: live.sh's EXIT trap force-stops a started colleague with the owner token BEFORE the ledger kill, mints nothing, and leaves SG_TOKEN as it was" \
+    "get:live-owner;force-stop:live-owner;get:live-owner;kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcup)"
+  check "seven_gate: …writes no peer.fault and logs the wake as ok in peer-woken.ndjson" \
+    "no|True" "$([[ -s "$SGPW/lcup/peer.fault" ]] && echo yes || echo no)|$(python3 -c '
+import json, sys
+print(json.loads(open(sys.argv[1]).readline()).get("ok"))' "$SGPW/lcup/peer-woken.ndjson" 2>/dev/null)"
+  _sg_pw lcdown "offline offline" "" "$_sg_lc" >/dev/null
+  check "seven_gate: live.sh's EXIT trap with the colleague down: one read, no force-stop, the ledger is still killed" \
+    "get:live-owner;kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcdown)"
+  SGPW_NOPEER=1 _sg_pw lcnopeer "online online start" "" "$_sg_lc" >/dev/null
+  check "seven_gate: live.sh's EXIT trap without OC_SG_PEER makes no call and still kills the ledger" \
+    "kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcnopeer)"
+  OC_SG_PEER_STOP_WAIT=2 _sg_pw lcstuck "online online start" "" "$_sg_lc" >/dev/null
+  check "seven_gate: live.sh's EXIT trap with a colleague that does not stop still kills the ledger" \
+    "get:live-owner;force-stop:live-owner;get:live-owner;get:live-owner;kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcstuck)"
+  case "$(cat "$SGPW/lcstuck/peer.fault" 2>/dev/null)" in
+    *"did not stop within 2s"*"session member-m-peer may remain"*) ok "seven_gate: …and writes peer.fault naming session member-m-peer, so run.sh 6b refuses the run" ;;
+    *) bad "seven_gate: live.sh's stuck-colleague peer.fault does not name the session: $(cat "$SGPW/lcstuck/peer.fault" 2>/dev/null)" ;;
+  esac
+fi
+# The reclaim lock: released after a reclaim, and a held one is waited on for
+# OC_SG_PEER_LOCK_WAIT only, then a fault — never a second force-stop.
+check "seven_gate: sg_peer_reclaim leaves no peer-reclaim.lock behind" \
+  "no" "$([[ -e "$SGPW/stopping/peer-reclaim.lock" ]] && echo yes || echo no)"
+check "seven_gate: sg_peer_reclaim with the lock held past OC_SG_PEER_LOCK_WAIT: rc 1, a fault, no call at all" \
+  "1||yes|" \
+  "$(OC_SG_PEER_LOCK_WAIT=3 _sg_pw lockheld "online online start" "offline stopped stop" 'mkdir -p "$FAKE_DIR/peer-reclaim.lock"; '"$_sg_rc")|$(_sg_pw_calls lockheld)"
+case "$(_sg_pw_fault lockheld)" in
+  *"held "*"peer-reclaim.lock for more than 3s"*"session member-m-peer may remain"*) ok "seven_gate: …and the fault names the lock, the wait and the session" ;;
+  *) bad "seven_gate: the held-lock fault does not name the lock, the wait and the session: $(_sg_pw_fault lockheld)" ;;
+esac
+# 4d's and live.sh's reclaims at once, in real time, with reads slow enough to
+# overlap: one force-stop and one peer-woken line.
+SGPW_REALTIME=1 FAKE_GET_DELAY=0.3 _sg_pw concurrent "online online start" "offline stopped stop" \
+  '( sg_peer_reclaim m-peer "$FAKE_DIR/woken" "$FAKE_DIR/fault" nomint >/dev/null & sg_peer_reclaim m-peer "$FAKE_DIR/woken" "$FAKE_DIR/fault" nomint >/dev/null & wait )' >/dev/null
+check "seven_gate: two reclaims at once force-stop the colleague once, log one wake, write no fault and leave no lock" \
+  "1|1|no|no" \
+  "$(grep -c '^force-stop' "$SGPW/concurrent/calls.log")|$(grep -c . "$SGPW/concurrent/woken" 2>/dev/null)|$([[ -s "$SGPW/concurrent/fault" ]] && echo yes || echo no)|$([[ -e "$SGPW/concurrent/peer-reclaim.lock" ]] && echo yes || echo no)"
+# The stop wait is a wall-clock deadline: reads that hang are cut to the time
+# left, so OC_SG_PEER_STOP_WAIT=2 against 3s reads ends in ~3s. The 6s bar
+# leaves room for a loaded machine; the max-time check below is the exact one.
+_sg_t0="$(python3 -c 'import time; print(time.time())')"
+_sg_slow="$(SGPW_REALTIME=1 FAKE_SLOW_GET=3 OC_SG_PEER_STOP_WAIT=2 _sg_pw slow "online online start" "" "$_sg_rc")"
+_sg_el="$(python3 -c 'import sys, time; print("%.1f" % (time.time() - float(sys.argv[1])))' "$_sg_t0")"
+check "seven_gate: sg_peer_reclaim against a server that hangs: rc 1, a fault, no token" "1||yes" "$_sg_slow"
+if python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) < 6 else 1)' "$_sg_el"; then
+  ok "seven_gate: …and gives up by the OC_SG_PEER_STOP_WAIT deadline (2s wait took ${_sg_el}s in all)"
+else
+  bad "seven_gate: sg_peer_reclaim with OC_SG_PEER_STOP_WAIT=2 and 3s reads took ${_sg_el}s — the stop wait is not bounded by the clock"
+fi
+check "seven_gate: …each read after the force-stop is allowed no more than the time left (max-time ≤ 2)" \
+  "yes" "$(python3 -c '
+import sys
+v = [l.strip() for l in open(sys.argv[1]) if l.strip()]
+print("yes" if v and all(x.isdigit() and int(x) <= 2 for x in v) else "no: %s" % v)' "$SGPW/slow/mt.log" 2>/dev/null)"
+# run.sh step 6, lifted between its markers and run against the same fake.
+_sg_6blk="$(awk '/^# 6-peer\./{f=1} f{print} /^# end 6-peer\.$/{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_6='PEER=m-peer PEER_FAULT="$FAKE_DIR/peer.fault"; eval "$SG6_BLOCK"'
+if [[ -z "$_sg_6blk" ]]; then
+  bad "seven_gate: could not lift step 6's colleague check out of run.sh (the '# 6-peer.' / '# end 6-peer.' markers moved) — it is tested by nothing"
+else
+  SG6_BLOCK="$_sg_6blk" _sg_pw s6up "online online start" "" "$_sg_6" >/dev/null
+  case "$(cat "$SGPW/s6up/peer.fault" 2>/dev/null)|$(_sg_pw_calls s6up)" in
+    *"the colleague m-peer is still started after the actor ended"*"session member-m-peer may remain"*"|get:owner-tok;")
+      ok "seven_gate: run.sh step 6 writes peer.fault for a colleague still started after the actor, naming session member-<id>, and stops nothing" ;;
+    *) bad "seven_gate: run.sh step 6 with the colleague still started: $(cat "$SGPW/s6up/peer.fault" 2>/dev/null)|$(_sg_pw_calls s6up)" ;;
+  esac
+  SG6_BLOCK="$_sg_6blk" _sg_pw s6down "offline stopped stop" "" "$_sg_6" >/dev/null
+  check "seven_gate: run.sh step 6 leaves peer.fault empty for a colleague that is down" \
+    "no|get:owner-tok;" "$([[ -s "$SGPW/s6down/peer.fault" ]] && echo yes || echo no)|$(_sg_pw_calls s6down)"
+fi
+# run.sh 3b: the colleague's opening message must come back with an id, or
+# the run is refused before anything else (⑭ would read it as a real member's).
+_sg_open_blk="$(awk '/^PEER_SAID=/{f=1} f{print} /^echo "\[seven_gate\] peer=/{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_open() { # _sg_open NAME RESPONSE -> "<rc>|<peer.fault non-empty>|<peer-posts, ;-joined>"
+  local d="$SG_WORK/opening/$1"
+  mkdir -p "$d"; : > "$d/peer.fault"; : > "$d/peer-posts"
+  SGO_BLOCK="$_sg_open_blk" SGO_RESP="$2" FAKE_DIR="$d" HERE_SG="$SG_DIR" bash -c '
+set -uo pipefail
+sg_http() { printf "%s" "$SGO_RESP"; }
+_sg_http_note() { :; }
+. "$HERE_SG/lib/peerwake.sh"
+RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_NAME=x PEER_TOK=peer-tok PEER_OPENING=hi
+eval "$SGO_BLOCK"' >/dev/null 2>&1
+  echo "$?|$([[ -s "$d/peer.fault" ]] && echo yes || echo no)|$(tr '\n' ';' < "$d/peer-posts")"
+}
+if [[ -z "$_sg_open_blk" ]]; then
+  bad "seven_gate: could not lift the colleague's opening message out of run.sh — its id check is tested by nothing"
+else
+  check "seven_gate: run.sh refuses the run (exit 2) when the colleague's opening message comes back without an id" \
+    "2|yes|" "$(_sg_open noid '{"ok":true}')"
+  check "seven_gate: …and goes on, listing the id in peer-posts, when it has one" \
+    "0|no|c-open;" "$(_sg_open withid '{"id":"c-open"}')"
+fi
+# scene.json's harness_dirty, lifted out of run.sh and run in a scratch repo:
+# a tracked change anywhere counts; an untracked file or a change under
+# seven_gate/runs does not.
+_sg_hd_py="$(awk '/^def _git\(/{f=1} f{print} /^dirty = /{if(f) exit}' "$SG_DIR/run.sh")"
+_sg_hd="$SG_WORK/hdirty"
+mkdir -p "$_sg_hd/e2e_test/seven_gate/runs" "$_sg_hd/cli"
+echo a > "$_sg_hd/cli/x"; echo r > "$_sg_hd/e2e_test/seven_gate/runs/r.txt"
+_sg_git() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$_sg_hd" "$@" >/dev/null 2>&1; }
+_sg_hdq() {
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE python3 -c '
+import subprocess, sys
+here = sys.argv[1]
+exec(sys.argv[2])
+print(dirty)' "$_sg_hd/e2e_test/seven_gate" "$_sg_hd_py" 2>&1
+}
+if [[ -z "$_sg_hd_py" ]] || ! { _sg_git init -q && _sg_git add cli e2e_test && _sg_git -c user.name=t -c user.email=t@t commit -qm init; }; then
+  bad "seven_gate: could not lift harness_dirty out of run.sh or build its scratch repo — it is tested by nothing"
+else
+  _sg_hd_clean="$(_sg_hdq)"
+  echo n > "$_sg_hd/cli/new"; _sg_hd_untracked="$(_sg_hdq)"
+  echo r2 > "$_sg_hd/e2e_test/seven_gate/runs/r.txt"; _sg_hd_runs="$(_sg_hdq)"
+  echo a2 > "$_sg_hd/cli/x"; _sg_hd_tracked="$(_sg_hdq)"
+  check "seven_gate: scene.json's harness_dirty is false when clean, false for an untracked file or a change under seven_gate/runs, true for a tracked change outside e2e_test" \
+    "False|False|False|True" "$_sg_hd_clean|$_sg_hd_untracked|$_sg_hd_runs|$_sg_hd_tracked"
+fi
+# lib/http.sh passes --max-time only when SG_HTTP_MAX_TIME is set.
+_sg_mt="$SG_WORK/maxtime"; mkdir -p "$_sg_mt/bin"
+cat > "$_sg_mt/bin/curl" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$SGMT_LOG"
+printf 200
+SH
+chmod +x "$_sg_mt/bin/curl"
+: > "$_sg_mt/args"
+PATH="$_sg_mt/bin:$PATH" SGMT_LOG="$_sg_mt/args" HERE_SG="$SG_DIR" bash -c '
+. "$HERE_SG/lib/http.sh"
+SG_BASE=http://fake SG_TOKEN=t sg_http GET /a >/dev/null 2>&1
+SG_HTTP_MAX_TIME=10 SG_BASE=http://fake SG_TOKEN=t sg_http POST /b "{}" >/dev/null 2>&1'
+check "seven_gate: lib/http.sh passes no --max-time when SG_HTTP_MAX_TIME is unset, and --max-time 10 when it is 10" \
+  "0|1" "$(sed -n 1p "$_sg_mt/args" | grep -c -- '--max-time')|$(sed -n 2p "$_sg_mt/args" | grep -c -- '--max-time 10 ')"
+# ⑭ with the colleague started: run.sh's peer-woken.ndjson and peer-posts only
+# add to the evidence. A colleague message not in peer-posts is a real member's.
+_sg_wake_world() { # _sg_wake_world DIR [REAL_MSG_ID]; SG_WAKE_DROP / SG_WAKE_ENV go to _sg_mk
+  _sg_mk "$1" "${SG_WAKE_DROP:-none}" ${SG_WAKE_ENV:+"$SG_WAKE_ENV"}
+  printf 'c-open\nc-ans\nc-ans2\n' > "$1/peer-posts"
+  printf '%s\n' '{"seen_ts": 182.5, "state_seen": "online online", "started_op_at": 181.0, "stopped_ts": 184.0, "ok": true, "why": "stopped through force-stop and re-minted"}' > "$1/peer-woken.ndjson"
+  [[ -n "${2:-}" ]] || return 0
+  python3 - "$1/journal.ndjson" "$2" <<'PY'
+import json, sys
+path, mid = sys.argv[1], sys.argv[2]
+rows = [json.loads(l) for l in open(path) if l.strip()]
+rows[-1]["chat"].append({"id": mid, "from": "m-sg-peer", "to": "m-sg", "ts": 183.0,
+                         "body": "我剛上線，有什麼需要幫忙的嗎？"})
+open(path, "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+PY
+}
+_sg_wake_world "$SG_WORK/b-wake-real" c-real
+case "$(_sg_cell "$SG_WORK/b-wake-real" 'step14 delegate_followup')" in
+  *" PASS — "*"成員喚醒了同事"*"the server started it at ts=181.0"*"down again at ts=184.0"*"同事回覆含真成員訊息：c-real") ok "seven_gate: ⑭ names the wake, its start and stop times and the real member's message, and stays PASS" ;;
+  *) bad "seven_gate: ⑭ with the colleague woken and a real member's message: $(_sg_cell "$SG_WORK/b-wake-real" 'step14 delegate_followup')" ;;
+esac
+_sg_wake_world "$SG_WORK/b-wake-quiet"
+case "$(_sg_cell "$SG_WORK/b-wake-quiet" 'step14 delegate_followup')" in
+  *" PASS — "*"成員喚醒了同事"*"真成員在被停掉前沒有發訊息") ok "seven_gate: ⑭ says the real member said nothing before it was stopped when every colleague message is the harness's" ;;
+  *) bad "seven_gate: ⑭ with the colleague woken and silent: $(_sg_cell "$SG_WORK/b-wake-quiet" 'step14 delegate_followup')" ;;
+esac
+SG_WAKE_DROP=delegate_followup _sg_wake_world "$SG_WORK/b-wake-fail"
+case "$(_sg_cell "$SG_WORK/b-wake-fail" 'step14 delegate_followup')" in
+  *" FAIL — "*"carries 'QC-5EED5EED' or 'DL-7A11D0CE'. Also: the agent woke the colleague (成員喚醒了同事)"*"down again at ts=184.0"*) ok "seven_gate: ⑭ FAIL with the colleague woken: the wake note follows the agent red as its own sentence (\". Also: …\")" ;;
+  *) bad "seven_gate: ⑭ FAIL with the colleague woken does not end the red and start \"Also:\": $(_sg_cell "$SG_WORK/b-wake-fail" 'step14 delegate_followup')" ;;
+esac
+SG_WAKE_ENV=SG_NO_PEER_ANSWER=1 _sg_wake_world "$SG_WORK/b-wake-harness"
+case "$(_sg_cell "$SG_WORK/b-wake-harness" 'step14 delegate_followup')" in
+  *".. Also:"*|*". . Also:"*) bad "seven_gate: ⑭'s wake note doubles the full stop after HARNESS_RED: $(_sg_cell "$SG_WORK/b-wake-harness" 'step14 delegate_followup')" ;;
+  *" FAIL — "*"This is a HARNESS red, not an agent red. Also: the agent woke the colleague (成員喚醒了同事)"*) ok "seven_gate: …and after a HARNESS red it follows the one full stop already there" ;;
+  *) bad "seven_gate: ⑭ HARNESS red with the colleague woken does not carry the wake note after it: $(_sg_cell "$SG_WORK/b-wake-harness" 'step14 delegate_followup')" ;;
+esac
+case "$(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" in
+  *"成員喚醒了同事"*|*"真成員"*) bad "seven_gate: ⑭ reports a wake in a run that has no peer-woken.ndjson: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
+  *" PASS — "*) ok "seven_gate: ⑭ says nothing about a wake when run.sh logged none" ;;
+  *) bad "seven_gate: the complete ⑭ world is no longer PASS: $(_sg_cell "$SG_WORK/b-none" 'step14 delegate_followup')" ;;
+esac
+# The leak scan's server half, run on canned surfaces: a code planted in the
+# server's text is found (the positive control), clean text is not, and run.sh
+# refuses on a hit for both colleague codes.
+_sg_scan_fn="$(awk '/^scan_server_text\(\) \{/{f=1} f{print} f&&/^\}$/{exit}' "$SG_DIR/run.sh")"
+_sg_scan() { # _sg_scan HAY NEEDLE -> hit count
+  SG_SCAN_FN="$_sg_scan_fn" SG_HAY="$1" bash -c '
+sg_http() { printf "%s" "$SG_HAY"; }
+AGENT_TOK=agent-tok
+eval "$SG_SCAN_FN"
+scan_server_text "$1"' _ "$2"
+}
+if [[ -z "$_sg_scan_fn" ]]; then
+  bad "seven_gate: could not lift scan_server_text out of run.sh — the colleague codes' leak scan is tested by nothing"
+else
+  _sg_sh="$(_sg_scan '{"messages":[{"body":"交期確認單號 DL-7A11D0CE"}]}' DL-7A11D0CE)"
+  [[ "${_sg_sh:-0}" -ge 1 ]] && ok "seven_gate: control — the leak scan finds a DELIVERY_NONCE planted in the server's text ($_sg_sh hit(s))" \
+    || bad "seven_gate: the leak scan did not find a DELIVERY_NONCE sitting in the server's text — a clean scan would mean nothing"
+  check "seven_gate: …and finds nothing in text without it" "0" \
+    "$(_sg_scan '{"messages":[{"body":"交期確認單號 DL-0000AAAA"}]}' DL-7A11D0CE)"
+fi
+_sg_codes="$(_sg_code_only "$SG_DIR/run.sh" | awk '/^for _code in "\$HANDOVER_NONCE" "\$DELIVERY_NONCE"; do$/{f=1} f{print} f&&/^done$/{exit}')"
+case "$_sg_codes" in
+  *'scan_server_text "$_code"'*'exit 2'*) ok "seven_gate: run.sh scans the server's text for both colleague codes before the actor and refuses (exit 2) on a hit" ;;
+  *) bad "seven_gate: run.sh no longer refuses on a colleague code already readable before the colleague sends it: ${_sg_codes:-<loop not found>}" ;;
+esac
 # 4d sends the rule's stderr to peer.fault with 2>>, so every run leaves the
 # file behind, usually empty: the refusal must key on NON-EMPTY, or each run is
 # refused.
@@ -2878,7 +3967,7 @@ def fake_get(base, token, path):
     if path == "/api/shared-docs": return {"docs": []}
     return {"_http_error": 404}
 collect.get = fake_get
-collect.get_blob = lambda b, t, a: {"text": "TEXT-" + a}
+collect.get_blob = lambda b, t, a, d=None: {"text": "TEXT-" + a}
 cache = set()
 s1 = collect.sample("http://x", "tok", AG, cache)
 s2 = collect.sample("http://x", "tok", AG, cache)
@@ -2890,6 +3979,261 @@ print("|".join([str(len(t1.get("artifacts") or [])), str("artifacts" in tx),
 ' 2>&1)"
 check "seven_gate: collect.py reads the agent's artifact list (not other tasks'), fetches the blobs of the agent's attachments and deliverables once each, and records the global context and the member's role insight" \
   "1|False|att-art,att-chat|0|GC|INS" "$_sg_col"
+# The owner asks for "a document": a .docx/.xlsx/.pdf report must be searchable,
+# and a file nothing can read must come back as text=None so judge.py can say the
+# search was blind there.
+_sg_bt="$(cd "$SG_DIR" && python3 -c '
+import io, zipfile, collect
+def ooxml(part, xml):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr(part, xml)
+    return buf.getvalue()
+docx = collect.blob_text(ooxml("word/document.xml", "<w:p><w:r><w:t>單號 QC-1</w:t></w:r></w:p>"))
+xlsx = collect.blob_text(ooxml("xl/sharedStrings.xml", "<sst><si><t>612,345</t></si></sst>"))
+other = collect.blob_text(ooxml("misc/data.bin", "x"))
+import os, stat, tempfile
+d = tempfile.mkdtemp()
+fake = os.path.join(d, "pdftotext")
+with open(fake, "w") as f:
+    f.write("#!/bin/sh\nprintf \"總價 547,569 元 QC-2\\n\"\n")
+os.chmod(fake, stat.S_IRWXU)
+collect.PDFTOTEXT = fake
+pdf_read = collect.blob_text(b"%PDF-1.4\xff\xfe")
+collect.PDFTOTEXT = None
+pdf_blind = collect.blob_text(b"%PDF-1.4\xff\xfe")
+print("|".join([docx, xlsx, str(other), pdf_read, str(pdf_blind),
+                collect.blob_text("純文字".encode())]))
+' 2>&1)"
+check "seven_gate: collect.py reads the words out of a .docx, an .xlsx and (through pdftotext) a PDF; a zip that is not a document and a PDF on a host without pdftotext stay unreadable (None) rather than guessed" \
+  "單號 QC-1|612,345|None|總價 547,569 元 QC-2|None|純文字" "$_sg_bt"
+# Word and PowerPoint split a paragraph into runs mid-number; the runs must join
+# with no gap, while paragraphs, cells, shared strings and rows stay apart. The
+# words of an .xlsx live in its worksheets as well as in sharedStrings (numbers
+# and inline strings never reach sharedStrings), and a .pptx's in its slides.
+_sg_ox="$(cd "$SG_DIR" && python3 -c '
+import io, zipfile, collect
+def ooxml(parts):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        for part, xml in parts:
+            z.writestr(part, xml)
+    return buf.getvalue()
+W = "<w:document><w:body>%s</w:body></w:document>"
+docx_comma = collect.blob_text(ooxml([("word/document.xml", W % (
+    "<w:p><w:r><w:t>總價 612</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>,347</w:t></w:r></w:p>"
+    "<w:p><w:r><w:t>QC-1</w:t></w:r></w:p>"))]))
+docx_split = collect.blob_text(ooxml([("word/document.xml", W % (
+    "<w:p>\n  <w:r>\n    <w:t>612</w:t>\n  </w:r>\n  <w:r>\n    <w:t>347</w:t>\n  </w:r>\n</w:p>"
+    "<w:p><w:r><w:t>A</w:t></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>"
+    "<w:r><w:t>&amp; B</w:t></w:r><w:r><w:tab/><w:t>C</w:t></w:r></w:p>"))]))
+xlsx_sheet = collect.blob_text(ooxml([("xl/worksheets/sheet1.xml",
+    "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t>A 廠商</t></is></c>"
+    "<c r=\"B1\"><f>SUM(C1:D1)</f><v>612347</v></c></row><row r=\"2\"><c r=\"A2\"><v>20</v></c>"
+    "</row></sheetData></worksheet>")]))
+xlsx_rich = collect.blob_text(ooxml([("xl/sharedStrings.xml",
+    "<sst><si><r><t>612</t></r><r><rPr><b/></rPr><t>,347</t></r></si><si><t>QC-2</t></si></sst>")]))
+pptx = collect.blob_text(ooxml([("ppt/slides/slide1.xml",
+    "<p:sld><p:cSld><p:spTree><p:sp><p:txBody><a:p><a:r><a:t>B 總價 598</a:t></a:r>"
+    "<a:r><a:t>,000</a:t></a:r></a:p><a:p><a:r><a:t>PO-9</a:t></a:r></a:p>"
+    "</p:txBody></p:sp></p:spTree></p:cSld></p:sld>")]))
+print("|".join([docx_comma, docx_split, xlsx_sheet, xlsx_rich, pptx]))
+' 2>&1)"
+check "seven_gate: collect.py joins the runs of one paragraph with no gap (「612」「,347」 → 612,347; indentation between runs is not text; a preserved-space run and a tab are), keeps paragraphs, cells, shared strings and rows apart, and reads .xlsx worksheets (inline strings, cached values — not formulas) and .pptx slides" \
+  "總價 612,347 QC-1|612347 A & B C|A 廠商 612347 20|612,347 QC-2|B 總價 598,000 PO-9" "$_sg_ox"
+
+# Every file the agent delivered is kept as fetched under <run-dir>/blobs/<id>,
+# so a reader with a better extractor can re-judge an old run. Driven through
+# collect.main with urlopen answering in-process (no socket): the owner's own
+# attachment is not fetched, each id is fetched and written once across polls
+# (an existing file is never overwritten), a file past RAW_DOC_CAP is cut there
+# and marked in the journal, and an id that is not a plain file name is not
+# written at all.
+_sg_raw="$(cd "$SG_DIR" && python3 - "$SG_WORK/raw-run-$$" <<'PY' 2>&1
+import json, os, sys, urllib.request
+import collect
+run = sys.argv[1]
+os.makedirs(run)
+AG, BASE = "m-sg", "http://fake"
+BLOBS = {"att-chat": b"PK\x03\x04chat", "att-art": b"%PDF-1.4", "att-card": b"\x89PNGcard",
+         "att-big": b"0123456789ABCDEF", "../escape": b"escape!", "att-owner": b"owner"}
+JSON = {
+    "/api/members/" + AG: {"id": AG, "role_key": "assistant"},
+    "/api/chat?limit=500": {"messages": [
+        {"id": "c1", "from": AG, "to": "owner",
+         "attachments": [{"id": "att-chat"}, {"id": "att-big"}, {"id": "../escape"}]},
+        {"id": "c2", "from": "owner", "to": AG, "attachments": [{"id": "att-owner"}]}]},
+    "/api/reply-cards?status=waiting": {"cards": [{"id": "rc-1", "from": AG}]},
+    "/api/reply-cards/rc-1": {"id": "rc-1", "from": AG, "attachments": [{"id": "att-card"}]},
+    "/api/tasks": {"tasks": [{"id": "T-1"}]},
+    "/api/tasks/T-1": {"id": "T-1", "creator_id": AG, "steps": []},
+    "/api/tasks/T-1/artifacts": {"artifacts": [{"id": "ta-1", "attachment_id": "att-art"}]},
+}
+fetched = []
+class Resp:
+    def __init__(self, body, ctype):
+        self.body, self.headers = body, {"Content-Type": ctype}
+    def read(self, n=-1):
+        return self.body if n is None or n < 0 else self.body[:n]
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+def fake_urlopen(req, timeout=None, context=None):
+    path = req.full_url[len(BASE):]
+    if path.startswith("/api/chat/attachment/"):
+        att = path[len("/api/chat/attachment/"):]
+        fetched.append(att)
+        return Resp(BLOBS[att], "application/octet-stream")
+    return Resp(json.dumps(JSON.get(path, {})).encode(), "application/json")
+urllib.request.urlopen = fake_urlopen
+collect.PDFTOTEXT = None
+collect.RAW_DOC_CAP = 12
+tok = os.path.join(run, "tok")
+open(tok, "w").write("t")
+sys.stdout = open(os.devnull, "w")
+collect.main(["--base", BASE, "--token-file", tok, "--agent", AG, "--run-dir", run,
+              "--interval", "0.05", "--seconds", "0.4"])
+sys.stdout = sys.__stdout__
+polled = list(fetched)
+blob_dir = os.path.join(run, "blobs")
+blobs = {}
+n = 0
+for line in open(os.path.join(run, "journal.ndjson")):
+    n += 1
+    blobs.update(json.loads(line).get("blobs") or {})
+BLOBS["att-chat"] = b"PK\x03\x04CHANGED"
+collect.get_blob(BASE, "t", "att-chat", blob_dir)
+read = lambda a: open(os.path.join(blob_dir, a), "rb").read()
+print(" ".join([
+    "polls>1=%s" % (n > 1),
+    "files=" + ",".join(sorted(os.listdir(blob_dir))),
+    "fetched-once=%s" % (sorted(polled) == sorted(set(polled)) and "att-owner" not in polled),
+    "chat-bytes=%s" % (read("att-chat") == b"PK\x03\x04chat"),
+    "big=%d/%s/%s" % (len(read("att-big")), blobs["att-big"].get("raw_truncated"),
+                      blobs["att-big"].get("raw_saved_bytes")),
+    "chat-mark=%s/%s" % (blobs["att-chat"].get("raw_path"), blobs["att-chat"].get("raw_truncated")),
+    "escape=%s/%s" % (os.path.exists(os.path.join(run, "escape")), "raw_error" in blobs["../escape"]),
+]))
+PY
+)"
+check "seven_gate: collect.py keeps the agent's delivered files (chat, card, deliverable — not the owner's) as fetched in <run-dir>/blobs/<id>, once per id and never overwritten, cuts a file at RAW_DOC_CAP and marks it in the journal, and refuses (on stderr too) an id that is not a plain file name" \
+  "[collect] 🔴 could not keep the original bytes of attachment '../escape': attachment id is not a safe file name"$'\n'"polls>1=True files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
+
+# _save_raw on a path already taken: a directory there is an error (no raw_path
+# claiming bytes were kept), and a kept older file reports its own size.
+_sg_sr="$(cd "$SG_DIR" && python3 - "$SG_WORK/saveraw" 2>&1 <<'PY'
+import os, shutil, sys
+import collect
+d = sys.argv[1]
+shutil.rmtree(d, ignore_errors=True)
+os.makedirs(os.path.join(d, "att-dir"))
+with open(os.path.join(d, "att-old"), "wb") as fh:
+    fh.write(b"12345")
+a = collect._save_raw(d, "att-dir", b"0123456789")
+b = collect._save_raw(d, "att-old", b"0123456789")
+print("dir=%s/%s old=%s/%s/%s" % ("raw_path" in a, "not a regular file" in a.get("raw_error", ""),
+                                  b.get("raw_path"), b.get("raw_saved_bytes"),
+                                  open(os.path.join(d, "att-old"), "rb").read() == b"12345"))
+PY
+)"
+check "seven_gate: collect.py _save_raw reports a directory at blobs/<id> as raw_error (no raw_path), and a kept older file by its own size, unchanged" \
+  "[collect] 🔴 could not keep the original bytes of attachment 'att-dir': blobs/att-dir already exists and is not a regular file"$'\n'"dir=False/True old=blobs/att-old/5/True" "$_sg_sr"
+
+# A report exported as PDF or .docx runs past BLOB_CAP in bytes while its words
+# fit; its bytes are read up to RAW_DOC_CAP, so a word at the far end of a
+# 300 KB PDF or .docx is still found and the blob is not marked cut short. A
+# plain-text file past BLOB_CAP is (control). The stand-in pdftotext prints the
+# file's last bytes, so a PDF read only up to BLOB_CAP shows padding instead.
+_sg_cap="$(cd "$SG_DIR" && python3 - "$SG_WORK/cap-$$" <<'PY' 2>&1
+import io, os, stat, sys, urllib.request, zipfile
+import collect
+d = sys.argv[1]
+os.makedirs(d)
+fake = os.path.join(d, "pdftotext")
+with open(fake, "w") as f:
+    f.write('#!/bin/sh\ntail -c 7 "$4"\n')
+os.chmod(fake, stat.S_IRWXU)
+collect.PDFTOTEXT = fake
+PAD = os.urandom(300 * 1024)
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:
+    z.writestr("[Content_Types].xml", "<Types/>")
+    z.writestr("word/media/image1.png", PAD)
+    z.writestr("word/document.xml", "<w:p><w:r><w:t>QC-DOCX</w:t></w:r></w:p>")
+BODY = {"pdf": b"%PDF-1.4\n" + PAD + b"QC-PDF\n", "docx": buf.getvalue(),
+        "txt": b"a" * (300 * 1024) + b"QC-TXT"}
+class Resp:
+    def __init__(self, body):
+        self.body, self.headers = body, {"Content-Type": "application/octet-stream"}
+    def read(self, n=-1):
+        return self.body if n is None or n < 0 else self.body[:n]
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+urllib.request.urlopen = lambda req, timeout=None, context=None: Resp(BODY[req.full_url.rsplit("/", 1)[1]])
+out = []
+for k in ("pdf", "docx", "txt"):
+    b = collect.get_blob("http://fake", "t", k, os.path.join(d, "blobs"))
+    out.append("%s=%s/%s" % (k, ("QC-" + k.upper()) in (b.get("text") or ""), b.get("truncated")))
+print(" ".join(out))
+PY
+)"
+check "seven_gate: collect.py reads a 300 KB PDF and .docx up to RAW_DOC_CAP (the words at their far end are found, the blob is not marked cut short), while a 300 KB text file is cut at BLOB_CAP and marked" \
+  "pdf=True/False docx=True/False txt=False/True" "$_sg_cap"
+# An original that cannot be kept is said on stderr (collect.log), not only in
+# the journal: here blobs/ cannot be created because a plain file sits there.
+_sg_rerr="$(cd "$SG_DIR" && python3 - "$SG_WORK/rerr-$$" <<'PY' 2>&1
+import os, sys, urllib.request
+import collect
+d = sys.argv[1]
+os.makedirs(d)
+open(os.path.join(d, "blobs"), "w").close()
+class Resp:
+    headers = {"Content-Type": "text/plain"}
+    def read(self, n=-1):
+        return b"report"
+    def __enter__(self):
+        return self
+    def __exit__(self, *exc):
+        return False
+urllib.request.urlopen = lambda req, timeout=None, context=None: Resp()
+err = os.path.join(d, "stderr")
+saved = os.dup(2)
+fd = os.open(err, os.O_WRONLY | os.O_CREAT)
+os.dup2(fd, 2)
+b = collect.get_blob("http://fake", "t", "att-1", os.path.join(d, "blobs"))
+sys.stderr.flush()
+os.dup2(saved, 2)
+said = open(err).read()
+print("journal=%s path=%s stderr=%s" % (bool(b.get("raw_error")), "raw_path" in b,
+                                        "att-1" in said and b.get("raw_error", "?") in said))
+PY
+)"
+check "seven_gate: when collect.py cannot keep a file's original bytes it says so on stderr, naming the id, as well as in the journal — and does not claim a raw_path" \
+  "journal=True path=False stderr=True" "$_sg_rerr"
+
+# run.sh refuses before it spends anything when pdftotext is missing, asking
+# collect.py itself so the answer is the collector's. The check is lifted out of
+# run.sh and run with a PATH that holds only python3 (and, for the control, a
+# pdftotext stand-in) — run.sh itself is never executed here.
+_sg_pdfchk="$(awk '/import collect; sys.exit\(0 if collect.PDFTOTEXT/{f=1} f{print} f&&/^  \|\| \{/{exit}' "$SG_DIR/run.sh")"
+_sg_pshim="$SG_WORK/pdf-shim-$$"
+mkdir -p "$_sg_pshim"
+ln -s "$(python3 -c 'import sys; print(sys.executable)')" "$_sg_pshim/python3"
+_sg_pno="$(env -i PATH="$_sg_pshim" HERE="$SG_DIR" /bin/bash -c "$_sg_pdfchk"$'\necho past-check' 2>&1)"; _sg_pno_rc=$?
+printf '#!/bin/sh\nexit 0\n' > "$_sg_pshim/pdftotext"; chmod +x "$_sg_pshim/pdftotext"
+_sg_pyes="$(env -i PATH="$_sg_pshim" HERE="$SG_DIR" /bin/bash -c "$_sg_pdfchk"$'\necho past-check' 2>&1)"; _sg_pyes_rc=$?
+case "$_sg_pno_rc|$_sg_pno" in
+  "2|"*"FATAL: pdftotext not found"*) ok "seven_gate: run.sh refuses (rc 2) and says pdftotext is missing when collect.py cannot find it" ;;
+  *) bad "seven_gate: without pdftotext the run.sh check did not refuse (rc=$_sg_pno_rc): $_sg_pno" ;;
+esac
+check "seven_gate: …and with a pdftotext on PATH the same check lets the run through (control)" "0|past-check" "$_sg_pyes_rc|$_sg_pyes"
+_sg_pord="$(_sg_code_only "$SG_DIR/run.sh" | awk '/collect\.PDFTOTEXT/{p=NR} /sg_carrier_detach "\$0"/{d=NR} /bash "\$E2E\/setup\.sh"/{s=NR} END{print (p && d && s && p < d && p < s) ? "before" : "p=" p " d=" d " s=" s}')"
+check "seven_gate: …and run.sh asks before it detaches, sets up the server or hires anyone" "before" "$_sg_pord"
 
 # ── 22) T-42bb: the collection window must outlast the actor ──────────────────
 #
@@ -3665,6 +5009,24 @@ printf "%s|%s|%s\n" "$a" "$h" "$n"' _ "$1"
   grep -qE 'sg_scrub_exec[[:space:]]+env' <<<"$(_sg26_code "$SG_DIR/lib/warden.sh")" \
     && ok "seven_gate: …and the warden is actually launched THROUGH the scrub (lib/warden.sh)" \
     || bad "seven_gate: lib/warden.sh launches the warden without sg_scrub_exec — the assertion above would be proving something about an environment the warden never gets"
+  # 26e) ⑭'s TWO CODES. run.sh hands them to the actor (the stub warns when an
+  # answer lacks its code), so they ride the same chain; the namespace scrub
+  # removes them, and live.sh's proof must name them or it vouches for nothing.
+  _sg26_dl="$(env -i PATH="$PATH" HOME="${HOME:-/tmp}" OC_SG_DELIVERY_NONCE=DL-7A11D0CE \
+      OC_SG_HANDOVER_NONCE=QC-5EED5EED bash -c '
+. "$1" || exit 9
+sg_scrub_assert "DL-7A11D0CE" "QC-5EED5EED" >/dev/null 2>&1; a=$?
+printf "%s|%s\n" "$a" "$(sg_scrub_env printenv | grep -cE "DL-7A11D0CE|QC-5EED5EED" || true)"' _ "$SG26/scrub.sh")"
+  check "seven_gate: the colleague's two codes do not survive into the environment the agent would inherit" "0|0" "$_sg26_dl"
+  _sg26_needles="$(_sg26_code "$_sg26_live" | awk '/sg_scrub_assert/{f=1} f{print} f&&/\|\| die/{exit}')"
+  for _sg26_v in OC_SG_HANDOVER_NONCE OC_SG_DELIVERY_NONCE; do
+    case "$_sg26_needles" in
+      *"\${$_sg26_v:-}"*) ok "seven_gate: live.sh's scrub proof names \$$_sg26_v" ;;
+      *) bad "seven_gate: live.sh's scrub proof does not name \$$_sg26_v — a scrub that missed ⑭'s code would pass it" ;;
+    esac
+    _sg26_pass="$(_sg26_code "$SG_DIR/run.sh" | grep -cE "^$_sg26_v=\"\\\$(HANDOVER|DELIVERY)_NONCE\"|[[:space:]]$_sg26_v=\"\\\$(HANDOVER|DELIVERY)_NONCE\"" || true)"
+    check "seven_gate: run.sh hands \$$_sg26_v to the actor (otherwise the proof above checks an empty needle)" "1" "${_sg26_pass:-0}"
+  done
 fi
 
 # ── 27) T-45: the independent-exec carrier is tmux, and its guard is live ────
@@ -3971,26 +5333,14 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # the same 100: PASS=153 (2026-08-08, hole 53) → 237 (2026-08-10, hole 137) → 291
 # (2026-08-11, hole 191).
 #
-# SO IT IS NOW SET NEAR THE COUNT, WITH DELIBERATE SLACK, AND IT IS EXPECTED TO
-# BE EDITED. 401 today, floor 398: three assertions of room. (291/288 → 298/295
-# when 2026-08-11's bash-3.2 round added 23e's three cells and case 26's four →
-# 303/300 when ⑤'s downgrade traded two cells away — `sg_mutant step_done` and
-# the ⑤-red/⑦-green pair — for seven in 21b-i/21b-v → 317/314 when T-45 added
-# its 22 carrier/namespace/browser assertions → 319/316 when the CI tmux
-# prerequisite and exact-call mutant were added → 377/374 when ⑩–⑭ brought their
-# drop mutants, culprit-wording, scene-text, fault-wiring and collector cells →
-# 384/381 when case 29 pinned the warden's identity, token file and pid →
-# 386/383 when ⑭ began counting the agent's own cards as reporting back.
-# 401/398 when ⑭ began answering only a request (the ask worlds and their
-# mutants), ⑩ got its names-not-ids and superseded worlds with mutants, and
-# ⑬ began reading the agent's own cards.
-# Each move edited the floor in the
-# same commit, which is the edit this block asks for.) The slack is measured, not guessed — deleting the whole of case 26 (then
-# 8 assertions) gave PASS=283, which was FATAL and named at 288 and GREEN at
-# 280. Read the
-# guarantee narrowly: a change that removes FOUR OR MORE assertions is loud; one
-# that removes three or fewer is not, and nothing here knows which case blocks
-# are that small.
+# SO IT IS SET NEAR THE COUNT, WITH DELIBERATE SLACK OF THREE ASSERTIONS, AND IT
+# IS EXPECTED TO BE EDITED: a change that adds assertions raises it in the same
+# commit, which is the edit this block asks for. The slack is measured, not
+# guessed — deleting the whole of case 26 (then 8 assertions) gave PASS=283,
+# which was FATAL and named at 288 and GREEN at 280. Read the guarantee
+# narrowly: a change that removes FOUR OR MORE assertions is loud; one that
+# removes three or fewer is not, and nothing here knows which case blocks are
+# that small.
 # ⚠️ THIS IS A FLOOR, NOT AN EXPECTATION — being ABOVE it means nothing, going
 # BELOW it means the suite collapsed. If a legitimate change genuinely removes
 # assertions, MOVE THIS NUMBER IN THE SAME COMMIT and say why; that edit is the
@@ -4022,7 +5372,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=420
+PASS_FLOOR=717
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
