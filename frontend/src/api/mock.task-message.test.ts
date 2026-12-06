@@ -51,10 +51,8 @@ describe("mock task message box — server parity", () => {
     const task = mkTask({});
     __injectMockTask(task);
 
-    await mockApi.postTaskMessage(task.id, {
-      body: "   ",
-      attachments: [{ dataB64: "Zm9v", filename: "f.txt" }],
-    });
+    const id = await mockApi.uploadAttachment(new Blob(["foo"]), "f.txt");
+    await mockApi.postTaskMessage(task.id, { body: "   ", attachments: [{ id }] });
 
     const thread = await mockApi.listChat("mira");
     expect(thread.map((m) => m.body)).toContain("");

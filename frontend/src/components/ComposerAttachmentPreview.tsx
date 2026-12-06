@@ -43,7 +43,7 @@ export function ComposerAttachmentPreview({
                 "chat__preview-image" +
                 (onOpenImage ? " chat__msg-image--clickable" : "")
               }
-              src={att.dataUri}
+              src={att.previewUri || undefined}
               alt={t.chat.pastedImageAlt}
               {...(onOpenImage
                 ? {

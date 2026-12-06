@@ -2355,6 +2355,90 @@ button.chat__msg-file {
   white-space: nowrap;
 }
 
+/* A file of a message still on its way: the chip above with an upload ring
+ * and its size, or 未送出 once the send failed. */
+.outgoing-file {
+  max-width: 100%;
+  min-width: 0;
+}
+.outgoing-file--failed {
+  opacity: 0.75;
+}
+.outgoing-file__col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+.outgoing-file__status {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.outgoing-file__status--failed {
+  color: var(--color-danger);
+}
+.outgoing-image {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+}
+.outgoing-unsent {
+  color: var(--color-danger);
+  white-space: nowrap;
+}
+.outgoing-ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.outgoing-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+.outgoing-ring__track {
+  stroke: color-mix(in srgb, var(--color-overlay) 18%, transparent);
+}
+.outgoing-ring__fill {
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.2s linear;
+}
+.outgoing-image__frame {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+}
+.outgoing-image__ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--color-backdrop) 55%, transparent);
+}
+/* Where the time would be on a sent message that failed. */
+.outgoing-resend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-danger);
+  cursor: pointer;
+}
+
 /* ONE attachment inside a bubble. */
 .chat__msg-attachment {
   position: relative;

@@ -449,3 +449,5 @@ export type WireResumeMachines = components["schemas"]["ResumeMachinesDTO"];
  * `ai_pick`), EVERY circled index, the free text, and when. */
 export type WireChatInlineReplyCard =
   components["schemas"]["ChatInlineReplyCardDTO"];
+
+export type WireChatAttachmentInput = components["schemas"]["ChatAttachmentInputDTO"];

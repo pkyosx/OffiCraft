@@ -18,7 +18,7 @@
 //     briefly sat there was never seen in its selected form at all.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, fireEvent } from "@testing-library/react";
+import { act, render, fireEvent } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import {
   ReplyCardAnsweredBody,
@@ -123,6 +123,7 @@ describe("ReplyCardWaitingBody", () => {
     fireEvent.click(a.chips()[2]);
     fireEvent.click(a.chips()[0]);
     fireEvent.click(a.send());
+    await act(async () => {});
     a.unmount();
 
     const b = renderWaiting(mkPlainCard());
@@ -164,6 +165,7 @@ describe("ReplyCardWaitingBody", () => {
     expect(single.sent).toEqual([
       { optionIdxs: [2], text: "", attachments: [] },
     ]);
+    await act(async () => {});
     single.unmount();
 
     const multi = renderWaiting(mkPlainCard());

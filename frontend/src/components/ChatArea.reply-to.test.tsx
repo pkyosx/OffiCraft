@@ -47,8 +47,8 @@ import {
   resetChatDrafts,
   getChatDraft,
   saveChatDraftText,
-  updateChatDraftAttachments,
 } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
 // The ACTIVE dictionary, not a copy of its strings. These tests assert on the
 // i18n VALUE — a literal "回覆這則" here would go red the day someone re-words
 // the button, which is not a defect, and would stay green if the label were
@@ -202,6 +202,7 @@ describe("ChatArea 回覆這則", () => {
 
   beforeEach(() => {
     resetChatDrafts();
+    resetOutgoing();
     send.mockClear();
     // jsdom has no layout engine and therefore no scrollIntoView. Stubbed to a
     // recorder, the same way ChatArea.unread-jump.test.tsx does: what these
@@ -562,7 +563,7 @@ describe("ChatArea 回覆這則", () => {
     fireEvent.click(container.querySelector(".chat__send")!);
 
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith("答案", undefined, "c-1", undefined),
+      expect(send).toHaveBeenCalledWith("答案", undefined, "c-1", undefined, expect.any(Function)),
     );
     expect(banner(container)).toBeNull();
 
@@ -572,7 +573,7 @@ describe("ChatArea 回覆這則", () => {
     fireEvent.change(input(container), { target: { value: "另一句" } });
     fireEvent.click(container.querySelector(".chat__send")!);
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith("另一句", undefined, undefined, undefined),
+      expect(send).toHaveBeenCalledWith("另一句", undefined, undefined, undefined, expect.any(Function)),
     );
   });
 
@@ -590,7 +591,7 @@ describe("ChatArea 回覆這則", () => {
     // c-3, not c-1 and not c-2: the send must carry the LAST aim, and a
     // cancelled one must not come back.
     await waitFor(() =>
-      expect(send).toHaveBeenCalledWith("第三次", undefined, "c-3", undefined),
+      expect(send).toHaveBeenCalledWith("第三次", undefined, "c-3", undefined, expect.any(Function)),
     );
   });
 
@@ -996,19 +997,9 @@ describe("ChatArea 回覆這則", () => {
   // control even when the quoted message is nowhere in the loaded window" above,
   // which is the general case that swallowed it.
 
-  it("does not spill a failed send into whichever room is on screen when it fails", async () => {
-    // The restore runs after an await, and the owner can leave in the meantime.
-    // Reviewed and reproduced back when this component was REUSED across peers:
-    // the previous room's text AND its reply target were restored into the next
-    // room and persisted into that room's draft. Leaving now unmounts the room
-    // (`key={peerId}`, R13-5), so what this pins is the other half — that the
-    // words are still SOMEWHERE. The target half is worse than untidy, and it got worse on
-    // 2026-08-21: the server's cross-conversation refusal was deleted, so a
-    // target belonging to another room is no longer 400'd on send — it is
-    // ACCEPTED, and the message goes out to the new peer quoting a sentence from
-    // a conversation it has nothing to do with. The failure mode went from a
-    // visible refusal to a silent mis-send, which is why this is guarded.
+  it("a failed send stays in its own room as not sent, with its reply target and file, and resends to the same message", async () => {
     messages = [mkMsg({ id: "c-1", from: "m1", to: "owner", body: "他說的" })];
+    vi.spyOn(api, "uploadAttachment").mockImplementation(async (_file, name) => `att-${name}`);
     let reject: (e: Error) => void = () => {};
     send.mockImplementationOnce(
       () => new Promise((_, r) => (reject = r)) as Promise<void>,
@@ -1020,9 +1011,6 @@ describe("ChatArea 回覆這則", () => {
       </I18nProvider>,
     );
     fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
-    // A STAGED FILE TOO. Every earlier version of this test sent text only, so
-    // writing `attachments: []` into the store passed all of them — the third
-    // of the three things a failed send can lose had nothing standing on it.
     fireEvent.change(
       container.querySelector(".chat__file-input") as HTMLInputElement,
       { target: { files: [pngFile("p.png")] } },
@@ -1032,6 +1020,7 @@ describe("ChatArea 回覆這則", () => {
     );
     fireEvent.change(input(container), { target: { value: "給 m1 的" } });
     fireEvent.keyDown(input(container), { key: "Enter" });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 
     rerender(
       <I18nProvider>
@@ -1043,230 +1032,36 @@ describe("ChatArea 回覆這則", () => {
       await Promise.resolve();
     });
 
-    // The room on screen is untouched…
     expect(input(container).value).toBe("");
     expect(banner(container)).toBeNull();
+    expect(container.querySelector('[data-testid="outgoing-message"]')).toBeNull();
     expect(getChatDraft("m2")).toBeUndefined();
 
-    // …AND — the half this test used to be missing — the words are still
-    // somewhere. Three negative assertions are also all satisfied by throwing
-    // the message away, which is what the first version of the guard actually
-    // did: the optimistic clear had already deleted m1's draft, so the early
-    // return left the text, the attachment and the reply target nowhere at all.
-    // A reviewer replaced the whole restore with an unconditional `return` and
-    // all 128 ChatArea tests stayed green. This is that missing assertion.
-    const kept = getChatDraft("m1");
-    expect(kept?.text).toBe("給 m1 的");
-    expect(kept?.replyTo).toBe("c-1");
-    expect(kept?.attachments).toHaveLength(1);
-    expect(kept?.attachments[0].filename).toBe("p.png");
-  });
-
-  it("puts a failed send back ON SCREEN when the owner never left the room", async () => {
-    // The room's draft is not enough on its own: if the owner is still looking
-    // at this conversation, the words have to come back to the composer they
-    // vanished from. A reviewer wrote the store and then returned immediately,
-    // never restoring the composer — and all 129 tests stayed green, because
-    // every one of them switched rooms or unmounted first. This is the case
-    // nothing was standing on.
-    //
-    // 🔴 ALL THREE HALVES, INCLUDING THE FILE (T-48, R13-2). The staged rows
-    // come back by a DIFFERENT route from the text now — the text is component
-    // state and is set here, the files are the room's draft slice and come back
-    // because the composer subscribes to it. A restore that put the words back
-    // and dropped the attachment would satisfy every other assertion in this
-    // file, which is exactly the shape this ticket has shipped twice.
-    messages = [mkMsg({ id: "c-1", from: "m1", to: "owner", body: "他說的" })];
-    let reject: (e: Error) => void = () => {};
-    send.mockImplementationOnce(
-      () => new Promise((_, r) => (reject = r)) as Promise<void>,
+    rerender(
+      <I18nProvider>
+        <ChatArea key={m1.id} member={m1} />
+      </I18nProvider>,
     );
-
-    const { container } = renderChat();
-    fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
-    fireEvent.change(
-      container.querySelector(".chat__file-input") as HTMLInputElement,
-      { target: { files: [pngFile("p.png")] } },
-    );
-    await waitFor(() =>
-      expect(container.querySelectorAll(".chat__preview-thumb").length).toBe(1),
-    );
-    fireEvent.change(input(container), { target: { value: "給 m1 的" } });
-    fireEvent.keyDown(input(container), { key: "Enter" });
-
-    expect(input(container).value, "optimistically cleared").toBe("");
+    const failed = container.querySelector<HTMLElement>('[data-testid="outgoing-message"]')!;
+    expect(failed.dataset.state).toBe("failed");
+    expect(failed.querySelector(".chat__msg-text")?.textContent).toBe("給 m1 的");
     expect(
-      container.querySelectorAll(".chat__preview-thumb").length,
-      "the staged file is optimistically cleared too",
-    ).toBe(0);
+      Array.from(failed.querySelectorAll('[data-testid="outgoing-file"]')).map((c) => c.textContent),
+    ).toEqual(["p.png未送出 · 4 B"]);
+    expect(getChatDraft("m1")).toBeUndefined();
 
-    await act(async () => {
-      reject(new Error("nope"));
-      await Promise.resolve();
-    });
-
-    expect(input(container).value).toBe("給 m1 的");
-    expect(banner(container), "still aimed at what it was answering").not.toBeNull();
-    await waitFor(() =>
-      expect(
-        container.querySelectorAll(".chat__preview-thumb").length,
-        "and the file is back in the composer it vanished from",
-      ).toBe(1),
-    );
-  });
-
-  it("fills only what the room does not already hold, field by field", async () => {
-    // The first version of the store write was all-or-nothing: it wrote nothing
-    // at all if the room held ANYTHING. So a room the owner had gone back to
-    // and put one thing into swallowed the rest of the failed message. The rule
-    // is per field — the same one the on-screen restore uses.
-    messages = [mkMsg({ id: "c-1", from: "m1", to: "owner", body: "他說的" })];
-    let reject: (e: Error) => void = () => {};
-    send.mockImplementationOnce(
-      () => new Promise((_, r) => (reject = r)) as Promise<void>,
-    );
-
-    const { container, rerender } = render(
-      <I18nProvider>
-        <ChatArea key={m1.id} member={m1} />
-      </I18nProvider>,
-    );
-    fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
-    fireEvent.change(input(container), { target: { value: "給 m1 的" } });
-    fireEvent.keyDown(input(container), { key: "Enter" });
-
-    rerender(
-      <I18nProvider>
-        <ChatArea key={m2.id} member={m2} />
-      </I18nProvider>,
-    );
-    // m1 is not empty any more — but what it holds is only TEXT.
-    saveChatDraftText("m1", "我後來又打的");
-
-    await act(async () => {
-      reject(new Error("nope"));
-      await Promise.resolve();
-    });
-
-    expect(getChatDraft("m1")).toEqual({
-      // theirs wins — two texts cannot share one composer
-      text: "我後來又打的",
-      attachments: [],
-      // …but the reply target had nothing to collide with, so it survives
-      replyTo: "c-1",
-    });
-  });
-
-  it("does not clobber a picture the owner staged in that room while the send was away", async () => {
-    // The case the comment above the fix names in words — "go back to that room,
-    // stage one image and type nothing" — and which nothing was standing on: a
-    // reviewer made the attachments field write the snapshot UNCONDITIONALLY and
-    // all 1310 tests stayed green. The room's own picture would be overwritten,
-    // and since an empty draft is deleted outright there is no way back.
-    messages = [mkMsg({ id: "c-1", from: "m1", to: "owner", body: "他說的" })];
-    let reject: (e: Error) => void = () => {};
-    send.mockImplementationOnce(
-      () => new Promise((_, r) => (reject = r)) as Promise<void>,
-    );
-
-    const { container, rerender } = render(
-      <I18nProvider>
-        <ChatArea key={m1.id} member={m1} />
-      </I18nProvider>,
-    );
-    fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
-    fireEvent.change(input(container), { target: { value: "給 m1 的" } });
-    fireEvent.keyDown(input(container), { key: "Enter" });
-
-    rerender(
-      <I18nProvider>
-        <ChatArea key={m2.id} member={m2} />
-      </I18nProvider>,
-    );
-    // Back in m1 the owner staged a picture and typed nothing.
-    updateChatDraftAttachments("m1", () => [
-      {
-        key: "k-theirs",
-        dataUri: "data:image/png;base64,AAAA",
-        filename: "後來貼的.png",
-        mime: "image/png",
-        size: 4,
-        isImage: true,
-      },
+    fireEvent.click(failed.querySelector('[data-testid="outgoing-resend"]')!);
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1]).toEqual([
+      "給 m1 的",
+      [{ id: "att-p.png" }],
+      "c-1",
+      undefined,
+      expect.any(Function),
     ]);
-
-    await act(async () => {
-      reject(new Error("nope"));
-      await Promise.resolve();
-    });
-
-    const kept = getChatDraft("m1");
-    // Theirs survives…
-    expect(kept?.attachments).toHaveLength(1);
-    expect(kept?.attachments[0].filename).toBe("後來貼的.png");
-    // …and the fields the room had nothing in still come back.
-    expect(kept?.text).toBe("給 m1 的");
-    expect(kept?.replyTo).toBe("c-1");
   });
 
-  it("gives the room back its OWN reply target, not the failed send's", async () => {
-    // Polarity pin for the replyTo field. Inverting it left all 1310 tests
-    // green: every other case has the room holding no target at all, so both
-    // polarities produce the same answer there.
-    messages = [
-      mkMsg({ id: "c-1", from: "m1", to: "owner", body: "他說的" }),
-      mkMsg({ id: "c-2", from: "m1", to: "owner", body: "他說的第二句", ts: 2 }),
-    ];
-    let reject: (e: Error) => void = () => {};
-    send.mockImplementationOnce(
-      () => new Promise((_, r) => (reject = r)) as Promise<void>,
-    );
-
-    const { container, rerender } = render(
-      <I18nProvider>
-        <ChatArea key={m1.id} member={m1} />
-      </I18nProvider>,
-    );
-    fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
-    fireEvent.change(input(container), { target: { value: "給 m1 的" } });
-    fireEvent.keyDown(input(container), { key: "Enter" });
-
-    rerender(
-      <I18nProvider>
-        <ChatArea key={m2.id} member={m2} />
-      </I18nProvider>,
-    );
-    // Back in m1 the owner aimed at a DIFFERENT message and typed something.
-    saveChatDraftText("m1", "我後來又打的", "c-2");
-
-    await act(async () => {
-      reject(new Error("nope"));
-      await Promise.resolve();
-    });
-
-    const kept = getChatDraft("m1");
-    expect(kept?.text).toBe("我後來又打的");
-    expect(kept?.replyTo, "the room's own aim, not the failed send's").toBe(
-      "c-2",
-    );
-  });
-
-  it("does not re-aim the composer at the failed send when the owner has already aimed somewhere else", async () => {
-    // 🔴 THE SAME "only fill what the room does not already hold" rule as the
-    // draft text beside it — but for the reply TARGET, and in the room the
-    // owner never left. The sequence: aim at c-1, Enter (the target is cleared
-    // optimistically), and while the send is still in flight re-aim at c-2. The
-    // send then fails. Putting c-1 back would silently overwrite the aim the
-    // owner can SEE in the banner, and the next Enter would hang the reply on
-    // the wrong message — a wrong send, not just a tidy-up.
-    //
-    // The production guard for this is `setReplyToId((cur) => (cur ? cur : …))`
-    // and its `cur ?` arm had ZERO coverage (v8: counts [0]): flattening it to
-    // `setReplyToId(replyToSnapshot)` left the WHOLE suite green — and with
-    // this test present that same flattening is the only red in it. Its twin
-    // for the draft text was witnessed; this one was not. Everything else in this
-    // group changes rooms or unmounts first, which is exactly why none of them
-    // can reach the on-screen restore at all.
+  it("a send that fails while the owner types on leaves the box and its new aim alone", async () => {
     messages = [
       mkMsg({ id: "c-1", from: "m1", to: "owner", body: "第一句" }),
       mkMsg({ id: "c-2", from: "m1", to: "owner", body: "第二句", ts: 2 }),
@@ -1280,51 +1075,31 @@ describe("ChatArea 回覆這則", () => {
     fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
     fireEvent.change(input(container), { target: { value: "給 c-1 的" } });
     fireEvent.keyDown(input(container), { key: "Enter" });
+    expect(input(container).value).toBe("");
+    expect(banner(container)).toBeNull();
 
-    // Optimistically cleared, send still in flight.
-    expect(banner(container), "the aim went with the send").toBeNull();
-
-    // The owner re-aims at a DIFFERENT message while the send is away.
     fireEvent.click(rowOf(container, "c-2").querySelector(".chat__msg-reply")!);
-    const bodyOf = (c: HTMLElement) =>
-      c.querySelector(".chat__reply-banner__body")?.textContent;
-    expect(bodyOf(container), "now aimed at c-2").toBe("第二句");
-
+    fireEvent.change(input(container), { target: { value: "我後來又打的" } });
     await act(async () => {
       reject(new Error("nope"));
       await Promise.resolve();
     });
 
-    // The banner must still be showing what the OWNER aimed at, not what the
-    // failed send was aimed at.
-    expect(banner(container)).not.toBeNull();
-    expect(bodyOf(container), "the owner's later aim wins").toBe("第二句");
-    // And sending now must carry c-2 — the banner and the wire agreeing is the
-    // part that actually costs a wrong message when it breaks.
-    send.mockClear();
-    fireEvent.change(input(container), { target: { value: "給 c-2 的" } });
-    fireEvent.keyDown(input(container), { key: "Enter" });
-    await waitFor(() =>
-      expect(send).toHaveBeenCalledWith("給 c-2 的", undefined, "c-2", undefined),
-    );
+    expect(input(container).value).toBe("我後來又打的");
+    expect(banner(container)!.querySelector(".chat__reply-banner__body")?.textContent).toBe("第二句");
+    expect(
+      container.querySelector<HTMLElement>('[data-testid="outgoing-message"]')!.dataset.state,
+    ).toBe("failed");
   });
 
   it("keeps a failed send when the owner has left the conversation entirely", async () => {
-    // Same defect, second door: 跳頁 while the send is in flight unmounts the
-    // composer, so restoring into component state discards it just as quietly
-    // as restoring into the wrong room did. The room's draft is the only place
-    // that outlives the component.
     messages = [mkMsg({ id: "c-1", from: "m1", to: "owner", body: "他說的" })];
     let reject: (e: Error) => void = () => {};
     send.mockImplementationOnce(
       () => new Promise((_, r) => (reject = r)) as Promise<void>,
     );
 
-    const { container, unmount } = render(
-      <I18nProvider>
-        <ChatArea key={m1.id} member={m1} />
-      </I18nProvider>,
-    );
+    const { container, unmount } = renderChat();
     fireEvent.click(rowOf(container, "c-1").querySelector(".chat__msg-reply")!);
     fireEvent.change(input(container), { target: { value: "給 m1 的" } });
     fireEvent.keyDown(input(container), { key: "Enter" });
@@ -1335,11 +1110,10 @@ describe("ChatArea 回覆這則", () => {
       await Promise.resolve();
     });
 
-    expect(getChatDraft("m1")).toEqual({
-      text: "給 m1 的",
-      attachments: [],
-      replyTo: "c-1",
-    });
+    const back = renderChat();
+    const failed = back.container.querySelector<HTMLElement>('[data-testid="outgoing-message"]')!;
+    expect(failed.dataset.state).toBe("failed");
+    expect(failed.querySelector(".chat__msg-text")?.textContent).toBe("給 m1 的");
   });
 
   it("a reply whose original is GONE says one fixed sentence, at once and for good", () => {
@@ -1658,7 +1432,7 @@ describe("ChatArea 回覆這則", () => {
       fireEvent.change(input(container), { target: { value: "這段是指？" } });
       fireEvent.click(container.querySelector(".chat__send")!);
       await waitFor(() =>
-        expect(send).toHaveBeenCalledWith("這段是指？", undefined, "c-1", "問題"),
+        expect(send).toHaveBeenCalledWith("這段是指？", undefined, "c-1", "問題", expect.any(Function)),
       );
       expect(banner(container)).toBeNull();
     });
@@ -1876,57 +1650,23 @@ describe("ChatArea 回覆這則", () => {
       expect(selectionButton()!.disabled, "1000 is allowed").toBe(false);
     });
 
-    it("a failed send puts the excerpt back with its target, on screen and in the draft", async () => {
-      let reject: (e: Error) => void = () => {};
-      send.mockImplementationOnce(
-        () => new Promise((_, r) => (reject = r)) as Promise<void>,
-      );
+    it("a failed reply to a selected piece resends with its excerpt", async () => {
+      send.mockImplementationOnce(() => Promise.reject(new Error("nope")));
       const { container } = renderChat();
       const text = bodyTextOf(container, "c-1");
       selectText(text, 3, text, 5);
       fireEvent.click(selectionButton()!);
       fireEvent.change(input(container), { target: { value: "這段" } });
       fireEvent.keyDown(input(container), { key: "Enter" });
-      expect(banner(container), "optimistically cleared").toBeNull();
 
-      await act(async () => {
-        reject(new Error("nope"));
-        await Promise.resolve();
+      const resend = await waitFor(() => {
+        const el = container.querySelector<HTMLElement>('[data-testid="outgoing-resend"]');
+        if (!el) throw new Error("not failed yet");
+        return el;
       });
-
-      expect(banner(container)!.querySelector(".chat__reply-banner__body")?.textContent).toBe("問題");
-      expect(getChatDraft(m1.id)).toEqual({
-        text: "這段",
-        attachments: [],
-        replyTo: "c-1",
-        replyExcerpt: "問題",
-      });
-    });
-
-    it("a failed send keeps the excerpt in the room's draft after the owner has left the room", async () => {
-      let reject: (e: Error) => void = () => {};
-      send.mockImplementationOnce(
-        () => new Promise((_, r) => (reject = r)) as Promise<void>,
-      );
-      const { container, unmount } = renderChat();
-      const text = bodyTextOf(container, "c-1");
-      selectText(text, 3, text, 5);
-      fireEvent.click(selectionButton()!);
-      fireEvent.change(input(container), { target: { value: "這段" } });
-      fireEvent.keyDown(input(container), { key: "Enter" });
-
-      unmount();
-      await act(async () => {
-        reject(new Error("nope"));
-        await Promise.resolve();
-      });
-
-      expect(getChatDraft(m1.id)).toEqual({
-        text: "這段",
-        attachments: [],
-        replyTo: "c-1",
-        replyExcerpt: "問題",
-      });
+      fireEvent.click(resend);
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+      expect(send.mock.calls[1]).toEqual(["這段", undefined, "c-1", "問題", expect.any(Function)]);
     });
 
     it("the restored draft brings the excerpt back with its target", () => {

@@ -2,6 +2,21 @@
  * on a 傳承 card. The textarea and 📎 are office.css's .chat__input /
  * .chat__attach; this file lays them out in a row with 送出. */
 
+/* Messages sent from the box that the server has not taken yet (task card and
+ * 傳承), in the chat's own-message look, right-aligned above the box. */
+.task-card__outgoing {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+/* A touch screen has no hover to reveal the failed message's 刪除. */
+@media (hover: none) {
+  .task-card__outgoing .chat__msg-toolbar {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
 .task-card__composer {
   /* Anchors the @mention picker (chat-mention.css) to the row's width. */
   position: relative;

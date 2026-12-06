@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, fireEvent, waitFor, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
+import { resetOutgoing } from "../lib/outbox";
 import { TasksPage } from "./TasksPage";
 import {
   __resetMock,
@@ -61,6 +62,7 @@ async function renderBox() {
 
 beforeEach(() => {
   __resetMock();
+  resetOutgoing();
   window.location.hash = "";
   Element.prototype.scrollIntoView = vi.fn();
   __injectMockMember({
@@ -165,19 +167,26 @@ describe("task card message box @mention", () => {
     );
   });
 
-  it("send fails → the box keeps the plain @name text, not the links", async () => {
+  it("send fails → the box stays empty and the not-sent message above it reads the name", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const post = vi
       .spyOn(api, "postTaskMessage")
       .mockRejectedValue(new Error("offline"));
-    const { input, type } = await renderBox();
+    const { container, input, type } = await renderBox();
     type("@Mira 在嗎");
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
     expect(post.mock.calls[0][1].body).toBe("[@Mira](/#office/member/mira) 在嗎");
-    await waitFor(() => expect(input.disabled).toBe(false));
-    expect(input.value).toBe("@Mira 在嗎");
+    await waitFor(() =>
+      expect(
+        container.querySelector<HTMLElement>('[data-testid="outgoing-message"]')?.dataset.state,
+      ).toBe("failed"),
+    );
+    expect(input.value).toBe("");
+    expect(
+      container.querySelector('[data-testid="outgoing-message"] .chat__msg-text')?.textContent,
+    ).toBe("@Mira 在嗎");
   });
 
   it("a mention in the draft → marked in the box, and Backspace after it removes it whole", async () => {

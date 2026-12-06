@@ -443,6 +443,8 @@ export const zh = {
     // 卡上訊息框(未指派時 disabled)
     messagePlaceholder: (name: string) => `傳訊息給 ${name}…`,
     send: "送出",
+    // 畫面已不再顯示；主題包的用詞白名單由這份產生，拿掉會讓帶這一格的既有主題
+    // 在匯入或存檔時被丟掉這一格並跳警告。
     messageError: "訊息送出失敗，請稍後重試",
     // owner 動作:狀態 badge 下拉(標記重複+終止,二次確認 — v5 從 ⋮ 搬過來,
     // ⋮ 本身隨後由 owner 裁示刪除);優先權改卡面 chip 就地編輯(v2)
@@ -1426,6 +1428,10 @@ export const zh = {
     attachTooLarge: (maxMb: number) => `檔案太大（上限 ${maxMb} MB）`,
     // 件數上限防呆:一則訊息最多帶 N 個附件(超過的不入列)。
     attachTooMany: (max: number) => `一則訊息最多附 ${max} 個檔案`,
+    outgoingSending: "傳送中…",
+    outgoingUnsent: (size: string) => `未送出 · ${size}`,
+    outgoingUnsentNote: "未送出",
+    outgoingResend: "重新傳送",
     removeAttachmentLabel: "移除附件",
     downloadAttachment: "下載",
     read: "已讀",

@@ -11,6 +11,7 @@ import {
   setChatAttachError,
   taskMessageDraftKey,
 } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
 
 function mkTask(over: Partial<TaskView>): TaskView {
   return {
@@ -54,7 +55,9 @@ function stagedFileNames(container: HTMLElement): string[] {
 
 beforeEach(() => {
   __resetMock();
+  resetOutgoing();
   window.location.hash = "";
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -136,26 +139,75 @@ describe("TaskCard message box", () => {
     expect(input.value).toBe("");
   });
 
-  it("shows an empty box after coming back while a send is in flight, and puts the text back there if the send fails", async () => {
+  it("shows the sending message above an empty box after coming back while it is in flight, marks it not sent on failure, and resends it once without uploading the file again", async () => {
     __injectMockTask(mkTask({}));
+    const upload = vi.spyOn(api, "uploadAttachment").mockResolvedValue("att-000000000009");
     let fail: () => void = () => {};
-    vi.spyOn(api, "postTaskMessage").mockImplementation(
-      () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline")))),
-    );
+    const post = vi
+      .spyOn(api, "postTaskMessage")
+      .mockImplementationOnce(
+        () => new Promise<void>((_, reject) => (fail = () => reject(new Error("offline")))),
+      )
+      .mockResolvedValue(undefined);
     const first = renderPage();
     fireEvent.change(await first.findByTestId("task-msg-input"), {
       target: { value: "送出途中切頁" },
     });
+    fireEvent.change(
+      first.container.querySelector(".chat__file-input") as HTMLInputElement,
+      { target: { files: [new File(["hello"], "notes.txt", { type: "text/plain" })] } },
+    );
+    await waitFor(() => expect(stagedFileNames(first.container)).toHaveLength(1));
     fireEvent.click(await first.findByTestId("task-msg-send"));
     first.unmount();
 
     const second = renderPage();
     const input = (await second.findByTestId("task-msg-input")) as HTMLTextAreaElement;
     expect(input.value).toBe("");
-    expect((second.getByTestId("task-msg-send") as HTMLButtonElement).disabled).toBe(true);
+    const row = second.getByTestId("outgoing-message");
+    expect(row.dataset.state).toBe("sending");
 
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     fail();
-    await waitFor(() => expect(input.value).toBe("送出途中切頁"));
+    await waitFor(() => expect(row.dataset.state).toBe("failed"));
+    expect(row.textContent).toBe("送出途中切頁notes.txt未送出 · 5 B");
+    expect(input.value).toBe("");
+    fireEvent.click(second.getByLabelText("重新傳送"));
+    await waitFor(() => expect(second.queryByTestId("outgoing-message")).toBeNull());
+    const sent = { body: "送出途中切頁", attachments: [{ id: "att-000000000009" }] };
+    expect(post.mock.calls.map(([id, msg]) => [id, msg])).toEqual([
+      ["task-draft-1", sent],
+      ["task-draft-1", sent],
+    ]);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a resend of a message that landed while its reply was lost finds it in the executor's chat and sends nothing more", async () => {
+    __injectMockTask(mkTask({}));
+    const upload = vi.spyOn(api, "uploadAttachment");
+    const realPost = api.postTaskMessage.bind(api);
+    const post = vi.spyOn(api, "postTaskMessage").mockImplementationOnce(async (id, msg) => {
+      await realPost(id, msg);
+      throw new Error("timeout");
+    });
+    const page = renderPage();
+    fireEvent.change(await page.findByTestId("task-msg-input"), {
+      target: { value: "其實送到了" },
+    });
+    fireEvent.change(
+      page.container.querySelector(".chat__file-input") as HTMLInputElement,
+      { target: { files: [new File(["hello"], "notes.txt", { type: "text/plain" })] } },
+    );
+    await waitFor(() => expect(stagedFileNames(page.container)).toHaveLength(1));
+    fireEvent.click(await page.findByTestId("task-msg-send"));
+    await waitFor(() =>
+      expect(page.getByTestId("outgoing-message").dataset.state).toBe("failed"),
+    );
+
+    fireEvent.click(page.getByLabelText("重新傳送"));
+    await waitFor(() => expect(page.queryByTestId("outgoing-message")).toBeNull());
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledTimes(1);
   });
 
   it("does not show a chat room's draft whose peer id equals the task id", async () => {
@@ -166,13 +218,14 @@ describe("TaskCard message box", () => {
     expect(input.value).toBe("");
   });
 
-  it("starts empty after a successful send and keeps the text after a failed one", async () => {
+  it("starts empty after a successful send, and a failed one stays above the box as not sent, a click on it does not fold or unfold the card, until it is deleted", async () => {
     __injectMockTask(mkTask({}));
     const first = renderPage();
     const input = (await first.findByTestId("task-msg-input")) as HTMLTextAreaElement;
     fireEvent.change(input, { target: { value: "送出去了" } });
     fireEvent.click(await first.findByTestId("task-msg-send"));
     await waitFor(() => expect(input.value).toBe(""));
+    await waitFor(() => expect(first.queryByTestId("outgoing-message")).toBeNull());
     first.unmount();
 
     const second = renderPage();
@@ -183,12 +236,19 @@ describe("TaskCard message box", () => {
     fireEvent.change(empty, { target: { value: "送不出去" } });
     fireEvent.click(await second.findByTestId("task-msg-send"));
     await waitFor(() =>
-      expect(second.container.querySelector(".task-card__error")).not.toBeNull(),
+      expect(second.getByTestId("outgoing-message").dataset.state).toBe("failed"),
     );
     second.unmount();
 
     const third = renderPage();
     const kept = (await third.findByTestId("task-msg-input")) as HTMLTextAreaElement;
-    expect(kept.value).toBe("送不出去");
+    expect(kept.value).toBe("");
+    expect(third.getByTestId("outgoing-message").textContent).toBe("未送出送不出去");
+    const card = third.getByTestId("task-card");
+    const expandedBefore = card.getAttribute("aria-expanded");
+    fireEvent.click(third.getByText("送不出去"));
+    expect(card.getAttribute("aria-expanded")).toBe(expandedBefore);
+    fireEvent.click(third.getByLabelText("刪除"));
+    expect(third.queryByTestId("outgoing-message")).toBeNull();
   });
 });

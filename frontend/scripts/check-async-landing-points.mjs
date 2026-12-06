@@ -247,14 +247,15 @@ const REGISTRY = [
     file: "components/ReplyCardBody.tsx",
     kind: "await",
     count: 3,
-    verdict: "answer submit, secret send; keyed row / keyed card",
+    verdict:
+      "secret send (keyed row / keyed card), the outbox's already-answered check, which reads the card by its own id and writes nothing, and the outbox's answer deliver, whose 409 only discards that message from the card's own draft key by its client id",
   },
   {
-    file: "components/ReplyComposer.tsx",
+    file: "lib/outbox.ts",
     kind: "await",
-    count: 1,
+    count: 3,
     verdict:
-      'send; keyed row / keyed card, and its staging declares "remounts-per-conversation"',
+      "upload, already-delivered check and deliver of one queued message; each landing writes only into the slot the message was queued in (a chat peer id or a card/task draft key), found again by its client id, and stops when the message was discarded meanwhile — the screen on show is never consulted",
   },
 
   // ─── ChatArea itself. Since R13-5 `OfficePage` mounts it under
@@ -264,9 +265,9 @@ const REGISTRY = [
   {
     file: "components/ChatArea.tsx",
     kind: "await",
-    count: 2,
+    count: 4,
     verdict:
-      "submit(); the room's own draft is written to the store BEFORE the on-screen restore, so a failed send survives even when nobody is looking (§3 rule 4)",
+      "the anchored older-page load, and the chat outbox transport: its send, its wait until the stored message is in this mount's thread, and its already-delivered check. The transport writes only through the outbox slot the message was queued in; the wait is released by this mount's own thread, by its unmount, or after SENT_MESSAGE_SHOWN_TIMEOUT_MS, and a send that lands after the unmount skips the wait, so a room switch or a missed refresh cannot leave the outbox waiting",
   },
   {
     file: "components/ChatArea.tsx",
@@ -278,9 +279,9 @@ const REGISTRY = [
   {
     file: "components/ChatArea.tsx",
     kind: "setTimeout/setInterval",
-    count: 1,
+    count: 2,
     verdict:
-      "highlight clear; cleared in the effect cleanup, and the state it writes dies with the room. The centring settle timer that used to be the second one was deleted with the jump's re-center loop (T-48, owner rc-6c27f486ef9d)",
+      "highlight clear, cleared in the effect cleanup, and the state it writes dies with the room; and the outbox transport's SENT_MESSAGE_SHOWN_TIMEOUT_MS bound on its wait, which only resolves that wait (the outbox then drops the row from the slot it was queued in) and is cleared when the thread or the unmount releases the wait first",
   },
   {
     file: "hooks/useChatDelete.tsx",
@@ -343,13 +344,6 @@ const REGISTRY = [
     count: 2,
     verdict:
       "(2) the search-highlight MutationObserver: it repaints the CSS highlight registry from this mount's own messages box and writes no React state; disconnected (and its highlight cleared) in the same effect's cleanup, which also runs when the query, the thread or the room changes. (1) the PURE-READ latestInView observer (T-48). It writes one boolean derived from this mount's own scroller and nothing else — no scrollTop — so a callback that lands after the screen has moved on can only re-answer a question about a room React has already discarded; disconnected in the same effect's cleanup",
-  },
-  {
-    file: "components/ChatArea.tsx",
-    kind: "subscribe",
-    count: 1,
-    verdict:
-      "the composer's own draft-TEXT subscription (R14-1.3), onto this peer's slice; a failed send's words are written to the store and this is what puts them back on screen. React unsubscribes on unmount, and the room is this mount",
   },
   {
     file: "hooks/useChat.ts",
@@ -418,6 +412,13 @@ const REGISTRY = [
     count: 1,
     verdict:
       "a reply-card / task-box composer's text slice of its draft key; React unsubscribes on unmount, and a write is delivered to whoever shows that key — which is how a box remounted during an in-flight send sees the send clear (or restore) it",
+  },
+  {
+    file: "lib/outbox.ts",
+    kind: "subscribe",
+    count: 2,
+    verdict:
+      "the per-slot outbox subscription and its `useOutgoing` hook; each surface subscribes to the slot it shows and unsubscribes on unmount, and a write notifies only that slot — a room's queued message cannot reach another room",
   },
   {
     file: "components/ReplyCardBody.tsx",
@@ -1063,6 +1064,22 @@ const MODULE_STATE = [
     name: "BARE_URL_RE",
     verdict:
       "🔴 A `g`-FLAGGED REGEX, so it really does carry mutable state across calls — `lastIndex` — and that is why it is here rather than filed as a constant (clause 2 sees it: `BARE_URL_RE.lastIndex = 0`). What keys it: NOTHING, and it needs no key, because the value it can carry between calls is an offset into a string, not a room's content — there is no conversation in a scan cursor, and the pattern itself is the same in every room. Nor can the offset survive one call: `autolinkBareUrls` is its ONE reader (measured: `BARE_URL_RE` appears in no other file and in no other function) and it resets `lastIndex = 0` as its first statement, so a residue left by an earlier scan — or by a `return`/throw out of the middle of the loop — is overwritten before the next `exec`. The scan is synchronous and non-reentrant: the loop body calls only `trimUrlTail` (pure) and `createElement`, never back into itself, so no second string can interleave with a first",
+  },
+  {
+    file: "lib/outbox.ts",
+    name: "slots",
+    verdict:
+      "keyed by SLOT — a chat PEER id, or a reply-card / task-box / 傳承 draft key that no peer id can equal; survives a room switch on purpose, because a sent message is the owner's until the server has it",
+  },
+  {
+    file: "lib/outbox.ts",
+    name: "listeners",
+    verdict: "keyed by SLOT; a write notifies only that slot's subscribers",
+  },
+  {
+    file: "lib/outbox.ts",
+    name: "seq",
+    verdict: "the client id counter for queued messages; a counter, carrying no room",
   },
   {
     file: "lib/chatDraftStore.ts",

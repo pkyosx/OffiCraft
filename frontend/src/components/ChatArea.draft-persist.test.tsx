@@ -18,6 +18,7 @@ import { ChatArea } from "./ChatArea";
 import type { Member } from "../types";
 import type { ChatMessage } from "../api/adapter";
 import { getChatDraft, resetChatDrafts } from "../lib/chatDraftStore";
+import { resetOutgoing } from "../lib/outbox";
 
 let messages: ChatMessage[] = [];
 const send = vi.fn(() => Promise.resolve());
@@ -133,6 +134,7 @@ describe("ChatArea draft survival", () => {
     messages = [];
     send.mockClear();
     resetChatDrafts();
+    resetOutgoing();
     Element.prototype.scrollIntoView = vi.fn();
   });
 
@@ -263,26 +265,17 @@ describe("ChatArea draft survival", () => {
       expect(previewCount(back.container)).toBe(1);
     });
 
-    it("raises the too-large notice in the room that picked the file, and only once that room is back on screen", async () => {
-      // 🔴 R11-4 / R12-1. A rejected read produces a NOTICE where a good one
-      // produces a file, and it needs the same journey: invisible in the room
-      // the owner walked into, readable in the room it is about. The first fix
-      // stamped the notice with its room but left the switch block clearing it
-      // during render — which only moved the deletion from the exit to the
-      // entrance, so 「圖片太大」 was still never seen.
+    it("keeps the too-large notice in the room that picked the file: hidden in another room, not cleared by its send", async () => {
       const view = renderChat(m1);
-      pick(view.container, pngFile("huge.png"));
+      const huge = pngFile("huge.png");
+      Object.defineProperty(huge, "size", { value: 21 * 1024 * 1024 });
+      pick(view.container, huge);
+      expect(attachErrorText(view.container)).toBe("圖片太大（上限 20 MB）");
 
       switchTo(view, m2);
-      act(() => HeldFileReader.held[0].land(21 * 1024 * 1024));
-
-      // Kye picked nothing; a rejection is a sentence about somebody else's
-      // action here.
       expect(attachErrorText(view.container)).toBeNull();
       expect(previewCount(view.container)).toBe(0);
 
-      // Nor may Kye's own send destroy it: `clearAttachments` clears THIS
-      // room's staged files and THIS room's notice, and Mira's is neither.
       fireEvent.change(input(view.container), { target: { value: "給 Kye" } });
       fireEvent.click(view.container.querySelector(".chat__send") as HTMLElement);
       await waitFor(() => expect(input(view.container).value).toBe(""));
@@ -291,8 +284,8 @@ describe("ChatArea draft survival", () => {
       await waitFor(() =>
         expect(attachErrorText(view.container)).toBe("圖片太大（上限 20 MB）"),
       );
-      // Refused, not staged: nothing was written into the room's draft either.
       expect(draftNames("m1")).toEqual([]);
+      expect(HeldFileReader.held).toEqual([]);
     });
 
     it("still stages into the composer when the later visit is the same peer", async () => {
@@ -310,13 +303,7 @@ describe("ChatArea draft survival", () => {
     });
   });
 
-  it("puts a failed send's words back ON SCREEN, even when the room was left and re-entered mid-flight", async () => {
-    // 🔴 R14-1.3. The failure arm writes the words into the room's DRAFT rather
-    // than into state, precisely because the owner may have walked out. That is
-    // right, and it was only half the journey: the composer read the text once,
-    // on mount, so the words sat in the store behind an empty box — and the
-    // next keystroke persisted the empty box over them. The whole message went,
-    // silently, without the owner ever seeing it come back.
+  it("a send that fails after the room was left and re-entered shows there as not sent, and the box stays the owner's", async () => {
     let failSend: (e: Error) => void = () => {};
     send.mockImplementationOnce(
       () =>
@@ -329,28 +316,22 @@ describe("ChatArea draft survival", () => {
     const first = renderChat(m1);
     fireEvent.change(input(first.container), { target: { value: "沒送出去的字" } });
     fireEvent.click(first.container.querySelector(".chat__send") as HTMLElement);
-    // Optimistically cleared, and the draft with it.
     await waitFor(() => expect(input(first.container).value).toBe(""));
 
-    // 跳頁 and back while the POST is still in flight: a NEW composer, empty.
     first.unmount();
     const back = renderChat(m1);
-    expect(input(back.container).value).toBe("");
+    fireEvent.change(input(back.container), { target: { value: "新打的" } });
 
     await act(async () => {
       failSend(new Error("boom"));
       await Promise.resolve();
     });
 
-    // The words are visible where they were typed, not just in the store.
-    await waitFor(() =>
-      expect(input(back.container).value).toBe("沒送出去的字"),
-    );
-    // And the keystroke that used to be their last moment now edits them.
-    fireEvent.change(input(back.container), {
-      target: { value: "沒送出去的字!" },
-    });
-    await waitFor(() => expect(getChatDraft("m1")?.text).toBe("沒送出去的字!"));
+    const failed = back.container.querySelector<HTMLElement>('[data-testid="outgoing-message"]')!;
+    expect(failed.dataset.state).toBe("failed");
+    expect(failed.querySelector(".chat__msg-text")?.textContent).toBe("沒送出去的字");
+    expect(input(back.container).value).toBe("新打的");
+    expect(getChatDraft("m1")?.text).toBe("新打的");
     warn.mockRestore();
   });
 

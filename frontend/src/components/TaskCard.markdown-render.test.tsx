@@ -131,7 +131,7 @@ describe("TaskCard markdown render (T-13af)", () => {
     it("sends comments on the description's document to the executor, and on a step reply card's document to that card's author", async () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 文件" })) as unknown as typeof fetch;
-      const post = vi.spyOn(api, "postChat").mockResolvedValue(undefined);
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       const askedByNova: ReplyCard = {
         id: "rc-nova", from: "nova", kind: "decision", summary: "要採用嗎？",
         body: "見 [附錄.md](/api/chat/attachment/att-222222222222)",

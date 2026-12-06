@@ -74,7 +74,7 @@ vi.mock("../api", () => ({
         attachments: [],
         replyCardId: null,
       });
-      return log[log.length - 1];
+      return log[log.length - 1].id;
     },
     subscribeEvents: () => () => {},
     getOutsourceWorker: async () => ({}),

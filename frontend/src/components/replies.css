@@ -623,6 +623,21 @@
   flex-wrap: wrap;
   gap: 10px;
 }
+/* An answer still on its way: its files, and the send state where the
+ * answered card has nothing — at the end of that row. */
+.reply-card__outgoing {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.reply-card__outgoing > .reply-card__answer-atts {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.reply-card__outgoing > .chat__msg-sidemeta {
+  margin-left: auto;
+}
 .reply-card__answer-image {
   max-width: 120px;
   max-height: 84px;

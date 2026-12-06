@@ -142,17 +142,6 @@ describe("ReplyComposer @mention", () => {
     );
   });
 
-  it("answer fails → the box keeps the plain @name text, not the links", async () => {
-    onSend.mockImplementation(() => Promise.reject(new Error("offline")));
-    const { input, type } = renderComposer();
-    type("@Mira 決定");
-    await act(async () => {
-      fireEvent.keyDown(input, { key: "Enter" });
-    });
-    expect(onSend.mock.calls[0][0]).toBe("[@Mira](/#office/member/m1) 決定");
-    expect(input.value).toBe("@Mira 決定");
-  });
-
   it("no roster around the card → no list, and the answer is sent as typed", async () => {
     const { input, list, type } = renderComposer({ withRoster: false });
     type("@Mira 決定");

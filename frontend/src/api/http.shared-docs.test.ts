@@ -1,5 +1,40 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { httpApi } from "./http";
+import { ApiError } from "./errors";
+import { AUTH_EXPIRED_EVENT, hasWritesInFlight } from "./client";
+
+/** Stands in for XMLHttpRequest: records what was sent and answers when told. */
+class FakeXHR {
+  static last: FakeXHR;
+  method = "";
+  url = "";
+  headers: Record<string, string> = {};
+  body: unknown = null;
+  status = 0;
+  responseText = "";
+  upload: { onprogress: ((e: { loaded: number }) => void) | null } = { onprogress: null };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  constructor() {
+    FakeXHR.last = this;
+  }
+  open(method: string, url: string) {
+    this.method = method;
+    this.url = url;
+  }
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value;
+  }
+  send(body: unknown) {
+    this.body = body;
+  }
+  answer(status: number, body: unknown) {
+    this.status = status;
+    this.responseText = JSON.stringify(body);
+    this.onload?.();
+  }
+}
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -49,17 +84,64 @@ afterEach(() => {
 });
 
 describe("httpApi · shared docs", () => {
-  it("uploadAttachment sends the raw bytes named by ?filename= and answers the new id", async () => {
-    fetchMock.mockImplementation(async () =>
-      jsonResponse({ id: "att-000000000001", mime: "text/markdown", filename: "notes.md" }),
-    );
-    const id = await httpApi.uploadAttachment(new Blob(["# hi"]), "notes.md");
-    expect(id).toBe("att-000000000001");
-    expect(await lastRequest()).toEqual({
-      url: "/api/chat/attachments?filename=notes.md",
-      method: "POST",
-      contentType: "application/octet-stream",
-      body: "# hi",
+  describe("uploadAttachment", () => {
+    beforeEach(() => {
+      vi.stubGlobal("XMLHttpRequest", FakeXHR);
+      localStorage.setItem("oc_token", "jwt-1");
+    });
+    afterEach(() => localStorage.clear());
+
+    it("posts the file itself, authorized, named by ?filename=, reports progress and answers the new id", async () => {
+      const file = new Blob(["# hi"]);
+      const sent: number[] = [];
+      const done = httpApi.uploadAttachment(file, "錄影 1.mov", (n) => sent.push(n));
+      const xhr = FakeXHR.last;
+      expect(hasWritesInFlight()).toBe(true);
+      xhr.upload.onprogress!({ loaded: 2 });
+      xhr.answer(200, { id: "att-000000000001", mime: "video/quicktime", filename: "錄影 1.mov" });
+
+      expect(await done).toBe("att-000000000001");
+      expect({
+        method: xhr.method,
+        url: xhr.url,
+        headers: xhr.headers,
+        body: xhr.body,
+      }).toEqual({
+        method: "POST",
+        url: "/api/chat/attachments?filename=%E9%8C%84%E5%BD%B1%201.mov",
+        headers: { Authorization: "Bearer jwt-1", "Content-Type": "application/octet-stream" },
+        body: file,
+      });
+      expect(sent).toEqual([2]);
+      expect(hasWritesInFlight()).toBe(false);
+    });
+
+    it("a refusal rejects with the server's error envelope as an ApiError", async () => {
+      const done = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
+      FakeXHR.last.answer(400, {
+        error: { code: "validation_error", message: "attachment exceeds the 100 MB size limit" },
+      });
+      const err = await done.catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ApiError);
+      expect({ ...(err as ApiError), message: (err as ApiError).message }).toEqual({
+        name: "ApiError",
+        message: "http 400 for POST /api/chat/attachments?filename=a.txt",
+        status: 400,
+        code: "validation_error",
+        serverMessage: "attachment exceeds the 100 MB size limit",
+        retryAfter: null,
+      });
+    });
+
+    it("a 401 clears the token and signals the expired session before rejecting", async () => {
+      const expired = vi.fn();
+      window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+      const done = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
+      FakeXHR.last.answer(401, { error: { code: "unauthorized", message: "token expired" } });
+      await expect(done).rejects.toMatchObject({ status: 401 });
+      expect(localStorage.getItem("oc_token")).toBeNull();
+      expect(expired).toHaveBeenCalledTimes(1);
+      window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
     });
   });
 
