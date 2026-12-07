@@ -30,12 +30,35 @@
       }
     }
   });
+  // The page's text either side of the selection, so the reader can tell
+  // which of several matches in the page's source was selected. When it
+  // cannot be read, the selection is reported alone.
+  const around = (range) => {
+    try {
+      const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let before = "";
+      let after = "";
+      for (let n = walk.nextNode(); n && after.length < 60; n = walk.nextNode()) {
+        if (n.parentElement.closest("script,style,noscript,template")) continue;
+        if (n === range.startContainer) before += n.data.slice(0, range.startOffset);
+        else if (n !== range.endContainer && range.comparePoint(n, 0) < 0) before += n.data;
+        if (n === range.endContainer) after += n.data.slice(range.endOffset);
+        else if (n !== range.startContainer && range.comparePoint(n, n.length) > 0) after += n.data;
+        before = before.replace(/\s+/g, " ").slice(-60);
+        after = after.replace(/\s+/g, " ");
+      }
+      return { before, after: after.slice(0, 60) };
+    } catch {
+      return {};
+    }
+  };
   const report = () => {
     if (!on) return;
     const text = selected();
-    const r = text ? getSelection().getRangeAt(0).getBoundingClientRect() : null;
+    const range = text ? getSelection().getRangeAt(0) : null;
+    const r = range && range.getBoundingClientRect();
     const rect = r && { left: r.left, top: r.top, width: r.width, height: r.height };
-    parent.postMessage({ ...OC, type: "select", text, rect }, "*");
+    parent.postMessage({ ...OC, type: "select", text, rect, ...(range && around(range)) }, "*");
   };
   for (const type of ["selectionchange", "mouseup", "keyup"]) document.addEventListener(type, report);
   const caret = (x, y) => {

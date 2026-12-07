@@ -404,11 +404,7 @@ export function MarkdownPreviewOverlay({
     let alive = true;
     setFetched(null);
     setFailed(false);
-    fetch(authedAttachmentUrl(url))
-      .then((r) => {
-        if (!r.ok) throw new Error(`http ${r.status}`);
-        return r.text();
-      })
+    readText(url)
       .then((text) => {
         if (alive) setFetched(text);
       })
@@ -722,6 +718,7 @@ export function MarkdownPreviewOverlay({
           fill
           breaks={inlineSource !== undefined}
           resolveImageSrc={inlineSource === undefined ? authedAttachmentUrl : undefined}
+          markSourceLines={commentable}
         />
       )}
       {trailing}
@@ -943,6 +940,14 @@ export function MarkdownPreviewOverlay({
               imagePickable={!plainText && !html}
               frameRef={html ? frameRef : undefined}
               frameReady={frameReady}
+              sourceLines={
+                kind === "markdown" && source !== null
+                  ? { kind: "markdown", source }
+                  : kind === "text" || kind === "yaml"
+                    ? { kind: "pre" }
+                    : undefined
+              }
+              loadSource={html ? () => readText(url) : undefined}
               onSent={onClose}
             />
           )}
@@ -952,6 +957,13 @@ export function MarkdownPreviewOverlay({
       )}
     </PreviewShell>
   );
+}
+
+function readText(url: string): Promise<string> {
+  return fetch(authedAttachmentUrl(url)).then((r) => {
+    if (!r.ok) throw new Error(`http ${r.status}`);
+    return r.text();
+  });
 }
 
 // 🔴 iOS Safari scrolls the document by its toolbar height (54px on an iPhone)

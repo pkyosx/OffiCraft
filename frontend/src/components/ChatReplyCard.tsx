@@ -417,7 +417,11 @@ export function ChatReplyCard({
   );
 
   return (
-    <ReplyCardLinkComments from={card?.from} recipientFor={commentRecipientFor}>
+    <ReplyCardLinkComments
+      from={card?.from}
+      recipientFor={commentRecipientFor}
+      chatMessageId={card?.chatMessageId}
+    >
       <>
         <div
           className="reply-card reply-card--chat"

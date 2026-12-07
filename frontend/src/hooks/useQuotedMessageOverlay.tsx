@@ -64,6 +64,7 @@ export type QuotedMessageOverlay = {
   open: (id: string) => Promise<void>;
   /** The full-view overlay, or null. Render it from the caller's tree. */
   overlay: ReactNode;
+  shownId: string | null;
   /** The id whose LAST open attempt failed, or null. */
   failedId: string | null;
   /** The visible failure sentence for `id`, or null — so a failed read is said
@@ -96,6 +97,7 @@ export function useQuotedMessageOverlay(
 ): QuotedMessageOverlay {
   const { t } = useI18n();
   const [shown, setShown] = useState<{
+    id: string;
     title: string;
     source: string;
     attachments: ChatAttachmentView[];
@@ -114,6 +116,7 @@ export function useQuotedMessageOverlay(
     try {
       const original = await api.getChatMessage(id);
       setShown({
+        id,
         title: resolveName
           ? resolveName(original.from)
           : original.fromName || original.from,
@@ -177,5 +180,5 @@ export function useQuotedMessageOverlay(
       </span>
     ) : null;
 
-  return { open, overlay, failedId, failureNotice };
+  return { open, overlay, shownId: shown?.id ?? null, failedId, failureNotice };
 }

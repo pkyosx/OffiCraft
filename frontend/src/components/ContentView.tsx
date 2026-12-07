@@ -49,6 +49,8 @@ export type ContentViewProps = {
   padded?: boolean;
   /** Markdown: show block images, through this address resolver. */
   resolveImageSrc?: (src: string) => string;
+  /** Markdown: mark blocks with their source lines (Markdown's `markSourceLines`). */
+  markSourceLines?: boolean;
   /** The host has no 「在新頁面顯示」 of its own, so a file that cannot be
    * drawn here offers one in the body. */
   newTabLink?: boolean;
@@ -91,6 +93,7 @@ export function ContentView({
   fill,
   breaks,
   resolveImageSrc,
+  markSourceLines,
   padded,
   newTabLink,
   unavailable,
@@ -207,6 +210,7 @@ export function ContentView({
         className={padded ? "doc-md" : "md-preview__md doc-md"}
         breaks={breaks}
         resolveImageSrc={resolveImageSrc}
+        markSourceLines={markSourceLines}
         testId={testId}
       />
     );

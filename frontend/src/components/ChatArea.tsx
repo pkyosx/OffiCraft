@@ -661,6 +661,10 @@ export function ChatArea({
   const roomDocComments: DocCommentTarget = {
     recipient: docCommentRecipientFor(member.id),
   };
+  const messageDocComments = (messageId: string): DocCommentTarget => ({
+    ...roomDocComments,
+    replyTo: messageId,
+  });
   // The shared 看原訊息 exit. Declared here rather than at the top of the
   // component because it is handed `nameOf`, and `nameOf` needs the roster
   // hooks above it. It is still an unconditional top-level hook call.
@@ -819,7 +823,7 @@ export function ChatArea({
   // landing points inside `MarkdownPreviewOverlay` structurally safe: the
   // overlay cannot outlive the conversation, so none of its writers can either.
   const [mdPreview, setMdPreview] = useState<
-    | { kind: "message"; title: string; source: string }
+    | { kind: "message"; title: string; source: string; messageId: string }
     | { kind: "staged-image"; title: string; imageSrc: string }
     | null
   >(null);
@@ -2136,7 +2140,7 @@ export function ChatArea({
         label: t.chat.expandMessage,
         icon: <ExpandIcon size={12} />,
         onSelect: () =>
-          setMdPreview({ kind: "message", title: senderLabel, source: m.body }),
+          setMdPreview({ kind: "message", title: senderLabel, source: m.body, messageId: m.id }),
       });
     return actions;
   }
@@ -2426,7 +2430,7 @@ export function ChatArea({
          * fallback as markdown. `breaks` keeps Enter meaning "new line", the
          * way the bubble's pre-wrap did before. */}
         {m.body && (
-          <AttachmentLinkCommentsContext.Provider value={roomDocComments}>
+          <AttachmentLinkCommentsContext.Provider value={messageDocComments(m.id)}>
             <MentionOpenerContext.Provider value={openMention}>
               <Markdown
                 source={m.body}
@@ -2442,7 +2446,7 @@ export function ChatArea({
           className="chat__msg-attachments"
           itemClassName="chat__msg-attachment"
           imageClassName="chat__msg-image chat__msg-image--clickable"
-          docCommentsFor={() => roomDocComments}
+          docCommentsFor={() => messageDocComments(m.id)}
         />
       </div>
     );
@@ -3307,7 +3311,7 @@ export function ChatArea({
             onClose={() => setMdPreview(null)}
           />
         ) : (
-          <AttachmentLinkCommentsContext.Provider value={roomDocComments}>
+          <AttachmentLinkCommentsContext.Provider value={messageDocComments(mdPreview.messageId)}>
             <MentionOpenerContext.Provider value={openMentionFromPreview}>
               <MarkdownPreviewOverlay
                 title={mdPreview.title}
@@ -3319,7 +3323,9 @@ export function ChatArea({
         ))}
       {/* The 看原訊息 overlay is the shared exit's own — same surface, one
        * owner for the read behind it (hooks/useQuotedMessageOverlay). */}
-      <AttachmentLinkCommentsContext.Provider value={roomDocComments}>
+      <AttachmentLinkCommentsContext.Provider
+        value={quotedMessage.shownId ? messageDocComments(quotedMessage.shownId) : roomDocComments}
+      >
         {quotedMessage.overlay}
         {chatDelete.dialog}
       </AttachmentLinkCommentsContext.Provider>

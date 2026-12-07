@@ -9,18 +9,21 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import {
+  contextEnds,
   formatDocCommentMessage,
+  htmlSourceLines,
   imageCommentSrc,
   imageShortName,
   loadDocCommentDraft,
   locateExcerpt,
   locateImage,
+  placeSelection,
   saveDocCommentDraft,
 } from "../lib/docComments";
 import { postToFrame, useFrameMessages } from "../lib/docCommentFrame";
 import type { FrameRect } from "../lib/docCommentFrame";
 import { placeUnderSelection, rangeInside } from "../lib/selectionFloat";
-import type { DocComment, DocCommentAnchor, DocCommentTarget } from "../lib/docComments";
+import type { DocComment, DocCommentAnchor, DocCommentTarget, SourceLines } from "../lib/docComments";
 import "./doc-comments.css";
 import { ChatBubbleIcon, ChevronRightIcon, PencilIcon, SendIcon, TrashIcon } from "./icons";
 
@@ -46,8 +49,9 @@ function newCommentId(): string {
   return `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** `bounds`: the box the 加註解 float must stay inside. */
-type Pick = { anchor: DocCommentAnchor; rect: DOMRect; bounds?: DOMRect };
+/** `bounds`: the box the 加註解 float must stay inside. `range`: the selected
+ * passage in the document, for placing it once it is commented on. */
+type Pick = { anchor: DocCommentAnchor; rect: DOMRect; bounds?: DOMRect; range?: Range };
 
 type Located = Range | HTMLImageElement;
 
@@ -164,7 +168,7 @@ function useDocSelection(docRef: RefObject<HTMLElement | null>, active: boolean)
         setSelection(null);
         return;
       }
-      setSelection({ anchor: { kind: "text", excerpt }, rect: inside.getBoundingClientRect() });
+      setSelection({ anchor: { kind: "text", excerpt }, rect: inside.getBoundingClientRect(), range: inside });
     };
     document.addEventListener("selectionchange", read);
     document.addEventListener("mouseup", read);
@@ -196,10 +200,11 @@ function useDocImagePick(docRef: RefObject<HTMLElement | null>, active: boolean)
         setPick(null);
         return;
       }
-      setPick({
-        anchor: { kind: "image", alt: img.getAttribute("alt") ?? "", src: imageCommentSrc(src) },
-        rect: img.getBoundingClientRect(),
-      });
+      // A Markdown image is a block of its own, one source line, which the
+      // renderer marks when the document's lines are marked.
+      const line = /^\d+$/.test(img.dataset.srcLine ?? "") ? Number(img.dataset.srcLine) : undefined;
+      const anchor: DocCommentAnchor = { kind: "image", alt: img.getAttribute("alt") ?? "", src: imageCommentSrc(src) };
+      setPick({ anchor: line === undefined ? anchor : { ...anchor, line }, rect: img.getBoundingClientRect() });
     };
     root.addEventListener("click", onClick);
     return () => root.removeEventListener("click", onClick);
@@ -219,15 +224,15 @@ function newComment(anchor: DocCommentAnchor, comment: string): DocComment {
   const id = newCommentId();
   switch (anchor.kind) {
     case "image":
-      return { id, kind: "image", alt: anchor.alt, src: anchor.src, comment };
+      return anchor.line === undefined
+        ? { id, kind: "image", alt: anchor.alt, src: anchor.src, comment }
+        : { id, kind: "image", alt: anchor.alt, src: anchor.src, line: anchor.line, comment };
     case "anchor":
       return { id, kind: "anchor", anchorId: anchor.id, label: anchor.label, comment };
     case "document":
       return { id, kind: "document", comment };
     case "text":
-      return anchor.page
-        ? { id, excerpt: anchor.excerpt, page: true, comment }
-        : { id, excerpt: anchor.excerpt, comment };
+      return { ...anchor, kind: undefined, id, comment };
   }
 }
 
@@ -264,6 +269,8 @@ export function DocCommentPanel({
   imagePickable,
   frameRef,
   frameReady = 0,
+  sourceLines,
+  loadSource,
   onSent,
 }: {
   attachmentId: string;
@@ -280,6 +287,10 @@ export function DocCommentPanel({
   frameRef?: RefObject<HTMLIFrameElement | null>;
   /** Counts the page's `ready` messages; 0 ⇒ the page never said it takes picks. */
   frameReady?: number;
+  /** How a selected passage's raw source lines are found; absent ⇒ they are not. */
+  sourceLines?: SourceLines;
+  /** Reads the HTML page's raw source, to find the lines a page selection is on. */
+  loadSource?: () => Promise<string>;
   onSent: () => void;
 }) {
   const { t } = useI18n();
@@ -320,7 +331,13 @@ export function DocCommentPanel({
       setFrameSelection(
         message.selection && box && frameReady > 0
           ? {
-              anchor: { kind: "text", excerpt: message.selection.text, page: true },
+              anchor: {
+                kind: "text",
+                excerpt: message.selection.text,
+                page: true,
+                ...(message.selection.around &&
+                  contextEnds(message.selection.around.before, message.selection.around.after)),
+              },
               rect: frameRectOnScreen(box, message.selection.rect),
               bounds: box,
             }
@@ -366,7 +383,7 @@ export function DocCommentPanel({
         } else missing.add(c.id);
         continue;
       }
-      const range = locateExcerpt(root, c.excerpt);
+      const range = locateExcerpt(root, c.excerpt, c.occurrence);
       if (range) {
         ranges.push(range);
         at.set(c.id, range);
@@ -457,7 +474,14 @@ export function DocCommentPanel({
     if (composing) composeRef.current?.focus();
   }, [composing]);
 
-  function startComposing(anchor: DocCommentAnchor | undefined = pick?.anchor) {
+  function placed(p: Pick | null): DocCommentAnchor | undefined {
+    const root = docRef.current;
+    if (!p || p.anchor.kind !== "text" || p.anchor.page || !p.range || !root) return p?.anchor;
+    const content = root.querySelector(".md-preview__md, pre.md-preview__text") ?? root;
+    return { ...p.anchor, ...placeSelection(root, content, p.range, p.anchor.excerpt, sourceLines) };
+  }
+
+  function startComposing(anchor: DocCommentAnchor | undefined = placed(pick)) {
     if (!anchor) return;
     setCollapsed(false);
     setComposing({ anchor, text: "" });
@@ -491,15 +515,56 @@ export function DocCommentPanel({
   const canSend =
     blockedReason === null && recipient?.roster === "active" && comments.length > 0 && !sending;
 
+  async function withPageLines(list: DocComment[]): Promise<DocComment[]> {
+    const placeable = (c: DocComment) =>
+      c.kind === "anchor" ||
+      (c.kind === undefined && c.page === true && c.before !== undefined && c.after !== undefined);
+    if (!loadSource || !list.some(placeable)) return list;
+    let raw: string;
+    try {
+      raw = await loadSource();
+    } catch (e) {
+      console.warn("DocCommentPanel: page source not read", e);
+      return list;
+    }
+    let locate: ReturnType<typeof htmlSourceLines>;
+    try {
+      locate = htmlSourceLines(raw);
+    } catch (e) {
+      console.warn("DocCommentPanel: page source not scanned", e);
+      return list;
+    }
+    return list.map((c) => {
+      if (!placeable(c)) return c;
+      try {
+        if (c.kind === "anchor") {
+          const line = locate.anchor(c.anchorId);
+          return line === null ? c : { ...c, line };
+        }
+        if (c.kind !== undefined) return c;
+        const at = locate.passage(c.excerpt, { before: c.before!, after: c.after! });
+        return at ? { ...c, ...at } : c;
+      } catch (e) {
+        console.warn("DocCommentPanel: line in page source not found", e);
+        return c;
+      }
+    });
+  }
+
   async function send() {
     if (!canSend || recipient === null) return;
     setSending(true);
     setSendError(null);
     try {
-      await api.postChat({
-        to: recipient.id,
-        body: formatDocCommentMessage({ filename, attachmentId, task: target.task, comments }),
+      const body = formatDocCommentMessage({
+        filename,
+        attachmentId,
+        task: target.task,
+        comments: await withPageLines(comments),
       });
+      await api.postChat(
+        target.replyTo ? { to: recipient.id, body, replyTo: target.replyTo } : { to: recipient.id, body },
+      );
       const sent = new Set(comments.map((c) => c.id));
       saveDocCommentDraft(
         attachmentId,
