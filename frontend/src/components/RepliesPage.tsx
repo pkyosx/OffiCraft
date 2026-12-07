@@ -1555,7 +1555,13 @@ export function RepliesPage({
                 workers={workers}
                 replyCardId={row.id}
               >
-                {opts.body(card)}
+                <ReplyCardLinkComments
+                  from={row.from}
+                  recipientFor={docCommentRecipientFor}
+                  chatMessageId={card.chatMessageId}
+                >
+                  {opts.body(card)}
+                </ReplyCardLinkComments>
               </ReplyCardMentionProvider>
             ) : (
               renderOpenState(row.id)

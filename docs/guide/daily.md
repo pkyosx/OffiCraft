@@ -46,7 +46,7 @@ A card states the background, what you need to do, the impact, and a recommendat
 
 ## Writing comments on documents members hand in
 
-You can write comments directly on a document a member hands in and send them back to the member for revision: open the document, press "Comments", then select a passage of text (in a web page document you can also click a position the member has marked), or press "Comment on the whole document". Write your comment, and when you are done press "Send to AI". All comments are combined into one chat message sent to the member.
+You can write comments directly on a document a member hands in and send them back to the member for revision: open the document, press "Comments", then select a passage of text (in a web page document you can also click a position the member has marked), or press "Comment on the whole document". Write your comment, and when you are done press "Send to AI". All comments are combined into one chat message sent to the member, and each comment says where in the document it is: the passage, image, or marked position it is on, or the whole document.
 
 Comments that have not been sent are stored only in this device's browser. **They cannot be seen on another device**, so send them from the same device you wrote them on.
 

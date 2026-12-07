@@ -667,28 +667,48 @@ describe("MarkdownPreviewOverlay", () => {
       return [...document.body.querySelectorAll("img[data-doc-comment]")].map((img) => img.getAttribute("alt"));
     }
 
-    function selectText(text: string) {
+    type InNode = string | ((data: string) => boolean);
+
+    /** Where `text` starts (or, with `end`, ends) in the first text node that
+     * holds it and also holds `inNode` (or that `inNode` accepts). */
+    function textPoint(text: string, inNode: InNode = text, end = false): [Text, number] {
       const walker = document.createTreeWalker(
         document.body.querySelector(".md-preview__body")!,
         NodeFilter.SHOW_TEXT,
       );
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        const at = (n as Text).data.indexOf(text);
-        if (at < 0) continue;
-        const range = document.createRange();
-        range.setStart(n, at);
-        range.setEnd(n, at + text.length);
-        const sel = document.getSelection()!;
-        sel.removeAllRanges();
-        sel.addRange(range);
-        fireEvent.mouseUp(document);
-        return;
+        const data = (n as Text).data;
+        const at = data.indexOf(text);
+        if (at < 0 || !(typeof inNode === "string" ? data.includes(inNode) : inNode(data))) continue;
+        return [n as Text, end ? at + text.length : at];
       }
       throw new Error(`text not in document: ${text}`);
     }
 
-    function addComment(excerpt: string, comment: string) {
-      selectText(excerpt);
+    function selectRange(start: [Text, number], end: [Text, number]) {
+      const range = document.createRange();
+      range.setStart(...start);
+      range.setEnd(...end);
+      const sel = document.getSelection()!;
+      sel.removeAllRanges();
+      sel.addRange(range);
+      fireEvent.mouseUp(document);
+    }
+
+    function selectText(text: string, inNode: InNode = text) {
+      selectRange(textPoint(text, inNode), textPoint(text, inNode, true));
+    }
+
+    function saveComposedComment(comment: string) {
+      fireEvent.click(screen.getByRole("button", { name: "加註解" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "註解內容" }), {
+        target: { value: comment },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "儲存" }));
+    }
+
+    function addComment(excerpt: string, comment: string, inNode: InNode = excerpt) {
+      selectText(excerpt, inNode);
       fireEvent.click(screen.getByRole("button", { name: "加註解" }));
       fireEvent.change(screen.getByRole("textbox", { name: "註解內容" }), {
         target: { value: comment },
@@ -904,19 +924,41 @@ describe("MarkdownPreviewOverlay", () => {
       expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "註解內容" }));
     });
 
-    it("restores the unsent comments after the document is closed and reopened, with bubbles only in comment mode", async () => {
+    it("restores the unsent comments after the document is closed and reopened, marking the occurrence of a passage that was selected, with bubbles only in comment mode", async () => {
+      const registry = new Map<string, { ranges: Range[] }>();
+      vi.stubGlobal("CSS", { highlights: registry });
+      vi.stubGlobal(
+        "Highlight",
+        class {
+          ranges: Range[];
+          constructor(...ranges: Range[]) {
+            this.ranges = ranges;
+          }
+        },
+      );
+      const marked = () =>
+        registry.get("oc-doc-comment")!.ranges.map((r) => [(r.startContainer as Text).data, r.startOffset]);
       const first = renderDoc();
       await openComments();
       addComment("第一段要修改", "改成條列");
+      addComment("段", "這個段", "第二段保持原樣。");
       first.unmount();
 
       const second = renderDoc();
       await waitFor(() => expect(screen.getByRole("heading", { name: "週報" })).toBeTruthy());
       expect(bubbles()).toEqual([]);
       fireEvent.click(screen.getByRole("button", { name: "註解" }));
-      expect(listed()).toEqual(["第一段要修改1. 改成條列"]);
-      expect(bubbleInfo()).toEqual([{ name: "前往註解：第一段要修改", count: null, image: false }]);
+      expect(listed()).toEqual(["第一段要修改1. 改成條列", "段2. 這個段"]);
+      expect(bubbleInfo()).toEqual([
+        { name: "前往註解：第一段要修改", count: null, image: false },
+        { name: "前往註解：段", count: null, image: false },
+      ]);
+      expect(marked()).toEqual([
+        ["第一段要修改的內容。", 0],
+        ["第二段保持原樣。", 2],
+      ]);
       second.unmount();
+      vi.unstubAllGlobals();
 
       renderDoc({ readOnly: true });
       await waitFor(() => expect(screen.getByRole("heading", { name: "週報" })).toBeTruthy());
@@ -952,7 +994,7 @@ describe("MarkdownPreviewOverlay", () => {
       expect(commentedImages()).toEqual(["流程圖"]);
     });
 
-    it("sends an image comment as a quote naming the image with a host-less link to its own address, never the owner's token", async () => {
+    it("under image comments, one picked in the document and one from a draft stored without a line → each item's Where line names the image with a host-less link to its own address, never the owner's token, and the source line of the picked ones", async () => {
       localStorage.setItem("oc_token", "tok-aaaaaaaaaaaa");
       localStorage.setItem(
         "oc_doc_comments:att-aaaaaaaaaaaa",
@@ -976,36 +1018,33 @@ describe("MarkdownPreviewOverlay", () => {
       expect(body).toBe(
         "**Document comment**: [weekly.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
           "\n" +
-          "1. Original:\n" +
-          "   > Image: [a\\]b \\[v2\\]](/api/docs/assets/my%20chart%20%281%29.png)\n" +
+          "1. Where: image [a\\]b \\[v2\\]](/api/docs/assets/my%20chart%20%281%29.png)\n" +
           "\n" +
           "   Comment: 這張重畫\n" +
           "\n" +
-          "2. Original:\n" +
-          "   > Image: [流程圖](/api/chat/attachment/att-dddddddddddd)\n" +
+          "2. Where: line 7, image [流程圖](/api/chat/attachment/att-dddddddddddd)\n" +
           "\n" +
           "   Comment: 標上單位\n" +
           "\n" +
-          "3. Original:\n" +
-          "   > Image: [q3-revenue.png](https://cdn.example.com/charts/q3-revenue.png)\n" +
+          "3. Where: line 9, image [q3-revenue.png](https://cdn.example.com/charts/q3-revenue.png)\n" +
           "\n" +
           "   Comment: 來源寫出來",
       );
 
       const bubble = render(<Markdown source={body} breaks />).container;
-      expect([...bubble.querySelectorAll("ol > li > blockquote")].map((q) => q.textContent)).toEqual([
-        "Image: a]b [v2]",
-        "Image: 流程圖",
-        "Image: q3-revenue.png",
+      expect([...bubble.querySelectorAll("ol > li a")].map((a) => a.textContent)).toEqual([
+        "a]b [v2]",
+        "流程圖",
+        "q3-revenue.png",
       ]);
-      expect([...bubble.querySelectorAll("blockquote a")].map((a) => a.getAttribute("href"))).toEqual([
+      expect([...bubble.querySelectorAll("ol > li a")].map((a) => a.getAttribute("href"))).toEqual([
         "/api/docs/assets/my%20chart%20%281%29.png",
         "/api/chat/attachment/att-dddddddddddd",
         "https://cdn.example.com/charts/q3-revenue.png",
       ]);
     });
 
-    it("comments on a passage of a JSON attachment's indented view and sends it as a multi-line quote", async () => {
+    it("comments on a passage of a JSON attachment's indented view and sends it as a multi-line quote with the text around it and no line, since the view is reformatted", async () => {
       globalThis.fetch = vi.fn(async () => ({
         ok: true,
         text: async () => '{"name":"Mira","items":[1,2]}',
@@ -1029,17 +1068,163 @@ describe("MarkdownPreviewOverlay", () => {
           "1. Original:\n" +
           '   > "name": "Mira",\n' +
           '   > "items"\n' +
+          '   Context: { 【"name": "Mira", "items"】: [ 1, 2 ] }\n' +
           "\n" +
           "   Comment: items 改名\n" +
           "\n" +
-          "2. Original:\n" +
-          "   > Whole document\n" +
+          "2. Where: whole document\n" +
           "\n" +
           "   Comment: 欄位排序",
       );
     });
 
-    it("sends every comment as one message to the sender and closes, clearing the draft", async () => {
+    it("says which source lines each passage selected in a Markdown or plain-text document is on, with the text around it", async () => {
+      const md = [
+        "# 報價比較", //                     1
+        "", //                              2
+        "保固條款：A 廠商沿用", //            3
+        "去年的條款，B 廠商另外報價。", //     4
+        "", //                              5
+        "- 交期以廠商回覆為準", //             6
+        "  逾期每日罰款千分之一。", //         7
+        "- 付款條件月結", //                  8
+        "", //                              9
+        "> [!NOTE]", //                     10
+        "> 沿用條款需法務確認", //             11
+        "", //                              12
+        "| 項目 | A | B |", //               13
+        "| --- | --- | --- |", //            14
+        "| 保固 | 沿用 | 一年 |", //           15
+        "", //                              16
+        "```js", //                         17
+        "const a = 1;", //                  18
+        "const b = 2;", //                  19
+        "```", //                           20
+        "", //                              21
+        "請 **務必** 確認", //                22
+        "兩家報價。", //                      23
+      ].join("\n");
+      globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => md })) as unknown as typeof fetch;
+      const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
+      const doc = renderDoc({ title: "報價比較.md" });
+      await waitFor(() => expect(screen.getByRole("heading", { name: "報價比較" })).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "註解" }));
+      addComment("沿用", "寫出實際內容");
+      addComment("沿用 去年", "跨兩行");
+      addComment("罰款", "跟法務確認");
+      addComment("沿用條款", "誰確認");
+      addComment("沿用", "這格也是", (data) => data === "沿用");
+      selectText("一年");
+      saveComposedComment("改兩年");
+      addComment("const b", "改名");
+      selectRange(textPoint("請 "), textPoint("務必", "務必", true));
+      saveComposedComment("語氣");
+      selectRange(textPoint("付款條件"), textPoint("沿用條款", "沿用條款", true));
+      saveComposedComment("整段重寫");
+
+      fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+      expect(post.mock.calls[0][0].body).toBe(
+        "**Document comment**: [報價比較.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
+          "\n" +
+          "1. Where: line 3\n" +
+          "   Original:\n" +
+          "   > 沿用\n" +
+          "   Context: 報價比較保固條款：A 廠商【沿用】 去年的條款，B 廠商另外報價。交期以廠商回覆為準逾期每日罰款千分之一。付款條件…\n" +
+          "\n" +
+          "   Comment: 寫出實際內容\n" +
+          "\n" +
+          "2. Where: lines 3–4\n" +
+          "   Original:\n" +
+          "   > 沿用 去年\n" +
+          "   Context: 報價比較保固條款：A 廠商【沿用 去年】的條款，B 廠商另外報價。交期以廠商回覆為準逾期每日罰款千分之一。付款條件月結沿…\n" +
+          "\n" +
+          "   Comment: 跨兩行\n" +
+          "\n" +
+          "3. Where: line 7\n" +
+          "   Original:\n" +
+          "   > 罰款\n" +
+          "   Context: …保固條款：A 廠商沿用 去年的條款，B 廠商另外報價。交期以廠商回覆為準逾期每日【罰款】千分之一。付款條件月結沿用條款需法務確認項目AB保固沿用一年const a =…\n" +
+          "\n" +
+          "   Comment: 跟法務確認\n" +
+          "\n" +
+          "4. Where: line 11\n" +
+          "   Original:\n" +
+          "   > 沿用條款\n" +
+          "   Context: …年的條款，B 廠商另外報價。交期以廠商回覆為準逾期每日罰款千分之一。付款條件月結【沿用條款】需法務確認項目AB保固沿用一年const a = 1; const b = 2;…\n" +
+          "\n" +
+          "   Comment: 誰確認\n" +
+          "\n" +
+          "5. Where: line 15\n" +
+          "   Original:\n" +
+          "   > 沿用\n" +
+          "   Context: …期以廠商回覆為準逾期每日罰款千分之一。付款條件月結沿用條款需法務確認項目AB保固【沿用】一年const a = 1; const b = 2;請 務必 確認 兩家報價。\n" +
+          "\n" +
+          "   Comment: 這格也是\n" +
+          "\n" +
+          "6. Where: line 15\n" +
+          "   Original:\n" +
+          "   > 一年\n" +
+          "   Context: …廠商回覆為準逾期每日罰款千分之一。付款條件月結沿用條款需法務確認項目AB保固沿用【一年】const a = 1; const b = 2;請 務必 確認 兩家報價。\n" +
+          "\n" +
+          "   Comment: 改兩年\n" +
+          "\n" +
+          "7. Where: line 19\n" +
+          "   Original:\n" +
+          "   > const b\n" +
+          "   Context: …一。付款條件月結沿用條款需法務確認項目AB保固沿用一年const a = 1; 【const b】 = 2;請 務必 確認 兩家報價。\n" +
+          "\n" +
+          "   Comment: 改名\n" +
+          "\n" +
+          "8. Where: lines 22–23\n" +
+          "   Original:\n" +
+          "   > 請 務必\n" +
+          "   Context: …需法務確認項目AB保固沿用一年const a = 1; const b = 2;【請 務必】 確認 兩家報價。\n" +
+          "\n" +
+          "   Comment: 語氣\n" +
+          "\n" +
+          "9. Where: lines 8–11\n" +
+          "   Original:\n" +
+          "   > 付款條件月結沿用條款\n" +
+          "   Context: …廠商沿用 去年的條款，B 廠商另外報價。交期以廠商回覆為準逾期每日罰款千分之一。【付款條件月結沿用條款】需法務確認項目AB保固沿用一年const a = 1; const b = 2;…\n" +
+          "\n" +
+          "   Comment: 整段重寫",
+      );
+      doc.unmount();
+
+      globalThis.fetch = vi.fn(async () => ({
+        ok: true,
+        text: async () => "alpha\r\nbeta gamma\r\ndelta\r\n",
+      })) as unknown as typeof fetch;
+      renderDoc({ title: "notes.txt", mime: "text/plain" });
+      await waitFor(() => expect(document.body.querySelector("pre.md-preview__text")).toBeTruthy());
+      fireEvent.click(screen.getByRole("button", { name: "註解" }));
+      addComment("beta", "改名");
+      selectRange(textPoint("gamma"), textPoint("delta", "delta", true));
+      saveComposedComment("合併");
+      fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+      await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+      expect(post.mock.calls[1][0].body).toBe(
+        "**Document comment**: [notes.txt](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
+          "\n" +
+          "1. Where: line 2\n" +
+          "   Original:\n" +
+          "   > beta\n" +
+          "   Context: alpha 【beta】 gamma delta\n" +
+          "\n" +
+          "   Comment: 改名\n" +
+          "\n" +
+          "2. Where: lines 2–3\n" +
+          "   Original:\n" +
+          "   > gamma\n" +
+          "   > delta\n" +
+          "   Context: alpha beta 【gamma delta】\n" +
+          "\n" +
+          "   Comment: 合併",
+      );
+    });
+
+    it("sends every comment as one message to the sender, replying to the message that delivered the document, and closes, clearing the draft", async () => {
       localStorage.setItem(
         "oc_doc_comments:att-aaaaaaaaaaaa",
         JSON.stringify([
@@ -1049,7 +1234,7 @@ describe("MarkdownPreviewOverlay", () => {
       );
       const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       const onClose = vi.fn();
-      renderDoc({ onClose });
+      renderDoc({ docComments: { recipient: MIRA, replyTo: "c-9" }, onClose });
       await openComments();
       expect(screen.getByText("Mira")).toBeTruthy();
 
@@ -1059,6 +1244,7 @@ describe("MarkdownPreviewOverlay", () => {
         [
           {
             to: "m-mira",
+            replyTo: "c-9",
             body:
               "**Document comment**: [weekly.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
               "\n" +
@@ -1146,7 +1332,7 @@ describe("MarkdownPreviewOverlay", () => {
       expect(links[0].textContent).toBe("a](javascript:alert(1)) [b");
     });
 
-    it("names the task and the artifact when the document is a task artifact", async () => {
+    it("names the task and the artifact when the document is a task artifact, and replies to no message", async () => {
       const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
       render(
         <I18nProvider>
@@ -1173,14 +1359,16 @@ describe("MarkdownPreviewOverlay", () => {
           "**Document comment**: [weekly-0930.md](/api/chat/attachment/att-bbbbbbbbbbbb)\n" +
           "Task [T-12](/#tasks/T-12) artifact \"週報\"\n" +
           "\n" +
-          "1. Original:\n" +
+          "1. Where: line 5\n" +
+          "   Original:\n" +
           "   > 第二段保持原樣\n" +
+          "   Context: 週報第一段要修改的內容。【第二段保持原樣】。\n" +
           "\n" +
           "   Comment: 刪掉",
       });
     });
 
-    it("sends a same-origin image's own query and a protocol-relative image's loaded path, without the owner's token", async () => {
+    it("under images with a same-origin query and a protocol-relative address → the Where lines give each image's source line and its own query or loaded path, without the owner's token", async () => {
       localStorage.setItem("oc_token", "tok-aaaaaaaaaaaa");
       globalThis.fetch = vi.fn(async () => ({
         ok: true,
@@ -1200,13 +1388,11 @@ describe("MarkdownPreviewOverlay", () => {
       expect(post.mock.calls[0][0].body).toBe(
         "**Document comment**: [weekly.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
           "\n" +
-          "1. Original:\n" +
-          "   > Image: [版本圖](/x.png?v=2)\n" +
+          "1. Where: line 3, image [版本圖](/x.png?v=2)\n" +
           "\n" +
           "   Comment: 換新版\n" +
           "\n" +
-          "2. Original:\n" +
-          "   > Image: [外站圖](/y.png)\n" +
+          "2. Where: line 5, image [外站圖](/y.png)\n" +
           "\n" +
           "   Comment: 這張不要",
       );
@@ -1299,7 +1485,7 @@ describe("MarkdownPreviewOverlay", () => {
         vi.spyOn(api, "getChatAttachmentShareLink").mockResolvedValue(
           "/api/chat/attachment/att-aaaaaaaaaaaa?sig=s1",
         );
-        renderDoc({ title: "pr-702.html", mime: "text/html", ...props });
+        const { unmount } = renderDoc({ title: "pr-702.html", mime: "text/html", ...props });
         await waitFor(() => expect(document.body.querySelector("iframe.md-preview__frame")).toBeTruthy());
         const frame = document.body.querySelector<HTMLIFrameElement>("iframe.md-preview__frame")!;
         const posted: unknown[] = [];
@@ -1309,7 +1495,7 @@ describe("MarkdownPreviewOverlay", () => {
             window.dispatchEvent(new MessageEvent("message", { data, source }));
           });
         const toggle = () => fireEvent.click(screen.getByRole("button", { name: "註解" }));
-        return { frame, posted, fromPage, toggle };
+        return { frame, posted, fromPage, toggle, unmount };
       }
 
       const pick = (id: unknown, label?: unknown) => ({ ...OC, type: "pick", anchor: { id, label } });
@@ -1459,6 +1645,130 @@ describe("MarkdownPreviewOverlay", () => {
         ]);
       });
 
+      it("names the line of the page's source, read when the comments are sent, that a selection reported with the text around it is on, telling repeated text apart by that text and finding text split by tags, and gives only the context where the source does not hold the text once or cannot be read", async () => {
+        const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
+        const { fromPage, toggle, unmount } = await renderPage();
+        const raw =
+          "<!doctype html>\n" +
+          "<table>\n" +
+          "<tr><td>方案 A</td><td>保固</td><td>沿用</td></tr>\n" +
+          "<tr><td>方案 B</td><td>保固</td>\n<td>沿用</td></tr>\n" +
+          "</table>\n" +
+          "<p>交期 <b>14</b> 天，見 [附表]</p>\n";
+        const serving = (source: string) =>
+          (globalThis.fetch = vi.fn(async (url: string) =>
+            url === "/api/chat/attachment/att-aaaaaaaaaaaa"
+              ? { ok: true, text: async () => source }
+              : { ok: false, status: 404, text: async () => "" },
+          ) as unknown as typeof fetch);
+        serving("<p>改版前</p>\n");
+        toggle();
+        fromPage({ ...OC, type: "ready" });
+        const rect = { left: 10, top: 20, width: 80, height: 16 };
+        const comment = (text: string, around: { before?: string; after?: string }, note: string) => {
+          fromPage({ ...OC, type: "select", text, rect, ...around });
+          fireEvent.click(screen.getByRole("button", { name: "加註解" }));
+          saveComposed(note);
+        };
+        comment("沿用", { before: "方案 A保固", after: "方案 B保固沿用交期 14 天，見 [附表]" }, "寫出實際內容");
+        comment("保固", { before: "方案 A保固沿用方案 B", after: "沿用交期 14 天，見 [附表]" }, "第二列");
+        comment("保固 沿用", { before: "方案 A保固沿用方案 B", after: "交期 14 天，見 [附表]" }, "跨兩行");
+        comment("交期 14 天", { before: "方案 B保固沿用", after: "，見 [附表]" }, "幾天");
+        comment("沿用", { before: "保固", after: "" }, "分不出來");
+        comment("交期", {}, "舊頁面");
+
+        serving(raw);
+        fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+        expect(post.mock.calls[0][0].body).toBe(
+          "**Document comment**: [pr-702.html](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
+            "\n" +
+            "1. Where: line 3 of the HTML source\n" +
+            "   Original:\n" +
+            "   > 沿用\n" +
+            "   Context: 方案 A保固【沿用】方案 B保固沿用交期 14 天，見 \\[附表\\]\n" +
+            "\n" +
+            "   Comment: 寫出實際內容\n" +
+            "\n" +
+            "2. Where: line 4 of the HTML source\n" +
+            "   Original:\n" +
+            "   > 保固\n" +
+            "   Context: 方案 A保固沿用方案 B【保固】沿用交期 14 天，見 \\[附表\\]\n" +
+            "\n" +
+            "   Comment: 第二列\n" +
+            "\n" +
+            "3. Where: lines 4–5 of the HTML source\n" +
+            "   Original:\n" +
+            "   > 保固 沿用\n" +
+            "   Context: 方案 A保固沿用方案 B【保固 沿用】交期 14 天，見 \\[附表\\]\n" +
+            "\n" +
+            "   Comment: 跨兩行\n" +
+            "\n" +
+            "4. Where: line 7 of the HTML source\n" +
+            "   Original:\n" +
+            "   > 交期 14 天\n" +
+            "   Context: 方案 B保固沿用【交期 14 天】，見 \\[附表\\]\n" +
+            "\n" +
+            "   Comment: 幾天\n" +
+            "\n" +
+            "5. Original:\n" +
+            "   > 沿用\n" +
+            "   Context: 保固【沿用】\n" +
+            "\n" +
+            "   Comment: 分不出來\n" +
+            "\n" +
+            "6. Original:\n" +
+            "   > 交期\n" +
+            "\n" +
+            "   Comment: 舊頁面",
+        );
+        unmount();
+
+        globalThis.fetch = vi.fn(async () => {
+          throw new TypeError("Failed to fetch");
+        }) as unknown as typeof fetch;
+        const again = await renderPage();
+        again.toggle();
+        again.fromPage({ ...OC, type: "ready" });
+        again.fromPage({ ...OC, type: "select", text: "沿用", rect, before: "方案 A保固", after: "方案 B" });
+        fireEvent.click(screen.getByRole("button", { name: "加註解" }));
+        saveComposed("讀不到原始檔");
+        fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+        expect(post.mock.calls[1][0].body).toBe(
+          "**Document comment**: [pr-702.html](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
+            "\n" +
+            "1. Original:\n" +
+            "   > 沿用\n" +
+            "   Context: 方案 A保固【沿用】方案 B\n" +
+            "\n" +
+            "   Comment: 讀不到原始檔",
+        );
+        again.unmount();
+
+        serving(
+          `<p>前言</p>\n<img src=data:image/png;base64,${"A".repeat(10_000_000)}>\n<p>報價</p>\n<p>結語</p>\n`,
+        );
+        const large = await renderPage();
+        large.toggle();
+        large.fromPage({ ...OC, type: "ready" });
+        large.fromPage({ ...OC, type: "select", text: "報價", rect, before: "前言", after: "結語" });
+        fireEvent.click(screen.getByRole("button", { name: "加註解" }));
+        saveComposed("內嵌大圖");
+        fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(3));
+        expect(post.mock.calls[2][0].body).toBe(
+          "**Document comment**: [pr-702.html](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
+            "\n" +
+            "1. Where: line 3 of the HTML source\n" +
+            "   Original:\n" +
+            "   > 報價\n" +
+            "   Context: 前言【報價】結語\n" +
+            "\n" +
+            "   Comment: 內嵌大圖",
+        );
+      });
+
       it("tells the page which places carry comments whenever the draft changes, and asks it to show the place of a clicked comment", async () => {
         localStorage.setItem(
           "oc_doc_comments:att-aaaaaaaaaaaa",
@@ -1494,21 +1804,47 @@ describe("MarkdownPreviewOverlay", () => {
         expect(posted).toEqual([{ ...OC, type: "focus", id: "ac-AC-1" }]);
       });
 
-      it("sends place and whole-document comments as quotes naming the place, with markdown, tags and URLs in the page's names kept as plain text", async () => {
+      it("under a text comment and place comments stored before places had lines, one place tagged once in the page's source, one tagged twice, one only in a comment and a script, one absent with markdown, tags, URLs and quotes in its names, and a whole-document comment → one message whose items give the passage's line, the place's source line only where one tag holds it, the place's name and id as plain text, and the whole document, each place on its Where line alone", async () => {
         localStorage.setItem(
           "oc_doc_comments:att-aaaaaaaaaaaa",
           JSON.stringify([
-            { id: "c1", kind: "anchor", anchorId: "ac-AC-5", label: "AC-5：切到已結案 1 秒內可操作", comment: "「1 秒」怎麼量？" },
             {
-              id: "c2",
+              id: "c0",
+              excerpt: "切到已結案",
+              page: true,
+              before: "驗收條件 AC-5：",
+              after: " 1 秒內可操作 AC-6 AC-6 again",
+              comment: "這句",
+            },
+            { id: "c1", kind: "anchor", anchorId: "ac-AC-5", label: "AC-5：切到已結案 1 秒內可操作", comment: "「1 秒」怎麼量？" },
+            { id: "c2", kind: "anchor", anchorId: "ac-AC-6", label: "AC-6", comment: "哪一個" },
+            { id: "c3", kind: "anchor", anchorId: "ac-AC-7", label: "AC-7", comment: "腳本加的" },
+            {
+              id: "c4",
               kind: "anchor",
               anchorId: "x]`y",
-              label: "a [b](javascript:alert(1))\n**粗** _斜_ `碼` <img onerror=x> https://evil.example/p <https://x.example> xhttps://a.example _https://e.example HTTPS://u.example",
+              label: 'a [b](javascript:alert(1))\n**粗** _斜_ `碼` <img onerror=x> https://evil.example/p <https://x.example> xhttps://a.example _https://e.example HTTPS://u.example "q" (#z) \\"',
               comment: "怪名字",
             },
-            { id: "c3", kind: "document", comment: "流程圖字太小" },
+            { id: "c5", kind: "document", comment: "流程圖字太小" },
           ]),
         );
+        const source =
+          "<!doctype html>\n" +
+          "<h1>驗收條件</h1>\n" +
+          "<ul>\n" +
+          '<li data-oc-anchor="ac-AC-5"\n' +
+          '    data-oc-anchor-label="AC-5：切到已結案 1 秒內可操作">AC-5：切到已結案 1 秒內可操作</li>\n' +
+          '<li data-oc-anchor="ac-AC-6">AC-6</li>\n' +
+          '<li data-oc-anchor="ac-AC-6">AC-6 again</li>\n' +
+          "</ul>\n" +
+          '<!-- <p data-oc-anchor="ac-AC-7">舊</p> -->\n' +
+          "<script>document.body.insertAdjacentHTML(\"beforeend\", '<p data-oc-anchor=\"ac-AC-7\">新</p>');</script>\n";
+        globalThis.fetch = vi.fn(async (url: string) =>
+          url === "/api/chat/attachment/att-aaaaaaaaaaaa"
+            ? { ok: true, text: async () => source }
+            : { ok: false, status: 404, text: async () => "" },
+        ) as unknown as typeof fetch;
         const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
         const { toggle } = await renderPage();
         toggle();
@@ -1518,31 +1854,82 @@ describe("MarkdownPreviewOverlay", () => {
         expect(body).toBe(
           "**Document comment**: [pr-702.html](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
             "\n" +
-            "1. Original:\n" +
-            "   > Location: AC-5：切到已結案 1 秒內可操作 (#ac-AC-5)\n" +
+            "1. Where: line 5 of the HTML source\n" +
+            "   Original:\n" +
+            "   > 切到已結案\n" +
+            "   Context: 驗收條件 AC-5：【切到已結案】 1 秒內可操作 AC-6 AC-6 again\n" +
+            "\n" +
+            "   Comment: 這句\n" +
+            "\n" +
+            '2. Where: line 4 of the HTML source, block "AC-5：切到已結案 1 秒內可操作" (#ac-AC-5)\n' +
             "\n" +
             "   Comment: 「1 秒」怎麼量？\n" +
             "\n" +
-            "2. Original:\n" +
-            "   > Location: a \\[b\\](javascript:alert(1)) \\*\\*粗\\*\\* \\_斜\\_ \\`碼\\` \\<img onerror=x\\> https\\://evil.example/p \\<https\\://x.example\\> xhttps\\://a.example \\_https\\://e.example HTTPS\\://u.example (#x\\]\\`y)\n" +
+            '3. Where: block "AC-6" (#ac-AC-6)\n' +
+            "\n" +
+            "   Comment: 哪一個\n" +
+            "\n" +
+            '4. Where: block "AC-7" (#ac-AC-7)\n' +
+            "\n" +
+            "   Comment: 腳本加的\n" +
+            "\n" +
+            '5. Where: block "a \\[b\\](javascript:alert(1)) \\*\\*粗\\*\\* \\_斜\\_ \\`碼\\` \\<img onerror=x\\> https\\://evil.example/p \\<https\\://x.example\\> xhttps\\://a.example \\_https\\://e.example HTTPS\\://u.example \\"q\\" (#z) \\\\\\"" (#x\\]\\`y)\n' +
             "\n" +
             "   Comment: 怪名字\n" +
             "\n" +
-            "3. Original:\n" +
-            "   > Whole document\n" +
+            "6. Where: whole document\n" +
             "\n" +
             "   Comment: 流程圖字太小",
         );
         const bubble = render(<Markdown source={body} breaks />).container;
-        expect([...bubble.querySelectorAll("ol > li > blockquote")].map((q) => q.textContent)).toEqual([
-          "Location: AC-5：切到已結案 1 秒內可操作 (#ac-AC-5)",
-          "Location: a [b](javascript:alert(1)) **粗** _斜_ `碼` <img onerror=x> https://evil.example/p <https://x.example> xhttps://a.example _https://e.example HTTPS://u.example (#x]`y)",
-          "Whole document",
+        expect([...bubble.querySelectorAll("ol > li")].map((li) => li.textContent)).toEqual([
+          "Where: line 5 of the HTML sourceOriginal:切到已結案Context: 驗收條件 AC-5：【切到已結案】 1 秒內可操作 AC-6 AC-6 againComment: 這句",
+          'Where: line 4 of the HTML source, block "AC-5：切到已結案 1 秒內可操作" (#ac-AC-5)Comment: 「1 秒」怎麼量？',
+          'Where: block "AC-6" (#ac-AC-6)Comment: 哪一個',
+          'Where: block "AC-7" (#ac-AC-7)Comment: 腳本加的',
+          'Where: block "a [b](javascript:alert(1)) **粗** _斜_ `碼` <img onerror=x> https://evil.example/p <https://x.example> xhttps://a.example _https://e.example HTTPS://u.example "q" (#z) \\"" (#x]`y)Comment: 怪名字',
+          "Where: whole documentComment: 流程圖字太小",
         ]);
-        expect([...bubble.querySelectorAll("blockquote p *")].map((el) => el.outerHTML)).toEqual([]);
+        expect([...bubble.querySelectorAll("ol > li *")].map((el) => el.tagName)).not.toContain("A");
       });
 
-      it("runs the page script `ocagent upload --help` prints: comment mode outlines marked places, a click on one is a pick, selected text is reported and a click ending a selection, even on a link in a marked place, neither navigates nor picks, commented and focused places are marked, and outside comment mode a click is the page's own", async () => {
+      it("under only place comments and no text comment, one place tagged once in the page's source → the page's source is read and that place's Where line gives its source line", async () => {
+        localStorage.setItem(
+          "oc_doc_comments:att-aaaaaaaaaaaa",
+          JSON.stringify([
+            { id: "c1", kind: "anchor", anchorId: "ac-AC-2", label: "AC-2", comment: "怎麼驗" },
+            { id: "c2", kind: "anchor", anchorId: "ac-AC-9", label: "AC-9", comment: "腳本加的" },
+          ]),
+        );
+        const source =
+          "<!doctype html>\n" +
+          "<h1>驗收條件</h1>\n" +
+          '<p data-oc-anchor="ac-AC-1">AC-1</p>\n' +
+          '<p data-oc-anchor="ac-AC-2">AC-2</p>\n';
+        globalThis.fetch = vi.fn(async (url: string) =>
+          url === "/api/chat/attachment/att-aaaaaaaaaaaa"
+            ? { ok: true, text: async () => source }
+            : { ok: false, status: 404, text: async () => "" },
+        ) as unknown as typeof fetch;
+        const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
+        const { toggle } = await renderPage();
+        toggle();
+        fireEvent.click(screen.getByRole("button", { name: "送出給 AI" }));
+        await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+        expect(post.mock.calls[0][0].body).toBe(
+          "**Document comment**: [pr-702.html](/api/chat/attachment/att-aaaaaaaaaaaa)\n" +
+            "\n" +
+            '1. Where: line 4 of the HTML source, block "AC-2" (#ac-AC-2)\n' +
+            "\n" +
+            "   Comment: 怎麼驗\n" +
+            "\n" +
+            '2. Where: block "AC-9" (#ac-AC-9)\n' +
+            "\n" +
+            "   Comment: 腳本加的",
+        );
+      });
+
+      it("runs the page script `ocagent upload --help` prints: comment mode outlines marked places, a click on one is a pick, selected text is reported (with the text around it when that can be read) and a click ending a selection, even on a link in a marked place, neither navigates nor picks, commented and focused places are marked, and outside comment mode a click is the page's own", async () => {
         const { frame, toggle } = await renderPage();
         const page = frame.contentWindow! as Window & typeof globalThis;
         const doc = frame.contentDocument!;
@@ -1566,6 +1953,7 @@ describe("MarkdownPreviewOverlay", () => {
           if (!doc.documentElement) doc.append(doc.createElement("html"));
           doc.documentElement.replaceChildren(doc.createElement("head"), doc.createElement("body"));
           doc.body.innerHTML =
+            `<h1>${"一二三四五六七八九十".repeat(7)}</h1>` +
             '<p data-oc-anchor="ac-AC-1" data-oc-anchor-label="AC-1：忙碌">AC-1</p>' +
             '<p data-oc-anchor="ac-AC-2"><a href="#ac-2">AC-2</a></p><p id="plain">說明</p>';
           const script = doc.createElement("script");
@@ -1615,6 +2003,21 @@ describe("MarkdownPreviewOverlay", () => {
           expect(fireEvent.click(link)).toBe(false);
           await settle();
           expect([...new Set(fromScript)]).toEqual(["select"]);
+          expect(selections.at(-1)).toEqual({
+            ...OC,
+            type: "select",
+            text: "AC-2",
+            rect: { left: 5, top: 6, width: 30, height: 10 },
+            before: `五六七八九十${"一二三四五六七八九十".repeat(5)}AC-1`,
+            after: "說明",
+          });
+          const comparePoint = page.Range.prototype.comparePoint;
+          page.Range.prototype.comparePoint = () => {
+            throw new page.DOMException("gone", "WrongDocumentError");
+          };
+          fireEvent.mouseUp(link);
+          page.Range.prototype.comparePoint = comparePoint;
+          await settle();
           expect(selections.at(-1)).toEqual({
             ...OC,
             type: "select",
