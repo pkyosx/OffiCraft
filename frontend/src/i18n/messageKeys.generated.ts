@@ -1810,6 +1810,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "tasks.assigneeLabel",
   "tasks.blockedByLabel",
   "tasks.blockedByMissingSuffix",
+  "tasks.builtinTypeName.githubDiscussions",
   "tasks.builtinTypeName.remoteAccess",
   "tasks.builtinTypeName.roleDesign",
   "tasks.builtinTypeName.taskManualDesign",

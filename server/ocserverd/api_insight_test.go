@@ -31,6 +31,8 @@ Mark the items awaiting an Owner ruling explicitly and leave them to the Owner t
 
 When remote access needs to be opened (the Owner wants to reach the console from somewhere other than this computer), create a task with the built-in task manual "Allow remote connections" and execute it following the manual's steps.
 
+When the Owner runs into a problem with OffiCraft itself, wants to suggest a feature, or wants to talk with the OffiCraft team and other users, create a task with the built-in task manual "Post to GitHub Discussions" and execute it following the manual's steps.
+
 # Operations Guide Point of Contact
 
 ## Explaining how to use OffiCraft
@@ -56,7 +58,7 @@ When remote access needs to be opened (the Owner wants to reach the console from
 			t.Fatal("foldInsightDTO(seed) = nil")
 		}
 		apiWantValue(t, "dto", apiTestJSONOf(t, got), map[string]any{
-			"size_chars":     4167,
+			"size_chars":     4430,
 			"cap_chars":      37500,
 			"role_key":       "assistant",
 			"text":           assistantInsightSeed,
@@ -100,7 +102,7 @@ When remote access needs to be opened (the Owner wants to reach the console from
 			t.Fatalf("foldInsightDTO(tombstoned): %v", err)
 		}
 		apiWantValue(t, "dto", apiTestJSONOf(t, got), map[string]any{
-			"size_chars":     4167,
+			"size_chars":     4430,
 			"cap_chars":      37500,
 			"role_key":       "assistant",
 			"text":           assistantInsightSeed,
@@ -350,9 +352,9 @@ func TestHandleResetInsightApiInsightRoleKeyResetPost(t *testing.T) {
 			"role_key":   "assistant",
 			"is_default": true,
 			"has_seed":   true,
-			"size_chars": 4167,
+			"size_chars": 4430,
 			"cap_chars":  37500,
-			"sha256":     "ba6c605278912ee1fe2b6446f6ae5df572a742ea656b45de83075ef478ca1d42",
+			"sha256":     "eabfba6bdd2844766d9dc8cb1cbacd0fe9510fd1fb2fb0399df3cb82fc403891",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
@@ -383,9 +385,9 @@ func TestHandleResetInsightApiInsightRoleKeyResetPost(t *testing.T) {
 			"role_key":   "assistant",
 			"is_default": true,
 			"has_seed":   true,
-			"size_chars": 4167,
+			"size_chars": 4430,
 			"cap_chars":  37500,
-			"sha256":     "ba6c605278912ee1fe2b6446f6ae5df572a742ea656b45de83075ef478ca1d42",
+			"sha256":     "eabfba6bdd2844766d9dc8cb1cbacd0fe9510fd1fb2fb0399df3cb82fc403891",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   1,
@@ -478,9 +480,9 @@ func TestInsightReceiptOf(t *testing.T) {
 			"role_key":   "assistant",
 			"is_default": true,
 			"has_seed":   true,
-			"size_chars": 4167,
+			"size_chars": 4430,
 			"cap_chars":  37500,
-			"sha256":     "ba6c605278912ee1fe2b6446f6ae5df572a742ea656b45de83075ef478ca1d42",
+			"sha256":     "eabfba6bdd2844766d9dc8cb1cbacd0fe9510fd1fb2fb0399df3cb82fc403891",
 		})
 	})
 
