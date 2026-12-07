@@ -820,8 +820,10 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 	if runtime != nil {
 		entry["runtime"] = *runtime
 	}
-	if cost != nil {
+	if storedIat, had := entry[costIatKey].(float64); cost != nil && (!had || callerIat(r) >= storedIat) {
 		entry["cost"] = *cost
+		entry[costIatKey] = callerIat(r)
+		s.settleCostBaseline(agentID, *cost)
 	}
 	if effort != nil {
 		entry["effort"] = *effort
@@ -1235,7 +1237,7 @@ func (s *apiServer) HandleGetMonitoringApiMonitoringGet(w http.ResponseWriter, r
 			return
 		}
 		effort := m.ActualEffort
-		rt := foldActorRuntime(entry, gauge[m.ID], m.BankedCost, m.Runtime)
+		rt := foldActorRuntime(entry, gauge[m.ID], m.BankedCost, m.SessionCostBanked, m.Runtime)
 		sessions = append(sessions, monitoringSessionDTO{
 			ID:   m.ID,
 			Name: m.Name,

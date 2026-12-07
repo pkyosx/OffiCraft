@@ -1865,6 +1865,27 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 		reporter.wantFrames(memberFrame)
 	})
 
+	t.Run("a cost report on the previous session's credential after the new session has reported is dropped, so nothing the previous session banked is banked again", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		previous := infraTestPreviousSessionToken(t, api, "kip")
+		infraTestReportCost(t, h, previous, 4)
+		api.onLastDisconnect("kip")
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 0.5)
+
+		infraTestReportCost(t, h, previous, 5.2)
+
+		if got := infraTestCostSum(t, h, owner, "kip"); got != 4.5 {
+			t.Fatalf("the cockpit sums to %v, want 4 + the new session's 0.5", got)
+		}
+		infraTestReportWaking(t, h, agent)
+		infraTestReportCost(t, h, agent, 2)
+		api.onLastDisconnect("kip")
+		if got := infraTestMember(t, d, "kip").BankedCost; got != 6 {
+			t.Fatalf("want 4 + the new session's 2 banked, got %v", got)
+		}
+	})
+
 	t.Run("a refused report fans nothing", func(t *testing.T) {
 		api, h, _, _ := newAPITestServer(t)
 		agent := apiTestAgentToken(t, api, "mira", "")
@@ -2562,6 +2583,36 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 				"limit_reached": nil,
 			}},
 		})
+	})
+
+	t.Run("a session's cost stays its whole figure and banked_cost the earlier sessions' across a drop, a resume and a station crash, counting nothing twice", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		agent := apiTestAgentToken(t, api, "kip", "")
+		infraTestReportCost(t, h, agent, 3)
+		api.onLastDisconnect("kip")
+		infraTestReportWaking(t, h, agent)
+		kip := func(h http.Handler, cost, banked any) {
+			t.Helper()
+			status, data := apiJSON(t, h, "GET", "/api/monitoring", owner, "")
+			if status != 200 {
+				t.Fatalf("want 200, got %d (%v)", status, data)
+			}
+			want := apiTestMonitoringSession("kip", "Kip", "")
+			want["cost"] = cost
+			want["banked_cost"] = banked
+			apiWantBody(t, apiTestSessionsByID(t, data, "mira", "kip", "m-server-self")["kip"], want)
+		}
+
+		infraTestReportCost(t, h, agent, 5)
+		kip(h, 5, 3)
+		api.onLastDisconnect("kip")
+		kip(h, nil, 8)
+		infraTestReportCost(t, h, agent, 8)
+		kip(h, 8, 3)
+		_, h, _, _ = apiTestStackOn(t, d, true)
+		kip(h, nil, 8)
+		infraTestReportCost(t, h, agent, 9)
+		kip(h, 9, 3)
 	})
 
 	t.Run("a live contractor answers 200 with one session row and one more agent on its machine", func(t *testing.T) {
