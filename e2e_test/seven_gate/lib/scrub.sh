@@ -136,7 +136,7 @@ sg_scrub_assert() {
   after="$(sg_scrub_env printenv 2>/dev/null)"
   for needle in "$@"; do
     [[ -n "$needle" ]] || continue
-    printf '%s' "$before" | grep -qF -- "$needle" && control=$(( control + 1 ))
+    printf '%s' "$before" | grep -cF -- "$needle" >/dev/null && control=$(( control + 1 ))
   done
   if [[ "$control" -lt 1 ]]; then
     echo "[seven_gate] FATAL: the environment scrub's POSITIVE CONTROL found none of the harness secrets in this process's own environment. Either they were never passed, or this check cannot see them — and in both cases a clean scan below would prove nothing. Refusing to spawn." >&2
@@ -144,7 +144,7 @@ sg_scrub_assert() {
   fi
   for needle in "$@"; do
     [[ -n "$needle" ]] || continue
-    if printf '%s' "$after" | grep -qF -- "$needle"; then
+    if printf '%s' "$after" | grep -cF -- "$needle" >/dev/null; then
       leaked=$(( leaked + 1 ))
       echo "[seven_gate] FATAL: a harness secret SURVIVES into the environment the agent would inherit. run.sh → actor → warden → tmux is one inheritance chain, so this value would be one \`env\` away from the agent, and for ②⑧⑨ that is an answer — a green from a blind agent looks exactly like a real one." >&2
     fi

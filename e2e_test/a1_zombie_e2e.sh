@@ -511,13 +511,13 @@ STOP_LINE_NO="$(grep -nF 'zombie takeover: START clobbered a live presence-deaf 
 [[ -n "$STOP_LINE_NO" ]] \
   || fail_stage "PROOF① FAIL: verbatim 'zombie takeover: ... robust stop to reap it before respawn' marker absent from the reconcile window ($RECON_SNAPSHOT)"
 # The STOP line must be for the TARGET and be a command=stop line.
-sed -n "${STOP_LINE_NO}p" "$RECON_SNAPSHOT" | grep -qE "$TARGET_AGENT: desired=online command=stop — zombie takeover:" \
+sed -n "${STOP_LINE_NO}p" "$RECON_SNAPSHOT" | grep -cE "$TARGET_AGENT: desired=online command=stop — zombie takeover:" >/dev/null \
   || fail_stage "PROOF① FAIL: the zombie-takeover STOP line is not attributed to TARGET '$TARGET_AGENT' with command=stop (line $STOP_LINE_NO)"
 # A clobber-window START must PRECEDE the STOP (the START that bounced), and a
 # clean START must FOLLOW it (the respawn onto the reaped slot).
-head -n "$STOP_LINE_NO" "$RECON_SNAPSHOT" | grep -qE "$TARGET_AGENT: desired=online command=start" \
+head -n "$STOP_LINE_NO" "$RECON_SNAPSHOT" | grep -cE "$TARGET_AGENT: desired=online command=start" >/dev/null \
   || fail_stage "PROOF① FAIL: no TARGET command=start line PRECEDING the takeover STOP (the clobber-triggering START is missing)"
-tail -n "+$((STOP_LINE_NO + 1))" "$RECON_SNAPSHOT" | grep -qE "$TARGET_AGENT: desired=online command=start" \
+tail -n "+$((STOP_LINE_NO + 1))" "$RECON_SNAPSHOT" | grep -cE "$TARGET_AGENT: desired=online command=start" >/dev/null \
   || fail_stage "PROOF① FAIL: no TARGET command=start line FOLLOWING the takeover STOP (the clean respawn START is missing)"
 log "PROOF① OK: reconcile log shows START(clobber) → zombie-takeover STOP → START(clean) for $TARGET_AGENT (STOP at window line $STOP_LINE_NO)"
 sed -n "${STOP_LINE_NO}p" "$RECON_SNAPSHOT" | sed 's/^/[a1-zombie] proof①| /' >&2

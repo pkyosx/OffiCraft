@@ -332,7 +332,7 @@ done
 # also true of a set that no longer contains it. This line is what makes putting
 # the exclusion back — without putting the shape rule back — go red.
 for lane in e2e_test/tests_guard/run.sh bin/tests/run.sh conformance/run.sh bin/build-bindist bin/release; do
-  if printf '%s\n' "$SCAN_SET" | grep -qFx "$lane"; then
+  if printf '%s\n' "$SCAN_SET" | grep -cFx "$lane" >/dev/null; then
     ok "lane scan covers $lane"
   else
     bad "lane scan covers $lane (scanned $SCANNED files)"

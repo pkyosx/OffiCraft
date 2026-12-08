@@ -317,12 +317,12 @@ grep -q 'coexist' "$GLOG" && ok "namespace-mode guard logs coexistence" || bad "
 
 # ── 4) detection fires on a member-* session on the canonical socket ──────────
 rc="$(SHIM_WARDEN=0 SHIM_LISTEN_PORTS="" SHIM_SESSIONS="member-m-abc123" \
-      run_snippet 'oc_detect_live_canonical_fleet | grep -q "canonical tmux socket"')"
+      run_snippet 'oc_detect_live_canonical_fleet | grep -c "canonical tmux socket" >/dev/null')"
 check "member-* on canonical socket is detected" "0" "$rc"
 
 # ── 5) detection fires on a canonical-port listener (port from CANON_PORT) ───
 rc="$(SHIM_WARDEN=0 SHIM_LISTEN_PORTS="$CANON_PORT" SHIM_SESSIONS="" \
-      run_snippet "oc_detect_live_canonical_fleet | grep -q 'serve port $CANON_PORT'")"
+      run_snippet "oc_detect_live_canonical_fleet | grep -c 'serve port $CANON_PORT' >/dev/null")"
 check "canonical $CANON_PORT listener is detected" "0" "$rc"
 
 # ── 6) detection is EMPTY on a clean host ────────────────────────────────────
@@ -1077,10 +1077,10 @@ H_CLEAN="$(e1dd_home clean)"; H_RESIDUE="$(e1dd_home residue)"
 
 # 19a) DETECTION — the two questions, asked separately.
 rc="$(TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$PROD_UUID" \
-      run_snippet 'oc_detect_prod_host | grep -q "^identity:"')"
+      run_snippet 'oc_detect_prod_host | grep -c "^identity:" >/dev/null')"
 check "identity guard fires on a known production hardware UUID (even with a clean disk)" "0" "$rc"
 rc="$(TEST_HOME="$H_RESIDUE" SHIM_HW_UUID="$DISPOSABLE_UUID" \
-      run_snippet 'oc_detect_prod_host | grep -q "^residue:"')"
+      run_snippet 'oc_detect_prod_host | grep -c "^residue:" >/dev/null')"
 check "residue guard fires on an existing server tree (even on an unknown machine)" "0" "$rc"
 rc="$(TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$DISPOSABLE_UUID" \
       run_snippet 'out="$(oc_detect_prod_host)"; [[ -z "$out" ]]')"
@@ -1090,7 +1090,7 @@ check "detection is EMPTY on a disposable machine with no server tree" "0" "$rc"
 # exists at all: a production station whose server is STOPPED and whose disk is
 # still bare (freshly provisioned) — every liveness signal silent.
 rc="$(TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$PROD_UUID" SHIM_WARDEN=0 SHIM_LISTEN_PORTS="" SHIM_SESSIONS="" \
-      run_snippet 'OC_NS=""; oc_live_fleet_guard && oc_detect_prod_host | grep -q "^identity:"')"
+      run_snippet 'OC_NS=""; oc_live_fleet_guard && oc_detect_prod_host | grep -c "^identity:" >/dev/null')"
 check "a production station with NOTHING running is still recognised as production" "0" "$rc"
 
 # 19a') ADDRESSING — the guard must not be steerable by OC_SERVER_ROOT. That env
@@ -1098,7 +1098,7 @@ check "a production station with NOTHING running is still recognised as producti
 # override would aim the guard at an empty directory while the deletion still
 # landed on the real tree. This is the difference between a guard and a flag.
 rc="$(TEST_HOME="$H_RESIDUE" OC_SERVER_ROOT="$SHIMDIR/decoy" SHIM_HW_UUID="$DISPOSABLE_UUID" \
-      run_snippet 'SERVER_ROOT="$OC_SERVER_ROOT"; oc_detect_prod_host | grep -q "^residue:"')"
+      run_snippet 'SERVER_ROOT="$OC_SERVER_ROOT"; oc_detect_prod_host | grep -c "^residue:" >/dev/null')"
 check "OC_SERVER_ROOT cannot steer the prod-host guard away from the real tree" "0" "$rc"
 
 # 19b) THE GATE — refusals happen, and they happen BEFORE any mutation. Each case
@@ -3067,7 +3067,7 @@ done < <(find -L "$SG_DIR" -name '*.sh' -type f | sort)
 # …and the files that ONLY a paid run executes are named, so a future narrowing
 # of the walk cannot quietly drop the expensive ones.
 for _sg_varmust in actors/live.sh lib/ownedkill.sh lib/scrub.sh; do
-  printf '%s\n' "${SG_VARFILES[@]}" | grep -Fqx "$SG_DIR/$_sg_varmust" \
+  printf '%s\n' "${SG_VARFILES[@]}" | grep -Fcx "$SG_DIR/$_sg_varmust" >/dev/null \
     && ok "seven_gate: …including $_sg_varmust (CI never runs it; a typo there only ever surfaces on a paid run)" \
     || bad "seven_gate: $_sg_varmust is not in varcheck's reach — a one-letter typo there dies mid-run, after the money is spent"
 done

@@ -537,7 +537,7 @@ test-e2e-isolation-guard:
 	fi; \
 	log="$$(mktemp -t oc-tests-guard.XXXXXX)"; \
 	bash "$$tg" 2>&1 | tee "$$log"; \
-	if ! tail -n 1 "$$log" | grep -qFx '[tests_guard] all green'; then \
+	if ! tail -n 1 "$$log" | grep -cFx '[tests_guard] all green' >/dev/null; then \
 	  echo "FAIL — tests_guard exited 0 but its last line is not '[tests_guard] all green'."; \
 	  echo "A green rc with the marker missing means the suite was truncated."; \
 	  tail -n 3 "$$log"; \

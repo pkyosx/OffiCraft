@@ -221,7 +221,7 @@ mk_fixture "$WORK/clean.yml" "bash bin/run-checks.sh lint-ts test-frontend-unit"
 if scan "$WORK/mutant.yml" "$WORK/mutant.records"; then
   hits="$(grep $'^BAREMAKE\t' "$WORK/mutant.records" || true)"
   n=$([[ -z "$hits" ]] && echo 0 || printf '%s\n' "$hits" | wc -l | tr -d ' ')
-  if [[ "$n" -eq 1 ]] && printf '%s' "$hits" | grep -q 'fixture-gate'; then
+  if [[ "$n" -eq 1 ]] && printf '%s' "$hits" | grep -c 'fixture-gate' >/dev/null; then
     ok "control — a gate cell running a bare \`make\` is flagged, exactly once and by name (fixture-gate)"
   else
     bad "control — a gate cell running a bare \`make\` produced $n finding(s) instead of exactly 1 naming fixture-gate; this scan cannot be trusted to catch the real thing"

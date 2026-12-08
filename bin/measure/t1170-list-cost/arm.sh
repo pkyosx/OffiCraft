@@ -83,7 +83,7 @@ teardown() {
     echo "[arm] reclaiming stray $stray (argv is $WORK/ocserverd — provably ours)" >&2
     _stop_pid "$stray"
   done
-  if ps -A -o command= 2>/dev/null | grep -qF "$WORK/ocserverd"; then
+  if ps -A -o command= 2>/dev/null | grep -cF "$WORK/ocserverd" >/dev/null; then
     echo "[arm] WARN: a process still names $WORK/ocserverd" >&2
   else
     echo "[arm] teardown clean — no process names $WORK/ocserverd" >&2

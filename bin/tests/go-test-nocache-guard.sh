@@ -250,7 +250,7 @@ fi
 # recipe. A rename/refactor that moves the gate elsewhere breaks this and demands
 # a look — which is exactly what happened in T-4d88, when the flag moved out of
 # bin/ci.sh and this guard was still pinned to it.
-if printf '%s\n' "$ALL_SITES" | grep -q "^$GATE_LABEL	"; then
+if printf '%s\n' "$ALL_SITES" | grep -c "^$GATE_LABEL	" >/dev/null; then
   ok "scan covers $GATE_LABEL (the CI go-test gate)"
 else
   bad "scan covers $GATE_LABEL (the CI go-test gate) — sites seen: $(printf '%s\n' "$ALL_SITES" | cut -f1 | sort -u | tr '\n' ' ')"
