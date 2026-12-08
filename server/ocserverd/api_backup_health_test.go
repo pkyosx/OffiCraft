@@ -20,11 +20,11 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs": 21600,
+			"backup_interval_secs": 86400,
 			"status":               "unknown",
 			"code":                 "",
 			"detail":               "backup health is not being watched on this server",
-			"stale_after_secs":     43200,
+			"stale_after_secs":     172800,
 		})
 		dashboard.wantFrames()
 	})
@@ -39,11 +39,11 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs": 21600,
+			"backup_interval_secs": 86400,
 			"status":               "unknown",
 			"code":                 "",
 			"detail":               "the backup watchdog has not reported yet",
-			"stale_after_secs":     43200,
+			"stale_after_secs":     172800,
 		})
 		dashboard.wantFrames()
 	})
@@ -63,14 +63,14 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs":   21600,
+			"backup_interval_secs":   86400,
 			"status":                 "healthy",
 			"code":                   "",
 			"detail":                 "",
 			"checked_ts":             1788000000,
 			"newest_backup_ts":       1787990000,
 			"newest_backup_age_secs": 10000,
-			"stale_after_secs":       43200,
+			"stale_after_secs":       172800,
 		})
 		dashboard.wantFrames()
 	})
@@ -91,7 +91,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs":   21600,
+			"backup_interval_secs":   86400,
 			"status":                 "unhealthy",
 			"code":                   "stale",
 			"detail":                 "the newest scheduled backup is too old",
@@ -99,7 +99,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			"checked_ts":             1788000000,
 			"newest_backup_ts":       1787990000,
 			"newest_backup_age_secs": 10000,
-			"stale_after_secs":       43200,
+			"stale_after_secs":       172800,
 		})
 		dashboard.wantFrames()
 	})
@@ -123,7 +123,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs":     21600,
+			"backup_interval_secs":     86400,
 			"next_scheduled_backup_ts": apiAnyNumber,
 			"backup_pools": []any{
 				map[string]any{
@@ -159,7 +159,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			"status":           "unknown",
 			"code":             "",
 			"detail":           "the backup watchdog has not reported yet",
-			"stale_after_secs": 43200,
+			"stale_after_secs": 172800,
 		})
 		dashboard.wantFrames()
 	})
@@ -176,7 +176,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs": 21600,
+			"backup_interval_secs": 86400,
 			"backup_pools": []any{
 				map[string]any{"pool": "routine", "backup_count": nil, "backups": nil, "oldest_backup_ts": nil},
 				map[string]any{"pool": "premigration", "backup_count": nil, "backups": nil, "oldest_backup_ts": nil},
@@ -184,7 +184,7 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			"status":           "unknown",
 			"code":             "",
 			"detail":           "the backup watchdog has not reported yet",
-			"stale_after_secs": 43200,
+			"stale_after_secs": 172800,
 		})
 		dashboard.wantFrames()
 	})
@@ -222,11 +222,11 @@ func TestHandleGetBackupHealthApiBackupHealthGet(t *testing.T) {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		apiWantBody(t, data, map[string]any{
-			"backup_interval_secs": 21600,
+			"backup_interval_secs": 86400,
 			"status":               "unknown",
 			"code":                 "",
 			"detail":               "backup health is not being watched on this server",
-			"stale_after_secs":     43200,
+			"stale_after_secs":     172800,
 		})
 	})
 }

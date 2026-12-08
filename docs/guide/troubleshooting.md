@@ -212,7 +212,7 @@ A normal stop has no time limit; the server keeps waiting for the member to fini
 
 ### Where to see backup health
 
-The studio backs up its database automatically every 6 hours. The backup status is in "Backup health" under Settings › System update & backup:
+The studio backs up its database automatically once a day. The backup status is in "Backup health" under Settings › System update & backup:
 
 | Status | Meaning |
 | --- | --- |
@@ -231,7 +231,7 @@ There are two ways to make a complete backup:
 - **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a restorable `.db` file in `~/.officraft/server/data/backups/`. A separate `.git-sha` sidecar may record the build version for display; restore the `.db` file only. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
 - **Copy after stopping**: after the server stops, copy all three files together, or copy the whole `data` folder.
 
-Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade), or `manual`. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to "Backups kept" copies (Settings › Advanced settings; default 5, range 1–20), and any beyond that are permanently deleted when the next backup finishes.
+Automatic backups go into the same `backups/` folder, named `officraft-<UTC time>-<kind>.db`, where the kind is `scheduled`, `premigration` (before an upgrade), or `manual`. Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to "Backups kept" copies (Settings › Advanced settings; default 2, range 1–20), and any beyond that are permanently deleted when the next backup finishes.
 
 ### Take vault.key with you when you change computers
 

@@ -709,20 +709,20 @@ const MOCK_WIRE_BACKUP_HEALTH: WireBackupHealth = {
   status: "healthy",
   code: "",
   // A healthy server sends an EMPTY detail (it has no failure to explain) and
-  // a window of backupStaleFactor(2) x backupInterval(6h) = 43200s. Inventing
+  // a window of backupStaleFactor(2) x backupInterval(24h) = 172800s. Inventing
   // other numbers here would make the mock world teach a shape production
   // cannot produce — the mock exists to be indistinguishable, not decorative.
   detail: "",
   newest_backup_ts: 1785600000,
   newest_backup_age_secs: 720,
-  stale_after_secs: 43200,
-  backup_interval_secs: 21600,
+  stale_after_secs: 172800,
+  backup_interval_secs: 86400,
   next_scheduled_backup_ts: null,
   backup_pools: [
     {
       pool: "routine",
-      backup_count: 3,
-      oldest_backup_ts: 1785340800,
+      backup_count: 2,
+      oldest_backup_ts: 1785513600,
       backups: [
         {
           backup_ts: 1785600000,
@@ -734,7 +734,6 @@ const MOCK_WIRE_BACKUP_HEALTH: WireBackupHealth = {
           backup_type: "manual",
           server_git_sha: "a34cd01",
         },
-        { backup_ts: 1785340800, backup_type: "scheduled", server_git_sha: null },
       ],
     },
     {

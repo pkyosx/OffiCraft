@@ -42,8 +42,8 @@ function healthy(): BackupHealthView {
     detail: "",
     newestBackupTs: 1785600000,
     newestBackupAgeSecs: 3600,
-    staleAfterSecs: 43200,
-    backupIntervalSecs: 21600,
+    staleAfterSecs: 172800,
+    backupIntervalSecs: 86400,
     nextScheduledBackupTs: 1785626100,
     backupPools: [
       {
@@ -158,8 +158,10 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
     );
 
     expect(
-      screen.getByTestId("set-backup-interval").textContent,
-    ).toContain("6h");
+      screen
+        .getByTestId("set-backup-interval")
+        .querySelector(".sw-backup__metric-value")?.textContent,
+    ).toBe("1d");
     expect(screen.getByText(b.retentionCleanupHint)).toBeTruthy();
     expect(
       screen
@@ -268,7 +270,11 @@ describe("設定 › 系統更新與備份 · 備份健康", () => {
         .getByTestId("set-backup-file-premigration-1")
         .querySelector(".sw-backup__file-unrecorded")?.textContent,
     ).toBe(b.serverVersionUnrecorded);
-    expect(screen.getByTestId("set-backup-threshold").textContent).toContain("12h");
+    expect(
+      screen
+        .getByTestId("set-backup-threshold")
+        .querySelector(".sw-backup__value")?.textContent,
+    ).toBe("2d");
     expect(screen.getByText(b.failureThresholdHint)).toBeTruthy();
   });
 

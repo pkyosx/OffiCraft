@@ -2961,7 +2961,7 @@ HAPPY: dict[str, Happy] = {
         check=lambda _c, r: _expect(
             r,
             lambda d: d["status"] == "unknown"
-            and d["stale_after_secs"] == 43200,
+            and d["stale_after_secs"] == 172800,
         ),
     ),
     # ── display-name overlays ────────────────────────────────────────────────

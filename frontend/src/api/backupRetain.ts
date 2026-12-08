@@ -15,17 +15,17 @@
 //     measured on the studio's own machine, 19 backups on 2026-08-19 and 4 on
 //     2026-08-24. A label that implies a fixed time depth is a lie.
 //   - N IS PER POOL, NOT PER DIRECTORY. Routine backups (scheduled + manual)
-//     and pre-migration backups hold separate quotas, so N = 5 keeps up to TEN
+//     and pre-migration backups hold separate quotas, so N keeps up to 2 × N
 //     files. A label that implies the directory holds N files is a lie.
 //
 // Both are said out loud in the settings copy (i18n `settings.backupRetainSub`)
 // rather than only here, because the person who has to know is the one turning
 // the knob, not the one reading this file.
 
-/** The shipped default — the owner's number from 2026-07-31 (T-ada9). Used only
- * as the fallback for a caller with no server value yet; the number in force
- * always arrives on GET /api/settings. */
-export const BACKUP_RETAIN_DEFAULT = 5;
+/** The shipped default — the owner's number. Used only as the fallback for a
+ * caller with no server value yet; the number in force always arrives on
+ * GET /api/settings. */
+export const BACKUP_RETAIN_DEFAULT = 2;
 
 /** The adjustable range, mirroring the server's 422. The floor is 1 (0 would
  * delete the snapshot that was just taken); the ceiling is a disk budget —

@@ -386,36 +386,36 @@ func TestDecideBackupHealth(t *testing.T) {
 			want:      backupHealthState{CheckedTS: 1788868800, NewestBackupTS: 1788865200},
 		},
 		{
-			name:     "no backup inside the grace window stays unknown",
-			baseline: now.Add(-11 * time.Hour),
+			name:     "no backup at the very end of the grace window stays unknown",
+			baseline: now.Add(-48 * time.Hour),
 			want:     backupHealthState{CheckedTS: 1788868800},
 		},
 		{
 			name:     "no backup beyond the grace window is never ran",
-			baseline: now.Add(-12*time.Hour - time.Minute),
+			baseline: now.Add(-48*time.Hour - time.Minute),
 			want: backupHealthState{
 				Code:      "never_ran",
-				Detail:    "no scheduled backup has ever landed (watching for 12h1m0s)",
+				Detail:    "no scheduled backup has ever landed (watching for 48h1m0s)",
 				CheckedTS: 1788868800,
 			},
 		},
 		{
 			name:      "backup exactly at the freshness boundary stays healthy",
 			baseline:  now.Add(-time.Hour),
-			newest:    time.Date(2026, 9, 8, 0, 0, 0, 0, time.UTC),
+			newest:    time.Date(2026, 9, 6, 12, 0, 0, 0, time.UTC),
 			hasNewest: true,
-			want:      backupHealthState{CheckedTS: 1788868800, NewestBackupTS: 1788825600},
+			want:      backupHealthState{CheckedTS: 1788868800, NewestBackupTS: 1788696000},
 		},
 		{
 			name:      "backup older than the freshness boundary is stale",
 			baseline:  now.Add(-time.Hour),
-			newest:    time.Date(2026, 9, 7, 23, 59, 0, 0, time.UTC),
+			newest:    time.Date(2026, 9, 6, 11, 59, 0, 0, time.UTC),
 			hasNewest: true,
 			want: backupHealthState{
 				Code:           "stale",
-				Detail:         "newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)",
+				Detail:         "newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)",
 				CheckedTS:      1788868800,
-				NewestBackupTS: 1788825540,
+				NewestBackupTS: 1788695940,
 			},
 		},
 		{
@@ -450,15 +450,15 @@ func TestDecideBackupHealth(t *testing.T) {
 		{
 			name:              "an old failure does not replace a stale backup verdict",
 			baseline:          now.Add(-time.Hour),
-			newest:            time.Date(2026, 9, 7, 23, 59, 0, 0, time.UTC),
+			newest:            time.Date(2026, 9, 6, 11, 59, 0, 0, time.UTC),
 			hasNewest:         true,
-			lastFailureTS:     1788820000,
+			lastFailureTS:     1788690000,
 			lastFailureDetail: "old failure",
 			want: backupHealthState{
 				Code:           "stale",
-				Detail:         "newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)",
+				Detail:         "newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)",
 				CheckedTS:      1788868800,
-				NewestBackupTS: 1788825540,
+				NewestBackupTS: 1788695940,
 			},
 		},
 	}
@@ -526,7 +526,7 @@ func TestEvaluate(t *testing.T) {
 
 	t.Run("corrupt prior verdict is replaced by filesystem evidence", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
-		backupHealthTestWriteBackups(t, dbPath, "officraft-20260907-235900-scheduled.db")
+		backupHealthTestWriteBackups(t, dbPath, "officraft-20260906-115900-scheduled.db")
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupWatchdogBaseline, "1788000000.000000")
 		store.seed(settingBackupHealth, "not-json")
@@ -535,8 +535,8 @@ func TestEvaluate(t *testing.T) {
 			t.Fatalf("evaluate error: %v", err)
 		}
 		want := backupHealthState{
-			Code: "stale", Detail: "newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)",
-			SinceTS: 1788868800, CheckedTS: 1788868800, NewestBackupTS: 1788825540,
+			Code: "stale", Detail: "newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)",
+			SinceTS: 1788868800, CheckedTS: 1788868800, NewestBackupTS: 1788695940,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("health = %#v, want %#v", got, want)
@@ -544,10 +544,10 @@ func TestEvaluate(t *testing.T) {
 		backupHealthTestExpectStore(t, store,
 			map[string]string{
 				settingBackupWatchdogBaseline: "1788000000.000000",
-				settingBackupHealth:           `{"code":"stale","detail":"newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)","since_ts":1788868800,"checked_ts":1788868800,"newest_backup_ts":1788825540}`,
+				settingBackupHealth:           `{"code":"stale","detail":"newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)","since_ts":1788868800,"checked_ts":1788868800,"newest_backup_ts":1788695940}`,
 			},
 			[]string{settingBackupWatchdogBaseline, settingBackupHealth},
-			[]backupHealthTestPut{{Key: settingBackupHealth, Value: `{"code":"stale","detail":"newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)","since_ts":1788868800,"checked_ts":1788868800,"newest_backup_ts":1788825540}`}},
+			[]backupHealthTestPut{{Key: settingBackupHealth, Value: `{"code":"stale","detail":"newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)","since_ts":1788868800,"checked_ts":1788868800,"newest_backup_ts":1788695940}`}},
 		)
 	})
 
@@ -567,7 +567,7 @@ func TestEvaluate(t *testing.T) {
 
 	t.Run("verdict write failure returns the derived verdict and attempted write", func(t *testing.T) {
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
-		backupHealthTestWriteBackups(t, dbPath, "officraft-20260907-235900-scheduled.db")
+		backupHealthTestWriteBackups(t, dbPath, "officraft-20260906-115900-scheduled.db")
 		wantErr := errors.New("write health")
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupWatchdogBaseline, "1788000000.000000")
@@ -577,8 +577,8 @@ func TestEvaluate(t *testing.T) {
 			t.Errorf("error = %v, want %v", err, wantErr)
 		}
 		want := backupHealthState{
-			Code: "stale", Detail: "newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)",
-			SinceTS: 1788868800, CheckedTS: 1788868800, NewestBackupTS: 1788825540,
+			Code: "stale", Detail: "newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)",
+			SinceTS: 1788868800, CheckedTS: 1788868800, NewestBackupTS: 1788695940,
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("health = %#v, want %#v", got, want)
@@ -586,7 +586,7 @@ func TestEvaluate(t *testing.T) {
 		backupHealthTestExpectStore(t, store,
 			map[string]string{settingBackupWatchdogBaseline: "1788000000.000000"},
 			[]string{settingBackupWatchdogBaseline, settingBackupHealth},
-			[]backupHealthTestPut{{Key: settingBackupHealth, Value: `{"code":"stale","detail":"newest scheduled backup is 12h1m0s old (alarm after 12h0m0s)","since_ts":1788868800,"checked_ts":1788868800,"newest_backup_ts":1788825540}`}},
+			[]backupHealthTestPut{{Key: settingBackupHealth, Value: `{"code":"stale","detail":"newest scheduled backup is 48h1m0s old (alarm after 48h0m0s)","since_ts":1788868800,"checked_ts":1788868800,"newest_backup_ts":1788695940}`}},
 		)
 	})
 }
@@ -695,7 +695,7 @@ func TestReport(t *testing.T) {
 	t.Run("nil monitor reports that watching is disabled", func(t *testing.T) {
 		var monitor *backupHealthMonitor
 		got := monitor.report()
-		want := `{"backup_interval_secs":21600,"code":"","detail":"backup health is not being watched on this server","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":86400,"code":"","detail":"backup health is not being watched on this server","stale_after_secs":172800,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -704,7 +704,7 @@ func TestReport(t *testing.T) {
 	t.Run("absent verdict reports an unevaluated watchdog", func(t *testing.T) {
 		store := newBackupHealthTestStore()
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"backup_interval_secs":21600,"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":86400,"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":172800,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -715,7 +715,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, `{"code":"","detail":"","since_ts":0,"checked_ts":1788868800,"newest_backup_ts":0}`)
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"backup_interval_secs":21600,"checked_ts":1788868800,"code":"","detail":"no scheduled backup has landed yet","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":86400,"checked_ts":1788868800,"code":"","detail":"no scheduled backup has landed yet","stale_after_secs":172800,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -730,7 +730,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, `{"code":"","detail":"","since_ts":0,"checked_ts":1788868800,"newest_backup_ts":1788865200}`)
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"backup_interval_secs":21600,"checked_ts":1788868800,"code":"","detail":"","newest_backup_age_secs":3600,"newest_backup_ts":1788865200,"stale_after_secs":43200,"status":"healthy"}`
+		want := `{"backup_interval_secs":86400,"checked_ts":1788868800,"code":"","detail":"","newest_backup_age_secs":3600,"newest_backup_ts":1788865200,"stale_after_secs":172800,"status":"healthy"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -745,7 +745,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, `{"code":"failed","detail":"disk full","since_ts":1788861600,"checked_ts":1788868800,"newest_backup_ts":0}`)
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"backup_interval_secs":21600,"checked_ts":1788868800,"code":"failed","detail":"disk full","since_ts":1788861600,"stale_after_secs":43200,"status":"unhealthy"}`
+		want := `{"backup_interval_secs":86400,"checked_ts":1788868800,"code":"failed","detail":"disk full","since_ts":1788861600,"stale_after_secs":172800,"status":"unhealthy"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -760,7 +760,7 @@ func TestReport(t *testing.T) {
 		store := newBackupHealthTestStore()
 		store.seed(settingBackupHealth, "not-json")
 		got := newBackupHealthMonitor(store, "").report()
-		want := `{"backup_interval_secs":21600,"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":43200,"status":"unknown"}`
+		want := `{"backup_interval_secs":86400,"code":"","detail":"the backup watchdog has not reported yet","stale_after_secs":172800,"status":"unknown"}`
 		if raw := backupHealthTestReportJSON(t, got); raw != want {
 			t.Errorf("report = %s, want %s", raw, want)
 		}
@@ -798,7 +798,7 @@ func TestEstimatedNextScheduledBackupTS(t *testing.T) {
 		if err := os.MkdirAll(backupDirFor(dbPath), 0o700); err != nil {
 			t.Fatalf("make backup directory: %v", err)
 		}
-		newest := now.Add(-8 * time.Hour)
+		newest := now.Add(-25 * time.Hour)
 		backupTestWriteFile(t, filepath.Join(backupDirFor(dbPath), backupFileName(newest, backupReasonScheduled)))
 
 		got := estimatedNextScheduledBackupTS(dbPath, now)
