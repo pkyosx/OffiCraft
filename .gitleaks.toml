@@ -9,6 +9,21 @@
 # fixtures are synthetic signing material used to make login/JWT unit tests
 # reproducible — never real secrets. Real credentials MUST NOT be allowlisted
 # here.
+#
+# Editing this file:
+#   - Use only the [[allowlists]] table form. gitleaks refuses a config that also
+#     has the deprecated single [allowlist] table ("[allowlist] is deprecated, it
+#     cannot be used alongside [[allowlists]]"), and a scan that never loaded its
+#     config can read like a clean one. Check the exit code and the whole output,
+#     not the last few lines.
+#   - A negative-control probe (a planted fake secret proving the scan still
+#     fires) must be a value the scanner cannot already know: generate a random
+#     high-entropy string on the spot. Documented example keys (AWS's ...EXAMPLE,
+#     published test vectors, anything named "example") are exempt under the
+#     default rules, so such a probe stays silent exactly like a broken scan.
+#   - Do not add allowlist entries for new test placeholders; write them
+#     low-entropy instead (see CONTRIBUTING.md). The existing fixture entries
+#     are frozen compatibility vectors.
 
 title = "open-company gitleaks policy"
 

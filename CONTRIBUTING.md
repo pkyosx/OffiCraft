@@ -30,6 +30,13 @@ Also, before you start:
   of a build directory.
 - Do not commit credentials of any kind. The repository runs a content-level
   secret scan; a leaked key is a leaked key even after you force-push it away.
+  The same scan reads your tests: a fake token or key next to a word like
+  `token` or `key` is reported as a leak when it looks random enough
+  (`tok-0123456789abcdef` is; `tok-aaaaaaaaaaaa` is not). Use low-entropy
+  placeholders such as repeated characters, and run
+  `bash bin/run-checks.sh scan-secrets` (or
+  `gitleaks dir . --no-banner --config .gitleaks.toml`) before pushing —
+  `go test` and the linters do not run this check.
 - Do not change anything under `.github/` unless the change *is* your topic.
   Workflow edits are reviewed as workflow edits, not as part of a feature.
 

@@ -41,4 +41,5 @@
 ## 6. 修改規則
 
 - 新 route/欄位/permission/tool 先改 spec、manifest 或 catalog 的 authoritative source，再補 matrix、happy、MCP、SSE、error 與 lifecycle 覆蓋；新增 skip 必須附理由。不要以 server import、fixture 特判或固定數字代替黑箱證據。
+- 單筆讀取與集合的可見性刻意不同時（例如已離開名冊的身分仍可由 id 讀到，但不出現在名冊清單），兩件事分開釘：單筆回應比對完整 projection；集合只斷言目標 id 不在裡面，不寫成空陣列——同一 fixture 裡合法存在的其他成員會讓測試誤紅，蓋掉真正要驗的邊界。projection 帶 dispatch／telemetry 這類觀測欄位時，由案例明確傳入期望值，不為了配合 fixture 清掉生產語意。
 - 先讀 `run.sh`、測試表、spec 與 guard，再改本檔。文件不保存票號、日期、mutant 紅數、過期 port/job/route 清單；需要知道現況時現場讀 executable source 與 CI 輸出。

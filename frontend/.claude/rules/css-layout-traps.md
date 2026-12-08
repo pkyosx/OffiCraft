@@ -18,6 +18,12 @@ paths:
 
 固定高度、可收縮 flex item、CJK 標籤同時出現時，用 `white-space: nowrap` 保住單行；中文的 min-content 可能只有一個字，固定高就會被折行溢出，而同一段 CSS 對拉丁字的幾何不等價。不要用 `flex:none` 代替，也不要只看 computed property：要用真瀏覽器量 line box 與實際 overflow。角色誌的 Insight 卡（`.mp-lessons__head`）與 DocCard（`.doc-card__head`）的標題群（`.mp-lessons__title`／`.doc-card__file`）在任何寬度都是 `flex: 1 1 auto; min-width: 0`。≤720px 閱讀模式的 header `flex-wrap: nowrap; align-items: flex-start`：鉛筆＋版本紀錄兩顆 24px 圖示留在第一行，標題群在自己那一份寬度裡 `flex-wrap: wrap`；編輯模式（`--editing`）的 取消／完成編輯 在手機上放不進標題那一列，header 才換行，多出的列是預期形狀。陷阱：標題群只有 `min-width: 0` 而不 grow，或旁邊擺的是放不下的按鈕卻不讓 header 換行，就會把標題壓成零寬、一字一行，徽章與字數直接疊到按鈕上，而且沒有任何東西溢出卡片，只看 overflow 的守衛抓不到。CT `doc-head-icons` 在 320／390／1440 中英（320／390 另加每字加寬 0.5px）量收藏卡、檔案頁、傳承卡、DocCard、Insight、任務手冊 §3：兩顆圖示 24px、相鄰、在標題第一行、在卡內，標題群寬 ≥ header 的 40%（§3 的標題列還有編號與字數，不量這一項）且不壓到圖示。檔案頁的 `.shared-docs__head` 不換行、文字欄 `flex: 1 1 auto`：改回 `flex-wrap: wrap` 加固定 basis，三顆圖示在 320／390 會掉到整段文字下面。任務卡步驟的標題列（`.task-step__row`）是兩欄 grid：標題 `minmax(0, 1fr)`、右欄是固定 64px 的耗時膠囊，`align-items: start`。標題只在自己那一欄裡換行，膠囊永遠在標題第一行的右端、不會被擠到下一行；改回 flex wrap 會讓膠囊在窄寬掉到標題下面（CT `taskcard-sections` 在 320／375／390／1440 中英量）。時間軸圖示的垂直位置是算出來的（`--task-marker-y`：步驟框上緣到標題第一行中線，並行階段是它的標籤行）；改步驟的 padding、標題字級或行高要一起改它。
 
+## CT 守衛的字型與期望值
+
+CT 測試頁（`playwright/index.html`）不載正式站 `index.html` 從 Google Fonts 載入的 Schibsted Grotesk／Noto Sans TC，量到的是系統退路字型的寬度。守衛的判斷依賴文字寬度或斷行（折行位置、剛好塞滿一行、某個符號跟在最後一字後面）時，在該測試裡載入正式字型並先斷言已載入（`composer-mention-highlight`、`monitor-account-head` 用 `document.fonts.load`／`document.fonts.check` 的寫法），或把結論交給試用站以真站頁面掃描確認；本機 CT 全綠不代表真站不會發生。Chrome 的 text-spacing-trim 會壓縮行尾的全形標點，這類斷行也只有正式字型量得到。
+
+雲端 CI 跑 CT 的 runner 與本機同為 macOS，畫出來的結果仍不同：不要用截圖像素或寫死的量測寬度當期望值。線、陰影這類繪製結果讀 `getComputedStyle`；寬度類期望用相對比較（餘裕 ≥ N、A 不與 B 重疊）或直接以該尺寸掛載的獨立對照；只有 CSS 定死的值（框寬、0、固定欄寬）可以手寫。推上前在本機注入 `letter-spacing: 0.5px` 模擬字型變寬，確認守衛仍綠（本檔其他段落的「每字加寬 0.5px」就是這個）。CDP 的 `synthesizeScrollGesture` 在雲端不會捲動，不要當成守衛的前提。
+
 ## 輸入欄位 16px（iOS 聚焦放大）
 
 iOS Safari 在字小於 16px 的 input／textarea／select 聚焦時會放大整頁，放大後頁面可以左右拖；owner 在聊天回覆請示卡、請示頁「稍後再看」的自訂數字都踩過。`styles/global.css` 有一條 `@media (hover: none)` 全域規則：欄位 `font-size: max(16px, 1em)`（1em 是繼承來的大小，大欄位不縮），選擇器刻意是 (0,1,1)：蓋過元件單一 class 的 `font: inherit`／小字，讓給兩個 class 以上、刻意指定字級的規則。新元件不用再各自補 16px；但若用兩個 class 以上把欄位設成小於 16px，就會繞過它。舊的逐元件 16px 規則（chat-search、chat-groups 等）仍在，沒有刪。守衛：`chat-reply-to`（回覆後聚焦的輸入框）與 `reply-desk`（稍後再看的數字與單位）在觸控 390 量聚焦欄位的字級 ≥16，桌面維持原字級。Chromium 不會模擬這個放大，量的是字級本身。
