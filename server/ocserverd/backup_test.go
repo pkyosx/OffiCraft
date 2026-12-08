@@ -144,6 +144,46 @@ func backupTestCaptureRunLog(t *testing.T, run func() (backupResult, error)) (ba
 	return res, err, buf.String()
 }
 
+func backupTestListDir(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("list %s: %v", dir, err)
+	}
+	names := make([]string, 0, len(entries))
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// backupTestPlantLeftovers fills backups/ with an interrupted backup's files,
+// finished backups of both pools with their metadata, and files put there by
+// hand, including ones that end in .partial without the station's naming.
+func backupTestPlantLeftovers(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatalf("create backup dir: %v", err)
+	}
+	for _, name := range []string{
+		"officraft-20260901-020000-premigration.db.partial",
+		"officraft-20260901-020000-premigration.db.partial-journal",
+		"officraft-20260901-020000-premigration.db.git-sha.partial",
+		"officraft-20260902-030000-scheduled.db.partial",
+		"officraft-20260905-060000-scheduled.db",
+		"officraft-20260905-060000-scheduled.db.git-sha",
+		"officraft-20260904-050000-premigration.db",
+		"officraft-20260904-050000-premigration.db.git-sha",
+		"officraft.db.bak-pre-upgrade",
+		"my-copy.db.partial",
+		"officraft-by-hand.db.partial",
+		"officraft-20260903-040000-custom.db.partial",
+		"notes.txt",
+	} {
+		backupTestWriteFile(t, filepath.Join(dir, name))
+	}
+}
+
 func TestBackupPoolOf(t *testing.T) {
 	cases := []struct {
 		name string
@@ -566,6 +606,132 @@ func TestRunDatabaseBackup(t *testing.T) {
 			t.Errorf("published backups after failure = %d, want 0", len(files))
 		}
 	})
+
+	t.Run("removes an interrupted backup's partial files before backing up, and nothing else", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 1)
+		dir := backupDirFor(dbPath)
+		backupTestPlantLeftovers(t, dir)
+
+		_, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(db, dbPath, backupReasonManual, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), 20, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		want := []string{
+			"my-copy.db.partial",
+			"notes.txt",
+			"officraft-20260903-040000-custom.db.partial",
+			"officraft-20260904-050000-premigration.db",
+			"officraft-20260904-050000-premigration.db.git-sha",
+			"officraft-20260905-060000-scheduled.db",
+			"officraft-20260905-060000-scheduled.db.git-sha",
+			"officraft-20260908-120000-manual.db",
+			"officraft-20260908-120000-manual.db.git-sha",
+			"officraft-by-hand.db.partial",
+			"officraft.db.bak-pre-upgrade",
+		}
+		if got := backupTestListDir(t, dir); !reflect.DeepEqual(got, want) {
+			t.Errorf("backup directory after the backup =\n%q\nwant\n%q", got, want)
+		}
+		wantLog := "[backup] removed 4 file(s) left by an interrupted backup: " +
+			"officraft-20260901-020000-premigration.db.git-sha.partial, " +
+			"officraft-20260901-020000-premigration.db.partial, " +
+			"officraft-20260901-020000-premigration.db.partial-journal, " +
+			"officraft-20260902-030000-scheduled.db.partial\n"
+		if logs != wantLog {
+			t.Errorf("log output = %q, want %q", logs, wantLog)
+		}
+	})
+
+	t.Run("removes an interrupted backup's partial files even when too little space is free to back up", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 1)
+		dir := backupDirFor(dbPath)
+		backupTestPlantLeftovers(t, dir)
+		saved := freeBytesAt
+		freeBytesAt = func(string) (int64, bool) { return 0, true }
+		t.Cleanup(func() { freeBytesAt = saved })
+		info, err := os.Stat(dbPath)
+		if err != nil {
+			t.Fatalf("stat database: %v", err)
+		}
+
+		res, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(db, dbPath, backupReasonManual, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), 20, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		wantSkipped := fmt.Sprintf("only 0 MB free, want %d MB (db is %d MB)",
+			(info.Size()*backupFreeSpaceFactor)>>20, info.Size()>>20)
+		if res.Skipped != wantSkipped {
+			t.Errorf("skipped = %q, want %q", res.Skipped, wantSkipped)
+		}
+		want := []string{
+			"my-copy.db.partial",
+			"notes.txt",
+			"officraft-20260903-040000-custom.db.partial",
+			"officraft-20260904-050000-premigration.db",
+			"officraft-20260904-050000-premigration.db.git-sha",
+			"officraft-20260905-060000-scheduled.db",
+			"officraft-20260905-060000-scheduled.db.git-sha",
+			"officraft-by-hand.db.partial",
+			"officraft.db.bak-pre-upgrade",
+		}
+		if got := backupTestListDir(t, dir); !reflect.DeepEqual(got, want) {
+			t.Errorf("backup directory after the skipped backup =\n%q\nwant\n%q", got, want)
+		}
+		wantLog := "[backup] removed 4 file(s) left by an interrupted backup: " +
+			"officraft-20260901-020000-premigration.db.git-sha.partial, " +
+			"officraft-20260901-020000-premigration.db.partial, " +
+			"officraft-20260901-020000-premigration.db.partial-journal, " +
+			"officraft-20260902-030000-scheduled.db.partial\n"
+		if logs != wantLog {
+			t.Errorf("log output = %q, want %q", logs, wantLog)
+		}
+	})
+
+	t.Run("a cleanup that starts while this backup is being written leaves its partial file alone", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 1)
+		dir := backupDirFor(dbPath)
+
+		res, err, logs := backupTestCaptureRunLog(t, func() (backupResult, error) {
+			return runDatabaseBackup(backupTestCleanupMidVacuum{DB: db, dir: dir}, dbPath, backupReasonScheduled,
+				time.Date(2026, 9, 8, 13, 0, 0, 0, time.UTC), 2, "server-start-sha")
+		})
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		if title, rows := backupTestReadSnapshot(t, res.Path); title != "備份哨兵" || rows != 2 {
+			t.Errorf("snapshot = (%q, %d), want (%q, 2)", title, rows, "備份哨兵")
+		}
+		want := []string{
+			"officraft-20260908-130000-scheduled.db",
+			"officraft-20260908-130000-scheduled.db.git-sha",
+		}
+		if got := backupTestListDir(t, dir); !reflect.DeepEqual(got, want) {
+			t.Errorf("backup directory after the backup = %q, want %q", got, want)
+		}
+		wantLog := "[backup] another backup is being written in " + dir + "; leaving partial files for a later run\n"
+		if logs != wantLog {
+			t.Errorf("log output = %q, want %q", logs, wantLog)
+		}
+	})
+}
+
+// backupTestCleanupMidVacuum runs the leftover cleanup the moment VACUUM INTO
+// has written the .partial, as a backup started elsewhere at that instant would.
+type backupTestCleanupMidVacuum struct {
+	*sql.DB
+	dir string
+}
+
+func (db backupTestCleanupMidVacuum) Exec(query string, args ...any) (sql.Result, error) {
+	res, err := db.DB.Exec(query, args...)
+	if strings.HasPrefix(query, "VACUUM INTO") {
+		clearInterruptedBackups(db.dir)
+	}
+	return res, err
 }
 
 func TestLiveBackupRetain(t *testing.T) {
@@ -1102,6 +1268,29 @@ func TestBackupBeforeMigrations(t *testing.T) {
 		backupBeforeMigrations(nil, empty, now, "server-start-sha")
 		if _, err := os.Stat(backupDirFor(empty)); !os.IsNotExist(err) {
 			t.Errorf("empty database backup directory error = %v, want not exist", err)
+		}
+	})
+
+	t.Run("removes an interrupted backup's partial files at boot even when there is no database to back up", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "officraft.db")
+		dir := backupDirFor(dbPath)
+		backupTestPlantLeftovers(t, dir)
+
+		backupBeforeMigrations(nil, dbPath, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), "server-start-sha")
+
+		want := []string{
+			"my-copy.db.partial",
+			"notes.txt",
+			"officraft-20260903-040000-custom.db.partial",
+			"officraft-20260904-050000-premigration.db",
+			"officraft-20260904-050000-premigration.db.git-sha",
+			"officraft-20260905-060000-scheduled.db",
+			"officraft-20260905-060000-scheduled.db.git-sha",
+			"officraft-by-hand.db.partial",
+			"officraft.db.bak-pre-upgrade",
+		}
+		if got := backupTestListDir(t, dir); !reflect.DeepEqual(got, want) {
+			t.Errorf("backup directory after boot =\n%q\nwant\n%q", got, want)
 		}
 	})
 
