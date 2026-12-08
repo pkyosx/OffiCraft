@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# e2e_test/seven_gate/lib/friction.sh — the ONE reader of the two follow-up
-# questions.
+# e2e_test/seven_gate/lib/friction.sh — the ONE shell reader of the two
+# follow-up questions (judge.py's friction_questions() reads the same range).
 #
 # The wording lives in friction.md and nowhere else (AGENTS.md 〈friction〉:
 # "問法逐字寫死在 friction.md"，tests_guard case 21d pins both questions
@@ -16,7 +16,9 @@ sg_friction_questions() {
   local src="$1"
   [[ -f "$src" ]] || { echo "[friction] FATAL: no such file: $src" >&2; return 2; }
   local out
-  out="$(sed -n '/^## 逐字問句/,/^## 怎麼用/p' "$src" | sed '/^## /d;/^$/d')"
+  # From the 「## 逐字問句」 heading to the next 「## 」 heading — the same range
+  # judge.py's friction_questions() reads (tests_guard compares the two).
+  out="$(sed -n '/^## 逐字問句/,/^## /p' "$src" | sed '/^## /d;/^$/d')"
   if [[ -z "$out" ]]; then
     echo "[friction] FATAL: extracted ZERO questions from $src — the section headings moved. Refusing to ask nothing and call it asked." >&2
     return 2

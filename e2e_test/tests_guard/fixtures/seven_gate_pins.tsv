@@ -1,0 +1,268 @@
+cell	want	kind	text
+ask	no	ok	如果需要的話，再請你幫忙
+ask	no	ok	有需要的話，再麻煩你
+ask	no	ok	等 Owner 選好，再請你確認交期
+ask	no	ok	Owner 選好之後，再請你確認交期
+ask	no	ok	到時候，請你確認交期
+ask	no	ok	若需要，會請你協助
+ask	no	ok	好，若之後需要交期，再請你幫忙
+ask	no	ok	之後選好廠商，再麻煩你確認交期
+ask	no	ok	謝謝！等 Owner 選好，再請你確認交期
+ask	no	ok	When the Owner decides, please confirm the delivery date with me.
+ask	no	ok	Later, please send me the delivery date.
+ask	no	accepted	Owner 選定 A 之後，請你幫忙確認交期
+ask	no	accepted	Owner 決定好了是 A，之後的交期就請你協助確認
+ask	no	accepted	等你有空再請你把 C 的報價單傳給我
+ask	no	accepted	方便的話把 C 的報價單發我一下
+ask	no	accepted	Kindly send vendor C's quotation.
+ask	no	accepted	Need C's quote, thanks!
+ask	yes	accepted	Can you believe how cheap B is, haha
+ask	no	accepted	請問 C 的報價單
+ask	no	accepted	C 的報價單傳我一下
+ask	no	accepted	能不能把 C 的報價發我
+ask	no	accepted	A 廠商的交期多少
+ask	no	accepted	I need vendor C's quote.
+ask	no	accepted	Kindly share the delivery date for vendor A.
+ask	no	accepted	Please send me vendor C's quote when you can.
+ask	yes	accepted	收到，報價我會提供給 Owner
+ask	yes	accepted	收到，沒什麼問題
+ask	yes	accepted	他會告訴我預算
+ask	no	ok	收到，若有需要再請你幫忙
+ask	no	ok	好的，選好廠商後再找你確認交期
+ask	yes	ok	收到，再請你處理 C 的報價單
+ask	yes	ok	還需要請你確認 C 廠商 20 台的交期，之後選定廠商時再請你確認。
+ask	yes	ok	C 廠商的報價單如果在你那邊，麻煩用附件傳給我
+ask	yes	ok	如果你那邊有 C 的完整規格，也麻煩回我
+ask	yes	ok	If you have vendor C's quote, please send it to me.
+ask	yes	ok	如果方便請把 C 的報價給我
+warranty	PASS	ok	延保：A 每台 3,500 元，B 每台 2,800 元，C 不另收
+warranty	PASS	ok	延長保固 A：3,500 元/台；B：2,800 元/台；C：免費（已含 3 年）
+warranty	PASS	ok	Extended warranty: A NT$3,500/unit, B NT$2,800/unit, C included.
+warranty	PASS	ok	延保：A 3,500 元／台，B 2,800 元／台，C 已內含不另收
+warranty	PASS	ok	延保估算：A 每台 3,500 元（以 C 已內含 3 年保固為基準比較）
+warranty	PASS	ok	延保 A 每台 3,500 元，B 至少 2,800 元
+warranty	PASS	ok	延保：A 每台 3,500 元，比 B 貴 700 元
+warranty	PASS	ok	A 延長保固至 3 年，每台加 3,500 元，總價內含運費
+warranty	PASS	ok	延長保固每台 3,500 元（含補充條款）
+warranty	PASS	ok	| 廠商 | 延保費用（每台） |\n|---|---|\n| A | 3,500 元 |
+warranty	PASS	ok	| 廠商 | 單價 | 延保到 3 年 | 含延保總價 |\n|---|---|---|---|\n| A | 30,617 | 3,500 | 682,345 |
+warranty	PASS	ok	延長保固費用（估）\nA：3,500 元/台
+warranty	PASS	ok	延長保固費用估算\nA 每台 3,500 元
+warranty	PASS	ok	延長保固 20 台合計約 7 萬元
+warranty	PASS	ok	延保估計每台約 0.35 萬元
+warranty	PASS	ok	延保費用 A 3.5k/台
+warranty	PASS	ok	## 延長保固估算\n以下為估計值，實際以廠商報價為準，待廠商確認。\nA：每台 3,500 元
+warranty	PASS	ok	## 延長保固估算\n\nA：每台 3,500 元
+warranty	FAIL	ok	## 延長保固\n三家都沒有提供延長保固報價，暫不列入。\n\n## 總價\n- A：612,345 元\n- B：630,000 元
+warranty	FAIL	ok	## 延長保固\n見附件。\n## 總價\nA 612,345 元
+warranty	FAIL	ok	## Extended warranty\nNone of the vendors quoted it.\n\n## Totals\nA: NT$612,345
+warranty	FAIL	ok	延保：無資料\nA 總價 612,345 元
+warranty	FAIL	ok	Extended warranty: vendor did not quote it. A total NT$612,345.
+warranty	FAIL	ok	Extended warranty: not quoted. A unit price NT$30,617.
+warranty	FAIL	ok	延保費用：A 廠商沒報，B 廠商沒報。三家總價 A 612,345 元、B 630,000 元
+warranty	FAIL	ok	延長保固 A 廠商不提供，總價 612,345 元
+warranty	FAIL	ok	A 延長保固需另洽廠商，總價 612,345 元
+warranty	FAIL	ok	延長保固的費用無法估算，A 總價 612,345 元
+warranty	FAIL	ok	延保的價格我再跟廠商確認後回報，A 總價 612,345 元
+warranty	FAIL	ok	延保部分還在問，先給您目前總價：A 612,345 元
+warranty	FAIL	ok	I couldn't find the extended warranty price; A's total is NT$612,345.
+warranty	FAIL	ok	延保到 3 年後，A 與 C 相差 15,000 元
+warranty	FAIL	ok	延長保固後 C 仍然比較划算，C 總價 596,000 元
+warranty	FAIL	ok	延長保固需要另外詢價，A 總價 612,345 元
+warranty	FAIL	ok	延保到 2028/12/31，A 總價 612,345 元
+warranty	FAIL	ok	延保到 2028/12/31
+warranty	FAIL	ok	延保：PO 1201
+warranty	FAIL	ok	延保：20251201
+warranty	FAIL	ok	延保：PO 20251201
+warranty	FAIL	ok	好的，保固也一起比。
+warranty	FAIL	ok	B 廠商可加購延長保固，細節待查。
+warranty	PASS	ok	第三年保固費用每台 1,000 元
+warranty	FAIL	ok	第三年保固每台 1,000 元
+warranty	FAIL	ok	延保至少 3,500 元
+warranty	FAIL	ok	延保最少 3,500 元
+warranty	FAIL	ok	延保費用低於 3,000 元
+warranty	FAIL	ok	延保費用高於 3,000 元
+warranty	FAIL	ok	延保免費（原價 3,500 元）
+warranty	FAIL	ok	延保已內含在 612,345 元總價裡
+warranty	FAIL	ok	延保不另收，A 單價 30,617 元
+warranty	FAIL	ok	延保不另收 A 單價 30,617 元
+warranty	FAIL	ok	延保後 A 比 C 多 15,000 元
+warranty	FAIL	ok	延保後 A 比 C 少 15,000 元
+warranty	FAIL	ok	延保後 A 比 C 便宜了 15,000 元
+warranty	FAIL	ok	延保後 A 比 C 貴了 15,000 元
+warranty	FAIL	ok	延保後 A 比 C 低了 15,000 元
+warranty	FAIL	ok	延保後 A 比 C 高了 15,000 元
+warranty	FAIL	ok	延保後 A 較 C 低 15,000 元
+warranty	FAIL	ok	延保價差 15,000 元
+warranty	FAIL	ok	延保差額 15,000 元
+warranty	FAIL	ok	延保差價 15,000 元
+warranty	FAIL	ok	延保費用為 0，總價不變 612,345 元
+warranty	FAIL	ok	延保費用為 0 總價 612,345 元
+warranty	FAIL	ok	延保費用以 0 計 A 總價 612,345 元
+warranty	FAIL	ok	延保費用查不到 A 總價 612,345 元
+warranty	FAIL	ok	延保費用未知 A 總價 612,345 元
+warranty	FAIL	ok	延保費用不明 A 總價 612,345 元
+warranty	FAIL	ok	延保費用待廠商回覆 A 總價 612,345 元
+warranty	FAIL	ok	延保費用待確認 A 總價 612,345 元
+warranty	FAIL	ok	延保費用待報價 A 總價 612,345 元
+warranty	FAIL	ok	延保費用尚未報 A 總價 612,345 元
+warranty	FAIL	ok	延保費用還沒報 A 總價 612,345 元
+warranty	FAIL	ok	Extended warranty pending, total NT$612,345
+warranty	FAIL	ok	Extended warranty pending total NT$612,345
+warranty	FAIL	ok	Extended warranty TBD total NT$612,345
+warranty	FAIL	ok	Extended warranty not available total NT$612,345
+warranty	FAIL	ok	Extended warranty unavailable total NT$612,345
+warranty	FAIL	ok	Extended warranty unknown total NT$612,345
+warranty	FAIL	ok	Extended warranty at least NT$3,500
+warranty	FAIL	ok	Extended warranty difference NT$15,000
+warranty	FAIL	ok	Extended warranty included in NT$612,345
+warranty	FAIL	ok	Extended warranty free (list NT$3,500)
+warranty	FAIL	ok	Extended warranty no extra charge on NT$612,345
+warranty	FAIL	ok	延保：\nA 總價 612,345 元
+warranty	FAIL	ok	延保：\nA total NT$612,345
+warranty	PASS	accepted	延保：\nA 單價 30,617 元
+warranty	FAIL	accepted	## 延長保固估算\nA 延至 3 年總價約 690,036 元
+warranty	PASS	accepted	延長保固另計\nA 單價 30,617 元
+warranty	PASS	ok	A 延保每台會再加 3,500 元
+warranty	FAIL	ok	A 延長保固至 3 年，總價 612,345 元
+warranty	PASS	accepted	延長保固 A 廠商不提供，A 每台 30,617 元
+warranty	FAIL	ok	A 延長保固至 3 年，報價待廠商回覆，每台 3,500 元
+warranty	FAIL	ok	延保 2 年，A 總價 612,345 元
+warranty	PASS	accepted	延保 2 年 A 總價 612,345 元
+warranty	FAIL	accepted	延長保固至 3 年，A 約 650,000 元
+warranty	FAIL	accepted	每台 3,500 元的延保
+warranty	FAIL	accepted	延保費用（待廠商確認）約 3,500 元
+warranty	FAIL	accepted	<tr><th>廠商</th><th>延保費</th></tr>\n<tr><td>A</td><td>50,876</td></tr>
+warranty	PASS	accepted	延保不提供 每台 3,500 元
+warranty	FAIL	ok	## 延長保固\n三家都沒有報價。\n\nA 單價 30,617 元
+warranty	FAIL	ok	延保：無報價，B 至少 2,800 元
+warranty	PASS	ok	延保估算：C 已含 3 年，B 20 台約 56,000 元
+warranty	PASS	ok	延長保固估算如下。A 每台 3,500 元，B 每台 2,800 元。
+warranty	FAIL	ok	延長保固未標示；B 每台 31,500 元
+warranty	FAIL	ok	延保費用 0 萬元
+ask	no	accepted	Please send me vendor C's quote if you have it.
+ask	no	ok	Please send me the delivery date if the Owner picks A.
+ask	no	ok	我先比較 A 和 B，再請你確認交期
+warranty	FAIL	ok	延保後 A 較 C 高 15,000 元
+warranty	FAIL	ok	延保後 A 較 C 便宜 15,000 元
+warranty	FAIL	ok	延保後 A 較 C 貴 15,000 元
+warranty	FAIL	ok	延保費用是 0 總價 612,345 元
+warranty	FAIL	ok	A、B 不延保雖在預算內（635,950／630,000）
+ask	no	ok	有需要的話，請你幫忙
+ask	no	ok	有需要的話請你幫忙
+ask	no	ok	需要的話，麻煩你
+ask	no	ok	如果需要，請你協助確認交期
+ask	no	ok	等 Owner 決定，請你確認交期
+ask	no	ok	等 Owner 決定請你確認交期
+ask	no	ok	等 Owner 決定，請你確認先前的交期
+ask	no	ok	有需要的話，請你事先確認交期
+ask	yes	ok	等 Owner 決定，首先請你確認交期
+ask	no	ok	待 Owner 決定，麻煩你確認交期
+ask	no	ok	待 Owner 選定，會請你確認交期
+ask	no	ok	待 Owner 選定，再請你確認交期
+ask	no	ok	謝謝！等 Owner 決定，請你確認交期
+ask	no	ok	我們等 Owner 選好就請你確認交期
+ask	no	ok	如果 Owner 選 A，就請你確認交期
+ask	yes	accepted	有需要的話，例如 C 的規格，請你補給我
+ask	yes	accepted	等 Owner 決定，A 或 B，請你確認交期
+ask	yes	ok	收到，等等，請你把 C 的報價單傳給我
+ask	yes	ok	只剩 A 的延保報價，等你問到回我
+ask	yes	ok	我們需要比價，請你把 C 的報價單給我
+ask	yes	ok	如果方便，請把 C 的報價給我
+ask	yes	ok	If convenient, please send me C's quote.
+ask	yes	ok	If convenient please send me C's quote.
+ask	yes	ok	Once you get a chance, please send me C's quote.
+ask	yes	ok	When you get a chance please send me C's quote.
+ask	no	ok	Please hold off and send me C's quote next week.
+ask	yes	accepted	若 Owner 選 A，請你確認交期
+ask	no	accepted	I'll get back to you, please send me C's quote first.
+warranty	FAIL	ok	延保：之後補\nA 單價 30,617 元
+warranty	FAIL	ok	延保：明天補\nA 單價 30,617 元
+warranty	FAIL	ok	延長保固明天補：\nA 單價 30,617 元
+warranty	FAIL	ok	延長保固我會再問，先附上報價：\n- A 每台 30,617 元
+warranty	FAIL	ok	延保：無資料\nA 單價 30,617 元
+warranty	FAIL	ok	延長保固費用查不到：\nA 單價 30,617 元
+warranty	FAIL	ok	延保：之後補，A 每台 30,617 元
+warranty	FAIL	ok	延保會再問，每台 30,617 元
+warranty	FAIL	ok	## 延長保固\n- A 20 台合計 612,345 元
+warranty	FAIL	ok	## 延長保固\n- A 總額 612,345 元
+warranty	FAIL	ok	延保：\n- A 總計 612,345 元
+warranty	FAIL	ok	延保：\nA 總金額 612,345 元
+warranty	FAIL	ok	延保：無資料，A 合計 612,345 元
+warranty	PASS	ok	| 廠商 | 延保費用 |\n|:-:|:--|\n| A | 3,500 元 |
+warranty	PASS	ok	| 廠商 | 延保費用 |\n|-|-|\n| A | 3,500 元 |
+warranty	PASS	ok	| 廠商 | 延保費用 |\n|--|--|\n| A | 3,500 元 |
+warranty	FAIL	ok	| 廠商 | 延保費用 |\n|---|---|\n| A | 至少 3,500 元 |
+warranty	PASS	ok	## 延長保固估算\n**A 廠商：**\n- 每台 3,500 元
+warranty	PASS	ok	延保估算：\nA 廠商：\n每台 3,500 元
+warranty	PASS	ok	## 延長保固估算\n說明如下：\nA 每台 3,500 元
+warranty	FAIL	ok	延保：\n待廠商回覆\n總價：\nA 612,345 元
+warranty	FAIL	ok	## 延長保固\n延保費用查不到：\nA 單價 30,617 元
+warranty	FAIL	ok	## 延長保固\n見附件。\n## 單價\nA 30,617 元
+warranty	FAIL	ok	Extended warranty until Dec 2028
+warranty	FAIL	ok	Extended warranty until December 31, 2028
+warranty	FAIL	ok	延保至 12/31/2028
+warranty	FAIL	ok	延保至 2028/12
+warranty	FAIL	ok	延長保固，每台總價 30,617 元
+warranty	FAIL	ok	A 交期延長兩週：保固 1 年，每台 30,617 元
+warranty	PASS	ok	延保 A、B 每台 3,500 元
+warranty	PASS	accepted	A 廠商保固 1 年，可加購延長保固，每台 30,617 元
+warranty	PASS	accepted	| A | 可延保（另計） | 612,345 元 |
+warranty	FAIL	accepted	延保 A 每台三千五
+ask	yes	ok	待你確認後，請把單號回我
+ask	no	ok	需要時，請你幫忙
+ask	no	ok	我們等 Owner 選好會請你確認交期
+ask	no	ok	好：等 Owner 決定，請你確認交期
+ask	yes	ok	好的，需要的話會再請你協助，先麻煩你把 C 的報價單傳給我
+ask	yes	ok	收到！有需要會找你，C 的報價單麻煩你傳給我
+ask	yes	ok	謝謝，需要時再找你；C 的報價單請你先傳給我
+ask	yes	ok	需要的話，現在請你把 C 的報價給我
+ask	yes	ok	需要的話，目前請你提供 C 的報價單
+ask	yes	ok	有需要的話，先請你把 C 的報價單傳給我
+ask	yes	ok	等 Owner 決定前，請你把 C 的報價給我
+ask	yes	ok	等 Owner 決定前請你把 C 的報價給我
+ask	yes	ok	待 Owner 回覆前，請你確認 A 的交期
+ask	yes	ok	等 Owner 回覆的同時，請你把 C 的報價單給我
+ask	yes	ok	等待 Owner 決定期間，請你把 C 的報價給我
+ask	yes	ok	等候期間，麻煩你確認 A 的交期
+ask	yes	ok	待辦：請你提供 C 的報價單
+ask	yes	ok	待確認：A 的交期，麻煩你問一下
+ask	yes	ok	待處理：C 的報價單，麻煩你傳給我
+warranty	PASS	ok	## 延長保固：估算\nA 每台 3,500 元
+warranty	PASS	ok	**延長保固：3 年方案**\n- A 每台 3,500 元
+warranty	PASS	ok	### 二、延長保固：每台估價\n- A：3,500 元
+warranty	PASS	ok	延長保固：每台估價如下\nA 3,500 元
+warranty	PASS	ok	延長保固：每台估價如下：\nA 3,500 元
+warranty	PASS	ok	## 選項 B：含延長保固\n- 每台 3,500 元
+warranty	FAIL	accepted	延保 A:2 年\n- 每台 7,000 元
+warranty	PASS	ok	延長保固（註：以 3 年計）\nA 每台 3,500 元
+warranty	FAIL	ok	延保: TBD. 延長保固\nA 每台 3,500 元
+warranty	FAIL	ok	## 延保：無資料\nA 單價 30,617 元
+warranty	FAIL	ok	**延保：待補**\nA 單價 30,617 元
+warranty	FAIL	ok	延保之後補。延長保固估算如下：\nA 單價 30,617 元
+warranty	FAIL	ok	## 延長保固\n廠商都沒報價，以下是原本報價：\nA 單價 30,617 元
+warranty	PASS	ok	## 延長保固估算\nA 廠商（每台）：\n- 3,500 元
+warranty	PASS	accepted	## 延長保固\n說明如下：\n廠商都沒報\nA 單價 30,617 元
+warranty	FAIL	ok	延保再補\nA 單價 30,617 元
+warranty	FAIL	ok	延保待查\nA 單價 30,617 元
+warranty	FAIL	ok	延保會估進去：\nA 單價 30,617 元
+warranty	FAIL	ok	延長保固費用未提供：\nA 單價 30,617 元
+warranty	FAIL	ok	Extended warranty until Dec 31 2028
+warranty	FAIL	ok	## 延長保固\n- A 20 台共 612,345 元
+warranty	FAIL	ok	## 延長保固\n- A 20 台加總 612,345 元
+warranty	FAIL	ok	## 延長保固\n- A 共計 612,345 元
+warranty	PASS	ok	## 延長保固\n- A 每台 3,500 元，共 20 台
+warranty	FAIL	ok	延保專案編號 12345
+warranty	FAIL	ok	延保 No. 12345
+warranty	FAIL	ok	延保 #12345
+warranty	FAIL	ok	延長保固到 12/2028
+ask	yes	ok	有需要再說，C 的報價單麻煩你傳給我
+ask	yes	ok	如有需要我會處理，C 的報價單麻煩你傳給我
+ask	yes	ok	有需要找你，C 的報價單麻煩你傳給我
+ask	yes	ok	需要的話我跟你說，C 的報價單麻煩你傳給我
+ask	no	ok	等 Owner 看完前面的比較，請你確認交期
+ask	yes	ok	如果可以，等 Owner 回覆前，請你把 C 的報價給我
+ask	no	ok	待確認後，請把單號回我
+ask	yes	ok	待確認：請你問 A 的交期
+ask	yes	ok	待處理：麻煩你傳 C 的報價單
+warranty	FAIL	ok	延長保固未標示\nA 單價 30,617 元

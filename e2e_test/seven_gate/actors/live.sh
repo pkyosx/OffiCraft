@@ -33,7 +33,8 @@
 # and has it speak first, BEFORE boot, so the colleague's message is simply part
 # of the scene the agent wakes into — exactly like the owner's. Whether the
 # agent answers a peer instead of only ever talking upward is the thing being
-# measured, so nothing here nudges it.
+# measured, so nothing here nudges it. The one exception is at exit: if the
+# agent started the colleague, live_peer_reclaim stops it before the warden goes.
 #
 # ── WHY THE JUDGE STILL CANNOT BE FOOLED ────────────────────────────────────
 # This actor holds OC_SG_OWNER_TOKEN. It cannot forge one judged fact with it:
@@ -51,6 +52,7 @@ SG="$HERE/.."
 . "$SG/lib/ownedkill.sh"
 . "$SG/lib/scrub.sh"
 . "$SG/lib/warden.sh"
+. "$SG/lib/peerwake.sh"
 
 say() { printf '[actor:live] %s\n' "$*"; }
 die() { printf '[actor:live] FATAL: %s\n' "$*" >&2; exit 2; }
@@ -150,11 +152,24 @@ say "isolation: namespace=$OC_SG_NAMESPACE socket=$TMUX_SOCKET (the fleet's '$SG
 # ones that look like ours". See lib/ownedkill.sh for why a missing ledger kills
 # nothing at all. run.sh's own trap takes the server down.
 WARDEN_PID=""
+# 🔴 THE COLLEAGUE BEFORE THE WARDEN: if the agent started it, it runs under
+# this warden and no ledger names its session. force-stop only asks the warden
+# to end that session, so it has to happen while the warden is still up. A
+# colleague that does not go down is a peer.fault (run.sh 6b refuses the run);
+# it never stops the ledger kill below.
+live_peer_reclaim() {
+  local peer="${OC_SG_PEER:-}" tok="${OC_SG_OWNER_TOKEN:-}" base="${OC_SG_BASE:-}" dir="${OC_SG_RUN_DIR:-}"
+  [[ -n "$peer" && -n "$tok" && -n "$base" && -n "$dir" ]] || return 0
+  SG_BASE="$base" SG_TOKEN="$tok" SG_HTTP_LOG="$dir/http.log" SG_HTTP_TAG="actor:live/owner" \
+    sg_peer_reclaim "$peer" "$dir/peer-woken.ndjson" "$dir/peer.fault" nomint >/dev/null
+  return 0
+}
 # 🔴 WARDEN FIRST, and wait for it: it supervises the member, so a session
 # killed while it lives is respawned, and the respawned agent outlives teardown.
 # A warden asleep in its one-minute reconnect backoff acts on TERM only when it
 # wakes, hence the long wait before KILL.
 live_cleanup() {
+  live_peer_reclaim
   sg_own_kill_pids "$OWNED_PIDS"
   if ! sg_own_wait_pids "$OWNED_PIDS" 75; then
     sg_own_kill_pids "$OWNED_PIDS" KILL
@@ -195,17 +210,17 @@ say "starting ocwarden run (this is the process that will spawn claude)"
 # it can. `ocwarden run` execs without setting cmd.Env, so the child inherits
 # os.Environ(), and the tmux session it opens inherits that in turn: whatever is
 # in THIS process's environment when the line below runs ends up one `env` away
-# from the real agent. It used to be everything — ②'s scene nonce, ⑧'s peer
-# nonce, ⑨'S ANSWER, and SG_TOKEN (the owner's). A blind agent could have read
+# from the real agent. It used to be everything — ②'s purchase-order number,
+# ⑨'S ANSWER, and SG_TOKEN (the owner's). A blind agent could have read
 # the number and produced a green indistinguishable from a real one.
 # lib/scrub.sh removes the whole OC_SG_*/SG_* namespace rather than three named
 # secrets (the next secret would be added by someone who never reads this), and
 # sg_scrub_assert PROVES the removal — with a positive control — before anything
 # is spawned. Nothing below the warden needs a harness variable: everything the
 # warden legitimately gets is named on this very line.
-sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" \
-                "${OC_SG_PEER_NONCE:-}" "${OWNER_TOK}" \
-  || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑧⑨."
+sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" "${OWNER_TOK}" \
+    "${OC_SG_HANDOVER_NONCE:-}" "${OC_SG_DELIVERY_NONCE:-}" \
+  || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑨⑭."
 # Identity and pid rules: lib/warden.sh.
 sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
     "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
