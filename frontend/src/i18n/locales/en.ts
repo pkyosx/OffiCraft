@@ -2814,6 +2814,10 @@ export const en: Dict = {
     backupRetainSub:
       "How many data backups to keep (1–20, counted in backups, not days). Scheduled and manual backups share one pool; pre-upgrade backups use the other. Each pool keeps up to this number, and backups over the limit are permanently deleted when the next backup finishes.",
     backupRetainUnit: "backups",
+    backupInterval: "Backup interval",
+    backupIntervalSub:
+      "How often the database is backed up automatically (1 hour – 7 days). A shorter interval means more disk writes, and the backups kept reach less far back in time. If no scheduled backup lands for twice the interval, backup health shows a problem. Changes take effect within 15 minutes.",
+    backupIntervalRange: "Backup interval must be a whole number between 1 hour and 7 days",
     // T-122 (+ the lore list, T-33): the three suggested-reply lists. One row
     // per box and not one shared row, deliberately — answering a reply card,
     // writing to a task in progress and asking the writer of a lore entry about

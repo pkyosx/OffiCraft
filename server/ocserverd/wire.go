@@ -130,7 +130,8 @@ type settingsDTO struct {
 	SecretCardUnretrievedTTLSecs     int `json:"secret_card_unretrieved_ttl_secs"`
 	SecretCardRetrievedRetentionSecs int `json:"secret_card_retrieved_retention_secs"`
 	// BackupRetain counts VERSIONS, not days, and is PER POOL, not per directory.
-	BackupRetain int `json:"backup_retain"`
+	BackupRetain       int `json:"backup_retain"`
+	BackupIntervalSecs int `json:"backup_interval_secs"`
 
 	UpdaterReceiveBeta bool `json:"updater_receive_beta"`
 	UpdaterAutoUpdate  bool `json:"updater_auto_update"`

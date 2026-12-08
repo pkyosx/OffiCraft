@@ -503,6 +503,25 @@ func TestRunDatabaseBackup(t *testing.T) {
 		}
 	})
 
+	t.Run("calls the newest backup stale past twice the saved interval, not twice the default", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		if _, err := db.Exec(`CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+			t.Fatalf("create setting table: %v", err)
+		}
+		if _, err := db.Exec(`INSERT INTO setting (key, value) VALUES (?, '3600')`, settingBackupIntervalSecs); err != nil {
+			t.Fatalf("save interval: %v", err)
+		}
+		backupHealthTestWriteBackups(t, dbPath, "officraft-20260908-095900-scheduled.db")
+
+		res, err := runDatabaseBackup(db, dbPath, backupReasonManual, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), 2, "server-start-sha")
+		if err != nil {
+			t.Fatalf("runDatabaseBackup: %v", err)
+		}
+		if res.Stale != true || res.StaleAge != "2h1m0s" {
+			t.Errorf("staleness = (%v, %q), want (true, %q)", res.Stale, res.StaleAge, "2h1m0s")
+		}
+	})
+
 	t.Run("publishes the backup without version metadata when the server version is unavailable", func(t *testing.T) {
 		for _, tc := range []struct {
 			name    string
@@ -772,6 +791,47 @@ func TestLiveBackupRetain(t *testing.T) {
 			}
 			if got := liveBackupRetain(db); got != tc.want {
 				t.Errorf("liveBackupRetain = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestLiveBackupInterval(t *testing.T) {
+	if got, ok := liveBackupInterval(nil); got != 24*time.Hour || !ok {
+		t.Errorf("liveBackupInterval(nil) = %s, %v, want 24h0m0s, true", got, ok)
+	}
+
+	cases := []struct {
+		name      string
+		makeTable bool
+		hasRow    bool
+		value     string
+		want      time.Duration
+	}{
+		{name: "missing setting table falls back", want: 24 * time.Hour},
+		{name: "missing row falls back", makeTable: true, want: 24 * time.Hour},
+		{name: "minimum accepted value", makeTable: true, hasRow: true, value: "3600", want: time.Hour},
+		{name: "maximum accepted value", makeTable: true, hasRow: true, value: "604800", want: 7 * 24 * time.Hour},
+		{name: "surrounding whitespace is accepted", makeTable: true, hasRow: true, value: " 21600 ", want: 6 * time.Hour},
+		{name: "non-numeric value falls back", makeTable: true, hasRow: true, value: "daily", want: 24 * time.Hour},
+		{name: "value below the floor falls back", makeTable: true, hasRow: true, value: "3599", want: 24 * time.Hour},
+		{name: "value above the ceiling falls back", makeTable: true, hasRow: true, value: "604801", want: 24 * time.Hour},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			db, _ := backupTestOpenDB(t)
+			if tc.makeTable {
+				if _, err := db.Exec(`CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+					t.Fatalf("create setting table: %v", err)
+				}
+			}
+			if tc.hasRow {
+				if _, err := db.Exec(`INSERT INTO setting (key, value) VALUES (?, ?)`, settingBackupIntervalSecs, tc.value); err != nil {
+					t.Fatalf("insert setting: %v", err)
+				}
+			}
+			if got, ok := liveBackupInterval(db); got != tc.want || !ok {
+				t.Errorf("liveBackupInterval = %s, %v, want %s, true", got, ok, tc.want)
 			}
 		})
 	}
@@ -1085,7 +1145,7 @@ func TestBackupTick(t *testing.T) {
 		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5, "server-start-sha"); err != nil {
 			t.Fatalf("seed scheduled backup: %v", err)
 		}
-		if taken := backupTick(db, dbPath, now.Add(backupInterval-time.Minute), nil, "server-start-sha"); taken != false {
+		if taken := backupTick(db, dbPath, now.Add(24*time.Hour-time.Minute), nil, "server-start-sha"); taken != false {
 			t.Fatal("backupTick took a backup before the interval elapsed")
 		}
 		entries, err := backupFilesIn(backupDirFor(dbPath))
@@ -1166,7 +1226,7 @@ func TestBackupTick(t *testing.T) {
 		}
 	})
 
-	t.Run("takes one scheduled backup a day", func(t *testing.T) {
+	t.Run("takes one scheduled backup a day when the station never set an interval", func(t *testing.T) {
 		db, dbPath := backupTestSeedDB(t, 0)
 		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5, "server-start-sha"); err != nil {
@@ -1181,6 +1241,40 @@ func TestBackupTick(t *testing.T) {
 		want := []string{
 			"officraft-20260909-120000-scheduled.db",
 			"officraft-20260908-120000-scheduled.db",
+		}
+		if got := backupHealthTestBackupNames(t, dbPath); !reflect.DeepEqual(got, want) {
+			t.Errorf("backups = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("reads the saved interval on every tick, so a shortened one backs up once the newest scheduled backup is older than it", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		if _, err := db.Exec(`CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+			t.Fatalf("create setting table: %v", err)
+		}
+		backupHealthTestWriteBackups(t, dbPath, "officraft-20260908-090000-scheduled.db")
+		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
+		setInterval := func(secs string) {
+			t.Helper()
+			if _, err := db.Exec(`INSERT OR REPLACE INTO setting (key, value) VALUES (?, ?)`, settingBackupIntervalSecs, secs); err != nil {
+				t.Fatalf("save interval: %v", err)
+			}
+		}
+
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); taken {
+			t.Fatal("backupTick backed up a 3-hour-old schedule under the one-day default")
+		}
+		setInterval("21600")
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); taken {
+			t.Fatal("backupTick backed up a 3-hour-old schedule under a 6-hour interval")
+		}
+		setInterval("3600")
+		if taken := backupTick(db, dbPath, now, nil, "server-start-sha"); !taken {
+			t.Fatal("backupTick took no backup of a 3-hour-old schedule under a 1-hour interval")
+		}
+		want := []string{
+			"officraft-20260908-120000-scheduled.db",
+			"officraft-20260908-090000-scheduled.db",
 		}
 		if got := backupHealthTestBackupNames(t, dbPath); !reflect.DeepEqual(got, want) {
 			t.Errorf("backups = %v, want %v", got, want)

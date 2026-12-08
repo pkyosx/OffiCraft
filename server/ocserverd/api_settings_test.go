@@ -77,6 +77,7 @@ func apiTestShippedSettings() map[string]any {
 		"secret_card_unretrieved_ttl_secs":     86400,
 		"secret_card_retrieved_retention_secs": 600,
 		"backup_retain":                        2,
+		"backup_interval_secs":                 86400,
 		"updater_receive_beta":                 false,
 		"updater_auto_update":                  false,
 		"updater_check_interval_secs":          300,
@@ -1021,6 +1022,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 			"chat_budget_chars":9000,
 			"step_note_cap_chars":20000,
 			"backup_retain":9,
+			"backup_interval_secs":21600,
 			"updater_check_interval_secs":3600
 		}`)
 		if status != 200 {
@@ -1051,15 +1053,16 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["chat_budget_chars"] = 9000
 		want["step_note_cap_chars"] = 20000
 		want["backup_retain"] = 9
+		want["backup_interval_secs"] = 21600
 		want["updater_check_interval_secs"] = 3600
 		apiWantBody(t, data, want)
 	})
 
-	t.Run("under a restart on the same database, the patched login, disk-usage and update-check intervals, auto-update and developer mode turned on, the due-soon lead, the seasonal-theme opt-out and the theme schedule sorted by start are still reported", func(t *testing.T) {
+	t.Run("under a restart on the same database, the patched login, disk-usage, backup and update-check intervals, auto-update and developer mode turned on, the due-soon lead, the seasonal-theme opt-out and the theme schedule sorted by start are still reported", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 		apiPutTheme(t, h, owner, "dusk", `{"id":"dusk","name":"Dusk","colors":{"--color-bg":"#101418"}}`)
 		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"runtime_login_check_interval_secs":600,"runtime_login_recheck_interval_secs":45,"disk_usage_interval_secs":600,"updater_check_interval_secs":60,"updater_auto_update":true,"developer_mode":true,"task_due_soon_lead_minutes":43200,"display_seasonal_theme":false,
+			`{"runtime_login_check_interval_secs":600,"runtime_login_recheck_interval_secs":45,"disk_usage_interval_secs":600,"backup_interval_secs":3600,"updater_check_interval_secs":60,"updater_auto_update":true,"developer_mode":true,"task_due_soon_lead_minutes":43200,"display_seasonal_theme":false,
 			"display_theme_schedule":[{"start":"18:30","theme":"dusk"},{"start":"00:00","theme":"office"},{"start":"07:05","theme":"office-light"}]}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
@@ -1068,6 +1071,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		patched["runtime_login_check_interval_secs"] = 600
 		patched["runtime_login_recheck_interval_secs"] = 45
 		patched["disk_usage_interval_secs"] = 600
+		patched["backup_interval_secs"] = 3600
 		patched["updater_check_interval_secs"] = 60
 		patched["updater_auto_update"] = true
 		patched["developer_mode"] = true
@@ -1090,6 +1094,7 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		want["runtime_login_check_interval_secs"] = 600
 		want["runtime_login_recheck_interval_secs"] = 45
 		want["disk_usage_interval_secs"] = 600
+		want["backup_interval_secs"] = 3600
 		want["updater_check_interval_secs"] = 60
 		want["updater_auto_update"] = true
 		want["developer_mode"] = true
@@ -1521,6 +1526,20 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantError(t, data, "validation_error", "backup_retain must be between 1 and 20 backups per pool")
 	})
 
+	t.Run("a backup_interval_secs outside 1 hour to 7 days answers 422 and keeps the saved interval", func(t *testing.T) {
+		_, h, _, owner := newAPITestServer(t)
+
+		for _, body := range []string{`{"backup_interval_secs":3599}`, `{"backup_interval_secs":604801}`} {
+			status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, body)
+			if status != 422 {
+				t.Fatalf("%s: want 422, got %d (%v)", body, status, data)
+			}
+			apiWantError(t, data, "validation_error", "backup_interval_secs must be between 3600 and 604800 seconds (1 hour to 7 days)")
+		}
+		_, data := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		apiWantBody(t, data, apiTestShippedSettings())
+	})
+
 	t.Run("an owner_name over the character cap answers 422", func(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 
@@ -1751,17 +1770,18 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantError(t, data, "unauthorized", "missing credentials")
 	})
 
-	t.Run("an admin_agent patch turning developer mode on answers 200 with it on and fans one owner-only settings delta", func(t *testing.T) {
+	t.Run("an admin_agent patch turning developer mode on and moving the backup interval answers 200 with both changed and fans one owner-only settings delta", func(t *testing.T) {
 		api, h, _, _ := newAPITestServer(t)
 		admin := apiTestAgentToken(t, api, "mira", "")
 		dashboard := apiTestListen(t, api, "")
 
-		status, data := apiJSON(t, h, "PATCH", "/api/settings", admin, `{"developer_mode":true}`)
+		status, data := apiJSON(t, h, "PATCH", "/api/settings", admin, `{"developer_mode":true,"backup_interval_secs":604800}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
 		want := apiTestShippedSettings()
 		want["developer_mode"] = true
+		want["backup_interval_secs"] = 604800
 		apiWantBody(t, data, want)
 		dashboard.wantFrames(apiTestSettingsFrame(1, "mira"))
 	})
@@ -1894,6 +1914,7 @@ func TestSettingsView(t *testing.T) {
 		SecretCardUnretrievedTTLSecs:     86400,
 		SecretCardRetrievedRetentionSecs: 600,
 		BackupRetain:                     2,
+		BackupIntervalSecs:               86400,
 		UpdaterCheckIntervalSecs:         300,
 		UpdaterAnnounceFeatures:          true,
 		TaskDueSoonLeadMinutes:           1440,

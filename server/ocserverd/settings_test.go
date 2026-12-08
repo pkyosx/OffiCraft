@@ -297,6 +297,20 @@ func TestLoadAuthSettings(t *testing.T) {
 		}
 	})
 
+	t.Run("boot reads a backup interval padded with whitespace as the live reader does", func(t *testing.T) {
+		d := newAPITestDAL(t)
+		if err := d.PutSetting(settingBackupIntervalSecs, " 21600 "); err != nil {
+			t.Fatalf("PutSetting: %v", err)
+		}
+		got, _, err := settingsTestLoadAuth(t, d, defaultConfig())
+		if err != nil {
+			t.Fatalf("boot refused a padded backup interval: %v", err)
+		}
+		if got.backupIntervalSecs != 21600 {
+			t.Fatalf("backup interval = %d, want 21600", got.backupIntervalSecs)
+		}
+	})
+
 	t.Run("a value rejected by the write face stops the boot loader", func(t *testing.T) {
 		cases := []struct {
 			name  string
@@ -315,6 +329,8 @@ func TestLoadAuthSettings(t *testing.T) {
 			{name: "disk usage interval below range", key: settingDiskUsageIntervalSecs, value: "599", want: `settings monitoring.disk_usage_interval_secs: must be between 600 and 86400 seconds: "599"`},
 			{name: "disk usage interval above range", key: settingDiskUsageIntervalSecs, value: "86401", want: `settings monitoring.disk_usage_interval_secs: must be between 600 and 86400 seconds: "86401"`},
 			{name: "disk usage interval not a number", key: settingDiskUsageIntervalSecs, value: "hourly", want: `settings monitoring.disk_usage_interval_secs: must be between 600 and 86400 seconds: "hourly"`},
+			{name: "backup interval below range", key: settingBackupIntervalSecs, value: "3599", want: `settings backup.interval_secs: must be between 3600 and 604800 seconds (1 hour to 7 days): "3599"`},
+			{name: "backup interval above range", key: settingBackupIntervalSecs, value: "604801", want: `settings backup.interval_secs: must be between 3600 and 604800 seconds (1 hour to 7 days): "604801"`},
 			{name: "update check interval below range", key: settingUpdaterCheckIntervalSecs, value: "59", want: `settings updater.check_interval_secs: must be between 60 and 3600 seconds: "59"`},
 			{name: "update check interval above range", key: settingUpdaterCheckIntervalSecs, value: "3601", want: `settings updater.check_interval_secs: must be between 60 and 3600 seconds: "3601"`},
 			{name: "update check interval not a number", key: settingUpdaterCheckIntervalSecs, value: "often", want: `settings updater.check_interval_secs: must be between 60 and 3600 seconds: "often"`},

@@ -3088,6 +3088,7 @@ export const httpApi: Api = {
       lore_cap_chars_title?: number;
       lore_cap_chars_body?: number;
       backup_retain?: number;
+      backup_interval_secs?: number;
       updater_receive_beta?: boolean;
       updater_auto_update?: boolean;
       developer_mode?: boolean;
@@ -3178,6 +3179,9 @@ export const httpApi: Api = {
     }
     if (patch.backupRetain !== undefined) {
       body.backup_retain = patch.backupRetain;
+    }
+    if (patch.backupIntervalSecs !== undefined) {
+      body.backup_interval_secs = patch.backupIntervalSecs;
     }
     if (patch.updaterReceiveBeta !== undefined) {
       body.updater_receive_beta = patch.updaterReceiveBeta;

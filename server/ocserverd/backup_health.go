@@ -44,7 +44,17 @@ const (
 	backupHealthCodeFailed   = "failed"
 )
 
-func backupStaleAfter() time.Duration { return backupStaleFactor * backupInterval }
+func backupStaleAfter(interval time.Duration) time.Duration { return backupStaleFactor * interval }
+
+// interval reads the setting through the monitor's store, so inside inTx it
+// sees the same transaction as the verdict it feeds.
+func (m *backupHealthMonitor) interval() (time.Duration, error) {
+	raw, err := m.store.GetSetting(settingBackupIntervalSecs)
+	if err != nil {
+		return 0, err
+	}
+	return backupIntervalFromSetting(raw), nil
+}
 
 type backupHealthState struct {
 	Code           string  `json:"code"`
@@ -85,7 +95,7 @@ func (m *backupHealthMonitor) baselineAt(now time.Time) (time.Time, error) {
 		if ts, err := strconv.ParseFloat(strings.TrimSpace(*raw), 64); err == nil && ts > 0 {
 			baseline := time.Unix(0, int64(ts*float64(time.Second)))
 			// 🔴 A FUTURE baseline is re-armed, not honoured: `now.Sub(baseline) >
-			// backupStaleAfter()` is false for every negative value, so after a
+			// backupStaleAfter(…)` is false for every negative value, so after a
 			// backwards clock step the never-ran alarm could NEVER fire again.
 			// Clamping in decideBackupHealth instead would leave the bogus row in
 			// the database forever.
@@ -153,7 +163,7 @@ func newestScheduledBackupFromFiles(files []os.DirEntry, now time.Time) (time.Ti
 	return time.Time{}, false
 }
 
-func decideBackupHealth(now, baseline time.Time, newest time.Time, hasNewest bool, lastFailureTS float64, lastFailureDetail string) backupHealthState {
+func decideBackupHealth(now, baseline time.Time, newest time.Time, hasNewest bool, lastFailureTS float64, lastFailureDetail string, staleAfter time.Duration) backupHealthState {
 	st := backupHealthState{CheckedTS: epochOf(now)}
 	if hasNewest {
 		st.NewestBackupTS = epochOf(newest)
@@ -164,15 +174,15 @@ func decideBackupHealth(now, baseline time.Time, newest time.Time, hasNewest boo
 		return st
 	}
 	if !hasNewest {
-		if now.Sub(baseline) > backupStaleAfter() {
+		if now.Sub(baseline) > staleAfter {
 			st.Code = backupHealthCodeNeverRan
 			st.Detail = fmt.Sprintf("no scheduled backup has ever landed (watching for %s)", now.Sub(baseline).Round(time.Minute))
 		}
 		return st
 	}
-	if age := now.Sub(newest); age > backupStaleAfter() {
+	if age := now.Sub(newest); age > staleAfter {
 		st.Code = backupHealthCodeStale
-		st.Detail = fmt.Sprintf("newest scheduled backup is %s old (alarm after %s)", age.Round(time.Minute), backupStaleAfter())
+		st.Detail = fmt.Sprintf("newest scheduled backup is %s old (alarm after %s)", age.Round(time.Minute), staleAfter)
 		return st
 	}
 	return st
@@ -199,7 +209,7 @@ func (m *backupHealthMonitor) evaluateOnce(now time.Time) (backupHealthState, er
 	}
 	// 🔴 An unreadable prior verdict is REPLACED, not preserved: stale/never-ran
 	// re-derive from the filesystem next pass, and a lost `failed` marker returns
-	// within backupStaleAfter(); preserving it would freeze the light forever.
+	// within backupStaleAfter(…); preserving it would freeze the light forever.
 	prev, _ := m.load()
 
 	var failTS float64
@@ -207,8 +217,15 @@ func (m *backupHealthMonitor) evaluateOnce(now time.Time) (backupHealthState, er
 	if prev != nil && prev.Code == backupHealthCodeFailed {
 		failTS, failDetail = prev.SinceTS, prev.Detail
 	}
+	// An unreadable interval fails the pass like an unreadable baseline: the
+	// saved verdict stays as it was, rather than being re-judged against a
+	// guessed interval (a 7-day station would read stale after 2 days).
+	interval, err := m.interval()
+	if err != nil {
+		return backupHealthState{}, fmt.Errorf("read backup interval: %w", err)
+	}
 	newest, hasNewest := newestScheduledBackup(m.dbPath, now)
-	next := decideBackupHealth(now, baseline, newest, hasNewest, failTS, failDetail)
+	next := decideBackupHealth(now, baseline, newest, hasNewest, failTS, failDetail, backupStaleAfter(interval))
 
 	if next.Code != "" {
 		next.SinceTS = epochOf(now)
@@ -269,7 +286,7 @@ func (m *backupHealthMonitor) noteScheduledOutcomeOnce(res backupResult, runErr 
 	return m.save(st)
 }
 
-func estimatedNextScheduledBackupTS(dbPath string, now time.Time) *float64 {
+func estimatedNextScheduledBackupTS(dbPath string, now time.Time, interval time.Duration) *float64 {
 	files, err := backupFilesIn(backupDirFor(dbPath))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -277,7 +294,7 @@ func estimatedNextScheduledBackupTS(dbPath string, now time.Time) *float64 {
 
 	next := now
 	if newest, ok := newestScheduledBackupFromFiles(files, now); ok {
-		next = newest.Add(backupInterval)
+		next = newest.Add(interval)
 		if next.Before(now) {
 			next = now
 		}
@@ -288,11 +305,19 @@ func estimatedNextScheduledBackupTS(dbPath string, now time.Time) *float64 {
 
 // report combines the durable verdict with the current backup inventory and schedule estimate.
 func (m *backupHealthMonitor) report() BackupHealthDTO {
-	backupIntervalSecs := int(backupInterval.Seconds())
+	// The report only displays; on a read error it shows the default rather
+	// than failing the whole health card.
+	interval := backupIntervalSecsDefault * time.Second
+	if m != nil {
+		if live, err := m.interval(); err == nil {
+			interval = live
+		}
+	}
+	backupIntervalSecs := int(interval.Seconds())
 	dto := BackupHealthDTO{
 		BackupIntervalSecs: &backupIntervalSecs,
 		Status:             backupHealthUnknown,
-		StaleAfterSecs:     backupStaleAfter().Seconds(),
+		StaleAfterSecs:     backupStaleAfter(interval).Seconds(),
 	}
 	if m == nil {
 		dto.Detail = "backup health is not being watched on this server"
@@ -301,7 +326,7 @@ func (m *backupHealthMonitor) report() BackupHealthDTO {
 	if m.dbPath != "" {
 		pools := backupPoolInventory(m.dbPath)
 		dto.BackupPools = &pools
-		dto.NextScheduledBackupTs = estimatedNextScheduledBackupTS(m.dbPath, time.Now())
+		dto.NextScheduledBackupTs = estimatedNextScheduledBackupTS(m.dbPath, time.Now(), interval)
 	}
 	st, _ := m.load()
 	if st == nil {

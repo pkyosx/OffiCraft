@@ -253,7 +253,7 @@ func TestAScheduledBackupGivesUpWhileTheWriteConnectionIsHeldAndTheNextOneLands(
 			_ = tx.Rollback()
 			held = false
 			recoveryWithin(t, "the next backup tick", func() {
-				taken = backupTick(d.wdb, path, first.Add(backupInterval), nil, "recovery-test-sha")
+				taken = backupTick(d.wdb, path, first.Add(24*time.Hour), nil, "recovery-test-sha")
 			})
 
 			if !taken {
@@ -275,13 +275,16 @@ func TestABackupThatCouldNotReadItsRetainSettingDeletesNoOldBackups(t *testing.T
 			if err := d.PutSetting(settingBackupRetain, "10"); err != nil {
 				t.Fatalf("set retain: %v", err)
 			}
+			// Manual, not scheduled: with no scheduled backup the tick does not read
+			// the interval, so the first read to meet the held connection is the
+			// retain read. An interval read that gave up would skip the tick.
 			old := []string{
-				"officraft-20260901-120000-scheduled.db",
-				"officraft-20260902-120000-scheduled.db",
-				"officraft-20260903-120000-scheduled.db",
-				"officraft-20260904-120000-scheduled.db",
-				"officraft-20260905-120000-scheduled.db",
-				"officraft-20260906-120000-scheduled.db",
+				"officraft-20260901-120000-manual.db",
+				"officraft-20260902-120000-manual.db",
+				"officraft-20260903-120000-manual.db",
+				"officraft-20260904-120000-manual.db",
+				"officraft-20260905-120000-manual.db",
+				"officraft-20260906-120000-manual.db",
 			}
 			backupHealthTestWriteBackups(t, path, old...)
 			logs := recoveryCaptureLog(t)
@@ -322,17 +325,55 @@ func TestABackupThatCouldNotReadItsRetainSettingDeletesNoOldBackups(t *testing.T
 			}
 			want := []string{
 				"officraft-20260908-120000-scheduled.db",
-				"officraft-20260906-120000-scheduled.db",
-				"officraft-20260905-120000-scheduled.db",
-				"officraft-20260904-120000-scheduled.db",
-				"officraft-20260903-120000-scheduled.db",
-				"officraft-20260902-120000-scheduled.db",
-				"officraft-20260901-120000-scheduled.db",
+				"officraft-20260906-120000-manual.db",
+				"officraft-20260905-120000-manual.db",
+				"officraft-20260904-120000-manual.db",
+				"officraft-20260903-120000-manual.db",
+				"officraft-20260902-120000-manual.db",
+				"officraft-20260901-120000-manual.db",
 			}
 			if got := backupHealthTestBackupNames(t, path); !reflect.DeepEqual(got, want) {
 				t.Fatalf("backups = %v, want %v", got, want)
 			}
 			reentryWantLogLine(t, logs.String(), "[backup] could not read the retain setting in time (context deadline exceeded); deleting no old backups this round")
+		})
+	}
+}
+
+func TestABackupTickThatCouldNotReadItsIntervalSettingTakesNoBackup(t *testing.T) {
+	for _, shape := range windowDALShapes {
+		t.Run(shape, func(t *testing.T) {
+			d, _, path := windowDAL(t, shape)
+			d.wdb.limit = stallTestWaitLimit
+			// Set to 7 days with the newest backup 2 days old: not due. Read as the
+			// 1-day default it would look overdue.
+			if err := d.PutSetting(settingBackupIntervalSecs, "604800"); err != nil {
+				t.Fatalf("set interval: %v", err)
+			}
+			existing := "officraft-20260906-120000-scheduled.db"
+			backupHealthTestWriteBackups(t, path, existing)
+			logs := recoveryCaptureLog(t)
+			tx, err := d.wdb.Begin()
+			if err != nil {
+				t.Fatalf("begin: %v", err)
+			}
+			t.Cleanup(func() { _ = tx.Rollback() })
+
+			var taken bool
+			recoveryWithin(t, "a backup tick while the write connection is held", func() {
+				taken = backupTick(d.wdb, path, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), nil, "recovery-test-sha")
+			})
+
+			if taken {
+				t.Fatalf("the tick reports a backup taken on an interval it could not read")
+			}
+			if got := backupHealthTestBackupNames(t, path); !reflect.DeepEqual(got, []string{existing}) {
+				t.Fatalf("backups = %v, want only %v", got, existing)
+			}
+			reentryWantLogLine(t, logs.String(), "[backup] could not read the interval setting in time (context deadline exceeded); not judging whether a backup is due this round")
+			if strings.Contains(logs.String(), "caller: runDatabaseBackup") {
+				t.Fatalf("the tick started a backup after the interval read gave up; log:\n%s", logs.String())
+			}
 		})
 	}
 }

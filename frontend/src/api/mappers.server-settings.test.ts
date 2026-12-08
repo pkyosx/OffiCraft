@@ -67,6 +67,11 @@ describe("toServerSettings", () => {
     expect(toServerSettings(settingsFromServer({ backup_retain: 5 })).backupRetain).toBe(5);
   });
 
+  it("under a server that omits backup_interval_secs, it reads as the shipped one day; a sent value is carried as is", () => {
+    expect(toServerSettings(settingsFromServer()).backupIntervalSecs).toBe(86400);
+    expect(toServerSettings(settingsFromServer({ backup_interval_secs: 21600 })).backupIntervalSecs).toBe(21600);
+  });
+
   it("under a server that omits the due-soon lead, it reads as the shipped 1 day; a sent value is carried as is", () => {
     expect(toServerSettings(settingsFromServer()).taskDueSoonLeadMinutes).toBe(1440);
     expect(toServerSettings(settingsFromServer({ task_due_soon_lead_minutes: 90 })).taskDueSoonLeadMinutes).toBe(90);

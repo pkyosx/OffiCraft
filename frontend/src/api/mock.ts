@@ -234,6 +234,11 @@ import {
   BACKUP_RETAIN_MIN,
 } from "./backupRetain";
 import {
+  BACKUP_INTERVAL_SECS_DEFAULT,
+  BACKUP_INTERVAL_SECS_MAX,
+  BACKUP_INTERVAL_SECS_MIN,
+} from "./backupInterval";
+import {
   SUGGESTED_REPLIES_LORE_MESSAGE_FIELD,
   SUGGESTED_REPLIES_CHAT_FIELD,
   SUGGESTED_REPLIES_MAX_ENTRIES,
@@ -709,9 +714,11 @@ const MOCK_WIRE_BACKUP_HEALTH: WireBackupHealth = {
   status: "healthy",
   code: "",
   // A healthy server sends an EMPTY detail (it has no failure to explain) and
-  // a window of backupStaleFactor(2) x backupInterval(24h) = 172800s. Inventing
-  // other numbers here would make the mock world teach a shape production
-  // cannot produce — the mock exists to be indistinguishable, not decorative.
+  // a window of backupStaleFactor(2) x the backup_interval_secs setting.
+  // getBackupHealth replaces both numbers with the ones the mock settings
+  // imply, as the server reports the live setting. Inventing other numbers
+  // would make the mock world teach a shape production cannot produce — the
+  // mock exists to be indistinguishable, not decorative.
   detail: "",
   newest_backup_ts: 1785600000,
   newest_backup_age_secs: 720,
@@ -2841,6 +2848,7 @@ const DEFAULT_MOCK_SETTINGS = {
   // settings DTO missing a field the server always sends is a mock the page can
   // go green against while the real one breaks.
   backup_retain: BACKUP_RETAIN_DEFAULT,
+  backup_interval_secs: BACKUP_INTERVAL_SECS_DEFAULT,
   // The two software-update toggles — both OFF out of the box, like a
   // never-set server (a release build's first claim turns auto-update on;
   // the mock does not model that). Updates come from GitHub Releases; there is
@@ -7185,6 +7193,10 @@ const mockApiImpl = {
     // from the epoch.
     const now = Math.floor(Date.now() / 1000);
     const wire = structuredClone(MOCK_WIRE_BACKUP_HEALTH);
+    const interval =
+      mockServerSettings.backup_interval_secs ?? BACKUP_INTERVAL_SECS_DEFAULT;
+    wire.backup_interval_secs = interval;
+    wire.stale_after_secs = 2 * interval;
     wire.newest_backup_ts = now - (wire.newest_backup_age_secs ?? 0);
     wire.checked_ts = now;
     const nextDue =
@@ -8072,6 +8084,17 @@ const mockApiImpl = {
         `backup_retain must be between ${BACKUP_RETAIN_MIN} and ${BACKUP_RETAIN_MAX} backups per pool`
       );
     }
+    if (
+      patch.backupIntervalSecs !== undefined &&
+      (patch.backupIntervalSecs < BACKUP_INTERVAL_SECS_MIN ||
+        patch.backupIntervalSecs > BACKUP_INTERVAL_SECS_MAX)
+    ) {
+      throw mockApiError(
+        "http 422 for PATCH /api/settings",
+        422,
+        `backup_interval_secs must be between ${BACKUP_INTERVAL_SECS_MIN} and ${BACKUP_INTERVAL_SECS_MAX} seconds (1 hour to 7 days)`
+      );
+    }
     // T-c9b4: checked on its own, NOT as a row above — its floor and ceiling
     // are both its own, so the message above would quote a range that does not
     // apply to it.
@@ -8321,6 +8344,9 @@ const mockApiImpl = {
     }
     if (patch.backupRetain !== undefined) {
       mockServerSettings.backup_retain = patch.backupRetain;
+    }
+    if (patch.backupIntervalSecs !== undefined) {
+      mockServerSettings.backup_interval_secs = patch.backupIntervalSecs;
     }
     if (patch.updaterReceiveBeta !== undefined) {
       mockServerSettings.updater_receive_beta = patch.updaterReceiveBeta;
