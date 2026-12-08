@@ -259,7 +259,7 @@ func TestAScheduledBackupGivesUpWhileTheWriteConnectionIsHeldAndTheNextOneLands(
 			if !taken {
 				t.Fatalf("the next tick took no backup after the write connection was released; log:\n%s", logs.String())
 			}
-			want := []string{"officraft-20260908-180000-scheduled.db"}
+			want := []string{"officraft-20260909-120000-scheduled.db"}
 			if got := backupHealthTestBackupNames(t, path); !reflect.DeepEqual(got, want) {
 				t.Fatalf("backups = %v, want %v", got, want)
 			}

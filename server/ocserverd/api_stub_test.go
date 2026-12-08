@@ -658,10 +658,10 @@ func TestTaskEventCap(t *testing.T) {
 }
 
 func TestBackupRetainSetting(t *testing.T) {
-	t.Run("five backups ship as the retention, and a patch shows up on the next read with no restart", func(t *testing.T) {
+	t.Run("two backups per pool ship as the retention, and a patch shows up on the next read with no restart", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 
-		apiWantValue(t, "backup retention", any(float64(api.backupRetainSetting())), any(5))
+		apiWantValue(t, "backup retention", any(float64(api.backupRetainSetting())), any(2))
 
 		asPatchSettings(t, h, owner, `{"backup_retain":9}`)
 		apiWantValue(t, "backup retention", any(float64(api.backupRetainSetting())), any(9))

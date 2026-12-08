@@ -569,8 +569,8 @@ func TestRunDatabaseBackup(t *testing.T) {
 }
 
 func TestLiveBackupRetain(t *testing.T) {
-	if got := liveBackupRetain(nil); got != 5 {
-		t.Errorf("liveBackupRetain(nil) = %d, want 5", got)
+	if got := liveBackupRetain(nil); got != 2 {
+		t.Errorf("liveBackupRetain(nil) = %d, want 2", got)
 	}
 
 	cases := []struct {
@@ -580,14 +580,16 @@ func TestLiveBackupRetain(t *testing.T) {
 		value     string
 		want      int
 	}{
-		{name: "missing setting table falls back", want: 5},
-		{name: "missing row falls back", makeTable: true, want: 5},
+		{name: "missing setting table falls back", want: 2},
+		{name: "missing row falls back", makeTable: true, want: 2},
 		{name: "minimum accepted value", makeTable: true, hasRow: true, value: "1", want: 1},
 		{name: "maximum accepted value", makeTable: true, hasRow: true, value: "20", want: 20},
 		{name: "surrounding whitespace is accepted", makeTable: true, hasRow: true, value: " 7 ", want: 7},
-		{name: "non-numeric value falls back", makeTable: true, hasRow: true, value: "seven", want: 5},
-		{name: "zero falls back", makeTable: true, hasRow: true, value: "0", want: 5},
-		{name: "value above the ceiling falls back", makeTable: true, hasRow: true, value: "21", want: 5},
+		{name: "a saved retain of five reads five", makeTable: true, hasRow: true, value: "5", want: 5},
+		{name: "saved value equal to the default is kept", makeTable: true, hasRow: true, value: "2", want: 2},
+		{name: "non-numeric value falls back", makeTable: true, hasRow: true, value: "seven", want: 2},
+		{name: "zero falls back", makeTable: true, hasRow: true, value: "0", want: 2},
+		{name: "value above the ceiling falls back", makeTable: true, hasRow: true, value: "21", want: 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -995,6 +997,90 @@ func TestBackupTick(t *testing.T) {
 		}
 		if len(entries) != 0 {
 			t.Errorf("backups after failed tick = %d, want 0", len(entries))
+		}
+	})
+
+	t.Run("takes one scheduled backup a day", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
+		if _, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, 5, "server-start-sha"); err != nil {
+			t.Fatalf("seed scheduled backup: %v", err)
+		}
+		if taken := backupTick(db, dbPath, now.Add(23*time.Hour+59*time.Minute), nil, "server-start-sha"); taken {
+			t.Fatal("backupTick took a second scheduled backup within the same day")
+		}
+		if taken := backupTick(db, dbPath, now.Add(24*time.Hour), nil, "server-start-sha"); !taken {
+			t.Fatal("backupTick took no backup a full day after the last scheduled one")
+		}
+		want := []string{
+			"officraft-20260909-120000-scheduled.db",
+			"officraft-20260908-120000-scheduled.db",
+		}
+		if got := backupHealthTestBackupNames(t, dbPath); !reflect.DeepEqual(got, want) {
+			t.Errorf("backups = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("keeps two backups per pool when the station never set a retention", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		if _, err := db.Exec(`CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+			t.Fatalf("create setting table: %v", err)
+		}
+		backupHealthTestWriteBackups(t, dbPath,
+			"officraft-20260905-120000-scheduled.db",
+			"officraft-20260906-120000-manual.db",
+			"officraft-20260906-180000-scheduled.db",
+			"officraft-20260901-120000-premigration.db",
+			"officraft-20260902-120000-premigration.db",
+			"officraft-20260903-120000-premigration.db",
+		)
+		if taken := backupTick(db, dbPath, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), nil, "server-start-sha"); !taken {
+			t.Fatal("backupTick took no backup")
+		}
+		want := []string{
+			"officraft-20260908-120000-scheduled.db",
+			"officraft-20260906-180000-scheduled.db",
+			"officraft-20260903-120000-premigration.db",
+			"officraft-20260902-120000-premigration.db",
+		}
+		if got := backupHealthTestBackupNames(t, dbPath); !reflect.DeepEqual(got, want) {
+			t.Errorf("backups = %v, want %v", got, want)
+		}
+	})
+
+	t.Run("keeps the retention a station saved instead of the default, in both pools", func(t *testing.T) {
+		db, dbPath := backupTestSeedDB(t, 0)
+		if _, err := db.Exec(`CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+			t.Fatalf("create setting table: %v", err)
+		}
+		if _, err := db.Exec(`INSERT INTO setting (key, value) VALUES (?, '5')`, settingBackupRetain); err != nil {
+			t.Fatalf("insert retain setting: %v", err)
+		}
+		backupHealthTestWriteBackups(t, dbPath,
+			"officraft-20260903-120000-scheduled.db",
+			"officraft-20260904-120000-scheduled.db",
+			"officraft-20260905-120000-scheduled.db",
+			"officraft-20260906-120000-scheduled.db",
+			"officraft-20260907-120000-scheduled.db",
+			"officraft-20260901-120000-premigration.db",
+			"officraft-20260902-120000-premigration.db",
+			"officraft-20260903-120000-premigration.db",
+		)
+		if taken := backupTick(db, dbPath, time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC), nil, "server-start-sha"); !taken {
+			t.Fatal("backupTick took no backup")
+		}
+		want := []string{
+			"officraft-20260908-120000-scheduled.db",
+			"officraft-20260907-120000-scheduled.db",
+			"officraft-20260906-120000-scheduled.db",
+			"officraft-20260905-120000-scheduled.db",
+			"officraft-20260904-120000-scheduled.db",
+			"officraft-20260903-120000-premigration.db",
+			"officraft-20260902-120000-premigration.db",
+			"officraft-20260901-120000-premigration.db",
+		}
+		if got := backupHealthTestBackupNames(t, dbPath); !reflect.DeepEqual(got, want) {
+			t.Errorf("backups = %v, want %v", got, want)
 		}
 	})
 }

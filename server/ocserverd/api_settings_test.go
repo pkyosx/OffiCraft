@@ -76,7 +76,7 @@ func apiTestShippedSettings() map[string]any {
 		"step_note_cap_chars":                  25000,
 		"secret_card_unretrieved_ttl_secs":     86400,
 		"secret_card_retrieved_retention_secs": 600,
-		"backup_retain":                        5,
+		"backup_retain":                        2,
 		"updater_receive_beta":                 false,
 		"updater_auto_update":                  false,
 		"updater_check_interval_secs":          300,
@@ -901,6 +901,22 @@ func TestHandleGetSettingsApiSettingsGet(t *testing.T) {
 			apiWantBody(t, data, want)
 		})
 	}
+
+	t.Run("a station with a saved retain of five reads five", func(t *testing.T) {
+		d := newAPITestDAL(t)
+		if err := d.PutSetting(settingBackupRetain, "5"); err != nil {
+			t.Fatalf("PutSetting: %v", err)
+		}
+		_, h, _, owner := newAPITestServerOn(t, d)
+
+		status, data := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		want := apiTestShippedSettings()
+		want["backup_retain"] = 5
+		apiWantBody(t, data, want)
+	})
 
 	t.Run("a station following a set reads the set's day parts as this build ships them, and one following a set this build does not ship reads as its own stored schedule", func(t *testing.T) {
 		_, _, d, owner := newAPITestServer(t)
@@ -1877,7 +1893,7 @@ func TestSettingsView(t *testing.T) {
 		StepNoteCapChars:                 25000,
 		SecretCardUnretrievedTTLSecs:     86400,
 		SecretCardRetrievedRetentionSecs: 600,
-		BackupRetain:                     5,
+		BackupRetain:                     2,
 		UpdaterCheckIntervalSecs:         300,
 		UpdaterAnnounceFeatures:          true,
 		TaskDueSoonLeadMinutes:           1440,

@@ -10,8 +10,8 @@ describe("toBackupHealth · schedule and pool inventory", () => {
       detail: "",
       newest_backup_ts: 1785600000,
       newest_backup_age_secs: 3600,
-      stale_after_secs: 43200,
-      backup_interval_secs: 21600,
+      stale_after_secs: 172800,
+      backup_interval_secs: 86400,
       next_scheduled_backup_ts: 1785626100,
       backup_pools: [
         {
@@ -43,8 +43,8 @@ describe("toBackupHealth · schedule and pool inventory", () => {
       detail: "",
       newestBackupTs: 1785600000,
       newestBackupAgeSecs: 3600,
-      staleAfterSecs: 43200,
-      backupIntervalSecs: 21600,
+      staleAfterSecs: 172800,
+      backupIntervalSecs: 86400,
       nextScheduledBackupTs: 1785626100,
       backupPools: [
         {
@@ -77,7 +77,7 @@ describe("toBackupHealth · schedule and pool inventory", () => {
       status: "unknown",
       code: "",
       detail: "the backup watchdog has not reported yet",
-      stale_after_secs: 43200,
+      stale_after_secs: 172800,
     };
 
     expect(toBackupHealth(wire)).toEqual({
@@ -86,7 +86,7 @@ describe("toBackupHealth · schedule and pool inventory", () => {
       detail: "the backup watchdog has not reported yet",
       newestBackupTs: null,
       newestBackupAgeSecs: null,
-      staleAfterSecs: 43200,
+      staleAfterSecs: 172800,
       backupIntervalSecs: null,
       nextScheduledBackupTs: null,
       backupPools: null,

@@ -34,15 +34,20 @@ const (
 	// shortly after boot.
 	backupCadence = 15 * time.Minute
 
-	backupInterval = 6 * time.Hour
+	// One scheduled backup a day is the owner's ruling, not a tuning knob. It also
+	// sets the stale/never-ran alarm (backupStaleAfter) and the cockpit's
+	// "next backup" estimate, so changing it moves both.
+	backupInterval = 24 * time.Hour
 
-	// backupRetainDefault (5) is the owner's ruling (T-ada9); making N adjustable
-	// did not move it.
-	backupRetainDefault = 5
+	// backupRetainDefault is the owner's ruling; do not change it without
+	// asking. Only a station with no backup.retain row gets it: a row the owner
+	// saved keeps its number.
+	backupRetainDefault = 2
 
 	// Floor 1: zero would delete the snapshot just taken. Ceiling 20: N is a disk
-	// budget (~712 MB snapshot × 2 pools × N); past it the knob recreates the
-	// unbounded growth retention exists to end.
+	// budget (one snapshot's size × 2 pools × N, and the snapshot grows with the
+	// database); past it the knob recreates the unbounded growth retention exists
+	// to end.
 	minBackupRetain = 1
 	maxBackupRetain = 20
 
