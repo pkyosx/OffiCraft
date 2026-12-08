@@ -728,7 +728,7 @@ esac
 # the ns_dot was lost, i.e. the operator is told about the wrong machine's warden.
 # (Substring care: com.officraft.ocwarden.lab CONTAINS com.officraft.ocwarden, so
 # the check has to be for the main label NOT followed by the namespace suffix.)
-if printf '%s' "$OUT" | grep -qE 'com\.officraft\.ocwarden([^.]|$)'; then
+if printf '%s' "$OUT" | grep -cE 'com\.officraft\.ocwarden([^.]|$)' >/dev/null; then
   bad "ns uninstall: warden disclosure names the MAIN ocwarden label — \$ns_dot was lost ('$OUT')"
 else
   ok "ns uninstall: warden disclosure does NOT name the MAIN ocwarden label"

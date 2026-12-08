@@ -531,7 +531,7 @@ assert_no_self_repair "$TEST_AGENT" "server-self (pre-relocate)" \
 LOCAL_PANE="$(tmux -L "$TMUX_SOCKET" capture-pane -t "$(tmux_session "$TEST_AGENT")" -p 2>/dev/null || echo '')"
 if [[ -n "$LOCAL_PANE" ]]; then
   echo "$LOCAL_PANE" | tail -n 40 | sed 's/^/[cross-machine] pane| /' >&2
-  if echo "$LOCAL_PANE" | grep -qE "$SELF_REPAIR_RE"; then
+  if echo "$LOCAL_PANE" | grep -cE "$SELF_REPAIR_RE" >/dev/null; then
     warn "$TEST_AGENT tmux pane matched self-repair keywords (RED FLAG — review pane| above; two-track verdict already passed this stage)"
   else
     log "local tmux pane clean (no self-repair pattern)"
@@ -570,7 +570,7 @@ remote 'if [ -d "$HOME/.officraft" ]; then tar -czf /tmp/officraft-backup-'"$TS"
   || warn "remote backup/wipe returned non-zero — inspect (continuing; wipe is best-effort)"
 # hard guard: prove we did NOT touch the sibling fleet dir.
 remote '[ -e "$HOME/.vibe-clicking" ] && echo VIBE_PRESENT || echo VIBE_ABSENT' \
-  | grep -q 'VIBE_' || warn "could not confirm ~/.vibe-clicking status on remote"
+  | grep -c 'VIBE_' >/dev/null || warn "could not confirm ~/.vibe-clicking status on remote"
 
 # 5c. create the machine member on the server (owner-gated) → machine_id + token.
 ONBOARD_JSON="$(api_post_logged /api/machines "{\"display_name\":\"e2e-$SECOND_MACHINE-$TS\"}" || echo '{}')"
@@ -595,7 +595,7 @@ fi
 #     the warden launchd job loaded, and the exec-warden tokfile present.
 log "verifying remote warden artifacts on $SECOND_MACHINE"
 REMOTE_AGENT_FILE="$(remote 'file "$HOME/.officraft/warden/ocagent" 2>/dev/null' || echo '')"
-echo "$REMOTE_AGENT_FILE" | grep -qE 'Mach-O' \
+echo "$REMOTE_AGENT_FILE" | grep -cE 'Mach-O' >/dev/null \
   || fail_stage "remote ~/.officraft/warden/ocagent is not a Mach-O binary (got: ${REMOTE_AGENT_FILE:-<missing>})"
 remote 'test -x "$HOME/.officraft/warden/ocwarden"' \
   || fail_stage "remote ~/.officraft/warden/ocwarden missing/not executable"
@@ -712,7 +712,7 @@ REMOTE_SESSION="$(tmux_session "$TEST_AGENT")"
 REMOTE_PANE="$(remote "tmux -L $TMUX_SOCKET capture-pane -t $REMOTE_SESSION -p 2>/dev/null" || echo '')"
 if [[ -n "$REMOTE_PANE" ]]; then
   echo "$REMOTE_PANE" | tail -n 40 | sed 's/^/[cross-machine] remote-pane| /' >&2
-  if echo "$REMOTE_PANE" | grep -qE "$SELF_REPAIR_RE"; then
+  if echo "$REMOTE_PANE" | grep -cE "$SELF_REPAIR_RE" >/dev/null; then
     warn "$TEST_AGENT remote tmux pane matched self-repair keywords (RED FLAG — review remote-pane|; two-track verdict in 7b decides)"
   else
     log "remote tmux pane clean (no self-repair pattern)"
@@ -756,7 +756,7 @@ found=$(find "$HOME/.officraft/agents" -maxdepth 3 -type l -name ocagent 2>/dev/
 ' || echo '')"
 if [[ -n "$LINK_CHECK" ]]; then
   log "workdir ocagent symlink: $LINK_CHECK"
-  echo "$LINK_CHECK" | grep -q 'warden/ocagent' \
+  echo "$LINK_CHECK" | grep -c 'warden/ocagent' >/dev/null \
     || warn "workdir ocagent symlink does not resolve to warden/ocagent (got: $LINK_CHECK) — review"
 else
   warn "could not locate a workdir ocagent symlink on $SECOND_MACHINE (agent workdir path may differ) — review manually"

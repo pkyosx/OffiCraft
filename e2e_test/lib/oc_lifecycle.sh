@@ -845,21 +845,21 @@ oc_detect_prod_host_remote() {
   else
     warn "prod-host guard: could not read a hardware UUID from '$target' — the remote IDENTITY check is INACTIVE, only the remote residue and liveness checks apply"
   fi
-  printf '%s\n' "$probe" | grep -qx 'server_tree=1' \
+  printf '%s\n' "$probe" | grep -cx 'server_tree=1' >/dev/null \
     && reasons+=("residue: the second machine '$target' carries an officraft SERVER tree (~/.officraft/server) — a relocate target never has one")
   # The liveness half the local host gets from oc_live_fleet_guard. Without it a
   # live fleet NODE — someone's laptop with a registered warden, live agents and
   # their tokens, but no server tree — passes both questions above and STAGE 5b
   # deletes its entire ~/.officraft. Same blast radius the local live-fleet guard
   # exists to prevent, one host over.
-  printf '%s\n' "$probe" | grep -qx 'live_warden=1' \
+  printf '%s\n' "$probe" | grep -cx 'live_warden=1' >/dev/null \
     && reasons+=("liveness: the second machine '$target' has a REGISTERED officraft warden — it is a live fleet node, not a disposable relocate target")
   # Agents can outlive their warden: booted out for maintenance, crashed, launchd
   # gave up after repeated failures, or started by hand. STAGE 5b sweeps and
   # kill-sessions remote member-*/worker-* sessions explicitly, so a host with live
   # agents and no registered warden would have those agents killed by a guard that
   # looked complete.
-  printf '%s\n' "$probe" | grep -qx 'live_agents=1' \
+  printf '%s\n' "$probe" | grep -cx 'live_agents=1' >/dev/null \
     && reasons+=("liveness: the second machine '$target' has live member-*/worker-* sessions on tmux socket 'officraft' — agents are running there right now")
   local r
   for r in ${reasons[@]+"${reasons[@]}"}; do printf '%s\n' "$r"; done
@@ -879,16 +879,16 @@ oc_prod_host_remote_guard() {
   # other way round, a machine we know by hardware UUID to be a production station
   # would be handed "retire that install and retry" merely because it also happens
   # to be running its warden — the instruction that IS the disaster.
-  if printf '%s\n' "$reasons" | grep -qE '^(unreachable|unparseable):'; then
+  if printf '%s\n' "$reasons" | grep -cE '^(unreachable|unparseable):' >/dev/null; then
     die "PROD-HOST GUARD (remote): could not establish what machine '$target' is (see prod-host(remote)| lines for what ssh reported). This run boots out its warden and deletes its entire ~/.officraft, so it must not start while that host's identity is unknown — a probe that did not run is not the same answer as a host that came back clean. Fix ssh access to it, or point SECOND_MACHINE at the host you actually mean."
   fi
-  if printf '%s\n' "$reasons" | grep -q '^identity:'; then
+  if printf '%s\n' "$reasons" | grep -c '^identity:' >/dev/null; then
     die "PROD-HOST GUARD (remote): the second machine '$target' is a known production officraft station (see prod-host(remote)| lines). STAGE 5b boots out its warden and deletes its ENTIRE ~/.officraft — more than this suite deletes locally. Point SECOND_MACHINE at a disposable relocate target instead."
   fi
-  if printf '%s\n' "$reasons" | grep -q '^residue:'; then
+  if printf '%s\n' "$reasons" | grep -c '^residue:' >/dev/null; then
     die "PROD-HOST GUARD (remote): the second machine '$target' carries an officraft server tree (see prod-host(remote)| lines) — a relocate target never has one, so this host is, or looks like, a station. STAGE 5b boots out its warden and deletes its ENTIRE ~/.officraft. Point SECOND_MACHINE at a disposable relocate target instead."
   fi
-  if printf '%s\n' "$reasons" | grep -q '^liveness:'; then
+  if printf '%s\n' "$reasons" | grep -c '^liveness:' >/dev/null; then
     # LAST on purpose. It is the only remote branch that names a remedy, so it may
     # only be reached once identity AND residue have both come back clean —
     # otherwise the more incriminating evidence set would get the more permissive
@@ -919,7 +919,7 @@ oc_prod_host_guard() {
     return 0
   fi
   printf '%s\n' "$reasons" | sed 's/^/[oc-lifecycle] prod-host| /' >&2
-  if printf '%s\n' "$reasons" | grep -q '^identity:'; then
+  if printf '%s\n' "$reasons" | grep -c '^identity:' >/dev/null; then
     die "PROD-HOST GUARD (identity): this machine is a known production officraft station (see prod-host| lines). This suite deletes the server root, its database and the agent workdirs of whatever host it runs on. Run it on a dedicated throwaway VM instead. Whether the server is currently running makes no difference to what the deletion costs."
   fi
   die "PROD-HOST GUARD (residue): this host already carries an officraft server tree (see prod-host| lines), so it is not a clean throwaway host. THIS IS EXPECTED IF YOU ALREADY RAN THIS SUITE HERE: the run installs a server, and from then on the host looks indistinguishable from a production one to this guard — which is intended, because telling those two apart from the outside is exactly what this guard cannot do safely. To run again: rebuild the throwaway VM, or, ONLY IF YOU ARE CERTAIN this tree is leftover from your own previous run and nothing else, delete \$HOME/.officraft/server yourself first. If you are not certain, you are on the wrong host."

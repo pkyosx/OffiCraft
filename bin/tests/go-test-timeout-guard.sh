@@ -315,7 +315,7 @@ makefile_timeout_seconds() { # FILE
     v="$(printf '%s\n' "$cmd" | sed -nE 's/.*[[:space:]]--?timeout[= ]+([^[:space:]]+).*/\1/p' | tail -1)"
     printf '%s\n' "${v:--}"
   done)"
-  if printf '%s\n' "$per_site" | grep -qx -- '-'; then echo "MISSING"; return; fi
+  if printf '%s\n' "$per_site" | grep -cx -- '-' >/dev/null; then echo "MISSING"; return; fi
   vals="$(printf '%s\n' "$per_site" | sed -E 's/^"//; s/"$//' | sort -u)"
   if [[ -z "$(printf '%s' "$vals" | tr -d '[:space:]')" ]]; then echo "MISSING"; return; fi
   if [[ "$(printf '%s\n' "$vals" | grep -c .)" != "1" ]]; then
@@ -935,11 +935,11 @@ else
   # so only a recipe that really adds up ELAPSED TIME crosses it.
   TRIPPED="$(run_recipe_with_stub_go 7s || true)"
   QUIET="$(run_recipe_with_stub_go 30s || true)"
-  if ! printf '%s' "$TRIPPED" | grep -q 'all modules finished in'; then
+  if ! printf '%s' "$TRIPPED" | grep -c 'all modules finished in' >/dev/null; then
     bad "green-time alarm — the recipe did not run to completion under a stub go, so neither case below measured anything (output: $(printf '%s' "$TRIPPED" | tail -2 | tr '\n' ' '))"
-  elif ! printf '%s' "$TRIPPED" | grep -q 'TOTAL'; then
+  elif ! printf '%s' "$TRIPPED" | grep -c 'TOTAL' >/dev/null; then
     bad "green-time alarm — RAN the recipe with the warning line at 7s and four stub modules taking 1+2+3+4=10s, and NO total-time warning was printed. The sum of green module time is what can kill the cell, and nothing is watching it. Causes review has actually produced: the running total reset inside the loop (only the last module weighed), elapsed forced to 0, the branch made unreachable, or the recipe reading a different value than GO_TEST_TOTAL_WARN"
-  elif printf '%s' "$QUIET" | grep -q 'TOTAL'; then
+  elif printf '%s' "$QUIET" | grep -c 'TOTAL' >/dev/null; then
     bad "green-time alarm — the warning fired with the line at 30s on a ~4s run, so it is unconditional. An alarm that is always on is one people learn to skip, which is the same as not having it"
   else
     ok "green-time alarm FIRES ON THE SUM OF SECONDS — measured by running the real recipe against a stub go whose modules take 1,2,3,4s: a 7s line (above the module COUNT of 4, below their 10s sum) trips it, a 30s line does not. Counting modules instead of adding their seconds fails the first half"

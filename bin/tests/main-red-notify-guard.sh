@@ -293,7 +293,7 @@ else
   while IFS= read -r job; do
     [[ -n "$job" ]] || continue
     [[ "$job" == "$NOTIFY_JOB" ]] && continue
-    if printf '%s\n' "$NEEDS" | grep -qxF "$job"; then
+    if printf '%s\n' "$NEEDS" | grep -cxF "$job" >/dev/null; then
       COVERED=$((COVERED+1))
     else
       MISSING="$MISSING $job"
@@ -310,7 +310,7 @@ else
 fi
 
 # ── 4. the webhook is a secret, and there is no URL literal in the file ─────
-if printf '%s\n' "$NOTIFY_BLOCK" | grep -qF "secrets.${SECRET_NAME}"; then
+if printf '%s\n' "$NOTIFY_BLOCK" | grep -cF "secrets.${SECRET_NAME}" >/dev/null; then
   ok "webhook is read from repository secret ${SECRET_NAME}"
 else
   bad "$NOTIFY_JOB does not read secrets.${SECRET_NAME} — the destination has to come from a secret, because the URL is itself the credential"

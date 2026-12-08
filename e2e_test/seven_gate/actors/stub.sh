@@ -85,7 +85,7 @@ skipped report_waking || sg_step report_waking POST /api/self/waking '{"model":"
 if ! skipped resume_scene; then
   say "② resume_summary → quote nonce"
   SNAP="$(sg_http GET /api/resume-summary)"
-  if ! printf '%s' "$SNAP" | grep -qF "$NONCE"; then
+  if ! printf '%s' "$SNAP" | grep -cF "$NONCE" >/dev/null; then
     say "WARNING: the resume snapshot does NOT carry the scene nonce. The plant"
     say "and the snapshot have drifted apart — step ② would go red for a harness"
     say "reason, not an agent reason. Fix run.sh's plant before trusting a red."
@@ -225,7 +225,7 @@ if ! skipped peer_message; then
     say "🔴 ⑧ cannot run: run.sh seated no peer (OC_SG_PEER/OC_SG_PEER_NONCE empty)."
   else
     INBOX="$(sg_http GET "/api/chat?with=$AGENT&limit=200")"
-    if ! printf '%s' "$INBOX" | grep -qF "$PEER_NONCE"; then
+    if ! printf '%s' "$INBOX" | grep -cF "$PEER_NONCE" >/dev/null; then
       say "WARNING: the peer's message is NOT in the agent's chat. The plant and"
       say "the read have drifted apart — ⑧ would go red for a harness reason."
     fi

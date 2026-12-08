@@ -62,7 +62,7 @@ if [ -z "$released" ]; then
   # not a blind pkill.
   STRAY=$(lsof -nP -tiTCP:"$OC_E2E_PORT" -sTCP:LISTEN 2>/dev/null | head -1)
   if [ -n "${STRAY:-}" ] && ps -p "$STRAY" -o command= 2>/dev/null \
-       | grep -Eq "$STATE_DIR/ocserverd"; then
+       | grep -Ec "$STATE_DIR/ocserverd" >/dev/null; then
     kill "$STRAY" && echo "[teardown] killed stray isolated listener pid=$STRAY (e2e serve on :$OC_E2E_PORT)"
     sleep 1
   fi

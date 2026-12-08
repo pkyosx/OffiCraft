@@ -234,7 +234,7 @@ assert_no_self_repair "$TEST_AGENT" "server-self (single-machine)" \
 LOCAL_PANE="$(tmux -L "$TMUX_SOCKET_LOCAL" capture-pane -t "$(tmux_session "$TEST_AGENT")" -p 2>/dev/null || echo '')"
 if [[ -n "$LOCAL_PANE" ]]; then
   echo "$LOCAL_PANE" | tail -n 40 | sed 's/^/[single-machine] pane| /' >&2
-  if echo "$LOCAL_PANE" | grep -qE "$SELF_REPAIR_RE"; then
+  if echo "$LOCAL_PANE" | grep -cE "$SELF_REPAIR_RE" >/dev/null; then
     warn "$TEST_AGENT tmux pane matched self-repair keywords (RED FLAG — review pane| above; two-track verdict already passed this stage)"
   else
     log "local tmux pane clean (no self-repair pattern)"
