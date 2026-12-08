@@ -34,11 +34,15 @@ This file is read by coding agents (Claude Code, Codex) working in this repo.
 
 7. **完整 manifest**：push 前逐一審 `git diff --stat`／`git show --stat` 的新增、刪除、移動檔案；任何說不出必要性的檔案都要停下查清。這道人工檢查防的是預期檔以外的密鑰、暫存物或 scratchpad 跟著一起上遠端；path denylist 與 secrets scan 是硬防線，人眼審 manifest 仍是第一道。
 
+8. **正職與外包同一套**：功能、邏輯與畫面預設正職與外包相同；只有機制上做不到或會出錯時才區分，並寫明理由（「外包很快會離開、用處較小」不算理由；已離開名冊的成員不在此限）。兩邊共用的判斷只能有一份程式、兩邊都呼叫它；資料表、鎖、寫回、發布這類確實不同的存取可以分開。只把兩份判斷改成一致、再用並排測試保證結果相同，不算共用，也不拆成之後再合；交件前要說得出哪幾處真的是同一段、哪幾處只是判斷一致。
+
 ## Repo-wide 約定
 
 - 可執行／可 import 單元的 folder、Go module／package、binary 名稱保持同名。`ocagent` 呼叫 shim 與 `com.officraft.ocwarden` launchd label 是另外兩個介面契約，改動需同步處理 host 端。
 - 新 server endpoint 走 `RouteSpec` table-driven 路由，包含 handler 與 test；wire 變更遵守下面的 spec-first 流程。
-- 對外 DTO 新增欄位預設 optional，避免破壞既有 client；需要破壞相容時先找 Seth／owner 對齊。
+- 對外 DTO 新增欄位預設 optional，避免破壞既有 client；需要破壞相容時先找 Seth／owner 對齊。之後還會加項目的分類（例如磁碟用量分項）做成「代號＋數值」的清單，加項目只改產生資料的一端、不改 spec；前端替認得的代號補名稱與顏色，不認得的照原文顯示。分類確定不會再變才用固定欄位。
+- 狀態與動作的命名，要讓讀者光看名字就知道狀態轉到哪裡、由誰造成：動作名＝它造成的狀態（`mark_task_done`），中間狀態名＝它的下一站（`ready_for_done`）。同一個字不在兩個層級表示不同的事；改名時舊名直接移除，不與新名並存。
+- 「多久檢查一次、多久重試一次」這類控制節奏的時間值，預設做成設定頁可調的參數（附預設值與可調範圍），不寫死在程式裡；提案時寫出預設值、範圍與為什麼是這個預設。
 - commit message 以 `[why]` 說明動機、`[how]` 說明關鍵改法；署真實執行模型的 Co-Authored-By，不用不實名稱。
 
 ## 註解
@@ -63,7 +67,7 @@ This file is read by coding agents (Claude Code, Codex) working in this repo.
 - `cli/`：`ocagent` 與 `ocwarden` 的自更新工具；先讀 `cli/AGENTS.md`。
 - `frontend/`：React／Vite／TypeScript SPA；共通規則在 `frontend/AGENTS.md`，窄範圍規則在 `frontend/.claude/rules/`。
 - `conformance/`：HTTP-only、語言無關的 wire 行為回歸權威；`e2e_test/`：隔離環境的 Playwright 流程，絕不碰 production。
-- `spec/`：凍結 wire 契約；`seeds/`：runtime seed 資產；`themes/`：內建與應景主題的主題檔和應景時段（前端資料）；`bin/`／`Makefile`：可執行檢查與建置；`docs/`：較長的設計與操作說明。
+- `spec/`：凍結 wire 契約；`seeds/`：runtime seed 資產；`themes/`：內建與應景主題的主題檔和應景時段（前端資料；改主題檔前讀 `frontend/.claude/rules/theming-and-i18n.md`〈內建主題的來源〉，CT 守衛與前端測試會讀這些檔）；`bin/`／`Makefile`：可執行檢查與建置；`docs/`：較長的設計與操作說明。
 
 ## 變更前自問
 

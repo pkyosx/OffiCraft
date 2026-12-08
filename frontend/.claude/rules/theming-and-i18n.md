@@ -38,6 +38,8 @@ Locale 是 zh/en 封閉聯集；xian 是主題，不是語系。出貨的預設�
 
 可帶參數的文案要拆成可覆寫的靜態葉子，由 i18n/compose.ts 組裝；不可在 dictionary 直接放 interpolation function。句中參數用 lead/tail，只有空格差異用 sp；狀態映射也用靜態可覆寫葉子。compose 測試要釘住 zh/en 的逐字輸出。
 
+給一般使用者看的畫面文字與錯誤訊息，只寫使用者正常使用時會遇到的事：不出現試用站、規格名稱、函式名稱、內部錯誤碼這類開發或維運才碰到的概念（那些放給開發者的文件）。同一段說明只放一處，選單列已經說清楚的，點進去的畫面不再重複；罕見情況的說明（例如用 127.0.0.1 開啟時）只在那個情況真的發生時才顯示。設定列的說明另見 css-layout-traps.md〈說明收進 ⓘ〉。
+
 ⚠️ **這條規則今天沒有被遵守，也沒有任何東西在執行它 —— 這是一筆已知欠款，不是現況的描述**（Kyle 2026-09-06 裁定，T-93 第二輪）。實量：本包之前 `locales/{zh,en}.ts` **各有 22 個** dictionary interpolation function（`origin/main` 與當時 HEAD 同數；量法 `grep -cE '^\s+[A-Za-z_][A-Za-z0-9_]*:\s*\(.*=>'`），本包再加 8，成為各 30。**唯一在乎這件事的機制 `scripts/gen-message-keys.mjs` 只是把 function leaf 排除在白名單外，它不會叫**，所以違反這一句從來不會有任何東西變紅。
 
 代價是具體的：**那 30 個葉子的文字，主題包永遠改不動**。這正是這一句存在的理由，也就是說那個能力今天在 30 個地方是壞的。
@@ -61,6 +63,10 @@ wording 值逐字保存，只對「是否為空」做 trim 判斷；句子片段
 ## 內建主題的來源
 
 theme.css 內建主題（office、office-light）的顏色以 repo 根目錄 `themes/<id>.theme.json` 為唯一來源；`theme.css` 各內建區塊裡的 `--color-*` 宣告是 `scripts/gen-builtin-themes.mjs` 產生的，只改值、補缺、刪多餘，註解與非顏色的行（canvas、radius、font、color-scheme）照手寫保留。改顏色就改 JSON 再跑 `npm run gen:builtin-themes`、`npm run gen:tokens`；直接改 theme.css 的值會被 drift-builtin-themes 擋下。theme.css 仍是 token 白名單與各 lint 讀的那份文字，所以白名單照舊從它產生。office 以外的內建主題不可用 `var()`（gen-theme-tokens 會把它收成假的 alias），產生器會拒絕。這兩套的主題檔不會被 seasonal 的 glob 打包出貨。
+
+新增或移除內建主題的顏色 token 時，`scripts/gen-builtin-themes.test.ts` 寫死了兩套各有幾個 token；它以子程序跑產生器、再讀 theme.css 與主題檔，不 import theme.css 或 token 清單（themeTokenMeta），拿改動的模組名去搜找不到它，只跑改動會載入的測試時看不到它紅。改完跑 `grep -rlE "theme\.css|themeTokenMeta|themes/|check-token-roles|themeTokens" scripts src --include='*.test.*'`（在 frontend/ 下）找到的每一支，數量變了就同步更新那支的期望值。
+
+有幾支 CT 版面守衛直接 import `themes/*.theme.json`，拿主題用字當期望值或長字串壓力案例，所以只改主題 JSON 的用字時 vitest 與 tsc 全綠、雲端 CT 才紅。改 `themes/` 的用字前，在 frontend/ 下先 `grep -rln "themes/.*theme.json" visual-guards`，把找到的守衛用 `npx playwright test -c playwright-ct.config.ts <檔案>` 在本機跑過；找到的是 `visual-guards/stories/` 底下的 story 時，playwright 跑不了它，要跑 import 那支 story 的 `*.ct.spec.tsx`；守衛若拿主題用字當長字串壓力案例，改成在 story 裡另外疊上長標籤，不要讓守衛失去原本量的情況。
 
 打包內建主題（`BUNDLED_BUILTIN_THEMES`：辦公桌 `modern-office-desk-*` 與 OffiCraft 插畫風 `officraft-illustrated-*`）也是內建主題，但不是 theme.css 區塊：它們帶背景圖與頭像，以整份 `themes/<id>.theme.json` 出貨，由 `lib/bundledBuiltinThemes.ts` 的 glob 各自出貨成一個 JSON 檔（`/assets/<id>.theme-<hash>.json`），app 裡只放網址，第一次要畫或預覽時才 fetch（seasonal 的 glob 與 paint guard 的 `SEASONAL_THEME_FILE_URL` 都以檔名前綴排除它們，加新前綴時要跟這支 glob 一起改），畫法跟自訂主題一樣疊在 office 底上，pre-paint 也一樣讀 `LS_THEME_PAINT`／`LS_SCHEDULE_PAINT`。`isBuiltinTheme` 只指 theme.css 那兩套（`data-theme` 畫的）；打包內建主題用 `isBundledBuiltinTheme`，選單與主題庫用 `PICKER_BUILTIN_THEMES`。⚠️ 主題檔（打包內建主題與應景主題）一律走 `lib/themeFileFetch.ts` 用 fetch 取，不可改回 dynamic import：瀏覽器對同一個 URL 的失敗 dynamic import 會快取，之後再 import 都立刻失敗、不發請求，網路恢復也重試不回來。glob 要用 `query: "?url&no-inline"` 加 `eager: true`——不 eager 的 `?url` 仍會替每個檔多產一個 JS chunk，同樣會被那份快取卡死；少了 `no-inline`，小於 `assetsInlineLimit`（4 KiB）的主題檔會變成 data: URL 塞進主程式，所有頁面都要先下載它。請求本身只在 `lib/themeFileRequest.ts`：vitest 由 `theme-file-request-alias.ts` 把它換成讀磁碟（網址是 dev server 的 `/@fs/…`），所以 stub 全域 fetch 的測試看不到主題檔的請求；不要把主題檔的請求改回直接呼叫全域 fetch。載入的主題檔在執行時只核對 id（跟 `GET /api/themes/{id}` 一樣不跑文法驗證）；出貨的檔由 `bundledBuiltinThemes.test.ts`／`seasonalTheme.test.ts` 用 bundle 文法驗。它們的 id 是保留 id：前端 RESERVED_THEME_IDS 與驗證文法、server 的 displayThemeAllowed／reservedThemeIDs 都擋自訂主題用它；只有 paint 記錄的驗證（`allowBundledBuiltinId`）放行，否則它們的快取畫面永遠過不了驗證。
 

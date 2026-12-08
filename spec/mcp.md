@@ -220,6 +220,21 @@ drifting list).
   DTO/param definitions, changing a tool's wire shape means editing that fragment. The
   generator cross-checks the fragment's `name` and `description` against `x-mcp` and refuses
   when those disagree; it does **not** look inside the fragment's `inputSchema`.
+  The fragment is a JSON string inside `spec/openapi.json`, and its non-ASCII text is
+  spelled inconsistently: some sentences as literal characters, some as `\uXXXX` escapes,
+  so a sentence that is literal in `x-mcp.description` can be escaped in the descriptor.
+  When changing a description, replace both spellings and check the replacement count; a
+  missed escaped copy makes `bin/gen-mcp-catalog` refuse with `x-mcp.description disagrees
+  with legacy descriptor description`. When adding to a fragment, insert the text in place
+  rather than re-serializing the whole descriptor: a full round-trip does not reproduce the
+  mixed escaping and rewrites unrelated text.
+- **What a description says.** Tool and parameter descriptions are read by AI callers. Leave
+  out what the refusal already tells them (accepted ranges, "other values return 422", the
+  error text itself) and what the field name already says. Keep what an error response
+  cannot show: what a field means, the difference between empty and cleared, when a change
+  takes effect, what cannot be undone, and cross-field constraints the error does not
+  mention. Before dropping a range, confirm the error message really states it; if it does
+  not, keep it. This applies to text written for AI callers, not to the user guide.
 - JSON key order within an object is not significant on the live wire; the committed file
   is kept sorted-key/2-space/trailing-newline so it byte-diffs cleanly by hand.
 

@@ -6,7 +6,7 @@
 
 - `server/ocserverd/` 的 folder、Go module、production binary 都叫 `ocserverd`。binary fresh build，不能 commit；根目錄規則所列的 TCC 身分錨點是唯一例外。
 - `ocserverd` 是單一 daemon。seeds、prebuilt binaries、MCP catalog 走 `go:embed`，不從 CWD 的 `seeds/`、`spec/mcp-catalog.json` 或 `bin/ocwarden` 偷讀舊檔；`seedsdist/`、`bindist/` 是建置 staging，不是 source of truth。
-- 乾淨 worktree 手跑 server Go tests 前，先在 repo 根目錄執行 `make build-embed-assets`（`make test-go` 與 `bin/ci.sh` 會自動執行）。要 staging 哪些東西以 Makefile 的 `build-embed-assets` 為準，不另外列在 server/AGENTS.md。只跑單一支測試也要先執行；少了這一步會出現看起來像程式壞掉的假紅（`open mcp-catalog.json: file does not exist`、`ocwarden binary is not available`）。
+- 乾淨 worktree 手跑 server Go tests 前，先在 repo 根目錄執行 `make build-embed-assets`（`make test-go` 與 `bin/ci.sh` 會自動執行）。要 staging 哪些東西以 Makefile 的 `build-embed-assets` 為準，不另外列在 server/AGENTS.md。只跑單一支測試也要先執行；少了這一步會出現看起來像程式壞掉的假紅（`open mcp-catalog.json: file does not exist`、`ocwarden binary is not available`）。改過 `seeds/` 之後也要重跑，不是只有新工作樹要：測試讀的是 `seedsdist/` 裡的複本，沒重建就拿舊種子跑出全綠，而 `git status` 乾淨、檔案數也正常，看不出它是假綠。
 - 手打 `go test` 不會套本機核心上限（`make test-go` 才會），要自己帶 `GOMAXPROCS="${OC_LOCAL_TEST_WORKERS:-4}"`，而且這條路不驗證值（非正整數時 Go 不報錯、直接用全部核心）；原因與 CI 不套用的規則見 `docs/dev/README.md`〈本機測試的核心上限〉。
 - 有效 config 只有 `[server].port`、`[server].namespace`、`[storage].dsn`；部署用 `$OC_CONFIG`／`$OC_DATABASE_URL` 明確指定。預設 `oc.toml` 以 CWD 相對位置找，host 固定 loopback；不要把退役 key 或環境探測重新當成設定來源。
 - `bin/release`、release preflight 與「CI/main 不等於部署」遵守根檔；server 文件不另抄一份命令或 release 清單。
@@ -33,6 +33,7 @@
 - DTO 的 wire shape 由 `wire.go` 的手寫型別維護；`null`、空字串、缺欄與 `additionalProperties:false` 都是語意。不要因生成 struct 的 `omitempty` 偷掉既定 wire。
 - verified token 的 `sub` 是 caller identity，不採信 request body 的 caller id。`requires` 是唯一 route capability floor；boot-time assertion 要拒絕未知 floor、auth／requires 不一致與漏寫 floor。MCP tool 的 caller、target、作用域必須沿用同一條 route gate，不得借 target 的身分。
 - capability 階梯是 `machine < agent < admin_agent < owner`。`owner`、`admin_agent` 與 `MCPExclude` 的現行分配只以 `routes.go` 和治理測試為準，不在本檔硬編可變端點名單；`/api/mint`、owner 憑證與個人 push 類能力不能因「方便自動化」而下放。
+- 系統設定（settings API 與 `get_settings`／`update_settings`）反過來：Owner 能看、能改的設定，admin agent 預設也能看、能改，不另做只限 Owner 的欄位，也不只把欄位從工具參數藏起來；真要限制要有具體理由並先請 owner 決定。Owner 個人帳號與裝置的操作（密碼、兩步驟驗證、通行密鑰）不在此列。
 - roster 是 token 的撤銷權威：刪除 machine、遣散正職、釋放外包之後，下一個 request 應拒絕，檢查不可只靠 cached presence。machine 走 `revocationRefusal`；離開名冊的正職與外包走 `memberRemovedRefusal`（401，不帶 `X-OC-Auth-Refusal`）。🔴 唯一的例外是 `/api/events`：route 上的 `RosterRefusalInHandler` 讓它過 auth、改由 stop gate 回 409，因為每一版 `ocagent listen` 只在 409（或 `agent-superseded`）上自我結束，換成 401 會讓舊 listener 與它服務的 session 無限重試。這裡刻意是「lookup error 不等於 revoked」；未知 row 也不自動當成 revoked，避免資料讀取故障變成全機隊誤撤銷。
 - 身分 mint 只在 server；warden、agent、worker 不自行 mint 或 bootstrap token。pull/bootstrap transition 不是新的授權路徑。
 
@@ -74,6 +75,8 @@
 - 文件 history list 只回 metadata；body 用指定 kind + key 的 `get_document_version` 逐筆取，seed 用 `get_document_seed`。role definition、task manual SOP 的 restore 需要文件仍存在。SOP 自己一條有 cap/history 的序列，purpose、display、assignee 不在 version body 裡。文件跟著預設內容時（沒有覆蓋或覆蓋是 tombstone）snapshot 回 `{}`、不留版本，該狀態由 seed 那一列代表；舊資料裡的 tombstone 版本在 DAL 讀取時隱藏（list／get／restore／diff 都當不存在），不刪列。
 - context cap 的三個 key 是 duty、insight、manual SOP，各自 accessor，可調範圍 100 到 250000；`global_context` 與 `task.description` 不套這組 cap。長度單位是 Unicode rune，不是 byte。
 - 受 cap 的寫面都遵守同一條：新內容未超過下限可寫；超過下限時必須嚴格短於舊內容；等長或變長拒絕。比較 caller-visible 的 folded content（含 seed/overlay），`allow_shrink` 是另一個 wipe guard，不是 cap bypass。回應要同時報 size 與 cap。
+- seed 文件的文字在測試裡另有從內容推導的釘子（字數與 sha256，例如 `api_bootdocs_test.go`），它們不含那段文字的任何一個字，grep 原句找不到。改 seed 文字時另外搜 `RuneCountInString`／`sha256`／`size_chars` 配上該檔名，新值自己獨立算，不抄測試印出的實得值；改 `seeds/` 要跑 `server/` 的測試，不是只跑編輯的那個目錄。
+- 工具回傳與錯誤訊息只描述這次操作造成的狀態，不把文件裡的流程（收尾清單、操作步驟）複製或讀進回傳。流程只寫在文件一處：寫在兩處，之後改流程時兩邊很難一起維護。
 - Duty、Insight 是不同文件，不自動互搬；Insight key 只有 `role_key`，沒有 task type。agent 編輯 Insight 前讀 server role docs 與 per-role seed；無 role 的 caller 沒有自己的 Insight capability。
 
 ## 5. telemetry、monitoring 與 avatar
@@ -101,7 +104,7 @@
 - write pool 開 WAL、上限 1、`_txlock=immediate`、`busy_timeout=5000`；read pool 8 條、`mode=ro`，且必須在 write pool migrate 後才開。`IMMEDIATE` 是讓 WAL 下第二個 handle 的 busy timeout 等待生效，不是取代 process 內 write pool 的序列化。
 - serve 開始服務後，寫入連線只經 `writePool`（`d.wdb`）取得（開機階段的 migration／pre-migration 備份與 CLI 一次性指令用 raw handle）：每次**等待**上限 `writeConnWaitLimit`，逾時那一個操作回錯誤並寫 `[wdb] ERROR` log。交易（與開著的結果集）另有**持有**上限 `writeTxHoldLimit`（要比等待上限短：在卡住的交易開始之後才開始等的人，才保證等得到連線；更早排隊的人不保證，連線歸還時是隨機交給一個等待者）：到期整筆退回、連線歸還、log 帶開交易的呼叫位置，持有者之後在那筆交易上的操作一律回錯誤；交易外的單一 statement（VACUUM INTO 備份）不設期限。持有寫入交易的那個 goroutine 自己再經 `d.wdb`／`inTx`／DAL 方法寫入，會直接併進同一筆交易（巢狀 `inTx` 是 SAVEPOINT）；它經 DAL（`d.rdb`）的讀取也在那筆交易上跑、看得到交易還沒 commit 的寫入，serve 的讀寫分池形態也一樣（其他 goroutine 的讀取照走讀取池）；判斷依 goroutine 身分、不看 ctx；交給**別的** goroutine 的寫入不會併入，它要等連線、到上限才失敗，所以交易裡不要等別的 goroutine。程式內的鎖一律用 `txguard.Mutex`／`txguard.RWMutex`：持有寫入交易時取鎖立即 panic（handler 回 500 並整筆退回，背景迴圈放棄這一輪），鎖要在交易開始前拿；新宣告的 `sync.Mutex` 編譯器不會擋。此後不要把 raw 的寫入 `*sql.DB` 交給任何程式（背景排程也一樣）；等待的期限放在 `DB.Conn(ctx)`、持有的期限放在 `BeginTx(ctx)`；不要把帶期限的 ctx 交給交易外的單一 statement——它的 ctx 到期會中斷執行，VACUUM 會被砍掉。
 - DAL 欄位用 `wdb`／`rdb`，write seam 不可餵 read pool；守衛掃 package 內所有非-test Go source，不以 `dal*.go` 或現行檔名清單假設未來新增檔案會自動被涵蓋。
-- WAL 下資料不再是單檔快照；禁止直接 cp、rename、move database path。使用 SQLite online backup（例如 `VACUUM INTO`）並保留其 WAL-safe 語意。`assertJournalMode` 問資料庫實際模式，異常 warning 但不因字串看似正確而漏報。
+- WAL 下資料不再是單檔快照；禁止直接 cp、rename、move database path。使用 SQLite online backup（例如 `VACUUM INTO`）並保留其 WAL-safe 語意。`assertJournalMode` 問資料庫實際模式，異常 warning 但不因字串看似正確而漏報。同理，要證明某個指令沒動過資料庫，不能量主檔的 mtime／inode／sha256：checkpoint 之前結構改動只落在 `-wal`，主檔一個位元組都不變。穿得過 WAL 的訊號是 migration 讀出的結構版本號與升級前備份的出現；用之前先拿確定會改動的版本當對照，確認量尺真的會動。
 - backup health 只有 `backup_health.go` 一個 evaluator，API 只讀持久裁決；watchdog 在 `cmdServe` 同步接線，狀態落 `setting` 表。只有 scheduled backup 是排程存活證據；manual／pre-migration 不算。failure 立即可見、future timestamp 不算證據、`unknown` 永不折成 `healthy`，門檻一律由 `backupStaleAfter()` 和 wire `stale_after_secs` 共同決定。
 
 ## 8. task、conformance 與已知邊界

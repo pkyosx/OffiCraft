@@ -25,3 +25,7 @@
 ## verify
 
 純前端 UI 改動的本機順序是 headless build → preview:4173 → Playwright。開 PR 後，以雲端那一輪全綠作為可合併判準；不上 production 驗證。Monitor.tsx 的 mock 是純前端資料，不代表 telemetry backend。
+
+每個工作樹各自 `npm ci`，不要用符號連結共用別的工作樹的 `node_modules`：`npm ci`（`make build-frontend-deps`，多個檢查會先跑它）會沿著連結把對方那份整個清空。
+
+Playwright CT 的 story 檔只匯出被 mount 的元件，spec 要讀的資料另放一個模組。Playwright 會改寫 `mount()` 碰到的匯入；spec 從同一個模組同時 import 元件與一般值時，產生的登錄檔會把同一個名字宣告兩次，建置失敗（`Identifier '…' has already been declared`），訊息卻接著 `No tests found`，看起來像找不到測試，清 `.cache` 也沒用。spec 要比對的原字串也不要從 DOM 抓回來：`innerText` 會把 TAB 正規化成空格，比對會跟自己吻合。

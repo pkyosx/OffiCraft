@@ -34,6 +34,10 @@ oc.toml.example  server 設定範本
 
 runtime 落點統一在 `~/.officraft/`：`server/`（canonical 安裝）、`warden/`（token / 設定）、`agents/`（各 agent 工作區）。
 
+## 使用說明（`docs/guide/`）的寫法
+
+`docs/guide/` 底下每一份 `*.md` 都會被 `bin/build-docsdist` 打包，出現在控制台的使用說明與助理的 `get_doc`；所以那裡不放給開發者看的檔案，寫法規則寫在這裡。每頁只說明畫面上有哪些東西、各代表什麼，以及不知道就會出問題的警告（無法復原、資料會遺失、出錯卻沒有任何訊息）；不寫一步一步的操作，也不寫建議，沒有依據的建議尤其不寫。不假設讀者是工程師或台灣人：工程用語第一次出現時補一句白話，例子避開只有台灣人懂的內容。查詢用的參考頁（介面說明、設定與參數）可以保留欄位與狀態的細節。
+
 ## 怎麼跑
 
 ```bash
@@ -339,6 +343,8 @@ isDraft False | isPrerelease True | targetCommitish fb89a69aad8c
   - ⚠️ **兩個宣稱要讀窄**:①「GA 只能由具名的人手動觸發」實際保證的是「那個子命令的名字 + 那組旗標」這兩個形狀**在 `ga-promote.yml` 以外**不出現,加上那一支**確實帶著會擋人的權限閘**(W4e/W4eD 把它的 `run:` body 抓出來**真的執行**——餵一支假 `gh`,逐格驗 admin／write 放行、read／none／triage 擋、以及查詢失敗一律擋——不是讀 wiring);workflow 仍可經由它呼叫的腳本、`gh api` 或 REST 繞過這兩個形狀。②「主幹綠 = 全部檢查」實際作用域是 **ci.yml 這一個檔案內的 job**(GitHub 沒有跨檔 `needs`)。守衛原本用「只能有 ci.yml」來釘這個前提,現在改釘**真正的前提**:「ci.yml 以外的 workflow 一律只能 `workflow_dispatch` 或 `schedule` 觸發」——這兩種觸發的檔案在 push/PR 上排 0 個 job,所以 W1 推理的集合仍然等於 push 那一輪實際產生的集合。排程那一輪會在 main 最新的 commit 上掛自己的 check(失敗時那顆 commit 會出現紅叉),但 auto-beta 跑在 push 那一輪、`bin/release` 只讀自己那一輪的 job,兩者都不讀它。⚠️ **W1 本身沒有被放寬、也還是不能跨檔看**:要是哪天真需要一支帶 push/PR 觸發的第二個 workflow,那是要當場做的決定(併回 ci.yml,或把 W1 改成讀全部檔案),不是往白名單加一個 key。
 
 **這條路徑上仍然沒有任何跳過開關**:`publish` 在 build 前讀那一輪 GitHub Actions 判決那道閘照跑(⚠️ T-7e6c 把證據來源從「自己跑一輪 `bin/ci.sh`」換成「讀該 commit 已經跑出來的判決」,閘本身沒有被移除也沒有被放寬,只是換了來源),第 7 步回讀照跑。
+
+⚠️ **在 main 的 run 上重跑任何一個 job，會把 `auto-beta` 重新排進來，替同一顆 commit 再發一顆新版號。** `auto-beta` needs 全部 gate job，重跑其中一個就會再走到它；它唯一的擋板是「這顆 commit 還是不是 main 的 head」，是的話 `bin/next-beta-tag` 只取現存最大版號加一，不檢查這個 sha 是否已經發過版。要在 main 上多量一次就等下一次合併，或在 PR 上量（`auto-beta` 只在 push 到 main 時跑）；真的必須在 main 上重跑，就盯著 `auto-beta`，在它算版號之前取消整個 run。
 
 ### GA 手動按鈕(`.github/workflows/ga-promote.yml`,T-39a5)
 
