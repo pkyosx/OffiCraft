@@ -1336,6 +1336,9 @@ export interface ServerSettingsView {
   /** How often each warden measures OffiCraft's disk usage on its machine, in
    * seconds (600..86400; default 3600). */
   diskUsageIntervalSecs: number;
+  /** Days of daily-rotated OffiCraft logs (serve.log, every warden's logs)
+   * kept. Default and range in `logKeepDays.ts`. */
+  logKeepDays: number;
   /** T-fc53: how long a MACHINE (warden) credential is meant to live, in
    * seconds (86400..34560000; default 2592000 = 30 days). It is BOTH the
    * credential's expiry (the mint stamps `exp = iat + this`, T-fc53 第二段 — it
@@ -1531,6 +1534,8 @@ export interface ServerSettingsPatch {
   runtimeLoginRecheckIntervalSecs?: number;
   /** Disk usage measurement interval in seconds. Must be 600..86400. */
   diskUsageIntervalSecs?: number;
+  /** Days of rotated logs kept; range in `logKeepDays.ts`. */
+  logKeepDays?: number;
   /** T-fc53 warden credential lifetime in seconds. Must be 86400..34560000 —
    * the floor is one day because the last third of the lifetime is the retry
    * window, and at a 15-minute poll a one-day lifetime still leaves ~32

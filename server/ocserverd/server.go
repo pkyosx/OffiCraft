@@ -343,6 +343,7 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.runtimeLoginCheckIntervalSecs = auth.runtimeLoginCheckIntervalSecs
 	s.runtimeLoginRecheckIntervalSecs = auth.runtimeLoginRecheckIntervalSecs
 	s.diskUsageIntervalSecs = auth.diskUsageIntervalSecs
+	s.logKeepDays = auth.logKeepDays
 	s.wardenCredLifetimeSecs = auth.wardenCredLifetimeSecs
 	s.outsourceMaxParallel = auth.outsourceMaxParallel
 	s.taskDueSoonLeadMinutes = auth.taskDueSoonLeadMinutes
@@ -416,6 +417,7 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		runtimeLoginCheckIntervalSecs:    runtimeLoginCheckIntervalSecsDefault,
 		runtimeLoginRecheckIntervalSecs:  runtimeLoginRecheckIntervalSecsDefault,
 		diskUsageIntervalSecs:            diskUsageIntervalSecsDefault,
+		logKeepDays:                      logKeepDaysDefault,
 		updaterCheckIntervalSecs:         updaterCheckIntervalSecsDefault,
 		updaterAnnounceFeatures:          true,
 		wardenCredLifetimeSecs:           wardenCredLifetimeSecsDefault,

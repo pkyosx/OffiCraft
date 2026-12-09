@@ -2788,6 +2788,10 @@ export const en: Dict = {
     diskUsageInterval: "Disk usage interval",
     diskUsageIntervalSub:
       "How often OffiCraft measures the disk space it takes on each machine (600–86400 seconds, 10 minutes to 1 day).",
+    logKeepDays: "Log retention",
+    logKeepDaysSub:
+      "OffiCraft's execution logs on the station and on every member machine start a new file each day; older files are kept this many days, then deleted (1–365 days).",
+    logKeepDaysUnit: "days",
     rounds: "rounds",
     // T-ae38 (split again by T-30f1): one cap became many. Deleting from these
     // documents costs wildly different amounts — a role definition is a

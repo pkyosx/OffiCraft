@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -528,7 +529,7 @@ func TestRunOnce(t *testing.T) {
 			func() string { return "in_effect" },
 			func() map[string]any { return map[string]any{"root_bytes": int64(1024)} },
 			func() map[string]any { return map[string]any{"claude": true} })
-		if want := (ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour}); got != want {
+		if want := (ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour, LogKeepDays: 30}); got != want {
 			t.Errorf("result = %+v, want %+v", got, want)
 		}
 		if want := []string{"/api/monitoring/telemetry"}; !reflect.DeepEqual(paths, want) {
@@ -570,7 +571,7 @@ func TestRunOnce(t *testing.T) {
 		} {
 			post := func(string, map[string]any) (int, map[string]any) { return 200, c.receipt }
 			got := runOnce(cfg, hardware, machine, post, nil, nil, nil, nil, nil)
-			want := ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: c.want, LoginRecheckInterval: c.wantRecheck, DiskUsageInterval: time.Hour}
+			want := ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: c.want, LoginRecheckInterval: c.wantRecheck, DiskUsageInterval: time.Hour, LogKeepDays: 30}
 			if got != want {
 				t.Errorf("%s: result = %+v, want %+v", c.name, got, want)
 			}
@@ -596,10 +597,36 @@ func TestRunOnce(t *testing.T) {
 			post := func(string, map[string]any) (int, map[string]any) { return 200, c.receipt }
 			got := runOnce(cfg, hardware, machine, post, nil, nil, nil, nil, nil)
 			want := ReportResult{Posted: true, Status: 200, Reason: "posted",
-				LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: c.want}
+				LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: c.want, LogKeepDays: 30}
 			if c.name == "missing" {
 				want.LoginCheckInterval = 90 * time.Second
 			}
+			if got != want {
+				t.Errorf("%s: result = %+v, want %+v", c.name, got, want)
+			}
+		}
+	})
+
+	t.Run("under a receipt's log_keep_days, the result carries it when it is a whole number of days in 1..365; otherwise 30", func(t *testing.T) {
+		for _, c := range []struct {
+			name    string
+			receipt map[string]any
+			want    int
+		}{
+			{"in range", map[string]any{"log_keep_days": 7.0}, 7},
+			{"floor", map[string]any{"log_keep_days": 1.0}, 1},
+			{"ceiling", map[string]any{"log_keep_days": 365.0}, 365},
+			{"below the floor", map[string]any{"log_keep_days": 0.0}, 30},
+			{"above the ceiling", map[string]any{"log_keep_days": 366.0}, 30},
+			{"fractional", map[string]any{"log_keep_days": 7.5}, 30},
+			{"null", map[string]any{"log_keep_days": nil}, 30},
+			{"a string", map[string]any{"log_keep_days": "7"}, 30},
+			{"missing", map[string]any{}, 30},
+		} {
+			post := func(string, map[string]any) (int, map[string]any) { return 200, c.receipt }
+			got := runOnce(cfg, hardware, machine, post, nil, nil, nil, nil, nil)
+			want := ReportResult{Posted: true, Status: 200, Reason: "posted",
+				LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour, LogKeepDays: c.want}
 			if got != want {
 				t.Errorf("%s: result = %+v, want %+v", c.name, got, want)
 			}
@@ -614,7 +641,7 @@ func TestRunOnce(t *testing.T) {
 		}
 		got := runOnce(cfg, func() map[string]any { return nil }, func() string { return "" }, post,
 			nil, nil, nil, nil, func() map[string]any { return map[string]any{"disk_free_bytes": int64(5)} })
-		if want := (ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour}); got != want {
+		if want := (ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour, LogKeepDays: 30}); got != want {
 			t.Errorf("result = %+v, want %+v", got, want)
 		}
 		want := []map[string]any{{"platform": mainTestPlatform, "disk_usage": map[string]any{"disk_free_bytes": int64(5)}}}
@@ -663,7 +690,7 @@ func TestRunOnce(t *testing.T) {
 		}
 		got := runOnce(cfg, func() map[string]any { return nil }, func() string { return "" }, post,
 			func() map[string]string { return map[string]string{"ocagent": "sha-a"} }, nil, nil, nil, nil)
-		if want := (ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour}); got != want {
+		if want := (ReportResult{Posted: true, Status: 200, Reason: "posted", LoginCheckInterval: 300 * time.Second, LoginRecheckInterval: 30 * time.Second, DiskUsageInterval: time.Hour, LogKeepDays: 30}); got != want {
 			t.Errorf("result = %+v, want %+v", got, want)
 		}
 		want := []map[string]any{{"platform": mainTestPlatform, "binaries": map[string]string{"ocagent": "sha-a"}}}
@@ -735,6 +762,51 @@ func TestRun(t *testing.T) {
 		if out.String() != "" {
 			t.Errorf("out = %q, want silence", out.String())
 		}
+	})
+
+	t.Run("the disk-usage pass rotates no log before a heartbeat is accepted, then prunes by the accepted receipt's log_keep_days; a refused heartbeat changes nothing", func(t *testing.T) {
+		dir := t.TempDir()
+		f, path := logRotateTestLog(t, dir)
+		logRotateTestWrite(t, f, "monday\n")
+		logRotateTestTouch(t, dir, "ocwarden.out.log.2026-12-07", "ocwarden.out.log.2026-12-06")
+		disk := newDiskUsageReporter(func() map[string]any { return map[string]any{} })
+		disk.now = func() time.Time { return time.Date(2026, 12, 9, 0, 30, 0, 0, logRotateTestZone) }
+		disk.logs = &logRotator{
+			logs: []dailyLog{{path: path, fds: []int{int(f.Fd())}}},
+			birthTime: func(fs.FileInfo) (time.Time, bool) {
+				return time.Date(2026, 12, 1, 0, 0, 0, 0, logRotateTestZone), true
+			},
+			open: openLogForAppend,
+			dup:  dupOnto,
+			logf: func(string, ...any) {},
+		}
+		onePass := func() { disk.run(context.Background(), func(context.Context, time.Duration) bool { return false }) }
+		heartbeat := func(status int, body map[string]any) {
+			var out bytes.Buffer
+			run(context.Background(), cfg, hardware, machine,
+				func(string, map[string]any) (int, map[string]any) { return status, body },
+				nil, nil, nil, nil, func(context.Context, time.Duration) bool { return true }, 1, &out, nil, disk)
+		}
+		untouched := map[string]string{
+			"ocwarden.out.log":            "monday\n",
+			"ocwarden.out.log.2026-12-07": "ocwarden.out.log.2026-12-07",
+			"ocwarden.out.log.2026-12-06": "ocwarden.out.log.2026-12-06",
+		}
+
+		onePass()
+		logRotateTestWant(t, dir, untouched)
+
+		heartbeat(422, map[string]any{"log_keep_days": 2.0})
+		onePass()
+		logRotateTestWant(t, dir, untouched)
+
+		heartbeat(200, map[string]any{"log_keep_days": 2.0})
+		onePass()
+		logRotateTestWant(t, dir, map[string]string{
+			"ocwarden.out.log":            "",
+			"ocwarden.out.log.2026-12-08": "monday\n",
+			"ocwarden.out.log.2026-12-07": "ocwarden.out.log.2026-12-07",
+		})
 	})
 
 	t.Run("under accepted heartbeats, each receipt's interval reaches the login check; a refused one does not", func(t *testing.T) {

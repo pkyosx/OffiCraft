@@ -33,6 +33,7 @@ const ADVANCED_ROWS = [
   "登入檢查間隔",
   "未登入時重查間隔",
   "磁碟用量量測間隔",
+  "紀錄檔保留天數",
   "監控刷新間隔",
   "職責字數上限",
   "判準字數上限",
@@ -122,6 +123,10 @@ describe("SettingsPage · 參數調整", () => {
     const diskUsage = utils.getByLabelText(s.diskUsageInterval) as HTMLInputElement;
     expect(diskUsage.value).toBe("3600");
     expect(rows.indexOf(diskUsage)).toBe(rows.indexOf(loginRecheck) + 1);
+    const logKeep = utils.getByLabelText(s.logKeepDays) as HTMLInputElement;
+    expect(logKeep.value).toBe("30");
+    expect(rows.indexOf(logKeep)).toBe(rows.indexOf(diskUsage) + 1);
+    expect(logKeep.parentElement?.textContent).toBe("天");
     utils.unmount();
 
     window.localStorage.setItem("oc.language", "en");
@@ -299,6 +304,27 @@ describe("SettingsPage · 參數調整", () => {
       expect(secs.value).toBe("600");
     }
     expect((await api.getServerSettings()).diskUsageIntervalSecs).toBe(600);
+    expect(patch).toHaveBeenCalledTimes(2);
+    patch.mockRestore();
+  });
+
+  it("under an in-range log retention it persists, and outside 1..365 days it snaps back without a write", async () => {
+    const patch = vi.spyOn(api, "patchServerSettings");
+    const utils = await openParams();
+    const days = utils.getByLabelText(s.logKeepDays) as HTMLInputElement;
+    for (const edge of [365, 1]) {
+      fireEvent.change(days, { target: { value: String(edge) } });
+      fireEvent.blur(days);
+      await waitFor(async () => expect((await api.getServerSettings()).logKeepDays).toBe(edge));
+      expect(patch).toHaveBeenLastCalledWith({ logKeepDays: edge });
+    }
+    for (const outside of ["0", "366", "7.5"]) {
+      fireEvent.change(days, { target: { value: outside } });
+      fireEvent.blur(days);
+      await utils.findByText(s.paramsSaveError);
+      expect(days.value).toBe("1");
+    }
+    expect((await api.getServerSettings()).logKeepDays).toBe(1);
     expect(patch).toHaveBeenCalledTimes(2);
     patch.mockRestore();
   });

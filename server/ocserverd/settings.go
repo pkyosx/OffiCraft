@@ -77,6 +77,7 @@ const (
 	settingCodexNoticeRound         = "codex.notice_round"
 	settingMonitoringRefreshSeconds = "monitoring.refresh_seconds"
 	settingDiskUsageIntervalSecs    = "monitoring.disk_usage_interval_secs"
+	settingLogKeepDays              = "monitoring.log_keep_days"
 	// settingAcceleratedGraceSecs is the grace a CLOCKED wind-down gets.
 	// 🔴 Deliberately ONE key for BOTH clocked causes: the clock
 	// (recycleGraceFor) and the sentence (offboardNoticeFor) read a single
@@ -245,6 +246,12 @@ const (
 )
 
 const (
+	logKeepDaysDefault = 30
+	minLogKeepDays     = 1
+	maxLogKeepDays     = 365
+)
+
+const (
 	updaterCheckIntervalSecsDefault = 300
 	minUpdaterCheckIntervalSecs     = 60
 	maxUpdaterCheckIntervalSecs     = 3600
@@ -297,6 +304,7 @@ type authSettings struct {
 	runtimeLoginCheckIntervalSecs    int
 	runtimeLoginRecheckIntervalSecs  int
 	diskUsageIntervalSecs            int
+	logKeepDays                      int
 	docCapCharsDuty                  int
 	docCapCharsInsight               int
 	docCapCharsManualSop             int
@@ -513,6 +521,7 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 		runtimeLoginCheckIntervalSecs:   runtimeLoginCheckIntervalSecsDefault,
 		runtimeLoginRecheckIntervalSecs: runtimeLoginRecheckIntervalSecsDefault,
 		diskUsageIntervalSecs:           diskUsageIntervalSecsDefault,
+		logKeepDays:                     logKeepDaysDefault,
 		updaterCheckIntervalSecs:        updaterCheckIntervalSecsDefault,
 		updaterAnnounceFeatures:         true,
 		displaySeasonalTheme:            true,
@@ -734,6 +743,16 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 				settingDiskUsageIntervalSecs, diskUsageIntervalRangeMsg, *v)
 		}
 		out.diskUsageIntervalSecs = n
+	}
+	if v, err := d.GetSetting(settingLogKeepDays); err != nil {
+		return out, err
+	} else if v != nil {
+		n, err := strconv.Atoi(*v)
+		if err != nil || !logKeepDaysInRange(n) {
+			return out, fmt.Errorf("settings %s: %s: %q",
+				settingLogKeepDays, logKeepDaysRangeMsg, *v)
+		}
+		out.logKeepDays = n
 	}
 
 	if v, err := d.GetSetting(settingWardenCredLifetimeSecs); err != nil {

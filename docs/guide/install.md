@@ -105,8 +105,10 @@ Installing, upgrading, and uninstalling on Linux use the same commands as on mac
 | Server background service | `com.officraft.serve` | `com.officraft.serve.service` |
 | Warden background service | `com.officraft.ocwarden` | `com.officraft.ocwarden.service` |
 | Background service config location | `~/Library/LaunchAgents/` | `~/.config/systemd/user/` |
-| Server log | `~/.officraft/server/log/serve.log` | Same |
-| Warden logs | `~/.officraft/warden/log/ocwarden.out.log`, `ocwarden.err.log` | Same |
+| Server log | `~/.officraft/server/log/serve.log` (earlier days: `serve.log.YYYY-MM-DD`) | Same |
+| Warden logs | `~/.officraft/warden/log/ocwarden.out.log`, `ocwarden.err.log` (earlier days: the same names plus `.YYYY-MM-DD`) | Same |
+
+Each log starts a new file once a day and the previous day's file is renamed with its date; dated files are deleted after "Log retention" in Settings › Advanced settings (30 days unless you change it).
 
 - **Keeps running after you sign out**: by default, systemd user services stop once the user signs out. The install automatically runs `loginctl enable-linger` to turn on linger (the setting that keeps a user's background services running after sign-out and starts them at boot), so OffiCraft keeps running in the background after you sign out or restart.
 - **Background service status**: `systemctl --user status com.officraft.serve.service` shows whether the server's background service is running; `journalctl --user -u com.officraft.serve.service` lists the starts, stops, and abnormal exits systemd recorded. The server's own log is still in the file listed in the table above. For the warden, replace `serve` with `ocwarden` in the commands.

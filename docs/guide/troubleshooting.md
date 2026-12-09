@@ -79,7 +79,7 @@ The reason a member will not start is recorded in three places:
 
 - **"Last operation" in Member details**: the result and reason of the last wake. This is the most accurate line.
 - **Monitor › Machines**: whether the member's machine is online, and whether the Claude and Codex columns show a version, "not installed", "signed out", or "too old".
-- **The warden log on that machine**: `~/.officraft/warden/log/ocwarden.err.log` records in detail how the warden started the member. The location is the same on macOS and Linux.
+- **The warden log on that machine**: `~/.officraft/warden/log/ocwarden.err.log` records in detail how the warden started the member. The location is the same on macOS and Linux. The file starts fresh each day; earlier days are in `ocwarden.err.log.YYYY-MM-DD` beside it.
 
 After the server sends a wake, the member first shows "Waking". If it does not connect within about two minutes, the wake counts as failed and the reason is written to Last operation.
 

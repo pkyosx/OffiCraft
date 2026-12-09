@@ -3070,6 +3070,7 @@ export const httpApi: Api = {
       runtime_login_check_interval_secs?: number;
       runtime_login_recheck_interval_secs?: number;
       disk_usage_interval_secs?: number;
+      log_keep_days?: number;
       warden_credential_lifetime_secs?: number;
       outsource_max_parallel?: number;
       task_due_soon_lead_minutes?: number;
@@ -3126,6 +3127,8 @@ export const httpApi: Api = {
       body.runtime_login_recheck_interval_secs = patch.runtimeLoginRecheckIntervalSecs;
     if (patch.diskUsageIntervalSecs !== undefined)
       body.disk_usage_interval_secs = patch.diskUsageIntervalSecs;
+    if (patch.logKeepDays !== undefined)
+      body.log_keep_days = patch.logKeepDays;
     if (patch.wardenCredentialLifetimeSecs !== undefined)
       body.warden_credential_lifetime_secs = patch.wardenCredentialLifetimeSecs;
     if (patch.outsourceMaxParallel !== undefined) {

@@ -421,6 +421,7 @@ type ReportResult struct {
 	LoginCheckInterval   time.Duration
 	LoginRecheckInterval time.Duration
 	DiskUsageInterval    time.Duration
+	LogKeepDays          int
 }
 
 func errorMessageOf(body map[string]any) string {
@@ -486,7 +487,8 @@ func runOnce(cfg Config, collect func() map[string]any, machine func() string, p
 		return ReportResult{Posted: true, Status: 200, Reason: "posted",
 			LoginCheckInterval:   loginIntervalFromReceipt(body, "login_check_interval_secs", defaultLoginCheckInterval),
 			LoginRecheckInterval: loginIntervalFromReceipt(body, "login_recheck_interval_secs", defaultLoginRecheckInterval),
-			DiskUsageInterval:    diskUsageIntervalFromReceipt(body)}
+			DiskUsageInterval:    diskUsageIntervalFromReceipt(body),
+			LogKeepDays:          logKeepDaysFromReceipt(body)}
 	}
 	reason := fmt.Sprintf("post status %d", status)
 	if detail := errorMessageOf(body); detail != "" {
@@ -515,6 +517,7 @@ func run(ctx context.Context, cfg Config, collect func() map[string]any, machine
 		}
 		if result.Posted {
 			disk.setInterval(result.DiskUsageInterval)
+			disk.setLogKeepDays(result.LogKeepDays)
 		}
 		wait := backoff
 		if result.Posted || result.Status == 0 {
@@ -758,6 +761,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	var disk *diskUsageReporter
 	if probe, ok := newDiskUsageProbe(env, runner, runtime.GOOS); ok && cfg.Token != "" && cfg.ID != "" && iters == 0 {
 		disk = newDiskUsageReporter(probe.measure)
+		disk.logs = newWardenLogRotator(probe.root, logf)
 		wg.Add(1)
 		go func() { defer wg.Done(); disk.run(ctx, sleepUntil) }()
 		logf("[ocwarden] disk usage: enabled (%s)", probe.root)

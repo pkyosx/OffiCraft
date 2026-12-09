@@ -19,6 +19,7 @@ import { LORE_CAP_CHARS_DEFAULTS } from "./loreCap";
 import { isLoreType } from "./loreType";
 import { BACKUP_RETAIN_DEFAULT } from "./backupRetain";
 import { BACKUP_INTERVAL_SECS_DEFAULT } from "./backupInterval";
+import { LOG_KEEP_DAYS_DEFAULT } from "./logKeepDays";
 import {
   readSuggestedRepliesLoreMessage,
   readSuggestedRepliesChat,
@@ -1444,6 +1445,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     runtimeLoginCheckIntervalSecs: w.runtime_login_check_interval_secs ?? 300,
     runtimeLoginRecheckIntervalSecs: w.runtime_login_recheck_interval_secs ?? 30,
     diskUsageIntervalSecs: w.disk_usage_interval_secs ?? 3600,
+    logKeepDays: w.log_keep_days ?? LOG_KEEP_DAYS_DEFAULT,
     // 2592000 (30 days) is the server's shipped default, the value a fleet that
     // never touched the knob renews on — and the same number a warden falls back
     // to when it cannot reach the credential-policy endpoint, so a server too

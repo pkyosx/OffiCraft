@@ -1,6 +1,7 @@
 package main
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -218,6 +219,36 @@ func TestMeasureServerDisk(t *testing.T) {
 }
 
 func TestRunServerDiskUsage(t *testing.T) {
+	t.Run("each pass rotates serve.log before measuring and deletes rotated copies by the log_keep_days setting in force", func(t *testing.T) {
+		api, h, _, owner := newAPITestServer(t)
+		root, dbPath := diskTestStation(t)
+		logDir := t.TempDir()
+		f, path := logRotateTestLog(t, logDir)
+		logRotateTestWrite(t, f, "monday\n")
+		logRotateTestTouch(t, logDir, "serve.log.2026-12-07", "serve.log.2026-12-06")
+		api.serveLog = &logRotator{
+			logs: []dailyLog{{path: path, fds: []int{int(f.Fd())}}},
+			birthTime: func(fs.FileInfo) (time.Time, bool) {
+				return time.Date(2026, 12, 1, 0, 0, 0, 0, logRotateTestZone), true
+			},
+			open: openLogForAppend,
+			dup:  dupOnto,
+			logf: func(string, ...any) {},
+		}
+		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"log_keep_days":2}`); status != 200 {
+			t.Fatalf("PATCH: %d %v", status, data)
+		}
+		now := time.Date(2026, 12, 9, 0, 30, 0, 0, logRotateTestZone)
+
+		api.runServerDiskUsage(dbPath, root, func() time.Time { return now }, func(time.Duration) bool { return false })
+
+		logRotateTestWant(t, logDir, map[string]string{
+			"serve.log":            "",
+			"serve.log.2026-12-08": "monday\n",
+			"serve.log.2026-12-07": "serve.log.2026-12-07",
+		})
+	})
+
 	t.Run("the first measurement lands before the first wait; an interval lowered from a day to 600 s after 600 s have passed measures at the next wake, and one raised before it is due measures nothing early", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		root, dbPath := diskTestStation(t)
