@@ -1282,6 +1282,9 @@ var identityGateLedger = map[string]string{
 	"model_call.go :: carriesReset :: f.Kind == string(ModelCallFailureDTOKindRateLimit)": "" +
 		"NOT an identity gate — MODEL-CALL FAILURE kind: only a usage-limit refusal " +
 		"carries a reset time. No population is on either side.",
+	"model_call.go :: warnings :: f.Kind == string(ModelCallFailureDTOKindRateLimit)": "" +
+		"NOT an identity gate — the same model-call failure kind: a member whose own " +
+		"reported failure is already a usage limit is not listed a second time from its warden's screen report.",
 	"model_call.go :: ownFailureShows :: f.Kind == string(ModelCallFailureDTOKindAuth)": "" +
 		"NOT an identity gate — the same model-call failure kind: an auth failure yields " +
 		"to the runtime_login_warnings entry for the same cause.",

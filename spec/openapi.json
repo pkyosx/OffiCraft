@@ -392,6 +392,30 @@
                 "description": "macOS login-keychain item present; ABSENT (not false) on non-darwin, where the probe cannot answer.",
                 "title": "Keychain"
               },
+              "org_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "``oauthAccount.organizationName`` from the claude.json the members on this machine use (read-only). Display text only; ``org_uuid`` is what a change is judged on. The server drops control characters and keeps at most 64 characters.",
+                "title": "Org Name"
+              },
+              "org_uuid": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "``oauthAccount.organizationUuid`` from that same claude.json; absent when the file has none or cannot be read. A value over 64 bytes or with characters other than ASCII letters, digits and ``-`` is ignored with its ``org_name``, as if absent. When a machine's reported value changes from one non-empty value to another, the server tells the Owner once (through the assistant). The first value a server sees after it starts is never a change. A ``claude`` block that carries only ``org_uuid``/``org_name`` leaves the stored probe fields as they were.",
+                "title": "Org Uuid"
+              },
               "sub_readable": {
                 "anyOf": [
                   {
@@ -592,6 +616,22 @@
           },
           "machine": {
             "title": "Machine"
+          },
+          "member_screens": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MemberScreenReportDTO"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Warden heartbeats only, and only from a machine credential (ignored from any other caller): what the warden read on each Claude member's tmux pane this heartbeat. One entry per member that shows something; a member with nothing to report is left out, so an empty list means no member on this machine is waiting or stuck. Omitted (or null) when the warden could not list its sessions, which leaves the previous list in place. The server turns a ``usage_limit_waiting`` entry into a ``rate_limit`` entry of that member's ``model_call_warnings`` (code ``usage_limit_waiting``), and tells the Owner once per episode (an episode ends after three heartbeats in a row leave the entry out, or at once for a wait whose reset time has passed); it never acts as the member. ``org_change_restarted`` and ``org_change_restart_stuck`` entries are named in the one Owner notice of the org change they belong to.",
+            "title": "Member Screens"
           },
           "model": {
             "description": "The session's LIVE model, reported verbatim by the harness that is actually running it — the Claude Code statusLine payload's ``model.id`` for the claude runtime, for codex the full model id the sidecar was launched with (a family word such as sol has already been resolved by the warden). ``model.id`` and NOT ``model.display_name``: the id is what the boot seed already tells a member to report (\"填 Claude Code 提供的真實 model id,不要猜值\"), and it is the only one of the two that carries the ``[1m]`` 1M-context marker — a distinction the cockpit column shows today and must not lose. It carries the same INGEST contract as ``effort``: what the session IS, never the owner-configured launch setting it was started with (a mid-session model switch is visible here and nowhere else). The two diverge AFTER ingest — see ``MonitoringSessionDTO.model`` — so the shared contract is about what a producer must send, not about how the server stores it. OMITTED when the harness reports no model — an empty string would turn \"not measured\" into a reported blank, which is exactly the failure mode this field exists to end. Omitted leaves previously stored telemetry untouched.",
@@ -3937,7 +3977,7 @@
           },
           "model_call_warnings": {
             "default": [],
-            "description": "Why this member's model calls are not working right now, judged ONLY by comparing times: a failure shows while it is newer than the member's newest success and the member still reports the runtime and account it reported the failure on; a ``rate_limit`` failure that carries a reset time also shows on every member reporting the account it was reported on, until any member of that account succeeds after it or the reset time passes. An ``auth`` failure is left out while ``runtime_login_warnings`` already carries a current (non-pending) entry for the same runtime, so the same cause is not listed twice. Empty on a ``fields=light`` row, where it is not computed.",
+            "description": "Why this member's model calls are not working right now, judged ONLY by comparing times: a failure shows while it is newer than the member's newest success and the member still reports the runtime and account it reported the failure on; a ``rate_limit`` failure that carries a reset time also shows on every member reporting the account it was reported on, until any member of that account succeeds after it or the reset time passes. An ``auth`` failure is left out while ``runtime_login_warnings`` already carries a current (non-pending) entry for the same runtime, so the same cause is not listed twice. A ``usage_limit_waiting`` entry shows while the member's own warden reports it waiting (a heartbeat older than 90 seconds no longer counts) and its reset time has not passed; it is never applied account-wide. Empty on a ``fields=light`` row, where it is not computed.",
             "items": {
               "$ref": "#/components/schemas/ModelCallWarningDTO"
             },
@@ -4126,6 +4166,58 @@
           "machine_id"
         ],
         "title": "MemberRelocateDTO",
+        "type": "object"
+      },
+      "MemberScreenReportDTO": {
+        "additionalProperties": false,
+        "description": "One Claude member's screen as its warden read it. ``usage_limit_waiting`` = the member is waiting out a usage limit (Claude Code's retry-watchdog line, or its usage-limit menu, which the warden never answers); ``account_dialog_continued`` = the warden answered the \"session belongs to another account/organization\" picker with its Continue option (sent once, until a heartbeat carrying it is accepted); ``account_dialog_stuck`` = that picker is showing and the warden could not safely choose Continue (it was not laid out as expected, or the cursor did not reach Continue in several rounds); no key is pressed on it after that. ``org_change_restarted`` = the machine's Claude login moved to another organization while this member was waiting out a usage limit, so the warden pressed Esc and typed ``/exit`` in its pane and the session ended; the server starts it again under the new organization. ``org_change_restart_stuck`` = the same, but the warden did not press anything (the waiting line was not where Claude Code draws it, or two captures of the pane disagreed) or the session did not end; it is not tried again for that change. Both are sent once per org change, until a heartbeat carrying them is accepted.",
+        "properties": {
+          "limit": {
+            "description": "Which limit the screen named, lowercased as Claude Code printed it (e.g. ``weekly``). Only with ``usage_limit_waiting``. The server drops control characters and keeps at most 32 characters; the Owner notice names only a weekly or 5-hour limit, or a usage limit in general, never this text.",
+            "title": "Limit",
+            "type": "string"
+          },
+          "member_id": {
+            "description": "The member whose pane this is (a TARGET, not the caller). At most 64 bytes and no control characters, or the heartbeat is refused (400). A report counts, on the card and for the Owner notice, only when this member's session last connected from the reporting machine.",
+            "title": "Member Id",
+            "type": "string"
+          },
+          "reset_text": {
+            "description": "The reset time as the screen printed it. Only with ``usage_limit_waiting``. The server does not use it: the Owner notice states only ``resets_at``, or that the screen did not state a time.",
+            "title": "Reset Text",
+            "type": "string"
+          },
+          "resets_at": {
+            "anyOf": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "``reset_text`` read as epoch seconds in the machine's timezone (or the zone the screen named); absent when the text could not be read.",
+            "title": "Resets At"
+          },
+          "state": {
+            "enum": [
+              "usage_limit_waiting",
+              "account_dialog_continued",
+              "account_dialog_stuck",
+              "org_change_restarted",
+              "org_change_restart_stuck"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "state"
+        ],
+        "title": "MemberScreenReportDTO",
         "type": "object"
       },
       "MemberUpdateDTO": {
@@ -4411,7 +4503,7 @@
       },
       "ModelCallWarningDTO": {
         "additionalProperties": false,
-        "description": "One reason this member's model calls are not working right now, on ``MemberDTO.model_call_warnings``. ``auth`` = the runtime says its login is no longer valid (Claude: authentication_failed, oauth_org_not_allowed, account_on_hold, verification_required, cloud_credential_error; Codex: unauthorized). ``rate_limit`` = the account's usage limit refused the call (Claude: rate_limit; Codex: usageLimitExceeded, rateLimitExceeded, sessionBudgetExceeded). ``server`` = the provider failed or was overloaded (Claude: server_error, overloaded; Codex: serverOverloaded, internalServerError and the connection/stream failures). ``other`` = any other failure; ``code`` says which. The list carries only failures a runtime actually reported; a member that has stopped answering without reporting an error shows nothing here.",
+        "description": "One reason this member's model calls are not working right now, on ``MemberDTO.model_call_warnings``. ``auth`` = the runtime says its login is no longer valid (Claude: authentication_failed, oauth_org_not_allowed, account_on_hold, verification_required, cloud_credential_error; Codex: unauthorized). ``rate_limit`` = the account's usage limit refused the call (Claude: rate_limit; Codex: usageLimitExceeded, rateLimitExceeded, sessionBudgetExceeded). ``server`` = the provider failed or was overloaded (Claude: server_error, overloaded; Codex: serverOverloaded, internalServerError and the connection/stream failures). ``other`` = any other failure; ``code`` says which. The list carries only failures a runtime actually reported, plus a ``rate_limit`` (code ``usage_limit_waiting``) while the member's warden sees it waiting out a usage limit on screen; a member that has stopped answering without either shows nothing here.",
         "properties": {
           "account_wide": {
             "description": "true = a ``rate_limit`` reported by another member on the same account; the account's limit applies to this member too.",
@@ -4419,7 +4511,7 @@
             "type": "boolean"
           },
           "code": {
-            "description": "The runtime's own error code, verbatim.",
+            "description": "The runtime's own error code, verbatim; ``usage_limit_waiting`` when the member's warden saw it waiting out a usage limit on screen (see ``AgentTelemetryIngestDTO.member_screens``).",
             "title": "Code",
             "type": "string"
           },

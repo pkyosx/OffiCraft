@@ -194,6 +194,33 @@ func (e MemberActivityDTOState) Valid() bool {
 	}
 }
 
+// Defines values for MemberScreenReportDTOState.
+const (
+	AccountDialogContinued MemberScreenReportDTOState = "account_dialog_continued"
+	AccountDialogStuck     MemberScreenReportDTOState = "account_dialog_stuck"
+	OrgChangeRestartStuck  MemberScreenReportDTOState = "org_change_restart_stuck"
+	OrgChangeRestarted     MemberScreenReportDTOState = "org_change_restarted"
+	UsageLimitWaiting      MemberScreenReportDTOState = "usage_limit_waiting"
+)
+
+// Valid indicates whether the value is a known member of the MemberScreenReportDTOState enum.
+func (e MemberScreenReportDTOState) Valid() bool {
+	switch e {
+	case AccountDialogContinued:
+		return true
+	case AccountDialogStuck:
+		return true
+	case OrgChangeRestartStuck:
+		return true
+	case OrgChangeRestarted:
+		return true
+	case UsageLimitWaiting:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ModelCallFailureDTOKind.
 const (
 	ModelCallFailureDTOKindAuth      ModelCallFailureDTOKind = "auth"
@@ -1015,6 +1042,9 @@ type AgentTelemetryIngestDTO struct {
 	// Hardware Warden heartbeats only — the host hardware snapshot (``collectHardware``; darwin-only probes, each one omit-on-fail, so any subset may be absent). The sub-fields are DECLARED (T-90be) because the server reads them by literal name: before this shape existed, a producer-side rename was accepted, stored, and then read as null forever — HTTP 200 with the measurement silently unreadable, every test green. Deliberately NOT closed: ``additionalProperties`` stays true (owner ruling rc-55861dd893c6) so a warden that grows a probe — or an older one missing a key — still lands its WHOLE report. Closing it would 422 the entire heartbeat on one undeclared nested key (hardware, binaries, claude and runtimes going null together), which is verbatim the a7fa594 outage. The Go type is pinned to ``map[string]interface{}`` (``x-go-type``) so the handler keeps its own per-field validation and its flat-400 face; the declaration's teeth are the CI guard over our own producers in cli/ocwarden, not runtime rejection.
 	Hardware *map[string]interface{} `json:"hardware,omitempty"`
 	Machine  interface{}             `json:"machine,omitempty"`
+
+	// MemberScreens Warden heartbeats only, and only from a machine credential (ignored from any other caller): what the warden read on each Claude member's tmux pane this heartbeat. One entry per member that shows something; a member with nothing to report is left out, so an empty list means no member on this machine is waiting or stuck. Omitted (or null) when the warden could not list its sessions, which leaves the previous list in place. The server turns a ``usage_limit_waiting`` entry into a ``rate_limit`` entry of that member's ``model_call_warnings`` (code ``usage_limit_waiting``), and tells the Owner once per episode (an episode ends after three heartbeats in a row leave the entry out, or at once for a wait whose reset time has passed); it never acts as the member. ``org_change_restarted`` and ``org_change_restart_stuck`` entries are named in the one Owner notice of the org change they belong to.
+	MemberScreens *[]MemberScreenReportDTO `json:"member_screens,omitempty"`
 
 	// Model The session's LIVE model, reported verbatim by the harness that is actually running it — the Claude Code statusLine payload's ``model.id`` for the claude runtime, for codex the full model id the sidecar was launched with (a family word such as sol has already been resolved by the warden). ``model.id`` and NOT ``model.display_name``: the id is what the boot seed already tells a member to report ("填 Claude Code 提供的真實 model id,不要猜值"), and it is the only one of the two that carries the ``[1m]`` 1M-context marker — a distinction the cockpit column shows today and must not lose. It carries the same INGEST contract as ``effort``: what the session IS, never the owner-configured launch setting it was started with (a mid-session model switch is visible here and nowhere else). The two diverge AFTER ingest — see ``MonitoringSessionDTO.model`` — so the shared contract is about what a producer must send, not about how the server stores it. OMITTED when the harness reports no model — an empty string would turn "not measured" into a reported blank, which is exactly the failure mode this field exists to end. Omitted leaves previously stored telemetry untouched.
 	Model interface{} `json:"model,omitempty"`
@@ -2767,7 +2797,7 @@ type MemberDTO struct {
 	// ModelCallLastSuccessTs Epoch seconds of this member's newest model call that ended normally, as last reported; 0 = none reported since the server started (the times live in memory).
 	ModelCallLastSuccessTs *float64 `json:"model_call_last_success_ts,omitempty"`
 
-	// ModelCallWarnings Why this member's model calls are not working right now, judged ONLY by comparing times: a failure shows while it is newer than the member's newest success and the member still reports the runtime and account it reported the failure on; a ``rate_limit`` failure that carries a reset time also shows on every member reporting the account it was reported on, until any member of that account succeeds after it or the reset time passes. An ``auth`` failure is left out while ``runtime_login_warnings`` already carries a current (non-pending) entry for the same runtime, so the same cause is not listed twice. Empty on a ``fields=light`` row, where it is not computed.
+	// ModelCallWarnings Why this member's model calls are not working right now, judged ONLY by comparing times: a failure shows while it is newer than the member's newest success and the member still reports the runtime and account it reported the failure on; a ``rate_limit`` failure that carries a reset time also shows on every member reporting the account it was reported on, until any member of that account succeeds after it or the reset time passes. An ``auth`` failure is left out while ``runtime_login_warnings`` already carries a current (non-pending) entry for the same runtime, so the same cause is not listed twice. A ``usage_limit_waiting`` entry shows while the member's own warden reports it waiting (a heartbeat older than 90 seconds no longer counts) and its reset time has not passed; it is never applied account-wide. Empty on a ``fields=light`` row, where it is not computed.
 	ModelCallWarnings *[]ModelCallWarningDTO `json:"model_call_warnings,omitempty"`
 	Name              string                 `json:"name"`
 	OwnerId           *string                `json:"owner_id,omitempty"`
@@ -2829,6 +2859,25 @@ type MemberHireDTO struct {
 type MemberRelocateDTO struct {
 	MachineId string `json:"machine_id"`
 }
+
+// MemberScreenReportDTO One Claude member's screen as its warden read it. “usage_limit_waiting“ = the member is waiting out a usage limit (Claude Code's retry-watchdog line, or its usage-limit menu, which the warden never answers); “account_dialog_continued“ = the warden answered the "session belongs to another account/organization" picker with its Continue option (sent once, until a heartbeat carrying it is accepted); “account_dialog_stuck“ = that picker is showing and the warden could not safely choose Continue (it was not laid out as expected, or the cursor did not reach Continue in several rounds); no key is pressed on it after that. “org_change_restarted“ = the machine's Claude login moved to another organization while this member was waiting out a usage limit, so the warden pressed Esc and typed “/exit“ in its pane and the session ended; the server starts it again under the new organization. “org_change_restart_stuck“ = the same, but the warden did not press anything (the waiting line was not where Claude Code draws it, or two captures of the pane disagreed) or the session did not end; it is not tried again for that change. Both are sent once per org change, until a heartbeat carrying them is accepted.
+type MemberScreenReportDTO struct {
+	// Limit Which limit the screen named, lowercased as Claude Code printed it (e.g. ``weekly``). Only with ``usage_limit_waiting``. The server drops control characters and keeps at most 32 characters; the Owner notice names only a weekly or 5-hour limit, or a usage limit in general, never this text.
+	Limit *string `json:"limit,omitempty"`
+
+	// MemberId The member whose pane this is (a TARGET, not the caller). At most 64 bytes and no control characters, or the heartbeat is refused (400). A report counts, on the card and for the Owner notice, only when this member's session last connected from the reporting machine.
+	MemberId string `json:"member_id"`
+
+	// ResetText The reset time as the screen printed it. Only with ``usage_limit_waiting``. The server does not use it: the Owner notice states only ``resets_at``, or that the screen did not state a time.
+	ResetText *string `json:"reset_text,omitempty"`
+
+	// ResetsAt ``reset_text`` read as epoch seconds in the machine's timezone (or the zone the screen named); absent when the text could not be read.
+	ResetsAt *float64                   `json:"resets_at,omitempty"`
+	State    MemberScreenReportDTOState `json:"state"`
+}
+
+// MemberScreenReportDTOState defines model for MemberScreenReportDTO.State.
+type MemberScreenReportDTOState string
 
 // MemberUpdateDTO Partial edit of a member's owner-editable fields (§3.4 #11). Every field is
 // optional (PATCH). A blank “name“ is a 422; an “effort“ outside
@@ -2922,12 +2971,12 @@ type ModelCallReportDTO struct {
 	LastSuccessTs *float64 `json:"last_success_ts,omitempty"`
 }
 
-// ModelCallWarningDTO One reason this member's model calls are not working right now, on “MemberDTO.model_call_warnings“. “auth“ = the runtime says its login is no longer valid (Claude: authentication_failed, oauth_org_not_allowed, account_on_hold, verification_required, cloud_credential_error; Codex: unauthorized). “rate_limit“ = the account's usage limit refused the call (Claude: rate_limit; Codex: usageLimitExceeded, rateLimitExceeded, sessionBudgetExceeded). “server“ = the provider failed or was overloaded (Claude: server_error, overloaded; Codex: serverOverloaded, internalServerError and the connection/stream failures). “other“ = any other failure; “code“ says which. The list carries only failures a runtime actually reported; a member that has stopped answering without reporting an error shows nothing here.
+// ModelCallWarningDTO One reason this member's model calls are not working right now, on “MemberDTO.model_call_warnings“. “auth“ = the runtime says its login is no longer valid (Claude: authentication_failed, oauth_org_not_allowed, account_on_hold, verification_required, cloud_credential_error; Codex: unauthorized). “rate_limit“ = the account's usage limit refused the call (Claude: rate_limit; Codex: usageLimitExceeded, rateLimitExceeded, sessionBudgetExceeded). “server“ = the provider failed or was overloaded (Claude: server_error, overloaded; Codex: serverOverloaded, internalServerError and the connection/stream failures). “other“ = any other failure; “code“ says which. The list carries only failures a runtime actually reported, plus a “rate_limit“ (code “usage_limit_waiting“) while the member's warden sees it waiting out a usage limit on screen; a member that has stopped answering without either shows nothing here.
 type ModelCallWarningDTO struct {
 	// AccountWide true = a ``rate_limit`` reported by another member on the same account; the account's limit applies to this member too.
 	AccountWide bool `json:"account_wide"`
 
-	// Code The runtime's own error code, verbatim.
+	// Code The runtime's own error code, verbatim; ``usage_limit_waiting`` when the member's warden saw it waiting out a usage limit on screen (see ``AgentTelemetryIngestDTO.member_screens``).
 	Code     string                     `json:"code"`
 	Kind     ModelCallWarningDTOKind    `json:"kind"`
 	ResetsAt *float64                   `json:"resets_at,omitempty"`

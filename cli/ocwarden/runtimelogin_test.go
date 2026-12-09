@@ -725,7 +725,14 @@ func TestLoginRunsUnderTheMemberSpawnEnvironment(t *testing.T) {
 			}
 			delete(member, "BROWSER")
 			delete(login, "BROWSER")
-			memberOnly := []string{"OC_TOKEN", "OC_BASE", "OC_SESSION", "OC_TMUX_SOCKET", "PATH", "PWD", "OLDPWD", "SHLVL", "_"}
+			// The two session flags steer the member's own screens; a login has none.
+			if member[claudeDisableAccountDialogEnv] != "1" || member[claudeRetryWatchdogEnv] != "1" {
+				t.Errorf("member session flags: %s=%q %s=%q, want both 1",
+					claudeDisableAccountDialogEnv, member[claudeDisableAccountDialogEnv],
+					claudeRetryWatchdogEnv, member[claudeRetryWatchdogEnv])
+			}
+			memberOnly := []string{"OC_TOKEN", "OC_BASE", "OC_SESSION", "OC_TMUX_SOCKET", "PATH", "PWD", "OLDPWD", "SHLVL", "_",
+				claudeDisableAccountDialogEnv, claudeRetryWatchdogEnv}
 			for _, k := range memberOnly {
 				delete(member, k)
 				delete(login, k)

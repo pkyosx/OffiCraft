@@ -1,0 +1,16 @@
+› Prompt from the officraft plugin
+❯ [ocagent] listen: connected — streaming http://127.0.0.1:7755/api/events (⇒ online while held) [new station — was 15c043ce] [station 41125e60] [agent
+  39eb27cb] [ts=1796731089.862 local]
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  This session belongs to another account
+
+  Started as    member@example.com
+  Logged in as  member@example.com (Example Org)
+
+  ❯ Exit Claude Code
+    Change login
+    Copy to member@example.com (Example Org) and continue
+    Continue, and don't ask again for member@example.com → member@example.com (Example Org)
+
+
+  Enter to confirm · Esc to exit

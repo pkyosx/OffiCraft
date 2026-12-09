@@ -1,0 +1,22 @@
+⏺ Here is what the stuck member's pane showed, verbatim:
+
+  ▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+    This session belongs to another organization
+
+    Started as    member@example.com
+    Logged in as  member@example.com (Example Org)
+
+      Exit Claude Code
+      Change login
+      Copy to member@example.com (Example Org) and continue
+    ❯ Continue, and don't ask again for member@example.com → member@example.com (Example Org)
+
+
+    Enter to confirm · Esc to exit
+
+  The warden should pick the last option.
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

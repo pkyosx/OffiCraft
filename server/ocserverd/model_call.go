@@ -106,10 +106,12 @@ type modelCallBoard struct {
 	now      float64
 	tele     map[string]map[string]any
 	accounts map[string]modelCallAccount
+	waits    map[string]storedMemberScreen
 }
 
 func newModelCallBoard(members []Member, tele map[string]map[string]any, now float64) modelCallBoard {
-	b := modelCallBoard{now: now, tele: tele, accounts: map[string]modelCallAccount{}}
+	b := modelCallBoard{now: now, tele: tele, accounts: map[string]modelCallAccount{},
+		waits: usageLimitWaitsOf(members, tele, now)}
 	type limitCandidate struct {
 		account string
 		f       modelCallFailureDTO
@@ -172,11 +174,18 @@ func (b modelCallBoard) warnings(m Member, login []RuntimeLoginWarningDTO) []mod
 	entry := b.tele[m.ID]
 	account := telemetryAccount(entry, m.Runtime)
 	runtime := b.runtimeOf(m)
-	ownLimit := false
+	ownLimit, ownRateLimit := false, false
 	if f, ok := modelCallFailureOf(entry); ok && f.pairing == modelCallPairingOf(entry) &&
 		f.Ts > modelCallSuccessOf(entry) && b.ownFailureShows(f.modelCallFailureDTO, account, runtime, login) {
 		ownLimit = f.carriesReset()
+		ownRateLimit = f.Kind == string(ModelCallFailureDTOKindRateLimit)
 		out = append(out, modelCallWarningOf(f.modelCallFailureDTO, runtime, false))
+	}
+	// With the retry watchdog no StopFailure fires while a member waits, so its
+	// warden's report is what says it is limited.
+	if wait, waiting := b.waits[m.ID]; waiting && !ownRateLimit {
+		ownLimit = true
+		out = append(out, usageLimitWaitWarning(wait, runtime))
 	}
 	if limit := b.limit(account); limit != nil && !ownLimit {
 		out = append(out, modelCallWarningOf(*limit, runtime, true))

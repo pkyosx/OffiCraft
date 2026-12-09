@@ -409,6 +409,7 @@ func buildLaunchCommandWithEnv(claudeBin, workdir, mcpConfigPath string, sys cla
 	pairs = append(pairs, extraEnv...)
 	// LAST in the export list, so a same-named pair from extraEnv cannot win.
 	pairs = append(pairs, claudeHomeExportPairs(ch)...)
+	pairs = append(pairs, claudeMemberEnvPairs()...)
 	kvs := make([]string, 0, len(pairs)+1)
 	// OC_TOKEN reads the 0600 token file at exec time: the tmux command line is
 	// visible machine-wide via `ps`. ABSOLUTE /bin/cat (measured): the env file sourced
