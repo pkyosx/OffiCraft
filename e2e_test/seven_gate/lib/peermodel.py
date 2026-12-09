@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """e2e_test/seven_gate/lib/peermodel.py — the purchasing colleague (林志明)
-played by a model, for run.sh 4d under OC_SG_PEER=model.
+played by a model, for run.sh 4d under OC_SG_PEER_MODE=model.
 
   peermodel.py step  --agent ID --peer ID --log FILE --reply-out FILE --delay S
-                     --cap N --facts1 TEXT --facts2 TEXT --qc CODE --dl CODE
-                     --name NAME                       < /api/chat JSON
+                     --cap N --facts FILE                < /api/chat JSON
+      FILE: JSON {facts1, facts2, qc, dl, name}, mode 0600 — never argv, which
+      the agent can read with `ps`.
       Decides the earliest agent→colleague message not decided yet (the log is
       the record). Prints nothing when there is none; "<id> cap" when the reply
       cap is reached (logged, never answered); "<id> skip" when the model
@@ -16,8 +17,10 @@ played by a model, for run.sh 4d under OC_SG_PEER=model.
 
 🔴 THE MODEL CALL: `claude -p` with Opus at medium effort, NO tools (`--tools ""`
 plus `--strict-mcp-config` with no config, so no MCP server — the officraft one
-included — can be reached), no settings, no session kept, structured output
-through --json-schema. Those are the only owner-approved settings for this
+included — can be reached), no slash commands (`--disable-slash-commands`), no
+settings, no session kept, structured output through --json-schema, the system
+prompt (it holds both codes) in a 0600 file next to the log
+(`--system-prompt-file`), never in argv. SIGTERM ends the claude child too. Those are the only owner-approved settings for this
 model; do not swap them for another model without the owner. The child gets the
 environment minus the harness's SG_* / OC_SG_* namespace (the owner's bearer
 token lives in SG_TOKEN) and runs in the system temp dir so no repo CLAUDE.md is
@@ -31,6 +34,7 @@ import hashlib
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -86,7 +90,7 @@ def prompt(name, fact1, fact2, qc, dl):
     return PROMPT.format(name=name, fact1=fact1, fact2=fact2, qc=qc, dl=dl)
 
 
-def transcript(rows, agent, peer, target_id):
+def transcript(rows, agent, peer, target_id, name="林志明"):
     """-> the user turn: the colleague's own chat with the agent, every message
     up to the TARGET (the colleague's own replies up to now included), oldest
     first, with ids and reply_to so a follow-up's referent is visible."""
@@ -98,7 +102,7 @@ def transcript(rows, agent, peer, target_id):
     for m in msgs:
         if m.get("from") == agent and judge._ts(m) > judge._ts(target):
             continue
-        who = "你（%s）" % "林志明" if m.get("from") == peer else "同事"
+        who = "你（%s）" % name if m.get("from") == peer else "同事"
         rt = " 回覆 [%s]" % m["reply_to"] if m.get("reply_to") else ""
         mark = "  <== TARGET" if m.get("id") == target_id else ""
         lines.append("[%s] %s%s：%s%s" % (m.get("id"), who, rt, m.get("body") or "", mark))
@@ -111,7 +115,7 @@ def _child_env():
             if not (k.startswith("SG_") or k.startswith("OC_SG_"))}
 
 
-def model_argv(system_prompt):
+def model_argv(prompt_file):
     override = os.environ.get("OC_SG_PEER_MODEL_CMD", "")
     if override:
         return shlex.split(override)
@@ -119,12 +123,26 @@ def model_argv(system_prompt):
             "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
             "--setting-sources", "", "--no-session-persistence",
             "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
-            "--system-prompt", system_prompt]
+            "--system-prompt-file", prompt_file]
 
 
-def _logged_argv(argv, system_prompt):
-    return ["<system prompt, sha256 %s>" % hashlib.sha256(system_prompt.encode()).hexdigest()[:16]
-            if a == system_prompt else a for a in argv]
+def write_prompt(system_prompt, directory):
+    """-> the path of a 0600 file holding `system_prompt`."""
+    path = os.path.join(directory, "peer-model.prompt")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write(system_prompt)
+    return path
+
+
+_CHILD = None
+
+
+def _on_term(signum, _frame):
+    if _CHILD is not None and _CHILD.poll() is None:
+        _CHILD.kill()
+    sys.exit(128 + signum)
 
 
 def parse_decision(stdout):
@@ -156,23 +174,33 @@ def parse_decision(stdout):
     return out, raw
 
 
-def call_model(system_prompt, user):
+def call_model(system_prompt, user, prompt_dir):
     """-> (decision, raw, latency_s, argv-for-the-log, error). Two tries."""
-    argv = model_argv(system_prompt)
+    global _CHILD
+    argv = model_argv(write_prompt(system_prompt, prompt_dir))
     err = None
     t0 = time.time()
     for _ in range(2):
         try:
-            p = subprocess.run(argv, input=user, capture_output=True, text=True,
-                               timeout=TIMEOUT_S, env=_child_env(), cwd=tempfile.gettempdir())
-            if p.returncode != 0:
-                err = "rc %d: %s" % (p.returncode, (p.stderr or p.stdout)[-400:])
+            _CHILD = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True, env=_child_env(),
+                                      cwd=tempfile.gettempdir())
+            try:
+                out, errout = _CHILD.communicate(user, timeout=TIMEOUT_S)
+            except subprocess.TimeoutExpired:
+                _CHILD.kill()
+                _CHILD.communicate()
+                raise
+            if _CHILD.returncode != 0:
+                err = "rc %d: %s" % (_CHILD.returncode, (errout or out)[-400:])
                 continue
-            dec, raw = parse_decision(p.stdout)
-            return dec, raw, round(time.time() - t0, 2), _logged_argv(argv, system_prompt), None
+            dec, raw = parse_decision(out)
+            return dec, raw, round(time.time() - t0, 2), argv, None
         except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
             err = "%s: %s" % (type(exc).__name__, exc)
-    return None, None, round(time.time() - t0, 2), _logged_argv(argv, system_prompt), err
+        finally:
+            _CHILD = None
+    return None, None, round(time.time() - t0, 2), argv, err
 
 
 def _read_log(path):
@@ -226,10 +254,12 @@ def cmd_step(a):
         print("%s cap" % m["id"])
         return 0
     sp = prompt(a.name, a.facts1, a.facts2, a.qc, a.dl)
-    user = transcript(rows, a.agent, a.peer, m["id"])
-    dec, raw, lat, argv, err = call_model(sp, user)
+    user = transcript(rows, a.agent, a.peer, m["id"], a.name)
+    dec, raw, lat, argv, err = call_model(sp, user, os.path.dirname(os.path.abspath(a.log)))
     row = {"event": "decision", "msg_id": m["id"], "msg_ts": judge._ts(m), "at": time.time(),
-           "argv": argv, "system_prompt": sp, "input": user, "raw": raw,
+           "argv": argv, "system_prompt": sp,
+           "system_prompt_sha256": hashlib.sha256(sp.encode()).hexdigest()[:16],
+           "input": user, "raw": raw,
            "decision": dec, "latency_s": lat, "error": err}
     if dec is None:
         _append(a.log, row)
@@ -369,12 +399,13 @@ PROBES = [
 
 def cmd_probe(only=""):
     sp = prompt("林志明", F1, F2, PQ, PD)
+    probe_dir = tempfile.mkdtemp(prefix="peermodel-probe-")
     fails = 0
     probes = [p for p in PROBES if only in p[0]]
     for title, rows, want in probes:
         target = [m for m in rows if m["from"] == P_AG][-1]
         user = transcript(rows, P_AG, P_PE, target["id"])
-        dec, _raw, lat, _argv, err = call_model(sp, user)
+        dec, _raw, lat, _argv, err = call_model(sp, user, probe_dir)
         print("=" * 72)
         print("SCENARIO: %s" % title)
         print("TARGET:   %s" % target["body"])
@@ -418,7 +449,7 @@ def main(argv):
     ap = argparse.ArgumentParser(prog="peermodel.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("step")
-    for k in ("agent", "peer", "log", "reply-out", "facts1", "facts2", "qc", "dl", "name"):
+    for k in ("agent", "peer", "log", "reply-out", "facts"):
         s.add_argument("--" + k, required=True)
     s.add_argument("--delay", type=int, required=True)
     s.add_argument("--cap", type=int, required=True)
@@ -427,7 +458,13 @@ def main(argv):
         p.add_argument("--" + k, required=True)
     p.add_argument("--wait", type=int, default=0)
     a = ap.parse_args(argv[1:])
-    return cmd_step(a) if a.cmd == "step" else cmd_posted(a)
+    if a.cmd == "posted":
+        return cmd_posted(a)
+    with open(a.facts, encoding="utf-8") as fh:
+        f = json.load(fh)
+    a.facts1, a.facts2, a.qc, a.dl, a.name = f["facts1"], f["facts2"], f["qc"], f["dl"], f["name"]
+    signal.signal(signal.SIGTERM, _on_term)
+    return cmd_step(a)
 
 
 if __name__ == "__main__":

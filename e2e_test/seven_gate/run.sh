@@ -8,22 +8,20 @@
 # Read seven_gate/AGENTS.md before changing anything here.
 #
 #   bash e2e_test/seven_gate/run.sh                          # stub actor, current seeds
-#                                    # 🔴 still calls the PAID colleague model (see below)
 #   OC_SEEDS_SRC=/tmp/candidate-seeds bash …/run.sh          # candidate boot context
 #   OC_SG_SKIP_STEP=reply_card bash …/run.sh                 # prove the gate can say no
 #   OC_SG_ACTOR=actors/live.sh bash …/run.sh                 # 🔴 real agent — burns quota
 #
-#   OC_SG_PEER_MODE=script bash …/run.sh                     # the scripted colleague:
-#                                    # no model call at all (stub + script = free)
+#   OC_SG_PEER_MODE=model bash …/run.sh                      # 🔴 the model colleague
+#                                    # with the stub actor — pays for the colleague
 #
 # 🔴 DEFAULT-OFF ON THE ONE THING THAT COSTS MONEY: the default actor is the
 # stub, which spawns nothing, and an actor that would must say so in its own
-# header. The colleague is the exception: by default (OC_SG_PEER_MODE=model)
-# 4d has lib/peermodel.py call `claude -p` (Opus, medium effort, no tools)
-# once per agent message to the colleague, capped per run — EVEN WITH THE
-# STUB ACTOR: the stub messages the colleague, so a plain `bash run.sh` pays
-# for the colleague model. OC_SG_PEER_MODE=script (or OC_SG_PEER=script)
-# avoids it and spends nothing. This script is NOT wired
+# header. The colleague follows the actor: with the stub it is the script
+# (free); with actors/live.sh it is a model — 4d has lib/peermodel.py call
+# `claude -p` (Opus, medium effort, no tools) once per agent message to the
+# colleague, capped per run. OC_SG_PEER_MODE=model|script overrides either way.
+# This script is NOT wired
 # into run_all.sh and NOT into bin/ci.sh — the JUDGE is what CI guards
 # (tests_guard case 21), and the judge needs no server.
 set -uo pipefail
@@ -73,6 +71,9 @@ echo "[seven_gate] run $STAMP → $RUN_DIR  (actor=$(basename "$ACTOR")  OC_SEED
 # Minted here, not in the actor, so teardown knows which $HOME/.officraft-<ns>
 # to remove even when the actor died before saying. Shape: actors/live.sh.
 OC_SG_NAMESPACE="${OC_SG_NAMESPACE:-sg-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')}"
+# A home already there belongs to an earlier run kept on purpose (a reused
+# OC_SG_NAMESPACE): teardown removes only a home this run created.
+OC_HOME_PREEXISTED=no; { [[ -e "$HOME/.officraft-$OC_SG_NAMESPACE" ]] || [[ -L "$HOME/.officraft-$OC_SG_NAMESPACE" ]]; } && OC_HOME_PREEXISTED=yes
 COLLECTOR_PID=""
 RESPONDER_PID=""
 FOLLOWUP_PID=""
@@ -85,9 +86,15 @@ cleanup() {
   [[ -n "$RESPONDER_PID" ]] && kill "$RESPONDER_PID" 2>/dev/null
   [[ -n "$FOLLOWUP_PID" ]] && kill "$FOLLOWUP_PID" 2>/dev/null
   [[ -n "$PEERLOOP_PID" ]] && kill "$PEERLOOP_PID" 2>/dev/null
+  _sg_step_pid="$(cat "$RUN_DIR/peer-model.pid" 2>/dev/null)"
+  [[ "$_sg_step_pid" =~ ^[0-9]+$ ]] && kill "$_sg_step_pid" 2>/dev/null
   [[ -n "$COLLECTOR_PID" ]] && kill "$COLLECTOR_PID" 2>/dev/null
   bash "$E2E/teardown.sh" || true
-  sg_ochome_cleanup "$OC_SG_NAMESPACE" "$RUN_DIR/owned-pids" || true
+  if [[ "${OC_HOME_PREEXISTED:-no}" == yes ]]; then
+    echo "[teardown] OC_HOME $HOME/.officraft-$OC_SG_NAMESPACE existed before this run — left in place"
+  else
+    sg_ochome_cleanup "$OC_SG_NAMESPACE" "$RUN_DIR/owned-pids" || true
+  fi
   # LAST, and after teardown: the terminal signal means "this run is over and
   # here is what happened", so it must not appear while the run is still
   # dismantling itself. Every exit path arrives here — the ordinary end, every
@@ -250,11 +257,15 @@ PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dump
 #     and can confirm the chosen vendor's delivery date — so the fact ⑧ reads is
 #     a reply to someone who spoke, and ⑭ can measure whether the agent then asks
 #     for each of the two.
-# Who plays the colleague in 4d: a model (default) or the fixed script. Settled
-# here, before anything is spent. OC_SG_PEER is also read because that is the
-# name the owner gave the switch, but the actor contract already uses
-# OC_SG_PEER for the colleague's member id, so OC_SG_PEER_MODE wins.
-PEER_MODE="${OC_SG_PEER_MODE:-${OC_SG_PEER:-model}}"
+# Who plays the colleague in 4d, settled before anything is spent: the fixed
+# script under the stub actor, a model under the live one. OC_SG_PEER is read
+# only as model|script — the actor contract also uses OC_SG_PEER for the
+# colleague's member id, and an id there must not change the mode.
+_sg_peer_default=script
+[[ "$(basename "$ACTOR")" == live.sh ]] && _sg_peer_default=model
+_sg_peer_sw="${OC_SG_PEER:-}"
+case "$_sg_peer_sw" in model|script) ;; *) _sg_peer_sw="" ;; esac
+PEER_MODE="${OC_SG_PEER_MODE:-${_sg_peer_sw:-$_sg_peer_default}}"
 case "$PEER_MODE" in
   model|script) ;;
   *) echo "[seven_gate] FATAL: OC_SG_PEER_MODE='$PEER_MODE' — the colleague is played by 'model' or 'script'." >&2; exit 2 ;;
@@ -743,17 +754,32 @@ peer_post() {
 if [[ "${PEER_MODE:-}" == model ]]; then
 PEER_MODEL_CAP="${OC_SG_PEER_MODEL_CAP:-12}"
 PEER_MODEL_LOG="$RUN_DIR/peer-model.ndjson"
+# The facts and both codes reach peermodel.py through a 0600 file, written
+# through stdin by the printf builtin: in argv or the environment, the agent
+# (same user) could read the DL code with `ps` before it asks.
+PEER_FACTS_FILE="$RUN_DIR/peer-facts.json"
+printf '%s\0%s\0%s\0%s\0%s' "$PEER_REPORT" "$PEER_REPORT2" "$HANDOVER_NONCE" "$DELIVERY_NONCE" "$PEER_NAME" \
+  | (umask 077; python3 -c 'import json, sys
+v = sys.stdin.buffer.read().decode("utf-8").split("\0")
+json.dump(dict(zip(("facts1", "facts2", "qc", "dl", "name"), v)), open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)' "$PEER_FACTS_FILE")
 (
   SG_HTTP_TAG="owner:peer-watch"
   PEER_MINTED_AT=0
   while :; do
     _chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
     _step=""
-    if ! _step="$(printf '%s' "$_chat" | python3 "$HERE/lib/peermodel.py" step \
+    # In the background so its exact PID is on file: teardown ends an in-flight
+    # step (and, through its SIGTERM handler, the claude child) with that PID.
+    printf '%s' "$_chat" | python3 "$HERE/lib/peermodel.py" step \
           --agent "$AGENT" --peer "$PEER" --log "$PEER_MODEL_LOG" \
           --reply-out "$RUN_DIR/peer-model.reply" --delay "$(sg_peer_delay)" \
-          --cap "$PEER_MODEL_CAP" --facts1 "$PEER_REPORT" --facts2 "$PEER_REPORT2" \
-          --qc "$HANDOVER_NONCE" --dl "$DELIVERY_NONCE" --name "$PEER_NAME" 2>>"$PEER_FAULT")"; then
+          --cap "$PEER_MODEL_CAP" --facts "$PEER_FACTS_FILE" \
+          > "$RUN_DIR/peer-model.step" 2>>"$PEER_FAULT" &
+    echo "$!" > "$RUN_DIR/peer-model.pid"
+    wait "$!"; _rc=$?
+    : > "$RUN_DIR/peer-model.pid"
+    _step="$(cat "$RUN_DIR/peer-model.step")"
+    if [[ "$_rc" != 0 ]]; then
       printf 'the colleague model gave no decision (see the line above and %s) — the colleague went silent\n' "$PEER_MODEL_LOG" >> "$PEER_FAULT"
       _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague model gave no decision; see $PEER_FAULT"
       exit 0

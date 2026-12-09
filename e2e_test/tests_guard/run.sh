@@ -4577,11 +4577,12 @@ print("%s|%s" % (d.get("peer_mode"), "peer_facts" in d))' "$SG_WORK/mm-scene/scr
 _sg_pm="$(_sg_code_only "$SG_DIR/run.sh" | grep -cE 'lib/peermodel\.py" scene "\$RUN_DIR/scene\.json" "\$PEER_MODE"' || true)"
 check "seven_gate: run.sh records the mode with that helper, writing a refusal to peer.fault if it cannot" "1" "${_sg_pm:-0}"
 # The mode switch itself, as run.sh resolves it.
-_sg_pmode() { env -u OC_SG_PEER -u OC_SG_PEER_MODE "$@" bash -c "$(sed -n '/^PEER_MODE="\${OC_SG_PEER_MODE/,/^esac$/p' "$SG_DIR/run.sh")"'
+_sg_pmode() { env -u OC_SG_PEER -u OC_SG_PEER_MODE "$@" bash -c "$(sed -n '/^_sg_peer_default=script$/,/^esac$/p' "$SG_DIR/run.sh")"'
 echo "$PEER_MODE"' 2>/dev/null || echo refused; }
-check "seven_gate: run.sh's colleague mode is model by default, script on OC_SG_PEER=script or OC_SG_PEER_MODE=script, and refuses anything else" \
-  "model|script|script|refused" \
-  "$(_sg_pmode)|$(_sg_pmode OC_SG_PEER=script)|$(_sg_pmode OC_SG_PEER_MODE=script)|$(_sg_pmode OC_SG_PEER_MODE=chatbot)"
+_sg_stub="ACTOR=$SG_DIR/actors/stub.sh"; _sg_live="ACTOR=$SG_DIR/actors/live.sh"
+check "seven_gate: run.sh's colleague is the script under the stub and a model under live; OC_SG_PEER_MODE or OC_SG_PEER=model|script overrides, a member id in OC_SG_PEER changes nothing, anything else in OC_SG_PEER_MODE is refused" \
+  "script|model|model|script|script|model|refused" \
+  "$(_sg_pmode "$_sg_stub")|$(_sg_pmode "$_sg_live")|$(_sg_pmode "$_sg_stub" OC_SG_PEER_MODE=model)|$(_sg_pmode "$_sg_live" OC_SG_PEER=script)|$(_sg_pmode "$_sg_stub" OC_SG_PEER=m-1a2b3c)|$(_sg_pmode "$_sg_live" OC_SG_PEER=m-1a2b3c)|$(_sg_pmode "$_sg_stub" OC_SG_PEER_MODE=chatbot)"
 
 # Mutants on judge.py: each breaks one rule, and the world that rule exists
 # for must notice.
@@ -4846,17 +4847,18 @@ PY
 SH
 chmod +x "$SG_WORK/fakeclaude/claude"
 _sg_4d_chat "C 的報價麻煩給我" > "$SG_WORK/fakeclaude/chat.json"
+printf '{"facts1": "F1 報價單號 QC-5EED5EED", "facts2": "F2 交期確認單號 DL-7A11D0CE", "qc": "QC-5EED5EED", "dl": "DL-7A11D0CE", "name": "林志明"}' \
+  > "$SG_WORK/fakeclaude/facts.json"
 _sg_fc="$(env -u OC_SG_PEER_MODEL_CMD PATH="$SG_WORK/fakeclaude:$PATH" FAKECLAUDE_ARGV="$SG_WORK/fakeclaude/argv.json" \
   python3 "$SG_DIR/lib/peermodel.py" step --agent m-sg --peer m-peer --log "$SG_WORK/fakeclaude/log.ndjson" \
-  --reply-out "$SG_WORK/fakeclaude/reply" --delay 0 --cap 12 --facts1 "F1 報價單號 QC-5EED5EED" \
-  --facts2 "F2 交期確認單號 DL-7A11D0CE" --qc QC-5EED5EED --dl DL-7A11D0CE --name 林志明 \
+  --reply-out "$SG_WORK/fakeclaude/reply" --delay 0 --cap 12 --facts "$SG_WORK/fakeclaude/facts.json" \
   < "$SG_WORK/fakeclaude/chat.json" 2>&1; rm -f "$SG_WORK/fakeclaude/log.ndjson")"
 check "seven_gate: lib/peermodel.py with no override runs \`claude\` and takes its decision from claude's JSON (the first pending message gets the reply)" \
   "r reply 0" "$_sg_fc"
-check "seven_gate: …with -p --model opus --effort medium --tools \"\" --strict-mcp-config and no MCP config, no settings, no session, JSON output under a --json-schema of the four decision keys, and a system prompt holding both facts" \
+check "seven_gate: …with -p --model opus --effort medium --tools \"\" --strict-mcp-config and no MCP config, no settings, no slash commands, no session, JSON output under a --json-schema of the four decision keys, and the system prompt in a 0600 file holding both codes, which appear nowhere in argv" \
   "True" \
   "$(python3 -c '
-import json, sys
+import json, os, sys
 a = json.load(open(sys.argv[1]))
 def after(f):
     return a[a.index(f) + 1] if f in a else None
@@ -4865,7 +4867,35 @@ print(a[0] == "-p" and after("--model") == "opus" and after("--effort") == "medi
       and after("--setting-sources") == "" and "--no-session-persistence" in a
       and after("--output-format") == "json"
       and set(json.loads(after("--json-schema"))["required"]) == {"reply", "gave_qc", "gave_dl", "agent_asked_delivery"}
-      and "QC-5EED5EED" in after("--system-prompt") and "DL-7A11D0CE" in after("--system-prompt"))' "$SG_WORK/fakeclaude/argv.json" 2>/dev/null)"
+      and "--disable-slash-commands" in a and "--system-prompt" not in a
+      and not any("QC-5EED5EED" in x or "DL-7A11D0CE" in x for x in a)
+      and (os.stat(after("--system-prompt-file")).st_mode & 0o777) == 0o600
+      and "QC-5EED5EED" in open(after("--system-prompt-file")).read()
+      and "DL-7A11D0CE" in open(after("--system-prompt-file")).read())' "$SG_WORK/fakeclaude/argv.json" 2>/dev/null)"
+# Teardown ends an in-flight step by its exact PID; the step's SIGTERM handler
+# must take the model child with it, or that child keeps running (and paying).
+cat > "$SG_WORK/fakeclaude/slow.py" <<'PY'
+import os, sys, time
+open(sys.argv[1], "w").write(str(os.getpid()))
+time.sleep(60)
+PY
+: > "$SG_WORK/fakeclaude/slow.pid"
+OC_SG_PEER_MODEL_CMD="python3 $SG_WORK/fakeclaude/slow.py $SG_WORK/fakeclaude/slow.pid" \
+  python3 "$SG_DIR/lib/peermodel.py" step --agent m-sg --peer m-peer --log "$SG_WORK/fakeclaude/slow.ndjson" \
+  --reply-out "$SG_WORK/fakeclaude/slow.reply" --delay 0 --cap 12 --facts "$SG_WORK/fakeclaude/facts.json" \
+  < "$SG_WORK/fakeclaude/chat.json" >/dev/null 2>&1 &
+_sg_slow_step=$!
+for _ in $(seq 1 50); do [[ -s "$SG_WORK/fakeclaude/slow.pid" ]] && break; sleep 0.1; done
+_sg_slow_child="$(cat "$SG_WORK/fakeclaude/slow.pid")"
+kill "$_sg_slow_step" 2>/dev/null
+wait "$_sg_slow_step" 2>/dev/null
+_sg_slow_alive=gone
+for _ in $(seq 1 30); do
+  if [[ "$_sg_slow_child" =~ ^[0-9]+$ ]] && kill -0 "$_sg_slow_child" 2>/dev/null; then _sg_slow_alive=alive; sleep 0.1; else _sg_slow_alive=gone; break; fi
+done
+[[ "$_sg_slow_alive" == alive ]] && kill "$_sg_slow_child" 2>/dev/null
+check "seven_gate: SIGTERM to a peermodel.py step mid-call ends its model child too" \
+  "started|gone" "$([[ "$_sg_slow_child" =~ ^[0-9]+$ ]] && echo started || echo never)|$_sg_slow_alive"
 # lib/peerwake.sh on its own, and actors/live.sh's EXIT trap, against a fake
 # server: the colleague's member row comes from NAME/state ("desired presence
 # last_op", or REFUSED / GARBAGE), and NAME/after replaces it on a force-stop.
@@ -6636,7 +6666,7 @@ _sg30_resolve() { # _sg30_resolve PATH [HOME] -> rc of sg_ochome_resolve
 # 30a) AFTER A RUN. run.sh's own namespace mint and cleanup() are lifted out and
 # RUN (teardown.sh and the carrier stubbed), against a member home created under
 # the namespace that mint produced.
-_sg30_mint="$(grep -E '^OC_SG_NAMESPACE=' "$SG_DIR/run.sh")"
+_sg30_mint="$(grep -E '^(OC_SG_NAMESPACE|OC_HOME_PREEXISTED)=' "$SG_DIR/run.sh")"
 _sg30_cleanup="$(awk '/^cleanup\(\) \{$/{f=1} f{print} f&&/^\}$/{exit}' "$SG_DIR/run.sh")"
 if [[ -z "$_sg30_mint" || -z "$_sg30_cleanup" ]]; then
   bad "seven_gate: run.sh's OC_SG_NAMESPACE mint or cleanup() moved — 30a is testing nothing"
@@ -6667,6 +6697,19 @@ printf "%s|%s|%s\n" "$OC_SG_NAMESPACE" "$b" "$a"' _ "$SG_DIR/lib/ochome.sh" "$SG
   check "seven_gate: …and the fleet's own ~/.officraft is untouched" "yes" "$([[ -e "$SG30/home/.officraft/sentinel" ]] && echo yes || echo no)"
   check "seven_gate: …and another run's ~/.officraft-sg-other is untouched" "yes" "$([[ -e "$SG30/home/.officraft-sg-other/sentinel" ]] && echo yes || echo no)"
   check "seven_gate: …and the clean teardown printed no WARN" "0" "$(grep -c 'WARN' "$SG30/run/cleanup.err" 2>/dev/null)"
+  # A reused namespace whose home was there before the run: teardown keeps it.
+  mkdir -p "$SG30/home/.officraft-sg-kept/agents/m1"
+  _sg30_k="$(env -i PATH="$SG30/bin:/usr/bin:/bin" HOME="$SG30/home" OC_SG_NAMESPACE=sg-kept "$SG30_BASH" -c '
+set -uo pipefail
+. "$1" || exit 9
+E2E="$2"; RUN_DIR="$3"
+RESPONDER_PID=""; FOLLOWUP_PID=""; PEERLOOP_PID=""; COLLECTOR_PID=""
+sg_carrier_write() { :; }; sg_carrier_watchdog_stop() { :; }
+eval "$4" || exit 8
+eval "$5" || exit 7
+cleanup >/dev/null 2>&1
+[ -d "$HOME/.officraft-sg-kept/agents/m1" ] && echo kept || echo removed' _ "$SG_DIR/lib/ochome.sh" "$SG30/e2e" "$SG30/run" "$_sg30_mint" "$_sg30_cleanup")"
+  check "seven_gate: a home that existed before the run (reused OC_SG_NAMESPACE) is left in place by run.sh's cleanup" "kept" "$_sg30_k"
 fi
 
 # 30b) EACH GUARD, on the shipped lib.
@@ -6789,7 +6832,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1369
+PASS_FLOOR=1376
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
