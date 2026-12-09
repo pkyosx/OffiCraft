@@ -21,7 +21,7 @@ Settings opens from the gear in the top bar. The settings home page lists its en
 From top to bottom:
 
 - **Current version** and **Update settings** (Receive beta versions, Automatic updates, Update check interval, Let the assistant tell me about new-version features) — For checking for updates, upgrading, and the purpose and default of each field, see "Advanced: upgrade settings" in [Install, upgrade, and uninstall](install.md).
-- **Backup health** — Whether scheduled backups keep producing restore points: "Backups are healthy", "Backups are failing", "Cannot tell". The card shows the once-a-day schedule and the approximate next run; the server checks every 15 minutes whether a backup is due. It also shows how long a failure has lasted, the time without a new scheduled backup before it is marked failing, and the server diagnostic. For each pool, the card keeps the current backup count and oldest backup time visible, using "Backups kept" in Advanced as the limit. The per-backup list starts collapsed; select "Show backup list" to see each backup's time, type, and server build Git SHA. Older backups without recorded version metadata show "Not recorded". Scheduled and manual backups share one pool; pre-upgrade backups use the other. Backups over the limit are permanently deleted when the next backup finishes. "Cannot tell" does not mean there is no problem. For what each status means and how backup and restore work, see "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md).
+- **Backup health** — Whether scheduled backups keep producing restore points: "Backups are healthy", "Backups are failing", "Cannot tell". The card shows the backup interval ("Backup interval" in Advanced; once a day unless you change it) and the approximate next run; the server checks every 15 minutes whether a backup is due. It also shows how long a failure has lasted, the time without a new scheduled backup before it is marked failing, and the server diagnostic. For each pool, the card keeps the current backup count and oldest backup time visible, using "Backups kept" in Advanced as the limit. The per-backup list starts collapsed; select "Show backup list" to see each backup's time, type, and server build Git SHA. Older backups without recorded version metadata show "Not recorded". Scheduled and manual backups share one pool; pre-upgrade backups use the other. Backups over the limit are permanently deleted when the next backup finishes. "Cannot tell" does not mean there is no problem. For what each status means and how backup and restore work, see "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md).
 ## Global context
 
 All the documents sent to members are on this page; after you save, members read the new content the next time.
@@ -198,6 +198,7 @@ Each field on the screen, from top to bottom:
 | Lore title size cap | The most characters a lore entry's title can have | 10–10000 | 200 |
 | Lore body size cap | The most characters a lore entry's body can have | 10–10000 | 1250 |
 | Backups kept | How many database backups are kept | 1–20 | 2 |
+| Backup interval | How often the database is backed up automatically. A shorter interval means more disk writes, and the backups kept reach less far back. If no scheduled backup lands for twice the interval, Backup health shows a problem. A change takes effect within 15 minutes | 1 hour–7 days | 1 day |
 | Developer mode | While off, every document in Global context except User language and User additions is locked and nobody can change it; once on, you can edit them, sync them back to their default content, or restore earlier versions. User language and User additions are always editable. The member details show the Initial prompt and Resume summary cards only while it is on | On / Off | Off |
 
 **Handover thresholds**: when a member's memory reaches the threshold, it first wraps up and leaves a handover, then the server starts a new session to carry on. Lower thresholds mean more frequent handovers; higher ones let each round run longer. Claude members only look at the two percentage fields, and Codex members only look at the two memory-compaction fields; setting the wrong pair gives no warning at all. "Refocus" in member details makes the member hand over once immediately.
@@ -213,7 +214,7 @@ Each field on the screen, from top to bottom:
 
 **Backups kept** is the only parameter where lowering the value deletes something:
 
-- It counts backups, not days. How far back you can go depends on how many backups were actually made in that period.
+- It counts backups, not days. How far back you can go depends on how many backups were actually made in that period: one scheduled backup per "Backup interval", plus any manual and pre-upgrade backups.
 - Scheduled and manual backups share one pool; pre-upgrade backups use a separate pool. Each pool keeps this many, so there can be up to twice as many files on disk.
 - Backups over the count are permanently deleted when the next backup finishes and cannot be recovered.
 

@@ -3398,7 +3398,8 @@ export interface paths {
          *
          *     PARAMETER NOTES. In the input schema the parameters below carry only a short summary; these notes add what the summary and a 422 do not say.
          *     - `codex_notice_round`, `codex_compaction_threshold`: The codex twins of notice_pct / handover_pct, counted in context-compaction rounds instead of %: notice round = soft notice; threshold = final round, where the handover fires.
-         *     - `backup_retain`: Backup versions (not days) kept per pool; routine and pre-migration backups are separate pools, so 5 keeps up to 10 files. Older files are deleted from disk.
+         *     - `backup_retain`: Backup versions (not days) kept per pool; routine and pre-migration backups are separate pools, so 2 keeps up to 4 files. Older files are deleted from disk.
+         *     - `backup_interval_secs`: Takes effect within 15 minutes, without a restart. Backup health turns unhealthy when no scheduled backup has landed for twice this interval.
          *     - `chat_budget_chars`: Chat-block budget of the wake snapshot (resume_summary, and the estimate peek_resume_summary_size reports).
          *     - `step_note_cap_chars`: Max length of one step note, checked on write: a stored note over a lowered cap stays readable, but any write that leaves it over the cap is refused.
          *     - `doc_cap_chars_*`: Length cap per document type: `duty` (Duty), `insight`, `manual_sop` (task manual sop_md), `system_interaction` (System interaction), `boot_sequence` (Boot steps; one knob for both runtimes, each text measured on its own), `offboard` (Stop). A stored document over a lowered cap accepts only edits that shrink it.
@@ -5593,7 +5594,8 @@ export interface components {
          *     dead schedule look alive, so they are not counted here even though they sit in
          *     the same directory.
          *
-         *     `backup_interval_secs` is the nominal interval between scheduled backups.
+         *     `backup_interval_secs` is the interval between scheduled backups: the
+         *     `backup_interval_secs` setting in force, read on every request.
          *     `next_scheduled_backup_ts` estimates the next scheduled attempt from that
          *     interval and the scheduler's next check; it can be delayed until the next
          *     15-minute check.
@@ -5608,7 +5610,7 @@ export interface components {
          *     empty or its oldest timestamp is unavailable. The configured retention limit is already available as
          *     `backup_retain` from `GET /api/settings` and applies to both pools.
          *
-         *     `stale_after_secs` is derived (`backupStaleFactor * backupInterval`), never a
+         *     `stale_after_secs` is derived (`backupStaleFactor` × `backup_interval_secs`), never a
          *     second hand-written duration; the cockpit displays the server's number rather
          *     than recomputing one.
          *
@@ -5620,7 +5622,7 @@ export interface components {
         BackupHealthDTO: {
             /**
              * Backup Interval Secs
-             * @description Nominal interval between scheduled backups, in seconds.
+             * @description Interval between scheduled backups, in seconds: the `backup_interval_secs` setting in force (`GET /api/settings`).
              */
             backup_interval_secs?: number;
             /**
@@ -10532,6 +10534,12 @@ export interface components {
              */
             agent_token_ttl: number;
             /**
+             * Backup Interval Secs
+             * @description How often, in seconds (3600 through 604800, 1 hour to 7 days), the server takes a scheduled database backup. The backup loop checks every 15 minutes and reads this value on every check, so a change takes effect within 15 minutes without a restart; when the interval is shortened below the age of the newest scheduled backup, the next check backs up. Backup health reports `stale` when no scheduled backup has landed for twice this interval, and `GET /api/backup-health` reports the value in force as `backup_interval_secs`.
+             * @default 86400
+             */
+            backup_interval_secs: number;
+            /**
              * Backup Retain
              * @description How many database backup files rotation KEEPS — N. Everything past N is DELETED from disk, not moved aside: the retirement path used to be a move into `trash/` that nothing ever emptied, which is how this studio's trash reached 141.6 GiB / 278 files. Two things this number does NOT mean, both stated because both have already been misread: (1) N COUNTS VERSIONS, NOT DAYS — five is five FILES, and how much calendar that spans depends entirely on how busy the stretch was (this machine produced 19 backups on 2026-08-19 and 4 on 2026-08-24), so one N covers under three days on a busy day and over a week on a quiet one; (2) N IS PER POOL, NOT PER DIRECTORY — routine backups (scheduled + manual) and pre-migration backups hold separate quotas, so setting 5 keeps up to 10 files, not 5. The adjustable range is 1..20, and the ceiling is a disk budget rather than a round number (steady-state cost is 2 × N × one snapshot). Rotation only ever sees files it created itself (`officraft-`…`.db`), so hand-made snapshots, partial files and subdirectories are neither counted toward N nor deleted.
              * @default 2
@@ -10833,6 +10841,11 @@ export interface components {
             disk_usage_interval_secs?: number | null;
             /** Agent Token Ttl */
             agent_token_ttl?: number | null;
+            /**
+             * Backup Interval Secs
+             * @description How often, in seconds, the server takes a scheduled database backup. Must be 3600 through 604800 (1 hour to 7 days). Takes effect within 15 minutes, without a restart; backup health reports `stale` when no scheduled backup has landed for twice this interval.
+             */
+            backup_interval_secs?: number | null;
             /**
              * Backup Retain
              * @description How many database backup files rotation KEEPS — N; everything past N is DELETED from disk. Must be between 1 and 20. N COUNTS VERSIONS, NOT DAYS (how much calendar it buys depends on how many backups those days produced), and it is PER POOL, NOT PER DIRECTORY (routine and pre-migration hold separate quotas), so the directory holds up to 2 × N files.

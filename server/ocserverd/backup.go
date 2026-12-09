@@ -34,10 +34,14 @@ const (
 	// shortly after boot.
 	backupCadence = 15 * time.Minute
 
-	// One scheduled backup a day is the owner's ruling, not a tuning knob. It also
-	// sets the stale/never-ran alarm (backupStaleAfter) and the cockpit's
-	// "next backup" estimate, so changing it moves both.
-	backupInterval = 24 * time.Hour
+	// The interval between scheduled backups is the backup_interval_secs
+	// setting (liveBackupInterval). It also sets the stale/never-ran alarm
+	// (backupStaleAfter) and the cockpit's "next backup" estimate, so a change
+	// moves both. Once a day is the owner's default: a station with no row
+	// keeps it.
+	backupIntervalSecsDefault = 86400
+	minBackupIntervalSecs     = 3600
+	maxBackupIntervalSecs     = 7 * 86400
 
 	// backupRetainDefault is the owner's ruling; do not change it without
 	// asking. Only a station with no backup.retain row gets it: a row the owner
@@ -293,8 +297,12 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 		switch {
 		case age < 0:
 			res.Stale, res.StaleAge = true, "newest backup is stamped in the future"
-		case age > backupStaleFactor*backupInterval:
-			res.Stale, res.StaleAge = true, age.Round(time.Minute).String()
+		default:
+			// An interval that could not be read leaves the flag unset: it only
+			// feeds a warning, and a guessed interval would make that warning lie.
+			if interval, ok := liveBackupInterval(db); ok && age > backupStaleAfter(interval) {
+				res.Stale, res.StaleAge = true, age.Round(time.Minute).String()
+			}
 		}
 	} else {
 		res.Stale, res.StaleAge = true, "no previous backup"
@@ -408,6 +416,50 @@ func liveBackupRetain(db backupDB) int {
 		return backupRetainDefault
 	}
 	return n
+}
+
+// liveBackupInterval reads the DATABASE for the same reason as
+// liveBackupRetain, so a cockpit PATCH reaches the cadence loop at its next
+// wake without a restart. A missing, unreadable or out-of-range row reads as
+// the default.
+//
+// A read that ran out of time answers ok=false instead of the default: on a
+// station set to 7 days, a 24h stand-in would call a 2-day-old backup overdue
+// and start a snapshot on the very connection that just stalled.
+func liveBackupInterval(db backupDB) (interval time.Duration, ok bool) {
+	if db == nil {
+		return backupIntervalSecsDefault * time.Second, true
+	}
+	var raw string
+	if err := db.QueryRow(`SELECT value FROM setting WHERE key = ?`, settingBackupIntervalSecs).Scan(&raw); err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			log.Printf("[backup] could not read the interval setting in time (%v); not judging whether a backup is due this round", err)
+			return 0, false
+		}
+		return backupIntervalSecsDefault * time.Second, true
+	}
+	return backupIntervalFromSetting(&raw), true
+}
+
+func backupIntervalFromSetting(raw *string) time.Duration {
+	if raw == nil {
+		return backupIntervalSecsDefault * time.Second
+	}
+	n, ok := parseBackupIntervalSecs(*raw)
+	if !ok {
+		return backupIntervalSecsDefault * time.Second
+	}
+	return time.Duration(n) * time.Second
+}
+
+// parseBackupIntervalSecs is shared by boot (which refuses a bad row) and the
+// live readers (which fall back), so both agree on what a bad row is.
+func parseBackupIntervalSecs(raw string) (int, bool) {
+	n, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || !backupIntervalInRange(n) {
+		return 0, false
+	}
+	return n, true
 }
 
 func rotateBackups(dbPath string, keep int) ([]string, error) {
@@ -530,10 +582,13 @@ func startBackupCadence(db backupDB, dbPath string, tick time.Duration, health *
 // (a 14h hole, three times in three days).
 func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthMonitor, serverGitSHA string) (taken bool) {
 	// newestScheduledBackup is asked as of `now`, so it never returns a future
-	// stamp: `< backupInterval` is true for every negative age, and one
+	// stamp: `< interval` is true for every negative age, and one
 	// future-stamped file would stop backups forever.
-	if newest, ok := newestScheduledBackup(dbPath, now); ok && now.Sub(newest) < backupInterval {
-		return false
+	if newest, ok := newestScheduledBackup(dbPath, now); ok {
+		interval, known := liveBackupInterval(db)
+		if !known || now.Sub(newest) < interval {
+			return false
+		}
 	}
 	res, err := runDatabaseBackup(db, dbPath, backupReasonScheduled, now, liveBackupRetain(db), serverGitSHA)
 	logBackupOutcome(res, err)

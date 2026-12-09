@@ -128,6 +128,18 @@ describe("httpApi · PATCH bodies carry ONLY the supplied fields", () => {
     expect(JSON.parse(String(body))).toEqual({ updater_announce_features: false });
     expect(s.updaterAnnounceFeatures).toBe(false);
   });
+
+  it("patchServerSettings {backupIntervalSecs: 21600} sends {backup_interval_secs: 21600} only", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ owner_token_ttl: 86400, agent_token_ttl: 604800, backup_interval_secs: 21600 })
+    );
+    const s = await httpApi.patchServerSettings({ backupIntervalSecs: 21600 });
+    const { url, method, body } = await lastRequest();
+    expect(url).toBe("/api/settings");
+    expect(method).toBe("PATCH");
+    expect(JSON.parse(String(body))).toEqual({ backup_interval_secs: 21600 });
+    expect(s.backupIntervalSecs).toBe(21600);
+  });
 });
 
 describe("httpApi · secret reply cards", () => {

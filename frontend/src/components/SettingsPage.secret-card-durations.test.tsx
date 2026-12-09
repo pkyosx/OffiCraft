@@ -69,7 +69,7 @@ describe("secret card durations", () => {
     fireEvent.change(utils.getByLabelText(label), { target: { value: amount } });
     fireEvent.change(unitOf(utils, id), { target: { value: unit } });
     fireEvent.blur(unitOf(utils, id));
-    expect(utils.getByTestId("secret-card-range-error").textContent).toBe(message);
+    expect(utils.getByTestId("duration-range-error").textContent).toBe(message);
     expect(message).toMatch(/\d.*(分鐘|秒).*\d?.*(天)/);
     const after = await mockApi.getServerSettings();
     expect(after.secretCardUnretrievedTtlSecs).toBe(before.secretCardUnretrievedTtlSecs);

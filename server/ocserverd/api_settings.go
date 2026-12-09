@@ -81,6 +81,14 @@ var diskUsageIntervalRangeMsg = fmt.Sprintf(
 	"must be between %d and %d seconds",
 	minDiskUsageIntervalSecs, maxDiskUsageIntervalSecs)
 
+func backupIntervalInRange(n int) bool {
+	return n >= minBackupIntervalSecs && n <= maxBackupIntervalSecs
+}
+
+var backupIntervalRangeMsg = fmt.Sprintf(
+	"must be between %d and %d seconds (1 hour to 7 days)",
+	minBackupIntervalSecs, maxBackupIntervalSecs)
+
 func updaterCheckIntervalInRange(n int) bool {
 	return n >= minUpdaterCheckIntervalSecs && n <= maxUpdaterCheckIntervalSecs
 }
@@ -559,6 +567,11 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 				minBackupRetain, maxBackupRetain))
 		return
 	}
+	if body.BackupIntervalSecs != nil && !backupIntervalInRange(*body.BackupIntervalSecs) {
+		writeError(w, http.StatusUnprocessableEntity,
+			"backup_interval_secs "+backupIntervalRangeMsg)
+		return
+	}
 	var ownerName string
 	if body.OwnerName != nil {
 		ownerName = strings.TrimSpace(*body.OwnerName)
@@ -774,6 +787,7 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		{body.SecretCardUnretrievedTtlSecs, settingSecretCardUnretrievedTTLSecs, &s.secretCardUnretrievedTTLSecs},
 		{body.SecretCardRetrievedRetentionSecs, settingSecretCardRetrievedRetentionSecs, &s.secretCardRetrievedRetentionSecs},
 		{body.BackupRetain, settingBackupRetain, &s.backupRetain},
+		{body.BackupIntervalSecs, settingBackupIntervalSecs, &s.backupIntervalSecs},
 		{body.LoreCapCharsRole, settingLoreCapCharsRole, &s.loreCapCharsRole},
 		{body.LoreCapCharsManual, settingLoreCapCharsManual, &s.loreCapCharsManual},
 		{body.LoreCapCharsTitle, settingLoreCapCharsTitle, &s.loreCapCharsTitle},
@@ -1034,6 +1048,7 @@ func (s *apiServer) settingsView() settingsDTO {
 		SecretCardUnretrievedTTLSecs:     s.secretCardUnretrievedTTLSecs,
 		SecretCardRetrievedRetentionSecs: s.secretCardRetrievedRetentionSecs,
 		BackupRetain:                     s.backupRetain,
+		BackupIntervalSecs:               s.backupIntervalSecs,
 		UpdaterReceiveBeta:               s.updaterReceiveBeta,
 		UpdaterAutoUpdate:                s.updaterAutoUpdate,
 		UpdaterCheckIntervalSecs:         s.updaterCheckIntervalSecs,

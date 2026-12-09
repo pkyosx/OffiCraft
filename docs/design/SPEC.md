@@ -638,6 +638,7 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 | **三個文件字數上限** | `docCapCharsDuty` / `Insight` / `ManualSop` |
 | 喚醒聊天字數預算 | `chatBudget` |
 | 備份保留份數 | `backupRetain` |
+| 自動備份頻率 | `backupInterval` |
 | 開發者模式 | `developerMode` |
 
 ⚠️ **五個字數上限是五個獨立的格子**（`DOC_CAP_ORDER`），不是一個共用值；

@@ -361,6 +361,7 @@ func (s *apiServer) adoptSettings(auth authSettings) {
 	s.secretCardUnretrievedTTLSecs = auth.secretCardUnretrievedTTLSecs
 	s.secretCardRetrievedRetentionSecs = auth.secretCardRetrievedRetentionSecs
 	s.backupRetain = auth.backupRetain
+	s.backupIntervalSecs = auth.backupIntervalSecs
 	s.updaterReceiveBeta = auth.updaterReceiveBeta
 	s.updaterAutoUpdate = auth.updaterAutoUpdate
 	s.updaterCheckIntervalSecs = auth.updaterCheckIntervalSecs
@@ -435,6 +436,7 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		secretCardUnretrievedTTLSecs:     secretCardUnretrievedTTLSecsDefault,
 		secretCardRetrievedRetentionSecs: secretCardRetrievedRetentionSecsDefault,
 		backupRetain:                     backupRetainDefault,
+		backupIntervalSecs:               backupIntervalSecsDefault,
 		suggestedRepliesReplyCard:        []string{},
 		suggestedRepliesTaskMessage:      []string{},
 		suggestedRepliesLoreMessage:      []string{},

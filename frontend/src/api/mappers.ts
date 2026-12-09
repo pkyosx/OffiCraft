@@ -18,6 +18,7 @@ import {
 import { LORE_CAP_CHARS_DEFAULTS } from "./loreCap";
 import { isLoreType } from "./loreType";
 import { BACKUP_RETAIN_DEFAULT } from "./backupRetain";
+import { BACKUP_INTERVAL_SECS_DEFAULT } from "./backupInterval";
 import {
   readSuggestedRepliesLoreMessage,
   readSuggestedRepliesChat,
@@ -1493,6 +1494,7 @@ export function toServerSettings(w: WireServerSettings): ServerSettingsView {
     // backups", which is the one answer that is never right — and it is the
     // answer a reader would then try to raise, believing they were fixing it.
     backupRetain: w.backup_retain ?? BACKUP_RETAIN_DEFAULT,
+    backupIntervalSecs: w.backup_interval_secs ?? BACKUP_INTERVAL_SECS_DEFAULT,
     // The two software-update toggles (schema-optional for DTO-compat; the
     // Go wire always emits both — `?? false` only fires against an older
     // server, where OFF is exactly the honest reading).

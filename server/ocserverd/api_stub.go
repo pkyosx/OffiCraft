@@ -117,6 +117,9 @@ type apiServer struct {
 	// does NOT read it — backup.go reads the row itself — so a stale value here
 	// can only make the settings page lie.
 	backupRetain int
+	// backupIntervalSecs is the cockpit copy only, like backupRetain: the
+	// cadence loop and backup health read the row themselves.
+	backupIntervalSecs int
 
 	updaterReceiveBeta bool
 	updaterAutoUpdate  bool

@@ -212,7 +212,7 @@ A normal stop has no time limit; the server keeps waiting for the member to fini
 
 ### Where to see backup health
 
-The studio backs up its database automatically once a day. The backup status is in "Backup health" under Settings › System update & backup:
+The studio backs up its database automatically, once a day unless you change "Backup interval" (Settings › Advanced settings; 1 hour to 7 days). The backup status is in "Backup health" under Settings › System update & backup:
 
 | Status | Meaning |
 | --- | --- |

@@ -1409,6 +1409,9 @@ export interface ServerSettingsView {
    * (routine vs pre-migration), so the directory holds up to 2 × N files.
    * Default and range in `backupRetain.ts` (mirroring server/ocserverd/backup.go). */
   backupRetain: number;
+  /** Seconds between scheduled database backups; also sets the backup-health
+   * alarm (twice this). Default and range in `backupInterval.ts`. */
+  backupIntervalSecs: number;
   /** Whether the GitHub-release update check also admits prereleases
    * (false = official releases only, the default). */
   updaterReceiveBeta: boolean;
@@ -1570,6 +1573,8 @@ export interface ServerSettingsPatch {
   /** T-8 backup retention N; range 1..20 (backupRetain.ts). Lowering it DELETES
    * the files it puts out of range on the next backup. */
   backupRetain?: number;
+  /** Seconds between scheduled backups; range in `backupInterval.ts`. */
+  backupIntervalSecs?: number;
   /** Also admit GitHub prereleases in update checks (default false). */
   updaterReceiveBeta?: boolean;
   /** Arm unattended background self-upgrade (never set = false; a release build's first claim turns it on). */

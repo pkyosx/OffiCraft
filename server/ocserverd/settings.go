@@ -135,6 +135,9 @@ const (
 	// (liveBackupRetain in backup.go) because it holds no apiServer. N counts
 	// versions, not days, and is PER POOL — see backup.go.
 	settingBackupRetain = "backup.retain"
+	// settingBackupIntervalSecs has the same two readers as settingBackupRetain
+	// (liveBackupInterval in backup.go).
+	settingBackupIntervalSecs = "backup.interval_secs"
 	// receive_beta=true follows GitHub prereleases too (update_check.go).
 	settingUpdaterReceiveBeta = "updater.receive_beta"
 
@@ -309,6 +312,7 @@ type authSettings struct {
 	secretCardUnretrievedTTLSecs     int
 	secretCardRetrievedRetentionSecs int
 	backupRetain                     int
+	backupIntervalSecs               int
 	updaterReceiveBeta               bool
 	updaterAutoUpdate                bool
 	updaterCheckIntervalSecs         int
@@ -847,6 +851,17 @@ func loadAuthSettings(d *DAL, cfg Config, logf func(string)) (authSettings, erro
 	if err := loadCap(settingBackupRetain, minBackupRetain, maxBackupRetain,
 		&out.backupRetain, backupRetainDefault); err != nil {
 		return out, err
+	}
+	out.backupIntervalSecs = backupIntervalSecsDefault
+	if v, err := d.GetSetting(settingBackupIntervalSecs); err != nil {
+		return out, err
+	} else if v != nil {
+		n, ok := parseBackupIntervalSecs(*v)
+		if !ok {
+			return out, fmt.Errorf("settings %s: %s: %q",
+				settingBackupIntervalSecs, backupIntervalRangeMsg, *v)
+		}
+		out.backupIntervalSecs = n
 	}
 
 	loadSuggestedReplies := func(key string, dst *[]string) error {

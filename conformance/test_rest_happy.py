@@ -2425,9 +2425,13 @@ HAPPY: dict[str, Happy] = {
     "PATCH /api/settings": Happy(
         # Patch to the defaults: exercises the write path without steering the
         # shared instance away from its expected knobs.
-        body={"owner_token_ttl": 86400, "agent_token_ttl": 604800, "handover_pct": 50},
+        body={"owner_token_ttl": 86400, "agent_token_ttl": 604800, "handover_pct": 50, "backup_interval_secs": 86400},
         check=lambda _c, r: _expect(
-            r, lambda d: d["owner_token_ttl"] == 86400 and d["agent_token_ttl"] == 604800 and d["handover_pct"] == 50
+            r,
+            lambda d: d["owner_token_ttl"] == 86400
+            and d["agent_token_ttl"] == 604800
+            and d["handover_pct"] == 50
+            and d["backup_interval_secs"] == 86400,
         ),
     ),
     "GET /api/release/check": Happy(

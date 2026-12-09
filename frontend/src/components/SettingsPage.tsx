@@ -65,6 +65,7 @@ import {
   LORE_ENTRY_CAP_CHARS_MAX,
 } from "../api/loreCap";
 import { BACKUP_RETAIN_MAX, BACKUP_RETAIN_MIN } from "../api/backupRetain";
+import { BACKUP_INTERVAL_SECS_MAX, BACKUP_INTERVAL_SECS_MIN } from "../api/backupInterval";
 import {
   DURATION_UNITS,
   durationSecsFromDraft,
@@ -1473,7 +1474,7 @@ function ServerParams({
   const [stepNoteCapDraft, setStepNoteCapDraft] = useState<string | null>(null);
   const [dueSoonLeadDraft, setDueSoonLeadDraft] = useState<string | null>(null);
   const [dueSoonLeadUnitDraft, setDueSoonLeadUnitDraft] = useState<LeadUnit | null>(null);
-  const [secretRangeError, setSecretRangeError] = useState<string | null>(null);
+  const [durationRangeError, setDurationRangeError] = useState<string | null>(null);
   const dueSoonLeadPairRef = useRef<HTMLDivElement>(null);
   // T-33: four independent 傳承 caps, so four independent drafts — a shared
   // draft would make typing in one field snap the other three back.
@@ -1677,14 +1678,14 @@ function ServerParams({
   function commitSecretDuration(field: "ttl" | "retention", secs: number | null) {
     if (!settings) return;
     if (secs === null) {
-      setSecretRangeError(
+      setDurationRangeError(
         field === "ttl"
           ? t.settings.secretCardUnretrievedTtlRange
           : t.settings.secretCardRetentionRange,
       );
       return;
     }
-    setSecretRangeError(null);
+    setDurationRangeError(null);
     if (field === "ttl") {
       if (secs !== settings.secretCardUnretrievedTtlSecs) void onSave({ secretCardUnretrievedTtlSecs: secs });
     } else if (secs !== settings.secretCardRetrievedRetentionSecs) {
@@ -1735,6 +1736,14 @@ function ServerParams({
     }
     setBackupRetainDraft(null);
     if (n !== settings.backupRetain) void onSave({ backupRetain: n });
+  }
+
+  function commitBackupInterval(amount: string, unit: DurationUnit) {
+    if (!settings) return;
+    const secs = durationSecsFromDraft(amount, unit, BACKUP_INTERVAL_SECS_MIN, BACKUP_INTERVAL_SECS_MAX);
+    if (secs === null) { setDurationRangeError(t.settings.backupIntervalRange); return; }
+    setDurationRangeError(null);
+    if (secs !== settings.backupIntervalSecs) void onSave({ backupIntervalSecs: secs });
   }
 
   function commitDocCap(field: DocCapField) {
@@ -2097,7 +2106,7 @@ function ServerParams({
                   unitLabel={t.settings.durationUnit}
                   unitText={durationUnitText}
                   secs={settings.secretCardUnretrievedTtlSecs}
-                  onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
+                  onTouch={() => { setDurationRangeError(null); setRangeError(false); onClearSaveError(); }}
                   onCommit={(amount, unit) =>
                     commitSecretDuration("ttl", durationSecsFromDraft(amount, unit,
                       SECRET_CARD_UNRETRIEVED_TTL_SECS_MIN, SECRET_CARD_UNRETRIEVED_TTL_SECS_MAX))}
@@ -2109,7 +2118,7 @@ function ServerParams({
                   unitLabel={t.settings.durationUnit}
                   unitText={durationUnitText}
                   secs={settings.secretCardRetrievedRetentionSecs}
-                  onTouch={() => { setSecretRangeError(null); setRangeError(false); onClearSaveError(); }}
+                  onTouch={() => { setDurationRangeError(null); setRangeError(false); onClearSaveError(); }}
                   onCommit={(amount, unit) =>
                     commitSecretDuration("retention", durationSecsFromDraft(amount, unit,
                       SECRET_CARD_RETRIEVED_RETENTION_SECS_MIN, SECRET_CARD_RETRIEVED_RETENTION_SECS_MAX))}
@@ -2184,6 +2193,17 @@ function ServerParams({
                 <span className="param-pct__sign">{t.settings.backupRetainUnit}</span>
               </div>
             </div>
+
+            <DurationRow
+              id="param-backup-interval"
+              label={t.settings.backupInterval}
+              sub={t.settings.backupIntervalSub}
+              unitLabel={t.settings.durationUnit}
+              unitText={durationUnitText}
+              secs={settings.backupIntervalSecs}
+              onTouch={() => { setDurationRangeError(null); setRangeError(false); onClearSaveError(); }}
+              onCommit={commitBackupInterval}
+            />
 
             <div className="param-row">
               <div className="param-row__body">
@@ -2262,9 +2282,9 @@ function ServerParams({
             </>
           )}
 
-          {secretRangeError && (
-            <div className="set-error param-error" data-testid="secret-card-range-error">
-              {secretRangeError}
+          {durationRangeError && (
+            <div className="set-error param-error" data-testid="duration-range-error">
+              {durationRangeError}
             </div>
           )}
           {(saveError || rangeError) && (
