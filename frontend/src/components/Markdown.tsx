@@ -135,6 +135,10 @@ interface MarkdownProps {
    * filesystem or URL construction from it. Treat it as an opaque token to be
    * matched against a known-good list. */
   resolveDocLink?: (target: string) => (() => void) | null;
+  /** Mark each rendered block with the 1-based source lines it came from
+   * (`data-src-line="12"` or `"12-14"`; table rows one line each). Off by
+   * default: only the document reader asks, to say where a comment is. */
+  markSourceLines?: boolean;
 }
 
 const ESCAPABLE = "[!-/:-@[-`{-~]";
@@ -662,9 +666,11 @@ const CONTENT_AWARE_TABLE_FLOOR_PX = 96;
 function ContentAwareTable({
   children,
   measurementKey,
+  srcLine,
 }: {
   children: ReactNode;
   measurementKey: string;
+  srcLine: SrcLineAttr;
 }) {
   const tableRef = useRef<HTMLTableElement>(null);
 
@@ -729,26 +735,39 @@ function ContentAwareTable({
   }, [measurementKey]);
 
   return (
-    <table ref={tableRef} data-md-table-sizing="content-aware">
+    <table ref={tableRef} data-md-table-sizing="content-aware" {...srcLine}>
       {children}
     </table>
   );
 }
 
-/** Parse the markdown source into an array of block-level React nodes. */
+type SrcLineAttr = { "data-src-line"?: string };
+
+/** Parse the markdown source into an array of block-level React nodes.
+ * `srcBase`: the source line number of `source`'s first line, when blocks are
+ * to carry their source lines. */
 function renderBlocks(
   source: string,
   breaks = false,
   resolveImageSrc?: (src: string) => string,
   opts?: InlineOpts,
-  depth = 0
+  depth = 0,
+  srcBase?: number
 ): ReactNode[] {
+  const lines = source.replace(/\r\n/g, "\n").split("\n");
+  const src = (from: number, to = from): SrcLineAttr =>
+    srcBase === undefined
+      ? {}
+      : {
+          "data-src-line":
+            to > from ? `${srcBase + from}-${srcBase + to}` : `${srcBase + from}`,
+        };
+  const inner = (at: number) => (srcBase === undefined ? undefined : srcBase + at);
   if (depth >= MAX_BLOCK_DEPTH) {
     // Bottom of the well: no further recursion, no exception, no markdown
     // interpretation — just the raw remainder as text.
-    return [<p key={0}>{source}</p>];
+    return [<p key={0} {...src(0, lines.length - 1)}>{source}</p>];
   }
-  const lines = source.replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let i = 0;
   let key = 0;
@@ -774,6 +793,7 @@ function renderBlocks(
             src={resolveImageSrc(img[2].trim())}
             alt={img[1]}
             style={{ maxWidth: "100%" }}
+            {...src(i)}
           />
         );
         i++;
@@ -784,6 +804,7 @@ function renderBlocks(
     // Fenced code block — ``` … ``` (language after the fence is ignored).
     if (FENCE_RE.test(line.trimStart())) {
       const body: string[] = [];
+      const fence = i;
       i++;
       while (i < lines.length && !FENCE_RE.test(lines[i].trimStart())) {
         body.push(lines[i]);
@@ -791,7 +812,7 @@ function renderBlocks(
       }
       i++; // consume the closing fence (a missing one just ends at EOF)
       blocks.push(
-        <pre key={key++}>
+        <pre key={key++} {...(body.length > 0 ? src(fence + 1, fence + body.length) : src(fence))}>
           <code>{dedent(body).join("\n")}</code>
         </pre>
       );
@@ -819,7 +840,7 @@ function renderBlocks(
       // screen saying so. A lookup that is wrong is wrong loudly (undefined
       // element), which is the failure direction to prefer here.
       const Tag = (["h1", "h2", "h3", "h4", "h5", "h6"] as const)[level - 1];
-      blocks.push(<Tag key={key++}>{content}</Tag>);
+      blocks.push(<Tag key={key++} {...src(i)}>{content}</Tag>);
       i++;
       continue;
     }
@@ -831,6 +852,8 @@ function renderBlocks(
     const ordered = OLIST_RE.test(line);
     if (ordered || ULIST_RE.test(line)) {
       const items: ReactNode[] = [];
+      const listStart = i;
+      let listEnd = i;
       while (i < lines.length) {
         // Skip blank lines; the list continues only if another same-type
         // marker follows at base indent, else it ends here.
@@ -869,29 +892,31 @@ function renderBlocks(
           break; // back to base indent — next item or list end
         }
         while (cont.length && cont[cont.length - 1] === "") cont.pop();
-        const inner =
+        const nested =
           cont.length > 0
             ? renderBlocks(
                 dedent(cont).join("\n"),
                 breaks,
                 resolveImageSrc,
                 opts,
-                depth + 1
+                depth + 1,
+                inner(j + 1)
               )
             : [];
+        listEnd = j + cont.length;
 
         items.push(
-          <li key={items.length} value={ordered ? num : undefined}>
+          <li key={items.length} value={ordered ? num : undefined} {...src(j, j + cont.length)}>
             {renderInline(head, opts)}
-            {inner.length > 0 ? inner : null}
+            {nested.length > 0 ? nested : null}
           </li>
         );
       }
       blocks.push(
         ordered ? (
-          <ol key={key++}>{items}</ol>
+          <ol key={key++} {...src(listStart, listEnd)}>{items}</ol>
         ) : (
-          <ul key={key++}>{items}</ul>
+          <ul key={key++} {...src(listStart, listEnd)}>{items}</ul>
         )
       );
       continue;
@@ -904,6 +929,7 @@ function renderBlocks(
     // cells empty — GFM behaviour), and cell content goes through renderInline
     // so bold/code/links work inside cells.
     if (isTableStart(lines, i)) {
+      const tableStart = i;
       const headerCells = splitRow(line);
       const aligns = parseDelimiterRow(lines[i + 1])!;
       i += 2;
@@ -921,7 +947,7 @@ function renderBlocks(
       const tableChildren = (
         <>
           <thead>
-            <tr>
+            <tr {...src(tableStart)}>
               {headerCells.map((c, ci) => (
                 <th key={ci} style={alignStyle(aligns[ci])}>
                   {renderInline(c, opts)}
@@ -932,7 +958,7 @@ function renderBlocks(
           {rows.length > 0 ? (
             <tbody>
               {rows.map((r, ri) => (
-                <tr key={ri}>
+                <tr key={ri} {...src(tableStart + 2 + ri)}>
                   {r.map((c, ci) => (
                     <td key={ci} style={alignStyle(aligns[ci])}>
                       {renderInline(c, opts)}
@@ -947,11 +973,11 @@ function renderBlocks(
       const measurementKey = JSON.stringify([headerCells, rows]);
       blocks.push(
         opts?.tableSizing === "content-aware" ? (
-          <ContentAwareTable key={key++} measurementKey={measurementKey}>
+          <ContentAwareTable key={key++} measurementKey={measurementKey} srcLine={src(tableStart, i - 1)}>
             {tableChildren}
           </ContentAwareTable>
         ) : (
-          <table key={key++}>{tableChildren}</table>
+          <table key={key++} {...src(tableStart, i - 1)}>{tableChildren}</table>
         )
       );
       continue;
@@ -959,6 +985,7 @@ function renderBlocks(
 
     // Blockquote — consume consecutive "> " lines.
     if (QUOTE_RE.test(line)) {
+      const quoteStart = i;
       const quoted: string[] = [];
       while (i < lines.length) {
         const m = QUOTE_RE.exec(lines[i]);
@@ -977,6 +1004,7 @@ function renderBlocks(
       blocks.push(
         <blockquote
           key={key++}
+          {...src(quoteStart, i - 1)}
           className={
             alert
               ? `md-alert md-alert--${alert[1].toLowerCase()}`
@@ -1000,7 +1028,9 @@ function renderBlocks(
             breaks,
             resolveImageSrc,
             opts,
-            depth + 1
+            depth + 1,
+            // The alert marker line was shifted off above.
+            inner(alert ? quoteStart + 1 : quoteStart)
           )}
         </blockquote>
       );
@@ -1009,6 +1039,7 @@ function renderBlocks(
 
     // Paragraph — consume consecutive plain lines until a blank / block start.
     const para: string[] = [];
+    const paraStart = i;
     while (i < lines.length) {
       const l = lines[i];
       if (
@@ -1025,7 +1056,11 @@ function renderBlocks(
       para.push(l);
       i++;
     }
-    blocks.push(<p key={key++}>{renderParagraph(para, breaks, opts)}</p>);
+    blocks.push(
+      <p key={key++} {...src(paraStart, i - 1)}>
+        {renderParagraph(para, breaks, opts)}
+      </p>
+    );
   }
 
   return blocks;
@@ -1039,14 +1074,19 @@ export function Markdown({
   breaks = false,
   resolveImageSrc,
   resolveDocLink,
+  markSourceLines,
   testId,
 }: MarkdownProps) {
   return (
     <div className={className} data-testid={testId}>
-      {renderBlocks(source, breaks, resolveImageSrc, {
-        resolveDocLink,
-        tableSizing,
-      })}
+      {renderBlocks(
+        source,
+        breaks,
+        resolveImageSrc,
+        { resolveDocLink, tableSizing },
+        0,
+        markSourceLines ? 1 : undefined
+      )}
     </div>
   );
 }

@@ -203,7 +203,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
     expect(summary.textContent).not.toContain("`919fe961`");
   });
 
-  it("sends comments on a document linked from a card's body to the card's author", async () => {
+  it("sends comments on a document linked from a card's body to the card's author, as a reply to the chat message the card rides in", async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 合約" })) as unknown as typeof fetch;
     const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
@@ -227,7 +227,11 @@ describe("RepliesPage markdown render (T-13af)", () => {
       );
       fireEvent.click(getByRole("button", { name: "送出給 AI" }));
       await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-      expect(post.mock.calls[0][0].to).toBe("mira");
+      expect(post.mock.calls[0][0]).toEqual({
+        to: "mira",
+        replyTo: "msg-1",
+        body: "**Document comment**: [合約.md](/api/chat/attachment/att-eeeeeeeeeeee)\n\n1. Original:\n   > 合約\n\n   Comment: 第三條要改",
+      });
     } finally {
       globalThis.fetch = realFetch;
       localStorage.clear();

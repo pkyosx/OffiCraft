@@ -1,6 +1,7 @@
 // lib/docCommentFrame.ts — the messages between the document reader and an
 // HTML attachment shown in its iframe: the page says it is `ready`, which
-// marked place (`data-oc-anchor`) was picked and what text is selected; the
+// marked place (`data-oc-anchor`) was picked and what text is selected (with
+// the text either side of it, from scripts that report it); the
 // reader says whether comment mode is on, which places already carry a comment,
 // and which one to show.
 // The page side is the snippet `ocagent upload --help` prints
@@ -15,6 +16,9 @@ export const ANCHOR_ID_MAX = 128;
 export const ANCHOR_LABEL_MAX = 200;
 /** The chat-body cap: a longer excerpt could not be sent anyway. */
 export const SELECTION_TEXT_MAX = 4000;
+/** The page script sends at most 60 characters a side; anything longer did not
+ * come from it, and would only be cut to the context's 40 anyway. */
+export const SELECTION_AROUND_MAX = 200;
 
 /** In the page's own viewport coordinates. */
 export type FrameRect = { left: number; top: number; width: number; height: number };
@@ -22,7 +26,15 @@ export type FrameRect = { left: number; top: number; width: number; height: numb
 export type FrameMessage =
   | { type: "ready" }
   | { type: "pick"; anchor: { id: string; label: string } }
-  | { type: "select"; selection: { text: string; rect: FrameRect } | null };
+  | {
+      type: "select";
+      selection: {
+        text: string;
+        rect: FrameRect;
+        /** Absent from pages handed out before the script reported it: they keep that script. */
+        around?: { before: string; after: string };
+      } | null;
+    };
 
 function parseRect(value: unknown): FrameRect | null {
   if (typeof value !== "object" || value === null) return null;
@@ -45,7 +57,11 @@ export function parseFrameMessage(data: unknown): FrameMessage | null {
     const text = m.text.trim();
     if (text === "") return { type: "select", selection: null };
     const rect = parseRect(m.rect);
-    return rect ? { type: "select", selection: { text, rect } } : null;
+    if (!rect) return null;
+    const side = (v: unknown): v is string => typeof v === "string" && v.length <= SELECTION_AROUND_MAX;
+    return side(m.before) && side(m.after)
+      ? { type: "select", selection: { text, rect, around: { before: m.before, after: m.after } } }
+      : { type: "select", selection: { text, rect } };
   }
   if (m.type !== "pick" || typeof m.anchor !== "object" || m.anchor === null) return null;
   const { id, label } = m.anchor as Record<string, unknown>;

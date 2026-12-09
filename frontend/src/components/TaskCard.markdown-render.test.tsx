@@ -128,7 +128,7 @@ describe("TaskCard markdown render (T-13af)", () => {
       return recipient;
     }
 
-    it("sends comments on the description's document to the executor, and on a step reply card's document to that card's author", async () => {
+    it("sends comments on the description's document to the executor, and on a step reply card's document to that card's author as a reply to the chat message the card rides in", async () => {
       const realFetch = globalThis.fetch;
       globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 文件" })) as unknown as typeof fetch;
       const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
@@ -151,7 +151,21 @@ describe("TaskCard markdown render (T-13af)", () => {
 
         expect(await commentOnLink(container, "規格.md", "att-111111111111")).toBe("Mira");
         expect(await commentOnLink(container, "附錄.md", "att-222222222222")).toBe("Nova");
-        expect(post.mock.calls.map(([arg]) => arg.to)).toEqual(["mira", "nova"]);
+        expect(post.mock.calls).toEqual([
+          [
+            {
+              to: "mira",
+              body: "**Document comment**: [規格.md](/api/chat/attachment/att-111111111111)\n\n1. Original:\n   > 文件\n\n   Comment: 看過",
+            },
+          ],
+          [
+            {
+              to: "nova",
+              replyTo: "msg-1",
+              body: "**Document comment**: [附錄.md](/api/chat/attachment/att-222222222222)\n\n1. Original:\n   > 文件\n\n   Comment: 看過",
+            },
+          ],
+        ]);
       } finally {
         globalThis.fetch = realFetch;
         vi.restoreAllMocks();

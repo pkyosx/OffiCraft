@@ -478,20 +478,24 @@ function ReplyAnswerAttachments({ card }: { card: ReplyCard }) {
 }
 
 /** A document linked from the card, or attached to its question or answer, is
- * commented back to the card's author; read-only while the card is unread or
- * when `recipientFor` names nobody. */
+ * commented back to the card's author, as a reply to the chat message the card
+ * rides in when that is known; read-only while the card is unread or when
+ * `recipientFor` names nobody. */
 export function ReplyCardLinkComments({
   from,
   recipientFor,
+  chatMessageId,
   children,
 }: {
   from: string | undefined;
   recipientFor: ((id: string) => DocCommentRecipient | null) | undefined;
+  chatMessageId?: string;
   children: ReactNode;
 }) {
   const recipient = from === undefined ? null : (recipientFor?.(from) ?? null);
+  const target = recipient === null ? null : chatMessageId ? { recipient, replyTo: chatMessageId } : { recipient };
   return (
-    <AttachmentLinkCommentsContext.Provider value={recipient === null ? null : { recipient }}>
+    <AttachmentLinkCommentsContext.Provider value={target}>
       {children}
     </AttachmentLinkCommentsContext.Provider>
   );

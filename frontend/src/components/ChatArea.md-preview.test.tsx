@@ -228,7 +228,7 @@ describe("chat .md attachment comments", () => {
   const recipientShown = () =>
     document.body.querySelector(".doc-comments__recipient strong")?.textContent;
 
-  it("addresses comments on any attachment in the room to the room's peer, including one another agent sent that peer", async () => {
+  it("addresses comments on any attachment in the room to the room's peer as a reply to the message carrying it, including one another agent sent that peer", async () => {
     const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     messages = [
       { ...msgWith([md("att-from-nova")]), id: "msg-n", from: "m2", to: "m1" },
@@ -245,7 +245,22 @@ describe("chat .md attachment comments", () => {
     const second = await sendSeededComment("att-from-owner", roster, true);
     fireEvent.click(second.getByRole("button", { name: "送出給 AI" }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
-    expect(post.mock.calls.map(([arg]) => arg.to)).toEqual(["m1", "m1"]);
+    expect(post.mock.calls).toEqual([
+      [
+        {
+          to: "m1",
+          replyTo: "msg-n",
+          body: "**Document comment**: [att-from-nova.md](/api/chat/attachment/att-from-nova)\n\n1. Original:\n   > Design\n\n   Comment: ok",
+        },
+      ],
+      [
+        {
+          to: "m1",
+          replyTo: "msg-o",
+          body: "**Document comment**: [att-from-owner.md](/api/chat/attachment/att-from-owner)\n\n1. Original:\n   > Design\n\n   Comment: ok",
+        },
+      ],
+    ]);
   });
 
   it("does not call the room's peer departed while the roster has not loaded", async () => {
@@ -278,8 +293,7 @@ describe("chat message links to a stored attachment", () => {
   const body = [
     `**Document comment**: [設計.md](${DOC})`,
     "",
-    "1. Original:",
-    "   > Image: [架構圖.png](/api/chat/attachment/att-bbbbbbbbbbbb)",
+    "1. Where: image [架構圖.png](/api/chat/attachment/att-bbbbbbbbbbbb)",
     "",
     "   Comment: 看 [規格](https://example.com/spec)，以及 [架構圖](/api/chat/attachment/att-cccccccccccc)、[流程圖](/api/chat/attachment/att-dddddddddddd)、[導覽.html](/api/chat/attachment/att-eeeeeeeeeeee)",
   ].join("\n");
@@ -323,7 +337,16 @@ describe("chat message links to a stored attachment", () => {
     expect(docLink.getAttribute("href")).toBe(DOC);
   });
 
-  it("takes comments on a document opened from a link in the room and sends them to the room's peer, even on a message between two agents", async () => {
+  const commentOnWholeDocument = (root: HTMLElement, comment: string) => {
+    fireEvent.click(within(root).getByRole("button", { name: "對整份文件加註解" }));
+    fireEvent.change(within(root).getByRole("textbox", { name: "註解內容" }), { target: { value: comment } });
+    fireEvent.click(within(root).getByRole("button", { name: "儲存" }));
+    fireEvent.click(within(root).getByRole("button", { name: "送出給 AI" }));
+  };
+  const wholeDocumentBody = (comment: string) =>
+    `**Document comment**: [設計.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n\n1. Where: whole document\n\n   Comment: ${comment}`;
+
+  it("takes comments on a document opened from a link in the room and sends them to the room's peer as a reply to the message holding the link, even on a message between two agents", async () => {
     const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 設計稿" })) as unknown as typeof fetch;
     localStorage.setItem(
@@ -348,6 +371,7 @@ describe("chat message links to a stored attachment", () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
     expect(post.mock.calls[0][0]).toEqual({
       to: "m1",
+      replyTo: "msg1",
       body: "**Document comment**: [設計.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n\n1. Original:\n   > 設計稿\n\n   Comment: 補日期",
     });
     await waitFor(() => expect(overlay()).toBeNull());
@@ -357,9 +381,13 @@ describe("chat message links to a stored attachment", () => {
     await waitFor(() => expect(view.getByRole("heading", { name: "設計稿" })).toBeTruthy());
     fireEvent.click(within(topOverlay()).getByRole("button", { name: "註解" }));
     expect(topOverlay().querySelector(".doc-comments__recipient strong")?.textContent).toBe("Mira");
+    commentOnWholeDocument(topOverlay(), "放大後");
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1][0]).toEqual({ to: "m1", replyTo: "msg1", body: wholeDocumentBody("放大後") });
   });
 
-  it("comments a document opened from 看原訊息 or the room's gallery to the room's peer", async () => {
+  it("comments a document opened from 看原訊息 or the room's gallery to the room's peer, as a reply to the message that holds it", async () => {
+    const post = vi.spyOn(api, "postChat").mockResolvedValue("c-9");
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 設計稿" })) as unknown as typeof fetch;
     vi.spyOn(api, "getChatMessage").mockResolvedValue({ ...msgWith([]), id: "c-1", body, from: "m2", to: "m1" });
     vi.spyOn(api, "listChatAttachments").mockResolvedValue([
@@ -397,7 +425,9 @@ describe("chat message links to a stored attachment", () => {
     await waitFor(() => expect(view.getByRole("heading", { name: "設計稿" })).toBeTruthy());
     fireEvent.click(within(topOverlay()).getByRole("button", { name: "註解" }));
     expect(topOverlay().querySelector(".doc-comments__recipient strong")?.textContent).toBe("Mira");
-    fireEvent.keyDown(window, { key: "Escape" });
+    commentOnWholeDocument(topOverlay(), "原訊息裡的");
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    expect(post.mock.calls[0][0]).toEqual({ to: "m1", replyTo: "c-1", body: wholeDocumentBody("原訊息裡的") });
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(overlay()).toBeNull());
 
@@ -407,6 +437,13 @@ describe("chat message links to a stored attachment", () => {
     await waitFor(() => expect(view.getByRole("heading", { name: "設計稿" })).toBeTruthy());
     fireEvent.click(within(overlay()!).getByRole("button", { name: "註解" }));
     expect(overlay()!.querySelector(".doc-comments__recipient strong")?.textContent).toBe("Mira");
+    commentOnWholeDocument(overlay()!, "圖庫裡的");
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls[1][0]).toEqual({
+      to: "m1",
+      replyTo: "c-0",
+      body: wholeDocumentBody("圖庫裡的").replace("[設計.md](/api/chat/attachment/att-aaaaaaaaaaaa)", "[plan.md](/api/chat/attachment/att-ffffffffffff)"),
+    });
   });
 
   it("updates a link-opened document's send state as the room's roster loads and changes", async () => {
@@ -440,14 +477,14 @@ describe("chat message links to a stored attachment", () => {
     expect(send().disabled).toBe(true);
   });
 
-  it("sends comments on a document linked from a reply card in the room to the card's author", async () => {
+  it("sends comments on a document linked from a reply card in the room to the card's author, as a reply to the chat message the card rides in", async () => {
     const post = vi.spyOn(api, "postChat").mockResolvedValue("c-1");
     globalThis.fetch = vi.fn(async () => ({ ok: true, text: async () => "# 設計稿" })) as unknown as typeof fetch;
     vi.spyOn(api, "getReplyCard").mockResolvedValue({
       id: "rc-nova", from: "m2", kind: "decision", summary: "要採用嗎？",
       body: `見 [設計.md](${DOC})`,
       options: [], selectMode: "single", status: "answered", attachments: [md("att-question")],
-      createdTs: 1000, answeredTs: 1100, chatMessageId: "msg1",
+      createdTs: 1000, answeredTs: 1100, chatMessageId: "msg-card",
       answer: { optionIdxs: [], text: "好", attachments: [md("att-answer")] },
     });
     localStorage.setItem(
@@ -456,7 +493,7 @@ describe("chat message links to a stored attachment", () => {
     );
     messages = [
       { ...msgWith([]), id: "msg0", ts: 900, body: "另見 [附錄.md](/api/chat/attachment/att-bbbbbbbbbbb1)" },
-      { ...msgWith([]), from: "m2", to: "m1", body: "要採用嗎？", replyCardId: "rc-nova" },
+      { ...msgWith([]), id: "msg-card", from: "m2", to: "m1", body: "要採用嗎？", replyCardId: "rc-nova" },
     ];
     const room = () => (
       <I18nProvider>
@@ -479,7 +516,11 @@ describe("chat message links to a stored attachment", () => {
     expect(document.body.querySelector(".doc-comments__recipient strong")?.textContent).toBe("Nova");
     fireEvent.click(view.getByRole("button", { name: "送出給 AI" }));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1));
-    expect(post.mock.calls[0][0].to).toBe("m2");
+    expect(post.mock.calls[0][0]).toEqual({
+      to: "m2",
+      replyTo: "msg-card",
+      body: "**Document comment**: [設計.md](/api/chat/attachment/att-aaaaaaaaaaaa)\n\n1. Original:\n   > 設計稿\n\n   Comment: 補日期",
+    });
     await waitFor(() => expect(overlay()).toBeNull());
 
     for (const chip of ["att-question.md", "att-answer.md"]) {
