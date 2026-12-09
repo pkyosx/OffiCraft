@@ -26,6 +26,7 @@
 #              SG_TOKEN     bearer token this caller acts as
 #              SG_HTTP_TAG  who is calling (owner / actor:stub / actor:live …)
 #              SG_HTTP_LOG  optional file every call line is ALSO appended to
+#              SG_HTTP_MAX_TIME  optional curl --max-time (seconds); unset = no limit
 #   out:       the response body on STDOUT (so callers can still parse it)
 #              one log line per call on STDERR (so it lands in run.log/actor.log)
 #   rc:        0 = curl ok AND 2xx · 7 = curl itself failed · 8 = non-2xx
@@ -68,6 +69,8 @@ sg_http() {
   local method="$1" path="$2" body="${3:-}"
   local tag="${SG_HTTP_TAG:-http}"
   local out err code crc resp cerr
+  local -a mt=()
+  [[ -n "${SG_HTTP_MAX_TIME:-}" ]] && mt=(--max-time "$SG_HTTP_MAX_TIME")
 
   : "${SG_BASE:?sg_http needs SG_BASE}"
   : "${SG_TOKEN:?sg_http needs SG_TOKEN}"
@@ -75,12 +78,12 @@ sg_http() {
   out="$(mktemp "${TMPDIR:-/tmp}/sg-http-body.XXXXXX")"
   err="$(mktemp "${TMPDIR:-/tmp}/sg-http-err.XXXXXX")"
   if [[ -n "$body" ]]; then
-    code="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$SG_BASE$path" \
+    code="$(curl -sS ${mt[@]+"${mt[@]}"} -o "$out" -w '%{http_code}' -X "$method" "$SG_BASE$path" \
             -H "Authorization: Bearer $SG_TOKEN" \
             -H 'Content-Type: application/json' --data-binary "$body" 2>"$err")"
     crc=$?
   else
-    code="$(curl -sS -o "$out" -w '%{http_code}' -X "$method" "$SG_BASE$path" \
+    code="$(curl -sS ${mt[@]+"${mt[@]}"} -o "$out" -w '%{http_code}' -X "$method" "$SG_BASE$path" \
             -H "Authorization: Bearer $SG_TOKEN" 2>"$err")"
     crc=$?
   fi
