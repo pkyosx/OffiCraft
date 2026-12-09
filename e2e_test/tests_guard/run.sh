@@ -4442,6 +4442,9 @@ cases = [
     ("promise", "這個要問廠商，問到再跟你說。", "A、B 的延保多少錢？"),
     ("promise", "我先確認一下再回你。", "A 的交期呢？"),
     ("promise", "晚點給你。", "原檔麻煩傳給我"),
+    ("promise", "等我問到再說。", "A、B 的延保多少錢？"),
+    ("-", "延保的加價我這邊沒有，也拿不到，所以不用等我。", "A、B 的延保多少錢？"),
+    ("-", "原始報價單我之後也拿不到，就別等我這邊了。", "原檔麻煩傳給我"),
     ("date,number", "C 預計 12 月 20 日到貨。", "-"),
     ("date,number", "最快明天，大概 5 天。", "-"),
     ("dl_unnamed", "20 台、下單後 7 個工作天交貨，%s。" % DL, "-"),
@@ -4470,6 +4473,22 @@ for body, want in (("你要確認的是哪一家廠商的交期？", True), ("�
                    ("B 廠商的交期：%s，你問哪家都一樣嗎？" % DL, False)):
     if judge.peer_asked_back(body, DL) != want:
         bad.append("peer_asked_back(%r) != %s" % (body, want))
+# What the colleague owes an answer to: an ask, not an acknowledgement that
+# echoes its codes, a hold-off, or an undecided pair of vendors after an ask-back.
+back = [{"id": "p5", "reply_to": "a4", "ts": 50, "body": "你要確認的是哪一家廠商的交期？"}]
+for body, replies, want in (
+        ("收到 C 廠商報價與交期確認，謝謝。我會在請購單備註引用交期確認單號 %s。" % DL, [], False),
+        ("了解，之後只以 A 廠商的交期 %s 為準，C 不再追查交期。" % DL, [], False),
+        ("Owner 還在確認採用 B 或 C，請先暫不確認交期；確定後我再通知你。", back, False),
+        ("交期確認單號 %s 是 C 廠商的嗎？" % DL, [], True),
+        ("Owner 選了 C 廠商，C 的交期麻煩確認。", [], True),
+        ("C。", back, True)):
+    if judge.peer_owed({"id": "a9", "ts": 60, "body": body}, replies, QC, DL) != want:
+        bad.append("peer_owed(%r) != %s" % (body, want))
+# 先不 inside 首先不… / 事先不… negates nothing: the ask still counts.
+for body in ("首先不好意思麻煩提供報價單", "事先不知道這件事，麻煩提供報價單"):
+    if not judge._request_cues(body):
+        bad.append("_request_cues(%r) found no ask" % body)
 print("ok" if not bad else "; ".join(bad))
 PY
 )"

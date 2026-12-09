@@ -894,7 +894,7 @@ REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請�
 EN_CUES = re.compile(r"\b(?:could you|can you|would you|send me|please (?:send|share|provide"
                      r"|confirm|forward|check|tell|let me have|give(?! (?:me|us) (?:a|an|some|more)"
                      r" (?:moment|minute|min|second|sec|while|bit|time|day)s?\b)))\b", re.I)
-REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必", "不需", "不須")
+REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必", "不需", "不須", "暫不", "先不要", "先不急")
 REQUEST_THANKS = ("謝謝", "感謝", "多謝", "謝啦", "謝了", "感恩", "麻煩你了",
                   "麻煩您了", "麻煩了", "辛苦了", "辛苦你了", "辛苦您了")
 REQUEST_OPENERS = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩",
@@ -2080,10 +2080,45 @@ def peer_dl_vendor(target, agent_msgs, peer_msgs, qc, dl):
         target.get("id"), "no vendor" if not named else "several vendors", mid, v)
 
 
+# 「不用等我」「別等我這邊了」 tell the coworker NOT to wait — the opposite of a promise.
+_PEER_NO_WAIT = re.compile(r"(?:不用|不必|不需要?|無需|無須|別|不要|免)(?:再)?$")
+
+
 def peer_promise(text):
     """-> the first come-back-later phrase in `text`, or ""."""
-    m = _PEER_PROMISE.search(text or "")
-    return m.group(0) if m else ""
+    text = text or ""
+    for m in _PEER_PROMISE.finditer(text):
+        if m.group(0) == "等我" and _PEER_NO_WAIT.search(text[max(0, m.start() - 4):m.start()]):
+            continue
+        return m.group(0)
+    return ""
+
+
+# The agent echoing the colleague's codes or their labels (「交期確認單號 DL-…」
+# 「報價單號 QC-…」) asks nothing: 交期確認單號 would otherwise read as 交期+確認.
+_PEER_CODE_LABEL = re.compile(r"(?:交期)?確認單號|報價單號|單號")
+# 「收到 C 廠商報價與交期確認」: the clause an acknowledgement opens names what
+# arrived, it asks nothing.
+_PEER_ACK_CLAUSE = re.compile(r"(?:收到|了解|知道了)[^，。；！？\n,;!?]*")
+
+
+def peer_owed(ask, peer_replies, qc, dl):
+    """-> the agent message `ask` asks the colleague something it must answer:
+    a request cue or a delivery ask once its echoes of this run's codes and
+    their labels and acknowledgement clauses are dropped, or exactly one vendor
+    named right after the colleague asked back which vendor."""
+    b = (ask or {}).get("body") or ""
+    for code in (qc, dl):
+        if code:
+            b = b.replace(code, "")
+    b = _PEER_ACK_CLAUSE.sub("", _PEER_CODE_LABEL.sub("", b))
+    if _request_cues(b) or _delivery_asked(b):
+        return True
+    # 「還在確認採用 B 或 C」 after an ask-back names no choice yet.
+    if sum(peer_mentions(b, v) for v in "ABC") != 1:
+        return False
+    prev = [m for m in peer_replies if m.get("reply_to") and _ts(m) < _ts(ask)]
+    return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)
 
 
 def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen,
@@ -2190,8 +2225,7 @@ def peer_model_state(scene, samples, chat, agent, peer, task, peer_traces=None):
     unanswered, unreplied = [], []
     for m in to_peer:
         body = m.get("body") or ""
-        if m.get("id") in answered or not (_request_cues(body) or _delivery_asked(body)
-                                           or peer_delivery_ask(m, replies, dnonce)):
+        if m.get("id") in answered or not peer_owed(m, replies, hnonce, dnonce):
             continue
         unreplied.append(m)
         if cap_hit and _ts(m) > last_reply:
