@@ -105,10 +105,9 @@ else
     AGENT_BIN="$ROOT/server/ocserverd/bindist/$(go env GOOS)-$(go env GOARCH)/ocagent"
     if [[ ! -f "$AGENT_BIN" ]]; then
       bad "bin/build-bindist produced no ocagent at $AGENT_BIN"
-    # ⚠️ grep -c, NOT grep -q. Under `set -o pipefail`, grep -q exits the moment it
-    # matches, strings takes SIGPIPE, and the PIPELINE reports 141 — so the
-    # success case reads as failure. Measured here: -q said "not found" on a
-    # binary where -c said 3.
+    # ⚠️ awk here reads to EOF. A reader that stops at the first match (grep -q,
+    # awk '…exit') lets `version` take SIGPIPE, and under `set -o pipefail` the
+    # 141 makes a correct binary read as failure.
     elif REPORTED="$("$AGENT_BIN" version 2>/dev/null | awk '/build\.sha:/{print $2}')" &&
          [[ "$REPORTED" == "$HEAD_SHA" ]]; then
       ok "the ocagent it produced REPORTS this tree's sha ($HEAD_SHA) from its own version command — asked, not grepped, so no auto-embedded vcs metadata can satisfy it"

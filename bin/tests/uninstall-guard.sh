@@ -770,6 +770,18 @@ check "malformed ns on uninstall: refused (exit 2)" "2" "$RC"
 check "malformed ns on uninstall: the MAIN instance is untouched" "MAIN-BINARY-MARKER" "$(cat "$FAKEHOME/.officraft/bin/ocserverd" 2>/dev/null)"
 check "malformed ns on uninstall: the ns instance is untouched too" "NS-BINARY-MARKER" "$(cat "$FAKEHOME/.officraft-$NSU/bin/ocserverd" 2>/dev/null)"
 case "$OUT" in *"Refusing to fall back"*) ok "malformed ns on uninstall: says it refuses to fall back to MAIN";; *) bad "malformed ns on uninstall: does not say what it refused ('$OUT')";; esac
+ns_reset "$NSU"
+run_uninstall_ns --namespace "Lab" --purge --yes
+check "uppercase ns on uninstall: refused (exit 2)" "2" "$RC"
+check "uppercase ns on uninstall: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'Lab\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
+ns_reset "$NSU"
+run_uninstall_ns --namespace $'lab\nBAD_X' --purge --yes
+check "newline-embedded ns on uninstall: refused (exit 2)" "2" "$RC"
+check "newline-embedded ns on uninstall: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'lab\nBAD_X\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
+ns_reset "$NSU"
+run_uninstall_ns --namespace $'lab\n' --purge --yes
+check "trailing-newline ns on uninstall: refused (exit 2)" "2" "$RC"
+check "trailing-newline ns on uninstall: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'lab\n\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
 
 # SENTINEL: no --namespace still addresses the MAIN instance, exactly as before.
 ns_reset "$NSU"

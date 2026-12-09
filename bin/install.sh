@@ -359,7 +359,7 @@ EOF
 
   local ns_dot="" ns_dash=""
   if [[ -n "$ns" ]]; then
-    if ! printf '%s' "$ns" | grep -cE '^[a-z0-9-]{1,16}$' >/dev/null; then
+    if ! [[ "$ns" =~ ^[a-z0-9-]{1,16}$ ]]; then
       echo "[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: '$ns'" >&2
       echo "[install]        Refusing to fall back to the MAIN instance's root/label." >&2
       exit 2
@@ -1042,7 +1042,7 @@ DEFAULT_PORT=7755
 NS_DOT=""
 NS_DASH=""
 if [[ -n "$NS" ]]; then
-  if ! printf '%s' "$NS" | grep -cE '^[a-z0-9-]{1,16}$' >/dev/null; then
+  if ! [[ "$NS" =~ ^[a-z0-9-]{1,16}$ ]]; then
     echo "[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: '$NS'" >&2
     echo "[install]        Refusing to fall back to the MAIN instance's root/label." >&2
     exit 2
@@ -1058,7 +1058,7 @@ elif [[ -n "$PORT_FLAG" ]]; then
   echo "[install] FATAL: --port is only valid together with --namespace (the main instance's port comes from OC_CONFIG/oc.toml)." >&2
   exit 2
 fi
-if [[ -n "$PORT_FLAG" ]] && ! printf '%s' "$PORT_FLAG" | grep -cE '^[0-9]{2,5}$' >/dev/null; then
+if [[ -n "$PORT_FLAG" ]] && ! [[ "$PORT_FLAG" =~ ^[0-9]{2,5}$ ]]; then
   echo "[install] FATAL: --port must be a number, got: '$PORT_FLAG'" >&2
   exit 2
 fi

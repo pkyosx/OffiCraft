@@ -702,6 +702,34 @@ check "malformed --namespace: refused (exit 2)" "2" "$RC"
 check "malformed --namespace: did NOT fall back to the main instance" "OLD-BINARY" "$(cat "$FAKEHOME/.officraft/bin/ocwarden" 2>/dev/null)"
 check "malformed --namespace: never boots anything out" "no" "$(booted_out)"
 case "$OUT" in *"[a-z0-9-]{1,16}"*) ok "malformed --namespace: names the accepted charset";; *) bad "malformed --namespace: does not name the charset ('$OUT')";; esac
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace "Lab" --port "$NS_PORT"
+check "uppercase --namespace: refused (exit 2)" "2" "$RC"
+check "uppercase --namespace: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'Lab\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace "abcdefghijklmnopq" --port "$NS_PORT"
+check "17-character --namespace: refused (exit 2)" "2" "$RC"
+check "17-character --namespace: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'abcdefghijklmnopq\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace $'lab\nBAD_X' --port "$NS_PORT"
+check "newline-embedded --namespace: refused (exit 2)" "2" "$RC"
+check "newline-embedded --namespace: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'lab\nBAD_X\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace $'lab\n' --port "$NS_PORT"
+check "trailing-newline --namespace: refused (exit 2)" "2" "$RC"
+check "trailing-newline --namespace: full error" $'[install] FATAL: --namespace must match [a-z0-9-]{1,16}, got: \'lab\n\'\n[install]        Refusing to fall back to the MAIN instance\'s root/label.' "$OUT"
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace "$NS" --port $'7756\n1'
+check "newline-embedded --port: refused (exit 2)" "2" "$RC"
+check "newline-embedded --port: full error" $'[install] FATAL: --port must be a number, got: \'7756\n1\'' "$OUT"
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace "$NS" --port "abc"
+check "non-numeric --port: refused (exit 2)" "2" "$RC"
+check "non-numeric --port: full error" $'[install] FATAL: --port must be a number, got: \'abc\'' "$OUT"
+reset_fixture preinstalled
+run_install_ns running "$MAIN_TARGET" --namespace "$NS" --port "100000"
+check "six-digit --port: refused (exit 2)" "2" "$RC"
+check "six-digit --port: full error" $'[install] FATAL: --port must be a number, got: \'100000\'' "$OUT"
 
 # 10g. re-running the SAME instance with a DIFFERENT port is a relocation, not a
 # reload: nothing may change until the operator says so deliberately.
