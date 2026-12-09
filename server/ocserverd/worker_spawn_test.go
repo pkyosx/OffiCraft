@@ -3427,6 +3427,7 @@ func TestReconcileWorkerLiveness(t *testing.T) {
 				"login_check_interval_secs":   300,
 				"login_recheck_interval_secs": 30,
 				"disk_usage_interval_secs":    3600,
+				"log_keep_days":               30,
 			})
 
 			api.outsourceMu.Lock()

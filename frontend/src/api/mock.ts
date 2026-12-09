@@ -238,6 +238,7 @@ import {
   BACKUP_INTERVAL_SECS_MAX,
   BACKUP_INTERVAL_SECS_MIN,
 } from "./backupInterval";
+import { LOG_KEEP_DAYS_DEFAULT, LOG_KEEP_DAYS_MAX, LOG_KEEP_DAYS_MIN } from "./logKeepDays";
 import {
   SUGGESTED_REPLIES_LORE_MESSAGE_FIELD,
   SUGGESTED_REPLIES_CHAT_FIELD,
@@ -2809,6 +2810,7 @@ const DEFAULT_MOCK_SETTINGS = {
   runtime_login_check_interval_secs: 300,
   runtime_login_recheck_interval_secs: 30,
   disk_usage_interval_secs: 3600,
+  log_keep_days: LOG_KEEP_DAYS_DEFAULT,
   // T-fc53 warden credential lifetime — mirrors the server's shipped default
   // (30 days). Hard-coded rather than derived so the mock still shows the fleet
   // default the day someone changes the constant on only one side.
@@ -7997,6 +7999,16 @@ const mockApiImpl = {
       throw mockApiError("http 422 for PATCH /api/settings", 422, "disk_usage_interval_secs must be between 600 and 86400 seconds");
     }
     if (
+      patch.logKeepDays !== undefined &&
+      (patch.logKeepDays < LOG_KEEP_DAYS_MIN || patch.logKeepDays > LOG_KEEP_DAYS_MAX)
+    ) {
+      throw mockApiError(
+        "http 422 for PATCH /api/settings",
+        422,
+        `log_keep_days must be between ${LOG_KEEP_DAYS_MIN} and ${LOG_KEEP_DAYS_MAX} days`
+      );
+    }
+    if (
       patch.updaterCheckIntervalSecs !== undefined &&
       (patch.updaterCheckIntervalSecs < 60 || patch.updaterCheckIntervalSecs > 3600)
     ) {
@@ -8281,6 +8293,9 @@ const mockApiImpl = {
     }
     if (patch.diskUsageIntervalSecs !== undefined) {
       mockServerSettings.disk_usage_interval_secs = patch.diskUsageIntervalSecs;
+    }
+    if (patch.logKeepDays !== undefined) {
+      mockServerSettings.log_keep_days = patch.logKeepDays;
     }
     if (patch.wardenCredentialLifetimeSecs !== undefined) {
       mockServerSettings.warden_credential_lifetime_secs = patch.wardenCredentialLifetimeSecs;

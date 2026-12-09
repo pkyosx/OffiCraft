@@ -30,6 +30,11 @@ describe("toServerSettings", () => {
     expect(toServerSettings(settingsFromServer({ disk_usage_interval_secs: 7200 })).diskUsageIntervalSecs).toBe(7200);
   });
 
+  it("under a server that omits log_keep_days, it reads as the shipped 30 days; a sent value is carried as is", () => {
+    expect(toServerSettings(settingsFromServer()).logKeepDays).toBe(30);
+    expect(toServerSettings(settingsFromServer({ log_keep_days: 7 })).logKeepDays).toBe(7);
+  });
+
   it("under a server that omits display_seasonal_theme, it reads as the shipped true; a sent false is carried as is", () => {
     expect(toServerSettings(settingsFromServer()).displaySeasonalTheme).toBe(true);
     expect(toServerSettings(settingsFromServer({ display_seasonal_theme: false })).displaySeasonalTheme).toBe(false);

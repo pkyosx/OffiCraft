@@ -81,6 +81,12 @@ var diskUsageIntervalRangeMsg = fmt.Sprintf(
 	"must be between %d and %d seconds",
 	minDiskUsageIntervalSecs, maxDiskUsageIntervalSecs)
 
+func logKeepDaysInRange(n int) bool {
+	return n >= minLogKeepDays && n <= maxLogKeepDays
+}
+
+var logKeepDaysRangeMsg = fmt.Sprintf("must be between %d and %d days", minLogKeepDays, maxLogKeepDays)
+
 func backupIntervalInRange(n int) bool {
 	return n >= minBackupIntervalSecs && n <= maxBackupIntervalSecs
 }
@@ -466,6 +472,10 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 			"disk_usage_interval_secs "+diskUsageIntervalRangeMsg)
 		return
 	}
+	if body.LogKeepDays != nil && !logKeepDaysInRange(*body.LogKeepDays) {
+		writeError(w, http.StatusUnprocessableEntity, "log_keep_days "+logKeepDaysRangeMsg)
+		return
+	}
 	if body.UpdaterCheckIntervalSecs != nil &&
 		!updaterCheckIntervalInRange(*body.UpdaterCheckIntervalSecs) {
 		writeError(w, http.StatusUnprocessableEntity,
@@ -757,6 +767,10 @@ func (s *apiServer) HandleUpdateSettingsApiSettingsPatch(w http.ResponseWriter, 
 		v := *body.DiskUsageIntervalSecs
 		put(settingDiskUsageIntervalSecs, strconv.Itoa(v), func() { s.diskUsageIntervalSecs = v })
 	}
+	if body.LogKeepDays != nil {
+		v := *body.LogKeepDays
+		put(settingLogKeepDays, strconv.Itoa(v), func() { s.logKeepDays = v })
+	}
 	if body.WardenCredentialLifetimeSecs != nil {
 		v := *body.WardenCredentialLifetimeSecs
 		put(settingWardenCredLifetimeSecs, strconv.Itoa(v), func() { s.wardenCredLifetimeSecs = v })
@@ -1030,6 +1044,7 @@ func (s *apiServer) settingsView() settingsDTO {
 		RuntimeLoginCheckIntervalSecs:    s.runtimeLoginCheckIntervalSecs,
 		RuntimeLoginRecheckIntervalSecs:  s.runtimeLoginRecheckIntervalSecs,
 		DiskUsageIntervalSecs:            s.diskUsageIntervalSecs,
+		LogKeepDays:                      s.logKeepDays,
 		WardenCredentialLifetimeSecs:     s.wardenCredLifetimeSecs,
 		OutsourceMaxParallel:             s.outsourceMaxParallel,
 		TaskDueSoonLeadMinutes:           s.taskDueSoonLeadMinutes,

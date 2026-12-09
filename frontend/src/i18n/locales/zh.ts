@@ -2864,6 +2864,10 @@ export const zh = {
     diskUsageInterval: "磁碟用量量測間隔",
     diskUsageIntervalSub:
       "多久量一次 OffiCraft 在每台機器上佔用的磁碟空間（600–86400 秒，10 分鐘到 1 天）。",
+    logKeepDays: "紀錄檔保留天數",
+    logKeepDaysSub:
+      "站台與所有成員機器上 OffiCraft 的執行紀錄檔每天換一個新檔，舊檔保留這麼多天後刪除（1–365 天）。",
+    logKeepDaysUnit: "天",
     rounds: "次",
     // T-ae38 起(T-30f1 又拆過一次):上限不再是一個。這些文件被刪掉的成本差很多
     // ——角色定義是常設說明、判準是逐次累積的權衡——所以不再共用同一把尺。

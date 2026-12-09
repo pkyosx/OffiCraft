@@ -66,6 +66,7 @@ import {
 } from "../api/loreCap";
 import { BACKUP_RETAIN_MAX, BACKUP_RETAIN_MIN } from "../api/backupRetain";
 import { BACKUP_INTERVAL_SECS_MAX, BACKUP_INTERVAL_SECS_MIN } from "../api/backupInterval";
+import { LOG_KEEP_DAYS_MAX, LOG_KEEP_DAYS_MIN } from "../api/logKeepDays";
 import {
   DURATION_UNITS,
   durationSecsFromDraft,
@@ -1465,6 +1466,7 @@ function ServerParams({
   const [runtimeLoginCheckDraft, setRuntimeLoginCheckDraft] = useState<string | null>(null);
   const [runtimeLoginRecheckDraft, setRuntimeLoginRecheckDraft] = useState<string | null>(null);
   const [diskUsageIntervalDraft, setDiskUsageIntervalDraft] = useState<string | null>(null);
+  const [logKeepDaysDraft, setLogKeepDaysDraft] = useState<string | null>(null);
   // T-ae38, widened by T-30f1: five independent caps, so five independent
   // drafts. A shared draft would make typing in one field snap the others back.
   const [docCapDrafts, setDocCapDrafts] = useState<
@@ -1592,6 +1594,14 @@ function ServerParams({
     if (!Number.isInteger(n) || n < 600 || n > 86400) { setRangeError(true); setDiskUsageIntervalDraft(null); return; }
     setDiskUsageIntervalDraft(null);
     if (n !== settings.diskUsageIntervalSecs) void onSave({ diskUsageIntervalSecs: n });
+  }
+
+  function commitLogKeepDays() {
+    if (!settings || logKeepDaysDraft === null) return;
+    const n = Number(logKeepDaysDraft);
+    if (!Number.isInteger(n) || n < LOG_KEEP_DAYS_MIN || n > LOG_KEEP_DAYS_MAX) { setRangeError(true); setLogKeepDaysDraft(null); return; }
+    setLogKeepDaysDraft(null);
+    if (n !== settings.logKeepDays) void onSave({ logKeepDays: n });
   }
 
   function commitWardenCredLifetime(amount: string, unit: DurationUnit) {
@@ -2039,6 +2049,22 @@ function ServerParams({
                   onChange={(e) => { setRangeError(false); onClearSaveError(); setDiskUsageIntervalDraft(e.target.value); }}
                   onBlur={commitDiskUsageInterval} onKeyDown={(e) => { if (e.key === "Enter") commitDiskUsageInterval(); }} />
                 <span className="param-pct__sign">{t.settings.seconds}</span>
+              </div>
+            </div>
+
+            <div className="param-row">
+              <div className="param-row__body">
+                <div className="param-row__name">
+                  <TitleWithInfo title={t.settings.logKeepDays} hint={t.settings.logKeepDaysSub} />
+                </div>
+              </div>
+              <div className="param-pct">
+                <input id="param-log-keep-days" className="param-input" type="number" min={LOG_KEEP_DAYS_MIN} max={LOG_KEEP_DAYS_MAX}
+                  aria-label={t.settings.logKeepDays}
+                  value={logKeepDaysDraft ?? String(settings.logKeepDays)}
+                  onChange={(e) => { setRangeError(false); onClearSaveError(); setLogKeepDaysDraft(e.target.value); }}
+                  onBlur={commitLogKeepDays} onKeyDown={(e) => { if (e.key === "Enter") commitLogKeepDays(); }} />
+                <span className="param-pct__sign">{t.settings.logKeepDaysUnit}</span>
               </div>
             </div>
 

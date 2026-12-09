@@ -156,6 +156,9 @@ func TestLoadAuthSettings(t *testing.T) {
 		if got.diskUsageIntervalSecs != 3600 {
 			t.Fatalf("fresh disk usage interval: want 3600, got %d", got.diskUsageIntervalSecs)
 		}
+		if got.logKeepDays != 30 {
+			t.Fatalf("fresh log keep days: want 30, got %d", got.logKeepDays)
+		}
 		if got.updaterCheckIntervalSecs != 300 {
 			t.Fatalf("fresh update check interval: want 300, got %d", got.updaterCheckIntervalSecs)
 		}
@@ -250,6 +253,7 @@ func TestLoadAuthSettings(t *testing.T) {
 			settingRuntimeLoginCheckIntervalSecs:   "45",
 			settingRuntimeLoginRecheckIntervalSecs: "90",
 			settingDiskUsageIntervalSecs:           "7200",
+			settingLogKeepDays:                     "90",
 			settingUpdaterCheckIntervalSecs:        "900",
 			settingUpdaterAnnounceFeatures:         "false",
 			settingSuggestedRepliesReplyCard:       ` ["first"] `,
@@ -281,6 +285,9 @@ func TestLoadAuthSettings(t *testing.T) {
 		}
 		if got.diskUsageIntervalSecs != 7200 {
 			t.Fatalf("disk usage interval did not load as stored: %d", got.diskUsageIntervalSecs)
+		}
+		if got.logKeepDays != 90 {
+			t.Fatalf("log keep days did not load as stored: %d", got.logKeepDays)
 		}
 		if got.updaterCheckIntervalSecs != 900 {
 			t.Fatalf("update check interval did not load as stored: %d", got.updaterCheckIntervalSecs)
@@ -329,6 +336,8 @@ func TestLoadAuthSettings(t *testing.T) {
 			{name: "disk usage interval below range", key: settingDiskUsageIntervalSecs, value: "599", want: `settings monitoring.disk_usage_interval_secs: must be between 600 and 86400 seconds: "599"`},
 			{name: "disk usage interval above range", key: settingDiskUsageIntervalSecs, value: "86401", want: `settings monitoring.disk_usage_interval_secs: must be between 600 and 86400 seconds: "86401"`},
 			{name: "disk usage interval not a number", key: settingDiskUsageIntervalSecs, value: "hourly", want: `settings monitoring.disk_usage_interval_secs: must be between 600 and 86400 seconds: "hourly"`},
+			{name: "log keep days below range", key: settingLogKeepDays, value: "0", want: `settings monitoring.log_keep_days: must be between 1 and 365 days: "0"`},
+			{name: "log keep days above range", key: settingLogKeepDays, value: "366", want: `settings monitoring.log_keep_days: must be between 1 and 365 days: "366"`},
 			{name: "backup interval below range", key: settingBackupIntervalSecs, value: "3599", want: `settings backup.interval_secs: must be between 3600 and 604800 seconds (1 hour to 7 days): "3599"`},
 			{name: "backup interval above range", key: settingBackupIntervalSecs, value: "604801", want: `settings backup.interval_secs: must be between 3600 and 604800 seconds (1 hour to 7 days): "604801"`},
 			{name: "update check interval below range", key: settingUpdaterCheckIntervalSecs, value: "59", want: `settings updater.check_interval_secs: must be between 60 and 3600 seconds: "59"`},

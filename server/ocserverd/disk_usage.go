@@ -2,6 +2,7 @@ package main
 
 import (
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -185,10 +186,14 @@ func (s *apiServer) recordServerDisk(dbPath, stationRoot string, now time.Time) 
 const serverDiskWakeEvery = time.Minute
 
 // runServerDiskUsage measures immediately, then again once the current
-// interval setting has passed since the last measurement.
+// interval setting has passed since the last measurement. serve.log is
+// rotated on the same beat.
 func (s *apiServer) runServerDiskUsage(dbPath, stationRoot string, clock func() time.Time, sleep func(time.Duration) bool) {
 	for {
 		last := clock()
+		if s.serveLog != nil {
+			s.serveLog.check(last, s.logKeepDaysSetting())
+		}
 		s.recordServerDisk(dbPath, stationRoot, last)
 		for {
 			wait := last.Add(time.Duration(s.diskUsageInterval()) * time.Second).Sub(clock())
@@ -202,7 +207,26 @@ func (s *apiServer) runServerDiskUsage(dbPath, stationRoot string, clock func() 
 	}
 }
 
+// install.sh finds a first install's claim link at the byte offset serve.log
+// had before that boot, and reads it seconds after the port opens; a rotation
+// inside this window would move the link out from under that offset.
+const serveLogRotateStartDelay = 10 * time.Minute
+
+func newServeLogRotator(stationRoot string, started time.Time) *logRotator {
+	return &logRotator{
+		logs:      []dailyLog{{path: filepath.Join(stationRoot, "server", "log", "serve.log"), fds: []int{1, 2}}},
+		notBefore: started.Add(serveLogRotateStartDelay),
+		birthTime: fileBirthTime,
+		open:      openLogForAppend,
+		dup:       dupOnto,
+		logf:      log.Printf,
+	}
+}
+
 func (s *apiServer) startServerDiskUsage(dbPath, stationRoot string) {
+	if stationRoot != "" {
+		s.serveLog = newServeLogRotator(stationRoot, time.Now())
+	}
 	go s.runServerDiskUsage(dbPath, stationRoot, time.Now, func(d time.Duration) bool {
 		time.Sleep(d)
 		return true

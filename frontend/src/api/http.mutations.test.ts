@@ -117,6 +117,18 @@ describe("httpApi · PATCH bodies carry ONLY the supplied fields", () => {
     expect(s.displaySeasonalTheme).toBe(false);
   });
 
+  it("patchServerSettings {logKeepDays: 7} sends {log_keep_days: 7} only", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse({ owner_token_ttl: 86400, agent_token_ttl: 604800, log_keep_days: 7 })
+    );
+    const s = await httpApi.patchServerSettings({ logKeepDays: 7 });
+    const { url, method, body } = await lastRequest();
+    expect(url).toBe("/api/settings");
+    expect(method).toBe("PATCH");
+    expect(JSON.parse(String(body))).toEqual({ log_keep_days: 7 });
+    expect(s.logKeepDays).toBe(7);
+  });
+
   it("patchServerSettings {updaterAnnounceFeatures: false} sends {updater_announce_features: false} only", async () => {
     fetchMock.mockImplementation(async () =>
       jsonResponse({ owner_token_ttl: 86400, agent_token_ttl: 604800, updater_announce_features: false })

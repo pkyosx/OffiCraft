@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +62,7 @@ func apiTestShippedSettings() map[string]any {
 		"runtime_login_check_interval_secs":    300,
 		"runtime_login_recheck_interval_secs":  30,
 		"disk_usage_interval_secs":             3600,
+		"log_keep_days":                        30,
 		"warden_credential_lifetime_secs":      2592000,
 		"doc_cap_chars_duty":                   2500,
 		"doc_cap_chars_insight":                37500,
@@ -1407,6 +1409,31 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantBody(t, served, apiTestShippedSettings())
 	})
 
+	t.Run("a log_keep_days outside 1..365 answers 422 and writes nothing; 1 and 365 are kept and read back", func(t *testing.T) {
+		_, h, d, owner := newAPITestServer(t)
+
+		for _, value := range []string{"0", "366", "-1"} {
+			body := `{"log_keep_days":` + value + `}`
+			status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, body)
+			if status != 422 {
+				t.Fatalf("%s: want 422, got %d (%v)", body, status, data)
+			}
+			apiWantError(t, data, "validation_error", "log_keep_days must be between 1 and 365 days")
+		}
+		if stored, err := d.GetSetting(settingLogKeepDays); err != nil || stored != nil {
+			t.Fatalf("a refused value must not be stored, got %v %v", stored, err)
+		}
+		for _, days := range []int{1, 365} {
+			if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"log_keep_days":`+strconv.Itoa(days)+`}`); status != 200 {
+				t.Fatalf("%d: want 200, got %d (%v)", days, status, data)
+			}
+			_, served := apiJSON(t, h, "GET", "/api/settings", owner, "")
+			want := apiTestShippedSettings()
+			want["log_keep_days"] = days
+			apiWantBody(t, served, want)
+		}
+	})
+
 	t.Run("a disk_usage_interval_secs outside 600..86400 answers 422 and writes nothing", func(t *testing.T) {
 		_, h, d, owner := newAPITestServer(t)
 
@@ -1770,6 +1797,27 @@ func TestHandleUpdateSettingsApiSettingsPatch(t *testing.T) {
 		apiWantError(t, data, "unauthorized", "missing credentials")
 	})
 
+	t.Run("an admin_agent patch of log_keep_days answers 200, reads back on the admin's GET, and a value out of range answers the admin the same 422", func(t *testing.T) {
+		api, h, _, _ := newAPITestServer(t)
+		admin := apiTestAgentToken(t, api, "mira", "")
+
+		status, data := apiJSON(t, h, "PATCH", "/api/settings", admin, `{"log_keep_days":7}`)
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		want := apiTestShippedSettings()
+		want["log_keep_days"] = 7
+		apiWantBody(t, data, want)
+		_, served := apiJSON(t, h, "GET", "/api/settings", admin, "")
+		apiWantBody(t, served, want)
+
+		status, data = apiJSON(t, h, "PATCH", "/api/settings", admin, `{"log_keep_days":366}`)
+		if status != 422 {
+			t.Fatalf("want 422, got %d (%v)", status, data)
+		}
+		apiWantError(t, data, "validation_error", "log_keep_days must be between 1 and 365 days")
+	})
+
 	t.Run("an admin_agent patch turning developer mode on and moving the backup interval answers 200 with both changed and fans one owner-only settings delta", func(t *testing.T) {
 		api, h, _, _ := newAPITestServer(t)
 		admin := apiTestAgentToken(t, api, "mira", "")
@@ -1898,6 +1946,7 @@ func TestSettingsView(t *testing.T) {
 		RuntimeLoginCheckIntervalSecs:    300,
 		RuntimeLoginRecheckIntervalSecs:  30,
 		DiskUsageIntervalSecs:            3600,
+		LogKeepDays:                      30,
 		WardenCredentialLifetimeSecs:     2592000,
 		DocCapCharsDuty:                  2500,
 		DocCapCharsInsight:               37500,

@@ -185,6 +185,8 @@ type apiServer struct {
 	runtimeLoginCheckIntervalSecs   int
 	runtimeLoginRecheckIntervalSecs int
 	diskUsageIntervalSecs           int
+	logKeepDays                     int
+	serveLog                        *logRotator
 	// wardenCredLifetimeSecs: mintWardenToken stamps exp = iat + this. An exp is
 	// fixed at mint time, so lowering it shortens only future credentials.
 	wardenCredLifetimeSecs int
@@ -445,6 +447,12 @@ func (s *apiServer) diskUsageInterval() int {
 	s.settingsMu.RLock()
 	defer s.settingsMu.RUnlock()
 	return s.diskUsageIntervalSecs
+}
+
+func (s *apiServer) logKeepDaysSetting() int {
+	s.settingsMu.RLock()
+	defer s.settingsMu.RUnlock()
+	return s.logKeepDays
 }
 
 func (s *apiServer) outsourceParallelCap() int {

@@ -35,6 +35,36 @@ func diskUsageIntervalFromReceipt(body map[string]any) time.Duration {
 	return time.Duration(secs) * time.Second
 }
 
+const (
+	defaultLogKeepDays = 30
+	minLogKeepDays     = 1
+	maxLogKeepDays     = 365
+)
+
+func logKeepDaysFromReceipt(body map[string]any) int {
+	days, ok := body["log_keep_days"].(float64)
+	if !ok || days != float64(int64(days)) || days < minLogKeepDays || days > maxLogKeepDays {
+		return defaultLogKeepDays
+	}
+	return int(days)
+}
+
+// newWardenLogRotator: install.go and systemd.go point the warden's stdout and
+// stderr at these two files.
+func newWardenLogRotator(root string, logf func(string, ...any)) *logRotator {
+	dir := filepath.Join(root, "warden", "log")
+	return &logRotator{
+		logs: []dailyLog{
+			{path: filepath.Join(dir, "ocwarden.out.log"), fds: []int{1}},
+			{path: filepath.Join(dir, "ocwarden.err.log"), fds: []int{2}},
+		},
+		birthTime: fileBirthTime,
+		open:      openLogForAppend,
+		dup:       dupOnto,
+		logf:      logf,
+	}
+}
+
 type diskUsageProbe struct {
 	root  string
 	goos  string
@@ -245,10 +275,14 @@ func (p diskUsageProbe) measure() map[string]any {
 type diskUsageReporter struct {
 	measure func() map[string]any
 	now     func() time.Time
+	logs    *logRotator
 
 	mu       sync.Mutex
 	latest   map[string]any
 	interval time.Duration
+	// 0 until a heartbeat reply carries the org's value: pruning with a
+	// default first would delete files an owner chose to keep longer.
+	logKeepDays int
 }
 
 func newDiskUsageReporter(measure func() map[string]any) *diskUsageReporter {
@@ -273,11 +307,31 @@ func (r *diskUsageReporter) setInterval(d time.Duration) {
 	r.interval = d
 }
 
+func (r *diskUsageReporter) setLogKeepDays(days int) {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.logKeepDays = days
+}
+
+func (r *diskUsageReporter) rotateLogs() {
+	r.mu.Lock()
+	keepDays := r.logKeepDays
+	r.mu.Unlock()
+	if r.logs == nil || keepDays == 0 {
+		return
+	}
+	r.logs.check(r.now(), keepDays)
+}
+
 // run measures at once, then again once the interval has passed since the last
 // measurement finished; measurements never overlap because this loop is the
 // only caller of measure.
 func (r *diskUsageReporter) run(ctx context.Context, sleep func(context.Context, time.Duration) bool) {
 	for ctx.Err() == nil {
+		r.rotateLogs()
 		usage := r.measure()
 		finished := r.now()
 		r.mu.Lock()

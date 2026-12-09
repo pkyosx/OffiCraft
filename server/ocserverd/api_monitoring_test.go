@@ -1303,6 +1303,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			"login_check_interval_secs":   300,
 			"login_recheck_interval_secs": 30,
 			"disk_usage_interval_secs":    3600,
+			"log_keep_days":               30,
 		})
 
 		status, view := apiJSON(t, h, "GET", "/api/monitoring", owner, "")
@@ -1340,11 +1341,11 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 		})
 	})
 
-	t.Run("under owner-set login check, login recheck and disk-usage intervals, a warden's receipt carries those values and an agent's receipt on the same machine carries none of them", func(t *testing.T) {
+	t.Run("under owner-set login check, login recheck and disk-usage intervals and log keep days, a warden's receipt carries those values and an agent's receipt on the same machine carries none of them", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		warden := apiTestAgentToken(t, api, "m-server-self", "m-server-self")
 		mira := apiTestAgentToken(t, api, "mira", "m-server-self")
-		apiJSON(t, h, "PATCH", "/api/settings", owner, `{"runtime_login_check_interval_secs":45,"runtime_login_recheck_interval_secs":60,"disk_usage_interval_secs":1200}`)
+		apiJSON(t, h, "PATCH", "/api/settings", owner, `{"runtime_login_check_interval_secs":45,"runtime_login_recheck_interval_secs":60,"disk_usage_interval_secs":1200,"log_keep_days":7}`)
 
 		status, data := apiJSON(t, h, "POST", "/api/monitoring/telemetry", warden, `{"tokens":{"input":1}}`)
 		if status != 200 {
@@ -1357,6 +1358,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			"login_check_interval_secs":   45,
 			"login_recheck_interval_secs": 60,
 			"disk_usage_interval_secs":    1200,
+			"log_keep_days":               7,
 		})
 
 		status, data = apiJSON(t, h, "POST", "/api/monitoring/telemetry", mira, `{"tokens":{"input":1}}`)
@@ -1545,6 +1547,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			"login_check_interval_secs":   300,
 			"login_recheck_interval_secs": 30,
 			"disk_usage_interval_secs":    3600,
+			"log_keep_days":               30,
 		})
 		apiWantValue(t, "after the measurement", diskOnMonitoring(), wantDisk(1759500000, 4000))
 
@@ -1598,6 +1601,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			"login_check_interval_secs":   300,
 			"login_recheck_interval_secs": 30,
 			"disk_usage_interval_secs":    3600,
+			"log_keep_days":               30,
 		})
 
 		status, member := apiJSON(t, h, "GET", "/api/members/mira", owner, "")
@@ -1723,6 +1727,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			"login_check_interval_secs":   300,
 			"login_recheck_interval_secs": 30,
 			"disk_usage_interval_secs":    3600,
+			"log_keep_days":               30,
 		})
 
 		status, view := apiJSON(t, h, "GET", "/api/monitoring", owner, "")

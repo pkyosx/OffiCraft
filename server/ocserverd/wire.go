@@ -93,6 +93,7 @@ type settingsDTO struct {
 	RuntimeLoginCheckIntervalSecs   int `json:"runtime_login_check_interval_secs"`
 	RuntimeLoginRecheckIntervalSecs int `json:"runtime_login_recheck_interval_secs"`
 	DiskUsageIntervalSecs           int `json:"disk_usage_interval_secs"`
+	LogKeepDays                     int `json:"log_keep_days"`
 
 	// WardenCredentialLifetimeSecs drives both the warden's renewal age (two thirds
 	// of it) and the minted credential's exp (api_auth.go mintWardenToken).
@@ -649,6 +650,7 @@ type agentTelemetryReceiptDTO struct {
 	LoginCheckIntervalSecs   *int `json:"login_check_interval_secs,omitempty"`
 	LoginRecheckIntervalSecs *int `json:"login_recheck_interval_secs,omitempty"`
 	DiskUsageIntervalSecs    *int `json:"disk_usage_interval_secs,omitempty"`
+	LogKeepDays              *int `json:"log_keep_days,omitempty"`
 }
 
 type monitoringSessionDTO struct {

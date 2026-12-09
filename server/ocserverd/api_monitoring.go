@@ -906,6 +906,8 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 		receipt.LoginRecheckIntervalSecs = &recheck
 		diskInterval := s.diskUsageInterval()
 		receipt.DiskUsageIntervalSecs = &diskInterval
+		keepDays := s.logKeepDaysSetting()
+		receipt.LogKeepDays = &keepDays
 	}
 	writeJSON(w, http.StatusOK, receipt)
 }

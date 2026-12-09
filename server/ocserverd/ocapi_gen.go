@@ -1050,6 +1050,9 @@ type AgentTelemetryReceiptDTO struct {
 	// DiskUsageIntervalSecs How often, in seconds, this warden measures OffiCraft disk usage: the org's ``disk_usage_interval_secs``. Filled only when the caller is a machine (warden) credential; null or absent for an agent caller.
 	DiskUsageIntervalSecs *int `json:"disk_usage_interval_secs,omitempty"`
 
+	// LogKeepDays How many days this warden keeps its rotated logs: the org's ``log_keep_days``. Filled only when the caller is a machine (warden) credential; null or absent for an agent caller.
+	LogKeepDays *int `json:"log_keep_days,omitempty"`
+
 	// LoginCheckIntervalSecs How often, in seconds, this warden re-checks a Claude/Codex login that last read as logged in: the org's ``runtime_login_check_interval_secs``. Filled only when the caller is a machine (warden) credential; null or absent for an agent caller.
 	LoginCheckIntervalSecs *int `json:"login_check_interval_secs,omitempty"`
 
@@ -4405,6 +4408,9 @@ type SettingsDTO struct {
 	// HandoverPct The SECOND of the two offboard points: the FINAL notice, and the point the automatic handover itself fires. Must be 40..90 and strictly greater than notice_pct.
 	HandoverPct int `json:"handover_pct"`
 
+	// LogKeepDays How many days (1 through 365) of OffiCraft's own execution logs are kept: the station's serve.log and every machine's warden logs (ocwarden.out.log, ocwarden.err.log). Each log is rotated once a day: at the first disk-usage check after the local date changes, the file is renamed to `<name>.YYYY-MM-DD` (the previous day) and writing continues in a fresh file without a restart. Rotated files dated more than this many days before today are deleted at the same check. The station does not rotate in the first 10 minutes after it starts. Wardens learn the value from their heartbeat reply.
+	LogKeepDays *int `json:"log_keep_days,omitempty"`
+
 	// LoreCapCharsBody The longest ``body`` ONE lore entry may be written with, in characters (T-33). An over-cap write is refused whole; half a lesson is not a shorter lesson. Unlike the ``doc_cap_chars_*`` knobs this one may be LOWERED as well as raised. Those floors equal their own shipped defaults because lowering one strands an existing legal document in shrink-only mode; lowering a lore cap strands nothing already stored: an entry longer than a lowered title or body cap stays as it is, and an edit or restore of that field is accepted as long as it comes out shorter than what is stored — the same shrink-only rule documents follow. The adjustable range is 10..10000.
 	LoreCapCharsBody *int `json:"lore_cap_chars_body,omitempty"`
 
@@ -4575,6 +4581,9 @@ type SettingsUpdateDTO struct {
 
 	// HandoverPct The SECOND offboard point: the FINAL notice, and where the automatic handover fires. 40..90, and strictly greater than notice_pct (the pair is validated together against the POST-patch values, so either one may be sent alone).
 	HandoverPct *int `json:"handover_pct,omitempty"`
+
+	// LogKeepDays How many days of rotated OffiCraft execution logs (the station's serve.log and every machine's warden logs) are kept. Must be 1 through 365. Rotated files older than this are deleted at the next daily check; wardens pick a change up from their next heartbeat reply.
+	LogKeepDays *int `json:"log_keep_days,omitempty"`
 
 	// LoreCapCharsBody The longest ``body`` ONE lore entry may be written with, in characters (T-33). An over-cap write is refused whole; half a lesson is not a shorter lesson. Unlike the ``doc_cap_chars_*`` knobs this one may be LOWERED as well as raised. Those floors equal their own shipped defaults because lowering one strands an existing legal document in shrink-only mode; lowering a lore cap strands nothing already stored: an entry longer than a lowered title or body cap stays as it is, and an edit or restore of that field is accepted as long as it comes out shorter than what is stored — the same shrink-only rule documents follow. The adjustable range is 10..10000.
 	LoreCapCharsBody *int `json:"lore_cap_chars_body,omitempty"`
@@ -7249,7 +7258,7 @@ type ServerInterface interface {
 	HandleGetSettingsApiSettingsGet(w http.ResponseWriter, r *http.Request)
 	// Edit org-adjustable settings (owner/admin). Only the fields you send change; read current values with get_settings first. An invalid value is a 422 that states the rule and writes nothing.
 	//
-	// PARAMETER NOTES. In the input schema the parameters below carry only a short summary; these notes add what the summary and a 422 do not say.
+	// PARAMETER NOTES. These notes add what the input schema and a 422 do not say about the parameters below.
 	// - `codex_notice_round`, `codex_compaction_threshold`: The codex twins of notice_pct / handover_pct, counted in context-compaction rounds instead of %: notice round = soft notice; threshold = final round, where the handover fires.
 	// - `backup_retain`: Backup versions (not days) kept per pool; routine and pre-migration backups are separate pools, so 2 keeps up to 4 files. Older files are deleted from disk.
 	// - `backup_interval_secs`: Takes effect within 15 minutes, without a restart. Backup health turns unhealthy when no scheduled backup has landed for twice this interval.
@@ -7258,6 +7267,7 @@ type ServerInterface interface {
 	// - `doc_cap_chars_*`: Length cap per document type: `duty` (Duty), `insight`, `manual_sop` (task manual sop_md), `system_interaction` (System interaction), `boot_sequence` (Boot steps; one knob for both runtimes, each text measured on its own), `offboard` (Stop). A stored document over a lowered cap accepts only edits that shrink it.
 	// - `developer_mode`: Off (the default) locks the boot-context documents: replacing, resetting or restoring them is a 409 for every caller allowed to make the change; User additions stay editable.
 	// - `disk_usage_interval_secs`: How often each warden measures OffiCraft disk usage; wardens apply a change at their next heartbeat.
+	// - `log_keep_days`: Days of daily-rotated OffiCraft logs kept (the station's serve.log and every machine's warden logs); rotated files older than that are deleted at the next daily check. Wardens apply a change at their next heartbeat.
 	// - `display_language`: Cockpit language, and the language every member writes to the owner in from its next boot; "" resets it to unset.
 	// - `display_theme`: Cockpit theme: "" (unset), a built-in id (office, office-light, modern-office-desk-day / -dusk / -night, officraft-illustrated-morning / -noon / -dusk / -night), or an existing custom theme id.
 	// - `display_theme_schedule`: Replaces the time-of-day theme schedule wholesale. Each entry `{start: "HH:MM", theme}` shows `theme` from `start` (viewer-local) until the next entry's start, wrapping past midnight; themes as for display_theme. It overrides display_theme on screen without changing it. [] turns it off; null or omitted leaves it unchanged. Deleting a custom theme drops its entries, and the whole schedule if fewer than 2 remain.

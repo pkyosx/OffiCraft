@@ -634,6 +634,8 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 | 轉派交接逾時秒數 | `reassignHandoverTimeout` |
 | 登入檢查間隔 | `runtimeLoginCheckInterval` |
 | 未登入時重查間隔 | `runtimeLoginRecheckInterval` |
+| 磁碟用量量測間隔 | `diskUsageInterval` |
+| 紀錄檔保留天數 | `logKeepDays` |
 | 監控刷新間隔 | `monitoringRefresh` |
 | **三個文件字數上限** | `docCapCharsDuty` / `Insight` / `ManualSop` |
 | 喚醒聊天字數預算 | `chatBudget` |

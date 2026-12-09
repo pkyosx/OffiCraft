@@ -185,6 +185,7 @@ Each field on the screen, from top to bottom:
 | Login check interval | How often each machine checks again while Claude or Codex is signed in | 30–3600 seconds | 300 seconds |
 | Logged-out recheck interval | How often each machine checks again while Claude or Codex is signed out or the check failed | 30–3600 seconds | 30 seconds |
 | Disk usage interval | How often to measure the disk space OffiCraft uses on each machine; it only measures and deletes nothing | 600–86400 seconds | 3600 seconds |
+| Log retention | How many days OffiCraft's own execution logs are kept, on the station and on every member machine. Each log starts a new file once a day (at the first disk usage measurement after midnight; the station waits until 10 minutes after it starts); the previous file is renamed with that day's date, for example `serve.log.2026-12-08`, and files older than this many days are deleted | 1–365 days | 30 days |
 | Monitoring refresh interval | When events arrive in a row, how often at most the Monitor page refreshes | 1–60 seconds | 5 seconds |
 | Duty size cap | The most characters one role's Duty can have | 100–250000 | 2500 |
 | Insight size cap | The most characters one role's Insight can have | 100–250000 | 37500 |
