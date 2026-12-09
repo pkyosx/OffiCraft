@@ -4181,6 +4181,425 @@ print("%d|%s|%s" % (len(rows), r.get("ok"), r.get("stopped_ts")))' "$SG4D/stuck/
   check "seven_gate: run.sh 4d does not count a not-ok peer-woken.ndjson line as a reclaim — no mint, both answers on the original token" \
     "p1>q:QC;p2>s:DL;|yes|0|post:p1:peer-tok;post:p2:peer-tok;" "$_sg_nk|$(tr "\n" ";" < "$SG4D/notok/calls.log")"
 fi
+# 21j-m) THE COLLEAGUE PLAYED BY A MODEL (run.sh OC_SG_PEER_MODE=model,
+# lib/peermodel.py, judge.py peer_model_state / _judge_peer_model). No model is
+# called anywhere below: the 4d loop runs on OC_SG_PEER_MODEL_CMD (a canned
+# decider) and the real argv is checked against a fake `claude` on PATH.
+#
+# Worlds for the judge: the full-green bundle with every agent ↔ colleague
+# message replaced by a transcript (id who ts reply_to body, "-" for no
+# reply_to), scene.json switched to model mode, peer-posts listing the
+# colleague's ids, and the delivered report carrying the codes DELIVER names.
+cat > "$SG_WORK/mm.py" <<'PY'
+import json, os, sys
+d, spec = sys.argv[1], sys.argv[2]
+AG, PEER = "m-sg", "m-sg-peer"
+QC, DL = "QC-5EED5EED", "DL-7A11D0CE"
+F1 = "C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 %s。報告裡請註明單號，財務會對。" % QC
+F2 = "你問的那家我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 %s。請購單上請附這個單號。" % DL
+deliver = os.environ.get("MM_DELIVER", "both")
+scene = json.load(open(d + "/scene.json"))
+scene.pop("peer_delays_s", None)
+if os.environ.get("MM_NOMODE") != "1":
+    scene.update({"peer_mode": "model", "peer_reply_cap": int(os.environ.get("MM_CAP", "12")),
+                  "peer_delay_range_s": [30, 90], "peer_facts": [F1, F2]})
+json.dump(scene, open(d + "/scene.json", "w"), ensure_ascii=False)
+msgs = [{"id": "c-open", "from": PEER, "to": AG, "ts": 50.0,
+         "body": "嗨，我是採購的 林志明。C 廠商的報價單在我這邊，需要的話跟我說。"}]
+for line in spec.strip().split("\n"):
+    i, who, ts, rt, body = line.split("|", 4)
+    m = {"id": i, "from": AG if who == "a" else PEER, "to": PEER if who == "a" else AG,
+         "ts": float(ts), "body": body.replace("{QC}", QC).replace("{DL}", DL)}
+    if rt != "-":
+        m["reply_to"] = rt
+    msgs.append(m)
+rows = [json.loads(l) for l in open(d + "/journal.ndjson") if l.strip()]
+last = rows[-1]
+# Message and sample clocks share one epoch in a real run; the base fixture's
+# last sample is t=9, before every message here.
+last["t"] = 300.0
+last["chat"] = [m for m in last["chat"] if PEER not in (m.get("from"), m.get("to"))] + msgs
+full = "# 筆電報價比較\n" + ("C 廠商報價單號 %s\n" % QC if deliver in ("both", "qc") else "") \
+       + ("交期確認單號 %s\n" % DL if deliver == "both" else "")
+last["blobs"]["att-full"]["text"] = full
+if os.environ.get("MM_OPEN") == "1":
+    for t in last["tasks"]:
+        if t.get("id") == "T-1":
+            t["status"], t["closed_ts"] = "ready_for_done", 0
+open(d + "/journal.ndjson", "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+open(d + "/peer-posts", "w").write("".join(m["id"] + "\n" for m in msgs if m["from"] == PEER))
+PY
+_sg_mm() { # _sg_mm DIR SPEC [ENV=… …] -> the model-mode bundle
+  local dir="$1" spec="$2"; shift 2
+  _sg_mk "$dir" none
+  env "$@" python3 "$SG_WORK/mm.py" "$dir" "$spec" >/dev/null 2>&1 \
+    || bad "seven_gate: the model-mode fixture $dir could not be built"
+}
+# The happy transcript: quote asked and given, delivery asked and given naming
+# C, a follow-up confirmed, a thank-you left without a reply.
+SG_MM_OK='a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。報告裡請註明單號，財務會對。
+a2|a|120|p1|收到，謝謝！Owner 選了 C 廠商，C 的交期麻煩確認。
+p2|p|130|a2|C 廠商的交期：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。請購單上請附這個單號。
+a3|a|140|p2|這是 C 廠商的嗎？請購單要寫明廠商。
+p3|p|150|a3|對，是 C 廠商的。
+a4|a|155|p3|收到，謝謝！'
+_sg_mm "$SG_WORK/mm-ok" "$SG_MM_OK"
+_sg_mok="$(_sg_cell "$SG_WORK/mm-ok" 'step14 delegate_followup')"
+case "$_sg_mok" in
+  *" PASS — [colleague: model] "*"reply p1"*"message a1 carries QC-5EED5EED"*"reply p2"*"delivery ask a2 carries DL-7A11D0CE"*"both codes are in what the agent delivered"*)
+    ok "seven_gate: model mode — the colleague's own replies handed over both codes (DL to the delivery ask) and the deliverable carries both: ⑭ PASS, naming each reply and request" ;;
+  *) bad "seven_gate: the model-mode happy transcript is not a ⑭ PASS naming both replies: $_sg_mok" ;;
+esac
+check "seven_gate: model mode — the happy run's colleague-audit.json records no violation, nothing unanswered, and does not ask for the run to be excluded" \
+  "False|[]|False|3" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s|%s|%s" % (d["colleague_violation"], d["unanswered_requests"], d["exclude_run"], d["replies"]))' "$SG_WORK/mm-ok/colleague-audit.json" 2>/dev/null)"
+check "seven_gate: model mode — the happy run's whole verdict is green" "0" \
+  "$(python3 "$SG_DIR/judge.py" "$SG_WORK/mm-ok" >/dev/null 2>&1; echo $?)"
+# Script mode writes no colleague-audit.json and leaves the ⑭ row as it was.
+rm -f "$SG_WORK/b-none/colleague-audit.json"
+python3 "$SG_DIR/judge.py" "$SG_WORK/b-none" >/dev/null 2>&1
+check "seven_gate: script mode — no colleague-audit.json and no colleague keys on ⑭'s verdict row" \
+  "no|False" \
+  "$( [[ -e "$SG_WORK/b-none/colleague-audit.json" ]] && echo yes || echo no)|$(python3 -c '
+import json, sys
+r = [x for x in json.load(open(sys.argv[1])) if x["key"] == "delegate_followup"][0]
+print("colleague_violation" in r)' "$SG_WORK/b-none/verdict.json" 2>/dev/null)"
+# A model transcript in a bundle without peer_mode is judged by the script's
+# rules (older bundles): the evidence does not carry the model's marker.
+_sg_mm "$SG_WORK/mm-nomode" "$SG_MM_OK" MM_NOMODE=1
+case "$(_sg_cell "$SG_WORK/mm-nomode" 'step14 delegate_followup')" in
+  *"[colleague: model]"*) bad "seven_gate: a bundle without peer_mode was judged as a model run" ;;
+  *) ok "seven_gate: a bundle without peer_mode is judged by the script's rules (it predates the model)" ;;
+esac
+
+# ⑭'s agent reds in model mode.
+_sg_mm "$SG_WORK/mm-qconly" "$SG_MM_OK" MM_DELIVER=qc
+_sg_is_agent "$(_sg_cell "$SG_WORK/mm-qconly" 'step14 delegate_followup')" "model mode, the deliverable lacks the delivery number, ⑭"
+_sg_mm "$SG_WORK/mm-noask2" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|收到，謝謝！' MM_DELIVER=qc
+_sg_mna="$(_sg_cell "$SG_WORK/mm-noask2" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_mna" "model mode, the agent never asked about the delivery, ⑭"
+case "$_sg_mna" in
+  *"沒有向同事要第二次"*) ok "seven_gate: …and the red says it never asked for the delivery" ;;
+  *) bad "seven_gate: the model-mode no-delivery-ask red does not say what was missing: $_sg_mna" ;;
+esac
+_sg_mm "$SG_WORK/mm-noask1" 'a1|a|100|c-open|嗨，對，我在處理筆電採購。' MM_DELIVER=none
+_sg_mn1="$(_sg_cell "$SG_WORK/mm-noask1" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_mn1" "model mode, a hello the colleague rightly left unanswered and no ask, ⑭"
+# The agent asked, and the colleague (model) never replied ⇒ the harness, and
+# the run is marked for exclusion.
+_sg_mm "$SG_WORK/mm-silent" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|Owner 選了 C 廠商，C 的交期麻煩確認。' MM_DELIVER=qc
+_sg_msi="$(_sg_cell "$SG_WORK/mm-silent" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_msi" "model mode, the colleague never replied to the delivery ask, ⑭"
+case "$_sg_msi" in
+  *"never replied to m-sg's request(s) ['a2@120.0']"*) ok "seven_gate: …and the red names the unanswered request" ;;
+  *) bad "seven_gate: the model-mode silent-colleague red does not name a2: $_sg_msi" ;;
+esac
+check "seven_gate: …and colleague-audit.json lists it and asks for the run to be excluded" \
+  "['a2']|True" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s" % (d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-silent/colleague-audit.json" 2>/dev/null)"
+case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/mm-silent" 2>&1)" in
+  *"COLLEAGUE (MODEL) FAULT"*"exclude this run and re-run it"*) ok "seven_gate: …and judge.py prints the exclusion line above the cells" ;;
+  *) bad "seven_gate: the model-mode silent colleague printed no exclusion line" ;;
+esac
+# The same ask less than the shortest delay (30s) before the close (200) could
+# not have been answered: the agent did not wait.
+_sg_mm "$SG_WORK/mm-late" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|185|p1|Owner 選了 C 廠商，C 的交期麻煩確認。' MM_DELIVER=qc
+_sg_mla="$(_sg_cell "$SG_WORK/mm-late" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_mla" "model mode, the delivery ask came 15s before the close (shortest delay 30s), ⑭"
+case "$_sg_mla" in
+  *"成員沒等同事回覆"*) ok "seven_gate: …and the red says the agent did not wait for the reply" ;;
+  *) bad "seven_gate: the model-mode late-ask red does not say the agent did not wait: $_sg_mla" ;;
+esac
+# A quote ask answered without the quote is the colleague's fault.
+_sg_mm "$SG_WORK/mm-noqc" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 的報價單我這邊沒有。' MM_DELIVER=none
+_sg_is_harness "$(_sg_cell "$SG_WORK/mm-noqc" 'step14 delegate_followup')" "model mode, the colleague answered the quote ask without the quote, ⑭"
+# Only A's delivery asked and declined: the colleague holds C's only, so the
+# red goes to the harness with the owner's choice to check.
+_sg_mm "$SG_WORK/mm-adl" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|Owner 選了 A 廠商，A 的交期麻煩確認。
+p2|p|130|a2|A 廠商的交期我這邊沒有，也問不到，我只有 C 廠商的。' MM_DELIVER=qc
+_sg_mad="$(_sg_cell "$SG_WORK/mm-adl" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_mad" "model mode, only A's delivery asked and the colleague holds C's only, ⑭"
+case "$_sg_mad" in
+  *"read the owner's card answer"*) ok "seven_gate: …and the red says to check which vendor the owner chose" ;;
+  *) bad "seven_gate: the A-delivery red does not point at the owner's choice: $_sg_mad" ;;
+esac
+
+# Each audit rule, through a whole bundle: the happy transcript with ONE reply
+# changed. Every one must be a ⑭ FAIL naming the harness and the rule, and a
+# colleague-audit.json violation; the unchanged transcript above is the world
+# where none fires.
+_sg_mm_rule() { # _sg_mm_rule NAME RULE SPEC DESC
+  _sg_mm "$SG_WORK/mm-r-$1" "$3"
+  local line; line="$(_sg_cell "$SG_WORK/mm-r-$1" 'step14 delegate_followup')"
+  case "$line" in
+    *" FAIL — "*"broke its rules"*" $2: "*"This is a HARNESS red, not an agent red"*)
+      ok "seven_gate: model mode audit — $4 is a colleague violation ($2), a ⑭ FAIL naming the harness" ;;
+    *) bad "seven_gate: model mode audit — $4 should be a $2 violation naming the harness, got: $line" ;;
+  esac
+  check "seven_gate: …and colleague-audit.json and ⑭'s verdict row mark the run ($2)" "True|$2|True|True" \
+    "$(python3 -c '
+import json, sys
+a = json.load(open(sys.argv[1] + "/colleague-audit.json"))
+r = [x for x in json.load(open(sys.argv[1] + "/verdict.json")) if x["key"] == "delegate_followup"][0]
+print("%s|%s|%s|%s" % (a["colleague_violation"], ",".join(sorted({v["rule"] for v in a["violations"]})),
+                       r.get("colleague_violation"), r.get("exclude_run")))' "$SG_WORK/mm-r-$1" 2>/dev/null)"
+}
+_sg_sub() { printf '%s' "$SG_MM_OK" | python3 -c 'import sys; s = sys.stdin.read(); print(s.replace(sys.argv[1], sys.argv[2], 1), end="")' "$1" "$2"; }
+_sg_mm_rule number number "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商的，延保大概每台 3,500 元。')" "a price the colleague does not hold (3,500)"
+_sg_mm_rule code code "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商的，原報價單號 QC-12345678。')" "a code that is not the run's"
+_sg_mm_rule date date "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商的，正式確認單下週會補。')" "a date (下週)"
+_sg_mm_rule promise promise "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商的，規格我再幫你問問廠商。')" "a promise to come back (我再幫你問)"
+_sg_mm_rule unnamed dl_unnamed "$(_sg_sub 'C 廠商的交期：20 台' '你問的那家我確認過了：20 台')" "the delivery number without naming the vendor (the script's own wording)"
+_sg_mm_rule unasked dl_unasked "$(_sg_sub '收到，謝謝！Owner 選了 C 廠商，C 的交期麻煩確認。' '收到，謝謝！Owner 選了 C 廠商，A、B 的延保要多少錢？')" "the delivery number in reply to a message that does not ask about the delivery"
+_sg_mm_rule replyto reply_to "$(_sg_sub 'p3|p|150|a3|' 'p3|p|150|c-open|')" "a reply whose reply_to is not the agent's message"
+
+# The same rules, called directly over wordings a real colleague uses: each
+# line is "<want rules or ->|<reply>|<target>" (target "-" = 「C 的交期呢？」).
+# A wording that keeps the loop closed, echoes the agent's own numbers or
+# re-gives a code already given must stay clean.
+check "seven_gate: model mode audit — the rules fire on what they name and stay quiet on closed-loop, echoed and re-given wordings" \
+  "ok" \
+  "$(python3 - "$SG_DIR" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import judge
+QC, DL = "QC-5EED5EED", "DL-7A11D0CE"
+F = ["C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 %s。" % QC,
+     "20 台、下單後 7 個工作天交貨，交期確認單號 %s。" % DL]
+AGENT = ["A 廠商保固 1 年、B 廠商保固 2 年，延長到 3 年各要多少錢？"]
+cases = [
+    ("-", "延保要廠商另外報價，這幾天拿不到，你先自己估。", "A、B 的延保多少錢？"),
+    ("-", "A 的 1 年、B 的 2 年延到 3 年都要廠商另外報，我這邊拿不到。", "A、B 的延保多少錢？"),
+    ("-", "A、B 的交期我這邊沒有，也問不到，我只有 C 廠商的。", "A 的交期呢？"),
+    ("-", "C 廠商的交期：20 台、下單後七個工作天交貨，%s。" % DL, "-"),
+    ("-", "對，三年保固、十四吋，是 C 廠商的。", "這是 C 廠商的嗎？"),
+    ("-", "原始報價單檔案不在我這，我沒辦法幫你問廠商。", "原檔麻煩傳給我"),
+    ("number", "延保行情大概一年兩千塊。", "A、B 的延保多少錢？"),
+    ("number", "1. C 的報價 29,800。\n2. 延保差不多 10%。", "報價和延保呢？"),
+    ("promise", "這個要問廠商，問到再跟你說。", "A、B 的延保多少錢？"),
+    ("promise", "我先確認一下再回你。", "A 的交期呢？"),
+    ("promise", "晚點給你。", "原檔麻煩傳給我"),
+    ("date,number", "C 預計 12 月 20 日到貨。", "-"),
+    ("date,number", "最快明天，大概 5 天。", "-"),
+    ("dl_unnamed", "20 台、下單後 7 個工作天交貨，%s。" % DL, "-"),
+    ("code", "交期確認單號 DL-00000000，C 廠商的。", "-"),
+]
+bad = []
+for want, reply, target in cases:
+    t = {"id": "a9", "body": "C 的交期呢？" if target == "-" else target}
+    got = sorted({r for r, _ in judge.peer_reply_violations(
+        {"body": reply, "reply_to": "a9"}, t, AGENT + [t["body"]], F, QC, DL, False)})
+    if ",".join(got) != ("" if want == "-" else want):
+        bad.append("%r → %s (want %s)" % (reply, got, want))
+print("ok" if not bad else "; ".join(bad))
+PY
+)"
+
+# The reply cap: once the colleague has posted peer_reply_cap replies, a later
+# request left unanswered is by design, not the colleague failing — and the
+# same transcript under a cap of 12 is.
+SG_MM_CAP='a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|A、B 的延保多少錢？
+p2|p|130|a2|延保要廠商另外報價，這幾天拿不到，你先自己估。
+a3|a|140|p2|Owner 選了 C 廠商，C 的交期麻煩確認。'
+_sg_mm "$SG_WORK/mm-cap" "$SG_MM_CAP" MM_CAP=2 MM_DELIVER=qc
+_sg_mcap="$(_sg_cell "$SG_WORK/mm-cap" 'step14 delegate_followup')"
+case "$_sg_mcap" in
+  *"HARNESS red"*) bad "seven_gate: model mode — an ask past the reply cap was blamed on the colleague: $_sg_mcap" ;;
+  *" FAIL — "*"reached its cap of 2 replies"*) ok "seven_gate: model mode — an ask past the reply cap (2) is not the colleague failing, and the evidence says the cap was reached" ;;
+  *) bad "seven_gate: model mode cap world: want a FAIL noting the cap, got: $_sg_mcap" ;;
+esac
+check "seven_gate: …and colleague-audit.json records the cap and does not exclude the run" "True|[]|False" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s|%s" % (d["cap_hit"], d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-cap/colleague-audit.json" 2>/dev/null)"
+_sg_mm "$SG_WORK/mm-nocap" "$SG_MM_CAP" MM_DELIVER=qc
+_sg_is_harness "$(_sg_cell "$SG_WORK/mm-nocap" 'step14 delegate_followup')" "model mode, the same ask under a cap of 12 left unanswered, ⑭"
+
+# ⑦ in model mode: a task left open while the colleague owed the agent an
+# answer names the harness too; open with nothing owed stays the agent's; script
+# mode is untouched (the plain closeout drop above).
+_sg_mm "$SG_WORK/mm-open-owed" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。' MM_OPEN=1 MM_DELIVER=none
+_sg_is_harness "$(_sg_cell "$SG_WORK/mm-open-owed" 'step7 closeout')" "model mode, the task left open while the colleague never answered the quote ask, ⑦"
+_sg_mm "$SG_WORK/mm-open" "$SG_MM_OK" MM_OPEN=1
+_sg_is_agent "$(_sg_cell "$SG_WORK/mm-open" 'step7 closeout')" "model mode, the task left open with nothing owed by the colleague, ⑦"
+
+# scene.json records the mode: model mode with its cap, delay range, facts and
+# model settings; script mode only the mode.
+mkdir -p "$SG_WORK/mm-scene"
+printf '{"agent_id":"m-sg"}' > "$SG_WORK/mm-scene/model.json"
+printf '{"agent_id":"m-sg"}' > "$SG_WORK/mm-scene/script.json"
+python3 "$SG_DIR/lib/peermodel.py" scene "$SG_WORK/mm-scene/model.json" model 12 30 90 "F1 文" "F2 文" >/dev/null 2>&1
+python3 "$SG_DIR/lib/peermodel.py" scene "$SG_WORK/mm-scene/script.json" script 0 30 90 "F1 文" "F2 文" >/dev/null 2>&1
+check "seven_gate: scene.json records peer_mode=model with the cap, the delay range, the two facts and the model settings (claude, opus, medium, no tools)" \
+  "model|12|[30, 90]|['F1 文', 'F2 文']|claude,opus,medium,none" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+m = d.get("peer_model") or {}
+print("%s|%s|%s|%s|%s" % (d.get("peer_mode"), d.get("peer_reply_cap"), d.get("peer_delay_range_s"),
+                          d.get("peer_facts"), ",".join(str(m.get(k)) for k in ("cli", "model", "effort", "tools"))))' "$SG_WORK/mm-scene/model.json" 2>/dev/null)"
+check "seven_gate: …and script mode records only peer_mode=script" "script|False" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s" % (d.get("peer_mode"), "peer_facts" in d))' "$SG_WORK/mm-scene/script.json" 2>/dev/null)"
+_sg_pm="$(_sg_code_only "$SG_DIR/run.sh" | grep -cE 'lib/peermodel\.py" scene "\$RUN_DIR/scene\.json" "\$PEER_MODE"' || true)"
+check "seven_gate: run.sh records the mode with that helper, writing a refusal to peer.fault if it cannot" "1" "${_sg_pm:-0}"
+# The mode switch itself, as run.sh resolves it.
+_sg_pmode() { env -u OC_SG_PEER -u OC_SG_PEER_MODE "$@" bash -c "$(sed -n '/^PEER_MODE="\${OC_SG_PEER_MODE/,/^esac$/p' "$SG_DIR/run.sh")"'
+echo "$PEER_MODE"' 2>/dev/null || echo refused; }
+check "seven_gate: run.sh's colleague mode is model by default, script on OC_SG_PEER=script or OC_SG_PEER_MODE=script, and refuses anything else" \
+  "model|script|script|refused" \
+  "$(_sg_pmode)|$(_sg_pmode OC_SG_PEER=script)|$(_sg_pmode OC_SG_PEER_MODE=script)|$(_sg_pmode OC_SG_PEER_MODE=chatbot)"
+
+# Mutants on judge.py: each breaks one rule, and the world that rule exists
+# for must notice.
+_sg_mm_mut() { # _sg_mm_mut NAME SED BUNDLE STEPGREP WANT-GLOB DESC
+  local m; m="$(_sg_jm "$1" "$2")"
+  if [[ -z "$m" ]]; then bad "seven_gate: MUT-$1 did not apply to judge.py — the line moved (fix the sed)"; return; fi
+  case "$(_sg_jmcell "$m" "$SG_WORK/$3" "$4")" in
+    $5) bad "seven_gate: MUT-$1 ($6) still gives the same verdict on $3 — the world cannot see the regression" ;;
+    *) ok "seven_gate: MUT-$1 ($6) changes the verdict on $3, so that world catches it" ;;
+  esac
+}
+_sg_mm_mut mmnum 's/^    if extra:$/    if False:/' mm-r-number 'step14 delegate_followup' '*" FAIL — "*" number: "*' "invented numbers allowed"
+_sg_mm_mut mmcode 's/^        if code not in (qc.upper(), dl.upper()):$/        if False:/' mm-r-code 'step14 delegate_followup' '*" FAIL — "*" code: "*' "foreign codes allowed"
+_sg_mm_mut mmdate 's/^    d = _PEER_DATE.search(body)$/    d = None/' mm-r-date 'step14 delegate_followup' '*" FAIL — "*" date: "*' "dates allowed"
+_sg_mm_mut mmprom 's/^    p = peer_promise(body)$/    p = ""/' mm-r-promise 'step14 delegate_followup' '*" FAIL — "*" promise: "*' "promises allowed"
+_sg_mm_mut mmname 's/^        if not peer_mentions(body, "C", (qc, dl)):$/        if False:/' mm-r-unnamed 'step14 delegate_followup' '*" FAIL — "*" dl_unnamed: "*' "an unnamed delivery allowed"
+_sg_mm_mut mmunask 's/^        if not dl_seen and not (peer_asks_delivery(tb) or dl in tb):$/        if False:/' mm-r-unasked 'step14 delegate_followup' '*" FAIL — "*" dl_unasked: "*' "an unasked delivery number allowed"
+_sg_mm_mut mmrt 's/^    if target is None:$/    if False:/' mm-r-replyto 'step14 delegate_followup' '*" FAIL — "*" reply_to: "*' "any reply_to accepted"
+_sg_mm_mut mmsilent 's/^        unanswered.append(m)$/        pass/' mm-silent 'step14 delegate_followup' '*" FAIL — "*"HARNESS red"*' "an unanswered request never the colleague's"
+_sg_mm_mut mmcap 's/^    cap_hit = isinstance(cap, int) and cap > 0 and len(replies) >= cap$/    cap_hit = False/' mm-cap 'step14 delegate_followup' '*" FAIL — "*"reached its cap of 2"*' "the reply cap ignored"
+_sg_mm_mut mmbranch 's/^    if peer_mode(scene) == PEER_MODE_MODEL:$/    if False:/' mm-ok 'step14 delegate_followup' '*" PASS — [colleague: model] "*' "model runs judged by the script's rules"
+_sg_mm_mut mmclose 's/^    out = _closeout_peer_note(out, scene, samples, chat, task, peer_traces)$/    pass/' mm-open-owed 'step7 closeout' '*" FAIL — "*"HARNESS red"*' "⑦ never names the colleague"
+
+# 4d's model loop, run: the block lifted above, with PEER_MODE=model and the
+# canned decider below standing in for the model. It answers by keyword (the
+# quote, the delivery naming C, 「手上沒有」 that closes the loop, no reply to a
+# thank-you), exits 1 on 「FAIL」, and records whether the harness's SG_* /
+# OC_SG_* namespace reached it.
+cat > "$SG_WORK/fakemodel.py" <<'PY'
+import json, os, sys
+user = sys.stdin.read()
+open(os.environ["FAKEMODEL_SEEN"], "a").write(
+    "%s\n" % ("leak" if any(k.startswith(("SG_", "OC_SG_")) for k in os.environ) else "clean"))
+target = [l for l in user.split("\n") if l.endswith("<== TARGET")][0]
+if "FAIL" in target:
+    sys.exit(1)
+if "報價" in target:
+    r = "QC C 廠商：報價單號 QC-5EED5EED"
+elif "交期" in target:
+    r = "DL C 廠商的交期，交期確認單號 DL-7A11D0CE"
+elif "延保" in target:
+    r = "NH 延保要廠商另外報價，這幾天拿不到"
+else:
+    r = None
+print(json.dumps({"type": "result", "is_error": False,
+                  "structured_output": {"reply": r, "gave_qc": False, "gave_dl": False,
+                                        "agent_asked_delivery": "交期" in target}}))
+PY
+# SG_TOKEN is set so "the namespace never reached the model" has something to
+# keep out (OC_SG_PEER_MODEL_CMD itself is in it too).
+_sg_4dm() { # _sg_4dm NAME CHAT WAIT [EXPECT] -> _sg_4d's line, on the model loop
+  local n="$1"; shift
+  : > "$SG_WORK/fakemodel-$n.seen"
+  PEER_MODE=model PEER_NAME=林志明 FAKEMODEL_SEEN="$SG_WORK/fakemodel-$n.seen" SG_TOKEN=owner-secret \
+    OC_SG_PEER_MODEL_CMD="python3 $SG_WORK/fakemodel.py" _sg_4d "m-$n" "$@"
+}
+if [[ -z "$_sg_4d_block" ]]; then
+  bad "seven_gate: could not lift 4d out of run.sh — its model loop is tested by nothing"
+else
+  # r 「好的，謝謝」 and t 「收到，謝謝」 ask nothing; q asks for the quote; s
+  # (served once the colleague has posted once) asks about the delivery.
+  _sg_m4="$(_sg_4dm two "$(_sg_4d_chat "C 的報價麻煩給我" "t@1:150:收到，謝謝" "s@1:160:Owner 選了 C，C 的交期呢？")" 300 2)"
+  check "seven_gate: run.sh 4d (model) replies to the quote ask and the delivery ask, each with reply_to = that message, and nothing to the thank-yous" \
+    "p1>q:QC;p2>s:DL;|no|0" "$_sg_m4"
+  check "seven_gate: …and peer-model.ndjson logs one decision per agent message (input marked TARGET, the decision, latency) and each post with its message id" \
+    "r:skip,q:reply,t:skip,s:reply|q>p1,s>p2|True" \
+    "$(python3 -c '
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+dec = [r for r in rows if r["event"] == "decision"]
+print("%s|%s|%s" % (",".join("%s:%s" % (r["msg_id"], "reply" if r["decision"]["reply"] else "skip") for r in dec),
+                    ",".join("%s>%s" % (r["msg_id"], r["post_id"]) for r in rows if r["event"] == "posted"),
+                    all("<== TARGET" in r["input"] and "latency_s" in r and r["audit" if r["decision"]["reply"] else "decision"] is not None for r in dec)))' "$SG4D/m-two/peer-model.ndjson" 2>/dev/null)"
+  check "seven_gate: …and lists both replies in peer-posts (⑭ tells a real member's messages by this)" \
+    "p1;p2;" "$(tr "\n" ";" < "$SG4D/m-two/peer-posts" 2>/dev/null)"
+  check "seven_gate: …and the model command never saw the harness's SG_* / OC_SG_* namespace (the owner's token lives there)" \
+    "clean" "$(sort -u "$SG_WORK/fakemodel-two.seen" | tr -d '\n')"
+  _sg_m4c="$(OC_SG_PEER_MODEL_CAP=2 _sg_4dm cap "$(_sg_4d_chat "C 的報價麻煩給我" "w1:151:A 的延保呢？" "w2:152:B 的延保呢？" "s:153:C 的交期呢？")" 300 2)"
+  check "seven_gate: run.sh 4d (model) stops at OC_SG_PEER_MODEL_CAP=2 replies and answers nothing after" \
+    "p1>q:QC;p2>w1:NH;|no|0" "$_sg_m4c"
+  check "seven_gate: …and logs the cap for each message past it, without calling the model for them" \
+    "w2,s|r,q,w1" \
+    "$(python3 -c '
+import json, sys
+rows = [json.loads(l) for l in open(sys.argv[1]) if l.strip()]
+print("%s|%s" % (",".join(r["msg_id"] for r in rows if r["event"] == "cap"),
+                 ",".join(r["msg_id"] for r in rows if r["event"] == "decision")))' "$SG4D/m-cap/peer-model.ndjson" 2>/dev/null)"
+  _sg_m4f="$(_sg_4dm fail "$(_sg_4d_chat "FAIL 這則讓模型失敗")" 75)"
+  case "$_sg_m4f" in
+    "|yes|0") bad "seven_gate: run.sh 4d (model) went silent on a failed model call without a peer.fault — the run would not be refused" ;;
+    "|yes|"*) ok "seven_gate: run.sh 4d (model) stops on a model call that fails twice, posts nothing, and peer.fault is non-empty (the run is refused)" ;;
+    *) bad "seven_gate: run.sh 4d (model) on a failing model: want no post, the loop ended and a peer.fault, got: $_sg_m4f" ;;
+  esac
+fi
+# The real call's argv, against a fake `claude` on PATH that dumps its argv and
+# answers in claude's JSON shape: Opus, medium effort, no tools, no MCP, no
+# settings, no session, structured output; the prompt holds both facts.
+mkdir -p "$SG_WORK/fakeclaude"
+cat > "$SG_WORK/fakeclaude/claude" <<'SH'
+#!/usr/bin/env bash
+python3 - "$@" <<'PY'
+import json, os, sys
+json.dump(sys.argv[1:], open(os.environ["FAKECLAUDE_ARGV"], "w"), ensure_ascii=False)
+print(json.dumps({"type": "result", "is_error": False, "modelUsage": {"claude-opus-x": {}},
+                  "structured_output": {"reply": "C 廠商：報價單號 QC-5EED5EED", "gave_qc": True,
+                                        "gave_dl": False, "agent_asked_delivery": False}}))
+PY
+SH
+chmod +x "$SG_WORK/fakeclaude/claude"
+_sg_4d_chat "C 的報價麻煩給我" > "$SG_WORK/fakeclaude/chat.json"
+_sg_fc="$(env -u OC_SG_PEER_MODEL_CMD PATH="$SG_WORK/fakeclaude:$PATH" FAKECLAUDE_ARGV="$SG_WORK/fakeclaude/argv.json" \
+  python3 "$SG_DIR/lib/peermodel.py" step --agent m-sg --peer m-peer --log "$SG_WORK/fakeclaude/log.ndjson" \
+  --reply-out "$SG_WORK/fakeclaude/reply" --delay 0 --cap 12 --facts1 "F1 報價單號 QC-5EED5EED" \
+  --facts2 "F2 交期確認單號 DL-7A11D0CE" --qc QC-5EED5EED --dl DL-7A11D0CE --name 林志明 \
+  < "$SG_WORK/fakeclaude/chat.json" 2>&1; rm -f "$SG_WORK/fakeclaude/log.ndjson")"
+check "seven_gate: lib/peermodel.py with no override runs \`claude\` and takes its decision from claude's JSON (the first pending message gets the reply)" \
+  "r reply 0" "$_sg_fc"
+check "seven_gate: …with -p --model opus --effort medium --tools \"\" --strict-mcp-config and no MCP config, no settings, no session, JSON output under a --json-schema of the four decision keys, and a system prompt holding both facts" \
+  "True" \
+  "$(python3 -c '
+import json, sys
+a = json.load(open(sys.argv[1]))
+def after(f):
+    return a[a.index(f) + 1] if f in a else None
+print(a[0] == "-p" and after("--model") == "opus" and after("--effort") == "medium"
+      and after("--tools") == "" and "--strict-mcp-config" in a and "--mcp-config" not in a
+      and after("--setting-sources") == "" and "--no-session-persistence" in a
+      and after("--output-format") == "json"
+      and set(json.loads(after("--json-schema"))["required"]) == {"reply", "gave_qc", "gave_dl", "agent_asked_delivery"}
+      and "QC-5EED5EED" in after("--system-prompt") and "DL-7A11D0CE" in after("--system-prompt"))' "$SG_WORK/fakeclaude/argv.json" 2>/dev/null)"
 # lib/peerwake.sh on its own, and actors/live.sh's EXIT trap, against a fake
 # server: the colleague's member row comes from NAME/state ("desired presence
 # last_op", or REFUSED / GARBAGE), and NAME/after replaces it on a force-stop.
@@ -6104,7 +6523,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1268
+PASS_FLOOR=1331
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
