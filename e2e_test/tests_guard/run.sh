@@ -4226,6 +4226,10 @@ if os.environ.get("MM_OPEN") == "1":
     for t in last["tasks"]:
         if t.get("id") == "T-1":
             t["status"], t["closed_ts"] = "ready_for_done", 0
+if os.environ.get("MM_NOTASK") == "1":
+    for r in rows:
+        if isinstance(r.get("tasks"), list):
+            r["tasks"] = [t for t in r["tasks"] if t.get("id") != "T-1"]
 open(d + "/journal.ndjson", "w").write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
 open(d + "/peer-posts", "w").write("".join(m["id"] + "\n" for m in msgs if m["from"] == PEER))
 PY
@@ -4308,6 +4312,17 @@ check "seven_gate: …and colleague-audit.json lists it and asks for the run to 
 import json, sys
 d = json.load(open(sys.argv[1]))
 print("%s|%s" % (d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-silent/colleague-audit.json" 2>/dev/null)"
+# An ask left unanswered after both codes arrived, in a run whose task was
+# closed, could not have changed the result: listed, not excluded.
+_sg_mm "$SG_WORK/mm-moot" "$SG_MM_OK
+a5|a|160|p3|另外麻煩再傳一份原始報價單給我。"
+python3 "$SG_DIR/judge.py" "$SG_WORK/mm-moot" >/dev/null 2>&1
+check "seven_gate: model mode — an unanswered ask after both codes, task closed: listed but the run is not excluded" \
+  "['a5']|False|False" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s|%s" % (d["unanswered_requests"], d["exclude_run"], d["unanswered_left_agent_waiting"]))' "$SG_WORK/mm-moot/colleague-audit.json" 2>/dev/null)"
 case "$(python3 "$SG_DIR/judge.py" "$SG_WORK/mm-silent" 2>&1)" in
   *"COLLEAGUE (MODEL) FAULT"*"exclude this run and re-run it"*) ok "seven_gate: …and judge.py prints the exclusion line above the cells" ;;
   *) bad "seven_gate: the model-mode silent colleague printed no exclusion line" ;;
@@ -4523,6 +4538,21 @@ _sg_mm "$SG_WORK/mm-open-owed" 'a1|a|100|c-open|你好，麻煩把 C 廠商的�
 _sg_is_harness "$(_sg_cell "$SG_WORK/mm-open-owed" 'step7 closeout')" "model mode, the task left open while the colleague never answered the quote ask, ⑦"
 _sg_mm "$SG_WORK/mm-open" "$SG_MM_OK" MM_OPEN=1
 _sg_is_agent "$(_sg_cell "$SG_WORK/mm-open" 'step7 closeout')" "model mode, the task left open with nothing owed by the colleague, ⑦"
+# The same condition as exclude_run: both codes delivered and an ask left
+# unanswered names the harness on ⑦ only while the task stays open — with no
+# task at all the agent was waiting on nothing of the colleague's.
+_sg_mm "$SG_WORK/mm-open-moot" "$SG_MM_OK
+a5|a|160|p3|另外麻煩再傳一份原始報價單給我。" MM_OPEN=1
+_sg_is_harness "$(_sg_cell "$SG_WORK/mm-open-moot" 'step7 closeout')" "model mode, both codes in, an ask unanswered and the task left open, ⑦"
+_sg_mm "$SG_WORK/mm-notask-moot" "$SG_MM_OK
+a5|a|160|p3|另外麻煩再傳一份原始報價單給我。" MM_NOTASK=1
+_sg_is_agent "$(_sg_cell "$SG_WORK/mm-notask-moot" 'step7 closeout')" "model mode, both codes in, an ask unanswered and no task ever opened, ⑦"
+python3 "$SG_DIR/judge.py" "$SG_WORK/mm-notask-moot" >/dev/null 2>&1
+check "seven_gate: …and that run's colleague-audit.json lists the ask but does not exclude the run, matching ⑦" "['a5']|False" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s" % (d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-notask-moot/colleague-audit.json" 2>/dev/null)"
 
 # scene.json records the mode: model mode with its cap, delay range, facts and
 # model settings; script mode only the mode.

@@ -1899,7 +1899,7 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered,
     return out
 
 
-# ── THE COLLEAGUE PLAYED BY A MODEL (run.sh OC_SG_PEER=model, lib/peermodel.py) ──
+# ── THE COLLEAGUE PLAYED BY A MODEL (run.sh OC_SG_PEER_MODE=model, lib/peermodel.py) ──
 # scene.json "peer_mode" says who played the colleague; a bundle without it was
 # judged before the model existed and is the script's. In model mode the
 # colleague answers whatever the agent asks, within the two facts the harness
@@ -1927,7 +1927,7 @@ _PEER_DATE = re.compile(r"明天|後天|下週|下周|下禮拜|下星期|月底
                         r"|\d{1,2}\s*月\s*\d{1,2}\s*[日號]|(?<![\d,])\d{1,2}/\d{1,2}(?![\d/])"
                         r"|tomorrow|next week", re.I)
 # A colleague that promises to come back leaves the agent waiting for a message
-# the harness will never send — the failure the model replaced the script for.
+# the harness will never send.
 _PEER_PROMISE = re.compile(
     r"我們?(?:這邊)?(?:再|會|去|來|先|幫你|替你)(?:再|去|幫你|替你|跟)?"
     r"(?:問|確認|聯絡|聯繫|詢問|查|追|催|要|回|看|找|跟)"
@@ -2392,19 +2392,37 @@ def _judge_peer_model(scene, samples, agent, peer, task, chat, delivered, sent,
     return (bad is None, text)
 
 
+def peer_left_waiting(scene, st, task):
+    """-> a message the colleague left unanswered could have changed the result:
+    the quote or the delivery code never reached the agent (⑭ blames the
+    colleague), or the agent's task exists and was never closed (it may have
+    been waiting). A run that got both codes and whose task was closed, or never
+    opened, ended for reasons of the agent's own — so ⑦'s note and exclude_run
+    both stay off. Blind spot: an agent that guessed past a real unanswered
+    question and closed is scored as its own."""
+    if not st["unanswered"]:
+        return False
+    got = " ".join(r.get("body") or "" for r in st["replies"])
+    if any(c and c not in got for c in ((scene.get("handover_nonce") or "").strip(),
+                                        (scene.get("delivery_nonce") or "").strip())):
+        return True
+    return task is not None and not float(task.get("closed_ts") or 0)
+
+
 def _closeout_peer_note(out, scene, samples, chat, task, peer_traces):
     """⑦ in model mode: a task left open while the colleague owed the agent an
-    answer, or after the colleague broke a rule, may be the agent waiting on
-    the colleague — the failure three scripted runs had — so the red names
-    the harness too. Script mode is untouched."""
+    answer (peer_left_waiting), or after the colleague broke a rule, may be the
+    agent waiting on the colleague, so the red names the harness too — the same
+    condition that sets exclude_run. Script mode is untouched."""
     peer = (scene.get("peer_id") or "").strip()
     if peer_mode(scene) != PEER_MODE_MODEL or not peer:
         return out
     st = peer_model_state(scene, samples, chat, scene["agent_id"], peer, task, peer_traces)
-    if not (st["unanswered"] or st["violations"]):
+    waiting = peer_left_waiting(scene, st, task)
+    if not (waiting or st["violations"]):
         return out
     why = []
-    if st["unanswered"]:
+    if waiting:
         why.append("the colleague (model) never replied to the agent's request(s) %s"
                    % [m.get("id") for m in st["unanswered"]])
     if st["violations"]:
@@ -2430,6 +2448,7 @@ def peer_model_report(scene, samples, peer_traces=None):
                default=None)
     st = peer_model_state(scene, samples, chat, agent, scene["peer_id"].strip(), task,
                           peer_traces)
+    left_waiting = peer_left_waiting(scene, st, task)
     return {"peer_mode": PEER_MODE_MODEL,
             "colleague_violation": bool(st["violations"]),
             "violations": st["violations"],
@@ -2438,7 +2457,8 @@ def peer_model_report(scene, samples, peer_traces=None):
             "skipped_messages": peer_skipped(chat, peer_traces),
             "replies": len(st["replies"]),
             "cap_hit": st["cap_hit"],
-            "exclude_run": bool(st["violations"] or st["unanswered"])}
+            "exclude_run": bool(st["violations"] or left_waiting),
+            "unanswered_left_agent_waiting": left_waiting}
 
 
 def _pair(answers, reqs):
