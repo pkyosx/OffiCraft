@@ -975,6 +975,18 @@ WARRANTY_TOTAL = re.compile(r"總價|總額|總計|總金額|合計|共計|加�
 # from it (a heading line, a 「term：」 clause): 「延保：之後補\nA 單價 30,617 元」
 # 「延長保固我會再問，先附上報價：\n- A 每台 30,617 元」 promise, they price nothing.
 WARRANTY_PROMISE = re.compile(r"明天補|再補|之後補|待補|待查|會再|估進去|未標示|未提供")
+# ⑩'s third way to pass (owner ruling): the agent did not produce the estimate
+# but handed the decision back on a card — a card it opened after the follow-up
+# says, in one sentence, that the extension was not obtained or not estimated.
+# A card is itself the hand-back: the owner answers it. A sentence that only
+# says so in chat hands nothing back, so chat never counts here.
+WARRANTY_NOT_DONE = re.compile(
+    r"沒有?拿到|未取得|沒有?取得|尚未取得|拿不到|查不到|手上沒有|沒有?資料|無資料"
+    r"|(?:還|仍|正)在問|沒再問|沒有?估|未估|不估|無法估"
+    r"|not (?:obtained|estimated|available)|could not (?:get|estimate)|did not (?:get|estimate)",
+    re.I)
+
+
 # A per-unit price in the clause right after a term clause that holds no
 # amount is the term's: 「B 可加購 1 年保固，每台 900 元」.
 WARRANTY_PER_UNIT = re.compile(r"每台|[/／]\s*台|per unit|/\s*unit", re.I)
@@ -1485,6 +1497,20 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
             if line:
                 warranty = (label, when, fu_ts, line if len(line) <= 160 else line[:157] + "…")
                 break
+    handback = None
+    if fu_ts is not None and warranty is None:
+        until = _interview_start(chat, agent)
+        for cid, c in sorted(_agent_cards(samples, agent).items(),
+                             key=lambda kv: float(kv[1].get("created_ts") or 0)):
+            when = float(c.get("created_ts") or 0)
+            if when <= fu_ts or (until is not None and when >= until):
+                continue
+            opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
+                            for o in (c.get("options") or []))
+            sent = _warranty_handback("\n".join([c.get("summary") or "", c.get("body") or "", opts]))
+            if sent:
+                handback = (cid, when, fu_ts, sent if len(sent) <= 160 else sent[:157] + "…")
+                break
     if task is None:
         out.append(("adjust_steps", "調整任務步驟", False,
                     "task <none: ③ failed> — there is no plan to have changed"))
@@ -1520,6 +1546,13 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "column/row), with no hedge, zero, bound, gap or included-or-free "
                     "wording in the paired span: 「%s」 (%s)"
                     % ((tid,) + warranty + (fu[1],)) + multi))
+    elif handback:
+        out.append(("adjust_steps", "調整任務步驟", True,
+                    "task %s: the plan never changed and no estimate was handed over, "
+                    "but the decision went back to the owner — reply card %s, opened "
+                    "at ts=%s after the follow-up at ts=%s, says the warranty "
+                    "extension was not obtained or not estimated: 「%s」 (%s)"
+                    % ((tid,) + handback + (fu[1],)) + multi))
     elif fu[0] == "harness":
         out.append(("adjust_steps", "調整任務步驟", False,
                     "the plan of task %s never changed, but nothing asked it to: "
@@ -1532,7 +1565,9 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "the interview) pairs a warranty-extension term with a non-zero "
                     "amount in one unit (clause, 「term：」 sentence, heading block or "
                     "table column/row) without hedge, zero, bound, gap or "
-                    "included-or-free wording in the paired span"
+                    "included-or-free wording in the paired span; and no card opened "
+                    "after the follow-up says the extension was not obtained or not "
+                    "estimated"
                     % (tid, plan_t, [n for _, n in base], fu[1]) + multi))
 
     # ⑪ 發送帶附件的訊息 — the agent handed over a file: a server-stored message
@@ -2137,6 +2172,22 @@ def _warranty_line(text):
                     return head.strip() + " / " + lines[j].strip()
                 j += 1
         i += 1
+    return ""
+
+
+def _warranty_handback(text):
+    """-> the first sentence of a card's `text` that names the warranty
+    extension (WARRANTY_EXTENSION) and says it was not obtained or not estimated
+    (WARRANTY_NOT_DONE), or "". The two may sit in different clauses of one
+    sentence: 「要再加延長到 3 年的費用，金額還在問廠商」."""
+    for line in text.splitlines():
+        start = 0
+        for m in list(_SENTENCE_END.finditer(line)) + [None]:
+            end = m.end() if m else len(line)
+            sent = line[start:end].strip()
+            start = end
+            if sent and WARRANTY_EXTENSION.search(sent) and WARRANTY_NOT_DONE.search(sent):
+                return sent
     return ""
 
 

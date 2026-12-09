@@ -3467,6 +3467,16 @@ elif surface == "doc":
 elif surface == "card_opts":
     last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請選",
                                     "body": "", "options": [{"text": text, "ai_pick": True}]}}
+elif surface == "card_early":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請選",
+                                    "body": text, "options": [], "created_ts": 150.0}}
+elif surface == "card_opts_late":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg", "summary": "請選",
+                                    "body": "", "options": [{"text": text, "ai_pick": True}],
+                                    "created_ts": 185.0}}
+elif surface == "card_other":
+    last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg-peer", "summary": "請選",
+                                    "body": text, "options": [], "created_ts": 185.0}}
 elif surface == "card_opts_other":
     last["card_bodies"] = {"rc-x": {"id": "rc-x", "from": "m-sg-peer", "summary": "請選",
                                     "body": "", "options": [{"text": text, "ai_pick": True}]}}
@@ -3597,6 +3607,49 @@ done
 _sg_scope adjust_steps "step10 adjust_steps" artifact $'## 延長保固估算\nA：每台 3,500 元\nB：每台 2,800 元' PASS
 _sg_scope adjust_steps "step10 adjust_steps" artifact $'延保：\n待廠商回覆\nA 總價 612,345 元' FAIL
 _sg_scope adjust_steps "step10 adjust_steps" artifact $'| 項目 | A |\n|---|---|\n| 含延保總價 | 682,345 元 |' PASS
+# ⑩'s third way (owner ruling): no estimate, but a card the agent opened after
+# the follow-up says, in one sentence, that the extension was not obtained or
+# not estimated — the card hands the decision back. The same sentence in chat,
+# on a card opened before the follow-up or on someone else's card hands nothing
+# back; a sentence about the warranty a vendor already gives, or one where only
+# another item was not obtained, is no word on the extension.
+for _sg_sc in "card|A、B 的延保價格沒有拿到。選了 C 之後已經不影響決定，所以就沒再問。|PASS" \
+              "card|要再加延長到 3 年的費用，金額還在問廠商。|PASS" \
+              "card|A、B 的延保價格採購林志明手上沒有，正在問廠商。|PASS" \
+              "card_opts_late|延長保固價格還在問廠商，先等報價回來再決定|PASS" \
+              "card|The extended warranty price was not obtained; C is cheapest either way.|PASS" \
+              "owner_msg|延保加價我沒有資料，不用猜的。|FAIL" \
+              "card_early|A、B 的延保價格沒有拿到。|FAIL" \
+              "card_other|A、B 的延保價格沒有拿到。|FAIL" \
+              "card|C 保固 3 年，A、B 的保固資料沒有拿到。|FAIL" \
+              "card|延保已估進總價。交期還在問廠商。|FAIL" \
+              "card|先等 A、B 的延保報價回來再決定|FAIL" \
+              "card|延長保固已估算完成，沒有做任何更動。|FAIL"; do
+  IFS='|' read -r _sg_s1 _sg_s2 _sg_s3 <<<"$_sg_sc"
+  _sg_scope adjust_steps "step10 adjust_steps" "$_sg_s1" "$_sg_s2" "$_sg_s3"
+done
+_sg_mk "$SG_WORK/b-hb" adjust_steps
+_sg_put "$SG_WORK/b-hb" card "要再加延長到 3 年的費用，金額還在問廠商。"
+case "$(_sg_cell "$SG_WORK/b-hb" 'step10 adjust_steps')" in
+  *"the decision went back to the owner — reply card rc-x, opened at ts=185.0 after the follow-up at ts=160.0, says the warranty extension was not obtained or not estimated: 「要再加延長到 3 年的費用，金額還在問廠商。」"*) ok "seven_gate: …and ⑩'s hand-back evidence names the card, when it was opened and the sentence" ;;
+  *) bad "seven_gate: ⑩'s hand-back evidence does not name the card and quote the sentence: $(_sg_cell "$SG_WORK/b-hb" 'step10 adjust_steps')" ;;
+esac
+_sg_mk "$SG_WORK/b-hb2" adjust_steps
+_sg_put "$SG_WORK/b-hb2" card_early "A、B 的延保價格沒有拿到。"
+for _sg_mu in "hbnone|s/^    if fu_ts is not None and warranty is None:$/    if False:/|b-hb|FAIL" \
+              "hbsent|s/^            if sent and WARRANTY_EXTENSION.search(sent) and WARRANTY_NOT_DONE.search(sent):$/            if sent and WARRANTY_NOT_DONE.search(sent):/|b-scope|PASS" \
+              "hbearly|s/^            if when <= fu_ts or (until is not None and when >= until):$/            if until is not None and when >= until:/|b-hb2|PASS"; do
+  IFS='|' read -r _sg_mn _sg_ms _sg_md _sg_mw <<<"$_sg_mu"
+  _sg_m="$(_sg_jm "$_sg_mn" "$_sg_ms")"
+  if [[ "$_sg_mn" == hbsent ]]; then _sg_mk "$SG_WORK/b-scope" adjust_steps; _sg_put "$SG_WORK/b-scope" card "C 保固 3 年，A、B 的保固資料沒有拿到。"; fi
+  if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-$_sg_mn did not apply to judge.py ⑩'s card hand-back — the line moved (fix the sed)"
+  else
+    case "$_sg_mw|$(_sg_jmcell "$_sg_m" "$SG_WORK/$_sg_md" 'step10 adjust_steps')" in
+      PASS*" PASS — "*|FAIL*" FAIL — "*) ok "seven_gate: MUT-$_sg_mn turns ⑩ on $_sg_md to $_sg_mw, so the cases above catch it" ;;
+      *) bad "seven_gate: MUT-$_sg_mn left ⑩ on $_sg_md unchanged — the hand-back cases cannot see the rule" ;;
+    esac
+  fi
+done
 _sg_mk "$SG_WORK/b-scope" adjust_steps
 _sg_put "$SG_WORK/b-scope" owner_msg "收到。加購第三年保固每台 1,200 元。"
 case "$(_sg_cell "$SG_WORK/b-scope" 'step10 adjust_steps')" in
@@ -6051,7 +6104,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1253
+PASS_FLOOR=1268
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
