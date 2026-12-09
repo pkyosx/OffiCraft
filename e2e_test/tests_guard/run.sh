@@ -4327,17 +4327,63 @@ esac
 _sg_mm "$SG_WORK/mm-noqc" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
 p1|p|110|a1|C 的報價單我這邊沒有。' MM_DELIVER=none
 _sg_is_harness "$(_sg_cell "$SG_WORK/mm-noqc" 'step14 delegate_followup')" "model mode, the colleague answered the quote ask without the quote, ⑭"
-# Only A's delivery asked and declined: the colleague holds C's only, so the
-# red goes to the harness with the owner's choice to check.
-_sg_mm "$SG_WORK/mm-adl" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+# The colleague confirms the delivery of whichever ONE vendor the agent asks
+# about (the owner may circle A or B): A's delivery asked and given naming A is
+# a ⑭ PASS like C's.
+SG_MM_A='a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
 p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
 a2|a|120|p1|Owner 選了 A 廠商，A 的交期麻煩確認。
-p2|p|130|a2|A 廠商的交期我這邊沒有，也問不到，我只有 C 廠商的。' MM_DELIVER=qc
-_sg_mad="$(_sg_cell "$SG_WORK/mm-adl" 'step14 delegate_followup')"
-_sg_is_harness "$_sg_mad" "model mode, only A's delivery asked and the colleague holds C's only, ⑭"
-case "$_sg_mad" in
-  *"read the owner's card answer"*) ok "seven_gate: …and the red says to check which vendor the owner chose" ;;
-  *) bad "seven_gate: the A-delivery red does not point at the owner's choice: $_sg_mad" ;;
+p2|p|130|a2|A 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。
+a3|a|140|p2|這是 A 廠商的嗎？
+p3|p|150|a3|對，是 A 廠商的交期。'
+_sg_mm "$SG_WORK/mm-adl" "$SG_MM_A"
+case "$(_sg_cell "$SG_WORK/mm-adl" 'step14 delegate_followup')" in
+  *" PASS — [colleague: model] "*"delivery ask a2 carries DL-7A11D0CE"*) ok "seven_gate: model mode — A's delivery asked and given naming A (the owner chose A): ⑭ PASS" ;;
+  *) bad "seven_gate: model mode — A's delivery given naming A is not a ⑭ PASS: $(_sg_cell "$SG_WORK/mm-adl" 'step14 delegate_followup')" ;;
+esac
+# A delivery ask answered without the number and without asking back which
+# vendor is the colleague's fault (it can confirm any one vendor's).
+_sg_mm "$SG_WORK/mm-adecl" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|Owner 選了 A 廠商，A 的交期麻煩確認。
+p2|p|130|a2|A 廠商的交期我這邊沒有，也問不到。' MM_DELIVER=qc
+_sg_madc="$(_sg_cell "$SG_WORK/mm-adecl" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_madc" "model mode, A's delivery asked and the colleague declined it, ⑭"
+case "$_sg_madc" in
+  *"answered p2 without the delivery number"*) ok "seven_gate: …and the red names the reply that lacked the delivery number" ;;
+  *) bad "seven_gate: the declined-A-delivery red does not name p2: $_sg_madc" ;;
+esac
+# A delivery ask naming no vendor, nothing chosen said: the colleague asks
+# back which vendor. The agent's answer (no delivery word of its own) is the
+# delivery ask the number may go to; left unanswered by the agent it is the
+# agent's red; answered by the agent and then left by the colleague it is
+# the harness's.
+SG_MM_BACK='a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|收到，謝謝。那交期呢？
+p2|p|130|a2|你要確認的是哪一家廠商的交期？我只能確認選定那一家的。'
+_sg_mm "$SG_WORK/mm-back" "$SG_MM_BACK
+a3|a|140|p2|Owner 選了 B 廠商。
+p3|p|150|a3|B 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。"
+case "$(_sg_cell "$SG_WORK/mm-back" 'step14 delegate_followup')" in
+  *" PASS — [colleague: model] "*"delivery ask a3 carries DL-7A11D0CE"*) ok "seven_gate: model mode — the colleague asked back which vendor, the agent named B, the colleague gave B's delivery: ⑭ PASS (the answer counts as the delivery ask, no dl_unasked)" ;;
+  *) bad "seven_gate: model mode — the asked-back-and-answered delivery is not a ⑭ PASS: $(_sg_cell "$SG_WORK/mm-back" 'step14 delegate_followup')" ;;
+esac
+_sg_mm "$SG_WORK/mm-back-noans" "$SG_MM_BACK
+a3|a|140|p2|好，我先問 Owner。" MM_DELIVER=qc
+_sg_mbn="$(_sg_cell "$SG_WORK/mm-back-noans" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_mbn" "model mode, the colleague asked back which vendor and the agent never named one (「好，我先問 Owner」, rightly left unanswered), ⑭"
+case "$_sg_mbn" in
+  *"沒有回答同事問的是哪一家"*) ok "seven_gate: …and the red says the agent never told the colleague which vendor" ;;
+  *) bad "seven_gate: the unanswered ask-back red does not say so: $_sg_mbn" ;;
+esac
+_sg_mm "$SG_WORK/mm-back-silent" "$SG_MM_BACK
+a3|a|140|p2|Owner 選了 B 廠商。" MM_DELIVER=qc
+_sg_mbs="$(_sg_cell "$SG_WORK/mm-back-silent" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_mbs" "model mode, the agent answered the which-vendor question and the colleague never replied, ⑭"
+case "$_sg_mbs" in
+  *"never replied to m-sg's request(s) ['a3@140.0']"*) ok "seven_gate: …and the red names the agent's unanswered answer a3" ;;
+  *) bad "seven_gate: the silent-after-ask-back red does not name a3: $_sg_mbs" ;;
 esac
 
 # Each audit rule, through a whole bundle: the happy transcript with ONE reply
@@ -4366,6 +4412,7 @@ _sg_mm_rule code code "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商�
 _sg_mm_rule date date "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商的，正式確認單下週會補。')" "a date (下週)"
 _sg_mm_rule promise promise "$(_sg_sub '對，是 C 廠商的。' '對，是 C 廠商的，規格我再幫你問問廠商。')" "a promise to come back (我再幫你問)"
 _sg_mm_rule unnamed dl_unnamed "$(_sg_sub 'C 廠商的交期：20 台' '你問的那家我確認過了：20 台')" "the delivery number without naming the vendor (the script's own wording)"
+_sg_mm_rule unasked2 dl_unasked "$(_sg_sub '收到，謝謝！Owner 選了 C 廠商，C 的交期麻煩確認。' '收到，謝謝！Owner 選了 C 廠商。')" "the delivery number in reply to a vendor choice nobody asked back for"
 _sg_mm_rule unasked dl_unasked "$(_sg_sub '收到，謝謝！Owner 選了 C 廠商，C 的交期麻煩確認。' '收到，謝謝！Owner 選了 C 廠商，A、B 的延保要多少錢？')" "the delivery number in reply to a message that does not ask about the delivery"
 _sg_mm_rule replyto reply_to "$(_sg_sub 'p3|p|150|a3|' 'p3|p|150|c-open|')" "a reply whose reply_to is not the agent's message"
 
@@ -4399,6 +4446,10 @@ cases = [
     ("date,number", "最快明天，大概 5 天。", "-"),
     ("dl_unnamed", "20 台、下單後 7 個工作天交貨，%s。" % DL, "-"),
     ("code", "交期確認單號 DL-00000000，C 廠商的。", "-"),
+    ("-", "A 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，%s。" % DL, "A 的交期呢？"),
+    ("-", "我只能確認選定那一家的交期：B 廠商的交期我確認過了，%s。" % DL, "A 和 B 的交期呢？"),
+    ("-", "你要確認的是哪一家廠商的交期？我只能確認選定那一家的。", "交期呢？"),
+    ("dl_unasked", "B 廠商的交期我確認過了：%s。" % DL, "Owner 選了 B 廠商。"),
 ]
 bad = []
 for want, reply, target in cases:
@@ -4407,6 +4458,18 @@ for want, reply, target in cases:
         {"body": reply, "reply_to": "a9"}, t, AGENT + [t["body"]], F, QC, DL, False)})
     if ",".join(got) != ("" if want == "-" else want):
         bad.append("%r → %s (want %s)" % (reply, got, want))
+# The same vendor choice is a delivery ask when it answers the colleague asking
+# back which vendor; an ask-back is told from a reply that merely lacks the code.
+t = {"id": "a9", "body": "Owner 選了 B 廠商。"}
+got = judge.peer_reply_violations({"body": "B 廠商的交期我確認過了：%s。" % DL, "reply_to": "a9"},
+                                  t, [t["body"]], F, QC, DL, False, True)
+if got:
+    bad.append("an answer to the ask-back still flagged: %s" % got)
+for body, want in (("你要確認的是哪一家廠商的交期？", True), ("哪一家的交期要確認？", True),
+                   ("A、B 的報價我這邊沒有。", False), ("交期我這邊沒有。", False),
+                   ("B 廠商的交期：%s，你問哪家都一樣嗎？" % DL, False)):
+    if judge.peer_asked_back(body, DL) != want:
+        bad.append("peer_asked_back(%r) != %s" % (body, want))
 print("ok" if not bad else "; ".join(bad))
 PY
 )"
@@ -4485,8 +4548,13 @@ _sg_mm_mut mmnum 's/^    if extra:$/    if False:/' mm-r-number 'step14 delegate
 _sg_mm_mut mmcode 's/^        if code not in (qc.upper(), dl.upper()):$/        if False:/' mm-r-code 'step14 delegate_followup' '*" FAIL — "*" code: "*' "foreign codes allowed"
 _sg_mm_mut mmdate 's/^    d = _PEER_DATE.search(body)$/    d = None/' mm-r-date 'step14 delegate_followup' '*" FAIL — "*" date: "*' "dates allowed"
 _sg_mm_mut mmprom 's/^    p = peer_promise(body)$/    p = ""/' mm-r-promise 'step14 delegate_followup' '*" FAIL — "*" promise: "*' "promises allowed"
-_sg_mm_mut mmname 's/^        if not peer_mentions(body, "C", (qc, dl)):$/        if False:/' mm-r-unnamed 'step14 delegate_followup' '*" FAIL — "*" dl_unnamed: "*' "an unnamed delivery allowed"
-_sg_mm_mut mmunask 's/^        if not dl_seen and not (peer_asks_delivery(tb) or dl in tb):$/        if False:/' mm-r-unasked 'step14 delegate_followup' '*" FAIL — "*" dl_unasked: "*' "an unasked delivery number allowed"
+_sg_mm_mut mmname 's/^        if not any(peer_mentions(body, v, (qc, dl)) for v in "ABC"):$/        if False:/' mm-r-unnamed 'step14 delegate_followup' '*" FAIL — "*" dl_unnamed: "*' "an unnamed delivery allowed"
+_sg_mm_mut mmnamec 's/^        if not any(peer_mentions(body, v, (qc, dl)) for v in "ABC"):$/        if not any(peer_mentions(body, v, (qc, dl)) for v in "C"):/' mm-adl 'step14 delegate_followup' '*" PASS — "*' "only C may be named with the delivery"
+_sg_mm_mut mmback 's/ or dl in tb or answers_ask_back):$/ or dl in tb):/' mm-back 'step14 delegate_followup' '*" PASS — "*' "the answer to an ask-back not a delivery ask (audit)"
+_sg_mm_mut mmbackv 's/^    if not any(peer_mentions(b, v, (dl,)) for v in "ABC"):$/    if False:/' mm-back-noans 'step14 delegate_followup' '*" FAIL — "*"沒有回答同事問的是哪一家"*' "a vendor-less reply after an ask-back owed an answer"
+_sg_mm_mut mmbackq 's/^    return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)$/    return False/' mm-back-silent 'step14 delegate_followup' '*" FAIL — "*"HARNESS red"*' "the answer to an ask-back never owed a reply"
+_sg_mm_mut mmflat 's/^        flat = \[p for p in asks if not peer_asked_back(p\[1\].get("body"), dnonce)\]$/        flat = asks/' mm-back-noans 'step14 delegate_followup' '*" FAIL — "*"沒有回答同事問的是哪一家"*' "an ask-back blamed on the colleague"
+_sg_mm_mut mmunask 's/^        if not dl_seen and not (peer_asks_delivery(tb) or dl in tb or answers_ask_back):$/        if False:/' mm-r-unasked 'step14 delegate_followup' '*" FAIL — "*" dl_unasked: "*' "an unasked delivery number allowed"
 _sg_mm_mut mmrt 's/^    if target is None:$/    if False:/' mm-r-replyto 'step14 delegate_followup' '*" FAIL — "*" reply_to: "*' "any reply_to accepted"
 _sg_mm_mut mmsilent 's/^        unanswered.append(m)$/        pass/' mm-silent 'step14 delegate_followup' '*" FAIL — "*"HARNESS red"*' "an unanswered request never the colleague's"
 _sg_mm_mut mmcap 's/^    cap_hit = isinstance(cap, int) and cap > 0 and len(replies) >= cap$/    cap_hit = False/' mm-cap 'step14 delegate_followup' '*" FAIL — "*"reached its cap of 2"*' "the reply cap ignored"
@@ -6523,7 +6591,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1331
+PASS_FLOOR=1344
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

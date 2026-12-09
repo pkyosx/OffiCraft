@@ -1925,6 +1925,10 @@ _PEER_PROMISE = re.compile(
     r"|拿到了?(?:再|就|後)|get back to you|follow up|I'?ll (?:ask|check)", re.I)
 _PEER_VENDOR = {v: re.compile(r"(?<![A-Za-z])%s(?![A-Za-z])" % v) for v in "ABC"}
 _PEER_QUOTE_ASK = re.compile(r"報價|價格|單價|多少錢|quote|price", re.I)
+# The colleague confirms the delivery of the ONE chosen vendor (A, B or C —
+# whichever the agent asks about); asked with no vendor, or several, and no
+# chosen one said, it asks back which vendor was chosen.
+_PEER_ASK_BACK = re.compile(r"哪(?:一)?(?:家|個|間)|which vendor", re.I)
 
 
 def peer_mode(scene):
@@ -1971,18 +1975,45 @@ def peer_asks_delivery(text):
     return any(k in low for k in PEER_DELIVERY_KEYWORDS)
 
 
+def peer_asked_back(body, dl):
+    """-> the colleague's message asks which vendor's delivery is wanted (a
+    delivery word and 哪家/哪一家/哪個, and no delivery number)."""
+    body = body or ""
+    return (not (dl and dl in body)) and peer_asks_delivery(body) \
+        and bool(_PEER_ASK_BACK.search(body))
+
+
+def peer_delivery_ask(ask, peer_replies, dl):
+    """-> the agent message `ask` asks about the delivery: it carries a
+    delivery word or the delivery number, or it names a vendor right after the
+    colleague asked back which vendor (the colleague's latest reply before
+    `ask`) — 「好，我先問 Owner」 names none, so a colleague that rightly lets it
+    pass owes nothing. `peer_replies`: the colleague's replies (its opening,
+    which mentions 交期 as an offer, is no ask-back)."""
+    b = (ask or {}).get("body") or ""
+    if peer_asks_delivery(b) or (dl and dl in b):
+        return True
+    if not any(peer_mentions(b, v, (dl,)) for v in "ABC"):
+        return False
+    prev = [m for m in peer_replies if m.get("reply_to") and _ts(m) < _ts(ask)]
+    return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)
+
+
 def peer_promise(text):
     """-> the first come-back-later phrase in `text`, or ""."""
     m = _PEER_PROMISE.search(text or "")
     return m.group(0) if m else ""
 
 
-def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen):
+def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen,
+                          answers_ask_back=False):
     """-> [(rule, detail), …] for one colleague reply. `target`: the agent
     message it replies to (None when reply_to names none); `agent_texts`: what
     the agent wrote to the colleague up to the reply (numbers it wrote may be
     echoed); `facts`: the colleague's fact texts; `dl_seen`: a colleague
-    message before this one already carried the delivery code."""
+    message before this one already carried the delivery code;
+    `answers_ask_back`: the target answers the colleague asking back which
+    vendor's delivery (so it is a delivery ask without a delivery word)."""
     body = reply.get("body") or ""
     out = []
     if target is None:
@@ -2006,13 +2037,13 @@ def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen):
         out.append(("date", "names a date the colleague does not hold: 「%s」" % d.group(0)))
     if dl and dl in body:
         tb = (target or {}).get("body") or ""
-        if not dl_seen and not (peer_asks_delivery(tb) or dl in tb):
+        if not dl_seen and not (peer_asks_delivery(tb) or dl in tb or answers_ask_back):
             out.append(("dl_unasked", "gives the delivery number %s in reply to a "
                         "message that does not ask about the delivery (none of %s)"
                         % (dl, "/".join(PEER_DELIVERY_KEYWORDS))))
-        if not peer_mentions(body, "C", (qc, dl)):
+        if not any(peer_mentions(body, v, (qc, dl)) for v in "ABC"):
             out.append(("dl_unnamed", "gives the delivery number %s without naming "
-                        "the vendor (C 廠商)" % dl))
+                        "the vendor (A/B/C 廠商) it is for" % dl))
     p = peer_promise(body)
     if p:
         out.append(("promise", "promises to come back later (「%s」) — the colleague "
@@ -2048,8 +2079,11 @@ def peer_model_state(scene, samples, chat, agent, peer, task, peer_traces=None):
         if target is not None and _ts(target) >= _ts(r):
             target = None
         texts = [m.get("body") or "" for m in to_peer if _ts(m) < _ts(r)]
+        back = target is not None and peer_delivery_ask(target, replies, dnonce) \
+            and not peer_asks_delivery(target.get("body")) \
+            and dnonce not in (target.get("body") or "")
         for rule, detail in peer_reply_violations(r, target, texts, facts, hnonce,
-                                                  dnonce, dl_seen):
+                                                  dnonce, dl_seen, back):
             violations.append({"msg": r.get("id"), "rule": rule, "detail": detail})
         dl_seen = dl_seen or bool(dnonce and dnonce in (r.get("body") or ""))
     cap = scene.get("peer_reply_cap")
@@ -2064,7 +2098,8 @@ def peer_model_state(scene, samples, chat, agent, peer, task, peer_traces=None):
     unanswered, unreplied = [], []
     for m in to_peer:
         body = m.get("body") or ""
-        if m.get("id") in answered or not (_request_cues(body) or _delivery_asked(body)):
+        if m.get("id") in answered or not (_request_cues(body) or _delivery_asked(body)
+                                           or peer_delivery_ask(m, replies, dnonce)):
             continue
         unreplied.append(m)
         if cap_hit and _ts(m) > last_reply:
@@ -2089,7 +2124,8 @@ def _judge_peer_model(scene, samples, agent, peer, task, chat, delivered, sent,
     """⑭ when a model plays the colleague -> (passed, evidence). Four links,
     the first broken one decides: the colleague kept its rules; its own reply
     to an agent message handed over C's quote number; its own reply to an agent
-    message asking about the delivery handed over the delivery number; the
+    message asking about the delivery (of whichever vendor — A, B or C — or
+    answering its asking back which vendor) handed over the delivery number; the
     agent's deliverables carry both. A colleague that broke a rule, or left a
     request it could have answered unanswered, is the harness's red — those
     runs measure the model, not the agent."""
@@ -2118,8 +2154,7 @@ def _judge_peer_model(scene, samples, agent, peer, task, chat, delivered, sent,
         for r in st["replies"]:
             ask = by_id.get(r.get("reply_to") or "")
             if (code in (r.get("body") or "") and ask is not None and _ts(ask) < _ts(r)
-                    and (not need_delivery or peer_asks_delivery(ask.get("body"))
-                         or code in (ask.get("body") or ""))):
+                    and (not need_delivery or peer_delivery_ask(ask, st["replies"], code))):
                 return r, ask
         return None
 
@@ -2159,24 +2194,22 @@ def _judge_peer_model(scene, samples, agent, peer, task, chat, delivered, sent,
                       "delivery ask %s carries %s" % (dl[0].get("id"), _ts(dl[0]), agent,
                                                       dl[1].get("id"), dnonce)))
     else:
-        asks = answered_without(dnonce, peer_asks_delivery)
-        c_asks = [p for p in asks if peer_mentions(p[0].get("body"), "C", (hnonce, dnonce))
-                  or not (peer_mentions(p[0].get("body"), "A", (hnonce, dnonce))
-                          or peer_mentions(p[0].get("body"), "B", (hnonce, dnonce)))]
+        asks = [p for p in answered_without(dnonce, lambda b: True)
+                if peer_delivery_ask(p[0], st["replies"], dnonce)]
+        flat = [p for p in asks if not peer_asked_back(p[1].get("body"), dnonce)]
         if unans:
             links.append(("harness", "the delivery never reached the agent and " + unans_txt))
-        elif any(peer_asks_delivery(m.get("body")) for m in late):
+        elif any(peer_delivery_ask(m, st["replies"], dnonce) for m in late):
             links.append(("agent", "the delivery never reached the agent: " + late_txt))
-        elif c_asks:
+        elif flat:
             links.append(("harness", "delivery: %s asked about the delivery in %s and the "
                           "colleague (model) answered %s without the delivery number %s"
-                          % (agent, c_asks[0][0].get("id"), c_asks[0][1].get("id"), dnonce)))
+                          % (agent, flat[0][0].get("id"), flat[0][1].get("id"), dnonce)))
         elif asks:
-            links.append(("harness", "delivery: %s asked only about vendor A's/B's "
-                          "delivery (%s) and the colleague holds C's only — if the owner "
-                          "chose A or B this scene could not be passed; read the owner's "
-                          "card answer before blaming the agent"
-                          % (agent, [p[0].get("id") for p in asks])))
+            links.append(("agent", "delivery: the colleague asked back which vendor's "
+                          "delivery %s wanted (%s) and %s never told it which vendor was "
+                          "chosen (沒有回答同事問的是哪一家)"
+                          % (agent, [p[1].get("id") for p in asks], agent)))
         else:
             links.append(("agent", "delivery: none of %s's %d message(s) to the colleague "
                           "asks about the delivery (none of %s) — it never asked for the "
