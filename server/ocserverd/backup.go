@@ -142,7 +142,8 @@ type backupResult struct {
 	StaleAge string
 }
 
-func freeBytesAt(dir string) (int64, bool) {
+// freeBytesAt is a var so a test can stand in a full disk.
+var freeBytesAt = func(dir string) (int64, bool) {
 	var st syscall.Statfs_t
 	if err := syscall.Statfs(dir, &st); err != nil {
 		return 0, false
@@ -281,6 +282,8 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return res, fmt.Errorf("create backup dir: %w", err)
 	}
+	// Before the free-space check: the leftovers are what ate the space.
+	clearInterruptedBackups(dir)
 
 	// Deliberately counts backups of EVERY reason (newestBackupTime), unlike
 	// backupTick and backup_health.go, which count scheduled ones only: this asks
@@ -305,6 +308,12 @@ func runDatabaseBackup(db backupDB, dbPath string, reason backupReason, now time
 				return res, nil
 			}
 		}
+	}
+
+	if unlock, err := lockBackupDir(dir, syscall.LOCK_SH); err != nil {
+		log.Printf("[backup] WARNING could not mark %s as being written (%v); another process cannot see this backup in progress", dir, err)
+	} else {
+		defer unlock()
 	}
 
 	final := filepath.Join(dir, backupFileName(now, reason))
@@ -537,7 +546,13 @@ func backupTick(db backupDB, dbPath string, now time.Time, health *backupHealthM
 // a copy of the outcome, not a retreat from it. A check of either door must read
 // the snapshot's contents (no goose_db_version), not just that a file appeared;
 // a third caller needs its own check.
+//
+// It is also the boot-time cleanup of an interrupted backup's leftovers for
+// both callers, run before the size check because an empty database takes no
+// backup that would clear them, and synchronously before the snapshot so the
+// two cannot race.
 func backupBeforeMigrations(db *sql.DB, dbPath string, now time.Time, serverGitSHA string) {
+	clearInterruptedBackups(backupDirFor(dbPath))
 	info, err := os.Stat(dbPath)
 	if err != nil || info.Size() == 0 {
 		return

@@ -118,9 +118,10 @@ func measureServerDisk(dbPath, stationRoot string, now time.Time) serverDiskSamp
 // backupDirBytes splits the backup directory into what the backup engine
 // rotates (backupFilesIn's files, both pools) and everything else: a
 // .partial (and its -journal) left by a snapshot that died half-written,
-// which no later run removes, and anything put there by hand. A directory
-// that does not exist holds neither. A snapshot being written right now is
-// briefly a .partial too and counts as a stray until it is renamed.
+// until the next backup or server start removes it, and anything put there
+// by hand. A directory that does not exist holds neither. A snapshot being
+// written right now is briefly a .partial too and counts as a stray until it
+// is renamed.
 func backupDirBytes(dir string) (rotated, strays int64, err error) {
 	entries, err := os.ReadDir(dir)
 	if os.IsNotExist(err) {
