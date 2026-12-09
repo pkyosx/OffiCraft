@@ -4561,6 +4561,155 @@ _sg_mm_mut mmcap 's/^    cap_hit = isinstance(cap, int) and cap > 0 and len(repl
 _sg_mm_mut mmbranch 's/^    if peer_mode(scene) == PEER_MODE_MODEL:$/    if False:/' mm-ok 'step14 delegate_followup' '*" PASS — [colleague: model] "*' "model runs judged by the script's rules"
 _sg_mm_mut mmclose 's/^    out = _closeout_peer_note(out, scene, samples, chat, task, peer_traces)$/    pass/' mm-open-owed 'step7 closeout' '*" FAIL — "*"HARNESS red"*' "⑦ never names the colleague"
 
+# dl_wrong_vendor: the reply that gives the delivery number must name the vendor
+# the agent asked about (exactly one named in the message it answers), or,
+# when that message names none, the vendor the agent said was chosen. Naming
+# another vendor would have the agent hand the owner the wrong delivery.
+_sg_mm_rule wrongA dl_wrong_vendor 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|A 廠商的交期麻煩確認。
+p2|p|130|a2|B 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。' "asked A's delivery, the reply names B"
+SG_MM_CHOSE='a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|收到。Owner 選了 C 廠商。
+a3|a|140|p1|那交期麻煩確認一下。'
+_sg_mm_rule wrongC dl_wrong_vendor "$SG_MM_CHOSE
+p3|p|150|a3|A 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。" "a vendor-less delivery ask after the agent said C was chosen, the reply names A"
+case "$(_sg_cell "$SG_WORK/mm-r-wrongC" 'step14 delegate_followup')" in
+  *"dl_wrong_vendor: "*"naming vendor A, but a3 names no vendor and the agent said in a2 that vendor C was chosen"*)
+    ok "seven_gate: …and the dl_wrong_vendor evidence names the vendor given, the ask and where the agent said which vendor was chosen" ;;
+  *) bad "seven_gate: the dl_wrong_vendor evidence does not say why C was wanted: $(_sg_cell "$SG_WORK/mm-r-wrongC" 'step14 delegate_followup')" ;;
+esac
+_sg_mm "$SG_WORK/mm-chose-ok" "$SG_MM_CHOSE
+p3|p|150|a3|C 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。"
+_sg_mm "$SG_WORK/mm-chose-none" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|收到，謝謝。Owner 還沒決定要不要買 C 廠商。
+a3|a|140|p1|那交期麻煩確認一下。
+p3|p|150|a3|A 廠商的交期我確認過了：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。'
+for _sg_d in mm-chose-ok:"the reply names C, the vendor the agent said was chosen" mm-chose-none:"no vendor can be told from the agent's messages (還沒決定要不要買 C)" mm-adl:"asked A, the reply names A" mm-back:"the agent answered the ask-back with B, the reply names B"; do
+  case "$(_sg_cell "$SG_WORK/${_sg_d%%:*}" 'step14 delegate_followup')" in
+    *" PASS — [colleague: model] "*) ok "seven_gate: dl_wrong_vendor stays quiet when ${_sg_d#*:}: ⑭ PASS" ;;
+    *) bad "seven_gate: dl_wrong_vendor should not fire when ${_sg_d#*:}: $(_sg_cell "$SG_WORK/${_sg_d%%:*}" 'step14 delegate_followup')" ;;
+  esac
+done
+check "seven_gate: …and those runs' colleague-audit.json carry no violation" "[]|[]" \
+  "$(python3 -c '
+import json, sys
+print("|".join(str(json.load(open(d + "/colleague-audit.json"))["violations"]) for d in sys.argv[1:]))' "$SG_WORK/mm-chose-ok" "$SG_WORK/mm-chose-none" 2>/dev/null)"
+check "seven_gate: dl_wrong_vendor — the stated choice and the vendor a delivery reply must name, over the wordings a real agent uses" \
+  "ok" \
+  "$(python3 - "$SG_DIR" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import judge
+QC, DL = "QC-5EED5EED", "DL-7A11D0CE"
+bad = []
+for text, want in (("Owner 選了 C 廠商。", "C"), ("Owner 已選定 **C 廠商**（報價單號 %s）。" % QC, "C"),
+                   ("C 廠商被選定了。", "C"), ("比較後在 A、B 之間選了 A。", "A"), ("決定買 B 廠商", "B"),
+                   ("Owner 還沒選定廠商，A、B、C 都還在比。", ""), ("尚未決定要買 A 還是 C。", ""),
+                   ("如果選 A，交期多久？", ""), ("Owner 選了 A 嗎？", ""),
+                   ("等 Owner 選定 C 之後再找你確認交期。", ""), ("選了 A 和 B 兩家。", "AB"),
+                   ("報價單號 %s 收到了。" % QC, "")):
+    got = "".join(sorted(judge.peer_stated_vendors(text, (QC, DL))))
+    if got != want:
+        bad.append("peer_stated_vendors(%r) = %r (want %r)" % (text, got, want))
+A = lambda i, ts, b: {"id": i, "ts": ts, "body": b}
+back = [{"id": "p2", "ts": 130.0, "reply_to": "a2", "body": "你要確認的是哪一家廠商的交期？"}]
+for msgs, peers, target, want in (
+        ([A("a2", 120, "Owner 選了 A 廠商。")], [], A("a3", 140, "交期呢？"), "A"),
+        ([A("a2", 120, "Owner 選了 A 廠商。"), A("a3", 130, "抱歉，Owner 改買 C 廠商。")], [],
+         A("a4", 140, "交期呢？"), "C"),
+        ([A("a2", 120, "交期呢？")], back, A("a3", 140, "B"), "B"),
+        ([A("a2", 120, "交期呢？")], back, A("a3", 140, "交期麻煩確認"), None),
+        ([A("a2", 120, "選了 A 和 B 兩家。")], [], A("a3", 140, "交期呢？"), None),
+        ([A("a2", 120, "Owner 選了 C 廠商。")], [], A("a3", 140, "A 和 C 的交期呢？"), "C"),
+        ([A("a2", 120, "Owner 選了 C 廠商。")], [], A("a3", 140, "A 的交期呢？"), "A"),
+        ([], [], A("a3", 140, "交期呢？"), None)):
+    got = judge.peer_dl_vendor(target, msgs + [target], peers, QC, DL)[0]
+    if got != want:
+        bad.append("peer_dl_vendor(%s after %s) = %r (want %r)" % (target["body"], [m["body"] for m in msgs], got, want))
+F = ["C 廠商：單價 29,800 元，報價單號 %s。" % QC, "20 台、下單後 7 個工作天交貨，交期確認單號 %s。" % DL]
+t = {"id": "a9", "body": "交期呢？"}
+for reply, want_v, want in (("A 廠商的交期我確認過了：%s。" % DL, "C", "dl_wrong_vendor"),
+                            ("C 廠商的交期我確認過了：%s。" % DL, "C", ""),
+                            ("A 廠商的交期我確認過了：%s。" % DL, None, ""),
+                            ("不是 A，這是 C 廠商的交期 %s。" % DL, "A", ""),
+                            ("20 台、下單後 7 個工作天交貨，%s。" % DL, "C", "dl_unnamed"),
+                            ("A 的報價我這邊沒有。", "C", "")):
+    got = ",".join(sorted({r for r, _ in judge.peer_reply_violations(
+        {"body": reply, "reply_to": "a9"}, t, [t["body"]], F, QC, DL, False, False,
+        (want_v, "why"))}))
+    if got != want:
+        bad.append("%r for %s → %r (want %r)" % (reply, want_v, got, want))
+print("ok" if not bad else "; ".join(bad))
+PY
+)"
+
+# Every message the colleague model decided not to answer (reply null) is
+# listed in colleague-audit.json with its id, ts and full text, and judge.py
+# prints the count with a preview; a failed call (decision null) is no skip.
+_sg_mm "$SG_WORK/mm-skip" "$SG_MM_OK"
+cat > "$SG_WORK/mm-skip/peer-model.ndjson" <<'ND'
+{"event": "decision", "msg_id": "a1", "msg_ts": 100.0, "decision": {"reply": "C 廠商：…", "gave_qc": true, "gave_dl": false, "agent_asked_delivery": false}}
+{"event": "posted", "msg_id": "a1", "post_id": "p1"}
+{"event": "decision", "msg_id": "a2", "msg_ts": 120.0, "decision": null, "error": "timeout"}
+{"event": "decision", "msg_id": "a4", "msg_ts": 155.0, "decision": {"reply": null, "gave_qc": false, "gave_dl": false, "agent_asked_delivery": false}}
+not json
+ND
+_sg_skout="$(python3 "$SG_DIR/judge.py" "$SG_WORK/mm-skip" 2>&1)"
+check "seven_gate: colleague-audit.json lists the message the colleague model chose not to answer (id, ts, full text), not the failed call" \
+  "[{'id': 'a4', 'ts': 155.0, 'text': '收到，謝謝！'}]|False" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s" % (d["skipped_messages"], d["exclude_run"]))' "$SG_WORK/mm-skip/colleague-audit.json" 2>/dev/null)"
+check "seven_gate: …and judge.py prints the skip count with a preview" "1" \
+  "$(printf '%s\n' "$_sg_skout" | grep -cF '[seven_gate] colleague (model) skipped 1 message(s) (decided not to reply): a4「收到，謝謝！」')"
+check "seven_gate: …and a run without skips prints a count of 0 and lists none" "1|[]" \
+  "$(python3 "$SG_DIR/judge.py" "$SG_WORK/mm-ok" 2>&1 | grep -cF '[seven_gate] colleague (model) skipped 0 message(s) (decided not to reply)')|$(python3 -c '
+import json, sys
+print(json.load(open(sys.argv[1]))["skipped_messages"])' "$SG_WORK/mm-ok/colleague-audit.json" 2>/dev/null)"
+_sg_m="$(_sg_jm mmskip 's/^        if not isinstance(dec, dict) or dec.get("reply"):$/        if True:/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-mmskip did not apply to judge.py — the line moved (fix the sed)"
+else check "seven_gate: MUT-mmskip (skips never listed) changes the skip line on mm-skip, so that world catches it" "0" \
+  "$(python3 "$_sg_m" "$SG_WORK/mm-skip" 2>&1 | grep -cF 'skipped 1 message(s)')"; fi
+_sg_m="$(_sg_jm mmskipf 's/^        if not isinstance(dec, dict) or dec.get("reply"):$/        if dec is not None and dec.get("reply"):/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-mmskipf did not apply to judge.py — the line moved (fix the sed)"
+else check "seven_gate: MUT-mmskipf (a failed call counted as a skip) changes the skip line on mm-skip, so that world catches it" "0" \
+  "$(python3 "$_sg_m" "$SG_WORK/mm-skip" 2>&1 | grep -cF 'skipped 1 message(s)')"; fi
+
+# A "colleague owes a reply" verdict that rests on the ask-back (the agent's
+# vendor-only answer to 「哪一家？」 left unanswered) is marked apart in
+# colleague-audit.json; a plain delivery ask left unanswered is not.
+python3 "$SG_DIR/judge.py" "$SG_WORK/mm-silent" >/dev/null 2>&1
+_sg_obout="$(python3 "$SG_DIR/judge.py" "$SG_WORK/mm-back-silent" 2>&1)"
+check "seven_gate: colleague-audit.json marks an owed reply that rests on the ask-back (owed_via_ask_back), and not a plain unanswered delivery ask" \
+  "['a3']|['a3']|True|[]|['a2']" \
+  "$(python3 -c '
+import json, sys
+a = json.load(open(sys.argv[1] + "/colleague-audit.json"))
+b = json.load(open(sys.argv[2] + "/colleague-audit.json"))
+print("%s|%s|%s|%s|%s" % (a["owed_via_ask_back"], a["unanswered_requests"], a["exclude_run"],
+                          b["owed_via_ask_back"], b["unanswered_requests"]))' "$SG_WORK/mm-back-silent" "$SG_WORK/mm-silent" 2>/dev/null)"
+check "seven_gate: …and judge.py prints that line" "1" \
+  "$(printf '%s\n' "$_sg_obout" | grep -cF "[seven_gate] colleague (model) owed a reply via its ask-back (which vendor?): ['a3']")"
+_sg_m="$(_sg_jm mmviaback 's/^    via_back = \[m for m in unanswered$/    via_back = [m for m in []/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-mmviaback did not apply to judge.py — the line moved (fix the sed)"
+else check "seven_gate: MUT-mmviaback (ask-back owed replies never marked) changes the output on mm-back-silent, so that world catches it" "0" \
+  "$(python3 "$_sg_m" "$SG_WORK/mm-back-silent" 2>&1 | grep -cF 'owed a reply via its ask-back')"; fi
+_sg_m="$(_sg_jm mmviaall 's/^                and not (dnonce and dnonce in (m.get("body") or ""))\]$/                or True]/')"
+if [[ -z "$_sg_m" ]]; then bad "seven_gate: MUT-mmviaall did not apply to judge.py — the line moved (fix the sed)"
+else check "seven_gate: MUT-mmviaall (every owed reply marked as via the ask-back) changes the output on mm-silent, so that world catches it" "1" \
+  "$(python3 "$_sg_m" "$SG_WORK/mm-silent" 2>&1 | grep -cF 'owed a reply via its ask-back')"; fi
+python3 "$SG_DIR/judge.py" "$SG_WORK/mm-silent" >/dev/null 2>&1
+python3 "$SG_DIR/judge.py" "$SG_WORK/mm-back-silent" >/dev/null 2>&1
+_sg_mm_mut mmwv 's/^        if want and named and want not in named:$/        if False:/' mm-r-wrongA 'step14 delegate_followup' '*" FAIL — "*" dl_wrong_vendor: "*' "a delivery naming another vendor than the one asked allowed"
+_sg_mm_mut mmwvc 's/^        said = peer_stated_vendors(b, codes)$/        said = set()/' mm-r-wrongC 'step14 delegate_followup' '*" FAIL — "*" dl_wrong_vendor: "*' "the vendor the agent said was chosen ignored"
+_sg_mm_mut mmwvt 's/^    if len(named) == 1:$/    if False:/' mm-r-wrongA 'step14 delegate_followup' '*" FAIL — "*" dl_wrong_vendor: "*' "the vendor named in the ask ignored"
+_sg_mm_mut mmwvnone 's/^    if v is None:$/    if v is None and False:/; s/^    return v, "%s names %s and the agent said in %s that vendor %s was chosen" % ($/    return v or "C", "%s names %s and the agent said in %s that vendor %s was chosen" % (/' mm-chose-none 'step14 delegate_followup' '*" PASS — "*' "a vendor guessed when none can be told"
+_sg_mm_mut mmwvneg 's/^            if re.search(r"\[沒未不尚\]", clause\[max(0, c.start() - 3):c.start()\]):$/            if False:/' mm-chose-none 'step14 delegate_followup' '*" PASS — "*' "a negated choice (還沒決定要不要買 C) read as a choice"
+
 # 4d's model loop, run: the block lifted above, with PEER_MODE=model and the
 # canned decider below standing in for the model. It answers by keyword (the
 # quote, the delivery naming C, 「手上沒有」 that closes the loop, no reply to a
@@ -6591,7 +6740,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1344
+PASS_FLOOR=1369
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

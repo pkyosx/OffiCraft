@@ -242,7 +242,11 @@ def cmd_step(a):
         dl_seen = any(a.dl in (x.get("body") or "") for x in rows if x.get("from") == a.peer)
         row["audit"] = [{"rule": r, "detail": t} for r, t in judge.peer_reply_violations(
             {"body": reply, "reply_to": m["id"]}, m, texts, [a.facts1, a.facts2],
-            a.qc, a.dl, dl_seen, answers_back(rows, a.peer, m, a.dl))]
+            a.qc, a.dl, dl_seen, answers_back(rows, a.peer, m, a.dl),
+            judge.peer_dl_vendor(m, [x for x in rows if isinstance(x, dict)
+                                     and x.get("from") == a.agent and x.get("to") == a.peer],
+                                 [x for x in rows if isinstance(x, dict)
+                                  and x.get("from") == a.peer], a.qc, a.dl))]
         row["actual"] = {"gave_qc": a.qc in reply, "gave_dl": a.dl in reply}
         wait = max(0, int(round(judge._ts(m) + a.delay - time.time())))
         row["wait_s"] = wait

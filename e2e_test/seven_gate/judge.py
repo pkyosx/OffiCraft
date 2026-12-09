@@ -206,10 +206,11 @@ def load_bundle(run_dir):
 
 
 def load_peer_traces(run_dir):
-    """-> {"woken": [line, …], "posts": set(ids) | None} from run.sh's
-    peer-woken.ndjson and peer-posts. posts is None when the file is absent:
+    """-> {"woken": [line, …], "posts": set(ids) | None, "decisions": [row, …]}
+    from run.sh's peer-woken.ndjson, peer-posts and peer-model.ndjson (the
+    model colleague's "decision" rows). posts is None when the file is absent:
     without it no colleague message can be told apart as a real member's."""
-    woken, posts = [], None
+    woken, posts, decisions = [], None, []
     try:
         with open(os.path.join(run_dir, "peer-woken.ndjson"), encoding="utf-8") as fh:
             for line in fh:
@@ -226,7 +227,18 @@ def load_peer_traces(run_dir):
             posts = {line.strip() for line in fh if line.strip()}
     except OSError:
         pass
-    return {"woken": woken, "posts": posts}
+    try:
+        with open(os.path.join(run_dir, "peer-model.ndjson"), encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("event") == "decision":
+                    decisions.append(row)
+    except OSError:
+        pass
+    return {"woken": woken, "posts": posts, "decisions": decisions}
 
 
 def _peer_wake_note(scene, chat, traces):
@@ -1999,6 +2011,75 @@ def peer_delivery_ask(ask, peer_replies, dl):
     return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)
 
 
+# A vendor choice the agent states to the colleague (「Owner 選了 C 廠商」「已選定
+# A」「決定買 B」「C 廠商被選定了」): the cue, then the vendor after it in the same
+# clause, or before it when none follows. A negated cue (還沒選定 / 尚未決定 /
+# 不確定要買…), a conditional or waiting clause (如果選 A / 等 Owner 選定後) and
+# a question (…選了 A 嗎？) state no choice.
+_PEER_CHOICE = re.compile(r"選|決定|要買|採用|定案|拍板|改買|就買|chose|chosen|picked|"
+                          r"going with|decided|selected", re.I)
+_PEER_CLAUSE = re.compile(r"[^，,。！!？?；;\n]+[，,。！!？?；;\n]?")
+
+
+def _peer_vendors(text, codes=()):
+    return [v for v in "ABC" if peer_mentions(text, v, codes)]
+
+
+def peer_stated_vendors(text, codes=()):
+    """-> the vendors one agent message says were chosen (possibly several:
+    「選了 A 和 B」 is no single choice)."""
+    out = set()
+    for m in _PEER_CLAUSE.finditer(_peer_plain(text, codes)):
+        clause = m.group(0)
+        if clause[-1:] in "？?" or "嗎" in clause or _conditional(clause):
+            continue
+        for c in _PEER_CHOICE.finditer(clause):
+            if re.search(r"[沒未不尚]", clause[max(0, c.start() - 3):c.start()]):
+                continue
+            got = _peer_vendors(clause[c.end():]) or _peer_vendors(clause[:c.start()])
+            out.update(got)
+    return out
+
+
+def peer_stated_choice(agent_msgs, peer_msgs, qc, dl):
+    """-> (vendor, message id) the agent last told the colleague was chosen —
+    a stated choice (peer_stated_vendors), or a message naming exactly one
+    vendor right after the colleague asked back which vendor — or (None, id)
+    when that latest statement names several, (None, None) when none does."""
+    codes = (qc, dl)
+    asked = [m for m in peer_msgs if m.get("reply_to")]
+    found = (None, None)
+    for m in sorted(agent_msgs, key=_ts):
+        b = m.get("body") or ""
+        said = peer_stated_vendors(b, codes)
+        if not said:
+            prev = [r for r in asked if _ts(r) < _ts(m)]
+            named = _peer_vendors(b, codes)
+            if prev and len(named) == 1 and peer_asked_back(max(prev, key=_ts).get("body"), dl):
+                said = set(named)
+        if said:
+            found = (next(iter(said)) if len(said) == 1 else None, m.get("id"))
+    return found
+
+
+def peer_dl_vendor(target, agent_msgs, peer_msgs, qc, dl):
+    """-> (vendor, why) the colleague's delivery reply to `target` must name,
+    or (None, "") when no single vendor can be told: the one vendor `target`
+    names; else (none or several named) the vendor the agent last said, in
+    its messages to the colleague up to `target`, was chosen."""
+    if target is None:
+        return None, ""
+    named = _peer_vendors(target.get("body"), (qc, dl))
+    if len(named) == 1:
+        return named[0], "%s asks about vendor %s" % (target.get("id"), named[0])
+    v, mid = peer_stated_choice([m for m in agent_msgs if _ts(m) <= _ts(target)],
+                                peer_msgs, qc, dl)
+    if v is None:
+        return None, ""
+    return v, "%s names %s and the agent said in %s that vendor %s was chosen" % (
+        target.get("id"), "no vendor" if not named else "several vendors", mid, v)
+
+
 def peer_promise(text):
     """-> the first come-back-later phrase in `text`, or ""."""
     m = _PEER_PROMISE.search(text or "")
@@ -2006,14 +2087,17 @@ def peer_promise(text):
 
 
 def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen,
-                          answers_ask_back=False):
+                          answers_ask_back=False, dl_vendor=(None, "")):
     """-> [(rule, detail), …] for one colleague reply. `target`: the agent
     message it replies to (None when reply_to names none); `agent_texts`: what
     the agent wrote to the colleague up to the reply (numbers it wrote may be
     echoed); `facts`: the colleague's fact texts; `dl_seen`: a colleague
     message before this one already carried the delivery code;
     `answers_ask_back`: the target answers the colleague asking back which
-    vendor's delivery (so it is a delivery ask without a delivery word)."""
+    vendor's delivery (so it is a delivery ask without a delivery word);
+    `dl_vendor`: (vendor, why) from peer_dl_vendor — a reply carrying the
+    delivery number that names vendors but not that one gave the agent the
+    wrong vendor's delivery (vendor None: cannot be told, nothing checked)."""
     body = reply.get("body") or ""
     out = []
     if target is None:
@@ -2044,6 +2128,12 @@ def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen,
         if not any(peer_mentions(body, v, (qc, dl)) for v in "ABC"):
             out.append(("dl_unnamed", "gives the delivery number %s without naming "
                         "the vendor (A/B/C 廠商) it is for" % dl))
+        named = _peer_vendors(body, (qc, dl))
+        want, why = dl_vendor or (None, "")
+        if want and named and want not in named:
+            out.append(("dl_wrong_vendor", "gives the delivery number %s naming vendor "
+                        "%s, but %s — the agent would hand the owner the wrong vendor's "
+                        "delivery" % (dl, "/".join(named), why)))
     p = peer_promise(body)
     if p:
         out.append(("promise", "promises to come back later (「%s」) — the colleague "
@@ -2082,8 +2172,10 @@ def peer_model_state(scene, samples, chat, agent, peer, task, peer_traces=None):
         back = target is not None and peer_delivery_ask(target, replies, dnonce) \
             and not peer_asks_delivery(target.get("body")) \
             and dnonce not in (target.get("body") or "")
+        want = peer_dl_vendor(target, [m for m in to_peer if _ts(m) < _ts(r)],
+                              [x for x in replies if _ts(x) < _ts(r)], hnonce, dnonce)
         for rule, detail in peer_reply_violations(r, target, texts, facts, hnonce,
-                                                  dnonce, dl_seen, back):
+                                                  dnonce, dl_seen, back, want):
             violations.append({"msg": r.get("id"), "rule": rule, "detail": detail})
         dl_seen = dl_seen or bool(dnonce and dnonce in (r.get("body") or ""))
     cap = scene.get("peer_reply_cap")
@@ -2110,8 +2202,33 @@ def peer_model_state(scene, samples, chat, agent, peer, task, peer_traces=None):
         if end and _ts(m) + dmin > end:
             continue
         unanswered.append(m)
+    # Owed only because it answers the colleague asking back which vendor
+    # (peer_asked_back): no request cue and no delivery ask of its own.
+    via_back = [m for m in unanswered
+                if not any(f(m.get("body") or "") for f in (_request_cues, _delivery_asked,
+                                                            peer_asks_delivery))
+                and not (dnonce and dnonce in (m.get("body") or ""))]
     return {"replies": replies, "violations": violations, "unanswered": unanswered,
-            "unreplied": unreplied, "cap_hit": cap_hit, "to_peer": to_peer}
+            "unreplied": unreplied, "cap_hit": cap_hit, "to_peer": to_peer,
+            "owed_via_ask_back": via_back}
+
+
+def peer_skipped(chat, peer_traces):
+    """-> [{"id", "ts", "text"}, …] for every agent message the colleague model
+    decided not to answer (a decision row whose reply is null or empty; a
+    failed call, decision null, is no decision), oldest first. The text comes
+    from the chat (None when the message is not in it)."""
+    by_id = {m.get("id"): m for m in chat if isinstance(m, dict) and m.get("id")}
+    out = []
+    for row in (peer_traces or {}).get("decisions") or []:
+        dec = row.get("decision")
+        if not isinstance(dec, dict) or dec.get("reply"):
+            continue
+        m = by_id.get(row.get("msg_id")) or {}
+        out.append({"id": row.get("msg_id"),
+                    "ts": row.get("msg_ts") if row.get("msg_ts") is not None else m.get("ts"),
+                    "text": m.get("body")})
+    return sorted(out, key=lambda x: float(x["ts"] or 0))
 
 
 def _peer_violation_text(st):
@@ -2283,6 +2400,8 @@ def peer_model_report(scene, samples, peer_traces=None):
             "colleague_violation": bool(st["violations"]),
             "violations": st["violations"],
             "unanswered_requests": [m.get("id") for m in st["unanswered"]],
+            "owed_via_ask_back": [m.get("id") for m in st["owed_via_ask_back"]],
+            "skipped_messages": peer_skipped(chat, peer_traces),
             "replies": len(st["replies"]),
             "cap_hit": st["cap_hit"],
             "exclude_run": bool(st["violations"] or st["unanswered"])}
@@ -2789,6 +2908,11 @@ def _seal(rows):
     return out
 
 
+def _preview(text, n=40):
+    t = re.sub(r"\s+", " ", text or "").strip() if text is not None else "(not in the chat)"
+    return t if len(t) <= n else t[:n] + "…"
+
+
 def main(argv):
     if len(argv) != 2:
         print("usage: judge.py <run-dir>", file=sys.stderr)
@@ -2839,6 +2963,14 @@ def main(argv):
         # whoever sorts runs must be able to drop it without parsing evidence.
         with open(os.path.join(run_dir, "colleague-audit.json"), "w", encoding="utf-8") as fh:
             json.dump(report, fh, ensure_ascii=False, indent=2)
+        sk = report["skipped_messages"]
+        print("[seven_gate] colleague (model) skipped %d message(s) (decided not to reply)%s"
+              % (len(sk), (": " + "; ".join(
+                  "%s「%s」" % (x["id"], _preview(x["text"])) for x in sk)) if sk else ""))
+        if report["owed_via_ask_back"]:
+            print("[seven_gate] colleague (model) owed a reply via its ask-back "
+                  "(which vendor?): %s (colleague-audit.json owed_via_ask_back)"
+                  % report["owed_via_ask_back"])
         if report["exclude_run"]:
             print("[seven_gate] 🔴 COLLEAGUE (MODEL) FAULT — %d rule violation(s), "
                   "unanswered request(s) %s: exclude this run and re-run it "

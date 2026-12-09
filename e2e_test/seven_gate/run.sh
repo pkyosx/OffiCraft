@@ -8,18 +8,22 @@
 # Read seven_gate/AGENTS.md before changing anything here.
 #
 #   bash e2e_test/seven_gate/run.sh                          # stub actor, current seeds
+#                                    # 🔴 still calls the PAID colleague model (see below)
 #   OC_SEEDS_SRC=/tmp/candidate-seeds bash …/run.sh          # candidate boot context
 #   OC_SG_SKIP_STEP=reply_card bash …/run.sh                 # prove the gate can say no
 #   OC_SG_ACTOR=actors/live.sh bash …/run.sh                 # 🔴 real agent — burns quota
 #
-#   OC_SG_PEER_MODE=script bash …/run.sh                     # the scripted colleague
+#   OC_SG_PEER_MODE=script bash …/run.sh                     # the scripted colleague:
+#                                    # no model call at all (stub + script = free)
 #
 # 🔴 DEFAULT-OFF ON THE ONE THING THAT COSTS MONEY: the default actor is the
 # stub, which spawns nothing, and an actor that would must say so in its own
 # header. The colleague is the exception: by default (OC_SG_PEER_MODE=model)
 # 4d has lib/peermodel.py call `claude -p` (Opus, medium effort, no tools)
-# once per agent message to the colleague, capped per run; =script spends
-# nothing. This script is NOT wired
+# once per agent message to the colleague, capped per run — EVEN WITH THE
+# STUB ACTOR: the stub messages the colleague, so a plain `bash run.sh` pays
+# for the colleague model. OC_SG_PEER_MODE=script (or OC_SG_PEER=script)
+# avoids it and spends nothing. This script is NOT wired
 # into run_all.sh and NOT into bin/ci.sh — the JUDGE is what CI guards
 # (tests_guard case 21), and the judge needs no server.
 set -uo pipefail
