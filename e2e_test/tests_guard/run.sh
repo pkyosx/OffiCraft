@@ -3603,14 +3603,22 @@ printf "%s|%s|%s\n" "$a" "$h" "$n"' _ "$1"
       # …and the disagreement itself. The UNPINNED form of the cell above (the
       # one that says `PATH="$PATH"` and plain `bash`) reports this same file
       # perfectly clean on bash 4+ — that blindness is the whole reason the
-      # pinned cell exists. The expectation is written per major version because
-      # tests_guard is itself run by whatever bash is first on PATH, and this
-      # suite's assertion COUNT and RESULT must not depend on the host: run this
-      # file under 3.2 and the unpinned interpreter IS the stock one, so it
-      # agrees with the pinned cell instead of disagreeing with it.
+      # pinned cell exists. The expectation is written per major version so this
+      # suite's assertion COUNT and RESULT do not depend on the host: where the
+      # first bash on PATH is 3.2 it agrees with the pinned cell instead.
+      # 🔴 Ask the interpreter _sg26 resolves (first `bash` on PATH), not this
+      # shell's BASH_VERSINFO: `/bin/bash run.sh` with Homebrew bash first on
+      # PATH (or the reverse) runs one and is judged by the other.
+      _sg26_unpinned_ver="$(env -i PATH="$PATH" bash -c 'echo "${BASH_VERSINFO[0]}.${BASH_VERSINFO[1]}"' 2>/dev/null)"
       _sg26_unpinned_exp="0|0|0"
-      [[ "${BASH_VERSINFO[0]}" -lt 4 ]] && _sg26_unpinned_exp=""
-      check "MUT-inlinecase: …and the UNPINNED interpreter (this shell's bash $BASH_VERSION) reports what its major version predicts on the identical file — on 4+ that is a spotless '0|0|0', which is exactly the blindness the pinned cell was added to remove" \
+      if [[ ! "$_sg26_unpinned_ver" =~ ^[0-9]+\.[0-9]+$ ]]; then
+        # An empty answer would read as "3.2" and expect the empty result a
+        # missing bash also produces — the cell would pass on nothing.
+        bad "MUT-inlinecase: could not read the version of the first bash on PATH (got '${_sg26_unpinned_ver}') — the UNPINNED cell has no expectation"
+      elif [[ "${_sg26_unpinned_ver%%.*}" -lt 4 ]]; then
+        _sg26_unpinned_exp=""
+      fi
+      check "MUT-inlinecase: …and the UNPINNED interpreter (first bash on PATH, ${_sg26_unpinned_ver:-<none>}) reports what its major version predicts on the identical file — on 4+ that is a spotless '0|0|0', which is exactly the blindness the pinned cell was added to remove" \
         "$_sg26_unpinned_exp" "$(_sg26 "$SG26/scrub-inline.sh")"
       "$SG_STOCK_BASH" -n "$SG26/scrub-inline.sh" 2>/dev/null
       check "MUT-inlinecase: …and even the stock binary's own \`-n\` passes it (a command substitution is parsed when it is EXPANDED) — which is why 23e's static parse is not enough on its own" \
