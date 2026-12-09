@@ -2971,6 +2971,11 @@ for _sg_cc in "謝謝你提供的報價。|no" \
               "Owner 選了 C，C 廠商 20 台多久可以到貨|yes" \
               "C 廠商的交期是幾天|yes" \
               "另外想請教 C 廠商下單後多久能交貨|yes" \
+              "請協助確認這家供應商目前可承諾的交期／下單後幾個工作天到貨|yes" \
+              "請幫忙跟 C 廠商確認：1. 20 台的交期|yes" \
+              "請幫忙確認 1. 20 台的交期|yes" \
+              $'請幫忙跟 C 廠商確認：\n1. 20 台的交期\n2. 報價有效期|yes' \
+              "The delivery for A is 14. Please send C's quote.|other" \
               "報價單給我就好謝謝|other" \
               "Owner 已選定 A 廠商，想請你確認單價和交期|yes" \
               "Owner 選定 A 廠商之後請你幫忙確認交期|no|accepted" \
@@ -3111,7 +3116,10 @@ for _sg_mu in "dlsent|s/^            if _DL_REF.search(body, s, e):$/           
               "needinclude|s/write.include/write/|n|Please include the delivery date in the report." \
               "needwait|s/^        if _NEED_WAIT.match(body, m.end()):$/        if False:/|nn|我們要等交期確定|我需要等 A 的交期" \
               "needneg|s/(?<!不)(?:需要/(?:需要/|nn|交期不需要了|A 的交期我們不需要了" \
-              "needheld|s/^            if not cue and not held_off:$/            if not cue:/|n|A 幾天會到我再通知你"; do
+              "needheld|s/^            if not cue and not held_off:$/            if not cue:/|n|A 幾天會到我再通知你" \
+              "dllist|s/^_LIST_DOT = r\".*\"$/_LIST_DOT = r\"\"/|yy|請幫忙跟 C 廠商確認：1. 20 台的交期|請幫忙確認 1. 20 台的交期" \
+              "dllistcap|s/(?!\[A-Z\])//|n|The delivery for A is 14. Please send C's quote." \
+              "dlleadtime|s/^\(LATER = .*\)(?:幾/\1(?:x幾/|y|請協助確認這家供應商目前可承諾的交期／下單後幾個工作天到貨"; do
   IFS='|' read -r -a _sg_mf <<<"$_sg_mu"
   _sg_mn="${_sg_mf[0]}"; _sg_ms="${_sg_mf[1]}"; _sg_mw="${_sg_mf[2]}"; _sg_mbs=("${_sg_mf[@]:3}")
   _sg_mr="$(_sg_r2 "$SG_DIR/judge.py" "${_sg_mbs[@]}")"
@@ -5838,6 +5846,149 @@ kill "$SG_WARDEN_PID" "$w" 2>/dev/null' _ "$1" "$2" "$SG29"
   fi
 fi
 
+# ── 30) seven_gate: teardown removes this run's OC_HOME, and nothing else ────
+#
+# The warden keys its data root on the run's namespace ($HOME/.officraft-<ns>),
+# and that tree holds agents/<member>/.oc-env (a copy of secret env vars) and
+# .oc-token. run.sh's cleanup removes it through lib/ochome.sh, which refuses
+# unless the path is directly under $HOME/.officraft-sg-, the warden's launchd
+# label is gone, no ledger pid lives and lsof names nothing under it. Hermetic:
+# a fake $HOME under $SHIMDIR, a fake launchctl and lsof first on PATH, the lib
+# COPIED for the mutants. Runs under the stock /bin/bash (CI's 3.2).
+SG30="$SHIMDIR/sg-ochome"; mkdir -p "$SG30/bin" "$SG30/home" "$SG30/e2e" "$SG30/run"
+SG30_BASH="$SG_STOCK_BASH"; [[ -x "$SG30_BASH" ]] || SG30_BASH=bash
+cat > "$SG30/bin/launchctl" <<'SH'
+#!/bin/bash
+[ "$1" = print ] || exit 0
+case "$2" in */"${SG30_LOADED:-<none>}") exit 0 ;; esac
+exit 1
+SH
+cat > "$SG30/bin/lsof" <<'SH'
+#!/bin/bash
+[ "${SG30_LSOF_FAIL:-0}" = 1 ] && exit 1
+echo "COMMAND PID USER FD TYPE DEVICE SIZE/OFF NODE NAME"
+echo "lsof 1 u cwd DIR 1,4 0 2 /"
+[ -n "${SG30_LSOF_PATH:-}" ] && echo "claude 77 u cwd DIR 1,4 0 3 $SG30_LSOF_PATH"
+exit 0
+SH
+printf '#!/bin/bash\nexit 0\n' > "$SG30/e2e/teardown.sh"
+chmod +x "$SG30/bin/launchctl" "$SG30/bin/lsof"
+cp "$SG_DIR/lib/ochome.sh" "$SG30/ochome.sh"
+
+_sg30_mk() { # _sg30_mk NS — a member home shaped like the warden's
+  mkdir -p "$SG30/home/.officraft-$1/agents/m1"
+  printf 'SECRET=x\n' > "$SG30/home/.officraft-$1/agents/m1/.oc-env"
+  printf 'tok\n' > "$SG30/home/.officraft-$1/agents/m1/.oc-token"
+}
+_sg30_there() { [[ -e "$SG30/home/.officraft-$1" ]] && echo yes || echo no; }
+_sg30_real() { (cd -P "$SG30/home/.officraft-$1" && pwd -P); }
+_sg30() { # _sg30 LIB NS LEDGER [VAR=val…] -> "<rc>|<still there>"; stderr → $SG30/err
+  local lib="$1" ns="$2" ledger="$3" rc; shift 3
+  env -i PATH="$SG30/bin:/usr/bin:/bin" HOME="$SG30/home" "$@" "$SG30_BASH" -c \
+    '. "$1" || exit 9; sg_ochome_cleanup "$2" "$3"' _ "$lib" "$ns" "$ledger" >/dev/null 2>"$SG30/err"
+  rc=$?
+  printf '%s|%s\n' "$rc" "$(_sg30_there "$ns")"
+}
+_sg30_resolve() { # _sg30_resolve PATH [HOME] -> rc of sg_ochome_resolve
+  env -i PATH=/usr/bin:/bin HOME="${2-$SG30/home}" "$SG30_BASH" -c \
+    '. "$1" || exit 9; sg_ochome_resolve "$2"' _ "$SG30/ochome.sh" "$1" >/dev/null 2>&1
+  echo $?
+}
+
+# 30a) AFTER A RUN. run.sh's own namespace mint and cleanup() are lifted out and
+# RUN (teardown.sh and the carrier stubbed), against a member home created under
+# the namespace that mint produced.
+_sg30_mint="$(grep -E '^OC_SG_NAMESPACE=' "$SG_DIR/run.sh")"
+_sg30_cleanup="$(awk '/^cleanup\(\) \{$/{f=1} f{print} f&&/^\}$/{exit}' "$SG_DIR/run.sh")"
+if [[ -z "$_sg30_mint" || -z "$_sg30_cleanup" ]]; then
+  bad "seven_gate: run.sh's OC_SG_NAMESPACE mint or cleanup() moved — 30a is testing nothing"
+else
+  ok "seven_gate: run.sh's namespace mint and cleanup() can be lifted and run"
+  mkdir -p "$SG30/home/.officraft" "$SG30/home/.officraft-sg-other"
+  : > "$SG30/home/.officraft/sentinel"; : > "$SG30/home/.officraft-sg-other/sentinel"
+  _sg30_a="$(env -i PATH="$SG30/bin:/usr/bin:/bin" HOME="$SG30/home" "$SG30_BASH" -c '
+set -uo pipefail
+. "$1" || exit 9
+E2E="$2"; RUN_DIR="$3"
+RESPONDER_PID=""; FOLLOWUP_PID=""; PEERLOOP_PID=""; COLLECTOR_PID=""
+sg_carrier_write() { :; }; sg_carrier_watchdog_stop() { :; }
+eval "$4" || exit 8
+eval "$5" || exit 7
+h="$HOME/.officraft-$OC_SG_NAMESPACE"
+mkdir -p "$h/agents/m1" && printf "SECRET=x\n" > "$h/agents/m1/.oc-env" || exit 6
+b=no; [ -d "$h" ] && b=yes
+cleanup >/dev/null 2>"$RUN_DIR/cleanup.err"
+a=no; [ -e "$h" ] && a=yes
+printf "%s|%s|%s\n" "$OC_SG_NAMESPACE" "$b" "$a"' _ "$SG_DIR/lib/ochome.sh" "$SG30/e2e" "$SG30/run" "$_sg30_mint" "$_sg30_cleanup")"
+  IFS='|' read -r _sg30_ns _sg30_b _sg30_af <<<"$_sg30_a"
+  [[ "$_sg30_ns" =~ ^sg-[0-9a-f]{8}$ ]] \
+    && ok "seven_gate: run.sh mints a per-run namespace sg-<8hex> ($_sg30_ns), so OC_HOME lands under \$HOME/.officraft-sg-" \
+    || bad "seven_gate: run.sh's namespace came out as '$_sg30_ns' (raw: $_sg30_a) — not sg-<8hex>"
+  check "seven_gate: the run's OC_HOME existed before teardown (otherwise 'gone' below proves nothing)" "yes" "$_sg30_b"
+  check "seven_gate: after run.sh's cleanup, the run's OC_HOME no longer exists" "no" "$_sg30_af"
+  check "seven_gate: …and the fleet's own ~/.officraft is untouched" "yes" "$([[ -e "$SG30/home/.officraft/sentinel" ]] && echo yes || echo no)"
+  check "seven_gate: …and another run's ~/.officraft-sg-other is untouched" "yes" "$([[ -e "$SG30/home/.officraft-sg-other/sentinel" ]] && echo yes || echo no)"
+  check "seven_gate: …and the clean teardown printed no WARN" "0" "$(grep -c 'WARN' "$SG30/run/cleanup.err" 2>/dev/null)"
+fi
+
+# 30b) EACH GUARD, on the shipped lib.
+_sg30_mk sg-clean
+check "seven_gate: ochome: nothing loaded, nothing open → removed" "0|no" "$(_sg30 "$SG30/ochome.sh" sg-clean "")"
+check "seven_gate: ochome: an OC_HOME that was never created is not an error" "0|no" "$(_sg30 "$SG30/ochome.sh" sg-never "")"
+_sg30_mk sg-lbl
+check "seven_gate: ochome: the warden's launchd label still loaded → left in place" "1|yes" \
+  "$(_sg30 "$SG30/ochome.sh" sg-lbl "" SG30_LOADED=com.officraft.ocwarden.sg-lbl)"
+check "seven_gate: ochome: …and the WARN names the label" "1" "$(grep -c 'com.officraft.ocwarden.sg-lbl' "$SG30/err")"
+_sg30_mk sg-pid; printf '%s\n' "$$" > "$SG30/ledger"
+check "seven_gate: ochome: a ledger pid still alive → left in place" "1|yes" "$(_sg30 "$SG30/ochome.sh" sg-pid "$SG30/ledger")"
+_sg30_mk sg-busy
+check "seven_gate: ochome: lsof names a file under it → left in place" "1|yes" \
+  "$(_sg30 "$SG30/ochome.sh" sg-busy "" SG30_LSOF_PATH="$(_sg30_real sg-busy)/agents/m1")"
+_sg30_mk sg-near
+check "seven_gate: ochome: lsof naming a SIBLING with the same prefix does not block (the match is per path, not per prefix)" "0|no" \
+  "$(_sg30 "$SG30/ochome.sh" sg-near "" SG30_LSOF_PATH="$(_sg30_real sg-near)x/agents")"
+_sg30_mk sg-nolsof
+check "seven_gate: ochome: lsof gives no answer → left in place (cannot confirm is not 'clean')" "1|yes" \
+  "$(_sg30 "$SG30/ochome.sh" sg-nolsof "" SG30_LSOF_FAIL=1)"
+_sg30_mk x-out
+check "seven_gate: ochome: a path outside \$HOME/.officraft-sg- is refused" "1|yes" "$(_sg30 "$SG30/ochome.sh" x-out "")"
+check "seven_gate: ochome: …and the WARN says it is not under the prefix" "1" "$(grep -c 'is not under' "$SG30/err")"
+mkdir -p "$SG30/victim"; : > "$SG30/victim/sentinel"; ln -s "$SG30/victim" "$SG30/home/.officraft-sg-link"
+check "seven_gate: ochome: an OC_HOME that is a symlink is refused" "1|yes" "$(_sg30 "$SG30/ochome.sh" sg-link "")"
+check "seven_gate: ochome: …and what it points at survives" "yes" "$([[ -e "$SG30/victim/sentinel" ]] && echo yes || echo no)"
+mkdir -p "$SG30/home/.officraft-sg-a" "$SG30/home/.officraft-sg-b"
+check "seven_gate: ochome: a path with a '..' component is refused" "1" "$(_sg30_resolve "$SG30/home/.officraft-sg-a/../.officraft-sg-b")"
+check "seven_gate: ochome: a directory outside \$HOME is refused" "1" "$(_sg30_resolve "$SG30/victim")"
+check "seven_gate: ochome: an empty namespace is refused (it would name the fleet's root)" "1|no" "$(_sg30 "$SG30/ochome.sh" "" "")"
+check "seven_gate: ochome: an empty HOME is refused" "1" "$(_sg30_resolve "/.officraft-sg-a" "")"
+
+# 30c) MUTANTS — each guard removed alone must let the matching world delete.
+_sg30_mut() { # _sg30_mut NAME SED-EXPR -> path of the mutant, empty if it did not apply
+  sed "$2" "$SG30/ochome.sh" > "$SG30/ochome-$1.sh"
+  cmp -s "$SG30/ochome.sh" "$SG30/ochome-$1.sh" || echo "$SG30/ochome-$1.sh"
+}
+_sg30_m="$(_sg30_mut nolabel 's|if launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1; then|if false; then|')"
+if [[ -z "$_sg30_m" ]]; then bad "seven_gate: MUT-nolabel did not apply to lib/ochome.sh — the launchctl check moved (fix the sed)"
+else
+  _sg30_mk sg-lbl
+  check "seven_gate: MUT-nolabel (launchd label not checked) deletes under a loaded warden label, so the label cell catches it" "0|no" \
+    "$(_sg30 "$_sg30_m" sg-lbl "" SG30_LOADED=com.officraft.ocwarden.sg-lbl)"
+fi
+_sg30_m="$(_sg30_mut nolsof 's|if \[ "${n:-0}" -gt 0 \]; then|if false; then|')"
+if [[ -z "$_sg30_m" ]]; then bad "seven_gate: MUT-nolsof did not apply to lib/ochome.sh — the open-file check moved (fix the sed)"
+else
+  _sg30_mk sg-busy
+  check "seven_gate: MUT-nolsof (open files ignored) deletes under a process still using it, so the lsof cell catches it" "0|no" \
+    "$(_sg30 "$_sg30_m" sg-busy "" SG30_LSOF_PATH="$(_sg30_real sg-busy)/agents/m1")"
+fi
+_sg30_m="$(_sg30_mut noprefix 's|^  rest="${real#"$real_home/$SG_OCHOME_PREFIX_NAME"}"$|  rest=x|')"
+if [[ -z "$_sg30_m" ]]; then bad "seven_gate: MUT-noprefix did not apply to lib/ochome.sh — the prefix strip moved (fix the sed)"
+else
+  _sg30_mk x-out
+  check "seven_gate: MUT-noprefix (prefix not checked) deletes a directory outside \$HOME/.officraft-sg-, so the prefix cell catches it" "0|no" \
+    "$(_sg30 "$_sg30_m" x-out "")"
+fi
+
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
 
@@ -5900,7 +6051,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1219
+PASS_FLOOR=1253
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

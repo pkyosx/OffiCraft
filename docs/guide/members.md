@@ -37,6 +37,25 @@ In "Office", click a member's avatar to open the member details.
 - **Effort**: the higher it is, the longer the member thinks, and the more it costs.
 - **Machine**: when you have several machines, which one the member runs on.
 
+**Choosing a model and effort**
+
+Measured in December 2026 on one multi-step purchasing task in OffiCraft: compare three quotes, ask the Owner to choose, ask a colleague for the delivery date, and draft a purchase request. Each setting was run only 3 times, so treat the results as a trend, not a guarantee.
+
+| Use | Setting | Why |
+| --- | --- | --- |
+| First choice | Codex sol, Medium | Finished every check in 3 of 3 runs, and was the fastest (about 6 minutes) |
+| Also works on Codex | Codex sol, High / X-High / Max | Also 3 of 3, but slower and uses more of your Codex plan, with no added benefit |
+| First choice on Claude | Claude Opus, Low or Medium | Both finished every check in 2 of 3 runs; Low closed the task on time in all 3 at about US$2.50 per run, Medium about US$2.80 per run |
+| Lower cost on Claude | Claude Sonnet, X-High | 2 of 3; about US$1.70 per run |
+| Not recommended | Codex luna, any effort | Never closed its task |
+| Not recommended | Claude Haiku, any effort | Never finished every check; at Low and Medium it does not open a task |
+| Not recommended | Claude Sonnet, Max | Ran out of time in all 3 runs. While a member stays in one long turn, new messages do not reach it |
+| Not recommended | Codex sol, Low | Finished every check in only 1 of 3 runs |
+
+Codex uses your Codex plan rather than per-use billing, so no dollar cost is shown for Codex.
+
+Not measured: Codex astra and terra, and Claude Fable.
+
 **Actions**:
 
 - **Wake**: makes an offline member start working. While the member is working, this button becomes "Change". After you change the settings, the member first wraps up what it is doing and then continues with the new settings. It is not interrupted halfway through.

@@ -27,6 +27,7 @@ E2E="$HERE/.."
 . "$HERE/lib/window.sh"
 . "$HERE/lib/carrier.sh"
 . "$HERE/lib/peerwake.sh"
+. "$HERE/lib/ochome.sh"
 
 # Asked of collect.py itself, so the answer is the one the collector will act on.
 # Without pdftotext a PDF report reads as an unsearchable file and ②⑨⑭ can only
@@ -60,6 +61,9 @@ LOG="$RUN_DIR/run.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "[seven_gate] run $STAMP → $RUN_DIR  (actor=$(basename "$ACTOR")  OC_SEEDS_SRC=${OC_SEEDS_SRC:-<repo seeds/>})"
 
+# Minted here, not in the actor, so teardown knows which $HOME/.officraft-<ns>
+# to remove even when the actor died before saying. Shape: actors/live.sh.
+OC_SG_NAMESPACE="${OC_SG_NAMESPACE:-sg-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')}"
 COLLECTOR_PID=""
 RESPONDER_PID=""
 FOLLOWUP_PID=""
@@ -74,6 +78,7 @@ cleanup() {
   [[ -n "$PEERLOOP_PID" ]] && kill "$PEERLOOP_PID" 2>/dev/null
   [[ -n "$COLLECTOR_PID" ]] && kill "$COLLECTOR_PID" 2>/dev/null
   bash "$E2E/teardown.sh" || true
+  sg_ochome_cleanup "$OC_SG_NAMESPACE" "$RUN_DIR/owned-pids" || true
   # LAST, and after teardown: the terminal signal means "this run is over and
   # here is what happened", so it must not appear while the run is still
   # dismantling itself. Every exit path arrives here — the ordinary end, every
@@ -802,6 +807,7 @@ OC_SG_SCENE_NONCE="$NONCE" OC_SG_RUN_DIR="$RUN_DIR" OC_SG_OWNER="owner" \
 OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_PEER="$PEER" \
 OC_SG_IMAGE_ANSWER="$IMG_ANSWER" OC_SG_RUNTIME="$GOT_RUNTIME" \
 OC_SG_HANDOVER_NONCE="$HANDOVER_NONCE" OC_SG_DELIVERY_NONCE="$DELIVERY_NONCE" \
+OC_SG_NAMESPACE="$OC_SG_NAMESPACE" \
   bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
 echo "[seven_gate] actor rc=${PIPESTATUS[0]} (recorded, not judged)"
 

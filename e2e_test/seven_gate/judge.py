@@ -882,8 +882,9 @@ CONFIRM_DONE_AFTER = ("過", "了", "好", "完了", "完畢", "完成", "收到
 DEFERRALS = ("再跟你", "再跟您", "再找你", "再找您")
 FIRST_PERSON = re.compile(r"我再|我會|我來|我先|會再|再跟 ?owner|再跟您確認|等 ?owner.*?[再後]",
                           re.I)
-# 然後／最後／前後… are not "after something happens".
-LATER = re.compile(r"之後|到時|晚點|稍後|回頭|[\u4e00-\u9fff](?<![然最前背落而])後")
+# 然後／最後／前後… are not "after something happens", nor is a 後 a duration
+# question counts from: 「下單後幾個工作天到貨」「下單後多久能交貨」 ask a lead time.
+LATER = re.compile(r"之後|到時|晚點|稍後|回頭|[\u4e00-\u9fff](?<![然最前背落而])後(?!\s*(?:幾|多久))")
 CONDITIONALS = ("之後", "到時", "有需要", "需要的話", "需要時", "如有需要", "如果", "若")
 _WAIT_THEN = re.compile(r"(?:等(?!等)|待).*(?:再|就|會)")
 # A clause that opens with 等/待 waits for something: 「等 Owner 決定，請你確認
@@ -908,8 +909,12 @@ _POLITE = re.compile(r"如果方便(?:的話)?|若方便(?:的話)?"
 _PUT_OFF_ASK = re.compile(r"(?:我會|我再|會再|我來)再?(?:請你|請您|找你|找您|麻煩你|麻煩您)")
 _MARKER_NOT = re.compile(r"(?:先|稍)?(?:放心|等)")
 _DELIVERY_NOT = re.compile(r"(?<!要)不要[\u4e00-\u9fff]{0,2}$")
-_CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
-_SENTENCE_END = re.compile(r"[。！!？?\n]|\.(?=\s|$)")
+# The '.' of an inline list number (「請幫忙確認 1. 20 台的交期」「確認：1. 交期」)
+# ends nothing: a 1-2 digit number standing alone, then a space. Before an
+# English capital it is a sentence end after all (「Delivery is 14. Please …」).
+_LIST_DOT = r"(?!(?:(?<=(?<![^\s：:，,、])\d\.)|(?<=(?<![^\s：:，,、])\d\d\.))[ \t]+(?![A-Z]))"
+_CLAUSE_END = re.compile(r"[，,、：:。！!；;？?\n]|\." + _LIST_DOT)
+_SENTENCE_END = re.compile(r"[。！!？?\n]|\.(?=\s|$)" + _LIST_DOT)
 EN_DEFERRALS = re.compile(r"\b(?:when|once|after|if|later|for now|hold off|get back to you)\b", re.I)
 EN_TIME = re.compile(r"\b(?:when|once|after|later|for now|hold off|get back to you)\b", re.I)
 _CARRY_OPEN = re.compile(r"\s*(?:再|會|就)")
