@@ -4556,10 +4556,10 @@ print("%s|%s" % (d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-nota
 
 # Model mode's delivery ask is a request for the delivery NOW (peer_delivery_now):
 # a deferred or conditional mention asks nothing, a present ask does, and a
-# delivery field asked for now inside parentheses does. 若可以／若可能 are
-# politeness, a topic 的話 right after the delivery word is no condition, and a
-# 現在 clause right after a conditional delivery clause asks now; a 現在 inside
-# or after a condition that comes before the delivery word does not.
+# delivery field asked for now inside parentheses does. 若可以／若可能 right
+# before 請 are politeness, a topic 的話 right after the delivery word is no
+# condition, and 「如果你手上有…交期，請現在…」 asks now; a 現在 after any other
+# condition does not.
 check "seven_gate: model mode — peer_delivery_now: deferred / conditional mentions are no ask; present asks and a parenthesised field asked for now are" \
   "-|-|-|-|-|-|交期+確認|交期+？|到貨+多久|交期+麻煩|交期+請提供|交期+請提供|交期+麻煩|交期+給我|交期+提供|-|-|-" \
   "$(python3 -B -c '
@@ -4583,6 +4583,37 @@ for b in ("之後再確認交期",
           "交期的話再告訴我",
           "如果有交期，現在先不用，之後再給我"):
     print(judge.peer_delivery_now(b) or "-")' "$SG_DIR" 2>&1 | paste -sd'|' -)"
+# A false ask is the harmful direction (an unsolicited delivery handover then
+# credits ⑭ to the agent), so each exception stays narrow. Politeness needs a
+# 請／麻煩 right after it; otherwise 若可以／若可能／方便的話 are conditions.
+_sg_pdn() {
+  python3 -B -c '
+import sys; sys.path.insert(0, sys.argv[1]); import judge
+for b in sys.argv[2:]:
+    print(judge.peer_delivery_now(b) or "-")' "$SG_DIR" "$@" 2>&1 | paste -sd'|' -
+}
+check "seven_gate: model mode — peer_delivery_now: 若可以／若可能／方便的話 not followed by 請 or 麻煩 are conditions" \
+  "-|-|-|-|-|-|-|-|-|交期+請告訴|交期+請提供|交期+請告訴" \
+  "$(_sg_pdn "若可以的話再給我交期" "若可以接受 A 的價格，請給我交期。" "若可能延誤，請告訴我交期。" \
+      "如果可以接受 A 的價格，請給我交期。" "方便的話再給我交期" "有空的話再給我交期" "可以的話再給我交期" \
+      "若方便的話再給我交期" "如果可以的話，Owner 選 C 再給我交期" "如果可以的話，請告訴我交期" \
+      "若可能，請提供 C 的交期。" "如果方便，請告訴我 C 的交期。")"
+# 立刻／馬上 after a condition mean "as soon as"; a condition in the sentence's
+# last clause after the delivery word holds it too, but one followed by its own
+# ask governs that ask (the last two are real runs' shape).
+check "seven_gate: model mode — peer_delivery_now: 立刻／馬上 lift no condition, a trailing condition holds, a later conditional ask does not" \
+  "-|-|-|-|-|交期+確認|交期+麻煩" \
+  "$(_sg_pdn "若 Owner 要求交期，立刻給我。" "如果 Owner 需要交期，馬上告訴我。" "若有交期，立刻給我。" \
+      "立刻給我交期，如果 Owner 選 C 的話" "請立刻告訴我交期，若 Owner 選 C。" \
+      "請向 C 確認 20 台的交期，並確認總價是否含運費；若有另計費用，請列金額。" \
+      "麻煩提供 C 的報價資料（保固、交期）；若檔案尚未轉出，也請先告知目前可確認的內容。")"
+check "seven_gate: model mode — peer_delivery_now: a deferred ask for the delivery number is no ask, a present one is" \
+  "-|-|-|-|交期+提供" \
+  "$(_sg_pdn "等 Owner 選定後再請你提供交期確認單號" "之後再麻煩你提供交期確認單號" "選定後麻煩提供交期確認單號" \
+      "晚點再請你給我交期確認單號。" "Owner 選了 C，請提供交期確認單號。")"
+check "seven_gate: model mode — peer_delivery_now: a topic 的話 needs 請／麻煩 after it and no 有 before it" \
+  "-|-|交期+請提供|交期+提供" \
+  "$(_sg_pdn "有 C 的交期的話，麻煩告訴我。" "交期的話，再告訴我" "交期確認單號的話，請提供" "報價和交期的話，請一起提供")"
 # The shape of a real run: the quote ask mentions the delivery only as 「若已知」
 # and 「選定後再請你確認」, the colleague answers without the delivery number —
 # the agent never asked for it, so ⑭ is the agent's and the run is not excluded.
@@ -7249,7 +7280,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1433
+PASS_FLOOR=1437
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
