@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Mirrors cli/ocwarden/codex_session.go threadParams; tests_guard case 32 fails when they drift.
 """e2e_test/seven_gate/lib/codexapps.py — what external tools a Codex member
 would be handed, read off `codex app-server` without a model call.
 

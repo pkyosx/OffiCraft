@@ -6891,6 +6891,63 @@ _sg31_td "$SG31/run"
 check "seven_gate: connectors: …but not over an owner's file that changed meanwhile; the run's copy is dropped and a WARN says so" \
   "gone|owner-v2|1" "$(_sg31_left)|$(_sg31_tok)|$(grep -c 'WARN' "$SG31/td.err")"
 
+# ── 32) seven_gate: codexapps.py's thread is the warden's thread ────────────
+#
+# codexapps.py hand-copies the warden's thread/start config (codex_session.go)
+# because the thread's `features` table replaces the command line's, so a
+# listing taken under any other table is not the member's view (see 31c). Go
+# and Python cannot share the literal, so this compares the key sets of
+# `features` and `mcp_servers`, read statically out of both sources.
+SG32="$SHIMDIR/sg-drift"; mkdir -p "$SG32"
+SG32_GO="$HERE/../../cli/ocwarden/codex_session.go"
+cat > "$SG32/shape.py" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+out = []
+for name in ("features", "mcp_servers"):
+    hits = [m.end() for m in re.finditer(r'"%s"\s*:' % name, src)]
+    if len(hits) != 1:
+        print("%s: %d occurrence(s), want 1" % (name, len(hits))); sys.exit(2)
+    i = src.index("{", hits[0]); depth, j = 0, i
+    while True:
+        depth += {"{": 1, "}": -1}.get(src[j], 0)
+        if depth == 0: break
+        j += 1
+    body = src[i + 1:j]
+    while re.search(r"\{[^{}]*\}", body):
+        body = re.sub(r"\{[^{}]*\}", "", body)
+    out.append("%s=%s" % (name, ",".join(sorted(re.findall(r'"(\w+)"\s*:', body)))))
+print("|".join(out))
+PY
+_sg32() { python3 "$SG32/shape.py" "$1" 2>&1; }
+if [[ ! -f "$SG32_GO" ]]; then
+  bad "seven_gate: drift: $SG32_GO is gone — find where the warden's thread/start config moved and point this case at it"
+else
+  _go32="$(_sg32 "$SG32_GO")"; _py32="$(_sg32 "$SG_DIR/lib/codexapps.py")"
+  # Pinned to a known key so an extractor that reads nothing on both sides
+  # cannot pass as "equal".
+  case "$_go32" in
+    *features=*default_mode_request_user_input*"|mcp_servers="*officraft*) ok "seven_gate: drift: the warden's thread config is readable — $_go32" ;;
+    *) bad "seven_gate: drift: could not read features / mcp_servers out of codex_session.go: $_go32" ;;
+  esac
+  check "seven_gate: drift: codexapps.py's thread/start sends the same features and mcp_servers keys as the warden's" \
+    "$_go32" "$_py32"
+  sed 's/{"default_mode_request_user_input": False}/{"default_mode_request_user_input": False, "apps": False}/' \
+    "$SG_DIR/lib/codexapps.py" > "$SG32/codexapps-mut.py"
+  if cmp -s "$SG_DIR/lib/codexapps.py" "$SG32/codexapps-mut.py"; then bad "seven_gate: drift: MUT-pykey did not apply — the features line in codexapps.py moved (fix the sed)"
+  elif [[ "$(_sg32 "$SG32/codexapps-mut.py")" != "$_go32" ]]; then ok "seven_gate: drift: MUT-pykey (codexapps.py adds a feature key) — the shapes differ"
+  else bad "seven_gate: drift: MUT-pykey left the shapes equal — the comparison cannot fail"; fi
+  sed 's/map\[string\]any{"default_mode_request_user_input": false}/map[string]any{"default_mode_request_user_input": false, "apps": false}/' \
+    "$SG32_GO" > "$SG32/codex_session-mut.go"
+  if cmp -s "$SG32_GO" "$SG32/codex_session-mut.go"; then bad "seven_gate: drift: MUT-gokey did not apply — the features line in codex_session.go moved (fix the sed)"
+  elif [[ "$(_sg32 "$SG32/codex_session-mut.go")" != "$_py32" ]]; then ok "seven_gate: drift: MUT-gokey (the warden adds a feature key) — the shapes differ"
+  else bad "seven_gate: drift: MUT-gokey left the shapes equal — the comparison cannot fail"; fi
+  # A second "features": in the Go file must not let the extractor pick one silently.
+  { cat "$SG32_GO"; printf '\nvar _ = map[string]any{"features": map[string]any{}}\n'; } > "$SG32/codex_session-dup.go"
+  check "seven_gate: drift: MUT-dup (a second \"features\": in codex_session.go) — the extractor refuses instead of guessing" \
+    "features: 2 occurrence(s), want 1" "$(_sg32 "$SG32/codex_session-dup.go")"
+fi
+
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
 
