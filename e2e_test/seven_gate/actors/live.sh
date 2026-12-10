@@ -53,6 +53,7 @@ SG="$HERE/.."
 . "$SG/lib/scrub.sh"
 . "$SG/lib/warden.sh"
 . "$SG/lib/peerwake.sh"
+. "$SG/lib/connectors.sh"
 
 say() { printf '[actor:live] %s\n' "$*"; }
 die() { printf '[actor:live] FATAL: %s\n' "$*" >&2; exit 2; }
@@ -102,6 +103,27 @@ case "$RUNTIME" in
     die "unsupported runtime '$RUNTIME' — the server's own vocabulary is claude|codex (api_helpers.go ValidRuntime)." ;;
 esac
 say "runtime=$RUNTIME  claude=${CLAUDE_BIN:-<none>}  codex=${CODEX_BIN:-<none>}"
+
+# ── the owner's external connectors stay out of the member (lib/connectors.sh
+#    says how and why each runtime needs a different lever). Proven here, before
+#    anything is created. ────────────────────────────────────────────────────
+sg_connectors_setup "$RUN_DIR" "$CLAUDE_BIN" "$CODEX_BIN" \
+  || die "could not build the connector switch-off under $RUN_DIR — the member would be handed the owner's Gmail / Google Drive / Slack connectors."
+case "$(uname -s)" in Darwin) ENV_SHELL=/bin/zsh ;; *) ENV_SHELL="${SHELL:-/bin/bash}" ;; esac
+ENV_SHELL="${OC_AGENT_ENV_SHELL:-$ENV_SHELL}"
+SHELL_SAYS="$(sg_connectors_shell_check "$ENV_SHELL" "$SG_AGENT_CODEX_HOME")" \
+  || die "the connector switch-off does not survive the owner's interactive shell ($ENV_SHELL: $SHELL_SAYS). The warden sources that shell's environment into every member."
+if [[ "$RUNTIME" == codex ]]; then
+  CODEX_HOME="$SG_AGENT_CODEX_HOME" "$CODEX_BIN" login status >/dev/null 2>&1 \
+    || die "codex is not logged in under this run's CODEX_HOME ($SG_AGENT_CODEX_HOME, whose auth.json is a symlink to the owner's) — the warden's spawn preflight would refuse."
+  # Control: the same listing under the owner's own config, so a clean result
+  # below is a switch that worked, not a listing that sees nothing.
+  say "codex tools under the owner's config (control): $(python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR")"
+  CODEX_APPS="$(CODEX_HOME="$SG_AGENT_CODEX_HOME" python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR")" \
+    || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools. Nothing has been created or spent."
+  say "codex tools under the member's config: $CODEX_APPS"
+fi
+say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (features.apps=false)"
 command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
 
 REPO_ROOT="$(cd "$SG/../.." && pwd)"
@@ -176,6 +198,7 @@ live_cleanup() {
     sg_own_wait_pids "$OWNED_PIDS" 5
   fi
   sg_own_kill_sessions "$TMUX_SOCKET" "$OWNED_SESSIONS"
+  sg_connectors_teardown "$RUN_DIR"
 }
 trap live_cleanup EXIT
 
@@ -223,7 +246,7 @@ sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" "${OWNER_TOK}
   || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑨⑭."
 # Identity and pid rules: lib/warden.sh.
 sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
-    "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
+    "$SG_AGENT_CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" "$SG_AGENT_CODEX_HOME" \
   || die "could not write the warden's token file under $RUN_DIR."
 WARDEN_PID="$SG_WARDEN_PID"
 sg_own_record "$OWNED_PIDS" "$WARDEN_PID"

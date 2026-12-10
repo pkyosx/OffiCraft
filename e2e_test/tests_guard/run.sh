@@ -4968,6 +4968,7 @@ PY
 sg_own_kill_pids() { echo kill-ledger >> "$FAKE_DIR/calls.log"; }
 sg_own_wait_pids() { return 0; }
 sg_own_kill_sessions() { echo kill-sessions >> "$FAKE_DIR/calls.log"; }
+sg_connectors_teardown() { echo "connectors-teardown:$1" >> "$FAKE_DIR/calls.log"; }
 SG_TOKEN=owner-tok SG_BASE=http://fake
 eval "$SGPW_LIVE"
 eval "$SGPW_CODE"'
@@ -5023,9 +5024,11 @@ check "seven_gate: sg_peer_post_id writes a fault for a response without an id (
   "|yes" "$(SGPW_RESP='{"ok":true}' _sg_pw pidnone "offline offline" "" "$_sg_pi")"
 # actors/live.sh's EXIT trap: the colleague is reclaimed with the owner token
 # while the warden is still up, i.e. before the ledger kill, without a mint;
-# SG_TOKEN outside the call is left as it was.
+# SG_TOKEN outside the call is left as it was; the codex login hand-back runs
+# last, once the warden is gone.
 _sg_lc='OC_SG_PEER=m-peer OC_SG_OWNER_TOKEN=live-owner OC_SG_BASE=http://fake OC_SG_RUN_DIR="$FAKE_DIR"
 OWNED_PIDS="$FAKE_DIR/owned-pids" OWNED_SESSIONS="$FAKE_DIR/owned-sessions" TMUX_SOCKET=officraft-sg-test
+RUN_DIR=rd
 SG_TOKEN=agent-side
 [[ -n "${SGPW_NOPEER:-}" ]] && OC_SG_PEER=""
 live_cleanup; echo "after:$SG_TOKEN" >> "$FAKE_DIR/calls.log"'
@@ -5034,20 +5037,20 @@ if ! printf '%s\n' "$_sg_live_fns" | grep -c '^live_cleanup() {' >/dev/null; the
 else
   _sg_pw lcup "online online start" "offline stopped stop" "$_sg_lc" >/dev/null
   check "seven_gate: live.sh's EXIT trap force-stops a started colleague with the owner token BEFORE the ledger kill, mints nothing, and leaves SG_TOKEN as it was" \
-    "get:live-owner;force-stop:live-owner;get:live-owner;kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcup)"
+    "get:live-owner;force-stop:live-owner;get:live-owner;kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls lcup)"
   check "seven_gate: …writes no peer.fault and logs the wake as ok in peer-woken.ndjson" \
     "no|True" "$([[ -s "$SGPW/lcup/peer.fault" ]] && echo yes || echo no)|$(python3 -c '
 import json, sys
 print(json.loads(open(sys.argv[1]).readline()).get("ok"))' "$SGPW/lcup/peer-woken.ndjson" 2>/dev/null)"
   _sg_pw lcdown "offline offline" "" "$_sg_lc" >/dev/null
   check "seven_gate: live.sh's EXIT trap with the colleague down: one read, no force-stop, the ledger is still killed" \
-    "get:live-owner;kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcdown)"
+    "get:live-owner;kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls lcdown)"
   SGPW_NOPEER=1 _sg_pw lcnopeer "online online start" "" "$_sg_lc" >/dev/null
   check "seven_gate: live.sh's EXIT trap without OC_SG_PEER makes no call and still kills the ledger" \
-    "kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcnopeer)"
+    "kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls lcnopeer)"
   OC_SG_PEER_STOP_WAIT=2 _sg_pw lcstuck "online online start" "" "$_sg_lc" >/dev/null
   check "seven_gate: live.sh's EXIT trap with a colleague that does not stop still kills the ledger" \
-    "get:live-owner;force-stop:live-owner;get:live-owner;get:live-owner;kill-ledger;kill-sessions;after:agent-side;" "$(_sg_pw_calls lcstuck)"
+    "get:live-owner;force-stop:live-owner;get:live-owner;get:live-owner;kill-ledger;kill-sessions;connectors-teardown:rd;after:agent-side;" "$(_sg_pw_calls lcstuck)"
   case "$(cat "$SGPW/lcstuck/peer.fault" 2>/dev/null)" in
     *"did not stop within 2s"*"session member-m-peer may remain"*) ok "seven_gate: …and writes peer.fault naming session member-m-peer, so run.sh 6b refuses the run" ;;
     *) bad "seven_gate: live.sh's stuck-colleague peer.fault does not name the session: $(cat "$SGPW/lcstuck/peer.fault" 2>/dev/null)" ;;
@@ -6770,6 +6773,124 @@ else
     "$(_sg30 "$_sg30_m" x-out "")"
 fi
 
+# ── 31) seven_gate: the live member is not handed the owner's connectors ────
+#
+# lib/connectors.sh is what keeps a live member off the owner's Gmail / Google
+# Drive / Slack: a claude wrapper that adds --strict-mcp-config to the member
+# launch, and a per-run CODEX_HOME whose config.toml turns Codex's apps off.
+# Hermetic: a fake claude echoes its argv, a fake codex answers the app-server
+# list calls, a fake $HOME holds the "owner's" auth.json. The real member view
+# was measured by hand; live.sh re-proves the codex half before every run.
+SG31="$SHIMDIR/sg-connectors"; mkdir -p "$SG31/run" "$SG31/home/.codex" "$SG31/real bin"
+SG31_BASH="$SG_STOCK_BASH"; [[ -x "$SG31_BASH" ]] || SG31_BASH=bash
+printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done\n' > "$SG31/real bin/claude"
+chmod +x "$SG31/real bin/claude"
+printf '{"tokens":"owner-v1"}\n' > "$SG31/home/.codex/auth.json"
+_sg31_setup() { # _sg31_setup RUN CLAUDE CODEX -> "<rc>|<claude wrapper>|<codex home>"
+  env -i PATH=/usr/bin:/bin HOME="$SG31/home" "$SG31_BASH" -c '. "$1" || exit 9
+sg_connectors_setup "$2" "$3" "$4"; printf "%s|%s|%s\n" "$?" "$SG_AGENT_CLAUDE_BIN" "$SG_AGENT_CODEX_HOME"' \
+    _ "$SG_DIR/lib/connectors.sh" "$1" "$2" "$3"
+}
+IFS='|' read -r _rc31 _cl31 _ch31 <<<"$(_sg31_setup "$SG31/run" "$SG31/real bin/claude" /usr/bin/true)"
+check "seven_gate: connectors: setup succeeds under the stock bash" "0" "$_rc31"
+check "seven_gate: connectors: the member launch (it carries --mcp-config) gets --strict-mcp-config, argv otherwise intact" \
+  "--mcp-config|/w/officraft-mcp.json|--model|m|--strict-mcp-config" \
+  "$("$_cl31" --mcp-config /w/officraft-mcp.json --model m 2>/dev/null | paste -sd'|' -)"
+check "seven_gate: connectors: other claude calls (--version, auth) pass through untouched" "--version" \
+  "$("$_cl31" --version 2>/dev/null | paste -sd'|' -)"
+check "seven_gate: connectors: the codex home's config.toml turns features.apps off" "False" \
+  "$(python3 -c 'import sys,tomllib;print(tomllib.load(open(sys.argv[1],"rb")).get("features",{}).get("apps"))' "$_ch31/config.toml" 2>&1)"
+check "seven_gate: connectors: the codex home's auth.json is a symlink to the owner's (no credential copy in the run dir)" \
+  "$SG31/home/.codex/auth.json" "$( [[ -L "$_ch31/auth.json" ]] && readlink "$_ch31/auth.json")"
+check "seven_gate: connectors: the codex home is private (0700)" "drwx------" "$(ls -ld "$_ch31" | cut -c1-10)"
+IFS='|' read -r _ _cl31n _ch31n <<<"$(_sg31_setup "$SG31/run-none" "" "")"
+check "seven_gate: connectors: no runtime binary → no wrapper and no codex home" "|" "$_cl31n|$_ch31n"
+
+# 31b) The warden is started with both levers (a fake warden records its env).
+cp "$SG_DIR/lib/scrub.sh" "$SG31/scrub.sh"; cp "$SG_DIR/lib/warden.sh" "$SG31/warden.sh"
+printf '#!/bin/bash\nenv > "$(dirname "$0")/env.out"\n' > "$SG31/fakewarden"; chmod +x "$SG31/fakewarden"
+env -i PATH=/usr/bin:/bin HOME="$SG31/home" "$SG31_BASH" -c '. "$1" && . "$2" || exit 9
+sg_warden_start "$3" tok http://127.0.0.1:1 sg-test "$4" /usr/bin/true "$3/fakewarden" "$3/log" "$5"; wait' \
+  _ "$SG31/scrub.sh" "$SG31/warden.sh" "$SG31" "$_cl31" "$_ch31"
+check "seven_gate: connectors: the warden gets CODEX_HOME = the run's codex home" "$_ch31" \
+  "$(sed -n 's/^CODEX_HOME=//p' "$SG31/env.out" 2>/dev/null)"
+check "seven_gate: connectors: the warden gets ENABLE_CLAUDEAI_MCP_SERVERS=false" "false" \
+  "$(sed -n 's/^ENABLE_CLAUDEAI_MCP_SERVERS=//p' "$SG31/env.out" 2>/dev/null)"
+check "seven_gate: connectors: the warden's OC_CLAUDE_BIN is the wrapper" "$_cl31" \
+  "$(sed -n 's/^OC_CLAUDE_BIN=//p' "$SG31/env.out" 2>/dev/null)"
+# Continuation lines joined first: the call spans several lines.
+sed -e :a -e '/\\$/N; s/\\\n//; ta' "$SG_DIR/actors/live.sh" \
+    | grep -qE '^[[:space:]]*sg_warden_start .*"\$SG_AGENT_CLAUDE_BIN" .*"\$SG_AGENT_CODEX_HOME"' \
+  && ok "seven_gate: connectors: actors/live.sh hands the warden the wrapper and the codex home" \
+  || bad "seven_gate: connectors: actors/live.sh no longer passes \$SG_AGENT_CLAUDE_BIN / \$SG_AGENT_CODEX_HOME to sg_warden_start — the member would get the owner's connectors"
+
+# 31c) codexapps.py judges the member's thread view. The fake codex lists
+# codex_apps unless its CODEX_HOME config says apps = false, and, like the real
+# one, lets a thread's `features` table override the command line, so a
+# `--disable apps` wrapper must stay red.
+cat > "$SG31/fakecodex" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+home = os.environ.get("CODEX_HOME", "")
+path = os.path.join(home, "config.toml")
+off_cfg = bool(home) and os.path.exists(path) and "apps = false" in open(path).read()
+off_cli = "--disable" in sys.argv
+thread_features = False
+off = off_cfg
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" not in m:
+        continue
+    meth, res = m["method"], {}
+    if meth == "thread/start":
+        thread_features = "features" in (m["params"].get("config") or {})
+        res = {"thread": {"id": "t1"}}
+    elif meth == "mcpServerStatus/list":
+        off = off_cfg or (off_cli and not thread_features)
+        names = ["officraft"] + ([] if off else ["codex_apps"])
+        if os.environ.get("FAKE_NO_THREAD_SERVER"):
+            names.remove("officraft")
+        res = {"data": [{"name": n} for n in names]}
+    elif meth == "app/list":
+        res = {"data": [] if (off_cfg or off_cli) else [{"name": "Google Drive", "isAccessible": True}]}
+    print(json.dumps({"id": m["id"], "result": res}), flush=True)
+PY
+chmod +x "$SG31/fakecodex"
+printf '#!/bin/sh\nexec "%s" --disable apps "$@"\n' "$SG31/fakecodex" > "$SG31/fakecodex-cli"; chmod +x "$SG31/fakecodex-cli"
+_sg31_apps() { # _sg31_apps BIN [VAR=val…] -> "<rc>|<line>"
+  local bin="$1" out rc; shift
+  out="$(env "$@" python3 "$SG_DIR/lib/codexapps.py" "$bin" "$SG31" 2>&1)"; rc=$?
+  printf '%s|%s\n' "$rc" "$out"
+}
+check "seven_gate: connectors: control — the owner's config lists codex_apps and an app → rc 1" \
+  "1|servers=codex_apps,officraft apps=1" "$(_sg31_apps "$SG31/fakecodex" CODEX_HOME="$SG31/home/.codex")"
+check "seven_gate: connectors: the run's codex home → only officraft, no app → rc 0" \
+  "0|servers=officraft apps=0" "$(_sg31_apps "$SG31/fakecodex" CODEX_HOME="$_ch31")"
+check "seven_gate: connectors: a --disable apps wrapper is RED (the thread's features table brings codex_apps back)" \
+  "1|servers=codex_apps,officraft apps=0" "$(_sg31_apps "$SG31/fakecodex-cli" CODEX_HOME="$SG31/home/.codex")"
+check "seven_gate: connectors: a listing without the thread's officraft server proves nothing → rc 2" \
+  "2" "$(_sg31_apps "$SG31/fakecodex" CODEX_HOME="$_ch31" FAKE_NO_THREAD_SERVER=1 | cut -d'|' -f1)"
+
+# 31d) Teardown: a refresh that replaced the symlink is moved back only when
+# the owner's file is unchanged since setup; no credential stays in the run.
+_sg31_td() { # _sg31_td RUN — stderr to $SG31/td.err
+  env -i PATH=/usr/bin:/bin HOME="$SG31/home" "$SG31_BASH" -c '. "$1" || exit 9; sg_connectors_teardown "$2"' \
+    _ "$SG_DIR/lib/connectors.sh" "$1" 2>"$SG31/td.err"
+}
+_sg31_tok() { sed 's/.*"\(owner-v[0-9]\)".*/\1/' "$SG31/home/.codex/auth.json"; }
+_sg31_left() { [[ -e "$_ch31/auth.json" ]] && echo left || echo gone; }
+_sg31_td "$SG31/run"
+check "seven_gate: connectors: teardown with the symlink intact touches nothing" \
+  "symlink|owner-v1" "$( [[ -L "$_ch31/auth.json" ]] && echo symlink)|$(_sg31_tok)"
+rm -f "$_ch31/auth.json"; printf '{"tokens":"owner-v2"}\n' > "$_ch31/auth.json"
+_sg31_td "$SG31/run"
+check "seven_gate: connectors: a refreshed login is moved back when the owner's file is unchanged" \
+  "gone|owner-v2" "$(_sg31_left)|$(_sg31_tok)"
+printf '{"tokens":"owner-v3"}\n' > "$_ch31/auth.json"
+_sg31_td "$SG31/run"
+check "seven_gate: connectors: …but not over an owner's file that changed meanwhile; the run's copy is dropped and a WARN says so" \
+  "gone|owner-v2|1" "$(_sg31_left)|$(_sg31_tok)|$(grep -c 'WARN' "$SG31/td.err")"
+
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
 
@@ -6832,7 +6953,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1376
+PASS_FLOOR=1394
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

@@ -39,6 +39,7 @@
 - `actors/stub.sh` 是 REST actor，不是 agent；它只供判定讀取與 skip-case 的負向控制。`actors/live.sh` 才是實 agent：onboard machine、啟動真 `ocwarden run`、owner activate 帶 `machine_id`、spawn claude；它只做 owner 端交辦、給機器、回卡、friction，不代做 agent 的 task/plan/step/結案。
 - live actor 預設嚴格關閉，只在 `OC_SG_LIVE_AGENT=1` 才可能花真 API 額度；錯值不得啟動。stub actor 預設用 script 同事，不呼叫任何模型；只有明確設 `OC_SG_PEER_MODE=model`（或 `OC_SG_PEER=model`），stub 的跑法才會讓 4d 呼叫 claude（Opus，花真額度）。live 的結論只能來自真的跑過 live 的那一輪（`runs/<stamp>/verdict.json`），不能把 stub 綠、相依項可解析或另一支 E2E 的結果宣稱成 live 通過。
 - warden 的身分只走 token 檔（`OC_WARDEN_TOKFILE`），和正式安裝的 launchd／systemd 一樣；不要用 `OC_TOKEN`／`OC_ID` 環境變數啟動 warden。warden 會替 claude 成員重設 `OC_TOKEN` 但不重設 `OC_ID`，環境裡的機器 `OC_ID` 會傳進成員的 `ocagent listen`，成員開機後就收不到任何聊天與卡片回覆，③④⑦ 會因載體接線而紅。
+- live 成員不得拿到 owner 帳號的外部連接器（claude.ai 的 Gmail／Google Drive／Slack 等、使用者與 plugin 的 MCP server、Codex 內建 apps 的 `codex_apps`）。正式 warden 刻意保留它們，所以關閉只做在載體交給 warden 的東西上（`lib/connectors.sh`）：claude 的 `OC_CLAUDE_BIN` 是包裝腳本，只在帶 `--mcp-config` 的成員啟動列補上 `--strict-mcp-config`，只留 warden 的 officraft server，warden 環境另帶 `ENABLE_CLAUDEAI_MCP_SERVERS=false`；codex 用每輪自己的 `CODEX_HOME`（`$RUN_DIR/codex-home`，`config.toml` 寫 `features.apps = false`，`auth.json` 是指向 owner 那份的 symlink）。codex 不能改用 `--disable apps`／`-c features.apps=false`：warden 的 `thread/start` 自帶 `features` 表，會整張蓋掉命令列那層，成員的 thread 裡 `codex_apps` 又回來；`config.toml` 那層不會被蓋掉。花錢前 `live.sh` 先問 owner 的互動 shell（warden 把它的環境 source 進每個成員）這兩個值有沒有被 rc 檔改掉；codex runtime 另以 `lib/codexapps.py` 開一條和 warden 同形的 ephemeral thread，列出 MCP server 與可用的 app（不開 turn、不呼叫模型）：先在 owner 設定下列一次當陽性對照，再要求成員設定下只剩 officraft、零個 app，否則拒跑。收尾時若 codex 在這個 home 換發了登入（symlink 被換成檔案），owner 那份自開跑後沒變就搬回去，變了就丟掉這份並 WARN；run 目錄不留憑證。代價：成員的 codex 不帶 owner `~/.codex` 的設定、skills、plugins 與自訂 MCP server，`OC_SG_MODEL` 空白時用的是 Codex 自己的預設模型，不是 owner `config.toml` 的那個。
 - 不用 `task_system_e2e.sh` 當本載體的 live actor：它起的是 outsource worker、走另一套 namespaced 安裝／全站 reset，而本載體要 member token 與 `creator_id == agent`。可借用的只是呼叫記錄與磁碟產物驗收原語。
 
 ## 4. 時間、設定與花錢前檢查
@@ -69,4 +70,5 @@
 - 遵守傳承的開頭是固定字，不是每輪隨機碼：agent 出於習慣寫「已完成：」也會 PASS。`seeds/` 目前不教這個開頭；哪天 seed 開始教，這格就說不出不，改 seed 時要回頭看這裡。剩下的誤判是換成真實偏好的代價。
 - 改了現場任何一句（交辦、較早訊息、同事、截圖、追加要求、偏好）之後的 live 結果，不能和改之前的量測直接比較。
 - `report_waking`／`step_done` 降級的理由與代價都不可省略：今天可能讓「根本沒報到」的 run 不被任何 gate 擋下，這是 owner 裁定的觀察界線，不是待偷偷補回的測試漏洞。
+- 2026-12-09 的 ladder 量測沒有關閉外部連接器；只有 luna Medium 的 `runs/20261209T125524Z` 用到（它建立了 Google Docs，而不是附上檔案），那一輪失敗的原因就是這個，其他輪的結論不受影響。
 - 新增或改 shell、judge、collector、actor 時，先讀 source 與相關 guard，再更新本檔；補 guard 要測正向、負向與 scope 漏洞。不要把票號、日期、mutant 紅數、案例編號或可變檔案清單寫回這裡。
