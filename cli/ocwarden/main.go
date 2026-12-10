@@ -778,6 +778,18 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	sleep := func(ctx context.Context, d time.Duration) bool {
 		return sleepUntilOrKick(ctx, d, login.kicked())
 	}
+	// Serving wardens only: a `run --once` check must not press keys in a pane.
+	if agentSocket != "" && iters == 0 {
+		screens := newScreenWatcher(runner, agentSocket, defaultAgentHome(env), logf)
+		org := &claudeOrgReader{path: func() string {
+			ch, err := resolveClaudeHome(env, os.Getwd)
+			if err != nil {
+				return ""
+			}
+			return ch.ClaudeJSONPath()
+		}}
+		post = withClaudeScreens(post, screens, org)
+	}
 	rc := run(ctx, cfg, collect, machine, post, fingerprints.collect, claudeProbe.collect,
 		wardenShapeOf, cutoverEffectOf, sleep, iters, out, setLoginIntervals, disk, runtimeProbe)
 

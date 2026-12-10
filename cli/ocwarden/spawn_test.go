@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -236,7 +237,7 @@ const goldenInlineSettings = `{"skipDangerousModePermissionPrompt":true,"tui":"f
 
 var goldenLaunchM1 = `cd /w/m1; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 	`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
-	`HOME=/Users/wardenowner; ` +
+	`HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 	`export PATH=/w/m1:"$PATH"; ` +
 	`exec /usr/local/bin/claude --dangerously-skip-permissions ` +
 	`--disallowedTools AskUserQuestion --mcp-config /w/m1/officraft-mcp.json --effort medium ` +
@@ -637,7 +638,7 @@ func TestOcAgentTarget(t *testing.T) {
 func TestBuildLaunchCommand(t *testing.T) {
 	want := `cd /w/m1; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 		`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
-		`HOME=/Users/wardenowner; ` +
+		`HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 		`export PATH=/w/m1:"$PATH"; ` +
 		`exec /usr/local/bin/claude --dangerously-skip-permissions --disallowedTools AskUserQuestion ` +
 		`--mcp-config /w/m1/officraft-mcp.json --effort medium --append-system-prompt APPEND`
@@ -650,7 +651,7 @@ func TestBuildLaunchCommand(t *testing.T) {
 
 	wantFull := `cd /w/m1; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 		`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
-		`HOME=/Users/wardenowner; ` +
+		`HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 		`export PATH=/w/m1:"$PATH"; ` +
 		`exec /usr/local/bin/claude --dangerously-skip-permissions --disallowedTools AskUserQuestion ` +
 		`--mcp-config /w/m1/officraft-mcp.json --effort high --append-system-prompt APPEND ` +
@@ -668,7 +669,7 @@ func TestBuildLaunchCommandWithEnv(t *testing.T) {
 	want := `cd /w/m1; [ -f /w/m1/.oc-env ] && . /w/m1/.oc-env; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
 		`export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 		`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft-lab ` +
-		`OC_AGENT_HOME=/w HOME=/Users/wardenowner; ` +
+		`OC_AGENT_HOME=/w HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 		`export PATH=/w/m1:"$PATH"; ` +
 		`exec /usr/local/bin/claude --dangerously-skip-permissions --disallowedTools AskUserQuestion ` +
 		`--mcp-config /w/m1/officraft-mcp.json --effort medium --append-system-prompt APPEND ` +
@@ -693,7 +694,7 @@ func TestBuildLaunchCommandWithEnv(t *testing.T) {
 	wantSpaced := `cd '/w/a b'; [ -f '/w/a b/.oc-env' ] && . '/w/a b/.oc-env'; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
 		`export OC_TOKEN="$(/bin/cat '/w/a b/.oc-token')" ` +
 		`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
-		`HOME='/Users/warden owner'; ` +
+		`HOME='/Users/warden owner' CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 		`export PATH='/w/a b':"$PATH"; ` +
 		`exec '/opt/my claude/claude' --dangerously-skip-permissions --disallowedTools AskUserQuestion ` +
 		`--mcp-config '/w/a b/officraft-mcp.json' --effort medium --append-system-prompt 'it'"'"'s me'`
@@ -812,6 +813,8 @@ func assertPurgedUnder(t *testing.T, shell, script string) {
 		// non-identifier that the purge then skips.
 		"CLAUDE_HAS_EQUALS=a=b",
 		"CLAUDE_CODE_USE_BEDROCK=1",
+		// An inherited opt-out must not beat the member flags the line exports.
+		"CLAUDE_CODE_RETRY_WATCHDOG=0",
 		"ANTHROPIC_API_KEY=sk-keep-me",
 	}
 	out, err := cmd.CombinedOutput()
@@ -830,7 +833,8 @@ func assertPurgedUnder(t *testing.T, shell, script string) {
 			anthropic = kv
 		}
 	}
-	if want := []string{"CLAUDE_CODE_USE_BEDROCK=1"}; !reflect.DeepEqual(survivors, want) {
+	sort.Strings(survivors)
+	if want := []string{"CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1", "CLAUDE_CODE_RETRY_WATCHDOG=1", "CLAUDE_CODE_USE_BEDROCK=1"}; !reflect.DeepEqual(survivors, want) {
 		t.Errorf("surviving CLAUDE_* = %v, want exactly %v — anything else is a variable the child could read a config from", survivors, want)
 	}
 	if home != "HOME=/Users/wardenowner" {
@@ -2124,7 +2128,7 @@ func TestStart(t *testing.T) {
 		wantLaunch := "tmux -L officraft new-session -d -s member-m1 -x 160 -y 50 " +
 			`cd /w/m1; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 			`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
-			`HOME=/Users/wardenowner; ` +
+			`HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 			`export PATH=/w/m1:"$PATH"; ` +
 			`exec /usr/local/bin/claude --dangerously-skip-permissions ` +
 			`--disallowedTools AskUserQuestion --mcp-config /w/m1/officraft-mcp.json --effort medium ` +
@@ -2237,7 +2241,7 @@ func TestStart(t *testing.T) {
 			`cd /w/m1; [ -f /w/m1/.oc-env ] && . /w/m1/.oc-env; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; ` +
 			`export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 			`OC_BASE=http://127.0.0.1:7755 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
-			`OC_AGENT_HOME=/w HOME=/Users/wardenowner; ` +
+			`OC_AGENT_HOME=/w HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
 			`export PATH=/w/m1:"$PATH"; ` +
 			`exec /usr/local/bin/claude --dangerously-skip-permissions --disallowedTools AskUserQuestion ` +
 			`--mcp-config /w/m1/officraft-mcp.json --effort high ` +

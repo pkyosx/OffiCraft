@@ -224,6 +224,39 @@
       "wire_case": "heartbeat"
     },
     {
+      "id": "warden-heartbeat-claude-screens",
+      "source": "cli/ocwarden/claudescreen.go",
+      "callsite": "status, body := post(path, payload)",
+      "kind": "json",
+      "method": "post",
+      "path": "/api/monitoring/telemetry",
+      "request_schema": "#/components/schemas/AgentTelemetryIngestDTO",
+      "wire_test": "cli/ocwarden/telemetry_wire_test.go",
+      "wire_needle": "\"heartbeat-claude_screens\":   realScreensHeartbeat(t),",
+      "wire_case": "heartbeat-claude_screens"
+    },
+    {
+      "id": "warden-claude-screens-passthrough",
+      "source": "cli/ocwarden/claudescreen.go",
+      "callsite": "return post(path, payload)",
+      "kind": "seam",
+      "seam_reason": "withClaudeScreens hands every non-heartbeat body to the wrapped poster unchanged; each of those bodies is declared and compared by its own row."
+    },
+    {
+      "id": "warden-claude-screens-wrap",
+      "source": "cli/ocwarden/main.go",
+      "callsite": "post = withClaudeScreens(",
+      "kind": "seam",
+      "seam_reason": "hop: serving wardens wrap the shared poster so the heartbeat also carries member_screens and claude.org_*; that body is compared by warden-heartbeat-claude-screens."
+    },
+    {
+      "id": "warden-claude-screens-wrapped-poster",
+      "source": "cli/ocwarden/main.go",
+      "callsite": "(post, screens, org)",
+      "kind": "seam",
+      "seam_reason": "The shared poster passed as a function value into withClaudeScreens; nothing is sent on this line."
+    },
+    {
       "id": "warden-command-result",
       "source": "cli/ocwarden/transport.go",
       "callsite": "status, _ := post(commandResultPath, payload)",

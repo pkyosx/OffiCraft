@@ -47,6 +47,26 @@ func realHeartbeat(t *testing.T) map[string]any {
 	return bodies[0]
 }
 
+// realScreensHeartbeat drives a heartbeat through withClaudeScreens over the
+// real poster: the member_screens list and the claude.org_* keys exist only on
+// that path, so the plain heartbeat case never puts them on the wire.
+func realScreensHeartbeat(t *testing.T) map[string]any {
+	t.Helper()
+	onContinue := cursorOnContinue(t, recordedDialog(t))
+	p := &paneScript{sessions: "member-m1\n", panes: map[string][]string{"member-m1": {onContinue, onContinue, onContinue, paneIdle}}}
+	w := newTestWatcher(t, p, "m1")
+	path := writeClaudeJSON(t, `{"oauthAccount":{"organizationUuid":"9b2f1c3e-0000-4000-8000-000000000001","organizationName":"Example Org"}}`)
+	bodies := wireBodies(t, func(base string) {
+		post := withClaudeScreens(httpPoster(&http.Client{Timeout: 5 * time.Second}, base, "tok"),
+			w, &claudeOrgReader{path: func() string { return path }})
+		post(telemetryPath, map[string]any{"platform": mainTestPlatform, "claude": map[string]any{"version": "2.1.340"}})
+	})
+	if len(bodies) != 1 {
+		t.Fatalf("the screens heartbeat put %d bodies on the wire, want exactly 1", len(bodies))
+	}
+	return bodies[0]
+}
+
 // realCommandReceipt drives newCommandReporter's closure — the one production
 // wires onto CommandDeps.Report — and returns the body it posted.
 func realCommandReceipt(t *testing.T) map[string]any {
@@ -160,6 +180,7 @@ func TestWardenTelemetryUplinkBodies(t *testing.T) {
 	receipts := realCommandReceipts(t)
 	cases := map[string]map[string]any{
 		"heartbeat":                  heartbeat,
+		"heartbeat-claude_screens":   realScreensHeartbeat(t),
 		"command_result":             realCommandReceipt(t),
 		"command_result-start":       receipts[rpcStart],
 		"command_result-worker_stop": receipts[rpcWorkerStop],
@@ -229,6 +250,16 @@ func TestWardenTelemetryUplinkBodies(t *testing.T) {
 	}
 	if !reflect.DeepEqual(heartbeat, wantHeartbeat) {
 		t.Errorf("heartbeat =\n  %#v\nwant\n  %#v", heartbeat, wantHeartbeat)
+	}
+
+	wantScreens := map[string]any{
+		"platform": mainTestPlatform,
+		"claude": map[string]any{"version": "2.1.340",
+			"org_uuid": "9b2f1c3e-0000-4000-8000-000000000001", "org_name": "Example Org"},
+		"member_screens": []any{map[string]any{"member_id": "m1", "state": "account_dialog_continued"}},
+	}
+	if !reflect.DeepEqual(cases["heartbeat-claude_screens"], wantScreens) {
+		t.Errorf("heartbeat-claude_screens =\n  %#v\nwant\n  %#v", cases["heartbeat-claude_screens"], wantScreens)
 	}
 
 	wantDirect := map[string]any{"command_result": map[string]any{

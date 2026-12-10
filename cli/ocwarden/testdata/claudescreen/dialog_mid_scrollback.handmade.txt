@@ -1,0 +1,23 @@
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  This session belongs to another organization
+
+  Started as    member@example.com
+  Logged in as  member@example.com (Example Org)
+
+    Exit Claude Code
+    Change login
+    Copy to member@example.com (Example Org) and continue
+  ❯ Continue, and don't ask again for member@example.com → member@example.com (Example Org)
+
+
+  Enter to confirm · Esc to exit
+
+⏺ Picked up where I left off. Running the tests now.
+
+⏺ Bash(go test ./...)
+  ⎿  ok  	officraft/cli/ocwarden	12.3s
+
+────────────────────────────────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle)

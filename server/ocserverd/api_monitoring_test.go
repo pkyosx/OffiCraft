@@ -1640,7 +1640,7 @@ func TestHandleIngestTelemetryApiMonitoringTelemetryPost(t *testing.T) {
 			t.Fatalf("want 400, got %d (%v)", status, data)
 		}
 		apiWantError(t, data, "validation_error", "rate_limits, tokens, hardware, binaries, claude, cost, effort, runtime, runtimes, "+
-			"self_update, command_result, warden_shape, cutover_effect, model_call, disk_usage or platform is required")
+			"self_update, command_result, warden_shape, cutover_effect, model_call, disk_usage, member_screens or platform is required")
 	})
 
 	t.Run("a block that is not an object answers 400 naming the block", func(t *testing.T) {

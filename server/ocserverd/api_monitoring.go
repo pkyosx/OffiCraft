@@ -607,10 +607,10 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 		body.Effort == nil && body.Runtime == nil && body.Runtimes == nil &&
 		body.SelfUpdate == nil && body.CommandResult == nil && body.WardenShape == nil &&
 		body.CutoverEffect == nil && body.ModelCall == nil && body.DiskUsage == nil &&
-		body.Platform == nil {
+		body.Platform == nil && body.MemberScreens == nil {
 		writeError(w, http.StatusBadRequest,
 			"rate_limits, tokens, hardware, binaries, claude, cost, effort, runtime, runtimes, "+
-				"self_update, command_result, warden_shape, cutover_effect, model_call, disk_usage or platform is required")
+				"self_update, command_result, warden_shape, cutover_effect, model_call, disk_usage, member_screens or platform is required")
 		return
 	}
 	if body.ModelCall != nil && !validModelCallReport(body.ModelCall) {
@@ -764,6 +764,11 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 	if !ok {
 		return
 	}
+	screens, problem := parseMemberScreens(body.MemberScreens)
+	if problem != "" {
+		writeError(w, http.StatusBadRequest, problem)
+		return
+	}
 
 	agentID := currentActor(r)
 	entry := s.telemetry.Get(agentID)
@@ -800,8 +805,11 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 	if platform != nil {
 		entry["platform"] = *platform
 	}
-	if body.Claude != nil {
-		entry["claude"] = claude
+	// The org keys have their own home (claudeOrgKey). A block carrying only
+	// them (the probe found no claude binary this time) leaves the stored probe
+	// as it was, the same as a heartbeat without the block.
+	if probe := claudeProbeOf(claude); body.Claude != nil && len(probe) > 0 {
+		entry["claude"] = probe
 	}
 	loginFlipped := false
 	if body.Runtimes != nil {
@@ -869,6 +877,13 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 		merged, storedFailure = mergeModelCall(entry, body.ModelCall)
 		modelCallChanged = modelCallChanged || (merged && mayChange)
 	}
+	// Only a machine speaks for the panes it hosts; anyone else's member_screens
+	// or org is dropped, not stored.
+	var screened screenApplied
+	if s.principalOfRequest(r) == principalMachine {
+		screened = applyMachineScreens(entry, body.MemberScreens != nil, screens, claudeOrgOfReport(claude), s.modelCallClock())
+		modelCallChanged = modelCallChanged || screened.warningsMayMove
+	}
 	var modelCallBefore map[string]map[string]any
 	if modelCallChanged {
 		modelCallBefore = s.telemetry.Snapshot()
@@ -893,6 +908,7 @@ func (s *apiServer) HandleIngestTelemetryApiMonitoringTelemetryPost(w http.Respo
 	if commandResult != nil {
 		s.foldCommandResult(commandResult, requestTrigger(r), receiptReporterMachine(r))
 	}
+	s.deliverScreenNotices(agentID, screened.notices)
 
 	receipt := agentTelemetryReceiptDTO{
 		AgentID: agentID,
