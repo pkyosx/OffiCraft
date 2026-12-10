@@ -58,8 +58,8 @@ sys.exit(1)
 
 # sg_friction_wait AGENT ASK_TS QIDS FRICTION_MD DEADLINE
 #   Polls the agent's chat every ${OC_SG_FRICTION_POLL:-15}s until it answers
-#   the questions (sg_friction_answered), a task it created is closed after
-#   ASK_TS, or DEADLINE (epoch seconds) passes. Not on its first message: an
+#   the questions (sg_friction_answered), a task it created is closed (done,
+#   terminated or duplicated) after ASK_TS, or DEADLINE (epoch seconds) passes. Not on its first message: an
 #   agent still working posts about the task first, and ending there tears the
 #   run down before the agent closes the task. Sets SG_FRICTION_ANSWERS (every
 #   message the agent sent after ASK_TS, verbatim, oldest first) and
@@ -97,7 +97,8 @@ print("\n".join(t["id"] for t in rows if t.get("creator_id") == sys.argv[1] and 
       if sg_http GET "/api/tasks/$tid" | python3 -c '
 import sys, json
 t = json.load(sys.stdin)
-sys.exit(0 if t.get("status") == "done" and float(t.get("closed_ts") or 0) > float(sys.argv[1]) else 1)
+sys.exit(0 if t.get("status") in ("done", "terminated", "duplicated")
+         and float(t.get("closed_ts") or 0) > float(sys.argv[1]) else 1)
 ' "$ask_ts" 2>/dev/null; then
         SG_FRICTION_END="closed"; return 0
       fi

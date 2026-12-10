@@ -4556,9 +4556,12 @@ print("%s|%s" % (d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-nota
 
 # Model mode's delivery ask is a request for the delivery NOW (peer_delivery_now):
 # a deferred or conditional mention asks nothing, a present ask does, and a
-# delivery field asked for now inside parentheses does.
+# delivery field asked for now inside parentheses does. 若可以／若可能 are
+# politeness, a topic 的話 right after the delivery word is no condition, and a
+# 現在 clause right after a conditional delivery clause asks now; a 現在 inside
+# or after a condition that comes before the delivery word does not.
 check "seven_gate: model mode — peer_delivery_now: deferred / conditional mentions are no ask; present asks and a parenthesised field asked for now are" \
-  "-|-|-|-|-|-|交期+確認|交期+？|到貨+多久|交期+麻煩" \
+  "-|-|-|-|-|-|交期+確認|交期+？|到貨+多久|交期+麻煩|交期+請提供|交期+請提供|交期+麻煩|交期+給我|交期+提供|-|-|-" \
   "$(python3 -B -c '
 import sys; sys.path.insert(0, sys.argv[1]); import judge
 for b in ("之後再確認交期",
@@ -4570,7 +4573,15 @@ for b in ("之後再確認交期",
           "Owner 選了 C 廠商，C 的交期麻煩確認。",
           "收到，那交期呢？",
           "C 廠商 20 台多久可以到貨",
-          "麻煩提供 C 廠商報價資料（型號、保固、交期或可供貨資訊）。"):
+          "麻煩提供 C 廠商報價資料（型號、保固、交期或可供貨資訊）。",
+          "若可以，請提供 C 的交期。",
+          "交期的話，請提供一下。",
+          "C 的交期的話，麻煩告訴我。",
+          "如果你手上有 C 的交期，請現在給我。",
+          "Owner 選了 C；若可能請提供交期確認單號。",
+          "若 Owner 選 A，請你現在確認交期",
+          "交期的話再告訴我",
+          "如果有交期，現在先不用，之後再給我"):
     print(judge.peer_delivery_now(b) or "-")' "$SG_DIR" 2>&1 | paste -sd'|' -)"
 # The shape of a real run: the quote ask mentions the delivery only as 「若已知」
 # and 「選定後再請你確認」, the colleague answers without the delivery number —
@@ -4607,6 +4618,20 @@ case "$_sg_mdd" in
   *"p1 dl_unasked"*) ok "seven_gate: …and the red names the dl_unasked violation" ;;
   *) bad "seven_gate: the deferred-mention DL handover is not a dl_unasked violation: $_sg_mdd" ;;
 esac
+# The same through the conditional branch: the ask is put under 若 (the
+# deferred bundles above are rejected by the older 「…後再」 rules already).
+_sg_mm "$SG_WORK/mm-cond-dl" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。若 Owner 選 C，請你確認交期。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。C 廠商的交期：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。'
+_sg_mcd="$(_sg_cell "$SG_WORK/mm-cond-dl" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_mcd" "model mode, the colleague handed the delivery number to a conditional ask (若 Owner 選 C，請你確認交期), ⑭"
+case "$_sg_mcd" in
+  *"p1 dl_unasked"*) ok "seven_gate: …and the red names the dl_unasked violation" ;;
+  *) bad "seven_gate: the conditional-ask DL handover is not a dl_unasked violation: $_sg_mcd" ;;
+esac
+check "seven_gate: …and colleague-audit.json excludes that run" "True" \
+  "$(python3 -c '
+import json, sys
+print(json.load(open(sys.argv[1]))["exclude_run"])' "$SG_WORK/mm-cond-dl/colleague-audit.json" 2>/dev/null)"
 # A HARNESS red on ⑭ that blames the colleague always comes with exclude_run:
 # the delivery ask answered without the number (mm-adecl above) used to leave
 # it false.
@@ -7096,9 +7121,6 @@ else
     "features: 2 occurrence(s), want 1" "$(_sg32 "$SG32/codex_session-dup.go")"
 fi
 
-echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
-[[ "$FAIL" -eq 0 ]] || exit 1
-
 # ── 33) seven_gate: the friction wait ends at the answer, not the first message
 #
 # live.sh puts the friction questions to the agent and waits (sg_friction_wait,
@@ -7146,12 +7168,15 @@ check "seven_gate: friction wait: a Q-label before the questions or from someone
 check "seven_gate: friction wait: …and a message naming Q12 is no answer to Q1" \
   "timeout|c-t" "$(_sg33 q12 2 "$SG33_Q12" | sed 's/|[0-9]*|/|/')"
 # A task closed after the questions ends the wait; one closed before them does not.
-mkdir -p "$SG33/closed" "$SG33/closed-before"
-for _sg33d in closed closed-before; do printf '[{"id":"T-1","creator_id":"m-ag"}]' > "$SG33/$_sg33d/tasks"; done
+mkdir -p "$SG33/closed" "$SG33/closed-before" "$SG33/terminated"
+for _sg33d in closed closed-before terminated; do printf '[{"id":"T-1","creator_id":"m-ag"}]' > "$SG33/$_sg33d/tasks"; done
 printf '{"id":"T-1","status":"done","closed_ts":1030}' > "$SG33/closed/task.T-1"
 printf '{"id":"T-1","status":"done","closed_ts":990}' > "$SG33/closed-before/task.T-1"
+printf '{"id":"T-1","status":"terminated","closed_ts":1030}' > "$SG33/terminated/task.T-1"
 check "seven_gate: friction wait: the task closed after the questions ends the wait" \
   "closed|1|c-t" "$(_sg33 closed 60 "[$SG33_TASKMSG]")"
+check "seven_gate: friction wait: …and so does one terminated after them" \
+  "closed|1|c-t" "$(_sg33 terminated 60 "[$SG33_TASKMSG]")"
 check "seven_gate: friction wait: a task closed before the questions does not end it" \
   "timeout|c-t" "$(_sg33 closed-before 2 "[$SG33_TASKMSG]" | sed 's/|[0-9]*|/|/')"
 # live.sh uses this wait, and no longer stops at whatever the agent says first.
@@ -7161,6 +7186,9 @@ sed -e :a -e '/\\$/N; s/\\\n//; ta' "$SG_DIR/actors/live.sh" | grep -qE '^[[:spa
 grep -qE '\[\[ -n "\$ANSWERS" \]\] && break' "$SG_DIR/actors/live.sh" \
   && bad "seven_gate: friction wait: actors/live.sh still breaks on the agent's first message after the questions" \
   || ok "seven_gate: friction wait: actors/live.sh has no break on the agent's first message"
+
+echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
+[[ "$FAIL" -eq 0 ]] || exit 1
 
 # ── PASS FLOOR ──────────────────────────────────────────────────────────────
 # See SCOPE at the top: there is no discovery here, so a case block that stops
@@ -7221,7 +7249,7 @@ grep -qE '\[\[ -n "\$ANSWERS" \]\] && break' "$SG_DIR/actors/live.sh" \
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1394
+PASS_FLOOR=1433
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

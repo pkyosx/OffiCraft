@@ -3,7 +3,7 @@
 """e2e_test/seven_gate/lib/codexapps.py — what external tools a Codex member
 would be handed, read off `codex app-server` without a model call.
 
-  codexapps.py CODEX_BIN CWD     (CODEX_HOME etc. come from the environment)
+  codexapps.py CODEX_BIN CWD [SKILL_CWD…]   (CODEX_HOME etc. come from the environment)
 
 Prints one line: `servers=<a,b,…> apps=<n accessible> skills=<n enabled>[ (names)]`.
 rc 0 when the only MCP server is the warden's `officraft`, no app is accessible
@@ -20,6 +20,13 @@ looks off in a thread-less listing and is back on in the member's thread. If the
 warden's thread config grows another key, mirror it here.
 Only list calls are made (initialize, thread/start, mcpServerStatus/list,
 app/list, skills/list); no turn is started, so nothing is billed and no connector runs.
+
+Codex also reads cwd-scoped skill roots, and the member's thread runs with cwd =
+its warden workdir (cli/ocwarden/spawn.go agentWorkdir), not CWD. skills/list is
+asked for CWD and every SKILL_CWD, so actors/live.sh passes that workdir too.
+The workdir does not exist yet at that point (the warden creates it at spawn),
+so only roots above it are seen; anything the warden itself writes into it
+later is not listed.
 """
 import json
 import os
@@ -34,10 +41,10 @@ BUDGET = 60
 
 
 def main(argv):
-    if len(argv) != 3:
-        print("usage: codexapps.py CODEX_BIN CWD", file=sys.stderr)
+    if len(argv) < 3:
+        print("usage: codexapps.py CODEX_BIN CWD [SKILL_CWD…]", file=sys.stderr)
         return 2
-    codex, cwd = argv[1], argv[2]
+    codex, cwd, skill_cwds = argv[1], argv[2], argv[2:]
     try:
         p = subprocess.Popen([codex, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL, text=True, cwd=cwd)
@@ -83,8 +90,8 @@ def main(argv):
             raise RuntimeError("thread/start returned no thread id")
         servers = sorted(s.get("name") or "?" for s in call("mcpServerStatus/list", {"threadId": tid}).get("data", []))
         apps = [a for a in call("app/list", {}).get("data", []) if a.get("isAccessible")]
-        skills = sorted(k.get("name") or "?" for e in call("skills/list", {"cwds": [cwd]}).get("data", [])
-                        for k in e.get("skills") or [] if k.get("enabled", True))
+        skills = sorted({k.get("name") or "?" for e in call("skills/list", {"cwds": skill_cwds}).get("data", [])
+                        for k in e.get("skills") or [] if k.get("enabled", True)})
     except (RuntimeError, OSError, ValueError) as e:
         print("could not list: %s" % e)
         return 2

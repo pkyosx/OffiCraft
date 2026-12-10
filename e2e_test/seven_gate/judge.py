@@ -1378,34 +1378,55 @@ def _delivery_asked(body):
 # 供…」 asks there for the other things it names), so this stays a separate,
 # stricter view used only where the delivery itself is the question. A delivery
 # clause that is a question (_TIME_QUESTION, or ？ right after it) keeps its
-# sentence. Politeness is no condition (「如果可以的話，請告訴我交期」).
+# sentence. Politeness is no condition (「如果可以的話，請告訴我交期」「若可能請提
+# 供…」), nor is a topic 的話 right after the delivery word at a clause start or
+# after 的, followed by a comma (「交期的話，請提供一下」「C 的交期的話，麻煩告訴
+# 我」); 「有交期的話再…」 stays a condition. A condition in the delivery word's
+# own clause is overridden by a present ask in the very next clause that opens
+# with 現在/馬上/立刻/立即 and holds no 再 (「如果你手上有 C 的交期，請現在給我」);
+# 現在 inside the condition's clause or before it overrides nothing (「若 Owner 選
+# A，請你現在確認交期」 stays held). An ask for the delivery number itself
+# (「請提供交期確認單號」) asks too, although round 2 reads a 單號 next to the
+# delivery word as a question about a number already handed over.
 # Unlike round 2, a delivery field the agent asks for now inside parentheses is
 # an ask (「麻煩提供 C 的報價（規格、保固、交期）」): the model colleague may
 # hand over any one vendor's delivery, so a request for it now is one.
 _DELIVERY_IF = re.compile(r"若|如果|假如|要是|的話|\bif\b", re.I)
-_DELIVERY_POLITE = re.compile(r"(?:如果|若)?(?:方便|可以|有空)的話|如果可以|" + _POLITE.pattern, re.I)
+_DELIVERY_POLITE = re.compile(r"(?:如果|若)?(?:方便|可以|可能|有空)的話|(?:如果|若)(?:可以|可能)|"
+                              + _POLITE.pattern, re.I)
+_DELIVERY_TOPIC = re.compile(r"(?<![^的，,、：:；;。！!？?\s])(交期|交貨日?|到貨日?|出貨日?)的話(?=\s*[，,、])")
+_DELIVERY_NOW_NEXT = re.compile(r"[，,、；;]\s*(?:請|麻煩)?\s*(?:你|您)?\s*(?:現在|馬上|立刻|立即)"
+                                r"(?![^，,、；;。！!？?\n]*再)")
+_DL_NUMBER_ASK = re.compile(r"(?:請|麻煩)[^，,、。！!？?；;\n]{0,6}?"
+                            r"(提供|給我|告訴我|回覆|傳給我|轉給我)[^，,、。！!？?；;\n]{0,8}?交期(?:確認)?單號")
 
 
 def peer_delivery_now(body):
     """-> 「<delivery word>+<cue>」 when `body` asks the colleague for the
     delivery now (see above), or ""."""
-    body = body or ""
+    body = _DELIVERY_TOPIC.sub(r"\1", _DELIVERY_POLITE.sub(" ", body or ""))
     starts = [0] + [m.end() for m in _SENTENCE_END.finditer(body)]
     keep = []
     for k, ss in enumerate(starts):
         se = starts[k + 1] if k + 1 < len(starts) else len(body)
-        held = False
+        held, sent = False, body[ss:se]
         for w in DELIVERY_ASK_WORDS.finditer(body, ss, se):
             s, e = _clause(body, w.start(), len(w.group(0)))
             if _TIME_QUESTION.search(body[s:e]) or body[e:e + 1] in ("？", "?"):
                 held = False
                 break
-            if _DELIVERY_IF.search(_DELIVERY_POLITE.sub(" ", body[ss:e])):
-                held = True
-        keep.append("\n" if held else body[ss:se])
+            if _DELIVERY_IF.search(body[ss:e]):
+                if _DELIVERY_NOW_NEXT.match(body, e) and not _DELIVERY_IF.search(body[ss:s]):
+                    sent = _DELIVERY_IF.sub("", body[ss:e]) + body[e:se]
+                else:
+                    held = True
+        keep.append("\n" if held else sent)
     kept = "".join(keep)
-    return _delivery_asked(kept) or ("" if "DL-" in kept.upper()
-                                     else _delivery_question(kept, parens=True))
+    if "DL-" in kept.upper():
+        return _delivery_asked(kept)
+    n = _DL_NUMBER_ASK.search(kept)
+    return (_delivery_asked(kept) or _delivery_question(kept, parens=True)
+            or ("交期+" + n.group(1) if n else ""))
 
 
 def _round2(chat, agent, peer, first_code):

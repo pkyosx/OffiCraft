@@ -104,38 +104,6 @@ case "$RUNTIME" in
 esac
 say "runtime=$RUNTIME  claude=${CLAUDE_BIN:-<none>}  codex=${CODEX_BIN:-<none>}"
 
-# ── the owner's external connectors stay out of the member (lib/connectors.sh
-#    says how and why each runtime needs a different lever). Proven here, before
-#    anything is created. ────────────────────────────────────────────────────
-sg_connectors_setup "$RUN_DIR" "$CLAUDE_BIN" "$CODEX_BIN" \
-  || die "could not build the connector switch-off under $RUN_DIR — the member would be handed the owner's Gmail / Google Drive / Slack connectors."
-case "$(uname -s)" in Darwin) ENV_SHELL=/bin/zsh ;; *) ENV_SHELL="${SHELL:-/bin/bash}" ;; esac
-ENV_SHELL="${OC_AGENT_ENV_SHELL:-$ENV_SHELL}"
-SHELL_SAYS="$(sg_connectors_shell_check "$ENV_SHELL" "$SG_AGENT_CODEX_HOME")" \
-  || die "the connector switch-off does not survive the owner's interactive shell ($ENV_SHELL: $SHELL_SAYS). The warden sources that shell's environment into every member."
-if [[ "$RUNTIME" == codex ]]; then
-  CODEX_HOME="$SG_AGENT_CODEX_HOME" "$CODEX_BIN" login status >/dev/null 2>&1 \
-    || die "codex is not logged in under this run's CODEX_HOME ($SG_AGENT_CODEX_HOME, whose auth.json is a symlink to the owner's) — the warden's spawn preflight would refuse."
-  # Control: the same listing under the owner's own config, so a clean result
-  # below is a switch that worked, not a listing that sees nothing.
-  say "codex tools under the owner's config (control): $(python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR")"
-  CODEX_APPS="$(CODEX_HOME="$SG_AGENT_CODEX_HOME" python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR")" \
-    || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools or skills. Nothing has been created or spent."
-  say "codex tools under the member's config: $CODEX_APPS"
-fi
-say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
-command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
-
-REPO_ROOT="$(cd "$SG/../.." && pwd)"
-OCWARDEN="${OC_SG_OCWARDEN:-$RUN_DIR/ocwarden}"
-if [[ ! -x "$OCWARDEN" ]]; then
-  GO_BIN="${OC_E2E_GO:-$(command -v go 2>/dev/null)}"
-  [[ -n "$GO_BIN" ]] || die "no ocwarden at $OCWARDEN and no go on PATH to build one."
-  say "building ocwarden → $OCWARDEN"
-  (cd "$REPO_ROOT/cli/ocwarden" && "$GO_BIN" build -o "$OCWARDEN" .) \
-    || die "ocwarden build failed."
-fi
-
 # ── THIS RUN GETS ITS OWN TMUX SOCKET ───────────────────────────────────────
 # The warden's instance namespace (cli/ocwarden/namespace.go) keys BOTH the tmux
 # socket (tmuxSocketFor → "officraft-<ns>") and the data root
@@ -158,6 +126,41 @@ OC_SG_NAMESPACE="${OC_SG_NAMESPACE:-sg-$(od -An -tx1 -N4 /dev/urandom | tr -d ' 
 TMUX_SOCKET="officraft-$OC_SG_NAMESPACE"
 sg_own_socket_assert "$TMUX_SOCKET" || exit 2
 SESSION="member-$(printf '%s' "$AGENT" | tr '[:upper:]' '[:lower:]')"
+
+# ── the owner's external connectors stay out of the member (lib/connectors.sh
+#    says how and why each runtime needs a different lever). Proven here, before
+#    anything is created. ────────────────────────────────────────────────────
+sg_connectors_setup "$RUN_DIR" "$CLAUDE_BIN" "$CODEX_BIN" \
+  || die "could not build the connector switch-off under $RUN_DIR — the member would be handed the owner's Gmail / Google Drive / Slack connectors."
+case "$(uname -s)" in Darwin) ENV_SHELL=/bin/zsh ;; *) ENV_SHELL="${SHELL:-/bin/bash}" ;; esac
+ENV_SHELL="${OC_AGENT_ENV_SHELL:-$ENV_SHELL}"
+SHELL_SAYS="$(sg_connectors_shell_check "$ENV_SHELL" "$SG_AGENT_CODEX_HOME")" \
+  || die "the connector switch-off does not survive the owner's interactive shell ($ENV_SHELL: $SHELL_SAYS). The warden sources that shell's environment into every member."
+if [[ "$RUNTIME" == codex ]]; then
+  CODEX_HOME="$SG_AGENT_CODEX_HOME" "$CODEX_BIN" login status >/dev/null 2>&1 \
+    || die "codex is not logged in under this run's CODEX_HOME ($SG_AGENT_CODEX_HOME, whose auth.json is a symlink to the owner's) — the warden's spawn preflight would refuse."
+  # The member's thread runs in its warden workdir (cli/ocwarden/spawn.go
+  # defaultAgentHome + agentWorkdir), whose cwd-scoped skill roots are listed too.
+  # The control is the same listing under the owner's own config, so a clean
+  # result below is a switch that worked, not a listing that sees nothing.
+  MEMBER_WORKDIR="${OC_AGENT_HOME:-$HOME/.officraft-$OC_SG_NAMESPACE/agents}/$(printf '%s' "$AGENT" | tr '[:upper:]' '[:lower:]')"
+  say "codex tools under the owner's config (control): $(python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR" "$MEMBER_WORKDIR")"
+  CODEX_APPS="$(CODEX_HOME="$SG_AGENT_CODEX_HOME" python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR" "$MEMBER_WORKDIR")" \
+    || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools or skills. Nothing has been created or spent."
+  say "codex tools under the member's config: $CODEX_APPS"
+fi
+say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
+command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
+
+REPO_ROOT="$(cd "$SG/../.." && pwd)"
+OCWARDEN="${OC_SG_OCWARDEN:-$RUN_DIR/ocwarden}"
+if [[ ! -x "$OCWARDEN" ]]; then
+  GO_BIN="${OC_E2E_GO:-$(command -v go 2>/dev/null)}"
+  [[ -n "$GO_BIN" ]] || die "no ocwarden at $OCWARDEN and no go on PATH to build one."
+  say "building ocwarden → $OCWARDEN"
+  (cd "$REPO_ROOT/cli/ocwarden" && "$GO_BIN" build -o "$OCWARDEN" .) \
+    || die "ocwarden build failed."
+fi
 
 # The ledgers: the only authority for what this run is allowed to kill. Written
 # at creation time, read at cleanup. Empty/absent ⇒ kill nothing.
