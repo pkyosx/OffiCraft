@@ -15,7 +15,12 @@
 #     on the claude.ai connectors. It is not CLAUDE_*-named, so the warden's
 #     launch-line purge keeps it.
 #   * codex: CODEX_HOME is a per-run home whose config.toml says
-#     features.apps=false.
+#     features.apps=false, and turns off what reaches the model as skills:
+#     plugins (features.plugins / remote_plugin — logged in, Codex syncs the
+#     account's curated plugins into the home, and google-drive's google-docs
+#     skill came with them), Codex's bundled skills (skills.bundled), and each
+#     skill under $HOME/.agents/skills, which Codex reads whatever CODEX_HOME
+#     is (one skills.config entry per SKILL.md found at setup).
 #     🔴 NOT `codex --disable apps` / `-c features.apps=false`: the warden's
 #     thread/start sends its own `features` table, which replaces the command
 #     line's whole `features` table, and codex_apps is back in the member's
@@ -23,7 +28,10 @@
 #     member's view to prove it before anything is spent.
 #     The home's auth.json is a symlink to the owner's, so the member is logged
 #     in as the owner is. Nothing else of the owner's ~/.codex comes along
-#     (config, skills, plugins, user MCP servers).
+#     (config, skills, plugins, user MCP servers). lib/codexapps.py also asks
+#     skills/list and refuses when any skill is still enabled, so a skill from
+#     a root this file does not know about stops the run instead of reaching
+#     the member.
 
 # sg_connectors_setup RUN_DIR CLAUDE_BIN CODEX_BIN
 #   Sets SG_AGENT_CLAUDE_BIN (the wrapper; empty without CLAUDE_BIN) and
@@ -54,7 +62,21 @@ EOF
     home="$run_dir/codex-home"
     real_auth="${CODEX_HOME:-$HOME/.codex}/auth.json"
     ( umask 077; mkdir -p "$home" ) || return 1
-    printf '[features]\napps = false\n' > "$home/config.toml" || return 1
+    python3 - "$HOME/.agents/skills" > "$home/config.toml" <<'PY' || return 1
+import json, os, sys
+root = sys.argv[1]
+print("[features]\napps = false\nplugins = false\nremote_plugin = false\n")
+print("[skills.bundled]\nenabled = false")
+found = []
+for dirpath, dirs, files in os.walk(root, followlinks=True):
+    if dirpath[len(root):].count(os.sep) >= 3:
+        dirs[:] = []
+    if "SKILL.md" in files:
+        found.append(os.path.join(dirpath, "SKILL.md"))
+for path in sorted(found):
+    # A JSON string is a valid TOML basic string.
+    print("\n[[skills.config]]\npath = %s\nenabled = false" % json.dumps(path))
+PY
     ln -sf "$real_auth" "$home/auth.json" || return 1
     sg_connectors_auth_sum "$real_auth" > "$run_dir/codex-auth.sum" || return 1
     printf '%s\n' "$real_auth" > "$run_dir/codex-auth.path" || return 1

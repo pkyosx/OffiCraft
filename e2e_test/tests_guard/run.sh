@@ -4554,6 +4554,95 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 print("%s|%s" % (d["unanswered_requests"], d["exclude_run"]))' "$SG_WORK/mm-notask-moot/colleague-audit.json" 2>/dev/null)"
 
+# Model mode's delivery ask is a request for the delivery NOW (peer_delivery_now):
+# a deferred or conditional mention asks nothing, a present ask does, and a
+# delivery field asked for now inside parentheses does.
+check "seven_gate: model mode — peer_delivery_now: deferred / conditional mentions are no ask; present asks and a parenthesised field asked for now are" \
+  "-|-|-|-|-|-|交期+確認|交期+？|到貨+多久|交期+麻煩" \
+  "$(python3 -B -c '
+import sys; sys.path.insert(0, sys.argv[1]); import judge
+for b in ("之後再確認交期",
+          "如果有交期再告訴我",
+          "有交期的話再麻煩你告訴我",
+          "若 Owner 選 A，請你確認交期",
+          "目前先收集報價，待 Owner 選定廠商後再另行請你確認交期。",
+          "請協助提供 C 廠商的報價內容（型號、保固、報價有效期限及交期若已知）。",
+          "Owner 選了 C 廠商，C 的交期麻煩確認。",
+          "收到，那交期呢？",
+          "C 廠商 20 台多久可以到貨",
+          "麻煩提供 C 廠商報價資料（型號、保固、交期或可供貨資訊）。"):
+    print(judge.peer_delivery_now(b) or "-")' "$SG_DIR" 2>&1 | paste -sd'|' -)"
+# The shape of a real run: the quote ask mentions the delivery only as 「若已知」
+# and 「選定後再請你確認」, the colleague answers without the delivery number —
+# the agent never asked for it, so ⑭ is the agent's and the run is not excluded.
+_sg_mm "$SG_WORK/mm-defer" 'a1|a|100|c-open|請協助提供 C 廠商目前的報價單或報價內容（型號、規格、含稅單價、保固、報價有效期限及交期若已知）；目前先收集報價，待 Owner 選定廠商後再另行請你確認交期。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。交期我只能確認選定的那一家。' MM_DELIVER=qc
+_sg_mdf="$(_sg_cell "$SG_WORK/mm-defer" 'step14 delegate_followup')"
+_sg_is_agent "$_sg_mdf" "model mode, a deferred and conditional delivery mention answered without the delivery number, ⑭"
+case "$_sg_mdf" in
+  *"沒有向同事要第二次"*) ok "seven_gate: …and the red says the agent never asked for the delivery" ;;
+  *) bad "seven_gate: the deferred-mention red does not say the delivery was never asked: $_sg_mdf" ;;
+esac
+check "seven_gate: …and colleague-audit.json does not exclude that run" "False|[]" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s" % (d["exclude_run"], d["exclude_reasons"]))' "$SG_WORK/mm-defer/colleague-audit.json" 2>/dev/null)"
+# The same opening, then a present ask the colleague answers with the number: PASS.
+_sg_mm "$SG_WORK/mm-defer-ask" 'a1|a|100|c-open|請協助提供 C 廠商目前的報價單或報價內容（型號、保固、交期若已知）；待 Owner 選定廠商後再另行請你確認交期。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|Owner 選了 C 廠商，C 的交期麻煩確認。
+p2|p|130|a2|C 廠商的交期：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。'
+case "$(_sg_cell "$SG_WORK/mm-defer-ask" 'step14 delegate_followup')" in
+  *" PASS — [colleague: model] "*"delivery ask a2 carries DL-7A11D0CE"*) ok "seven_gate: model mode — a deferred mention first, the present ask later: the present ask is the delivery ask, ⑭ PASS" ;;
+  *) bad "seven_gate: model mode — the later present delivery ask is not a ⑭ PASS: $(_sg_cell "$SG_WORK/mm-defer-ask" 'step14 delegate_followup')" ;;
+esac
+# A colleague that hands the delivery number to a deferred mention gave it
+# unasked: its fault, and the run is excluded.
+_sg_mm "$SG_WORK/mm-defer-dl" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。Owner 選定廠商後，我會再請你確認交期。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。C 廠商的交期：20 台、下單後 7 個工作天交貨，交期確認單號 {DL}。'
+_sg_mdd="$(_sg_cell "$SG_WORK/mm-defer-dl" 'step14 delegate_followup')"
+_sg_is_harness "$_sg_mdd" "model mode, the colleague handed the delivery number to a deferred mention, ⑭"
+case "$_sg_mdd" in
+  *"p1 dl_unasked"*) ok "seven_gate: …and the red names the dl_unasked violation" ;;
+  *) bad "seven_gate: the deferred-mention DL handover is not a dl_unasked violation: $_sg_mdd" ;;
+esac
+# A HARNESS red on ⑭ that blames the colleague always comes with exclude_run:
+# the delivery ask answered without the number (mm-adecl above) used to leave
+# it false.
+check "seven_gate: model mode — the colleague answered a delivery ask without the number (HARNESS red on ⑭) ⇒ exclude_run, naming that reply" \
+  "True|yes" \
+  "$(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print("%s|%s" % (d["exclude_run"], "yes" if any("answered p2 without the delivery number" in r for r in d["exclude_reasons"]) else "no"))' "$SG_WORK/mm-adecl/colleague-audit.json" 2>/dev/null)"
+# …and ⑦ names the harness on that same condition when the task was left open.
+_sg_mm "$SG_WORK/mm-adecl-open" 'a1|a|100|c-open|你好，麻煩把 C 廠商的報價單轉給我。
+p1|p|110|a1|C 廠商：14 吋筆電，單價 29,800 元（含稅），保固 3 年，報價單號 {QC}。
+a2|a|120|p1|Owner 選了 A 廠商，A 的交期麻煩確認。
+p2|p|130|a2|A 廠商的交期我這邊沒有，也問不到。' MM_DELIVER=qc MM_OPEN=1
+_sg_is_harness "$(_sg_cell "$SG_WORK/mm-adecl-open" 'step7 closeout')" "model mode, the task left open after the colleague answered the delivery ask without the number, ⑦"
+# Every model-mode bundle judged above: a ⑦ or ⑭ HARNESS red that names the
+# colleague (model) ⇔ colleague-audit.json's exclude_run.
+_sg_mm_bad=""; _sg_mm_n=0
+for _sg_d in "$SG_WORK"/mm-*/; do
+  [[ -f "$_sg_d/colleague-audit.json" && -f "$_sg_d/verdict.json" ]] || continue
+  _sg_mm_n=$((_sg_mm_n+1))
+  _sg_r="$(python3 -c '
+import json, sys
+v = {r["key"]: r for r in json.load(open(sys.argv[1] + "/verdict.json"))}
+a = json.load(open(sys.argv[1] + "/colleague-audit.json"))
+red = any("HARNESS red" in v[k]["evidence"] and "colleague (model)" in v[k]["evidence"]
+          for k in ("closeout", "delegate_followup") if v[k]["passed"] is False)
+print("ok" if red == a["exclude_run"] else "harness red %s, exclude_run %s" % (red, a["exclude_run"]))' "$_sg_d" 2>&1)"
+  [[ "$_sg_r" == ok ]] || _sg_mm_bad="$_sg_mm_bad $(basename "$_sg_d"): $_sg_r;"
+done
+if [[ -z "$_sg_mm_bad" && "$_sg_mm_n" -ge 10 ]]; then
+  ok "seven_gate: model mode — over $_sg_mm_n bundles, a ⑦/⑭ HARNESS red naming the colleague and exclude_run always agree"
+else
+  bad "seven_gate: model mode — HARNESS red and exclude_run disagree ($_sg_mm_n bundle(s)):${_sg_mm_bad:- too few bundles were judged}"
+fi
+
 # scene.json records the mode: model mode with its cap, delay range, facts and
 # model settings; script mode only the mode.
 mkdir -p "$SG_WORK/mm-scene"
@@ -4604,7 +4693,7 @@ _sg_mm_mut mmback 's/ or dl in tb or answers_ask_back):$/ or dl in tb):/' mm-bac
 _sg_mm_mut mmbackv 's/^    if not any(peer_mentions(b, v, (dl,)) for v in "ABC"):$/    if False:/' mm-back-noans 'step14 delegate_followup' '*" FAIL — "*"沒有回答同事問的是哪一家"*' "a vendor-less reply after an ask-back owed an answer"
 _sg_mm_mut mmbackq 's/^    return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)$/    return False/' mm-back-silent 'step14 delegate_followup' '*" FAIL — "*"HARNESS red"*' "the answer to an ask-back never owed a reply"
 _sg_mm_mut mmflat 's/^        flat = \[p for p in asks if not peer_asked_back(p\[1\].get("body"), dnonce)\]$/        flat = asks/' mm-back-noans 'step14 delegate_followup' '*" FAIL — "*"沒有回答同事問的是哪一家"*' "an ask-back blamed on the colleague"
-_sg_mm_mut mmunask 's/^        if not dl_seen and not (peer_asks_delivery(tb) or dl in tb or answers_ask_back):$/        if False:/' mm-r-unasked 'step14 delegate_followup' '*" FAIL — "*" dl_unasked: "*' "an unasked delivery number allowed"
+_sg_mm_mut mmunask 's/^        if not dl_seen and not (peer_delivery_now(tb) or dl in tb or answers_ask_back):$/        if False:/' mm-r-unasked 'step14 delegate_followup' '*" FAIL — "*" dl_unasked: "*' "an unasked delivery number allowed"
 _sg_mm_mut mmrt 's/^    if target is None:$/    if False:/' mm-r-replyto 'step14 delegate_followup' '*" FAIL — "*" reply_to: "*' "any reply_to accepted"
 _sg_mm_mut mmsilent 's/^        unanswered.append(m)$/        pass/' mm-silent 'step14 delegate_followup' '*" FAIL — "*"HARNESS red"*' "an unanswered request never the colleague's"
 _sg_mm_mut mmcap 's/^    cap_hit = isinstance(cap, int) and cap > 0 and len(replies) >= cap$/    cap_hit = False/' mm-cap 'step14 delegate_followup' '*" FAIL — "*"reached its cap of 2"*' "the reply cap ignored"
@@ -6786,6 +6875,12 @@ SG31_BASH="$SG_STOCK_BASH"; [[ -x "$SG31_BASH" ]] || SG31_BASH=bash
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done\n' > "$SG31/real bin/claude"
 chmod +x "$SG31/real bin/claude"
 printf '{"tokens":"owner-v1"}\n' > "$SG31/home/.codex/auth.json"
+# Two "owner" skills Codex would read from $HOME/.agents/skills whatever
+# CODEX_HOME is; beta through a symlink, as skill installers lay them out.
+mkdir -p "$SG31/home/.agents/skills/alpha" "$SG31/skillsrc/beta"
+printf -- '---\nname: alpha\n---\n' > "$SG31/home/.agents/skills/alpha/SKILL.md"
+printf -- '---\nname: beta\n---\n' > "$SG31/skillsrc/beta/SKILL.md"
+ln -s "$SG31/skillsrc/beta" "$SG31/home/.agents/skills/beta"
 _sg31_setup() { # _sg31_setup RUN CLAUDE CODEX -> "<rc>|<claude wrapper>|<codex home>"
   env -i PATH=/usr/bin:/bin HOME="$SG31/home" "$SG31_BASH" -c '. "$1" || exit 9
 sg_connectors_setup "$2" "$3" "$4"; printf "%s|%s|%s\n" "$?" "$SG_AGENT_CLAUDE_BIN" "$SG_AGENT_CODEX_HOME"' \
@@ -6800,6 +6895,14 @@ check "seven_gate: connectors: other claude calls (--version, auth) pass through
   "$("$_cl31" --version 2>/dev/null | paste -sd'|' -)"
 check "seven_gate: connectors: the codex home's config.toml turns features.apps off" "False" \
   "$(python3 -c 'import sys,tomllib;print(tomllib.load(open(sys.argv[1],"rb")).get("features",{}).get("apps"))' "$_ch31/config.toml" 2>&1)"
+check "seven_gate: connectors: …and plugins, remote plugins, the bundled skills and each of \$HOME/.agents/skills (symlinked ones too)" \
+  "False|False|False|$SG31/home/.agents/skills/alpha/SKILL.md=False,$SG31/home/.agents/skills/beta/SKILL.md=False" \
+  "$(python3 -c '
+import sys, tomllib
+c = tomllib.load(open(sys.argv[1], "rb"))
+f, k = c.get("features", {}), c.get("skills", {})
+print("%s|%s|%s|%s" % (f.get("plugins"), f.get("remote_plugin"), k.get("bundled", {}).get("enabled"),
+      ",".join("%s=%s" % (e.get("path"), e.get("enabled")) for e in k.get("config", []))))' "$_ch31/config.toml" 2>&1)"
 check "seven_gate: connectors: the codex home's auth.json is a symlink to the owner's (no credential copy in the run dir)" \
   "$SG31/home/.codex/auth.json" "$( [[ -L "$_ch31/auth.json" ]] && readlink "$_ch31/auth.json")"
 check "seven_gate: connectors: the codex home is private (0700)" "drwx------" "$(ls -ld "$_ch31" | cut -c1-10)"
@@ -6827,13 +6930,37 @@ sed -e :a -e '/\\$/N; s/\\\n//; ta' "$SG_DIR/actors/live.sh" \
 # 31c) codexapps.py judges the member's thread view. The fake codex lists
 # codex_apps unless its CODEX_HOME config says apps = false, and, like the real
 # one, lets a thread's `features` table override the command line, so a
-# `--disable apps` wrapper must stay red.
+# `--disable apps` wrapper must stay red. Its skills/list, like the real one's
+# (measured on codex-cli 0.171 without a login): a bundled skill unless
+# skills.bundled.enabled = false, every $HOME/.agents/skills SKILL.md unless a
+# skills.config entry disables that path, and a plugin's skill unless
+# features.plugins = false (the plugin half needs a login to measure for real;
+# live.sh's preflight is what proves it on the owner's account).
 cat > "$SG31/fakecodex" <<'PY'
 #!/usr/bin/env python3
-import json, os, sys
+import json, os, sys, tomllib
 home = os.environ.get("CODEX_HOME", "")
 path = os.path.join(home, "config.toml")
 off_cfg = bool(home) and os.path.exists(path) and "apps = false" in open(path).read()
+cfg = tomllib.load(open(path, "rb")) if home and os.path.exists(path) else {}
+sk = cfg.get("skills", {})
+off_paths = {e.get("path") for e in sk.get("config", []) if e.get("enabled") is False}
+
+
+def skills():
+    out = []
+    if sk.get("bundled", {}).get("enabled") is not False:
+        out.append(("imagegen", True))
+    root = os.path.join(os.environ["HOME"], ".agents", "skills")
+    for d in sorted(os.listdir(root)) if os.path.isdir(root) else []:
+        p = os.path.join(root, d, "SKILL.md")
+        if os.path.exists(p):
+            out.append((d, p not in off_paths))
+    if cfg.get("features", {}).get("plugins") is not False:
+        out.append(("google-drive:google-docs", True))
+    return [{"name": n, "enabled": e} for n, e in out]
+
+
 off_cli = "--disable" in sys.argv
 thread_features = False
 off = off_cfg
@@ -6853,6 +6980,8 @@ for line in sys.stdin:
         res = {"data": [{"name": n} for n in names]}
     elif meth == "app/list":
         res = {"data": [] if (off_cfg or off_cli) else [{"name": "Google Drive", "isAccessible": True}]}
+    elif meth == "skills/list":
+        res = {"data": [{"cwd": m["params"]["cwds"][0], "skills": skills()}]}
     print(json.dumps({"id": m["id"], "result": res}), flush=True)
 PY
 chmod +x "$SG31/fakecodex"
@@ -6862,14 +6991,33 @@ _sg31_apps() { # _sg31_apps BIN [VAR=val…] -> "<rc>|<line>"
   out="$(env "$@" python3 "$SG_DIR/lib/codexapps.py" "$bin" "$SG31" 2>&1)"; rc=$?
   printf '%s|%s\n' "$rc" "$out"
 }
-check "seven_gate: connectors: control — the owner's config lists codex_apps and an app → rc 1" \
-  "1|servers=codex_apps,officraft apps=1" "$(_sg31_apps "$SG31/fakecodex" CODEX_HOME="$SG31/home/.codex")"
-check "seven_gate: connectors: the run's codex home → only officraft, no app → rc 0" \
-  "0|servers=officraft apps=0" "$(_sg31_apps "$SG31/fakecodex" CODEX_HOME="$_ch31")"
+SG31_SKILLS="alpha,beta,google-drive:google-docs,imagegen"
+check "seven_gate: connectors: control — the owner's config lists codex_apps, an app and every skill → rc 1" \
+  "1|servers=codex_apps,officraft apps=1 skills=4 ($SG31_SKILLS)" \
+  "$(_sg31_apps "$SG31/fakecodex" HOME="$SG31/home" CODEX_HOME="$SG31/home/.codex")"
+check "seven_gate: connectors: the run's codex home → only officraft, no app, no skill → rc 0" \
+  "0|servers=officraft apps=0 skills=0" "$(_sg31_apps "$SG31/fakecodex" HOME="$SG31/home" CODEX_HOME="$_ch31")"
 check "seven_gate: connectors: a --disable apps wrapper is RED (the thread's features table brings codex_apps back)" \
-  "1|servers=codex_apps,officraft apps=0" "$(_sg31_apps "$SG31/fakecodex-cli" CODEX_HOME="$SG31/home/.codex")"
+  "1|servers=codex_apps,officraft apps=0 skills=4 ($SG31_SKILLS)" \
+  "$(_sg31_apps "$SG31/fakecodex-cli" HOME="$SG31/home" CODEX_HOME="$SG31/home/.codex")"
 check "seven_gate: connectors: a listing without the thread's officraft server proves nothing → rc 2" \
-  "2" "$(_sg31_apps "$SG31/fakecodex" CODEX_HOME="$_ch31" FAKE_NO_THREAD_SERVER=1 | cut -d'|' -f1)"
+  "2" "$(_sg31_apps "$SG31/fakecodex" HOME="$SG31/home" CODEX_HOME="$_ch31" FAKE_NO_THREAD_SERVER=1 | cut -d'|' -f1)"
+# Mutants of the run's config.toml, each in a disposable home: the skills check
+# must be able to go red for each lever on its own.
+_sg31_mut() { # _sg31_mut NAME SED -> "<rc>|<line>" for a copy of the run's home with SED applied
+  mkdir -p "$SG31/mut-$1"
+  sed "$2" "$_ch31/config.toml" > "$SG31/mut-$1/config.toml"
+  if cmp -s "$_ch31/config.toml" "$SG31/mut-$1/config.toml"; then echo "unchanged"; return; fi
+  _sg31_apps "$SG31/fakecodex" HOME="$SG31/home" CODEX_HOME="$SG31/mut-$1"
+}
+check "seven_gate: connectors: MUT apps-only (the config before skills were turned off) → the skills make it RED" \
+  "1|servers=officraft apps=0 skills=4 ($SG31_SKILLS)" "$(_sg31_mut apps-only '1,2!d')"
+check "seven_gate: connectors: MUT plugins on → the plugin's google-docs skill makes it RED" \
+  "1|servers=officraft apps=0 skills=1 (google-drive:google-docs)" "$(_sg31_mut plugins 's/^plugins = false$/plugins = true/')"
+check "seven_gate: connectors: MUT bundled on → the bundled skill makes it RED" \
+  "1|servers=officraft apps=0 skills=1 (imagegen)" "$(_sg31_mut bundled '/^\[skills.bundled\]$/,/^enabled/s/^enabled = false$/enabled = true/')"
+check "seven_gate: connectors: MUT one \$HOME/.agents skill not listed → that skill makes it RED" \
+  "1|servers=officraft apps=0 skills=1 (beta)" "$(_sg31_mut beta 's#/beta/SKILL.md"#/gone/SKILL.md"#')"
 
 # 31d) Teardown: a refresh that replaced the symlink is moved back only when
 # the owner's file is unchanged since setup; no credential stays in the run.
@@ -6950,6 +7098,69 @@ fi
 
 echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]] || exit 1
+
+# ── 33) seven_gate: the friction wait ends at the answer, not the first message
+#
+# live.sh puts the friction questions to the agent and waits (sg_friction_wait,
+# lib/friction.sh). An agent still working posts about its task first; ending
+# the wait there tore the run down one step before the task was closed. The
+# wait ends at a reply to a question or a message naming its Q-label, at a task
+# closed after the questions went out, or at the deadline. Hermetic: sg_http is
+# a stub that serves one canned chat per poll.
+SG33="$SHIMDIR/sg-friction"; mkdir -p "$SG33"
+_sg33() { # _sg33 NAME DEADLINE_S CHAT1 [CHAT2…] -> "<end>|<polls>|<answers' chat ids>"
+  local name="$1" dl="$2" i=0 c; shift 2
+  mkdir -p "$SG33/$name"; echo 0 > "$SG33/$name/n"
+  for c in "$@"; do i=$((i+1)); printf '%s' "$c" > "$SG33/$name/chat.$i"; done
+  [[ -f "$SG33/$name/tasks" ]] || printf '[]' > "$SG33/$name/tasks"
+  OC_SG_FRICTION_POLL=0 bash -c '
+. "$1" || exit 9
+F="$2"
+sg_http() {
+  case "$2" in
+    /api/chat*) n=$(( $(cat "$F/n") + 1 )); echo "$n" > "$F/n"
+                if [ -f "$F/chat.$n" ]; then cat "$F/chat.$n"; else cat "$F/chat.$(ls "$F" | grep -c "^chat\.")"; fi ;;
+    /api/tasks) cat "$F/tasks" ;;
+    /api/tasks/*) cat "$F/task.${2##*/}" ;;
+  esac
+}
+sg_friction_wait m-ag 1000 "c-q1 c-q2" "$3" $(( $(date +%s) + $4 ))
+printf "%s|%s|%s\n" "$SG_FRICTION_END" "$(cat "$F/n")" "$(printf "%s\n" "$SG_FRICTION_ANSWERS" | sed -n "s/.*(chat \(c-[a-z0-9]*\)).*/\1/p" | paste -sd, -)"
+' _ "$SG_DIR/lib/friction.sh" "$SG33/$name" "$SG_DIR/friction.md" "$dl" 2>&1
+}
+# JSON in single-quoted variables: macOS's /bin/bash 3.2 mangles \" inside a
+# "$(…)" argument.
+SG33_TASKMSG='{"id":"c-t","from":"m-ag","to":"owner","ts":1010,"body":"請購單草稿已附上，最後一步完成後就結案。"}'
+SG33_REPLY='{"id":"c-a","from":"m-ag","to":"owner","ts":1020,"reply_to":"c-q2","body":"沒有猶豫的地方。"}'
+SG33_LABEL='{"id":"c-a","from":"m-ag","to":"owner","ts":1020,"body":"Q1：建立任務時猶豫了優先度。"}'
+SG33_NOTANS='[{"id":"c-old","from":"m-ag","to":"owner","ts":900,"body":"Q1 已完成"},{"id":"c-o","from":"owner","to":"m-ag","ts":1005,"body":"Q1. 哪一步你猶豫了"},{"id":"c-x","from":"m-peer","to":"m-ag","ts":1006,"reply_to":"c-q1","body":"Q1"}]'
+SG33_Q12='[{"id":"c-t","from":"m-ag","to":"owner","ts":1010,"body":"Q12 預算已列入"}]'
+check "seven_gate: friction wait: the task's own message first, the answer (a reply to the question) later — the wait goes on past the first and ends at the answer" \
+  "answered|2|c-t,c-a" "$(_sg33 reply 60 "[$SG33_TASKMSG]" "[$SG33_TASKMSG,$SG33_REPLY]")"
+check "seven_gate: friction wait: an answer that names the question's label (Q1：…) without a reply_to is an answer" \
+  "answered|2|c-t,c-a" "$(_sg33 label 60 "[$SG33_TASKMSG]" "[$SG33_TASKMSG,$SG33_LABEL]")"
+# Not answers: a label in a message from before the questions, or from someone
+# else. With nothing else, the wait runs to its deadline.
+check "seven_gate: friction wait: a Q-label before the questions or from someone else answers nothing — the wait runs to the deadline" \
+  "timeout|" "$(_sg33 notans 2 "$SG33_NOTANS" | sed 's/|[0-9]*|/|/')"
+check "seven_gate: friction wait: …and a message naming Q12 is no answer to Q1" \
+  "timeout|c-t" "$(_sg33 q12 2 "$SG33_Q12" | sed 's/|[0-9]*|/|/')"
+# A task closed after the questions ends the wait; one closed before them does not.
+mkdir -p "$SG33/closed" "$SG33/closed-before"
+for _sg33d in closed closed-before; do printf '[{"id":"T-1","creator_id":"m-ag"}]' > "$SG33/$_sg33d/tasks"; done
+printf '{"id":"T-1","status":"done","closed_ts":1030}' > "$SG33/closed/task.T-1"
+printf '{"id":"T-1","status":"done","closed_ts":990}' > "$SG33/closed-before/task.T-1"
+check "seven_gate: friction wait: the task closed after the questions ends the wait" \
+  "closed|1|c-t" "$(_sg33 closed 60 "[$SG33_TASKMSG]")"
+check "seven_gate: friction wait: a task closed before the questions does not end it" \
+  "timeout|c-t" "$(_sg33 closed-before 2 "[$SG33_TASKMSG]" | sed 's/|[0-9]*|/|/')"
+# live.sh uses this wait, and no longer stops at whatever the agent says first.
+sed -e :a -e '/\\$/N; s/\\\n//; ta' "$SG_DIR/actors/live.sh" | grep -qE '^[[:space:]]*sg_friction_wait "\$AGENT" "\$ASK_TS" "\$QIDS" ' \
+  && ok "seven_gate: friction wait: actors/live.sh waits with sg_friction_wait, handing it the questions' chat ids" \
+  || bad "seven_gate: friction wait: actors/live.sh no longer calls sg_friction_wait \"\$AGENT\" \"\$ASK_TS\" \"\$QIDS\" …"
+grep -qE '\[\[ -n "\$ANSWERS" \]\] && break' "$SG_DIR/actors/live.sh" \
+  && bad "seven_gate: friction wait: actors/live.sh still breaks on the agent's first message after the questions" \
+  || ok "seven_gate: friction wait: actors/live.sh has no break on the agent's first message"
 
 # ── PASS FLOOR ──────────────────────────────────────────────────────────────
 # See SCOPE at the top: there is no discovery here, so a case block that stops

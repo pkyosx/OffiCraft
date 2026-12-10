@@ -120,10 +120,10 @@ if [[ "$RUNTIME" == codex ]]; then
   # below is a switch that worked, not a listing that sees nothing.
   say "codex tools under the owner's config (control): $(python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR")"
   CODEX_APPS="$(CODEX_HOME="$SG_AGENT_CODEX_HOME" python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR")" \
-    || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools. Nothing has been created or spent."
+    || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools or skills. Nothing has been created or spent."
   say "codex tools under the member's config: $CODEX_APPS"
 fi
-say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (features.apps=false)"
+say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
 command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
 
 REPO_ROOT="$(cd "$SG/../.." && pwd)"
@@ -361,42 +361,29 @@ PY
 FRICTION_TXT="$RUN_DIR/friction.txt"
 ASK_TS="$(python3 -c 'import time;print(time.time())')"
 QCOUNT=0
+QIDS=""
 while IFS= read -r q; do
   [[ -n "$q" ]] || continue
   QCOUNT=$((QCOUNT + 1))
-  sg_http POST /api/chat \
-    "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]}))' "$AGENT" "$q")" >/dev/null \
+  QRESP="$(sg_http POST /api/chat \
+    "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]}))' "$AGENT" "$q")")" \
     || say "🔴 could not deliver a friction question — see the [http] line above."
+  QIDS="$QIDS $(printf '%s' "$QRESP" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("id") or "")' 2>/dev/null)"
   say "asked verbatim: $q"
 done < <(sg_friction_questions "$SG/friction.md")
 [[ "$QCOUNT" -gt 0 ]] || die "no friction questions were extracted — refusing to record an unasked follow-up."
 
-say "collecting the agent's own answers (up to ${OC_SG_FRICTION_WAIT}s)"
-FR_DEADLINE=$(( $(date +%s) + $OC_SG_FRICTION_WAIT ))
-ANSWERS=""
-while [[ "$(date +%s)" -lt "$FR_DEADLINE" ]]; do
-  sleep 15
-  # `with=`, not `member_id=`: that name was never a parameter this route
-  # declares, and since T-48 GET /api/chat REFUSES an undeclared parameter with
-  # a 400 naming it rather than ignoring it. The read had been silently
-  # unfiltered all along; it is now filtered, which is what was meant.
-  ANSWERS="$(sg_http GET "/api/chat?with=$AGENT" | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-rows = d if isinstance(d, list) else d.get("messages", d.get("chat", []))
-out = [m for m in rows
-       if m.get("from") == sys.argv[1] and float(m.get("ts") or 0) > float(sys.argv[2])]
-for m in out:
-    print("--- %s  (chat %s)" % (m.get("ts"), m.get("id")))
-    print(m.get("body") or "")
-' "$AGENT" "$ASK_TS" 2>/dev/null)"
-  [[ -n "$ANSWERS" ]] && break
-done
+say "collecting the agent's own answers (up to ${OC_SG_FRICTION_WAIT}s; stops at an answer to the questions — a reply to one of [${QIDS# }] or a message naming their Q-labels — or at a task closed after they were asked)"
+sg_friction_wait "$AGENT" "$ASK_TS" "$QIDS" "$SG/friction.md" $(( $(date +%s) + OC_SG_FRICTION_WAIT ))
+ANSWERS="$SG_FRICTION_ANSWERS"
+say "friction wait ended: $SG_FRICTION_END"
 
 {
   printf '# friction — %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   printf '# 問題逐字取自 seven_gate/friction.md，答案逐字取自 agent 自己發出的訊息。\n'
-  printf '# 載體不代寫、不摘要、不評分。\n\n'
+  printf '# 載體不代寫、不摘要、不評分。\n'
+  printf '# 等待結束：%s（answered＝agent 回了這兩題；closed＝提問後任務結案；timeout＝等滿 %ss）\n\n' \
+    "$SG_FRICTION_END" "$OC_SG_FRICTION_WAIT"
   printf '## 問了什麼（逐字）\n\n'
   sg_friction_questions "$SG/friction.md"
   printf '\n## agent 自己說了什麼（逐字）\n\n'

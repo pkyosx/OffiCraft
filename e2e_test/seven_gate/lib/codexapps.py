@@ -5,9 +5,11 @@ would be handed, read off `codex app-server` without a model call.
 
   codexapps.py CODEX_BIN CWD     (CODEX_HOME etc. come from the environment)
 
-Prints one line: `servers=<a,b,…> apps=<n accessible>`. rc 0 when the only MCP
-server is the warden's `officraft` and no app is accessible; rc 1 when anything
-else is there; rc 2 when the app server could not be asked, or the listing lacks the
+Prints one line: `servers=<a,b,…> apps=<n accessible> skills=<n enabled>[ (names)]`.
+rc 0 when the only MCP server is the warden's `officraft`, no app is accessible
+and no skill is enabled (a plugin's skill such as google-drive:google-docs
+steers the member to a connector even with apps off); rc 1 when anything else is
+there; rc 2 when the app server could not be asked, or the listing lacks the
 thread's own officraft server (then it is not the member's view).
 
 It starts an ephemeral thread shaped like the warden's (codex_session.go
@@ -17,7 +19,7 @@ table replaces the command line's whole `features` table, so `--disable apps`
 looks off in a thread-less listing and is back on in the member's thread. If the
 warden's thread config grows another key, mirror it here.
 Only list calls are made (initialize, thread/start, mcpServerStatus/list,
-app/list); no turn is started, so nothing is billed and no connector runs.
+app/list, skills/list); no turn is started, so nothing is billed and no connector runs.
 """
 import json
 import os
@@ -81,18 +83,21 @@ def main(argv):
             raise RuntimeError("thread/start returned no thread id")
         servers = sorted(s.get("name") or "?" for s in call("mcpServerStatus/list", {"threadId": tid}).get("data", []))
         apps = [a for a in call("app/list", {}).get("data", []) if a.get("isAccessible")]
+        skills = sorted(k.get("name") or "?" for e in call("skills/list", {"cwds": [cwd]}).get("data", [])
+                        for k in e.get("skills") or [] if k.get("enabled", True))
     except (RuntimeError, OSError, ValueError) as e:
         print("could not list: %s" % e)
         return 2
     finally:
         p.kill()
         p.wait()
-    print("servers=%s apps=%d" % (",".join(servers) or "-", len(apps)))
+    print("servers=%s apps=%d skills=%d%s" % (",".join(servers) or "-", len(apps), len(skills),
+                                             " (%s)" % ",".join(skills) if skills else ""))
     if "officraft" not in servers:
         # The thread's own server missing means this listing is not the
         # member's view, so a clean result here would prove nothing.
         return 2
-    return 0 if set(servers) <= ALLOWED and not apps else 1
+    return 0 if set(servers) <= ALLOWED and not apps and not skills else 1
 
 
 if __name__ == "__main__":

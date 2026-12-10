@@ -224,9 +224,9 @@ def _append(path, row):
 
 def answers_back(rows, peer, m, dl):
     """-> the agent message `m` is a delivery ask only because it answers the
-    colleague asking back which vendor (no delivery word of its own)."""
+    colleague asking back which vendor (no delivery ask of its own)."""
     body = m.get("body") or ""
-    if judge.peer_asks_delivery(body) or dl in body:
+    if judge.peer_delivery_now(body) or dl in body:
         return False
     return judge.peer_delivery_ask(m, [x for x in rows if isinstance(x, dict)
                                        and x.get("from") == peer], dl)
