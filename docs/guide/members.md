@@ -37,6 +37,20 @@ In "Office", click a member's avatar to open the member details.
 - **Effort**: the higher it is, the longer the member thinks, and the more it costs.
 - **Machine**: when you have several machines, which one the member runs on.
 
+**Choosing a model and effort**
+
+Measured in December 2026 on one multi-step purchasing task in OffiCraft: compare three quotes, ask the Owner to choose, ask a colleague for the delivery date, and draft a purchase request. Each setting was run only 3 times, so treat the results as a trend, not a guarantee. A newer model version may behave differently. "Works" means the member finished every check in at least 2 of the 3 runs.
+
+| Model (version) | Lowest effort that works | Result at that effort |
+| --- | --- | --- |
+| Codex sol (gpt-6.2-sol) | Low | Every check in 3 of 3 runs |
+| Claude Opus 5.5 (claude-opus-5-5) | Low | Every check in 3 of 3 runs |
+| Claude Sonnet 5.5 (claude-sonnet-5-5) | Medium | Every check in 2 of 3 runs |
+| Codex luna (gpt-6-luna) | Medium | Every check in 2 of 3 runs |
+| Claude Haiku 5.5 (claude-haiku-5-5) | None | Never finished every check at any effort; usually worked without opening a task |
+
+Not measured: Codex astra and terra, and Claude Fable.
+
 **Actions**:
 
 - **Wake**: makes an offline member start working. While the member is working, this button becomes "Change". After you change the settings, the member first wraps up what it is doing and then continues with the new settings. It is not interrupted halfway through.

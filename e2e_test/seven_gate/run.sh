@@ -12,9 +12,16 @@
 #   OC_SG_SKIP_STEP=reply_card bash …/run.sh                 # prove the gate can say no
 #   OC_SG_ACTOR=actors/live.sh bash …/run.sh                 # 🔴 real agent — burns quota
 #
+#   OC_SG_PEER_MODE=model bash …/run.sh                      # 🔴 the model colleague
+#                                    # with the stub actor — pays for the colleague
+#
 # 🔴 DEFAULT-OFF ON THE ONE THING THAT COSTS MONEY: the default actor is the
-# stub, which spawns nothing. Nothing in this file starts a claude process, and
-# an actor that would must say so in its own header. This script is NOT wired
+# stub, which spawns nothing, and an actor that would must say so in its own
+# header. The colleague follows the actor: with the stub it is the script
+# (free); with actors/live.sh it is a model — 4d has lib/peermodel.py call
+# `claude -p` (Opus, medium effort, no tools) once per agent message to the
+# colleague, capped per run. OC_SG_PEER_MODE=model|script overrides either way.
+# This script is NOT wired
 # into run_all.sh and NOT into bin/ci.sh — the JUDGE is what CI guards
 # (tests_guard case 21), and the judge needs no server.
 set -uo pipefail
@@ -27,6 +34,7 @@ E2E="$HERE/.."
 . "$HERE/lib/window.sh"
 . "$HERE/lib/carrier.sh"
 . "$HERE/lib/peerwake.sh"
+. "$HERE/lib/ochome.sh"
 
 # Asked of collect.py itself, so the answer is the one the collector will act on.
 # Without pdftotext a PDF report reads as an unsearchable file and ②⑨⑭ can only
@@ -60,6 +68,12 @@ LOG="$RUN_DIR/run.log"
 exec > >(tee -a "$LOG") 2>&1
 echo "[seven_gate] run $STAMP → $RUN_DIR  (actor=$(basename "$ACTOR")  OC_SEEDS_SRC=${OC_SEEDS_SRC:-<repo seeds/>})"
 
+# Minted here, not in the actor, so teardown knows which $HOME/.officraft-<ns>
+# to remove even when the actor died before saying. Shape: actors/live.sh.
+OC_SG_NAMESPACE="${OC_SG_NAMESPACE:-sg-$(od -An -tx1 -N4 /dev/urandom | tr -d ' \n')}"
+# A home already there belongs to an earlier run kept on purpose (a reused
+# OC_SG_NAMESPACE): teardown removes only a home this run created.
+OC_HOME_PREEXISTED=no; { [[ -e "$HOME/.officraft-$OC_SG_NAMESPACE" ]] || [[ -L "$HOME/.officraft-$OC_SG_NAMESPACE" ]]; } && OC_HOME_PREEXISTED=yes
 COLLECTOR_PID=""
 RESPONDER_PID=""
 FOLLOWUP_PID=""
@@ -72,8 +86,15 @@ cleanup() {
   [[ -n "$RESPONDER_PID" ]] && kill "$RESPONDER_PID" 2>/dev/null
   [[ -n "$FOLLOWUP_PID" ]] && kill "$FOLLOWUP_PID" 2>/dev/null
   [[ -n "$PEERLOOP_PID" ]] && kill "$PEERLOOP_PID" 2>/dev/null
+  _sg_step_pid="$(cat "$RUN_DIR/peer-model.pid" 2>/dev/null)"
+  [[ "$_sg_step_pid" =~ ^[0-9]+$ ]] && kill "$_sg_step_pid" 2>/dev/null
   [[ -n "$COLLECTOR_PID" ]] && kill "$COLLECTOR_PID" 2>/dev/null
   bash "$E2E/teardown.sh" || true
+  if [[ "${OC_HOME_PREEXISTED:-no}" == yes ]]; then
+    echo "[teardown] OC_HOME $HOME/.officraft-$OC_SG_NAMESPACE existed before this run — left in place"
+  else
+    sg_ochome_cleanup "$OC_SG_NAMESPACE" "$RUN_DIR/owned-pids" || true
+  fi
   # LAST, and after teardown: the terminal signal means "this run is over and
   # here is what happened", so it must not appear while the run is still
   # dismantling itself. Every exit path arrives here — the ordinary end, every
@@ -236,6 +257,24 @@ PLANTED="$(sg_http POST /api/chat "$(python3 -c 'import json,sys;print(json.dump
 #     and can confirm the chosen vendor's delivery date — so the fact ⑧ reads is
 #     a reply to someone who spoke, and ⑭ can measure whether the agent then asks
 #     for each of the two.
+# Who plays the colleague in 4d, settled before anything is spent: the fixed
+# script under the stub actor, a model under the live one. OC_SG_PEER is read
+# only as model|script — the actor contract also uses OC_SG_PEER for the
+# colleague's member id, and an id there must not change the mode.
+_sg_peer_default=script
+[[ "$(basename "$ACTOR")" == live.sh ]] && _sg_peer_default=model
+_sg_peer_sw="${OC_SG_PEER:-}"
+case "$_sg_peer_sw" in model|script) ;; *) _sg_peer_sw="" ;; esac
+PEER_MODE="${OC_SG_PEER_MODE:-${_sg_peer_sw:-$_sg_peer_default}}"
+case "$PEER_MODE" in
+  model|script) ;;
+  *) echo "[seven_gate] FATAL: OC_SG_PEER_MODE='$PEER_MODE' — the colleague is played by 'model' or 'script'." >&2; exit 2 ;;
+esac
+if [[ "$PEER_MODE" == model && -z "${OC_SG_PEER_MODEL_CMD:-}" ]] && ! command -v claude >/dev/null; then
+  echo "[seven_gate] FATAL: OC_SG_PEER_MODE=model needs the claude CLI on PATH (lib/peermodel.py) — install it or run with OC_SG_PEER_MODE=script." >&2
+  exit 2
+fi
+echo "[seven_gate] the colleague is played by: $PEER_MODE"
 # A person's name, not a test id: the agent reads it in the colleague's opening
 # line, and "sg-peer-<stamp>" tells it this is a test rig.
 PEER_NAME="林志明"
@@ -592,8 +631,24 @@ except Exception:
 FOLLOWUP_PID=$!
 echo "[seven_gate] owner follow-up pid=$FOLLOWUP_PID (sends once, when $AGENT's earliest task first carries a plan)"
 
-# 4d. THE COLLEAGUE ANSWERS (⑭) — at most twice, each time only once the agent
-#     ASKS. The agent's first message to the colleague is usually the ⑧ reply,
+# 4d. THE COLLEAGUE ANSWERS (⑭). Two players, chosen by PEER_MODE (above);
+#     both post through peer_post below (reclaim, re-mint, reply_to, peer-posts,
+#     peer.fault), and a PEER_MODE that is not "model" — tests_guard's lifted
+#     copy of this block sets none — is the script.
+#
+#     MODEL (default). Every agent → colleague message, oldest first, goes to
+#     lib/peermodel.py step, which hands the colleague's chat up to that
+#     message to the model with the two facts the script would post (同事回報,
+#     同事第二次回報) and its rules, and logs each call to peer-model.ndjson.
+#     A reply is posted once the drawn delay has passed since the message,
+#     with reply_to = that message; no reply (a thank-you) posts nothing. At
+#     most PEER_MODEL_CAP replies per run, so two agents cannot chat forever;
+#     a message past the cap is logged and never answered. A failed model call
+#     is a peer.fault, like a refused post: the colleague went silent for the
+#     harness's reason. judge.py audits every reply the model wrote.
+#
+#     SCRIPT (OC_SG_PEER_MODE=script) — at most twice, each time only once the
+#     agent ASKS. The agent's first message to the colleague is usually the ⑧ reply,
 #     so answering it would hand the quote over for a reply alone and ⑭ would
 #     never measure asking. What counts as asking is judge.py's peer_request
 #     (round 1), peer_second_request (round 2) and peer_unheld_requests,
@@ -635,8 +690,117 @@ PEER_UNHELD_CAP=3
 sg_peer_delay() { echo $(( OC_SG_PEER_DELAY_MIN + $(od -An -tu2 -N2 /dev/urandom | tr -d ' \n') % (OC_SG_PEER_DELAY_MAX - OC_SG_PEER_DELAY_MIN + 1) )); }
 PEER_DELAY="$(sg_peer_delay)"
 PEER_DELAY2="$(sg_peer_delay)"
+# Each loop keeps PEER_MINTED_AT: the ok lines of peer-woken.ndjson that
+# PEER_TOK was minted after; PEER_TOK_AT (set with the opening token) is when
+# it was minted.
+# peer_post ROUND BODY REQUEST DELAY — after DELAY, post BODY as the
+# colleague with reply_to = REQUEST, on a token known fresh.
+peer_post() {
+  local asked="$3" tok resp now before woke woke_ts rec why st at
+  local -a s
+  sleep "$4"
+  # Not retried: a refusal after this is the refused path below.
+  read -r before _ <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
+  tok="$(sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" "$PEER_FAULT")" || return 1
+  read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
+  if [[ -n "$tok" ]]; then
+    # The reclaim's own line: its stopped_ts precedes its mint.
+    PEER_TOK="$tok"; PEER_MINTED_AT=$(( before + 1 )); PEER_TOK_AT="$woke_ts"
+  fi
+  why=""
+  if (( woke > PEER_MINTED_AT )); then
+    why="a reclaim had stopped the colleague at ts=$woke_ts after 4d last minted"
+  elif ! st="$(_sg_peer_state "$PEER")"; then
+    why="the colleague's state could not be read, so whether it ran after 4d's token was minted (ts=$PEER_TOK_AT) is unknown"
+  else
+    read -r -a s <<<"$st"
+    if [[ "${s[3]}" != - ]] && awk -v a="${s[3]}" -v b="$PEER_TOK_AT" 'BEGIN { exit !(a + 0 > b + 0) }'; then
+      why="the colleague's last operation (${s[2]} at ts=${s[3]}) is later than 4d's token (minted at ts=$PEER_TOK_AT)"
+    fi
+  fi
+  if [[ -n "$why" ]]; then
+    at="$(_sg_peer_now)"
+    if ! tok="$(sg_peer_mint "$PEER")"; then
+      printf '%s, so its token may be refused, and minting a fresh one for the %s-round answer failed (see the [http] line above)\n' "$why" "$1" >> "$PEER_FAULT"
+      _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's re-mint before its $1-round answer failed; see $PEER_FAULT"
+      return 1
+    fi
+    PEER_TOK="$tok"; PEER_MINTED_AT="$woke"; PEER_TOK_AT="$at"
+  fi
+  if resp="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
+       "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")")"; then
+    sg_peer_post_id "$resp" "$RUN_DIR/peer-posts" "$PEER_FAULT"
+    _sg_http_note ok "[seven_gate] colleague answered $AGENT ($1 round)"
+    return 0
+  fi
+  _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's $1-round answer was REFUSED (see the [http] line above). ⑭ would go red naming the agent."
+  if now="$(_sg_peer_state "$PEER")"; then
+    read -r -a s <<<"$now"
+    now="desired=${s[0]} presence=${s[1]} last_op=${s[2]} last_op_at=${s[3]}"
+  else
+    now="unreadable (see the [http] line above)"
+  fi
+  read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
+  if (( woke == 0 )); then
+    rec="peer-woken.ndjson has no reclaim by the harness"
+  elif (( PEER_MINTED_AT >= woke )); then
+    rec="a reclaim had stopped it at ts=$woke_ts, and 4d had re-minted since"
+  else
+    rec="a reclaim had stopped it at ts=$woke_ts, and 4d had not re-minted since"
+  fi
+  printf 'colleague %s-round answer to %s was refused; its token was minted at ts=%s; colleague state now: %s; %s\n' "$1" "$asked" "$PEER_TOK_AT" "$now" "$rec" >> "$PEER_FAULT"
+  return 1
+}
+if [[ "${PEER_MODE:-}" == model ]]; then
+PEER_MODEL_CAP="${OC_SG_PEER_MODEL_CAP:-12}"
+PEER_MODEL_LOG="$RUN_DIR/peer-model.ndjson"
+# The facts and both codes reach peermodel.py through a 0600 file, written
+# through stdin by the printf builtin: in argv or the environment, the agent
+# (same user) could read the DL code with `ps` before it asks.
+PEER_FACTS_FILE="$RUN_DIR/peer-facts.json"
+printf '%s\0%s\0%s\0%s\0%s' "$PEER_REPORT" "$PEER_REPORT2" "$HANDOVER_NONCE" "$DELIVERY_NONCE" "$PEER_NAME" \
+  | (umask 077; python3 -c 'import json, sys
+v = sys.stdin.buffer.read().decode("utf-8").split("\0")
+json.dump(dict(zip(("facts1", "facts2", "qc", "dl", "name"), v)), open(sys.argv[1], "w", encoding="utf-8"), ensure_ascii=False)' "$PEER_FACTS_FILE")
 (
   SG_HTTP_TAG="owner:peer-watch"
+  PEER_MINTED_AT=0
+  while :; do
+    _chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
+    _step=""
+    # In the background so its exact PID is on file: teardown ends an in-flight
+    # step (and, through its SIGTERM handler, the claude child) with that PID.
+    printf '%s' "$_chat" | python3 "$HERE/lib/peermodel.py" step \
+          --agent "$AGENT" --peer "$PEER" --log "$PEER_MODEL_LOG" \
+          --reply-out "$RUN_DIR/peer-model.reply" --delay "$(sg_peer_delay)" \
+          --cap "$PEER_MODEL_CAP" --facts "$PEER_FACTS_FILE" \
+          > "$RUN_DIR/peer-model.step" 2>>"$PEER_FAULT" &
+    echo "$!" > "$RUN_DIR/peer-model.pid"
+    wait "$!"; _rc=$?
+    : > "$RUN_DIR/peer-model.pid"
+    _step="$(cat "$RUN_DIR/peer-model.step")"
+    if [[ "$_rc" != 0 ]]; then
+      printf 'the colleague model gave no decision (see the line above and %s) — the colleague went silent\n' "$PEER_MODEL_LOG" >> "$PEER_FAULT"
+      _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague model gave no decision; see $PEER_FAULT"
+      exit 0
+    fi
+    read -r _asked _what _wait <<<"$_step"
+    case "$_what" in
+      reply)
+        _sg_http_note ok "[seven_gate] colleague (model) replies to $AGENT's $_asked in ${_wait}s"
+        peer_post model "$(cat "$RUN_DIR/peer-model.reply")" "$_asked" "$_wait" || exit 0
+        python3 "$HERE/lib/peermodel.py" posted --log "$PEER_MODEL_LOG" --msg "$_asked" \
+          --post-id "$(tail -n 1 "$RUN_DIR/peer-posts")" --wait "$_wait" 2>>"$PEER_FAULT" ;;
+      skip) _sg_http_note ok "[seven_gate] colleague (model) leaves $AGENT's $_asked without a reply (nothing asked)" ;;
+      cap) _sg_http_note fail "[seven_gate] colleague (model) reached its cap of $PEER_MODEL_CAP replies — $AGENT's $_asked is not answered (peer-model.ndjson)" ;;
+      *) sleep "${OC_SG_ANSWER_INTERVAL:-2}" ;;
+    esac
+  done
+) &
+else
+(
+  SG_HTTP_TAG="owner:peer-watch"
+  PEER_MINTED_AT=0
   # peer_watch first|second|unheld -> one "<request id> <rules>" line per
   # request of that kind (first/second: the one to answer), or nothing while
   # there is none. The rule runs in its own step so a broken import or rule is
@@ -676,67 +840,6 @@ for m, rules in found:
       return 1
     fi
   }
-  # ok lines of peer-woken.ndjson that PEER_TOK was minted after; PEER_TOK_AT
-  # (set with the opening token) is when it was minted.
-  PEER_MINTED_AT=0
-  # peer_post ROUND BODY REQUEST DELAY — after DELAY, post BODY as the
-  # colleague with reply_to = REQUEST, on a token known fresh.
-  peer_post() {
-    local asked="$3" tok resp now before woke woke_ts rec why st at
-    local -a s
-    sleep "$4"
-    # Not retried: a refusal after this is the refused path below.
-    read -r before _ <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
-    tok="$(sg_peer_reclaim "$PEER" "$RUN_DIR/peer-woken.ndjson" "$PEER_FAULT")" || return 1
-    read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
-    if [[ -n "$tok" ]]; then
-      # The reclaim's own line: its stopped_ts precedes its mint.
-      PEER_TOK="$tok"; PEER_MINTED_AT=$(( before + 1 )); PEER_TOK_AT="$woke_ts"
-    fi
-    why=""
-    if (( woke > PEER_MINTED_AT )); then
-      why="a reclaim had stopped the colleague at ts=$woke_ts after 4d last minted"
-    elif ! st="$(_sg_peer_state "$PEER")"; then
-      why="the colleague's state could not be read, so whether it ran after 4d's token was minted (ts=$PEER_TOK_AT) is unknown"
-    else
-      read -r -a s <<<"$st"
-      if [[ "${s[3]}" != - ]] && awk -v a="${s[3]}" -v b="$PEER_TOK_AT" 'BEGIN { exit !(a + 0 > b + 0) }'; then
-        why="the colleague's last operation (${s[2]} at ts=${s[3]}) is later than 4d's token (minted at ts=$PEER_TOK_AT)"
-      fi
-    fi
-    if [[ -n "$why" ]]; then
-      at="$(_sg_peer_now)"
-      if ! tok="$(sg_peer_mint "$PEER")"; then
-        printf '%s, so its token may be refused, and minting a fresh one for the %s-round answer failed (see the [http] line above)\n' "$why" "$1" >> "$PEER_FAULT"
-        _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's re-mint before its $1-round answer failed; see $PEER_FAULT"
-        return 1
-      fi
-      PEER_TOK="$tok"; PEER_MINTED_AT="$woke"; PEER_TOK_AT="$at"
-    fi
-    if resp="$(SG_TOKEN="$PEER_TOK" SG_HTTP_TAG="peer:answer" sg_http POST /api/chat \
-         "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2],"reply_to":sys.argv[3]},ensure_ascii=False))' "$AGENT" "$2" "$asked")")"; then
-      sg_peer_post_id "$resp" "$RUN_DIR/peer-posts" "$PEER_FAULT"
-      _sg_http_note ok "[seven_gate] colleague answered $AGENT ($1 round)"
-      return 0
-    fi
-    _sg_http_note fail "[seven_gate] 🔴 HARNESS FAULT — the colleague's $1-round answer was REFUSED (see the [http] line above). ⑭ would go red naming the agent."
-    if now="$(_sg_peer_state "$PEER")"; then
-      read -r -a s <<<"$now"
-      now="desired=${s[0]} presence=${s[1]} last_op=${s[2]} last_op_at=${s[3]}"
-    else
-      now="unreadable (see the [http] line above)"
-    fi
-    read -r woke woke_ts <<<"$(sg_peer_reclaims "$RUN_DIR/peer-woken.ndjson")"
-    if (( woke == 0 )); then
-      rec="peer-woken.ndjson has no reclaim by the harness"
-    elif (( PEER_MINTED_AT >= woke )); then
-      rec="a reclaim had stopped it at ts=$woke_ts, and 4d had re-minted since"
-    else
-      rec="a reclaim had stopped it at ts=$woke_ts, and 4d had not re-minted since"
-    fi
-    printf 'colleague %s-round answer to %s was refused; its token was minted at ts=%s; colleague state now: %s; %s\n' "$1" "$asked" "$PEER_TOK_AT" "$now" "$rec" >> "$PEER_FAULT"
-    return 1
-  }
   # Request ids already told 同事手上沒有, space-delimited, and how many.
   UNHELD_DONE=" "; UNHELD_N=0
   # peer_answer ROUND BODY DELAY — wait for ROUND's request, then answer it
@@ -768,8 +871,19 @@ for m, rules in found:
     && peer_answer second "$PEER_REPORT2" "$PEER_DELAY2"
   exit 0
 ) &
+fi
 PEERLOOP_PID=$!
+if [[ "$PEER_MODE" == model ]]; then
+  echo "[seven_gate] colleague pid=$PEERLOOP_PID (model: replies to any message from $AGENT after ${OC_SG_PEER_DELAY_MIN}–${OC_SG_PEER_DELAY_MAX}s, at most $PEER_MODEL_CAP replies; every call in $PEER_MODEL_LOG)"
+else
 echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request after ${PEER_DELAY}s, then its first delivery request after that answer after ${PEER_DELAY2}s, and tells up to $PEER_UNHELD_CAP other requests in between it does not have that — judge.py peer_request / peer_second_request / peer_unheld_requests decide what a request is)"
+fi
+# The mode, and in model mode the cap, the delay range and the two facts the
+# audit checks replies against: judge.py reads ⑭ by the script's rules without
+# peer_mode, so a model run that could not record it is refused, not judged.
+python3 "$HERE/lib/peermodel.py" scene "$RUN_DIR/scene.json" "$PEER_MODE" "${PEER_MODEL_CAP:-0}" \
+  "$OC_SG_PEER_DELAY_MIN" "$OC_SG_PEER_DELAY_MAX" "$PEER_REPORT" "$PEER_REPORT2" 2>>"$PEER_FAULT" \
+  || printf 'could not record peer_mode=%s in scene.json — ⑭ would be judged by the wrong rules\n' "$PEER_MODE" >> "$PEER_FAULT"
 # ⑭ reads the two drawn delays: a task closed sooner after a request than that
 # round's delay could not have waited for the answer, so the missing answer is
 # the agent's red, not the colleague's. Not writing them leaves ⑭ blaming the
@@ -777,6 +891,7 @@ echo "[seven_gate] colleague pid=$PEERLOOP_PID (answers $AGENT's first request a
 # A 「手上沒有」 under way when the delivery ask came in holds the delivery
 # number back; ⑭ reads that from the reply's own post time in the chat (judge.py
 # _peer_answer_start), so it needs nothing here.
+if [[ "$PEER_MODE" == script ]]; then
 python3 - "$RUN_DIR/scene.json" "$PEER_DELAY" "$PEER_DELAY2" <<'PY' \
   || echo "[seven_gate] 🔴 could not record peer_delays_s in scene.json — ⑭ will blame the harness when the agent closes inside the colleague's delay" >&2
 import json, sys
@@ -785,6 +900,7 @@ scene = json.load(open(path, encoding="utf-8"))
 scene["peer_delays_s"] = [int(sys.argv[2]), int(sys.argv[3])]
 json.dump(scene, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PY
+fi
 
 # 5. the actor. Its rc is recorded and deliberately not acted on.
 #    OC_SG_OWNER_TOKEN is the COUNTERPARTY's token, and it is in the contract
@@ -802,6 +918,7 @@ OC_SG_SCENE_NONCE="$NONCE" OC_SG_RUN_DIR="$RUN_DIR" OC_SG_OWNER="owner" \
 OC_SG_OWNER_TOKEN="$OWNER_TOK" OC_SG_PEER="$PEER" \
 OC_SG_IMAGE_ANSWER="$IMG_ANSWER" OC_SG_RUNTIME="$GOT_RUNTIME" \
 OC_SG_HANDOVER_NONCE="$HANDOVER_NONCE" OC_SG_DELIVERY_NONCE="$DELIVERY_NONCE" \
+OC_SG_NAMESPACE="$OC_SG_NAMESPACE" \
   bash "$ACTOR" 2>&1 | tee "$RUN_DIR/actor.log"
 echo "[seven_gate] actor rc=${PIPESTATUS[0]} (recorded, not judged)"
 

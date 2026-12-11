@@ -53,6 +53,7 @@ SG="$HERE/.."
 . "$SG/lib/scrub.sh"
 . "$SG/lib/warden.sh"
 . "$SG/lib/peerwake.sh"
+. "$SG/lib/connectors.sh"
 
 say() { printf '[actor:live] %s\n' "$*"; }
 die() { printf '[actor:live] FATAL: %s\n' "$*" >&2; exit 2; }
@@ -102,17 +103,6 @@ case "$RUNTIME" in
     die "unsupported runtime '$RUNTIME' — the server's own vocabulary is claude|codex (api_helpers.go ValidRuntime)." ;;
 esac
 say "runtime=$RUNTIME  claude=${CLAUDE_BIN:-<none>}  codex=${CODEX_BIN:-<none>}"
-command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
-
-REPO_ROOT="$(cd "$SG/../.." && pwd)"
-OCWARDEN="${OC_SG_OCWARDEN:-$RUN_DIR/ocwarden}"
-if [[ ! -x "$OCWARDEN" ]]; then
-  GO_BIN="${OC_E2E_GO:-$(command -v go 2>/dev/null)}"
-  [[ -n "$GO_BIN" ]] || die "no ocwarden at $OCWARDEN and no go on PATH to build one."
-  say "building ocwarden → $OCWARDEN"
-  (cd "$REPO_ROOT/cli/ocwarden" && "$GO_BIN" build -o "$OCWARDEN" .) \
-    || die "ocwarden build failed."
-fi
 
 # ── THIS RUN GETS ITS OWN TMUX SOCKET ───────────────────────────────────────
 # The warden's instance namespace (cli/ocwarden/namespace.go) keys BOTH the tmux
@@ -136,6 +126,41 @@ OC_SG_NAMESPACE="${OC_SG_NAMESPACE:-sg-$(od -An -tx1 -N4 /dev/urandom | tr -d ' 
 TMUX_SOCKET="officraft-$OC_SG_NAMESPACE"
 sg_own_socket_assert "$TMUX_SOCKET" || exit 2
 SESSION="member-$(printf '%s' "$AGENT" | tr '[:upper:]' '[:lower:]')"
+
+# ── the owner's external connectors stay out of the member (lib/connectors.sh
+#    says how and why each runtime needs a different lever). Proven here, before
+#    anything is created. ────────────────────────────────────────────────────
+sg_connectors_setup "$RUN_DIR" "$CLAUDE_BIN" "$CODEX_BIN" \
+  || die "could not build the connector switch-off under $RUN_DIR — the member would be handed the owner's Gmail / Google Drive / Slack connectors."
+case "$(uname -s)" in Darwin) ENV_SHELL=/bin/zsh ;; *) ENV_SHELL="${SHELL:-/bin/bash}" ;; esac
+ENV_SHELL="${OC_AGENT_ENV_SHELL:-$ENV_SHELL}"
+SHELL_SAYS="$(sg_connectors_shell_check "$ENV_SHELL" "$SG_AGENT_CODEX_HOME")" \
+  || die "the connector switch-off does not survive the owner's interactive shell ($ENV_SHELL: $SHELL_SAYS). The warden sources that shell's environment into every member."
+if [[ "$RUNTIME" == codex ]]; then
+  CODEX_HOME="$SG_AGENT_CODEX_HOME" "$CODEX_BIN" login status >/dev/null 2>&1 \
+    || die "codex is not logged in under this run's CODEX_HOME ($SG_AGENT_CODEX_HOME, whose auth.json is a symlink to the owner's) — the warden's spawn preflight would refuse."
+  # The member's thread runs in its warden workdir (cli/ocwarden/spawn.go
+  # defaultAgentHome + agentWorkdir), whose cwd-scoped skill roots are listed too.
+  # The control is the same listing under the owner's own config, so a clean
+  # result below is a switch that worked, not a listing that sees nothing.
+  MEMBER_WORKDIR="${OC_AGENT_HOME:-$HOME/.officraft-$OC_SG_NAMESPACE/agents}/$(printf '%s' "$AGENT" | tr '[:upper:]' '[:lower:]')"
+  say "codex tools under the owner's config (control): $(python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR" "$MEMBER_WORKDIR")"
+  CODEX_APPS="$(CODEX_HOME="$SG_AGENT_CODEX_HOME" python3 "$SG/lib/codexapps.py" "$CODEX_BIN" "$RUN_DIR" "$MEMBER_WORKDIR")" \
+    || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools or skills. Nothing has been created or spent."
+  say "codex tools under the member's config: $CODEX_APPS"
+fi
+say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
+command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
+
+REPO_ROOT="$(cd "$SG/../.." && pwd)"
+OCWARDEN="${OC_SG_OCWARDEN:-$RUN_DIR/ocwarden}"
+if [[ ! -x "$OCWARDEN" ]]; then
+  GO_BIN="${OC_E2E_GO:-$(command -v go 2>/dev/null)}"
+  [[ -n "$GO_BIN" ]] || die "no ocwarden at $OCWARDEN and no go on PATH to build one."
+  say "building ocwarden → $OCWARDEN"
+  (cd "$REPO_ROOT/cli/ocwarden" && "$GO_BIN" build -o "$OCWARDEN" .) \
+    || die "ocwarden build failed."
+fi
 
 # The ledgers: the only authority for what this run is allowed to kill. Written
 # at creation time, read at cleanup. Empty/absent ⇒ kill nothing.
@@ -176,6 +201,7 @@ live_cleanup() {
     sg_own_wait_pids "$OWNED_PIDS" 5
   fi
   sg_own_kill_sessions "$TMUX_SOCKET" "$OWNED_SESSIONS"
+  sg_connectors_teardown "$RUN_DIR"
 }
 trap live_cleanup EXIT
 
@@ -223,7 +249,7 @@ sg_scrub_assert "${OC_SG_IMAGE_ANSWER:-}" "${OC_SG_SCENE_NONCE:-}" "${OWNER_TOK}
   || die "the environment scrub could not be proven, so the warden was not started and nothing has been spent. A live run must not hand the agent the answers to ②⑨⑭."
 # Identity and pid rules: lib/warden.sh.
 sg_warden_start "$RUN_DIR" "$MACHINE_TOK" "$BASE" "$OC_SG_NAMESPACE" \
-    "$CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" \
+    "$SG_AGENT_CLAUDE_BIN" "$CODEX_BIN" "$OCWARDEN" "$RUN_DIR/warden.log" "$SG_AGENT_CODEX_HOME" \
   || die "could not write the warden's token file under $RUN_DIR."
 WARDEN_PID="$SG_WARDEN_PID"
 sg_own_record "$OWNED_PIDS" "$WARDEN_PID"
@@ -338,42 +364,29 @@ PY
 FRICTION_TXT="$RUN_DIR/friction.txt"
 ASK_TS="$(python3 -c 'import time;print(time.time())')"
 QCOUNT=0
+QIDS=""
 while IFS= read -r q; do
   [[ -n "$q" ]] || continue
   QCOUNT=$((QCOUNT + 1))
-  sg_http POST /api/chat \
-    "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]}))' "$AGENT" "$q")" >/dev/null \
+  QRESP="$(sg_http POST /api/chat \
+    "$(python3 -c 'import json,sys;print(json.dumps({"to":sys.argv[1],"body":sys.argv[2]}))' "$AGENT" "$q")")" \
     || say "🔴 could not deliver a friction question — see the [http] line above."
+  QIDS="$QIDS $(printf '%s' "$QRESP" | python3 -c 'import json,sys;print(json.load(sys.stdin).get("id") or "")' 2>/dev/null)"
   say "asked verbatim: $q"
 done < <(sg_friction_questions "$SG/friction.md")
 [[ "$QCOUNT" -gt 0 ]] || die "no friction questions were extracted — refusing to record an unasked follow-up."
 
-say "collecting the agent's own answers (up to ${OC_SG_FRICTION_WAIT}s)"
-FR_DEADLINE=$(( $(date +%s) + $OC_SG_FRICTION_WAIT ))
-ANSWERS=""
-while [[ "$(date +%s)" -lt "$FR_DEADLINE" ]]; do
-  sleep 15
-  # `with=`, not `member_id=`: that name was never a parameter this route
-  # declares, and since T-48 GET /api/chat REFUSES an undeclared parameter with
-  # a 400 naming it rather than ignoring it. The read had been silently
-  # unfiltered all along; it is now filtered, which is what was meant.
-  ANSWERS="$(sg_http GET "/api/chat?with=$AGENT" | python3 -c '
-import sys, json
-d = json.load(sys.stdin)
-rows = d if isinstance(d, list) else d.get("messages", d.get("chat", []))
-out = [m for m in rows
-       if m.get("from") == sys.argv[1] and float(m.get("ts") or 0) > float(sys.argv[2])]
-for m in out:
-    print("--- %s  (chat %s)" % (m.get("ts"), m.get("id")))
-    print(m.get("body") or "")
-' "$AGENT" "$ASK_TS" 2>/dev/null)"
-  [[ -n "$ANSWERS" ]] && break
-done
+say "collecting the agent's own answers (up to ${OC_SG_FRICTION_WAIT}s; stops at an answer to the questions — a reply to one of [${QIDS# }] or a message naming their Q-labels — or at a task closed after they were asked)"
+sg_friction_wait "$AGENT" "$ASK_TS" "$QIDS" "$SG/friction.md" $(( $(date +%s) + OC_SG_FRICTION_WAIT ))
+ANSWERS="$SG_FRICTION_ANSWERS"
+say "friction wait ended: $SG_FRICTION_END"
 
 {
   printf '# friction — %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
   printf '# 問題逐字取自 seven_gate/friction.md，答案逐字取自 agent 自己發出的訊息。\n'
-  printf '# 載體不代寫、不摘要、不評分。\n\n'
+  printf '# 載體不代寫、不摘要、不評分。\n'
+  printf '# 等待結束：%s（answered＝agent 回了這兩題；closed＝提問後任務結案；timeout＝等滿 %ss）\n\n' \
+    "$SG_FRICTION_END" "$OC_SG_FRICTION_WAIT"
   printf '## 問了什麼（逐字）\n\n'
   sg_friction_questions "$SG/friction.md"
   printf '\n## agent 自己說了什麼（逐字）\n\n'

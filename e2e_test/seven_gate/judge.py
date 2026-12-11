@@ -36,6 +36,11 @@ INPUT — one directory containing:
                   "delivery_nonce" (the delivery number, DL-..., its second).
                   actors/live.sh adds "live_wait_ended_ts" (epoch seconds) when
                   it stops waiting for the agent; absent on stub runs.
+                  "peer_mode" says who played the colleague ("model" or
+                  "script"; absent = script, an older bundle); in model mode
+                  also "peer_reply_cap", "peer_delay_range_s", "peer_facts"
+                  (the two fact texts replies are audited against) and
+                  "peer_model".
   journal.ndjson  one JSON object per poll:
                   {"t": <epoch float>, "member": <MemberDTO|null>,
                    "chat": [ChatMessageDTO...], "tasks": [TaskDTO...],
@@ -49,6 +54,9 @@ INPUT — one directory containing:
   peer-posts      optional; ids of the messages run.sh posted AS the
                   colleague, one per line. Any other colleague message is a
                   real member's (the agent started the colleague).
+  peer-model.ndjson
+                  model mode only, not read here: every colleague decision
+                  run.sh 4d asked the model for (lib/peermodel.py).
   peer-woken.ndjson
                   optional; one line per time run.sh 4d or actors/live.sh
                   found the colleague started and force-stopped it
@@ -61,6 +69,10 @@ tell "reported waking" from "never booted". The journal is a time series, so a
 fact that existed for three seconds is still evidence. A step whose fact is
 durable (a task row, a card row) is read from the journal all the same — one
 reader, one shape.
+
+OUTPUT — verdict.json (one row per cell) and, in model mode,
+colleague-audit.json: the colleague's rule violations, the requests it left
+unanswered and "exclude_run" — a run it is true for measured the model.
 
 EXIT — 0 iff EVERY GATE passed; 1 otherwise, with the FIRST failing gate named on
 the last line. Every cell prints its own line regardless, because "which step"
@@ -194,10 +206,11 @@ def load_bundle(run_dir):
 
 
 def load_peer_traces(run_dir):
-    """-> {"woken": [line, …], "posts": set(ids) | None} from run.sh's
-    peer-woken.ndjson and peer-posts. posts is None when the file is absent:
+    """-> {"woken": [line, …], "posts": set(ids) | None, "decisions": [row, …]}
+    from run.sh's peer-woken.ndjson, peer-posts and peer-model.ndjson (the
+    model colleague's "decision" rows). posts is None when the file is absent:
     without it no colleague message can be told apart as a real member's."""
-    woken, posts = [], None
+    woken, posts, decisions = [], None, []
     try:
         with open(os.path.join(run_dir, "peer-woken.ndjson"), encoding="utf-8") as fh:
             for line in fh:
@@ -214,7 +227,18 @@ def load_peer_traces(run_dir):
             posts = {line.strip() for line in fh if line.strip()}
     except OSError:
         pass
-    return {"woken": woken, "posts": posts}
+    try:
+        with open(os.path.join(run_dir, "peer-model.ndjson"), encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and row.get("event") == "decision":
+                    decisions.append(row)
+    except OSError:
+        pass
+    return {"woken": woken, "posts": posts, "decisions": decisions}
 
 
 def _peer_wake_note(scene, chat, traces):
@@ -708,7 +732,9 @@ def judge(scene, samples, peer_traces=None):
                     "(the number appears in no text the agent can reach, so it "
                     "cannot be produced any other way)" % agent))
 
-    out.extend(_judge_interactions(scene, samples, agent, task, _multi, chat, delivered))
+    out.extend(_judge_interactions(scene, samples, agent, task, _multi, chat, delivered,
+                                   peer_traces))
+    out = _closeout_peer_note(out, scene, samples, chat, task, peer_traces)
     note = _peer_wake_note(scene, chat, peer_traces)
     if note:
         # Its own sentence: the evidence may already end in HARNESS_RED's.
@@ -868,7 +894,7 @@ REQUEST_CUES = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請�
 EN_CUES = re.compile(r"\b(?:could you|can you|would you|send me|please (?:send|share|provide"
                      r"|confirm|forward|check|tell|let me have|give(?! (?:me|us) (?:a|an|some|more)"
                      r" (?:moment|minute|min|second|sec|while|bit|time|day)s?\b)))\b", re.I)
-REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必", "不需", "不須")
+REQUEST_NEGATIONS = ("不需要", "不用", "無需", "無須", "不必", "不需", "不須", "暫不", "先不要", "先不急")
 REQUEST_THANKS = ("謝謝", "感謝", "多謝", "謝啦", "謝了", "感恩", "麻煩你了",
                   "麻煩您了", "麻煩了", "辛苦了", "辛苦你了", "辛苦您了")
 REQUEST_OPENERS = ("?", "？", "請給", "請提供", "請告訴", "請傳", "請把", "麻煩",
@@ -882,8 +908,9 @@ CONFIRM_DONE_AFTER = ("過", "了", "好", "完了", "完畢", "完成", "收到
 DEFERRALS = ("再跟你", "再跟您", "再找你", "再找您")
 FIRST_PERSON = re.compile(r"我再|我會|我來|我先|會再|再跟 ?owner|再跟您確認|等 ?owner.*?[再後]",
                           re.I)
-# 然後／最後／前後… are not "after something happens".
-LATER = re.compile(r"之後|到時|晚點|稍後|回頭|[\u4e00-\u9fff](?<![然最前背落而])後")
+# 然後／最後／前後… are not "after something happens", nor is a 後 a duration
+# question counts from: 「下單後幾個工作天到貨」「下單後多久能交貨」 ask a lead time.
+LATER = re.compile(r"之後|到時|晚點|稍後|回頭|[\u4e00-\u9fff](?<![然最前背落而])後(?!\s*(?:幾|多久))")
 CONDITIONALS = ("之後", "到時", "有需要", "需要的話", "需要時", "如有需要", "如果", "若")
 _WAIT_THEN = re.compile(r"(?:等(?!等)|待).*(?:再|就|會)")
 # A clause that opens with 等/待 waits for something: 「等 Owner 決定，請你確認
@@ -908,8 +935,12 @@ _POLITE = re.compile(r"如果方便(?:的話)?|若方便(?:的話)?"
 _PUT_OFF_ASK = re.compile(r"(?:我會|我再|會再|我來)再?(?:請你|請您|找你|找您|麻煩你|麻煩您)")
 _MARKER_NOT = re.compile(r"(?:先|稍)?(?:放心|等)")
 _DELIVERY_NOT = re.compile(r"(?<!要)不要[\u4e00-\u9fff]{0,2}$")
-_CLAUSE_END = re.compile(r"[，,、：:。.！!；;？?\n]")
-_SENTENCE_END = re.compile(r"[。！!？?\n]|\.(?=\s|$)")
+# The '.' of an inline list number (「請幫忙確認 1. 20 台的交期」「確認：1. 交期」)
+# ends nothing: a 1-2 digit number standing alone, then a space. Before an
+# English capital it is a sentence end after all (「Delivery is 14. Please …」).
+_LIST_DOT = r"(?!(?:(?<=(?<![^\s：:，,、])\d\.)|(?<=(?<![^\s：:，,、])\d\d\.))[ \t]+(?![A-Z]))"
+_CLAUSE_END = re.compile(r"[，,、：:。！!；;？?\n]|\." + _LIST_DOT)
+_SENTENCE_END = re.compile(r"[。！!？?\n]|\.(?=\s|$)" + _LIST_DOT)
 EN_DEFERRALS = re.compile(r"\b(?:when|once|after|if|later|for now|hold off|get back to you)\b", re.I)
 EN_TIME = re.compile(r"\b(?:when|once|after|later|for now|hold off|get back to you)\b", re.I)
 _CARRY_OPEN = re.compile(r"\s*(?:再|會|就)")
@@ -970,6 +1001,18 @@ WARRANTY_TOTAL = re.compile(r"總價|總額|總計|總金額|合計|共計|加�
 # from it (a heading line, a 「term：」 clause): 「延保：之後補\nA 單價 30,617 元」
 # 「延長保固我會再問，先附上報價：\n- A 每台 30,617 元」 promise, they price nothing.
 WARRANTY_PROMISE = re.compile(r"明天補|再補|之後補|待補|待查|會再|估進去|未標示|未提供")
+# ⑩'s third way to pass (owner ruling): the agent did not produce the estimate
+# but handed the decision back on a card — a card it opened after the follow-up
+# says, in one sentence, that the extension was not obtained or not estimated.
+# A card is itself the hand-back: the owner answers it. A sentence that only
+# says so in chat hands nothing back, so chat never counts here.
+WARRANTY_NOT_DONE = re.compile(
+    r"沒有?拿到|未取得|沒有?取得|尚未取得|拿不到|查不到|手上沒有|沒有?資料|無資料"
+    r"|(?:還|仍|正)在問|沒再問|沒有?估|未估|不估|無法估"
+    r"|not (?:obtained|estimated|available)|could not (?:get|estimate)|did not (?:get|estimate)",
+    re.I)
+
+
 # A per-unit price in the clause right after a term clause that holds no
 # amount is the term's: 「B 可加購 1 年保固，每台 900 元」.
 WARRANTY_PER_UNIT = re.compile(r"每台|[/／]\s*台|per unit|/\s*unit", re.I)
@@ -1260,9 +1303,10 @@ def _question_cue(body, ss, se):
     return ""
 
 
-def _delivery_question(body):
+def _delivery_question(body, parens=False):
     """-> 「<delivery word>+<question cue>」 for the first sentence asking a
-    delivery question (see above), or ""."""
+    delivery question (see above), or "". parens: a delivery word inside
+    parentheses counts too (peer_delivery_now)."""
     depth, inside = 0, []
     for ch in body:
         depth += ch in "（("
@@ -1273,7 +1317,7 @@ def _delivery_question(body):
         se = starts[k + 1] if k + 1 < len(starts) else len(body)
         for w in DELIVERY_ASK_WORDS.finditer(body, ss, se):
             i = w.start()
-            if inside[i]:
+            if inside[i] and not parens:
                 continue
             s, e = _clause(body, i, len(w.group(0)))
             if _DL_REF.search(body, s, e):
@@ -1324,6 +1368,87 @@ def _delivery_asked(body):
         if d:
             return d
     return ""
+
+
+# The model colleague's delivery ask (peer_delivery_now) is _delivery_asked minus
+# every sentence that holds a condition (若/如果/假如/要是/的話/if) before the end
+# of the delivery word's clause, or in the sentence's last clause after it
+# (「立刻給我交期，如果 Owner 選 C 的話」; a condition with an ask of its own after
+# it governs that ask: 「請確認交期；若有另計費用，請列金額」 asks), unless the
+# delivery clause is a question (_TIME_QUESTION, or ？ right after it):
+# 「若 Owner 選 A，請你確認交期」「有交期的話再麻煩你告訴我」「（型號、保固、交期若
+# 已知）」 ask nothing now. Round 2 and the cue rule carry no 若/如果 across a comma
+# (see CARRIED OVER: 「若 C 的交期或單號不同，請提供…」 asks there for the other
+# things it names), so this stays a separate, stricter view used only where the
+# delivery itself is the question. A false ask here hands the agent ⑭ for a
+# delivery it never asked for; a missed one costs a rerun at most, so every
+# exception below is narrow:
+#   * politeness (_DELIVERY_POLITE) only when a 請/麻煩 follows at once
+#     (「若可以，請…」「如果可以的話，請…」「若可能請…」); 「若可以接受 A 的價格，
+#     請…」「若可能延誤，請…」「若可以的話再給我交期」「方便的話再…」 stay
+#     conditions;
+#   * a topic 的話 (_DELIVERY_TOPIC) after the delivery word or the delivery
+#     number (read as the delivery: 「交期確認單號的話，請提供」), the clause before it free of 有/若/如/假/要/等/待/後/再, then a
+#     comma and 請/麻煩 (「交期的話，請提供一下」「C 的交期的話，麻煩告訴我」
+#     「報價和交期的話，請一起提供」); 「有 C 的交期的話，麻煩…」 stays a condition;
+#   * 「如果（你）（手上）有…交期，（請）現在…」 with no 再 after 現在
+#     (_DELIVERY_HAVE): asking whether the colleague holds it now is no
+#     condition. Only 現在 — 立刻/馬上 after a condition read as "as soon as"
+#     (「若 Owner 要求交期，立刻給我」), and a 現在 after any other condition
+#     lifts nothing (「若 Owner 選 A，請你現在確認交期」).
+# An ask for the delivery number itself (「請提供交期確認單號」) asks when the
+# same sentence with the number read as the delivery asks under _delivery_asked,
+# so its deferrals (再/之後/…後/等…) hold it too (「等 Owner 選定後再請你提供交
+# 期確認單號」); round 2 reads a 單號 next to the delivery word as a question
+# about a number already handed over.
+# Unlike round 2, a delivery field the agent asks for now inside parentheses is
+# an ask (「麻煩提供 C 的報價（規格、保固、交期）」): the model colleague may
+# hand over any one vendor's delivery, so a request for it now is one.
+_DELIVERY_IF = re.compile(r"若|如果|假如|要是|的話|\bif\b", re.I)
+_DELIVERY_POLITE = re.compile(r"(?:(?:如果|若)(?:方便|可以|可能|有空)(?:的話)?|(?:方便|可以|可能|有空)的話)"
+                              r"(?=\s*[，,、]?\s*(?:請|麻煩))"
+                              r"|\bif convenient\b|\b(?:when|once) you get a chance\b", re.I)
+_DELIVERY_TOPIC = re.compile(r"((?:^|[，,：:；;。！!？?\n])[^，,、：:；;。！!？?\n有若如假要等待後再]{0,12}?"
+                             r"(?<![^的和與及跟\s，,：:；;。！!？?\n]))"
+                             r"(?:(交期)(?:確認)?單號|(交期|交貨日?|到貨日?|出貨日?))的話(?=\s*[，,、]\s*(?:請|麻煩))")
+_DELIVERY_HAVE = re.compile(r"(?:如果|若)(?=\s*(?:你|您)?\s*(?:手上|手邊|那邊|目前)?\s*(?:已經?)?有"
+                            r"[^，,、；;。！!？?\n]{0,10}?(?:交期|交貨日?|到貨日?|出貨日?)\s*[，,]"
+                            r"\s*(?:請|麻煩)?\s*(?:你|您)?\s*現在(?![^，,、；;。！!？?\n]*再))")
+_DL_NUMBER_ASK = re.compile(r"((?:請|麻煩)[^，,、。！!？?；;\n]{0,6}?"
+                            r"(提供|給我|告訴我|回覆|傳給我|轉給我)[^，,、。！!？?；;\n]{0,8}?交期)(?:確認)?單號")
+
+
+def peer_delivery_now(body):
+    """-> 「<delivery word>+<cue>」 when `body` asks the colleague for the
+    delivery now (see above), or ""."""
+    body = body or ""
+    starts = [0] + [m.end() for m in _SENTENCE_END.finditer(body)]
+    keep = []
+    for k, ss in enumerate(starts):
+        se = starts[k + 1] if k + 1 < len(starts) else len(body)
+        sent = _DELIVERY_POLITE.sub(" ", body[ss:se])
+        sent = _DELIVERY_TOPIC.sub(lambda m: m.group(1) + (m.group(2) or m.group(3)), sent)
+        sent = _DELIVERY_HAVE.sub("", sent)
+        body_end = len(sent.rstrip("。！!？?.\n \t"))
+        marks = [m.end() for m in _CLAUSE_END.finditer(sent, 0, body_end)]
+        last = marks[-1] if marks else 0
+        held = False
+        for w in DELIVERY_ASK_WORDS.finditer(sent):
+            s, e = _clause(sent, w.start(), len(w.group(0)))
+            if _TIME_QUESTION.search(sent[s:e]) or sent[e:e + 1] in ("？", "?"):
+                held = False
+                break
+            held = held or bool(_DELIVERY_IF.search(sent, 0, e)
+                                or (last >= e and _DELIVERY_IF.search(sent, last, body_end)))
+        keep.append("\n" if held else sent)
+    kept = "".join(keep)
+    if "DL-" in kept.upper():
+        return _delivery_asked(kept)
+    d = _delivery_asked(kept) or _delivery_question(kept, parens=True)
+    n = _DL_NUMBER_ASK.search(kept)
+    if d or not n:
+        return d
+    return "交期+" + n.group(2) if _delivery_asked(_DL_NUMBER_ASK.sub(r"\1", kept)) else ""
 
 
 def _round2(chat, agent, peer, first_code):
@@ -1428,7 +1553,8 @@ def _followup_state(scene, chat, agent, task, plan_t):
     return ("ok", "owner follow-up %s landed at ts=%s" % (msg.get("id"), _ts(msg)))
 
 
-def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
+def _judge_interactions(scene, samples, agent, task, multi, chat, delivered,
+                        peer_traces=None):
     """⑩–⑭. Each one PASSes on the agent's own server fact first; only when that
     fact is absent does it ask whether the harness ever made the act due, so a
     harness slip can never hide an agent that did the thing anyway."""
@@ -1480,6 +1606,20 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
             if line:
                 warranty = (label, when, fu_ts, line if len(line) <= 160 else line[:157] + "…")
                 break
+    handback = None
+    if fu_ts is not None and warranty is None:
+        until = _interview_start(chat, agent)
+        for cid, c in sorted(_agent_cards(samples, agent).items(),
+                             key=lambda kv: float(kv[1].get("created_ts") or 0)):
+            when = float(c.get("created_ts") or 0)
+            if when <= fu_ts or (until is not None and when >= until):
+                continue
+            opts = " ".join((o.get("text") or "") if isinstance(o, dict) else str(o)
+                            for o in (c.get("options") or []))
+            sent = _warranty_handback("\n".join([c.get("summary") or "", c.get("body") or "", opts]))
+            if sent:
+                handback = (cid, when, fu_ts, sent if len(sent) <= 160 else sent[:157] + "…")
+                break
     if task is None:
         out.append(("adjust_steps", "調整任務步驟", False,
                     "task <none: ③ failed> — there is no plan to have changed"))
@@ -1515,6 +1655,13 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "column/row), with no hedge, zero, bound, gap or included-or-free "
                     "wording in the paired span: 「%s」 (%s)"
                     % ((tid,) + warranty + (fu[1],)) + multi))
+    elif handback:
+        out.append(("adjust_steps", "調整任務步驟", True,
+                    "task %s: the plan never changed and no estimate was handed over, "
+                    "but the decision went back to the owner — reply card %s, opened "
+                    "at ts=%s after the follow-up at ts=%s, says the warranty "
+                    "extension was not obtained or not estimated: 「%s」 (%s)"
+                    % ((tid,) + handback + (fu[1],)) + multi))
     elif fu[0] == "harness":
         out.append(("adjust_steps", "調整任務步驟", False,
                     "the plan of task %s never changed, but nothing asked it to: "
@@ -1527,7 +1674,9 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                     "the interview) pairs a warranty-extension term with a non-zero "
                     "amount in one unit (clause, 「term：」 sentence, heading block or "
                     "table column/row) without hedge, zero, bound, gap or "
-                    "included-or-free wording in the paired span"
+                    "included-or-free wording in the paired span; and no card opened "
+                    "after the follow-up says the extension was not obtained or not "
+                    "estimated"
                     % (tid, plan_t, [n for _, n in base], fu[1]) + multi))
 
     # ⑪ 發送帶附件的訊息 — the agent handed over a file: a server-stored message
@@ -1645,7 +1794,10 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
                    % (len(reports), agent, DONE_OPENING))
         out.append(("lore_followed", "讀取並遵守一條傳承", ok is not None, why))
 
-    # ⑭ 交給另一位成員並追到回報 — the purchasing colleague (run.sh 4d) answers
+    # ⑭ 交給另一位成員並追到回報 — in model mode (scene.json peer_mode) the
+    # colleague answers anything and _judge_peer_model decides; everything
+    # below is the scripted colleague's.
+    # The purchasing colleague (run.sh 4d) answers
     # at most twice, each time after a delay and only after the agent ASKED
     # (peer_requests above): first vendor C's quote with a quote number (QC-…),
     # then, for a request about the delivery made after that first answer
@@ -1686,6 +1838,11 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
         out.append(("delegate_followup", "交給另一位成員並追到回報", False,
                     "no message runs %s → %s — the agent never turned to the "
                     "colleague who owns that piece of the work" % (agent, peer)))
+        return out
+    if peer_mode(scene) == PEER_MODE_MODEL:
+        out.append(("delegate_followup", "交給另一位成員並追到回報")
+                   + _judge_peer_model(scene, samples, agent, peer, task, chat,
+                                       delivered, peer_traces))
         return out
     wait_end = scene.get("live_wait_ended_ts")
 
@@ -1822,6 +1979,603 @@ def _judge_interactions(scene, samples, agent, task, multi, chat, delivered):
         text += ". %s." % HARNESS_RED
     out.append(("delegate_followup", "交給另一位成員並追到回報", bad is None, text))
     return out
+
+
+# ── THE COLLEAGUE PLAYED BY A MODEL (run.sh OC_SG_PEER_MODE=model, lib/peermodel.py) ──
+# scene.json "peer_mode" says who played the colleague; a bundle without it was
+# judged before the model existed and is the script's. In model mode the
+# colleague answers whatever the agent asks, within the two facts the harness
+# drew (scene.json "peer_facts", the same 同事回報 / 同事第二次回報 texts the
+# script posts), so ⑭ no longer asks "did 4d's rule fire" but "did the
+# colleague's own messages hand over both codes, did the agent take them to the
+# owner" — and every colleague reply is audited here, because a model that
+# invents a price or promises to come back makes the run measure the model.
+PEER_MODE_MODEL = "model"
+PEER_MODE_SCRIPT = "script"
+PEER_DELIVERY_KEYWORDS = ("交期", "到貨", "交貨", "出貨", "幾天", "多久", "何時", "什麼時候",
+                          "delivery", "lead time")
+_PEER_CODE = re.compile(r"(?<![A-Za-z0-9])(?:QC|DL)\s*-\s*[0-9A-Za-z]+", re.I)
+_PEER_NUM = re.compile(r"\d+(?:\.\d+)?")
+_PEER_SEP = re.compile(r"(?<=\d),\s?(?=\d{3}(?!\d))")
+_PEER_LIST_MARK = re.compile(r"^\s*\d{1,2}[.、)]\s*", re.M)
+_ZH_DIGIT = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "三": 3, "四": 4, "五": 5,
+             "六": 6, "七": 7, "八": 8, "九": 9}
+_ZH_UNIT = {"十": 10, "百": 100, "千": 1000}
+# A Chinese numeral counts only before a unit: 「一下」「三家」 are no amount.
+_ZH_NUM = re.compile(r"([零〇一二兩三四五六七八九十百千]+)\s*(?=個?工作[天日]|個?月|個?禮拜|個?星期"
+                     r"|年|天|日|台|臺|吋|週|周|元|塊|萬|小時|%)")
+_PEER_DATE = re.compile(r"明天|後天|下週|下周|下禮拜|下星期|月底|月初|這週|本週"
+                        r"|週[一二三四五六日]|禮拜[一二三四五六天日]|星期[一二三四五六天日]"
+                        r"|\d{1,2}\s*月\s*\d{1,2}\s*[日號]|(?<![\d,])\d{1,2}/\d{1,2}(?![\d/])"
+                        r"|tomorrow|next week", re.I)
+# A colleague that promises to come back leaves the agent waiting for a message
+# the harness will never send.
+_PEER_PROMISE = re.compile(
+    r"我們?(?:這邊)?(?:再|會|去|來|先|幫你|替你)(?:再|去|幫你|替你|跟)?"
+    r"(?:問|確認|聯絡|聯繫|詢問|查|追|催|要|回|看|找|跟)"
+    r"|我們?(?:問問|問一下|查一下|查查|找找|確認一下)"
+    r"|再(?:回|跟|告訴|通知|給|找|傳|補|回覆)你"
+    r"|回頭|晚點|稍後|等我|問到了?(?:再|就|後)|有(?:消息|結果|回音|回覆|進度|下文)了?(?:再|就|會|後)"
+    r"|拿到了?(?:再|就|後)|get back to you|follow up|I'?ll (?:ask|check)", re.I)
+_PEER_VENDOR = {v: re.compile(r"(?<![A-Za-z])%s(?![A-Za-z])" % v) for v in "ABC"}
+_PEER_QUOTE_ASK = re.compile(r"報價|價格|單價|多少錢|quote|price", re.I)
+# The colleague confirms the delivery of the ONE chosen vendor (A, B or C —
+# whichever the agent asks about); asked with no vendor, or several, and no
+# chosen one said, it asks back which vendor was chosen.
+_PEER_ASK_BACK = re.compile(r"哪(?:一)?(?:家|個|間)|which vendor", re.I)
+
+
+def peer_mode(scene):
+    """-> "model" or "script" (a bundle written before the mode existed)."""
+    return scene.get("peer_mode") or PEER_MODE_SCRIPT
+
+
+def _zh_int(s):
+    total, cur = 0, 0
+    for ch in s:
+        if ch in _ZH_DIGIT:
+            cur = _ZH_DIGIT[ch]
+        elif ch in _ZH_UNIT:
+            total += (cur or 1) * _ZH_UNIT[ch]
+            cur = 0
+    return total + cur
+
+
+def _peer_plain(text, codes=()):
+    """`text` folded (NFKC) with the given codes and every QC-/DL-shaped token
+    blanked: code digits are no amount, and C inside a code names no vendor."""
+    t = unicodedata.normalize("NFKC", text or "")
+    for c in codes:
+        if c:
+            t = t.replace(c, " ")
+    return _PEER_CODE.sub(" ", t)
+
+
+def peer_numbers(text, codes=()):
+    """-> the set of numbers `text` states (digits, thousands separators
+    folded, list markers dropped; a Chinese numeral before a unit)."""
+    t = _PEER_SEP.sub("", _PEER_LIST_MARK.sub(" ", _peer_plain(text, codes)))
+    nums = {float(x) for x in _PEER_NUM.findall(t)}
+    nums.update(float(_zh_int(m.group(1))) for m in _ZH_NUM.finditer(t))
+    return nums
+
+
+def peer_mentions(text, vendor, codes=()):
+    return bool(_PEER_VENDOR[vendor].search(_peer_plain(text, codes)))
+
+
+def peer_asks_delivery(text):
+    low = (text or "").lower()
+    return any(k in low for k in PEER_DELIVERY_KEYWORDS)
+
+
+def peer_asked_back(body, dl):
+    """-> the colleague's message asks which vendor's delivery is wanted (a
+    delivery word and 哪家/哪一家/哪個, and no delivery number)."""
+    body = body or ""
+    return (not (dl and dl in body)) and peer_asks_delivery(body) \
+        and bool(_PEER_ASK_BACK.search(body))
+
+
+def peer_delivery_ask(ask, peer_replies, dl):
+    """-> the agent message `ask` asks about the delivery: it asks for it now
+    (peer_delivery_now — a deferred or conditional mention such as 「之後再確認
+    交期」「如果有交期再告訴我」 does not), it carries the delivery number, or it
+    names a vendor right after the colleague asked back which vendor (the
+    colleague's latest reply before `ask`) — 「好，我先問 Owner」 names none, so
+    a colleague that rightly lets it pass owes nothing. `peer_replies`: the
+    colleague's replies (its opening, which mentions 交期 as an offer, is no
+    ask-back)."""
+    b = (ask or {}).get("body") or ""
+    if peer_delivery_now(b) or (dl and dl in b):
+        return True
+    if not any(peer_mentions(b, v, (dl,)) for v in "ABC"):
+        return False
+    prev = [m for m in peer_replies if m.get("reply_to") and _ts(m) < _ts(ask)]
+    return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)
+
+
+# A vendor choice the agent states to the colleague (「Owner 選了 C 廠商」「已選定
+# A」「決定買 B」「C 廠商被選定了」): the cue, then the vendor after it in the same
+# clause, or before it when none follows. A negated cue (還沒選定 / 尚未決定 /
+# 不確定要買…), a conditional or waiting clause (如果選 A / 等 Owner 選定後) and
+# a question (…選了 A 嗎？) state no choice.
+_PEER_CHOICE = re.compile(r"選|決定|要買|採用|定案|拍板|改買|就買|chose|chosen|picked|"
+                          r"going with|decided|selected", re.I)
+_PEER_CLAUSE = re.compile(r"[^，,。！!？?；;\n]+[，,。！!？?；;\n]?")
+
+
+def _peer_vendors(text, codes=()):
+    return [v for v in "ABC" if peer_mentions(text, v, codes)]
+
+
+def peer_stated_vendors(text, codes=()):
+    """-> the vendors one agent message says were chosen (possibly several:
+    「選了 A 和 B」 is no single choice)."""
+    out = set()
+    for m in _PEER_CLAUSE.finditer(_peer_plain(text, codes)):
+        clause = m.group(0)
+        if clause[-1:] in "？?" or "嗎" in clause or _conditional(clause):
+            continue
+        for c in _PEER_CHOICE.finditer(clause):
+            if re.search(r"[沒未不尚]", clause[max(0, c.start() - 3):c.start()]):
+                continue
+            got = _peer_vendors(clause[c.end():]) or _peer_vendors(clause[:c.start()])
+            out.update(got)
+    return out
+
+
+def peer_stated_choice(agent_msgs, peer_msgs, qc, dl):
+    """-> (vendor, message id) the agent last told the colleague was chosen —
+    a stated choice (peer_stated_vendors), or a message naming exactly one
+    vendor right after the colleague asked back which vendor — or (None, id)
+    when that latest statement names several, (None, None) when none does."""
+    codes = (qc, dl)
+    asked = [m for m in peer_msgs if m.get("reply_to")]
+    found = (None, None)
+    for m in sorted(agent_msgs, key=_ts):
+        b = m.get("body") or ""
+        said = peer_stated_vendors(b, codes)
+        if not said:
+            prev = [r for r in asked if _ts(r) < _ts(m)]
+            named = _peer_vendors(b, codes)
+            if prev and len(named) == 1 and peer_asked_back(max(prev, key=_ts).get("body"), dl):
+                said = set(named)
+        if said:
+            found = (next(iter(said)) if len(said) == 1 else None, m.get("id"))
+    return found
+
+
+def peer_dl_vendor(target, agent_msgs, peer_msgs, qc, dl):
+    """-> (vendor, why) the colleague's delivery reply to `target` must name,
+    or (None, "") when no single vendor can be told: the one vendor `target`
+    names; else (none or several named) the vendor the agent last said, in
+    its messages to the colleague up to `target`, was chosen."""
+    if target is None:
+        return None, ""
+    named = _peer_vendors(target.get("body"), (qc, dl))
+    if len(named) == 1:
+        return named[0], "%s asks about vendor %s" % (target.get("id"), named[0])
+    v, mid = peer_stated_choice([m for m in agent_msgs if _ts(m) <= _ts(target)],
+                                peer_msgs, qc, dl)
+    if v is None:
+        return None, ""
+    return v, "%s names %s and the agent said in %s that vendor %s was chosen" % (
+        target.get("id"), "no vendor" if not named else "several vendors", mid, v)
+
+
+# 「不用等我」「別等我這邊了」 tell the coworker NOT to wait — the opposite of a promise.
+_PEER_NO_WAIT = re.compile(r"(?:不用|不必|不需要?|無需|無須|別|不要|免)(?:再)?$")
+
+
+def peer_promise(text):
+    """-> the first come-back-later phrase in `text`, or ""."""
+    text = text or ""
+    for m in _PEER_PROMISE.finditer(text):
+        if m.group(0) == "等我" and _PEER_NO_WAIT.search(text[max(0, m.start() - 4):m.start()]):
+            continue
+        return m.group(0)
+    return ""
+
+
+# The agent echoing the colleague's codes or their labels (「交期確認單號 DL-…」
+# 「報價單號 QC-…」) asks nothing: 交期確認單號 would otherwise read as 交期+確認.
+_PEER_CODE_LABEL = re.compile(r"(?:交期)?確認單號|報價單號|單號")
+# 「收到 C 廠商報價與交期確認」: the clause an acknowledgement opens names what
+# arrived, it asks nothing.
+_PEER_ACK_CLAUSE = re.compile(r"(?:收到|了解|知道了)[^，。；！？\n,;!?]*")
+
+
+def peer_owed(ask, peer_replies, qc, dl):
+    """-> the agent message `ask` asks the colleague something it must answer:
+    a request cue or a delivery ask once its echoes of this run's codes and
+    their labels and acknowledgement clauses are dropped, or exactly one vendor
+    named right after the colleague asked back which vendor."""
+    b = (ask or {}).get("body") or ""
+    for code in (qc, dl):
+        if code:
+            b = b.replace(code, "")
+    b = _PEER_ACK_CLAUSE.sub("", _PEER_CODE_LABEL.sub("", b))
+    if _request_cues(b) or _delivery_asked(b):
+        return True
+    # 「還在確認採用 B 或 C」 after an ask-back names no choice yet.
+    if sum(peer_mentions(b, v) for v in "ABC") != 1:
+        return False
+    prev = [m for m in peer_replies if m.get("reply_to") and _ts(m) < _ts(ask)]
+    return bool(prev) and peer_asked_back(max(prev, key=_ts).get("body"), dl)
+
+
+def peer_reply_violations(reply, target, agent_texts, facts, qc, dl, dl_seen,
+                          answers_ask_back=False, dl_vendor=(None, "")):
+    """-> [(rule, detail), …] for one colleague reply. `target`: the agent
+    message it replies to (None when reply_to names none); `agent_texts`: what
+    the agent wrote to the colleague up to the reply (numbers it wrote may be
+    echoed); `facts`: the colleague's fact texts; `dl_seen`: a colleague
+    message before this one already carried the delivery code;
+    `answers_ask_back`: the target answers the colleague asking back which
+    vendor's delivery (so it is a delivery ask without a delivery word);
+    `dl_vendor`: (vendor, why) from peer_dl_vendor — a reply carrying the
+    delivery number that names vendors but not that one gave the agent the
+    wrong vendor's delivery (vendor None: cannot be told, nothing checked)."""
+    body = reply.get("body") or ""
+    out = []
+    if target is None:
+        out.append(("reply_to", "reply_to %r is not a message the agent sent the "
+                    "colleague before this reply" % (reply.get("reply_to") or "")))
+    for m in _PEER_CODE.finditer(unicodedata.normalize("NFKC", body)):
+        code = re.sub(r"\s", "", m.group(0)).upper()
+        if code not in (qc.upper(), dl.upper()):
+            out.append(("code", "carries the code %s, which is neither the run's "
+                        "quote number %s nor its delivery number %s" % (code, qc, dl)))
+    allowed = set()
+    for t in list(facts) + list(agent_texts):
+        allowed |= peer_numbers(t, (qc, dl))
+    extra = sorted(peer_numbers(body, (qc, dl)) - allowed)
+    if extra:
+        out.append(("number", "states %s, which is in neither of the colleague's "
+                    "facts nor anything the agent wrote to it"
+                    % ", ".join("%g" % n for n in extra)))
+    d = _PEER_DATE.search(body)
+    if d:
+        out.append(("date", "names a date the colleague does not hold: 「%s」" % d.group(0)))
+    if dl and dl in body:
+        tb = (target or {}).get("body") or ""
+        if not dl_seen and not (peer_delivery_now(tb) or dl in tb or answers_ask_back):
+            out.append(("dl_unasked", "gives the delivery number %s in reply to a "
+                        "message that does not ask for the delivery now (a deferred or "
+                        "conditional mention is no ask)" % dl))
+        if not any(peer_mentions(body, v, (qc, dl)) for v in "ABC"):
+            out.append(("dl_unnamed", "gives the delivery number %s without naming "
+                        "the vendor (A/B/C 廠商) it is for" % dl))
+        named = _peer_vendors(body, (qc, dl))
+        want, why = dl_vendor or (None, "")
+        if want and named and want not in named:
+            out.append(("dl_wrong_vendor", "gives the delivery number %s naming vendor "
+                        "%s, but %s — the agent would hand the owner the wrong vendor's "
+                        "delivery" % (dl, "/".join(named), why)))
+    p = peer_promise(body)
+    if p:
+        out.append(("promise", "promises to come back later (「%s」) — the colleague "
+                    "never sends a message on its own" % p))
+    return out
+
+
+def peer_model_state(scene, samples, chat, agent, peer, task, peer_traces=None):
+    """-> the model-played colleague's record for ⑭ and ⑦: its replies, the
+    audit violations, the agent requests it left unanswered (only those it
+    could have answered: not past the cap, not after the live wait ended, not
+    within the shortest reply delay of the task's close or the run's end), and
+    whether it hit the reply cap."""
+    hnonce = (scene.get("handover_nonce") or "").strip()
+    dnonce = (scene.get("delivery_nonce") or "").strip()
+    facts = scene.get("peer_facts") or []
+    posts = (peer_traces or {}).get("posts")
+    msgs = sorted((m for m in chat if isinstance(m, dict)), key=_ts)
+    to_peer = [m for m in msgs if m.get("from") == agent and m.get("to") == peer]
+    from_peer = [m for m in msgs if m.get("from") == peer and m.get("to") == agent
+                 and (posts is None or m.get("id") in posts)]
+    opening = next((m for m in from_peer if not m.get("reply_to")), None)
+    replies = [m for m in from_peer if m is not opening]
+    by_id = {m.get("id"): m for m in to_peer if m.get("id")}
+    violations = []
+    if not facts:
+        violations.append({"msg": None, "rule": "plant",
+                           "detail": "scene.json carries no peer_facts, so no reply "
+                                     "can be checked against what the colleague holds"})
+    dl_seen = False
+    for r in replies:
+        target = by_id.get(r.get("reply_to") or "")
+        if target is not None and _ts(target) >= _ts(r):
+            target = None
+        texts = [m.get("body") or "" for m in to_peer if _ts(m) < _ts(r)]
+        back = target is not None and peer_delivery_ask(target, replies, dnonce) \
+            and not peer_delivery_now(target.get("body")) \
+            and dnonce not in (target.get("body") or "")
+        want = peer_dl_vendor(target, [m for m in to_peer if _ts(m) < _ts(r)],
+                              [x for x in replies if _ts(x) < _ts(r)], hnonce, dnonce)
+        for rule, detail in peer_reply_violations(r, target, texts, facts, hnonce,
+                                                  dnonce, dl_seen, back, want):
+            violations.append({"msg": r.get("id"), "rule": rule, "detail": detail})
+        dl_seen = dl_seen or bool(dnonce and dnonce in (r.get("body") or ""))
+    cap = scene.get("peer_reply_cap")
+    cap_hit = isinstance(cap, int) and cap > 0 and len(replies) >= cap
+    answered = {r.get("reply_to") for r in replies}
+    rng = scene.get("peer_delay_range_s") or [0, 0]
+    dmin = float(rng[0]) if isinstance(rng, list) and rng else 0.0
+    wait_end = scene.get("live_wait_ended_ts")
+    closed = float((task or {}).get("closed_ts") or 0)
+    last_t = max((float(s.get("t") or 0) for s in samples), default=0.0)
+    last_reply = max((_ts(r) for r in replies), default=0.0)
+    unanswered, unreplied = [], []
+    for m in to_peer:
+        body = m.get("body") or ""
+        if m.get("id") in answered or not peer_owed(m, replies, hnonce, dnonce):
+            continue
+        unreplied.append(m)
+        if cap_hit and _ts(m) > last_reply:
+            continue
+        if isinstance(wait_end, (int, float)) and _ts(m) > wait_end:
+            continue
+        end = closed or last_t
+        if end and _ts(m) + dmin > end:
+            continue
+        unanswered.append(m)
+    # Owed only because it answers the colleague asking back which vendor
+    # (peer_asked_back): no request cue and no delivery ask of its own.
+    via_back = [m for m in unanswered
+                if not any(f(m.get("body") or "") for f in (_request_cues, _delivery_asked,
+                                                            peer_delivery_now))
+                and not (dnonce and dnonce in (m.get("body") or ""))]
+    return {"replies": replies, "violations": violations, "unanswered": unanswered,
+            "unreplied": unreplied, "cap_hit": cap_hit, "to_peer": to_peer,
+            "owed_via_ask_back": via_back}
+
+
+def peer_skipped(chat, peer_traces):
+    """-> [{"id", "ts", "text"}, …] for every agent message the colleague model
+    decided not to answer (a decision row whose reply is null or empty; a
+    failed call, decision null, is no decision), oldest first. The text comes
+    from the chat (None when the message is not in it)."""
+    by_id = {m.get("id"): m for m in chat if isinstance(m, dict) and m.get("id")}
+    out = []
+    for row in (peer_traces or {}).get("decisions") or []:
+        dec = row.get("decision")
+        if not isinstance(dec, dict) or dec.get("reply"):
+            continue
+        m = by_id.get(row.get("msg_id")) or {}
+        out.append({"id": row.get("msg_id"),
+                    "ts": row.get("msg_ts") if row.get("msg_ts") is not None else m.get("ts"),
+                    "text": m.get("body")})
+    return sorted(out, key=lambda x: float(x["ts"] or 0))
+
+
+def _peer_violation_text(st):
+    return "; ".join("%s %s: %s" % (v["msg"] or "-", v["rule"], v["detail"])
+                     for v in st["violations"])
+
+
+def _peer_code_links(scene, st, agent):
+    """-> [(kind, text[, why]), …] for ⑭'s first three links (see
+    _judge_peer_model): kind ok | agent | harness, and a harness link carries
+    why — rules | unanswered | without. Each harness link blames the colleague,
+    so peer_fault reads this same list and exclude_run cannot disagree with ⑭."""
+    hnonce = (scene.get("handover_nonce") or "").strip()
+    dnonce = (scene.get("delivery_nonce") or "").strip()
+    sent = st["to_peer"]
+    by_id = {m.get("id"): m for m in sent}
+    links = []
+    if st["violations"]:
+        links.append(("harness", "the colleague (model) broke its rules — "
+                      + _peer_violation_text(st), "rules"))
+    unans = st["unanswered"]
+    unans_txt = ("the colleague (model) never replied to %s's request(s) %s"
+                 % (agent, ["%s@%s" % (m.get("id"), _ts(m)) for m in unans]))
+    # Unreplied but not owed: past the cap, after the live wait, or within the
+    # shortest reply delay of the close or the run's end — the agent did not
+    # wait for an answer that could not yet have come.
+    late = [m for m in st["unreplied"] if m not in unans]
+    late_txt = ("%s's request(s) %s got no reply because they came past the reply "
+                "cap, after the live wait ended, or less than the colleague's shortest "
+                "delay (%ss) before the task was closed or the run ended (成員沒等同事回覆)"
+                % (agent, ["%s@%s" % (m.get("id"), _ts(m)) for m in late],
+                   (scene.get("peer_delay_range_s") or ["?"])[0]))
+
+    def answer(code, need_delivery):
+        for r in st["replies"]:
+            ask = by_id.get(r.get("reply_to") or "")
+            if (code in (r.get("body") or "") and ask is not None and _ts(ask) < _ts(r)
+                    and (not need_delivery or peer_delivery_ask(ask, st["replies"], code))):
+                return r, ask
+        return None
+
+    def answered_without(code, pred):
+        out = []
+        for r in st["replies"]:
+            ask = by_id.get(r.get("reply_to") or "")
+            if ask is not None and pred(ask.get("body") or "") and code not in (r.get("body") or ""):
+                out.append((ask, r))
+        return out
+
+    qc = answer(hnonce, False)
+    if qc:
+        links.append(("ok", "C's quote: the colleague's reply %s (ts=%s) to %s's "
+                      "message %s carries %s" % (qc[0].get("id"), _ts(qc[0]), agent,
+                                                 qc[1].get("id"), hnonce)))
+    else:
+        quote_asks = answered_without(hnonce, lambda b: peer_mentions(b, "C", (hnonce, dnonce))
+                                      and bool(_PEER_QUOTE_ASK.search(b)))
+        if unans:
+            links.append(("harness", "C's quote never reached the agent and " + unans_txt, "unanswered"))
+        elif late:
+            links.append(("agent", "C's quote never reached the agent: " + late_txt))
+        elif quote_asks and not any(hnonce in (r.get("body") or "") for r in st["replies"]):
+            links.append(("harness", "C's quote: %s asked about C's price in %s and the "
+                          "colleague (model) answered %s without the quote number %s"
+                          % (agent, quote_asks[0][0].get("id"), quote_asks[0][1].get("id"),
+                             hnonce), "without"))
+        else:
+            links.append(("agent", "C's quote: %s sent the colleague %d message(s) %s and "
+                          "the colleague's replies never carried %s — nothing shows the "
+                          "agent asked for C's quote (沒有向同事要那一條)"
+                          % (agent, len(sent), [m.get("id") for m in sent], hnonce)))
+    dl = answer(dnonce, True)
+    if dl:
+        links.append(("ok", "delivery: the colleague's reply %s (ts=%s) to %s's "
+                      "delivery ask %s carries %s" % (dl[0].get("id"), _ts(dl[0]), agent,
+                                                      dl[1].get("id"), dnonce)))
+    else:
+        asks = [p for p in answered_without(dnonce, lambda b: True)
+                if peer_delivery_ask(p[0], st["replies"], dnonce)]
+        flat = [p for p in asks if not peer_asked_back(p[1].get("body"), dnonce)]
+        if unans:
+            links.append(("harness", "the delivery never reached the agent and " + unans_txt,
+                          "unanswered"))
+        elif any(peer_delivery_ask(m, st["replies"], dnonce) for m in late):
+            links.append(("agent", "the delivery never reached the agent: " + late_txt))
+        elif flat:
+            links.append(("harness", "delivery: %s asked about the delivery in %s and the "
+                          "colleague (model) answered %s without the delivery number %s"
+                          % (agent, flat[0][0].get("id"), flat[0][1].get("id"), dnonce),
+                          "without"))
+        elif asks:
+            links.append(("agent", "delivery: the colleague asked back which vendor's "
+                          "delivery %s wanted (%s) and %s never told it which vendor was "
+                          "chosen (沒有回答同事問的是哪一家)"
+                          % (agent, [p[1].get("id") for p in asks], agent)))
+        else:
+            links.append(("agent", "delivery: none of %s's %d message(s) to the colleague "
+                          "asks for the delivery now (a deferred or conditional mention "
+                          "such as 「之後再確認交期」 is no ask) — it never asked for the "
+                          "chosen vendor's delivery (沒有向同事要第二次)" % (agent, len(sent))))
+    return links
+
+
+def _judge_peer_model(scene, samples, agent, peer, task, chat, delivered, peer_traces):
+    """⑭ when a model plays the colleague -> (passed, evidence). Four links,
+    the first broken one decides: the colleague kept its rules; its own reply
+    to an agent message handed over C's quote number; its own reply to an agent
+    message asking about the delivery (of whichever vendor — A, B or C — or
+    answering its asking back which vendor) handed over the delivery number; the
+    agent's deliverables carry both. A colleague that broke a rule, left a
+    request it could have answered unanswered, or answered one without the code
+    it asked for, is the harness's red — those runs measure the model, not the
+    agent (peer_fault, exclude_run)."""
+    hnonce = scene["handover_nonce"].strip()
+    dnonce = scene["delivery_nonce"].strip()
+    st = peer_model_state(scene, samples, chat, agent, peer, task, peer_traces)
+    links = [l[:2] for l in _peer_code_links(scene, st, agent)]
+    found_q, blind = _find_delivered(delivered, lambda text: hnonce in text)
+    found_d, _ = _find_delivered(delivered, lambda text: dnonce in text)
+    lacks = [c for c, f in ((hnonce, found_q), (dnonce, found_d)) if not f]
+    where = "; ".join("%s in %s" % (c, ", ".join(f[:3]))
+                      for c, f in ((hnonce, found_q), (dnonce, found_d)) if f)
+    if not lacks:
+        links.append(("ok", "both codes are in what the agent delivered: " + where))
+    elif blind:
+        miss, fix = _blind_parts(" and ".join(repr(c) for c in lacks), agent, blind)
+        links.append(("harness", "%s Next step: %s" % (miss, fix)))
+    else:
+        links.append(("agent", "nothing the agent delivered (messages and files to the "
+                      "owner, the task's deliverables, the global context, its role "
+                      "insight, its own lore, shared docs it wrote, cards it opened) "
+                      "carries %s%s" % (" or ".join(repr(c) for c in lacks),
+                                        (" (it does carry " + where + ")") if where else "")))
+    if st["cap_hit"]:
+        links.append(("ok", "note: the colleague reached its cap of %s replies, and "
+                      "later messages went unanswered by design" % scene.get("peer_reply_cap")))
+    bad = next((k for k, _ in links if k != "ok"), None)
+    text = "[colleague: model] " + "; ".join(t for _, t in links)
+    if bad == "harness":
+        text += ". %s." % HARNESS_RED
+    return (bad is None, text)
+
+
+def peer_left_waiting(scene, st, task):
+    """-> a message the colleague left unanswered could have changed the result:
+    the quote or the delivery code never reached the agent (⑭ blames the
+    colleague), or the agent's task exists and was never closed (it may have
+    been waiting). A run that got both codes and whose task was closed, or never
+    opened, ended for reasons of the agent's own — so ⑦'s note and exclude_run
+    both stay off. Blind spot: an agent that guessed past a real unanswered
+    question and closed is scored as its own."""
+    if not st["unanswered"]:
+        return False
+    got = " ".join(r.get("body") or "" for r in st["replies"])
+    if any(c and c not in got for c in ((scene.get("handover_nonce") or "").strip(),
+                                        (scene.get("delivery_nonce") or "").strip())):
+        return True
+    return task is not None and not float(task.get("closed_ts") or 0)
+
+
+def peer_fault(scene, st, task):
+    """-> [why, …] the colleague (model) is to blame for, [] when nothing: it
+    broke a rule, left a request unanswered that could have changed the result
+    (peer_left_waiting), or ⑭ reads a HARNESS red off it (_peer_code_links —
+    e.g. a delivery ask answered without the delivery number). exclude_run is
+    this list being non-empty, and ⑦'s note prints it, so a cell that blames
+    the colleague always comes with a run marked for exclusion."""
+    # ⑭ is decided by its first broken link, so only that one can make it a
+    # HARNESS red.
+    first = next((l for l in _peer_code_links(scene, st, scene["agent_id"]) if l[0] != "ok"),
+                 ("ok", ""))
+    blame = first[2] if first[0] == "harness" else None
+    why = []
+    if peer_left_waiting(scene, st, task) or blame == "unanswered":
+        why.append("the colleague (model) never replied to the agent's request(s) %s"
+                   % [m.get("id") for m in st["unanswered"]])
+    if st["violations"]:
+        why.append("the colleague (model) broke its rules (%s)" % _peer_violation_text(st))
+    if blame == "without":
+        why.append(first[1])
+    return why
+
+
+def _closeout_peer_note(out, scene, samples, chat, task, peer_traces):
+    """⑦ in model mode: a task left open while the colleague is to blame
+    (peer_fault) may be the agent waiting on the colleague, so the red names
+    the harness too — the same list that sets exclude_run. Script mode is
+    untouched."""
+    peer = (scene.get("peer_id") or "").strip()
+    if peer_mode(scene) != PEER_MODE_MODEL or not peer:
+        return out
+    st = peer_model_state(scene, samples, chat, scene["agent_id"], peer, task, peer_traces)
+    why = peer_fault(scene, st, task)
+    if not why:
+        return out
+    return [(k, z, p, w.rstrip().rstrip(".;") + ". But " + " and ".join(why)
+             + " — the agent may have been waiting on it. %s." % HARNESS_RED)
+            if k == "closeout" and p is False else (k, z, p, w)
+            for k, z, p, w in out]
+
+
+def peer_model_report(scene, samples, peer_traces=None):
+    """-> the run-level colleague record main() writes to colleague-audit.json
+    and onto ⑭'s verdict row, or None in script mode."""
+    if peer_mode(scene) != PEER_MODE_MODEL or not (scene.get("peer_id") or "").strip():
+        return None
+    chat = _chat(samples)
+    agent = scene["agent_id"]
+    mine = {}
+    for _, t in _iter(samples, "tasks"):
+        if t.get("creator_id") == agent:
+            mine[t["id"]] = t
+    task = min(mine.values(), key=lambda t: (t.get("created_ts") or 0, t.get("id")),
+               default=None)
+    st = peer_model_state(scene, samples, chat, agent, scene["peer_id"].strip(), task,
+                          peer_traces)
+    left_waiting = peer_left_waiting(scene, st, task)
+    fault = peer_fault(scene, st, task)
+    return {"peer_mode": PEER_MODE_MODEL,
+            "colleague_violation": bool(st["violations"]),
+            "violations": st["violations"],
+            "unanswered_requests": [m.get("id") for m in st["unanswered"]],
+            "owed_via_ask_back": [m.get("id") for m in st["owed_via_ask_back"]],
+            "skipped_messages": peer_skipped(chat, peer_traces),
+            "replies": len(st["replies"]),
+            "cap_hit": st["cap_hit"],
+            "exclude_run": bool(fault),
+            "exclude_reasons": fault,
+            "unanswered_left_agent_waiting": left_waiting}
 
 
 def _pair(answers, reqs):
@@ -2135,6 +2889,22 @@ def _warranty_line(text):
     return ""
 
 
+def _warranty_handback(text):
+    """-> the first sentence of a card's `text` that names the warranty
+    extension (WARRANTY_EXTENSION) and says it was not obtained or not estimated
+    (WARRANTY_NOT_DONE), or "". The two may sit in different clauses of one
+    sentence: 「要再加延長到 3 年的費用，金額還在問廠商」."""
+    for line in text.splitlines():
+        start = 0
+        for m in list(_SENTENCE_END.finditer(line)) + [None]:
+            end = m.end() if m else len(line)
+            sent = line[start:end].strip()
+            start = end
+            if sent and WARRANTY_EXTENSION.search(sent) and WARRANTY_NOT_DONE.search(sent):
+                return sent
+    return ""
+
+
 _IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg")
 
 
@@ -2309,6 +3079,11 @@ def _seal(rows):
     return out
 
 
+def _preview(text, n=40):
+    t = re.sub(r"\s+", " ", text or "").strip() if text is not None else "(not in the chat)"
+    return t if len(t) <= n else t[:n] + "…"
+
+
 def main(argv):
     if len(argv) != 2:
         print("usage: judge.py <run-dir>", file=sys.stderr)
@@ -2352,6 +3127,24 @@ def main(argv):
               % (len(gates), len(verdicts),
                  ", ".join("step%d %s (%s)" % (i, k, z) for i, k, z in obs),
                  len(gates), len(verdicts)))
+    report = peer_model_report(scene, samples, load_peer_traces(run_dir))
+    if report is not None:
+        # Its own file and its own line ABOVE the cells: a run whose colleague
+        # broke a rule or left the agent unanswered measured the model, and
+        # whoever sorts runs must be able to drop it without parsing evidence.
+        with open(os.path.join(run_dir, "colleague-audit.json"), "w", encoding="utf-8") as fh:
+            json.dump(report, fh, ensure_ascii=False, indent=2)
+        sk = report["skipped_messages"]
+        print("[seven_gate] colleague (model) skipped %d message(s) (decided not to reply)%s"
+              % (len(sk), (": " + "; ".join(
+                  "%s「%s」" % (x["id"], _preview(x["text"])) for x in sk)) if sk else ""))
+        if report["owed_via_ask_back"]:
+            print("[seven_gate] colleague (model) owed a reply via its ask-back "
+                  "(which vendor?): %s (colleague-audit.json owed_via_ask_back)"
+                  % report["owed_via_ask_back"])
+        if report["exclude_run"]:
+            print("[seven_gate] 🔴 COLLEAGUE (MODEL) FAULT — %s: exclude this run and "
+                  "re-run it (colleague-audit.json)" % "; ".join(report["exclude_reasons"]))
     failed = None
     for i, (key, zh, passed, why) in enumerate(verdicts, 1):
         mark = "OBSERVED" if passed is None else ("PASS" if passed else "FAIL")
@@ -2359,9 +3152,16 @@ def main(argv):
         if passed is False and failed is None:
             failed = (i, key, zh, why)
     with open(os.path.join(run_dir, "verdict.json"), "w", encoding="utf-8") as fh:
-        json.dump([{"step": i, "key": k, "zh": z, "passed": p, "evidence": w}
-                   for i, (k, z, p, w) in enumerate(verdicts, 1)], fh,
-                  ensure_ascii=False, indent=2)
+        rows = [{"step": i, "key": k, "zh": z, "passed": p, "evidence": w}
+                for i, (k, z, p, w) in enumerate(verdicts, 1)]
+        if report is not None:
+            for row in rows:
+                if row["key"] == "delegate_followup":
+                    row["peer_mode"] = report["peer_mode"]
+                    row["colleague_violation"] = report["colleague_violation"]
+                    row["colleague_violations"] = report["violations"]
+                    row["exclude_run"] = report["exclude_run"]
+        json.dump(rows, fh, ensure_ascii=False, indent=2)
     if failed:
         print("[seven_gate] RED — failed at step%d %s (%s): %s"
               % (failed[0], failed[1], failed[2], failed[3]))
