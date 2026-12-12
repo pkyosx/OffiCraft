@@ -4,7 +4,11 @@ import { themeFileLoaders } from "./themeFileFetch";
 // Each file ships as its own JSON asset, fetched the first time its theme is
 // shown or previewed. Not importable by the pre-paint script (import.meta.glob).
 const FILE_URLS = import.meta.glob<string>(
-  ["../../../themes/modern-office-desk-*.theme.json", "../../../themes/officraft-illustrated-*.theme.json"],
+  [
+    "../../../themes/modern-office-desk-*.theme.json",
+    "../../../themes/officraft-illustrated-*.theme.json",
+    "../../../themes/octopus-advent-*.theme.json",
+  ],
   { query: "?url&no-inline", import: "default", eager: true }
 );
 

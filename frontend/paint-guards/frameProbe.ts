@@ -202,7 +202,8 @@ export async function pinClockOutsideSeasonalWindows(page: Page): Promise<void> 
 
 /** Matches the built asset of a seasonal theme file (themes/<name>.theme.json
  * ships as /assets/<name>.theme-<hash>.json); the bundled built-in themes'
- * files share the shape and are excluded. */
+ * files share the shape and are excluded, except octopus-advent-*, which the
+ * Christmas windows show. */
 export const SEASONAL_THEME_FILE_URL =
   /\/assets\/(?!modern-office-desk-|officraft-illustrated-)[^/]+\.theme-[\w-]+\.json$/;
 

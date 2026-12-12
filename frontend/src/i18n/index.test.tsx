@@ -2230,7 +2230,13 @@ describe("I18nProvider theme schedule", () => {
       await older;
     });
 
-    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening"]);
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+      "evening",
+    ]);
   });
 
   it("a set list read that this tab's own set write overlapped is not adopted", async () => {
@@ -2251,7 +2257,13 @@ describe("I18nProvider theme schedule", () => {
       await overlapped;
     });
 
-    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening"]);
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+      "evening",
+    ]);
   });
 
   it("resetPreferences clears the schedule, its pictures and the set list", async () => {
@@ -2451,6 +2463,8 @@ describe("I18nProvider following the shipped schedules: the new-station default 
   const SET_STORAGE_BOUND: Record<string, number> = {
     office: 1_600_000,
     "officraft-illustrated": 2_500_000,
+    "octopus-advent-b": 2_500_000,
+    "octopus-advent-g": 2_500_000,
   };
   const PICTURED_PER_SLOT: Record<string, Record<string, boolean>[]> = {
     office: [
@@ -2464,10 +2478,24 @@ describe("I18nProvider following the shipped schedules: the new-station default 
       { [MORNING]: false, [NOON]: false, [AFTERNOON]: true, [EVENING]: true },
       { [MORNING]: true, [NOON]: false, [AFTERNOON]: false, [EVENING]: true },
     ],
+    "octopus-advent-b": [
+      { "octopus-advent-b-morning": true, "octopus-advent-b-noon": true },
+      { "octopus-advent-b-morning": false, "octopus-advent-b-noon": true, "octopus-advent-b-dusk": true },
+      { "octopus-advent-b-morning": false, "octopus-advent-b-noon": false, "octopus-advent-b-dusk": true, "octopus-advent-b-night": true },
+      { "octopus-advent-b-morning": true, "octopus-advent-b-noon": false, "octopus-advent-b-dusk": false, "octopus-advent-b-night": true },
+    ],
+    "octopus-advent-g": [
+      { "octopus-advent-g-morning": true, "octopus-advent-g-noon": true },
+      { "octopus-advent-g-morning": false, "octopus-advent-g-noon": true, "octopus-advent-g-dusk": true },
+      { "octopus-advent-g-morning": false, "octopus-advent-g-noon": false, "octopus-advent-g-dusk": true, "octopus-advent-g-night": true },
+      { "octopus-advent-g-morning": true, "octopus-advent-g-noon": false, "octopus-advent-g-dusk": false, "octopus-advent-g-night": true },
+    ],
   };
   const LOADED_AT_OPEN: Record<string, string[]> = {
     office: [DAY, DUSK],
     "officraft-illustrated": [MORNING, NOON],
+    "octopus-advent-b": ["octopus-advent-b-morning", "octopus-advent-b-noon"],
+    "octopus-advent-g": ["octopus-advent-g-morning", "octopus-advent-g-noon"],
   };
   for (const set of BUILTIN_THEME_SETS) {
     it(`following the ${set.id} set through the day keeps the picture only for the slot on screen and the next one, colours for the rest, and everything stored within ${SET_STORAGE_BOUND[set.id]} characters`, async () => {

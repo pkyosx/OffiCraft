@@ -432,6 +432,14 @@ describe("ThemeSettings · import", () => {
       "OffiCraft 插畫風・中午",
       "OffiCraft 插畫風・下午",
       "OffiCraft 插畫風・晚上",
+      "雪山纜車・早上",
+      "雪山纜車・中午",
+      "雪山纜車・下午",
+      "雪山纜車・晚上",
+      "極光露營・早上",
+      "極光露營・中午",
+      "極光露營・下午",
+      "極光露營・晚上",
     ]);
     for (const row of builtinRows) expect(row.textContent).not.toContain(SENTINEL);
   });
@@ -1850,6 +1858,14 @@ describe("ThemeSettings · appearance", () => {
       ["officraft-illustrated-noon", "OffiCraft 插畫風・中午"],
       ["officraft-illustrated-dusk", "OffiCraft 插畫風・下午"],
       ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
+      ["octopus-advent-b-morning", "雪山纜車・早上"],
+      ["octopus-advent-b-noon", "雪山纜車・中午"],
+      ["octopus-advent-b-dusk", "雪山纜車・下午"],
+      ["octopus-advent-b-night", "雪山纜車・晚上"],
+      ["octopus-advent-g-morning", "極光露營・早上"],
+      ["octopus-advent-g-noon", "極光露營・中午"],
+      ["octopus-advent-g-dusk", "極光露營・下午"],
+      ["octopus-advent-g-night", "極光露營・晚上"],
       ["aaa", spoof],
       ["zzz", "000 更前面"],
     ]);
@@ -1876,6 +1892,14 @@ describe("ThemeSettings · appearance", () => {
       ["officraft-illustrated-noon", "OffiCraft Illustrated · Noon"],
       ["officraft-illustrated-dusk", "OffiCraft Illustrated · Afternoon"],
       ["officraft-illustrated-night", "OffiCraft Illustrated · Night"],
+      ["octopus-advent-b-morning", "Mountain Gondola · Morning"],
+      ["octopus-advent-b-noon", "Mountain Gondola · Noon"],
+      ["octopus-advent-b-dusk", "Mountain Gondola · Afternoon"],
+      ["octopus-advent-b-night", "Mountain Gondola · Night"],
+      ["octopus-advent-g-morning", "Aurora Camp · Morning"],
+      ["octopus-advent-g-noon", "Aurora Camp · Noon"],
+      ["octopus-advent-g-dusk", "Aurora Camp · Afternoon"],
+      ["octopus-advent-g-night", "Aurora Camp · Night"],
     ]);
   });
 
@@ -2075,6 +2099,14 @@ describe("ThemeSettings · appearance", () => {
       ["officraft-illustrated-noon", "OffiCraft 插畫風・中午"],
       ["officraft-illustrated-dusk", "OffiCraft 插畫風・下午"],
       ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
+      ["octopus-advent-b-morning", "雪山纜車・早上"],
+      ["octopus-advent-b-noon", "雪山纜車・中午"],
+      ["octopus-advent-b-dusk", "雪山纜車・下午"],
+      ["octopus-advent-b-night", "雪山纜車・晚上"],
+      ["octopus-advent-g-morning", "極光露營・早上"],
+      ["octopus-advent-g-noon", "極光露營・中午"],
+      ["octopus-advent-g-dusk", "極光露營・下午"],
+      ["octopus-advent-g-night", "極光露營・晚上"],
       ["dusk", "黃昏"],
     ]);
   });
@@ -2139,6 +2171,8 @@ describe("ThemeSettings · switch by time of day", () => {
     expect(setOptions(utils)).toEqual([
       ["office", "辦公室"],
       ["officraft-illustrated", "OffiCraft 插畫風"],
+      ["octopus-advent-b", "聖誕小章魚・雪山纜車"],
+      ["octopus-advent-g", "聖誕小章魚・極光露營"],
       ["dusk-desk", "黃昏桌"],
     ]);
     const options = Array.from(
@@ -2154,6 +2188,14 @@ describe("ThemeSettings · switch by time of day", () => {
       ["officraft-illustrated-noon", "OffiCraft 插畫風・中午"],
       ["officraft-illustrated-dusk", "OffiCraft 插畫風・下午"],
       ["officraft-illustrated-night", "OffiCraft 插畫風・晚上"],
+      ["octopus-advent-b-morning", "雪山纜車・早上"],
+      ["octopus-advent-b-noon", "雪山纜車・中午"],
+      ["octopus-advent-b-dusk", "雪山纜車・下午"],
+      ["octopus-advent-b-night", "雪山纜車・晚上"],
+      ["octopus-advent-g-morning", "極光露營・早上"],
+      ["octopus-advent-g-noon", "極光露營・中午"],
+      ["octopus-advent-g-dusk", "極光露營・下午"],
+      ["octopus-advent-g-night", "極光露營・晚上"],
       ["dusk", "黃昏"],
     ]);
     expect(section(utils).getAllByTestId("ts-thumb")).toHaveLength(4);
@@ -2172,6 +2214,8 @@ describe("ThemeSettings · switch by time of day", () => {
     expect(setOptions(utils)).toEqual([
       ["office", "辦公室"],
       ["officraft-illustrated", "OffiCraft 插畫風"],
+      ["octopus-advent-b", "聖誕小章魚・雪山纜車"],
+      ["octopus-advent-g", "聖誕小章魚・極光露營"],
       ["dusk-desk", "黃昏桌"],
       ["", s.themeScheduleSetCustom],
     ]);
@@ -2399,7 +2443,13 @@ describe("ThemeSettings · switch by time of day", () => {
         ],
       },
     ]);
-    expect(utils.getAllByTestId("theme-set-row").map((r) => r.textContent)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚"]);
+    expect(utils.getAllByTestId("theme-set-row").map((r) => r.textContent)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "傍晚",
+    ]);
   });
 
   it("a schedule another tab saves replaces rows nobody has edited here", async () => {
@@ -2613,7 +2663,14 @@ describe("ThemeSettings · custom theme sets", () => {
     expect(utils.queryByTestId("theme-set-save-as")).toBeNull();
     expect(setSelect(utils).value).toBe(created.id);
     expect((await api.listThemeSets()).find((set) => set.id === "set-00000000")?.name).toEqual(evening.name);
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚", "早班"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "傍晚",
+      "早班",
+    ]);
   });
 
   it("a 存成套組 the server refuses shows its message in the dialog and follows nothing", async () => {
@@ -2686,7 +2743,12 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
 
     expect(section(utils).getByText(s.themeSetGone)).toBeTruthy();
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+    ]);
   });
 
   it("while the set list loads, 套組 is blank and disabled rather than 自訂, then names the followed set", async () => {
@@ -2733,7 +2795,13 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
     await settle();
 
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "早班"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "早班",
+    ]);
   });
 
   it("a custom set is renamed, exported with its custom themes but not built-in ones, and deleted after a confirm, which leaves its rows as the owner's own; built-in rows offer none of these", async () => {
@@ -2755,7 +2823,13 @@ describe("ThemeSettings · custom theme sets", () => {
     );
     await nameAndConfirm(utils, "theme-set-rename", "黃昏後");
     expect((await api.listThemeSets()).find((set) => set.id === "evening")?.name).toEqual({ zh: "黃昏後", en: "黃昏後" });
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "黃昏後"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "黃昏後",
+    ]);
 
     const exported = captureDownload();
     fireEvent.click(lib.getByLabelText(`${s.themeSetExport} 黃昏後`));
@@ -2772,11 +2846,21 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
     await settle();
 
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+    ]);
     const saved = await api.getServerSettings();
     expect(saved.displayThemeSet).toBe("");
     expect(saved.displayThemeSchedule).toEqual(parts);
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+    ]);
     expect(setSelect(utils).value).toBe("");
   });
 
@@ -2802,7 +2886,13 @@ describe("ThemeSettings · custom theme sets", () => {
     });
     await settle();
 
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "傍晚",
+    ]);
     expect(setSelect(utils).value).toBe("");
   });
 
@@ -2821,8 +2911,18 @@ describe("ThemeSettings · custom theme sets", () => {
     expect(put).not.toHaveBeenCalled();
     put.mockRestore();
     fireEvent.click(within(utils.getByTestId("theme-set-rename")).getByRole("button", { name: s.cancel }));
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+    ]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+    ]);
 
     await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -2835,7 +2935,12 @@ describe("ThemeSettings · custom theme sets", () => {
     fireEvent.click(setLibrary(utils).getByLabelText(`${s.themeSetRename} 晚`));
     await nameAndConfirm(utils, "theme-set-rename", "更晚");
     expect(utils.getByTestId("theme-set-rename").textContent).toContain(s.themeSetGone);
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+    ]);
   });
 
   it("deleting a set another tab already deleted says it no longer exists and drops its row", async () => {
@@ -2850,7 +2955,12 @@ describe("ThemeSettings · custom theme sets", () => {
     await settle();
 
     expect(setLibrary(utils).getByText(s.themeSetGone)).toBeTruthy();
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+    ]);
   });
 
   it("匯入套組 reads the station afresh: an older set-only file is saved, the same set again says so, a different set under a taken id is saved under a new id, the server's refusal shows word for word, and a non-set file says so", async () => {
@@ -2858,12 +2968,25 @@ describe("ThemeSettings · custom theme sets", () => {
     const utils = await renderManage();
 
     await pickSetFile(utils, JSON.stringify({ id: "evening", name: evening.name, day_parts: evening.dayParts }));
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "傍晚",
+    ]);
 
     await api.putThemeSet({ ...evening, id: "late", name: { zh: "晚", en: "Late" } });
     await pickSetFile(utils, JSON.stringify({ set: { id: "late", name: { zh: "晚", en: "Late" }, day_parts: evening.dayParts }, themes: [] }));
     expect(setLibrary(utils).getByText(s.themeSetImportDup)).toBeTruthy();
-    expect((await api.listThemeSets()).map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening", "late"]);
+    expect((await api.listThemeSets()).map((set) => set.id)).toEqual([
+      "office",
+      "officraft-illustrated",
+      "octopus-advent-b",
+      "octopus-advent-g",
+      "evening",
+      "late",
+    ]);
 
     await pickSetFile(utils, JSON.stringify({ id: "evening", name: { zh: "別站傍晚", en: "Other" }, day_parts: evening.dayParts }));
     const sets = await api.listThemeSets();
@@ -2874,7 +2997,15 @@ describe("ThemeSettings · custom theme sets", () => {
       dayParts: evening.dayParts,
     });
     expect(sets.find((set) => set.id === "evening")?.name).toEqual(evening.name);
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "傍晚", "晚", "別站傍晚"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "傍晚",
+      "晚",
+      "別站傍晚",
+    ]);
 
     vi.spyOn(api, "putThemeSet").mockRejectedValueOnce(
       new ApiError("http 422", 422, codeForStatus(422), 'theme set "dawn": day_parts theme must be a built-in theme id or an existing custom theme id: "office"')
@@ -2926,7 +3057,13 @@ describe("ThemeSettings · custom theme sets", () => {
       { start: "18:00", theme: "custom-9" },
       { start: "22:00", theme: "office" },
     ]);
-    expect(setRowNames(utils)).toEqual(["辦公室", "OffiCraft 插畫風", "出差"]);
+    expect(setRowNames(utils)).toEqual([
+      "辦公室",
+      "OffiCraft 插畫風",
+      "聖誕小章魚・雪山纜車",
+      "聖誕小章魚・極光露營",
+      "出差",
+    ]);
     expect((await api.getServerSettings()).displayThemeSet).toBe("");
 
     putTheme.mockClear();

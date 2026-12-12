@@ -126,18 +126,15 @@ describe("dist/index.html — the inline script stays cheap", () => {
   });
 
   it("is under the agreed per-load budget", () => {
-    // Measured at land: 11,042 B raw / 3,896 B gzip, paid on EVERY load and not
-    // cacheable.
+    // Paid on EVERY load and not cacheable. It grows with every bundled built-in
+    // theme (id and name keys) and every seasonal-schedule.json row, all of which
+    // are inlined. Measured 17,459 B raw / 5,893 B gzip with 15 bundled built-ins
+    // and two Christmas windows.
     //
-    // ⚠️ The ceiling is NOT tight, and the comment here used to claim it was.
-    // 6,000 against a measured 3,896 is +54% of headroom: this catches a
-    // doubling, not a creep. It is a blast-radius cap, not a budget — do not
-    // cite it as evidence that the payload has not grown. If you want the
-    // conversation-forcing version, the number has to come down to roughly
-    // 4,200, and then it has to be re-baselined whenever the token whitelist
-    // legitimately grows.
+    // ⚠️ This is a blast-radius cap (~+50% headroom), not a budget: it catches a
+    // doubling, not a creep. Do not cite it as evidence the payload has not grown.
     const gz = gzipSync(Buffer.from(html, "latin1")).length;
-    expect(gz).toBeLessThan(6_000);
+    expect(gz).toBeLessThan(9_000);
   });
 });
 

@@ -11,6 +11,8 @@ import {
 // asset, fetched when a window opens and load() is called. The theme.css
 // built-ins' files feed theme.css through gen-builtin-themes.mjs and must not
 // ship at all; the bundled built-ins are lib/bundledBuiltinThemes.ts's.
+// ⚠️ octopus-advent-* is a bundled built-in that is NOT excluded here: the
+// Christmas windows show those files, so both globs reach them (one asset).
 const THEME_FILE_URLS = import.meta.glob<string>(
   [
     "../../../themes/*.theme.json",
@@ -46,7 +48,10 @@ export function seasonalWindowsFrom(
   }));
 }
 
+/** The theme files a seasonal window can load, keyed as seasonalWindowsFrom reads them. */
+export const SEASONAL_THEME_FILES = themeFileLoaders(THEME_FILE_URLS);
+
 export const SEASONAL_WINDOWS: readonly LoadableSeasonalWindow[] = seasonalWindowsFrom(
   SEASONAL_SCHEDULE,
-  themeFileLoaders(THEME_FILE_URLS)
+  SEASONAL_THEME_FILES
 );
