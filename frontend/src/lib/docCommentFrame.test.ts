@@ -4,7 +4,7 @@ import { parseFrameMessage } from "./docCommentFrame";
 const msg = (rest: Record<string, unknown>) => ({ oc: "doc-comments", v: 1, ...rest });
 
 describe("parseFrameMessage", () => {
-  it("accepts ready, a pick, showing the id where the label is missing or blank, and a selection, trimmed, with an empty one meaning none", () => {
+  it("accepts ready, a pick, showing the id where the label is missing or blank, and a selection, trimmed, with an empty one meaning none and the text around it kept only when both sides are well-formed", () => {
     expect(
       [
         msg({ type: "ready" }),
@@ -16,6 +16,10 @@ describe("parseFrameMessage", () => {
         msg({ type: "select", text: "z".repeat(4000), rect: { left: 0, top: 0, width: 0, height: 0 } }),
         msg({ type: "select", text: "" }),
         msg({ type: "select", text: " \n ", rect: "ignored" }),
+        msg({ type: "select", text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 }, before: "保固 ", after: "a".repeat(200) }),
+        msg({ type: "select", text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 }, before: "保固", after: "a".repeat(201) }),
+        msg({ type: "select", text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 }, before: "保固" }),
+        msg({ type: "select", text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 }, before: 3, after: "" }),
       ].map(parseFrameMessage),
     ).toEqual([
       { type: "ready" },
@@ -27,6 +31,17 @@ describe("parseFrameMessage", () => {
       { type: "select", selection: { text: "z".repeat(4000), rect: { left: 0, top: 0, width: 0, height: 0 } } },
       { type: "select", selection: null },
       { type: "select", selection: null },
+      {
+        type: "select",
+        selection: {
+          text: "沿用",
+          rect: { left: 0, top: 0, width: 1, height: 1 },
+          around: { before: "保固 ", after: "a".repeat(200) },
+        },
+      },
+      { type: "select", selection: { text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 } } },
+      { type: "select", selection: { text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 } } },
+      { type: "select", selection: { text: "沿用", rect: { left: 0, top: 0, width: 1, height: 1 } } },
     ]);
   });
 

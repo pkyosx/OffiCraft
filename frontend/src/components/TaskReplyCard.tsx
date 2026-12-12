@@ -331,7 +331,11 @@ export function TaskReplyCard({
   // The same first line, asker, title, meta rows and divider as the 請示 page's card.
   // No 相關任務 row: the card already sits inside its task.
   return (
-    <ReplyCardLinkComments from={card?.from} recipientFor={commentRecipientFor}>
+    <ReplyCardLinkComments
+      from={card?.from}
+      recipientFor={commentRecipientFor}
+      chatMessageId={card?.chatMessageId}
+    >
       <div
         className="reply-card task-reply-card"
         data-testid="task-reply-card"

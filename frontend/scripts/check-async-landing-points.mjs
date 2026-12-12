@@ -602,9 +602,9 @@ const REGISTRY = [
   {
     file: "components/DocComments.tsx",
     kind: "await",
-    count: 1,
+    count: 3,
     verdict:
-      "comment send; the draft it clears is keyed by attachment id, and the rest writes only the panel's own state or closes the overlay it lives in",
+      "comment send (the page source it reads to place page selections, then the message); the draft it clears is keyed by attachment id, and the rest writes only the panel's own state, which is keyed by that id too, or closes the overlay it lives in",
   },
   {
     file: "components/DocComments.tsx",

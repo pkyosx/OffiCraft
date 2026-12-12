@@ -42,15 +42,25 @@ you hand it over.
 
 The owner can always comment on the whole page. With the script below pasted
 unchanged into the page, he can also comment on any text he selects in it (his
-message quotes that text) and on a part you mark, by clicking it: give an
-element data-oc-anchor="<id>" (1–128 characters, the same id in every revision
-of the page, e.g. ac-AC-5) and data-oc-anchor-label="<what a reader calls it>"
-(up to 200 characters; the id is shown when it is missing). A marked part is
-quoted as "Location: <label> (#<id>)". A click inside it on a summary,
-button, form field, label or editable text, or on an element you give
-data-oc-interactive, stays the page's own instead of starting a comment (so
-mark a <details>, not its <summary>). Embed images inside the page as data:
-URIs, not by attachment URL: attachment URLs do not load in the comment viewer.
+message quotes that text, shows the text around it, and names a line of the
+page's source only if exactly one place there, tags aside and not counting
+comments, <head>, <title>, <script>, <style>, <noscript> or <template>, holds
+that text with the same text around it: the line of that place; text your
+page's script adds, removes or changes is not in the source and can make that
+line wrong, so write the text into the HTML) and on a part you mark,
+by clicking it: give an element data-oc-anchor="<id>" (1–128 characters, the
+same id in every revision of the page, e.g. ac-AC-5) and
+data-oc-anchor-label="<what a reader calls it>" (up to 200 characters; the id
+is shown when it is missing). His comment on a marked part names it as
+  Where: line <n> of the HTML source, block "<label>" (#<id>)
+giving the line only if exactly one element in the source carries that id (a
+copy inside a comment, <script>, <style> or <template> does not count; one
+inside <noscript> or <head> does), so give each id to one element written in
+the HTML. A click inside it on a summary, button, form
+field, label or editable text, or on an element you give data-oc-interactive,
+stays the page's own instead of starting a comment (so mark a <details>, not
+its <summary>). Embed images inside the page as data: URIs, not by attachment
+URL: attachment URLs do not load in the comment viewer.
 
 `+docCommentsSnippet+`
 stdout on success, two lines:

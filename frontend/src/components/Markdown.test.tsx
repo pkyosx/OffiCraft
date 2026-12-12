@@ -832,6 +832,67 @@ describe("Markdown", () => {
     });
   });
 
+  describe("markSourceLines option", () => {
+    const SOURCE = [
+      "# 報價", //                      1
+      "", //                            2
+      "保固條款：A 廠商沿用", //         3
+      "去年的條款。", //                 4
+      "", //                            5
+      "1. 交期", //                     6
+      "   逾期罰款。", //                7
+      "", //                            8
+      "   - 子項", //                   9
+      "2. 付款", //                     10
+      "", //                            11
+      "> [!NOTE]", //                   12
+      "> 需法務確認", //                 13
+      "", //                            14
+      "| 項目 | A |", //                15
+      "| --- | --- |", //               16
+      "| 保固 | 沿用 |", //              17
+      "| 交期 | 14 天 |", //             18
+      "", //                            19
+      "```js", //                       20
+      "const a = 1;", //                21
+      "```", //                         22
+      "", //                            23
+      "---", //                         24
+    ].join("\n");
+
+    it("marks each block, list item, table row and fenced code body with the source lines it came from", () => {
+      const { container } = render(<Markdown source={SOURCE} markSourceLines />);
+      expect(
+        [...container.querySelectorAll<HTMLElement>("[data-src-line]")].map((el) => [
+          el.tagName.toLowerCase(),
+          el.dataset.srcLine,
+        ]),
+      ).toEqual([
+        ["h1", "1"],
+        ["p", "3-4"],
+        ["ol", "6-10"],
+        ["li", "6-9"],
+        ["p", "7"],
+        ["ul", "9"],
+        ["li", "9"],
+        ["li", "10"],
+        ["blockquote", "12-13"],
+        ["p", "13"],
+        ["table", "15-18"],
+        ["tr", "15"],
+        ["tr", "17"],
+        ["tr", "18"],
+        ["pre", "21"],
+      ]);
+    });
+
+    it("renders the plain HTML every other surface gets when not asked to", () => {
+      expect(render(<Markdown source={SOURCE} />).container.innerHTML).toBe(
+        '<div><h1>報價</h1><p>保固條款：A 廠商沿用 去年的條款。</p><ol><li value="1">交期<p>逾期罰款。</p><ul><li>子項</li></ul></li><li value="2">付款</li></ol><blockquote class="md-alert md-alert--note"><p>需法務確認</p></blockquote><table><thead><tr><th>項目</th><th>A</th></tr></thead><tbody><tr><td>保固</td><td>沿用</td></tr><tr><td>交期</td><td>14 天</td></tr></tbody></table><pre><code>const a = 1;</code></pre><hr></div>',
+      );
+    });
+  });
+
   // T-84c8 — the `breaks` option. Chat needs Enter to mean "new line"; every
   // other call site needs standard markdown soft-wrap. Both halves are pinned
   // because the DEFAULT is what protects the pre-existing call sites.

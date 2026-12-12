@@ -559,7 +559,7 @@ export function ChatGalleryPanel({
           url={preview.url}
           attachmentId={preview.id}
           mime={preview.mime}
-          docComments={docComments}
+          docComments={docComments && { ...docComments, replyTo: preview.messageId }}
           /* T-51 ① — paging is over the list the reader is LOOKING AT (both
            * filters applied), not over every attachment the member ever sent:
            * stepping out of the tab or the uploader they picked would answer a
