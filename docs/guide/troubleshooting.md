@@ -267,7 +267,7 @@ Another program was using the port of the warden's local entry when the warden r
 
 ### The server log says the encrypted channel is disabled
 
-The server could not use `channel-identity.key` from the folder of the database (`~/.officraft/server/data/`); the line starting with `[ocserverd] ERROR: encrypted channel disabled:` says why. When the file is missing while machines or browsers have joined, the server does not make a new key, because every one of them remembers the old one and would refuse a new one. While the channel is disabled:
+The server could not use `channel-identity.key` from the folder of the database (`~/.officraft/server/data/`); the line starting with `[ocserverd] ERROR: encrypted channel disabled:` says why. When the file is missing while machines or browsers have joined, the server does not make a new key, because every one of them remembers the old one and would refuse a new one. When the file is there but damaged, the line says it "could not be read" and names the file; the server leaves the file as it is and does not make a new key either. While the channel is disabled:
 
 - Machines that have joined show as offline, and their warden log says the encrypted channel is unavailable; they do not fall back to a direct connection. Machines that have not joined stay on the direct connection.
 - Browsers that have joined show "The console did not load", saying that the encrypted channel cannot be reached right now.

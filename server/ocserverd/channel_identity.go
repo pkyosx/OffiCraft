@@ -65,7 +65,16 @@ func loadOrCreateChannelIdentity(path string, mayCreate func() (bool, error)) (*
 	if err != nil {
 		return nil, err
 	}
-	return parseChannelIdentity(raw)
+	id, err := parseChannelIdentity(raw)
+	if err != nil {
+		// Not replaced on purpose: a new key would make every joined machine
+		// and browser refuse the station, while the original may still exist.
+		return nil, fmt.Errorf("%s could not be read (%v). The station does not replace it by itself. "+
+			"Put the original file back into %s and restart the server; without a copy, make a new key as described "+
+			"under \"The server log says the encrypted channel is disabled\" in Troubleshooting and FAQ of the user guide (docs/guide/troubleshooting.md)",
+			path, err, filepath.Dir(path))
+	}
+	return id, nil
 }
 
 func parseChannelIdentity(pemBytes []byte) (*channelIdentity, error) {

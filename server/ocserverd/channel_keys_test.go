@@ -457,6 +457,37 @@ func TestChannelIdentityFile(t *testing.T) {
 		}
 	})
 
+	t.Run("serve keeps a damaged file, disables the channel and says what to do", func(t *testing.T) {
+		w := newServeWorld(t)
+		path := filepath.Join(w.dataDir, "channel-identity.key")
+		if err := os.MkdirAll(w.dataDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("not a key\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		if rc := cmdServe(w.env, true, true, &out); rc != 1 {
+			t.Fatalf("cmdServe returned %d, want the held-port refusal; output:\n%s", rc, out.String())
+		}
+		var channelLines []string
+		for _, line := range strings.SplitAfter(out.String(), "\n") {
+			if strings.HasPrefix(line, "[ocserverd] ERROR: encrypted channel") || strings.HasPrefix(line, "[ocserverd] ERROR: password join") {
+				channelLines = append(channelLines, line)
+			}
+		}
+		want := "[ocserverd] ERROR: encrypted channel disabled: " + path + " could not be read " +
+			"(channel identity key: not a PEM PRIVATE KEY). The station does not replace it by itself. " +
+			"Put the original file back into " + w.dataDir + " and restart the server; without a copy, make a new key as described " +
+			"under \"The server log says the encrypted channel is disabled\" in Troubleshooting and FAQ of the user guide (docs/guide/troubleshooting.md)\n"
+		if got := strings.Join(channelLines, ""); got != want {
+			t.Errorf("serve output about the channel:\nwant %q\n got %q", want, got)
+		}
+		if raw, err := os.ReadFile(path); err != nil || string(raw) != "not a key\n" {
+			t.Errorf("the damaged file afterwards: %q %v, want it left as it was", raw, err)
+		}
+	})
+
 	t.Run("created owner-only beside the database and stable across restarts", func(t *testing.T) {
 		api := channelStack(t)
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
