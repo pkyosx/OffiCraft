@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
+
+const { registerBrowserChannelKey, removeChannelKey, restartSseDownlink } = vi.hoisted(() => ({
+  registerBrowserChannelKey: vi.fn(),
+  removeChannelKey: vi.fn(),
+  restartSseDownlink: vi.fn(),
+}));
+vi.mock("../api", () => ({ USE_MOCK: false, api: { registerBrowserChannelKey, removeChannelKey } }));
+vi.mock("../api/auth", () => ({ AUTH_LOGIN_EVENT: "oc-login", hasToken: () => true, ownerToken: () => "owner-token" }));
+vi.mock("../api/http", () => ({ restartSseDownlink }));
+
+type Tab = typeof import("./browserChannel");
+
+let idb: FakeIndexedDb;
+let probeAnswersAsWorker: boolean;
+const workerMessages: string[] = [];
+
+function serverKeyB64() {
+  return btoa(String.fromCharCode(...new Uint8Array([48, 42])));
+}
+
+beforeEach(() => {
+  vi.resetModules();
+  registerBrowserChannelKey.mockReset().mockImplementation(async (_spki: string, label: string) => ({
+    keyId: `ck-${registerBrowserChannelKey.mock.calls.length}`,
+    serverPublicKey: serverKeyB64(),
+    serverFingerprint: "3f9a1c7e5b2d4a6f",
+    label,
+  }));
+  removeChannelKey.mockReset().mockResolvedValue({});
+  restartSseDownlink.mockReset();
+  workerMessages.length = 0;
+  probeAnswersAsWorker = true;
+  idb = fakeIndexedDb();
+  vi.stubGlobal("indexedDB", idb);
+  const worker = {
+    postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+      workerMessages.push(msg.type ?? "");
+      if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
+      else ports?.[0]?.postMessage({ ok: true });
+    },
+  };
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+  });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      probeAnswersAsWorker
+        ? new Response(JSON.stringify({ joined: false, layer_ready: false }), { headers: { "X-OC-Channel-Probe": "1" } })
+        : new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
+    ),
+  );
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+  delete (navigator as unknown as Record<string, unknown>).locks;
+});
+
+describe("joining this browser", () => {
+  it("registers one key the page cannot export, and remembers the server's key", async () => {
+    const tab: Tab = await import("./browserChannel");
+    await tab.joinThisBrowser();
+    const rec = await tab.readChannelRecord();
+    expect({
+      keyId: rec?.keyId,
+      extractable: rec?.privateKey.extractable,
+      algorithm: rec?.privateKey.algorithm.name,
+      serverSpki: [...(rec?.serverSpki ?? [])],
+      serverFingerprint: rec?.serverFingerprint,
+    }).toEqual({ keyId: "ck-1", extractable: false, algorithm: "Ed25519", serverSpki: [48, 42], serverFingerprint: "3f9a1c7e5b2d4a6f" });
+    expect(registerBrowserChannelKey.mock.calls.length).toBe(1);
+  });
+
+  it("waits for the channel's own worker: a page held by another worker registers nothing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "Date"] });
+    probeAnswersAsWorker = false;
+    const tab: Tab = await import("./browserChannel");
+    const done = tab.joinThisBrowser();
+    await vi.advanceTimersByTimeAsync(11_000);
+    await done;
+    expect(await tab.browserChannelState()).toEqual({
+      state: "not-joined", reason: "failed", detail: "no service worker controls this page yet",
+    });
+    expect([...idb.data.keys()]).toEqual([]);
+  });
+
+  it("two tabs joining at once register one key between them", async () => {
+    let tail: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, run: () => Promise<unknown>) => {
+          const next = tail.then(run);
+          tail = next.catch(() => undefined);
+          return next;
+        },
+      },
+    });
+    const first: Tab = await import("./browserChannel");
+    vi.resetModules();
+    const second: Tab = await import("./browserChannel");
+    await Promise.all([first.joinThisBrowser(), second.joinThisBrowser()]);
+    expect(registerBrowserChannelKey.mock.calls.length).toBe(1);
+    expect((await second.readChannelRecord())?.keyId).toBe("ck-1");
+  });
+
+  it("removes the key it left behind while its channel was broken, through the new channel", async () => {
+    idb.data.set("browser", { keyId: "ck-old", serverFingerprint: "3f9a1c7e5b2d4a6f" });
+    const tab: Tab = await import("./browserChannel");
+    await tab.leaveBrokenChannel();
+    expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
+    await tab.joinThisBrowser();
+    expect(removeChannelKey.mock.calls).toEqual([["ck-old"]]);
+    expect([...idb.data.keys()]).toEqual(["browser"]);
+  });
+
+  it("hands the worker the credential once joined", async () => {
+    const tab: Tab = await import("./browserChannel");
+    const { authedAttachmentUrl } = await vi.importActual<typeof import("../api/http")>("../api/http");
+    await tab.joinThisBrowser();
+    expect(workerMessages.filter((m) => m !== "status")).toEqual(["reload-key", "ping"]);
+    expect(authedAttachmentUrl("/api/docs/assets/a.png")).toBe("/api/docs/assets/a.png?oc_auth=worker");
+  });
+});
+
+describe("what the worker tells this page", () => {
+  async function pageListening() {
+    const add = vi.mocked((navigator.serviceWorker as unknown as { addEventListener: (t: string, f: unknown) => void }).addEventListener);
+    vi.stubGlobal("indexedDB", fakeIndexedDb());
+    const tab: Tab = await import("./browserChannel");
+    await tab.startChannelGuard();
+    const onMessage = add.mock.calls.find(([type]) => type === "message")?.[1] as (e: MessageEvent) => void;
+    return { tab, send: (data: unknown, ports: MessagePort[] = []) => onMessage(new MessageEvent("message", { data, ports })) };
+  }
+
+  it("another tab joined: this tab reopens its event stream through the channel", async () => {
+    const { send } = await pageListening();
+    send({ type: "channel-joined" });
+    expect(restartSseDownlink.mock.calls.length).toBe(1);
+  });
+
+  it("the channel broke for good: the listeners hear which way", async () => {
+    const { tab, send } = await pageListening();
+    const heard: [string, string][] = [];
+    tab.subscribeChannelBroken((reason, detail) => heard.push([reason, detail]));
+    send({ type: "channel-broken", reason: "key_refused", detail: "refused" });
+    send({ type: "channel-broken", reason: "server_key_mismatch", detail: "mismatch" });
+    send({ type: "channel-broken", reason: "layer_failed", detail: "no wasm" });
+    expect(heard).toEqual([["key-removed", "refused"], ["server-key-changed", "mismatch"], ["layer-failed", "no wasm"]]);
+  });
+
+  it("a restarted worker asks for the credential and gets it", async () => {
+    const { send } = await pageListening();
+    const ch = new MessageChannel();
+    const got = new Promise((resolve) => (ch.port1.onmessage = (e) => resolve(e.data)));
+    send({ type: "credential-request" }, [ch.port2]);
+    expect(await got).toEqual({ credential: "owner-token" });
+    ch.port1.close();
+  });
+});

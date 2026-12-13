@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { forgetThisBrowser, type ChannelBlockReason } from "../channel/browserChannel";
+import { leaveBrokenChannel, readChannelRecord, type ChannelBlockReason } from "../channel/browserChannel";
 import { ChannelJoinFlow } from "./ChannelJoinFlow";
+import { ConfirmModal } from "./ConfirmModal";
 import "./login.css";
 
 /** Full-page refusal shown instead of the console when this browser's traffic
@@ -11,46 +12,93 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
   const { t } = useI18n();
   const c = t.channel;
   const [busy, setBusy] = useState(false);
-  const body =
-    reason === "no-control" ? c.blockedNoControl : reason === "layer-failed" ? c.blockedLayerFailed : c.blockedEnforce;
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const fingerprint = useRememberedFingerprint(reason === "server-key-changed");
 
-  // Password join (ChannelJoinFlow.tsx) replaces the dead end for a browser
-  // that has not joined; the old text stays for a station not ready for it.
   if (showsJoinFlow(reason)) {
-    return <ChannelJoinFlow pending={reason === "join-pending"} code={detail} instructions={body} />;
+    return <ChannelJoinFlow pending={reason === "join-pending"} code={detail} instructions={c.blockedEnforce} />;
   }
 
-  async function forget() {
+  // The local record goes; the server key it named is removed after the next
+  // join, through the channel (leaveBrokenChannel).
+  async function leave() {
     setBusy(true);
-    await forgetThisBrowser().catch(() => undefined);
+    await leaveBrokenChannel().catch(() => undefined);
     window.location.reload();
   }
+
+  const body =
+    reason === "no-control"
+      ? c.blockedNoControl
+      : reason === "key-removed"
+        ? c.blockedKeyRemoved
+        : reason === "server-key-changed"
+          ? c.blockedServerKeyChanged
+          : reason === "unreachable"
+            ? c.blockedUnreachable
+            : c.blockedLayerFailed;
 
   return (
     <div className="login" data-testid="channel-blocked" data-reason={reason}>
       <div className="login__card">
-        <div className="login__error" role="heading" aria-level={1}>{reason === "enforce-not-joined" ? c.blockedEnforceTitle : c.blockedTitle}</div>
+        <div className="login__error" role="heading" aria-level={1}>{c.blockedTitle}</div>
         <div className="login__hint">{body}</div>
-        {detail && <div className="login__error">{`${c.blockedDetail}${detail}`}</div>}
-        <button type="button" className="login__submit" onClick={() => window.location.reload()}>
-          {c.blockedReload}
-        </button>
-        {reason !== "enforce-not-joined" && (
+        {reason === "server-key-changed" && fingerprint && (
+          <div className="login__hint">{`${c.blockedRememberedKey}${fingerprint}`}</div>
+        )}
+        {detail && <div className="login__hint">{`${c.blockedDetail}${detail}`}</div>}
+        {reason === "key-removed" ? (
+          <button type="button" className="login__submit" disabled={busy} onClick={() => void leave()}>
+            {c.blockedRejoin}
+          </button>
+        ) : (
           <>
+            <button type="button" className="login__submit" onClick={() => window.location.reload()}>
+              {c.blockedReload}
+            </button>
             <button
               type="button"
               className="login__submit login__submit--secondary"
               disabled={busy}
-              onClick={() => void forget()}
+              onClick={() => (reason === "server-key-changed" ? setConfirmLeave(true) : void leave())}
             >
-              {c.blockedForget}
+              {reason === "server-key-changed" ? c.blockedForgetKeyChanged : c.blockedForget}
             </button>
             <div className="login__hint">{c.blockedForgetNote}</div>
           </>
         )}
       </div>
+      {confirmLeave && (
+        <ConfirmModal
+          testId="channel-blocked-leave-confirm"
+          danger
+          busy={busy}
+          cancelLabel={c.cancel}
+          confirmLabel={c.blockedForget}
+          body={<div>{c.blockedForgetKeyChangedConfirm}</div>}
+          onCancel={() => setConfirmLeave(false)}
+          onConfirm={() => void leave()}
+        />
+      )}
     </div>
   );
+}
+
+function useRememberedFingerprint(wanted: boolean): string {
+  const [fp, setFp] = useState("");
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    readChannelRecord()
+      .then((rec) => {
+        if (live) setFp(rec?.serverFingerprint ?? "");
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [wanted]);
+  return fp;
 }
 
 // Not a type guard on purpose: the refusal card below keeps its full union.

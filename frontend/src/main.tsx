@@ -9,6 +9,7 @@ import { ChannelBlockedPage } from "./components/ChannelBlockedPage";
 import {
   installAutoJoin,
   startChannelGuard,
+  subscribeChannelBroken,
   subscribeChannelRequired,
   type ChannelGuardResult,
 } from "./channel/browserChannel";
@@ -67,6 +68,7 @@ if (httpsTarget !== null) {
       if (guard.kind === "ok") {
         installAutoJoin();
         subscribeChannelRequired(() => render({ kind: "blocked", reason: "enforce-not-joined", detail: "" }));
+        subscribeChannelBroken((reason, detail) => render({ kind: "blocked", reason, detail }));
       }
     });
 }

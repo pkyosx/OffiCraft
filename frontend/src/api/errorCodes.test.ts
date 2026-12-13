@@ -11,7 +11,8 @@
 //
 //   2. No hand-written source file under frontend/ (src/, visual-guards/,
 //      paint-guards/, scripts/ — .ts/.tsx/.js/.mjs/.cjs, build output and
-//      node_modules excluded) writes an error code the server cannot emit.
+//      node_modules excluded) writes an error code the server cannot emit,
+//      apart from the encrypted channel worker's own (CHANNEL_WORKER_CODES).
 //      Structurally the mock adapter can no longer write one at all (it imports
 //      `mockApiError`, not `ApiError`); this catches the hand-built fakes and
 //      stories, which the structure cannot reach.
@@ -44,6 +45,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { codeForStatus, ERROR_CODE_VOCABULARY } from "./errorCodes";
+import { CHANNEL_WORKER_CODES } from "../channel/channelErrorText";
 import spec from "../../../docs/design/api-error-envelope.codes.json";
 
 const SRC = join(__dirname, "..");
@@ -146,6 +148,8 @@ describe("error codes typed in the frontend", () => {
       if (file === __filename) continue;
       for (const hit of codeLiterals(stripComments(readFileSync(file, "utf8")))) {
         seen++;
+        // The channel worker's own refusals are not the server's to emit.
+        if (CHANNEL_WORKER_CODES.has(hit.code)) continue;
         if (!ERROR_CODE_VOCABULARY.has(hit.code)) {
           offenders.push(`${file}: "${hit.code}" is not a code the server emits`);
         } else if (hit.status !== null && codeForStatus(hit.status) !== hit.code) {

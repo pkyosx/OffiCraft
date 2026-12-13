@@ -1,16 +1,11 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor, within } from "@testing-library/react";
+import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
 
-const calls: string[] = [];
-vi.mock("../channel/browserChannel", () => ({
-  CHANNEL_STATE_EVENT: "oc-channel-state",
-  browserChannelState: vi.fn(async () => ({
-    state: "active", fingerprint: "3f9a1c7e5b2d4a6f8e0c", viaChannel: 12, direct: 0, lastError: null,
-  })),
-  readChannelRecord: vi.fn(async () => ({ keyId: "ck-self" })),
-  forgetThisBrowser: vi.fn(async () => {
-    calls.push("forget");
-  }),
+const { browserChannelState } = vi.hoisted(() => ({ browserChannelState: vi.fn() }));
+vi.mock("../channel/browserChannel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../channel/browserChannel")>()),
+  browserChannelState,
 }));
 
 import { I18nProvider } from "../i18n";
@@ -19,57 +14,104 @@ import { ApiError } from "../api/errors";
 import { BrowserChannelState } from "./BrowserChannelState";
 
 const reload = vi.fn();
+const realLocation = window.location;
+let idb: FakeIndexedDb;
 
 beforeEach(() => {
-  calls.length = 0;
   reload.mockReset();
   vi.restoreAllMocks();
-  Object.defineProperty(window, "location", { configurable: true, value: { ...window.location, reload } });
+  browserChannelState.mockResolvedValue({
+    state: "active", fingerprint: "3f9a1c7e5b2d4a6f8e0c", viaChannel: 12, direct: 0, lastError: null,
+  });
+  idb = fakeIndexedDb({ browser: { keyId: "ck-self" } });
+  vi.stubGlobal("indexedDB", idb);
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { controller: null, addEventListener: vi.fn() },
+  });
+  Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+  Object.defineProperty(window, "location", { configurable: true, value: realLocation });
 });
 
 function renderIt(enforce: boolean) {
   return render(<I18nProvider><BrowserChannelState enforce={enforce} /></I18nProvider>);
 }
 
+async function openConfirm(utils: ReturnType<typeof renderIt>) {
+  fireEvent.click(await utils.findByTestId("channel-browser-forget"));
+  return utils.getByTestId("channel-browser-forget-confirm");
+}
+
+describe("BrowserChannelState status line", () => {
+  it.each([
+    [{ state: "active", fingerprint: "f", viaChannel: 12, direct: 0, lastError: null }, "這個瀏覽器: 加密通道使用中經加密通道的請求 12讓這個瀏覽器退出加密通道"],
+    [{ state: "active", fingerprint: "f", viaChannel: 12, direct: 3, lastError: null }, "這個瀏覽器: 加密通道使用中經加密通道的請求 12 · 加入前直接送出的請求 3讓這個瀏覽器退出加密通道"],
+    [{ state: "failed", fingerprint: "f", detail: "dial failed" }, "這個瀏覽器: 已加入，但加密通道無法使用dial failed讓這個瀏覽器退出加密通道"],
+    [{ state: "not-joined", reason: "waiting", detail: "" }, "這個瀏覽器: 尚未加入加密通道登入後會自動加入"],
+    [{ state: "not-joined", reason: "unsupported", detail: "" }, "這個瀏覽器: 這個瀏覽器不支援加密通道"],
+    [{ state: "not-joined", reason: "key-store", detail: "DataCloneError" }, "這個瀏覽器: 尚未加入加密通道這個瀏覽器無法儲存加密通道的金鑰，所以無法加入。技術細節：DataCloneError"],
+  ])("%o", async (state, text) => {
+    browserChannelState.mockResolvedValue(state);
+    const utils = renderIt(false);
+    await waitFor(() => utils.getByTestId("channel-browser-state"));
+    expect(utils.getByTestId("channel-browser-state").textContent).toBe(text);
+  });
+});
+
 describe("BrowserChannelState leave", () => {
-  it("asks first, then revokes this browser's key on the server before forgetting it locally", async () => {
-    const remove = vi.spyOn(api, "removeChannelKey").mockImplementation(async (id) => {
-      calls.push(`remove:${id}`);
+  it("asks first, then removes this browser's key on the server before forgetting it locally", async () => {
+    const calls: string[] = [];
+    vi.spyOn(api, "removeChannelKey").mockImplementation(async (id) => {
+      calls.push(`remove:${id}; record kept: ${idb.data.has("browser")}`);
       return {} as never;
     });
     const utils = renderIt(true);
-    fireEvent.click(await utils.findByTestId("channel-browser-forget"));
-    expect(remove).not.toHaveBeenCalled();
-    const dialog = utils.getByTestId("channel-browser-forget-confirm");
-    expect(dialog.textContent).toContain("強制模式開著");
+    const dialog = await openConfirm(utils);
+    expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextSibling?.textContent).toBe(
+      "server 上這個瀏覽器的金鑰會被移除。強制模式開著，所以這個瀏覽器要再打開主控台，必須用密碼加入，並由已加入的裝置批准。",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
-    await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(calls).toEqual(["remove:ck-self", "forget"]);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(calls).toEqual(["remove:ck-self; record kept: true"]);
+    expect([...idb.data.keys()]).toEqual([]);
   });
 
-  it("cancel does nothing; with enforce off the text does not mention a lockout", async () => {
-    const remove = vi.spyOn(api, "removeChannelKey");
+  it("with enforce off the text says it joins again at the next sign-in; cancel closes it", async () => {
     const utils = renderIt(false);
-    fireEvent.click(await utils.findByTestId("channel-browser-forget"));
-    const dialog = utils.getByTestId("channel-browser-forget-confirm");
-    expect(dialog.textContent).not.toContain("強制模式");
+    const dialog = await openConfirm(utils);
+    expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextSibling?.textContent).toBe(
+      "server 上這個瀏覽器的金鑰會被移除。之後這個瀏覽器改用直接連線，下次登入時會用新的金鑰重新加入。",
+    );
     fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
     expect(utils.queryByTestId("channel-browser-forget-confirm")).toBeNull();
-    expect(remove).not.toHaveBeenCalled();
-    expect(calls).toEqual([]);
+    expect([...idb.data.keys()]).toEqual(["browser"]);
   });
 
   it("keeps the local record when the server refuses, but treats an already-gone key as removed", async () => {
     vi.spyOn(api, "removeChannelKey").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", "boom"));
     const utils = renderIt(false);
-    fireEvent.click(await utils.findByTestId("channel-browser-forget"));
-    fireEvent.click(within(utils.getByTestId("channel-browser-forget-confirm")).getByRole("button", { name: "移除" }));
+    fireEvent.click(within(await openConfirm(utils)).getByRole("button", { name: "移除" }));
     await waitFor(() => utils.getByText("boom"));
-    expect(calls).toEqual([]);
+    expect([...idb.data.keys()]).toEqual(["browser"]);
 
     vi.mocked(api.removeChannelKey).mockRejectedValueOnce(new ApiError("http 404", 404, "not_found", "gone"));
     fireEvent.click(within(utils.getByTestId("channel-browser-forget-confirm")).getByRole("button", { name: "移除" }));
-    await waitFor(() => expect(reload).toHaveBeenCalled());
-    expect(calls).toEqual(["forget"]);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect([...idb.data.keys()]).toEqual([]);
+  });
+
+  it("a refusal from the channel itself is told in the console's words, the worker's as detail", async () => {
+    vi.spyOn(api, "removeChannelKey").mockRejectedValueOnce(
+      new ApiError("http 502", 502, "channel_unavailable", "encrypted channel failed; nothing was sent unencrypted: dial timeout"),
+    );
+    const utils = renderIt(false);
+    fireEvent.click(within(await openConfirm(utils)).getByRole("button", { name: "移除" }));
+    await waitFor(() =>
+      utils.getByText("加密通道連不上，這個請求沒有送出。 技術細節：encrypted channel failed; nothing was sent unencrypted: dial timeout"),
+    );
   });
 });

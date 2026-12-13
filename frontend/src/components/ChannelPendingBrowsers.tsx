@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import { serverMessageOf } from "../api/errors";
+import { requestFailureText } from "../channel/channelErrorText";
 import type { ChannelStatusView } from "../types";
 import "./profile-dropdown.css";
 
@@ -25,7 +25,7 @@ export function ChannelPendingBrowsers({ status, onChanged }: { status: ChannelS
       else await api.removeChannelKey(keyId);
       onChanged();
     } catch (err) {
-      setError(`${j.actionFailed}${serverMessageOf(err)}`);
+      setError(`${j.actionFailed}${requestFailureText(err, t.channel)}`);
     } finally {
       setBusy(null);
     }

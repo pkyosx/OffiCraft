@@ -223,6 +223,7 @@ import { ApiError, parseRetryAfter } from "./errors";
 import { fetchDiffPair } from "./diff";
 import type { WireChatAttachmentInput } from "./wire";
 import type { DiffParams } from "../lib/diffLink";
+import { credentialViaWorker, WORKER_AUTH_PARAM } from "../channel/channelCredential";
 import {
   apiErrorFromResponse,
   client,
@@ -265,6 +266,13 @@ export function authedAttachmentUrl(url: undefined): undefined;
 export function authedAttachmentUrl(url?: string): string | undefined;
 export function authedAttachmentUrl(url?: string): string | undefined {
   if (!url || !url.startsWith("/")) return url;
+  if (credentialViaWorker()) {
+    const u = new URL(url, window.location.origin);
+    u.hash = "";
+    u.searchParams.delete("token");
+    u.searchParams.set(WORKER_AUTH_PARAM, "worker");
+    return `${u.pathname}${u.search}`;
+  }
   const t = ownerToken();
   if (!t) return url;
   // Parsed, not concatenated: a ref carrying its own "?…" or "#" must not
@@ -2705,7 +2713,6 @@ export const httpApi: Api = {
 
   async getMachineInstallCommand(machineId: string): Promise<BootCommandView> {
     // POST /api/machines/install-command {machine_id} -> {command, expires_in, …}.
-    // Only the command and the join code's lifetime reach the UI.
     const wire = unwrap(
       await client.POST("/api/machines/install-command", {
         body: { machine_id: machineId },

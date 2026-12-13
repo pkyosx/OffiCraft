@@ -1,10 +1,5 @@
-// channel/browserChannel.ts — the page half of the browser's encrypted channel.
-//
-// The channel itself runs in the service worker (public/sw.js + the Go client
-// compiled to WebAssembly). This module registers that worker before the auth
-// wall, makes sure a joined browser is really controlled by it before the
-// console sends anything, joins this browser after an owner login, and keeps
-// the worker alive while the page is open.
+// channel/browserChannel.ts — the page half of the browser's encrypted
+// channel; the channel itself runs in the service worker (public/sw.js).
 //
 // 🔴 Once this browser has joined there is no plaintext fallback: when the
 // worker cannot carry the traffic, the console shows a full-page message
@@ -12,14 +7,19 @@
 // response from the network.
 
 import { api, USE_MOCK } from "../api";
-import { AUTH_LOGIN_EVENT, hasToken } from "../api/auth";
+import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
+import { isHttpStatus } from "../api/errors";
 import { restartSseDownlink } from "../api/http";
+import { setCredentialViaWorker } from "./channelCredential";
 
 // Shared with public/sw.js; change both together.
 const DB_NAME = "officraft-channel";
 const DB_STORE = "kv";
 const RECORD_KEY = "browser";
-const KEY_CHECK_KEY = "key-check";
+// Keys this browser left while the channel was broken: still active on the
+// server until a later join removes them through the channel.
+const STALE_KEYS_KEY = "stale-keys";
+const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
 // Firefox stops a service worker about 30 s after its last event, even with a
@@ -43,7 +43,14 @@ export interface ChannelRecord {
   confirmationCode?: string;
 }
 
-export type ChannelBlockReason = "no-control" | "layer-failed" | "enforce-not-joined" | "join-pending";
+export type ChannelBlockReason =
+  | "no-control"
+  | "layer-failed"
+  | "key-removed"
+  | "server-key-changed"
+  | "unreachable"
+  | "enforce-not-joined"
+  | "join-pending";
 
 export type ChannelGuardResult = { kind: "ok" } | { kind: "blocked"; reason: ChannelBlockReason; detail: string };
 
@@ -117,9 +124,11 @@ export async function generateStoredKey(): Promise<StoredKey> {
     throw new Error(`Ed25519 keys are not available in this browser: ${String(err)}`);
   }
   const publicSpki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+  // Per call: two tabs checking at once must each read back their own key.
+  const checkKey = `key-check-${Math.random().toString(16).slice(2)}`;
   try {
-    await idb("readwrite", (s) => s.put({ privateKey: pair.privateKey }, KEY_CHECK_KEY));
-    const back = await idb<{ privateKey?: CryptoKey } | undefined>("readonly", (s) => s.get(KEY_CHECK_KEY));
+    await idb("readwrite", (s) => s.put({ privateKey: pair.privateKey }, checkKey));
+    const back = await idb<{ privateKey?: CryptoKey } | undefined>("readonly", (s) => s.get(checkKey));
     if (!back?.privateKey) throw new Error("the stored key could not be read back");
     const probe = new TextEncoder().encode("officraft channel key check");
     const sig = await crypto.subtle.sign("Ed25519", back.privateKey, probe);
@@ -131,14 +140,70 @@ export async function generateStoredKey(): Promise<StoredKey> {
     console.error("Encrypted channel: this browser cannot store the channel key, so it cannot join.", err);
     throw new ChannelKeyStoreError(err instanceof Error ? `${err.name}: ${err.message}` : String(err));
   } finally {
-    await idb("readwrite", (s) => s.delete(KEY_CHECK_KEY)).catch(() => undefined);
+    await idb("readwrite", (s) => s.delete(checkKey)).catch(() => undefined);
   }
 }
 
 /** Drops this browser's key and pin; the worker forgets its loaded layer. */
 export async function forgetThisBrowser(): Promise<void> {
   await idb("readwrite", (s) => s.delete(RECORD_KEY));
+  setCredentialViaWorker(false);
   await askWorker({ type: "reload-key" }).catch(() => undefined);
+}
+
+/** Leaves the channel from a working console: the server removes this
+ * browser's key first (that request still goes through the channel), then the
+ * browser forgets it and reloads. Throws when the server refuses; the key and
+ * the local record then both stay. */
+export async function leaveThisBrowser(): Promise<void> {
+  const rec = await readChannelRecord();
+  if (rec) {
+    try {
+      await api.removeChannelKey(rec.keyId);
+    } catch (err) {
+      if (!isHttpStatus(err, 404)) throw err;
+    }
+  }
+  await forgetThisBrowser();
+  window.location.reload();
+}
+
+/** Leaves the channel when it cannot carry the removal itself (the full-page
+ * refusal): the key stays active on the server, so it is remembered and
+ * removed through the channel after this browser joins again. */
+export async function leaveBrokenChannel(): Promise<void> {
+  const rec = await readChannelRecord().catch(() => null);
+  if (rec && !rec.pending) {
+    const stale = await readStaleKeys();
+    if (!stale.includes(rec.keyId)) await idb("readwrite", (s) => s.put([...stale, rec.keyId], STALE_KEYS_KEY));
+  }
+  await forgetThisBrowser();
+}
+
+async function readStaleKeys(): Promise<string[]> {
+  const v = await idb<unknown>("readonly", (s) => s.get(STALE_KEYS_KEY));
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+function removeStaleKeysQuietly(): Promise<void> {
+  return removeStaleKeys().catch((err) => console.warn("Encrypted channel: removing this browser's old key failed", err));
+}
+
+/** Removes the keys left behind by leaveBrokenChannel, once this browser has
+ * joined again and its requests go through the channel. */
+export async function removeStaleKeys(): Promise<void> {
+  const rec = await readChannelRecord();
+  if (!rec || rec.pending) return;
+  const left: string[] = [];
+  for (const keyId of await readStaleKeys()) {
+    if (keyId === rec.keyId) continue;
+    try {
+      await api.removeChannelKey(keyId);
+    } catch (err) {
+      if (!isHttpStatus(err, 404)) left.push(keyId);
+    }
+  }
+  await idb("readwrite", (s) => (left.length ? s.put(left, STALE_KEYS_KEY) : s.delete(STALE_KEYS_KEY)));
 }
 
 export function askWorker<T = Record<string, unknown>>(msg: Record<string, unknown>, timeoutMs = 5000): Promise<T> {
@@ -195,13 +260,52 @@ function startKeepAlive(): void {
   if (keepAliveStarted) return;
   keepAliveStarted = true;
   window.setInterval(() => {
-    navigator.serviceWorker.controller?.postMessage({ type: "ping" });
+    navigator.serviceWorker.controller?.postMessage({ type: "ping", credential: ownerToken() || null });
   }, KEEPALIVE_MS);
+}
+
+function handOverCredential(): void {
+  setCredentialViaWorker(true);
+  navigator.serviceWorker.controller?.postMessage({ type: "ping", credential: ownerToken() || null });
+}
+
+let workerMessagesStarted = false;
+const brokenListeners = new Set<(reason: ChannelBlockReason, detail: string) => void>();
+const requiredListeners = new Set<() => void>();
+
+const BROKEN_REASON: Record<string, ChannelBlockReason> = {
+  key_refused: "key-removed",
+  server_key_mismatch: "server-key-changed",
+  layer_failed: "layer-failed",
+};
+
+function startWorkerMessages(): void {
+  if (workerMessagesStarted) return;
+  workerMessagesStarted = true;
+  navigator.serviceWorker.addEventListener("message", (e: MessageEvent) => {
+    const d = (e.data ?? {}) as { type?: string; reason?: string; detail?: string };
+    if (d.type === "credential-request") {
+      // A restarted worker has lost the credential it adds to marked URLs.
+      e.ports[0]?.postMessage({ credential: ownerToken() || null });
+    } else if (d.type === "channel-required") {
+      for (const cb of requiredListeners) cb();
+    } else if (d.type === "channel-broken") {
+      const reason = BROKEN_REASON[d.reason ?? ""];
+      if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
+    } else if (d.type === "channel-joined") {
+      // Another tab joined: this tab's event stream was opened direct.
+      setCredentialViaWorker(true);
+      restartSseDownlink();
+    }
+  });
 }
 
 interface ProbeAnswer {
   joined: boolean;
   layer_ready: boolean;
+  /** The worker opened the channel: "ok", or why it could not. */
+  channel?: "ok" | "key_refused" | "server_key_mismatch" | "unreachable" | null;
+  channel_error?: string | null;
   last_error: string | null;
 }
 
@@ -249,6 +353,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
     // browser falls through to the "no control" refusal below.
   }
   startKeepAlive();
+  startWorkerMessages();
   if (USE_MOCK) return { kind: "ok" };
   let rec: ChannelRecord | null;
   try {
@@ -278,18 +383,32 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   if (!probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: probe.last_error ?? "" };
   // Joined by password, not approved yet: the key reaches only its status poll.
   if (rec.pending) return { kind: "blocked", reason: "join-pending", detail: rec.confirmationCode ?? "" };
-  return { kind: "ok" };
+  switch (probe.channel) {
+    case "ok":
+      handOverCredential();
+      return { kind: "ok" };
+    case "key_refused":
+      return { kind: "blocked", reason: "key-removed", detail: probe.channel_error ?? "" };
+    case "server_key_mismatch":
+      return { kind: "blocked", reason: "server-key-changed", detail: probe.channel_error ?? "" };
+    default:
+      return { kind: "blocked", reason: "unreachable", detail: probe.channel_error ?? "" };
+  }
 }
 
 /** The worker tells every page when a direct request was refused because the
  * station only accepts the channel. */
 export function subscribeChannelRequired(cb: () => void): () => void {
-  if (!workerSupported()) return () => undefined;
-  const onMessage = (e: MessageEvent) => {
-    if ((e.data as { type?: string } | null)?.type === "channel-required") cb();
-  };
-  navigator.serviceWorker.addEventListener("message", onMessage);
-  return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  requiredListeners.add(cb);
+  return () => requiredListeners.delete(cb);
+}
+
+/** The worker tells every page when the channel broke in a way a retry will
+ * not mend: this browser's key was refused, the station's key changed, or the
+ * channel client did not start. */
+export function subscribeChannelBroken(cb: (reason: ChannelBlockReason, detail: string) => void): () => void {
+  brokenListeners.add(cb);
+  return () => brokenListeners.delete(cb);
 }
 
 function base64(bytes: Uint8Array): string {
@@ -331,13 +450,25 @@ let lastJoinError = "";
 let lastJoinKeyStore = false;
 let joining: Promise<void> | null = null;
 
+/** Holds the cross-tab join lock: tabs restored together would each register a
+ * key. Web Locks ship in every browser that has Ed25519 keys; without them the
+ * join runs unlocked. */
+function withJoinLock(run: () => Promise<void>): Promise<void> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  return locks ? locks.request(JOIN_LOCK, () => run()).then(() => undefined) : run();
+}
+
 /** Joins this browser: a fresh non-extractable Ed25519 key, registered with
  * the owner credential this session already holds. No-op when joined. */
 export function joinThisBrowser(): Promise<void> {
   if (joining) return joining;
-  joining = (async () => {
+  joining = withJoinLock(async () => {
     if (USE_MOCK || !workerSupported() || !hasToken()) return;
-    if (await readChannelRecord()) return;
+    // Read inside the lock: another tab may have joined while this one waited.
+    if (await readChannelRecord()) {
+      await removeStaleKeysQuietly();
+      return;
+    }
     await claimControl(3000, 3000);
     // The controller may still be a worker from a build without the channel
     // (until the new one claims the page): it would ignore the key.
@@ -361,11 +492,13 @@ export function joinThisBrowser(): Promise<void> {
     try {
       await askWorker({ type: "reload-key" }, 15000);
     } finally {
+      handOverCredential();
       restartSseDownlink();
     }
     lastJoinError = "";
     lastJoinKeyStore = false;
-  })()
+    await removeStaleKeysQuietly();
+  })
     .catch((err) => {
       lastJoinError = String(err instanceof Error ? err.message : err);
       lastJoinKeyStore = err instanceof ChannelKeyStoreError;
@@ -380,14 +513,15 @@ export function joinThisBrowser(): Promise<void> {
 export const CHANNEL_STATE_EVENT = "oc-channel-state";
 
 /** Chromium sends a click on `<a download>` straight to the network, past the
- * service worker, so the owner token in its `?token=` URL would travel in the
- * clear. Under the worker the same file is fetched (through the channel) and
- * saved from a blob URL instead. Covers every `<a download>` in the console. */
+ * service worker. Under the worker the same file is fetched (through the
+ * channel) and saved from a blob URL instead, which holds the whole file in
+ * memory. Covers every `<a download>` in the console; Alt+click is Chromium's
+ * "download link". Ctrl/Cmd/Shift+click open a tab, which the worker serves. */
 function installDownloadRewrite(): void {
   document.addEventListener(
     "click",
     (e) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
       const a = (e.target as Element | null)?.closest?.("a[download]") as HTMLAnchorElement | null;
       if (!a || !navigator.serviceWorker.controller) return;
       const url = new URL(a.href, window.location.href);
@@ -417,7 +551,11 @@ export function installAutoJoin(): void {
   if (USE_MOCK || !workerSupported()) return;
   installDownloadRewrite();
   // A join already in flight may carry the token this login replaced.
-  window.addEventListener(AUTH_LOGIN_EVENT, () => void (joining ?? Promise.resolve()).then(() => joinThisBrowser()));
+  window.addEventListener(AUTH_LOGIN_EVENT, () => {
+    // The worker's copy of the credential is the replaced one until told.
+    navigator.serviceWorker.controller?.postMessage({ type: "ping", credential: ownerToken() || null });
+    void (joining ?? Promise.resolve()).then(() => joinThisBrowser());
+  });
   // With a ?login= link the stored token is probably dead: its 401 would clear
   // the token the link is about to set. The link's login event joins instead.
   if (hasToken() && !new URLSearchParams(window.location.search).has("login")) void joinThisBrowser();

@@ -2,17 +2,12 @@
  * encrypted channel.
  *
  * Web Push is deliberately network-only: the cockpit contains live owner data
- * and must not become a stale offline cache.  The worker only receives push
- * payloads and routes the owner to the relevant hash view after a tap.
+ * and must not become a stale offline cache.
  *
- * Channel: once this browser has joined (a record in IndexedDB, written by
- * src/channel/browserChannel.ts), every same-origin /api/** request and every
- * request carrying ?token= goes through the Go client (/channel/occhannel.wasm):
- * a WebSocket to /api/channel carrying TLS 1.3, the server key pinned in full,
- * this browser's non-extractable Ed25519 key as client certificate.
- * 🔴 A joined browser never falls back to a direct request: when the channel
- * fails the page gets a 502 error envelope from here. Before joining, requests
- * go direct as they always did.
+ * 🔴 A joined browser (a record in IndexedDB, written by
+ * src/channel/browserChannel.ts) never falls back to a direct request: when
+ * the channel fails the page gets a 502 error envelope from here. Before
+ * joining, requests go direct as they always did.
  *
  * Debug: GET /__channel/status (answered here, never the network) or
  * postMessage {type:"status"} lists joined, server key fingerprint, counts of
@@ -26,7 +21,13 @@
 const CHANNEL_DB = "officraft-channel"; // shared with src/channel/browserChannel.ts
 const CHANNEL_STORE = "kv";
 const CHANNEL_RECORD = "browser";
+// Shared with src/api/http.ts: a URL carrying this parameter wants the owner
+// credential added here, so the page never puts the credential in a URL.
+const WORKER_AUTH_PARAM = "oc_auth";
 const CHANNEL_CACHE_PREFIX = "oc-channel-";
+const CHECK_TIMEOUT_MS = 20_000;
+const CREDENTIAL_ASK_MS = 2000;
+const CHANNEL_FAILURE_KINDS = new Set(["key_refused", "server_key_mismatch", "unreachable"]);
 const ORIGIN = self.location.origin;
 const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
@@ -43,6 +44,10 @@ const stats = { via_channel: 0, direct: 0, refused: 0, last_error: null, boot_ms
 
 function noteError(msg) {
   stats.last_error = `${new Date().toISOString()} ${msg}`;
+}
+
+function messageOf(err) {
+  return String((err && err.message) || err);
 }
 
 // ---- IndexedDB ------------------------------------------------------------
@@ -67,10 +72,27 @@ async function readRecord() {
   }
 }
 
-// ---- the Go layer ---------------------------------------------------------
-let layerPromise = null; // resolves to {api, record} or {api:null, record:null}
-let layerReady = false;
-let layerFingerprint = null;
+// ---- telling the pages ----------------------------------------------------
+async function tellWindows(msg, exceptId) {
+  for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
+    if (c.id !== exceptId) c.postMessage(msg);
+  }
+}
+
+// One notice per failure kind until the key is reloaded: every failing request
+// would otherwise post its own.
+const toldBroken = new Set();
+function tellBroken(reason, detail) {
+  if (toldBroken.has(reason)) return;
+  toldBroken.add(reason);
+  void tellWindows({ type: "channel-broken", reason, detail });
+}
+
+// ---- the Go program -------------------------------------------------------
+// A running Go program is {api, exited}: `exited` rejects when it ends, so a
+// call into a program that dies mid-call fails instead of hanging.
+let goRuntime = null;
+let goBooting = null;
 
 function cacheName() {
   return CHANNEL_CACHE_PREFIX + (channelBuild ? channelBuild.hash : "none");
@@ -96,49 +118,92 @@ async function bootGo() {
   const resp = await wasmResponse();
   const go = new Go();
   const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), go.importObject);
+  let markExited;
+  const exited = new Promise((_, reject) => {
+    markExited = reject;
+  });
+  exited.catch(() => undefined);
+  const rt = { api: null, exited, dead: false };
   go.run(instance).then(() => {
-    // Only a runtime panic or out-of-memory ends the Go program; the next
-    // request boots a fresh one.
+    // Only a runtime panic or out-of-memory ends the Go program. Its API object
+    // only throws from then on, so the next request boots a fresh program.
     stats.go_exits++;
-    noteError("channel client exited; restarting on the next request");
+    noteError("channel client exited; the next request starts a new one");
+    console.error("Encrypted channel: the channel client exited; the next request starts a new one.");
+    rt.dead = true;
+    markExited(new Error("the encrypted channel client exited"));
+    if (goRuntime === rt) goRuntime = null;
     layerPromise = null;
     layerReady = false;
+    if (self.__occhannel === rt.api) self.__occhannel = undefined;
   });
-  await ready;
+  await Promise.race([ready, exited]);
+  rt.api = self.__occhannel;
   stats.boot_ms = Math.round(performance.now() - t0);
-  return self.__occhannel;
+  return rt;
 }
 
-let goApi = null;
+function ensureGo() {
+  if (goRuntime) return Promise.resolve(goRuntime);
+  if (!goBooting) {
+    goBooting = bootGo()
+      .then((rt) => {
+        if (rt.dead) throw new Error("the encrypted channel client exited while starting");
+        goRuntime = rt;
+        return rt;
+      })
+      .finally(() => {
+        goBooting = null;
+      });
+  }
+  return goBooting;
+}
+
+function goCall(rt, call) {
+  return Promise.race([call(rt.api), rt.exited]);
+}
+
+// ---- the layer: this browser's key and pin loaded into the Go program ------
+let layerPromise = null; // resolves to {rt, record} or {rt:null, record:null}
+let layerReady = false;
+let layerFingerprint = null;
 
 function loadLayer() {
   if (layerPromise) return layerPromise;
-  layerPromise = (async () => {
+  const p = (async () => {
     // A read failure rejects (requests are then refused), never "not joined":
     // that would send a joined browser's requests direct.
     const record = await readRecord().catch((err) => {
-      throw new Error(`reading this browser's channel record failed: ${(err && err.message) || err}`);
+      throw new Error(`reading this browser's channel record failed: ${messageOf(err)}`);
     });
     layerFingerprint = record ? record.serverFingerprint : null;
     if (!record) {
       layerReady = false;
-      return { api: null, record: null };
+      return { rt: null, record: null };
     }
-    if (!goApi) goApi = await bootGo();
-    await goApi.load(ORIGIN, record.serverSpki, record.privateKey, record.publicSpki);
+    const rt = await ensureGo();
+    await goCall(rt, (api) => api.load(ORIGIN, record.serverSpki, record.privateKey, record.publicSpki));
     layerReady = true;
-    return { api: goApi, record };
+    return { rt, record };
   })();
-  layerPromise.catch((err) => {
-    noteError(String((err && err.message) || err));
+  layerPromise = p;
+  p.catch((err) => {
+    const msg = messageOf(err);
+    noteError(msg);
+    console.error(`Encrypted channel: the channel client did not start: ${msg}`);
     layerReady = false;
+    tellBroken("layer_failed", msg);
     // Keep the rejected promise for a while so a broken layer is not rebooted
     // on every request; a reload-key message or a fresh worker retries.
     setTimeout(() => {
-      layerPromise = null;
+      if (layerPromise === p) layerPromise = null;
     }, 5000);
   });
-  return layerPromise;
+  return p;
+}
+
+function failureKind(err) {
+  return err && CHANNEL_FAILURE_KINDS.has(err.kind) ? err.kind : "unreachable";
 }
 
 // ---- lifecycle ------------------------------------------------------------
@@ -170,6 +235,12 @@ self.addEventListener("activate", (event) => {
 
 // ---- request path ---------------------------------------------------------
 const NULL_BODY = new Set([101, 103, 204, 205, 304]);
+// Shared with CHANNEL_WORKER_CODES in src/channel/channelErrorText.ts.
+const ENVELOPE_CODE = {
+  key_refused: "channel_key_refused",
+  server_key_mismatch: "channel_server_key_mismatch",
+  unreachable: "channel_unavailable",
+};
 
 function errorEnvelope(status, code, message) {
   return new Response(JSON.stringify({ error: { code, message } }), {
@@ -180,10 +251,36 @@ function errorEnvelope(status, code, message) {
 
 function wantsChannel(url) {
   if (url.pathname === "/api/channel") return false;
-  return url.pathname.startsWith("/api/") || url.searchParams.has("token");
+  return url.pathname.startsWith("/api/") || url.searchParams.has("token") || url.searchParams.has(WORKER_AUTH_PARAM);
 }
 
-async function viaChannel(request, layer) {
+// The owner credential the pages hold. Kept in memory only; a restarted
+// worker asks a page again.
+let pageCredential = null;
+
+function askForCredential(client) {
+  return new Promise((resolve) => {
+    const ch = new MessageChannel();
+    const timer = setTimeout(() => resolve(null), CREDENTIAL_ASK_MS);
+    ch.port1.onmessage = (e) => {
+      clearTimeout(timer);
+      resolve((e.data && e.data.credential) || null);
+    };
+    client.postMessage({ type: "credential-request" }, [ch.port2]);
+  });
+}
+
+async function credentialFor(clientId) {
+  if (pageCredential) return pageCredential;
+  const own = clientId ? await self.clients.get(clientId) : null;
+  const client = own || (await self.clients.matchAll({ type: "window" }))[0];
+  if (!client) return null;
+  const cred = await askForCredential(client);
+  if (cred) pageCredential = cred;
+  return cred;
+}
+
+async function viaChannel(request, layer, clientId) {
   const url = new URL(request.url);
   const body =
     request.method === "GET" || request.method === "HEAD" ? null : new Uint8Array(await request.arrayBuffer());
@@ -192,14 +289,21 @@ async function viaChannel(request, layer) {
     // The Go client must not ask for compression: it hands the bytes over as they arrive.
     if (k !== "accept-encoding") hdrs.push([k, v]);
   });
+  if (url.searchParams.has(WORKER_AUTH_PARAM)) {
+    url.searchParams.delete(WORKER_AUTH_PARAM);
+    const cred = request.headers.has("authorization") ? null : await credentialFor(clientId);
+    if (cred) hdrs.push(["authorization", `Bearer ${cred}`]);
+  }
   let r;
   try {
-    r = await layer.api.fetch(request.method, url.pathname + url.search, hdrs, body);
+    r = await goCall(layer.rt, (api) => api.fetch(request.method, url.pathname + url.search, hdrs, body));
   } catch (err) {
     stats.refused++;
-    const msg = String((err && err.message) || err);
+    const msg = messageOf(err);
+    const kind = failureKind(err);
     noteError(`${request.method} ${url.pathname}: ${msg}`);
-    return errorEnvelope(502, "channel_unavailable", `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
+    if (kind !== "unreachable") tellBroken(kind, msg);
+    return errorEnvelope(502, ENVELOPE_CODE[kind], `encrypted channel failed; nothing was sent unencrypted: ${msg}`);
   }
   stats.via_channel++;
   const headers = new Headers();
@@ -218,11 +322,21 @@ async function viaChannel(request, layer) {
   const stream = new ReadableStream({
     async pull(ctl) {
       try {
-        const chunk = await r.body.read();
-        if (chunk === null) ctl.close();
-        else if (chunk.byteLength) ctl.enqueue(chunk);
+        // An empty chunk is neither data nor the end: read again, or the
+        // stream stalls with nothing queued.
+        for (;;) {
+          const chunk = await goCall(layer.rt, () => r.body.read());
+          if (chunk === null) {
+            ctl.close();
+            return;
+          }
+          if (chunk.byteLength) {
+            ctl.enqueue(chunk);
+            return;
+          }
+        }
       } catch (err) {
-        noteError(`stream ${url.pathname}: ${(err && err.message) || err}`);
+        noteError(`stream ${url.pathname}: ${messageOf(err)}`);
         ctl.error(new Error("encrypted channel stream failed"));
       }
     },
@@ -233,12 +347,6 @@ async function viaChannel(request, layer) {
   return new Response(stream, { status: r.status, statusText: r.statusText, headers });
 }
 
-async function broadcastChannelRequired() {
-  for (const c of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) {
-    c.postMessage({ type: "channel-required" });
-  }
-}
-
 async function direct(request) {
   stats.direct++;
   const resp = await fetch(request);
@@ -247,14 +355,14 @@ async function direct(request) {
       .clone()
       .json()
       .then((j) => {
-        if (j && j.error && j.error.code === "channel_required") void broadcastChannelRequired();
+        if (j && j.error && j.error.code === "channel_required") void tellWindows({ type: "channel-required" });
       })
       .catch(() => undefined);
   }
   return resp;
 }
 
-async function handleApi(request) {
+async function handleApi(request, clientId) {
   let layer;
   try {
     layer = await loadLayer();
@@ -263,14 +371,38 @@ async function handleApi(request) {
     return errorEnvelope(
       502,
       "channel_unavailable",
-      `the encrypted channel client did not start; nothing was sent: ${(err && err.message) || err}`,
+      `the encrypted channel client did not start; nothing was sent: ${messageOf(err)}`,
     );
   }
-  if (!layer.api) return direct(request);
-  return viaChannel(request, layer);
+  if (!layer.rt) return direct(request);
+  return viaChannel(request, layer, clientId);
 }
 
-async function statusBody() {
+function withTimeout(p, ms, what) {
+  let timer;
+  return Promise.race([
+    p,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} did not answer within ${ms / 1000} s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+// Opens the channel for real: a loaded layer only means the key and pin parsed.
+async function channelCheck() {
+  try {
+    const layer = await loadLayer();
+    if (!layer.rt) return { channel: null, channel_error: null };
+    await withTimeout(goCall(layer.rt, (api) => api.check()), CHECK_TIMEOUT_MS, "the station");
+    return { channel: "ok", channel_error: null };
+  } catch (err) {
+    const msg = messageOf(err);
+    noteError(`channel check: ${msg}`);
+    return { channel: failureKind(err), channel_error: msg };
+  }
+}
+
+async function statusBody(withCheck) {
   let joined = false;
   try {
     joined = !!(await readRecord());
@@ -278,11 +410,13 @@ async function statusBody() {
     joined = false;
   }
   if (joined) await loadLayer().catch(() => undefined);
+  const check = withCheck && joined && layerReady ? await channelCheck() : { channel: null, channel_error: null };
   return {
     sw_instance: SW_INSTANCE,
     channel_build: channelBuild ? channelBuild.hash : null,
     joined,
     layer_ready: layerReady,
+    ...check,
     server_fingerprint: layerFingerprint,
     via_channel: stats.via_channel,
     direct: stats.direct,
@@ -290,7 +424,7 @@ async function statusBody() {
     boot_ms: stats.boot_ms,
     go_exits: stats.go_exits,
     last_error: stats.last_error,
-    layer: layerReady && goApi ? goApi.stats() : null,
+    layer: layerReady && goRuntime ? goRuntime.api.stats() : null,
   };
 }
 
@@ -305,11 +439,12 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== ORIGIN) return;
   if (url.pathname === "/__channel/status" || url.pathname === "/__channel/probe") {
-    event.respondWith(statusBody().then((b) => jsonResponse(b, { "X-OC-Channel-Probe": "1" })));
+    const withCheck = url.pathname === "/__channel/probe";
+    event.respondWith(statusBody(withCheck).then((b) => jsonResponse(b, { "X-OC-Channel-Probe": "1" })));
     return;
   }
   if (!wantsChannel(url)) return; // console page code and assets: fetched normally
-  event.respondWith(handleApi(event.request));
+  event.respondWith(handleApi(event.request, event.clientId));
 });
 
 // ---- local control (postMessage never touches the network) ----------------
@@ -320,23 +455,28 @@ self.addEventListener("message", (event) => {
   const run = async () => {
     switch (d.type) {
       case "ping":
+        if ("credential" in d) pageCredential = d.credential || null;
         return { ok: true, sw_instance: SW_INSTANCE };
       case "claim":
         await self.clients.claim();
         return { ok: true };
       case "status":
-        return { ok: true, ...(await statusBody()) };
-      case "reload-key":
+        return { ok: true, ...(await statusBody(false)) };
+      case "reload-key": {
         layerPromise = null;
         layerReady = false;
-        if (goApi) await goApi.closeIdle().catch(() => undefined);
-        await loadLayer().catch(() => undefined);
-        return { ok: true, ...(await statusBody()) };
+        toldBroken.clear();
+        if (goRuntime) await goCall(goRuntime, (api) => api.closeIdle()).catch(() => undefined);
+        const layer = await loadLayer().catch(() => null);
+        // Event streams the other pages opened before the join are still direct.
+        if (layer && layer.rt) await tellWindows({ type: "channel-joined" }, event.source && event.source.id);
+        return { ok: true, ...(await statusBody(false)) };
+      }
       case "password-join": {
         // Password join (OPAQUE) runs in the Go client: only OPAQUE messages and
         // blobs sealed under the OPAQUE session key go out; the password stays here.
-        if (!goApi) goApi = await bootGo();
-        const r = await goApi.join(ORIGIN, d.password, d.code || "", d.label || "", d.publicSpki);
+        const rt = await ensureGo();
+        const r = await goCall(rt, (api) => api.join(ORIGIN, d.password, d.code || "", d.label || "", d.publicSpki));
         return { ok: true, ...r };
       }
       default:
@@ -344,7 +484,7 @@ self.addEventListener("message", (event) => {
     }
   };
   event.waitUntil(
-    run().then(reply, (err) => reply({ ok: false, error: String((err && err.message) || err), status: err && err.status })),
+    run().then(reply, (err) => reply({ ok: false, error: messageOf(err), status: err && err.status })),
   );
 });
 

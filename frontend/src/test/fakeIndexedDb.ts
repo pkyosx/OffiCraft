@@ -1,0 +1,70 @@
+// An in-memory IndexedDB with only what the channel code uses: one database,
+// one object store, get/put/delete. Requests complete on a microtask, like the
+// real one completes on a later task.
+
+type Handler = (() => void) | null | undefined;
+
+interface FakeRequest {
+  result?: unknown;
+  error?: unknown;
+  onsuccess?: Handler;
+  onerror?: Handler;
+  onupgradeneeded?: Handler;
+}
+
+export interface FakeIndexedDb {
+  data: Map<string, unknown>;
+  /** Every open() fails from now on, as a profile whose storage is broken. */
+  failOpen: boolean;
+  open: () => FakeRequest;
+}
+
+export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexedDb {
+  const fake: FakeIndexedDb = {
+    data: new Map(Object.entries(initial)),
+    failOpen: false,
+    open: () => {
+      const req: FakeRequest = {};
+      queueMicrotask(() => {
+        if (fake.failOpen) {
+          req.error = new Error("storage unavailable");
+          req.onerror?.();
+          return;
+        }
+        req.result = db;
+        req.onsuccess?.();
+      });
+      return req;
+    },
+  };
+  const db = {
+    close: () => undefined,
+    createObjectStore: () => undefined,
+    transaction: () => {
+      const tx: { oncomplete?: Handler; onerror?: Handler; onabort?: Handler; objectStore: () => unknown } = {
+        objectStore: () => store,
+      };
+      const finish = (req: FakeRequest, result: unknown) => {
+        queueMicrotask(() => {
+          req.result = result;
+          req.onsuccess?.();
+          tx.oncomplete?.();
+        });
+        return req;
+      };
+      const store = {
+        get: (k: string) => finish({}, fake.data.get(k)),
+        put: (v: unknown, k: string) => {
+          fake.data.set(k, v);
+          return finish({}, k);
+        },
+        delete: (k: string) => {
+          fake.data.delete(k);
+          return finish({}, undefined);
+        },
+      };
+      return tx;
+    },
+  };
+  return fake;
+}

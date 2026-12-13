@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "../i18n";
-import { api } from "../api";
-import { isHttpStatus, serverMessageOf } from "../api/errors";
 import {
   browserChannelState,
   CHANNEL_STATE_EVENT,
-  forgetThisBrowser,
-  readChannelRecord,
+  leaveThisBrowser,
   type BrowserChannelState as State,
 } from "../channel/browserChannel";
+import { requestFailureText } from "../channel/channelErrorText";
 import { ConfirmModal } from "./ConfirmModal";
 
 /** "This browser: encrypted channel active / not joined" on the Encrypted
@@ -31,24 +29,13 @@ export function BrowserChannelState({ enforce }: { enforce: boolean }) {
     return () => window.removeEventListener(CHANNEL_STATE_EVENT, refresh);
   }, [refresh]);
 
-  // Revoke on the server first (this request still goes through the channel),
-  // then forget locally: forgetting alone left the server key active.
   async function leave() {
     setLeaving(true);
     setLeaveError("");
     try {
-      const rec = await readChannelRecord();
-      if (rec) {
-        try {
-          await api.removeChannelKey(rec.keyId);
-        } catch (err) {
-          if (!isHttpStatus(err, 404)) throw err;
-        }
-      }
-      await forgetThisBrowser();
-      window.location.reload();
+      await leaveThisBrowser();
     } catch (err) {
-      setLeaveError(serverMessageOf(err) || c.removeFailed);
+      setLeaveError(requestFailureText(err, t.channel) || c.removeFailed);
       setLeaving(false);
     }
   }

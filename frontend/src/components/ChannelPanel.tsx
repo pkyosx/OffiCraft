@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
-import { serverMessageOf } from "../api/errors";
 import type { ChannelClientKeyView } from "../types";
 import { formatAbsolute } from "../lib/dateFormat";
 import { channelJoinedCounts, markRewaking, useChannelStatus } from "../hooks/useChannelStatus";
 import { useActorName } from "../hooks/useActorName";
 import { ConfirmModal } from "./ConfirmModal";
 import { BrowserChannelState } from "./BrowserChannelState";
-import { CHANNEL_STATE_EVENT, readChannelRecord } from "../channel/browserChannel";
+import { CHANNEL_STATE_EVENT, leaveThisBrowser, readChannelRecord } from "../channel/browserChannel";
+import { requestFailureText } from "../channel/channelErrorText";
 import { ChannelPendingBrowsers } from "./ChannelPendingBrowsers";
 import "./profile-dropdown.css";
 
@@ -75,11 +75,17 @@ export function ChannelPanel() {
     setRemoving(true);
     setRemoveError("");
     try {
+      // This browser's own row leaves the same way as "leave" above: removed
+      // only on the server, the local record would refuse every request.
+      if (keyId === ownKeyId) {
+        await leaveThisBrowser();
+        return;
+      }
       await api.removeChannelKey(keyId);
       setConfirmRemove(null);
       await refresh();
     } catch (err) {
-      setRemoveError(serverMessageOf(err) || c.removeFailed);
+      setRemoveError(requestFailureText(err, t.channel) || c.removeFailed);
     } finally {
       setRemoving(false);
     }
@@ -100,7 +106,7 @@ export function ChannelPanel() {
       setRewakeNote(parts.length ? parts.join(" ") : c.rewakeDone);
       await refresh();
     } catch (err) {
-      setRewakeNote(serverMessageOf(err) || c.rewakeFailed);
+      setRewakeNote(requestFailureText(err, t.channel) || c.rewakeFailed);
     } finally {
       setRewakeBusy(false);
     }
@@ -114,7 +120,7 @@ export function ChannelPanel() {
       setConfirmEnforce(false);
       await refresh();
     } catch (err) {
-      setEnforceError(serverMessageOf(err) || c.enforceFailed);
+      setEnforceError(requestFailureText(err, t.channel) || c.enforceFailed);
     } finally {
       setEnforcing(false);
     }
@@ -232,8 +238,18 @@ export function ChannelPanel() {
           error={removeError || null}
           body={
             <>
-              <div className="profile-dd__pk-name">{c.removeConfirmTitle}</div>
-              <div>{removeTarget?.kind === "machine" ? c.removeMachineConfirmBody : c.removeConfirmBody}</div>
+              <div className="profile-dd__pk-name">
+                {confirmRemove === ownKeyId ? c.browserForgetConfirmTitle : c.removeConfirmTitle}
+              </div>
+              <div>
+                {confirmRemove === ownKeyId
+                  ? status.enforce
+                    ? c.browserForgetConfirmEnforce
+                    : c.browserForgetConfirmBody
+                  : removeTarget?.kind === "machine"
+                    ? c.removeMachineConfirmBody
+                    : c.removeConfirmBody}
+              </div>
             </>
           }
           onCancel={() => setConfirmRemove(null)}

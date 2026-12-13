@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../api", () => ({ USE_MOCK: false, api: {} }));
 
 import { pageSaysChannelOnly, startChannelGuard } from "./browserChannel";
+import { setCredentialViaWorker } from "./channelCredential";
+import { authedAttachmentUrl } from "../api/http";
+import { fakeIndexedDb } from "../test/fakeIndexedDb";
 
 function setMarker(content: string | null) {
   document.head.querySelectorAll('meta[name="oc-channel-only"]').forEach((m) => m.remove());
@@ -184,7 +187,7 @@ describe("a joined browser's page is controlled by the worker before the console
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
-        new Response(JSON.stringify({ joined: true, layer_ready: true, last_error: null }), {
+        new Response(JSON.stringify({ joined: true, layer_ready: true, channel: "ok", last_error: null }), {
           headers: { "X-OC-Channel-Probe": "1" },
         }),
       ),
@@ -242,5 +245,66 @@ describe("a joined browser's page is controlled by the worker before the console
     await vi.advanceTimersByTimeAsync(10_000);
     expect(await got).toEqual({ kind: "blocked", reason: "no-control", detail: "" });
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the worker's probe says decides whether a joined browser's console loads", () => {
+  const realLocation = window.location;
+  let posted: unknown[];
+
+  function setUp(record: Record<string, unknown>, probe: Response) {
+    vi.stubGlobal("indexedDB", fakeIndexedDb({ browser: record }));
+    vi.stubGlobal("fetch", vi.fn(async () => probe));
+    posted = [];
+    const worker = { postMessage: (m: unknown) => posted.push(m) };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), register: vi.fn().mockResolvedValue({}), addEventListener: vi.fn() },
+    });
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload: vi.fn() } });
+    localStorage.setItem("oc_token", "owner-token");
+  }
+  function workerAnswer(body: Record<string, unknown>) {
+    return new Response(JSON.stringify({ joined: true, layer_ready: true, last_error: null, ...body }), {
+      headers: { "X-OC-Channel-Probe": "1" },
+    });
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    localStorage.clear();
+    setCredentialViaWorker(false);
+  });
+
+  const joined = { keyId: "k1", serverFingerprint: "3f9a1c7e5b2d4a6f" };
+
+  it.each([
+    ["the station answered through the channel", joined, workerAnswer({ channel: "ok" }), { kind: "ok" }],
+    ["the station refused this browser's key", joined, workerAnswer({ channel: "key_refused", channel_error: "refused" }),
+      { kind: "blocked", reason: "key-removed", detail: "refused" }],
+    ["the station's key is not the remembered one", joined, workerAnswer({ channel: "server_key_mismatch", channel_error: "server identity mismatch" }),
+      { kind: "blocked", reason: "server-key-changed", detail: "server identity mismatch" }],
+    ["the channel cannot be reached", joined, workerAnswer({ channel: "unreachable", channel_error: "websocket: 503" }),
+      { kind: "blocked", reason: "unreachable", detail: "websocket: 503" }],
+    ["a worker that did not open the channel at all", joined, workerAnswer({}),
+      { kind: "blocked", reason: "unreachable", detail: "" }],
+    ["the channel client did not start", joined, workerAnswer({ layer_ready: false, last_error: "no wasm" }),
+      { kind: "blocked", reason: "layer-failed", detail: "no wasm" }],
+    ["the network's SPA shell answered instead of a worker", joined, new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
+      { kind: "blocked", reason: "no-control", detail: "" }],
+    ["joined by password and still waiting for approval", { ...joined, pending: true, confirmationCode: "4821" }, workerAnswer({ channel: "ok" }),
+      { kind: "blocked", reason: "join-pending", detail: "4821" }],
+  ])("%s", async (_what, record, probe, want) => {
+    setUp(record, probe);
+    expect(await startChannelGuard()).toEqual(want);
+  });
+
+  it("once the console may load, the worker holds the credential and attachment URLs carry none", async () => {
+    setUp(joined, workerAnswer({ channel: "ok" }));
+    expect(authedAttachmentUrl("/api/chat/attachment/at-1")).toBe("/api/chat/attachment/at-1?token=owner-token");
+    await startChannelGuard();
+    expect(posted).toEqual([{ type: "ping", credential: "owner-token" }]);
+    expect(authedAttachmentUrl("/api/chat/attachment/at-1?token=stale#x")).toBe("/api/chat/attachment/at-1?oc_auth=worker");
   });
 });
