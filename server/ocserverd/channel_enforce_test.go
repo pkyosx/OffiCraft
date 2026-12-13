@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -857,6 +858,162 @@ func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
 			`],"machines":[{"machine_id":"m-joined","state":"joined"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":["a-direct"]}`
 		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
 			t.Errorf("status: want 200 %s, got %d %s", want, code, body)
+		}
+	})
+}
+
+// cutOffStation has, on direct connections: Ada on a joined machine, the
+// assistant on the same machine, Bo and his machine's warden on a machine that
+// has not joined; and Cy through the channel.
+func cutOffStation(t *testing.T) joinedStation {
+	t.Helper()
+	js := newJoinedStation(t)
+	putTestWarden(t, js.api, "m-joined")
+	if err := js.dal.PutMachineAlias(MachineAlias{MachineID: "m-joined", DisplayName: "Studio Mac"}); err != nil {
+		t.Fatal(err)
+	}
+	machineKey := testP256Key(t, 0x31)
+	registerTestMachineKey(t, js.api, "m-joined", machineKey)
+	unjoinedWarden := putTestWarden(t, js.api, "m-unjoined")
+	for id, name := range map[string]string{"a-ada": "Ada", "a-bo": "Bo", "a-cy": "Cy"} {
+		putTestMember(t, js.api, Member{ID: id, Name: name, Kind: KindStaff, Effort: "medium",
+			DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
+	}
+	for _, c := range []struct{ id, machine string }{{"a-ada", "m-joined"}, {seedMiraID, "m-joined"}, {"a-bo", "m-unjoined"}} {
+		tok, err := js.api.mintAgentToken(c.id, c.machine, 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", tok)
+	}
+	openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", unjoinedWarden)
+	cy, err := js.api.mintAgentToken("a-cy", "m-joined", 3600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := channelTLSConfig(t, machineKey, js.api.channelID.spki)
+	tr := &http.Transport{DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return channelDial(ctx, js.srv.URL, conf)
+	}}
+	t.Cleanup(tr.CloseIdleConnections)
+	openEventStream(t, &http.Client{Transport: tr}, "https://station/api/events", cy)
+	for _, id := range []string{"a-ada", seedMiraID, "a-bo", "m-unjoined", "a-cy"} {
+		for !js.api.hub.IsOnline(id) {
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	return js
+}
+
+type assistantNotice struct {
+	From string         `json:"from"`
+	To   string         `json:"to"`
+	Body string         `json:"body"`
+	Meta map[string]any `json:"meta"`
+}
+
+// systemMessagesToAssistant reads the assistant's chat as the Owner does,
+// through the channel, and keeps the system messages.
+func systemMessagesToAssistant(t *testing.T, js joinedStation, owner string) []assistantNotice {
+	t.Helper()
+	code, body := channelCall(t, js.browser, "GET", "/api/chat?with="+seedMiraID+"&limit=50", owner, "")
+	if code != http.StatusOK {
+		t.Fatalf("GET /api/chat: %d %s", code, body)
+	}
+	var page struct {
+		Messages []assistantNotice `json:"messages"`
+	}
+	if err := json.Unmarshal([]byte(body), &page); err != nil {
+		t.Fatalf("chat page: %v %s", err, body)
+	}
+	out := []assistantNotice{}
+	for _, m := range page.Messages {
+		if m.From == wireSystemSender {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func awaitSystemMessagesToAssistant(t *testing.T, js joinedStation, owner string, n int) []assistantNotice {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got := systemMessagesToAssistant(t, js, owner)
+		if len(got) >= n || time.Now().After(deadline) {
+			return got
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+const cutOffNoticeBody = "[OffiCraft system notice]\n\n" +
+	"Enforce mode of the encrypted channel has just been turned on: this station now accepts only requests that come " +
+	"through the encrypted channel. The members below were still connected the old direct way, so they have been cut " +
+	"off: they cannot reach the station, and messages and refocus requests do not reach them. A member that is started " +
+	"again connects through the encrypted channel by itself. Please get them started again.\n\n" +
+	"Start these members again:\n" +
+	"- Ada (a-ada), on Studio Mac (m-joined)\n" +
+	"- Mira (mira), on Studio Mac (m-joined)\n\n" +
+	"For each of them, call get_member first: if it is online, it has already been started again, so leave it. " +
+	"Otherwise call activate_member with its id: the station stops the member's old session on its machine and starts " +
+	"a new one. Do not use refocus_member or accelerated_stop_member: they reach a member only through the connection " +
+	"that was cut. Do not use force_stop_member: it stops the member and leaves it down. If a member is still not " +
+	"online about ten minutes after activate_member, tell the Owner.\n\n" +
+	"These members run on a machine that has not joined the encrypted channel, so do not start them again: that " +
+	"machine's warden cannot reach the station either, and a start would not arrive.\n" +
+	"- Bo (a-bo), on m-unjoined\n\n" +
+	"A machine joins when its warden is reinstalled with a new install command, which only the Owner can generate: " +
+	"ask the Owner to reinstall the warden on each machine named here. Once a machine is online again, call " +
+	"activate_member for each of its members listed here.\n\n" +
+	"You (mira) are on this list too: this message reaches you only once you are back on the encrypted channel, so " +
+	"there is nothing to do for yourself. Take care of the others."
+
+func wantCutOffNotice(t *testing.T, got []assistantNotice) {
+	t.Helper()
+	want := []assistantNotice{{
+		From: "system", To: "mira", Body: cutOffNoticeBody,
+		Meta: map[string]any{"channel_enforce_cut_off": map[string]any{"member_ids": []any{"a-ada", "a-bo", "mira"}}},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("system messages to the assistant:\n got %#v\nwant %#v", got, want)
+	}
+}
+
+func TestChannelEnforceTellsTheAssistantWhoWasCutOff(t *testing.T) {
+	t.Run("turned on from the console: one message naming the cut-off members, none for a second press", func(t *testing.T) {
+		js := cutOffStation(t)
+		fresh := js.turnOnThroughChannel(t, js.signInDirect(t))
+		wantCutOffNotice(t, systemMessagesToAssistant(t, js, fresh))
+		again := js.turnOnThroughChannel(t, fresh)
+		wantCutOffNotice(t, systemMessagesToAssistant(t, js, again))
+	})
+
+	t.Run("turned on by the host CLI: the running serve sends it once, and none for a second on", func(t *testing.T) {
+		js := cutOffStation(t)
+		js.hostCLI(t, "on")
+		owner := js.signInThroughChannel(t)
+		wantCutOffNotice(t, awaitSystemMessagesToAssistant(t, js, owner, 1))
+		js.hostCLI(t, "on")
+		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
+			t.Fatalf("a token from before the second on: want 401 %s, got %d %s", invalidTokenBody, code, body)
+		}
+		wantCutOffNotice(t, systemMessagesToAssistant(t, js, js.signInThroughChannel(t)))
+	})
+
+	t.Run("with nobody on a direct connection there is no message", func(t *testing.T) {
+		js := newJoinedStation(t)
+		cy, err := js.api.mintAgentToken(seedMiraID, "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		openEventStream(t, channelStreamClient(t, js.srv.URL, 0x21, js.api.channelID.spki), "https://station/api/events", cy)
+		for !js.api.hub.IsOnline(seedMiraID) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		fresh := js.turnOnThroughChannel(t, js.signInDirect(t))
+		if got := systemMessagesToAssistant(t, js, fresh); len(got) != 0 {
+			t.Errorf("system messages to the assistant: want none, got %#v", got)
 		}
 	})
 }

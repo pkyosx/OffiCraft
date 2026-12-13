@@ -551,6 +551,10 @@ var identityGateLedger = map[string]string{
 	"channel_enforce.go :: channelStatus :: Kind: k.Kind": "" +
 		"not a member kind at all: the channel client key's own kind (machine or " +
 		"browser) copied onto its DTO.",
+	"channel_enforce_notice.go :: sendChannelEnforceNotice :: m.Kind == machineKind": "" +
+		"machine-vs-person, not staff-vs-outsource: a cut-off warden is a machine, not " +
+		"a member to start again; staff and outsource members are listed alike, as on " +
+		"the channel page's legacy list.",
 	"channel_enforce.go :: channelStatus :: m.Kind == machineKind": "" +
 		"machine-vs-person, not staff-vs-outsource: a warden row gets a join state, " +
 		"every other member (staff and outsource alike, same path) is checked for " +

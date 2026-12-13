@@ -31,7 +31,7 @@ func enforceChannelStack(t *testing.T) enforceStack {
 
 func turnEnforceOn(t *testing.T, st enforceStack) {
 	t.Helper()
-	if err := st.api.keys.enableChannelEnforce(st.dal); err != nil {
+	if _, err := st.api.keys.enableChannelEnforce(st.dal); err != nil {
 		t.Fatal(err)
 	}
 	st.api.channelEnforce.set(true)

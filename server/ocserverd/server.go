@@ -283,6 +283,7 @@ func buildAPIHandler(api *apiServer, lookup func(id string) (*Member, error)) (h
 		cut = api.hub.CutDirectStreams
 	}
 	api.channelEnforce = newChannelEnforceState(api.dal, api.keys, cut)
+	api.channelEnforce.prepareCutOffNotice = api.prepareChannelEnforceNotice
 	h, err := buildHandlerWithShell(specsFor(api), api.keys, lookup, api.authPasswordChangedAt, api.channelEnforce.enabled)
 	if err != nil {
 		return nil, err

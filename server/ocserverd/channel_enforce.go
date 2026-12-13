@@ -77,15 +77,16 @@ func storedKeysJSON(keys []signingKey) (string, error) {
 // enableChannelEnforce writes the switch, a fresh signing key, and the removal
 // of every other key in ONE transaction: enforce on with the old keys still
 // verifying would leave every leaked credential alive behind the switch.
-// The keys it retires are the stored ones (changeRing says why).
-func (k *keyring) enableChannelEnforce(d *DAL) error {
+// The keys it retires are the stored ones (changeRing says why). wasOn: the
+// switch was already on before this.
+func (k *keyring) enableChannelEnforce(d *DAL) (wasOn bool, err error) {
 	key, err := newSigningKeyBytes()
 	if err != nil {
-		return err
+		return false, err
 	}
 	id, err := newKeyID()
 	if err != nil {
-		return err
+		return false, err
 	}
 	k.writeMu.Lock()
 	defer k.writeMu.Unlock()
@@ -94,6 +95,11 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 	inMemory := k.stored()
 	var retained []signingKey
 	if err := d.inTx(func(tx *writeTx) error {
+		prior, err := getSettingOn(tx, settingChannelEnforce)
+		if err != nil {
+			return err
+		}
+		wasOn = prior != nil && *prior == "true"
 		ring, err := storedRingOn(tx)
 		if err != nil {
 			return err
@@ -123,12 +129,12 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 		}
 		return putSettingOn(tx, settingChannelEnforce, "true")
 	}); err != nil {
-		return err
+		return false, err
 	}
 	k.mu.Lock()
 	k.keys, k.activeID, k.shareOnly = next, id, retained
 	k.mu.Unlock()
-	return nil
+	return wasOn, nil
 }
 
 // followStoredRing takes the ring from the database when its signing key is
@@ -172,11 +178,18 @@ type channelEnforceState struct {
 	// kickDirect cuts every live event stream that did not come through the
 	// channel; nil when no hub is bound.
 	kickDirect func()
-	recheck    time.Duration
+	// prepareCutOffNotice runs just before the cut, while the direct streams
+	// still say who is on them, and answers what tells the assistant once the
+	// cut is done (nil: nobody to tell).
+	prepareCutOffNotice func() func()
+	recheck             time.Duration
 
 	mu     txguard.Mutex
 	on     bool
 	readAt time.Time
+
+	cutMu  txguard.Mutex
+	cutFor string
 }
 
 func newChannelEnforceState(d *DAL, keys *keyring, kickDirect func()) *channelEnforceState {
@@ -207,23 +220,44 @@ func (e *channelEnforceState) enabled() bool {
 	}
 	e.set(next)
 	if next && (!on || reloaded) {
-		e.cutDirectStreams()
+		e.cutDirectStreams(!on)
 	}
 	return next
 }
 
 // turnedOn is the API switch's half of enabled(): the ring is already swapped
-// in memory.
-func (e *channelEnforceState) turnedOn() {
+// in memory. notice is false when enforce mode was already on.
+func (e *channelEnforceState) turnedOn(notice bool) {
 	e.set(true)
-	e.cutDirectStreams()
+	e.cutDirectStreams(notice)
 }
 
 // Runs after set(true): an event stream that connects after this sees enforce
 // on at its own check (HandleEventsApiEventsGet) and is refused there.
-func (e *channelEnforceState) cutDirectStreams() {
+// Every turn-on writes a new signing key, and the API switch and a concurrent
+// recheck can both see the same one: the cut and its notice happen once per
+// key, or the assistant would be told twice.
+func (e *channelEnforceState) cutDirectStreams(notice bool) {
+	key := ""
+	if e.keys != nil {
+		key = e.keys.activeKeyID()
+	}
+	e.cutMu.Lock()
+	if key != "" && key == e.cutFor {
+		e.cutMu.Unlock()
+		return
+	}
+	e.cutFor = key
+	var tell func()
+	if notice && e.prepareCutOffNotice != nil {
+		tell = e.prepareCutOffNotice()
+	}
 	if e.kickDirect != nil {
 		e.kickDirect()
+	}
+	e.cutMu.Unlock()
+	if tell != nil {
+		tell()
 	}
 }
 
@@ -406,12 +440,13 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out")
 		return
 	}
-	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
+	wasOn, err := s.keys.enableChannelEnforce(s.dal)
+	if err != nil {
 		internalError(w, err)
 		return
 	}
 	if s.channelEnforce != nil {
-		s.channelEnforce.turnedOn()
+		s.channelEnforce.turnedOn(!wasOn)
 	}
 	ttl := s.ownerTokenTTLValue()
 	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
@@ -474,7 +509,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 			fmt.Fprintf(out, "[ocserverd] FATAL: load signing keys: %v\n", err)
 			return 1
 		}
-		if err := kr.enableChannelEnforce(d); err != nil {
+		if _, err := kr.enableChannelEnforce(d); err != nil {
 			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode on: %v\n", err)
 			return 1
 		}
