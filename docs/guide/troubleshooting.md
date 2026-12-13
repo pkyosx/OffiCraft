@@ -219,6 +219,18 @@ It is still on the old direct connection. A member moves to the encrypted channe
 
 Two different keys tried to register for that machine, or you removed its key. The machine stays off the channel until you reinstall it: in Monitor › Machines open "Install" for that machine from a browser that has joined, and run the new install command on it.
 
+When you remove a machine's key, its warden stops reaching the server at once. After the warden restarts, it goes back to the direct connection while enforce mode is off (the machine then shows a yellow mark), and stays offline while enforce mode is on.
+
+A warden log line saying the encrypted channel handshake was "refused before the station proved who it is" does not mean the key was removed: something between the machine and the server (a tunnel or CDN) answered instead of the server. The machine keeps its key and keeps trying; check the forwarding, and reinstall the machine only if you did remove its key.
+
+### A machine is offline and its warden log says it cannot read its channel files
+
+The machine has joined the encrypted channel, but a file the channel needs in `~/.officraft/warden/` on that machine is damaged, missing, or cannot be read (see "Where data is stored" in [Architecture and how it works](architecture.md)). The warden does not fall back to a direct connection. Put the file back from a backup, or run a new install command on that machine (Monitor › Machines › "Install", from a browser that has joined).
+
+### The warden log says the local entry secret is empty or malformed
+
+`~/.officraft/warden/channel-local.secret` on that machine is damaged, so the warden did not open the local entry its members connect through. Delete the file and restart the warden (`launchctl kickstart -k gui/$(id -u)/com.officraft.ocwarden` on macOS, `systemctl --user restart com.officraft.ocwarden.service` on Linux); it makes a new secret. Then restart the members on that machine.
+
 ### Enforce mode is on and no browser can open the console
 
 On the server host, run `ocserverd channel-enforce off` with the server's configuration, sign in once in the browser (that joins it), then turn enforce mode on again from Account security › Encrypted channel. While enforce mode is on, a new browser can also join with the password and an approval from a browser that has already joined; see "Encrypted channel" in [Protect your studio](security.md).

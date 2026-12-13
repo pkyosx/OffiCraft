@@ -1,14 +1,8 @@
 package main
 
-// channel_recover.go — getting back on our feet after the station rotated its
-// signing key (enforce mode ON kills every credential issued before it).
-//
-// The station issues fresh credentials to a joined machine on the strength of
-// its channel key alone (POST /api/channel/machine-credential and
-// /api/channel/member-credential). Both swaps below work at the HTTP
-// transport, so none of the many places that captured the old token string
-// (stream, heartbeat, receipts, renewal, self-update; and each member's own
-// process) has to learn about it.
+// The credential swaps work at the HTTP transport because many places captured
+// the old token string (stream, heartbeat, receipts, renewal, self-update, each
+// member's own process); a refresh made anywhere else would miss some of them.
 
 import (
 	"bytes"
@@ -266,7 +260,6 @@ func newMemberCredSwap(wardenSub func() string, onRecord func(string) []byte, is
 		fresh: map[string]string{}, failedAt: map[string]time.Time{}, inflight: map[string]*sync.Mutex{}}
 }
 
-// memberTokenOnRecord reads the credential spawn wrote for memberID.
 func memberTokenOnRecord(agentHome string) func(string) []byte {
 	return func(memberID string) []byte {
 		if agentHome == "" || memberID == "" || memberID == "." || memberID == ".." || strings.ContainsAny(memberID, "/\\\x00") {
@@ -379,8 +372,6 @@ func (t memberSwapRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	return t.next.RoundTrip(retry)
 }
 
-// bufferForReplay makes a small request body re-readable so a refused request
-// can be sent again with a fresh credential.
 func bufferForReplay(r *http.Request) error {
 	if r.Body == nil || r.Body == http.NoBody || r.ContentLength <= 0 || r.ContentLength > replayBodyLimit {
 		return nil

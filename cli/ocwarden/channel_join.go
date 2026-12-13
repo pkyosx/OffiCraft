@@ -1,14 +1,8 @@
 package main
 
-// channel_join.go — `ocwarden install --base … --server-key … --join-code …`:
-// a brand-new (or reinstalled) machine joins the encrypted channel with the
-// single-use join code from the Owner's install command.
-//
-// The station accepts an unknown client key only on a join connection (TLS
-// ALPN channelJoinALPN, see server/ocserverd/api_machine_join.go), and only to
-// redeem a join code. The code is sent only after the station proved it holds
-// the key whose full SHA-256 the Owner copied into the command, so whoever
-// relays the WebSocket never sees it.
+// The join code is sent only after the station proved it holds the key whose
+// full SHA-256 the Owner copied into the install command, so whoever relays the
+// WebSocket never sees it.
 
 import (
 	"bufio"

@@ -138,6 +138,11 @@ With a default installation, all data is under `~/.officraft/` on the server's m
 | `server/data/backups/` | Automatic and manual backups. |
 | `agents/<member ID>/` | Each member's working directory on that machine. |
 | `warden/log/` | The warden's logs. |
+| `warden/channel-client.key` | On each machine with a warden: the machine's own key for the encrypted channel, created when the warden first joins. Only you can read it, and it never leaves the machine. If it goes missing after the machine has joined, the warden does not connect until you run a new install command on that machine. |
+| `warden/channel-server.pub` | The server key the machine remembers when it joins; its warden talks only to a server that presents this key. If it is damaged or cannot be read, the warden does not connect (it never falls back to a direct connection) until you put it back or run a new install command on that machine. |
+| `warden/channel-local.secret` | The secret that members on this machine send to the warden's local entry (the loopback address they connect through). Created by the warden; only you can read it. If it is empty or damaged, the warden does not open the local entry and says so in its log: delete the file and restart the warden to make a new one, then restart the members on that machine. |
+| `warden/channel-local.port` | The port of the local entry, kept so that members started earlier find it again after the warden restarts. If it is missing or the port is taken, the warden picks a new one and members started before need a restart. |
+| `warden/channel-revoked` | Present after you removed the machine's channel key; the old key files are kept beside it with a `.revoked-<time>` suffix. A new install command on that machine removes it. |
 
 Secret values and the contents of Secret reply cards are encrypted with `vault.key` and stored in the database. `vault.key` is created the first time something needs encrypting (adding a secret or sending the value of a Secret reply card), and its file permission lets only you read it. Database backups (scheduled backups and `ocserverd backup`) deliberately leave out `vault.key`: if a database backup leaks on its own, the secrets in it cannot be decrypted.
 
