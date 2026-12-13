@@ -1624,7 +1624,7 @@ export interface paths {
          *     - The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or removed key fails the handshake; a key removed while a connection is open is refused with 403 at that connection's next request.
          *     - Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).
          *     - PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426 with `Upgrade: websocket`.
-         *     - An upgrade whose WebSocket handshake headers are malformed is refused by the WebSocket library with a plain-text body, not the error envelope: 426 with `Upgrade: websocket` when `Connection` lacks `Upgrade`; 400 when `Sec-WebSocket-Version` is not 13 or `Sec-WebSocket-Key` is missing or malformed.
+         *     - An upgrade whose WebSocket handshake headers are malformed is refused by the WebSocket library with a plain-text body, not the error envelope: 426 with `Upgrade: websocket` when `Connection` lacks `Upgrade`; 426 without an `Upgrade` header when the request is HTTP/1.0; 400 when `Sec-WebSocket-Version` is not 13 or `Sec-WebSocket-Key` is missing or malformed.
          *     - A request already inside the channel cannot open the channel again (400).
          *     - 503 while the server has no identity key loaded.
          */
