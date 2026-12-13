@@ -47,7 +47,7 @@ describe("ChannelBlockedPage", () => {
     expect(card(utils)).toEqual({
       lines: [
         "主控台沒有載入",
-        "這個瀏覽器的加密通道金鑰已從站台移除（例如在「帳號安全 › 加密通道」的清單裡被移除），所以主控台沒有載入。按「重新加入」：這個瀏覽器會忘掉舊金鑰，重新整理後照常登入，就會用新的金鑰加入；站台只接受加密通道時，改用密碼加入，並等已加入的裝置核准。",
+        "這個瀏覽器的加密通道金鑰已從站台移除（例如在「帳號安全 › 加密通道」的清單裡被移除），所以主控台沒有載入。移除金鑰不會讓這個瀏覽器登出。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼加入，並等已加入的裝置核准。",
         "原因：the station refused this browser's key",
       ],
       buttons: ["重新加入"],
@@ -55,6 +55,19 @@ describe("ChannelBlockedPage", () => {
     fireEvent.click(utils.getByRole("button", { name: "重新加入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
+  });
+
+  it("under English, the removed-key page says removal does not sign the browser out", () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const utils = show("key-removed");
+      expect(card(utils).lines).toEqual([
+        "The console did not load",
+        "This browser's encrypted-channel key was removed from the station (for example from the list in Account security › Encrypted channel), so the console did not load. Removing the key does not sign this browser out. Press Join again: this browser forgets the old key and reloads; if its sign-in is still valid, it joins again with a new key by itself, otherwise when you sign in. While the station only accepts the encrypted channel, it joins with the password and waits for approval on a device that has already joined.",
+      ]);
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 
   it("the station's key changed: a warning with the remembered fingerprint, and leaving asks first", async () => {

@@ -250,7 +250,7 @@ describe("ChannelPanel removing this browser's own row", () => {
     fireEvent.click(within(row).getByRole("button", { name: "移除" }));
     const dialog = utils.getByTestId("channel-key-remove-confirm");
     expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextElementSibling?.textContent).toBe(
-      "server 上這個瀏覽器的金鑰會被移除。之後這個瀏覽器改用直接連線，下次登入時會用新的金鑰重新加入。",
+      "server 上這個瀏覽器的金鑰會被移除。這不會讓這個瀏覽器登出：它會重新整理，只要登入還沒過期，就立刻用新的金鑰重新加入；登入過期時，它改用直接連線，等你登入時再加入。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
@@ -264,7 +264,22 @@ describe("ChannelPanel removing this browser's own row", () => {
     fireEvent.click(within(row).getByRole("button", { name: "移除" }));
     const dialog = utils.getByTestId("channel-key-remove-confirm");
     expect(within(dialog).getByText("移除這個裝置？").nextElementSibling?.textContent).toBe(
-      "移除後那個瀏覽器就不能使用加密通道。那個瀏覽器下次打開主控台時，會說明它的金鑰已被移除，按「重新加入」後照常登入即可（強制模式開著時，改用密碼加入，並等已加入的裝置核准）。",
+      "移除後那個瀏覽器就不能使用加密通道，但不會因此登出。那個瀏覽器下次打開主控台時，會說明它的金鑰已被移除；只要它的登入還沒過期，在那裡按「重新加入」就會用新的金鑰回來，不必登入（強制模式開著時，要改用密碼加入，並等已加入的裝置核准）。要擋下可能在別人手上的瀏覽器，還要建立新的簽章金鑰並移除舊的，或開啟強制模式。",
     );
+  });
+
+  it("under English, another browser's row says removing it does not sign it out", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+      const row = await utils.findByTestId("channel-key-ck-1");
+      fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+      const dialog = utils.getByTestId("channel-key-remove-confirm");
+      expect(within(dialog).getByText("Remove this device?").nextElementSibling?.textContent).toBe(
+        "That browser can no longer use the encrypted channel, but this does not sign it out. The next time it opens the console it says its key was removed; pressing Join again there brings it back with a new key, without signing in, as long as its sign-in is still valid (while enforce mode is on, it has to join with the password and wait for approval on a device that has already joined). To keep out a browser that may be in someone else's hands, also create a new signing key and remove the old one, or turn on enforce mode.",
+      );
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 });

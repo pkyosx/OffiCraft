@@ -80,11 +80,11 @@ describe("BrowserChannelState leave", () => {
     expect([...idb.data.keys()]).toEqual([]);
   });
 
-  it("with enforce off the text says it joins again at the next sign-in; cancel closes it", async () => {
+  it("with enforce off the text says it is not signed out and joins again right away; cancel closes it", async () => {
     const utils = renderIt(false);
     const dialog = await openConfirm(utils);
     expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextSibling?.textContent).toBe(
-      "server 上這個瀏覽器的金鑰會被移除。之後這個瀏覽器改用直接連線，下次登入時會用新的金鑰重新加入。",
+      "server 上這個瀏覽器的金鑰會被移除。這不會讓這個瀏覽器登出：它會重新整理，只要登入還沒過期，就立刻用新的金鑰重新加入；登入過期時，它改用直接連線，等你登入時再加入。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
     expect(utils.queryByTestId("channel-browser-forget-confirm")).toBeNull();
