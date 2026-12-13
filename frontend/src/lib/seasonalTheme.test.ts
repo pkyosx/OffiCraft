@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { seasonalWindowsFrom } from "./seasonalTheme";
+import { SEASONAL_THEME_FILES, seasonalWindowsFrom } from "./seasonalTheme";
 import {
   activeSeasonalWindow,
   nextSeasonalBoundary,
@@ -11,13 +11,14 @@ import {
   seasonalPickAt,
   themeIdOfFile,
 } from "./seasonalSchedule";
-import { NAV_TAB_KEYS, validateThemeBundleWith, type ThemeBundle } from "./themeBundleCore";
+import { NAV_TAB_KEYS, isBundledBuiltinTheme, validateThemeBundleWith, type ThemeBundle } from "./themeBundleCore";
 import { validateWording } from "./themeWording";
 import { validateBundleAvatars } from "./themeAvatars";
 import { readDictMessage } from "../i18n/wording";
 import { zh } from "../i18n/locales/zh";
 import { en } from "../i18n/locales/en";
 import { paintRecordFor } from "./themePaint";
+import { BUILTIN_THEME_SETS } from "./themeSets";
 
 const THEMES_DIR = resolve(__dirname, "../../../themes");
 
@@ -162,6 +163,90 @@ describe("the shipped themes/ seasonal data", () => {
     expect(shown(new Date(2027, 0, 1, 23, 59))).toBe("new-year-2027-night");
   });
 
+  it("from Dec 14 to Dec 25 shows the two Christmas octopus sets six days each, 雪山纜車 then 極光露營, switching at 06:00, 11:30, 16:00 and 18:30 and changing set at midnight", () => {
+    const windows = scheduleFrom(raw);
+    const shown = (at: Date) => {
+      const w = activeSeasonalWindow(at, windows);
+      return w ? seasonalPickAt(at, w).id : null;
+    };
+    const boundaries: Date[] = [];
+    for (let b = nextSeasonalBoundary(new Date(2026, 11, 13, 12, 0), windows); b; b = nextSeasonalBoundary(b, windows)) {
+      if (b.getTime() > new Date(2026, 11, 26, 0, 0).getTime()) break;
+      boundaries.push(b);
+    }
+    expect(boundaries.map((b) => [b, shown(b)])).toEqual([
+      [new Date(2026, 11, 14, 0, 0), "octopus-advent-b-night"],
+      [new Date(2026, 11, 14, 6, 0), "octopus-advent-b-morning"],
+      [new Date(2026, 11, 14, 11, 30), "octopus-advent-b-noon"],
+      [new Date(2026, 11, 14, 16, 0), "octopus-advent-b-dusk"],
+      [new Date(2026, 11, 14, 18, 30), "octopus-advent-b-night"],
+      [new Date(2026, 11, 15, 6, 0), "octopus-advent-b-morning"],
+      [new Date(2026, 11, 15, 11, 30), "octopus-advent-b-noon"],
+      [new Date(2026, 11, 15, 16, 0), "octopus-advent-b-dusk"],
+      [new Date(2026, 11, 15, 18, 30), "octopus-advent-b-night"],
+      [new Date(2026, 11, 16, 6, 0), "octopus-advent-b-morning"],
+      [new Date(2026, 11, 16, 11, 30), "octopus-advent-b-noon"],
+      [new Date(2026, 11, 16, 16, 0), "octopus-advent-b-dusk"],
+      [new Date(2026, 11, 16, 18, 30), "octopus-advent-b-night"],
+      [new Date(2026, 11, 17, 6, 0), "octopus-advent-b-morning"],
+      [new Date(2026, 11, 17, 11, 30), "octopus-advent-b-noon"],
+      [new Date(2026, 11, 17, 16, 0), "octopus-advent-b-dusk"],
+      [new Date(2026, 11, 17, 18, 30), "octopus-advent-b-night"],
+      [new Date(2026, 11, 18, 6, 0), "octopus-advent-b-morning"],
+      [new Date(2026, 11, 18, 11, 30), "octopus-advent-b-noon"],
+      [new Date(2026, 11, 18, 16, 0), "octopus-advent-b-dusk"],
+      [new Date(2026, 11, 18, 18, 30), "octopus-advent-b-night"],
+      [new Date(2026, 11, 19, 6, 0), "octopus-advent-b-morning"],
+      [new Date(2026, 11, 19, 11, 30), "octopus-advent-b-noon"],
+      [new Date(2026, 11, 19, 16, 0), "octopus-advent-b-dusk"],
+      [new Date(2026, 11, 19, 18, 30), "octopus-advent-b-night"],
+      [new Date(2026, 11, 20, 0, 0), "octopus-advent-g-night"],
+      [new Date(2026, 11, 20, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 20, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 20, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 20, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 21, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 21, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 21, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 21, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 22, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 22, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 22, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 22, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 23, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 23, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 23, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 23, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 24, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 24, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 24, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 24, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 25, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 25, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 25, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 25, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 26, 0, 0), null],
+    ]);
+    expect(shown(new Date(2026, 11, 13, 23, 59))).toBeNull();
+    expect(shown(new Date(2026, 11, 19, 23, 59))).toBe("octopus-advent-b-night");
+    expect(shown(new Date(2026, 11, 20, 5, 59))).toBe("octopus-advent-g-night");
+    expect(shown(new Date(2026, 11, 25, 23, 59))).toBe("octopus-advent-g-night");
+  });
+
+  it("gives each Christmas window exactly the day parts of one built-in set: 雪山纜車, then 極光露營", () => {
+    const christmas = raw.filter((e) => e.start.startsWith("2026-12-") && e.end <= "2026-12-26T00:00");
+    const setOf = (e: (typeof raw)[number]) =>
+      BUILTIN_THEME_SETS.find(
+        (set) =>
+          JSON.stringify(set.dayParts) ===
+          JSON.stringify(e.schedule?.map((r) => ({ start: r.start, theme: themeIdOfFile(r.theme) })))
+      );
+    expect(christmas.map((e) => [e.id, e.start, e.end, setOf(e)?.id, setOf(e)?.name.zh])).toEqual([
+      ["christmas-2026-gondola", "2026-12-14T00:00", "2026-12-20T00:00", "octopus-advent-b", "聖誕小章魚・雪山纜車"],
+      ["christmas-2026-aurora", "2026-12-20T00:00", "2026-12-26T00:00", "octopus-advent-g", "聖誕小章魚・極光露營"],
+    ]);
+  });
+
   it("gives every day part of one window the same wording", () => {
     for (const e of raw.filter((entry) => entry.schedule)) {
       const [first, ...rest] = e.schedule!.map((r) => (readThemesFile(r.theme) as ThemeBundle).wording);
@@ -181,9 +266,18 @@ describe("the shipped themes/ seasonal data", () => {
     it(`${file} exists, passes the bundle grammar whole, wording included, and carries the id ${id}`, () => {
       const bundle = readThemesFile(file);
       const skipped: string[] = [];
-      expect(validateThemeBundleWith(bundle, file, skipped, validateWording, validateBundleAvatars)).toBeNull();
+      expect(
+        validateThemeBundleWith(bundle, file, skipped, validateWording, validateBundleAvatars, {
+          allowBundledBuiltinId: isBundledBuiltinTheme(id),
+        })
+      ).toBeNull();
       expect(skipped, "wording codes the app does not know").toEqual([]);
       expect((bundle as ThemeBundle).id).toBe(id);
+    });
+
+    it(`${file} loads through the app's own seasonal loader and carries the id ${id}`, async () => {
+      const [w] = seasonalWindowsFrom(scheduleFrom(raw.filter((e) => e.theme === file || e.schedule?.some((r) => r.theme === file))), SEASONAL_THEME_FILES);
+      expect((await w.load(w.schedule ? file : undefined)).id).toBe(id);
     });
 
     it(`${file} draws an icon for every nav tab once it draws any`, () => {
@@ -223,7 +317,11 @@ describe("the shipped themes/ seasonal data", () => {
 
     it(`${file} still validates once pruned to the pre-paint record`, () => {
       const bundle = readThemesFile(file) as ThemeBundle;
-      expect(validateThemeBundleWith(paintRecordFor(bundle).bundle, file, undefined, null, null)).toBeNull();
+      expect(
+        validateThemeBundleWith(paintRecordFor(bundle).bundle, file, undefined, null, null, {
+          allowBundledBuiltinId: isBundledBuiltinTheme(id),
+        })
+      ).toBeNull();
     });
   }
 });

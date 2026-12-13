@@ -9,7 +9,7 @@ import { useEffect } from "react";
 import { I18nProvider, useI18n } from "../../src/i18n";
 import type { ThemeBundle } from "../../src/lib/themeBundle";
 import thanksgiving from "../../../themes/thanksgiving-2026-day.theme.json";
-import christmas from "../../../themes/christmas-2026-day.theme.json";
+import christmas from "../../../themes/octopus-advent-b-morning.theme.json";
 import { ChatArea } from "../../src/components/ChatArea";
 import { api } from "../../src/api";
 import type { ChatMessage, ReplyCard } from "../../src/api/adapter";

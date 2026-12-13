@@ -8,7 +8,7 @@ A theme changes only the look and the wording. It does not change where things a
 
 There are two ways into the theme settings: "Theme" under avatar menu › Preferences opens "Appearance"; or press the gear icon in the top bar to go to **Settings › Theme**. That page has two sections, "Appearance" at the top and "Theme library" below. Adding, importing, exporting, and editing themes are done in "Theme library".
 
-"Office · Morning light", "Office · Dusk", and "Office · Night lamp" are built-in themes with an office background; "OffiCraft Illustrated · Morning", "OffiCraft Illustrated · Noon", "OffiCraft Illustrated · Afternoon", and "OffiCraft Illustrated · Night" are built-in themes with an illustrated background and their own avatars; "Office · Dark (no background)" and "Office · Light (no background)" are built-in themes with colors only. The theme does not switch automatically to follow your computer's dark or light mode setting.
+"Office · Morning light", "Office · Dusk", and "Office · Night lamp" are built-in themes with an office background; "OffiCraft Illustrated · Morning", "OffiCraft Illustrated · Noon", "OffiCraft Illustrated · Afternoon", and "OffiCraft Illustrated · Night" are built-in themes with an illustrated background and their own avatars; the "Christmas Octopus" themes (for example "Mountain Gondola · Morning") are built-in themes of the same kind, one theme set per Christmas story, with a Morning, Noon, Afternoon, and Night version each; "Office · Dark (no background)" and "Office · Light (no background)" are built-in themes with colors only. The theme does not switch automatically to follow your computer's dark or light mode setting.
 
 Pressing "Restore default" changes back to the default appearance of a new studio, and also changes "Animation" on this device back to "Auto". Custom themes are not deleted.
 
@@ -45,6 +45,8 @@ Mira can manage sets for you as well: she can list the sets and their times, sav
 ## Turning off seasonal themes
 
 During holidays (for example Halloween or Thanksgiving), the console automatically switches to a seasonal theme that replaces the colors, avatars, navigation icons, and background as a set. Some seasonal themes also switch to a daytime, dusk, or night version depending on the time of day. "Office" and the "Staff" and "Outsource" tabs inside Office may be renamed for the holiday. All other wording stays the same as usual, except that a holiday emoji or a short seasonal phrase is added after the navigation, the headings, and the hints in empty lists. When the holiday period ends, the console automatically switches back to the original theme, without a page reload.
+
+At Christmas the seasonal theme goes through the two "Christmas Octopus" theme sets in turn, six days each: "Mountain Gondola" first, then "Aurora Camp". Those sets also come with OffiCraft, so you can follow one in "Set" at any time of the year.
 
 When "Show seasonal theme" in the theme settings is set to "Off", the console does not switch to seasonal themes.
 

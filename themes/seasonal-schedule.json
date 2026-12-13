@@ -22,13 +22,25 @@
     ]
   },
   {
-    "id": "christmas-2026",
+    "id": "christmas-2026-gondola",
     "start": "2026-12-14T00:00",
+    "end": "2026-12-20T00:00",
+    "schedule": [
+      { "start": "06:00", "theme": "octopus-advent-b-morning.theme.json" },
+      { "start": "11:30", "theme": "octopus-advent-b-noon.theme.json" },
+      { "start": "16:00", "theme": "octopus-advent-b-dusk.theme.json" },
+      { "start": "18:30", "theme": "octopus-advent-b-night.theme.json" }
+    ]
+  },
+  {
+    "id": "christmas-2026-aurora",
+    "start": "2026-12-20T00:00",
     "end": "2026-12-26T00:00",
     "schedule": [
-      { "start": "06:00", "theme": "christmas-2026-day.theme.json" },
-      { "start": "16:00", "theme": "christmas-2026-dusk.theme.json" },
-      { "start": "18:30", "theme": "christmas-2026-night.theme.json" }
+      { "start": "06:00", "theme": "octopus-advent-g-morning.theme.json" },
+      { "start": "11:30", "theme": "octopus-advent-g-noon.theme.json" },
+      { "start": "16:00", "theme": "octopus-advent-g-dusk.theme.json" },
+      { "start": "18:30", "theme": "octopus-advent-g-night.theme.json" }
     ]
   },
   {

@@ -202,6 +202,14 @@ export const BUNDLED_BUILTIN_THEMES = [
   { id: "officraft-illustrated-noon", nameKey: "illustratedNoon", shortKey: "illustratedNoonShort" },
   { id: "officraft-illustrated-dusk", nameKey: "illustratedDusk", shortKey: "illustratedDuskShort" },
   { id: "officraft-illustrated-night", nameKey: "illustratedNight", shortKey: "illustratedNightShort" },
+  { id: "octopus-advent-b-morning", nameKey: "gondolaMorning", shortKey: "gondolaMorningShort" },
+  { id: "octopus-advent-b-noon", nameKey: "gondolaNoon", shortKey: "gondolaNoonShort" },
+  { id: "octopus-advent-b-dusk", nameKey: "gondolaDusk", shortKey: "gondolaDuskShort" },
+  { id: "octopus-advent-b-night", nameKey: "gondolaNight", shortKey: "gondolaNightShort" },
+  { id: "octopus-advent-g-morning", nameKey: "auroraMorning", shortKey: "auroraMorningShort" },
+  { id: "octopus-advent-g-noon", nameKey: "auroraNoon", shortKey: "auroraNoonShort" },
+  { id: "octopus-advent-g-dusk", nameKey: "auroraDusk", shortKey: "auroraDuskShort" },
+  { id: "octopus-advent-g-night", nameKey: "auroraNight", shortKey: "auroraNightShort" },
 ] as const;
 export type BundledBuiltinThemeId = (typeof BUNDLED_BUILTIN_THEMES)[number]["id"];
 

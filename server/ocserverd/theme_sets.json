@@ -17,5 +17,25 @@
       { "start": "16:00", "theme": "officraft-illustrated-dusk" },
       { "start": "18:30", "theme": "officraft-illustrated-night" }
     ]
+  },
+  {
+    "id": "octopus-advent-b",
+    "name": { "zh": "聖誕小章魚・雪山纜車", "en": "Christmas Octopus: Mountain Gondola" },
+    "day_parts": [
+      { "start": "06:00", "theme": "octopus-advent-b-morning" },
+      { "start": "11:30", "theme": "octopus-advent-b-noon" },
+      { "start": "16:00", "theme": "octopus-advent-b-dusk" },
+      { "start": "18:30", "theme": "octopus-advent-b-night" }
+    ]
+  },
+  {
+    "id": "octopus-advent-g",
+    "name": { "zh": "聖誕小章魚・極光露營", "en": "Christmas Octopus: Aurora Camp" },
+    "day_parts": [
+      { "start": "06:00", "theme": "octopus-advent-g-morning" },
+      { "start": "11:30", "theme": "octopus-advent-g-noon" },
+      { "start": "16:00", "theme": "octopus-advent-g-dusk" },
+      { "start": "18:30", "theme": "octopus-advent-g-night" }
+    ]
   }
 ]

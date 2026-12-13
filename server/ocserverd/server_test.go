@@ -86,7 +86,7 @@ func TestGitTime(t *testing.T) {
 
 	t.Run("an unstamped checkout returns its measured commit time", func(t *testing.T) {
 		buildTime = ""
-		want, err := gitOutput("show", "-s", "--format=%cI", "HEAD")
+		want, err := gitOutput("log", "-1", "--format=%cI", "HEAD")
 		if err != nil {
 			t.Fatalf("gitOutput: %v", err)
 		}

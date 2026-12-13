@@ -49,7 +49,10 @@ func gitTime() string {
 	if buildTime != "" {
 		return buildTime
 	}
-	out, err := gitOutput("show", "-s", "--format=%cI", "HEAD")
+	// Not `git show -s`: it still computes the diff with rename detection, which
+	// costs ~0.1s on a commit that adds or removes large files, and every test
+	// server pays it.
+	out, err := gitOutput("log", "-1", "--format=%cI", "HEAD")
 	if err != nil {
 		return ""
 	}
