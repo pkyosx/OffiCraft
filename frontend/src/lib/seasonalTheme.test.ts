@@ -11,7 +11,14 @@ import {
   seasonalPickAt,
   themeIdOfFile,
 } from "./seasonalSchedule";
-import { NAV_TAB_KEYS, isBundledBuiltinTheme, validateThemeBundleWith, type ThemeBundle } from "./themeBundleCore";
+import {
+  NAV_TAB_KEYS,
+  PICKER_BUILTIN_THEMES,
+  isBuiltinTheme,
+  isBundledBuiltinTheme,
+  validateThemeBundleWith,
+  type ThemeBundle,
+} from "./themeBundleCore";
 import { validateWording } from "./themeWording";
 import { validateBundleAvatars } from "./themeAvatars";
 import { readDictMessage } from "../i18n/wording";
@@ -233,18 +240,46 @@ describe("the shipped themes/ seasonal data", () => {
     expect(shown(new Date(2026, 11, 25, 23, 59))).toBe("octopus-advent-g-night");
   });
 
-  it("gives each Christmas window exactly the day parts of one built-in set: 雪山纜車, then 極光露營", () => {
+  it("gives each Christmas window the four day parts of one octopus story: 雪山纜車, then 極光露營", () => {
     const christmas = raw.filter((e) => e.start.startsWith("2026-12-") && e.end <= "2026-12-26T00:00");
-    const setOf = (e: (typeof raw)[number]) =>
-      BUILTIN_THEME_SETS.find(
-        (set) =>
-          JSON.stringify(set.dayParts) ===
-          JSON.stringify(e.schedule?.map((r) => ({ start: r.start, theme: themeIdOfFile(r.theme) })))
-      );
-    expect(christmas.map((e) => [e.id, e.start, e.end, setOf(e)?.id, setOf(e)?.name.zh])).toEqual([
-      ["christmas-2026-gondola", "2026-12-14T00:00", "2026-12-20T00:00", "octopus-advent-b", "聖誕小章魚・雪山纜車"],
-      ["christmas-2026-aurora", "2026-12-20T00:00", "2026-12-26T00:00", "octopus-advent-g", "聖誕小章魚・極光露營"],
+    expect(christmas.map((e) => [e.id, e.start, e.end, e.schedule?.map((r) => [r.start, r.theme])])).toEqual([
+      [
+        "christmas-2026-gondola",
+        "2026-12-14T00:00",
+        "2026-12-20T00:00",
+        [
+          ["06:00", "octopus-advent-b-morning.theme.json"],
+          ["11:30", "octopus-advent-b-noon.theme.json"],
+          ["16:00", "octopus-advent-b-dusk.theme.json"],
+          ["18:30", "octopus-advent-b-night.theme.json"],
+        ],
+      ],
+      [
+        "christmas-2026-aurora",
+        "2026-12-20T00:00",
+        "2026-12-26T00:00",
+        [
+          ["06:00", "octopus-advent-g-morning.theme.json"],
+          ["11:30", "octopus-advent-g-noon.theme.json"],
+          ["16:00", "octopus-advent-g-dusk.theme.json"],
+          ["18:30", "octopus-advent-g-night.theme.json"],
+        ],
+      ],
     ]);
+  });
+
+  // Owner ruling (T-921): a seasonal theme, the Christmas octopus ones included, is shown only by
+  // its window; no theme picker or set picker offers it.
+  it("offers no seasonal theme, and no seasonal window's set, in the theme or set pickers", () => {
+    const seasonalIds = raw.flatMap((e) => (e.schedule ? e.schedule.map((r) => themeIdOfFile(r.theme)) : [e.id]));
+    const pickable = new Set<string>([
+      ...PICKER_BUILTIN_THEMES.map((b) => b.id),
+      ...BUILTIN_THEME_SETS.flatMap((set) => [set.id, ...set.dayParts.map((p) => p.theme)]),
+    ]);
+    expect(seasonalIds).toContain("octopus-advent-b-morning");
+    expect(seasonalIds).toContain("octopus-advent-g-night");
+    expect(seasonalIds.filter((id) => pickable.has(id) || isBuiltinTheme(id) || isBundledBuiltinTheme(id))).toEqual([]);
+    expect(BUILTIN_THEME_SETS.map((set) => set.id).filter((id) => id.startsWith("octopus-advent"))).toEqual([]);
   });
 
   it("gives every day part of one window the same wording", () => {
@@ -266,11 +301,7 @@ describe("the shipped themes/ seasonal data", () => {
     it(`${file} exists, passes the bundle grammar whole, wording included, and carries the id ${id}`, () => {
       const bundle = readThemesFile(file);
       const skipped: string[] = [];
-      expect(
-        validateThemeBundleWith(bundle, file, skipped, validateWording, validateBundleAvatars, {
-          allowBundledBuiltinId: isBundledBuiltinTheme(id),
-        })
-      ).toBeNull();
+      expect(validateThemeBundleWith(bundle, file, skipped, validateWording, validateBundleAvatars)).toBeNull();
       expect(skipped, "wording codes the app does not know").toEqual([]);
       expect((bundle as ThemeBundle).id).toBe(id);
     });
@@ -317,11 +348,7 @@ describe("the shipped themes/ seasonal data", () => {
 
     it(`${file} still validates once pruned to the pre-paint record`, () => {
       const bundle = readThemesFile(file) as ThemeBundle;
-      expect(
-        validateThemeBundleWith(paintRecordFor(bundle).bundle, file, undefined, null, null, {
-          allowBundledBuiltinId: isBundledBuiltinTheme(id),
-        })
-      ).toBeNull();
+      expect(validateThemeBundleWith(paintRecordFor(bundle).bundle, file, undefined, null, null)).toBeNull();
     });
   }
 });

@@ -254,7 +254,7 @@ Colors can only be concrete color values, fonts can only be chosen from the safe
 - The login page uses the theme this browser used last.
 - Pressing "Log out" resets this browser's theme to Office · Dark (no background), so the next person who logs in on this computer does not see the previous person's choice; when the login expires instead of you pressing Log out, the login page keeps the original theme.
 - Each seasonal theme's start and end times come with the version and cannot be adjusted; they are calculated in your computer's local time. When two periods overlap, only one is shown at a time.
-- A seasonal theme does not change the theme or time-of-day settings you chose. Most seasonal themes are not in the theme list and cannot be chosen for long-term use; the Christmas Octopus themes are the exception, because they are also built-in themes.
+- A seasonal theme does not change the theme or time-of-day settings you chose, is not in the theme list, and cannot be chosen for long-term use.
 
 ## Limits on risk and cost
 

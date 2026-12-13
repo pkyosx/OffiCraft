@@ -192,9 +192,8 @@ const (
 )
 
 // The built-in theme ids: BUILTIN_THEMES + BUNDLED_BUILTIN_THEMES in
-// frontend/src/lib/themeBundleCore.ts. A seasonal-only theme (themes/ at the
-// repo root) is never selectable and is not one of them; the octopus-advent-*
-// built-ins are also what the Christmas windows of seasonal-schedule.json show.
+// frontend/src/lib/themeBundleCore.ts. The seasonal theme (themes/ at the repo
+// root) is never selectable and is not one of them.
 var displayThemeAllowed = map[string]bool{
 	"office":                        true,
 	"office-light":                  true,
@@ -205,14 +204,6 @@ var displayThemeAllowed = map[string]bool{
 	"officraft-illustrated-noon":    true,
 	"officraft-illustrated-dusk":    true,
 	"officraft-illustrated-night":   true,
-	"octopus-advent-b-morning":      true,
-	"octopus-advent-b-noon":         true,
-	"octopus-advent-b-dusk":         true,
-	"octopus-advent-b-night":        true,
-	"octopus-advent-g-morning":      true,
-	"octopus-advent-g-noon":         true,
-	"octopus-advent-g-dusk":         true,
-	"octopus-advent-g-night":        true,
 }
 var displayLanguageAllowed = map[string]bool{"zh": true, "en": true}
 

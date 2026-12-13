@@ -945,6 +945,66 @@ func TestHandleGetSettingsApiSettingsGet(t *testing.T) {
 		apiWantBody(t, data, want)
 	})
 
+	// T-921: the Christmas octopus themes and sets were built-in from #840 until the Owner made
+	// them seasonal only. A station that picked one in between keeps reading and writing its
+	// settings; it can move off them, but cannot pick them again.
+	t.Run("a station that picked a Christmas octopus set or theme while it was built-in reads them as stored, the set as \"\", can switch away, and cannot pick them again", func(t *testing.T) {
+		_, _, d, owner := newAPITestServer(t)
+		octopus := `[{"start":"06:00","theme":"octopus-advent-b-morning"},{"start":"11:30","theme":"octopus-advent-b-noon"},{"start":"16:00","theme":"octopus-advent-b-dusk"},{"start":"18:30","theme":"octopus-advent-b-night"}]`
+		for key, value := range map[string]string{
+			"display.theme":          "octopus-advent-b-morning",
+			"display.theme_schedule": octopus,
+			"display.theme_set":      "octopus-advent-b",
+		} {
+			if err := d.PutSetting(key, value); err != nil {
+				t.Fatalf("PutSetting %s: %v", key, err)
+			}
+		}
+		_, h, _, _ := apiTestStackOn(t, d, true)
+
+		status, data := apiJSON(t, h, "GET", "/api/settings", owner, "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		want := apiTestShippedSettings()
+		want["display_theme"] = "octopus-advent-b-morning"
+		want["display_theme_set"] = ""
+		want["display_theme_schedule"] = []any{
+			map[string]any{"start": "06:00", "theme": "octopus-advent-b-morning"},
+			map[string]any{"start": "11:30", "theme": "octopus-advent-b-noon"},
+			map[string]any{"start": "16:00", "theme": "octopus-advent-b-dusk"},
+			map[string]any{"start": "18:30", "theme": "octopus-advent-b-night"},
+		}
+		apiWantBody(t, data, want)
+
+		if status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_wide":true}`); status != 200 {
+			t.Fatalf("an unrelated patch: want 200, got %d (%v)", status, data)
+		}
+		for _, tc := range []struct{ body, want string }{
+			{`{"display_theme":"octopus-advent-g-night"}`, displayThemeRefusal},
+			{`{"display_theme_set":"octopus-advent-g"}`, themeSetUnknownRefusal("octopus-advent-g")},
+			{`{"display_theme_schedule":` + octopus + `}`, `display_theme_schedule theme must be a built-in theme id or an existing custom theme id: "octopus-advent-b-morning"`},
+		} {
+			status, data := apiJSON(t, h, "PATCH", "/api/settings", owner, tc.body)
+			if status != 422 {
+				t.Fatalf("%s: want 422, got %d (%v)", tc.body, status, data)
+			}
+			if msg := apiErrorMessage(t, data); !strings.Contains(msg, tc.want) {
+				t.Fatalf("%s: message %q, want it to contain %q", tc.body, msg, tc.want)
+			}
+		}
+
+		status, data = apiJSON(t, h, "PATCH", "/api/settings", owner, `{"display_theme_set":"officraft-illustrated","display_theme":"office"}`)
+		if status != 200 {
+			t.Fatalf("switch away: want 200, got %d (%v)", status, data)
+		}
+		_, data = apiJSON(t, h, "GET", "/api/settings", owner, "")
+		want = apiTestShippedSettings()
+		want["display_wide"] = true
+		want["display_theme"] = "office"
+		apiWantBody(t, data, want)
+	})
+
 	t.Run("a request without a token answers 401", func(t *testing.T) {
 		_, h, _, _ := newAPITestServer(t)
 

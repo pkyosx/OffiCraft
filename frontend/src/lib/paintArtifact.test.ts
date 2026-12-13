@@ -128,7 +128,7 @@ describe("dist/index.html — the inline script stays cheap", () => {
   it("is under the agreed per-load budget", () => {
     // Paid on EVERY load and not cacheable. It grows with every bundled built-in
     // theme (id and name keys) and every seasonal-schedule.json row, all of which
-    // are inlined. Measured 17,459 B raw / 5,893 B gzip with 15 bundled built-ins
+    // are inlined. Measured 16,811 B raw / 5,798 B gzip with 7 bundled built-ins
     // and two Christmas windows.
     //
     // ⚠️ This is a blast-radius cap (~+50% headroom), not a budget: it catches a

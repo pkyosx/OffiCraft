@@ -17,27 +17,12 @@ import { Avatar } from "../components/Avatar";
 const THEMES_DIR = resolve(__dirname, "../../../themes");
 
 const DESK_THEME_IDS = ["modern-office-desk-day", "modern-office-desk-dusk", "modern-office-desk-night"];
-// The built-in sets whose themes draw each role in each state.
-const STATE_AVATAR_SETS: Record<string, string[]> = {
-  "officraft-illustrated": [
-    "officraft-illustrated-morning",
-    "officraft-illustrated-noon",
-    "officraft-illustrated-dusk",
-    "officraft-illustrated-night",
-  ],
-  "octopus-advent-b": [
-    "octopus-advent-b-morning",
-    "octopus-advent-b-noon",
-    "octopus-advent-b-dusk",
-    "octopus-advent-b-night",
-  ],
-  "octopus-advent-g": [
-    "octopus-advent-g-morning",
-    "octopus-advent-g-noon",
-    "octopus-advent-g-dusk",
-    "octopus-advent-g-night",
-  ],
-};
+const ILLUSTRATED_THEME_IDS = [
+  "officraft-illustrated-morning",
+  "officraft-illustrated-noon",
+  "officraft-illustrated-dusk",
+  "officraft-illustrated-night",
+];
 
 describe("bundledBuiltinThemeLoaderFrom", () => {
   const day: ThemeBundle = { id: "modern-office-desk-day", name: "Day", colors: {} };
@@ -135,19 +120,18 @@ describe("the shipped bundled built-in themes", () => {
     ["assistant", "busy"],
   ] as const;
 
-  for (const [setId, ids] of Object.entries(STATE_AVATAR_SETS)) {
-  it(`the ${setId} themes all draw each role, and each role in each state, with one same picture`, () => {
-    const themes = ids.map(
+  it("the illustrated themes all draw each role, and each role in each state, with one same picture", () => {
+    const illustrated = ILLUSTRATED_THEME_IDS.map(
       (id) => JSON.parse(readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")) as ThemeBundle
     );
     const slots = [
       ...(["staff", "outsource", "assistant"] as const).map((kind) => ({
         slot: kind,
-        pictures: themes.map((bundle) => bundle.avatars?.[kind]),
+        pictures: illustrated.map((bundle) => bundle.avatars?.[kind]),
       })),
       ...ROLE_STATES.map(([kind, state]) => ({
         slot: `${kind} ${state}`,
-        pictures: themes.map((bundle) => bundle.avatarStates?.[kind]?.[state]),
+        pictures: illustrated.map((bundle) => bundle.avatarStates?.[kind]?.[state]),
       })),
     ];
     for (const { slot, pictures } of slots) {
@@ -155,7 +139,6 @@ describe("the shipped bundled built-in themes", () => {
       expect(pictures[0], slot).toMatch(/^data:image\//);
     }
   });
-  }
 
   afterEach(() => {
     cleanup();
@@ -165,7 +148,7 @@ describe("the shipped bundled built-in themes", () => {
     }
   });
 
-  for (const id of Object.values(STATE_AVATAR_SETS).flat()) {
+  for (const id of ILLUSTRATED_THEME_IDS) {
     it(`under ${id}, a member with no image of their own shows the theme's picture for their role and state, a different one for each`, async () => {
       const bundle = JSON.parse(
         readFileSync(resolve(THEMES_DIR, `${id}.theme.json`), "utf8")

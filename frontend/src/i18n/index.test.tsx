@@ -2086,6 +2086,89 @@ describe("I18nProvider theme schedule", () => {
     expect(root.style.getPropertyValue("--color-bg")).toBe("#0a0b0c");
   });
 
+  // T-921: the Christmas octopus themes and sets were built-in from #840 until the Owner made them
+  // seasonal only. A station that picked one in between still has the ids stored; the server
+  // serves them as stored (an unlisted set reads as ""), and the page treats them like a deleted
+  // custom theme.
+  describe("a station that picked a Christmas octopus set or theme while it was built-in", () => {
+    const OCTOPUS_B = [
+      { start: "06:00", theme: "octopus-advent-b-morning" },
+      { start: "11:30", theme: "octopus-advent-b-noon" },
+      { start: "16:00", theme: "octopus-advent-b-dusk" },
+      { start: "18:30", theme: "octopus-advent-b-night" },
+    ];
+    const OCTOPUS_NOON_RECORD = {
+      v: 1,
+      bundle: { id: "octopus-advent-b-noon", name: "雪山纜車・中午", colors: { "--color-bg": "#123456" } },
+    };
+
+    function serverStillHolds(stored: { displayTheme: string; displayThemeSchedule: typeof OCTOPUS_B }) {
+      const read = api.getServerSettings.bind(api);
+      vi.spyOn(api, "getServerSettings").mockImplementation(async () => ({
+        ...(await read()),
+        ...stored,
+        displayThemeSet: "",
+      }));
+      localStorage.setItem(TOKEN_KEY, "live-owner-token");
+    }
+
+    it("following the set, with nothing cached: the slot's theme is fetched once from the server, is not there, and the office base shows with no invented colours", async () => {
+      serverStillHolds({ displayTheme: "office", displayThemeSchedule: OCTOPUS_B });
+      const getTheme = vi.spyOn(api, "getTheme");
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      at(new Date(2027, 0, 10, 12, 0));
+      await mount();
+
+      await waitFor(() =>
+        expect(warn).toHaveBeenCalledWith("theme schedule: bundle load failed", expect.any(Error))
+      );
+      expect(ctx.themeSchedule).toEqual(OCTOPUS_B);
+      expect(ctx.themeSet).toBe("");
+      expect(ctx.scheduledTheme).toBe("octopus-advent-b-noon");
+      expect(getTheme.mock.calls.map((c) => c[0])).toContain("octopus-advent-b-noon");
+      expect(builtinLoads.filter((id) => id.startsWith("octopus-advent"))).toEqual([]);
+      expect(root.dataset.theme).toBe("office");
+      expect(root.style.getPropertyValue("--color-bg")).toBe("");
+      expect(ctx.t.nav.office).toBe(zh.nav.office);
+    });
+
+    it("following the set, with the slot's record cached from before: keeps painting that cached record", async () => {
+      serverStillHolds({ displayTheme: "office", displayThemeSchedule: OCTOPUS_B });
+      localStorage.setItem("oc.themeSchedule", JSON.stringify(OCTOPUS_B));
+      localStorage.setItem("oc.schedulePaint", JSON.stringify([OCTOPUS_NOON_RECORD]));
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      at(new Date(2027, 0, 10, 12, 0));
+      await mount();
+
+      await waitFor(() =>
+        expect(warn).toHaveBeenCalledWith("theme schedule: bundle load failed", expect.any(Error))
+      );
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(root.dataset.theme).toBe("office");
+      expect(root.style.getPropertyValue("--color-bg")).toBe("#123456");
+      expect(JSON.parse(localStorage.getItem("oc.schedulePaint") ?? "null")).toEqual([OCTOPUS_NOON_RECORD]);
+    });
+
+    it("with one octopus theme picked and no schedule: the office base shows, its cached picture is cleared, and no file is loaded for it", async () => {
+      serverStillHolds({ displayTheme: "octopus-advent-b-morning", displayThemeSchedule: [] });
+      localStorage.setItem("oc.theme", "octopus-advent-b-morning");
+      localStorage.setItem(
+        "oc.themePaint",
+        JSON.stringify({ v: 1, bundle: { id: "octopus-advent-b-morning", name: "雪山纜車・早上", colors: { "--color-bg": "#abcdef" } } })
+      );
+      at(new Date(2027, 0, 10, 12, 0));
+      await mount();
+
+      await waitFor(() => expect(localStorage.getItem("oc.themePaint")).toBeNull());
+      expect(ctx.theme).toBe("octopus-advent-b-morning");
+      expect(builtinLoads.filter((id) => id.startsWith("octopus-advent"))).toEqual([]);
+      expect(root.dataset.theme).toBe("office");
+      expect(root.style.getPropertyValue("--color-bg")).toBe("");
+    });
+  });
+
   it("a scheduled theme whose fetch fails keeps its cached picture, and is shown from it", async () => {
     await signedInWithSchedule();
     const cached = { v: 1, bundle: { id: "dusk", name: "Dusk", colors: { "--color-bg": "#0a0b0c" } } };
@@ -2230,13 +2313,7 @@ describe("I18nProvider theme schedule", () => {
       await older;
     });
 
-    expect(ctx.themeSets?.map((set) => set.id)).toEqual([
-      "office",
-      "officraft-illustrated",
-      "octopus-advent-b",
-      "octopus-advent-g",
-      "evening",
-    ]);
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening"]);
   });
 
   it("a set list read that this tab's own set write overlapped is not adopted", async () => {
@@ -2257,13 +2334,7 @@ describe("I18nProvider theme schedule", () => {
       await overlapped;
     });
 
-    expect(ctx.themeSets?.map((set) => set.id)).toEqual([
-      "office",
-      "officraft-illustrated",
-      "octopus-advent-b",
-      "octopus-advent-g",
-      "evening",
-    ]);
+    expect(ctx.themeSets?.map((set) => set.id)).toEqual(["office", "officraft-illustrated", "evening"]);
   });
 
   it("resetPreferences clears the schedule, its pictures and the set list", async () => {
@@ -2463,8 +2534,6 @@ describe("I18nProvider following the shipped schedules: the new-station default 
   const SET_STORAGE_BOUND: Record<string, number> = {
     office: 1_600_000,
     "officraft-illustrated": 2_500_000,
-    "octopus-advent-b": 2_500_000,
-    "octopus-advent-g": 2_500_000,
   };
   const PICTURED_PER_SLOT: Record<string, Record<string, boolean>[]> = {
     office: [
@@ -2478,24 +2547,10 @@ describe("I18nProvider following the shipped schedules: the new-station default 
       { [MORNING]: false, [NOON]: false, [AFTERNOON]: true, [EVENING]: true },
       { [MORNING]: true, [NOON]: false, [AFTERNOON]: false, [EVENING]: true },
     ],
-    "octopus-advent-b": [
-      { "octopus-advent-b-morning": true, "octopus-advent-b-noon": true },
-      { "octopus-advent-b-morning": false, "octopus-advent-b-noon": true, "octopus-advent-b-dusk": true },
-      { "octopus-advent-b-morning": false, "octopus-advent-b-noon": false, "octopus-advent-b-dusk": true, "octopus-advent-b-night": true },
-      { "octopus-advent-b-morning": true, "octopus-advent-b-noon": false, "octopus-advent-b-dusk": false, "octopus-advent-b-night": true },
-    ],
-    "octopus-advent-g": [
-      { "octopus-advent-g-morning": true, "octopus-advent-g-noon": true },
-      { "octopus-advent-g-morning": false, "octopus-advent-g-noon": true, "octopus-advent-g-dusk": true },
-      { "octopus-advent-g-morning": false, "octopus-advent-g-noon": false, "octopus-advent-g-dusk": true, "octopus-advent-g-night": true },
-      { "octopus-advent-g-morning": true, "octopus-advent-g-noon": false, "octopus-advent-g-dusk": false, "octopus-advent-g-night": true },
-    ],
   };
   const LOADED_AT_OPEN: Record<string, string[]> = {
     office: [DAY, DUSK],
     "officraft-illustrated": [MORNING, NOON],
-    "octopus-advent-b": ["octopus-advent-b-morning", "octopus-advent-b-noon"],
-    "octopus-advent-g": ["octopus-advent-g-morning", "octopus-advent-g-noon"],
   };
   for (const set of BUILTIN_THEME_SETS) {
     it(`following the ${set.id} set through the day keeps the picture only for the slot on screen and the next one, colours for the rest, and everything stored within ${SET_STORAGE_BOUND[set.id]} characters`, async () => {
