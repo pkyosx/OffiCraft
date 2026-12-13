@@ -27,8 +27,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"crypto"
-	"crypto/ed25519"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -139,36 +137,18 @@ func bytesToJS(b []byte) js.Value {
 	return u
 }
 
-// ---- WebCrypto-backed crypto.Signer ---------------------------------------
+// ---- WebCrypto key handle --------------------------------------------------
 
-type webSigner struct {
-	key js.Value
-	pub ed25519.PublicKey
-}
+type webKey struct{ key js.Value }
 
-func (s webSigner) Public() crypto.PublicKey { return s.pub }
+func (k webKey) Extractable() bool { return k.key.Get("extractable").Bool() }
 
-func (s webSigner) Sign(_ io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte, error) {
-	if opts != nil && opts.HashFunc() != 0 {
-		return nil, fmt.Errorf("webcrypto Ed25519 signer: pre-hashed input (%v) not supported", opts.HashFunc())
-	}
-	v, err := await(js.Global().Get("crypto").Get("subtle").Call("sign", "Ed25519", s.key, bytesToJS(msg)))
+func (k webKey) Sign(msg []byte) ([]byte, error) {
+	v, err := await(js.Global().Get("crypto").Get("subtle").Call("sign", "Ed25519", k.key, bytesToJS(msg)))
 	if err != nil {
-		return nil, fmt.Errorf("webcrypto sign: %w", err)
+		return nil, err
 	}
-	sig := bytesFromJS(v)
-	if len(sig) != ed25519.SignatureSize {
-		return nil, fmt.Errorf("webcrypto sign: unexpected signature length %d", len(sig))
-	}
-	return sig, nil
-}
-
-func newSigner(key js.Value, spki []byte) (webSigner, error) {
-	pub, err := channelclient.BrowserPublicKey(spki, key.Get("extractable").Bool())
-	if err != nil {
-		return webSigner{}, err
-	}
-	return webSigner{key: key, pub: pub}, nil
+	return bytesFromJS(v), nil
 }
 
 // ---- the layer -------------------------------------------------------------
@@ -193,7 +173,7 @@ func wsURLFor(origin string) (string, error) {
 	return "", fmt.Errorf("origin %q has no http(s) scheme", origin)
 }
 
-func (l *layer) load(origin string, serverSPKI []byte, s webSigner) error {
+func (l *layer) load(origin string, serverSPKI []byte, s channelclient.Signer) error {
 	wsURL, err := wsURLFor(origin)
 	if err != nil {
 		return err
@@ -305,20 +285,9 @@ func (l *layer) roundTrip(method, pathQ string, hdrs js.Value, body []byte) (*ht
 		l.lastErr.Store(err.Error())
 		return nil, err
 	}
-	if resp.StatusCode == http.StatusForbidden {
-		// A key removed while this connection was open is refused per request.
-		// Small bodies only: the refusal is a short error envelope.
-		head, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
-		if channelclient.RefusedResponse(resp.StatusCode, head) {
-			resp.Body.Close()
-			err := &channelclient.Failure{Kind: channelclient.KeyRefused, Err: errors.New(string(head))}
-			l.lastErr.Store(err.Error())
-			return nil, err
-		}
-		resp.Body = struct {
-			io.Reader
-			io.Closer
-		}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
+	if err := channelclient.TakeRefusal(resp); err != nil {
+		l.lastErr.Store(err.Error())
+		return nil, err
 	}
 	return resp, nil
 }
@@ -404,7 +373,7 @@ func main() {
 	api.Set("load", js.FuncOf(func(_ js.Value, a []js.Value) any {
 		origin, serverSPKI, key, pubSPKI := a[0].String(), bytesFromJS(a[1]), a[2], bytesFromJS(a[3])
 		return promise(func() (any, error) {
-			s, err := newSigner(key, pubSPKI)
+			s, err := channelclient.NewSigner(webKey{key}, pubSPKI)
 			if err != nil {
 				return nil, err
 			}

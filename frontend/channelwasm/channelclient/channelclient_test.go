@@ -11,6 +11,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -21,6 +23,16 @@ type identity struct {
 	cert tls.Certificate
 }
 
+// pageKey stands in for the page's WebCrypto key handle.
+type pageKey struct {
+	priv        ed25519.PrivateKey
+	extractable bool
+}
+
+func (k pageKey) Extractable() bool               { return k.extractable }
+func (k pageKey) Sign(msg []byte) ([]byte, error) { return ed25519.Sign(k.priv, msg), nil }
+
+// newIdentity signs its certificate through Signer, the way the browser does.
 func newIdentity(t *testing.T) identity {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -31,7 +43,11 @@ func newIdentity(t *testing.T) identity {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cert, err := ClientCertificate(priv)
+	signer, err := NewSigner(pageKey{priv: priv}, spki)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := ClientCertificate(signer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +57,13 @@ func newIdentity(t *testing.T) identity {
 // station answers one connection the way channel_gateway.go does: TLS 1.3,
 // a client certificate required, and refused when its key is not accepted.
 func station(t *testing.T, conn net.Conn, id identity, accepts func(spki []byte) bool) {
+	t.Helper()
+	stationServing(t, conn, id, accepts, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "station says hello")
+	})
+}
+
+func stationServing(t *testing.T, conn net.Conn, id identity, accepts func(spki []byte) bool, handler http.HandlerFunc) {
 	t.Helper()
 	srv := tls.Server(conn, &tls.Config{
 		MinVersion:   tls.VersionTLS13,
@@ -59,9 +82,7 @@ func station(t *testing.T, conn net.Conn, id identity, accepts func(spki []byte)
 		if srv.Handshake() != nil {
 			return
 		}
-		_ = http.Serve(&oneConn{c: srv}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, "station says hello")
-		}))
+		_ = http.Serve(&oneConn{c: srv}, handler)
 	}()
 }
 
@@ -169,6 +190,65 @@ func TestAnAlertBeforeTheServerKeyIsVerifiedIsOnlyUnreachable(t *testing.T) {
 	}
 }
 
+// Someone in between relays an honest handshake, then answers the request
+// with a plaintext bad_certificate alert of their own: it is not authenticated
+// under the session key, so it says nothing about this browser's key.
+func TestAnAlertInjectedAfterTheHandshakeIsOnlyUnreachable(t *testing.T) {
+	srv, browser := newIdentity(t), newIdentity(t)
+	_, err := get(t, srv.spki, browser, func(c net.Conn) {
+		requested := make(chan struct{})
+		toStation, fromRelay := loopbackPair(t)
+		stationServing(t, toStation, srv, func([]byte) bool { return true }, func(http.ResponseWriter, *http.Request) {
+			close(requested)
+			select {}
+		})
+		var mu sync.Mutex
+		go func() { _, _ = io.Copy(fromRelay, c) }()
+		go func() {
+			buf := make([]byte, 4096)
+			for {
+				n, err := fromRelay.Read(buf)
+				mu.Lock()
+				if n > 0 {
+					_, _ = c.Write(buf[:n])
+				}
+				mu.Unlock()
+				if err != nil {
+					return
+				}
+			}
+		}()
+		go func() {
+			<-requested
+			mu.Lock()
+			_, _ = c.Write([]byte{0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x2a})
+			_ = c.Close()
+		}()
+	})
+	if err == nil || KindOf(err) != Unreachable || err.Error() != "local error: tls: bad record MAC" {
+		t.Fatalf("got %v (kind %q), want %q: local error: tls: bad record MAC", err, KindOf(err), Unreachable)
+	}
+}
+
+func loopbackPair(t *testing.T) (net.Conn, net.Conn) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		c, _ := ln.Accept()
+		accepted <- c
+	}()
+	dialed, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return <-accepted, dialed
+}
+
 func TestAClosedPipeIsUnreachable(t *testing.T) {
 	srv, browser := newIdentity(t), newIdentity(t)
 	_, err := get(t, srv.spki, browser, func(c net.Conn) { _ = c.Close() })
@@ -177,31 +257,54 @@ func TestAClosedPipeIsUnreachable(t *testing.T) {
 	}
 }
 
-func TestBrowserPublicKeyRefusesAnExtractableKey(t *testing.T) {
+func TestNewSignerRefusesAKeyThePageCouldExport(t *testing.T) {
 	browser := newIdentity(t)
-	if _, err := BrowserPublicKey(browser.spki, true); err == nil || err.Error() != "refusing an extractable browser key" {
+	if _, err := NewSigner(pageKey{priv: browser.priv, extractable: true}, browser.spki); err == nil || err.Error() != "refusing an extractable browser key" {
 		t.Fatalf("extractable key: got %v, want the refusal", err)
 	}
-	pub, err := BrowserPublicKey(browser.spki, false)
-	if err != nil || !bytes.Equal(pub, browser.priv.Public().(ed25519.PublicKey)) {
-		t.Fatalf("non-extractable key: got (%x, %v), want the browser's public key", pub, err)
+	s, err := NewSigner(pageKey{priv: browser.priv}, browser.spki)
+	if err != nil || !bytes.Equal(s.Public().(ed25519.PublicKey), browser.priv.Public().(ed25519.PublicKey)) {
+		t.Fatalf("non-extractable key: got (%v, %v), want the browser's public key", s.Public(), err)
 	}
 }
 
-func TestRefusedResponse(t *testing.T) {
+func TestTakeRefusal(t *testing.T) {
+	long := `{"error":{"code":"forbidden","message":"not yours"}}` + strings.Repeat(" ", 5000)
 	cases := []struct {
-		status int
-		body   string
-		want   bool
+		name     string
+		status   int
+		body     string
+		wantErr  string
+		wantBody string
 	}{
-		{403, `{"error":{"code":"forbidden","message":"channel client key refused: client key ck-1 is revoked"}}`, true},
-		{403, `{"error":{"code":"forbidden","message":"this browser is waiting for approval on a device that has already joined"}}`, false},
-		{403, `not json`, false},
-		{200, `{"error":{"message":"channel client key refused: x"}}`, false},
+		{"the station refusing this browser's key", 403,
+			`{"error":{"code":"forbidden","message":"channel client key refused: client key ck-1 is revoked"}}`,
+			`{"error":{"code":"forbidden","message":"channel client key refused: client key ck-1 is revoked"}}`, ""},
+		{"another 403 from the station", 403,
+			`{"error":{"code":"forbidden","message":"this browser is waiting for approval on a device that has already joined"}}`,
+			"", `{"error":{"code":"forbidden","message":"this browser is waiting for approval on a device that has already joined"}}`},
+		{"a 403 longer than what is read to tell", 403, long, "", long},
+		{"a 403 that is not JSON", 403, "not json", "", "not json"},
+		{"the refusal's words under another status", 200,
+			`{"error":{"message":"channel client key refused: x"}}`, "", `{"error":{"message":"channel client key refused: x"}}`},
 	}
 	for _, c := range cases {
-		if got := RefusedResponse(c.status, []byte(c.body)); got != c.want {
-			t.Errorf("RefusedResponse(%d, %s) = %v, want %v", c.status, c.body, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			resp := &http.Response{StatusCode: c.status, Body: io.NopCloser(strings.NewReader(c.body))}
+			err := TakeRefusal(resp)
+			if c.wantErr != "" {
+				if err == nil || KindOf(err) != KeyRefused || err.Error() != c.wantErr {
+					t.Fatalf("got %v (kind %q), want KeyRefused %q", err, KindOf(err), c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("got %v, want the response handed over", err)
+			}
+			got, _ := io.ReadAll(resp.Body)
+			if string(got) != c.wantBody {
+				t.Fatalf("body handed over: got %q, want %q", got, c.wantBody)
+			}
+		})
 	}
 }

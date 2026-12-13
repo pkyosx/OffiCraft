@@ -16,8 +16,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -57,22 +59,51 @@ func KindOf(err error) FailureKind {
 	return Unreachable
 }
 
-// BrowserPublicKey parses this browser's public key and refuses a private key
-// the page could export: the whole point of the browser key is that no script
-// can carry it away.
-func BrowserPublicKey(spki []byte, extractable bool) (ed25519.PublicKey, error) {
+// KeyHandle is this browser's WebCrypto key as Go sees it: a handle that can
+// sign, never the key bytes.
+type KeyHandle interface {
+	Extractable() bool
+	Sign(msg []byte) ([]byte, error)
+}
+
+// Signer is the crypto.Signer TLS uses for this browser's key.
+type Signer struct {
+	key KeyHandle
+	pub ed25519.PublicKey
+}
+
+// NewSigner refuses a key the page could export: the whole point of the
+// browser key is that no script can carry it away.
+func NewSigner(key KeyHandle, spki []byte) (Signer, error) {
 	pub, err := x509.ParsePKIXPublicKey(spki)
 	if err != nil {
-		return nil, fmt.Errorf("browser public key: %w", err)
+		return Signer{}, fmt.Errorf("browser public key: %w", err)
 	}
 	ed, ok := pub.(ed25519.PublicKey)
 	if !ok {
-		return nil, errors.New("browser key must be Ed25519")
+		return Signer{}, errors.New("browser key must be Ed25519")
 	}
-	if extractable {
-		return nil, errors.New("refusing an extractable browser key")
+	if key.Extractable() {
+		return Signer{}, errors.New("refusing an extractable browser key")
 	}
-	return ed, nil
+	return Signer{key: key, pub: ed}, nil
+}
+
+func (s Signer) Public() crypto.PublicKey { return s.pub }
+
+// Sign takes the whole message: WebCrypto Ed25519 cannot sign a digest.
+func (s Signer) Sign(_ io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte, error) {
+	if opts != nil && opts.HashFunc() != 0 {
+		return nil, fmt.Errorf("webcrypto Ed25519 signer: pre-hashed input (%v) not supported", opts.HashFunc())
+	}
+	sig, err := s.key.Sign(msg)
+	if err != nil {
+		return nil, fmt.Errorf("webcrypto sign: %w", err)
+	}
+	if len(sig) != ed25519.SignatureSize {
+		return nil, fmt.Errorf("webcrypto sign: unexpected signature length %d", len(sig))
+	}
+	return sig, nil
 }
 
 // ClientCertificate wraps the browser key in the self-signed certificate TLS
@@ -156,16 +187,31 @@ func isBadCertificateAlert(err error) bool {
 // longer accepts on a connection that was already open (channel_gateway.go).
 const refusedPrefix = "channel client key refused"
 
-// RefusedResponse reports whether a response read through the channel is the
-// station refusing this browser's key rather than an answer to the request.
-func RefusedResponse(status int, body []byte) bool {
-	if status != 403 {
-		return false
+// refusalPeek bounds what is read of a 403 to tell: the refusal is a short
+// error envelope, and any other 403 is handed over whole.
+const refusalPeek = 4 << 10
+
+// TakeRefusal turns the station refusing this browser's key on an already open
+// connection into a KeyRefused failure, closing resp. Any other response
+// comes back as nil with its body intact. A 403 can only reach here from
+// inside the verified TLS stream, so nobody in between can forge it.
+func TakeRefusal(resp *http.Response) error {
+	if resp.StatusCode != http.StatusForbidden {
+		return nil
 	}
+	head, _ := io.ReadAll(io.LimitReader(resp.Body, refusalPeek))
 	var env struct {
 		Error struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	return json.Unmarshal(body, &env) == nil && strings.HasPrefix(env.Error.Message, refusedPrefix)
+	if json.Unmarshal(head, &env) == nil && strings.HasPrefix(env.Error.Message, refusedPrefix) {
+		resp.Body.Close()
+		return &Failure{Kind: KeyRefused, Err: errors.New(string(head))}
+	}
+	resp.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
+	return nil
 }
