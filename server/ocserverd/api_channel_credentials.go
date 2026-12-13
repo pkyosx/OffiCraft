@@ -19,7 +19,7 @@ const (
 func (s *apiServer) channelMachine(w http.ResponseWriter, r *http.Request) (*Member, bool) {
 	peer, ok := channelPeerFrom(r.Context())
 	if !ok {
-		writeError(w, http.StatusForbidden, channelCredDirectMsg)
+		writeError(w, http.StatusConflict, channelCredDirectMsg)
 		return nil, false
 	}
 	if peer.KeyKind != channelKeyKindMachine || peer.MachineID == "" {

@@ -181,7 +181,7 @@ func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w h
 func (s *apiServer) HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseWriter, r *http.Request) {
 	peer, ok := channelJoinPeerFrom(r)
 	if !ok {
-		writeError(w, http.StatusForbidden, channelJoinDirectMsg)
+		writeError(w, http.StatusConflict, channelJoinDirectMsg)
 		return
 	}
 	var body ChannelJoinDTO

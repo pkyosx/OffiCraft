@@ -2706,14 +2706,14 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     "POST /api/channel/join/finish": ("/api/channel/join/finish", 422),
     "GET /api/channel/join/status": ("/api/channel/join/status", 409),
     # credential issue authenticated by the channel's client key, not a bearer:
-    # a direct request is refused 403 whatever it carries. The channel-side
+    # a direct request is refused 409 whatever it carries. The channel-side
     # faces are pinned in channel_credentials_test.go.
-    "POST /api/channel/machine-credential": ("/api/channel/machine-credential", 403),
-    "POST /api/channel/member-credential": ("/api/channel/member-credential", 403),
+    "POST /api/channel/machine-credential": ("/api/channel/machine-credential", 409),
+    "POST /api/channel/member-credential": ("/api/channel/member-credential", 409),
     # join-code redemption is only accepted inside a join connection of the
-    # channel (TLS ALPN officraft-join/1); a direct request is 403 whatever it
+    # channel (TLS ALPN officraft-join/1); a direct request is 409 whatever it
     # carries. The channel-side faces are pinned in api_machine_join_test.go.
-    "POST /api/machines/channel-join": ("/api/machines/channel-join", 403),
+    "POST /api/machines/channel-join": ("/api/machines/channel-join", 409),
 }
 
 

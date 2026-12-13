@@ -101,9 +101,9 @@ func TestChannelMachineCredentialRecoversAWardenAfterEnforce(t *testing.T) {
 	st.api.channelEnforce.set(false)
 	for _, path := range []string{"/api/channel/machine-credential", "/api/channel/member-credential"} {
 		code, body = st.call(t, "POST", path, res.Token, false)
-		want := forbiddenBody("this credential is only issued through the encrypted channel")
-		if code != http.StatusForbidden || strings.TrimSpace(body) != want {
-			t.Errorf("direct %s with enforce off: want 403 %s, got %d %s", path, want, code, body)
+		want := conflictBody("this credential is only issued through the encrypted channel")
+		if code != http.StatusConflict || strings.TrimSpace(body) != want {
+			t.Errorf("direct %s with enforce off: want 409 %s, got %d %s", path, want, code, body)
 		}
 	}
 }

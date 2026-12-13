@@ -229,17 +229,17 @@ func TestChannelJoinRefusesWrongExpiredAndLegacyCodesAndDirectRequests(t *testin
 	}
 	// Direct: the handler refuses (enforce off), the gate refuses (enforce on).
 	code, body := postViaChannelSeam(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`, false)
-	if want := `{"error":{"code":"forbidden","message":"` + channelJoinDirectMsg + `"}}`; code != http.StatusForbidden || body != want {
-		t.Errorf("direct channel-join: want 403 %s, got %d %s", want, code, body)
+	if want := `{"error":{"code":"conflict","message":"a join code is only accepted inside a join connection of the encrypted channel"}}`; code != http.StatusConflict || body != want {
+		t.Errorf("direct channel-join: want 409 %s, got %d %s", want, code, body)
 	}
 	// An ordinary channel connection (registered key, not a join connection)
 	// cannot join either.
 	other := newTestP256Key(t)
 	registerTestMachineKey(t, st.api, "m-a", other)
 	c := channelClient(t, st.srv.URL, other, st.api.channelID.spki)
-	if code, body := channelCall(t, c, "POST", channelJoinPath, "", `{"join_code":"`+join+`"}`); code != http.StatusForbidden ||
-		strings.TrimSpace(body) != forbiddenBody(channelJoinDirectMsg) {
-		t.Errorf("channel-join on an ordinary channel connection: want 403 %s, got %d %s", forbiddenBody(channelJoinDirectMsg), code, body)
+	if code, body := channelCall(t, c, "POST", channelJoinPath, "", `{"join_code":"`+join+`"}`); code != http.StatusConflict ||
+		strings.TrimSpace(body) != conflictBody(channelJoinDirectMsg) {
+		t.Errorf("channel-join on an ordinary channel connection: want 409 %s, got %d %s", conflictBody(channelJoinDirectMsg), code, body)
 	}
 	enforceThroughChannel(t, st, ownerBrowser(t, st))
 	if code, body := postViaChannelSeam(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`, false); code != http.StatusForbidden || body != channelRequiredBody {
