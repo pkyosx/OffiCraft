@@ -45,7 +45,7 @@ export function ChannelJoinFlow({
   code: string;
   instructions: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { t, adoptStationLanguage } = useI18n();
   const j = t.channelJoin;
   const [code, setCode] = useState(pending ? pendingCode : "");
   const [ready, setReady] = useState<JoinReadiness | null>(null);
@@ -58,8 +58,17 @@ export function ChannelJoinFlow({
 
   useEffect(() => {
     if (code) return;
-    joinReadiness().then(setReady, (err: unknown) => setReadyError(String(err)));
-  }, [code]);
+    // This page stands in for the login wall, which is where the station's
+    // language is otherwise adopted; the cache it writes also carries the
+    // waiting page, whose key may reach nothing but its status poll.
+    joinReadiness().then(
+      (r) => {
+        adoptStationLanguage(r.displayLanguage);
+        setReady(r);
+      },
+      (err: unknown) => setReadyError(String(err)),
+    );
+  }, [code, adoptStationLanguage]);
 
   useEffect(() => {
     if (!pending || rejected) return;

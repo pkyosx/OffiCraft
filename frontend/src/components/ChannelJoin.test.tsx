@@ -90,6 +90,28 @@ describe("ChannelBlockedPage password join", () => {
   });
 });
 
+describe("ChannelBlockedPage follows the station's language", () => {
+  afterEach(() => window.localStorage.removeItem("oc.language"));
+
+  it("a browser with no language of its own shows the join page in the station's language and keeps it", async () => {
+    window.localStorage.removeItem("oc.language");
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "en" });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => expect(utils.getByRole("heading").textContent).toBe("Join this browser"));
+    expect(utils.getByRole("button", { name: "Join" })).not.toBeNull();
+    expect(window.localStorage.getItem("oc.language")).toBe("en");
+  });
+
+  it("a station that never chose a language leaves this browser's language as it was", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "" });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByLabelText("Password"));
+    expect(utils.getByRole("heading").textContent).toBe("Join this browser");
+    expect(window.localStorage.getItem("oc.language")).toBe("en");
+  });
+});
+
 describe("ChannelBlockedPage waiting for approval, in English", () => {
   it("says the sign-in comes after the approval", () => {
     window.localStorage.setItem("oc.language", "en");
