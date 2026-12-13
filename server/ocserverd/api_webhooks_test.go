@@ -4,7 +4,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -1432,9 +1431,9 @@ func (b *apiCutBody) Read(p []byte) (int, error) {
 	return 0, io.ErrUnexpectedEOF
 }
 
-func apiCaptureStandardLog(t *testing.T) *bytes.Buffer {
+func apiCaptureStandardLog(t *testing.T) *lockedLogBuffer {
 	t.Helper()
-	var logs bytes.Buffer
+	var logs lockedLogBuffer
 	oldWriter := log.Writer()
 	oldFlags := log.Flags()
 	oldPrefix := log.Prefix()

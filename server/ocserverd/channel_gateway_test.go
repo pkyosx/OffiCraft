@@ -2,11 +2,11 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto"
 	"crypto/elliptic"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -20,7 +20,7 @@ import (
 // channelLogLines waits until want lines starting with "[channel] " were
 // logged (handshake failures are logged by the gateway's own goroutines) and
 // returns all of them.
-func channelLogLines(t *testing.T, logs *bytes.Buffer, want int) string {
+func channelLogLines(t *testing.T, logs *lockedLogBuffer, want int) string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -92,6 +92,40 @@ func TestChannelEntry(t *testing.T) {
 		}
 		if other.LastSeenTS != nil {
 			t.Errorf("last_seen_ts of another machine's unused key: got %s, want nil", fmtOptionalTS(other.LastSeenTS))
+		}
+	})
+
+	t.Run("using the machine's current key stamps that key only, not the removed key it replaced", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		oldKeyID := registerTestChannelKey(t, api, tok, testP256Key(t, 0x44))
+		removeTestChannelKey(t, api, oldKeyID)
+		key := testP256Key(t, 0x45)
+		keyID := registerTestChannelKey(t, api, tok, key)
+		before := float64(time.Now().Unix())
+
+		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+		resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusOK || body != `{"lifetime_secs":2592000}` {
+			t.Fatalf("want 200 {\"lifetime_secs\":2592000}, got %d %s", resp.StatusCode, body)
+		}
+		after := float64(time.Now().Unix() + 1)
+		got, err := api.dal.GetChannelClientKey(keyID)
+		if err != nil || got == nil {
+			t.Fatalf("current key: %+v (err %v)", got, err)
+		}
+		if got.LastSeenTS == nil || *got.LastSeenTS < before || *got.LastSeenTS > after {
+			t.Errorf("last_seen_ts of the current key: got %s, want unix seconds between %v and %v", fmtOptionalTS(got.LastSeenTS), before, after)
+		}
+		old, err := api.dal.GetChannelClientKey(oldKeyID)
+		if err != nil || old == nil {
+			t.Fatalf("removed key: %+v (err %v)", old, err)
+		}
+		if old.Status != "revoked" || old.LastSeenTS != nil {
+			t.Errorf("removed key: got status %s last_seen_ts %s, want revoked nil", old.Status, fmtOptionalTS(old.LastSeenTS))
 		}
 	})
 
@@ -204,8 +238,11 @@ func TestChannelEntry(t *testing.T) {
 		if _, err := tc.Read(make([]byte, 1)); err == nil || err.Error() != "remote error: tls: bad certificate" {
 			t.Errorf("unregistered key: want the server's bad-certificate alert, got %v", err)
 		}
-		if n, err := raw.Read(make([]byte, 1)); n != 0 || err != io.EOF {
-			t.Errorf("WebSocket after the refused handshake: want the server to close it (0, EOF), got (%d, %v)", n, err)
+		// The server may end the WebSocket with a close frame or by dropping
+		// the connection; either is a close. Only the read deadline running
+		// out means it stayed open.
+		if n, err := raw.Read(make([]byte, 1)); n != 0 || err == nil || errors.Is(err, context.Canceled) {
+			t.Errorf("WebSocket after the refused handshake: want the server to end it within 2s, got (%d, %v)", n, err)
 		}
 		want := "[channel] REFUSED handshake: client key 93ee3e6de5002858… is not registered\n" +
 			"[channel] http: TLS handshake error from pipe: client key 93ee3e6de5002858… is not registered\n"
