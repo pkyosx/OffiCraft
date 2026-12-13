@@ -141,7 +141,7 @@ In a browser, a relay can still read:
 In both cases, the server creates `channel-identity.key` when it starts and finds none while no machine or browser has joined yet, and enforce mode stays off until you turn it on.
 
 - **After an upgrade**, each machine joins by itself the first time its upgraded warden starts, without anything for you to do. A browser that is signed in joins the first time it loads the upgraded console, and a browser that signs in later joins right after signing in. Members that were already running keep their direct connection and show a yellow exclamation mark until they restart; a Refocus, a handover, or any later start moves them to the channel. Joining a new browser with your password while enforce mode is on becomes possible once you have signed in with your password after the upgrade (a passkey sign-in does not count): that sign-in prepares what the password join needs.
-- **On a new installation**, the server's own machine joins as its warden is installed, the browser you set the password in joins as soon as you are signed in, and each machine you add joins as it installs, when you copy its install command from a browser that has joined. Joining a new browser with your password works from the moment you set the password.
+- **On a new installation**, the server's own machine joins as its warden is installed, the browser you set the password in joins as soon as you are signed in, and each machine you add joins as it installs, when you copy its install command from a browser that has joined. A machine installed with the classic install command (the one a browser that has not joined is given) joins too, while enforce mode is off: by itself, the first time its warden starts, the same way as after an upgrade. Joining a new browser with your password works from the moment you set the password.
 
 ### Account security › Encrypted channel
 
@@ -159,6 +159,8 @@ Open it from the avatar menu › Account security › Encrypted channel; the men
 Removing a browser therefore does not keep out someone who holds that browser: while enforce mode is off, its sign-in still works, directly or after joining again. To keep out a browser that may be in someone else's hands, also create a new signing key and remove the old one, as described under "Signing keys", or turn on enforce mode.
 
 **Removing a machine**: its warden and the members running on it lose their connection, and the machine's old credential cannot register a new key. It comes back on the channel only when you run a new install command on that machine (Monitor › Machines › the machine's name › "Install", or "Reinstall" while it is online, from a browser that has joined); this works while enforce mode is on too. For the server's own machine, "Install" reinstalls it right away; once you have removed its key, only you can do that, and the assistant is refused. Until it is reinstalled, its warden stays offline, or, after a restart while enforce mode is off, uses the direct connection.
+
+Removing a machine does not cut its connections at once. The server refuses each new request with the removed key, but a connection that is already streaming, such as the live event connection of the warden or of a member, keeps going. The machine and its members can therefore still show as online for up to a few minutes; the warden notices the removal at its next request or connection and then stops reaching the server.
 
 ### Yellow and red marks
 
@@ -212,7 +214,7 @@ A browser that has not joined does not get the sign-in page while enforce mode i
 
 At most 3 browsers can wait for approval at a time, and a browser nobody approves within 15 minutes is removed and has to join again. Approval needs a browser that has already joined; with none left, turn enforce mode off on the server host, sign in once in a browser (that joins it), and turn enforce mode on again.
 
-Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, and again whenever you change the password in the console. After you reset the password with `ocserverd set-password` on the server host, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while enforce mode is off.
+Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, and again whenever you change the password in the console. `ocserverd set-password` on the server host takes effect when the server restarts. Until then the old password still signs in and still joins a browser; after the restart, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while enforce mode is off.
 
 A browser that has no Ed25519 keys, or cannot store its key, cannot join; while enforce mode is on, it cannot open the console.
 
