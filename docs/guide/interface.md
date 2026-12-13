@@ -663,7 +663,7 @@ For setup steps, see [Protect your studio](security.md).
 - **Server key fingerprint** — The beginning of the fingerprint of the server's public key. On a server that cannot use its identity key, the screen says "The encrypted channel is disabled on this server (no identity key)." instead.
 - **Joined machines and browsers** — Each with "Machine" or "Browser", its name, "Last used", and "Remove"; the browser you are using is marked "This browser". A machine whose key you removed is listed as "Removed — reinstall to rejoin".
 - **Members still on the old connection** — Members that connect directly, outside the encrypted channel.
-- **Turn on enforce mode…** — Opens the confirmation "Turn on enforce mode?", which lists the joined machines and browsers, what is still marked yellow and will be cut off, and what happens. Enforce mode cannot be turned off in the console, only with `ocserverd channel-enforce off` on the server host.
+- **Turn on enforce mode…** — Opens the confirmation "Turn on enforce mode?", which lists the joined machines and browsers, the machines that have not joined and the members still on the old connection (they will be cut off), and what happens. Enforce mode cannot be turned off in the console, only with `ocserverd channel-enforce off` on the server host.
 
 For what the encrypted channel protects and the steps around enforce mode, see [Protect your studio](security.md).
 

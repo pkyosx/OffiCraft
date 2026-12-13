@@ -1298,7 +1298,7 @@ export const zh = {
     enforceOffNote: "開啟後無法在主控台關閉，只能在 server 主機上執行 ocserverd channel-enforce off。",
     confirmTitle: "開啟強制模式？",
     confirmJoined: "已加入的機器與瀏覽器（不認得或不用的，先移除）：",
-    confirmYellow: "還帶黃色驚嘆號的（開啟後會連不上）：",
+    confirmYellow: "還沒加入的機器，以及還在舊連線上的成員（開啟後會連不上）：",
     confirmNone: "沒有",
     consequencesTitle: "開啟時會發生：",
     cRotate: "所有舊的登入憑證立刻失效，包括外洩過的。已加入機器上的成員會經加密通道重新取得，期間短暫重新連線。",

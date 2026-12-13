@@ -36,9 +36,17 @@ beforeEach(() => {
 describe("ChannelPanel", () => {
   it("lists live devices and confirms with the yellow list", async () => {
     const enable = vi.spyOn(api, "enableChannelEnforce").mockResolvedValue();
+    vi.mocked(api.getChannelStatus).mockResolvedValue({
+      ...structuredClone(STATUS),
+      keys: [
+        ...structuredClone(STATUS.keys),
+        { keyId: "ck-mj", kind: "machine", machineId: "m-joined", label: "box", status: "active",
+          fingerprint: "cc", createdTs: 1, lastSeenTs: null },
+      ],
+    });
     const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
     await waitFor(() => utils.getByTestId("channel-state"));
-    expect(utils.getByTestId("channel-state").textContent).toContain("已加入加密通道：1 個瀏覽器");
+    expect(utils.getByTestId("channel-state").textContent).toContain("已加入加密通道：1 台機器、1 個瀏覽器");
     expect(utils.getByTestId("channel-state").textContent).toContain("舊的直接連線仍可使用");
     expect(utils.queryByTestId("channel-key-ck-1")).not.toBeNull();
     expect(utils.queryByTestId("channel-key-ck-2")).toBeNull();
@@ -64,6 +72,44 @@ describe("ChannelPanel", () => {
     ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "開啟" }));
     await waitFor(() => expect(enable).toHaveBeenCalledTimes(1));
+  });
+
+  it("the confirmation lists the machines without a live key, not a red machine that still has its own", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue({
+      ...structuredClone(STATUS),
+      keys: [
+        ...structuredClone(STATUS.keys),
+        { keyId: "ck-mj", kind: "machine", machineId: "m-joined", label: "box", status: "active",
+          fingerprint: "cc", createdTs: 1, lastSeenTs: null },
+        { keyId: "ck-md", kind: "machine", machineId: "m-dup", label: "dup", status: "active",
+          fingerprint: "dd", createdTs: 1, lastSeenTs: null },
+        { keyId: "ck-mg", kind: "machine", machineId: "m-gone", label: "gone", status: "revoked",
+          fingerprint: "ee", createdTs: 1, lastSeenTs: null },
+      ],
+      machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict", "m-lost": "conflict", "m-gone": "key_removed" },
+    });
+    const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+    fireEvent.click(await utils.findByTestId("channel-enforce-on"));
+    const dialog = utils.getByTestId("channel-enforce-confirm");
+    const list = within(dialog).getByTestId("channel-enforce-confirm-yellow");
+    expect(list.previousElementSibling?.textContent).toBe("還沒加入的機器，以及還在舊連線上的成員（開啟後會連不上）：");
+    expect(Array.from(list.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+      "機器 · m-new", "機器 · m-lost", "機器 · m-gone", "a-legacy",
+    ]);
+  });
+
+  it("under English, the confirmation names who will be cut off", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+      fireEvent.click(await utils.findByTestId("channel-enforce-on"));
+      const list = within(utils.getByTestId("channel-enforce-confirm")).getByTestId("channel-enforce-confirm-yellow");
+      expect(list.previousElementSibling?.textContent).toBe(
+        "Machines that have not joined and members still on the old connection (they will be cut off):",
+      );
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 
   it("under English, the confirmation says what happens in English", async () => {

@@ -58,9 +58,9 @@ export function ChannelPanel() {
     ),
   ].filter((id) => !machinesWithLiveKey.has(id) && status?.machines[id] !== undefined);
   const removeTarget = liveKeys.find((k) => k.keyId === confirmRemove);
-  const notJoined = Object.entries(status?.machines ?? {})
-    .filter(([, s]) => s !== "joined")
-    .map(([id]) => id);
+  // By key, not by mark: a machine marked red for a stranger's key still
+  // works on its own live key, and enforce mode does not cut it off.
+  const notJoined = Object.keys(status?.machines ?? {}).filter((id) => !machinesWithLiveKey.has(id));
   const legacy = status?.legacyMemberIds ?? [];
   const joined = status ? channelJoinedCounts(status) : { machines: 0, browsers: 0 };
 

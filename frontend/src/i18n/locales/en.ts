@@ -1201,7 +1201,7 @@ export const en: Dict = {
     enforceOffNote: "Once on, it cannot be turned off from the console, only by running ocserverd channel-enforce off on the server host.",
     confirmTitle: "Turn on enforce mode?",
     confirmJoined: "Joined machines and browsers (remove any you don't recognise or no longer use):",
-    confirmYellow: "Still marked yellow (they will be cut off):",
+    confirmYellow: "Machines that have not joined and members still on the old connection (they will be cut off):",
     confirmNone: "None",
     consequencesTitle: "What happens:",
     cRotate: "Every old sign-in credential stops working at once, including leaked ones. Members on joined machines get new ones through the channel and reconnect briefly.",

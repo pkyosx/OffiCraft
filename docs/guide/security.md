@@ -169,7 +169,7 @@ Removing a browser therefore does not keep out someone who holds that browser: w
 
 ### Enforce mode
 
-**Before turning it on**, "Turn on enforce mode…" opens a confirmation that lists the joined machines and browsers, and the machines and members still marked yellow, which will be cut off. Use it to:
+**Before turning it on**, "Turn on enforce mode…" opens a confirmation that lists the joined machines and browsers, and, as "Machines that have not joined and members still on the old connection (they will be cut off):", the machines with no valid key of their own (marked yellow, or red when their own key was the one refused) and the members still marked yellow. A machine marked red whose own key is still valid is not in that list, because it keeps working. Use it to:
 
 1. Check every joined machine and browser in the list, and remove any you do not recognize or no longer use (close the confirmation and press "Remove" next to it in Account security › Encrypted channel).
 2. Make sure each machine you still use has joined. A machine that has not joined, for example one that is switched off and has not upgraded yet, cannot connect afterwards until you reinstall it with a new install command from a browser that has joined.
