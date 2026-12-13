@@ -127,14 +127,10 @@ test.describe('B7 · chat attachments — send/receive round-trip', () => {
 
     const img = page.locator(`.chat__msg-image[src*="${png.id}"]`);
     await expect(img, 'the image attachment must render as an inline thumbnail').toBeVisible();
-    const src = await img.getAttribute('src');
-    expect(src, 'the thumbnail src must hit the gated blob route').toContain('/api/chat/attachment/');
-    expect(src, 'the thumbnail src must be marked for the worker to sign (oc_auth=worker)').toContain(
-      'oc_auth=worker',
-    );
-    expect(src, 'the joined console must not write the owner credential into the thumbnail src').not.toContain(
-      'token=',
-    );
+    expect(
+      await img.getAttribute('src'),
+      'the thumbnail src is the gated blob route marked for the worker to sign, with no credential in it',
+    ).toBe(`/api/chat/attachment/${png.id}?oc_auth=worker`);
     // naturalWidth > 0 ⇒ the gated blob REALLY loaded (a 401 leaves a broken img).
     await expect
       .poll(async () => img.evaluate((el) => el.naturalWidth), {
@@ -152,16 +148,10 @@ test.describe('B7 · chat attachments — send/receive round-trip', () => {
     await chip.click();
     const dl = page.locator('a.md-preview__download');
     await expect(dl, 'the overlay must offer the download link').toBeVisible();
-    const href = await dl.getAttribute('href');
-    expect(href, 'the download href must hit the gated blob route').toContain(
-      `/api/chat/attachment/${zip.id}`,
-    );
-    expect(href, 'the download href must be marked for the worker to sign (oc_auth=worker)').toContain(
-      'oc_auth=worker',
-    );
-    expect(href, 'the joined console must not write the owner credential into the download href').not.toContain(
-      'token=',
-    );
+    expect(
+      await dl.getAttribute('href'),
+      'the download href is the gated blob route marked for the worker to sign, with no credential in it',
+    ).toBe(`/api/chat/attachment/${zip.id}?oc_auth=worker`);
     expect(
       await dl.getAttribute('download'),
       'the download must save under the stored filename',
