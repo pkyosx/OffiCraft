@@ -28,6 +28,10 @@ const (
 
 	channelRequiredCode = "channel_required"
 	channelRequiredMsg  = "this station only accepts requests through the encrypted channel"
+	// The machine-readable mark of this refusal, as X-OC-Auth-Refusal is for the
+	// superseded agent: the body's code should follow the status like every
+	// other error, and clients read this header instead.
+	channelRequiredHeader = "X-OC-Channel-Required"
 )
 
 func loadShareRetainedKeys(d *DAL) ([]signingKey, error) {
@@ -228,9 +232,12 @@ func (e *channelEnforceState) set(on bool) {
 }
 
 // directAllowedUnderEnforce is the complete list of what a direct (not
-// through the channel) request may still reach while enforce mode is on.
-// Everything on it carries no credential or carries its own (share sig,
-// webhook secret, first-run claim code).
+// through the channel) request may still reach while enforce mode is on:
+// public reads (probes, binaries, console files, the channel entry itself),
+// or requests that carry their own proof (share sig, webhook secret, first-run
+// claim code, the password join's OPAQUE messages).
+// ⚠️ Every GET outside /api/ passes: a credentialed route added outside /api/
+// would be reachable directly under enforce mode.
 func directAllowedUnderEnforce(r *http.Request) bool {
 	p := r.URL.Path
 	switch r.Method + " " + p {
@@ -286,6 +293,7 @@ func channelEnforceGate(st *channelEnforceState, next http.Handler) http.Handler
 }
 
 func writeChannelRequired(w http.ResponseWriter, status int) {
+	w.Header().Set(channelRequiredHeader, "1")
 	writeJSON(w, status, map[string]map[string]string{
 		"error": {"code": channelRequiredCode, "message": channelRequiredMsg},
 	})
@@ -403,13 +411,13 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 	if s.channelEnforce != nil {
 		s.channelEnforce.turnedOn()
 	}
-	now := time.Now().Unix()
-	token, err := mintJWT(wireOwnerID, "owner", s.ownerTokenTTL, s.keys.signingSecret(), now, "")
+	ttl := s.ownerTokenTTLValue()
+	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true, Token: token, ExpiresIn: s.ownerTokenTTL})
+	writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true, Token: token, ExpiresIn: ttl})
 }
 
 func (s *apiServer) HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request, keyId string) {
@@ -467,8 +475,8 @@ Like every ocserverd subcommand it acts on the station whose configuration it
 reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
 OC_CONFIG to this station's configuration file.`
 
-// cmdChannelEnforce: the host-side switch. `on` does exactly what the API
-// does; `off` exists only here.
+// cmdChannelEnforce: the host-side switch. `on` writes what the API writes; the
+// running serve picks it up at its next recheck. `off` exists only here.
 func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) int {
 	action := "status"
 	switch {

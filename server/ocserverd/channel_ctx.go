@@ -3,8 +3,9 @@ package main
 import (
 	"context"
 	"net/http"
-	"sync"
 	"time"
+
+	"ocserverd/txguard"
 )
 
 // channelPeer says a request arrived decrypted out of the encrypted channel
@@ -45,7 +46,7 @@ type transportObservation struct {
 }
 
 type transportTracker struct {
-	mu   sync.Mutex
+	mu   txguard.Mutex
 	last map[string]transportObservation
 }
 

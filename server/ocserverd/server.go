@@ -596,6 +596,12 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	// strand every machine that has not joined.
 	if id, err := loadStationChannelIdentity(dbPath, dal); err != nil {
 		fmt.Fprintf(out, "[ocserverd] ERROR: encrypted channel disabled: %v\n", err)
+		if on, _ := readChannelEnforce(dal); on {
+			fmt.Fprintf(out, "[ocserverd] ERROR: enforce mode is on and the encrypted channel is disabled: "+
+				"only the enforce allow-list (health, version, console page, share links) can reach this station. "+
+				"Put %s back and restart; or run `ocserverd channel-enforce off` on this host, which lets direct "+
+				"connections in again unencrypted.\n", channelIdentityPathFor(dbPath))
+		}
 	} else {
 		api.channelID = id
 		api.channel = newChannelGateway(api)

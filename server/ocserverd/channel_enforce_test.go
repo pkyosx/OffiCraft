@@ -361,6 +361,21 @@ func TestChannelEnforceGate(t *testing.T) {
 		}
 	})
 
+	t.Run("the refusal is marked by a header", func(t *testing.T) {
+		for path, want := range map[string]int{"/api/members": http.StatusForbidden, "/api/events": http.StatusConflict} {
+			req, _ := http.NewRequest("GET", js.srv.URL+path, nil)
+			req.Header.Set("Authorization", "Bearer "+fresh)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != want || resp.Header.Get("X-OC-Channel-Required") != "1" {
+				t.Errorf("direct GET %s: want %d with X-OC-Channel-Required: 1, got %d %q", path, want, resp.StatusCode, resp.Header.Get("X-OC-Channel-Required"))
+			}
+		}
+	})
+
 	t.Run("an old listener's event stream gets the 409 it ends itself on", func(t *testing.T) {
 		if code, body := js.call(t, "GET", "/api/events", oldAgent, false); code != http.StatusConflict || body != channelRequiredBody {
 			t.Errorf("direct GET /api/events: want 409 %s, got %d %s", channelRequiredBody, code, body)
