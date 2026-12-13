@@ -46,6 +46,12 @@ function failure(message: string, kind?: string) {
   return Object.assign(new Error(message), kind ? { kind } : {});
 }
 
+/** What only the browser sets on a request: a navigation and the referrer it computed. */
+interface SentAs {
+  mode?: "navigate";
+  referrer?: string;
+}
+
 interface Harness {
   idb: FakeIndexedDb;
   programs: Program[];
@@ -53,7 +59,7 @@ interface Harness {
   instantiate: ReturnType<typeof vi.fn>;
   pages: { id: string; postMessage: ReturnType<typeof vi.fn> }[];
   /** What the worker answered, or "browser" when it left the request to the browser. */
-  request: (url: string, init?: RequestInit) => Promise<Response | "browser">;
+  request: (url: string, init?: RequestInit, sentAs?: SentAs) => Promise<Response | "browser">;
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
 }
 
@@ -143,10 +149,12 @@ function loadWorker({ joined = true }: { joined?: boolean } = {}): Harness {
     network,
     instantiate,
     pages,
-    request: async (url, init) => {
+    request: async (url, init, sentAs = {}) => {
       let answer: Promise<Response> | null = null;
+      const request = new Request(new URL(url, ORIGIN), init);
+      for (const [k, v] of Object.entries(sentAs)) Object.defineProperty(request, k, { value: v });
       handlers.fetch({
-        request: new Request(new URL(url, ORIGIN), init),
+        request,
         clientId: "page-1",
         respondWith: (p: Promise<Response>) => {
           answer = p;
@@ -223,6 +231,15 @@ describe("which requests the worker carries, and how", () => {
     ]);
   });
 
+  it("the page's own Authorization header is kept, not replaced by the worker's credential", async () => {
+    const sw = loadWorker();
+    await sw.message({ type: "ping", credential: "credential-from-ping" });
+    await sw.request("/api/chat/attachment/at-1?oc_auth=worker", { headers: { Authorization: "Bearer page-token" } });
+    expect(sw.programs[0].api.fetch.mock.calls).toEqual([
+      ["GET", "/api/chat/attachment/at-1", [["authorization", "Bearer page-token"]], null],
+    ]);
+  });
+
   it("a stream that hands over an empty chunk keeps going to the end", async () => {
     const sw = loadWorker();
     await sw.request("/api/warm-up");
@@ -230,6 +247,61 @@ describe("which requests the worker carries, and how", () => {
       status: 200, statusText: "OK", headers: [], body: bodyOf("", "first ", "", "second"),
     });
     expect(await described(await sw.request("/api/events"))).toEqual({ status: 200, channel: "1", body: "first second" });
+  });
+});
+
+describe("a marked URL gets the owner credential only for a read the console started", () => {
+  const ATTACHMENT = "/api/chat/attachment/at-1?oc_auth=worker";
+
+  it("a tab the console opens on a download link (Ctrl/Cmd/Shift+click) gets it", async () => {
+    const sw = loadWorker();
+    await sw.message({ type: "ping", credential: "credential-from-ping" });
+    await sw.request(ATTACHMENT, {}, { mode: "navigate", referrer: `${ORIGIN}/#office/chat/m-1` });
+    expect(sw.programs[0].api.fetch.mock.calls).toEqual([
+      ["GET", "/api/chat/attachment/at-1", [["authorization", "Bearer credential-from-ping"]], null],
+    ]);
+  });
+
+  it.each([
+    ["a form on another site", { mode: "navigate", referrer: "https://elsewhere.example/" }],
+    ["a page that sent no referrer", { mode: "navigate", referrer: "" }],
+    ["the console itself", {}],
+  ] as const)("a POST from %s goes without it", async (_from, sentAs) => {
+    const sw = loadWorker();
+    await sw.message({ type: "ping", credential: "credential-from-ping" });
+    await sw.request("/api/channel/enforce?oc_auth=worker", { method: "POST", body: '{"enabled":"x=y"}' }, sentAs);
+    expect(sw.programs[0].api.fetch.mock.calls).toEqual([
+      [
+        "POST",
+        "/api/channel/enforce",
+        [["content-type", "text/plain;charset=UTF-8"]],
+        new TextEncoder().encode('{"enabled":"x=y"}'),
+      ],
+    ]);
+  });
+
+  it.each([
+    ["another site", "https://elsewhere.example/"],
+    ["a site whose address starts like this one", "https://station.test.elsewhere.example/"],
+    ["a page that sent no referrer", ""],
+  ])("a GET navigation from %s goes without it", async (_from, referrer) => {
+    const sw = loadWorker();
+    await sw.message({ type: "ping", credential: "credential-from-ping" });
+    const r = await sw.request(ATTACHMENT, {}, { mode: "navigate", referrer });
+    expect(await described(r)).toEqual({ status: 200, channel: "1", body: "through the channel: /api/chat/attachment/at-1" });
+    expect(sw.programs[0].api.fetch.mock.calls).toEqual([["GET", "/api/chat/attachment/at-1", [], null]]);
+  });
+
+  it("before joining it is sent directly as it came, without the credential", async () => {
+    const sw = loadWorker({ joined: false });
+    await sw.message({ type: "ping", credential: "credential-from-ping" });
+    expect(await described(await sw.request(ATTACHMENT))).toEqual({ status: 200, channel: null, body: "sent directly" });
+    const sent = sw.network.mock.calls.map(([req]) => {
+      const r = req as Request;
+      return { url: r.url, authorization: r.headers.get("authorization") };
+    });
+    expect(sent).toEqual([{ url: `${ORIGIN}${ATTACHMENT}`, authorization: null }]);
+    expect(sw.pages.map((p) => p.postMessage.mock.calls)).toEqual([[], []]);
   });
 });
 
@@ -288,6 +360,17 @@ describe("a joined browser's request is refused, never sent directly, when the c
     expect(sw.pages[0].postMessage.mock.calls).toEqual([
       [{ type: "channel-broken", reason: "key_refused", detail: "the station refused this browser's key" }],
     ]);
+  });
+
+  it("after the key is reloaded, a new refusal is told again", async () => {
+    const sw = loadWorker();
+    await sw.request("/api/warm-up");
+    sw.programs[0].api.fetch.mockRejectedValue(failure("the station refused this browser's key", "key_refused"));
+    await sw.request("/api/tasks");
+    await sw.message({ type: "reload-key" }, "page-2");
+    await sw.request("/api/tasks");
+    const refused = { type: "channel-broken", reason: "key_refused", detail: "the station refused this browser's key" };
+    expect(sw.pages[0].postMessage.mock.calls).toEqual([[refused], [{ type: "channel-joined" }], [refused]]);
   });
 });
 

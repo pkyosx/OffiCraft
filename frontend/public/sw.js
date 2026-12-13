@@ -280,6 +280,24 @@ async function credentialFor(clientId) {
   return cred;
 }
 
+// 🔴 Whether a marked URL gets the owner credential: only a read the console
+// itself started. Any other site can send this origin a navigation (a form
+// posting to /api/...?oc_auth=worker), and the worker would make it the
+// owner's. For a navigation the referrer the browser computed is the one
+// origin signal a worker sees (Sec-Fetch-Site is added after the worker); a
+// site can blank it or cut it to its own origin, never make it this one. A
+// request that is not a navigation reaches this worker only from a page it
+// controls.
+function consoleRead(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (request.mode !== "navigate") return true;
+  try {
+    return new URL(request.referrer).origin === ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
 async function viaChannel(request, layer, clientId) {
   const url = new URL(request.url);
   const body =
@@ -291,7 +309,7 @@ async function viaChannel(request, layer, clientId) {
   });
   if (url.searchParams.has(WORKER_AUTH_PARAM)) {
     url.searchParams.delete(WORKER_AUTH_PARAM);
-    const cred = request.headers.has("authorization") ? null : await credentialFor(clientId);
+    const cred = request.headers.has("authorization") || !consoleRead(request) ? null : await credentialFor(clientId);
     if (cred) hdrs.push(["authorization", `Bearer ${cred}`]);
   }
   let r;
