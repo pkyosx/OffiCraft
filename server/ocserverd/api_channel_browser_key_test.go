@@ -1,73 +1,98 @@
 package main
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"testing"
-	"time"
 )
 
 const browserKeyPath = "/api/channel/browser-key"
 
-func TestBrowserChannelKeyOwnerJoinsThenTheChannelAcceptsTheEd25519Key(t *testing.T) {
-	srv, api := channelGatewayStack(t)
-	owner, err := mintJWT(wireOwnerID, "owner", 3600, api.keys.signingSecret(), time.Now().Unix(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	spki, _ := x509.MarshalPKIXPublicKey(pub)
-	b64 := base64.StdEncoding.EncodeToString(spki)
+// The SPKI of the Ed25519 key whose seed is 32 bytes of 0x23, computed with
+// openssl outside this code; its fingerprint is in channel_enforce_test.go.
+const testBrowserSPKI23 = "MCowBQYDK2VwAyEAdPhc2jTRwnxGIUhHMekVecPZxs/A2UsoGqEekWIFiqk="
 
-	code, body := revokeCall(t, "POST", srv.URL+browserKeyPath, owner, `{"public_key":"`+b64+`","label":"Firefox on Mac"}`)
-	if code != http.StatusOK {
-		t.Fatalf("owner registration: want 200, got %d %s", code, body)
+func TestHandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(t *testing.T) {
+	register := func(t *testing.T, js joinedStation, token, body string) (int, string, channelBrowserKeyResultDTO) {
+		t.Helper()
+		code, raw := revokeCall(t, "POST", js.srv.URL+browserKeyPath, token, body)
+		var res channelBrowserKeyResultDTO
+		_ = json.Unmarshal([]byte(raw), &res)
+		return code, raw, res
 	}
-	var res channelBrowserKeyResultDTO
-	if err := json.Unmarshal([]byte(body), &res); err != nil {
-		t.Fatal(err)
-	}
-	if res.Status != "active" || res.ServerFingerprint != channelKeyFingerprint(api.channelID.spki) ||
-		res.ServerPublicKey != base64.StdEncoding.EncodeToString(api.channelID.spki) {
-		t.Fatalf("unexpected result %+v", res)
-	}
-	k, _ := api.dal.GetChannelClientKey(res.KeyID)
-	if k == nil || k.Kind != channelKeyKindBrowser || k.MachineID != "" || k.Label != "Firefox on Mac" {
-		t.Fatalf("stored key %+v, want a browser key with the label", k)
+	wantResult := func(keyID string) string {
+		return `{"key_id":"` + keyID + `","server_fingerprint":"` + testServerFingerprint +
+			`","server_public_key":"` + testChannelServerPublicKey + `","status":"active"}`
 	}
 
-	code, body = revokeCall(t, "POST", srv.URL+browserKeyPath, owner, `{"public_key":"`+b64+`"}`)
-	var again channelBrowserKeyResultDTO
-	_ = json.Unmarshal([]byte(body), &again)
-	if code != http.StatusOK || again.KeyID != res.KeyID {
-		t.Fatalf("same key again: want 200 with key %s, got %d %s", res.KeyID, code, body)
-	}
+	t.Run("the owner registers a key, the same key again is the same row, and the channel accepts it", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		code, body, res := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`","label":"Firefox on Mac"}`)
+		if !keyIDPattern.MatchString(res.KeyID) || code != http.StatusOK || body != wantResult(res.KeyID) {
+			t.Fatalf("owner registration: want 200 %s, got %d %s", wantResult("ck-<12 hex>"), code, body)
+		}
+		if code, body, _ := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`); code != http.StatusOK || body != wantResult(res.KeyID) {
+			t.Fatalf("same key again: want 200 %s, got %d %s", wantResult(res.KeyID), code, body)
+		}
+		if code, body := channelCall(t, js.channelClientFor(t, 0x23), "GET", loginProtectionPath, owner, ""); code != http.StatusOK ||
+			body != `{"mfa_enrolled":false,"passkey_count":0}` {
+			t.Fatalf("through the channel with the new key: want 200, got %d %s", code, body)
+		}
+		code, body = channelCall(t, js.browser, "GET", "/api/channel/status", owner, "")
+		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
+			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
+			`{"created_ts":0,"fingerprint":"14eb5bb3fa5eb74c55492e70a455ed7b273870acde8061a142d896a8f6ca6884","key_id":"` + res.KeyID + `","kind":"browser","label":"Firefox on Mac","last_seen_ts":null,"machine_id":null,"status":"active"}` +
+			`],"machines":[{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
+		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
+			t.Errorf("status after registration: want 200 %s, got %d %s", want, code, body)
+		}
+	})
 
-	c := channelClient(t, srv.URL, priv, api.channelID.spki)
-	if code, body := channelCall(t, c, "GET", "/api/auth/status", owner, ""); code != http.StatusOK {
-		t.Fatalf("through the channel with the browser key: want 200, got %d %s", code, body)
-	}
+	t.Run("a removed key cannot be registered again", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		_, _, res := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
+		if code, body := js.call(t, "POST", "/api/channel/keys/"+res.KeyID+"/remove", owner, false); code != http.StatusOK {
+			t.Fatalf("remove: %d %s", code, body)
+		}
+		code, body, _ := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
+		want := `{"error":{"code":"conflict","message":"` + channelBrowserKeyRefusedMsg + `"}}`
+		if code != http.StatusConflict || body != want {
+			t.Errorf("re-registering a removed key: want 409 %s, got %d %s", want, code, body)
+		}
+	})
 
-	if _, err := api.dal.SetChannelClientKeyStatus(res.KeyID, channelKeyStatusRevoked); err != nil {
-		t.Fatal(err)
-	}
-	if code, body := revokeCall(t, "POST", srv.URL+browserKeyPath, owner, `{"public_key":"`+b64+`"}`); code != http.StatusConflict {
-		t.Fatalf("re-registering a removed key: want 409, got %d %s", code, body)
-	}
+	t.Run("only the owner may register", func(t *testing.T) {
+		js := newJoinedStation(t)
+		admin := js.putAdminAgent(t, "a-admin")
+		warden := putTestWarden(t, js.api, "m-box")
+		for _, c := range []struct{ name, token, want string }{
+			{"admin agent", admin, ownerOnlyBody},
+			{"warden", warden, ownerOnlyBody},
+			{"anonymous", "", `{"error":{"code":"unauthorized","message":"missing credentials"}}`},
+		} {
+			code, body, _ := register(t, js, c.token, `{"public_key":"`+testBrowserSPKI23+`"}`)
+			wantCode := http.StatusForbidden
+			if c.token == "" {
+				wantCode = http.StatusUnauthorized
+			}
+			if code != wantCode || body != c.want {
+				t.Errorf("%s: want %d %s, got %d %s", c.name, wantCode, c.want, code, body)
+			}
+		}
+		code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), "")
+		if code != http.StatusOK || len(decodeStatus(t, body).Keys) != 1 {
+			t.Errorf("after the refused registrations only the joined browser is listed: got %d %s", code, body)
+		}
+	})
 }
 
-func TestBrowserChannelKeyIsOwnerOnly(t *testing.T) {
-	srv, api := channelGatewayStack(t)
-	tok := putTestWarden(t, api, "m-box")
-	b64 := newTestChannelKey(t)
-	if code, body := revokeCall(t, "POST", srv.URL+browserKeyPath, tok, `{"public_key":"`+b64+`"}`); code != http.StatusForbidden {
-		t.Fatalf("warden: want 403, got %d %s", code, body)
+func decodeStatus(t *testing.T, body string) channelStatusDTO {
+	t.Helper()
+	var st channelStatusDTO
+	if err := json.Unmarshal([]byte(body), &st); err != nil {
+		t.Fatalf("decode %s: %v", body, err)
 	}
-	if code, _ := revokeCall(t, "POST", srv.URL+browserKeyPath, "", `{"public_key":"`+b64+`"}`); code != http.StatusUnauthorized {
-		t.Fatalf("anonymous: want 401, got %d", code)
-	}
+	return st
 }
