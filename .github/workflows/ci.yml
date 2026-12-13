@@ -194,9 +194,11 @@ jobs:
         with:
           go-version: '1.26.11'
           check-latest: false
-          # Only server/ocserverd has third-party deps (hence a go.sum); the
-          # cli/ modules are stdlib-only. setup-go errors on an unresolved path.
-          cache-dependency-path: server/ocserverd/go.sum
+          # Every go.sum in the repo; setup-go errors on an unresolved path.
+          cache-dependency-path: |
+            server/ocserverd/go.sum
+            cli/ocwarden/go.sum
+            frontend/channelwasm/go.sum
       - run: bash bin/run-checks.sh --lane "${{ github.job }}"
 
   # ---------------------------------------------------------------------------
@@ -269,6 +271,13 @@ jobs:
           check-latest: false
           cache: npm
           cache-dependency-path: frontend/package-lock.json
+      # `npm run build` compiles the browser's channel client from Go before
+      # vite; same pins as the other cells.
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.11'
+          check-latest: false
+          cache-dependency-path: frontend/channelwasm/go.sum
       - run: bash bin/run-checks.sh --lane "${{ github.job }}"
 
   # ---------------------------------------------------------------------------

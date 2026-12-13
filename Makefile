@@ -153,6 +153,8 @@ build-go:
 	  echo "[build-go] go build $$dir"; \
 	  (cd "$$dir" && "$$GO" build -o "$$binary" .); \
 	done; \
+	echo "[build-go] go build frontend/channelwasm (js/wasm)"; \
+	(cd frontend/channelwasm && GOOS=js GOARCH=wasm "$$GO" build -o /dev/null .); \
 	$(DONE)
 
 # A host's own build, vet and test see only its own GOOS/GOARCH, so a file that
@@ -695,7 +697,7 @@ test-go: build-embed-assets
 	limit_s="$$(dur_s "$(GO_TEST_TIMEOUT)" GO_TEST_TIMEOUT)"; \
 	warn_s="$$(dur_s "$(GO_TEST_TOTAL_WARN)" GO_TEST_TOTAL_WARN)"; \
 	total=0; \
-	for gomod in cli/*/go.mod server/*/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod frontend/channelwasm/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  echo "[test-go] go test -count=1 -timeout $(GO_TEST_TIMEOUT) $$dir"; \
