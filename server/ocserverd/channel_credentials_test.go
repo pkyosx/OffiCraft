@@ -90,7 +90,7 @@ func TestChannelMachineCredentialRecoversAWardenAfterEnforce(t *testing.T) {
 	}
 
 	// Direct: refused by the enforce gate while on…
-	code, body = st.call(t, "POST", "/api/channel/machine-credential", res.Token, false)
+	code, body = st.call(t, "POST", "/api/channel/machine-credential", res.Token)
 	if code != http.StatusForbidden || body != channelRequiredBody {
 		t.Errorf("direct machine-credential under enforce: want 403 %s, got %d %s", channelRequiredBody, code, body)
 	}
@@ -100,7 +100,7 @@ func TestChannelMachineCredentialRecoversAWardenAfterEnforce(t *testing.T) {
 	}
 	st.api.channelEnforce.set(false)
 	for _, path := range []string{"/api/channel/machine-credential", "/api/channel/member-credential"} {
-		code, body = st.call(t, "POST", path, res.Token, false)
+		code, body = st.call(t, "POST", path, res.Token)
 		want := conflictBody("this credential is only issued through the encrypted channel")
 		if code != http.StatusConflict || strings.TrimSpace(body) != want {
 			t.Errorf("direct %s with enforce off: want 409 %s, got %d %s", path, want, code, body)
@@ -119,8 +119,8 @@ func TestChannelCredentialRoutesRefuseBrowserRevokedAndConflictedKeys(t *testing
 
 	// Browser key: a joined browser is not a machine.
 	bkey := newTestP256Key(t)
-	code, body := postViaChannelSeam(t, st, "/api/channel/browser-key", st.ownerToken(t),
-		`{"public_key":"`+encodeTestPublicKey(t, &bkey.PublicKey)+`"}`, false)
+	code, body := postDirect(t, st, "/api/channel/browser-key", st.ownerToken(t),
+		`{"public_key":"`+encodeTestPublicKey(t, &bkey.PublicKey)+`"}`)
 	if code != http.StatusOK {
 		t.Fatalf("register a browser key: want 200, got %d %s", code, body)
 	}

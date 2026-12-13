@@ -15,12 +15,6 @@ import (
 	"time"
 )
 
-// testViaChannelHeader stands in for the channel gateway in tests that have
-// not moved to the real channel entry yet: the wrapper turns it into the
-// context marker the real gateway sets after the TLS handshake. Production
-// has no such header.
-const testViaChannelHeader = "X-Test-Via-Channel"
-
 type enforceStack struct {
 	srv    *httptest.Server
 	api    *apiServer
@@ -45,12 +39,7 @@ func newEnforceStack(t *testing.T) enforceStack {
 		t.Fatalf("buildAPIHandler: %v", err)
 	}
 	api.loopback = h
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get(testViaChannelHeader) == "1" {
-			r = r.WithContext(withChannelPeer(r.Context(), channelPeer{KeyID: "ck-test", KeyKind: channelKeyKindBrowser}))
-		}
-		h.ServeHTTP(w, r)
-	}))
+	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return enforceStack{srv: srv, api: api, dal: dal, dbPath: dbPath}
 }
@@ -64,7 +53,8 @@ func (st enforceStack) ownerToken(t *testing.T) string {
 	return tok
 }
 
-func (st enforceStack) call(t *testing.T, method, path, token string, viaChannel bool) (int, string) {
+// call is a direct request, not through the channel.
+func (st enforceStack) call(t *testing.T, method, path, token string) (int, string) {
 	t.Helper()
 	req, err := http.NewRequest(method, st.srv.URL+path, strings.NewReader(""))
 	if err != nil {
@@ -72,9 +62,6 @@ func (st enforceStack) call(t *testing.T, method, path, token string, viaChannel
 	}
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if viaChannel {
-		req.Header.Set(testViaChannelHeader, "1")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -243,7 +230,7 @@ const (
 func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 	t.Run("from a direct connection it is refused and enforce stays off", func(t *testing.T) {
 		js := newJoinedStation(t)
-		code, body := js.call(t, "POST", "/api/channel/enforce", js.signInDirect(t), false)
+		code, body := js.call(t, "POST", "/api/channel/enforce", js.signInDirect(t))
 		want := `{"error":{"code":"conflict","message":"turn enforce mode on from a browser that has joined the encrypted channel, ` +
 			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out\"}}"
 		if code != http.StatusConflict || body != want {
@@ -291,10 +278,10 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		js := newJoinedStation(t)
 		tok := js.turnOnThroughChannel(t, js.signInDirect(t))
 		js.turnOnThroughChannel(t, tok)
-		if code, body := js.call(t, "GET", "/api/auth/status", "", false); code != http.StatusOK {
+		if code, body := js.call(t, "GET", "/api/auth/status", ""); code != http.StatusOK {
 			t.Fatalf("allow-listed probe: %d %s", code, body)
 		}
-		if code, body := js.call(t, "GET", "/api/members", tok, false); code != http.StatusForbidden || body != channelRequiredBody {
+		if code, body := js.call(t, "GET", "/api/members", tok); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("direct request after a second press: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: on\n" {
@@ -326,7 +313,7 @@ func TestChannelEnforceGate(t *testing.T) {
 	shareSig := shareSigForRing(js.api.keys, "att-0000000000000000")
 	before := map[string]string{}
 	for _, p := range []string{"/api/health", "/api/version", "/health", "/version"} {
-		code, body := js.call(t, "GET", p, "", false)
+		code, body := js.call(t, "GET", p, "")
 		before[p] = fmt.Sprintf("%d %s", code, body)
 	}
 	fresh := js.turnOnThroughChannel(t, owner)
@@ -341,7 +328,7 @@ func TestChannelEnforceGate(t *testing.T) {
 			{"old install script", "GET", "/install.sh?code=x", ""},
 			{"password-join status", "GET", "/api/channel/join/status", fresh},
 		} {
-			if code, body := js.call(t, c.method, c.path, c.token, false); code != http.StatusForbidden || body != channelRequiredBody {
+			if code, body := js.call(t, c.method, c.path, c.token); code != http.StatusForbidden || body != channelRequiredBody {
 				t.Errorf("%s: %s %s want 403 %s, got %d %s", c.name, c.method, c.path, channelRequiredBody, code, body)
 			}
 		}
@@ -373,7 +360,7 @@ func TestChannelEnforceGate(t *testing.T) {
 
 	t.Run("while the switch cannot be read, a station that was closed stays closed", func(t *testing.T) {
 		unreadableSettings(t, js.dal)
-		if code, body := js.call(t, "GET", "/api/members", fresh, false); code != http.StatusForbidden || body != channelRequiredBody {
+		if code, body := js.call(t, "GET", "/api/members", fresh); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("direct with the switch unreadable: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 	})
@@ -412,38 +399,38 @@ func TestChannelEnforceGate(t *testing.T) {
 	})
 
 	t.Run("an old listener's event stream gets the 409 it ends itself on", func(t *testing.T) {
-		if code, body := js.call(t, "GET", "/api/events", oldAgent, false); code != http.StatusConflict || body != channelRequiredBody {
+		if code, body := js.call(t, "GET", "/api/events", oldAgent); code != http.StatusConflict || body != channelRequiredBody {
 			t.Errorf("direct GET /api/events: want 409 %s, got %d %s", channelRequiredBody, code, body)
 		}
 	})
 
 	t.Run("the allow list answers as with enforce off", func(t *testing.T) {
 		for p, want := range before {
-			code, body := js.call(t, "GET", p, "", false)
+			code, body := js.call(t, "GET", p, "")
 			if got := fmt.Sprintf("%d %s", code, body); got != want {
 				t.Errorf("direct GET %s: want %s, got %s", p, want, got)
 			}
 		}
-		if code, body := js.call(t, "GET", "/api/auth/status", "", false); code != http.StatusOK ||
+		if code, body := js.call(t, "GET", "/api/auth/status", ""); code != http.StatusOK ||
 			body != `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":""}` {
 			t.Errorf("direct GET /api/auth/status: got %d %s", code, body)
 		}
-		if code, body := js.call(t, "POST", "/in", "", false); code != http.StatusOK {
+		if code, body := js.call(t, "POST", "/in", ""); code != http.StatusOK {
 			t.Errorf("direct POST /in: want 200, got %d %s", code, body)
 		}
 	})
 
 	t.Run("a share link signed before enforce still opens without a credential", func(t *testing.T) {
 		path := "/api/chat/attachment/att-0000000000000000?sig=" + shareSig
-		if code, body := js.call(t, "GET", path, "", false); code != http.StatusNotFound ||
+		if code, body := js.call(t, "GET", path, ""); code != http.StatusNotFound ||
 			body != `{"error":{"code":"not_found","message":"attachment 'att-0000000000000000' not found"}}` {
 			t.Errorf("old share link: want 404 attachment not found (the signature passed), got %d %s", code, body)
 		}
-		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000000?sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "", false); code != http.StatusUnauthorized ||
+		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000000?sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", ""); code != http.StatusUnauthorized ||
 			body != `{"error":{"code":"unauthorized","message":"invalid signature"}}` {
 			t.Errorf("bad share sig: want 401 invalid signature, got %d %s", code, body)
 		}
-		if code, body := js.call(t, "GET", path, fresh, false); code != http.StatusForbidden || body != channelRequiredBody {
+		if code, body := js.call(t, "GET", path, fresh); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("share route with a bearer, direct: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 	})
@@ -452,7 +439,7 @@ func TestChannelEnforceGate(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
 		unreadableSettings(t, js.dal)
-		if code, body := js.call(t, "GET", "/api/machines/credential-policy", owner, false); code != http.StatusOK || body != `{"lifetime_secs":2592000}` {
+		if code, body := js.call(t, "GET", "/api/machines/credential-policy", owner); code != http.StatusOK || body != `{"lifetime_secs":2592000}` {
 			t.Errorf("direct with the switch unreadable: want 200 {\"lifetime_secs\":2592000}, got %d %s", code, body)
 		}
 	})
@@ -480,7 +467,7 @@ func TestCmdChannelEnforce(t *testing.T) {
 		if out := js.hostCLI(t, "on"); out != cliOnOutput {
 			t.Fatalf("channel-enforce on: want %q, got %q", cliOnOutput, out)
 		}
-		if code, body := js.call(t, "GET", "/api/members", oldOwner, false); code != http.StatusForbidden || body != channelRequiredBody {
+		if code, body := js.call(t, "GET", "/api/members", oldOwner); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("direct after on: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 		if code, body := channelCall(t, js.browser, "GET", "/api/members", oldOwner, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
@@ -489,7 +476,7 @@ func TestCmdChannelEnforce(t *testing.T) {
 		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, js.signInThroughChannel(t), ""); code != http.StatusOK {
 			t.Errorf("a sign-in through the channel after on: want 200, got %d %s", code, body)
 		}
-		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000001?sig="+shareSig, "", false); code != http.StatusNotFound ||
+		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000001?sig="+shareSig, ""); code != http.StatusNotFound ||
 			body != `{"error":{"code":"not_found","message":"attachment 'att-0000000000000001' not found"}}` {
 			t.Errorf("old share link after on: want 404 attachment not found, got %d %s", code, body)
 		}
@@ -520,10 +507,10 @@ func TestCmdChannelEnforce(t *testing.T) {
 		if out := js.hostCLI(t, "off"); out != cliOffOutput {
 			t.Fatalf("channel-enforce off: want %q, got %q", cliOffOutput, out)
 		}
-		if code, body := js.call(t, "GET", "/api/members", oldOwner, false); code != http.StatusUnauthorized || body != invalidTokenBody {
+		if code, body := js.call(t, "GET", "/api/members", oldOwner); code != http.StatusUnauthorized || body != invalidTokenBody {
 			t.Errorf("old owner token after off: want 401 %s, got %d %s", invalidTokenBody, code, body)
 		}
-		if code, body := js.call(t, "GET", loginProtectionPath, js.signInDirect(t), false); code != http.StatusOK {
+		if code, body := js.call(t, "GET", loginProtectionPath, js.signInDirect(t)); code != http.StatusOK {
 			t.Errorf("a direct sign-in after off: want 200, got %d %s", code, body)
 		}
 		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: off\n" {
@@ -534,13 +521,13 @@ func TestCmdChannelEnforce(t *testing.T) {
 	t.Run("at the serve's own recheck interval it follows the host within seconds", func(t *testing.T) {
 		js := newJoinedStationAtDefaultRecheck(t)
 		owner := js.signInDirect(t)
-		if code, body := js.call(t, "GET", loginProtectionPath, owner, false); code != http.StatusOK {
+		if code, body := js.call(t, "GET", loginProtectionPath, owner); code != http.StatusOK {
 			t.Fatalf("direct before on: want 200, got %d %s", code, body)
 		}
 		js.hostCLI(t, "on")
 		deadline := time.Now().Add(10 * time.Second)
 		for {
-			code, body := js.call(t, "GET", loginProtectionPath, owner, false)
+			code, body := js.call(t, "GET", loginProtectionPath, owner)
 			if code == http.StatusForbidden && body == channelRequiredBody {
 				break
 			}
@@ -710,7 +697,7 @@ func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
 		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
 		js.hostCLI(t, "on")
 		// Any request lets the serve notice the switch.
-		if code, body := js.call(t, "GET", "/api/members", owner, false); code != http.StatusForbidden || body != channelRequiredBody {
+		if code, body := js.call(t, "GET", "/api/members", owner); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Fatalf("direct after on: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel)
@@ -733,7 +720,7 @@ func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
 		for !js.api.hub.IsOnline("m-direct") {
 			time.Sleep(10 * time.Millisecond)
 		}
-		if code, body := js.call(t, "POST", "/api/machines/m-direct/uninstall", owner, false); code != http.StatusOK {
+		if code, body := js.call(t, "POST", "/api/machines/m-direct/uninstall", owner); code != http.StatusOK {
 			t.Fatalf("uninstall: want 200, got %d %s", code, body)
 		}
 		apiTestWantDesiredState(t, js.dal, "m-direct", DesiredStateUninstall)
@@ -787,7 +774,7 @@ func TestHandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(t *testing.T) {
 		if code, body := channelCall(t, secondClient, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
 			t.Fatalf("second browser before removal: want 200, got %d %s", code, body)
 		}
-		code, body := js.call(t, "POST", "/api/channel/keys/"+second+"/remove", owner, false)
+		code, body := js.call(t, "POST", "/api/channel/keys/"+second+"/remove", owner)
 		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
 			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
 			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint22 + `","key_id":"` + second + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"revoked"}` +
@@ -809,7 +796,7 @@ func TestHandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(t *testing.T) {
 
 	t.Run("an unknown key is 404", func(t *testing.T) {
 		js := newJoinedStation(t)
-		code, body := js.call(t, "POST", "/api/channel/keys/ck-000000000000/remove", js.signInDirect(t), false)
+		code, body := js.call(t, "POST", "/api/channel/keys/ck-000000000000/remove", js.signInDirect(t))
 		if want := `{"error":{"code":"not_found","message":"no channel client key ck-000000000000"}}`; code != http.StatusNotFound || body != want {
 			t.Errorf("remove unknown key: want 404 %s, got %d %s", want, code, body)
 		}
@@ -818,7 +805,7 @@ func TestHandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(t *testing.T) {
 	t.Run("an admin agent cannot remove a key", func(t *testing.T) {
 		js := newJoinedStation(t)
 		admin := js.putAdminAgent(t, "a-admin")
-		if code, body := js.call(t, "POST", "/api/channel/keys/"+js.browserKeyID+"/remove", admin, false); code != http.StatusForbidden || body != ownerOnlyBody {
+		if code, body := js.call(t, "POST", "/api/channel/keys/"+js.browserKeyID+"/remove", admin); code != http.StatusForbidden || body != ownerOnlyBody {
 			t.Errorf("admin agent: want 403 %s, got %d %s", ownerOnlyBody, code, body)
 		}
 		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, js.signInDirect(t), ""); code != http.StatusOK {

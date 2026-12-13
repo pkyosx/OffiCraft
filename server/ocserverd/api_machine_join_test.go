@@ -83,17 +83,13 @@ func joinWith(t *testing.T, st enforceStack, key *ecdsa.PrivateKey, code string)
 	return channelCall(t, c, "POST", channelJoinPath, "", `{"join_code":"`+code+`","label":"new-box"}`)
 }
 
-// postViaChannelSeam is a direct request; viaChannel marks it as if it came through the
-// channel (the enforce stack's test seam) for the browser-side routes.
-func postViaChannelSeam(t *testing.T, st enforceStack, path, token, body string, viaChannel bool) (int, string) {
+// postDirect is a JSON POST on a direct connection, not through the channel.
+func postDirect(t *testing.T, st enforceStack, path, token, body string) (int, string) {
 	t.Helper()
 	req, _ := http.NewRequest("POST", st.srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	if viaChannel {
-		req.Header.Set(testViaChannelHeader, "1")
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -104,9 +100,11 @@ func postViaChannelSeam(t *testing.T, st enforceStack, path, token, body string,
 	return resp.StatusCode, strings.TrimSpace(string(b))
 }
 
-func mintInstallCommand(t *testing.T, st enforceStack, body string) MachineInstallCommandResultDTO {
+// mintInstallCommand asks for an install command the way the console does:
+// the owner, from a joined browser, through the channel.
+func mintInstallCommand(t *testing.T, st enforceStack, browser *http.Client, body string) MachineInstallCommandResultDTO {
 	t.Helper()
-	code, raw := postViaChannelSeam(t, st, "/api/machines/install-command", st.ownerToken(t), body, true)
+	code, raw := channelCall(t, browser, "POST", "/api/machines/install-command", st.ownerToken(t), body)
 	if code != http.StatusOK {
 		t.Fatalf("install-command %s: want 200, got %d %s", body, code, raw)
 	}
@@ -128,8 +126,8 @@ func conflictBody(msg string) string {
 func ownerBrowser(t *testing.T, st enforceStack) *http.Client {
 	t.Helper()
 	key := newTestP256Key(t)
-	code, body := postViaChannelSeam(t, st, "/api/channel/browser-key", st.ownerToken(t),
-		`{"public_key":"`+encodeTestPublicKey(t, &key.PublicKey)+`"}`, false)
+	code, body := postDirect(t, st, "/api/channel/browser-key", st.ownerToken(t),
+		`{"public_key":"`+encodeTestPublicKey(t, &key.PublicKey)+`"}`)
 	if code != http.StatusOK {
 		t.Fatalf("register a browser key: want 200, got %d %s", code, body)
 	}
@@ -138,7 +136,7 @@ func ownerBrowser(t *testing.T, st enforceStack) *http.Client {
 
 func TestInstallCommandPinsServerKeyAndWardenHashesAndAJoinCodeJoinsANewMachine(t *testing.T) {
 	st := joinStack(t)
-	res := mintInstallCommand(t, st, `{"display_name":"Lab box"}`)
+	res := mintInstallCommand(t, st, ownerBrowser(t, st), `{"display_name":"Lab box"}`)
 
 	sum := sha256.Sum256(st.api.channelID.spki)
 	wantKey := hex.EncodeToString(sum[:])
@@ -152,7 +150,8 @@ func TestInstallCommandPinsServerKeyAndWardenHashesAndAJoinCodeJoinsANewMachine(
 	if res.ExpiresIn != 600 || !regexp.MustCompile(`^m-[0-9a-f]{12}$`).MatchString(res.MachineId) {
 		t.Errorf("expires_in %d machine %q, want 600 / m-<12 hex>", res.ExpiresIn, res.MachineId)
 	}
-	wantCmd := "sh -c 'set -eu; B=" + st.srv.URL + "; K=" + wantKey + "; C=" + res.JoinCode + "; " +
+	// The address is the one the request named: the channel client's https://station.
+	wantCmd := "sh -c 'set -eu; B=https://station; K=" + wantKey + "; C=" + res.JoinCode + "; " +
 		`case "$(uname -s)-$(uname -m)" in ` +
 		`Darwin-arm64) O=darwin A=arm64 H=` + testWardenMacSHA + `;; ` +
 		`Linux-x86_64|Linux-amd64) O=linux A=amd64 H=` + testWardenLinuxSHA + `;; ` +
@@ -214,7 +213,7 @@ func TestChannelJoinRefusesWrongExpiredAndLegacyCodesAndDirectRequests(t *testin
 	}
 	// A legacy claim code (mintable by admin agents, sent in plaintext by
 	// install.sh) is not a join code…
-	code, raw := st.call(t, "GET", "/api/machines/m-a/boot-command", st.ownerToken(t), false)
+	code, raw := st.call(t, "GET", "/api/machines/m-a/boot-command", st.ownerToken(t))
 	var boot bootCommandResultDTO
 	if err := json.Unmarshal([]byte(raw), &boot); code != http.StatusOK || err != nil || boot.ClaimCode == "" {
 		t.Fatalf("boot-command: want 200 with a claim code, got %d %s", code, raw)
@@ -223,12 +222,13 @@ func TestChannelJoinRefusesWrongExpiredAndLegacyCodesAndDirectRequests(t *testin
 		t.Errorf("legacy claim code on channel-join: want 401, got %d %s", code, body)
 	}
 	// …and a join code is not a claim code.
-	join := mintInstallCommand(t, st, `{"machine_id":"m-a"}`).JoinCode
-	if code, body := postViaChannelSeam(t, st, "/api/machines/claim", "", `{"code":"`+join+`"}`, false); code != http.StatusUnauthorized || body != denied {
+	browser := ownerBrowser(t, st)
+	join := mintInstallCommand(t, st, browser, `{"machine_id":"m-a"}`).JoinCode
+	if code, body := postDirect(t, st, "/api/machines/claim", "", `{"code":"`+join+`"}`); code != http.StatusUnauthorized || body != denied {
 		t.Errorf("join code on /api/machines/claim: want 401 %s, got %d %s", denied, code, body)
 	}
 	// Direct: the handler refuses (enforce off), the gate refuses (enforce on).
-	code, body := postViaChannelSeam(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`, false)
+	code, body := postDirect(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`)
 	if want := `{"error":{"code":"conflict","message":"a join code is only accepted inside a join connection of the encrypted channel"}}`; code != http.StatusConflict || body != want {
 		t.Errorf("direct channel-join: want 409 %s, got %d %s", want, code, body)
 	}
@@ -241,8 +241,8 @@ func TestChannelJoinRefusesWrongExpiredAndLegacyCodesAndDirectRequests(t *testin
 		strings.TrimSpace(body) != conflictBody(channelJoinDirectMsg) {
 		t.Errorf("channel-join on an ordinary channel connection: want 409 %s, got %d %s", conflictBody(channelJoinDirectMsg), code, body)
 	}
-	enforceThroughChannel(t, st, ownerBrowser(t, st))
-	if code, body := postViaChannelSeam(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`, false); code != http.StatusForbidden || body != channelRequiredBody {
+	enforceThroughChannel(t, st, browser)
+	if code, body := postDirect(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`); code != http.StatusForbidden || body != channelRequiredBody {
 		t.Errorf("direct channel-join under enforce: want 403 %s, got %d %s", channelRequiredBody, code, body)
 	}
 	// None of the refusals above spent the code.
@@ -301,8 +301,9 @@ func TestInstallCommandIsOwnerOnlyNotAnMCPToolAndNeedsTheChannelUnderEnforce(t *
 		t.Fatal(err)
 	}
 	wardenTok := putTestWarden(t, st.api, "m-a")
+	browser := ownerBrowser(t, st)
 	for _, caller := range []struct{ who, token string }{{"admin agent", adminTok}, {"warden", wardenTok}} {
-		code, body := postViaChannelSeam(t, st, "/api/machines/install-command", caller.token, `{"machine_id":"m-a"}`, true)
+		code, body := channelCall(t, browser, "POST", "/api/machines/install-command", caller.token, `{"machine_id":"m-a"}`)
 		if want := forbiddenOwnerOnlyBody; code != http.StatusForbidden || body != want {
 			t.Errorf("%s install-command: want 403 %s, got %d %s", caller.who, want, code, body)
 		}
@@ -313,28 +314,28 @@ func TestInstallCommandIsOwnerOnlyNotAnMCPToolAndNeedsTheChannelUnderEnforce(t *
 		}
 	}
 	for _, body := range []string{`{}`, `{"display_name":"x","machine_id":"m-a"}`, `{"display_name":"  "}`} {
-		code, raw := postViaChannelSeam(t, st, "/api/machines/install-command", st.ownerToken(t), body, true)
+		code, raw := channelCall(t, browser, "POST", "/api/machines/install-command", st.ownerToken(t), body)
 		if want := `{"error":{"code":"validation_error","message":"` + installCommandOneTargetMsg + `"}}`; code != http.StatusUnprocessableEntity || raw != want {
 			t.Errorf("install-command %s: want 422 %s, got %d %s", body, want, code, raw)
 		}
 	}
 	// Enforce off: a direct owner request is fine (coexists with the old flow).
-	code, raw := postViaChannelSeam(t, st, "/api/machines/install-command", st.ownerToken(t), `{"machine_id":"m-a"}`, false)
+	code, raw := postDirect(t, st, "/api/machines/install-command", st.ownerToken(t), `{"machine_id":"m-a"}`)
 	var direct MachineInstallCommandResultDTO
 	if err := json.Unmarshal([]byte(raw), &direct); code != http.StatusOK || err != nil || direct.MachineId != "m-a" {
 		t.Errorf("direct owner install-command, enforce off: want 200 for m-a, got %d %s", code, raw)
 	}
-	enforceThroughChannel(t, st, ownerBrowser(t, st))
+	enforceThroughChannel(t, st, browser)
 	ownerTok := st.ownerToken(t)
-	if code, body := postViaChannelSeam(t, st, "/api/machines/install-command", ownerTok, `{"machine_id":"m-a"}`, false); code != http.StatusForbidden || body != channelRequiredBody {
+	if code, body := postDirect(t, st, "/api/machines/install-command", ownerTok, `{"machine_id":"m-a"}`); code != http.StatusForbidden || body != channelRequiredBody {
 		t.Errorf("direct owner install-command under enforce: want 403 %s, got %d %s", channelRequiredBody, code, body)
 	}
-	code, body := st.call(t, "GET", "/api/machines/m-a/boot-command", ownerTok, true)
+	code, body := channelCall(t, browser, "GET", "/api/machines/m-a/boot-command", ownerTok, "")
 
 	if want := `{"error":{"code":"conflict","message":"` + bootCommandUnderEnforceMsg + `"}}`; code != http.StatusConflict || strings.TrimSpace(body) != want {
 		t.Errorf("old boot-command under enforce: want 409 %s, got %d %s", want, code, body)
 	}
-	res := mintInstallCommand(t, st, `{"display_name":"after enforce"}`)
+	res := mintInstallCommand(t, st, browser, `{"display_name":"after enforce"}`)
 	key := newTestP256Key(t)
 	if code, body := joinWith(t, st, key, res.JoinCode); code != http.StatusOK {
 		t.Fatalf("join under enforce: want 200, got %d %s", code, body)
@@ -364,14 +365,15 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	if s, _ := st.api.machineChannelState("m-b"); s != "conflict" {
 		t.Fatalf("m-b state %q, want conflict", s)
 	}
-	enforceThroughChannel(t, st, ownerBrowser(t, st))
+	browser := ownerBrowser(t, st)
+	enforceThroughChannel(t, st, browser)
 
 	keyInUse := "this client key is already registered to another identity; run the install command again so the warden makes a fresh key"
 	for _, m := range []struct {
 		id  string
 		old *ecdsa.PrivateKey
 	}{{"m-a", oldA}, {"m-b", oldB}} {
-		res := mintInstallCommand(t, st, `{"machine_id":"`+m.id+`"}`)
+		res := mintInstallCommand(t, st, browser, `{"machine_id":"`+m.id+`"}`)
 		if res.MachineId != m.id {
 			t.Fatalf("install-command for %s answered machine %q", m.id, res.MachineId)
 		}
@@ -379,7 +381,7 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 		if code, body := joinWith(t, st, m.old, res.JoinCode); code != http.StatusConflict || body != conflictBody(keyInUse) {
 			t.Errorf("%s rejoin with its old key: want 409 %s, got %d %s", m.id, conflictBody(keyInUse), code, body)
 		}
-		res = mintInstallCommand(t, st, `{"machine_id":"`+m.id+`"}`)
+		res = mintInstallCommand(t, st, browser, `{"machine_id":"`+m.id+`"}`)
 		fresh := newTestP256Key(t)
 		code, body := joinWith(t, st, fresh, res.JoinCode)
 		if code != http.StatusOK {

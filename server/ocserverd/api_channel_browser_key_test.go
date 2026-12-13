@@ -53,7 +53,7 @@ func TestHandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
 		_, _, res := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
-		if code, body := js.call(t, "POST", "/api/channel/keys/"+res.KeyID+"/remove", owner, false); code != http.StatusOK {
+		if code, body := js.call(t, "POST", "/api/channel/keys/"+res.KeyID+"/remove", owner); code != http.StatusOK {
 			t.Fatalf("remove: %d %s", code, body)
 		}
 		code, body, _ := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)

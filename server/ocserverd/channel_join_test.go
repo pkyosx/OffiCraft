@@ -196,11 +196,11 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	if !strings.Contains(string(body), channelJoinNoRecordMsg) {
 		t.Fatalf("start without a record: want %q, got %s", channelJoinNoRecordMsg, body)
 	}
-	if _, body := st.call(t, "GET", "/api/auth/status", "", false); strings.Contains(body, `password_join_available`) {
+	if _, body := st.call(t, "GET", "/api/auth/status", ""); strings.Contains(body, `password_join_available`) {
 		t.Fatalf("auth status before: %s", body)
 	}
 	loginForRecord(t, st)
-	if _, body := st.call(t, "GET", "/api/auth/status", "", false); !strings.Contains(body, `"password_join_available":true`) {
+	if _, body := st.call(t, "GET", "/api/auth/status", ""); !strings.Contains(body, `"password_join_available":true`) {
 		t.Fatalf("auth status after: %s", body)
 	}
 	// The host CLI changes the hash without seeing the record: the old record
@@ -403,21 +403,10 @@ func TestPasswordJoinFailsWhenTheRelayAltersAnyMessage(t *testing.T) {
 
 func approveBody(code string) string { return `{"confirmation_code":"` + code + `"}` }
 
-// approveViaChannel is the owner approving through the channel (test header).
-func approveViaChannel(t *testing.T, st enforceStack, keyID, token, code string) (int, string) {
+// approveViaChannel is the owner approving from an already-joined browser.
+func approveViaChannel(t *testing.T, browser *http.Client, keyID, token, code string) (int, string) {
 	t.Helper()
-	req, _ := http.NewRequest("POST", st.srv.URL+"/api/channel/keys/"+keyID+"/approve", strings.NewReader(approveBody(code)))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set(testViaChannelHeader, "1")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	var buf bytes.Buffer
-	_, _ = buf.ReadFrom(resp.Body)
-	return resp.StatusCode, buf.String()
+	return channelCall(t, browser, "POST", "/api/channel/keys/"+keyID+"/approve", token, approveBody(code))
 }
 
 // Fixed vectors, pinned identically in frontend/channelwasm/joinproto.
@@ -509,6 +498,7 @@ func TestPasswordJoinRefusesAKeyChangedAfterTheCommitment(t *testing.T) {
 func TestApproveNeedsTheCodeTheOwnerSaw(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	browser := ownerBrowser(t, st)
 	_, a := newJoinBrowserKey(t)
 	_, b := newJoinBrowserKey(t)
 	ra := browserJoin(t, st.srv.URL, joinTestPassword, "", a, relay{})
@@ -518,17 +508,17 @@ func TestApproveNeedsTheCodeTheOwnerSaw(t *testing.T) {
 	}
 	owner := st.ownerToken(t)
 	if ra.localCode != rb.localCode {
-		if code, body := approveViaChannel(t, st, ra.reply.KeyID, owner, rb.localCode); code != 409 {
+		if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, rb.localCode); code != 409 {
 			t.Fatalf("approve with another row's code: want 409, got %d %s", code, body)
 		}
 	}
-	if code, body := approveViaChannel(t, st, ra.reply.KeyID, owner, ""); code != 409 {
+	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, ""); code != 409 {
 		t.Fatalf("approve with an empty code: want 409, got %d %s", code, body)
 	}
 	if k, _ := st.dal.GetChannelClientKey(ra.reply.KeyID); k.Status != channelKeyStatusPending {
 		t.Fatalf("refused approve changed the key to %s", k.Status)
 	}
-	if code, body := approveViaChannel(t, st, ra.reply.KeyID, owner, ra.localCode); code != 200 {
+	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, ra.localCode); code != 200 {
 		t.Fatalf("approve with the shown code: %d %s", code, body)
 	}
 }
@@ -536,17 +526,18 @@ func TestApproveNeedsTheCodeTheOwnerSaw(t *testing.T) {
 func TestApproveIsOwnerOnlyChannelOnlyAndNotAnMCPTool(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	browser := ownerBrowser(t, st)
 	_, spki := newJoinBrowserKey(t)
 	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
 	if r.stage != "ok" {
 		t.Fatal(r.body)
 	}
 	path := "/api/channel/keys/" + r.reply.KeyID + "/approve"
-	if code, body := st.call(t, "POST", path, st.ownerToken(t), false); code != 409 {
+	if code, body := st.call(t, "POST", path, st.ownerToken(t)); code != 409 {
 		t.Errorf("direct approve: want 409, got %d %s", code, body)
 	}
 	admin := apiTestPrincipalToken(t, st.api, st.dal, principalAdminAgent, "a-join-admin")
-	if code, body := st.call(t, "POST", path, admin, true); code != 403 {
+	if code, body := approveViaChannel(t, browser, r.reply.KeyID, admin, r.localCode); code != 403 {
 		t.Errorf("admin agent approve through the channel: want 403, got %d %s", code, body)
 	}
 	if k, _ := st.dal.GetChannelClientKey(r.reply.KeyID); k.Status != channelKeyStatusPending {
@@ -559,7 +550,7 @@ func TestApproveIsOwnerOnlyChannelOnlyAndNotAnMCPTool(t *testing.T) {
 			}
 		}
 	}
-	if code, body := approveViaChannel(t, st, r.reply.KeyID, st.ownerToken(t), r.localCode); code != 200 {
+	if code, body := approveViaChannel(t, browser, r.reply.KeyID, st.ownerToken(t), r.localCode); code != 200 {
 		t.Errorf("owner through the channel: want 200, got %d %s", code, body)
 	}
 }
@@ -567,6 +558,7 @@ func TestApproveIsOwnerOnlyChannelOnlyAndNotAnMCPTool(t *testing.T) {
 func TestPendingBrowsersExpireAndAreCapped(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	browser := ownerBrowser(t, st)
 	var keys []joinResult
 	for i := 0; i < channelJoinMaxWaiting; i++ {
 		_, spki := newJoinBrowserKey(t)
@@ -587,7 +579,7 @@ func TestPendingBrowsersExpireAndAreCapped(t *testing.T) {
 	if _, err := st.dal.wdb.Exec(`UPDATE channel_client_key SET created_ts = ? WHERE id = ?`, old, keys[0].reply.KeyID); err != nil {
 		t.Fatal(err)
 	}
-	if code, body := approveViaChannel(t, st, keys[0].reply.KeyID, st.ownerToken(t), keys[0].localCode); code != 409 || !strings.Contains(body, "older than 15 minutes") {
+	if code, body := approveViaChannel(t, browser, keys[0].reply.KeyID, st.ownerToken(t), keys[0].localCode); code != 409 || !strings.Contains(body, "older than 15 minutes") {
 		t.Fatalf("approve after the window: want 409, got %d %s", code, body)
 	}
 	if k, _ := st.dal.GetChannelClientKey(keys[0].reply.KeyID); k != nil {

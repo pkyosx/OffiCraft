@@ -199,7 +199,7 @@ func TestHandleSigningKeyRotateApiAuthSigningKeysRotatePost(t *testing.T) {
 		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
 			t.Errorf("a credential from before the host's on: want 401 %s, got %d %s", invalidTokenBody, code, body)
 		}
-		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000002?sig="+shareSig, "", false); code != http.StatusNotFound ||
+		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000002?sig="+shareSig, ""); code != http.StatusNotFound ||
 			body != `{"error":{"code":"not_found","message":"attachment 'att-0000000000000002' not found"}}` {
 			t.Errorf("a share link from before the host's on: want 404 attachment not found (the signature passed), got %d %s", code, body)
 		}
