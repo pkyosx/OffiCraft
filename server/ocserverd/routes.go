@@ -797,6 +797,14 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet,
 			MCPExclude: true,
 		}),
+		// principalMachine for the same reason as renew-credential: the warden
+		// ranks machine. The warden-only property lives in the handler.
+		Gated(principalMachine, routeDef{
+			Method:     "POST",
+			Path:       "/api/machines/channel-key",
+			Handler:    w.HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost,
+			MCPExclude: true,
+		}),
 		Gated(principalAdminAgent, routeDef{
 			Method:  "POST",
 			Path:    "/api/machines/{machine_id}/bootstrap-here",

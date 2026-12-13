@@ -1585,6 +1585,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/machines/channel-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register the CALLER's own machine channel key and learn the server's identity key. One key per machine; a second, different key is refused and flagged.
+         * @description - Registers the CALLER's own channel client key (auto-join for an upgraded machine); names no target, the machine is the caller's verified sub.
+         *     - Only an active machine (warden) credential may call it; every other caller gets 403.
+         *     - Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo (ECDSA or Ed25519); optional `label`.
+         *     - Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.
+         *     - One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.
+         *     - A key that was removed is refused with 409 (and marks the machine); it is never reactivated. A machine with no live key may register a new key, which clears the mark.
+         *     - 503 while the server has no identity key loaded.
+         */
+        post: operations["handle_register_machine_channel_key_api_machines_channel_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/machines/claim": {
         parameters: {
             query?: never;
@@ -5992,6 +6018,30 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /**
+         * ChannelKeyRegisterDTO
+         * @description A machine's channel client key registration (`POST /api/machines/channel-key`).
+         */
+        ChannelKeyRegisterDTO: {
+            /** Label */
+            label?: string | null;
+            /** Public Key */
+            public_key: string;
+        };
+        /**
+         * ChannelKeyRegisterResultDTO
+         * @description The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.
+         */
+        ChannelKeyRegisterResultDTO: {
+            /** Key Id */
+            key_id: string;
+            /** Machine Id */
+            machine_id: string;
+            /** Server Public Key */
+            server_public_key: string;
+            /** Status */
+            status: string;
         };
         /**
          * ChatAttachmentDTO
@@ -17355,6 +17405,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MachineOnboardResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_register_machine_channel_key_api_machines_channel_key_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelKeyRegisterDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelKeyRegisterResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

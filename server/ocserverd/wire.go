@@ -355,6 +355,18 @@ type machineOnboardResultDTO struct {
 	ClaimExpiresIn int64  `json:"claim_expires_in"`
 }
 
+type channelKeyRegisterDTO struct {
+	PublicKey string  `json:"public_key"`
+	Label     *string `json:"label"`
+}
+
+type channelKeyRegisterResultDTO struct {
+	KeyID           string `json:"key_id"`
+	MachineID       string `json:"machine_id"`
+	ServerPublicKey string `json:"server_public_key"`
+	Status          string `json:"status"`
+}
+
 type bootCommandResultDTO struct {
 	MachineID      string `json:"machine_id"`
 	BootCommand    string `json:"boot_command"`

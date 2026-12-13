@@ -1511,6 +1511,62 @@
         "title": "ChangePasswordDTO",
         "type": "object"
       },
+      "ChannelKeyRegisterDTO": {
+        "additionalProperties": false,
+        "description": "A machine's channel client key registration (`POST /api/machines/channel-key`).",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "title": "ChannelKeyRegisterDTO",
+        "type": "object"
+      },
+      "ChannelKeyRegisterResultDTO": {
+        "additionalProperties": false,
+        "description": "The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.",
+        "properties": {
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "server_public_key": {
+            "title": "Server Public Key",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "machine_id",
+          "server_public_key",
+          "status"
+        ],
+        "title": "ChannelKeyRegisterResultDTO",
+        "type": "object"
+      },
       "ChatAttachmentDTO": {
         "additionalProperties": false,
         "description": "Served-surface view of ONE attachment on a chat message (a pasted image OR\nan uploaded file; image is the case where ``mime`` is ``image/*``). ``url`` is\nthe per-blob serve path (``/api/chat/attachment/<id>``) — the bytes stay a\nseparate blob (the stream stays light); the message only references them.\nDerived entirely from the ``meta[\"attachments\"]`` refs stamped at post time,\nso building the DTO needs no blob read.",
@@ -18770,6 +18826,68 @@
           }
         },
         "summary": "Onboard a machine: new warden member (id == machine id) + exec-token.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/machines/channel-key": {
+      "post": {
+        "description": "- Registers the CALLER's own channel client key (auto-join for an upgraded machine); names no target, the machine is the caller's verified sub.\n- Only an active machine (warden) credential may call it; every other caller gets 403.\n- Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo (ECDSA or Ed25519); optional `label`.\n- Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.\n- One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.\n- A key that was removed is refused with 409 (and marks the machine); it is never reactivated. A machine with no live key may register a new key, which clears the mark.\n- 503 while the server has no identity key loaded.",
+        "operationId": "handle_register_machine_channel_key_api_machines_channel_key_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelKeyRegisterDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelKeyRegisterResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Register the CALLER's own machine channel key and learn the server's identity key. One key per machine; a second, different key is refused and flagged.",
         "x-mcp": {
           "include": false
         }

@@ -4105,6 +4105,12 @@ SKIPPED_HAPPY: dict[str, str] = {
         "and the credential's usability plus the removed-machine refusal in the "
         "server unit tests (api_machines_renew_tfc53_test.go)."
     ),
+    "POST /api/machines/channel-key": (
+        "the positive face needs a WARDEN identity (owner/agent get the 403); the "
+        "warden 200 is pinned in the auth matrix, and first-wins, the 409 + conflict "
+        "mark for a second or removed key, and the idempotent re-registration in the "
+        "server unit tests (channel_keys_test.go)."
+    ),
     # Runtime login: one reason for all five rows.
     "POST /api/machines/{machine_id}/runtime-login": _RUNTIME_LOGIN_SKIP,
     "GET /api/machines/{machine_id}/runtime-login/{login_id}": _RUNTIME_LOGIN_SKIP,

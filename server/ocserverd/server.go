@@ -574,6 +574,14 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	api.namespace = cfg.Server.Namespace
 	api.binCacheDir = filepath.Join(filepath.Dir(dbPath), "bin")
 	api.vault = newSecretVault(vaultKeyPathFor(dbPath))
+	// A missing or broken identity key disables only the channel: direct
+	// connections are still the supported path, and refusing to start would
+	// strand every machine that has not joined.
+	if id, err := loadStationChannelIdentity(dbPath, dal); err != nil {
+		fmt.Fprintf(out, "[ocserverd] ERROR: encrypted channel disabled: %v\n", err)
+	} else {
+		api.channelID = id
+	}
 	if n, err := api.reconcileTaskStatusesOnBoot(); err != nil {
 		fmt.Fprintf(out, "[ocserverd] WARN: task status boot reconcile: %v\n", err)
 	} else if n > 0 {
