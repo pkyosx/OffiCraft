@@ -231,6 +231,10 @@ The machine has joined the encrypted channel, but a file the channel needs in `~
 
 `~/.officraft/warden/channel-local.secret` on that machine is damaged, so the warden did not open the local entry its members connect through. Delete the file and restart the warden (`launchctl kickstart -k gui/$(id -u)/com.officraft.ocwarden` on macOS, `systemctl --user restart com.officraft.ocwarden.service` on Linux); it makes a new secret. Then restart the members on that machine.
 
+### Enforce mode is on and the server log says the encrypted channel is disabled
+
+The server could not read `channel-identity.key` (the log line before says why), so the encrypted channel is off, and with enforce mode on nothing else can reach the server either: no browser, machine or member gets in, only health checks, the console page itself and share links. Put the file back in the folder of the database (from the computer or backup it came from) and restart the server; every machine and browser that had joined works again as before. If the file is lost, `ocserverd channel-enforce off` on the server host (with the server's configuration) only lets direct, unencrypted connections in again: machines and browsers that had joined do not fall back to them, and the encrypted channel stays off until the server has an identity key again (the log line before says what that takes).
+
 ### Enforce mode is on and no browser can open the console
 
 On the server host, run `ocserverd channel-enforce off` with the server's configuration, sign in once in the browser (that joins it), then turn enforce mode on again from Account security › Encrypted channel. While enforce mode is on, a new browser can also join with the password and an approval from a browser that has already joined; see "Encrypted channel" in [Protect your studio](security.md).

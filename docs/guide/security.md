@@ -92,6 +92,8 @@ If you suspect a sign-in or a share link has leaked:
 
 **Removing cannot be undone and takes effect immediately**: every sign-in and share link signed with the old key stops working, and people holding those links are not notified. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
 
+**After enforce mode has been turned on** (see "Encrypted channel" below), these steps reach only what was signed since then. Turning enforce mode on takes every older key off the card: sign-ins signed with them stop working at once, but share links made with them keep working, and those keys can no longer be seen or removed anywhere. A share link made before enforce mode was turned on therefore cannot be stopped from the console.
+
 For a description of the Signing keys card, see "Security settings" in [Settings](settings.md). For how long your browser login, member logins and machine logins stay active, see the same "Security settings" section.
 
 ## Encrypted channel
@@ -103,17 +105,18 @@ Besides the HTTPS of your forwarding, machines and browsers can talk to the serv
 - A machine joins by itself the first time its upgraded warden starts. From then on all of its traffic, and that of members started on it afterwards, goes through the channel; there is no fallback to a direct connection, so a machine whose channel cannot open shows as offline. Members started before the machine joined keep their direct connection until they restart.
 - A browser joins by itself after you sign in. It keeps a key that cannot be copied out of the browser; from then on the console loads only through the channel, and if the channel cannot open, the page says so instead of loading unencrypted.
 
-**Account security › Encrypted channel** (in your profile menu) shows how many machines and browsers have joined, lists each joined machine and browser with when it was last used, and lets you remove any of them. A removed browser joins again the next time you sign in there; a removed machine comes back on the channel only when you run a new install command on it (until then its warden stays offline, or uses the direct connection after a restart while enforce mode is off).
+**Account security › Encrypted channel** (in your profile menu) shows how many machines and browsers have joined, lists each joined machine and browser with when it was last used, and lets you remove any of them. A removed browser cannot join again with the same key: clear this site's data in that browser and sign in again, which makes it join with a new key (while enforce mode is on, it joins with the password and an approval, as described below). A removed machine comes back on the channel only when you run a new install command on it (until then its warden stays offline, or uses the direct connection after a restart while enforce mode is off).
 
 **Yellow and red marks.** A yellow exclamation mark on a member or a machine means it is still on the old direct connection. "Re-wake all" on the Encrypted channel page asks every such member to finish its round and restart on the channel. A red mark on a machine means two different keys tried to register for it; reinstall it with the install command from Monitor.
 
-**Enforce mode.** "Turn on enforce mode…" makes the server accept only the encrypted channel. The confirmation lists who would be cut off. Turning it on makes every earlier sign-in credential stop working at once (joined machines and their members get new ones through the channel by themselves); share links keep working. It can only be turned on from a browser that has joined, and only turned off on the server host:
+**Enforce mode.** "Turn on enforce mode…" makes the server accept only the encrypted channel. The confirmation lists who would be cut off. Turning it on makes every earlier sign-in credential stop working at once (joined machines and their members get new ones through the channel by themselves), and closes the live connections of anything still on a direct connection; share links keep working. Turning it on again, from the button or the command below, does the same once more: every credential issued since the last time stops working too. It can be turned on from a browser that has joined, or on the server host; it can only be turned off on the server host:
 
 ```bash
+ocserverd channel-enforce on
 ocserverd channel-enforce off
 ```
 
-Run it with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); the running server follows within seconds.
+Run them with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); the running server follows within seconds. Turning it on from the server host signs out every browser too, including the ones that have joined; they sign in again through the channel. Turning it off lets direct, unencrypted connections in again; credentials that stopped working when it was turned on stay invalid.
 
 **A new browser while enforce mode is on** joins with your password: the page asks for the password (and the two-factor code, if you use one). The password is not sent; it only lets the server and the new browser confirm each other. The new browser then waits for approval: on a browser that has already joined, open Account security › Encrypted channel, check that the confirmation code there matches the one on the new browser, and press "Approve". A request nobody approves is removed after 15 minutes. Password joining becomes available once you have signed in with the password at least once after upgrading. It uses a second key file, `channel-opaque.key`, in the same folder as the database; take it along with the others when you move the server.
 

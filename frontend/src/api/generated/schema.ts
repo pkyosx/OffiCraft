@@ -1841,8 +1841,9 @@ export interface paths {
          *     - Turns enforce mode ON. There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
          *     - Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.
          *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
-         *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying). Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, and first-run status/activation.
-         *     - Idempotent: calling it again while on rotates again.
+         *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).
+         *     - Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.
+         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) rotates again: credentials issued since the previous time stop verifying too. A running server follows the host command within seconds, without a restart.
          */
         post: operations["handle_channel_enforce_api_channel_enforce_post"];
         delete?: never;

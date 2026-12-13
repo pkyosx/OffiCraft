@@ -52,8 +52,12 @@ password change never rotates it, so already-issued tokens keep verifying.
 The ring is loaded at app assembly and thereafter held BY POINTER, shared by the minting
 surfaces and by the HTTP gate. Rotation therefore takes effect on the next request —
 there is no restart and no handler rebuild. (This is a reload within ONE process: the DB
-row is the durable authority, but a second server on the same database does not learn of
-a rotation until it restarts.)
+row is the durable authority. Another process on the same database — the host CLI below,
+or a second server — is followed only through the signing mark: a running server compares
+the stored `auth.jwt_active_key_id` with its own at every enforce-mode recheck (a few
+seconds, whether enforce mode is on or off) and reloads the whole ring when they differ.
+A change that leaves the signing mark where it was, such as removing a retired key, is
+not seen until restart.)
 
 Two operator actions, and no timer anywhere:
 
@@ -73,7 +77,21 @@ Two operator actions, and no timer anywhere:
   Credentials minted before §1.6 carry no `exp` at all and are valid until their key leaves
   the ring or that machine renews.
 
-Both actions MUST write the DB BEFORE swapping memory, so a failed write cannot leave a
+Turning on encrypted-channel enforce mode (`POST /api/channel/enforce` from a joined
+browser, or `ocserverd channel-enforce on` on the host; spec/openapi.json) is the one other
+writer of the ring, and it is not an operator key action but a side effect of the switch:
+
+- in ONE transaction with the switch it mints a key and makes it the WHOLE ring, so every
+  other key stops verifying tokens at once (§1.3 cut 4 on all of them, without the
+  convergence §1.6 condition 1 asks for — machines and browsers that joined the channel
+  get fresh credentials through it instead). Turning it on again does the same again.
+- the keys it drops are NOT deleted: they move to `auth.share_retained_keys` and keep
+  verifying share-link `?sig=` credentials (both kinds), never a token. That list only
+  grows, is not on the settings page, and no operator action removes a key from it. So for
+  a link signed before enforce mode was first turned on, "remove is the revocation" above
+  does not hold: nothing short of editing the database stops it.
+
+All three MUST write the DB BEFORE swapping memory, so a failed write cannot leave a
 process signing with a key no restart could recover.
 
 Key ids MUST be random and persisted, NEVER derived from key material. A hash-derived id
@@ -230,18 +248,31 @@ ceiling of the warden lifetime setting (§1.6).
   approve, not an owner token, so it has a pool of its own: the same two mechanisms and
   the same refusal floor as below, with fewer slots than the login pool, so guessing
   through the join stays slower than through `/api/login` and junk join traffic cannot
-  make the owner's login answer 429. `…/start` holds every answer to the floor, success
-  included; `…/finish` holds its refusals.
+  make the owner's login answer 429. What waits for the floor is what comes after the
+  slot is taken, and the two routes take it at different points:
+  - `…/start` answers at once everything it refuses before taking a slot: a malformed
+    body, `ke1` or `commitment` (422), no channel (503), no password-join record yet
+    or too many browsers already waiting (409). From the slot on, every answer is held to
+    the floor, the success included — a wrong password is discovered only by the browser,
+    which then never sends `…/finish`, so the attempt itself is what must cost — and so
+    are a `ke1` the OPAQUE step rejects (422) and a full session table (429).
+  - `…/finish` takes its slot before anything but a malformed body (422) or no channel
+    (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
+    open, a key other than the one committed to in `…/start`, a wrong second factor — are
+    held to the floor. A key that cannot be a browser key (422), a key removed earlier or
+    too many browsers already waiting (409), and the success answer at once.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
-  no lockout and no decay window. It is two mechanisms, both on the owner-token seams only:
-  - a **concurrency cap** on credential verifications in progress at once, shared by
-    them. A caller refused for concurrency gets **429 + `Retry-After`**; that is the only
-    429 these routes can produce. It exists for memory as much as for policy: argon2id is
+  no lockout and no decay window. Each pool is the same two mechanisms:
+  - a **concurrency cap** on credential verifications in progress at once, shared by the
+    seams of that pool. A caller refused for concurrency gets **429 + `Retry-After`**; on
+    the owner-token seams that is the only 429 they can produce (the join's `…/start` has
+    the second one above). It exists for memory as much as for policy: argon2id is
     ~19 MiB a verification, so an unbounded burst is an OOM kill.
   - a **refusal floor**: a refusal answers no earlier than a fixed interval after the
-    request started, while a SUCCESS is answered immediately. Together with the cap this
-    bounds the front door at `cap ÷ floor` attempts a second.
+    request started, while a SUCCESS is answered immediately (`…/start` above is the one
+    exception). Together with the cap this bounds the front door at `cap ÷ floor` attempts
+    a second.
 
   Because every braked seam is public, nothing an AUTHENTICATED caller does can consume a
   slot the login page needs. That coupling existed while the owner-gated seams shared the
@@ -455,6 +486,11 @@ ceiling of the warden lifetime setting (§1.6).
      enough out — up to a full lifetime — that waiting for it is not a substitute. That is why it is a human's decision with no timer and no undo, and why
      the settings page states the cost before the press. It also ends every attachment
      share-link `?sig=` produced under that key, which is not a token at all.
+
+     Turning on enforce mode (§1.2) makes this cut on every key but the new one in a
+     single step, and is the one place it is made without the convergence of §1.6
+     condition 1. It differs from a removal in one way: the share links those keys signed
+     survive it, and from then on no removal can reach them (§1.2).
 
   5. **member scope — leaving the roster.** Whenever a staff or outsource row is set
      `roster_status="removed"` — a dismissal (`DELETE /api/members/{member_id}`, or a
@@ -677,7 +713,11 @@ does not know them will read the machinery above as self-sufficient, and it is n
    the key before then refuses every machine still holding one, at once, with no grace
    (§1.3 cut 4). The instrument is `token_key_current` on `GET /api/machines`, not the
    calendar: removal is safe when every machine has come back on the current key, and
-   unsafe otherwise however many days have passed.
+   unsafe otherwise however many days have passed. Turning on enforce mode (§1.2) breaks
+   this condition on purpose: every key leaves the ring at once, and a machine that joined
+   the encrypted channel recovers by asking for a new credential through the channel
+   (`POST /api/channel/machine-credential`), while one that has not joined could not reach
+   the station under enforce mode in any case.
 2. **A machine off the network for longer than its retry window now loses its credential
    permanently** — the last third of the lifetime, 10 days at the default. This is NEW with
    the expiry: while credentials were permanent, a host that missed every renewal for a year
