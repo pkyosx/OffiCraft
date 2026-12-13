@@ -37,20 +37,20 @@ export function ChannelLegacyMemberMark({
   if (!status || !status.legacyMemberIds.includes(memberId)) return null;
   // An unknown machine is joined only when every machine is.
   const machineStates = Object.values(status.machines);
+  const machineState = machineId ? status.machines[machineId] : undefined;
   const machineJoined = machineId
-    ? status.machines[machineId] === "joined"
+    ? machineState === "joined"
     : machineStates.length > 0 && machineStates.every((m) => m === "joined");
-  return (
-    <WarningMark
-      tone="caution"
-      hint={machineJoined ? t.channel.legacyMemberHint : t.channel.legacyMemberWaitHint}
-      testId="channel-legacy-member"
-    />
-  );
+  const hint = machineJoined
+    ? t.channel.legacyMemberHint
+    : machineState === "key_removed"
+      ? t.channel.legacyMemberKeyRemovedHint
+      : t.channel.legacyMemberWaitHint;
+  return <WarningMark tone="caution" hint={hint} testId="channel-legacy-member" />;
 }
 
 /** Machine rows: neutral shield once joined, yellow until the warden has
- * joined, red on a key conflict. */
+ * joined or while its key stays removed, red on a key conflict. */
 export function ChannelMachineMark({ machineId, online }: { machineId: string; online: boolean }) {
   const { t } = useI18n();
   const status = useChannelStatusContext();
@@ -65,6 +65,9 @@ export function ChannelMachineMark({ machineId, online }: { machineId: string; o
   }
   if (state === "conflict") {
     return <WarningMark hint={t.channel.machineConflictHint} testId="channel-machine-conflict" />;
+  }
+  if (state === "key_removed") {
+    return <WarningMark tone="caution" hint={t.channel.machineKeyRemovedHint} testId="channel-machine-key-removed" />;
   }
   return (
     <WarningMark

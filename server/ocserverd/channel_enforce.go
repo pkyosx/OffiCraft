@@ -409,6 +409,13 @@ func (s *apiServer) machineChannelState(machineID string) (string, error) {
 	if live != nil {
 		return "joined", nil
 	}
+	removed, err := s.dal.MachineKeyRemoved(machineID)
+	if err != nil {
+		return "", err
+	}
+	if removed {
+		return "key_removed", nil
+	}
 	return "not_joined", nil
 }
 

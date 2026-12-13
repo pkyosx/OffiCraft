@@ -222,14 +222,14 @@ systemctl --user restart com.officraft.ocwarden.service
 
 ### A member has a yellow exclamation mark
 
-It is still on the old direct connection, outside the encrypted channel. It moves to the channel the next time it restarts, for example after a Refocus or a handover. While its machine has not joined the encrypted channel, the hint says "Wait for the machine to join the encrypted channel"; the member moves once the machine has joined and the member has restarted.
+It is still on the old direct connection, outside the encrypted channel. It moves to the channel the next time it restarts, for example after a Refocus or a handover. While its machine has not joined the encrypted channel, the hint says "Wait for the machine to join the encrypted channel"; the member moves once the machine has joined and the member has restarted. When you removed its machine's key, the hint says "Its machine's key was removed; reinstall that machine with the install command": the machine does not join by itself, so reinstall it as described under "A machine has a yellow exclamation mark".
 
 ### A machine has a yellow exclamation mark
 
 Its warden has not joined the encrypted channel. An upgraded machine joins by itself once its warden has updated, and a machine that is switched off joins when it is switched on.
 
 - If the warden log says "join failed (…); staying on the direct connection, will retry at next start", the join request did not get through, for example because the server could not be reached. Restart the warden once the server is reachable. While enforce mode is on, the server refuses the join request; reinstall the machine instead: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for that machine from a browser that has joined, and run the new install command on it.
-- If Account security › Encrypted channel lists the machine as "Removed — reinstall to rejoin", you removed its key, and it does not join by itself. Reinstall it the same way; for the server's own machine, "Install" reinstalls it right away.
+- If its hint says "This machine's key was removed; reinstall this machine with the install command" (Account security › Encrypted channel lists it as "Removed — reinstall to rejoin"), you removed its key, and it does not join by itself. Reinstall it the same way; for the server's own machine, "Install" reinstalls it right away.
 
 ### A machine has a red exclamation mark
 

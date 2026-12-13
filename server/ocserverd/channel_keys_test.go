@@ -231,6 +231,12 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		}
 		first := decodeChannelKeyResult(t, body)
 		removeTestChannelKey(t, api, first.KeyID)
+		removed := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
+			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + first.KeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"revoked"}` +
+			`],"machines":[{"machine_id":"m-box","state":"key_removed"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
+		if code, body := ownerChannelStatus(t, api); code != http.StatusOK || statusWithoutTimes(t, body) != removed {
+			t.Errorf("channel status after the removal: want 200 %s, got %d %s", removed, code, body)
+		}
 
 		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+keyA+`"}`)
 		if code != http.StatusConflict || body != channelKeyConflictBody {

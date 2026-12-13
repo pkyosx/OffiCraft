@@ -2178,8 +2178,8 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		}
 		keys, machines := serverHostChannel(t, js, owner)
 		if want := []string{"machine  revoked"}; !reflect.DeepEqual(keys, want) ||
-			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "not_joined"}}) {
-			t.Errorf("after the refusal: server host keys %q machines %+v, want %q and not_joined", keys, machines, want)
+			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "key_removed"}}) {
+			t.Errorf("after the refusal: server host keys %q machines %+v, want %q and key_removed", keys, machines, want)
 		}
 
 		status, body = channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", owner, "")

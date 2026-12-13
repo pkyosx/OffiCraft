@@ -1791,7 +1791,7 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
   const machines: Record<string, ChannelMachineState> = {};
   for (const m of w.machines) {
     machines[m.machine_id] =
-      m.state === "joined" || m.state === "conflict" ? m.state : "not_joined";
+      m.state === "joined" || m.state === "key_removed" || m.state === "conflict" ? m.state : "not_joined";
   }
   return {
     enforce: w.enforce,

@@ -1156,7 +1156,7 @@ export interface MfaEnrollView {
  * diagnostic string and is only ever shown as SECONDARY text.
  */
 /** Whether a machine has joined the encrypted channel (GET /api/channel/status). */
-export type ChannelMachineState = "joined" | "not_joined" | "conflict";
+export type ChannelMachineState = "joined" | "not_joined" | "key_removed" | "conflict";
 
 export interface ChannelClientKeyView {
   keyId: string;

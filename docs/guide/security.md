@@ -160,8 +160,8 @@ Open it from the avatar menu › Account security › Encrypted channel; the men
 
 ### Yellow and red marks
 
-- **Yellow, on a member**: it is still on the old direct connection. It moves to the channel the next time it restarts, for example after a Refocus. While its machine has not joined, the hint says "Wait for the machine to join the encrypted channel".
-- **Yellow, on a machine** in Monitor › Machines: its warden has not joined. An upgraded machine joins by itself once its warden has updated, and a machine that is switched off joins when it is switched on. A machine whose key you removed shows the same yellow mark, but it does not join by itself; Account security › Encrypted channel lists it as "Removed — reinstall to rejoin".
+- **Yellow, on a member**: it is still on the old direct connection. It moves to the channel the next time it restarts, for example after a Refocus. While its machine has not joined, the hint says "Wait for the machine to join the encrypted channel"; when you removed its machine's key, the hint says to reinstall that machine with the install command.
+- **Yellow, on a machine** in Monitor › Machines: its warden has not joined. An upgraded machine joins by itself once its warden has updated, and a machine that is switched off joins when it is switched on. A machine whose key you removed does not join by itself: its hint says "This machine's key was removed; reinstall this machine with the install command", and Account security › Encrypted channel lists it as "Removed — reinstall to rejoin".
 - **Red, on a machine**: a second, different key tried to register for it, or a key was presented for it after you removed its key. If that key did not come from your machine, someone else holds the machine's credential. Reinstalling the machine with a new install command from a browser that has joined replaces every earlier key of the machine with a new one and clears the mark.
 - **A shield, on a machine**: the machine has joined the encrypted channel.
 

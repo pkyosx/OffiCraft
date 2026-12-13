@@ -6460,14 +6460,14 @@ export interface components {
         };
         /**
          * ChannelMachineStateDTO
-         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
+         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `key_removed` (the Owner removed its key and it has had no active key since; it does not join by itself, only a new install command brings it back), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it). `conflict` is reported over `key_removed`: a removed machine whose old key is presented again is a conflict.
          */
         ChannelMachineStateDTO: {
             /** Machine Id */
             machine_id: string;
             /**
              * State
-             * @description `joined`, `not_joined` or `conflict`.
+             * @description `joined`, `not_joined`, `key_removed` or `conflict`.
              */
             state: string;
         };

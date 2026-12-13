@@ -91,7 +91,12 @@ describe("ChannelPanel", () => {
 describe("channel marks", () => {
   const member = { id: "a-legacy", machine: "m-joined", desiredMachineId: "m-joined", role: "dev", roleName: "Dev" } as Member;
   const worker = { id: "ow-legacy", codename: "O-7", model: "", effort: "", taskId: "t-1", desiredMachineId: "m-new" } as OutsourceWorkerView;
-  const statusWithWorker: ChannelStatusView = { ...structuredClone(STATUS), legacyMemberIds: ["a-legacy", "ow-legacy"] };
+  const memberOnRemoved = { id: "a-gone", machine: "m-gone", desiredMachineId: "m-gone", role: "dev", roleName: "Dev" } as Member;
+  const statusWithWorker: ChannelStatusView = {
+    ...structuredClone(STATUS),
+    machines: { ...STATUS.machines, "m-gone": "key_removed" },
+    legacyMemberIds: ["a-legacy", "ow-legacy", "a-gone"],
+  };
 
   function marks(utils: ReturnType<typeof render>) {
     return utils
@@ -107,6 +112,7 @@ describe("channel marks", () => {
       <I18nProvider>
         <ChannelStatusProvider>
           <PresenceBadge member={member} dot={false} />
+          <PresenceBadge member={memberOnRemoved} dot={false} />
           <OutsourceTaskLine worker={worker} mark idPrefix="outsource" onOpenTask={() => undefined} />
           <table>
             <tbody>
@@ -116,6 +122,7 @@ describe("channel marks", () => {
           <ChannelMachineMark machineId="m-new" online />
           <ChannelMachineMark machineId="m-new" online={false} />
           <ChannelMachineMark machineId="m-dup" online />
+          <ChannelMachineMark machineId="m-gone" online />
           <ChannelMachineMark machineId="m-joined" online />
         </ChannelStatusProvider>
       </I18nProvider>,
@@ -123,14 +130,17 @@ describe("channel marks", () => {
     await waitFor(() => utils.getAllByTestId("channel-legacy-member"));
     expect(marks(utils)).toEqual([
       ["channel-legacy-member", "重新喚醒這個成員就會改走加密通道"],
+      ["channel-legacy-member", "所在機器的金鑰已被移除，請用安裝指令重新安裝那台機器"],
       ["channel-legacy-member", "等機器加入加密通道"],
       ["channel-legacy-member", "等機器加入加密通道"],
       ["channel-machine-not-joined", "等這台機器的 warden 自動升級並加入加密通道"],
       ["channel-machine-not-joined", "開機後會自動加入加密通道"],
       ["channel-machine-conflict", "用安裝指令重新安裝這台機器"],
+      ["channel-machine-key-removed", "這台機器的金鑰已被移除，請用安裝指令重新安裝這台機器"],
       ["channel-machine-joined", "這台機器已加入加密通道"],
     ]);
     expect(utils.getAllByTestId("channel-legacy-member").map((el) => el.className)).toEqual([
+      "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
@@ -139,6 +149,7 @@ describe("channel marks", () => {
       "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--danger",
+      "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--neutral",
     ]);
   });
@@ -176,7 +187,7 @@ describe("ChannelPanel machine removal", () => {
     const removed: ChannelStatusView = {
       ...structuredClone(withMachine),
       keys: withMachine.keys.map((k) => (k.keyId === "ck-m" ? { ...k, status: "revoked" as const } : k)),
-      machines: { ...withMachine.machines, "m-joined": "not_joined" },
+      machines: { ...withMachine.machines, "m-joined": "key_removed" },
     };
     const remove = vi.spyOn(api, "removeChannelKey").mockResolvedValue(removed);
     const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
