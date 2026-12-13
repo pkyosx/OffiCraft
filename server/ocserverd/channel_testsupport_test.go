@@ -9,12 +9,16 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -25,6 +29,26 @@ import (
 
 // Shared by every test that talks to the station through the encrypted
 // channel.
+
+// testChannelIdentity loads the P-256 identity whose private scalar is 32
+// bytes of 0x11 (public half: testChannelServerPublicKey). Built at run time
+// rather than committed as PEM: the secret scan flags any PEM private key.
+func testChannelIdentity(t *testing.T) *channelIdentity {
+	t.Helper()
+	der, err := x509.MarshalPKCS8PrivateKey(testP256Key(t, 0x11))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), channelIdentityFileName)
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := loadOrCreateChannelIdentity(path, func() (bool, error) { return false, nil })
+	if err != nil {
+		t.Fatalf("identity: %v", err)
+	}
+	return id
+}
 
 // channelGatewayStack is channelStack served over a real listener with the
 // channel entry wired, as serve wires it.

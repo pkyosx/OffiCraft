@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -124,6 +125,33 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 	return nil
 }
 
+// followStoredRing takes the ring from the database when its signing key is
+// not the one in memory. writeMu is held across the read and the swap, as in
+// rotate: a reload landing inside a rotate would let the rotate write back the
+// keys the host CLI just removed.
+func (k *keyring) followStoredRing(d *DAL) (bool, error) {
+	stored, err := d.GetSetting(settingJWTActiveKeyID)
+	if err != nil || stored == nil || *stored == k.activeKeyID() {
+		return false, err
+	}
+	k.writeMu.Lock()
+	defer k.writeMu.Unlock()
+	fresh, err := loadKeyring(d, nil)
+	if err != nil {
+		return false, err
+	}
+	fresh.mu.RLock()
+	keys, active, retained := fresh.keys, fresh.activeID, fresh.shareOnly
+	fresh.mu.RUnlock()
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if len(keys) == 0 || active == k.activeID {
+		return false, nil
+	}
+	k.keys, k.activeID, k.shareOnly = keys, active, retained
+	return true, nil
+}
+
 func readChannelEnforce(d *DAL) (bool, error) {
 	v, err := d.GetSetting(settingChannelEnforce)
 	if err != nil {
@@ -133,8 +161,9 @@ func readChannelEnforce(d *DAL) (bool, error) {
 }
 
 type channelEnforceState struct {
-	dal  *DAL
-	keys *keyring
+	dal     *DAL
+	keys    *keyring
+	recheck time.Duration
 
 	mu     txguard.Mutex
 	on     bool
@@ -142,14 +171,14 @@ type channelEnforceState struct {
 }
 
 func newChannelEnforceState(d *DAL, keys *keyring) *channelEnforceState {
-	return &channelEnforceState{dal: d, keys: keys}
+	return &channelEnforceState{dal: d, keys: keys, recheck: channelEnforceRecheck}
 }
 
 func (e *channelEnforceState) enabled() bool {
 	e.mu.Lock()
 	on, readAt := e.on, e.readAt
 	e.mu.Unlock()
-	if !readAt.IsZero() && time.Since(readAt) < channelEnforceRecheck {
+	if !readAt.IsZero() && time.Since(readAt) < e.recheck {
 		return on
 	}
 	next, err := readChannelEnforce(e.dal)
@@ -158,16 +187,12 @@ func (e *channelEnforceState) enabled() bool {
 		// that was closed nor close one that was open.
 		return on
 	}
-	if next && !on && !readAt.IsZero() && e.keys != nil {
-		// Switched on by the host CLI, which rotated the ring in the database: pick
-		// up the new ring now, or the old credentials keep verifying until restart.
-		if fresh, err := loadKeyring(e.dal, nil); err == nil {
-			fresh.mu.RLock()
-			keys, active, retained := fresh.keys, fresh.activeID, fresh.shareOnly
-			fresh.mu.RUnlock()
-			e.keys.mu.Lock()
-			e.keys.keys, e.keys.activeID, e.keys.shareOnly = keys, active, retained
-			e.keys.mu.Unlock()
+	if e.keys != nil {
+		// Every host-CLI `on` replaces the ring in the database, also when this
+		// process already saw enforce on, or never saw it on before an `off`:
+		// compare the signing key, not the switch.
+		if _, err := e.keys.followStoredRing(e.dal); err != nil {
+			log.Printf("[channel] enforce mode: reload signing keys: %v", err)
 		}
 	}
 	e.set(next)
@@ -220,8 +245,11 @@ func isShareSigPath(p string) bool {
 
 func channelEnforceGate(st *channelEnforceState, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Asked first, for every request: on a station whose traffic all comes
+		// through the channel this is what notices the host CLI.
+		on := st.enabled()
 		_, joining := channelJoinPeerFrom(r)
-		if requestViaChannel(r) || joining || directAllowedUnderEnforce(r) || !st.enabled() {
+		if !on || requestViaChannel(r) || joining || directAllowedUnderEnforce(r) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -231,9 +259,13 @@ func channelEnforceGate(st *channelEnforceState, next http.Handler) http.Handler
 			// makes an old listener retry forever.
 			status = http.StatusConflict
 		}
-		writeJSON(w, status, map[string]map[string]string{
-			"error": {"code": channelRequiredCode, "message": channelRequiredMsg},
-		})
+		writeChannelRequired(w, status)
+	})
+}
+
+func writeChannelRequired(w http.ResponseWriter, status int) {
+	writeJSON(w, status, map[string]map[string]string{
+		"error": {"code": channelRequiredCode, "message": channelRequiredMsg},
 	})
 }
 
