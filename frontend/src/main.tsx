@@ -5,6 +5,13 @@ import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
 import { diffRouteFromLocation } from "./lib/diffLink";
 import { httpsRedirectTarget } from "./lib/httpsRedirect";
+import { ChannelBlockedPage } from "./components/ChannelBlockedPage";
+import {
+  installAutoJoin,
+  startChannelGuard,
+  subscribeChannelRequired,
+  type ChannelGuardResult,
+} from "./channel/browserChannel";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -34,17 +41,32 @@ const httpsTarget = httpsRedirectTarget(window.location);
 if (httpsTarget !== null) {
   window.location.replace(httpsTarget);
 } else {
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <I18nProvider>
-        {diffRoute === null ? (
-          <AuthGate />
-        ) : diffRoute.sig !== undefined ? (
-          <DiffPage params={diffRoute} />
-        ) : (
-          <AuthGate authed={<DiffPage params={diffRoute} />} />
-        )}
-      </I18nProvider>
-    </StrictMode>
-  );
+  const root = createRoot(document.getElementById("root")!);
+  const render = (guard: ChannelGuardResult) =>
+    root.render(
+      <StrictMode>
+        <I18nProvider>
+          {guard.kind === "blocked" ? (
+            <ChannelBlockedPage reason={guard.reason} detail={guard.detail} />
+          ) : diffRoute === null ? (
+            <AuthGate />
+          ) : diffRoute.sig !== undefined ? (
+            <DiffPage params={diffRoute} />
+          ) : (
+            <AuthGate authed={<DiffPage params={diffRoute} />} />
+          )}
+        </I18nProvider>
+      </StrictMode>
+    );
+  // The console must not send anything before a joined browser is confirmed to
+  // be under its encrypting service worker.
+  void startChannelGuard()
+    .catch((err): ChannelGuardResult => ({ kind: "blocked", reason: "no-control", detail: String(err) }))
+    .then((guard) => {
+      render(guard);
+      if (guard.kind === "ok") {
+        installAutoJoin();
+        subscribeChannelRequired(() => render({ kind: "blocked", reason: "enforce-not-joined", detail: "" }));
+      }
+    });
 }

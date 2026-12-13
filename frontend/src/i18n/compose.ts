@@ -238,6 +238,11 @@ export interface Messages {
   docOverCap: (size: number, cap: number) => string;
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
+  // ── account security › encrypted channel ──
+  channelJoined: (machines: number, browsers: number) => string;
+  /** Short form for the account-security menu row. */
+  channelRowSub: (machines: number, browsers: number, enforce: boolean) => string;
+  channelRewakeSent: (count: number) => string;
   // ── diff ──
   diffTooLarge: (lines: number) => string;
 }
@@ -282,6 +287,13 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   const set = t.settings;
   const prof = t.profile;
   const diff = t.diff;
+  const ch = t.channel;
+  const channelJoinedText = (machines: number, browsers: number): string => {
+    const parts: string[] = [];
+    if (machines > 0) parts.push(`${num(machines)} ${machines === 1 ? ch.joinedMachineUnit : ch.joinedMachinesUnit}`);
+    if (browsers > 0) parts.push(`${num(browsers)} ${browsers === 1 ? ch.joinedBrowserUnit : ch.joinedBrowsersUnit}`);
+    return parts.length === 0 ? ch.joinedNone : `${ch.joinedLead}${parts.join(listSep)}`;
+  };
   // The list separator between two codes: a join, not vocabulary.
   const listSep = language === "zh" ? "、" : ", ";
   const num = (n: number) => n.toLocaleString("en-US");
@@ -848,6 +860,11 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
+    channelJoined: (machines, browsers) => channelJoinedText(machines, browsers),
+    channelRowSub: (machines, browsers, enforce) =>
+      `${channelJoinedText(machines, browsers)} · ${enforce ? ch.rowLegacyRefused : ch.rowLegacyAccepted}`,
+    channelRewakeSent: (count) =>
+      `${ch.rewakeSentLead}${num(count)} ${count === 1 ? ch.rewakeSentMemberUnit : ch.rewakeSentMembersUnit}${ch.rewakeSentTail}`,
   };
   return messages;
 }

@@ -6,6 +6,22 @@
 .runtime-login-warning--danger {
   color: var(--color-danger);
 }
+/* Yellow: something will resolve on its own or with one soft action (still on
+ * the old connection), not a fault. */
+.runtime-login-warning--caution {
+  color: var(--color-caution-ink);
+}
+/* A filled sign with a dark outline instead of a coloured stroke: a thin yellow
+ * stroke vanishes on light backgrounds and turns olive when darkened enough to
+ * read, while a filled triangle reads as yellow on any background and cannot be
+ * mistaken for the red outline mark. */
+.runtime-login-warning--caution svg path:first-child {
+  fill: var(--color-caution-fill);
+}
+/* Information, not a warning (joined the encrypted channel, restarting). */
+.runtime-login-warning--neutral {
+  color: var(--color-text-muted);
+}
 /* Kept as its own rule so a server outage can take a different colour. */
 .runtime-login-warning--server {
   color: var(--color-danger);

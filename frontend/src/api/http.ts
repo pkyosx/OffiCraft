@@ -31,6 +31,9 @@ import type {
   ReleaseCheckView,
   BackupHealthView,
   SigningKeyView,
+  ChannelStatusView,
+  ChannelRewakeEntryView,
+  BrowserChannelKeyView,
   SecretView,
   PasskeyView,
   PasskeyCeremonyView,
@@ -162,6 +165,8 @@ import {
   toReleaseCheck,
   toBackupHealth,
   toSigningKeys,
+  toChannelStatus,
+  toChannelRewake,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -831,6 +836,13 @@ function abandonSseSource(es: EventSource): void {
   // is addressed to you: you are about to invalidate it.
   scheduleSseReconnect();
   setSseState("connecting");
+}
+
+/** Reopen the event stream so it is carried by whatever now handles requests:
+ * one opened before this browser joined the encrypted channel keeps going to
+ * the network unencrypted for as long as it stays up. */
+export function restartSseDownlink(): void {
+  if (sseSource) abandonSseSource(sseSource);
 }
 
 function ensureSseSource(): void {
@@ -2691,6 +2703,17 @@ export const httpApi: Api = {
     return { command: wire.boot_command, expiresInSecs: wire.claim_expires_in };
   },
 
+  async getMachineInstallCommand(machineId: string): Promise<BootCommandView> {
+    // POST /api/machines/install-command {machine_id} -> {command, expires_in, …}.
+    // Only the command and the join code's lifetime reach the UI.
+    const wire = unwrap(
+      await client.POST("/api/machines/install-command", {
+        body: { machine_id: machineId },
+      }),
+    );
+    return { command: wire.command, expiresInSecs: wire.expires_in };
+  },
+
   async bootstrapOnServer(machineId: string): Promise<BootstrapResultView> {
     // POST /api/machines/{machine_id}/bootstrap-here -> BootstrapResultDTO
     // {machine_id, ok, exit_code, log}. Installs THIS machine's warden on the
@@ -2741,6 +2764,52 @@ export const httpApi: Api = {
     // app-wide, and monitoring re-fetches on every telemetry event.
     const wire = unwrap(await client.GET("/api/backup-health"));
     return toBackupHealth(wire);
+  },
+
+  async getChannelStatus(): Promise<ChannelStatusView> {
+    return toChannelStatus(unwrap(await client.GET("/api/channel/status")));
+  },
+
+  async enableChannelEnforce(): Promise<void> {
+    const wire = unwrap(await client.POST("/api/channel/enforce"));
+    // The token this session was using stopped verifying the moment this
+    // returned; without the swap the next request logs the owner out.
+    setToken(wire.token);
+  },
+
+  async removeChannelKey(keyId: string): Promise<ChannelStatusView> {
+    const wire = unwrap(
+      await client.POST("/api/channel/keys/{key_id}/remove", {
+        params: { path: { key_id: keyId } },
+      }),
+    );
+    return toChannelStatus(wire);
+  },
+
+  async approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView> {
+    const wire = unwrap(
+      await client.POST("/api/channel/keys/{key_id}/approve", {
+        params: { path: { key_id: keyId } },
+        body: { confirmation_code: confirmationCode },
+      }),
+    );
+    return toChannelStatus(wire);
+  },
+
+  async rewakeLegacyMembers(): Promise<ChannelRewakeEntryView[]> {
+    return toChannelRewake(unwrap(await client.POST("/api/channel/rewake-legacy")));
+  },
+
+  async registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView> {
+    const wire = unwrap(
+      await client.POST("/api/channel/browser-key", { body: { public_key: publicKey, label } }),
+    );
+    return {
+      keyId: wire.key_id,
+      serverPublicKey: wire.server_public_key,
+      serverFingerprint: wire.server_fingerprint,
+      status: wire.status,
+    };
   },
 
   async getSigningKeys(): Promise<SigningKeyView[]> {

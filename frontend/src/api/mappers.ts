@@ -46,6 +46,9 @@ import type {
   BackupFileInventoryView,
   BackupPoolInventoryView,
   SigningKeyView,
+  ChannelStatusView,
+  ChannelMachineState,
+  ChannelRewakeEntryView,
   SecretView,
   PasskeyView,
   SharedDocKind,
@@ -91,6 +94,8 @@ import type {
   WireReleaseCheck,
   WireBackupHealth,
   WireSigningKeys,
+  WireChannelStatus,
+  WireChannelRewakeResult,
   WireSecret,
   WirePasskey,
   WireSecrets,
@@ -1776,6 +1781,35 @@ export function toReleaseCheck(w: WireReleaseCheck): ReleaseCheckView {
  * 🔴 Nothing is derived from a key here, and there is nothing to derive from:
  * the wire carries no key material at all.
  */
+export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
+  const machines: Record<string, ChannelMachineState> = {};
+  for (const m of w.machines) {
+    machines[m.machine_id] =
+      m.state === "joined" || m.state === "conflict" ? m.state : "not_joined";
+  }
+  return {
+    enforce: w.enforce,
+    serverFingerprint: w.server_fingerprint ?? null,
+    keys: w.keys.map((k) => ({
+      keyId: k.key_id,
+      kind: k.kind,
+      machineId: k.machine_id ?? null,
+      label: k.label,
+      status: k.status,
+      fingerprint: k.fingerprint,
+      createdTs: k.created_ts,
+      lastSeenTs: k.last_seen_ts ?? null,
+      confirmationCode: k.confirmation_code ?? null,
+    })),
+    machines,
+    legacyMemberIds: [...w.legacy_member_ids],
+  };
+}
+
+export function toChannelRewake(w: WireChannelRewakeResult): ChannelRewakeEntryView[] {
+  return w.results.map((r) => ({ memberId: r.member_id, ok: r.ok, message: r.message ?? null }));
+}
+
 export function toSigningKeys(w: WireSigningKeys): SigningKeyView[] {
   return w.keys.map((k) => ({
     keyId: k.key_id,

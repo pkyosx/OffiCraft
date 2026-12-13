@@ -19,6 +19,8 @@ export const THEME_COLOR_TOKENS: readonly string[] = [
   "--color-callout-note",
   "--color-callout-warning",
   "--color-card",
+  "--color-caution-fill",
+  "--color-caution-ink",
   "--color-danger",
   "--color-danger-badge",
   "--color-danger-badge-ring",

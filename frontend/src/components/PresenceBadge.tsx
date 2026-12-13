@@ -21,6 +21,7 @@ import type { Member } from "../types";
 import { LifecycleDot, presenceVisual } from "./LifecycleDot";
 import type { LifecycleVisualStatus } from "./LifecycleDot";
 import { RuntimeLoginWarningMark } from "./RuntimeLoginWarningMark";
+import { ChannelLegacyMemberMark } from "./ChannelMarks";
 import { UserGearIcon } from "./icons";
 
 /** Map the REAL five-state lifecycle onto the one-per-state visual union the
@@ -60,6 +61,7 @@ export function PresenceBadge({
         warnings={member.runtimeLoginWarnings}
         modelCallWarnings={member.modelCallWarnings}
       />
+      <ChannelLegacyMemberMark member={member} />
       {/* Role only — presence itself is carried entirely by the dot's colour.
        * No status word, no last-seen (that was the triple-expressed-presence
        * redundancy + the "online yet Never online" bug). */}

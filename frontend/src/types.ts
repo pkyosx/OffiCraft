@@ -1155,6 +1155,48 @@ export interface MfaEnrollView {
  * sentence is derived from `code` via i18n; `detail` is the server's English
  * diagnostic string and is only ever shown as SECONDARY text.
  */
+/** Whether a machine has joined the encrypted channel (GET /api/channel/status). */
+export type ChannelMachineState = "joined" | "not_joined" | "conflict";
+
+export interface ChannelClientKeyView {
+  keyId: string;
+  /** "machine" or "browser". */
+  kind: string;
+  machineId: string | null;
+  label: string;
+  /** "active", "pending" or "revoked". */
+  status: string;
+  fingerprint: string;
+  createdTs: number;
+  lastSeenTs: number | null;
+  /** Only on a browser waiting for approval (password join): the code its screen shows. */
+  confirmationCode?: string | null;
+}
+
+export interface ChannelStatusView {
+  enforce: boolean;
+  serverFingerprint: string | null;
+  keys: ChannelClientKeyView[];
+  /** machine id → join state, for every active machine. */
+  machines: Record<string, ChannelMachineState>;
+  /** Online members still on the old direct connection. */
+  legacyMemberIds: string[];
+}
+
+export interface ChannelRewakeEntryView {
+  memberId: string;
+  ok: boolean;
+  message: string | null;
+}
+
+export interface BrowserChannelKeyView {
+  keyId: string;
+  /** Base64 DER SubjectPublicKeyInfo of the server identity key, pinned in full. */
+  serverPublicKey: string;
+  serverFingerprint: string;
+  status: string;
+}
+
 /** ONE signing key as the cockpit may know it (T-62).
  *
  * 🔴 There is no field for key material, and there is not meant to be: the wire

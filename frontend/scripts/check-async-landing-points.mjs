@@ -696,6 +696,34 @@ const REGISTRY = [
       "scroll + resize + capture-phase document click while a hint is shown (Escape goes through useEscapeLayer); all three only close this mount's own hint, carry no conversation's value, and are removed by the effect cleanup when the hint closes or the host unmounts",
   },
   {
+    file: "hooks/useChannelStatus.tsx",
+    kind: ".then/.catch/.finally",
+    count: 5,
+    verdict:
+      "the shared channel-status read, and the re-read queued behind it when this browser joins: writes only module state (the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place)",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    kind: "addEventListener",
+    count: 1,
+    verdict:
+      "this browser's join-finished event, added by the first subscriber and removed with the last; it only re-reads the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    kind: "setTimeout/setInterval",
+    count: 1,
+    verdict:
+      "the 30 s poll of the shared channel status, started by the first subscriber and cleared with the last; the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    kind: "subscribe",
+    count: 1,
+    verdict:
+      "useSyncExternalStore subscription to the shared channel status; the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
     file: "hooks/sharedServerSettings.ts",
     kind: "addEventListener",
     count: 2,
@@ -897,6 +925,48 @@ const REGISTRY = [
  * reach another. The eight rows below from `api/http.ts` are the answer to
  * that: the SSE transport is exactly where a per-room cache would be put. */
 const MODULE_STATE = [
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "rewaking",
+    verdict:
+      "station-wide set of member ids sent a re-wake from 帳號安全 › 加密通道, keyed by member id and read by each member's own mark; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "current",
+    verdict:
+      "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "failed",
+    verdict:
+      "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "inflight",
+    verdict:
+      "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "listeners",
+    verdict:
+      "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "subscribers",
+    verdict:
+      "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "timer",
+    verdict:
+      "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
   {
     file: "lib/unsavedInput.ts",
     name: "unsavedWork",

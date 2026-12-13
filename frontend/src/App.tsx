@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChannelStatusProvider } from "./hooks/useChannelStatus";
 import { useActiveAvatars, useI18n } from "./i18n";
 import { useHashRoute } from "./lib/hashRoute";
 import type { NavTabKey } from "./lib/themeBundle";
@@ -262,6 +263,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     // say the same name the pill does (T-4e95 — he set 「韓立」 and the thread
     // was still printing the theme's default word for the human).
     <OwnerNameProvider value={userName}>
+    <ChannelStatusProvider>
     <OwnerAvatarProvider value={ownerAvatarUrl}>
     <ChatSuggestedRepliesProvider value={chatSuggestedReplies}>
     <TaskManualSuggestedRepliesProvider value={taskManualSuggestedReplies}>
@@ -500,6 +502,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     </TaskManualSuggestedRepliesProvider>
     </ChatSuggestedRepliesProvider>
     </OwnerAvatarProvider>
+    </ChannelStatusProvider>
     </OwnerNameProvider>
   );
 }

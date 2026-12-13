@@ -304,6 +304,14 @@ const TOKEN_META: Record<string, TokenMeta> = {
     group: "icon",
     label: { zh: "圖示文字:琥珀", en: "Icon text: amber" },
   },
+  "--color-caution-fill": {
+    group: "icon",
+    label: { zh: "提醒標記:填色", en: "Caution mark: fill" },
+  },
+  "--color-caution-ink": {
+    group: "icon",
+    label: { zh: "提醒標記:框線與驚嘆號", en: "Caution mark: outline and glyph" },
+  },
   "--color-icon-blue": {
     group: "icon",
     label: { zh: "圖示:藍", en: "Icon: blue" },

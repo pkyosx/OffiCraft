@@ -92,7 +92,7 @@ export function WarningMark({
   testId,
 }: {
   hint: string;
-  tone?: "danger" | "server";
+  tone?: "danger" | "server" | "caution";
   testId: string;
 }) {
   return (

@@ -1,0 +1,16 @@
+.channel-join__title {
+  font-weight: 600;
+}
+
+.channel-join__code {
+  font-size: 2rem;
+  letter-spacing: 0.2em;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.channel-join__label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

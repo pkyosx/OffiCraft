@@ -20,6 +20,9 @@ import type {
   ReleaseCheckView,
   BackupHealthView,
   SigningKeyView,
+  ChannelStatusView,
+  ChannelRewakeEntryView,
+  BrowserChannelKeyView,
   SecretView,
   PasskeyView,
   PasskeyCeremonyView,
@@ -144,6 +147,7 @@ import type {
   WireVersion,
   WireBackupHealth,
   WireSigningKeys,
+  WireChannelStatus,
   WireSecret,
   WirePasskey,
   WireSharedDoc,
@@ -170,6 +174,8 @@ import {
   toReleaseCheck,
   toBackupHealth,
   toSigningKeys,
+  toChannelStatus,
+  toChannelRewake,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -3392,6 +3398,25 @@ let relocationDeferredNext = false;
 // placeholder: it is how an install that predates the ring reports a key whose
 // creation time was never recorded, so the card's "unknown" branch is exercised
 // by default.
+const mockChannelStatus: WireChannelStatus = {
+  enforce: false,
+  server_fingerprint: "3f9a1c7e5b2d4a6f8e0c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d2f4a",
+  keys: [
+    {
+      key_id: "ck-mock-browser",
+      kind: "browser",
+      machine_id: null,
+      label: "This browser",
+      status: "active",
+      fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+      created_ts: 1765600000,
+      last_seen_ts: 1765601000,
+    },
+  ],
+  machines: [],
+  legacy_member_ids: [],
+};
+
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
   { key_id: "k-a1b2c3d4e5f60718", created_ts: 0, is_signing: true },
 ];
@@ -7152,6 +7177,14 @@ const mockApiImpl = {
     };
   },
 
+  async getMachineInstallCommand(_machineId: string): Promise<BootCommandView> {
+    const joinCode = `mock-join-code-${Math.random().toString(36).slice(2, 14)}`;
+    return {
+      command: `sh -c 'set -eu; B=https://officraft.local; K=0000000000000000000000000000000000000000000000000000000000000000; C=${joinCode}; "$D/ocwarden" install --force --base "$B" --server-key "$K" --join-code "$C"'`,
+      expiresInSecs: 600,
+    };
+  },
+
   async bootstrapOnServer(_machineId: string): Promise<BootstrapResultView> {
     // Fake one-click server install: the mock host has no real installer to run,
     // so it reports an honest fixed success (never a fabricated failure). The real
@@ -7214,6 +7247,58 @@ const mockApiImpl = {
       });
     });
     return toBackupHealth(wire);
+  },
+
+  async getChannelStatus(): Promise<ChannelStatusView> {
+    return toChannelStatus(mockChannelStatus);
+  },
+
+  async enableChannelEnforce(): Promise<void> {
+    mockChannelStatus.enforce = true;
+  },
+
+  async removeChannelKey(keyId: string): Promise<ChannelStatusView> {
+    const target = mockChannelStatus.keys.find((k) => k.key_id === keyId);
+    if (!target) {
+      throw mockApiError(
+        `http 404 for POST /api/channel/keys/${keyId}/remove`,
+        404,
+        `no channel client key ${keyId}`,
+      );
+    }
+    target.status = "revoked";
+    return toChannelStatus(mockChannelStatus);
+  },
+
+  async approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView> {
+    const target = mockChannelStatus.keys.find((k) => k.key_id === keyId && k.status === "pending");
+    if (target && target.confirmation_code !== confirmationCode) {
+      throw mockApiError(
+        `http 409 for POST /api/channel/keys/${keyId}/approve`,
+        409,
+        "the confirmation code does not match this waiting browser; reload the list and compare again",
+      );
+    }
+    if (!target) {
+      throw mockApiError(
+        `http 409 for POST /api/channel/keys/${keyId}/approve`,
+        409,
+        "only a browser waiting for approval can be approved",
+      );
+    }
+    target.status = "active";
+    delete target.confirmation_code;
+    return toChannelStatus(mockChannelStatus);
+  },
+
+  async registerBrowserChannelKey(): Promise<BrowserChannelKeyView> {
+    // The mock has no channel: the browser layer only runs against a server.
+    throw mockApiError("http 503 for POST /api/channel/browser-key", 503, "no encrypted channel in the mock");
+  },
+
+  async rewakeLegacyMembers(): Promise<ChannelRewakeEntryView[]> {
+    const ids = mockChannelStatus.legacy_member_ids;
+    return toChannelRewake({ results: ids.map((id) => ({ member_id: id, ok: true, message: null })) });
   },
 
   async getSigningKeys(): Promise<SigningKeyView[]> {

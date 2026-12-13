@@ -478,7 +478,7 @@ describe("ProfileDropdown · menu levels", () => {
     }
   });
 
-  it("account security opens a sub-list of password, two-step verification and passkeys", () => {
+  it("account security opens a sub-list of password, two-step verification, passkeys and the encrypted channel", () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
     expect(backText(utils.container)).toBe("帳號安全");
@@ -486,6 +486,7 @@ describe("ProfileDropdown · menu levels", () => {
       ["修改密碼", ""],
       ["兩步驟驗證", ""],
       ["通行密鑰", ""],
+      ["加密通道", ""],
     ]);
   });
 
