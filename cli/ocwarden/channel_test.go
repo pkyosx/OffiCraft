@@ -458,6 +458,11 @@ func joinedHome(t *testing.T, station *fakeStation) string {
 		t.Fatal("the machine did not join")
 	}
 	ch.entry.close()
+	// Forget the port: an outgoing connection can take it before the restart,
+	// which then logs an extra "remembered port is taken" line.
+	if err := os.Remove(filepath.Join(wardenDirOf(home), channelPortFile)); err != nil {
+		t.Fatal(err)
+	}
 	return home
 }
 
@@ -671,6 +676,17 @@ func TestSetupChannel(t *testing.T) {
 					}
 				},
 				func(dir string) string { return "open " + dir + "/channel-server.pub: permission denied" }},
+			{"warden folder cannot be entered",
+				func(t *testing.T, dir string) {
+					if os.Geteuid() == 0 {
+						t.Skip("root enters a mode-600 folder")
+					}
+					if err := os.Chmod(dir, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { os.Chmod(dir, 0o700) })
+				},
+				func(dir string) string { return "open " + dir + "/channel-client.key: permission denied" }},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				station := newFakeStation(t, http.NotFoundHandler())
@@ -699,6 +715,9 @@ func TestSetupChannel(t *testing.T) {
 					t.Errorf("direct %d, joins %d→%d, channel connections %d→%d; want the station left alone",
 						station.direct.Load(), joins, station.joins.Load(), accepted, station.accepted.Load())
 				}
+				if err := os.Chmod(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
 				if _, err := os.Stat(filepath.Join(dir, channelRevokedFile)); !errors.Is(err, fs.ErrNotExist) {
 					t.Errorf("removed-key mark: %v, want none", err)
 				}
@@ -707,27 +726,67 @@ func TestSetupChannel(t *testing.T) {
 	})
 
 	t.Run("a warden whose key was removed stays direct after a restart and mints no key", func(t *testing.T) {
-		station := newFakeStation(t, http.NotFoundHandler())
-		home := plainTempDir(t)
-		dir := wardenDirOf(home)
-		writeOwnerOnly(t, filepath.Join(dir, channelRevokedFile), "2026-01-01T00:00:00Z\n")
-		logs := &logLines{}
+		for _, tc := range []struct {
+			name string
+			home func(t *testing.T, station *fakeStation) string
+		}{
+			{"key files already moved aside", func(t *testing.T, _ *fakeStation) string { return plainTempDir(t) }},
+			{"stopped after the mark, before the key files moved", joinedHome},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				station := newFakeStation(t, http.NotFoundHandler())
+				home := tc.home(t, station)
+				dir := wardenDirOf(home)
+				writeOwnerOnly(t, filepath.Join(dir, channelRevokedFile), "2026-01-01T00:00:00Z\n")
+				before := channelFilesIn(t, dir)
+				joins, accepted := station.joins.Load(), station.accepted.Load()
+				logs := &logLines{}
 
-		if ch := startWarden(t, station.srv.URL, home, logs); ch != nil {
-			t.Fatal("a warden whose key was removed joined again without a reinstall")
-		}
-		if _, err := os.Stat(filepath.Join(dir, channelKeyFile)); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("a new key was minted under the old credential: %v", err)
-		}
-		if station.joins.Load() != 0 {
-			t.Errorf("the join endpoint was called")
-		}
-		want := []string{"[ocwarden] channel: the Owner removed this machine's channel key; not creating a new one under the old credential. " +
-			"Staying on the direct connection; to rejoin, reinstall the warden on this machine (ocwarden install with a fresh install command)"}
-		if got := logs.get(); !slices.Equal(got, want) {
-			t.Errorf("logs = %q, want %q", got, want)
+				if ch := startWarden(t, station.srv.URL, home, logs); ch != nil {
+					t.Fatal("a warden whose key was removed joined again without a reinstall")
+				}
+				if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
+					t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
+				}
+				if station.joins.Load() != joins || station.accepted.Load() != accepted {
+					t.Errorf("joins %d→%d, channel connections %d→%d; want the station left alone",
+						joins, station.joins.Load(), accepted, station.accepted.Load())
+				}
+				want := []string{"[ocwarden] channel: the Owner removed this machine's channel key; not creating a new one under the old credential. " +
+					"Staying on the direct connection; to rejoin, reinstall the warden on this machine (ocwarden install with a fresh install command)"}
+				if got := logs.get(); !slices.Equal(got, want) {
+					t.Errorf("logs = %q, want %q", got, want)
+				}
+			})
 		}
 	})
+}
+
+// channelFilesIn maps each channel file in dir (the port file aside) to its
+// content; a link is recorded by its target.
+func channelFilesIn(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), "channel-") || e.Name() == channelPortFile {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if e.Type()&fs.ModeSymlink != 0 {
+			target, err := os.Readlink(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[e.Name()] = "-> " + target
+			continue
+		}
+		out[e.Name()] = readTestFile(t, p)
+	}
+	return out
 }
 
 // testRelay stands where a tunnel or CDN would, between the warden and the
@@ -737,6 +796,7 @@ type testRelay struct {
 	accepted atomic.Int32
 	direct   atomic.Int32
 	forge    atomic.Bool
+	tamper   atomic.Bool
 	forged   atomic.Int32
 }
 
@@ -778,9 +838,12 @@ func newAlertRelay(t *testing.T) *testRelay {
 	})
 }
 
-// newPipeRelay carries the channel to station faithfully until forge is set;
-// then it ends the next connection that sends anything with a WebSocket close
-// whose reason reads like the station's refusal.
+// newPipeRelay carries the channel to station faithfully until forge or
+// tamper is set. forge ends the next connection that sends anything with a
+// WebSocket close whose reason reads like the station's refusal. tamper flips
+// the last byte of the next connection's second message from the warden (the
+// flight that ends its handshake), so the station itself answers with an
+// encrypted alert that is not bad_certificate.
 func newPipeRelay(t *testing.T, station *fakeStation) *testRelay {
 	upstream := "ws" + strings.TrimPrefix(station.srv.URL, "http") + channelPath
 	return newTestRelay(t, func(r *testRelay, c *websocket.Conn) {
@@ -801,11 +864,14 @@ func newPipeRelay(t *testing.T, station *fakeStation) *testRelay {
 				}
 			}
 		}()
-		for {
+		for sent := 1; ; sent++ {
 			typ, b, err := c.Read(ctx)
 			if err != nil {
 				up.CloseNow()
 				return
+			}
+			if sent == 2 && r.tamper.Load() && r.forged.CompareAndSwap(0, 1) {
+				b[len(b)-1] ^= 1
 			}
 			if r.forge.Load() && r.forged.CompareAndSwap(0, 1) {
 				_ = c.Close(websocket.StatusPolicyViolation, "remote error: tls: bad certificate")
@@ -820,21 +886,6 @@ func newPipeRelay(t *testing.T, station *fakeStation) *testRelay {
 }
 
 func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
-	keyFilesOf := func(t *testing.T, dir string) map[string]string {
-		t.Helper()
-		out := map[string]string{}
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, e := range entries {
-			if strings.HasPrefix(e.Name(), "channel-") && e.Name() != channelPortFile {
-				out[e.Name()] = readTestFile(t, filepath.Join(dir, e.Name()))
-			}
-		}
-		return out
-	}
-
 	t.Run("the station refuses the key after the handshake", func(t *testing.T) {
 		station := newFakeStation(t, &pathRecorder{})
 		home := plainTempDir(t)
@@ -845,7 +896,7 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		if ch == nil || ch.entry == nil {
 			t.Fatal("the machine did not join")
 		}
-		before := keyFilesOf(t, dir)
+		before := channelFilesIn(t, dir)
 
 		station.refuse.Store(true)
 		url := station.srv.URL + "/api/machines/heartbeat"
@@ -904,7 +955,7 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		station := newFakeStation(t, http.NotFoundHandler())
 		home := joinedHome(t, station)
 		dir := wardenDirOf(home)
-		before := keyFilesOf(t, dir)
+		before := channelFilesIn(t, dir)
 		relay := newAlertRelay(t)
 		logs := &logLines{}
 
@@ -922,7 +973,7 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		if n := relay.accepted.Load(); n != 2 {
 			t.Errorf("channel connections tried = %d, want 2 (the key stays in use)", n)
 		}
-		if got := keyFilesOf(t, dir); !maps.Equal(got, before) {
+		if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
 			t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
 		}
 		if relay.direct.Load() != 0 {
@@ -948,7 +999,7 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		station := newFakeStation(t, &pathRecorder{})
 		home := joinedHome(t, station)
 		dir := wardenDirOf(home)
-		before := keyFilesOf(t, dir)
+		before := channelFilesIn(t, dir)
 		relay := newPipeRelay(t, station)
 		logs := &logLines{}
 		if ch := startWarden(t, relay.srv.URL, home, logs); ch == nil || ch.entry == nil {
@@ -967,13 +1018,96 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		if code, body, err := wardenGet(url); err != nil || code != http.StatusOK || body != "ok" {
 			t.Errorf("after the forged close: %d %q %v, want the channel still in use", code, body, err)
 		}
-		if got := keyFilesOf(t, dir); !maps.Equal(got, before) {
+		if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
 			t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
 		}
 		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
 		want := []string{"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it"}
 		if got := logs.get(); !slices.Equal(got, want) {
 			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+	})
+
+	t.Run("a relay corrupts the warden's encrypted flight and the station answers with another alert", func(t *testing.T) {
+		station := newFakeStation(t, &pathRecorder{})
+		home := joinedHome(t, station)
+		dir := wardenDirOf(home)
+		before := channelFilesIn(t, dir)
+		relay := newPipeRelay(t, station)
+		relay.tamper.Store(true)
+		logs := &logLines{}
+		if ch := startWarden(t, relay.srv.URL, home, logs); ch == nil || ch.entry == nil {
+			t.Fatal("the joined machine did not bring up its channel")
+		}
+		url := relay.srv.URL + "/api/machines/heartbeat"
+
+		if code, body, err := wardenGet(url); err == nil {
+			t.Fatalf("the corrupted flight produced an answer: %d %q", code, body)
+		}
+		if relay.forged.Load() != 1 {
+			t.Fatal("the relay did not get to corrupt a flight")
+		}
+		if code, body, err := wardenGet(url); err != nil || code != http.StatusOK || body != "ok" {
+			t.Errorf("the retry: %d %q %v, want the channel still in use", code, body, err)
+		}
+		if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
+			t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
+		}
+		if n := relay.accepted.Load(); n != 2 {
+			t.Errorf("channel connections = %d, want 2 (the key stays in use)", n)
+		}
+		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+		want := []string{"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it"}
+		if got := logs.get(); !slices.Equal(got, want) {
+			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+	})
+
+	t.Run("the removed-key mark cannot be written: the key files stay and a restart joins nothing new", func(t *testing.T) {
+		station := newFakeStation(t, &pathRecorder{})
+		home := joinedHome(t, station)
+		dir := wardenDirOf(home)
+		mark := filepath.Join(dir, channelRevokedFile)
+		if err := os.Symlink(filepath.Join(dir, "gone", "mark"), mark); err != nil {
+			t.Fatal(err)
+		}
+		before := channelFilesIn(t, dir)
+		joins := station.joins.Load()
+		logs := &logLines{}
+		ch := startWarden(t, station.srv.URL, home, logs)
+		if ch == nil || ch.entry == nil {
+			t.Fatal("the joined machine did not bring up its channel")
+		}
+
+		station.refuse.Store(true)
+		if code, body, err := wardenGet(station.srv.URL + "/api/machines/heartbeat"); err == nil {
+			t.Fatalf("a refused key still got an answer: %d %q", code, body)
+		}
+
+		if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
+			t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
+		}
+		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+		want := []string{
+			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
+			"[ocwarden] channel: the station refused this machine's channel key: the Owner removed it. " +
+				"This warden no longer reaches the station; after a restart it uses the direct connection if the station still accepts one (enforce mode off). " +
+				"To rejoin, get a new install command in the console (Monitor › this machine › Install) and run it on this machine; it joins with a new key",
+			"[ocwarden] channel: could not set the removed key aside: open " + mark + ": no such file or directory",
+		}
+		if got := logs.get(); !slices.Equal(got, want) {
+			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+
+		ch.entry.close()
+		if again := startWarden(t, station.srv.URL, home, &logLines{}); again == nil || again.entry == nil {
+			t.Errorf("after a restart: setup = %+v, want the channel with the same key", again)
+		}
+		if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
+			t.Errorf("after a restart, channel files changed:\n%q\nwant\n%q", got, before)
+		}
+		if n := station.joins.Load(); n != joins {
+			t.Errorf("join requests %d→%d; want no new key joined under the old credential", joins, n)
 		}
 	})
 }

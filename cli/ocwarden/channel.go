@@ -310,11 +310,17 @@ func (d *channelDialer) keyRefused() {
 		return
 	}
 	if err := setAsideRevokedChannelKey(d.dir, time.Now()); err != nil && d.logf != nil {
-		d.logf("[ocwarden] channel: could not move the removed key aside: %v", err)
+		d.logf("[ocwarden] channel: could not set the removed key aside: %v", err)
 	}
 }
 
+// The mark is written before the key files move: with the files moved and no
+// mark, a restarted warden would take the machine for one that never joined
+// and mint a new key under the old credential.
 func setAsideRevokedChannelKey(dir string, now time.Time) error {
+	if err := os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600); err != nil {
+		return err
+	}
 	suffix := ".revoked-" + now.UTC().Format("20060102T150405Z")
 	for _, name := range []string{channelKeyFile, channelServerFile} {
 		p := filepath.Join(dir, name)
@@ -322,7 +328,7 @@ func setAsideRevokedChannelKey(dir string, now time.Time) error {
 			return err
 		}
 	}
-	return os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
+	return nil
 }
 
 func (d *channelDialer) downErr() error {
