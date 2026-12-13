@@ -94,6 +94,31 @@ If you suspect a sign-in or a share link has leaked:
 
 For a description of the Signing keys card, see "Security settings" in [Settings](settings.md). For how long your browser login, member logins and machine logins stay active, see the same "Security settings" section.
 
+## Encrypted channel
+
+Besides the HTTPS of your forwarding, machines and browsers can talk to the server through an encrypted channel that ends inside the server itself: a relay in between (a tunnel, a CDN) carries only encrypted bytes and cannot read or change requests, even if it can read HTTPS traffic. The server's side of the channel is `channel-identity.key` (see "Secrets and vault.key" above for why to take it along when you move the server).
+
+**Joining.** Nothing needs to be turned on:
+
+- A machine joins by itself the first time its upgraded warden starts. From then on all of its traffic, and that of members started on it afterwards, goes through the channel; there is no fallback to a direct connection, so a machine whose channel cannot open shows as offline. Members started before the machine joined keep their direct connection until they restart.
+- A browser joins by itself after you sign in. It keeps a key that cannot be copied out of the browser; from then on the console loads only through the channel, and if the channel cannot open, the page says so instead of loading unencrypted.
+
+**Account security › Encrypted channel** (in your profile menu) shows how many machines and browsers have joined, lists each joined machine and browser with when it was last used, and lets you remove any of them. A removed browser joins again the next time you sign in there; a removed machine comes back only when you run a new install command on it.
+
+**Yellow and red marks.** A yellow exclamation mark on a member or a machine means it is still on the old direct connection. "Re-wake all" on the Encrypted channel page asks every such member to finish its round and restart on the channel. A red mark on a machine means two different keys tried to register for it; reinstall it with the install command from Monitor.
+
+**Enforce mode.** "Turn on enforce mode…" makes the server accept only the encrypted channel. The confirmation lists who would be cut off. Turning it on makes every earlier sign-in credential stop working at once (joined machines and their members get new ones through the channel by themselves); share links keep working. It can only be turned on from a browser that has joined, and only turned off on the server host:
+
+```bash
+ocserverd channel-enforce off
+```
+
+Run it with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); the running server follows within seconds.
+
+**A new browser while enforce mode is on** joins with your password: the page asks for the password (and the two-factor code, if you use one). The password is not sent; it only lets the server and the new browser confirm each other. The new browser then waits for approval: on a browser that has already joined, open Account security › Encrypted channel, check that the confirmation code there matches the one on the new browser, and press "Approve". A request nobody approves is removed after 15 minutes. Password joining becomes available once you have signed in with the password at least once after upgrading. It uses a second key file, `channel-opaque.key`, in the same folder as the database; take it along with the others when you move the server.
+
+To keep a single machine on the direct connection (for example while diagnosing), start its warden with `OC_CHANNEL=off`; this does not work while enforce mode is on.
+
 ---
 
 ## Related pages

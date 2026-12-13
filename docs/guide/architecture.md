@@ -134,6 +134,7 @@ With a default installation, all data is under `~/.officraft/` on the server's m
 | `server/data/officraft.db` | The database (it is complete only together with `officraft.db-wal` and `officraft.db-shm` in the same folder: three files in all). |
 | `server/data/vault.key` | The key file used to encrypt secret values and the contents of Secret reply cards. Database backups do not include `vault.key`; keep it separately. |
 | `server/data/channel-identity.key` | The server's identity key for the encrypted channel, created the first time the server starts; only you can read it. Database backups do not include it; when you move the server, take it along with `vault.key`. |
+| `server/data/channel-opaque.key` | The key material that lets a new browser join the encrypted channel with the password while enforce mode is on, created the first time the server starts; only you can read it. Database backups do not include it; when you move the server, take it along with `vault.key`. |
 | `server/data/backups/` | Automatic and manual backups. |
 | `agents/<member ID>/` | Each member's working directory on that machine. |
 | `warden/log/` | The warden's logs. |

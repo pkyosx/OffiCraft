@@ -209,6 +209,20 @@ The member's dot shows "Online", but no reply or progress comes. Possible causes
 
 A normal stop has no time limit; the server keeps waiting for the member to finish wrapping up on its own. "Accelerated stop" in Member details gives the wrap-up a deadline (120 seconds by default); "Force stop" ends the member immediately, and **unsaved work is lost**.
 
+## Encrypted channel
+
+### A machine or member has a yellow exclamation mark
+
+It is still on the old direct connection. A member moves to the encrypted channel when it restarts: use "Re-wake all" in Account security › Encrypted channel. A machine joins by itself once its warden has upgraded; an offline machine joins when it is switched on.
+
+### A machine has a red exclamation mark, or its warden log says its channel key was removed
+
+Two different keys tried to register for that machine, or you removed its key. The machine stays off the channel until you reinstall it: in Monitor › Machines open "Install" for that machine from a browser that has joined, and run the new install command on it.
+
+### Enforce mode is on and no browser can open the console
+
+On the server host, run `ocserverd channel-enforce off` with the server's configuration, sign in once in the browser (that joins it), then turn enforce mode on again from Account security › Encrypted channel. While enforce mode is on, a new browser can also join with the password and an approval from a browser that has already joined; see "Encrypted channel" in [Protect your studio](security.md).
+
 ## Backup and restore
 
 ### Where to see backup health

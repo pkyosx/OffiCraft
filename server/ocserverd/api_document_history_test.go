@@ -781,7 +781,7 @@ func TestDocumentSeedContent(t *testing.T) {
 		}{
 			{"builtin-role-design", 9061, "92304673056702d6e4b57db8ae9f704342b3f5cd24820bc3b1a095d827694ae8"},
 			{"builtin-task-manual-design", 12337, "5c230a3b1edd760ff6262e72c1fa13e3c10d6b71b94b3c067172e8fc0c99004e"},
-			{"builtin-remote-access", 16576, "52967fb9f8026a0f22d59b02e0927b04e1448fb0a7299e1c75d767ca18e71b66"},
+			{"builtin-remote-access", 16821, "24adfa73b01d405baa6e7db6301d2cf61861435e6bd6000123c823323fe04a4e"},
 		} {
 			got, hasSeed, err := api.documentSeedContent(docKindTaskManualSop, tc.typeKey)
 			if err != nil || !hasSeed {
