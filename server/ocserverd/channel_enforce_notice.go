@@ -143,9 +143,10 @@ func channelCutOffLines(lines []channelCutOffLine) string {
 
 // 🔴 What it tells the assistant to do is what the tools do to a member whose
 // stream was cut: refocus_member and accelerated_stop_member need a live
-// stream (409 otherwise), force_stop_member leaves desired_state offline, and
+// stream (409 otherwise), force_stop_member leaves desired_state offline,
 // activate_member on a member with no live stream dispatches a robust STOP and
-// then reconciles a START. Change the advice with those handlers.
+// then reconciles a START, and install_warden_on_server_host joins the server
+// host with a join code. Change the advice with those handlers.
 func channelEnforceNoticeBody(restart, reinstall []channelCutOffLine, assistantID string) string {
 	var b strings.Builder
 	b.WriteString("[OffiCraft system notice]\n\n" +
@@ -163,11 +164,19 @@ func channelEnforceNoticeBody(restart, reinstall []channelCutOffLine, assistantI
 			"down. If a member is still not online about ten minutes after activate_member, tell the Owner.")
 	}
 	if len(reinstall) > 0 {
+		serverHost := false
+		for _, l := range reinstall {
+			serverHost = serverHost || l.machineID == ServerSelfHost
+		}
 		b.WriteString("\n\nThese members run on a machine that has not joined the encrypted channel, so do not start " +
 			"them again: that machine's warden cannot reach the station either, and a start would not arrive.\n" +
 			channelCutOffLines(reinstall) + "\n\n" +
 			"A machine joins when its warden is reinstalled with a new install command, which only the Owner can " +
 			"generate: ask the Owner to reinstall the warden on each machine named here.")
+		if serverHost {
+			b.WriteString(" The station's own machine (" + ServerSelfHost + ") is the exception: " +
+				"install_warden_on_server_host reinstalls its warden and joins it, and you can call it yourself.")
+		}
 		b.WriteString(" Once a machine is online again, call activate_member for each of its members listed here.")
 	}
 	for _, l := range append(append([]channelCutOffLine(nil), restart...), reinstall...) {

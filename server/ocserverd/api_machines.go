@@ -871,16 +871,29 @@ func (s *apiServer) HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(w h
 }
 
 func (s *apiServer) runWardenInstallHere(machine Member, binPath, baseURL string) (bootstrapResultDTO, error) {
-	token, err := s.mintWardenToken(machine)
-	if err != nil {
-		return bootstrapResultDTO{}, err
-	}
 	env := ocwardenChildEnv(os.Environ())
-	env = append(env, "OC_BASE="+baseURL, "OC_TOKEN="+token)
+	args := []string{"install", "--force"}
+	if s.channelID != nil && s.channelJoinCodes != nil {
+		// The warden joins the encrypted channel before it installs and takes its
+		// credential from the join: that works with enforce mode on, and after the
+		// Owner removed this machine's key, when its old credential may no longer
+		// register one. The code stays on this host, as the child's argument.
+		code, err := s.channelJoinCodes.mint(machine.ID, time.Now())
+		if err != nil {
+			return bootstrapResultDTO{}, err
+		}
+		args = append(args, "--base", baseURL, "--server-key", channelKeyFingerprint(s.channelID.spki), "--join-code", code)
+	} else {
+		token, err := s.mintWardenToken(machine)
+		if err != nil {
+			return bootstrapResultDTO{}, err
+		}
+		env = append(env, "OC_BASE="+baseURL, "OC_TOKEN="+token)
+	}
 	if s.namespace != "" {
 		env = append(env, "OC_NAMESPACE="+s.namespace)
 	}
-	exitCode, log, timedOut := runOcwarden(binPath, []string{"install", "--force"}, env)
+	exitCode, log, timedOut := runOcwarden(binPath, args, env)
 	if timedOut {
 		return bootstrapResultDTO{
 			MachineID: machine.ID,

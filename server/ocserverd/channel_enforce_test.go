@@ -864,7 +864,8 @@ func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
 
 // cutOffStation has, on direct connections: Ada on a joined machine, the
 // assistant on the same machine, Bo and his machine's warden on a machine that
-// has not joined; and Cy through the channel.
+// has not joined, Dee on the server host, which has not joined either; and Cy
+// through the channel.
 func cutOffStation(t *testing.T) joinedStation {
 	t.Helper()
 	js := newJoinedStation(t)
@@ -875,11 +876,11 @@ func cutOffStation(t *testing.T) joinedStation {
 	machineKey := testP256Key(t, 0x31)
 	registerTestMachineKey(t, js.api, "m-joined", machineKey)
 	unjoinedWarden := putTestWarden(t, js.api, "m-unjoined")
-	for id, name := range map[string]string{"a-ada": "Ada", "a-bo": "Bo", "a-cy": "Cy"} {
+	for id, name := range map[string]string{"a-ada": "Ada", "a-bo": "Bo", "a-cy": "Cy", "a-dee": "Dee"} {
 		putTestMember(t, js.api, Member{ID: id, Name: name, Kind: KindStaff, Effort: "medium",
 			DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
 	}
-	for _, c := range []struct{ id, machine string }{{"a-ada", "m-joined"}, {seedMiraID, "m-joined"}, {"a-bo", "m-unjoined"}} {
+	for _, c := range []struct{ id, machine string }{{"a-ada", "m-joined"}, {seedMiraID, "m-joined"}, {"a-bo", "m-unjoined"}, {"a-dee", ServerSelfHost}} {
 		tok, err := js.api.mintAgentToken(c.id, c.machine, 3600)
 		if err != nil {
 			t.Fatal(err)
@@ -897,7 +898,7 @@ func cutOffStation(t *testing.T) joinedStation {
 	}}
 	t.Cleanup(tr.CloseIdleConnections)
 	openEventStream(t, &http.Client{Transport: tr}, "https://station/api/events", cy)
-	for _, id := range []string{"a-ada", seedMiraID, "a-bo", "m-unjoined", "a-cy"} {
+	for _, id := range []string{"a-ada", seedMiraID, "a-bo", "a-dee", "m-unjoined", "a-cy"} {
 		for !js.api.hub.IsOnline(id) {
 			time.Sleep(10 * time.Millisecond)
 		}
@@ -962,10 +963,12 @@ const cutOffNoticeBody = "[OffiCraft system notice]\n\n" +
 	"online about ten minutes after activate_member, tell the Owner.\n\n" +
 	"These members run on a machine that has not joined the encrypted channel, so do not start them again: that " +
 	"machine's warden cannot reach the station either, and a start would not arrive.\n" +
-	"- Bo (a-bo), on m-unjoined\n\n" +
+	"- Bo (a-bo), on m-unjoined\n" +
+	"- Dee (a-dee), on This server (m-server-self)\n\n" +
 	"A machine joins when its warden is reinstalled with a new install command, which only the Owner can generate: " +
-	"ask the Owner to reinstall the warden on each machine named here. Once a machine is online again, call " +
-	"activate_member for each of its members listed here.\n\n" +
+	"ask the Owner to reinstall the warden on each machine named here. The station's own machine (m-server-self) is " +
+	"the exception: install_warden_on_server_host reinstalls its warden and joins it, and you can call it yourself. " +
+	"Once a machine is online again, call activate_member for each of its members listed here.\n\n" +
 	"You (mira) are on this list too: this message reaches you only once you are back on the encrypted channel, so " +
 	"there is nothing to do for yourself. Take care of the others."
 
@@ -973,7 +976,7 @@ func wantCutOffNotice(t *testing.T, got []assistantNotice) {
 	t.Helper()
 	want := []assistantNotice{{
 		From: "system", To: "mira", Body: cutOffNoticeBody,
-		Meta: map[string]any{"channel_enforce_cut_off": map[string]any{"member_ids": []any{"a-ada", "a-bo", "mira"}}},
+		Meta: map[string]any{"channel_enforce_cut_off": map[string]any{"member_ids": []any{"a-ada", "a-bo", "a-dee", "mira"}}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("system messages to the assistant:\n got %#v\nwant %#v", got, want)

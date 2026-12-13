@@ -2070,13 +2070,24 @@ export interface paths {
          *     resolves the ocwarden binary the SAME way ``handle_warden_binary`` does
          *     (503 if absent), and runs ``<ocwarden> install`` as a subprocess.
          *
+         *     When the server's encrypted-channel identity key is loaded, it mints no
+         *     exec-token: it mints a one-time join code for this machine (the kind a new
+         *     install command carries) and runs ``<ocwarden> install --force --base <this
+         *     server's own address> --server-key <SHA-256 of its identity key> --join-code
+         *     <code>``. The warden joins the encrypted channel before it installs and takes
+         *     its credential from that join, so this works with enforce mode on, and, like a
+         *     new install command, it replaces any earlier channel key of this machine and
+         *     clears its red mark. The code stays on the server host: it is the child's
+         *     argument, and the join runs inside the channel. Without the identity key it
+         *     installs with a fresh exec-token as described above.
+         *
          *     Governance: ``requires="admin_agent"`` — the SAME admin choke onboard uses
          *     (T-6020, owner ruling 2026-07-26: installing the warden on the server host is
          *     office operations the admin 助理 runs). Still a privileged local action, so it
          *     stays closed to every PLAIN agent and to wardens (flat 403 before any resolve).
          *
          *     SECURITY: the subprocess uses an argv list (``[bin, "install"]``), NEVER a shell
-         *     string — zero command-injection surface. The token/base/id ride in ``env`` (a
+         *     string — zero command-injection surface. On the exec-token path the token/base/id ride in ``env`` (a
          *     COPY of ``os.environ`` so PATH/HOME are inherited — the warden installs into the
          *     server user's ~/.officraft, which is the point). The runner is INJECTABLE via
          *     ``app.state.bootstrap_runner`` so tests never launch a real installer.
