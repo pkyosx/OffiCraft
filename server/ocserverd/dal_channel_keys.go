@@ -83,6 +83,21 @@ func (d *DAL) LiveMachineChannelKey(machineID string) (*ChannelClientKey, error)
 	return liveMachineChannelKeyOn(d.rdb, machineID)
 }
 
+// machineKeyRemovedOn: the Owner removed a key of this machine and no join
+// code has given it a live one since. A join code's replacement revokes keys
+// too, but always leaves the new one live.
+func machineKeyRemovedOn(q sqlRowQuerier, machineID string) (bool, error) {
+	var n int
+	err := q.QueryRow(`SELECT COUNT(*) FROM channel_client_key WHERE machine_id = ? AND status = 'revoked'
+		AND NOT EXISTS (SELECT 1 FROM channel_client_key WHERE machine_id = ? AND status != 'revoked')`,
+		machineID, machineID).Scan(&n)
+	return n > 0, err
+}
+
+func (d *DAL) MachineKeyRemoved(machineID string) (bool, error) {
+	return machineKeyRemovedOn(d.rdb, machineID)
+}
+
 func (d *DAL) ListChannelClientKeys() ([]ChannelClientKey, error) {
 	rows, err := d.rdb.Query(`SELECT ` + channelClientKeyColumns + ` FROM channel_client_key ORDER BY created_ts, id`)
 	if err != nil {
@@ -200,12 +215,11 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 		// A removed key is the Owner's answer to a machine credential that may be in
 		// other hands, so that credential must not register a replacement: only a
 		// join code (replaceMachineChannelKey) brings the machine back.
-		var removed int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM channel_client_key
-			WHERE machine_id = ? AND status = 'revoked'`, machineID).Scan(&removed); err != nil {
+		removed, err := machineKeyRemovedOn(tx, machineID)
+		if err != nil {
 			return err
 		}
-		if removed > 0 {
+		if removed {
 			verdict = machineKeyMachineRemoved
 			return noteChannelKeyConflictOn(tx, machineID, spki, now)
 		}

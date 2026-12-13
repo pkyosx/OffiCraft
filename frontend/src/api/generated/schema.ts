@@ -1602,7 +1602,7 @@ export interface paths {
          *     - Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.
          *     - One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.
          *     - A key that was removed is refused with 409 (and marks the machine); it is never reactivated.
-         *     - Once the Owner has removed a key of this machine, every registration here is refused with 409 and marks the machine, the removed key or a new one: the machine credential that would register it may be the reason the key was removed. The machine rejoins only through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark).
+         *     - Once the Owner has removed a key of this machine, every registration here is refused with 409 and marks the machine, the removed key or a new one: the machine credential that would register it may be the reason the key was removed. The machine rejoins only through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through the Owner's `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.
          *     - A machine that has never had a key registers its first one here; that also clears a mark left by presenting a key another identity holds.
          *     - Every 409 carries the same message, which never says which case it was or who holds a key.
          *     - 503 while the server has no identity key loaded.
@@ -2058,7 +2058,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.
+         * Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host. Once the Owner has removed this host's encrypted-channel key, only the Owner may call it; anyone else is refused (403).
          * @description Bootstrap on server: install a machine's warden ON THE SERVER HOST in one
          *     click (``POST /api/machines/{machine_id}/bootstrap-here``).
          *
@@ -2073,18 +2073,27 @@ export interface paths {
          *     When the server's encrypted-channel identity key is loaded, it mints no
          *     exec-token: it mints a one-time join code for this machine (the kind a new
          *     install command carries) and runs ``<ocwarden> install --force --base <this
-         *     server's own address> --server-key <SHA-256 of its identity key> --join-code
-         *     <code>``. The warden joins the encrypted channel before it installs and takes
-         *     its credential from that join, so this works with enforce mode on, and, like a
-         *     new install command, it replaces any earlier channel key of this machine and
-         *     clears its red mark. The code stays on the server host: it is the child's
-         *     argument, and the join runs inside the channel. Without the identity key it
-         *     installs with a fresh exec-token as described above.
+         *     server's own address> --server-key <SHA-256 of its identity key>``, with the code
+         *     in the child's environment as ``OC_JOIN_CODE``. The warden joins the encrypted
+         *     channel before it installs and takes its credential from that join, so this
+         *     works with enforce mode on, and, like a new install command, it replaces any
+         *     earlier channel key of this machine and clears its red mark. The code stays on
+         *     the server host: it rides in the child's environment, never its arguments
+         *     (another account on the host can read a process's arguments), and the join
+         *     runs inside the channel. Without the identity key it installs with a fresh
+         *     exec-token as described above.
+         *
+         *     Once the Owner has removed the server host's channel key (and no join has
+         *     given it a live one since), only the Owner may call it: any other caller gets
+         *     403 before anything is installed or written, because the join code would bring
+         *     back a machine the Owner shut out.
          *
          *     Governance: ``requires="admin_agent"`` — the SAME admin choke onboard uses
          *     (T-6020, owner ruling 2026-07-26: installing the warden on the server host is
          *     office operations the admin 助理 runs). Still a privileged local action, so it
          *     stays closed to every PLAIN agent and to wardens (flat 403 before any resolve).
+         *     The one exception to the admin floor is the removed-key case above, which is
+         *     the Owner's alone.
          *
          *     SECURITY: the subprocess uses an argv list (``[bin, "install"]``), NEVER a shell
          *     string — zero command-injection surface. On the exec-token path the token/base/id ride in ``env`` (a

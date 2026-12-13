@@ -77,16 +77,15 @@ func storedKeysJSON(keys []signingKey) (string, error) {
 // enableChannelEnforce writes the switch, a fresh signing key, and the removal
 // of every other key in ONE transaction: enforce on with the old keys still
 // verifying would leave every leaked credential alive behind the switch.
-// The keys it retires are the stored ones (changeRing says why). wasOn: the
-// switch was already on before this.
-func (k *keyring) enableChannelEnforce(d *DAL) (wasOn bool, err error) {
+// The keys it retires are the stored ones (changeRing says why).
+func (k *keyring) enableChannelEnforce(d *DAL) error {
 	key, err := newSigningKeyBytes()
 	if err != nil {
-		return false, err
+		return err
 	}
 	id, err := newKeyID()
 	if err != nil {
-		return false, err
+		return err
 	}
 	k.writeMu.Lock()
 	defer k.writeMu.Unlock()
@@ -95,11 +94,6 @@ func (k *keyring) enableChannelEnforce(d *DAL) (wasOn bool, err error) {
 	inMemory := k.stored()
 	var retained []signingKey
 	if err := d.inTx(func(tx *writeTx) error {
-		prior, err := getSettingOn(tx, settingChannelEnforce)
-		if err != nil {
-			return err
-		}
-		wasOn = prior != nil && *prior == "true"
 		ring, err := storedRingOn(tx)
 		if err != nil {
 			return err
@@ -129,12 +123,12 @@ func (k *keyring) enableChannelEnforce(d *DAL) (wasOn bool, err error) {
 		}
 		return putSettingOn(tx, settingChannelEnforce, "true")
 	}); err != nil {
-		return false, err
+		return err
 	}
 	k.mu.Lock()
 	k.keys, k.activeID, k.shareOnly = next, id, retained
 	k.mu.Unlock()
-	return wasOn, nil
+	return nil
 }
 
 // followStoredRing takes the ring from the database when its signing key is
@@ -220,24 +214,25 @@ func (e *channelEnforceState) enabled() bool {
 	}
 	e.set(next)
 	if next && (!on || reloaded) {
-		e.cutDirectStreams(!on)
+		e.cutDirectStreams()
 	}
 	return next
 }
 
 // turnedOn is the API switch's half of enabled(): the ring is already swapped
-// in memory. notice is false when enforce mode was already on.
-func (e *channelEnforceState) turnedOn(notice bool) {
+// in memory.
+func (e *channelEnforceState) turnedOn() {
 	e.set(true)
-	e.cutDirectStreams(notice)
+	e.cutDirectStreams()
 }
 
 // Runs after set(true): an event stream that connects after this sees enforce
 // on at its own check (HandleEventsApiEventsGet) and is refused there.
 // Every turn-on writes a new signing key, and the API switch and a concurrent
 // recheck can both see the same one: the cut and its notice happen once per
-// key, or the assistant would be told twice.
-func (e *channelEnforceState) cutDirectStreams(notice bool) {
+// key, or the assistant would be told twice. A press while enforce mode is
+// already on finds no direct stream, so it tells nobody.
+func (e *channelEnforceState) cutDirectStreams() {
 	key := ""
 	if e.keys != nil {
 		key = e.keys.activeKeyID()
@@ -249,7 +244,7 @@ func (e *channelEnforceState) cutDirectStreams(notice bool) {
 	}
 	e.cutFor = key
 	var tell func()
-	if notice && e.prepareCutOffNotice != nil {
+	if e.prepareCutOffNotice != nil {
 		tell = e.prepareCutOffNotice()
 	}
 	if e.kickDirect != nil {
@@ -440,13 +435,12 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out")
 		return
 	}
-	wasOn, err := s.keys.enableChannelEnforce(s.dal)
-	if err != nil {
+	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
 		internalError(w, err)
 		return
 	}
 	if s.channelEnforce != nil {
-		s.channelEnforce.turnedOn(!wasOn)
+		s.channelEnforce.turnedOn()
 	}
 	ttl := s.ownerTokenTTLValue()
 	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
@@ -509,7 +503,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 			fmt.Fprintf(out, "[ocserverd] FATAL: load signing keys: %v\n", err)
 			return 1
 		}
-		if _, err := kr.enableChannelEnforce(d); err != nil {
+		if err := kr.enableChannelEnforce(d); err != nil {
 			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode on: %v\n", err)
 			return 1
 		}

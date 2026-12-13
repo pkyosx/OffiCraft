@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 const channelKeyPath = "/api/machines/channel-key"
@@ -101,6 +102,21 @@ func registerChannelKey(t *testing.T, api *apiServer, token, body string) (int, 
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
+	rec := httptest.NewRecorder()
+	api.loopback.ServeHTTP(rec, req)
+	return rec.Code, strings.TrimSpace(rec.Body.String())
+}
+
+// ownerChannelStatus is GET /api/channel/status as the Owner, through the
+// wired handler chain in memory.
+func ownerChannelStatus(t *testing.T, api *apiServer) (int, string) {
+	t.Helper()
+	owner, err := mintJWT(wireOwnerID, "owner", 3600, api.keys.signingSecret(), time.Now().Unix(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", "/api/channel/status", nil)
+	req.Header.Set("Authorization", "Bearer "+owner)
 	rec := httptest.NewRecorder()
 	api.loopback.ServeHTTP(rec, req)
 	return rec.Code, strings.TrimSpace(rec.Body.String())
@@ -205,10 +221,10 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		}
 	})
 
-	t.Run("after the Owner removed its key, the machine's credential registers neither that key nor a new one", func(t *testing.T) {
+	t.Run("after the Owner removed its key, the machine's credential registers neither that key nor a new one; a machine that never had a key still joins", func(t *testing.T) {
 		api := channelStack(t)
 		tok := putTestWarden(t, api, "m-box")
-		keyA := newTestChannelKey(t)
+		keyA := encodeTestPublicKey(t, testP256Key(t, 0x35).Public())
 		code, body := registerChannelKey(t, api, tok, `{"public_key":"`+keyA+`"}`)
 		if code != http.StatusOK {
 			t.Fatalf("first registration: want 200, got %d %s", code, body)
@@ -220,29 +236,27 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		if code != http.StatusConflict || body != channelKeyConflictBody {
 			t.Fatalf("removed key presented again: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 		}
-		if c, _ := api.dal.GetChannelKeyConflict("m-box"); c == nil || c.Attempts != 1 {
-			t.Errorf("conflict mark = %+v, want attempts 1", c)
-		}
-		if live, _ := api.dal.LiveMachineChannelKey("m-box"); live != nil {
-			t.Errorf("the removed key must stay out, got live key %+v", live)
-		}
-		if k, _ := api.dal.GetChannelClientKey(first.KeyID); k == nil || k.Status != "revoked" {
-			t.Errorf("the removed key's status must stay revoked, got %+v", k)
-		}
-
-		keyC := newTestChannelKey(t)
-		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+keyC+`"}`)
+		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x36).Public())+`"}`)
 		if code != http.StatusConflict || body != channelKeyConflictBody {
 			t.Fatalf("new key after removal: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 		}
-		if c, _ := api.dal.GetChannelKeyConflict("m-box"); c == nil || c.Attempts != 2 {
-			t.Errorf("conflict mark = %+v, want attempts 2", c)
+
+		newTok := putTestWarden(t, api, "m-new")
+		code, body = registerChannelKey(t, api, newTok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x37).Public())+`"}`)
+		if code != http.StatusOK {
+			t.Fatalf("a machine that never had a key, after another machine's key was removed: want 200, got %d %s", code, body)
 		}
-		if live, _ := api.dal.LiveMachineChannelKey("m-box"); live != nil {
-			t.Errorf("no key may hold the machine after a refused registration, got %+v", live)
+		joined := decodeChannelKeyResult(t, body)
+		if want := (channelKeyRegisterResultDTO{KeyID: joined.KeyID, MachineID: "m-new", ServerPublicKey: testChannelServerPublicKey, Status: "active"}); joined != want {
+			t.Errorf("m-new registration = %+v, want %+v", joined, want)
 		}
-		if state, _ := api.machineChannelState("m-box"); state != "conflict" {
-			t.Errorf("machine state %q, want conflict", state)
+
+		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
+			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + first.KeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"revoked"},` +
+			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint37 + `","key_id":"` + joined.KeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-new","status":"active"}` +
+			`],"machines":[{"machine_id":"m-box","state":"conflict"},{"machine_id":"m-new","state":"joined"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
+		if code, body := ownerChannelStatus(t, api); code != http.StatusOK || statusWithoutTimes(t, body) != want {
+			t.Errorf("channel status: want 200 %s, got %d %s", want, code, body)
 		}
 	})
 

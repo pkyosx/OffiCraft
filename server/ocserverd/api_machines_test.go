@@ -2044,9 +2044,14 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		apiWantError(t, data, "unauthorized", "missing credentials")
 	})
 
-	t.Run("with enforce mode on, the warden joins the encrypted channel with a one-time code before it installs", func(t *testing.T) {
+	// bootstrapJoinStation arms a joined station whose ocwarden child stands in
+	// for `ocwarden install`'s join: it spends the code it finds in its
+	// environment, over a join connection pinned to the key named in its
+	// arguments. The returned calls record what each child got.
+	type bootstrapChild struct{ args, env []string }
+	bootstrapJoinStation := func(t *testing.T) (joinedStation, *[]bootstrapChild) {
+		t.Helper()
 		js := newJoinedStation(t)
-		owner := js.turnOnThroughChannel(t, js.signInDirect(t))
 		js.api.selfBase = js.srv.URL
 		js.api.binCacheDir = t.TempDir()
 		js.api.ocwardenFS = fstest.MapFS{
@@ -2054,17 +2059,19 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 			"officraft": {Data: []byte("test anchor")},
 		}
 		apiTestArmOcwardenEnv(t)
-		// The child stands in for `ocwarden install`'s join: it spends the code it
-		// was given, over a join connection pinned to the key it was given.
-		var gotArgs, gotEnv []string
-		var code string
+		var calls []bootstrapChild
 		previous := runOcwarden
 		runOcwarden = func(_ string, args []string, env []string) (int, string, bool) {
-			gotArgs, gotEnv = args, env
-			if len(args) != 8 || args[6] != "--join-code" {
+			calls = append(calls, bootstrapChild{args: args, env: env})
+			code := ""
+			for _, kv := range env {
+				if v, ok := strings.CutPrefix(kv, "OC_JOIN_CODE="); ok {
+					code = v
+				}
+			}
+			if len(args) != 6 || code == "" {
 				return 1, "no join code\n", false
 			}
-			code = args[7]
 			status, body := channelCall(t, joinClient(t, args[3], newTestP256Key(t), js.api.channelID.spki, channelJoinALPN),
 				"POST", channelJoinPath, "", `{"join_code":"`+code+`","label":"server host"}`)
 			if status != http.StatusOK {
@@ -2073,40 +2080,103 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 			return 0, "joined and installed\n", false
 		}
 		t.Cleanup(func() { runOcwarden = previous })
-
-		status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", owner, "")
-		if want := `{"machine_id":"m-server-self","ok":true,"exit_code":0,"log":"joined and installed\n"}`; status != http.StatusOK || body != want {
-			t.Fatalf("bootstrap-here under enforce: want 200 %s, got %d %s", want, status, body)
+		return js, &calls
+	}
+	// wantJoinedChild: the code is in the child's environment and nowhere in its
+	// arguments, and it worked once.
+	wantJoinedChild := func(t *testing.T, js joinedStation, calls []bootstrapChild) {
+		t.Helper()
+		if len(calls) != 1 {
+			t.Fatalf("ocwarden runs: got %d, want 1", len(calls))
 		}
-		wantArgs := []string{"install", "--force", "--base", js.srv.URL, "--server-key", testServerFingerprint, "--join-code", code}
-		if code == "" || !reflect.DeepEqual(gotArgs, wantArgs) {
-			t.Errorf("ocwarden args: got %q, want %q", gotArgs, wantArgs)
+		wantArgs := []string{"install", "--force", "--base", js.srv.URL, "--server-key", testServerFingerprint}
+		if !reflect.DeepEqual(calls[0].args, wantArgs) {
+			t.Errorf("ocwarden args: got %q, want %q", calls[0].args, wantArgs)
 		}
-		wantEnv := []string{"HOME=/tmp/oc-home", "PATH=/usr/bin:/bin", "OC_CLAUDE_BIN=/opt/claude", "OC_CODEX_BIN=/opt/codex", "OC_CLAUDE_CRED_CHECK=0"}
-		sort.Strings(gotEnv)
-		sort.Strings(wantEnv)
-		if !reflect.DeepEqual(gotEnv, wantEnv) {
-			t.Errorf("ocwarden env: got %q, want %q (no credential: the join answers one)", gotEnv, wantEnv)
+		env := append([]string(nil), calls[0].env...)
+		sort.Strings(env)
+		code := ""
+		for _, kv := range env {
+			if v, ok := strings.CutPrefix(kv, "OC_JOIN_CODE="); ok {
+				code = v
+			}
 		}
-		status, body = channelCall(t, js.browser, "GET", "/api/channel/status", owner, "")
+		wantEnv := []string{"HOME=/tmp/oc-home", "OC_CLAUDE_BIN=/opt/claude", "OC_CLAUDE_CRED_CHECK=0", "OC_CODEX_BIN=/opt/codex",
+			"OC_JOIN_CODE=" + code, "PATH=/usr/bin:/bin"}
+		if code == "" || !reflect.DeepEqual(env, wantEnv) {
+			t.Errorf("ocwarden env: got %q, want %q with a join code (no credential: the join answers one)", env, wantEnv)
+		}
+		status, body := channelCall(t, joinClient(t, js.srv.URL, newTestP256Key(t), js.api.channelID.spki, channelJoinALPN),
+			"POST", channelJoinPath, "", `{"join_code":"`+code+`"}`)
+		if want := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`; status != http.StatusUnauthorized || body != want {
+			t.Errorf("the code a second time: want 401 %s, got %d %s", want, status, body)
+		}
+	}
+	// serverHostChannel is the server host's keys (kind, label, status) and
+	// machine state in GET /api/channel/status.
+	serverHostChannel := func(t *testing.T, js joinedStation, owner string) ([]string, []channelMachineStateDTO) {
+		t.Helper()
+		status, body := channelCall(t, js.browser, "GET", "/api/channel/status", owner, "")
 		var st channelStatusDTO
 		if status != http.StatusOK || json.Unmarshal([]byte(body), &st) != nil {
 			t.Fatalf("channel status: %d %s", status, body)
 		}
-		var serverKeys []string
+		keys := []string{}
 		for _, k := range st.Keys {
 			if k.MachineID != nil && *k.MachineID == ServerSelfHost {
-				serverKeys = append(serverKeys, k.Kind+" "+k.Label+" "+k.Status)
+				keys = append(keys, k.Kind+" "+k.Label+" "+k.Status)
 			}
 		}
-		if want := []string{"machine server host active"}; !reflect.DeepEqual(serverKeys, want) ||
-			!reflect.DeepEqual(st.Machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
-			t.Errorf("after bootstrap-here: server host keys %q machines %+v, want %q and joined", serverKeys, st.Machines, want)
+		return keys, st.Machines
+	}
+	const bootstrapJoinedBody = `{"machine_id":"m-server-self","ok":true,"exit_code":0,"log":"joined and installed\n"}`
+
+	t.Run("with enforce mode on, the warden joins the encrypted channel with a one-time code before it installs", func(t *testing.T) {
+		js, calls := bootstrapJoinStation(t)
+		owner := js.turnOnThroughChannel(t, js.signInDirect(t))
+		admin := js.putAdminAgent(t, "a-admin")
+
+		status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", admin, "")
+		if status != http.StatusOK || body != bootstrapJoinedBody {
+			t.Fatalf("bootstrap-here under enforce by an admin agent: want 200 %s, got %d %s", bootstrapJoinedBody, status, body)
 		}
-		status, body = channelCall(t, joinClient(t, js.srv.URL, newTestP256Key(t), js.api.channelID.spki, channelJoinALPN),
-			"POST", channelJoinPath, "", `{"join_code":"`+code+`"}`)
-		if want := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`; status != http.StatusUnauthorized || body != want {
-			t.Errorf("the code a second time: want 401 %s, got %d %s", want, status, body)
+		wantJoinedChild(t, js, *calls)
+		keys, machines := serverHostChannel(t, js, owner)
+		if want := []string{"machine server host active"}; !reflect.DeepEqual(keys, want) ||
+			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
+			t.Errorf("after bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
+		}
+	})
+
+	t.Run("after the Owner removed the server host's key, an admin agent is refused and the Owner's call joins it with a code", func(t *testing.T) {
+		js, calls := bootstrapJoinStation(t)
+		owner := js.signInDirect(t)
+		removeTestChannelKey(t, js.api, registerTestMachineKey(t, js.api, ServerSelfHost, testP256Key(t, 0x34)).ID)
+		admin := js.putAdminAgent(t, "a-admin")
+
+		status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", admin, "")
+		want := `{"error":{"code":"forbidden","message":"the Owner removed the encrypted-channel key of this server host, so only the Owner can reinstall its warden: ask the Owner"}}`
+		if status != http.StatusForbidden || body != want {
+			t.Fatalf("bootstrap-here by an admin agent after the removal: want 403 %s, got %d %s", want, status, body)
+		}
+		if len(*calls) != 0 {
+			t.Errorf("ocwarden ran for a refused call: %+v", *calls)
+		}
+		keys, machines := serverHostChannel(t, js, owner)
+		if want := []string{"machine  revoked"}; !reflect.DeepEqual(keys, want) ||
+			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "not_joined"}}) {
+			t.Errorf("after the refusal: server host keys %q machines %+v, want %q and not_joined", keys, machines, want)
+		}
+
+		status, body = channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", owner, "")
+		if status != http.StatusOK || body != bootstrapJoinedBody {
+			t.Fatalf("bootstrap-here by the Owner with enforce mode off: want 200 %s, got %d %s", bootstrapJoinedBody, status, body)
+		}
+		wantJoinedChild(t, js, *calls)
+		keys, machines = serverHostChannel(t, js, owner)
+		if want := []string{"machine  revoked", "machine server host active"}; !reflect.DeepEqual(keys, want) ||
+			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
+			t.Errorf("after the Owner's bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
 		}
 	})
 }

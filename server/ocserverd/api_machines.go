@@ -833,6 +833,9 @@ func bootstrapHereForeignTargetMsg(machineID string) string {
 		"on that host."
 }
 
+const bootstrapHereKeyRemovedMsg = "the Owner removed the encrypted-channel key of this server host, so only the " +
+	"Owner can reinstall its warden: ask the Owner"
+
 func bootstrapHereRefusal(machineID string) string {
 	if machineID == ServerSelfHost {
 		return ""
@@ -851,6 +854,19 @@ func (s *apiServer) HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(w h
 	if refusal := bootstrapHereRefusal(machine.ID); refusal != "" {
 		writeError(w, http.StatusConflict, refusal)
 		return
+	}
+	// The install joins with a join code, which brings back a machine whose key
+	// the Owner removed; that stays the Owner's decision.
+	if !s.callerIsOwner(r) {
+		removed, err := s.dal.MachineKeyRemoved(machine.ID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if removed {
+			writeError(w, http.StatusForbidden, bootstrapHereKeyRemovedMsg)
+			return
+		}
 	}
 	if err := s.clearResidualUninstall(machine, requestTrigger(r)); err != nil {
 		internalError(w, err)
@@ -877,12 +893,14 @@ func (s *apiServer) runWardenInstallHere(machine Member, binPath, baseURL string
 		// The warden joins the encrypted channel before it installs and takes its
 		// credential from the join: that works with enforce mode on, and after the
 		// Owner removed this machine's key, when its old credential may no longer
-		// register one. The code stays on this host, as the child's argument.
+		// register one. The code rides in the environment like OC_TOKEN: another
+		// account on this host can read a process's arguments, not its environment.
 		code, err := s.channelJoinCodes.mint(machine.ID, time.Now())
 		if err != nil {
 			return bootstrapResultDTO{}, err
 		}
-		args = append(args, "--base", baseURL, "--server-key", channelKeyFingerprint(s.channelID.spki), "--join-code", code)
+		args = append(args, "--base", baseURL, "--server-key", channelKeyFingerprint(s.channelID.spki))
+		env = append(env, "OC_JOIN_CODE="+code)
 	} else {
 		token, err := s.mintWardenToken(machine)
 		if err != nil {
