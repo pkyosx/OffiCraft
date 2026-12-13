@@ -71,14 +71,19 @@ func (s *apiServer) HandleChannelMachineCredentialApiChannelMachineCredentialPos
 	})
 }
 
-// memberRunsOn: the warden target covers pinned members, the last confirmed
-// session covers outsource workers (placed per spawn, often unpinned).
+// memberRunsOn: a pinned member runs where it is pinned; only an unpinned one
+// (outsource workers are placed per spawn) is judged by its last confirmed
+// session. A pinned member keeps its old last machine until it connects on
+// the new one, and that machine must not mint for it meanwhile.
 func (s *apiServer) memberRunsOn(m *Member, machineID string) bool {
 	if m == nil || m.Kind == machineKind || m.RosterStatus != RosterStatusActive ||
 		m.DesiredState != DesiredStateOnline {
 		return false
 	}
-	return s.wardenTargetOf(m.ID) == machineID || m.LastMachineID == machineID
+	if m.DesiredMachineID != "" {
+		return s.wardenTargetOf(m.ID) == machineID
+	}
+	return m.LastMachineID == machineID
 }
 
 func (s *apiServer) HandleChannelMemberCredentialApiChannelMemberCredentialPost(w http.ResponseWriter, r *http.Request) {
