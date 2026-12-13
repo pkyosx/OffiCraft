@@ -127,10 +127,11 @@ func (d *DAL) GetChannelKeyConflict(machineID string) (*ChannelKeyConflict, erro
 type machineKeyVerdict int
 
 const (
-	machineKeyRegistered machineKeyVerdict = iota // new row
-	machineKeyAlready                             // same key presented again
-	machineKeyConflict                            // a different key already holds the machine
-	machineKeyRevoked                             // this key was removed by the Owner; never reactivated
+	machineKeyRegistered    machineKeyVerdict = iota // new row
+	machineKeyAlready                                // same key presented again
+	machineKeyConflict                               // a different key already holds the machine
+	machineKeyRevoked                                // this key was removed by the Owner; never reactivated
+	machineKeyHeldElsewhere                          // this key is live for another machine or a browser
 )
 
 // registerMachineChannelKey enforces one registration per machine in one
@@ -160,7 +161,7 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 			return err
 		}
 		if other != nil {
-			out, verdict = *other, machineKeyConflict
+			out, verdict = *other, machineKeyHeldElsewhere
 			if other.Status == channelKeyStatusRevoked {
 				verdict = machineKeyRevoked
 			}

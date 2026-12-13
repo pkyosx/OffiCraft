@@ -1598,7 +1598,7 @@ export interface paths {
          * Register the CALLER's own machine channel key and learn the server's identity key. One key per machine; a second, different key is refused and flagged.
          * @description - Registers the CALLER's own channel client key (auto-join for an upgraded machine); names no target, the machine is the caller's verified sub.
          *     - Only an active machine (warden) credential may call it; every other caller gets 403.
-         *     - Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo (ECDSA or Ed25519); optional `label`.
+         *     - Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).
          *     - Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.
          *     - One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.
          *     - A key that was removed is refused with 409 (and marks the machine); it is never reactivated. A machine with no live key may register a new key, which clears the mark.
