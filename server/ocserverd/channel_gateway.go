@@ -130,6 +130,16 @@ func (g *channelGateway) close() {
 	_ = g.srv.Close()
 }
 
+const channelKeyLookupFailedMsg = "the station could not check this channel client key just now; try again shortly"
+
+// channelKeyRefusal is the station's decision against a key. Any other error
+// from usableKey is a failed lookup, which decides nothing about the key.
+type channelKeyRefusal struct{ error }
+
+func refuseChannelKey(format string, args ...any) error {
+	return channelKeyRefusal{fmt.Errorf(format, args...)}
+}
+
 // usableKey with allowPending admits a browser that joined by password and
 // waits for approval; serveInner then limits it to pendingKeyMayReach.
 func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClientKey, error) {
@@ -138,16 +148,16 @@ func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClie
 		return nil, err
 	}
 	if k == nil {
-		return nil, fmt.Errorf("client key %s… is not registered", channelKeyFingerprint(spki)[:16])
+		return nil, refuseChannelKey("client key %s… is not registered", channelKeyFingerprint(spki)[:16])
 	}
 	if k.Status != channelKeyStatusActive && !(allowPending && k.Status == channelKeyStatusPending) {
-		return nil, fmt.Errorf("client key %s is %s", k.ID, k.Status)
+		return nil, refuseChannelKey("client key %s is %s", k.ID, k.Status)
 	}
 	if k.Status == channelKeyStatusPending && k.CreatedTS < channelJoinCutoff() {
 		if err := g.api.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
-			return nil, err
+			log.Printf("[channel] WARN: removing browser keys past the approval window: %v", err)
 		}
-		return nil, fmt.Errorf("client key %s waited longer than the approval window and was removed", k.ID)
+		return nil, refuseChannelKey("client key %s waited longer than the approval window and was removed", k.ID)
 	}
 	return k, nil
 }
@@ -155,6 +165,12 @@ func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClie
 // verifyConnection runs after ALPN, so it can tell a join connection apart:
 // there an unknown key is let through the handshake, and serveInner confines
 // the connection to the join route.
+//
+// 🔴 Only a refusal may fail the handshake. Every error returned here reaches
+// the peer as the same bad_certificate alert, and a warden reads that alert as
+// "the owner removed this machine's key": it sets the key aside for good. A
+// failed lookup therefore lets the handshake finish; serveInner looks the key
+// up again before every request and answers 503 while it cannot.
 func (g *channelGateway) verifyConnection(cs tls.ConnectionState) error {
 	if len(cs.PeerCertificates) == 0 {
 		return errors.New("no client certificate")
@@ -162,11 +178,18 @@ func (g *channelGateway) verifyConnection(cs tls.ConnectionState) error {
 	if cs.NegotiatedProtocol == channelJoinALPN {
 		return nil
 	}
-	if _, err := g.usableKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, true); err != nil {
+	_, err := g.usableKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, true)
+	var refusal channelKeyRefusal
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &refusal):
 		log.Printf("[channel] REFUSED handshake: %v", err)
 		return err
+	default:
+		log.Printf("[channel] key lookup failed during the handshake; each request will look again: %v", err)
+		return nil
 	}
-	return nil
 }
 
 func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
@@ -182,11 +205,17 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 	// long-lived keep-alive connection at its next request. A request already
 	// streaming is not cut.
 	k, err := g.usableKey(r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo, true)
-	if err != nil {
+	var refusal channelKeyRefusal
+	if errors.As(err, &refusal) {
 		// Closing makes the peer's next request redo the handshake, where a
 		// warden recognises the refusal and stops presenting this key.
 		w.Header().Set("Connection", "close")
 		writeError(w, http.StatusForbidden, "channel client key refused: "+err.Error())
+		return
+	}
+	if err != nil {
+		log.Printf("[channel] WARN: key lookup failed; answered 503: %v", err)
+		writeError(w, http.StatusServiceUnavailable, channelKeyLookupFailedMsg)
 		return
 	}
 	if k.Status == channelKeyStatusPending && !pendingKeyMayReach(r) {

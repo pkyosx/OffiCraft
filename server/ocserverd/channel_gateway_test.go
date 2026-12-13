@@ -281,6 +281,48 @@ func TestChannelEntry(t *testing.T) {
 		}
 	})
 
+	t.Run("while the key cannot be read the key is not refused and no request is served; once it can, the same key works", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		keyID := registerTestChannelKey(t, api, tok, key)
+		if _, err := api.dal.wdb.Exec(`ALTER TABLE channel_client_key RENAME TO channel_client_key_away`); err != nil {
+			t.Fatal(err)
+		}
+		logs := apiCaptureStandardLog(t)
+
+		c, dials := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+		resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)
+		if err != nil {
+			// A refused key arrives here as "remote error: tls: bad certificate".
+			t.Fatalf("while the key table cannot be read: want an answer through the channel, got %v", err)
+		}
+		want := `{"error":{"code":"service_unavailable","message":"the station could not check this channel client key just now; try again shortly"}}`
+		if resp.StatusCode != http.StatusServiceUnavailable || body != want || resp.Close {
+			t.Errorf("while the key table cannot be read: want 503 %s keeping the connection, got %d %s close=%v", want, resp.StatusCode, body, resp.Close)
+		}
+		wantLog := "[channel] key lookup failed during the handshake; each request will look again: SQL logic error: no such table: channel_client_key (1)\n" +
+			"[channel] WARN: key lookup failed; answered 503: SQL logic error: no such table: channel_client_key (1)\n"
+		if got := channelLogLines(t, logs, 2); got != wantLog {
+			t.Errorf("channel log = %q, want %q", got, wantLog)
+		}
+
+		if _, err := api.dal.wdb.Exec(`ALTER TABLE channel_client_key_away RENAME TO channel_client_key`); err != nil {
+			t.Fatal(err)
+		}
+		resp, body, err = channelDo(t, c, "GET", "/api/machines/credential-policy", tok)
+		if err != nil || resp.StatusCode != http.StatusOK || body != `{"lifetime_secs":2592000}` {
+			t.Fatalf("once the key table reads again: want 200 {\"lifetime_secs\":2592000}, got %v %v %s", resp, err, body)
+		}
+		if n := dials.Load(); n != 1 {
+			t.Errorf("the two requests opened %d channel connections, want 1", n)
+		}
+		got, err := api.dal.GetChannelClientKey(keyID)
+		if err != nil || got == nil || got.Status != "active" {
+			t.Errorf("the key after the failed lookups: got %+v (err %v), want it still active", got, err)
+		}
+	})
+
 	t.Run("an offer of TLS 1.2 fails the handshake", func(t *testing.T) {
 		srv, api := channelGatewayStack(t)
 		tok := putTestWarden(t, api, "m-chan")
