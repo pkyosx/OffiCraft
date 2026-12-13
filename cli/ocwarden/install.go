@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -690,6 +691,11 @@ func (i *installer) writeTokfile(p wardenPaths) error {
 		return err
 	}
 	i.logf("wrote tokfile (0600): %s", p.tokfile)
+	// A fresh install credential may join the encrypted channel with a new key
+	// again after the Owner removed this machine's old one.
+	if err := i.sys.remove(filepath.Join(filepath.Dir(p.tokfile), channelRevokedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("clear removed channel key mark: %w", err)
+	}
 	return nil
 }
 
@@ -979,6 +985,12 @@ func (i *installer) bindRuntimeResolvers(env func(string) string, p wardenPaths,
 }
 
 func installCmd(env func(string) string, out io.Writer, force bool) int {
+	return installCmdVia(env, out, force, nil)
+}
+
+// installCmdVia: a non-nil agentTransport carries the ocagent download (the
+// join path hands in its channel).
+func installCmdVia(env func(string) string, out io.Writer, force bool, agentTransport http.RoundTripper) int {
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(out, "[ocwarden install] FATAL: cannot resolve own binary path: %v\n", err)
@@ -996,6 +1008,9 @@ func installCmd(env func(string) string, out io.Writer, force bool) int {
 		sys:        host.sys,
 		agentGet:   host.agentGet(cfg.Base, cfg.Token),
 		agentProbe: host.agentProbe,
+	}
+	if agentTransport != nil {
+		i.agentGet = httpGetter(&http.Client{Transport: agentTransport, Timeout: selfUpdateRequestBudget}, cfg.Base, cfg.Token)
 	}
 	p, err := resolvePaths(env, exe, os.Getuid(), runtime.GOOS)
 	if err != nil {

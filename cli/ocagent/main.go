@@ -193,5 +193,6 @@ func realMain(argv []string, env func(string) string, in io.Reader, out io.Write
 }
 
 func main() {
+	http.DefaultTransport = withLocalSecret(http.DefaultTransport)
 	os.Exit(realMain(os.Args[1:], os.Getenv, os.Stdin, os.Stdout))
 }

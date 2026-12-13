@@ -46,6 +46,7 @@ func buildCodexLaunchCommand(wardenBin, codexBin, workdir, personaFile, tokenFil
 	}
 	pairs = append(pairs, extraEnv...)
 	kvs := []string{tokenEnv + `="$(/bin/cat ` + shellQuote(tokenFile) + `)"`}
+	kvs = append(kvs, localSecretExport(base)...)
 	for _, pair := range pairs {
 		kvs = append(kvs, pair[0]+"="+shellQuote(pair[1]))
 	}
@@ -122,6 +123,7 @@ func codexPersonaInstruction(personaFile, persona, model string) string {
 type appServerMessage map[string]any
 
 type codexSession struct {
+	localSecret      string
 	in               io.WriteCloser
 	messages         <-chan appServerMessage
 	writeMu          sync.Mutex
@@ -602,6 +604,9 @@ func (s *codexSession) post(path string, payload map[string]any) bool {
 	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
 	req.Header.Set("Content-Type", "application/json")
+	if s.localSecret != "" && isLoopbackHost(req.URL.Host) {
+		req.Header.Set(localSecretHeader, s.localSecret)
+	}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
 	if err != nil {
 		return false
@@ -1451,7 +1456,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 	sessionEffort, recognisedEffort := normalizeCodexEffort(*effort)
 	s := &codexSession{
 		in: stdin, messages: codexAppReader(stdout), nextID: 0,
-		base: normalizeBase(env(baseEnv)), token: env(tokenEnv), workdir: *workdir,
+		base: normalizeBase(env(baseEnv)), token: env(tokenEnv), localSecret: env(localSecretEnv), workdir: *workdir,
 		model: *model, effort: sessionEffort, account: codexAccountKey(), out: out,
 	}
 	if !recognisedEffort {
@@ -1489,7 +1494,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 			"features": map[string]any{"default_mode_request_user_input": false},
 			"mcp_servers": map[string]any{"officraft": map[string]any{
 				"url":          strings.TrimRight(s.base, "/") + "/api/mcp",
-				"http_headers": map[string]any{"Authorization": "Bearer " + s.token},
+				"http_headers": codexMCPHeaders(s.token, env(localSecretEnv)),
 			}},
 		},
 	}

@@ -1536,6 +1536,19 @@ func TestWriteTokfile(t *testing.T) {
 	}
 }
 
+func TestWriteTokfileClearsTheRemovedChannelKeyMark(t *testing.T) {
+	p := installFixture()
+	mark := filepath.Join(filepath.Dir(p.tokfile), channelRevokedFile)
+	i, sys, _ := newRecordingInstaller(false)
+	sys.files[mark] = "2026-12-13T07:00:00Z\n"
+	if err := i.writeTokfile(p); err != nil {
+		t.Fatalf("writeTokfile: %v", err)
+	}
+	if _, ok := sys.files[mark]; ok {
+		t.Errorf("a fresh install must clear %s so the warden can join with a new key", channelRevokedFile)
+	}
+}
+
 func TestWritePlist(t *testing.T) {
 	p := installFixture()
 

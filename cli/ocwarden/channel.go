@@ -1,0 +1,791 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/subtle"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"math/big"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// The channel client is duplicated in each Go module that needs it (modules
+// share no code: frontend/channelwasm/main.go, channel_join.go here); keep the
+// wire facts in step with server/ocserverd/channel_gateway.go.
+const (
+	channelPath         = "/api/channel"
+	channelKeyPath      = "/api/machines/channel-key"
+	channelOffEnv       = "OC_CHANNEL" // "off" keeps this warden on the direct connection
+	localSecretEnv      = "OC_LOCAL_SECRET"
+	localSecretHeader   = "X-OC-Local-Secret"
+	channelKeyFile      = "channel-client.key"
+	channelServerFile   = "channel-server.pub"
+	channelSecretFile   = "channel-local.secret"
+	channelPortFile     = "channel-local.port"
+	channelRevokedFile  = "channel-revoked" // present until `ocwarden install` runs again
+	channelRevokedRetry = 10 * time.Minute
+	channelDialTimeout  = 15 * time.Second
+	channelPingInterval = 20 * time.Second
+	channelPingTimeout  = 15 * time.Second
+)
+
+var errServerIdentityMismatch = errors.New("server identity mismatch: the station presented a key different from the one this machine remembers; " +
+	"refusing to talk to it. If the station key was deliberately replaced, reinstall this machine with a fresh install command")
+
+// channelState is what this machine remembers: its own private key (never
+// leaves the machine) and the station key it pins.
+type channelState struct {
+	dir       string
+	key       *ecdsa.PrivateKey
+	cert      tls.Certificate
+	spki      []byte
+	serverKey []byte // nil until joined
+}
+
+func channelDirFor(env func(string) string) string {
+	p := tokfilePath(env)
+	if p == "" {
+		return ""
+	}
+	return filepath.Dir(p)
+}
+
+func loadChannelState(dir string) (*channelState, error) {
+	st := &channelState{dir: dir}
+	keyPath := filepath.Join(dir, channelKeyFile)
+	raw, err := os.ReadFile(keyPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		raw, err = createChannelKey(keyPath)
+	}
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, fmt.Errorf("%s: not PEM", keyPath)
+	}
+	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", keyPath, err)
+	}
+	ec, ok := k.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("%s: not an ECDSA key", keyPath)
+	}
+	st.key = ec
+	if st.spki, err = x509.MarshalPKIXPublicKey(&ec.PublicKey); err != nil {
+		return nil, err
+	}
+	if st.cert, err = selfSignedCert(ec); err != nil {
+		return nil, err
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, channelServerFile)); err == nil {
+		der, derr := base64.StdEncoding.DecodeString(strings.TrimSpace(string(b)))
+		if derr != nil {
+			return nil, fmt.Errorf("%s: %w", channelServerFile, derr)
+		}
+		st.serverKey = der
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	return st, nil
+}
+
+func createChannelKey(path string) ([]byte, error) {
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		return nil, err
+	}
+	raw := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	if err := writeOwnerOnlyExclusive(path, raw); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return os.ReadFile(path)
+		}
+		return nil, err
+	}
+	return raw, nil
+}
+
+// O_EXCL: a key already on disk is never overwritten — replacing it would
+// orphan the registration the station holds for this machine.
+func writeOwnerOnlyExclusive(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		os.Remove(path)
+		return err
+	}
+	return f.Close()
+}
+
+func selfSignedCert(key *ecdsa.PrivateKey) (tls.Certificate, error) {
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "officraft-machine"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(20 * 365 * 24 * time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+}
+
+type joinOutcome int
+
+const (
+	joinOK          joinOutcome = iota
+	joinUnsupported             // station predates the channel: stay direct
+	joinConflict                // another key already holds this machine
+	joinFailed
+)
+
+// join registers this machine's key with its existing credential over the
+// connection it already has, and remembers the station key it is told.
+func (st *channelState) join(client *http.Client, base, token, label string) (joinOutcome, error) {
+	body, _ := json.Marshal(map[string]string{
+		"public_key": base64.StdEncoding.EncodeToString(st.spki),
+		"label":      label,
+	})
+	req, err := http.NewRequest(http.MethodPost, base+channelKeyPath, bytes.NewReader(body))
+	if err != nil {
+		return joinFailed, err
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("User-Agent", userAgent)
+	resp, err := client.Do(req)
+	if err != nil {
+		return joinFailed, err
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound, http.StatusMethodNotAllowed:
+		return joinUnsupported, fmt.Errorf("station has no channel (HTTP %d)", resp.StatusCode)
+	case http.StatusConflict:
+		return joinConflict, fmt.Errorf("station refused: %s", strings.TrimSpace(string(raw)))
+	default:
+		return joinFailed, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+	}
+	var out struct {
+		ServerPublicKey string `json:"server_public_key"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return joinFailed, err
+	}
+	der, err := base64.StdEncoding.DecodeString(out.ServerPublicKey)
+	if err != nil || len(der) == 0 {
+		return joinFailed, fmt.Errorf("station answered no usable server_public_key")
+	}
+	if _, err := x509.ParsePKIXPublicKey(der); err != nil {
+		return joinFailed, fmt.Errorf("server_public_key: %w", err)
+	}
+	if err := writeOwnerOnlyExclusive(filepath.Join(st.dir, channelServerFile),
+		[]byte(base64.StdEncoding.EncodeToString(der)+"\n")); err != nil && !errors.Is(err, fs.ErrExist) {
+		return joinFailed, err
+	}
+	st.serverKey = der
+	return joinOK, nil
+}
+
+func (st *channelState) tlsConfig() *tls.Config {
+	pinned := st.serverKey
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS13,
+		MaxVersion:         tls.VersionTLS13,
+		InsecureSkipVerify: true, // replaced by the full-key comparison below; no CA is involved
+		NextProtos:         []string{"http/1.1"},
+		ServerName:         "officraft-station",
+		Certificates:       []tls.Certificate{st.cert},
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, pinned) {
+				return errServerIdentityMismatch
+			}
+			return nil
+		},
+	}
+}
+
+// channelDialer opens one WebSocket + TLS 1.3 connection per HTTP connection.
+type channelDialer struct {
+	wsURL  string
+	remote string // host:port the station's URL names
+	conf   *tls.Config
+	logf   func(string, ...any)
+	dir    string // where this machine's channel files live; "" = never set them aside
+
+	mu       sync.Mutex
+	lastErr  string
+	lastNote time.Time
+	revoked  bool
+}
+
+var errChannelKeyRemoved = errors.New("this machine's channel key was removed by the Owner; reinstall the warden on this machine to rejoin")
+
+// isChannelKeyRefused: the station rejects this machine's client certificate
+// only when its key is not (or no longer) active. In TLS 1.3 the alert arrives
+// on the first read, after the client side of the handshake has completed.
+func isChannelKeyRefused(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "tls: bad certificate")
+}
+
+// keyRefused sets the refused key aside once, so it is never presented again,
+// and leaves a mark that keeps a restarted warden from minting a new key under
+// the old credential: only `ocwarden install` clears it.
+func (d *channelDialer) keyRefused() {
+	d.mu.Lock()
+	first := !d.revoked
+	d.revoked = true
+	d.mu.Unlock()
+	if !first {
+		return
+	}
+	if d.logf != nil {
+		d.logf("[ocwarden] channel: the station refused this machine's channel key: the Owner removed it. " +
+			"This machine stays disconnected; to rejoin, get a new install command in the console " +
+			"(Monitor › this machine › Install) and run it on this machine; it joins with a new key")
+	}
+	if d.dir == "" {
+		return
+	}
+	if err := setAsideRevokedChannelKey(d.dir, time.Now()); err != nil && d.logf != nil {
+		d.logf("[ocwarden] channel: could not move the removed key aside: %v", err)
+	}
+}
+
+func setAsideRevokedChannelKey(dir string, now time.Time) error {
+	suffix := ".revoked-" + now.UTC().Format("20060102T150405Z")
+	for _, name := range []string{channelKeyFile, channelServerFile} {
+		p := filepath.Join(dir, name)
+		if err := os.Rename(p, p+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
+}
+
+func (d *channelDialer) isRevoked() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.revoked
+}
+
+// refusalWatch notices the station's refusal of this machine's key on any
+// connection the dialer handed out.
+type refusalWatch struct {
+	net.Conn
+	d *channelDialer
+}
+
+func (c refusalWatch) Read(b []byte) (int, error) {
+	n, err := c.Conn.Read(b)
+	if isChannelKeyRefused(err) {
+		c.d.keyRefused()
+	}
+	return n, err
+}
+
+func newChannelDialer(base string, st *channelState, logf func(string, ...any)) (*channelDialer, error) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return nil, err
+	}
+	wsURL, err := channelWebSocketURL(u)
+	if err != nil {
+		return nil, fmt.Errorf("station base %q: %w", base, err)
+	}
+	return &channelDialer{wsURL: wsURL, remote: hostPortOf(u), conf: st.tlsConfig(), logf: logf, dir: st.dir}, nil
+}
+
+// channelWebSocketURL is the channel entry on the station base u names.
+func channelWebSocketURL(u *url.URL) (string, error) {
+	ws := *u
+	switch u.Scheme {
+	case "http":
+		ws.Scheme = "ws"
+	case "https":
+		ws.Scheme = "wss"
+	default:
+		return "", errors.New("no http(s) scheme")
+	}
+	ws.Path, ws.RawPath, ws.RawQuery = channelPath, "", ""
+	return ws.String(), nil
+}
+
+func hostPortOf(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+func (d *channelDialer) dial(ctx context.Context) (net.Conn, error) {
+	if d.isRevoked() {
+		// Back off instead of letting every caller's retry reach the station.
+		t := time.NewTimer(channelRevokedRetry)
+		defer t.Stop()
+		select {
+		case <-ctx.Done():
+		case <-t.C:
+		}
+		return nil, errChannelKeyRemoved
+	}
+	ctx, cancel := context.WithTimeout(ctx, channelDialTimeout)
+	defer cancel()
+	// The WebSocket itself goes out over a plain transport: it must never be
+	// routed back into the channel.
+	c, resp, err := websocket.Dial(ctx, d.wsURL, &websocket.DialOptions{HTTPClient: directHTTPClient})
+	if err != nil {
+		code := 0
+		if resp != nil {
+			code = resp.StatusCode
+		}
+		return nil, d.note(fmt.Errorf("encrypted channel unavailable (websocket HTTP %d): %w", code, err))
+	}
+	// No SetReadLimit: NetConn resets it to unlimited. Memory stays bounded
+	// anyway: NetConn streams each frame into tls.Conn, which reads one record
+	// at a time and refuses a record over 16 KiB.
+	wsCtx, wsCancel := context.WithCancel(context.Background())
+	go func() {
+		t := time.NewTicker(channelPingInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-wsCtx.Done():
+				return
+			case <-t.C:
+			}
+			pctx, pcancel := context.WithTimeout(wsCtx, channelPingTimeout)
+			err := c.Ping(pctx)
+			pcancel()
+			if err != nil {
+				wsCancel()
+				c.CloseNow()
+				return
+			}
+		}
+	}()
+	nc := &cancelOnClose{Conn: websocket.NetConn(wsCtx, c, websocket.MessageBinary), cancel: wsCancel}
+	tc := tls.Client(nc, d.conf)
+	if err := tc.HandshakeContext(ctx); err != nil {
+		tc.Close()
+		if errors.Is(err, errServerIdentityMismatch) {
+			return nil, d.note(errServerIdentityMismatch)
+		}
+		if isChannelKeyRefused(err) {
+			d.keyRefused()
+			return nil, errChannelKeyRemoved
+		}
+		return nil, d.note(fmt.Errorf("encrypted channel handshake failed: %w", err))
+	}
+	return refusalWatch{Conn: tc, d: d}, nil
+}
+
+// note logs a channel failure once per distinct message per minute, so a
+// station that is down does not flood the log while every caller retries.
+func (d *channelDialer) note(err error) error {
+	d.mu.Lock()
+	msg := err.Error()
+	loud := msg != d.lastErr || time.Since(d.lastNote) > time.Minute
+	if loud {
+		d.lastErr, d.lastNote = msg, time.Now()
+	}
+	d.mu.Unlock()
+	if loud && d.logf != nil {
+		d.logf("[ocwarden] channel: %v (no direct fallback)", err)
+	}
+	return err
+}
+
+type cancelOnClose struct {
+	net.Conn
+	cancel context.CancelFunc
+}
+
+func (c *cancelOnClose) Close() error {
+	c.cancel()
+	return c.Conn.Close()
+}
+
+// directHTTPClient is the one client that talks to the station without the
+// channel: the WebSocket under the channel and the join before it.
+var directHTTPClient = &http.Client{Transport: &http.Transport{
+	Proxy:               http.ProxyFromEnvironment,
+	DialContext:         (&net.Dialer{Timeout: channelDialTimeout, KeepAlive: 15 * time.Second}).DialContext,
+	TLSHandshakeTimeout: channelDialTimeout,
+}}
+
+// route makes t send every connection to the station through the channel.
+// Other hosts keep their ordinary dial (none are expected). For an http://
+// base the transport speaks plain HTTP/1.1 over the already-encrypted conn.
+func (d *channelDialer) route(t *http.Transport) {
+	plain := (&net.Dialer{Timeout: channelDialTimeout}).DialContext
+	t.Proxy = nil
+	t.ForceAttemptHTTP2 = false
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == d.remote {
+			return d.dial(ctx)
+		}
+		return plain(ctx, network, addr)
+	}
+	t.DialTLSContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if addr == d.remote {
+			conn, err := d.dial(ctx)
+			return conn, err
+		}
+		return nil, fmt.Errorf("ocwarden: unexpected TLS dial to %s", addr)
+	}
+}
+
+// localEntry is the loopback-only listener members talk to. It forwards to
+// the station through the channel and never adds the warden's own credential.
+type localEntry struct {
+	port   int
+	secret string
+	proxy  *httputil.ReverseProxy
+	ln     net.Listener
+	srv    *http.Server
+	creds  *memberCredSwap
+	// wardenSub is this machine's id; a member token is never refreshed under it.
+	wardenSub string
+}
+
+func newLocalEntry(dir, stationBase, agentHome string, d *channelDialer, logf func(string, ...any)) (*localEntry, error) {
+	secret, err := loadOrCreateLocalSecret(filepath.Join(dir, channelSecretFile))
+	if err != nil {
+		return nil, err
+	}
+	// The port is remembered: members spawned earlier keep their OC_BASE
+	// across a warden restart (self-update execs in place).
+	portPath := filepath.Join(dir, channelPortFile)
+	want := 0
+	if b, err := os.ReadFile(portPath); err == nil {
+		want, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(want)))
+	if err != nil && want != 0 {
+		logf("[ocwarden] local entry: remembered port %d is taken (%v); members started before this restart lose their connection until restarted", want, err)
+		ln, err = net.Listen("tcp", "127.0.0.1:0")
+	}
+	if err != nil {
+		return nil, err
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	if port != want {
+		_ = os.WriteFile(portPath, []byte(strconv.Itoa(port)+"\n"), 0o600)
+	}
+	target, err := url.Parse(stationBase)
+	if err != nil {
+		ln.Close()
+		return nil, err
+	}
+	tr := &http.Transport{MaxIdleConnsPerHost: 16, IdleConnTimeout: 5 * time.Minute, DisableCompression: true}
+	d.route(tr)
+	e := &localEntry{port: port, secret: secret, ln: ln}
+	issueClient := &http.Client{Transport: tr, Timeout: credIssueTimeout}
+	e.creds = newMemberCredSwap(func() string { return e.wardenSub }, memberTokenOnRecord(agentHome),
+		func(ctx context.Context, memberID string) (string, error) {
+			return issueChannelCredential(ctx, issueClient, stationBase, channelMemberCredentialPath,
+				map[string]string{"member_id": memberID})
+		}, logf)
+	e.proxy = &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.Out.Header.Del(localSecretHeader)
+		},
+		Transport:     e.creds.wrap(tr),
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			// 502, never 401/409: ocagent ends its own session on 409, so a
+			// channel outage must read as a network error and be retried.
+			http.Error(w, "ocwarden local entry: request NOT sent (encrypted channel unavailable, no direct fallback): "+err.Error(),
+				http.StatusBadGateway)
+		},
+	}
+	e.srv = &http.Server{Handler: e, ReadHeaderTimeout: 30 * time.Second}
+	go func() { _ = e.srv.Serve(ln) }()
+	return e, nil
+}
+
+func (e *localEntry) base() string { return "http://127.0.0.1:" + strconv.Itoa(e.port) }
+
+func (e *localEntry) close() { _ = e.srv.Close() }
+
+// Only the two loopback Host names (a DNS-rebinding page sends its own name),
+// no web Origin (a page in a browser on this machine), and the per-machine
+// secret members are given at spawn.
+func (e *localEntry) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	p := strconv.Itoa(e.port)
+	if r.Host != "127.0.0.1:"+p && r.Host != "localhost:"+p {
+		http.Error(w, "ocwarden local entry: wrong Host", http.StatusMisdirectedRequest)
+		return
+	}
+	if r.Header.Get("Origin") != "" {
+		http.Error(w, "ocwarden local entry: web pages may not use this entry", http.StatusForbidden)
+		return
+	}
+	got := r.Header.Get(localSecretHeader)
+	if subtle.ConstantTimeCompare([]byte(got), []byte(e.secret)) != 1 {
+		http.Error(w, "ocwarden local entry: missing or wrong "+localSecretHeader, http.StatusForbidden)
+		return
+	}
+	if memberForbiddenPath(r.URL.Path) {
+		http.Error(w, "ocwarden local entry: "+r.URL.Path+" is not available to members (it hands out this machine's channel identity)",
+			http.StatusForbidden)
+		return
+	}
+	if err := bufferForReplay(r); err != nil {
+		http.Error(w, "ocwarden local entry: reading the request body: "+err.Error(), http.StatusBadRequest)
+		return
+	}
+	e.proxy.ServeHTTP(w, r)
+}
+
+// The station answers these on the strength of the channel key alone, so a
+// member reaching them through the entry would get this machine's credential
+// or another member's. The warden's own calls go straight to the channel.
+func memberForbiddenPath(p string) bool {
+	p = path.Clean("/" + p)
+	return p == "/api/channel" || strings.HasPrefix(p, "/api/channel/") || p == "/api/machines/channel-key"
+}
+
+func loadOrCreateLocalSecret(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		if s := strings.TrimSpace(string(b)); s != "" {
+			return s, nil
+		}
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	s := hex.EncodeToString(raw)
+	if err := writeOwnerOnlyExclusive(path, []byte(s+"\n")); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			b, rerr := os.ReadFile(path)
+			return strings.TrimSpace(string(b)), rerr
+		}
+		return "", err
+	}
+	return s, nil
+}
+
+// channelSetup is what a joined warden runs on.
+type channelSetup struct {
+	dialer *channelDialer
+	entry  *localEntry
+	// secretFile is read by the member launch line at exec time, like the
+	// token file, so the secret never sits on a command line.
+	secretFile string
+}
+
+// memberChannel is set once a joined warden's local entry is up; spawn reads
+// it to point new members at the entry. Nil = members talk to cfg.Base.
+var memberChannel *channelSetup
+
+// setupChannel joins (first time) and brings up the channel. A nil result
+// means this warden stays on the direct connection: the station predates the
+// channel, this machine's registration conflicts, or OC_CHANNEL=off. Once a
+// station key is remembered there is no direct path for station traffic.
+func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)) *channelSetup {
+	if strings.EqualFold(env(channelOffEnv), "off") {
+		logf("[ocwarden] channel: disabled by %s=off; staying on the direct connection", channelOffEnv)
+		return nil
+	}
+	dir := channelDirFor(env)
+	if dir == "" || cfg.Token == "" || cfg.Base == "" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(dir, channelRevokedFile)); err == nil {
+		logf("[ocwarden] channel: the Owner removed this machine's channel key; not creating a new one under the old credential. " +
+			"Staying on the direct connection; to rejoin, reinstall the warden on this machine (ocwarden install with a fresh install command)")
+		return nil
+	}
+	st, err := loadChannelState(dir)
+	if err != nil {
+		logf("[ocwarden] channel: cannot load this machine's key: %v; staying on the direct connection", err)
+		return nil
+	}
+	if st.serverKey == nil {
+		host, _ := os.Hostname()
+		outcome, err := st.join(directHTTPClient, cfg.Base, cfg.Token, host)
+		switch outcome {
+		case joinOK:
+			logf("[ocwarden] channel: joined; station key remembered in %s", filepath.Join(dir, channelServerFile))
+		case joinUnsupported:
+			logf("[ocwarden] channel: %v; staying on the direct connection until the station is upgraded", err)
+			return nil
+		case joinConflict:
+			logf("[ocwarden] channel: another key is already registered for this machine (%v); the station marks this machine. "+
+				"Staying on the direct connection; reinstall this machine with a fresh install command", err)
+			return nil
+		default:
+			logf("[ocwarden] channel: join failed (%v); staying on the direct connection, will retry at next start", err)
+			return nil
+		}
+	}
+	d, err := newChannelDialer(cfg.Base, st, logf)
+	if err != nil {
+		logf("[ocwarden] channel: %v", err)
+		return nil
+	}
+	entry, err := newLocalEntry(dir, cfg.Base, defaultAgentHome(env), d, logf)
+	if err != nil {
+		// Joined but no local entry: the warden's own traffic still goes
+		// through the channel; members keep the direct base.
+		logf("[ocwarden] channel: local entry failed: %v; members keep the direct connection", err)
+	}
+	setup := &channelSetup{dialer: d, entry: entry, secretFile: filepath.Join(dir, channelSecretFile)}
+	routeWardenTrafficThroughChannel(d)
+	installWardenCredSwap(cfg, tokfilePath(env), logf)
+	if entry != nil {
+		entry.wardenSub = jwtSub(cfg.Token)
+	}
+	if entry != nil {
+		memberChannel = setup
+		logf("[ocwarden] channel: local entry %s; new members connect through it", entry.base())
+	}
+	return setup
+}
+
+// sseTransportRoute is applied by newSSEClient; nil = direct.
+var sseTransportRoute func(*http.Transport)
+
+// wardenRoundTripWrap is applied by newSSEClient on top of the routed
+// transport; nil = none.
+var wardenRoundTripWrap func(http.RoundTripper) http.RoundTripper
+
+// installWardenCredSwap is called after the transports are routed, so the
+// issue request rides the channel and can never fall back to direct.
+func installWardenCredSwap(cfg Config, tokPath string, logf func(string, ...any)) {
+	routed := http.DefaultTransport
+	issueClient := &http.Client{Transport: routed, Timeout: credIssueTimeout}
+	swap := &wardenCredSwap{
+		stale: cfg.Token,
+		issue: func(ctx context.Context) (string, error) {
+			return issueChannelCredential(ctx, issueClient, cfg.Base, channelMachineCredentialPath, nil)
+		},
+		persist: func(token string) error {
+			if tokPath == "" {
+				return fmt.Errorf("the token file path does not resolve")
+			}
+			return osTokfileWriter().write(tokPath, token)
+		},
+		logf:  logf,
+		sleep: time.Sleep,
+		now:   time.Now,
+	}
+	http.DefaultTransport = swap.wrap(routed)
+	selfUpdateRequestClient.Transport = swap.wrap(selfUpdateTransport)
+	selfUpdateDownloadClient.Transport = swap.wrap(selfUpdateTransport)
+	wardenRoundTripWrap = swap.wrap
+}
+
+func routeWardenTrafficThroughChannel(d *channelDialer) {
+	if t, ok := http.DefaultTransport.(*http.Transport); ok {
+		d.route(t)
+	}
+	d.route(selfUpdateTransport)
+	sseTransportRoute = d.route
+}
+
+// withLocalSecret adds the local entry secret to requests for a loopback
+// host; the codex sidecar runs as its own process and reads it from the env.
+type localSecretRT struct {
+	next   http.RoundTripper
+	secret string
+}
+
+func (t localSecretRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	if isLoopbackHost(r.URL.Host) {
+		r = r.Clone(r.Context())
+		r.Header.Set(localSecretHeader, t.secret)
+	}
+	return t.next.RoundTrip(r)
+}
+
+func withLocalSecretFromEnv(env func(string) string, next http.RoundTripper) http.RoundTripper {
+	if s := env(localSecretEnv); s != "" {
+		return localSecretRT{next: next, secret: s}
+	}
+	return next
+}
+
+func memberBase(cfg Config) string {
+	if memberChannel != nil && memberChannel.entry != nil {
+		return memberChannel.entry.base()
+	}
+	return cfg.Base
+}
+
+func memberLocalSecret() string {
+	if memberChannel != nil && memberChannel.entry != nil {
+		return memberChannel.entry.secret
+	}
+	return ""
+}
+
+// localSecretExport reads the secret file at exec time (the tmux command line
+// is visible machine-wide via ps), and only for a member pointed at the entry.
+func localSecretExport(base string) []string {
+	if memberChannel == nil || memberChannel.entry == nil || base != memberChannel.entry.base() {
+		return nil
+	}
+	return []string{localSecretEnv + `="$(/bin/cat ` + shellQuote(memberChannel.secretFile) + `)"`}
+}
+
+func codexMCPHeaders(token, localSecret string) map[string]any {
+	h := map[string]any{"Authorization": "Bearer " + token}
+	if localSecret != "" {
+		h[localSecretHeader] = localSecret
+	}
+	return h
+}

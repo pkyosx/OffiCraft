@@ -1275,6 +1275,188 @@
       "callsite": "values, revealed, rerr := revealSecrets(client, cfg, []string{id})",
       "kind": "seam",
       "seam_reason": "`secret write` reaches ocagent-secret-reveal with its one id."
+    },
+    {
+      "id": "ocwarden-channel-join",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "req, err := http.NewRequest(http.MethodPost, base+channelKeyPath, bytes.NewReader(body))",
+      "kind": "skip",
+      "skip_reason": "The machine channel-key join (POST /api/machines/channel-key, ChannelKeyRegisterDTO). Not yet in the schema-comparing wire harness: its body is pinned in cli/ocwarden/channel_test.go against the server's field names, and the server side in server/ocserverd/channel_keys_test.go."
+    },
+    {
+      "id": "ocwarden-channel-join-send",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "resp, err := client.Do(req)",
+      "kind": "seam",
+      "seam_reason": "the join's own send: ocwarden-channel-join travels through it."
+    },
+    {
+      "id": "ocwarden-channel-websocket",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "c, resp, err := websocket.Dial(ctx, d.wsURL, &websocket.DialOptions{HTTPClient: directHTTPClient})",
+      "kind": "skip",
+      "skip_reason": "The WebSocket upgrade under the encrypted channel: no JSON body, only TLS records once open."
+    },
+    {
+      "id": "ocwarden-channel-dial-plain",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "return d.dial(ctx)",
+      "kind": "seam",
+      "seam_reason": "dial function handed to an http.Transport: carries whatever request the transport is sending, each of which is claimed at its own callsite."
+    },
+    {
+      "id": "ocwarden-channel-dial-tls",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "conn, err := d.dial(ctx)",
+      "kind": "seam",
+      "seam_reason": "the TLS-dial twin of ocwarden-channel-dial-plain."
+    },
+    {
+      "id": "ocwarden-channel-route-entry",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "d.route(tr)",
+      "kind": "seam",
+      "seam_reason": "routes the local entry's proxy transport through the channel; forwards member requests whose bodies are claimed by the member-side rows."
+    },
+    {
+      "id": "ocwarden-channel-setup-join",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "outcome, err := st.join(directHTTPClient, cfg.Base, cfg.Token, host)",
+      "kind": "seam",
+      "seam_reason": "hop to ocwarden-channel-join."
+    },
+    {
+      "id": "ocwarden-channel-entry",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "entry, err := newLocalEntry(dir, cfg.Base, defaultAgentHome(env), d, logf)",
+      "kind": "seam",
+      "seam_reason": "starts the loopback local entry; it forwards member requests, claimed at their own callsites."
+    },
+    {
+      "id": "ocwarden-channel-route-all",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "routeWardenTrafficThroughChannel(d)",
+      "kind": "seam",
+      "seam_reason": "re-routes the warden's existing transports through the channel; the sends are claimed at their own callsites."
+    },
+    {
+      "id": "ocwarden-channel-route-default",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "d.route(t)",
+      "kind": "seam",
+      "seam_reason": "see ocwarden-channel-route-all."
+    },
+    {
+      "id": "ocwarden-channel-route-selfupdate",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "d.route(selfUpdateTransport)",
+      "kind": "seam",
+      "seam_reason": "see ocwarden-channel-route-all."
+    },
+    {
+      "id": "ocwarden-channel-route-sse",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "sseTransportRoute = d.route",
+      "kind": "seam",
+      "seam_reason": "see ocwarden-channel-route-all."
+    },
+    {
+      "id": "ocwarden-channel-setup",
+      "source": "cli/ocwarden/main.go",
+      "callsite": "if ch := setupChannel(cfg, renv, func(format string, args ...any) {",
+      "kind": "seam",
+      "seam_reason": "hop to ocwarden-channel-setup-join."
+    },
+    {
+      "id": "ocwarden-channel-member-credential-hop",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "return issueChannelCredential(ctx, issueClient, stationBase, channelMemberCredentialPath,",
+      "kind": "seam",
+      "seam_reason": "hop to ocwarden-channel-credential-issue for POST /api/channel/member-credential."
+    },
+    {
+      "id": "ocwarden-channel-credswap-install",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "installWardenCredSwap(cfg, tokfilePath(env), logf)",
+      "kind": "seam",
+      "seam_reason": "wraps the warden's already-routed transports so a refused credential is re-issued; the sends are claimed at their own callsites."
+    },
+    {
+      "id": "ocwarden-channel-machine-credential-hop",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "return issueChannelCredential(ctx, issueClient, cfg.Base, channelMachineCredentialPath, nil)",
+      "kind": "seam",
+      "seam_reason": "hop to ocwarden-channel-credential-issue for POST /api/channel/machine-credential."
+    },
+    {
+      "id": "ocwarden-channel-credential-issue",
+      "source": "cli/ocwarden/channel_recover.go",
+      "callsite": "req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, \"/\")+path, rdr)",
+      "kind": "skip",
+      "skip_reason": "The credential re-issue through the channel (POST /api/channel/machine-credential with no body, POST /api/channel/member-credential with ChannelMemberCredentialDTO). Not yet in the schema-comparing wire harness: the bodies are pinned in cli/ocwarden/channel_recover_test.go, the server side in server/ocserverd/channel_credentials_test.go."
+    },
+    {
+      "id": "ocwarden-channel-credential-issue-send",
+      "source": "cli/ocwarden/channel_recover.go",
+      "callsite": "resp, err := client.Do(req)",
+      "kind": "seam",
+      "seam_reason": "the send half of ocwarden-channel-credential-issue."
+    },
+    {
+      "id": "ocwarden-channel-join-websocket",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "c, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPClient: directHTTPClient})",
+      "kind": "skip",
+      "skip_reason": "The WebSocket upgrade under a join connection: no JSON body, only TLS records once open."
+    },
+    {
+      "id": "ocwarden-channel-join-code",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "req, err := http.NewRequest(http.MethodPost, \"https://officraft-station\"+channelJoinPath, bytes.NewReader(body))",
+      "kind": "skip",
+      "skip_reason": "The join-code redemption (POST /api/machines/channel-join, ChannelJoinDTO), written straight into the join connection's TLS stream. Not yet in the schema-comparing wire harness: its body is pinned in cli/ocwarden/channel_join_test.go, the server side in server/ocserverd/api_machine_join_test.go."
+    },
+    {
+      "id": "ocwarden-channel-join-hop",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "res, err := joinWithCode(base, pinned, a.joinCode, host, dir)",
+      "kind": "seam",
+      "seam_reason": "hop to ocwarden-channel-join-code."
+    },
+    {
+      "id": "ocwarden-channel-join-route-agent",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "d.route(t)",
+      "kind": "seam",
+      "seam_reason": "routes the installer's ocagent download through the channel; that GET carries no body."
+    },
+    {
+      "id": "ocwarden-channel-join-install-hop",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "return installCmdVia(joinedEnv, out, true, agentTransport)",
+      "kind": "seam",
+      "seam_reason": "hop: the install path after a join, reaching warden-install-runinstall; its own requests are declared on their own callsites."
+    },
+    {
+      "id": "warden-installcmd-via-hop",
+      "source": "cli/ocwarden/install.go",
+      "callsite": "return installCmdVia(env, out, force, nil)",
+      "kind": "seam",
+      "seam_reason": "hop: the plain install path, reaching warden-install-runinstall."
+    },
+    {
+      "id": "warden-install-agent-getter",
+      "source": "cli/ocwarden/install.go",
+      "callsite": "i.agentGet = httpGetter(&http.Client{Transport: agentTransport, Timeout: selfUpdateRequestBudget}, cfg.Base, cfg.Token)",
+      "kind": "skip",
+      "skip_reason": "Constructs the ocagent download GETTER. GETs only, no body out."
+    },
+    {
+      "id": "warden-install-join-hop",
+      "source": "cli/ocwarden/main.go",
+      "callsite": "return installWithJoin(env, out, args)",
+      "kind": "seam",
+      "seam_reason": "hop: `install --join-code`, reaching ocwarden-channel-join-hop."
     }
   ]
 }
