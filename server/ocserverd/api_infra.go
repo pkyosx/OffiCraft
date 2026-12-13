@@ -26,7 +26,8 @@ const (
 	// setDetachReason's first-cause-wins compares against it (when the initial
 	// value was peer-closed, later calls silently overwrote real causes).
 	sseDetachReasonUnset           = ""
-	sseDetachReasonTakeover        = "takeover"
+	sseDetachReasonTakeover        = kickReasonTakeover
+	sseDetachReasonChannelEnforce  = kickReasonChannelEnforce
 	sseDetachReasonPeerClosed      = "peer-closed"
 	sseDetachReasonWriteFailed     = "write-failed"
 	sseDetachReasonStationShutdown = "station-shutdown"
@@ -69,6 +70,13 @@ func detachReasonForLog(reason string) string {
 	return reason
 }
 
+func (s *apiServer) kickedDetachReason(l *hubListener) string {
+	if s.stationShuttingDown.Load() {
+		return sseDetachReasonStationShutdown
+	}
+	return l.kickReason
+}
+
 func (s *apiServer) sseContextDetachReason() string {
 	if s.stationShuttingDown.Load() {
 		return sseDetachReasonStationShutdown
@@ -103,7 +111,8 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	listener, err := s.hub.ConnectWithCredential(memberID, machineID, callerIat(r))
+	viaChannel := requestViaChannel(r)
+	listener, err := s.hub.ConnectEventStream(memberID, machineID, callerIat(r), viaChannel)
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
@@ -146,6 +155,12 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			s.consumeUninstallOnDisconnect(memberID)
 		}
 	}()
+	if !viaChannel && s.channelEnforce != nil && s.channelEnforce.enabled() {
+		// Passed the gate just before enforce mode cut the direct streams.
+		setDetachReason(sseDetachReasonChannelEnforce)
+		writeChannelRequired(w, http.StatusConflict)
+		return
+	}
 
 	wardenID := ""
 	if memberID != "" {
@@ -214,11 +229,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		}
 		select {
 		case <-listener.kicked:
-			if s.stationShuttingDown.Load() {
-				setDetachReason(sseDetachReasonStationShutdown)
-			} else {
-				setDetachReason(sseDetachReasonTakeover)
-			}
+			setDetachReason(s.kickedDetachReason(listener))
 			return
 		default:
 		}
@@ -228,11 +239,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		}
 		select {
 		case <-listener.kicked:
-			if s.stationShuttingDown.Load() {
-				setDetachReason(sseDetachReasonStationShutdown)
-			} else {
-				setDetachReason(sseDetachReasonTakeover)
-			}
+			setDetachReason(s.kickedDetachReason(listener))
 			return
 		default:
 		}
@@ -303,11 +310,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			setDetachReason(s.sseContextDetachReason())
 			return
 		case <-listener.kicked:
-			if s.stationShuttingDown.Load() {
-				setDetachReason(sseDetachReasonStationShutdown)
-			} else {
-				setDetachReason(sseDetachReasonTakeover)
-			}
+			setDetachReason(s.kickedDetachReason(listener))
 			return
 		case <-time.After(ssePoll):
 		}

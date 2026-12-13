@@ -462,8 +462,9 @@ func TestCmdChannelEnforce(t *testing.T) {
 		const want = `usage: ocserverd channel-enforce [on | off]
   (no argument)  show whether enforce mode is on
   on             accept only the encrypted channel: every credential issued before
-                 now stops working and non-channel connections are refused
-                 (share links keep working); the console can do this too
+                 now stops working and non-channel connections, including open
+                 event streams, are refused (share links keep working); the
+                 console can do this too
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
@@ -509,6 +510,118 @@ func openEventStream(t *testing.T, c *http.Client, url, token string) eventStrea
 		}
 	}()
 	return es
+}
+
+// awaitClose drains the stream until the server ends it and returns what it
+// sent; it fails the test when the stream is still open after d.
+func (es eventStream) awaitClose(t *testing.T, d time.Duration) []string {
+	t.Helper()
+	var got []string
+	deadline := time.After(d)
+	for {
+		select {
+		case l, ok := <-es.lines:
+			if !ok {
+				return got
+			}
+			got = append(got, l)
+		case <-deadline:
+			t.Fatalf("the stream is still open after %s", d)
+			return nil
+		}
+	}
+}
+
+// await returns the first data line containing want, failing after d.
+func (es eventStream) await(t *testing.T, want string, d time.Duration) string {
+	t.Helper()
+	deadline := time.After(d)
+	for {
+		select {
+		case l, ok := <-es.lines:
+			if !ok {
+				t.Fatalf("the stream ended before %q arrived", want)
+			}
+			if strings.HasPrefix(l, "data: ") && strings.Contains(l, want) {
+				return l
+			}
+		case <-deadline:
+			t.Fatalf("%q did not arrive within %s", want, d)
+			return ""
+		}
+	}
+}
+
+// channelStreamClient is a channel client with no overall timeout, for a
+// stream that stays open.
+func channelStreamClient(t *testing.T, stationURL string, seed byte, pinnedSPKI []byte) *http.Client {
+	t.Helper()
+	conf := channelTLSConfig(t, testEd25519Key(seed), pinnedSPKI)
+	tr := &http.Transport{DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return channelDial(ctx, stationURL, conf)
+	}}
+	t.Cleanup(tr.CloseIdleConnections)
+	return &http.Client{Transport: tr}
+}
+
+func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
+	streamsBeforeOn := func(t *testing.T, js joinedStation, owner string) (direct, agent, viaChannel eventStream) {
+		t.Helper()
+		putTestMember(t, js.api, Member{ID: "a-legacy", Name: "a-legacy", Kind: KindStaff, Effort: "medium",
+			DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
+		agentTok, err := js.api.mintAgentToken("a-legacy", "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		direct = openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", owner)
+		agent = openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", agentTok)
+		viaChannel = openEventStream(t, channelStreamClient(t, js.srv.URL, 0x21, js.api.channelID.spki), "https://station/api/events", owner)
+		for !js.api.hub.IsOnline("a-legacy") {
+			time.Sleep(10 * time.Millisecond)
+		}
+		return direct, agent, viaChannel
+	}
+	checkAfterOn := func(t *testing.T, js joinedStation, fresh string, direct, agent, viaChannel eventStream) {
+		t.Helper()
+		directLines := direct.awaitClose(t, 5*time.Second)
+		agent.awaitClose(t, 5*time.Second)
+		code, body := channelCall(t, js.browser, "POST", "/api/chat", fresh, `{"to":"a-legacy","body":"said after enforce mode went on"}`)
+		var receipt struct {
+			ID string `json:"id"`
+		}
+		if code != http.StatusOK || json.Unmarshal([]byte(body), &receipt) != nil || receipt.ID == "" {
+			t.Fatalf("post chat through the channel: %d %s", code, body)
+		}
+		viaChannel.await(t, receipt.ID, 5*time.Second)
+		for _, l := range directLines {
+			if strings.Contains(l, receipt.ID) {
+				t.Errorf("the direct stream carried %q", l)
+			}
+		}
+		if js.api.hub.IsOnline("a-legacy") {
+			t.Errorf("a-legacy still reads online after its direct stream was cut")
+		}
+	}
+
+	t.Run("turned on from the console", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
+		fresh := js.turnOnThroughChannel(t, owner)
+		checkAfterOn(t, js, fresh, direct, agent, viaChannel)
+	})
+
+	t.Run("turned on by the host CLI", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
+		js.hostCLI(t, "on")
+		// Any request lets the serve notice the switch.
+		if code, body := js.call(t, "GET", "/api/members", owner, false); code != http.StatusForbidden || body != channelRequiredBody {
+			t.Fatalf("direct after on: want 403 %s, got %d %s", channelRequiredBody, code, body)
+		}
+		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel)
+	})
 }
 
 var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)

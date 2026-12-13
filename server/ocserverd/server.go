@@ -278,7 +278,11 @@ func shareSigGate(keys *keyring, verify shareSigVerifier, raw, authed http.Handl
 // other than api.keys and a rotation moves the minting half while the verifying
 // half stays behind — tokens the server itself refuses, with nothing going red.
 func buildAPIHandler(api *apiServer, lookup func(id string) (*Member, error)) (http.Handler, error) {
-	api.channelEnforce = newChannelEnforceState(api.dal, api.keys)
+	var cut func()
+	if api.hub != nil {
+		cut = api.hub.CutDirectStreams
+	}
+	api.channelEnforce = newChannelEnforceState(api.dal, api.keys, cut)
 	h, err := buildHandlerWithShell(specsFor(api), api.keys, lookup, api.authPasswordChangedAt, api.channelEnforce.enabled)
 	if err != nil {
 		return nil, err

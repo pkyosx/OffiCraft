@@ -161,17 +161,20 @@ func readChannelEnforce(d *DAL) (bool, error) {
 }
 
 type channelEnforceState struct {
-	dal     *DAL
-	keys    *keyring
-	recheck time.Duration
+	dal  *DAL
+	keys *keyring
+	// kickDirect cuts every live event stream that did not come through the
+	// channel; nil when no hub is bound.
+	kickDirect func()
+	recheck    time.Duration
 
 	mu     txguard.Mutex
 	on     bool
 	readAt time.Time
 }
 
-func newChannelEnforceState(d *DAL, keys *keyring) *channelEnforceState {
-	return &channelEnforceState{dal: d, keys: keys, recheck: channelEnforceRecheck}
+func newChannelEnforceState(d *DAL, keys *keyring, kickDirect func()) *channelEnforceState {
+	return &channelEnforceState{dal: d, keys: keys, kickDirect: kickDirect, recheck: channelEnforceRecheck}
 }
 
 func (e *channelEnforceState) enabled() bool {
@@ -187,16 +190,35 @@ func (e *channelEnforceState) enabled() bool {
 		// that was closed nor close one that was open.
 		return on
 	}
+	reloaded := false
 	if e.keys != nil {
 		// Every host-CLI `on` replaces the ring in the database, also when this
 		// process already saw enforce on, or never saw it on before an `off`:
 		// compare the signing key, not the switch.
-		if _, err := e.keys.followStoredRing(e.dal); err != nil {
+		if reloaded, err = e.keys.followStoredRing(e.dal); err != nil {
 			log.Printf("[channel] enforce mode: reload signing keys: %v", err)
 		}
 	}
 	e.set(next)
+	if next && (!on || reloaded) {
+		e.cutDirectStreams()
+	}
 	return next
+}
+
+// turnedOn is the API switch's half of enabled(): the ring is already swapped
+// in memory.
+func (e *channelEnforceState) turnedOn() {
+	e.set(true)
+	e.cutDirectStreams()
+}
+
+// Runs after set(true): an event stream that connects after this sees enforce
+// on at its own check (HandleEventsApiEventsGet) and is refused there.
+func (e *channelEnforceState) cutDirectStreams() {
+	if e.kickDirect != nil {
+		e.kickDirect()
+	}
 }
 
 func (e *channelEnforceState) set(on bool) {
@@ -379,7 +401,7 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 		return
 	}
 	if s.channelEnforce != nil {
-		s.channelEnforce.set(true)
+		s.channelEnforce.turnedOn()
 	}
 	now := time.Now().Unix()
 	token, err := mintJWT(wireOwnerID, "owner", s.ownerTokenTTL, s.keys.signingSecret(), now, "")
@@ -436,8 +458,9 @@ func (s *apiServer) HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.R
 const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
   (no argument)  show whether enforce mode is on
   on             accept only the encrypted channel: every credential issued before
-                 now stops working and non-channel connections are refused
-                 (share links keep working); the console can do this too
+                 now stops working and non-channel connections, including open
+                 event streams, are refused (share links keep working); the
+                 console can do this too
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
