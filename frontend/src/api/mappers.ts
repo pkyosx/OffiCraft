@@ -1781,6 +1781,14 @@ export function toReleaseCheck(w: WireReleaseCheck): ReleaseCheckView {
  * 🔴 Nothing is derived from a key here, and there is nothing to derive from:
  * the wire carries no key material at all.
  */
+export function toSigningKeys(w: WireSigningKeys): SigningKeyView[] {
+  return w.keys.map((k) => ({
+    keyId: k.key_id,
+    createdTs: k.created_ts === 0 ? null : k.created_ts,
+    isSigning: k.is_signing,
+  }));
+}
+
 export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
   const machines: Record<string, ChannelMachineState> = {};
   for (const m of w.machines) {
@@ -1808,14 +1816,6 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
 
 export function toChannelRewake(w: WireChannelRewakeResult): ChannelRewakeEntryView[] {
   return w.results.map((r) => ({ memberId: r.member_id, ok: r.ok, message: r.message ?? null }));
-}
-
-export function toSigningKeys(w: WireSigningKeys): SigningKeyView[] {
-  return w.keys.map((k) => ({
-    keyId: k.key_id,
-    createdTs: k.created_ts === 0 ? null : k.created_ts,
-    isSigning: k.is_signing,
-  }));
 }
 
 export function toPasskey(w: WirePasskey): PasskeyView {
