@@ -2341,7 +2341,7 @@ export const en: Dict = {
       bootstrapConfirmTitle: "Confirm reinstall on the server",
       bootstrapConfirmBodyLead: "“",
       bootstrapConfirmBodyTail:
-        "” is online. Installing again disconnects every member on this machine and CANNOT be undone; its members will need to be brought back online afterwards.",
+        "” is online. Installing again overwrites the warden installed on this machine, which CANNOT be undone, and restarts it, so members on this machine can lose their connection for a moment. Members that should be online come back by themselves shortly: they reconnect, or the server starts them again.",
       bootstrapConfirm: "Overwrite and reinstall",
       // uninstall (POST /uninstall): drive the uninstall RPC to the warden
       // (online-only)

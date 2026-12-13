@@ -135,6 +135,8 @@ describe("MonitorPage install on an online machine", () => {
       expect(dialog.textContent).toContain("斷線");
       expect(dialog.textContent).toMatch(/不可逆|無法復原/);
       expect(dialog.textContent).toContain("本機");
+      // Members come back on their own (reconnect, or the reconcile starts them).
+      expect(dialog.textContent).toContain("應該在線上的成員稍後會自己回來（重新連上，或由 server 重新啟動）。");
       // Nothing has been asked of the server yet — the dialog is a question.
       expect(bootstrapOnServer).not.toHaveBeenCalled();
       // The classes the CT theme guard measures. jsdom cannot compute colour,

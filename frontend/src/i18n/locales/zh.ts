@@ -2403,7 +2403,7 @@ export const zh = {
       bootstrapConfirmTitle: "確認在伺服器上重新安裝",
       bootstrapConfirmBodyLead: "「",
       bootstrapConfirmBodyTail:
-        "」目前在線上。重新安裝會讓這台機器上的成員全部斷線，而且無法復原；之後要讓成員重新上線。",
+        "」目前在線上。重新安裝會覆蓋這台機器上已安裝的 warden（無法復原）並重新啟動它，這台機器上的成員可能短暫斷線；應該在線上的成員稍後會自己回來（重新連上，或由 server 重新啟動）。",
       bootstrapConfirm: "覆蓋並重新安裝",
       // uninstall (POST /uninstall):驅動 uninstall RPC 給 warden(僅線上可用)
       uninstallConfirmTitle: "確認解除安裝",
