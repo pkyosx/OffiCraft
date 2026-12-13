@@ -2,7 +2,8 @@
 // B7 · chat attachments — full round-trip: POST base64 attachments → thread
 // renders image thumbnail + a filename chip whose click opens the shared
 // preview overlay carrying the download link → the gated blob really loads via
-// the `?token=` URL → a MEMBER (agent-scope) token is authorized to GET the
+// the `?oc_auth=worker` URL the joined console's service worker signs → a
+// MEMBER (agent-scope) token is authorized to GET the
 // blob (the ocagent download contract, previously pinned only by unit tests) →
 // the preview/download Content-Disposition split holds.
 //
@@ -20,6 +21,7 @@ const {
   mintMemberToken,
   postChatAs,
   bootAuthedSpa,
+  expectChannelJoined,
   uniqueName,
 } = require('../lib/fixtures');
 
@@ -83,8 +85,9 @@ test.describe('B7 · chat attachments — send/receive round-trip', () => {
     ).toContain('attachment');
     expect(zipDisp, 'the download must carry its filename').toContain(ZIP_FILENAME);
 
-    // ── API: the `?token=` query fallback (what authedAttachmentUrl rides —
-    // a bare <img src>/<a href> cannot set an Authorization header) ──
+    // ── API: the `?token=` query fallback (what a console outside the
+    // encrypted channel rides — a bare <img src>/<a href> cannot set an
+    // Authorization header) ──
     const qRes = await request.get(`${BASE}${png.url}?token=${encodeURIComponent(token)}`);
     expect(qRes.status(), 'the ?token= query auth fallback must 200').toBe(200);
 
@@ -113,7 +116,10 @@ test.describe('B7 · chat attachments — send/receive round-trip', () => {
     expect(empty.status(), 'an empty message must be rejected 400').toBe(400);
 
     // ── browser: the thread renders the thumbnail + the download chip ──
+    // A joined console's URLs carry no owner credential: the service worker
+    // adds it to a URL marked `oc_auth=worker`.
     await bootAuthedSpa(page, token);
+    await expectChannelJoined(page);
     await page
       .locator('.member-card', { hasText: MEMBER_NAME })
       .first()
@@ -123,7 +129,12 @@ test.describe('B7 · chat attachments — send/receive round-trip', () => {
     await expect(img, 'the image attachment must render as an inline thumbnail').toBeVisible();
     const src = await img.getAttribute('src');
     expect(src, 'the thumbnail src must hit the gated blob route').toContain('/api/chat/attachment/');
-    expect(src, 'the thumbnail src must ride the ?token= auth (authedAttachmentUrl)').toContain('token=');
+    expect(src, 'the thumbnail src must be marked for the worker to sign (oc_auth=worker)').toContain(
+      'oc_auth=worker',
+    );
+    expect(src, 'the joined console must not write the owner credential into the thumbnail src').not.toContain(
+      'token=',
+    );
     // naturalWidth > 0 ⇒ the gated blob REALLY loaded (a 401 leaves a broken img).
     await expect
       .poll(async () => img.evaluate((el) => el.naturalWidth), {
@@ -145,7 +156,12 @@ test.describe('B7 · chat attachments — send/receive round-trip', () => {
     expect(href, 'the download href must hit the gated blob route').toContain(
       `/api/chat/attachment/${zip.id}`,
     );
-    expect(href, 'the download href must ride the ?token= auth').toContain('token=');
+    expect(href, 'the download href must be marked for the worker to sign (oc_auth=worker)').toContain(
+      'oc_auth=worker',
+    );
+    expect(href, 'the joined console must not write the owner credential into the download href').not.toContain(
+      'token=',
+    );
     expect(
       await dl.getAttribute('download'),
       'the download must save under the stored filename',
