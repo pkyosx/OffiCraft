@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeJoinStation answers one join connection on a loopback socket the way
@@ -244,9 +245,14 @@ func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
 	}
 	var out strings.Builder
 	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki))}, env, &out)
-	<-st.done
-	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-from-env","label":"`+hostnameForTest(t)+`"}` {
-		t.Errorf("station received %q", body)
+	// realMain has returned, so a join it made is already answered.
+	select {
+	case body := <-st.gotBody:
+		if body != `POST /api/machines/channel-join {"join_code":"code-from-env","label":"`+hostnameForTest(t)+`"}` {
+			t.Errorf("station received %q", body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Errorf("the station received no join; install printed %q", out.String())
 	}
 	want := "[ocwarden install] FATAL: joining the station failed: the station answered no usable credential\n" +
 		"[ocwarden install] Get a fresh install command from the console (Monitor › Machines) and run it again; a join code works once, for 10 minutes.\n"
