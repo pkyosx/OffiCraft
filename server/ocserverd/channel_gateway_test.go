@@ -1,0 +1,295 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/elliptic"
+	"crypto/tls"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+// channelLogLines waits until want lines starting with "[channel] " were
+// logged (handshake failures are logged by the gateway's own goroutines) and
+// returns all of them.
+func channelLogLines(t *testing.T, logs *bytes.Buffer, want int) string {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var lines []string
+		for _, line := range strings.SplitAfter(logs.String(), "\n") {
+			if strings.HasPrefix(line, "[channel] ") {
+				lines = append(lines, line)
+			}
+		}
+		if len(lines) >= want || time.Now().After(deadline) {
+			return strings.Join(lines, "")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestChannelEntry(t *testing.T) {
+	t.Run("a registered key reaches the API through TLS 1.3 inside the WebSocket, against the server's identity key", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		keyID := registerTestChannelKey(t, api, tok, key)
+
+		tc, err := channelDial(context.Background(), srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+		if err != nil {
+			t.Fatalf("channel handshake: %v", err)
+		}
+		cs := tc.ConnectionState()
+		tc.Close()
+		if cs.Version != tls.VersionTLS13 {
+			t.Errorf("negotiated TLS version %#x, want TLS 1.3 (%#x)", cs.Version, tls.VersionTLS13)
+		}
+
+		c, dials := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+		// Twice on one kept-alive connection: net/http's post-request read
+		// deadline used to kill the WebSocket after the first request.
+		for i := 0; i < 2; i++ {
+			resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)
+			if err != nil {
+				t.Fatalf("request %d: %v", i, err)
+			}
+			if resp.StatusCode != http.StatusOK || body != `{"lifetime_secs":2592000}` {
+				t.Fatalf("request %d: want 200 {\"lifetime_secs\":2592000}, got %d %s", i, resp.StatusCode, body)
+			}
+		}
+		if n := dials.Load(); n != 1 {
+			t.Errorf("two requests opened %d channel connections, want 1", n)
+		}
+		got, err := api.dal.GetChannelClientKey(keyID)
+		if err != nil || got == nil || got.LastSeenTS == nil {
+			t.Errorf("last_seen_ts after channel use: got %+v (err %v), want it stamped", got, err)
+		}
+	})
+
+	t.Run("every key type the registration accepts can open the channel", func(t *testing.T) {
+		for _, tc := range []struct {
+			name string
+			key  crypto.Signer
+		}{
+			{"Ed25519", testEd25519Key(0x45)},
+			{"ECDSA P-384", testECDSAKeyOn(t, elliptic.P384(), 0x46)},
+			{"ECDSA P-521", testECDSAKeyOn(t, elliptic.P521(), 0x01)},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				srv, api := channelGatewayStack(t)
+				tok := putTestWarden(t, api, "m-chan")
+				registerTestChannelKey(t, api, tok, tc.key)
+				c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, tc.key, testChannelServerSPKI(t)))
+				resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)
+				if err != nil {
+					t.Fatalf("through the channel: %v", err)
+				}
+				if resp.StatusCode != http.StatusOK || body != `{"lifetime_secs":2592000}` {
+					t.Fatalf("want 200 {\"lifetime_secs\":2592000}, got %d %s", resp.StatusCode, body)
+				}
+			})
+		}
+	})
+
+	t.Run("requests inside the channel pass the same credential and authorization checks as direct ones", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		registerTestChannelKey(t, api, tok, key)
+		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+
+		resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", "not-a-token")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"error":{"code":"unauthorized","message":"invalid token"}}`; resp.StatusCode != http.StatusUnauthorized || body != want {
+			t.Errorf("bad bearer: want 401 %s, got %d %s", want, resp.StatusCode, body)
+		}
+		resp, body, err = channelDo(t, c, "GET", "/api/auth/signing-keys", tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := `{"error":{"code":"forbidden","message":"principal not permitted"}}`; resp.StatusCode != http.StatusForbidden || body != want {
+			t.Errorf("warden on an owner route: want 403 %s, got %d %s", want, resp.StatusCode, body)
+		}
+	})
+
+	t.Run("an event stream arrives while it is open, and closing it disconnects the caller", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		registerTestChannelKey(t, api, tok, key)
+		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+		c.Timeout = 0
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, "GET", "https://station/api/events", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatalf("events through the channel: %v", err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("events: want 200, got %d", resp.StatusCode)
+		}
+		line, err := bufio.NewReader(resp.Body).ReadString('\n')
+		if err != nil || line != ": connected\n" {
+			t.Fatalf("first SSE line = %q (err %v), want %q", line, err, ": connected\n")
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for !api.hub.IsOnline("m-chan") {
+			if time.Now().After(deadline) {
+				t.Fatal("warden stream through the channel did not register as online")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		cancel()
+		for api.hub.IsOnline("m-chan") {
+			if time.Now().After(deadline) {
+				t.Fatal("closing the stream inside the channel did not disconnect the warden")
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	})
+
+	t.Run("an unregistered key fails the handshake and is logged", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		logs := apiCaptureStandardLog(t)
+		// Scalar 33…33; 93ee3e6de5002858 is the start of sha256 of its SPKI DER, via openssl.
+		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, testP256Key(t, 0x33), testChannelServerSPKI(t)))
+		if resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok); err == nil {
+			t.Fatalf("unregistered key: request went through with %d %s", resp.StatusCode, body)
+		} else if !strings.HasSuffix(err.Error(), "remote error: tls: bad certificate") {
+			t.Errorf("unregistered key: want the server's bad-certificate alert, got %v", err)
+		}
+		want := "[channel] REFUSED handshake: client key 93ee3e6de5002858… is not registered\n" +
+			"[channel] http: TLS handshake error from pipe: client key 93ee3e6de5002858… is not registered\n"
+		if got := channelLogLines(t, logs, 2); got != want {
+			t.Errorf("channel log = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("a revoked key is refused on its open connection at the next request, and at the handshake after that", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		keyID := registerTestChannelKey(t, api, tok, key)
+		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+		if resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok); err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("before the revoke: want 200, got %v %v %s", resp, err, body)
+		}
+		if _, err := api.dal.SetChannelClientKeyStatus(keyID, channelKeyStatusRevoked); err != nil {
+			t.Fatal(err)
+		}
+		logs := apiCaptureStandardLog(t)
+
+		resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `{"error":{"code":"forbidden","message":"channel client key refused: client key ` + keyID + ` is revoked"}}`
+		if resp.StatusCode != http.StatusForbidden || body != want || !resp.Close {
+			t.Errorf("revoked key on its open connection: want 403 %s closing the connection, got %d %s close=%v", want, resp.StatusCode, body, resp.Close)
+		}
+		if resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok); err == nil {
+			t.Fatalf("revoked key on a new connection: request went through with %d %s", resp.StatusCode, body)
+		}
+		wantLog := "[channel] REFUSED handshake: client key " + keyID + " is revoked\n" +
+			"[channel] http: TLS handshake error from pipe: client key " + keyID + " is revoked\n"
+		if got := channelLogLines(t, logs, 2); got != wantLog {
+			t.Errorf("channel log = %q, want %q", got, wantLog)
+		}
+	})
+
+	t.Run("an offer of TLS 1.2 fails the handshake", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		registerTestChannelKey(t, api, tok, key)
+		logs := apiCaptureStandardLog(t)
+		conf := channelTLSConfig(t, key, testChannelServerSPKI(t))
+		conf.MinVersion, conf.MaxVersion = tls.VersionTLS12, tls.VersionTLS12
+		if tc, err := channelDial(context.Background(), srv.URL, conf); err == nil {
+			tc.Close()
+			t.Fatal("TLS 1.2 handshake succeeded")
+		} else if err.Error() != "remote error: tls: protocol version not supported" {
+			t.Errorf("TLS 1.2: want the server's protocol-version alert, got %v", err)
+		}
+		want := "[channel] http: TLS handshake error from pipe: tls: client offered only unsupported versions: [303]\n"
+		if got := channelLogLines(t, logs, 1); got != want {
+			t.Errorf("channel log = %q, want %q", got, want)
+		}
+	})
+
+	t.Run("the inside-the-channel mark is set only by the channel, never by request headers", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		registerTestChannelKey(t, api, tok, key)
+		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
+
+		req, _ := http.NewRequest("GET", "https://station/api/channel", nil)
+		req.Header.Set("Upgrade", "websocket")
+		resp, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		_, _ = bufio.NewReader(resp.Body).WriteTo(&b)
+		resp.Body.Close()
+		if want := `{"error":{"code":"validation_error","message":"the channel cannot be opened from inside the channel"}}`; resp.StatusCode != http.StatusBadRequest || strings.TrimSpace(b.String()) != want {
+			t.Errorf("opening the channel from inside it: want 400 %s, got %d %s", want, resp.StatusCode, b.String())
+		}
+
+		// What a relay in front of the station could add to a direct request.
+		h := http.Header{}
+		h.Set("X-OC-Channel", "1")
+		h.Set("X-Forwarded-Proto", "https")
+		h.Set("Forwarded", "for=127.0.0.1;proto=https")
+		h.Set("Via", "1.1 channel")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		ws, wsResp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/channel", &websocket.DialOptions{HTTPHeader: h, Host: "localhost"})
+		if err != nil {
+			t.Fatalf("direct open with relay headers: want the WebSocket upgrade, got %v (response %+v)", err, wsResp)
+		}
+		ws.CloseNow()
+		if wsResp.StatusCode != http.StatusSwitchingProtocols {
+			t.Errorf("direct open with relay headers: want 101, got %d", wsResp.StatusCode)
+		}
+	})
+
+	t.Run("a plain request to the entry is refused", func(t *testing.T) {
+		srv, _ := channelGatewayStack(t)
+		code, body := revokeCall(t, "GET", srv.URL+"/api/channel", "", "")
+		if want := `{"error":{"code":"client_error","message":"this entry only accepts a WebSocket upgrade"}}`; code != http.StatusUpgradeRequired || body != want {
+			t.Errorf("plain GET: want 426 %s, got %d %s", want, code, body)
+		}
+	})
+
+	t.Run("without a loaded identity key the entry answers 503", func(t *testing.T) {
+		srv, _, _ := revokeStack(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/channel", nil)
+		if err == nil || resp == nil {
+			t.Fatalf("want a refused upgrade, got err %v resp %+v", err, resp)
+		}
+		var b strings.Builder
+		_, _ = bufio.NewReader(resp.Body).WriteTo(&b)
+		want := `{"error":{"code":"service_unavailable","message":"the encrypted channel is not available on this server (identity key not loaded)"}}`
+		if resp.StatusCode != http.StatusServiceUnavailable || strings.TrimSpace(b.String()) != want {
+			t.Errorf("want 503 %s, got %d %s", want, resp.StatusCode, b.String())
+		}
+	})
+}
