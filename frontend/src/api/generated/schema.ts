@@ -1988,28 +1988,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/channel/rewake-legacy": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Re-wake (soft refocus) every online member still on the old direct connection.
-         * @description - Owner only, not an MCP tool.
-         *     - Sends the ordinary soft refocus (the same action as POST /api/members/{member_id}/refocus, one by one) to every online member still on the old direct connection (`legacy_member_ids`). No clock, no stop: each member finishes its round, writes its handover and restarts, and the restarted session comes in through its warden's channel.
-         *     - A member the refocus refuses (already refocusing, not wanted online) is reported with `ok` false and the refusal message; the others still go ahead.
-         */
-        post: operations["handle_channel_rewake_legacy_api_channel_rewake_legacy_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/machines/{machine_id}": {
         parameters: {
             query?: never;
@@ -6507,14 +6485,6 @@ export interface components {
             token: string;
         };
         /**
-         * ChannelRewakeResultDTO
-         * @description Per-member outcome of re-waking every member still on the old direct connection. `ok` false carries the same refusal message the single-member refocus would answer (for example a refocus already in progress).
-         */
-        ChannelRewakeResultDTO: {
-            /** Results */
-            results: components["schemas"]["ChannelRewakeEntryDTO"][];
-        };
-        /**
          * MachineInstallCommandDTO
          * @description What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).
          */
@@ -6553,18 +6523,6 @@ export interface components {
             join_code: string;
             /** Label */
             label?: string | null;
-        };
-        /**
-         * ChannelRewakeEntryDTO
-         * @description One member's re-wake outcome.
-         */
-        ChannelRewakeEntryDTO: {
-            /** Member Id */
-            member_id: string;
-            /** Ok */
-            ok: boolean;
-            /** Message */
-            message: string | null;
         };
         /**
          * ChannelMemberCredentialDTO
@@ -18756,53 +18714,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelBrowserKeyResultDTO"];
-                };
-            };
-            /** @description Validation error (unified error envelope). */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
-                };
-            };
-            /** @description Client error (unified error envelope). */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
-                };
-            };
-            /** @description Server error (unified error envelope). */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
-                };
-            };
-        };
-    };
-    handle_channel_rewake_legacy_api_channel_rewake_legacy_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChannelRewakeResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

@@ -329,7 +329,6 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["zh", "channelJoined", [0, 0], "還沒有機器或瀏覽器加入加密通道"],
     ["zh", "channelRowSub", [1, 0, false], "已加入加密通道：1 台機器 · 仍接受舊連線"],
     ["zh", "channelRowSub", [0, 2, true], "已加入加密通道：2 個瀏覽器 · 不再接受舊連線"],
-    ["zh", "channelRewakeSent", [3], "已請 3 位成員重新啟動。他們回到線上、改走加密通道後，標記才會消失。"],
     // ── 定期訊息 · 自訂頻率 (T-49e7) ──
     // 每一組的三態各釘一次:整組選滿、部分、空的。空的那一態是可被拒絕的狀態,
     // 說出來才不會與「全選」看起來一樣。
@@ -577,7 +576,6 @@ const EXPECTED: [Lang, string, Arg[], string | string[]][] = [
     ["en", "channelJoined", [0, 0], "No machines or browsers have joined the encrypted channel yet"],
     ["en", "channelRowSub", [1, 0, false], "Joined the encrypted channel: 1 machine · old connections still accepted"],
     ["en", "channelRowSub", [0, 2, true], "Joined the encrypted channel: 2 browsers · old connections refused"],
-    ["en", "channelRewakeSent", [1], "Asked 1 member to restart. Their marks clear once they are back online on the encrypted channel."],
     ["en", "schedCustomMonths", [ALL_MONTHS], "Every month"],
     ["en", "schedCustomMonths", [[3, 6, 9, 12]], "Months 3, 6, 9, 12 of the year"],
     ["en", "schedCustomMonths", [[]], "Nothing selected"],

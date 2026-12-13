@@ -1183,12 +1183,6 @@ export interface ChannelStatusView {
   legacyMemberIds: string[];
 }
 
-export interface ChannelRewakeEntryView {
-  memberId: string;
-  ok: boolean;
-  message: string | null;
-}
-
 export interface BrowserChannelKeyView {
   keyId: string;
   /** Base64 DER SubjectPublicKeyInfo of the server identity key, pinned in full. */

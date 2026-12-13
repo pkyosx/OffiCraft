@@ -397,7 +397,6 @@ export type WireInsight = components["schemas"]["InsightDTO"];
 export type WireBackupHealth = components["schemas"]["BackupHealthDTO"];
 export type WireSigningKeys = components["schemas"]["SigningKeysDTO"];
 export type WireChannelStatus = components["schemas"]["ChannelStatusDTO"];
-export type WireChannelRewakeResult = components["schemas"]["ChannelRewakeResultDTO"];
 export type WireSecret = components["schemas"]["SecretDTO"];
 export type WirePasskey = components["schemas"]["PasskeyDTO"];
 export type WireSecrets = components["schemas"]["SecretsDTO"];

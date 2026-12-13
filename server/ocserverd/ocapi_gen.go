@@ -1506,18 +1506,6 @@ type ChannelMemberCredentialResultDTO struct {
 	Token     string `json:"token"`
 }
 
-// ChannelRewakeEntryDTO One member's re-wake outcome.
-type ChannelRewakeEntryDTO struct {
-	MemberId string  `json:"member_id"`
-	Message  *string `json:"message"`
-	Ok       bool    `json:"ok"`
-}
-
-// ChannelRewakeResultDTO Per-member outcome of re-waking every member still on the old direct connection. `ok` false carries the same refusal message the single-member refocus would answer (for example a refocus already in progress).
-type ChannelRewakeResultDTO struct {
-	Results []ChannelRewakeEntryDTO `json:"results"`
-}
-
 // ChannelStatusDTO The encrypted channel as the console shows it under Account security.
 type ChannelStatusDTO struct {
 	// Enforce true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).
@@ -7030,9 +7018,6 @@ type ServerInterface interface {
 	// Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).
 	// (POST /api/channel/member-credential)
 	HandleChannelMemberCredentialApiChannelMemberCredentialPost(w http.ResponseWriter, r *http.Request)
-	// Re-wake (soft refocus) every online member still on the old direct connection.
-	// (POST /api/channel/rewake-legacy)
-	HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.ResponseWriter, r *http.Request)
 	// Encrypted channel status: enforce mode, server key fingerprint, registered client keys, machine join states, members still on the old connection.
 	// (GET /api/channel/status)
 	HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request)
@@ -8549,20 +8534,6 @@ func (siw *ServerInterfaceWrapper) HandleChannelMemberCredentialApiChannelMember
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleChannelMemberCredentialApiChannelMemberCredentialPost(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// HandleChannelRewakeLegacyApiChannelRewakeLegacyPost operation middleware
-func (siw *ServerInterfaceWrapper) HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14390,7 +14361,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/remove", wrapper.HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/machine-credential", wrapper.HandleChannelMachineCredentialApiChannelMachineCredentialPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/member-credential", wrapper.HandleChannelMemberCredentialApiChannelMemberCredentialPost)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/rewake-legacy", wrapper.HandleChannelRewakeLegacyApiChannelRewakeLegacyPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel/status", wrapper.HandleChannelStatusApiChannelStatusGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/chat", wrapper.HandleListChatApiChatGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/chat", wrapper.HandlePostChatApiChatPost)

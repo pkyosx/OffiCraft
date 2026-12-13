@@ -1852,24 +1852,6 @@
         "title": "ChannelEnforceResultDTO",
         "type": "object"
       },
-      "ChannelRewakeResultDTO": {
-        "additionalProperties": false,
-        "description": "Per-member outcome of re-waking every member still on the old direct connection. `ok` false carries the same refusal message the single-member refocus would answer (for example a refocus already in progress).",
-        "properties": {
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/ChannelRewakeEntryDTO"
-            },
-            "title": "Results",
-            "type": "array"
-          }
-        },
-        "required": [
-          "results"
-        ],
-        "title": "ChannelRewakeResultDTO",
-        "type": "object"
-      },
       "MachineInstallCommandDTO": {
         "additionalProperties": false,
         "description": "What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).",
@@ -1967,38 +1949,6 @@
           "join_code"
         ],
         "title": "ChannelJoinDTO",
-        "type": "object"
-      },
-      "ChannelRewakeEntryDTO": {
-        "additionalProperties": false,
-        "description": "One member's re-wake outcome.",
-        "properties": {
-          "member_id": {
-            "title": "Member Id",
-            "type": "string"
-          },
-          "ok": {
-            "title": "Ok",
-            "type": "boolean"
-          },
-          "message": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Message"
-          }
-        },
-        "required": [
-          "member_id",
-          "ok",
-          "message"
-        ],
-        "title": "ChannelRewakeEntryDTO",
         "type": "object"
       },
         "ChannelMemberCredentialDTO": {
@@ -20274,58 +20224,6 @@
           }
         },
         "summary": "Register this browser's channel client key (owner login) and learn the server's identity key.",
-        "x-mcp": {
-          "include": false
-        }
-      }
-    },
-    "/api/channel/rewake-legacy": {
-      "post": {
-        "description": "- Owner only, not an MCP tool.\n- Sends the ordinary soft refocus (the same action as POST /api/members/{member_id}/refocus, one by one) to every online member still on the old direct connection (`legacy_member_ids`). No clock, no stop: each member finishes its round, writes its handover and restarts, and the restarted session comes in through its warden's channel.\n- A member the refocus refuses (already refocusing, not wanted online) is reported with `ok` false and the refusal message; the others still go ahead.",
-        "operationId": "handle_channel_rewake_legacy_api_channel_rewake_legacy_post",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelRewakeResultDTO"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Validation error (unified error envelope)."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Client error (unified error envelope)."
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Server error (unified error envelope)."
-          }
-        },
-        "summary": "Re-wake (soft refocus) every online member still on the old direct connection.",
         "x-mcp": {
           "include": false
         }

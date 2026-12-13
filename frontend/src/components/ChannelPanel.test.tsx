@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 describe("ChannelPanel", () => {
-  it("lists live devices, puts re-wake above the switch, and confirms with the yellow list", async () => {
+  it("lists live devices and confirms with the yellow list", async () => {
     const enable = vi.spyOn(api, "enableChannelEnforce").mockResolvedValue();
     const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
     await waitFor(() => utils.getByTestId("channel-state"));
@@ -42,11 +42,8 @@ describe("ChannelPanel", () => {
     expect(utils.getByTestId("channel-state").textContent).toContain("舊的直接連線仍可使用");
     expect(utils.queryByTestId("channel-key-ck-1")).not.toBeNull();
     expect(utils.queryByTestId("channel-key-ck-2")).toBeNull();
-    const rewake = utils.getByTestId("channel-rewake-all");
     const on = utils.getByTestId("channel-enforce-on");
-    expect(rewake.compareDocumentPosition(on) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(on.className).toContain("profile-dd__submit--danger");
-    expect(rewake.className).not.toContain("profile-dd__submit--danger");
     expect(utils.queryByText("關閉強制模式")).toBeNull();
 
     fireEvent.click(on);
@@ -59,38 +56,6 @@ describe("ChannelPanel", () => {
     expect(dialog.textContent).toContain("其他已加入的瀏覽器仍在加密通道內，但要重新登入；這個瀏覽器會保持登入。");
     fireEvent.click(within(dialog).getByRole("button", { name: "開啟" }));
     await waitFor(() => expect(enable).toHaveBeenCalledTimes(1));
-  });
-});
-
-describe("ChannelPanel re-wake", () => {
-  it("says how many were asked to restart and keeps a neutral mark until they are back online", async () => {
-    vi.spyOn(api, "rewakeLegacyMembers").mockResolvedValue([{ memberId: "a-legacy", ok: true, message: null }]);
-    const stopped = { id: "a-legacy", machine: "m-joined", desiredMachineId: "m-joined", lifecycle: "stopped" } as Member;
-    const utils = render(
-      <I18nProvider>
-        <ChannelStatusProvider>
-          <ChannelPanel />
-          <PresenceBadge member={stopped} dot={false} />
-        </ChannelStatusProvider>
-      </I18nProvider>,
-    );
-    await waitFor(() => utils.getByTestId("channel-legacy-member"));
-    // After the re-wake the server no longer lists the stopped member as legacy.
-    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(STATUS), legacyMemberIds: [] });
-    fireEvent.click(utils.getByTestId("channel-rewake-all"));
-    await waitFor(() => utils.getByText(/已請 1 位成員重新啟動。/));
-    await waitFor(() => expect(utils.queryByTestId("channel-legacy-member")).toBeNull());
-    expect(utils.getByTestId("channel-rewaking-member").className).toContain("runtime-login-warning--neutral");
-
-    utils.rerender(
-      <I18nProvider>
-        <ChannelStatusProvider>
-          <ChannelPanel />
-          <PresenceBadge member={{ ...stopped, lifecycle: "online" }} dot={false} />
-        </ChannelStatusProvider>
-      </I18nProvider>,
-    );
-    await waitFor(() => expect(utils.queryByTestId("channel-rewaking-member")).toBeNull());
   });
 });
 

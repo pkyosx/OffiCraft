@@ -32,7 +32,6 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
-  ChannelRewakeEntryView,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -166,7 +165,6 @@ import {
   toBackupHealth,
   toSigningKeys,
   toChannelStatus,
-  toChannelRewake,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -2801,10 +2799,6 @@ export const httpApi: Api = {
       }),
     );
     return toChannelStatus(wire);
-  },
-
-  async rewakeLegacyMembers(): Promise<ChannelRewakeEntryView[]> {
-    return toChannelRewake(unwrap(await client.POST("/api/channel/rewake-legacy")));
   },
 
   async registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView> {

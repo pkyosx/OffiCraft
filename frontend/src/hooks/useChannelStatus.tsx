@@ -57,33 +57,8 @@ export function channelJoinedCounts(status: ChannelStatusView): { machines: numb
   };
 }
 
-// Members sent a re-wake that have not come back yet. The legacy list only
-// counts online members, so a stopped member drops off it the moment it stops;
-// without this the yellow mark vanishes before the member is actually on the
-// channel. Client-side only: lost on reload, which is acceptable for a hint.
-let rewaking: ReadonlySet<string> = new Set();
-
-export function markRewaking(ids: string[]) {
-  if (ids.length === 0) return;
-  rewaking = new Set([...rewaking, ...ids]);
-  emit();
-}
-
-export function clearRewaking(id: string) {
-  if (!rewaking.has(id)) return;
-  const next = new Set(rewaking);
-  next.delete(id);
-  rewaking = next;
-  emit();
-}
-
-export function useChannelRewaking(): ReadonlySet<string> {
-  return useSyncExternalStore(subscribe, () => rewaking);
-}
-
 /** Test seam: forget the shared state between tests. */
 export function resetChannelStatusForTest() {
-  rewaking = new Set();
   current = null;
   failed = false;
   inflight = null;

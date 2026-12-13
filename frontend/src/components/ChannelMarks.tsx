@@ -1,10 +1,9 @@
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
-import type { MemberLifecycle } from "../types";
-import { clearRewaking, useChannelRewaking, useChannelStatusContext } from "../hooks/useChannelStatus";
+import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { WarningMark } from "./RuntimeLoginWarningMark";
 import { InstantHint } from "./InstantHint";
-import { RotateCcwIcon, ShieldIcon } from "./icons";
+import { ShieldIcon } from "./icons";
 import "./runtime-login-warning.css";
 
 /** A muted icon with the same hint behaviour and footprint as WarningMark, for
@@ -23,37 +22,19 @@ function NeutralMark({ hint, testId, children }: { hint: string; testId: string;
   );
 }
 
-/** Yellow beside a member still on the old direct connection; a neutral
- * "restarting" mark while a re-woken member is on its way back. Staff and
+/** Yellow beside a member still on the old direct connection. Staff and
  * outsource workers both render this one mark: the server lists both kinds in
  * legacy_member_ids. `machineId` is where it runs, when known. */
 export function ChannelLegacyMemberMark({
   memberId,
-  presence,
   machineId,
 }: {
   memberId: string;
-  presence: MemberLifecycle | undefined;
   machineId: string | null | undefined;
 }) {
   const { t } = useI18n();
   const status = useChannelStatusContext();
-  const rewaking = useChannelRewaking();
-  const legacy = !!status && status.legacyMemberIds.includes(memberId);
-  const pending = rewaking.has(memberId);
-  const back = !!status && !legacy && presence === "online";
-  useEffect(() => {
-    if (pending && back) clearRewaking(memberId);
-  }, [pending, back, memberId]);
-  if (!status) return null;
-  if (!legacy) {
-    if (!pending || back) return null;
-    return (
-      <NeutralMark hint={t.channel.rewakingMemberHint} testId="channel-rewaking-member">
-        <RotateCcwIcon size={13} />
-      </NeutralMark>
-    );
-  }
+  if (!status || !status.legacyMemberIds.includes(memberId)) return null;
   // An unknown machine is joined only when every machine is.
   const machineStates = Object.values(status.machines);
   const machineJoined = machineId

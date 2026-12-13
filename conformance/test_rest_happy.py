@@ -4172,10 +4172,6 @@ SKIPPED_HAPPY: dict[str, str] = {
         "only through the encrypted channel with a pending browser key to approve; "
         "pinned in channel_join_test.go."
     ),
-    "POST /api/channel/rewake-legacy": (
-        "needs online members on a live SSE connection; pinned in "
-        "channel_enforce_test.go."
-    ),
     "POST /api/machines/channel-join": (
         "redeemed only inside a join connection of the encrypted channel "
         "(WebSocket carrying TLS 1.3, ALPN officraft-join/1), which httpx cannot "

@@ -213,7 +213,7 @@ A normal stop has no time limit; the server keeps waiting for the member to fini
 
 ### A machine or member has a yellow exclamation mark
 
-It is still on the old direct connection. A member moves to the encrypted channel when it restarts: use "Re-wake all" in Account security › Encrypted channel. A machine joins by itself once its warden has upgraded; an offline machine joins when it is switched on.
+It is still on the old direct connection. A member moves to the encrypted channel the next time it restarts, for example after a Refocus. A machine joins by itself once its warden has upgraded; an offline machine joins when it is switched on.
 
 ### A machine has a red exclamation mark, or its warden log says its channel key was removed
 

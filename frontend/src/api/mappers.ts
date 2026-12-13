@@ -48,7 +48,6 @@ import type {
   SigningKeyView,
   ChannelStatusView,
   ChannelMachineState,
-  ChannelRewakeEntryView,
   SecretView,
   PasskeyView,
   SharedDocKind,
@@ -95,7 +94,6 @@ import type {
   WireBackupHealth,
   WireSigningKeys,
   WireChannelStatus,
-  WireChannelRewakeResult,
   WireSecret,
   WirePasskey,
   WireSecrets,
@@ -1812,10 +1810,6 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
     machines,
     legacyMemberIds: [...w.legacy_member_ids],
   };
-}
-
-export function toChannelRewake(w: WireChannelRewakeResult): ChannelRewakeEntryView[] {
-  return w.results.map((r) => ({ memberId: r.member_id, ok: r.ok, message: r.message ?? null }));
 }
 
 export function toPasskey(w: WirePasskey): PasskeyView {

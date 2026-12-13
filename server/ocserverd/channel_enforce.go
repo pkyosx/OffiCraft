@@ -435,36 +435,6 @@ func (s *apiServer) HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.R
 	s.HandleChannelStatusApiChannelStatusGet(w, r)
 }
 
-func (s *apiServer) HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.ResponseWriter, r *http.Request) {
-	st, err := s.channelStatus()
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	out := channelRewakeResultDTO{Results: []channelRewakeEntryDTO{}}
-	for _, id := range st.LegacyMemberIDs {
-		// The very same per-member refocus, so its refusals (already refocusing,
-		// not wanted online) stay its own.
-		rec := newLoopbackRecorder()
-		s.HandleRefocusMemberApiMembersMemberIdRefocusPost(rec, r, id)
-		entry := channelRewakeEntryDTO{MemberID: id, OK: rec.status < 300}
-		if !entry.OK {
-			var env struct {
-				Error struct {
-					Message string `json:"message"`
-				} `json:"error"`
-			}
-			msg := strings.TrimSpace(rec.body.String())
-			if json.Unmarshal(rec.body.Bytes(), &env) == nil && env.Error.Message != "" {
-				msg = env.Error.Message
-			}
-			entry.Message = &msg
-		}
-		out.Results = append(out.Results, entry)
-	}
-	writeJSON(w, http.StatusOK, out)
-}
-
 const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
   (no argument)  show whether enforce mode is on
   on             accept only the encrypted channel: every credential issued before

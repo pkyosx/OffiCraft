@@ -242,7 +242,6 @@ export interface Messages {
   channelJoined: (machines: number, browsers: number) => string;
   /** Short form for the account-security menu row. */
   channelRowSub: (machines: number, browsers: number, enforce: boolean) => string;
-  channelRewakeSent: (count: number) => string;
   // ── diff ──
   diffTooLarge: (lines: number) => string;
 }
@@ -863,8 +862,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     channelJoined: (machines, browsers) => channelJoinedText(machines, browsers),
     channelRowSub: (machines, browsers, enforce) =>
       `${channelJoinedText(machines, browsers)} · ${enforce ? ch.rowLegacyRefused : ch.rowLegacyAccepted}`,
-    channelRewakeSent: (count) =>
-      `${ch.rewakeSentLead}${num(count)} ${count === 1 ? ch.rewakeSentMemberUnit : ch.rewakeSentMembersUnit}${ch.rewakeSentTail}`,
   };
   return messages;
 }

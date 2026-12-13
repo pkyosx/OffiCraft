@@ -418,16 +418,6 @@ type channelEnforceResultDTO struct {
 	Token     string `json:"token"`
 }
 
-type channelRewakeEntryDTO struct {
-	MemberID string  `json:"member_id"`
-	OK       bool    `json:"ok"`
-	Message  *string `json:"message"`
-}
-
-type channelRewakeResultDTO struct {
-	Results []channelRewakeEntryDTO `json:"results"`
-}
-
 type channelMemberCredentialDTO struct {
 	MemberID string `json:"member_id"`
 }

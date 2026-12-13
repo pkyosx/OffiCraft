@@ -927,12 +927,6 @@ const REGISTRY = [
 const MODULE_STATE = [
   {
     file: "hooks/useChannelStatus.tsx",
-    name: "rewaking",
-    verdict:
-      "station-wide set of member ids sent a re-wake from 帳號安全 › 加密通道, keyed by member id and read by each member's own mark; it is no conversation's value, so a room switch cannot land it in the wrong place",
-  },
-  {
-    file: "hooks/useChannelStatus.tsx",
     name: "current",
     verdict:
       "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",

@@ -83,7 +83,7 @@ export function OutsourceTaskLine({
           modelCallWarnings={w.modelCallWarnings}
         />
       )}
-      {mark && <ChannelLegacyMemberMark memberId={w.id} presence={w.presence} machineId={w.desiredMachineId} />}
+      {mark && <ChannelLegacyMemberMark memberId={w.id} machineId={w.desiredMachineId} />}
       {w.taskNo && (
         <TaskIdChip
           taskNo={w.taskNo}

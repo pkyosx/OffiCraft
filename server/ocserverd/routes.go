@@ -904,12 +904,6 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost,
 			MCPExclude: true,
 		}),
-		Gated(principalOwner, routeDef{
-			Method:     "POST",
-			Path:       "/api/channel/rewake-legacy",
-			Handler:    w.HandleChannelRewakeLegacyApiChannelRewakeLegacyPost,
-			MCPExclude: true,
-		}),
 		Gated(principalAdminAgent, routeDef{
 			Method:  "POST",
 			Path:    "/api/machines/{machine_id}/bootstrap-here",

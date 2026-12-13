@@ -26,7 +26,6 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
-  ChannelRewakeEntryView,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -3155,9 +3154,6 @@ export interface Api {
   /** POST /api/channel/keys/{keyId}/approve — approve a browser waiting after a
    * password join (owner, through the channel only). Reject = removeChannelKey. */
   approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView>;
-  /** POST /api/channel/rewake-legacy — soft refocus every member still on the
-   * old direct connection. */
-  rewakeLegacyMembers(): Promise<ChannelRewakeEntryView[]>;
   /** POST /api/channel/browser-key — register this browser's channel key
    * (owner login) and learn the server identity key to pin. */
   registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView>;

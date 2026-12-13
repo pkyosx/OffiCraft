@@ -2875,11 +2875,7 @@ export function OutsourceSessionRow({
                 warnings={worker.runtimeLoginWarnings}
                 modelCallWarnings={worker.modelCallWarnings}
               />
-              <ChannelLegacyMemberMark
-                memberId={worker.id}
-                presence={worker.presence}
-                machineId={worker.desiredMachineId}
-              />
+              <ChannelLegacyMemberMark memberId={worker.id} machineId={worker.desiredMachineId} />
               <span>{context}</span>
             </div>
           </div>

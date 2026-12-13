@@ -21,7 +21,6 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
-  ChannelRewakeEntryView,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -175,7 +174,6 @@ import {
   toBackupHealth,
   toSigningKeys,
   toChannelStatus,
-  toChannelRewake,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -7294,11 +7292,6 @@ const mockApiImpl = {
   async registerBrowserChannelKey(): Promise<BrowserChannelKeyView> {
     // The mock has no channel: the browser layer only runs against a server.
     throw mockApiError("http 503 for POST /api/channel/browser-key", 503, "no encrypted channel in the mock");
-  },
-
-  async rewakeLegacyMembers(): Promise<ChannelRewakeEntryView[]> {
-    const ids = mockChannelStatus.legacy_member_ids;
-    return toChannelRewake({ results: ids.map((id) => ({ member_id: id, ok: true, message: null })) });
   },
 
   async getSigningKeys(): Promise<SigningKeyView[]> {

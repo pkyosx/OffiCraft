@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { ChannelClientKeyView } from "../types";
 import { formatAbsolute } from "../lib/dateFormat";
-import { channelJoinedCounts, markRewaking, useChannelStatus } from "../hooks/useChannelStatus";
+import { channelJoinedCounts, useChannelStatus } from "../hooks/useChannelStatus";
 import { useActorName } from "../hooks/useActorName";
 import { ConfirmModal } from "./ConfirmModal";
 import { BrowserChannelState } from "./BrowserChannelState";
@@ -12,7 +12,8 @@ import { CHANNEL_STATE_EVENT, leaveThisBrowser, readChannelRecord } from "../cha
 import { ChannelPendingBrowsers } from "./ChannelPendingBrowsers";
 import "./profile-dropdown.css";
 
-/** 頭像選單 › 帳號安全 › 加密通道: state, joined devices, re-wake, enforce on.
+/** 頭像選單 › 帳號安全 › 加密通道: state, joined devices, members still on
+ * the old connection, enforce on.
  * There is deliberately no "off": that is only the server host's CLI. */
 export function ChannelPanel() {
   const { t, msg } = useI18n();
@@ -22,8 +23,6 @@ export function ChannelPanel() {
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
-  const [rewakeBusy, setRewakeBusy] = useState(false);
-  const [rewakeNote, setRewakeNote] = useState("");
   const [confirmEnforce, setConfirmEnforce] = useState(false);
   const [enforcing, setEnforcing] = useState(false);
   const [enforceError, setEnforceError] = useState("");
@@ -88,27 +87,6 @@ export function ChannelPanel() {
       setRemoveError(serverMessageOf(err) || c.removeFailed);
     } finally {
       setRemoving(false);
-    }
-  }
-
-  async function handleRewake() {
-    setRewakeBusy(true);
-    setRewakeNote("");
-    try {
-      const results = await api.rewakeLegacyMembers();
-      const refused = results.filter((r) => !r.ok).map((r) => name(r.memberId));
-      const sent = results.filter((r) => r.ok).map((r) => r.memberId);
-      markRewaking(sent);
-      const parts = [
-        sent.length ? msg.channelRewakeSent(sent.length) : "",
-        refused.length ? `${c.rewakeSomeRefused}${refused.join(", ")}` : "",
-      ].filter(Boolean);
-      setRewakeNote(parts.length ? parts.join(" ") : c.rewakeDone);
-      await refresh();
-    } catch (err) {
-      setRewakeNote(serverMessageOf(err) || c.rewakeFailed);
-    } finally {
-      setRewakeBusy(false);
     }
   }
 
@@ -189,25 +167,8 @@ export function ChannelPanel() {
       )}
 
       <div className="profile-dd__form">
-        <div className="profile-dd__field-label">{c.rewakeTitle}</div>
-        {legacy.length === 0 ? (
-          <div className="profile-dd__hint">{c.rewakeNone}</div>
-        ) : (
-          <>
-            <div className="profile-dd__hint">{legacy.map(name).join(", ")}</div>
-            <div className="profile-dd__hint">{c.rewakeHint}</div>
-            <button
-              type="button"
-              className="profile-dd__submit"
-              data-testid="channel-rewake-all"
-              disabled={rewakeBusy}
-              onClick={() => void handleRewake()}
-            >
-              {rewakeBusy ? c.rewakeBusy : c.rewakeButton}
-            </button>
-          </>
-        )}
-        {rewakeNote && <div className="profile-dd__hint">{rewakeNote}</div>}
+        <div className="profile-dd__field-label">{c.legacyMembersTitle}</div>
+        <div className="profile-dd__hint">{legacy.length === 0 ? c.legacyMembersNone : legacy.map(name).join(", ")}</div>
       </div>
 
       <div className="profile-dd__form">

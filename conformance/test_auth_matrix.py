@@ -1441,7 +1441,6 @@ MATRIX: dict[str, Route] = {
         path="/api/channel/keys/ck-no-such-key/approve",
         overrides={"owner": 409},
     ),
-    "POST /api/channel/rewake-legacy": Route(requires="owner"),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(
         # DEGRADED positive faces: unknown machine id → 404 (resolve runs
         # AFTER the admin_agent choke, BEFORE the host subprocess) — never
