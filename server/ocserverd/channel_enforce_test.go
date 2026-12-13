@@ -108,8 +108,16 @@ type joinedStation struct {
 
 func newJoinedStation(t *testing.T) joinedStation {
 	t.Helper()
+	js := newJoinedStationAtDefaultRecheck(t)
+	js.api.channelEnforce.recheck = 0
+	return js
+}
+
+// newJoinedStationAtDefaultRecheck keeps the serve's own interval between two
+// reads of the enforce switch.
+func newJoinedStationAtDefaultRecheck(t *testing.T) joinedStation {
+	t.Helper()
 	st := newEnforceStack(t)
-	st.api.channelEnforce.recheck = 0
 	st.api.channelID = testChannelIdentity(t)
 	st.api.channel = newChannelGateway(st.api)
 	st.api.channel.start(context.Background())
@@ -331,10 +339,42 @@ func TestChannelEnforceGate(t *testing.T) {
 			{"sign-in", "POST", "/api/login", ""},
 			{"machine auto-join", "POST", "/api/machines/channel-key", oldAgent},
 			{"old install script", "GET", "/install.sh?code=x", ""},
+			{"password-join status", "GET", "/api/channel/join/status", fresh},
 		} {
 			if code, body := js.call(t, c.method, c.path, c.token, false); code != http.StatusForbidden || body != channelRequiredBody {
 				t.Errorf("%s: %s %s want 403 %s, got %d %s", c.name, c.method, c.path, channelRequiredBody, code, body)
 			}
+		}
+	})
+
+	t.Run("a browser cannot join directly, even with a fresh owner credential", func(t *testing.T) {
+		code, body := revokeCall(t, "POST", js.srv.URL+browserKeyPath, fresh,
+			`{"public_key":"`+encodeTestPublicKey(t, testEd25519Key(0x23).Public())+`"}`)
+		if code != http.StatusForbidden || body != channelRequiredBody {
+			t.Errorf("direct POST %s: want 403 %s, got %d %s", browserKeyPath, channelRequiredBody, code, body)
+		}
+		if resp, body, err := channelDo(t, js.channelClientFor(t, 0x23), "GET", loginProtectionPath, fresh); err == nil || err.Error() != `Get "https://station`+loginProtectionPath+`": remote error: tls: bad certificate` {
+			t.Errorf("the key offered directly: want the channel to refuse it at the handshake, got %v %v %s", resp, err, body)
+		}
+	})
+
+	t.Run("a HEAD request is refused like a GET", func(t *testing.T) {
+		req, _ := http.NewRequest("HEAD", js.srv.URL+"/api/members", nil)
+		req.Header.Set("Authorization", "Bearer "+fresh)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden || resp.Header.Get("X-OC-Channel-Required") != "1" {
+			t.Errorf("direct HEAD /api/members: want 403 with X-OC-Channel-Required: 1, got %d %q", resp.StatusCode, resp.Header.Get("X-OC-Channel-Required"))
+		}
+	})
+
+	t.Run("while the switch cannot be read, a station that was closed stays closed", func(t *testing.T) {
+		unreadableSettings(t, js.dal)
+		if code, body := js.call(t, "GET", "/api/members", fresh, false); code != http.StatusForbidden || body != channelRequiredBody {
+			t.Errorf("direct with the switch unreadable: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 	})
 
@@ -407,6 +447,29 @@ func TestChannelEnforceGate(t *testing.T) {
 			t.Errorf("share route with a bearer, direct: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 	})
+
+	t.Run("while the switch cannot be read, a station that was open stays open", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		unreadableSettings(t, js.dal)
+		if code, body := js.call(t, "GET", "/api/machines/credential-policy", owner, false); code != http.StatusOK || body != `{"lifetime_secs":2592000}` {
+			t.Errorf("direct with the switch unreadable: want 200 {\"lifetime_secs\":2592000}, got %d %s", code, body)
+		}
+	})
+}
+
+// unreadableSettings makes every read of the setting table fail until the
+// test ends, as a database read error would.
+func unreadableSettings(t *testing.T, d *DAL) {
+	t.Helper()
+	if _, err := d.wdb.Exec(`ALTER TABLE setting RENAME TO setting_away`); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := d.wdb.Exec(`ALTER TABLE setting_away RENAME TO setting`); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 func TestCmdChannelEnforce(t *testing.T) {
@@ -465,6 +528,26 @@ func TestCmdChannelEnforce(t *testing.T) {
 		}
 		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: off\n" {
 			t.Errorf("host status after off: got %q", out)
+		}
+	})
+
+	t.Run("at the serve's own recheck interval it follows the host within seconds", func(t *testing.T) {
+		js := newJoinedStationAtDefaultRecheck(t)
+		owner := js.signInDirect(t)
+		if code, body := js.call(t, "GET", loginProtectionPath, owner, false); code != http.StatusOK {
+			t.Fatalf("direct before on: want 200, got %d %s", code, body)
+		}
+		js.hostCLI(t, "on")
+		deadline := time.Now().Add(10 * time.Second)
+		for {
+			code, body := js.call(t, "GET", loginProtectionPath, owner, false)
+			if code == http.StatusForbidden && body == channelRequiredBody {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("10s after on, a direct request still gets %d %s, want 403 %s", code, body, channelRequiredBody)
+			}
+			time.Sleep(100 * time.Millisecond)
 		}
 	})
 
