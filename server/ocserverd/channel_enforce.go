@@ -28,9 +28,10 @@ const (
 
 	channelRequiredCode = "channel_required"
 	channelRequiredMsg  = "this station only accepts requests through the encrypted channel"
-	// The machine-readable mark of this refusal, as X-OC-Auth-Refusal is for the
-	// superseded agent: the body's code should follow the status like every
-	// other error, and clients read this header instead.
+	// channelRequiredCode is registered under beyond_status in
+	// docs/design/api-error-envelope.codes.json, the closed code vocabulary.
+	// The header marks the refusal on any status, as X-OC-Auth-Refusal does for
+	// the superseded agent.
 	channelRequiredHeader = "X-OC-Channel-Required"
 )
 

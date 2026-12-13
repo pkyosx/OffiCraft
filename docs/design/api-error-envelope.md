@@ -43,6 +43,8 @@ FE 只好放棄讀 body、退化成從 thrown message 字串 regex 出 status。
 | 503 | `service_unavailable` |
 | 其他 5xx | `internal_error`;其他未映射 4xx | `client_error` |
 
+**不跟 status 的 code**(codes.json 的 `beyond_status`):少數拒絕帶自己的 code、不帶它 status 對應的那個;它們同屬閉集,新增一個要先登記在 `beyond_status`,server 才可以寫出。每一個的 status 與出現條件寫在 codes.json 那一列,本檔不另抄。
+
 ## 覆蓋面(no escape)
 
 錯誤路徑全數走同一個寫出:handler 錯誤的全部 4xx/5xx、框架自發 404/405、
