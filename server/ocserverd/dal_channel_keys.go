@@ -61,6 +61,11 @@ func oneChannelClientKey(row *sql.Row) (*ChannelClientKey, error) {
 	return &k, nil
 }
 
+func (d *DAL) GetChannelClientKeyByPublicKey(spki []byte) (*ChannelClientKey, error) {
+	return oneChannelClientKey(d.rdb.QueryRow(`SELECT `+channelClientKeyColumns+` FROM channel_client_key
+		WHERE public_key = ?`, spki))
+}
+
 func (d *DAL) GetChannelClientKey(id string) (*ChannelClientKey, error) {
 	return oneChannelClientKey(d.rdb.QueryRow(`SELECT `+channelClientKeyColumns+` FROM channel_client_key
 		WHERE id = ?`, id))
@@ -100,6 +105,11 @@ func (d *DAL) SetChannelClientKeyStatus(id, status string) (bool, error) {
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+func (d *DAL) TouchChannelClientKey(id string, ts float64) error {
+	_, err := d.wdb.Exec(`UPDATE channel_client_key SET last_seen_ts = ? WHERE id = ?`, ts, id)
+	return err
 }
 
 func noteChannelKeyConflictOn(ex sqlExecer, machineID string, spki []byte, ts float64) error {

@@ -581,6 +581,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		fmt.Fprintf(out, "[ocserverd] ERROR: encrypted channel disabled: %v\n", err)
 	} else {
 		api.channelID = id
+		api.channel = newChannelGateway(api)
 	}
 	if n, err := api.reconcileTaskStatusesOnBoot(); err != nil {
 		fmt.Fprintf(out, "[ocserverd] WARN: task status boot reconcile: %v\n", err)
@@ -664,6 +665,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	// marks the same cause but keeps the listener alive until syscall.Exec.
 	stationCtx, stationCancel := context.WithCancel(context.Background())
 	api.stationCancel = stationCancel
+	if api.channel != nil {
+		api.channel.start(stationCtx)
+	}
 	httpServer := &http.Server{
 		Handler: handler,
 		BaseContext: func(net.Listener) context.Context {
@@ -679,6 +683,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), stationShutdownTimeout)
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)
+		if api.channel != nil {
+			api.channel.close()
+		}
 		close(shutdownDone)
 	}()
 	if err := httpServer.Serve(keepAliveListener{ln}); err != nil && !errors.Is(err, http.ErrServerClosed) {

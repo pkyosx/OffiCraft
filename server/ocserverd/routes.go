@@ -805,6 +805,14 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost,
 			MCPExclude: true,
 		}),
+		Public(routeDef{
+			Method:  "GET",
+			Path:    "/api/channel",
+			Handler: w.HandleChannelApiChannelGet,
+			// Public at the HTTP layer: the registered client key in the TLS
+			// handshake inside the WebSocket is the gate.
+			MCPExclude: true,
+		}),
 		Gated(principalAdminAgent, routeDef{
 			Method:  "POST",
 			Path:    "/api/machines/{machine_id}/bootstrap-here",

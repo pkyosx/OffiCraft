@@ -4111,6 +4111,11 @@ SKIPPED_HAPPY: dict[str, str] = {
         "mark for a second or removed key, and the idempotent re-registration in the "
         "server unit tests (channel_keys_test.go)."
     ),
+    "GET /api/channel": (
+        "WebSocket upgrade carrying TLS 1.3, not an HTTP JSON face; its plain-GET "
+        "426 is pinned in the auth matrix public table and the channel behaviour "
+        "in the server unit tests (channel_gateway_test.go)."
+    ),
     # Runtime login: one reason for all five rows.
     "POST /api/machines/{machine_id}/runtime-login": _RUNTIME_LOGIN_SKIP,
     "GET /api/machines/{machine_id}/runtime-login/{login_id}": _RUNTIME_LOGIN_SKIP,

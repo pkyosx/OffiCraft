@@ -749,6 +749,13 @@
     "requires": "machine"
   },
   {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/channel",
+    "requires": "public"
+  },
+  {
     "auth": "gated",
     "mcp_tool": "install_warden_on_server_host",
     "method": "POST",

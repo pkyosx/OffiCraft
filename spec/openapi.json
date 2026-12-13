@@ -18893,6 +18893,41 @@
         }
       }
     },
+    "/api/channel": {
+      "get": {
+        "description": "- The encrypted channel's entry: upgrades to a WebSocket (binary messages) and runs TLS 1.3 inside it; an offer of an older TLS version fails the handshake.\n- The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or removed key fails the handshake; a key removed while a connection is open is refused with 403 at that connection's next request.\n- Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).\n- PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426.\n- A request already inside the channel cannot open the channel again (400).\n- 503 while the server has no identity key loaded.",
+        "operationId": "handle_channel_api_channel_get",
+        "responses": {
+          "101": {
+            "description": "Switching Protocols: the WebSocket carrying TLS 1.3 is open."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Open the encrypted channel: a WebSocket carrying TLS 1.3 with mutual key authentication; HTTP requests inside it reach the same API.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
     "/api/machines/claim": {
       "post": {
         "description": "Exchange a one-time claim code for the machine's exec-token (``POST /api/machines/claim``).\n\nThe onboard / boot-command responses no longer template the machine's long-lived exec-token into the copy-paste one-liner; they mint a short-lived (600 s), SINGLE-USE claim code instead and the served ``install.sh?code=`` script calls this endpoint to redeem it. On a valid, unexpired, unused code the response carries a freshly minted exec-token (``scope=\"agent\"``, ``sub=machine_id``, ``exp = iat + auth.warden_credential_lifetime_secs`` — the same mint every warden install path performs) plus ``expires_in`` = that same lifetime and the ``machine_id`` the token is bound to. Redemption CONSUMES the code atomically: a second call with the same code — or any invalid/expired code — is a flat 401 with no hint which it was (no guessing oracle).\n\nAuth: PUBLIC — the code IS the credential (possession proves the caller holds a boot command the owner just minted). Codes live in memory only (TTL 600 s); a server restart voids them, which reads as expiry.",
