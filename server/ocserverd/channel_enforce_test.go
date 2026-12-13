@@ -869,8 +869,9 @@ func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
 // key tried to register for (marked red), Bo and his machine's warden on a
 // machine that has not joined, Dee on the server host, which has not joined
 // either (or whose key the Owner removed: serverHostKeyRemoved), and Eve and
-// Fay, being stopped, on the joined and the unjoined machine; and Cy through
-// the channel. ownerEvents is the Owner's event stream through the channel.
+// Fay, being stopped, on the joined and the unjoined machine; the outsource
+// workers Kit and Lin on the joined and the unjoined machine and Moe, being
+// stopped, on the joined one; and Cy through the channel. ownerEvents is the Owner's event stream through the channel.
 type cutOffFixture struct {
 	joinedStation
 	ownerEvents eventStream
@@ -908,8 +909,17 @@ func cutOffStation(t *testing.T, serverHostKeyRemoved bool) cutOffFixture {
 		putTestMember(t, js.api, Member{ID: id, Name: name, Kind: KindStaff, Effort: "medium",
 			DesiredState: DesiredStateOffline, StoppingSince: nowSecs(), RosterStatus: RosterStatusActive})
 	}
+	for _, w := range []OutsourceWorker{
+		{ID: "ow-00000000000a", Codename: "Kit", DesiredState: DesiredStateOnline},
+		{ID: "ow-00000000000b", Codename: "Lin", DesiredState: DesiredStateOnline},
+		{ID: "ow-00000000000c", Codename: "Moe", DesiredState: DesiredStateOffline, StoppingSince: nowSecs()},
+	} {
+		w.TaskID, w.Status, w.Runtime, w.Model, w.Effort = "T-1", WorkerStatusActive, "claude", "sonnet", "medium"
+		putWorkerFixture(t, js.api, w)
+	}
 	for _, c := range []struct{ id, machine string }{{"a-ada", "m-joined"}, {seedMiraID, "m-joined"}, {"a-gus", "m-marked"},
-		{"a-bo", "m-unjoined"}, {"a-dee", ServerSelfHost}, {"a-eve", "m-joined"}, {"a-fay", "m-unjoined"}} {
+		{"a-bo", "m-unjoined"}, {"a-dee", ServerSelfHost}, {"a-eve", "m-joined"}, {"a-fay", "m-unjoined"},
+		{"ow-00000000000a", "m-joined"}, {"ow-00000000000b", "m-unjoined"}, {"ow-00000000000c", "m-joined"}} {
 		tok, err := js.api.mintAgentToken(c.id, c.machine, 3600)
 		if err != nil {
 			t.Fatal(err)
@@ -927,7 +937,8 @@ func cutOffStation(t *testing.T, serverHostKeyRemoved bool) cutOffFixture {
 	}}
 	t.Cleanup(tr.CloseIdleConnections)
 	openEventStream(t, &http.Client{Transport: tr}, "https://station/api/events", cy)
-	for _, id := range []string{"a-ada", seedMiraID, "a-gus", "a-bo", "a-dee", "a-eve", "a-fay", "m-unjoined", "a-cy"} {
+	for _, id := range []string{"a-ada", seedMiraID, "a-gus", "a-bo", "a-dee", "a-eve", "a-fay", "m-unjoined", "a-cy",
+		"ow-00000000000a", "ow-00000000000b", "ow-00000000000c"} {
 		for !js.api.hub.IsOnline(id) {
 			time.Sleep(10 * time.Millisecond)
 		}
@@ -981,7 +992,8 @@ const (
 		"Start these members again:\n" +
 		"- Ada (a-ada), on Studio Mac (m-joined)\n" +
 		"- Gus (a-gus), on m-marked\n" +
-		"- Mira (mira), on Studio Mac (m-joined)\n\n" +
+		"- Mira (mira), on Studio Mac (m-joined)\n" +
+		"- Kit (ow-00000000000a), on Studio Mac (m-joined)\n\n" +
 		"For each of them, call get_member first: if it is online, it has already been started again, so leave it. " +
 		"Otherwise call activate_member with its id: the station stops the member's old session on its machine and starts " +
 		"a new one. Do not use refocus_member or accelerated_stop_member: they reach a member only through the connection " +
@@ -990,7 +1002,8 @@ const (
 		"These members run on a machine that has not joined the encrypted channel, so do not start them again: that " +
 		"machine's warden cannot reach the station either, and a start would not arrive.\n" +
 		"- Bo (a-bo), on m-unjoined\n" +
-		"- Dee (a-dee), on This server (m-server-self)\n\n" +
+		"- Dee (a-dee), on This server (m-server-self)\n" +
+		"- Lin (ow-00000000000b), on m-unjoined\n\n" +
 		"A machine joins when its warden is reinstalled with a new install command, which only the Owner can generate: " +
 		"ask the Owner to reinstall the warden on each machine named here."
 	cutOffNoticeServerHostException = " The station's own machine (m-server-self) is the exception: " +
@@ -1006,7 +1019,7 @@ func wantCutOffNotice(t *testing.T, got []assistantNotice, body string) {
 	t.Helper()
 	want := []assistantNotice{{
 		From: "system", To: "mira", Body: body,
-		Meta: map[string]any{"channel_enforce_cut_off": map[string]any{"member_ids": []any{"a-ada", "a-bo", "a-dee", "a-gus", "mira"}}},
+		Meta: map[string]any{"channel_enforce_cut_off": map[string]any{"member_ids": []any{"a-ada", "a-bo", "a-dee", "a-gus", "mira", "ow-00000000000a", "ow-00000000000b"}}},
 	}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("system messages to the assistant:\n got %#v\nwant %#v", got, want)
