@@ -229,7 +229,7 @@ The machine has joined the encrypted channel, but a file the channel needs in `~
 
 ### The warden log says the local entry secret is empty or malformed
 
-`~/.officraft/warden/channel-local.secret` on that machine is damaged, so the warden did not open the local entry its members connect through. Delete the file and restart the warden (`launchctl kickstart -k gui/$(id -u)/com.officraft.ocwarden` on macOS, `systemctl --user restart com.officraft.ocwarden.service` on Linux); it makes a new secret. Then restart the members on that machine.
+`~/.officraft/warden/channel-local.secret` on that machine is damaged, so the warden did not open the local entry its members connect through. The warden itself still uses the encrypted channel, but until this is fixed, members started on that machine use the direct connection, outside the channel (while enforce mode is on, the server refuses them and they stay offline), and members started earlier lose their connection. Delete the file and restart the warden (`launchctl kickstart -k gui/$(id -u)/com.officraft.ocwarden` on macOS, `systemctl --user restart com.officraft.ocwarden.service` on Linux); it makes a new secret. Then restart the members on that machine.
 
 ### Enforce mode is on and the server log says the encrypted channel is disabled
 
