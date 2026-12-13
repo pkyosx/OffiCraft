@@ -68,7 +68,7 @@ import { RuntimeActionMenu } from "./RuntimeActionMenu";
 import { RuntimeLoginDialog } from "./RuntimeLoginDialog";
 import { RuntimeUpgradeDialog } from "./RuntimeUpgradeDialog";
 import { RuntimeLoginWarningMark, WarningMark } from "./RuntimeLoginWarningMark";
-import { ChannelMachineMark } from "./ChannelMarks";
+import { ChannelLegacyMemberMark, ChannelMachineMark } from "./ChannelMarks";
 // The 歸零 pill on the account card is the SAME control as the one on the member
 // panel — same look, same danger colour, same size — so it wears the `mp` block's
 // class rather than a second copy of those rules under `mon`. Importing the
@@ -2874,6 +2874,11 @@ export function OutsourceSessionRow({
               <RuntimeLoginWarningMark
                 warnings={worker.runtimeLoginWarnings}
                 modelCallWarnings={worker.modelCallWarnings}
+              />
+              <ChannelLegacyMemberMark
+                memberId={worker.id}
+                presence={worker.presence}
+                machineId={worker.desiredMachineId}
               />
               <span>{context}</span>
             </div>

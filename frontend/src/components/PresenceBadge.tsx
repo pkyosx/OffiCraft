@@ -61,7 +61,11 @@ export function PresenceBadge({
         warnings={member.runtimeLoginWarnings}
         modelCallWarnings={member.modelCallWarnings}
       />
-      <ChannelLegacyMemberMark member={member} />
+      <ChannelLegacyMemberMark
+        memberId={member.id}
+        presence={member.lifecycle}
+        machineId={member.machine ?? member.desiredMachineId}
+      />
       {/* Role only — presence itself is carried entirely by the dot's colour.
        * No status word, no last-seen (that was the triple-expressed-presence
        * redundancy + the "online yet Never online" bug). */}

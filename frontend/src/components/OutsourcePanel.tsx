@@ -37,6 +37,7 @@ import { Avatar } from "./Avatar";
 import { CurrentTaskTitle } from "./CurrentTaskTitle";
 import { TaskIdChip } from "./TaskChips";
 import { RuntimeLoginWarningMark } from "./RuntimeLoginWarningMark";
+import { ChannelLegacyMemberMark } from "./ChannelMarks";
 import { PresenceAvatar } from "./PresenceAvatar";
 import { NameWithActivity } from "./MemberActivity";
 import { ChatGroupPanel } from "./ChatGroupPanel";
@@ -82,6 +83,7 @@ export function OutsourceTaskLine({
           modelCallWarnings={w.modelCallWarnings}
         />
       )}
+      {mark && <ChannelLegacyMemberMark memberId={w.id} presence={w.presence} machineId={w.desiredMachineId} />}
       {w.taskNo && (
         <TaskIdChip
           taskNo={w.taskNo}

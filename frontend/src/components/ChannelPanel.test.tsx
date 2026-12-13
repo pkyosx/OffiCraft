@@ -1,12 +1,16 @@
 // 帳號安全 › 加密通道 and the yellow/red marks, against a stubbed adapter.
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { render, fireEvent, waitFor, within } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import type { ChannelStatusView, Member } from "../types";
 import { ChannelPanel } from "./ChannelPanel";
-import { ChannelLegacyMemberMark, ChannelMachineMark } from "./ChannelMarks";
+import { ChannelMachineMark } from "./ChannelMarks";
+import { PresenceBadge } from "./PresenceBadge";
+import { OutsourceTaskLine } from "./OutsourcePanel";
+import type { OutsourceWorkerView } from "../api/adapter";
 import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const STATUS: ChannelStatusView = {
@@ -65,7 +69,7 @@ describe("ChannelPanel re-wake", () => {
       <I18nProvider>
         <ChannelStatusProvider>
           <ChannelPanel />
-          <ChannelLegacyMemberMark member={stopped} />
+          <PresenceBadge member={stopped} dot={false} />
         </ChannelStatusProvider>
       </I18nProvider>,
     );
@@ -81,7 +85,7 @@ describe("ChannelPanel re-wake", () => {
       <I18nProvider>
         <ChannelStatusProvider>
           <ChannelPanel />
-          <ChannelLegacyMemberMark member={{ ...stopped, lifecycle: "online" }} />
+          <PresenceBadge member={{ ...stopped, lifecycle: "online" }} dot={false} />
         </ChannelStatusProvider>
       </I18nProvider>,
     );
@@ -90,31 +94,65 @@ describe("ChannelPanel re-wake", () => {
 });
 
 describe("channel marks", () => {
-  const member = { id: "a-legacy", machine: "m-joined", desiredMachineId: "m-joined" } as Member;
-  it("yellow on a legacy member, yellow/red on machines, a neutral mark on a joined machine", async () => {
+  const member = { id: "a-legacy", machine: "m-joined", desiredMachineId: "m-joined", role: "dev", roleName: "Dev" } as Member;
+  const worker = { id: "ow-legacy", codename: "O-7", model: "", effort: "", taskId: "t-1", desiredMachineId: "m-new" } as OutsourceWorkerView;
+  const statusWithWorker: ChannelStatusView = { ...structuredClone(STATUS), legacyMemberIds: ["a-legacy", "ow-legacy"] };
+
+  function marks(utils: ReturnType<typeof render>) {
+    return utils.getAllByRole("img").map((el) => [el.getAttribute("data-testid"), el.getAttribute("aria-label")]);
+  }
+
+  it("yellow on a staff member and an outsource worker still on the old connection, yellow/red/neutral on machines", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(statusWithWorker);
     const utils = render(
       <I18nProvider>
         <ChannelStatusProvider>
-          <ChannelLegacyMemberMark member={member} />
+          <PresenceBadge member={member} dot={false} />
+          <OutsourceTaskLine worker={worker} mark idPrefix="outsource" onOpenTask={() => undefined} />
           <ChannelMachineMark machineId="m-new" online />
+          <ChannelMachineMark machineId="m-new" online={false} />
           <ChannelMachineMark machineId="m-dup" online />
           <ChannelMachineMark machineId="m-joined" online />
         </ChannelStatusProvider>
       </I18nProvider>,
     );
-    await waitFor(() => utils.getByTestId("channel-legacy-member"));
-    expect(utils.getByTestId("channel-legacy-member").getAttribute("aria-label")).toBe("重新喚醒這個成員就會改走加密通道");
-    expect(utils.getByTestId("channel-legacy-member").className).toContain("runtime-login-warning--caution");
-    expect(utils.getByTestId("channel-machine-not-joined").className).toContain("runtime-login-warning--caution");
-    expect(utils.getByTestId("channel-machine-conflict").className).toContain("runtime-login-warning--danger");
-    expect(utils.getByTestId("channel-machine-joined").className).toContain("runtime-login-warning--neutral");
-    expect(utils.getAllByRole("img")).toHaveLength(4);
+    await waitFor(() => utils.getAllByTestId("channel-legacy-member"));
+    expect(marks(utils)).toEqual([
+      ["channel-legacy-member", "重新喚醒這個成員就會改走加密通道"],
+      ["channel-legacy-member", "等機器加入加密通道"],
+      ["channel-machine-not-joined", "等這台機器的 warden 自動升級並加入加密通道"],
+      ["channel-machine-not-joined", "開機後會自動加入加密通道"],
+      ["channel-machine-conflict", "用安裝指令重新安裝這台機器"],
+      ["channel-machine-joined", "這台機器已加入加密通道"],
+    ]);
+    expect(utils.getAllByTestId("channel-legacy-member").map((el) => el.className)).toEqual([
+      "runtime-login-warning runtime-login-warning--caution",
+      "runtime-login-warning runtime-login-warning--caution",
+    ]);
+    expect(utils.getAllByTestId(/^channel-machine-/).map((el) => el.className)).toEqual([
+      "runtime-login-warning runtime-login-warning--caution",
+      "runtime-login-warning runtime-login-warning--caution",
+      "runtime-login-warning runtime-login-warning--danger",
+      "runtime-login-warning runtime-login-warning--neutral",
+    ]);
   });
 
-  it("shows nothing without a provider", () => {
-    const utils = render(<I18nProvider><ChannelLegacyMemberMark member={member} /></I18nProvider>);
-    expect(utils.queryByTestId("channel-legacy-member")).toBeNull();
-    expect(api.getChannelStatus).not.toHaveBeenCalled();
+  it("a worker with no pinned machine reads as on a joined machine once every machine has joined", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...statusWithWorker, machines: { "m-joined": "joined" } });
+    const utils = render(
+      <I18nProvider>
+        <ChannelStatusProvider>
+          <OutsourceTaskLine worker={{ ...worker, desiredMachineId: "" }} mark idPrefix="outsource" onOpenTask={() => undefined} />
+        </ChannelStatusProvider>
+      </I18nProvider>,
+    );
+    await waitFor(() => utils.getByTestId("channel-legacy-member"));
+    expect(marks(utils)).toEqual([["channel-legacy-member", "重新喚醒這個成員就會改走加密通道"]]);
+  });
+
+  it("shows no channel mark without a provider", () => {
+    const utils = render(<I18nProvider><PresenceBadge member={member} dot={false} /></I18nProvider>);
+    expect(utils.container.textContent).toBe("Dev");
   });
 });
 
@@ -147,5 +185,45 @@ describe("ChannelPanel machine removal", () => {
     const kept = await utils.findByTestId("channel-removed-machine-m-joined");
     expect(kept.textContent).toContain("已移除，重新安裝後才會再加入");
     expect(utils.queryByTestId("channel-key-ck-m")).toBeNull();
+  });
+});
+
+describe("ChannelPanel removing this browser's own row", () => {
+  const realLocation = window.location;
+  const reload = vi.fn();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  });
+
+  it("asks with the leave text, then removes the key on the server and forgets it here", async () => {
+    const idb = fakeIndexedDb({ browser: { keyId: "ck-1" } });
+    vi.stubGlobal("indexedDB", idb);
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: { controller: null, addEventListener: vi.fn() } });
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    const remove = vi.spyOn(api, "removeChannelKey").mockResolvedValue(structuredClone(STATUS));
+    const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+    const row = await utils.findByTestId("channel-key-ck-1");
+    await waitFor(() => within(row).getByText("這個瀏覽器"));
+    fireEvent.click(within(row).getByRole("button", { name: "移除" }));
+    const dialog = utils.getByTestId("channel-key-remove-confirm");
+    expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextElementSibling?.textContent).toBe(
+      "server 上這個瀏覽器的金鑰會被移除。之後這個瀏覽器改用直接連線，下次登入時會用新的金鑰重新加入。",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(remove.mock.calls).toEqual([["ck-1"]]);
+    expect([...idb.data.keys()]).toEqual([]);
+  });
+
+  it("another browser's row explains what that browser will see", async () => {
+    const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+    const row = await utils.findByTestId("channel-key-ck-1");
+    fireEvent.click(within(row).getByRole("button", { name: "移除" }));
+    const dialog = utils.getByTestId("channel-key-remove-confirm");
+    expect(within(dialog).getByText("移除這個裝置？").nextElementSibling?.textContent).toBe(
+      "移除後那個瀏覽器就不能使用加密通道。那個瀏覽器下次打開主控台時，會說明它的金鑰已被移除，按「重新加入」後照常登入即可（強制模式開著時，改用密碼加入，並等已加入的裝置批准）。",
+    );
   });
 });
