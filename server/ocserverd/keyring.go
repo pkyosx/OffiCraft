@@ -166,56 +166,13 @@ type storedKey struct {
 // signed with it, and deleting the row would be a silent mass logout on a
 // downgrade.
 func loadKeyring(d *DAL, legacySecret []byte) (*keyring, error) {
-	raw, err := d.GetSetting(settingJWTKeys)
+	ring, err := storedRingOn(d.rdb)
 	if err != nil {
 		return nil, err
 	}
-	if raw != nil && *raw != "" {
-		var stored []storedKey
-		if err := json.Unmarshal([]byte(*raw), &stored); err != nil {
-			return nil, fmt.Errorf("settings %s: not valid JSON: %v", settingJWTKeys, err)
-		}
-		keys := make([]signingKey, 0, len(stored))
-		for _, s := range stored {
-			key, err := base64.RawURLEncoding.DecodeString(s.Key)
-			if err != nil || len(key) == 0 {
-				return nil, fmt.Errorf("settings %s: key %q is not valid base64url", settingJWTKeys, s.ID)
-			}
-			if s.ID == "" {
-				return nil, fmt.Errorf("settings %s: a key has no id", settingJWTKeys)
-			}
-			keys = append(keys, signingKey{ID: s.ID, Key: key, CreatedTS: s.CreatedTS})
-		}
-		if len(keys) == 0 {
-			return nil, fmt.Errorf("settings %s: the ring is empty", settingJWTKeys)
-		}
-		activeRaw, err := d.GetSetting(settingJWTActiveKeyID)
-		if err != nil {
-			return nil, err
-		}
-		active := ""
-		if activeRaw != nil {
-			active = *activeRaw
-		}
-		found := false
-		for _, key := range keys {
-			if key.ID == active {
-				found = true
-				break
-			}
-		}
-		if !found {
-			// Refuse rather than pick one: guessing which key signs would mint tokens
-			// under a key the operator did not choose, invisibly until the wrong key was
-			// removed.
-			return nil, fmt.Errorf("settings %s: %q names no key in %s", settingJWTActiveKeyID, active, settingJWTKeys)
-		}
-		kr := newKeyring(keys, active)
-		retained, err := loadShareRetainedKeys(d)
-		if err != nil {
-			return nil, err
-		}
-		kr.shareOnly = retained
+	if ring != nil {
+		kr := newKeyring(ring.keys, ring.active)
+		kr.shareOnly = ring.shareOnly
 		return kr, nil
 	}
 
@@ -233,6 +190,64 @@ func loadKeyring(d *DAL, legacySecret []byte) (*keyring, error) {
 	return kr, nil
 }
 
+type storedRing struct {
+	keys      []signingKey
+	active    string
+	shareOnly []signingKey
+}
+
+// storedRingOn is the ring as stored, or nil when none is stored yet.
+func storedRingOn(q sqlRowQuerier) (*storedRing, error) {
+	raw, err := getSettingOn(q, settingJWTKeys)
+	if err != nil || raw == nil || *raw == "" {
+		return nil, err
+	}
+	var stored []storedKey
+	if err := json.Unmarshal([]byte(*raw), &stored); err != nil {
+		return nil, fmt.Errorf("settings %s: not valid JSON: %v", settingJWTKeys, err)
+	}
+	keys := make([]signingKey, 0, len(stored))
+	for _, s := range stored {
+		key, err := base64.RawURLEncoding.DecodeString(s.Key)
+		if err != nil || len(key) == 0 {
+			return nil, fmt.Errorf("settings %s: key %q is not valid base64url", settingJWTKeys, s.ID)
+		}
+		if s.ID == "" {
+			return nil, fmt.Errorf("settings %s: a key has no id", settingJWTKeys)
+		}
+		keys = append(keys, signingKey{ID: s.ID, Key: key, CreatedTS: s.CreatedTS})
+	}
+	if len(keys) == 0 {
+		return nil, fmt.Errorf("settings %s: the ring is empty", settingJWTKeys)
+	}
+	activeRaw, err := getSettingOn(q, settingJWTActiveKeyID)
+	if err != nil {
+		return nil, err
+	}
+	active := ""
+	if activeRaw != nil {
+		active = *activeRaw
+	}
+	found := false
+	for _, key := range keys {
+		if key.ID == active {
+			found = true
+			break
+		}
+	}
+	if !found {
+		// Refuse rather than pick one: guessing which key signs would mint tokens
+		// under a key the operator did not choose, invisibly until the wrong key was
+		// removed.
+		return nil, fmt.Errorf("settings %s: %q names no key in %s", settingJWTActiveKeyID, active, settingJWTKeys)
+	}
+	retained, err := loadShareRetainedKeys(q)
+	if err != nil {
+		return nil, err
+	}
+	return &storedRing{keys: keys, active: active, shareOnly: retained}, nil
+}
+
 func (k *keyring) persist(d *DAL) error {
 	k.mu.RLock()
 	keys, active := k.keys, k.activeID
@@ -240,32 +255,66 @@ func (k *keyring) persist(d *DAL) error {
 	return persistRing(d, keys, active)
 }
 
-// Takes no lock: rotate/remove call it holding writeMu.
 func persistRing(d *DAL, keys []signingKey, active string) error {
-	stored := make([]storedKey, 0, len(keys))
-	for _, key := range keys {
-		stored = append(stored, storedKey{
-			ID:        key.ID,
-			Key:       base64.RawURLEncoding.EncodeToString(key.Key),
-			CreatedTS: key.CreatedTS,
-		})
-	}
-	blob, err := json.Marshal(stored)
+	return d.inTx(func(tx *writeTx) error { return putRingOn(tx, keys, active) })
+}
+
+func putRingOn(tx *writeTx, keys []signingKey, active string) error {
+	blob, err := storedKeysJSON(keys)
 	if err != nil {
 		return err
 	}
-	return d.inTx(func(tx *writeTx) error {
-		if err := putSettingOn(tx, settingJWTKeys, string(blob)); err != nil {
-			return err
-		}
-		return putSettingOn(tx, settingJWTActiveKeyID, active)
-	})
+	if err := putSettingOn(tx, settingJWTKeys, blob); err != nil {
+		return err
+	}
+	return putSettingOn(tx, settingJWTActiveKeyID, active)
 }
 
-// 🔴 DB write FIRST, in-memory swap only on success, writeMu held across both.
-// Both alternatives were tried and are wrong: memory-first mints under a key
-// never persisted (those tokens die at the next restart, silently); letting a
-// second writer in before the swap lets a rollback undo a concurrent remove.
+// changeRing applies change to the ring as stored, inside the write
+// transaction that stores the result, then swaps memory to it.
+//
+// 🔴 Read the ring in the transaction, never from memory: the host CLI
+// (`channel-enforce on`) is another process and rewrites the ring in the
+// database; a ring taken from memory and written back would restore the keys it
+// just removed, silently, while every credential they signed keeps working.
+// 🔴 DB write FIRST, in-memory swap only on success, writeMu held across both:
+// memory-first mints under a key never persisted (those tokens die at the next
+// restart, silently), and a second writer slipping in before the swap would
+// leave memory behind the database.
+func (k *keyring) changeRing(d *DAL, change func(keys []signingKey, active string) ([]signingKey, string, error)) error {
+	k.writeMu.Lock()
+	defer k.writeMu.Unlock()
+	// Taken before the transaction: no lock may be taken while holding it.
+	inMemory := k.stored()
+	var next *storedRing
+	err := d.inTx(func(tx *writeTx) error {
+		ring, err := storedRingOn(tx)
+		if err != nil {
+			return err
+		}
+		if ring == nil {
+			// Only a ring that was never stored: one synthesised in memory.
+			ring = inMemory
+		}
+		keys, active, err := change(ring.keys, ring.active)
+		if err != nil {
+			return err
+		}
+		if err := putRingOn(tx, keys, active); err != nil {
+			return err
+		}
+		next = &storedRing{keys: keys, active: active, shareOnly: ring.shareOnly}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	k.mu.Lock()
+	k.keys, k.activeID, k.shareOnly = next.keys, next.active, next.shareOnly
+	k.mu.Unlock()
+	return nil
+}
+
 func (k *keyring) rotate(d *DAL) (keyMeta, error) {
 	key, err := newSigningKeyBytes()
 	if err != nil {
@@ -276,17 +325,14 @@ func (k *keyring) rotate(d *DAL) (keyMeta, error) {
 		return keyMeta{}, err
 	}
 	created := nowSecs()
-
-	k.writeMu.Lock()
-	defer k.writeMu.Unlock()
-	keys, _ := k.current()
-	next := make([]signingKey, len(keys), len(keys)+1)
-	copy(next, keys)
-	next = append(next, signingKey{ID: id, Key: key, CreatedTS: created})
-	if err := persistRing(d, next, id); err != nil {
+	err = k.changeRing(d, func(keys []signingKey, _ string) ([]signingKey, string, error) {
+		next := make([]signingKey, len(keys), len(keys)+1)
+		copy(next, keys)
+		return append(next, signingKey{ID: id, Key: key, CreatedTS: created}), id, nil
+	})
+	if err != nil {
 		return keyMeta{}, err
 	}
-	k.swap(next, id)
 	return keyMeta{ID: id, CreatedTS: created, IsSigning: true}, nil
 }
 
@@ -294,43 +340,34 @@ var errRemoveSigningKey = errors.New("signing keyring: the key that is currently
 
 var errUnknownKey = errors.New("signing keyring: no such key")
 
+// A removal applied only in memory would come back at the next restart: a
+// revocation that silently un-revokes. changeRing writes it first.
 func (k *keyring) remove(d *DAL, id string) error {
-	k.writeMu.Lock()
-	defer k.writeMu.Unlock()
-	keys, active := k.current()
-	if id == active {
-		return errRemoveSigningKey
-	}
-	idx := -1
-	for i, key := range keys {
-		if key.ID == id {
-			idx = i
-			break
+	return k.changeRing(d, func(keys []signingKey, active string) ([]signingKey, string, error) {
+		if id == active {
+			return nil, "", errRemoveSigningKey
 		}
-	}
-	if idx < 0 {
-		return errUnknownKey
-	}
-	next := make([]signingKey, 0, len(keys)-1)
-	next = append(next, keys[:idx]...)
-	next = append(next, keys[idx+1:]...)
-	// DB first, as in rotate: a removal applied only in memory comes back at the
-	// next restart — a revocation that silently un-revokes.
-	if err := persistRing(d, next, active); err != nil {
-		return err
-	}
-	k.swap(next, active)
-	return nil
+		next := make([]signingKey, 0, len(keys))
+		for _, key := range keys {
+			if key.ID != id {
+				next = append(next, key)
+			}
+		}
+		if len(next) == len(keys) {
+			return nil, "", errUnknownKey
+		}
+		return next, active, nil
+	})
+}
+
+func (k *keyring) stored() *storedRing {
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	return &storedRing{keys: k.keys, active: k.activeID, shareOnly: k.shareOnly}
 }
 
 func (k *keyring) current() ([]signingKey, string) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 	return k.keys, k.activeID
-}
-
-func (k *keyring) swap(keys []signingKey, active string) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	k.keys, k.activeID = keys, active
 }

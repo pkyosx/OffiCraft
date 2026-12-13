@@ -31,12 +31,7 @@ type enforceStack struct {
 func newEnforceStack(t *testing.T) enforceStack {
 	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "enforce.db")
-	db, err := openMigratedSQLite(t, dbPath)
-	if err != nil {
-		t.Fatalf("open: %v", err)
-	}
-	t.Cleanup(func() { db.Close() })
-	dal := NewDAL(db)
+	dal := newAPITestDALAt(t, dbPath)
 	if err := seedOutOfBox(dal); err != nil {
 		t.Fatalf("seed: %v", err)
 	}

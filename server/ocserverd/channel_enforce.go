@@ -34,8 +34,8 @@ const (
 	channelRequiredHeader = "X-OC-Channel-Required"
 )
 
-func loadShareRetainedKeys(d *DAL) ([]signingKey, error) {
-	raw, err := d.GetSetting(settingShareRetainedKeys)
+func loadShareRetainedKeys(q sqlRowQuerier) ([]signingKey, error) {
+	raw, err := getSettingOn(q, settingShareRetainedKeys)
 	if err != nil || raw == nil || *raw == "" {
 		return nil, err
 	}
@@ -76,6 +76,7 @@ func storedKeysJSON(keys []signingKey) (string, error) {
 // enableChannelEnforce writes the switch, a fresh signing key, and the removal
 // of every other key in ONE transaction: enforce on with the old keys still
 // verifying would leave every leaked credential alive behind the switch.
+// The keys it retires are the stored ones (changeRing says why).
 func (k *keyring) enableChannelEnforce(d *DAL) error {
 	key, err := newSigningKeyBytes()
 	if err != nil {
@@ -87,33 +88,33 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 	}
 	k.writeMu.Lock()
 	defer k.writeMu.Unlock()
-	keys, _ := k.current()
-	k.mu.RLock()
-	retained := append([]signingKey(nil), k.shareOnly...)
-	k.mu.RUnlock()
-	seen := map[string]bool{}
-	for _, r := range retained {
-		seen[r.ID] = true
-	}
-	for _, old := range keys {
-		if !seen[old.ID] {
-			retained = append(retained, old)
-		}
-	}
 	next := []signingKey{{ID: id, Key: key, CreatedTS: nowSecs()}}
-	ringJSON, err := storedKeysJSON(next)
-	if err != nil {
-		return err
-	}
-	retainedJSON, err := storedKeysJSON(retained)
-	if err != nil {
-		return err
-	}
+	// Taken before the transaction: no lock may be taken while holding it.
+	inMemory := k.stored()
+	var retained []signingKey
 	if err := d.inTx(func(tx *writeTx) error {
-		if err := putSettingOn(tx, settingJWTKeys, ringJSON); err != nil {
+		ring, err := storedRingOn(tx)
+		if err != nil {
 			return err
 		}
-		if err := putSettingOn(tx, settingJWTActiveKeyID, id); err != nil {
+		if ring == nil {
+			ring = inMemory
+		}
+		retained = append([]signingKey(nil), ring.shareOnly...)
+		seen := map[string]bool{}
+		for _, r := range retained {
+			seen[r.ID] = true
+		}
+		for _, old := range ring.keys {
+			if !seen[old.ID] {
+				retained = append(retained, old)
+			}
+		}
+		retainedJSON, err := storedKeysJSON(retained)
+		if err != nil {
+			return err
+		}
+		if err := putRingOn(tx, next, id); err != nil {
 			return err
 		}
 		if err := putSettingOn(tx, settingShareRetainedKeys, retainedJSON); err != nil {
@@ -130,9 +131,9 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 }
 
 // followStoredRing takes the ring from the database when its signing key is
-// not the one in memory. writeMu is held across the read and the swap, as in
-// rotate: a reload landing inside a rotate would let the rotate write back the
-// keys the host CLI just removed.
+// not the one in memory. writeMu is held across the read and the swap so that
+// memory follows the database in commit order: a reload landing between a
+// rotate's commit and its swap would otherwise be overwritten by the older ring.
 func (k *keyring) followStoredRing(d *DAL) (bool, error) {
 	stored, err := d.GetSetting(settingJWTActiveKeyID)
 	if err != nil || stored == nil || *stored == k.activeKeyID() {

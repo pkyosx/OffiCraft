@@ -4,8 +4,12 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
+	"time"
 )
 
 func TestSigningKeysDTOReturnsTheWholeRingOldestFirst(t *testing.T) {
@@ -168,6 +172,39 @@ func TestHandleSigningKeysApiAuthSigningKeysGet(t *testing.T) {
 }
 
 func TestHandleSigningKeyRotateApiAuthSigningKeysRotatePost(t *testing.T) {
+	t.Run("a rotation that lands after the host turned enforce mode on keeps the host's revocation", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInThroughChannel(t)
+		ring := signingKeysThroughChannel(t, js, owner)["keys"].([]any)
+		if len(ring) != 1 {
+			t.Fatalf("premise: one key before, got %v", ring)
+		}
+		retired := ring[0].(map[string]any)["key_id"].(string)
+		shareSig := shareSigForRing(js.api.keys, "att-0000000000000002")
+
+		code, body := raceWithHostEnforceOn(t, js, "POST", "/api/auth/signing-keys/rotate", owner)
+		var data map[string]any
+		if code != http.StatusOK || json.Unmarshal([]byte(body), &data) != nil {
+			t.Fatalf("rotate: want 200, got %d %s", code, body)
+		}
+		apiWantBody(t, data, map[string]any{"keys": []any{
+			map[string]any{"key_id": apiAnyString, "created_ts": apiAnyNumber, "is_signing": false},
+			map[string]any{"key_id": apiAnyString, "created_ts": apiAnyNumber, "is_signing": true},
+		}})
+		for _, k := range data["keys"].([]any) {
+			if k.(map[string]any)["key_id"] == retired {
+				t.Errorf("the key the host retired is back in the ring: %s", body)
+			}
+		}
+		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
+			t.Errorf("a credential from before the host's on: want 401 %s, got %d %s", invalidTokenBody, code, body)
+		}
+		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000002?sig="+shareSig, "", false); code != http.StatusNotFound ||
+			body != `{"error":{"code":"not_found","message":"attachment 'att-0000000000000002' not found"}}` {
+			t.Errorf("a share link from before the host's on: want 404 attachment not found (the signature passed), got %d %s", code, body)
+		}
+	})
+
 	t.Run("rotating adds a key, hands signing to it, and answers the whole ring the list route then serves", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		dashboard := apiTestListen(t, api, "")
@@ -290,6 +327,28 @@ func TestHandleSigningKeyRotateApiAuthSigningKeysRotatePost(t *testing.T) {
 }
 
 func TestHandleSigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost(t *testing.T) {
+	t.Run("a removal that lands after the host turned enforce mode on finds the key already gone and keeps the host's revocation", func(t *testing.T) {
+		js := newJoinedStation(t)
+		first := js.signInThroughChannel(t)
+		retired := signingKeysThroughChannel(t, js, first)["keys"].([]any)[0].(map[string]any)["key_id"].(string)
+		if code, body := channelCall(t, js.browser, "POST", "/api/auth/signing-keys/rotate", first, ""); code != http.StatusOK {
+			t.Fatalf("rotate: %d %s", code, body)
+		}
+		owner := js.signInThroughChannel(t)
+
+		code, body := raceWithHostEnforceOn(t, js, "POST", "/api/auth/signing-keys/"+retired+"/remove", owner)
+		if want := `{"error":{"code":"not_found","message":"no signing key '` + retired + `'"}}`; code != http.StatusNotFound || body != want {
+			t.Errorf("remove: want 404 %s, got %d %s", want, code, body)
+		}
+		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
+			t.Errorf("a credential from before the host's on: want 401 %s, got %d %s", invalidTokenBody, code, body)
+		}
+		fresh := js.signInThroughChannel(t)
+		apiWantBody(t, signingKeysThroughChannel(t, js, fresh), map[string]any{"keys": []any{
+			map[string]any{"key_id": apiAnyString, "created_ts": apiAnyNumber, "is_signing": true},
+		}})
+	})
+
 	t.Run("removing a retired key drops it from the ring and instantly voids every credential it signed, while the rest keep working", func(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		signedByTheOldKey := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
@@ -451,4 +510,61 @@ func TestHandleSigningKeyRemoveApiAuthSigningKeysKeyIdRemovePost(t *testing.T) {
 			map[string]any{"key_id": rotated, "created_ts": apiAnyNumber, "is_signing": true},
 		}})
 	})
+}
+
+// raceWithHostEnforceOn sends a console request through the joined browser and
+// lets the host CLI turn enforce mode on while that request, past every check,
+// waits for the serve's write connection. The CLI is another process with its
+// own database handle, so it commits first.
+func raceWithHostEnforceOn(t *testing.T, js joinedStation, method, path, token string) (int, string) {
+	t.Helper()
+	held, err := js.dal.wdb.raw.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	queued := windowQueuedSoFar(js.dal)
+	type answer struct {
+		code int
+		body string
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		req, _ := http.NewRequest(method, "https://station"+path, nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		resp, err := js.browser.Do(req)
+		if err != nil {
+			done <- answer{err: err}
+			return
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		done <- answer{code: resp.StatusCode, body: string(b)}
+	}()
+	windowAwaitQueued(t, js.dal, queued)
+	if out := js.hostCLI(t, "on"); out != cliOnOutput {
+		t.Fatalf("channel-enforce on: want %q, got %q", cliOnOutput, out)
+	}
+	held.Close()
+	select {
+	case a := <-done:
+		if a.err != nil {
+			t.Fatalf("%s %s through the channel: %v", method, path, a.err)
+		}
+		return a.code, a.body
+	case <-time.After(windowRequestDeadline):
+		t.Fatalf("%s %s did not answer within %s", method, path, windowRequestDeadline)
+		return 0, ""
+	}
+}
+
+func signingKeysThroughChannel(t *testing.T, js joinedStation, token string) map[string]any {
+	t.Helper()
+	code, body := channelCall(t, js.browser, "GET", "/api/auth/signing-keys", token, "")
+	var data map[string]any
+	if code != http.StatusOK || json.Unmarshal([]byte(body), &data) != nil {
+		t.Fatalf("GET /api/auth/signing-keys: %d %s", code, body)
+	}
+	return data
 }
