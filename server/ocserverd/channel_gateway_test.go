@@ -7,7 +7,9 @@ import (
 	"crypto"
 	"crypto/elliptic"
 	"crypto/tls"
+	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,12 +37,21 @@ func channelLogLines(t *testing.T, logs *bytes.Buffer, want int) string {
 	}
 }
 
+func fmtOptionalTS(ts *float64) string {
+	if ts == nil {
+		return "nil"
+	}
+	return strconv.FormatFloat(*ts, 'f', -1, 64)
+}
+
 func TestChannelEntry(t *testing.T) {
 	t.Run("a registered key reaches the API through TLS 1.3 inside the WebSocket, against the server's identity key", func(t *testing.T) {
 		srv, api := channelGatewayStack(t)
 		tok := putTestWarden(t, api, "m-chan")
 		key := testP256Key(t, 0x44)
 		keyID := registerTestChannelKey(t, api, tok, key)
+		otherKeyID := registerTestChannelKey(t, api, putTestWarden(t, api, "m-other"), testP256Key(t, 0x55))
+		before := float64(time.Now().Unix())
 
 		tc, err := channelDial(context.Background(), srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))
 		if err != nil {
@@ -67,9 +78,20 @@ func TestChannelEntry(t *testing.T) {
 		if n := dials.Load(); n != 1 {
 			t.Errorf("two requests opened %d channel connections, want 1", n)
 		}
+		after := float64(time.Now().Unix() + 1)
 		got, err := api.dal.GetChannelClientKey(keyID)
-		if err != nil || got == nil || got.LastSeenTS == nil {
-			t.Errorf("last_seen_ts after channel use: got %+v (err %v), want it stamped", got, err)
+		if err != nil || got == nil {
+			t.Fatalf("key in use: %+v (err %v)", got, err)
+		}
+		if got.LastSeenTS == nil || *got.LastSeenTS < before || *got.LastSeenTS > after {
+			t.Errorf("last_seen_ts of the key in use: got %s, want unix seconds between %v and %v", fmtOptionalTS(got.LastSeenTS), before, after)
+		}
+		other, err := api.dal.GetChannelClientKey(otherKeyID)
+		if err != nil || other == nil {
+			t.Fatalf("another machine's key: %+v (err %v)", other, err)
+		}
+		if other.LastSeenTS != nil {
+			t.Errorf("last_seen_ts of another machine's unused key: got %s, want nil", fmtOptionalTS(other.LastSeenTS))
 		}
 	})
 
@@ -161,16 +183,29 @@ func TestChannelEntry(t *testing.T) {
 		}
 	})
 
-	t.Run("an unregistered key fails the handshake and is logged", func(t *testing.T) {
+	t.Run("an unregistered key fails the handshake while another key of its curve is active, is logged, and the server closes the WebSocket", func(t *testing.T) {
 		srv, api := channelGatewayStack(t)
-		tok := putTestWarden(t, api, "m-chan")
+		registerTestChannelKey(t, api, putTestWarden(t, api, "m-chan"), testP256Key(t, 0x44))
 		logs := apiCaptureStandardLog(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		ws, _, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/channel", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ws.CloseNow()
+		raw := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
 		// Scalar 33…33; 93ee3e6de5002858 is the start of sha256 of its SPKI DER, via openssl.
-		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, testP256Key(t, 0x33), testChannelServerSPKI(t)))
-		if resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok); err == nil {
-			t.Fatalf("unregistered key: request went through with %d %s", resp.StatusCode, body)
-		} else if !strings.HasSuffix(err.Error(), "remote error: tls: bad certificate") {
+		tc := tls.Client(raw, channelTLSConfig(t, testP256Key(t, 0x33), testChannelServerSPKI(t)))
+		// A TLS 1.3 client finishes its side before the server judges its
+		// certificate; the refusal arrives as an alert on the first read.
+		_ = tc.HandshakeContext(ctx)
+		_ = raw.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, err := tc.Read(make([]byte, 1)); err == nil || err.Error() != "remote error: tls: bad certificate" {
 			t.Errorf("unregistered key: want the server's bad-certificate alert, got %v", err)
+		}
+		if n, err := raw.Read(make([]byte, 1)); n != 0 || err != io.EOF {
+			t.Errorf("WebSocket after the refused handshake: want the server to close it (0, EOF), got (%d, %v)", n, err)
 		}
 		want := "[channel] REFUSED handshake: client key 93ee3e6de5002858… is not registered\n" +
 			"[channel] http: TLS handshake error from pipe: client key 93ee3e6de5002858… is not registered\n"
@@ -269,11 +304,19 @@ func TestChannelEntry(t *testing.T) {
 		}
 	})
 
-	t.Run("a plain request to the entry is refused", func(t *testing.T) {
+	t.Run("a plain request to the entry is refused, naming the protocol to upgrade to", func(t *testing.T) {
 		srv, _ := channelGatewayStack(t)
-		code, body := revokeCall(t, "GET", srv.URL+"/api/channel", "", "")
-		if want := `{"error":{"code":"client_error","message":"this entry only accepts a WebSocket upgrade"}}`; code != http.StatusUpgradeRequired || body != want {
-			t.Errorf("plain GET: want 426 %s, got %d %s", want, code, body)
+		resp, err := http.Get(srv.URL + "/api/channel")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if want := `{"error":{"code":"client_error","message":"this entry only accepts a WebSocket upgrade"}}`; resp.StatusCode != http.StatusUpgradeRequired || strings.TrimSpace(string(b)) != want {
+			t.Errorf("plain GET: want 426 %s, got %d %s", want, resp.StatusCode, b)
+		}
+		if up, conn := resp.Header.Values("Upgrade"), resp.Header.Values("Connection"); len(up) != 1 || up[0] != "websocket" || len(conn) != 1 || conn[0] != "Upgrade" {
+			t.Errorf("plain GET: want headers Upgrade: websocket and Connection: Upgrade, got Upgrade %q Connection %q", up, conn)
 		}
 	})
 
