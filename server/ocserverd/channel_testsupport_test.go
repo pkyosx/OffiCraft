@@ -31,6 +31,7 @@ func channelGatewayStack(t *testing.T) (*httptest.Server, *apiServer) {
 	t.Helper()
 	api := channelStack(t)
 	api.channel = newChannelGateway(api)
+	api.channel.start(context.Background())
 	srv := httptest.NewServer(api.loopback)
 	t.Cleanup(srv.Close)
 	t.Cleanup(api.channel.close)
