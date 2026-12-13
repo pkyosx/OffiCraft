@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/bytemare/opaque"
 )
 
 // Fixed inputs, the same in frontend/channelwasm/joinproto's tests.
@@ -65,13 +68,12 @@ const joinVectorsDir = "../../frontend/channelwasm/joinproto/testdata"
 var writeJoinVectors = os.Getenv("OC_WRITE_JOIN_VECTORS") != ""
 
 type joinStationVectors struct {
-	Note        string `json:"_note"`
-	Password    string `json:"password"`
-	KeyMaterial []byte `json:"key_material"`
-	Record      []byte `json:"record"`
-	CredID      []byte `json:"cred_id"`
-	Conf        string `json:"conf"`
-	S2C         []byte `json:"s2c"`
+	Note     string `json:"_note"`
+	Password string `json:"password"`
+	Record   []byte `json:"record"`
+	CredID   []byte `json:"cred_id"`
+	Conf     string `json:"conf"`
+	S2C      []byte `json:"s2c"`
 }
 
 type joinBrowserVectors struct {
@@ -84,9 +86,22 @@ type joinBrowserVectors struct {
 
 const joinStationVectorsNote = "Password-join vectors, station half. Written by server/ocserverd: " +
 	"OC_WRITE_JOIN_VECTORS=1 go test -run TestPasswordJoinVectors . (record and seal nonce are random each time). " +
-	"frontend/channelwasm/joinproto joins against key_material and record and opens s2c; ocserverd checks the record " +
+	"Both halves derive the station key material from the fixed strings in joinVectorKeyMaterial / vectorKeyMaterial, so no key is stored here. " +
+	"frontend/channelwasm/joinproto joins against that key material and record and opens s2c; ocserverd checks the record " +
 	"still serves a join and that its seal reproduces s2c. After rewriting this file, rewrite browser.json, then the " +
 	"expected values the two tests write out."
+
+// joinVectorKeyMaterial is derived from fixed strings, the same in
+// frontend/channelwasm/joinproto's vectorKeyMaterial: a test key that the
+// secret scan rightly would not accept as a committed blob.
+func joinVectorKeyMaterial() []byte {
+	g := joinOpaqueConf().AKE.Group()
+	sk := g.HashToScalar([]byte("officraft password-join vectors"), []byte("officraft-join-vectors-key"))
+	seed := sha512.Sum512([]byte("officraft password-join vectors: OPRF seed"))
+	skm := opaque.ServerKeyMaterial{Identity: []byte(joinOpaqueServerID), PrivateKey: sk,
+		PublicKeyBytes: g.Base().Multiply(sk).Encode(), OPRFGlobalSeed: seed[:]}
+	return skm.Encode()
+}
 
 func readJoinVectors(t *testing.T, name string, v any) {
 	t.Helper()
@@ -112,7 +127,7 @@ func TestPasswordJoinVectors(t *testing.T) {
 
 	t.Run("the record it made still serves a join", func(t *testing.T) {
 		keyPath := filepath.Join(t.TempDir(), channelOpaqueKeyFileName)
-		if err := os.WriteFile(keyPath, st.KeyMaterial, 0o600); err != nil {
+		if err := os.WriteFile(keyPath, joinVectorKeyMaterial(), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		stk := passwordJoinStackOn(t, keyPath)
@@ -157,8 +172,8 @@ func TestPasswordJoinVectors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code != "529821" {
-			t.Fatalf("confirmation code: want 529821 (the browser's tests pin the same), got %s", code)
+		if code != "876443" {
+			t.Fatalf("confirmation code: want 876443 (the browser's tests pin the same), got %s", code)
 		}
 	})
 }
@@ -166,11 +181,10 @@ func TestPasswordJoinVectors(t *testing.T) {
 func writeStationJoinVectors(t *testing.T, transcript []byte, reply joinServerPayload) {
 	t.Helper()
 	keyPath := filepath.Join(t.TempDir(), channelOpaqueKeyFileName)
-	j, err := loadOrCreateChannelJoin(keyPath)
-	if err != nil {
+	if err := os.WriteFile(keyPath, joinVectorKeyMaterial(), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	skm, err := os.ReadFile(keyPath)
+	j, err := loadOrCreateChannelJoin(keyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +201,7 @@ func writeStationJoinVectors(t *testing.T, transcript []byte, reply joinServerPa
 		t.Fatal(err)
 	}
 	out, _ := json.MarshalIndent(joinStationVectors{Note: joinStationVectorsNote, Password: joinTestPassword,
-		KeyMaterial: skm, Record: rec.Record, CredID: rec.CredID, Conf: rec.Conf, S2C: s2c}, "", "  ")
+		Record: rec.Record, CredID: rec.CredID, Conf: rec.Conf, S2C: s2c}, "", "  ")
 	if err := os.WriteFile(filepath.Join(joinVectorsDir, "station.json"), append(out, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}

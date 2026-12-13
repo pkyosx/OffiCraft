@@ -2,6 +2,7 @@ package joinproto
 
 import (
 	"bytes"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
 	"os"
@@ -171,11 +172,10 @@ func TestAJoinerFinishesOnce(t *testing.T) {
 var writeJoinVectors = os.Getenv("OC_WRITE_JOIN_VECTORS") != ""
 
 type stationVectors struct {
-	Password    string `json:"password"`
-	KeyMaterial []byte `json:"key_material"`
-	Record      []byte `json:"record"`
-	CredID      []byte `json:"cred_id"`
-	S2C         []byte `json:"s2c"`
+	Password string `json:"password"`
+	Record   []byte `json:"record"`
+	CredID   []byte `json:"cred_id"`
+	S2C      []byte `json:"s2c"`
 }
 
 type browserVectors struct {
@@ -188,9 +188,20 @@ type browserVectors struct {
 }
 
 const browserVectorsNote = "Password-join vectors, browser half: a join by frontend/channelwasm/joinproto with fixed " +
-	"randomness against station.json's key material and record. Written after station.json by " +
+	"randomness against station.json's record and the key material both halves derive from fixed strings. Written after station.json by " +
 	"OC_WRITE_JOIN_VECTORS=1 go test -run TestJoinVectors ./joinproto/ in frontend/channelwasm. " +
 	"server/ocserverd opens c2s with its own transcript and keys."
+
+// vectorKeyMaterial is the station key material station.json's record was
+// made with, derived from the same fixed strings as the station's
+// joinVectorKeyMaterial.
+func vectorKeyMaterial() *opaque.ServerKeyMaterial {
+	g := conf().AKE.Group()
+	sk := g.HashToScalar([]byte("officraft password-join vectors"), []byte("officraft-join-vectors-key"))
+	seed := sha512.Sum512([]byte("officraft password-join vectors: OPRF seed"))
+	return &opaque.ServerKeyMaterial{Identity: []byte(serverID), PrivateKey: sk,
+		PublicKeyBytes: g.Base().Multiply(sk).Encode(), OPRFGlobalSeed: seed[:]}
+}
 
 func readVectors(t *testing.T, name string, v any) {
 	t.Helper()
@@ -206,13 +217,8 @@ func readVectors(t *testing.T, name string, v any) {
 func TestJoinVectors(t *testing.T) {
 	var st stationVectors
 	readVectors(t, "station.json", &st)
-	c := conf()
-	skm, err := c.DecodeServerKeyMaterial(st.KeyMaterial)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv, _ := c.Server()
-	if err := srv.SetKeyMaterial(skm); err != nil {
+	srv, _ := conf().Server()
+	if err := srv.SetKeyMaterial(vectorKeyMaterial()); err != nil {
 		t.Fatal(err)
 	}
 	reg, err := srv.Deserialize.RegistrationRecord(st.Record)
@@ -258,8 +264,8 @@ func TestJoinVectors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code != "529821" {
-			t.Fatalf("confirmation code: want 529821 (the station's tests pin the same), got %s", code)
+		if code != "876443" {
+			t.Fatalf("confirmation code: want 876443 (the station's tests pin the same), got %s", code)
 		}
 	})
 

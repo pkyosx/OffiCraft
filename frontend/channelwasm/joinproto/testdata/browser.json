@@ -1,8 +1,8 @@
 {
-  "_note": "Password-join vectors, browser half: a join by frontend/channelwasm/joinproto with fixed randomness against station.json's key material and record. Written after station.json by OC_WRITE_JOIN_VECTORS=1 go test -run TestJoinVectors ./joinproto/ in frontend/channelwasm. server/ocserverd opens c2s with its own transcript and keys.",
+  "_note": "Password-join vectors, browser half: a join by frontend/channelwasm/joinproto with fixed randomness against station.json's record and the key material both halves derive from fixed strings. Written after station.json by OC_WRITE_JOIN_VECTORS=1 go test -run TestJoinVectors ./joinproto/ in frontend/channelwasm. server/ocserverd opens c2s with its own transcript and keys.",
   "ke1": "IjWDAgvcV1P97LN3EWn1oXfWxohUFgJkPg+xhBlPnkIS9KRlTvor0R46npfi4jDh7mNazKih4tdnZmPz1BVyR+CADN66Gne63PMYb6U5YC2nCrIYzeoNqm0kc6NEep1O",
   "commitment": "SEaAbsobJMYzCk2ftNcD1Ah/Zz+bdAmGrFOg0xQIK5s=",
-  "ke2": "rpvT89PX/MUOMTodNHY11qXAq1u8dfqQIMob/dM4kV6SIu47Z5gv5eaOxP6dF0cv2PrjyDJ4wLTvndYDNNxHvKAsGpClbm/l89fgFEtZ+qiPw648v5uYlcNuQK9bym/mDcLr1MSSHibqsrAyAAJ9PdI/b7xmwkvxYNHjKfXkJ1RbqiV/+Ubvn3PbRnd4sKsGtiHVn+aqlCyHyHVaJ2g87jygHTrjmL5bVgA+Q/wgjVHLxcrGQtuup5PuuUNRKgq+jNhGTTGmzU38korIgStlrzdj3bvAZzkud9EACTD47s0wolH/IFEVFeWdVkpDaeB1U28e1J9HrbZ4ui5+EONmdIvD4R7joJUBip3Md3wjfCQkWgrlkPMkaHJYQxpdEEkwT2h/oiVMHv/M8vj6HWNVHLL+i0HR9FzCIympwwzHoNs=",
-  "session": "w9pwk5AWQkvunTX83mAGrstJWxkClDcInScHF2Q0u6oqk2cd08d2ptyzdYDI/I65JcGDYzOXnv3IHToRXV+oPA==",
-  "c2s": "obIdvzSLv1nTPlcw5STifFhebYvODGFJ3/mQ1dD/CrPvlYiYn3NysqDvIsOzGUoPh2aqeTmH6GR9JXh3x60BzpKD84+BhqMUZsao/jYv0pmYMGeHCz3GJszJUh3Ye/KvBl3rK9tREhNNK6P58KW36+nkn8AHVyTk2lElNcdOXXy6d3v99LIeQ1e/Ac4aKFb/sJ8P9tCZPSGpfxW7"
+  "ke2": "hKbIBijXoi6uTVExyYJczBx1BUAWE+bmYPuyg6yUfjWSIu47Z5gv5eaOxP6dF0cv2PrjyDJ4wLTvndYDNNxHvPw1BNvmrg5LcfFukfdw78vZs9w5rPjyj/GzyX41MkBMVfP4nITrQEwUcljEQYe12vVj4CsLGPIvZv7pYHnORILzNaBDpvRAvaZ7OmNifOB/7IFxv3J6+fxTKajqhEjWkJnvE7PYEYuIWtFAWJMFcUgTQUWBFYMmp4/zLoqdMMTSjNhGTTGmzU38korIgStlrzdj3bvAZzkud9EACTD47s0wolH/IFEVFeWdVkpDaeB1U28e1J9HrbZ4ui5+EONmdA6RMBWhuUHm+S36BObH99TWBbKK1AQ1HCiD696Lt+cSiwkqmCjvLv5vgg35taWRLeSttWRhb8vEMcmNBnDZciY=",
+  "session": "CBwqLWRMzDG0BuyggXwddfBifWQodXSWTWy0euDSbe8ih74YQyheUwP0+PbTbrY/R+J0PzBNtqo0o0F9+KUdYw==",
+  "c2s": "obIdvzSLv1nTPlcwzC+Kd1HloUBMn2U5oNGsGXXXkmN8rxaeDqxIdHuCplucgCZtidfdIyaG0ZPHzHtsee9gpEV5C+hHZR9Z6ZtJCRkWiPHcUozWvDnZTAUKUZ2mhS1hpTXgeXWpH9jls4V9M4gO9zgxdz0jrN1Ob8hjpe4LYDLuNDXWM07o5ABzJBtIBz66IxU8pMjF00uwyXmY"
 }
