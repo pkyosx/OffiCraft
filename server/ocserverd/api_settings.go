@@ -169,6 +169,7 @@ func (s *apiServer) HandleAuthStatusApiAuthStatusGet(w http.ResponseWriter, r *h
 		MFARequired:           s.authMFAEnrolled(),
 		PasskeyLoginAvailable: passkeyRefusal == "",
 		DisplayLanguage:       s.displayLanguageSnapshot(),
+		PasswordJoinAvailable: s.passwordJoinReady(),
 	})
 }
 
@@ -275,6 +276,7 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 		internalError(w, err)
 		return
 	}
+	s.storeOpaqueRecord(body.Password, phc)
 	s.applySettings(func() {
 		s.passwordHash = phc
 		s.displayLanguage = displayLanguage
@@ -334,6 +336,7 @@ func (s *apiServer) HandleChangePasswordApiAuthChangePasswordPost(w http.Respons
 		internalError(w, err)
 		return
 	}
+	s.storeOpaqueRecord(body.NewPassword, phc)
 	s.applySettings(func() {
 		s.passwordHash = phc
 		s.passwordChangedAt = now

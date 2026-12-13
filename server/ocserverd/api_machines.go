@@ -88,6 +88,9 @@ func baseURLForHost(host string) string {
 	return schemeForHost(host) + "://" + host
 }
 
+const bootCommandUnderEnforceMsg = "enforce mode is on: the old install command is no longer offered; " +
+	"use POST /api/machines/install-command (the console's Install dialog does)"
+
 func buildBootCommand(baseURL, code string) string {
 	return "curl -fsSL '" + baseURL + "/install.sh?code=" + code + "' | bash"
 }
@@ -614,6 +617,12 @@ func (s *apiServer) clearResidualUninstall(m *Member, trigger string) error {
 }
 
 func (s *apiServer) HandleMachineBootCommandApiMachinesMachineIdBootCommandGet(w http.ResponseWriter, r *http.Request, machineId string) {
+	// Its install.sh runs unverified downloads and is refused under enforce
+	// anyway; the channel install command replaces it.
+	if s.channelEnforceOn() {
+		writeError(w, http.StatusConflict, bootCommandUnderEnforceMsg)
+		return
+	}
 	machine, err := s.resolveMachine(machineId)
 	if err != nil {
 		writeResolveError(w, err, "machine", machineId)

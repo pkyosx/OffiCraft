@@ -1,7 +1,8 @@
 package main
 
 // throttle.go — the brute-force brake on the credential-guessing surface. The
-// braked set is the `loginThrottle.begin` call sites, not this comment.
+// braked set is the `loginThrottle.begin` and `joinThrottle.beginUpTo` call
+// sites, not this comment.
 //
 // WHY: once an owner follows our own mobile instructions (docs/guide/mobile.md)
 // and puts a tunnel in front of this loopback server, /api/login is otherwise an
@@ -76,9 +77,13 @@ type credentialThrottle struct {
 // begin takes a slot only if one is free at the moment it takes it (the CAS);
 // the returned release gives it back once however often it is called.
 func (t *credentialThrottle) begin() (func(), time.Duration, bool) {
+	return t.beginUpTo(throttleMaxInFlight)
+}
+
+func (t *credentialThrottle) beginUpTo(limit int32) (func(), time.Duration, bool) {
 	for {
 		n := t.inFlight.Load()
-		if n >= throttleMaxInFlight {
+		if n >= limit {
 			return nil, throttleBurstWait, true
 		}
 		if t.inFlight.CompareAndSwap(n, n+1) {

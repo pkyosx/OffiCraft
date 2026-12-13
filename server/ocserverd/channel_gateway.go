@@ -42,11 +42,14 @@ type channelGateway struct {
 func newChannelGateway(api *apiServer) *channelGateway {
 	g := &channelGateway{api: api, ln: newChanListener(), touched: map[string]time.Time{}}
 	g.conf = &tls.Config{
-		MinVersion:             tls.VersionTLS13,
-		MaxVersion:             tls.VersionTLS13,
-		Certificates:           []tls.Certificate{api.channelID.cert},
-		ClientAuth:             tls.RequireAnyClientCert,
-		NextProtos:             []string{"http/1.1"},
+		MinVersion:   tls.VersionTLS13,
+		MaxVersion:   tls.VersionTLS13,
+		Certificates: []tls.Certificate{api.channelID.cert},
+		ClientAuth:   tls.RequireAnyClientCert,
+		// Server preference picks http/1.1 for every ordinary client; only a
+		// client that offers nothing but the join protocol gets a join
+		// connection (see api_machine_join.go).
+		NextProtos:             []string{"http/1.1", channelJoinALPN},
 		SessionTicketsDisabled: true,
 		VerifyConnection:       g.verifyConnection,
 	}
@@ -55,9 +58,63 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       10 * time.Minute,
 		ErrorLog:          log.New(channelLogWriter{}, "", 0),
+		// Trap: net/http closes a TLS connection whose ALPN protocol has no
+		// entry here instead of falling back to HTTP/1.1.
+		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){
+			channelJoinALPN: g.serveJoinConn,
+		},
 	}
 	return g
 }
+
+// serveJoinConn serves the HTTP/1.1 requests of one join connection, each
+// confined to the join route by serveJoin. It must not return before the
+// connection is done: the caller closes the connection when it returns.
+func (g *channelGateway) serveJoinConn(_ *http.Server, c *tls.Conn, _ http.Handler) {
+	srv := &http.Server{
+		Handler:           http.HandlerFunc(g.serveJoin),
+		ReadHeaderTimeout: 30 * time.Second,
+		IdleTimeout:       time.Minute,
+		ErrorLog:          log.New(channelLogWriter{}, "", 0),
+	}
+	// Not a *tls.Conn any more, so the inner server does not look at the ALPN
+	// protocol again; ConnectionState still fills r.TLS.
+	jc := &joinConn{Conn: c, done: make(chan struct{})}
+	_ = srv.Serve(&oneConnListener{c: jc})
+}
+
+type joinConn struct {
+	*tls.Conn
+	once sync.Once
+	done chan struct{}
+}
+
+func (c *joinConn) Close() error {
+	c.once.Do(func() { close(c.done) })
+	return c.Conn.Close()
+}
+
+// oneConnListener hands out its one connection, then blocks until it closed.
+type oneConnListener struct {
+	mu     sync.Mutex
+	c      *joinConn
+	handed bool
+}
+
+func (l *oneConnListener) Accept() (net.Conn, error) {
+	l.mu.Lock()
+	if !l.handed {
+		l.handed = true
+		l.mu.Unlock()
+		return l.c, nil
+	}
+	l.mu.Unlock()
+	<-l.c.done
+	return nil, net.ErrClosed
+}
+
+func (l *oneConnListener) Close() error   { return nil }
+func (l *oneConnListener) Addr() net.Addr { return channelAddr{} }
 
 // start serves the channel under the station context so SSE handlers inside
 // it see a station shutdown the same way direct ones do.
@@ -73,7 +130,9 @@ func (g *channelGateway) close() {
 	_ = g.srv.Close()
 }
 
-func (g *channelGateway) activeKey(spki []byte) (*ChannelClientKey, error) {
+// usableKey with allowPending admits a browser that joined by password and
+// waits for approval; serveInner then limits it to pendingKeyMayReach.
+func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClientKey, error) {
 	k, err := g.api.dal.GetChannelClientKeyByPublicKey(spki)
 	if err != nil {
 		return nil, err
@@ -81,17 +140,29 @@ func (g *channelGateway) activeKey(spki []byte) (*ChannelClientKey, error) {
 	if k == nil {
 		return nil, fmt.Errorf("client key %s… is not registered", channelKeyFingerprint(spki)[:16])
 	}
-	if k.Status != channelKeyStatusActive {
+	if k.Status != channelKeyStatusActive && !(allowPending && k.Status == channelKeyStatusPending) {
 		return nil, fmt.Errorf("client key %s is %s", k.ID, k.Status)
+	}
+	if k.Status == channelKeyStatusPending && k.CreatedTS < channelJoinCutoff() {
+		if err := g.api.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("client key %s waited longer than the approval window and was removed", k.ID)
 	}
 	return k, nil
 }
 
+// verifyConnection runs after ALPN, so it can tell a join connection apart:
+// there an unknown key is let through the handshake, and serveInner confines
+// the connection to the join route.
 func (g *channelGateway) verifyConnection(cs tls.ConnectionState) error {
 	if len(cs.PeerCertificates) == 0 {
 		return errors.New("no client certificate")
 	}
-	if _, err := g.activeKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo); err != nil {
+	if cs.NegotiatedProtocol == channelJoinALPN {
+		return nil
+	}
+	if _, err := g.usableKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, true); err != nil {
 		log.Printf("[channel] REFUSED handshake: %v", err)
 		return err
 	}
@@ -103,15 +174,23 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "no client key")
 		return
 	}
+	if r.TLS.NegotiatedProtocol == channelJoinALPN {
+		g.serveJoin(w, r)
+		return
+	}
 	// Looked up per request, not per connection: a revoke must cut a
 	// long-lived keep-alive connection at its next request. A request already
 	// streaming is not cut.
-	k, err := g.activeKey(r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo)
+	k, err := g.usableKey(r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo, true)
 	if err != nil {
 		// Closing makes the peer's next request redo the handshake, where a
 		// warden recognises the refusal and stops presenting this key.
 		w.Header().Set("Connection", "close")
 		writeError(w, http.StatusForbidden, "channel client key refused: "+err.Error())
+		return
+	}
+	if k.Status == channelKeyStatusPending && !pendingKeyMayReach(r) {
+		writeError(w, http.StatusForbidden, "this browser is waiting for approval on a device that has already joined")
 		return
 	}
 	g.touch(k.ID)
@@ -121,6 +200,26 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := withChannelPeer(r.Context(), channelPeer{KeyID: k.ID, KeyKind: k.Kind, MachineID: k.MachineID})
+	h.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// serveJoin: a join connection's key is unknown by definition, so it reaches
+// the join route and nothing else, and carries no channelPeer.
+func (g *channelGateway) serveJoin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Connection", "close")
+	// RawPath too: routing matches the escaped path, so an escaped spelling of
+	// another route must not pass a check made on the decoded one.
+	if r.Method != http.MethodPost || r.URL.Path != channelJoinPath || r.URL.RawPath != "" {
+		writeError(w, http.StatusForbidden, "a join connection can only join: POST "+channelJoinPath)
+		return
+	}
+	h := g.api.loopback
+	if h == nil {
+		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
+		return
+	}
+	spki := r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo
+	ctx := context.WithValue(r.Context(), channelJoinPeerKey{}, channelJoinPeer{SPKI: spki})
 	h.ServeHTTP(w, r.WithContext(ctx))
 }
 

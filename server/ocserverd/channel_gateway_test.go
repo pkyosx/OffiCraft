@@ -223,9 +223,7 @@ func TestChannelEntry(t *testing.T) {
 		if resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok); err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("before the revoke: want 200, got %v %v %s", resp, err, body)
 		}
-		if _, err := api.dal.SetChannelClientKeyStatus(keyID, channelKeyStatusRevoked); err != nil {
-			t.Fatal(err)
-		}
+		removeTestChannelKey(t, api, keyID)
 		logs := apiCaptureStandardLog(t)
 
 		resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)

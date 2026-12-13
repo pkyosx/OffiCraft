@@ -91,6 +91,7 @@ func (s *apiServer) HandleLoginApiLoginPost(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusUnauthorized, invalidCredentialsMsg)
 		return
 	}
+	s.ensureOpaqueRecord(body.Password)
 	ttl := s.ownerTokenTTLValue()
 	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
 	if err != nil {

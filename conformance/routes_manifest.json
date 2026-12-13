@@ -731,6 +731,20 @@
     "auth": "gated",
     "mcp_tool": null,
     "method": "POST",
+    "path": "/api/machines/install-command",
+    "requires": "owner"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/machines/channel-join",
+    "requires": "public"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
     "path": "/api/machines/renew-credential",
     "requires": "machine"
   },
@@ -754,6 +768,83 @@
     "method": "GET",
     "path": "/api/channel",
     "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/machine-credential",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/member-credential",
+    "requires": "public"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/channel/status",
+    "requires": "admin_agent"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/enforce",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/keys/{key_id}/remove",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/browser-key",
+    "requires": "owner"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/join/start",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/join/finish",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "GET",
+    "path": "/api/channel/join/status",
+    "requires": "public"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/keys/{key_id}/approve",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/rewake-legacy",
+    "requires": "owner"
   },
   {
     "auth": "gated",

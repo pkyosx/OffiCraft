@@ -1713,6 +1713,302 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/machines/install-command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint a new-machine install command pinning the station key and warden hashes, with a single-use join code (owner only).
+         * @description - Owner only, and not an MCP tool: the join code inside the command is the Owner's permission for a machine to join, so no AI member (admin agents included) may mint one.
+         *     - While enforce mode is on the request must itself arrive through the encrypted channel (409 otherwise).
+         *     - Body: exactly one of `display_name` (creates a new machine, as `POST /api/machines` does) or `machine_id` (reinstall an existing machine; a standing uninstall order is cleared).
+         *     - Answers a one-line shell command that downloads the warden binary for the machine's platform from the public binary endpoint, refuses to run it unless its SHA-256 equals the hash embedded in the command, then runs `ocwarden install --base … --server-key … --join-code …`. `server_key_sha256` is the SHA-256 of the station's full channel identity key (DER SubjectPublicKeyInfo); the warden compares it with the key the station presents before it sends the join code. `warden_sha256` maps `os-arch` to the full SHA-256 of the embedded warden binary.
+         *     - The join code is single use and expires after `expires_in` seconds (600). It is redeemed only by `POST /api/machines/channel-join` inside the channel; the older `POST /api/machines/claim` does not accept it. Codes live in memory; a restart voids them.
+         *     - 503 when the station has no channel identity key loaded or carries no warden binary.
+         */
+        post: operations["handle_machine_install_command_api_machines_install_command_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/machines/channel-join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a new or reinstalled machine with a single-use join code, registering the key its channel TLS handshake proved.
+         * @description - Reachable ONLY inside a join connection of the encrypted channel: a TLS 1.3 session inside the `/api/channel` WebSocket that negotiated the ALPN protocol `officraft-join/1`. Only there may the client present a key the station does not know yet, and such a connection can reach nothing but this route. A direct request, or one on an ordinary channel connection, is refused with 403.
+         *     - PUBLIC at the HTTP layer: the single-use join code from `POST /api/machines/install-command` is the gate. Unknown, expired and already used codes get one 401 message.
+         *     - Registers the client key the TLS handshake proved as the machine's only active channel key. Every earlier key of that machine is revoked and its two-keys conflict mark is cleared: the join code is the Owner's explicit decision to (re)install it.
+         *     - Answers a fresh machine (warden) credential, the same mint as `POST /api/machines/claim`.
+         */
+        post: operations["handle_channel_join_api_machines_channel_join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/machine-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).
+         * @description - Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 403, and so is a browser key, a revoked key, or a machine marked as having had two keys try to register.
+         *     - Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.
+         *     - Answers a fresh machine (warden) credential for that machine: same claims and lifetime as `POST /api/machines/renew-credential`. Takes no body; the machine is the channel peer, never a parameter.
+         */
+        post: operations["handle_channel_machine_credential_api_channel_machine_credential_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/member-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).
+         * @description - Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 403, and so is a browser key, a revoked key, or a machine marked as having had two keys try to register.
+         *     - Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.
+         *     - Answers a fresh credential for `member_id`, with the same claims and lifetime as the start command carries, only when that member is on the roster, wanted online, and placed on the calling machine (its warden target or its last confirmed session is that machine); otherwise 403. Used by the warden's local entry to keep members that were already running when enforce mode was turned on.
+         */
+        post: operations["handle_channel_member_credential_api_channel_member_credential_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Encrypted channel status: enforce mode, server key fingerprint, registered client keys, machine join states, members still on the old connection.
+         * @description - Owner and admin agents can read it.
+         *     - `enforce`, the server identity key fingerprint, every registered client key (machines and browsers, any status), each active machine's join state, and the online members still on the old direct connection.
+         */
+        get: operations["handle_channel_status_api_channel_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/enforce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.
+         * @description - Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.
+         *     - Turns enforce mode ON. There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
+         *     - Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.
+         *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
+         *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying). Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, and first-run status/activation.
+         *     - Idempotent: calling it again while on rotates again.
+         */
+        post: operations["handle_channel_enforce_api_channel_enforce_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/keys/{key_id}/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remove (revoke) a registered channel client key.
+         * @description - Owner only, not an MCP tool (owner device management, like passkeys).
+         *     - Marks the client key revoked: its next channel handshake fails. To use that device again it has to join again (a machine: reinstall with the install command).
+         *     - An unknown `key_id` is a 404. Answers the channel status.
+         */
+        post: operations["handle_channel_key_remove_api_channel_keys_key_id_remove_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/join/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Password join, step 1: OPAQUE KE1 in, KE2 out.
+         * @description - Public, and one of the two entries a direct request may reach in enforce mode. Step 1 of the password join for a browser that has not joined (OPAQUE, `bytemare/opaque` default configuration with the context `officraft-join-v1`).
+         *     - Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent), and `commitment`, base64 of SHA-256 over a domain label, a fresh 32-byte browser nonce and the browser's public key (DER SubjectPublicKeyInfo), each length-prefixed. It fixes the browser key before the station's key and nonce are seen.
+         *     - Answers `join_id` (valid 2 minutes, single use), `ke2`, `server_public_key` (DER SubjectPublicKeyInfo, the key to pin) and `server_nonce` (32 random bytes), all base64.
+         *     - A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.
+         *     - 409 while no OPAQUE record exists (the Owner has not signed in with the password since upgrading), or while 3 browsers already wait for approval (`finish` refuses the same way); 503 when the channel is off.
+         */
+        post: operations["handle_channel_join_start_api_channel_join_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/join/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key out.
+         * @description - Public, and one of the two entries a direct request may reach in enforce mode. Step 2 of the password join.
+         *     - Body: `join_id`, `ke3` (base64 OPAQUE KE3) and `sealed` (base64 AES-256-GCM under a key derived from the OPAQUE session secret and a hash of KE1, the commitment, KE2, the server public key and the server nonce) holding the 2FA code, a label, the browser's public key and the browser nonce. The nonce and key must open the commitment sent to start.
+         *     - On success the browser key is stored with status `pending` and the answer `sealed` holds the key id, the status, the server identity public key (the same as in the start answer; the browser fails the join otherwise) and the confirmation code, derived from the session secret, that hash, both nonces and both public keys.
+         *     - Any failure (wrong password, altered message, commitment not opened, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor.
+         */
+        post: operations["handle_channel_join_finish_api_channel_join_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/join/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * This browser's join status (through the channel).
+         * @description - Only through the encrypted channel, with the browser key that joined; no login. The only request a `pending` browser key may make inside the channel.
+         *     - Answers the key's own `key_id` and `status` (`pending`, `active`, `revoked`). A key that was rejected can no longer open the channel at all.
+         */
+        get: operations["handle_channel_join_status_api_channel_join_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/keys/{key_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a browser waiting to join.
+         * @description - Owner only, through the encrypted channel only, not an MCP tool.
+         *     - Approves a browser key waiting with status `pending` (password join): it becomes `active`. Body: `confirmation_code`, the code shown for this key, after comparing it with the new browser's screen. A browser not approved within 15 minutes is removed (it leaves the list, cannot open the channel and cannot be approved).
+         *     - To reject, use `POST /api/channel/keys/{key_id}/remove`.
+         *     - 409 from a direct connection, for a key that is not a pending browser key, or when `confirmation_code` is not this key's code; 404 for an unknown key. Answers the channel status.
+         */
+        post: operations["handle_channel_key_approve_api_channel_keys_key_id_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/browser-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register this browser's channel client key (owner login) and learn the server's identity key.
+         * @description - Owner only, not an MCP tool: registers THIS browser's channel client key after an ordinary owner login (the browser analogue of the machine auto-join).
+         *     - Body: `public_key`, base64 (standard alphabet) of the browser key's DER SubjectPublicKeyInfo (Ed25519 or ECDSA); optional `label` (the console sends its user agent).
+         *     - The key is stored with kind `browser`, status `active`. Presenting a key that is already registered and active is idempotent (200, same key id); a revoked key or a key held by a machine is refused with 409.
+         *     - Answers the server's identity public key and its fingerprint so the browser can pin it.
+         */
+        post: operations["handle_register_browser_channel_key_api_channel_browser_key_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/rewake-legacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Re-wake (soft refocus) every online member still on the old direct connection.
+         * @description - Owner only, not an MCP tool.
+         *     - Sends the ordinary soft refocus (the same action as POST /api/members/{member_id}/refocus, one by one) to every online member still on the old direct connection (`legacy_member_ids`). No clock, no stop: each member finishes its round, writes its handover and restarts, and the restarted session comes in through its warden's channel.
+         *     - A member the refocus refuses (already refocusing, not wanted online) is reported with `ok` false and the refusal message; the others still go ahead.
+         */
+        post: operations["handle_channel_rewake_legacy_api_channel_rewake_legacy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/machines/{machine_id}": {
         parameters: {
             query?: never;
@@ -1758,7 +2054,7 @@ export interface paths {
          *
          *     Governance: the SAME ``requires="admin_agent"`` route choke onboard uses. Route
          *     is GATED + ``mcp_exclude`` — it mints a credential (an exec-token), so it is a
-         *     mint seam, not an agent tool.
+         *     mint seam, not an agent tool. While enforce mode is on it is refused with 409: its install.sh is not reachable then and runs unverified downloads; use ``POST /api/machines/install-command``.
          */
         get: operations["handle_machine_boot_command_api_machines__machine_id__boot_command_get"];
         put?: never;
@@ -5635,6 +5931,12 @@ export interface components {
              * @default false
              */
             passkey_login_available: boolean;
+            /**
+             * Password Join Available
+             * @description Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.
+             * @default false
+             */
+            password_join_available: boolean;
             /** Password Set */
             password_set: boolean;
         };
@@ -6031,6 +6333,259 @@ export interface components {
             ok: boolean;
         };
         /**
+         * ChannelBrowserKeyResultDTO
+         * @description The result of registering this browser's channel client key: the key id and status, and the server identity public key (base64 DER SubjectPublicKeyInfo) with its SHA-256 fingerprint (hex) for the browser to pin.
+         */
+        ChannelBrowserKeyResultDTO: {
+            /** Key Id */
+            key_id: string;
+            /** Server Fingerprint */
+            server_fingerprint: string;
+            /** Server Public Key */
+            server_public_key: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * ChannelJoinStartDTO
+         * @description Password join step 1 (`POST /api/channel/join/start`).
+         */
+        ChannelJoinStartDTO: {
+            /** Commitment */
+            commitment: string;
+            /** Ke1 */
+            ke1: string;
+        };
+        /**
+         * ChannelJoinStartResultDTO
+         * @description Password join step 1 answer.
+         */
+        ChannelJoinStartResultDTO: {
+            /** Join Id */
+            join_id: string;
+            /** Ke2 */
+            ke2: string;
+            /** Server Nonce */
+            server_nonce: string;
+            /** Server Public Key */
+            server_public_key: string;
+        };
+        /**
+         * ChannelJoinFinishDTO
+         * @description Password join step 2 (`POST /api/channel/join/finish`).
+         */
+        ChannelJoinFinishDTO: {
+            /** Join Id */
+            join_id: string;
+            /** Ke3 */
+            ke3: string;
+            /** Sealed */
+            sealed: string;
+        };
+        /**
+         * ChannelJoinFinishResultDTO
+         * @description Password join step 2 answer: sealed under the OPAQUE session key.
+         */
+        ChannelJoinFinishResultDTO: {
+            /** Sealed */
+            sealed: string;
+        };
+        /**
+         * ChannelJoinStatusDTO
+         * @description A joining browser's own key status.
+         */
+        ChannelJoinStatusDTO: {
+            /** Key Id */
+            key_id: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * ChannelKeyApproveDTO
+         * @description Approve a waiting browser (`POST /api/channel/keys/{key_id}/approve`): the confirmation code the Owner compared.
+         */
+        ChannelKeyApproveDTO: {
+            /** Confirmation Code */
+            confirmation_code: string;
+        };
+        /**
+         * ChannelKeyRegisterResultDTO
+         * @description The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.
+         */
+        ChannelKeyRegisterResultDTO: {
+            /** Key Id */
+            key_id: string;
+            /** Machine Id */
+            machine_id: string;
+            /** Server Public Key */
+            server_public_key: string;
+            /** Status */
+            status: string;
+        };
+        /**
+         * ChannelClientKeyDTO
+         * @description One registered channel client key (a machine's warden or a browser). The key bytes are never served; `fingerprint` is the SHA-256 of its DER SubjectPublicKeyInfo, hex.
+         */
+        ChannelClientKeyDTO: {
+            /**
+             * Confirmation Code
+             * @description Only on a browser key with status `pending` (joined by password): the six-digit code the new browser shows. The Owner compares the two before approving.
+             */
+            confirmation_code?: string;
+            /** Created Ts */
+            created_ts: number;
+            /** Fingerprint */
+            fingerprint: string;
+            /** Key Id */
+            key_id: string;
+            /**
+             * Kind
+             * @description `machine` or `browser`.
+             */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Last Seen Ts */
+            last_seen_ts: number | null;
+            /** Machine Id */
+            machine_id: string | null;
+            /**
+             * Status
+             * @description `active`, `pending` or `revoked`.
+             */
+            status: string;
+        };
+        /**
+         * ChannelMachineStateDTO
+         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
+         */
+        ChannelMachineStateDTO: {
+            /** Machine Id */
+            machine_id: string;
+            /**
+             * State
+             * @description `joined`, `not_joined` or `conflict`.
+             */
+            state: string;
+        };
+        /**
+         * ChannelStatusDTO
+         * @description The encrypted channel as the console shows it under Account security.
+         */
+        ChannelStatusDTO: {
+            /**
+             * Enforce
+             * @description true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).
+             */
+            enforce: boolean;
+            /**
+             * Server Fingerprint
+             * @description SHA-256 (hex) of the server identity key's DER SubjectPublicKeyInfo; null when the channel is disabled on this station (no usable identity key).
+             */
+            server_fingerprint: string | null;
+            /** Keys */
+            keys: components["schemas"]["ChannelClientKeyDTO"][];
+            /** Machines */
+            machines: components["schemas"]["ChannelMachineStateDTO"][];
+            /**
+             * Legacy Member Ids
+             * @description Online members whose most recent authenticated request did NOT come through the encrypted channel (still on the old direct connection). Observed by this server process only; empty right after a restart until members reconnect.
+             */
+            legacy_member_ids: string[];
+        };
+        /**
+         * ChannelEnforceResultDTO
+         * @description The result of turning enforce mode on. Every credential issued before this call has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session.
+         */
+        ChannelEnforceResultDTO: {
+            /** Enforce */
+            enforce: boolean;
+            /** Expires In */
+            expires_in: number;
+            /** Token */
+            token: string;
+        };
+        /**
+         * ChannelRewakeResultDTO
+         * @description Per-member outcome of re-waking every member still on the old direct connection. `ok` false carries the same refusal message the single-member refocus would answer (for example a refocus already in progress).
+         */
+        ChannelRewakeResultDTO: {
+            /** Results */
+            results: components["schemas"]["ChannelRewakeEntryDTO"][];
+        };
+        /**
+         * MachineInstallCommandDTO
+         * @description What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).
+         */
+        MachineInstallCommandDTO: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Machine Id */
+            machine_id?: string | null;
+        };
+        /**
+         * MachineInstallCommandResultDTO
+         * @description A new-machine install command that pins the station's channel identity key and the warden binary hashes, and carries a single-use join code.
+         */
+        MachineInstallCommandResultDTO: {
+            /** Command */
+            command: string;
+            /** Expires In */
+            expires_in: number;
+            /** Join Code */
+            join_code: string;
+            /** Machine Id */
+            machine_id: string;
+            /** Server Key Sha256 */
+            server_key_sha256: string;
+            /** Warden Sha256 */
+            warden_sha256: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * ChannelJoinDTO
+         * @description A new machine's join request, sent only inside a join connection of the encrypted channel (``POST /api/machines/channel-join``). The key being registered is the one the TLS handshake proved, never a body field.
+         */
+        ChannelJoinDTO: {
+            /** Join Code */
+            join_code: string;
+            /** Label */
+            label?: string | null;
+        };
+        /**
+         * ChannelRewakeEntryDTO
+         * @description One member's re-wake outcome.
+         */
+        ChannelRewakeEntryDTO: {
+            /** Member Id */
+            member_id: string;
+            /** Ok */
+            ok: boolean;
+            /** Message */
+            message: string | null;
+        };
+        /**
+         * ChannelMemberCredentialDTO
+         * @description Which member's credential the warden's local entry asks for (``POST /api/channel/member-credential``).
+         */
+        ChannelMemberCredentialDTO: {
+            /** Member Id */
+            member_id: string;
+        };
+        /**
+         * ChannelMemberCredentialResultDTO
+         * @description A fresh member credential issued through the encrypted channel: the same claims and lifetime as the credential the warden's start command carries.
+         */
+        ChannelMemberCredentialResultDTO: {
+            /** Expires In */
+            expires_in: number;
+            /** Member Id */
+            member_id: string;
+            /** Token */
+            token: string;
+        };
+        /**
          * ChangePasswordDTO
          * @description Owner password change (`POST /api/auth/change-password`, owner-gated).
          *     `current_password` re-verified against the stored argon2id hash (401 on a
@@ -6054,20 +6609,6 @@ export interface components {
             label?: string | null;
             /** Public Key */
             public_key: string;
-        };
-        /**
-         * ChannelKeyRegisterResultDTO
-         * @description The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.
-         */
-        ChannelKeyRegisterResultDTO: {
-            /** Key Id */
-            key_id: string;
-            /** Machine Id */
-            machine_id: string;
-            /** Server Public Key */
-            server_public_key: string;
-            /** Status */
-            status: string;
         };
         /**
          * ChatAttachmentDTO
@@ -17649,6 +18190,640 @@ export interface operations {
             };
             /** @description Error (unified error envelope). */
             "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_machine_install_command_api_machines_install_command_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MachineInstallCommandDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineInstallCommandResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_join_api_machines_channel_join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelJoinDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineClaimResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_machine_credential_api_channel_machine_credential_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MachineClaimResultDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_member_credential_api_channel_member_credential_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelMemberCredentialDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelMemberCredentialResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_status_api_channel_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatusDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_enforce_api_channel_enforce_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelEnforceResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_key_remove_api_channel_keys_key_id_remove_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatusDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_join_start_api_channel_join_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelJoinStartDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelJoinStartResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_join_finish_api_channel_join_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelJoinFinishDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelJoinFinishResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_join_status_api_channel_join_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelJoinStatusDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_key_approve_api_channel_keys_key_id_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelKeyApproveDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatusDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_register_browser_channel_key_api_channel_browser_key_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelKeyRegisterDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelBrowserKeyResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_rewake_legacy_api_channel_rewake_legacy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelRewakeResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
                 headers: {
                     [name: string]: unknown;
                 };

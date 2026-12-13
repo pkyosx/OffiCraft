@@ -10,8 +10,10 @@ import (
 
 const (
 	channelKeyKindMachine = "machine"
+	channelKeyKindBrowser = "browser"
 
 	channelKeyStatusActive  = "active"
+	channelKeyStatusPending = "pending"
 	channelKeyStatusRevoked = "revoked"
 )
 
@@ -79,6 +81,23 @@ func liveMachineChannelKeyOn(q sqlRowQuerier, machineID string) (*ChannelClientK
 
 func (d *DAL) LiveMachineChannelKey(machineID string) (*ChannelClientKey, error) {
 	return liveMachineChannelKeyOn(d.rdb, machineID)
+}
+
+func (d *DAL) ListChannelClientKeys() ([]ChannelClientKey, error) {
+	rows, err := d.rdb.Query(`SELECT ` + channelClientKeyColumns + ` FROM channel_client_key ORDER BY created_ts, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ChannelClientKey
+	for rows.Next() {
+		k, err := scanChannelClientKey(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
 }
 
 func (d *DAL) CountChannelClientKeys() (int, error) {
@@ -195,4 +214,39 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 		return err
 	})
 	return out, verdict, err
+}
+
+// replaceMachineChannelKey is the join-code path: the Owner's explicit
+// (re)install, so it revokes every earlier key of the machine, clears its
+// conflict mark and makes spki the one active key, in one transaction.
+// inUse reports a key already registered under any identity (left untouched).
+func (d *DAL) replaceMachineChannelKey(machineID string, spki []byte, label string, now float64) (key ChannelClientKey, inUse bool, err error) {
+	err = d.inTx(func(tx *writeTx) error {
+		other, err := oneChannelClientKey(tx.QueryRow(`SELECT `+channelClientKeyColumns+`
+			FROM channel_client_key WHERE public_key = ?`, spki))
+		if err != nil {
+			return err
+		}
+		if other != nil {
+			inUse = true
+			return nil
+		}
+		if _, err := tx.Exec(`UPDATE channel_client_key SET status = 'revoked' WHERE machine_id = ?`, machineID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM channel_key_conflict WHERE machine_id = ?`, machineID); err != nil {
+			return err
+		}
+		key = ChannelClientKey{
+			ID:        "ck-" + newHexID(12),
+			PublicKey: spki,
+			Kind:      channelKeyKindMachine,
+			MachineID: machineID,
+			Label:     label,
+			Status:    channelKeyStatusActive,
+			CreatedTS: now,
+		}
+		return insertChannelClientKeyOn(tx, key)
+	})
+	return key, inUse, err
 }

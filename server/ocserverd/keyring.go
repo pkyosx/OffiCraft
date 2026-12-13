@@ -60,6 +60,10 @@ type keyring struct {
 	mu       txguard.RWMutex
 	keys     []signingKey
 	activeID string
+	// shareOnly: keys removed from token verification by turning on channel
+	// enforce mode, kept so share links made under them keep verifying. They
+	// never verify a token.
+	shareOnly []signingKey
 }
 
 func newKeyring(keys []signingKey, activeID string) *keyring {
@@ -206,7 +210,13 @@ func loadKeyring(d *DAL, legacySecret []byte) (*keyring, error) {
 			// removed.
 			return nil, fmt.Errorf("settings %s: %q names no key in %s", settingJWTActiveKeyID, active, settingJWTKeys)
 		}
-		return newKeyring(keys, active), nil
+		kr := newKeyring(keys, active)
+		retained, err := loadShareRetainedKeys(d)
+		if err != nil {
+			return nil, err
+		}
+		kr.shareOnly = retained
+		return kr, nil
 	}
 
 	if len(legacySecret) == 0 {

@@ -7,6 +7,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/base64"
 	"errors"
@@ -151,4 +152,83 @@ func channelDo(t *testing.T, c *http.Client, method, path, token string) (*http.
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
 	return resp, string(b), nil
+}
+
+// channelCall sends one request through the channel and fails the test when
+// the channel itself cannot carry it.
+func channelCall(t *testing.T, c *http.Client, method, path, token, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, "https://station"+path, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s through the channel: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
+}
+
+// channelClient is channelTestClient for a test that does not count dials.
+func channelClient(t *testing.T, stationURL string, key crypto.Signer, pinnedSPKI []byte) *http.Client {
+	t.Helper()
+	c, _ := channelTestClient(t, stationURL, channelTLSConfig(t, key, pinnedSPKI))
+	return c
+}
+
+// newTestP256Key is a fresh client key for a test that never prints it.
+func newTestP256Key(t *testing.T) *ecdsa.PrivateKey {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// registerTestMachineKey registers key for machineID through the registration
+// route, with the machine's own warden credential, and returns the stored row.
+func registerTestMachineKey(t *testing.T, api *apiServer, machineID string, key crypto.Signer) ChannelClientKey {
+	t.Helper()
+	tok, err := api.mintWardenToken(Member{ID: machineID, Kind: KindWarden})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := registerTestChannelKey(t, api, tok, key)
+	k, err := api.dal.GetChannelClientKey(id)
+	if err != nil || k == nil {
+		t.Fatalf("registered key %s not stored: %v", id, err)
+	}
+	return *k
+}
+
+// InsertChannelClientKey seeds a key row directly, for keys whose own
+// registration path is not what the test is about.
+func (d *DAL) InsertChannelClientKey(k ChannelClientKey) error {
+	return insertChannelClientKeyOn(d.wdb, k)
+}
+
+// removeTestChannelKey removes a key the way the Owner does, through the
+// removal route.
+func removeTestChannelKey(t *testing.T, api *apiServer, keyID string) {
+	t.Helper()
+	owner, err := mintJWT(wireOwnerID, "owner", 3600, api.keys.signingSecret(), time.Now().Unix(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("POST", "/api/channel/keys/"+keyID+"/remove", nil)
+	req.Header.Set("Authorization", "Bearer "+owner)
+	rec := httptest.NewRecorder()
+	api.loopback.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("remove channel key %s: want 200, got %d %s", keyID, rec.Code, rec.Body.String())
+	}
 }

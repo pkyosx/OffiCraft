@@ -214,10 +214,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			t.Fatalf("first registration: want 200, got %d %s", code, body)
 		}
 		first := decodeChannelKeyResult(t, body)
-		// The removal route arrives later; revoke in the store the way it will.
-		if ok, err := api.dal.SetChannelClientKeyStatus(first.KeyID, channelKeyStatusRevoked); err != nil || !ok {
-			t.Fatalf("revoke: ok=%v err=%v", ok, err)
-		}
+		removeTestChannelKey(t, api, first.KeyID)
 
 		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+keyA+`"}`)
 		if code != http.StatusConflict || body != channelKeyConflictBody {
@@ -480,9 +477,7 @@ func TestChannelIdentityFile(t *testing.T) {
 
 		// Once every key is revoked nothing pins the old identity.
 		key := decodeChannelKeyResult(t, body)
-		if _, err := api.dal.SetChannelClientKeyStatus(key.KeyID, channelKeyStatusRevoked); err != nil {
-			t.Fatal(err)
-		}
+		removeTestChannelKey(t, api, key.KeyID)
 		if _, err := loadStationChannelIdentity(dbPath, api.dal); err != nil {
 			t.Fatalf("all keys revoked: want a fresh identity, got %v", err)
 		}

@@ -1,0 +1,87 @@
+package main
+
+import (
+	"bytes"
+	"encoding/base64"
+	"errors"
+	"log"
+	"net/http"
+	"strings"
+)
+
+const channelBrowserKeyRefusedMsg = "this key cannot be registered for a browser: it was removed, or it belongs to a machine. Clear this site's data in the browser to create a new key"
+
+var errChannelBrowserKeyRefused = errors.New(channelBrowserKeyRefusedMsg)
+
+// Owner-only browser join after an ordinary login. The browser key goes
+// straight to active: the owner credential already proves who is asking; the
+// confirmation by another joined device belongs to the password-based join.
+func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request) {
+	var body channelKeyRegisterDTO
+	if !decodeJSONBodyRequired(w, r, &body, "public_key") {
+		return
+	}
+	spki, refusal := parseChannelPublicKey(body.PublicKey)
+	if refusal != "" {
+		writeError(w, http.StatusUnprocessableEntity, refusal)
+		return
+	}
+	if s.channelID == nil {
+		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
+		return
+	}
+	label := "browser"
+	if body.Label != nil && strings.TrimSpace(*body.Label) != "" {
+		label = truncateRunes(strings.TrimSpace(*body.Label), channelKeyLabelMaxRunes)
+	}
+	key, created, err := s.dal.registerBrowserChannelKey(spki, label, nowSecs())
+	if errors.Is(err, errChannelBrowserKeyRefused) {
+		writeError(w, http.StatusConflict, channelBrowserKeyRefusedMsg)
+		return
+	}
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if created {
+		log.Printf("[channel] registered browser key %s (%s…) %q", key.ID, channelKeyFingerprint(spki)[:16], label)
+	}
+	writeJSON(w, http.StatusOK, channelBrowserKeyResultDTO{
+		KeyID:             key.ID,
+		ServerPublicKey:   base64.StdEncoding.EncodeToString(s.channelID.spki),
+		ServerFingerprint: channelKeyFingerprint(s.channelID.spki),
+		Status:            key.Status,
+	})
+}
+
+func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64) (ChannelClientKey, bool, error) {
+	var out ChannelClientKey
+	created := false
+	err := d.inTx(func(tx *writeTx) error {
+		cur, err := oneChannelClientKey(tx.QueryRow(`SELECT `+channelClientKeyColumns+`
+			FROM channel_client_key WHERE public_key = ?`, spki))
+		if err != nil {
+			return err
+		}
+		if cur != nil {
+			// A removed browser key stays removed: re-adding it from the same page
+			// would undo the owner's removal without the owner noticing.
+			if cur.MachineID != "" || cur.Status != channelKeyStatusActive || !bytes.Equal(cur.PublicKey, spki) {
+				return errChannelBrowserKeyRefused
+			}
+			out = *cur
+			return nil
+		}
+		out = ChannelClientKey{
+			ID:        "ck-" + newHexID(12),
+			PublicKey: spki,
+			Kind:      channelKeyKindBrowser,
+			Label:     label,
+			Status:    channelKeyStatusActive,
+			CreatedTS: now,
+		}
+		created = true
+		return insertChannelClientKeyOn(tx, out)
+	})
+	return out, created, err
+}

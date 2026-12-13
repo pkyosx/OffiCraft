@@ -1129,6 +1129,9 @@ type AuthStatusDTO struct {
 
 	// PasskeyLoginAvailable Whether the login wall should offer passkey sign-in on THIS host: the request's host is usable as a WebAuthn RP ID (a domain name, or `localhost` on the port this server listens on; never an IP address). It says NOTHING about whether any passkey is registered. Optional for compatibility, like `mfa_required`.
 	PasskeyLoginAvailable *bool `json:"passkey_login_available,omitempty"`
+
+	// PasswordJoinAvailable Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.
+	PasswordJoinAvailable *bool `json:"password_join_available,omitempty"`
 	PasswordSet           bool  `json:"password_set"`
 }
 
@@ -1393,6 +1396,82 @@ type ChangePasswordDTO struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// ChannelBrowserKeyResultDTO The result of registering this browser's channel client key: the key id and status, and the server identity public key (base64 DER SubjectPublicKeyInfo) with its SHA-256 fingerprint (hex) for the browser to pin.
+type ChannelBrowserKeyResultDTO struct {
+	KeyId             string `json:"key_id"`
+	ServerFingerprint string `json:"server_fingerprint"`
+	ServerPublicKey   string `json:"server_public_key"`
+	Status            string `json:"status"`
+}
+
+// ChannelClientKeyDTO One registered channel client key (a machine's warden or a browser). The key bytes are never served; `fingerprint` is the SHA-256 of its DER SubjectPublicKeyInfo, hex.
+type ChannelClientKeyDTO struct {
+	// ConfirmationCode Only on a browser key with status `pending` (joined by password): the six-digit code the new browser shows. The Owner compares the two before approving.
+	ConfirmationCode *string `json:"confirmation_code,omitempty"`
+	CreatedTs        float64 `json:"created_ts"`
+	Fingerprint      string  `json:"fingerprint"`
+	KeyId            string  `json:"key_id"`
+
+	// Kind `machine` or `browser`.
+	Kind       string   `json:"kind"`
+	Label      string   `json:"label"`
+	LastSeenTs *float64 `json:"last_seen_ts"`
+	MachineId  *string  `json:"machine_id"`
+
+	// Status `active`, `pending` or `revoked`.
+	Status string `json:"status"`
+}
+
+// ChannelEnforceResultDTO The result of turning enforce mode on. Every credential issued before this call has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session.
+type ChannelEnforceResultDTO struct {
+	Enforce   bool   `json:"enforce"`
+	ExpiresIn int    `json:"expires_in"`
+	Token     string `json:"token"`
+}
+
+// ChannelJoinDTO A new machine's join request, sent only inside a join connection of the encrypted channel (“POST /api/machines/channel-join“). The key being registered is the one the TLS handshake proved, never a body field.
+type ChannelJoinDTO struct {
+	JoinCode string  `json:"join_code"`
+	Label    *string `json:"label,omitempty"`
+}
+
+// ChannelJoinFinishDTO Password join step 2 (`POST /api/channel/join/finish`).
+type ChannelJoinFinishDTO struct {
+	JoinId string `json:"join_id"`
+	Ke3    string `json:"ke3"`
+	Sealed string `json:"sealed"`
+}
+
+// ChannelJoinFinishResultDTO Password join step 2 answer: sealed under the OPAQUE session key.
+type ChannelJoinFinishResultDTO struct {
+	Sealed string `json:"sealed"`
+}
+
+// ChannelJoinStartDTO Password join step 1 (`POST /api/channel/join/start`).
+type ChannelJoinStartDTO struct {
+	Commitment string `json:"commitment"`
+	Ke1        string `json:"ke1"`
+}
+
+// ChannelJoinStartResultDTO Password join step 1 answer.
+type ChannelJoinStartResultDTO struct {
+	JoinId          string `json:"join_id"`
+	Ke2             string `json:"ke2"`
+	ServerNonce     string `json:"server_nonce"`
+	ServerPublicKey string `json:"server_public_key"`
+}
+
+// ChannelJoinStatusDTO A joining browser's own key status.
+type ChannelJoinStatusDTO struct {
+	KeyId  string `json:"key_id"`
+	Status string `json:"status"`
+}
+
+// ChannelKeyApproveDTO Approve a waiting browser (`POST /api/channel/keys/{key_id}/approve`): the confirmation code the Owner compared.
+type ChannelKeyApproveDTO struct {
+	ConfirmationCode string `json:"confirmation_code"`
+}
+
 // ChannelKeyRegisterDTO A machine's channel client key registration (`POST /api/machines/channel-key`).
 type ChannelKeyRegisterDTO struct {
 	Label     *string `json:"label,omitempty"`
@@ -1405,6 +1484,52 @@ type ChannelKeyRegisterResultDTO struct {
 	MachineId       string `json:"machine_id"`
 	ServerPublicKey string `json:"server_public_key"`
 	Status          string `json:"status"`
+}
+
+// ChannelMachineStateDTO Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
+type ChannelMachineStateDTO struct {
+	MachineId string `json:"machine_id"`
+
+	// State `joined`, `not_joined` or `conflict`.
+	State string `json:"state"`
+}
+
+// ChannelMemberCredentialDTO Which member's credential the warden's local entry asks for (“POST /api/channel/member-credential“).
+type ChannelMemberCredentialDTO struct {
+	MemberId string `json:"member_id"`
+}
+
+// ChannelMemberCredentialResultDTO A fresh member credential issued through the encrypted channel: the same claims and lifetime as the credential the warden's start command carries.
+type ChannelMemberCredentialResultDTO struct {
+	ExpiresIn int    `json:"expires_in"`
+	MemberId  string `json:"member_id"`
+	Token     string `json:"token"`
+}
+
+// ChannelRewakeEntryDTO One member's re-wake outcome.
+type ChannelRewakeEntryDTO struct {
+	MemberId string  `json:"member_id"`
+	Message  *string `json:"message"`
+	Ok       bool    `json:"ok"`
+}
+
+// ChannelRewakeResultDTO Per-member outcome of re-waking every member still on the old direct connection. `ok` false carries the same refusal message the single-member refocus would answer (for example a refocus already in progress).
+type ChannelRewakeResultDTO struct {
+	Results []ChannelRewakeEntryDTO `json:"results"`
+}
+
+// ChannelStatusDTO The encrypted channel as the console shows it under Account security.
+type ChannelStatusDTO struct {
+	// Enforce true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).
+	Enforce bool                  `json:"enforce"`
+	Keys    []ChannelClientKeyDTO `json:"keys"`
+
+	// LegacyMemberIds Online members whose most recent authenticated request did NOT come through the encrypted channel (still on the old direct connection). Observed by this server process only; empty right after a restart until members reconnect.
+	LegacyMemberIds []string                 `json:"legacy_member_ids"`
+	Machines        []ChannelMachineStateDTO `json:"machines"`
+
+	// ServerFingerprint SHA-256 (hex) of the server identity key's DER SubjectPublicKeyInfo; null when the channel is disabled on this station (no usable identity key).
+	ServerFingerprint *string `json:"server_fingerprint"`
 }
 
 // ChatAttachmentDTO Served-surface view of ONE attachment on a chat message (a pasted image OR
@@ -2556,6 +2681,22 @@ type MachineDiskUsageMemberDTO struct {
 
 // MachineDiskUsageMemberDTORosterStatus “active“ for a current member, “removed“ for a released outsource member or dismissed staff whose row remains, “unknown“ when no roster row carries this id. A workspace whose member is not “active“ is what a cleanup looks at first.
 type MachineDiskUsageMemberDTORosterStatus string
+
+// MachineInstallCommandDTO What the new-machine install command is for (“POST /api/machines/install-command“): exactly one of “display_name“ (a new machine) or “machine_id“ (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).
+type MachineInstallCommandDTO struct {
+	DisplayName *string `json:"display_name,omitempty"`
+	MachineId   *string `json:"machine_id,omitempty"`
+}
+
+// MachineInstallCommandResultDTO A new-machine install command that pins the station's channel identity key and the warden binary hashes, and carries a single-use join code.
+type MachineInstallCommandResultDTO struct {
+	Command         string            `json:"command"`
+	ExpiresIn       int               `json:"expires_in"`
+	JoinCode        string            `json:"join_code"`
+	MachineId       string            `json:"machine_id"`
+	ServerKeySha256 string            `json:"server_key_sha256"`
+	WardenSha256    map[string]string `json:"warden_sha256"`
+}
 
 // MachineOnboardDTO Onboard (register) a machine as a warden member (“POST /api/machines“).
 //
@@ -6321,6 +6462,21 @@ type HandleReplaceBootSequenceApiBootSequenceRuntimeKeyPostJSONRequestBody = Boo
 // HandleBootstrapApiBootstrapPostJSONRequestBody defines body for HandleBootstrapApiBootstrapPost for application/json ContentType.
 type HandleBootstrapApiBootstrapPostJSONRequestBody = BootstrapRequestDTO
 
+// HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody defines body for HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost for application/json ContentType.
+type HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody = ChannelKeyRegisterDTO
+
+// HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody defines body for HandleChannelJoinFinishApiChannelJoinFinishPost for application/json ContentType.
+type HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody = ChannelJoinFinishDTO
+
+// HandleChannelJoinStartApiChannelJoinStartPostJSONRequestBody defines body for HandleChannelJoinStartApiChannelJoinStartPost for application/json ContentType.
+type HandleChannelJoinStartApiChannelJoinStartPostJSONRequestBody = ChannelJoinStartDTO
+
+// HandleChannelKeyApproveApiChannelKeysKeyIdApprovePostJSONRequestBody defines body for HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost for application/json ContentType.
+type HandleChannelKeyApproveApiChannelKeysKeyIdApprovePostJSONRequestBody = ChannelKeyApproveDTO
+
+// HandleChannelMemberCredentialApiChannelMemberCredentialPostJSONRequestBody defines body for HandleChannelMemberCredentialApiChannelMemberCredentialPost for application/json ContentType.
+type HandleChannelMemberCredentialApiChannelMemberCredentialPostJSONRequestBody = ChannelMemberCredentialDTO
+
 // HandlePostChatApiChatPostJSONRequestBody defines body for HandlePostChatApiChatPost for application/json ContentType.
 type HandlePostChatApiChatPostJSONRequestBody = ChatPostDTO
 
@@ -6360,11 +6516,17 @@ type HandleSetLoreEntryStateApiLoreEntryIdStatePostJSONRequestBody = LoreEntrySt
 // HandleOnboardMachineApiMachinesPostJSONRequestBody defines body for HandleOnboardMachineApiMachinesPost for application/json ContentType.
 type HandleOnboardMachineApiMachinesPostJSONRequestBody = MachineOnboardDTO
 
+// HandleChannelJoinApiMachinesChannelJoinPostJSONRequestBody defines body for HandleChannelJoinApiMachinesChannelJoinPost for application/json ContentType.
+type HandleChannelJoinApiMachinesChannelJoinPostJSONRequestBody = ChannelJoinDTO
+
 // HandleRegisterMachineChannelKeyApiMachinesChannelKeyPostJSONRequestBody defines body for HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost for application/json ContentType.
 type HandleRegisterMachineChannelKeyApiMachinesChannelKeyPostJSONRequestBody = ChannelKeyRegisterDTO
 
 // HandleClaimMachineTokenApiMachinesClaimPostJSONRequestBody defines body for HandleClaimMachineTokenApiMachinesClaimPost for application/json ContentType.
 type HandleClaimMachineTokenApiMachinesClaimPostJSONRequestBody = MachineClaimDTO
+
+// HandleMachineInstallCommandApiMachinesInstallCommandPostJSONRequestBody defines body for HandleMachineInstallCommandApiMachinesInstallCommandPost for application/json ContentType.
+type HandleMachineInstallCommandApiMachinesInstallCommandPostJSONRequestBody = MachineInstallCommandDTO
 
 // HandleUpdateMachineApiMachinesMachineIdPatchJSONRequestBody defines body for HandleUpdateMachineApiMachinesMachineIdPatch for application/json ContentType.
 type HandleUpdateMachineApiMachinesMachineIdPatchJSONRequestBody = AliasUpdateDTO
@@ -6841,6 +7003,39 @@ type ServerInterface interface {
 	// Open the encrypted channel: a WebSocket carrying TLS 1.3 with mutual key authentication; HTTP requests inside it reach the same API.
 	// (GET /api/channel)
 	HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Request)
+	// Register this browser's channel client key (owner login) and learn the server's identity key.
+	// (POST /api/channel/browser-key)
+	HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request)
+	// Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.
+	// (POST /api/channel/enforce)
+	HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWriter, r *http.Request)
+	// Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key out.
+	// (POST /api/channel/join/finish)
+	HandleChannelJoinFinishApiChannelJoinFinishPost(w http.ResponseWriter, r *http.Request)
+	// Password join, step 1: OPAQUE KE1 in, KE2 out.
+	// (POST /api/channel/join/start)
+	HandleChannelJoinStartApiChannelJoinStartPost(w http.ResponseWriter, r *http.Request)
+	// This browser's join status (through the channel).
+	// (GET /api/channel/join/status)
+	HandleChannelJoinStatusApiChannelJoinStatusGet(w http.ResponseWriter, r *http.Request)
+	// Approve a browser waiting to join.
+	// (POST /api/channel/keys/{key_id}/approve)
+	HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w http.ResponseWriter, r *http.Request, keyId string)
+	// Remove (revoke) a registered channel client key.
+	// (POST /api/channel/keys/{key_id}/remove)
+	HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request, keyId string)
+	// Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).
+	// (POST /api/channel/machine-credential)
+	HandleChannelMachineCredentialApiChannelMachineCredentialPost(w http.ResponseWriter, r *http.Request)
+	// Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).
+	// (POST /api/channel/member-credential)
+	HandleChannelMemberCredentialApiChannelMemberCredentialPost(w http.ResponseWriter, r *http.Request)
+	// Re-wake (soft refocus) every online member still on the old direct connection.
+	// (POST /api/channel/rewake-legacy)
+	HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.ResponseWriter, r *http.Request)
+	// Encrypted channel status: enforce mode, server key fingerprint, registered client keys, machine join states, members still on the old connection.
+	// (GET /api/channel/status)
+	HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request)
 	// List the chat stream (?with=<id>&limit=<n>; oldest→newest). Answers an OBJECT {messages, next_cursor}, never a bare array: next_cursor is opaque, send it back as cursor= for the next page, and its ABSENCE — not a short page — is the only 'nothing more' signal. Your unread backfill: unread=true returns the OLDEST unread addressed to you, judged against the per-sender watermark, and still marks nothing read. Narrow either side with sender= / recipient=. Search one line's messages with with=<id>&q=<text>: bodies, plus a reply card's question and answer (ASCII letters in any case; pages with cursor like the plain listing). Window by message id: start_id walks TOWARDS THE NEWEST, end_id TOWARDS THE OLDEST, both inclusive. The older before_ts + before_id cursor still works but is deprecated. Re-read specific messages by id: ids=<id>&ids=<id>. THIS ROUTE NEVER MARKS ANYTHING READ (T-48) — to mark a conversation read, call mark_read explicitly.
 	//
 	// PARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.
@@ -7031,6 +7226,9 @@ type ServerInterface interface {
 	// Onboard a machine: new warden member (id == machine id) + exec-token.
 	// (POST /api/machines)
 	HandleOnboardMachineApiMachinesPost(w http.ResponseWriter, r *http.Request)
+	// Join a new or reinstalled machine with a single-use join code, registering the key its channel TLS handshake proved.
+	// (POST /api/machines/channel-join)
+	HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseWriter, r *http.Request)
 	// Register the CALLER's own machine channel key and learn the server's identity key. One key per machine; a second, different key is refused and flagged.
 	// (POST /api/machines/channel-key)
 	HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w http.ResponseWriter, r *http.Request)
@@ -7040,6 +7238,9 @@ type ServerInterface interface {
 	// Read how long a machine credential is meant to live, in seconds. Names no target and returns the same answer to every caller; a warden polls it to know when to renew its own credential.
 	// (GET /api/machines/credential-policy)
 	HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet(w http.ResponseWriter, r *http.Request)
+	// Mint a new-machine install command pinning the station key and warden hashes, with a single-use join code (owner only).
+	// (POST /api/machines/install-command)
+	HandleMachineInstallCommandApiMachinesInstallCommandPost(w http.ResponseWriter, r *http.Request)
 	// Renew the CALLER's own machine credential. Takes no body and names no target — the machine acted on is the caller's verified sub, so one machine cannot renew another's.
 	// (POST /api/machines/renew-credential)
 	HandleRenewMachineCredentialApiMachinesRenewCredentialPost(w http.ResponseWriter, r *http.Request)
@@ -8198,6 +8399,184 @@ func (siw *ServerInterfaceWrapper) HandleChannelApiChannelGet(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleChannelApiChannelGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelEnforceApiChannelEnforcePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelEnforceApiChannelEnforcePost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelJoinFinishApiChannelJoinFinishPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelJoinFinishApiChannelJoinFinishPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelJoinStartApiChannelJoinStartPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelJoinStartApiChannelJoinStartPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelJoinStartApiChannelJoinStartPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelJoinStatusApiChannelJoinStatusGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelJoinStatusApiChannelJoinStatusGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelJoinStatusApiChannelJoinStatusGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key_id" -------------
+	var keyId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key_id", r.PathValue("key_id"), &keyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w, r, keyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "key_id" -------------
+	var keyId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "key_id", r.PathValue("key_id"), &keyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w, r, keyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelMachineCredentialApiChannelMachineCredentialPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelMachineCredentialApiChannelMachineCredentialPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelMachineCredentialApiChannelMachineCredentialPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelMemberCredentialApiChannelMemberCredentialPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelMemberCredentialApiChannelMemberCredentialPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelMemberCredentialApiChannelMemberCredentialPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelRewakeLegacyApiChannelRewakeLegacyPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelStatusApiChannelStatusGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelStatusApiChannelStatusGet(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9667,6 +10046,20 @@ func (siw *ServerInterfaceWrapper) HandleOnboardMachineApiMachinesPost(w http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// HandleChannelJoinApiMachinesChannelJoinPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelJoinApiMachinesChannelJoinPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost operation middleware
 func (siw *ServerInterfaceWrapper) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w http.ResponseWriter, r *http.Request) {
 
@@ -9700,6 +10093,20 @@ func (siw *ServerInterfaceWrapper) HandleMachineCredentialPolicyApiMachinesCrede
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleMachineInstallCommandApiMachinesInstallCommandPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleMachineInstallCommandApiMachinesInstallCommandPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleMachineInstallCommandApiMachinesInstallCommandPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13974,6 +14381,17 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/boot-sequence/{runtime_key}/reset", wrapper.HandleResetBootSequenceApiBootSequenceRuntimeKeyResetPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/bootstrap", wrapper.HandleBootstrapApiBootstrapPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel", wrapper.HandleChannelApiChannelGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/browser-key", wrapper.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/enforce", wrapper.HandleChannelEnforceApiChannelEnforcePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/finish", wrapper.HandleChannelJoinFinishApiChannelJoinFinishPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/start", wrapper.HandleChannelJoinStartApiChannelJoinStartPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel/join/status", wrapper.HandleChannelJoinStatusApiChannelJoinStatusGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/approve", wrapper.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/remove", wrapper.HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/machine-credential", wrapper.HandleChannelMachineCredentialApiChannelMachineCredentialPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/member-credential", wrapper.HandleChannelMemberCredentialApiChannelMemberCredentialPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/rewake-legacy", wrapper.HandleChannelRewakeLegacyApiChannelRewakeLegacyPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel/status", wrapper.HandleChannelStatusApiChannelStatusGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/chat", wrapper.HandleListChatApiChatGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/chat", wrapper.HandlePostChatApiChatPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/chat/attachment/{attachment_id}", wrapper.HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet)
@@ -14017,9 +14435,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lore/{entry_id}/state", wrapper.HandleSetLoreEntryStateApiLoreEntryIdStatePost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines", wrapper.HandleListMachinesApiMachinesGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines", wrapper.HandleOnboardMachineApiMachinesPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/channel-join", wrapper.HandleChannelJoinApiMachinesChannelJoinPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/channel-key", wrapper.HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/claim", wrapper.HandleClaimMachineTokenApiMachinesClaimPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines/credential-policy", wrapper.HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/install-command", wrapper.HandleMachineInstallCommandApiMachinesInstallCommandPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/renew-credential", wrapper.HandleRenewMachineCredentialApiMachinesRenewCredentialPost)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/machines/{machine_id}", wrapper.HandleUpdateMachineApiMachinesMachineIdPatch)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines/{machine_id}/boot-command", wrapper.HandleMachineBootCommandApiMachinesMachineIdBootCommandGet)

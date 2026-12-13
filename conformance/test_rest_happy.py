@@ -4111,6 +4111,58 @@ SKIPPED_HAPPY: dict[str, str] = {
         "mark for a second or removed key, and the idempotent re-registration in the "
         "server unit tests (channel_keys_test.go)."
     ),
+    "GET /api/channel/status": (
+        "covered by the auth matrix (admin_agent and owner 200) and its body by "
+        "the server unit tests (channel_enforce_test.go)."
+    ),
+    "POST /api/channel/enforce": (
+        "the positive face must arrive THROUGH the encrypted channel and revokes "
+        "every credential the harness holds; pinned in channel_enforce_test.go."
+    ),
+    "POST /api/channel/keys/{key_id}/remove": (
+        "needs a registered client key (warden identity); pinned in "
+        "channel_enforce_test.go."
+    ),
+    "POST /api/channel/join/start": (
+        "OPAQUE messages made from the password by a client library, then a "
+        "browser key waiting for approval; pinned in channel_join_test.go."
+    ),
+    "POST /api/channel/join/finish": (
+        "needs a live OPAQUE session from join/start; pinned in channel_join_test.go."
+    ),
+    "GET /api/channel/join/status": (
+        "only through the encrypted channel with a joined browser key, which httpx "
+        "cannot open; pinned in channel_join_test.go."
+    ),
+    "POST /api/channel/keys/{key_id}/approve": (
+        "only through the encrypted channel with a pending browser key to approve; "
+        "pinned in channel_join_test.go."
+    ),
+    "POST /api/channel/rewake-legacy": (
+        "needs online members on a live SSE connection; pinned in "
+        "channel_enforce_test.go."
+    ),
+    "POST /api/machines/channel-join": (
+        "redeemed only inside a join connection of the encrypted channel "
+        "(WebSocket carrying TLS 1.3, ALPN officraft-join/1), which httpx cannot "
+        "open; the positive face and its refusals are pinned in "
+        "api_machine_join_test.go."
+    ),
+    "POST /api/machines/install-command": (
+        "its 200 face is the auth matrix owner cell; the command text, the "
+        "hashes and the join it authorises are pinned in api_machine_join_test.go."
+    ),
+    "POST /api/channel/machine-credential": (
+        "issued only through the encrypted channel (WebSocket carrying TLS 1.3 "
+        "with a registered machine key), which httpx cannot open; the positive "
+        "face and the direct/browser/revoked/conflict refusals are pinned in the "
+        "server unit tests (channel_credentials_test.go)."
+    ),
+    "POST /api/channel/member-credential": (
+        "issued only through the encrypted channel, which httpx cannot open; the "
+        "positive face and the not-on-this-machine refusal are pinned in the "
+        "server unit tests (channel_credentials_test.go)."
+    ),
     "GET /api/channel": (
         "WebSocket upgrade carrying TLS 1.3, not an HTTP JSON face; its plain-GET "
         "426 is pinned in the auth matrix public table and the channel behaviour "

@@ -1,0 +1,467 @@
+package main
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"ocserverd/txguard"
+)
+
+const (
+	// Turned ON by the owner (POST /api/channel/enforce) or the host CLI; turned
+	// OFF only by the host CLI. 🔴 Keep it out of GET/PATCH /api/settings: a page
+	// served to the browser could otherwise switch the protection off.
+	settingChannelEnforce = "transport.channel_enforce"
+	// Keys dropped from the token ring when enforce mode was turned on, kept so
+	// share links signed under them keep verifying.
+	settingShareRetainedKeys = "auth.share_retained_keys"
+
+	// A running serve follows the host CLI within this long; the API switch
+	// updates the cache at once.
+	channelEnforceRecheck = 2 * time.Second
+
+	channelRequiredCode = "channel_required"
+	channelRequiredMsg  = "this station only accepts requests through the encrypted channel"
+)
+
+func loadShareRetainedKeys(d *DAL) ([]signingKey, error) {
+	raw, err := d.GetSetting(settingShareRetainedKeys)
+	if err != nil || raw == nil || *raw == "" {
+		return nil, err
+	}
+	var stored []storedKey
+	if err := json.Unmarshal([]byte(*raw), &stored); err != nil {
+		return nil, fmt.Errorf("settings %s: not valid JSON: %v", settingShareRetainedKeys, err)
+	}
+	out := make([]signingKey, 0, len(stored))
+	for _, s := range stored {
+		key, err := base64.RawURLEncoding.DecodeString(s.Key)
+		if err != nil || len(key) == 0 || s.ID == "" {
+			return nil, fmt.Errorf("settings %s: key %q is not valid", settingShareRetainedKeys, s.ID)
+		}
+		out = append(out, signingKey{ID: s.ID, Key: key, CreatedTS: s.CreatedTS})
+	}
+	return out, nil
+}
+
+func (k *keyring) shareVerifySecrets() [][]byte {
+	out := k.verifySecrets()
+	k.mu.RLock()
+	defer k.mu.RUnlock()
+	for _, key := range k.shareOnly {
+		out = append(out, key.Key)
+	}
+	return out
+}
+
+func storedKeysJSON(keys []signingKey) (string, error) {
+	stored := make([]storedKey, 0, len(keys))
+	for _, key := range keys {
+		stored = append(stored, storedKey{ID: key.ID, Key: base64.RawURLEncoding.EncodeToString(key.Key), CreatedTS: key.CreatedTS})
+	}
+	blob, err := json.Marshal(stored)
+	return string(blob), err
+}
+
+// enableChannelEnforce writes the switch, a fresh signing key, and the removal
+// of every other key in ONE transaction: enforce on with the old keys still
+// verifying would leave every leaked credential alive behind the switch.
+func (k *keyring) enableChannelEnforce(d *DAL) error {
+	key, err := newSigningKeyBytes()
+	if err != nil {
+		return err
+	}
+	id, err := newKeyID()
+	if err != nil {
+		return err
+	}
+	k.writeMu.Lock()
+	defer k.writeMu.Unlock()
+	keys, _ := k.current()
+	k.mu.RLock()
+	retained := append([]signingKey(nil), k.shareOnly...)
+	k.mu.RUnlock()
+	seen := map[string]bool{}
+	for _, r := range retained {
+		seen[r.ID] = true
+	}
+	for _, old := range keys {
+		if !seen[old.ID] {
+			retained = append(retained, old)
+		}
+	}
+	next := []signingKey{{ID: id, Key: key, CreatedTS: nowSecs()}}
+	ringJSON, err := storedKeysJSON(next)
+	if err != nil {
+		return err
+	}
+	retainedJSON, err := storedKeysJSON(retained)
+	if err != nil {
+		return err
+	}
+	if err := d.inTx(func(tx *writeTx) error {
+		if err := putSettingOn(tx, settingJWTKeys, ringJSON); err != nil {
+			return err
+		}
+		if err := putSettingOn(tx, settingJWTActiveKeyID, id); err != nil {
+			return err
+		}
+		if err := putSettingOn(tx, settingShareRetainedKeys, retainedJSON); err != nil {
+			return err
+		}
+		return putSettingOn(tx, settingChannelEnforce, "true")
+	}); err != nil {
+		return err
+	}
+	k.mu.Lock()
+	k.keys, k.activeID, k.shareOnly = next, id, retained
+	k.mu.Unlock()
+	return nil
+}
+
+func readChannelEnforce(d *DAL) (bool, error) {
+	v, err := d.GetSetting(settingChannelEnforce)
+	if err != nil {
+		return false, err
+	}
+	return v != nil && *v == "true", nil
+}
+
+type channelEnforceState struct {
+	dal  *DAL
+	keys *keyring
+
+	mu     txguard.Mutex
+	on     bool
+	readAt time.Time
+}
+
+func newChannelEnforceState(d *DAL, keys *keyring) *channelEnforceState {
+	return &channelEnforceState{dal: d, keys: keys}
+}
+
+func (e *channelEnforceState) enabled() bool {
+	e.mu.Lock()
+	on, readAt := e.on, e.readAt
+	e.mu.Unlock()
+	if !readAt.IsZero() && time.Since(readAt) < channelEnforceRecheck {
+		return on
+	}
+	next, err := readChannelEnforce(e.dal)
+	if err != nil {
+		// Keep the last known answer: a read failure must neither open a station
+		// that was closed nor close one that was open.
+		return on
+	}
+	if next && !on && !readAt.IsZero() && e.keys != nil {
+		// Switched on by the host CLI, which rotated the ring in the database: pick
+		// up the new ring now, or the old credentials keep verifying until restart.
+		if fresh, err := loadKeyring(e.dal, nil); err == nil {
+			fresh.mu.RLock()
+			keys, active, retained := fresh.keys, fresh.activeID, fresh.shareOnly
+			fresh.mu.RUnlock()
+			e.keys.mu.Lock()
+			e.keys.keys, e.keys.activeID, e.keys.shareOnly = keys, active, retained
+			e.keys.mu.Unlock()
+		}
+	}
+	e.set(next)
+	return next
+}
+
+func (e *channelEnforceState) set(on bool) {
+	e.mu.Lock()
+	e.on, e.readAt = on, time.Now()
+	e.mu.Unlock()
+}
+
+// directAllowedUnderEnforce is the complete list of what a direct (not
+// through the channel) request may still reach while enforce mode is on.
+// Everything on it carries no credential or carries its own (share sig,
+// webhook secret, first-run claim code).
+func directAllowedUnderEnforce(r *http.Request) bool {
+	p := r.URL.Path
+	switch r.Method + " " + p {
+	case "GET /api/channel",
+		"GET /health", "GET /version", "GET /api/health", "GET /api/version",
+		"GET /api/warden/binary", "GET /api/agent/binary",
+		"POST /in",
+		"GET /api/auth/status", "POST /api/auth/activate",
+		// Password join (OPAQUE): they carry OPAQUE messages and a payload sealed
+		// under the session key, never the password.
+		"POST /api/channel/join/start", "POST /api/channel/join/finish":
+		return true
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	if isShareSigPath(p) {
+		// Only the anonymous signature read; the same route with a bearer token is
+		// an ordinary credentialed request.
+		return extractToken(r) == "" && r.URL.Query().Get("sig") != ""
+	}
+	// The console's static files (index.html, /assets/*, sw.js, wasm). The old
+	// install script is NOT on the list: it has no hash pinning.
+	return !strings.HasPrefix(p, "/api/") && p != "/install.sh"
+}
+
+func isShareSigPath(p string) bool {
+	if p == "/api/diff" {
+		return true
+	}
+	rest, ok := strings.CutPrefix(p, "/api/chat/attachment/")
+	return ok && rest != "" && !strings.Contains(rest, "/")
+}
+
+func channelEnforceGate(st *channelEnforceState, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, joining := channelJoinPeerFrom(r)
+		if requestViaChannel(r) || joining || directAllowedUnderEnforce(r) || !st.enabled() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		status := http.StatusForbidden
+		if r.URL.Path == "/api/events" {
+			// Every released ocagent listen ends itself only on 409; anything else
+			// makes an old listener retry forever.
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]map[string]string{
+			"error": {"code": channelRequiredCode, "message": channelRequiredMsg},
+		})
+	})
+}
+
+func (s *apiServer) channelEnforceOn() bool {
+	if s.channelEnforce != nil {
+		return s.channelEnforce.enabled()
+	}
+	on, _ := readChannelEnforce(s.dal)
+	return on
+}
+
+func (s *apiServer) channelStatus() (channelStatusDTO, error) {
+	out := channelStatusDTO{
+		Enforce:         s.channelEnforceOn(),
+		Keys:            []channelClientKeyDTO{},
+		Machines:        []channelMachineStateDTO{},
+		LegacyMemberIDs: []string{},
+	}
+	if s.channelID != nil {
+		fp := channelKeyFingerprint(s.channelID.spki)
+		out.ServerFingerprint = &fp
+	}
+	if err := s.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
+		return out, err
+	}
+	keys, err := s.dal.ListChannelClientKeys()
+	if err != nil {
+		return out, err
+	}
+	for _, k := range keys {
+		dto := channelClientKeyDTO{
+			KeyID: k.ID, Kind: k.Kind, Label: k.Label, Status: k.Status,
+			Fingerprint: channelKeyFingerprint(k.PublicKey),
+			CreatedTS:   k.CreatedTS, LastSeenTS: k.LastSeenTS,
+		}
+		if k.Status == channelKeyStatusPending {
+			dto.ConfirmationCode = s.joinCodeFor(k.ID)
+		}
+		if k.MachineID != "" {
+			mid := k.MachineID
+			dto.MachineID = &mid
+		}
+		out.Keys = append(out.Keys, dto)
+	}
+	members, err := s.dal.ListMembers()
+	if err != nil {
+		return out, err
+	}
+	for _, m := range members {
+		if m.RosterStatus != RosterStatusActive {
+			continue
+		}
+		if m.Kind == machineKind {
+			state, err := s.machineChannelState(m.ID)
+			if err != nil {
+				return out, err
+			}
+			out.Machines = append(out.Machines, channelMachineStateDTO{MachineID: m.ID, State: state})
+			continue
+		}
+		if s.memberOnLegacyConnection(m.ID) {
+			out.LegacyMemberIDs = append(out.LegacyMemberIDs, m.ID)
+		}
+	}
+	return out, nil
+}
+
+func (s *apiServer) machineChannelState(machineID string) (string, error) {
+	conflict, err := s.dal.GetChannelKeyConflict(machineID)
+	if err != nil {
+		return "", err
+	}
+	if conflict != nil {
+		return "conflict", nil
+	}
+	live, err := s.dal.LiveMachineChannelKey(machineID)
+	if err != nil {
+		return "", err
+	}
+	if live != nil {
+		return "joined", nil
+	}
+	return "not_joined", nil
+}
+
+func (s *apiServer) memberOnLegacyConnection(memberID string) bool {
+	if s.hub == nil || !s.hub.IsOnline(memberID) {
+		return false
+	}
+	obs, ok := lastTransportOf(memberID)
+	return ok && !obs.ViaChannel
+}
+
+func (s *apiServer) HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request) {
+	st, err := s.channelStatus()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWriter, r *http.Request) {
+	if !requestViaChannel(r) {
+		writeError(w, http.StatusConflict, "turn enforce mode on from a browser that has joined the encrypted channel, "+
+			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out")
+		return
+	}
+	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
+		internalError(w, err)
+		return
+	}
+	if s.channelEnforce != nil {
+		s.channelEnforce.set(true)
+	}
+	now := time.Now().Unix()
+	token, err := mintJWT(wireOwnerID, "owner", s.ownerTokenTTL, s.keys.signingSecret(), now, "")
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true, Token: token, ExpiresIn: s.ownerTokenTTL})
+}
+
+func (s *apiServer) HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request, keyId string) {
+	found, err := s.dal.SetChannelClientKeyStatus(keyId, channelKeyStatusRevoked)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "no channel client key "+keyId)
+		return
+	}
+	s.HandleChannelStatusApiChannelStatusGet(w, r)
+}
+
+func (s *apiServer) HandleChannelRewakeLegacyApiChannelRewakeLegacyPost(w http.ResponseWriter, r *http.Request) {
+	st, err := s.channelStatus()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	out := channelRewakeResultDTO{Results: []channelRewakeEntryDTO{}}
+	for _, id := range st.LegacyMemberIDs {
+		// The very same per-member refocus, so its refusals (already refocusing,
+		// not wanted online) stay its own.
+		rec := newLoopbackRecorder()
+		s.HandleRefocusMemberApiMembersMemberIdRefocusPost(rec, r, id)
+		entry := channelRewakeEntryDTO{MemberID: id, OK: rec.status < 300}
+		if !entry.OK {
+			var env struct {
+				Error struct {
+					Message string `json:"message"`
+				} `json:"error"`
+			}
+			msg := strings.TrimSpace(rec.body.String())
+			if json.Unmarshal(rec.body.Bytes(), &env) == nil && env.Error.Message != "" {
+				msg = env.Error.Message
+			}
+			entry.Message = &msg
+		}
+		out.Results = append(out.Results, entry)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
+  (no argument)  show whether enforce mode is on
+  on             accept only the encrypted channel: every credential issued before
+                 now stops working and non-channel connections are refused
+                 (share links keep working); the console can do this too
+  off            accept old direct connections again; credentials that stopped
+                 working when it was turned on stay invalid (only here, not in the console)
+Like every ocserverd subcommand it acts on the station whose configuration it
+reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
+OC_CONFIG to this station's configuration file.`
+
+// cmdChannelEnforce: the host-side switch. `on` does exactly what the API
+// does; `off` exists only here.
+func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) int {
+	action := "status"
+	switch {
+	case len(args) == 0:
+	case len(args) == 1 && (args[0] == "on" || args[0] == "off"):
+		action = args[0]
+	case len(args) == 1 && (args[0] == "--help" || args[0] == "-h" || args[0] == "help"):
+		fmt.Fprintln(out, channelEnforceHelp)
+		return 0
+	default:
+		fmt.Fprintln(out, "[ocserverd] usage: ocserverd channel-enforce [on | off]")
+		return 2
+	}
+	d, auth, done, rc := openAuthDAL("channel-enforce", env, out)
+	defer done()
+	if rc != 0 {
+		return rc
+	}
+	switch action {
+	case "on":
+		kr, err := loadKeyring(d, auth.secret)
+		if err != nil {
+			fmt.Fprintf(out, "[ocserverd] FATAL: load signing keys: %v\n", err)
+			return 1
+		}
+		if err := kr.enableChannelEnforce(d); err != nil {
+			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode on: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(out, "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)")
+		return 0
+	case "off":
+		if err := d.PutSetting(settingChannelEnforce, "false"); err != nil {
+			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode off: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(out, "[ocserverd] channel-enforce: off — direct connections are accepted again alongside the encrypted channel")
+		return 0
+	}
+	on, err := readChannelEnforce(d)
+	if err != nil {
+		fmt.Fprintf(out, "[ocserverd] FATAL: read %s: %v\n", settingChannelEnforce, err)
+		return 1
+	}
+	state := "off"
+	if on {
+		state = "on"
+	}
+	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", state)
+	return 0
+}

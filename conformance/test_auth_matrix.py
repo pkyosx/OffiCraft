@@ -1407,6 +1407,30 @@ MATRIX: dict[str, Route] = {
             "agent_other": 403,
         },
     ),
+    # Owner only (MCP-excluded): the join code it mints lets a machine join the
+    # encrypted channel. Enforce is off in the harness, so the owner's direct
+    # request is the 200; the under-enforce refusal is in api_machine_join_test.go.
+    "POST /api/machines/install-command": Route(
+        requires="owner", body={"display_name": "conformance install-command"},
+    ),
+    "GET /api/channel/status": Route(requires="admin_agent"),
+    # Owner personal security (MCP-excluded). The owner face is a DIRECT request,
+    # which the handler refuses 409 — see DEGRADED: turning it on for real would
+    # revoke every credential this harness holds.
+    "POST /api/channel/enforce": Route(requires="owner", overrides={"owner": 409}),
+    "POST /api/channel/keys/{key_id}/remove": Route(
+        requires="owner",
+        path="/api/channel/keys/ck-no-such-key/remove",
+        overrides={"owner": 404},
+    ),
+    # Owner and channel-only: the owner face is a DIRECT request, refused 409
+    # before the key is looked up.
+    "POST /api/channel/keys/{key_id}/approve": Route(
+        requires="owner",
+        path="/api/channel/keys/ck-no-such-key/approve",
+        overrides={"owner": 409},
+    ),
+    "POST /api/channel/rewake-legacy": Route(requires="owner"),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(
         # DEGRADED positive faces: unknown machine id → 404 (resolve runs
         # AFTER the admin_agent choke, BEFORE the host subprocess) — never
@@ -2429,6 +2453,16 @@ DEGRADED: dict[str, str] = {
         "a WebAuthn authenticator. The ceremony is pinned in the server unit "
         "tests (api_auth_passkey_test.go)."
     ),
+    "POST /api/channel/enforce": (
+        "owner face is a direct (non-channel) request, refused 409 by design: a "
+        "real switch-on revokes every credential this harness holds. The switch, "
+        "the key rotation and the direct-request refusal are pinned in the server "
+        "unit tests (channel_enforce_test.go)."
+    ),
+    "POST /api/channel/keys/{key_id}/remove": (
+        "owner face probed with an unknown key id (404): registering a key needs a "
+        "warden identity. The revoke is pinned in channel_enforce_test.go."
+    ),
     "DELETE /api/auth/passkeys/{passkey_id}": (
         "owner face probed with an unknown passkey id (404): registering one "
         "needs a WebAuthn authenticator. The delete and its effect on sign-in "
@@ -2665,6 +2699,21 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # (channel_gateway_test.go): a black-box client would need WebSocket
     # framing and TLS over it, which httpx does not do.
     "GET /api/channel": ("/api/channel", 426),
+    # Password join (OPAQUE): an empty body is a 422 before any OPAQUE work; the
+    # status poll answers 409 to a direct request. The protocol is pinned in the
+    # Go tests (channel_join_test.go).
+    "POST /api/channel/join/start": ("/api/channel/join/start", 422),
+    "POST /api/channel/join/finish": ("/api/channel/join/finish", 422),
+    "GET /api/channel/join/status": ("/api/channel/join/status", 409),
+    # credential issue authenticated by the channel's client key, not a bearer:
+    # a direct request is refused 403 whatever it carries. The channel-side
+    # faces are pinned in channel_credentials_test.go.
+    "POST /api/channel/machine-credential": ("/api/channel/machine-credential", 403),
+    "POST /api/channel/member-credential": ("/api/channel/member-credential", 403),
+    # join-code redemption is only accepted inside a join connection of the
+    # channel (TLS ALPN officraft-join/1); a direct request is 403 whatever it
+    # carries. The channel-side faces are pinned in api_machine_join_test.go.
+    "POST /api/machines/channel-join": ("/api/machines/channel-join", 403),
 }
 
 

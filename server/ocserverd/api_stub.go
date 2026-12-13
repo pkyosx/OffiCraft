@@ -31,7 +31,9 @@ type apiServer struct {
 	// first one finishes.
 	serverDisk atomic.Pointer[serverDiskSample]
 
-	machineClaims     *machineClaimStore
+	machineClaims *machineClaimStore
+	// Join codes of the channel install command; never redeemable as claim codes.
+	channelJoinCodes  *machineClaimStore
 	passkeyCeremonies *passkeyCeremonyStore
 	runtimeLogins     *runtimeLoginStore
 	runtimeUpgrades   *runtimeUpgradeStore
@@ -80,6 +82,9 @@ type apiServer struct {
 	totpLastStep int64
 
 	loginThrottle credentialThrottle
+	// joinThrottle is the password join's own pool (channel_join.go), so
+	// junk join requests cannot make the Owner's logins 429.
+	joinThrottle credentialThrottle
 
 	credentialFailureFloor time.Duration
 
@@ -204,7 +209,13 @@ type apiServer struct {
 	// channelID and channel are nil until serve loads the identity key; the
 	// channel entry and the machine key registration then answer 503.
 	channelID *channelIdentity
-	channel   *channelGateway
+	// channelJoin is nil until serve loads the OPAQUE key material
+	// (channel_join.go); password join answers 503 without it.
+	channelJoin *channelJoinState
+	channel     *channelGateway
+	// channelEnforce is nil when the handler was not built by buildAPIHandler
+	// (tests); readers then go to the database.
+	channelEnforce *channelEnforceState
 	// ocwardenFS is a test seam (nil in production → the server platform's
 	// bindist). The EXEC seam is the package-level runOcwarden var — do not add
 	// a second one here.

@@ -20,6 +20,7 @@ subcommands:
   mfa-disable          clear the owner's TOTP second factor (lost-authenticator recovery)
   passkey-reset        delete every owner passkey (lost-passkey recovery; no restart needed)
   login-link           [--base-url URL] | enable | disable: mint a one-time 10-minute owner login link (exit 3 while disabled)
+  channel-enforce      [on | off]: show, turn on, or turn off encrypted-channel enforce mode (on and off both work here; the console can only turn it on)
   migration-lock       --write / --check server/ocserverd/migration.lock (run from that directory)
   theme-name-verdicts  <cases.json> <verdicts.json>: this side of the Go/TS theme-name parity check
   nav-icon-keys        prints the Go nav-icon allowlist for the frontend parity test

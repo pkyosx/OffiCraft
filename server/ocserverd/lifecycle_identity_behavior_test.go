@@ -541,6 +541,20 @@ const reflectKindIsNotAMemberKind = "this compares the reflect.Kind of a Go type
 // The fix applied here was to put the predicate back where the scanners can see
 // it (at each call site) and re-register it, not to widen the scanners.
 var identityGateLedger = map[string]string{
+	"channel_join.go :: HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost :: k.Kind != channelKeyKindBrowser": "" +
+		"not a member kind at all: the channel client key's own kind; only a browser " +
+		"that joined by password waits for approval.",
+	"api_channel_credentials.go :: memberRunsOn :: m.Kind == machineKind": "" +
+		"machine-vs-person, not staff-vs-outsource: a member credential is never " +
+		"issued for a warden id (that is the machine-credential route); staff and " +
+		"outsource members go down the same path and get the same mint.",
+	"channel_enforce.go :: channelStatus :: Kind: k.Kind": "" +
+		"not a member kind at all: the channel client key's own kind (machine or " +
+		"browser) copied onto its DTO.",
+	"channel_enforce.go :: channelStatus :: m.Kind == machineKind": "" +
+		"machine-vs-person, not staff-vs-outsource: a warden row gets a join state, " +
+		"every other member (staff and outsource alike, same path) is checked for " +
+		"the old direct connection.",
 	"api_chat_suggested_replies.go :: hasChatSuggestedReplies :: m.Kind != machineKind": "" +
 		"not a staff/outsource difference: both kinds get the same list and the same " +
 		"path (owner c-85e6f1d4a233). Only a warden is refused, because it has no chat " +
@@ -1150,6 +1164,9 @@ var identityGateLedger = map[string]string{
 	"api_machines.go :: HandleOnboardMachineApiMachinesPost :: Kind: machineKind": "" +
 		"onboarding a machine mints its warden member row. The one place a warden row " +
 		"is created outside the seed.",
+	"api_machine_join.go :: HandleMachineInstallCommandApiMachinesInstallCommandPost :: Kind: machineKind": "" +
+		"the channel install command for a new machine mints its warden member row, " +
+		"the same row onboarding creates.",
 	"api_roles.go :: HandleCreateRoleApiRolesPost :: Kind: KindStaff": "" +
 		"role creation names the kind its members will be hired as; roles are a staff " +
 		"concept (a worker's shape comes from its task manual instead).",
