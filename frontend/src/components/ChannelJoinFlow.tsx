@@ -134,9 +134,13 @@ export function ChannelJoinFlow({
     <div className="login" data-testid="channel-join">
       <form className="login__card" onSubmit={(e) => void submit(e)}>
         <div className="login__hint channel-join__title" role="heading" aria-level={1}>{j.title}</div>
-        {ready && !ready.passwordJoinAvailable ? (
+        {ready?.passwordJoinDisabled ? (
+          // The instructions promise that a sign-in joins, which does not
+          // hold while the station's key material is unusable.
+          <div className="login__hint">{j.disabled}</div>
+        ) : ready && !ready.passwordJoinAvailable ? (
           <>
-            <div className="login__hint">{ready.passwordJoinDisabled ? j.disabled : j.noRecord}</div>
+            <div className="login__hint">{j.noRecord}</div>
             <div className="login__hint">{instructions}</div>
           </>
         ) : (
