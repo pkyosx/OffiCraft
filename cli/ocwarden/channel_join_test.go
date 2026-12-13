@@ -10,6 +10,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"io"
@@ -212,11 +213,12 @@ func TestJoinTLSConfigComparesTheWholeKeyDigestAndWantsTheJoinProtocol(t *testin
 }
 
 func TestParseInstallArgs(t *testing.T) {
-	a, err := parseInstallArgs([]string{"--force", "--base", "https://s.example", "--server-key=abc", "--join-code", "c"})
+	noEnv := func(string) string { return "" }
+	a, err := parseInstallArgs([]string{"--force", "--base", "https://s.example", "--server-key=abc", "--join-code", "c"}, noEnv)
 	if err != nil || !a.force || a.base != "https://s.example" || a.serverKey != "abc" || a.joinCode != "c" {
 		t.Errorf("full form: %+v %v", a, err)
 	}
-	if a, err := parseInstallArgs([]string{"--force"}); err != nil || !a.force || a.joinCode != "" {
+	if a, err := parseInstallArgs([]string{"--force"}, noEnv); err != nil || !a.force || a.joinCode != "" {
 		t.Errorf("classic form: %+v %v", a, err)
 	}
 	for _, args := range [][]string{
@@ -225,8 +227,39 @@ func TestParseInstallArgs(t *testing.T) {
 		{"--join-code"},
 		{"--bogus", "x"},
 	} {
-		if _, err := parseInstallArgs(args); err == nil {
+		if _, err := parseInstallArgs(args, noEnv); err == nil {
 			t.Errorf("parseInstallArgs(%q): want an error", args)
 		}
 	}
+}
+
+// The install after a successful join builds the real host seam, which a test
+// binary must never reach (see hostSeam), so the station here answers no
+// credential: what is observed is that the code from the environment is what
+// reached the station.
+func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
+	st := newFakeJoinStation(t, `{}`)
+	env := func(k string) string {
+		return map[string]string{"HOME": t.TempDir(), "OC_JOIN_CODE": "code-from-env"}[k]
+	}
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki))}, env, &out)
+	<-st.done
+	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-from-env","label":"`+hostnameForTest(t)+`"}` {
+		t.Errorf("station received %q", body)
+	}
+	want := "[ocwarden install] FATAL: joining the station failed: the station answered no usable credential\n" +
+		"[ocwarden install] Get a fresh install command from the console (Monitor › Machines) and run it again; a join code works once, for 10 minutes.\n"
+	if rc != 1 || out.String() != want {
+		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+}
+
+func hostnameForTest(t *testing.T) string {
+	t.Helper()
+	h, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
 }

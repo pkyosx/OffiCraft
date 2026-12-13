@@ -621,7 +621,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "install":
-			if args, err := parseInstallArgs(argv[1:]); err == nil && args.joinCode != "" {
+			if args, err := parseInstallArgs(argv[1:], env); err == nil && args.joinCode != "" {
 				return installWithJoin(env, out, args)
 			} else if err != nil && (hasFlagPrefix(argv[1:], "--join-code") || hasFlagPrefix(argv[1:], "--server-key") || hasFlagPrefix(argv[1:], "--base")) {
 				fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n", err)

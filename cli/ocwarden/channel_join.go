@@ -49,7 +49,10 @@ type installArgs struct {
 	joinCode  string
 }
 
-func parseInstallArgs(args []string) (installArgs, error) {
+// The join code may come as OC_JOIN_CODE instead of --join-code, the way
+// OC_TOKEN carries the classic install's credential: a process's arguments are
+// readable by every account on the host, its environment is not.
+func parseInstallArgs(args []string, env func(string) string) (installArgs, error) {
 	var a installArgs
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
@@ -81,6 +84,9 @@ func parseInstallArgs(args []string) (installArgs, error) {
 		}
 		*dst = val
 	}
+	if a.joinCode == "" {
+		a.joinCode = env("OC_JOIN_CODE")
+	}
 	set := 0
 	for _, v := range []string{a.base, a.serverKey, a.joinCode} {
 		if v != "" {
@@ -88,7 +94,7 @@ func parseInstallArgs(args []string) (installArgs, error) {
 		}
 	}
 	if set != 0 && set != 3 {
-		return a, errors.New("--base, --server-key and --join-code go together (copy the whole install command)")
+		return a, errors.New("--base, --server-key and --join-code (or OC_JOIN_CODE) go together (copy the whole install command)")
 	}
 	return a, nil
 }
