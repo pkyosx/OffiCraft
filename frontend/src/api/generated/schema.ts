@@ -1749,7 +1749,7 @@ export interface paths {
         put?: never;
         /**
          * Join a new or reinstalled machine with a single-use join code, registering the key its channel TLS handshake proved.
-         * @description - Reachable ONLY inside a join connection of the encrypted channel: a TLS 1.3 session inside the `/api/channel` WebSocket that negotiated the ALPN protocol `officraft-join/1`. Only there may the client present a key the station does not know yet, and such a connection can reach nothing but this route. A direct request, or one on an ordinary channel connection, is refused with 409.
+         * @description - Reachable ONLY inside a join connection of the encrypted channel: a TLS 1.3 session inside the `/api/channel` WebSocket that negotiated the ALPN protocol `officraft-join/1`. Only there may the client present a key the station does not know yet, and such a connection can reach nothing but this route. A direct request, or one on an ordinary channel connection, is refused with 409; while enforce mode is on, a direct request is refused earlier with 403 `channel_required`.
          *     - PUBLIC at the HTTP layer: the single-use join code from `POST /api/machines/install-command` is the gate. Unknown, expired and already used codes get one 401 message.
          *     - Registers the client key the TLS handshake proved as the machine's only active channel key. Every earlier key of that machine is revoked and its two-keys conflict mark is cleared: the join code is the Owner's explicit decision to (re)install it.
          *     - Answers a fresh machine (warden) credential, the same mint as `POST /api/machines/claim`.
@@ -1772,7 +1772,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).
-         * @description - Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409; a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.
+         * @description - Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.
          *     - Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.
          *     - Answers a fresh machine (warden) credential for that machine: same claims and lifetime as `POST /api/machines/renew-credential`. Takes no body; the machine is the channel peer, never a parameter.
          */
@@ -1794,7 +1794,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).
-         * @description - Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409; a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.
+         * @description - Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.
          *     - Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.
          *     - Answers a fresh credential for `member_id`, with the same claims and lifetime as the start command carries, only when that member is on the roster, wanted online, and placed on the calling machine (its warden target or its last confirmed session is that machine); otherwise 403. Used by the warden's local entry to keep members that were already running when enforce mode was turned on.
          */

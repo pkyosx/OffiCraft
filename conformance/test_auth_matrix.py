@@ -2471,8 +2471,11 @@ DEGRADED: dict[str, str] = {
         "unit tests (channel_enforce_test.go)."
     ),
     "POST /api/channel/keys/{key_id}/remove": (
-        "owner face probed with an unknown key id (404): registering a key needs a "
-        "warden identity. The revoke is pinned in channel_enforce_test.go."
+        "owner face probed with an unknown key id (404), so this row revokes "
+        "nothing that a later row presents. The positive face (an owner-registered "
+        "browser key removed and listed as revoked) is in test_rest_happy.py; that "
+        "the removed key no longer opens the channel is pinned in "
+        "channel_enforce_test.go."
     ),
     "DELETE /api/auth/passkeys/{passkey_id}": (
         "owner face probed with an unknown passkey id (404): registering one "
