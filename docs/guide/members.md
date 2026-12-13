@@ -41,12 +41,12 @@ In "Office", click a member's avatar to open the member details.
 
 Measured in December 2026 on one multi-step purchasing task in OffiCraft: compare three quotes, ask the Owner to choose, ask a colleague for the delivery date, and draft a purchase request. Each setting was run only 3 times, so treat the results as a trend, not a guarantee. A newer model version may behave differently. "Works" means the member finished every check in at least 2 of the 3 runs.
 
-| Model (version) | Lowest effort that works | Result at that effort |
+| Model (version) | Recommended effort | Result at that effort |
 | --- | --- | --- |
 | Codex sol (gpt-6.2-sol) | Low | Every check in 3 of 3 runs |
 | Claude Opus 5.5 (claude-opus-5-5) | Low | Every check in 3 of 3 runs |
 | Claude Sonnet 5.5 (claude-sonnet-5-5) | Medium | Every check in 3 of 3 runs |
-| Codex luna (gpt-6-luna) | Medium | Every check in 3 of 3 runs, but each run took 11 to 15 minutes; the settings above took about 4 to 5 minutes |
+| Codex luna (gpt-6-luna) | Max | Every check in 3 of 3 runs, each run 17 to 29 minutes; the settings above took about 4 to 5 minutes. Medium also finished 3 of 3 (11 to 15 minutes per run); High finished 0 of 3 |
 | Claude Haiku 5.5 (claude-haiku-5-5) | None | Never finished every check at any effort; usually worked without opening a task |
 
 Not measured: Codex astra and terra, and Claude Fable.
