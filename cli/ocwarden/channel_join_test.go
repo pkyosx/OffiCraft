@@ -222,6 +222,11 @@ func TestParseInstallArgs(t *testing.T) {
 	if a, err := parseInstallArgs([]string{"--force"}, noEnv); err != nil || !a.force || a.joinCode != "" {
 		t.Errorf("classic form: %+v %v", a, err)
 	}
+	staleEnv := func(k string) string { return map[string]string{"OC_JOIN_CODE": "stale"}[k] }
+	a, err = parseInstallArgs([]string{"--force", "--base", "https://s.example", "--server-key", "abc", "--join-code", "fresh"}, staleEnv)
+	if want := (installArgs{force: true, base: "https://s.example", serverKey: "abc", joinCode: "fresh"}); err != nil || a != want {
+		t.Errorf("flag and OC_JOIN_CODE both set: got %+v %v, want %+v (the flag)", a, err, want)
+	}
 	for _, args := range [][]string{
 		{"--join-code", "c"},
 		{"--base", "https://s", "--join-code", "c"},
