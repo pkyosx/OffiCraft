@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -9,6 +10,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -47,12 +49,30 @@ func encodeTestPublicKey(t *testing.T, pub any) string {
 	return base64.StdEncoding.EncodeToString(spki)
 }
 
+// The public half of the P-256 identity whose private scalar is 32 bytes of
+// 0x11, computed with openssl outside this code:
+// asn1parse -genconf (ECPrivateKey, priv 11…11) | openssl pkey -pubout -outform DER | base64
+const testChannelServerPublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA=="
+
 // channelStack is revokeStack plus a loaded server identity.
 func channelStack(t *testing.T) *apiServer {
 	t.Helper()
 	_, _, api := revokeStack(t)
-	id, err := loadOrCreateChannelIdentity(filepath.Join(t.TempDir(), channelIdentityFileName),
-		func() (bool, error) { return true, nil })
+	// Built here rather than committed as PEM: the secret scan flags any PEM
+	// private key, and a low-entropy scalar shows this is not a real one.
+	key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), bytes.Repeat([]byte{0x11}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), channelIdentityFileName)
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := loadOrCreateChannelIdentity(path, func() (bool, error) { return false, nil })
 	if err != nil {
 		t.Fatalf("identity: %v", err)
 	}
@@ -112,7 +132,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		want := channelKeyRegisterResultDTO{
 			KeyID:           first.KeyID,
 			MachineID:       "m-box",
-			ServerPublicKey: base64.StdEncoding.EncodeToString(api.channelID.spki),
+			ServerPublicKey: testChannelServerPublicKey,
 			Status:          "active",
 		}
 		if first != want {
@@ -306,7 +326,6 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			"m-p384":    newTestECDSAKey(t, elliptic.P384()),
 			"m-p521":    newTestECDSAKey(t, elliptic.P521()),
 		}
-		serverKey := base64.StdEncoding.EncodeToString(api.channelID.spki)
 		keyIDShape := regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 		for machine, key := range keys {
 			tok := putTestWarden(t, api, machine)
@@ -319,7 +338,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			if !keyIDShape.MatchString(keyID) {
 				t.Errorf("%s: key_id = %q, want ck- followed by 12 hex characters", machine, keyID)
 			}
-			want := `{"key_id":"` + keyID + `","machine_id":"` + machine + `","server_public_key":"` + serverKey + `","status":"active"}`
+			want := `{"key_id":"` + keyID + `","machine_id":"` + machine + `","server_public_key":"` + testChannelServerPublicKey + `","status":"active"}`
 			if body != want {
 				t.Errorf("%s: body = %s, want %s", machine, body, want)
 			}
