@@ -71,59 +71,46 @@ type channelJoinSession struct {
 func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
 	conf := joinOpaqueConf()
 	raw, err := readOwnerOnlyFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		sk, pk := conf.KeyGen()
-		skm := &opaque.ServerKeyMaterial{
-			Identity: []byte(joinOpaqueServerID), PrivateKey: sk,
-			PublicKeyBytes: pk.Encode(), OPRFGlobalSeed: conf.GenerateOPRFSeed(),
+	if err == nil {
+		skm, derr := conf.DecodeServerKeyMaterial(raw)
+		if derr == nil {
+			return newChannelJoinState(skm, raw), nil
 		}
-		raw = skm.Encode()
-		if err := writeOwnerOnlyFileOnce(path, raw); err != nil {
-			if !errors.Is(err, fs.ErrExist) {
-				return nil, err
-			}
-			if raw, err = readOwnerOnlyFile(path); err != nil {
-				return nil, err
-			}
-		} else {
-			log.Printf("[channel] created OPAQUE key material %s", path)
+		// Only the stored record depends on this file, and the next password
+		// sign-in rebuilds it: replacing an unreadable file is what makes the
+		// console's "sign in with the password once" advice true.
+		aside := path + ".unreadable"
+		if err := os.Rename(path, aside); err != nil {
+			return nil, fmt.Errorf("%s: %v, and it could not be moved aside: %w", path, derr, err)
 		}
-	} else if err != nil {
+		log.Printf("[channel] WARNING: %s could not be read as OPAQUE key material (%v); moved it to %s and made new key material", path, derr, aside)
+		err = fs.ErrNotExist
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
+	}
+	sk, pk := conf.KeyGen()
+	fresh := &opaque.ServerKeyMaterial{
+		Identity: []byte(joinOpaqueServerID), PrivateKey: sk,
+		PublicKeyBytes: pk.Encode(), OPRFGlobalSeed: conf.GenerateOPRFSeed(),
+	}
+	raw, created, err := createOwnerOnlyFile(path, fresh.Encode())
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		log.Printf("[channel] created OPAQUE key material %s", path)
 	}
 	skm, err := conf.DecodeServerKeyMaterial(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	sum := sha256.Sum256(raw)
-	return &channelJoinState{skm: skm, skmFP: hex.EncodeToString(sum[:]), sessions: map[string]*channelJoinSession{}}, nil
+	return newChannelJoinState(skm, raw), nil
 }
 
-// link(2) refuses to replace an existing file: two racing creators cannot
-// leave two different key materials.
-func writeOwnerOnlyFileOnce(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Link(tmpPath, path)
+func newChannelJoinState(skm *opaque.ServerKeyMaterial, raw []byte) *channelJoinState {
+	sum := sha256.Sum256(raw)
+	return &channelJoinState{skm: skm, skmFP: hex.EncodeToString(sum[:]), sessions: map[string]*channelJoinSession{}}
 }
 
 func (j *channelJoinState) server() (*opaque.Server, error) {
@@ -140,12 +127,23 @@ func (j *channelJoinState) server() (*opaque.Server, error) {
 // storedOpaqueRecord is bound to the key material and to the password hash it
 // was made with: after a password change by any path (including the host CLI,
 // which never sees this file) the old record stops matching, so the old
-// password can no longer join.
+// password can no longer join. It is also bound to joinOpaqueConfID.
 type storedOpaqueRecord struct {
 	Record []byte `json:"record"`
 	CredID []byte `json:"cred_id"`
 	SKMFP  string `json:"skm_fp"`
 	PHCFP  string `json:"phc_fp"`
+	Conf   string `json:"conf"`
+}
+
+// joinOpaqueConfID names what a record can only be opened with: the suite and
+// context, and the key-stretching parameters, which the library supplies as
+// defaults outside the configuration. A record made under other values reads
+// as no record, so the console asks for one password sign-in (which rebuilds
+// it) instead of failing every join as a wrong password.
+func joinOpaqueConfID() string {
+	c := joinOpaqueConf()
+	return fmt.Sprintf("%x %v", c.Serialize(), c.KSF.DefaultParameters())
 }
 
 func phcFingerprint(phc string) string {
@@ -179,7 +177,7 @@ func (j *channelJoinState) buildOpaqueRecord(password, phc string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	blob, err := json.Marshal(storedOpaqueRecord{Record: rec.Serialize(), CredID: credID, SKMFP: j.skmFP, PHCFP: phcFingerprint(phc)})
+	blob, err := json.Marshal(storedOpaqueRecord{Record: rec.Serialize(), CredID: credID, SKMFP: j.skmFP, PHCFP: phcFingerprint(phc), Conf: joinOpaqueConfID()})
 	return string(blob), err
 }
 
@@ -198,7 +196,7 @@ func (s *apiServer) currentOpaqueRecord() (*opaque.ClientRecord, error) {
 		return nil, nil
 	}
 	phc := s.authPasswordHash()
-	if phc == "" || st.SKMFP != j.skmFP || st.PHCFP != phcFingerprint(phc) {
+	if phc == "" || st.SKMFP != j.skmFP || st.PHCFP != phcFingerprint(phc) || st.Conf != joinOpaqueConfID() {
 		return nil, nil
 	}
 	srv, err := j.server()

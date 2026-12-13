@@ -139,8 +139,6 @@ func readOwnerOnlyFile(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// link(2) refuses to replace an existing file, so two racing creators cannot
-// leave two different identities; the loser reads the winner's.
 func createChannelIdentityFile(path string) ([]byte, error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -150,39 +148,49 @@ func createChannelIdentityFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	pemBytes := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+	raw, created, err := createOwnerOnlyFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
+	if created {
+		log.Printf("[channel] created server identity key %s", path)
+	}
+	return raw, err
+}
+
+// createOwnerOnlyFile writes a new key file that only the owner can read.
+// link(2) refuses to replace an existing file, so two racing creators cannot
+// leave two different keys: the loser answers the winner's bytes, created=false.
+func createOwnerOnlyFile(path string, data []byte) (out []byte, created bool, err error) {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".channel-identity.key.tmp-*")
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	tmpPath := tmp.Name()
 	defer os.Remove(tmpPath)
 	if err := tmp.Chmod(0o600); err != nil {
 		tmp.Close()
-		return nil, err
+		return nil, false, err
 	}
-	if _, err := tmp.Write(pemBytes); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return nil, err
+		return nil, false, err
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
-		return nil, err
+		return nil, false, err
 	}
 	if err := tmp.Close(); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if err := os.Link(tmpPath, path); err != nil {
 		if errors.Is(err, fs.ErrExist) {
-			return readOwnerOnlyFile(path)
+			out, err := readOwnerOnlyFile(path)
+			return out, false, err
 		}
-		return nil, err
+		return nil, false, err
 	}
 	if d, err := os.Open(dir); err == nil {
 		_ = d.Sync()
 		d.Close()
 	}
-	log.Printf("[channel] created server identity key %s", path)
-	return pemBytes, nil
+	return data, true, nil
 }

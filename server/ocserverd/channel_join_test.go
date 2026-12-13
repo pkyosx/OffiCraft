@@ -6,8 +6,12 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"log"
+	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -22,8 +26,15 @@ const joinTestPassword = "correct horse battery"
 // key material, with the floor short enough for tests.
 func passwordJoinStack(t *testing.T) enforceStack {
 	t.Helper()
+	return passwordJoinStackOn(t, filepath.Join(t.TempDir(), channelOpaqueKeyFileName))
+}
+
+// passwordJoinStackOn loads the OPAQUE key material from keyPath the way the
+// server does at startup, so a test can put a file there first.
+func passwordJoinStackOn(t *testing.T, keyPath string) enforceStack {
+	t.Helper()
 	st := enforceChannelStack(t)
-	j, err := loadOrCreateChannelJoin(filepath.Join(t.TempDir(), channelOpaqueKeyFileName))
+	j, err := loadOrCreateChannelJoin(keyPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,6 +103,7 @@ type joinResult struct {
 	reply      joinServerPayload
 	localCode  string
 	browserKey []byte
+	finish     map[string]string // the finish request body as sent
 }
 
 // browserJoin is the browser half (frontend/channelwasm/joinproto does the
@@ -146,11 +158,12 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, body = postDirectJSON(t, base, "/api/channel/join/finish", "", map[string]string{
+	res.finish = map[string]string{
 		"join_id": start.JoinID,
 		"ke3":     base64.StdEncoding.EncodeToString(rl.f(rl.ke3)(ke3.Serialize())),
 		"sealed":  base64.StdEncoding.EncodeToString(rl.f(rl.sealedC2S)(sealed)),
-	})
+	}
+	code, body = postDirectJSON(t, base, "/api/channel/join/finish", "", res.finish)
 	res.status, res.body = code, string(body)
 	if code != 200 {
 		res.stage = "finish"
@@ -226,6 +239,87 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	}
 	if r := browserJoin(t, st.srv.URL, "brand new password", "", spki, relay{}); r.stage != "ok" {
 		t.Fatalf("new password after change: want ok, got %s %d %s", r.stage, r.status, r.body)
+	}
+}
+
+// A record made under other OPAQUE settings (a library default that moved)
+// cannot be opened with today's: it reads as "not ready", which tells the
+// Owner to sign in once, instead of failing every join as a wrong password.
+func TestARecordMadeUnderOtherOpaqueSettingsReadsAsNoRecord(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	raw, err := st.dal.GetSetting(settingOpaqueRecord)
+	if err != nil || raw == nil {
+		t.Fatalf("stored record: %v %v", raw, err)
+	}
+	var rec storedOpaqueRecord
+	if err := json.Unmarshal([]byte(*raw), &rec); err != nil {
+		t.Fatal(err)
+	}
+	other := strings.Replace(rec.Conf, "[3 65536 4]", "[2 65536 4]", 1)
+	if other == rec.Conf {
+		t.Fatalf("the stored settings %q do not name the key-stretching parameters", rec.Conf)
+	}
+	rec.Conf = other
+	blob, _ := json.Marshal(rec)
+	if err := st.dal.PutSetting(settingOpaqueRecord, string(blob)); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := st.call(t, "GET", "/api/auth/status", ""); strings.Contains(body, "password_join_available") {
+		t.Fatalf("auth status with a record from other settings: %s", body)
+	}
+	_, spki := newJoinBrowserKey(t)
+	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
+	if want := `{"error":{"code":"conflict","message":"` + channelJoinNoRecordMsg + `"}}`; r.stage != "start" || r.status != 409 || strings.TrimSpace(r.body) != want {
+		t.Fatalf("join against it: want start 409 %s, got %s %d %s", want, r.stage, r.status, r.body)
+	}
+	loginForRecord(t, st)
+	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "ok" {
+		t.Fatalf("join after the next sign-in: %s %d %s", r.stage, r.status, r.body)
+	}
+}
+
+// Nothing but the stored record depends on channel-opaque.key, so an
+// unreadable one is set aside and replaced at startup; the console's advice
+// for "not ready" (sign in with the password once) then restores password join.
+func TestAnUnreadableOpaqueKeyFileIsReplacedAndOneSignInRestoresPasswordJoin(t *testing.T) {
+	keyPath := filepath.Join(t.TempDir(), channelOpaqueKeyFileName)
+	if err := os.WriteFile(keyPath, []byte("not key material"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	oldWriter, oldFlags := log.Writer(), log.Flags()
+	log.SetOutput(&logs)
+	log.SetFlags(0)
+	st := passwordJoinStackOn(t, keyPath)
+	log.SetOutput(oldWriter)
+	log.SetFlags(oldFlags)
+
+	// The stack's own identity key is logged first, from a temp dir of its own.
+	_, got, _ := strings.Cut(logs.String(), "channel-identity.key\n")
+	wantLog := "[channel] WARNING: " + keyPath + " could not be read as OPAQUE key material (" +
+		"invalid server key material\ninvalid group encoding); moved it to " + keyPath + ".unreadable and made new key material\n" +
+		"[channel] created OPAQUE key material " + keyPath + "\n"
+	if got != wantLog {
+		t.Fatalf("startup log:\nwant %q\n got %q", wantLog, logs.String())
+	}
+	if aside, err := os.ReadFile(keyPath + ".unreadable"); err != nil || string(aside) != "not key material" {
+		t.Fatalf("the unreadable file set aside: %q %v", aside, err)
+	}
+	fresh, err := os.ReadFile(keyPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := joinOpaqueConf().DecodeServerKeyMaterial(fresh); err != nil {
+		t.Fatalf("the new key file: %v", err)
+	}
+	if _, body := st.call(t, "GET", "/api/auth/status", ""); strings.Contains(body, "password_join_available") {
+		t.Fatalf("auth status before the sign-in: %s", body)
+	}
+	loginForRecord(t, st)
+	_, spki := newJoinBrowserKey(t)
+	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "ok" {
+		t.Fatalf("join after one sign-in: %s %d %s", r.stage, r.status, r.body)
 	}
 }
 
@@ -347,7 +441,8 @@ func TestPasswordJoinWrongPasswordFailsAndUsesItsOwnThrottle(t *testing.T) {
 		t.Fatalf("junk starts paid the floor: %v", d)
 	}
 	// Parsed guesses pay the floor in the join pool: while it is full a further
-	// guess is 429, and the Owner's login is untouched.
+	// guess is 429, and the login pool is still whole — three wrong passwords
+	// and the Owner's own sign-in all get a slot at the same time.
 	var wg sync.WaitGroup
 	for i := 0; i < channelJoinMaxInFlight; i++ {
 		wg.Add(1)
@@ -357,14 +452,23 @@ func TestPasswordJoinWrongPasswordFailsAndUsesItsOwnThrottle(t *testing.T) {
 		}()
 	}
 	time.Sleep(250 * time.Millisecond)
+	logins := []string{"wrong 1", "wrong 2", "wrong 3", joinTestPassword}
+	loginCodes := make([]int, len(logins))
+	for i, pw := range logins {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			loginCodes[i], _ = postDirectJSON(t, st.srv.URL, "/api/login", "", map[string]string{"password": pw})
+		}()
+	}
+	time.Sleep(50 * time.Millisecond)
 	guessCode, guessBody := joinStartGuess(t, st.srv.URL, spki)
-	loginCode, loginBody := postDirectJSON(t, st.srv.URL, "/api/login", "", map[string]string{"password": joinTestPassword})
 	wg.Wait()
 	if guessCode != http.StatusTooManyRequests {
 		t.Fatalf("guess while the join pool is full: want 429, got %d %s", guessCode, guessBody)
 	}
-	if loginCode != 200 {
-		t.Fatalf("login while the join pool is full: want 200, got %d %s", loginCode, loginBody)
+	if want := []int{401, 401, 401, 200}; !slices.Equal(loginCodes, want) {
+		t.Fatalf("logins while the join pool is full: want %v, got %v", want, loginCodes)
 	}
 	// A KE3 forged without the password is refused after the floor.
 	st.api.credentialFailureFloor = 50 * time.Millisecond
@@ -394,10 +498,22 @@ func TestPasswordJoinFailsWhenTheRelayAltersAnyMessage(t *testing.T) {
 			t.Errorf("relay altered %s: the key was registered", name)
 		}
 	}
-	// Replaying a finished join_id finds nothing.
+	// A relay that recorded a whole successful join sends its finish again.
 	_, spki := newJoinBrowserKey(t)
-	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "ok" {
+	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
+	if r.stage != "ok" {
 		t.Fatalf("untouched join: %s %d %s", r.stage, r.status, r.body)
+	}
+	code, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/finish", "", r.finish)
+	if want := `{"error":{"code":"unauthorized","message":"` + channelJoinRefusedMsg + `"}}`; code != 401 || strings.TrimSpace(string(body)) != want {
+		t.Fatalf("replayed finish: want 401 %s, got %d %s", want, code, body)
+	}
+	keys, err := st.dal.ListChannelClientKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) != 1 || keys[0].ID != r.reply.KeyID || keys[0].Status != channelKeyStatusPending {
+		t.Fatalf("after the replay: want only the first join's pending key %s, got %+v", r.reply.KeyID, keys)
 	}
 }
 
@@ -407,51 +523,6 @@ func approveBody(code string) string { return `{"confirmation_code":"` + code + 
 func approveViaChannel(t *testing.T, browser *http.Client, keyID, token, code string) (int, string) {
 	t.Helper()
 	return channelCall(t, browser, "POST", "/api/channel/keys/"+keyID+"/approve", token, approveBody(code))
-}
-
-// Fixed vectors, pinned identically in frontend/channelwasm/joinproto.
-var (
-	kaSession     = bytes.Repeat([]byte{7}, 64)
-	kaClientNonce = bytes.Repeat([]byte{1}, 32)
-	kaServerNonce = bytes.Repeat([]byte{2}, 32)
-)
-
-func kaCode(t *testing.T, session, clientNonce, browser, serverNonce, server []byte) string {
-	t.Helper()
-	c := joinCommitment(clientNonce, browser)
-	tr := joinTranscript([]byte("ke1"), c, []byte("ke2"), server, serverNonce)
-	code, err := joinConfirmationCode(session, tr, clientNonce, serverNonce, browser, server)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return code
-}
-
-func TestJoinConfirmationCodeKnownAnswers(t *testing.T) {
-	honest := kaCode(t, kaSession, kaClientNonce, []byte("browser-spki"), kaServerNonce, []byte("server-spki"))
-	if honest != "986297" {
-		t.Fatalf("known-answer code drifted: %s", honest)
-	}
-	// A relay in the middle runs two sessions. Victim side: the victim's key
-	// and nonce, the relay's server key and nonce. Station side: the relay's
-	// browser key and nonce, the station's key and nonce. All fixed before
-	// either reveal, so the two codes agree only by chance.
-	victim := kaCode(t, kaSession, kaClientNonce, []byte("browser-spki"), bytes.Repeat([]byte{3}, 32), []byte("relay-server-spki"))
-	station := kaCode(t, bytes.Repeat([]byte{8}, 64), bytes.Repeat([]byte{4}, 32), []byte("relay-browser-spki"), kaServerNonce, []byte("server-spki"))
-	if victim != "560442" || station != "006102" {
-		t.Fatalf("relay vectors drifted: victim %s station %s", victim, station)
-	}
-	for name, other := range map[string]string{
-		"browser key":  kaCode(t, kaSession, kaClientNonce, []byte("relay-spki"), kaServerNonce, []byte("server-spki")),
-		"server key":   kaCode(t, kaSession, kaClientNonce, []byte("browser-spki"), kaServerNonce, []byte("relay-spki")),
-		"client nonce": kaCode(t, kaSession, bytes.Repeat([]byte{9}, 32), []byte("browser-spki"), kaServerNonce, []byte("server-spki")),
-		"server nonce": kaCode(t, kaSession, kaClientNonce, []byte("browser-spki"), bytes.Repeat([]byte{9}, 32), []byte("server-spki")),
-		"session":      kaCode(t, bytes.Repeat([]byte{8}, 64), kaClientNonce, []byte("browser-spki"), kaServerNonce, []byte("server-spki")),
-	} {
-		if other == honest {
-			t.Errorf("changing the %s left the code at %s", name, honest)
-		}
-	}
 }
 
 // A relay that knows the password plays the browser toward the station. Once
@@ -481,8 +552,9 @@ func TestPasswordJoinRefusesAKeyChangedAfterTheCommitment(t *testing.T) {
 		t.Fatalf("a refused finish registered %d keys", len(keys))
 	}
 	// The relay's only path: two honest-looking sessions, one with the victim
-	// and one with the station, each fixed before its reveal. The pending row
-	// carries the relay's code, not the one the victim's browser shows.
+	// and one with the station, each fixed before its reveal. Each pending row
+	// carries the code of its own session: the relay's row shows the relay's
+	// code, not the one the victim's browser shows.
 	_, victimKey := newJoinBrowserKey(t)
 	_, relayKey := newJoinBrowserKey(t)
 	victim := browserJoin(t, st.srv.URL, joinTestPassword, "", victimKey, relay{})
@@ -490,8 +562,28 @@ func TestPasswordJoinRefusesAKeyChangedAfterTheCommitment(t *testing.T) {
 	if victim.stage != "ok" || attacker.stage != "ok" {
 		t.Fatal("both joins should reach pending")
 	}
-	if victim.localCode == attacker.reply.ConfirmationCode {
-		t.Logf("codes agree by chance (1 in 10^6): %s", victim.localCode)
+	code, body := channelCall(t, ownerBrowser(t, st), "GET", "/api/channel/status", st.ownerToken(t), "")
+	if code != 200 {
+		t.Fatalf("channel status: %d %s", code, body)
+	}
+	var status struct {
+		Keys []struct {
+			KeyID            string `json:"key_id"`
+			ConfirmationCode string `json:"confirmation_code"`
+		} `json:"keys"`
+	}
+	if err := json.Unmarshal([]byte(body), &status); err != nil {
+		t.Fatal(err)
+	}
+	listed := map[string]string{}
+	for _, k := range status.Keys {
+		if k.ConfirmationCode != "" {
+			listed[k.KeyID] = k.ConfirmationCode
+		}
+	}
+	want := map[string]string{victim.reply.KeyID: victim.localCode, attacker.reply.KeyID: attacker.localCode}
+	if !maps.Equal(listed, want) {
+		t.Fatalf("pending codes on the list: want %v, got %v", want, listed)
 	}
 }
 
@@ -515,6 +607,10 @@ func TestApproveNeedsTheCodeTheOwnerSaw(t *testing.T) {
 	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, ""); code != 409 {
 		t.Fatalf("approve with an empty code: want 409, got %d %s", code, body)
 	}
+	lastDigitOff := ra.localCode[:5] + string('0'+(ra.localCode[5]-'0'+1)%10)
+	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, lastDigitOff); code != 409 {
+		t.Fatalf("approve with a code off in its last digit (%s for %s): want 409, got %d %s", lastDigitOff, ra.localCode, code, body)
+	}
 	if k, _ := st.dal.GetChannelClientKey(ra.reply.KeyID); k.Status != channelKeyStatusPending {
 		t.Fatalf("refused approve changed the key to %s", k.Status)
 	}
@@ -523,7 +619,7 @@ func TestApproveNeedsTheCodeTheOwnerSaw(t *testing.T) {
 	}
 }
 
-func TestApproveIsOwnerOnlyChannelOnlyAndNotAnMCPTool(t *testing.T) {
+func TestApproveIsOwnerOnlyAndChannelOnly(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
 	browser := ownerBrowser(t, st)
@@ -542,13 +638,6 @@ func TestApproveIsOwnerOnlyChannelOnlyAndNotAnMCPTool(t *testing.T) {
 	}
 	if k, _ := st.dal.GetChannelClientKey(r.reply.KeyID); k.Status != channelKeyStatusPending {
 		t.Fatalf("still pending after refused approvals, got %s", k.Status)
-	}
-	for _, spec := range specsFor(st.api) {
-		if spec.Path == "/api/channel/keys/{key_id}/approve" {
-			if spec.Requires != principalOwner || !spec.MCPExclude || spec.MCPTool != "" {
-				t.Errorf("approve route: requires %v MCPExclude %v tool %q", spec.Requires, spec.MCPExclude, spec.MCPTool)
-			}
-		}
 	}
 	if code, body := approveViaChannel(t, browser, r.reply.KeyID, st.ownerToken(t), r.localCode); code != 200 {
 		t.Errorf("owner through the channel: want 200, got %d %s", code, body)

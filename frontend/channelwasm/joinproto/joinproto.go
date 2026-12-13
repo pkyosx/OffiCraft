@@ -1,6 +1,6 @@
 // Package joinproto is the browser half of the password join (OPAQUE). The
-// station half is server/ocserverd/channel_join_proto.go; both pin the same
-// known-answer confirmation code in their tests.
+// station half is server/ocserverd/channel_join_proto.go, another Go module;
+// the two meet in the vectors in testdata/ (see TestJoinVectors).
 //
 // What crosses the relay in the clear: KE1 with the browser's commitment, KE2
 // with the station's public key and nonce, KE3 (OPAQUE messages, no password)
@@ -21,7 +21,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/bytemare/opaque"
@@ -33,11 +32,20 @@ const (
 	serverID = "officraft-station"
 )
 
+// Error is a join failure this browser detected itself. Kind travels to the
+// console, which shows its own sentence for it in the language on screen.
+type Error struct {
+	Kind string
+	msg  string
+}
+
+func (e *Error) Error() string { return e.msg }
+
 var (
-	ErrAuth         = errors.New("the password is wrong, or the station's answer was altered on the way")
-	ErrReply        = errors.New("the station's join answer failed authentication")
-	ErrCodeMismatch = errors.New("the confirmation code the station sent differs from this browser's")
-	ErrServerKey    = errors.New("the station's key changed during the join")
+	ErrAuth         = &Error{"join_auth", "the password is wrong, or the station's answer was altered on the way"}
+	ErrReply        = &Error{"join_reply", "the station's join answer failed authentication"}
+	ErrCodeMismatch = &Error{"join_code_mismatch", "the confirmation code the station sent differs from this browser's"}
+	ErrServerKey    = &Error{"join_server_key", "the station's key changed during the join"}
 )
 
 const nonceLen = 32
@@ -184,6 +192,8 @@ func conf() *opaque.Configuration {
 // Finish takes the start answer (KE2, the station's key and nonce) and
 // answers KE3 and the sealed payload (2FA code, label, browser key, nonce).
 func (j *Joiner) Finish(ke2Raw, serverSPKI, serverNonce []byte, code, deviceLabel string) (ke3, sealed []byte, err error) {
+	// The OPAQUE client keeps a copy of the password until cleared.
+	defer j.cli.ClearState()
 	if len(serverSPKI) == 0 || len(serverNonce) != nonceLen {
 		return nil, nil, ErrAuth
 	}

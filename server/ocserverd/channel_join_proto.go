@@ -1,8 +1,11 @@
 package main
 
-// The password-based browser join (OPAQUE), wire half. The same derivations
-// live in frontend/channelwasm/joinproto; both test suites pin the same
-// known-answer confirmation code, so a drift between them fails a test.
+// The password-based browser join (OPAQUE), wire half. The browser half is
+// frontend/channelwasm/joinproto, another Go module; the two meet in the
+// vectors in its testdata/ (TestPasswordJoinVectors here, TestJoinVectors
+// there). A change to either half's derivations, sealing or payload fields
+// fails that half's test until its vectors are rewritten, and then the other
+// half's test unless both changed alike.
 
 import (
 	"crypto/aes"
@@ -72,6 +75,16 @@ func joinKey(session, transcript []byte, dir string) ([]byte, error) {
 }
 
 func joinSeal(session, transcript []byte, dir string, v any) ([]byte, error) {
+	nonce := make([]byte, joinGCMNonceLen)
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return joinSealWithNonce(session, transcript, dir, nonce, v)
+}
+
+const joinGCMNonceLen = 12
+
+func joinSealWithNonce(session, transcript []byte, dir string, nonce []byte, v any) ([]byte, error) {
 	k, err := joinKey(session, transcript, dir)
 	if err != nil {
 		return nil, err
@@ -88,11 +101,10 @@ func joinSeal(session, transcript []byte, dir string, v any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	nonce := make([]byte, g.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
+	if len(nonce) != g.NonceSize() {
+		return nil, errors.New("join seal nonce has the wrong length")
 	}
-	return g.Seal(nonce, nonce, pt, []byte(joinProtoLabel+" "+dir)), nil
+	return g.Seal(append([]byte(nil), nonce...), nonce, pt, []byte(joinProtoLabel+" "+dir)), nil
 }
 
 var errJoinSealed = errors.New("sealed join payload failed authentication")

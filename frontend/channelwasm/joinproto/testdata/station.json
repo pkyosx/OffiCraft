@@ -1,0 +1,9 @@
+{
+  "_note": "Password-join vectors, station half. Written by server/ocserverd: OC_WRITE_JOIN_VECTORS=1 go test -run TestPasswordJoinVectors . (record and seal nonce are random each time). frontend/channelwasm/joinproto joins against key_material and record and opens s2c; ocserverd checks the record still serves a join and that its seal reproduces s2c. After rewriting this file, rewrite browser.json, then the expected values the two tests write out.",
+  "password": "correct horse battery",
+  "key_material": "AQAgDsvwXYTD5BMSLdXpLqbEEx8h51hBNcESb0/94GLOLA4AIBL73iDsSt3KUyJSrsbPwl/sIDh3wDhcb13asHG+cP9BAEBeyll11bftPjPtgQ9q5t7crHsJT3mAG7H7JHQ3y9I69G6k97FhMNxGdzzAkdWk37wQMllNLJgVFBiEHahU+t1cABFvZmZpY3JhZnQtc3RhdGlvbg==",
+  "record": "kJFuv+AOvH+My8sd68OKh4egPQUEeMhxx6tSrdQDaEjrufNvr+qzG0qmohLi/RhoRuJEajLaLizk1zR/WD5iLaPrHUrTS5v0qyNb3LnuPhA5bFYGpuiJLaL8s+mSmnQNdrE/dfJL1AXWyNHJ5p0et/Fc/bvTZFWXlPljuVFwm9iDHsNPrIVqrXBYExKyWC492HsUBqGV2OE5cbVhyaZga8AsFXR0CHsQs/VuNQ331SPJ/+1RPYOJhnaQLp/qaqJj",
+  "cred_id": "PqW6m5k/Psi8rSJVN7Hs/FkNs8VlwvTQIL8EIpGG22Y=",
+  "conf": "01010107070700116f66666963726166742d6a6f696e2d7631 [3 65536 4]",
+  "s2c": "CSIksQsRaJLfmcpxGrzCFRfKFFmCsL3Yvd1yEOgG8gpQJEEWXIiZAnmdSQEW/B/tTpWlu0MGVjh9aQiQgDrgfHMM9tEbWrtUO/edEXHlSayfvN391pk7OhZkqtcRUfGLidSu/Bv+oEu2z4YI5sepJPiQ2b0/ijptVZaRFsB0FQdqYCS9Yz+eRU/oWF0/ALY="
+}
