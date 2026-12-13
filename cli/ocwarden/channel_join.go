@@ -253,10 +253,11 @@ func replaceOwnerOnly(path string, data []byte) error {
 	return nil
 }
 
-// installWithJoin: join first (the code is the only credential), then the
-// ordinary install with the credential the join answered. The ocagent
-// download rides the freshly joined channel, so nothing fetched through the
-// relay runs unverified.
+// installWithJoin: the checks that need no station first, so a machine that
+// cannot take the warden keeps its join code unspent and registers no key;
+// then the join (the code is the only credential); then the ordinary install
+// with the credential the join answered. The ocagent download rides the
+// freshly joined channel, so nothing fetched through the relay runs unverified.
 func installWithJoin(env func(string) string, out io.Writer, a installArgs) int {
 	u, err := url.Parse(a.base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
@@ -274,6 +275,23 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 		fmt.Fprintln(out, "[ocwarden install] FATAL: cannot resolve this warden's directory (HOME unset?)")
 		return 1
 	}
+	baseEnv := func(k string) string {
+		if k == "OC_BASE" {
+			return base
+		}
+		return env(k)
+	}
+	i, p, ok := newInstall(baseEnv, out, true, false)
+	if ok {
+		if err := i.preflight(&p); err != nil {
+			i.errf("%v (re-run is safe — idempotent)", err)
+			ok = false
+		}
+	}
+	if !ok {
+		fmt.Fprintln(out, joinCodeUnusedMsg)
+		return 1
+	}
 	host, _ := os.Hostname()
 	res, err := joinWithCode(base, pinned, a.joinCode, host, dir)
 	if err != nil {
@@ -282,15 +300,6 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 		return 1
 	}
 	fmt.Fprintf(out, "[ocwarden install] joined the station as machine %s; station key remembered in %s\n", res.MachineID, filepath.Join(dir, channelServerFile))
-	joinedEnv := func(k string) string {
-		switch k {
-		case "OC_BASE":
-			return base
-		case "OC_TOKEN":
-			return res.Token
-		}
-		return env(k)
-	}
 	st, err := loadChannelState(dir)
 	var agentTransport http.RoundTripper
 	if err == nil {
@@ -302,10 +311,25 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 	}
 	if agentTransport == nil {
 		fmt.Fprintf(out, "[ocwarden install] FATAL: cannot open the encrypted channel after joining: %v\n", err)
+		fmt.Fprintf(out, joinedButNotInstalledMsg+"\n", res.MachineID)
 		return 1
 	}
-	return installCmdVia(joinedEnv, out, true, agentTransport)
+	p.ocToken = res.Token
+	i.agentGet = httpGetter(&http.Client{Transport: agentTransport, Timeout: selfUpdateRequestBudget}, base, res.Token)
+	if err := i.installSteps(p); err != nil {
+		i.errf("%v", err)
+		fmt.Fprintf(out, joinedButNotInstalledMsg+"\n", res.MachineID)
+		return 1
+	}
+	return 0
 }
+
+const joinCodeUnusedMsg = "[ocwarden install] The join code in this command was NOT used and this machine registered nothing with the station: " +
+	"once the problem above is fixed, run the same command again (it works until 10 minutes after it was generated) or get a fresh one from the console (Monitor › Machines)."
+
+const joinedButNotInstalledMsg = "[ocwarden install] This machine HAS joined the station as machine %s: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
+	"The install stopped at the error above, so the warden may not be running. " +
+	"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu) and run it; it replaces this key with a new one."
 
 // hasFlagPrefix: only an install that names one of the join flags is held to
 // their parser; the classic `install [--force]` keeps ignoring the rest.

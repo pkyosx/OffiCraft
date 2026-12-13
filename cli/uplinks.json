@@ -1150,6 +1150,13 @@
       "seam_reason": "hop: the install path, which reaches the installer's binary smoke check above (warden-install-verify-binary). The downloads it performs are GETs declared on their own callsites."
     },
     {
+      "id": "warden-install-steps-hop",
+      "source": "cli/ocwarden/install.go",
+      "callsite": "return i.installSteps(p)",
+      "kind": "seam",
+      "seam_reason": "hop: runInstall's steps after its preflight, reaching the installer's binary smoke check (warden-install-verify-binary). The downloads they perform are GETs declared on their own callsites."
+    },
+    {
       "id": "warden-installcmd-hop",
       "source": "cli/ocwarden/main.go",
       "callsite": "return installCmd(env, out, force)",
@@ -1447,21 +1454,14 @@
     {
       "id": "ocwarden-channel-join-install-hop",
       "source": "cli/ocwarden/channel_join.go",
-      "callsite": "return installCmdVia(joinedEnv, out, true, agentTransport)",
+      "callsite": "if err := i.installSteps(p); err != nil {",
       "kind": "seam",
-      "seam_reason": "hop: the install path after a join, reaching warden-install-runinstall; its own requests are declared on their own callsites."
-    },
-    {
-      "id": "warden-installcmd-via-hop",
-      "source": "cli/ocwarden/install.go",
-      "callsite": "return installCmdVia(env, out, force, nil)",
-      "kind": "seam",
-      "seam_reason": "hop: the plain install path, reaching warden-install-runinstall."
+      "seam_reason": "hop: the install steps after a join (the installSteps half of runInstall), reaching the installer's binary smoke check (warden-install-verify-binary); its own requests are declared on their own callsites."
     },
     {
       "id": "warden-install-agent-getter",
-      "source": "cli/ocwarden/install.go",
-      "callsite": "i.agentGet = httpGetter(&http.Client{Transport: agentTransport, Timeout: selfUpdateRequestBudget}, cfg.Base, cfg.Token)",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "i.agentGet = httpGetter(&http.Client{Transport: agentTransport, Timeout: selfUpdateRequestBudget}, base, res.Token)",
       "kind": "skip",
       "skip_reason": "Constructs the ocagent download GETTER. GETs only, no body out."
     },

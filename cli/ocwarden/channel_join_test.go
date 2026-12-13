@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -239,14 +240,93 @@ func TestParseInstallArgs(t *testing.T) {
 	}
 }
 
-// The install after a successful join builds the real host seam, which a test
-// binary must never reach (see hostSeam), so the station here answers no
-// credential: what is observed is that the code from the environment is what
-// reached the station.
+// joinInstallSeam stands in for the host the install runs on: claude is the
+// path the runtime lookup finds ("" = none), the ocagent download fails the
+// test if it is reached, and on Linux systemd is booted with linger on.
+func joinInstallSeam(t *testing.T, claude string) *sysRecorder {
+	t.Helper()
+	sys := newSysRecorder()
+	sys.perms[systemdBootedMarker] = 0o755
+	sys.run = func(argv string, _ int) (string, error) {
+		if strings.HasPrefix(argv, "loginctl show-user ") {
+			return "yes\n", nil
+		}
+		return "", nil
+	}
+	prev := newHostSeam
+	newHostSeam = func() hostSeam {
+		return hostSeam{
+			sys:          sys.ops(),
+			versionProbe: func(string, string, string) error { return nil },
+			findClaude:   func(func(string) string) string { return claude },
+			findCodex:    func(func(string) string) string { return "" },
+			agentGet: func(string, string) getter {
+				return func(path string) (int, []byte, error) {
+					t.Errorf("the install downloaded %s", path)
+					return 0, nil, errors.New("no download in this test")
+				}
+			},
+			agentProbe: func(string) error { return nil },
+		}
+	}
+	t.Cleanup(func() { newHostSeam = prev })
+	return sys
+}
+
+// countJoinDials wraps whatever joinDial is now and reports how often the
+// install opened a connection to the station.
+func countJoinDials(t *testing.T) *int {
+	t.Helper()
+	n := 0
+	prev := joinDial
+	joinDial = func(ctx context.Context, base string) (net.Conn, error) {
+		n++
+		return prev(ctx, base)
+	}
+	t.Cleanup(func() { joinDial = prev })
+	return &n
+}
+
+// preflightLog is what the install prints before the join on this test's
+// host: HOME=home, station https://station.example, claude at claude ("" =
+// none found).
+func preflightLog(t *testing.T, home, claude string) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = r
+	}
+	agentURL := "https://station.example/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
+	if runtime.GOOS == "linux" {
+		log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=https://station.example OC_ID=<derive-from-token-sub>\n" +
+			"[ocwarden install] targets:  TOKFILE=" + home + "/.officraft/warden/exec-warden.tok UNIT=" + home + "/.config/systemd/user/com.officraft.ocwarden.service BIN=" + home + "/.officraft/warden/ocwarden SRC=" + exe + "\n" +
+			"[ocwarden install] ocagent:  DOWNLOAD " + agentURL + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n"
+		if claude != "" {
+			log += "[ocwarden install] claude:   " + claude + " (stamped OC_CLAUDE_BIN into the unit)\n" +
+				"[ocwarden install] --force: skipping one-warden-per-machine guard\n" +
+				"[ocwarden install] linger already on for uid " + strconv.Itoa(os.Getuid()) + "\n"
+		}
+		return log
+	}
+	log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=https://station.example OC_ID=<derive-from-token-sub>\n" +
+		"[ocwarden install] targets:  TOKFILE=" + home + "/.officraft/warden/exec-warden.tok PLIST=" + home + "/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=" + home + "/.officraft/warden/ocwarden SRC=" + exe + "\n" +
+		"[ocwarden install] ocagent:  DOWNLOAD " + agentURL + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n"
+	if claude != "" {
+		log += "[ocwarden install] claude:   " + claude + " (stamped OC_CLAUDE_BIN into the plist)\n" +
+			"[ocwarden install] --force: skipping one-warden-per-machine guard\n"
+	}
+	return log
+}
+
 func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
 	st := newFakeJoinStation(t, `{}`)
+	joinInstallSeam(t, "/opt/claude")
+	home := t.TempDir()
 	env := func(k string) string {
-		return map[string]string{"HOME": t.TempDir(), "OC_JOIN_CODE": "code-from-env"}[k]
+		return map[string]string{"HOME": home, "OC_JOIN_CODE": "code-from-env"}[k]
 	}
 	var out strings.Builder
 	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki))}, env, &out)
@@ -259,8 +339,65 @@ func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Errorf("the station received no join; install printed %q", out.String())
 	}
-	want := "[ocwarden install] FATAL: joining the station failed: the station answered no usable credential\n" +
+	want := preflightLog(t, home, "/opt/claude") +
+		"[ocwarden install] FATAL: joining the station failed: the station answered no usable credential\n" +
 		"[ocwarden install] Get a fresh install command from the console (Monitor › Machines) and run it again; a join code works once, for 10 minutes.\n"
+	if rc != 1 || out.String() != want {
+		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+}
+
+func TestInstallOnAMachineWithoutClaudeOrCodexKeepsTheJoinCodeAndRegistersNothing(t *testing.T) {
+	st := newFakeJoinStation(t, `{"token":"tok-new","machine_id":"m-new"}`)
+	dials := countJoinDials(t)
+	sys := joinInstallSeam(t, "")
+	home := t.TempDir()
+	env := func(k string) string { return map[string]string{"HOME": home}[k] }
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
+
+	want := preflightLog(t, home, "") +
+		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
+		"[ocwarden install] FATAL: runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):\n" +
+		"[ocwarden install] FATAL:   Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (then sign in: claude)\n" +
+		"[ocwarden install] FATAL:   Codex:       curl -fsSL https://chatgpt.com/codex/install.sh | sh   (then sign in: codex)\n" +
+		"[ocwarden install] FATAL:   already installed elsewhere? set OC_CLAUDE_BIN or OC_CODEX_BIN to its absolute path\n" +
+		"[ocwarden install] FATAL: runtime_bin_unresolved: install Claude Code or Codex, or set OC_CLAUDE_BIN/OC_CODEX_BIN (re-run is safe — idempotent)\n" +
+		"[ocwarden install] The join code in this command was NOT used and this machine registered nothing with the station: once the problem above is fixed, run the same command again (it works until 10 minutes after it was generated) or get a fresh one from the console (Monitor › Machines).\n"
+	if rc != 1 || out.String() != want {
+		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+	if *dials != 0 {
+		t.Errorf("the install opened %d connection(s) to the station; want none, so the join code stays unused", *dials)
+	}
+	if len(sys.calls) != 0 {
+		t.Errorf("the refused install touched the host: %v", sys.calls)
+	}
+	for _, f := range []string{channelKeyFile, channelServerFile} {
+		if _, err := os.Stat(filepath.Join(home, ".officraft", "warden", f)); !os.IsNotExist(err) {
+			t.Errorf("%s exists after a refused install (stat err %v)", f, err)
+		}
+	}
+}
+
+func TestInstallThatFailsAfterJoiningSaysTheMachineJoinedAndTheCodeIsSpent(t *testing.T) {
+	st := newFakeJoinStation(t, `{"token":"tok-new","machine_id":"m-new"}`)
+	sys := joinInstallSeam(t, "/opt/claude")
+	home := t.TempDir()
+	sys.fail["mkdir "+home+"/.officraft/warden 755"] = errors.New("read-only file system")
+	env := func(k string) string { return map[string]string{"HOME": home}[k] }
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
+
+	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
+		t.Errorf("station received %q", body)
+	}
+	want := preflightLog(t, home, "/opt/claude") +
+		"[ocwarden install] joined the station as machine m-new; station key remembered in " + home + "/.officraft/warden/channel-server.pub\n" +
+		"[ocwarden install] FATAL: mkdir bin dir " + home + "/.officraft/warden: read-only file system\n" +
+		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
+		"The install stopped at the error above, so the warden may not be running. " +
+		"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu) and run it; it replaces this key with a new one.\n"
 	if rc != 1 || out.String() != want {
 		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
 	}
