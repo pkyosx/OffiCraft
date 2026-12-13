@@ -205,9 +205,10 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 	// 🔴 THE THROTTLE SITS *AFTER* THE 409: the already-set path consults no
 	// secret, and gating it turns a documented 409 into a 429 (measured).
 	// It keeps the brake despite the owner's 「只有登入需要 throttling」: the line
-	// is "can an unauthenticated caller reach it" (throttle.go), and this public
-	// route runs argon2id — dropping the brake opens an unauthenticated argon2id
-	// amplifier. Flagged to the owner as a deliberate exception.
+	// is "can an unauthenticated caller reach it and leave with an owner token"
+	// (throttle.go), and this public route runs argon2id — dropping the brake
+	// opens an unauthenticated argon2id amplifier. Flagged to the owner as a
+	// deliberate exception.
 	release, wait, blocked := s.loginThrottle.begin()
 	if blocked {
 		writeThrottled(w, wait)

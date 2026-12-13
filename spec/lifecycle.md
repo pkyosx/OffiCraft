@@ -201,22 +201,40 @@ ceiling of the warden lifetime setting (§1.6).
     lost-device CLI `ocserverd passkey-reset` take effect at the next sign-in with no
     restart. Neither revokes owner tokens already minted with the passkey; those live to
     their TTL or the next password change.
-- **Credential-attempt brake.** It applies to the PUBLIC credential seams and to
-  NOTHING else: `POST /api/login`, `POST /api/auth/activate`'s claim token,
-  `POST /api/auth/login-link` and `POST /api/auth/passkey-login/finish`.
+- **Credential-attempt brake.** It applies to the PUBLIC seams whose success hands the
+  caller an owner token, and to NOTHING else: `POST /api/login`,
+  `POST /api/auth/activate`'s claim token, `POST /api/auth/login-link` and
+  `POST /api/auth/passkey-login/finish`.
   `POST /api/auth/change-password`, the `/api/auth/mfa/activate` +
   `/api/auth/mfa/disable` and `/api/auth/passkeys/register/begin` credential checks are NOT braked in any way — no floor, no
   concurrency cap, no call into the throttle at all.
 
-  🔑 **The dividing line is whether an UNAUTHENTICATED caller can reach the seam, not
-  whether the caller is logged in.** Those are different sentences and activate is
-  where they come apart: it is not a login, yet it is braked, because it is public, it
-  compares a caller-supplied 32-byte secret, and it runs the same argon2id as login. Any
-  future seam that is public and verifies a secret belongs behind this brake regardless of
-  what it is called.
+  🔑 **The dividing line is whether an UNAUTHENTICATED caller can reach the seam and
+  leave it holding an owner token, not whether the seam is a login.** Those are different
+  sentences and activate is where they come apart: it is not a login, yet it is braked,
+  because it is public, its success logs the caller in as the owner, and it runs the same
+  argon2id as login. A future seam that is public and ends in an owner token belongs
+  behind this brake regardless of what it is called.
+
+  The public MACHINE seams that check a signature or a long random value are outside it:
+  `POST /api/machines/claim`'s claim code, the encrypted channel's handshake
+  (`GET /api/channel`, where the TLS session proves the registered client key) and the
+  channel's machine join (`POST /api/machines/channel-join`'s join code). Those secrets
+  cannot be guessed, so a brake buys nothing there; and the brake is a few slots shared
+  by the whole station, so putting them behind it would let unverified connections hold
+  the slots the owner's login needs.
+
+  The password join (`POST /api/channel/join/start` + `…/finish`) is the other kind: it
+  verifies the owner password (through OPAQUE) and the second factor, and a password can
+  be guessed, so it is braked. Its success is a `pending` browser key an owner must still
+  approve, not an owner token, so it has a pool of its own: the same two mechanisms and
+  the same refusal floor as below, with fewer slots than the login pool, so guessing
+  through the join stays slower than through `/api/login` and junk join traffic cannot
+  make the owner's login answer 429. `…/start` holds every answer to the floor, success
+  included; `…/finish` holds its refusals.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
-  no lockout and no decay window. It is two mechanisms, both on those seams only:
+  no lockout and no decay window. It is two mechanisms, both on the owner-token seams only:
   - a **concurrency cap** on credential verifications in progress at once, shared by
     them. A caller refused for concurrency gets **429 + `Retry-After`**; that is the only
     429 these routes can produce. It exists for memory as much as for policy: argon2id is
