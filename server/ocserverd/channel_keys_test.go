@@ -172,8 +172,12 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		api := channelStack(t)
 		tokBox := putTestWarden(t, api, "m-box")
 		tokTwo := putTestWarden(t, api, "m-two")
-		// A fixed key, so the fingerprint in the log line below is a literal.
-		const key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL6kZOHFUEJ01BHzWQim6Ztw2kveeUYNC4p3f7rNEepvEEyA7phYrAbNhWTbHtIPxfINv5JYkQb2Ndiij4rWT5g=="
+		// Scalar 22…22, built as in channelStack; the fingerprint below is sha256 of its SPKI DER, via openssl.
+		priv, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), bytes.Repeat([]byte{0x22}, 32))
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := encodeTestPublicKey(t, &priv.PublicKey)
 		if code, body := registerChannelKey(t, api, tokBox, `{"public_key":"`+key+`"}`); code != http.StatusOK {
 			t.Fatalf("m-box registration: want 200, got %d %s", code, body)
 		}
@@ -188,7 +192,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 				channelLines = append(channelLines, line)
 			}
 		}
-		wantLog := "[channel] REFUSED key registration for machine m-two: key f97d5549182ef65f… is already registered to machine m-box. " +
+		wantLog := "[channel] REFUSED key registration for machine m-two: key bfcba2b742a807bb… is already registered to machine m-box. " +
 			"Machine marked: one key presented for two identities.\n"
 		if got := strings.Join(channelLines, ""); got != wantLog {
 			t.Errorf("channel log = %q, want %q", got, wantLog)
