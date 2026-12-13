@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -151,12 +152,26 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		api := channelStack(t)
 		tokBox := putTestWarden(t, api, "m-box")
 		tokTwo := putTestWarden(t, api, "m-two")
-		key := newTestChannelKey(t)
+		// A fixed key, so the fingerprint in the log line below is a literal.
+		const key = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL6kZOHFUEJ01BHzWQim6Ztw2kveeUYNC4p3f7rNEepvEEyA7phYrAbNhWTbHtIPxfINv5JYkQb2Ndiij4rWT5g=="
 		if code, body := registerChannelKey(t, api, tokBox, `{"public_key":"`+key+`"}`); code != http.StatusOK {
 			t.Fatalf("m-box registration: want 200, got %d %s", code, body)
 		}
+		logs := apiCaptureStandardLog(t)
 		if code, body := registerChannelKey(t, api, tokTwo, `{"public_key":"`+key+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
 			t.Fatalf("m-two presenting m-box's key: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+		}
+		// The response never names the holder; this log line is the only place an operator can see it.
+		var channelLines []string
+		for _, line := range strings.SplitAfter(logs.String(), "\n") {
+			if strings.HasPrefix(line, "[channel] ") {
+				channelLines = append(channelLines, line)
+			}
+		}
+		wantLog := "[channel] REFUSED key registration for machine m-two: key f97d5549182ef65f… is already registered to machine m-box. " +
+			"Machine marked: one key presented for two identities.\n"
+		if got := strings.Join(channelLines, ""); got != wantLog {
+			t.Errorf("channel log = %q, want %q", got, wantLog)
 		}
 		if c, _ := api.dal.GetChannelKeyConflict("m-two"); c == nil || c.Attempts != 1 {
 			t.Errorf("m-two conflict mark = %+v, want attempts 1", c)
@@ -291,10 +306,27 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			"m-p384":    newTestECDSAKey(t, elliptic.P384()),
 			"m-p521":    newTestECDSAKey(t, elliptic.P521()),
 		}
+		serverKey := base64.StdEncoding.EncodeToString(api.channelID.spki)
+		keyIDShape := regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 		for machine, key := range keys {
 			tok := putTestWarden(t, api, machine)
-			if code, body := registerChannelKey(t, api, tok, `{"public_key":"`+key+`"}`); code != http.StatusOK {
+			code, body := registerChannelKey(t, api, tok, `{"public_key":"`+key+`"}`)
+			if code != http.StatusOK {
 				t.Errorf("%s: want 200, got %d %s", machine, code, body)
+				continue
+			}
+			keyID := decodeChannelKeyResult(t, body).KeyID
+			if !keyIDShape.MatchString(keyID) {
+				t.Errorf("%s: key_id = %q, want ck- followed by 12 hex characters", machine, keyID)
+			}
+			want := `{"key_id":"` + keyID + `","machine_id":"` + machine + `","server_public_key":"` + serverKey + `","status":"active"}`
+			if body != want {
+				t.Errorf("%s: body = %s, want %s", machine, body, want)
+			}
+			k, err := api.dal.GetChannelClientKey(keyID)
+			if err != nil || k == nil || k.Kind != "machine" || k.MachineID != machine || k.Status != "active" ||
+				base64.StdEncoding.EncodeToString(k.PublicKey) != key {
+				t.Errorf("%s: stored row = %+v (err %v), want kind machine, machine_id %s, status active and the presented key", machine, k, err, machine)
 			}
 		}
 	})
