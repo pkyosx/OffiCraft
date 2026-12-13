@@ -197,7 +197,7 @@ func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testin
 	}))
 	home := t.TempDir()
 	writeMemberTokenOnRecord(t, home, "a-1", stale)
-	e := joinedEntryAt(t, station, station.spki, t.TempDir(), home)
+	e := joinedEntryAt(t, station, station, t.TempDir(), home)
 	e.wardenSub = "m-1"
 
 	call := func(token, body string) int {
@@ -301,7 +301,7 @@ func TestLocalEntrySwapsOnlyCredentialsItDeliveredAndRemembersThemAcrossARestart
 		return append([]string(nil), issuedFor...)
 	}
 
-	e := joinedEntryAt(t, station, station.spki, dir, home)
+	e := joinedEntryAt(t, station, station, dir, home)
 	e.wardenSub = "m-1"
 	if code, body := call(e, forged); code != http.StatusUnauthorized || !strings.Contains(body, "invalid token") {
 		t.Errorf("forged-sub token: want the station's 401 passed through, got %d %q", code, body)
@@ -318,7 +318,7 @@ func TestLocalEntrySwapsOnlyCredentialsItDeliveredAndRemembersThemAcrossARestart
 
 	// A warden restart (self-update exec) loses memory; the record on disk remains.
 	e.close()
-	e2 := joinedEntryAt(t, station, station.spki, dir, home)
+	e2 := joinedEntryAt(t, station, station, dir, home)
 	e2.wardenSub = "m-1"
 	if code, body := call(e2, staleA); code != 200 || body != "as a-1" {
 		t.Fatalf("after a restart the genuine stale token: want 200 as a-1, got %d %q", code, body)

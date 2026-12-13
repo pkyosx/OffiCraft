@@ -48,7 +48,6 @@ const (
 	channelSecretFile   = "channel-local.secret"
 	channelPortFile     = "channel-local.port"
 	channelRevokedFile  = "channel-revoked" // present until `ocwarden install` runs again
-	channelRevokedRetry = 10 * time.Minute
 	channelDialTimeout  = 15 * time.Second
 	channelPingInterval = 20 * time.Second
 	channelPingTimeout  = 15 * time.Second
@@ -80,6 +79,10 @@ func loadChannelState(dir string) (*channelState, error) {
 	keyPath := filepath.Join(dir, channelKeyFile)
 	raw, err := os.ReadFile(keyPath)
 	if errors.Is(err, fs.ErrNotExist) {
+		// A key minted now would not be the one the station registered.
+		if channelJoined(dir) {
+			return nil, fmt.Errorf("%s is missing although %s is present", keyPath, channelServerFile)
+		}
 		raw, err = createChannelKey(keyPath)
 	}
 	if err != nil {
@@ -114,6 +117,14 @@ func loadChannelState(dir string) (*channelState, error) {
 		return nil, err
 	}
 	return st, nil
+}
+
+// channelJoined: the remembered station key is the join record. A machine key
+// alone is not: a join that failed or conflicted leaves one behind on a
+// machine that never used the channel. An unreadable answer counts as joined.
+func channelJoined(dir string) bool {
+	_, err := os.Lstat(filepath.Join(dir, channelServerFile))
+	return !errors.Is(err, fs.ErrNotExist)
 }
 
 func createChannelKey(path string) ([]byte, error) {
@@ -250,7 +261,6 @@ func (st *channelState) tlsConfig() *tls.Config {
 	}
 }
 
-// channelDialer opens one WebSocket + TLS 1.3 connection per HTTP connection.
 type channelDialer struct {
 	wsURL  string
 	remote string // host:port the station's URL names
@@ -261,16 +271,21 @@ type channelDialer struct {
 	mu       sync.Mutex
 	lastErr  string
 	lastNote time.Time
-	revoked  bool
+	// down, once set, is every later dial's answer; the station is not tried.
+	down error
 }
 
 var errChannelKeyRemoved = errors.New("this machine's channel key was removed by the Owner; reinstall the warden on this machine to rejoin")
 
-// isChannelKeyRefused: the station rejects this machine's client certificate
-// only when its key is not (or no longer) active. In TLS 1.3 the alert arrives
-// on the first read, after the client side of the handshake has completed.
+// isChannelKeyRefused may only judge an error read after the handshake
+// completed: before that, whoever relays the WebSocket can send this alert,
+// and the station's own refusal always comes later (TLS 1.3 lets the client
+// finish first). Matched by type, not text: a WebSocket close reason is text
+// the relay writes.
 func isChannelKeyRefused(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "tls: bad certificate")
+	var op *net.OpError
+	// crypto/tls exports no type for a received alert; this is its fixed text.
+	return errors.As(err, &op) && op.Op == "remote error" && op.Err != nil && op.Err.Error() == "tls: bad certificate"
 }
 
 // keyRefused sets the refused key aside once, so it is never presented again,
@@ -278,16 +293,18 @@ func isChannelKeyRefused(err error) bool {
 // the old credential: only `ocwarden install` clears it.
 func (d *channelDialer) keyRefused() {
 	d.mu.Lock()
-	first := !d.revoked
-	d.revoked = true
+	first := d.down == nil
+	if first {
+		d.down = errChannelKeyRemoved
+	}
 	d.mu.Unlock()
 	if !first {
 		return
 	}
 	if d.logf != nil {
 		d.logf("[ocwarden] channel: the station refused this machine's channel key: the Owner removed it. " +
-			"This machine stays disconnected; to rejoin, get a new install command in the console " +
-			"(Monitor › this machine › Install) and run it on this machine; it joins with a new key")
+			"This warden no longer reaches the station; after a restart it uses the direct connection if the station still accepts one (enforce mode off). " +
+			"To rejoin, get a new install command in the console (Monitor › this machine › Install) and run it on this machine; it joins with a new key")
 	}
 	if d.dir == "" {
 		return
@@ -308,14 +325,13 @@ func setAsideRevokedChannelKey(dir string, now time.Time) error {
 	return os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600)
 }
 
-func (d *channelDialer) isRevoked() bool {
+func (d *channelDialer) downErr() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.revoked
+	return d.down
 }
 
-// refusalWatch notices the station's refusal of this machine's key on any
-// connection the dialer handed out.
+// refusalWatch wraps only connections whose handshake completed.
 type refusalWatch struct {
 	net.Conn
 	d *channelDialer
@@ -341,7 +357,6 @@ func newChannelDialer(base string, st *channelState, logf func(string, ...any)) 
 	return &channelDialer{wsURL: wsURL, remote: hostPortOf(u), conf: st.tlsConfig(), logf: logf, dir: st.dir}, nil
 }
 
-// channelWebSocketURL is the channel entry on the station base u names.
 func channelWebSocketURL(u *url.URL) (string, error) {
 	ws := *u
 	switch u.Scheme {
@@ -368,15 +383,8 @@ func hostPortOf(u *url.URL) string {
 }
 
 func (d *channelDialer) dial(ctx context.Context) (net.Conn, error) {
-	if d.isRevoked() {
-		// Back off instead of letting every caller's retry reach the station.
-		t := time.NewTimer(channelRevokedRetry)
-		defer t.Stop()
-		select {
-		case <-ctx.Done():
-		case <-t.C:
-		}
-		return nil, errChannelKeyRemoved
+	if err := d.downErr(); err != nil {
+		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, channelDialTimeout)
 	defer cancel()
@@ -420,9 +428,11 @@ func (d *channelDialer) dial(ctx context.Context) (net.Conn, error) {
 		if errors.Is(err, errServerIdentityMismatch) {
 			return nil, d.note(errServerIdentityMismatch)
 		}
-		if isChannelKeyRefused(err) {
-			d.keyRefused()
-			return nil, errChannelKeyRemoved
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "remote error" {
+			// Not the station's verdict (see isChannelKeyRefused): keep the key.
+			return nil, d.note(fmt.Errorf("encrypted channel handshake failed: %w; "+
+				"refused before the station proved who it is, so this machine keeps its key and retries", err))
 		}
 		return nil, d.note(fmt.Errorf("encrypted channel handshake failed: %w", err))
 	}
@@ -597,28 +607,35 @@ func memberForbiddenPath(p string) bool {
 	return p == "/api/channel" || strings.HasPrefix(p, "/api/channel/") || p == "/api/machines/channel-key"
 }
 
+// loadOrCreateLocalSecret refuses a secret it did not write the shape of: an
+// empty one would let every request through the entry's comparison.
 func loadOrCreateLocalSecret(path string) (string, error) {
-	if b, err := os.ReadFile(path); err == nil {
-		if s := strings.TrimSpace(string(b)); s != "" {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		raw := make([]byte, 32)
+		if _, err := rand.Read(raw); err != nil {
+			return "", err
+		}
+		s := hex.EncodeToString(raw)
+		err = writeOwnerOnlyExclusive(path, []byte(s+"\n"))
+		if err == nil {
 			return s, nil
 		}
-	}
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	s := hex.EncodeToString(raw)
-	if err := writeOwnerOnlyExclusive(path, []byte(s+"\n")); err != nil {
-		if errors.Is(err, fs.ErrExist) {
-			b, rerr := os.ReadFile(path)
-			return strings.TrimSpace(string(b)), rerr
+		if !errors.Is(err, fs.ErrExist) {
+			return "", err
 		}
+		b, err = os.ReadFile(path)
+	}
+	if err != nil {
 		return "", err
+	}
+	s := strings.TrimSpace(string(b))
+	if raw, herr := hex.DecodeString(s); herr != nil || len(raw) != 32 {
+		return "", fmt.Errorf("%s is empty or malformed; delete it and restart the warden to make a new one", path)
 	}
 	return s, nil
 }
 
-// channelSetup is what a joined warden runs on.
 type channelSetup struct {
 	dialer *channelDialer
 	entry  *localEntry
@@ -633,8 +650,9 @@ var memberChannel *channelSetup
 
 // setupChannel joins (first time) and brings up the channel. A nil result
 // means this warden stays on the direct connection: the station predates the
-// channel, this machine's registration conflicts, or OC_CHANNEL=off. Once a
-// station key is remembered there is no direct path for station traffic.
+// channel, this machine's registration conflicts or was removed, or
+// OC_CHANNEL=off. Once a station key is remembered there is no direct path for
+// station traffic, even when the channel files cannot be read.
 func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)) *channelSetup {
 	if strings.EqualFold(env(channelOffEnv), "off") {
 		logf("[ocwarden] channel: disabled by %s=off; staying on the direct connection", channelOffEnv)
@@ -651,6 +669,9 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 	}
 	st, err := loadChannelState(dir)
 	if err != nil {
+		if channelJoined(dir) {
+			return channelFilesUnreadable(cfg.Base, err, logf)
+		}
 		logf("[ocwarden] channel: cannot load this machine's key: %v; staying on the direct connection", err)
 		return nil
 	}
@@ -696,11 +717,24 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 	return setup
 }
 
-// sseTransportRoute is applied by newSSEClient; nil = direct.
+// channelFilesUnreadable routes the warden's station traffic into a dialer
+// that always fails: a joined machine must not drop to the direct connection.
+func channelFilesUnreadable(base string, cause error, logf func(string, ...any)) *channelSetup {
+	down := fmt.Errorf("this machine joined the encrypted channel but cannot read its channel files (%v); "+
+		"not connecting to the station. Restore the file, or run a new install command from the console "+
+		"(Monitor › this machine › Install) on this machine, then restart the warden", cause)
+	logf("[ocwarden] channel: %v", down)
+	u, _ := url.Parse(base)
+	if u == nil {
+		u = &url.URL{}
+	}
+	stuck := &channelDialer{remote: hostPortOf(u), logf: logf, down: down}
+	routeWardenTrafficThroughChannel(stuck)
+	return &channelSetup{dialer: stuck}
+}
+
 var sseTransportRoute func(*http.Transport)
 
-// wardenRoundTripWrap is applied by newSSEClient on top of the routed
-// transport; nil = none.
 var wardenRoundTripWrap func(http.RoundTripper) http.RoundTripper
 
 // installWardenCredSwap is called after the transports are routed, so the
@@ -737,8 +771,8 @@ func routeWardenTrafficThroughChannel(d *channelDialer) {
 	sseTransportRoute = d.route
 }
 
-// withLocalSecret adds the local entry secret to requests for a loopback
-// host; the codex sidecar runs as its own process and reads it from the env.
+// localSecretRT: the codex sidecar runs as its own process and reads the
+// secret from the env. cli/ocagent/localsecret.go is a copy; keep them alike.
 type localSecretRT struct {
 	next   http.RoundTripper
 	secret string

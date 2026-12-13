@@ -1340,6 +1340,20 @@
       "seam_reason": "re-routes the warden's existing transports through the channel; the sends are claimed at their own callsites."
     },
     {
+      "id": "ocwarden-channel-files-unreadable",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "return channelFilesUnreadable(cfg.Base, err, logf)",
+      "kind": "seam",
+      "seam_reason": "takes the station base only to name the host whose traffic it holds back; sends nothing."
+    },
+    {
+      "id": "ocwarden-channel-route-stuck",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "routeWardenTrafficThroughChannel(stuck)",
+      "kind": "seam",
+      "seam_reason": "routes the warden's transports into a dialer that always fails, so a joined machine with unreadable channel files sends nothing; see ocwarden-channel-route-all."
+    },
+    {
       "id": "ocwarden-channel-route-default",
       "source": "cli/ocwarden/channel.go",
       "callsite": "d.route(t)",
