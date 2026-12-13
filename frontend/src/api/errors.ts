@@ -7,6 +7,14 @@
 
 import { channelFailureText } from "../channel/channelErrorText";
 
+// The type of the worded-when-read `serverMessage` the constructor installs.
+// Not a `declare` field in the class body: the Playwright paint guards compile
+// this file with Babel, which refuses `declare` fields, and the run then fails
+// with "No tests found".
+export interface ApiError {
+  readonly serverMessage: string;
+}
+
 /** The error every non-2xx API call rejects with. `status` is the HTTP
  * status; `code` (machine-readable snake_case) and `serverMessage` (human
  * text) come from the envelope body — HONEST-empty `""` when the body did not
@@ -16,7 +24,6 @@ import { channelFailureText } from "../channel/channelErrorText";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  declare readonly serverMessage: string;
   /** Seconds from a 429's `Retry-After` header; null when absent/unparseable.
    *
    * Carried as a FIELD rather than parsed out of `serverMessage` at the point
