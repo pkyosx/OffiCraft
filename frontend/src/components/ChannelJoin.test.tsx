@@ -84,7 +84,7 @@ describe("ChannelBlockedPage password join", () => {
       "等待確認",
       "到已經加入的裝置上，打開「帳號安全 › 加密通道」。確認那裡顯示的確認碼和這裡相同，再按「核准」。",
       "確認碼",
-      "核准後這個畫面會自動前往登入頁：加入不等於登入，請在那裡照常登入。",
+      "核准後這個畫面會自動往下走。加入不等於登入：如果接著出現登入頁，請在那裡照常登入。",
     ]);
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/channel/join/status", { cache: "no-store" }));
   });
@@ -102,6 +102,21 @@ describe("ChannelBlockedPage follows the station's language", () => {
     expect(window.localStorage.getItem("oc.language")).toBe("en");
   });
 
+  it("adopting the station's language sends the station no settings write, even from a browser still signed in", async () => {
+    window.localStorage.removeItem("oc.language");
+    window.localStorage.setItem("oc_token", "held-token");
+    try {
+      authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "en" });
+      const patchSettings = vi.spyOn(api, "patchServerSettings");
+      const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+      await waitFor(() => expect(utils.getByRole("heading").textContent).toBe("Join this browser"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(patchSettings).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.removeItem("oc_token");
+    }
+  });
+
   it("a station that never chose a language leaves this browser's language as it was", async () => {
     window.localStorage.setItem("oc.language", "en");
     authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "" });
@@ -113,7 +128,7 @@ describe("ChannelBlockedPage follows the station's language", () => {
 });
 
 describe("ChannelBlockedPage waiting for approval, in English", () => {
-  it("says the sign-in comes after the approval", () => {
+  it("says a sign-in may still follow the approval", () => {
     window.localStorage.setItem("oc.language", "en");
     try {
       vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -124,7 +139,7 @@ describe("ChannelBlockedPage waiting for approval, in English", () => {
         "Waiting for approval",
         "On a device that has already joined, open Account security › Encrypted channel. Check that the code shown there matches the code here, then press Approve.",
         "Confirmation code",
-        "This page moves on by itself once the browser is approved, to the sign-in page: joining does not sign you in, so sign in there as usual.",
+        "This page moves on by itself once the browser is approved. Joining does not sign you in: if the sign-in page appears, sign in there as usual.",
       ]);
     } finally {
       window.localStorage.removeItem("oc.language");

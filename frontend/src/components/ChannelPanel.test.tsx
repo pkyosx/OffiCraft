@@ -264,14 +264,40 @@ describe("ChannelPanel machine removal", () => {
     const row = await utils.findByTestId("channel-key-ck-m");
     fireEvent.click(within(row).getByRole("button", { name: "移除" }));
     const dialog = utils.getByTestId("channel-key-remove-confirm");
-    expect(dialog.textContent).toContain("warden 和在上面執行的成員都會斷線");
-    expect(dialog.textContent).not.toContain("瀏覽器");
+    expect(within(dialog).getByText("移除這個裝置？").nextElementSibling?.textContent).toBe(
+      "移除後，這台機器的 warden 和在上面執行的成員用這把金鑰送出的新請求都會被拒絕；但它們已經開著的即時連線，server 不會主動關掉，也沒有時間上限。要確定這台機器斷開，移除後請重新啟動 server。要讓這台機器回來：在「監控」打開這台機器的「安裝」，到那台機器執行新的安裝指令，它會用新的金鑰重新加入（強制模式開著時也可以）。",
+    );
     vi.mocked(api.getChannelStatus).mockResolvedValue(removed);
     fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith("ck-m"));
     const kept = await utils.findByTestId("channel-removed-machine-m-joined");
     expect(kept.textContent).toContain("已移除，重新安裝後才會再加入");
     expect(utils.queryByTestId("channel-key-ck-m")).toBeNull();
+  });
+});
+
+describe("ChannelPanel machine removal under English", () => {
+  it("says open live connections are not closed and a server restart cuts them", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      vi.mocked(api.getChannelStatus).mockResolvedValue({
+        ...structuredClone(STATUS),
+        keys: [
+          ...structuredClone(STATUS.keys),
+          { keyId: "ck-m", kind: "machine", machineId: "m-joined", label: "box", status: "active",
+            fingerprint: "cc", createdTs: 1, lastSeenTs: 5 },
+        ],
+      });
+      const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+      const row = await utils.findByTestId("channel-key-ck-m");
+      fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+      const dialog = utils.getByTestId("channel-key-remove-confirm");
+      expect(within(dialog).getByText("Remove this device?").nextElementSibling?.textContent).toBe(
+        "The server refuses every new request this machine's warden and members send with its key, but it does not close the live connections they already have open, and there is no time limit on them. To be sure the machine is cut off, restart the server afterwards. To bring the machine back: in Monitor open that machine's Install and run the new install command on that machine; it joins again with a new key (this also works while enforce mode is on).",
+      );
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 });
 

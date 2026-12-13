@@ -91,6 +91,19 @@ describe("BrowserChannelState leave", () => {
     expect([...idb.data.keys()]).toEqual(["browser"]);
   });
 
+  it("under English, with enforce off the text says it is not signed out and joins again right away", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const utils = renderIt(false);
+      const dialog = await openConfirm(utils);
+      expect(within(dialog).getByText("Remove this browser from the encrypted channel?").nextSibling?.textContent).toBe(
+        "Its key is removed on the server. This does not sign this browser out: it reloads and, as long as its sign-in is still valid, joins again right away with a new key; otherwise it connects directly until you sign in, and joins then.",
+      );
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
   it("keeps the local record when the server refuses, but treats an already-gone key as removed", async () => {
     vi.spyOn(api, "removeChannelKey").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", "boom"));
     const utils = renderIt(false);
