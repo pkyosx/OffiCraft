@@ -22,6 +22,7 @@
 //
 // A rejected promise's Error carries `kind` (key_refused, server_key_mismatch,
 // unreachable) when the channel itself failed; see channelclient.FailureKind.
+// A join this browser refused itself carries joinproto.Error's Kind.
 package main
 
 import (
@@ -42,6 +43,7 @@ import (
 	"github.com/coder/websocket"
 
 	"channelwasm/channelclient"
+	"channelwasm/joinproto"
 )
 
 const (
@@ -106,6 +108,10 @@ func promise(fn func() (any, error)) js.Value {
 				var f *channelclient.Failure
 				if errors.As(err, &f) {
 					jsErr.Set("kind", string(f.Kind))
+				}
+				var je *joinproto.Error
+				if errors.As(err, &je) {
+					jsErr.Set("kind", je.Kind)
 				}
 				reject.Invoke(jsErr)
 				return

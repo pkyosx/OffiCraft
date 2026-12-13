@@ -132,6 +132,23 @@ describe("codeForStatus", () => {
   });
 });
 
+describe("ERROR_CODE_VOCABULARY", () => {
+  it("is every code the spec table names, beyond_status included", () => {
+    expect([...ERROR_CODE_VOCABULARY].sort()).toEqual([
+      "channel_required",
+      "client_error",
+      "conflict",
+      "forbidden",
+      "internal_error",
+      "method_not_allowed",
+      "not_found",
+      "service_unavailable",
+      "unauthorized",
+      "validation_error",
+    ]);
+  });
+});
+
 describe("error codes typed in the frontend", () => {
   it("only ever names codes the server can actually emit", () => {
     const files = sources(FRONTEND);

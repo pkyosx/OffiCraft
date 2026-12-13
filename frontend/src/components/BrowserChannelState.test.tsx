@@ -72,7 +72,7 @@ describe("BrowserChannelState leave", () => {
     const utils = renderIt(true);
     const dialog = await openConfirm(utils);
     expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextSibling?.textContent).toBe(
-      "server 上這個瀏覽器的金鑰會被移除。強制模式開著，所以這個瀏覽器要再打開主控台，必須用密碼加入，並由已加入的裝置批准。",
+      "server 上這個瀏覽器的金鑰會被移除。強制模式開著，所以這個瀏覽器要再打開主控台，必須用密碼加入，並由已加入的裝置核准。",
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
@@ -111,7 +111,7 @@ describe("BrowserChannelState leave", () => {
     const utils = renderIt(false);
     fireEvent.click(within(await openConfirm(utils)).getByRole("button", { name: "移除" }));
     await waitFor(() =>
-      utils.getByText("加密通道連不上，這個請求沒有送出。 技術細節：encrypted channel failed; nothing was sent unencrypted: dial timeout"),
+      utils.getByText("加密通道連不上，這個請求沒有送出。技術細節：encrypted channel failed; nothing was sent unencrypted: dial timeout"),
     );
   });
 });

@@ -476,7 +476,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     const overlay = shownBundle?.wording?.[language];
     return applyWording(base, overlay);
   }, [locale, language, shownBundle]);
-  useEffect(() => setChannelFailureWording(t.channel), [t]);
+  // During render, not in an effect: the children drawn in this same pass
+  // read it (ApiError.serverMessage), and effects run after they draw.
+  setChannelFailureWording(t.channel);
 
   // The composed parameterised messages ride the SAME memo inputs as `t` — a
   // wording overlay change re-composes them, so no message can serve stale

@@ -22,11 +22,13 @@ import errorCodeSpec from "../../../docs/design/api-error-envelope.codes.json";
 
 const BY_STATUS: Record<string, string> = errorCodeSpec.by_status;
 
-/** The closed code vocabulary, as the spec table declares it. */
+/** The closed code vocabulary, as the spec table declares it: the codes that
+ * follow a status, and the few a refusal carries instead (`beyond_status`). */
 export const ERROR_CODE_VOCABULARY: ReadonlySet<string> = new Set([
   ...Object.values(BY_STATUS),
   errorCodeSpec.fallback_5xx,
   errorCodeSpec.fallback_other,
+  ...Object.keys(errorCodeSpec.beyond_status),
 ]);
 
 /** The status → envelope code map, read from `docs/design/api-error-envelope.codes.json` — the same

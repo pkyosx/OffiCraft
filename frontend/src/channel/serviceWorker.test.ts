@@ -29,6 +29,7 @@ interface Program {
     check: ReturnType<typeof vi.fn>;
     stats: () => Record<string, unknown>;
     closeIdle: () => Promise<boolean>;
+    join: ReturnType<typeof vi.fn>;
   };
   exit: () => void;
 }
@@ -63,11 +64,14 @@ interface Harness {
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
 }
 
-function loadWorker({ joined = true }: { joined?: boolean } = {}): Harness {
+function loadWorker({
+  joined = true,
+  join = async () => ({}),
+}: { joined?: boolean; join?: (...args: unknown[]) => Promise<unknown> } = {}): Harness {
   const idb = fakeIndexedDb(joined ? JOINED : {});
   const programs: Program[] = [];
   const handlers: Record<string, (event: unknown) => void> = {};
-  const network = vi.fn(async () => new Response("sent directly"));
+  const network = vi.fn(async (_request: Request) => new Response("sent directly"));
   const instantiate = vi.fn(async () => ({ instance: {} }));
   const pages = ["page-1", "page-2"].map((id) => ({
     id,
@@ -120,6 +124,7 @@ function loadWorker({ joined = true }: { joined?: boolean } = {}): Harness {
           check: vi.fn(guard(async () => true)),
           stats: () => ({}),
           closeIdle: async () => true,
+          join: vi.fn(guard(join)),
         },
         exit: () => {
           gone = true;
@@ -283,6 +288,7 @@ describe("a marked URL gets the owner credential only for a read the console sta
   it.each([
     ["another site", "https://elsewhere.example/"],
     ["a site whose address starts like this one", "https://station.test.elsewhere.example/"],
+    ["another port on the same host", "https://station.test:8443/"],
     ["a page that sent no referrer", ""],
   ])("a GET navigation from %s goes without it", async (_from, referrer) => {
     const sw = loadWorker();
@@ -486,5 +492,58 @@ describe("after this page joins", () => {
     const sw = loadWorker();
     await sw.message({ type: "reload-key" }, "page-1");
     expect(sw.pages.map((p) => p.postMessage.mock.calls)).toEqual([[], [[{ type: "channel-joined" }]]]);
+  });
+});
+
+describe("before joining, a refusal that names the channel", () => {
+  it.each([
+    ["an API request refused with 403", "/api/tasks", 403],
+    ["the event stream refused with 409", "/api/events", 409],
+  ])("%s tells the pages, from the header", async (_what, path, status) => {
+    const sw = loadWorker({ joined: false });
+    sw.network.mockResolvedValueOnce(
+      new Response('{"error":{"code":"channel_required","message":"this station only accepts requests through the encrypted channel"}}', {
+        status,
+        headers: { "Content-Type": "application/json", "X-OC-Channel-Required": "1" },
+      }),
+    );
+    const r = await sw.request(path);
+    expect(r === "browser" ? r : r.status).toBe(status);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sw.pages.map((p) => p.postMessage.mock.calls)).toEqual([
+      [[{ type: "channel-required" }]],
+      [[{ type: "channel-required" }]],
+    ]);
+  });
+
+  it("a refusal without the header tells nobody", async () => {
+    const sw = loadWorker({ joined: false });
+    sw.network.mockResolvedValueOnce(new Response('{"error":{"code":"forbidden","message":"principal not permitted"}}', {
+      status: 403,
+      headers: { "Content-Type": "application/json" },
+    }));
+    await sw.request("/api/tasks");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(sw.pages.map((p) => p.postMessage.mock.calls)).toEqual([[], []]);
+  });
+});
+
+describe("a password join the page asks for", () => {
+  it.each([
+    [
+      "this browser's join client refuses",
+      Object.assign(new Error("the password is wrong, or the station's answer was altered on the way"), { kind: "join_auth" }),
+      { ok: false, error: "the password is wrong, or the station's answer was altered on the way", status: undefined, kind: "join_auth" },
+    ],
+    [
+      "the station refuses",
+      Object.assign(new Error("the join did not complete: wrong password or code, or the exchange was altered on the way"), { status: 401 }),
+      { ok: false, error: "the join did not complete: wrong password or code, or the exchange was altered on the way", status: 401, kind: undefined },
+    ],
+  ])("%s: the answer carries the words, the status and the kind", async (_who, refusal, answer) => {
+    const sw = loadWorker({ joined: false, join: async () => Promise.reject(refusal) });
+    const got = await sw.message({ type: "password-join", password: "pw", code: "", label: "Safari on macOS", publicSpki: new Uint8Array([1]) });
+    expect(Object.entries(got)).toEqual(Object.entries(answer));
+    expect(sw.programs[0].api.join.mock.calls).toEqual([[ORIGIN, "pw", "", "Safari on macOS", new Uint8Array([1])]]);
   });
 });

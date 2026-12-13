@@ -200,7 +200,7 @@ describe("ChannelPanel removing this browser's own row", () => {
     fireEvent.click(within(row).getByRole("button", { name: "移除" }));
     const dialog = utils.getByTestId("channel-key-remove-confirm");
     expect(within(dialog).getByText("移除這個裝置？").nextElementSibling?.textContent).toBe(
-      "移除後那個瀏覽器就不能使用加密通道。那個瀏覽器下次打開主控台時，會說明它的金鑰已被移除，按「重新加入」後照常登入即可（強制模式開著時，改用密碼加入，並等已加入的裝置批准）。",
+      "移除後那個瀏覽器就不能使用加密通道。那個瀏覽器下次打開主控台時，會說明它的金鑰已被移除，按「重新加入」後照常登入即可（強制模式開著時，改用密碼加入，並等已加入的裝置核准）。",
     );
   });
 });

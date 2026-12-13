@@ -27,5 +27,5 @@ export function channelFailureText(code: string, raw: string): string {
       : code === "channel_server_key_mismatch"
         ? c.requestChannelServerKeyChanged
         : c.requestChannelUnavailable;
-  return raw ? `${lead} ${c.requestTechnicalDetail}${raw}` : lead;
+  return raw ? `${lead}${c.requestTechnicalDetail}${raw}` : lead;
 }

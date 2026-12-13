@@ -368,15 +368,9 @@ async function viaChannel(request, layer, clientId) {
 async function direct(request) {
   stats.direct++;
   const resp = await fetch(request);
-  if (resp.status === 403 && (resp.headers.get("content-type") || "").includes("json")) {
-    resp
-      .clone()
-      .json()
-      .then((j) => {
-        if (j && j.error && j.error.code === "channel_required") void tellWindows({ type: "channel-required" });
-      })
-      .catch(() => undefined);
-  }
+  // The station marks an enforce-mode refusal with this header on any status:
+  // 403, but 409 on /api/events.
+  if (resp.headers.get("X-OC-Channel-Required") === "1") void tellWindows({ type: "channel-required" });
   return resp;
 }
 
@@ -502,7 +496,7 @@ self.addEventListener("message", (event) => {
     }
   };
   event.waitUntil(
-    run().then(reply, (err) => reply({ ok: false, error: messageOf(err), status: err && err.status })),
+    run().then(reply, (err) => reply({ ok: false, error: messageOf(err), status: err && err.status, kind: err && err.kind })),
   );
 });
 

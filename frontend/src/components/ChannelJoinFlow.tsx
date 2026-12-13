@@ -1,11 +1,36 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
+import type { Dict } from "../i18n/locales/zh";
 import { ChannelKeyStoreError, forgetThisBrowser, labelFromUserAgent } from "../channel/browserChannel";
-import { joinReadiness, markJoinApproved, passwordJoin, pollJoinStatus, type JoinReadiness } from "../channel/passwordJoin";
+import {
+  joinReadiness,
+  markJoinApproved,
+  passwordJoin,
+  pollJoinStatus,
+  WorkerRefusal,
+  type JoinReadiness,
+} from "../channel/passwordJoin";
 import "./login.css";
 import "./channelJoin.css";
 
 const POLL_MS = 3000;
+
+const ANSWER_FAILED_KINDS = new Set(["join_reply", "join_code_mismatch", "join_server_key"]);
+
+/** Why the join failed, in the console's language; what the worker or the
+ * station said in English stays only as the technical detail of the rest. */
+function joinFailureText(err: unknown, t: Dict): string {
+  const j = t.channelJoin;
+  const raw = String(err instanceof Error ? err.message : err);
+  if (err instanceof ChannelKeyStoreError) return `${t.channel.browserKeyStoreFailed}${raw}`;
+  if (err instanceof WorkerRefusal) {
+    if (err.kind === "join_auth") return j.errorWrongPassword;
+    if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
+    if (err.status === 401) return j.errorRefused;
+    if (err.status === 429) return j.errorThrottled;
+  }
+  return `${j.errorOther}${t.channel.requestTechnicalDetail}${raw}`;
+}
 
 /** The page an unjoined browser sees on a channel-only station: a password
  * join (OPAQUE, the password stays in this browser), then a wait for a device
@@ -75,8 +100,7 @@ export function ChannelJoinFlow({
       // page back here as "waiting for approval".
       window.location.reload();
     } catch (err) {
-      const text = String(err instanceof Error ? err.message : err);
-      setError(err instanceof ChannelKeyStoreError ? `${t.channel.browserKeyStoreFailed}${text}` : text);
+      setError(joinFailureText(err, t));
       setBusy(false);
     }
   }

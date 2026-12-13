@@ -3,6 +3,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
+import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import type { ChannelStatusView } from "../types";
@@ -55,6 +56,71 @@ describe("ChannelBlockedPage password join", () => {
     expect(utils.getByTestId("channel-join-code").textContent).toBe("159 135");
     expect(utils.getByTestId("channel-join-wait").textContent).toContain("帳號安全 › 加密通道");
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/channel/join/status", { cache: "no-store" }));
+  });
+});
+
+describe("ChannelBlockedPage password join refused", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+  });
+
+  /** Submits the form; the worker answers the join the way public/sw.js does. */
+  async function refusedWith(answer: Record<string, unknown>) {
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    vi.stubGlobal("indexedDB", fakeIndexedDb());
+    const sent: unknown[] = [];
+    const worker = {
+      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+        sent.push(msg.type);
+        ports?.[0]?.postMessage(msg.type === "password-join" ? { ok: false, ...answer } : { ok: true });
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByLabelText("密碼"));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "a guess" } });
+    await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
+    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    await waitFor(() => utils.getByText(/^沒有加入：/));
+    expect(sent).toEqual(["password-join"]);
+    return utils.getByText(/^沒有加入：/).textContent;
+  }
+
+  it.each([
+    [
+      "this browser cannot open the station's answer with the password",
+      { error: "the password is wrong, or the station's answer was altered on the way", kind: "join_auth" },
+      "沒有加入：密碼錯誤，或站台的回應在途中被改過",
+    ],
+    [
+      "the sealed answer names another station key",
+      { error: "the station's key changed during the join", kind: "join_server_key" },
+      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
+    ],
+    [
+      "the station refuses the finish",
+      { error: "the join did not complete: wrong password or code, or the exchange was altered on the way", status: 401 },
+      "沒有加入：密碼或 2FA 驗證碼錯誤，或交換的內容在途中被改過",
+    ],
+    [
+      "the station's join slots are full",
+      { error: "too many failed credential attempts; retry in 1s", status: 429 },
+      "沒有加入：目前同時處理的加入太多，請稍候再試",
+    ],
+    [
+      "the station refuses for a reason of its own",
+      {
+        error: "3 browsers are already waiting for approval: approve or reject them on a device that has already joined, or wait 15 minutes",
+        status: 409,
+      },
+      "沒有加入：站台沒有完成這次加入。技術細節：3 browsers are already waiting for approval: approve or reject them on a device that has already joined, or wait 15 minutes",
+    ],
+  ])("%s: told in the console's language", async (_when, answer, shown) => {
+    expect(await refusedWith(answer)).toBe(shown);
   });
 });
 

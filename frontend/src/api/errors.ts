@@ -16,7 +16,7 @@ import { channelFailureText } from "../channel/channelErrorText";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly serverMessage: string;
+  declare readonly serverMessage: string;
   /** Seconds from a 429's `Retry-After` header; null when absent/unparseable.
    *
    * Carried as a FIELD rather than parsed out of `serverMessage` at the point
@@ -35,10 +35,14 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.code = code;
-    // Here rather than at each envelope parser: every surface that shows
-    // serverMessage then shows a refusal by the channel's worker in the
-    // console's language.
-    this.serverMessage = channelFailureText(code, serverMessage);
+    // Every surface that shows serverMessage then shows a refusal by the
+    // channel's worker in the console's language. Worded when read, not when
+    // made: an error made before the console's language is known still reads
+    // in it once the page draws. Enumerable, so a spread copy carries it.
+    Object.defineProperty(this, "serverMessage", {
+      enumerable: true,
+      get: () => channelFailureText(code, serverMessage),
+    });
     this.retryAfter = retryAfter;
   }
 }

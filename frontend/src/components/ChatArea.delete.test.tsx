@@ -343,7 +343,7 @@ describe("ChatArea 刪除", () => {
     fireEvent.click(getByTestId("chat-delete-confirm-btn"));
     await waitFor(() =>
       expect(getByTestId("chat-delete-confirm").querySelector(".confirm-modal__error")?.textContent).toBe(
-        "站台不再接受這個瀏覽器的加密通道金鑰，這個請求沒有送出。 技術細節：encrypted channel failed; nothing was sent unencrypted: the station refused this browser's key",
+        "站台不再接受這個瀏覽器的加密通道金鑰，這個請求沒有送出。技術細節：encrypted channel failed; nothing was sent unencrypted: the station refused this browser's key",
       ),
     );
   });

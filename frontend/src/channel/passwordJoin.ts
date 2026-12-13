@@ -29,14 +29,27 @@ async function activeWorker(): Promise<ServiceWorker> {
   return reg.active;
 }
 
+/** A refusal the worker answered: `kind` when this browser's join client
+ * refused (a `join_*` kind), `status` when the station did. */
+export class WorkerRefusal extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+    readonly kind?: string,
+  ) {
+    super(message);
+    this.name = "WorkerRefusal";
+  }
+}
+
 function ask<T>(target: ServiceWorker, msg: Record<string, unknown>, timeoutMs: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const ch = new MessageChannel();
     const timer = window.setTimeout(() => reject(new Error("service worker did not answer")), timeoutMs);
     ch.port1.onmessage = (e) => {
       window.clearTimeout(timer);
-      const data = e.data as { ok?: boolean; error?: string } & T;
-      if (data && data.ok === false) reject(new Error(data.error || "service worker refused"));
+      const data = e.data as { ok?: boolean; error?: string; status?: number; kind?: string } & T;
+      if (data && data.ok === false) reject(new WorkerRefusal(data.error || "service worker refused", data.status, data.kind));
       else resolve(data);
     };
     target.postMessage(msg, [ch.port2]);
