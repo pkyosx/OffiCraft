@@ -5,6 +5,8 @@
 // its own seam-neutral module so the mock adapter can throw the SAME class the
 // real http client throws without importing the http layer.
 
+import { channelFailureText } from "../channel/channelErrorText";
+
 /** The error every non-2xx API call rejects with. `status` is the HTTP
  * status; `code` (machine-readable snake_case) and `serverMessage` (human
  * text) come from the envelope body — HONEST-empty `""` when the body did not
@@ -33,7 +35,10 @@ export class ApiError extends Error {
     this.name = "ApiError";
     this.status = status;
     this.code = code;
-    this.serverMessage = serverMessage;
+    // Here rather than at each envelope parser: every surface that shows
+    // serverMessage then shows a refusal by the channel's worker in the
+    // console's language.
+    this.serverMessage = channelFailureText(code, serverMessage);
     this.retryAfter = retryAfter;
   }
 }

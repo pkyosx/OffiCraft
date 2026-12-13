@@ -14,6 +14,7 @@ import { ChatArea } from "./ChatArea";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
 import { codeForStatus } from "../api/errorCodes";
+import { apiErrorFromResponse } from "../api/client";
 import type { Member } from "../types";
 import type { ChatMessage } from "../api/adapter";
 import { resetChatDrafts } from "../lib/chatDraftStore";
@@ -328,6 +329,23 @@ describe("ChatArea 刪除", () => {
     expect(chatDelete.mock.calls).toEqual([["c-9"]]);
     expect(rowOf(container, "c-9").textContent).toContain("還在");
     expect(deletedOpenIn(rowOf(container, "c-9"))).toBeNull();
+  });
+
+  it("a refusal by the encrypted channel itself is told in the console's words, the worker's as detail", async () => {
+    messages = [mkMsg({ id: "c-9", body: "還在" })];
+    vi.spyOn(api, "deleteChatMessage").mockRejectedValue(
+      apiErrorFromResponse(502, "DELETE", "/api/chat/c-9", {
+        error: { code: "channel_key_refused", message: "encrypted channel failed; nothing was sent unencrypted: the station refused this browser's key" },
+      }),
+    );
+    const { container, getByTestId } = renderChat();
+    fireEvent.click(deleteButtonIn(rowOf(container, "c-9"))!);
+    fireEvent.click(getByTestId("chat-delete-confirm-btn"));
+    await waitFor(() =>
+      expect(getByTestId("chat-delete-confirm").querySelector(".confirm-modal__error")?.textContent).toBe(
+        "站台不再接受這個瀏覽器的加密通道金鑰，這個請求沒有送出。 技術細節：encrypted channel failed; nothing was sent unencrypted: the station refused this browser's key",
+      ),
+    );
   });
 
   it("falls back to its own sentence when the failure carries no server reason", async () => {

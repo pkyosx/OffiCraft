@@ -22,6 +22,8 @@ paths:
 
 `error.code` 只有一份表：`docs/design/api-error-envelope.codes.json`，由 `api/errorCodes.ts` 的 `codeForStatus` 讀入（server 的 `errorCodeForStatus` 與 conformance 的 `CODE_BY_STATUS` 也各自對它斷言）。mock 與測試都不得手寫 code：mock 用 `mockApiError(message, status, serverMessage)`，不 import `ApiError`；測試裡造假回應寫 `codeForStatus(status)`。手寫過的 `bad_request` 是 server 從來不會送的字串，讓依 code 分支的元件測試跟一個不存在的 server 達成一致。`ApiError.code` 本身仍是自由字串——它裝的是線上真回應，server 日後新增 code 不能讓前端編不過。
 
+加密通道的 service worker 自己回的 `channel_*` 碼（`CHANNEL_WORKER_CODES`，server 不會送）訊息是英文；`ApiError` 建構時就把 `serverMessage` 換成主控台目前語言的句子、英文原文放在技術細節後面。畫面照常顯示 `serverMessageOf`，不要在元件裡再包一層，否則會出現兩次。
+
 ## SSE 與 refetch
 
 api/http.ts 的 toSseDelta 只投影事件身分欄：id、from、to、reader、peer；其他 status／priority 等欄位在 seam 就丟掉，讓下游型別上不可能偷偷 merge payload。唯一例外是 `chat` 刪除 delta 的 `deleted_ts`（投影成 `deletedTs`）：刪除不能取消，值不會過期，可以直接標示持有的那一列（spec/sse.md §2.2）。姓名任一缺少就完整 refetch，不可當成「無變更」：串流沒有 replay，空名字代表不知道漏了什麼。

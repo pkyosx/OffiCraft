@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { serverMessageOf } from "../api/errors";
 import { useI18n } from "../i18n";
 import {
   browserChannelState,
@@ -6,7 +7,6 @@ import {
   leaveThisBrowser,
   type BrowserChannelState as State,
 } from "../channel/browserChannel";
-import { requestFailureText } from "../channel/channelErrorText";
 import { ConfirmModal } from "./ConfirmModal";
 
 /** "This browser: encrypted channel active / not joined" on the Encrypted
@@ -35,7 +35,7 @@ export function BrowserChannelState({ enforce }: { enforce: boolean }) {
     try {
       await leaveThisBrowser();
     } catch (err) {
-      setLeaveError(requestFailureText(err, t.channel) || c.removeFailed);
+      setLeaveError(serverMessageOf(err) || c.removeFailed);
       setLeaving(false);
     }
   }

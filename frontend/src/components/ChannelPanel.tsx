@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { serverMessageOf } from "../api/errors";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import type { ChannelClientKeyView } from "../types";
@@ -8,7 +9,6 @@ import { useActorName } from "../hooks/useActorName";
 import { ConfirmModal } from "./ConfirmModal";
 import { BrowserChannelState } from "./BrowserChannelState";
 import { CHANNEL_STATE_EVENT, leaveThisBrowser, readChannelRecord } from "../channel/browserChannel";
-import { requestFailureText } from "../channel/channelErrorText";
 import { ChannelPendingBrowsers } from "./ChannelPendingBrowsers";
 import "./profile-dropdown.css";
 
@@ -85,7 +85,7 @@ export function ChannelPanel() {
       setConfirmRemove(null);
       await refresh();
     } catch (err) {
-      setRemoveError(requestFailureText(err, t.channel) || c.removeFailed);
+      setRemoveError(serverMessageOf(err) || c.removeFailed);
     } finally {
       setRemoving(false);
     }
@@ -106,7 +106,7 @@ export function ChannelPanel() {
       setRewakeNote(parts.length ? parts.join(" ") : c.rewakeDone);
       await refresh();
     } catch (err) {
-      setRewakeNote(requestFailureText(err, t.channel) || c.rewakeFailed);
+      setRewakeNote(serverMessageOf(err) || c.rewakeFailed);
     } finally {
       setRewakeBusy(false);
     }
@@ -120,7 +120,7 @@ export function ChannelPanel() {
       setConfirmEnforce(false);
       await refresh();
     } catch (err) {
-      setEnforceError(requestFailureText(err, t.channel) || c.enforceFailed);
+      setEnforceError(serverMessageOf(err) || c.enforceFailed);
     } finally {
       setEnforcing(false);
     }
