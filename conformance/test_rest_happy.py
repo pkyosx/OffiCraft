@@ -3029,6 +3029,20 @@ HAPPY: dict[str, Happy] = {
         body=lambda ctx: {"code": _onboard_claim(ctx)["claim_code"]},
         check=_check_claim_token_authenticates,
     ),
+    # The RFC 8032 test-vector Ed25519 public key (a published constant).
+    "POST /api/channel/browser-key": Happy(
+        body={
+            "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+            "label": "conformance",
+        },
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d["status"] == "active"
+            and d["key_id"].startswith("ck-")
+            and d["server_fingerprint"]
+            == hashlib.sha256(base64.b64decode(d["server_public_key"])).hexdigest(),
+        ),
+    ),
     "POST /api/machines/{member_id}/uninstall": Happy(
         path=lambda ctx: f"/api/machines/{ctx.machine_id}/uninstall",
     ),

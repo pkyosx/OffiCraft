@@ -308,6 +308,10 @@ _CONF_CHANNEL_KEY = (
     "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li"
     "/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="
 )
+_CONF_BROWSER_CHANNEL_KEY = (
+    "MCowBQYDK2VwAyEA"
+    "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+)
 
 
 def _check_renewed_credential(
@@ -1414,6 +1418,13 @@ MATRIX: dict[str, Route] = {
         requires="owner", body={"display_name": "conformance install-command"},
     ),
     "GET /api/channel/status": Route(requires="admin_agent"),
+    # The key is the RFC 8032 test-vector Ed25519 public key (a published
+    # constant); re-presenting an active browser key is idempotent, so the
+    # owner cell stays 200 however often the row runs.
+    "POST /api/channel/browser-key": Route(
+        requires="owner",
+        body={"public_key": _CONF_BROWSER_CHANNEL_KEY, "label": "conformance"},
+    ),
     # Owner personal security (MCP-excluded). The owner face is a DIRECT request,
     # which the handler refuses 409 — see DEGRADED: turning it on for real would
     # revoke every credential this harness holds.
