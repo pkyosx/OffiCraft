@@ -172,6 +172,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channelJoin.approve",
   "channelJoin.code",
   "channelJoin.codeLabel",
+  "channelJoin.disabled",
   "channelJoin.errorAnswerAltered",
   "channelJoin.errorOther",
   "channelJoin.errorRefused",

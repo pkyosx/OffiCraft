@@ -1132,7 +1132,10 @@ type AuthStatusDTO struct {
 
 	// PasswordJoinAvailable Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.
 	PasswordJoinAvailable *bool `json:"password_join_available,omitempty"`
-	PasswordSet           bool  `json:"password_set"`
+
+	// PasswordJoinDisabled Whether this station cannot join a browser with the password at all right now (its encrypted channel or its password-join key material is unusable), so signing in does not make `password_join_available` true; only the server host can fix it. False while it is merely waiting for a record. Why it is disabled is not disclosed here; the server host's startup log says. Optional for compatibility, like `mfa_required`.
+	PasswordJoinDisabled *bool `json:"password_join_disabled,omitempty"`
+	PasswordSet          bool  `json:"password_set"`
 }
 
 // BackupFileInventoryDTO One current backup file. backup_ts is read from the UTC timestamp in the backup filename; server_git_sha is the server build recorded when this backup was created.

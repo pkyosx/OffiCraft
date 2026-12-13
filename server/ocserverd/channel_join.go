@@ -210,6 +210,12 @@ func (s *apiServer) currentOpaqueRecord() (*opaque.ClientRecord, error) {
 	return &opaque.ClientRecord{RegistrationRecord: rec, CredentialIdentifier: st.CredID, ClientIdentity: []byte(joinOpaqueClientID)}, nil
 }
 
+// passwordJoinDisabled: the identity or OPAQUE key material failed to load at
+// startup, which no sign-in can repair.
+func (s *apiServer) passwordJoinDisabled() bool {
+	return s.channelID == nil || s.channelJoin == nil
+}
+
 func (s *apiServer) passwordJoinReady() bool {
 	rec, err := s.currentOpaqueRecord()
 	return err == nil && rec != nil
@@ -307,7 +313,7 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	if !decodeJSONBodyRequired(w, r, &body, "ke1", "commitment") {
 		return
 	}
-	if s.channelID == nil || s.channelJoin == nil {
+	if s.passwordJoinDisabled() {
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}
@@ -387,7 +393,7 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 	if !decodeJSONBodyRequired(w, r, &body, "join_id", "ke3", "sealed") {
 		return
 	}
-	if s.channelID == nil || s.channelJoin == nil {
+	if s.passwordJoinDisabled() {
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}

@@ -48,6 +48,34 @@ describe("ChannelBlockedPage password join", () => {
     expect(utils.queryByLabelText("密碼")).toBeNull();
   });
 
+  it("says password join cannot be used here and points at the server host, not at a sign-in", async () => {
+    authStatus({ password_set: true, mfa_required: false, password_join_disabled: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByText(/啟動紀錄/));
+    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
+      "讓這個瀏覽器加入",
+      "這個站台目前無法用密碼加入瀏覽器，登入也不會改變這一點。請到 server 主機查看 server 的啟動紀錄；使用說明的〈Troubleshooting and FAQ〉頁〈Encrypted channel〉一節說明該怎麼處理。",
+      "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器；或在 server 主機上，用這個站台的設定執行這個站台的 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入即加入），再把它重新開啟。",
+    ]);
+    expect(utils.queryByLabelText("密碼")).toBeNull();
+  });
+
+  it("under English, says password join cannot be used here", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      authStatus({ password_set: true, mfa_required: false, password_join_disabled: true });
+      const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+      await waitFor(() => utils.getByText(/startup log/));
+      expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
+        "Join this browser",
+        "This station cannot join a browser by password right now, and signing in does not change that. On the server host, look at the server's startup log; the Encrypted channel section of Troubleshooting and FAQ in the user guide says what to do.",
+        "This station only accepts the encrypted channel, and this browser has not joined it. Use a browser that has already joined, or: on the server host, run this station's ocserverd channel-enforce off (with this station's configuration), sign in once in this browser (that joins it), then turn it on again.",
+      ]);
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
   it("shows the confirmation code while waiting for approval", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       new Response(JSON.stringify({ key_id: "ck-new", status: "pending" }), { status: 200 }),

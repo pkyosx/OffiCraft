@@ -3153,6 +3153,7 @@ export const zh = {
     errorThrottled: "目前同時處理的加入太多，請稍候再試",
     errorOther: "站台沒有完成這次加入。",
     noRecord: "這個站台還不能用密碼加入新的瀏覽器（例如升級後 Owner 還沒有用密碼登入過）。先在已加入的瀏覽器用密碼登入一次，之後這裡就能用密碼加入。",
+    disabled: "這個站台目前無法用密碼加入瀏覽器，登入也不會改變這一點。請到 server 主機查看 server 的啟動紀錄；使用說明的〈Troubleshooting and FAQ〉頁〈Encrypted channel〉一節說明該怎麼處理。",
     waitTitle: "等待確認",
     waitBody: "到已經加入的裝置上，打開「帳號安全 › 加密通道」。確認那裡顯示的確認碼和這裡相同，再按「核准」。",
     codeLabel: "確認碼",

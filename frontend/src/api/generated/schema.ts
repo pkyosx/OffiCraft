@@ -5940,6 +5940,12 @@ export interface components {
              * @default false
              */
             password_join_available: boolean;
+            /**
+             * Password Join Disabled
+             * @description Whether this station cannot join a browser with the password at all right now (its encrypted channel or its password-join key material is unusable), so signing in does not make `password_join_available` true; only the server host can fix it. False while it is merely waiting for a record. Why it is disabled is not disclosed here; the server host's startup log says. Optional for compatibility, like `mfa_required`.
+             * @default false
+             */
+            password_join_disabled: boolean;
             /** Password Set */
             password_set: boolean;
         };

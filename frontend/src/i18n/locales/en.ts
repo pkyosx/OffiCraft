@@ -3073,6 +3073,7 @@ export const en: Dict = {
     errorThrottled: "too many joins in progress; try again in a moment",
     errorOther: "the station did not complete the join.",
     noRecord: "This station cannot join a new browser by password yet (for example, the Owner has not signed in with the password since the upgrade). Sign in with the password once on a browser that has already joined; after that you can join here by password.",
+    disabled: "This station cannot join a browser by password right now, and signing in does not change that. On the server host, look at the server's startup log; the Encrypted channel section of Troubleshooting and FAQ in the user guide says what to do.",
     waitTitle: "Waiting for approval",
     waitBody: "On a device that has already joined, open Account security › Encrypted channel. Check that the code shown there matches the code here, then press Approve.",
     codeLabel: "Confirmation code",

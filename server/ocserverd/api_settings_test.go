@@ -369,7 +369,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": ""})
+		apiWantBody(t, data, map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": "", "password_join_disabled": true})
 	})
 
 	t.Run("a claimed server answers 200 with the password set", func(t *testing.T) {
@@ -379,7 +379,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": true, "display_language": "en"})
+		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": true, "display_language": "en", "password_join_disabled": true})
 	})
 
 	t.Run("a station whose language was chosen answers it to the login wall", func(t *testing.T) {
@@ -392,7 +392,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": true, "display_language": "zh"})
+		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": true, "display_language": "zh", "password_join_disabled": true})
 	})
 
 	t.Run("an armed factor answers 200 with mfa_required true", func(t *testing.T) {
@@ -403,7 +403,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": true, "passkey_login_available": true, "display_language": "en"})
+		apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": true, "passkey_login_available": true, "display_language": "en", "password_join_disabled": true})
 	})
 
 	t.Run("passkey sign-in is offered on a domain and on localhost at the listening port only, never on an IP address", func(t *testing.T) {
@@ -422,7 +422,7 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 			if status != 200 {
 				t.Fatalf("%s: want 200, got %d (%v)", host, status, data)
 			}
-			apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": want, "display_language": "en"})
+			apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": want, "display_language": "en", "password_join_disabled": true})
 		}
 	})
 }
@@ -530,7 +530,7 @@ func TestHandleActivateApiAuthActivatePost(t *testing.T) {
 			}
 			apiWantError(t, data, "validation_error", tc.message)
 			_, data = apiJSON(t, h, "GET", "/api/auth/status", "", "")
-			apiWantBody(t, data, map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": ""})
+			apiWantBody(t, data, map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": "", "password_join_disabled": true})
 		})
 	}
 

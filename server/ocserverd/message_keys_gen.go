@@ -173,6 +173,7 @@ var messageKeys = map[string]bool{
 	"channelJoin.approve":                              true,
 	"channelJoin.code":                                 true,
 	"channelJoin.codeLabel":                            true,
+	"channelJoin.disabled":                             true,
 	"channelJoin.errorAnswerAltered":                   true,
 	"channelJoin.errorOther":                           true,
 	"channelJoin.errorRefused":                         true,

@@ -272,6 +272,7 @@ The server could not use `channel-identity.key` from the folder of the database 
 - Machines that have joined show as offline, and their warden log says the encrypted channel is unavailable; they do not fall back to a direct connection. Machines that have not joined stay on the direct connection.
 - Browsers that have joined show "The console did not load", saying that the encrypted channel cannot be reached right now.
 - Account security › Encrypted channel says "The encrypted channel is disabled on this server (no identity key)."
+- While enforce mode is on, a browser that has not joined shows "Join this browser" with "This station cannot join a browser by password right now, and signing in does not change that".
 - If enforce mode is on, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, and webhooks. The server log has a second line saying so.
 
 **If you still have the file** (on the computer or in the backup it came from), put it back into `~/.officraft/server/data/` and restart the server. Every machine and browser that had joined works again as before.
@@ -319,6 +320,8 @@ The "Join this browser" page shows "Not joined:" followed by the reason:
 
 When the page says "This station cannot join a new browser by password yet" instead of asking for the password, the server has no usable password record. That happens until your first password sign-in after an upgrade, after the password was reset with `ocserverd set-password` on the server host, and after `channel-opaque.key` was replaced. Sign in with your password once on a browser that has already joined; after that, this browser can join by password. With no browser joined, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in this browser (that joins it), and turn enforce mode on again.
 
+When the page says "This station cannot join a browser by password right now, and signing in does not change that", the server could not load what password joining needs when it started, and only the server host can fix that. Look at `~/.officraft/server/log/serve.log` on the server host: a line starting with `[ocserverd] ERROR: encrypted channel disabled:` is described under "The server log says the encrypted channel is disabled", and one starting with `[ocserverd] ERROR: password join disabled:` under "The server log mentions channel-opaque.key". Until it is fixed, open the console from a browser that has already joined, or run `~/.officraft/bin/ocserverd channel-enforce off` on the server host and sign in directly.
+
 When the waiting page says "This browser's join request was rejected or removed.", the request was rejected on a joined browser, or nobody approved it within 15 minutes. Press "Join again" to start over.
 
 ### The server log mentions channel-opaque.key
@@ -326,7 +329,7 @@ When the waiting page says "This browser's join request was rejected or removed.
 `channel-opaque.key` in `~/.officraft/server/data/` lets a new browser join with your password while enforce mode is on.
 
 - **"could not be read as OPAQUE key material (…); moved it to … and made new key material"**: the file was damaged. The server kept it beside the new one as `channel-opaque.key.unreadable` and made a new one. Joining by password works again after your next password sign-in on a browser that has already joined.
-- **"[ocserverd] ERROR: password join disabled:"**: the server could neither read nor create the file, for example because of the permissions of that folder. Until this is fixed, new browsers see "This station cannot join a new browser by password yet", and signing in does not change that. Make the folder and the file readable and writable by your own user, and restart the server.
+- **"[ocserverd] ERROR: password join disabled:"**: the server could neither read nor create the file, for example because of the permissions of that folder. Until this is fixed, the "Join this browser" page says "This station cannot join a browser by password right now, and signing in does not change that". Make the folder and the file readable and writable by your own user, and restart the server.
 
 ### Enforce mode is on and no browser can open the console
 

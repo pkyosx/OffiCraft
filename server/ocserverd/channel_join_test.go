@@ -200,6 +200,36 @@ func newJoinBrowserKey(t *testing.T) (*ecdsa.PrivateKey, []byte) {
 	return k, spki
 }
 
+// A sign-in cannot bring back password join when the key material did not
+// load at startup, so the join page must not be told to sign in.
+func TestAuthStatusSaysWhenPasswordJoinIsDisabled(t *testing.T) {
+	disabled := `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":"","password_join_disabled":true}`
+	for name, st := range map[string]enforceStack{
+		"without a usable channel identity key": newEnforceStack(t),
+		"without usable OPAQUE key material":    enforceChannelStack(t),
+	} {
+		t.Run(name, func(t *testing.T) {
+			phc, err := hashPassword(joinTestPassword)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := st.dal.PutSetting(settingPasswordHash, phc); err != nil {
+				t.Fatal(err)
+			}
+			st.api.passwordHash = phc
+			if code, body := st.call(t, "GET", "/api/auth/status", ""); code != 200 || strings.TrimSpace(body) != disabled {
+				t.Fatalf("auth status: want 200 %s, got %d %s", disabled, code, body)
+			}
+			if code, body := postDirectJSON(t, st.srv.URL, "/api/login", "", map[string]string{"password": joinTestPassword}); code != 200 {
+				t.Fatalf("login: %d %s", code, body)
+			}
+			if code, body := st.call(t, "GET", "/api/auth/status", ""); code != 200 || strings.TrimSpace(body) != disabled {
+				t.Fatalf("auth status after a password sign-in: want 200 %s, got %d %s", disabled, code, body)
+			}
+		})
+	}
+}
+
 func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	st := passwordJoinStack(t)
 	if st.api.passwordJoinReady() {
@@ -209,12 +239,14 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	if !strings.Contains(string(body), channelJoinNoRecordMsg) {
 		t.Fatalf("start without a record: want %q, got %s", channelJoinNoRecordMsg, body)
 	}
-	if _, body := st.call(t, "GET", "/api/auth/status", ""); strings.Contains(body, `password_join_available`) {
-		t.Fatalf("auth status before: %s", body)
+	before := `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":""}`
+	if code, body := st.call(t, "GET", "/api/auth/status", ""); code != 200 || strings.TrimSpace(body) != before {
+		t.Fatalf("auth status before: want 200 %s, got %d %s", before, code, body)
 	}
 	loginForRecord(t, st)
-	if _, body := st.call(t, "GET", "/api/auth/status", ""); !strings.Contains(body, `"password_join_available":true`) {
-		t.Fatalf("auth status after: %s", body)
+	after := `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":"","password_join_available":true}`
+	if code, body := st.call(t, "GET", "/api/auth/status", ""); code != 200 || strings.TrimSpace(body) != after {
+		t.Fatalf("auth status after: want 200 %s, got %d %s", after, code, body)
 	}
 	// The host CLI changes the hash without seeing the record: the old record
 	// must stop working, so the old password cannot join.

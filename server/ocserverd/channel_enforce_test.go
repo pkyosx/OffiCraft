@@ -413,7 +413,7 @@ func TestChannelEnforceGate(t *testing.T) {
 			}
 		}
 		if code, body := js.call(t, "GET", "/api/auth/status", ""); code != http.StatusOK ||
-			body != `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":""}` {
+			body != `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":"","password_join_disabled":true}` {
 			t.Errorf("direct GET /api/auth/status: got %d %s", code, body)
 		}
 		if code, body := js.call(t, "POST", "/in", ""); code != http.StatusOK {

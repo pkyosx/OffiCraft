@@ -37,6 +37,7 @@ type authStatusDTO struct {
 	// omitempty: an older client and the closed auth-status expectations see
 	// the shape they always did until password join is ready.
 	PasswordJoinAvailable bool `json:"password_join_available,omitempty"`
+	PasswordJoinDisabled  bool `json:"password_join_disabled,omitempty"`
 }
 
 // No key material on the wire: no public key, credential id, counter or AAGUID.

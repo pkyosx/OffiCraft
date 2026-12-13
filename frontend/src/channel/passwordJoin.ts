@@ -9,6 +9,8 @@ import { generateStoredKey, readChannelRecord, writeChannelRecord, type ChannelR
 
 export interface JoinReadiness {
   passwordJoinAvailable: boolean;
+  /** No sign-in can make it available; only the server host can. */
+  passwordJoinDisabled: boolean;
   mfaRequired: boolean;
 }
 
@@ -16,8 +18,16 @@ export interface JoinReadiness {
 export async function joinReadiness(): Promise<JoinReadiness> {
   const r = await fetch("/api/auth/status", { cache: "no-store" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const j = (await r.json()) as { password_join_available?: boolean; mfa_required?: boolean };
-  return { passwordJoinAvailable: j.password_join_available === true, mfaRequired: j.mfa_required === true };
+  const j = (await r.json()) as {
+    password_join_available?: boolean;
+    password_join_disabled?: boolean;
+    mfa_required?: boolean;
+  };
+  return {
+    passwordJoinAvailable: j.password_join_available === true,
+    passwordJoinDisabled: j.password_join_disabled === true,
+    mfaRequired: j.mfa_required === true,
+  };
 }
 
 async function activeWorker(): Promise<ServiceWorker> {
