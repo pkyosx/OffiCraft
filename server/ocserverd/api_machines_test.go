@@ -2153,6 +2153,12 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		owner := js.signInDirect(t)
 		removeTestChannelKey(t, js.api, registerTestMachineKey(t, js.api, ServerSelfHost, testP256Key(t, 0x34)).ID)
 		admin := js.putAdminAgent(t, "a-admin")
+		// A standing uninstall order on the server host, which a refused call must leave.
+		apiTestListen(t, js.api, ServerSelfHost)
+		if status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/uninstall", owner, ""); status != http.StatusOK {
+			t.Fatalf("uninstall the server host: %d %s", status, body)
+		}
+		dashboard := apiTestListen(t, js.api, "")
 
 		status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", admin, "")
 		want := `{"error":{"code":"forbidden","message":"the Owner removed the encrypted-channel key of this server host, so only the Owner can reinstall its warden: ask the Owner"}}`
@@ -2161,6 +2167,14 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		}
 		if len(*calls) != 0 {
 			t.Errorf("ocwarden ran for a refused call: %+v", *calls)
+		}
+		dashboard.wantFrames()
+		status, body = channelCall(t, js.browser, "GET", "/api/members/"+ServerSelfHost, owner, "")
+		var serverHost struct {
+			DesiredState string `json:"desired_state"`
+		}
+		if status != http.StatusOK || json.Unmarshal([]byte(body), &serverHost) != nil || serverHost.DesiredState != "uninstall" {
+			t.Errorf("the server host after the refusal: want desired_state uninstall, got %d %s", status, body)
 		}
 		keys, machines := serverHostChannel(t, js, owner)
 		if want := []string{"machine  revoked"}; !reflect.DeepEqual(keys, want) ||
@@ -2177,6 +2191,18 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		if want := []string{"machine  revoked", "machine server host active"}; !reflect.DeepEqual(keys, want) ||
 			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
 			t.Errorf("after the Owner's bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
+		}
+
+		// Restored by the Owner, the server host is again the admin agent's to repair.
+		status, body = channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", admin, "")
+		if status != http.StatusOK || body != bootstrapJoinedBody {
+			t.Fatalf("bootstrap-here by an admin agent after the Owner's restore: want 200 %s, got %d %s", bootstrapJoinedBody, status, body)
+		}
+		wantJoinedChild(t, js, (*calls)[1:])
+		keys, machines = serverHostChannel(t, js, owner)
+		if want := []string{"machine  revoked", "machine server host revoked", "machine server host active"}; !reflect.DeepEqual(keys, want) ||
+			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
+			t.Errorf("after the admin agent's bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
 		}
 	})
 }
