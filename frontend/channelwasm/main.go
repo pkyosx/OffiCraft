@@ -15,9 +15,13 @@
 //
 //	load(origin, serverSPKI Uint8Array, privateKey CryptoKey, publicSPKI Uint8Array) -> Promise<true>
 //	fetch(method, pathAndQuery, [[k,v],...], body Uint8Array|null) -> Promise<{status, statusText, headers, body: {read, cancel}}>
+//	check() -> Promise<true>
 //	stats() -> {dials, dial_errors, last_dial_ms, last_error}
 //	closeIdle() -> Promise<true>
 //	join(origin, password, code, label, publicSPKI Uint8Array) -> Promise<{key_id, status, server_public_key, confirmation_code}> (join_js.go)
+//
+// A rejected promise's Error carries `kind` (key_refused, server_key_mismatch,
+// unreachable) when the channel itself failed; see channelclient.FailureKind.
 package main
 
 import (
@@ -25,14 +29,10 @@ import (
 	"context"
 	"crypto"
 	"crypto/ed25519"
-	"crypto/rand"
 	"crypto/tls"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"net"
 	"net/http"
 	"strings"
@@ -42,6 +42,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"channelwasm/channelclient"
 )
 
 const (
@@ -52,8 +54,6 @@ const (
 	// dialing one each. The event stream holds one of them for as long as it is open.
 	channelMaxConns = 6
 )
-
-var errServerIdentityMismatch = errors.New("server identity mismatch: the station presented a key different from the one this browser remembers")
 
 // ---- JS promise glue -------------------------------------------------------
 
@@ -104,6 +104,10 @@ func promise(fn func() (any, error)) js.Value {
 				var hs interface{ HTTPStatus() int }
 				if errors.As(err, &hs) {
 					jsErr.Set("status", hs.HTTPStatus())
+				}
+				var f *channelclient.Failure
+				if errors.As(err, &f) {
+					jsErr.Set("kind", string(f.Kind))
 				}
 				reject.Invoke(jsErr)
 				return
@@ -160,38 +164,11 @@ func (s webSigner) Sign(_ io.Reader, msg []byte, opts crypto.SignerOpts) ([]byte
 }
 
 func newSigner(key js.Value, spki []byte) (webSigner, error) {
-	pub, err := x509.ParsePKIXPublicKey(spki)
+	pub, err := channelclient.BrowserPublicKey(spki, key.Get("extractable").Bool())
 	if err != nil {
-		return webSigner{}, fmt.Errorf("browser public key: %w", err)
+		return webSigner{}, err
 	}
-	ed, ok := pub.(ed25519.PublicKey)
-	if !ok {
-		return webSigner{}, errors.New("browser key must be Ed25519")
-	}
-	if key.Get("extractable").Bool() {
-		return webSigner{}, errors.New("refusing an extractable browser key")
-	}
-	return webSigner{key: key, pub: ed}, nil
-}
-
-func clientCert(s webSigner) (tls.Certificate, error) {
-	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "officraft-browser"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(20 * 365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, s.pub, s)
-	if err != nil {
-		return tls.Certificate{}, err
-	}
-	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: s}, nil
+	return webSigner{key: key, pub: pub}, nil
 }
 
 // ---- the layer -------------------------------------------------------------
@@ -221,26 +198,13 @@ func (l *layer) load(origin string, serverSPKI []byte, s webSigner) error {
 	if err != nil {
 		return err
 	}
-	if _, err := x509.ParsePKIXPublicKey(serverSPKI); err != nil {
-		return fmt.Errorf("pinned server key: %w", err)
-	}
-	cert, err := clientCert(s)
+	cert, err := channelclient.ClientCertificate(s)
 	if err != nil {
 		return fmt.Errorf("browser certificate: %w", err)
 	}
-	conf := &tls.Config{
-		MinVersion:         tls.VersionTLS13,
-		MaxVersion:         tls.VersionTLS13,
-		InsecureSkipVerify: true, // replaced by the full-key comparison below; no CA is involved
-		NextProtos:         []string{"http/1.1"},
-		ServerName:         "officraft-station",
-		Certificates:       []tls.Certificate{cert},
-		VerifyConnection: func(cs tls.ConnectionState) error {
-			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, serverSPKI) {
-				return errServerIdentityMismatch
-			}
-			return nil
-		},
+	conf, err := channelclient.ClientConfig(serverSPKI, cert)
+	if err != nil {
+		return err
 	}
 	tr := &http.Transport{
 		DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -280,18 +244,14 @@ func (l *layer) dial(ctx context.Context, wsURL string, conf *tls.Config) (net.C
 	defer cancel()
 	c, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
-		return nil, fmt.Errorf("encrypted channel unavailable (websocket): %w", err)
+		return nil, &channelclient.Failure{Kind: channelclient.Unreachable, Err: fmt.Errorf("encrypted channel unavailable (websocket): %w", err)}
 	}
 	// No SetReadLimit: NetConn resets it to unlimited, and here the browser has
 	// already buffered each whole message before Go sees it. The server writes
 	// one TLS record (at most ~16 KiB) per message.
-	tc := tls.Client(websocket.NetConn(context.Background(), c, websocket.MessageBinary), conf)
-	if err := tc.HandshakeContext(ctx); err != nil {
-		go tc.Close()
-		if errors.Is(err, errServerIdentityMismatch) {
-			return nil, errServerIdentityMismatch
-		}
-		return nil, fmt.Errorf("encrypted channel handshake failed: %w", err)
+	tc, err := channelclient.Handshake(ctx, websocket.NetConn(context.Background(), c, websocket.MessageBinary), conf)
+	if err != nil {
+		return nil, err
 	}
 	// No client-side ping: in the browser build Ping returns nil without
 	// sending anything (the WebSocket API cannot send pings). The server pings
@@ -316,7 +276,7 @@ var hopHeaders = map[string]bool{
 	"upgrade": true, "te": true, "trailer": true, "proxy-connection": true, "content-length": true,
 }
 
-func (l *layer) fetch(method, pathQ string, hdrs js.Value, body []byte) (any, error) {
+func (l *layer) roundTrip(method, pathQ string, hdrs js.Value, body []byte) (*http.Response, error) {
 	tr, host, err := l.transport()
 	if err != nil {
 		return nil, err
@@ -345,6 +305,29 @@ func (l *layer) fetch(method, pathQ string, hdrs js.Value, body []byte) (any, er
 		l.lastErr.Store(err.Error())
 		return nil, err
 	}
+	if resp.StatusCode == http.StatusForbidden {
+		// A key removed while this connection was open is refused per request.
+		// Small bodies only: the refusal is a short error envelope.
+		head, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		if channelclient.RefusedResponse(resp.StatusCode, head) {
+			resp.Body.Close()
+			err := &channelclient.Failure{Kind: channelclient.KeyRefused, Err: errors.New(string(head))}
+			l.lastErr.Store(err.Error())
+			return nil, err
+		}
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(head), resp.Body), resp.Body}
+	}
+	return resp, nil
+}
+
+func (l *layer) fetch(method, pathQ string, hdrs js.Value, body []byte) (any, error) {
+	resp, err := l.roundTrip(method, pathQ, hdrs, body)
+	if err != nil {
+		return nil, err
+	}
 	out := js.Global().Get("Object").New()
 	out.Set("status", resp.StatusCode)
 	out.Set("statusText", strings.TrimSpace(strings.TrimPrefix(resp.Status, fmt.Sprint(resp.StatusCode))))
@@ -357,6 +340,17 @@ func (l *layer) fetch(method, pathQ string, hdrs js.Value, body []byte) (any, er
 	out.Set("headers", js.ValueOf(h))
 	out.Set("body", bodyReader(resp.Body))
 	return out, nil
+}
+
+// check opens (or reuses) a connection and gets any answer from the station:
+// loading a key and pin proves nothing about whether the station accepts them.
+func (l *layer) check() error {
+	resp, err := l.roundTrip(http.MethodGet, "/api/auth/status", js.Global().Get("Array").New(), nil)
+	if err != nil {
+		return err
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+	return resp.Body.Close()
 }
 
 func (l *layer) stats() js.Value {
@@ -423,6 +417,14 @@ func main() {
 	api.Set("fetch", js.FuncOf(func(_ js.Value, a []js.Value) any {
 		method, pathQ, hdrs, body := a[0].String(), a[1].String(), a[2], bytesFromJS(a[3])
 		return promise(func() (any, error) { return l.fetch(method, pathQ, hdrs, body) })
+	}))
+	api.Set("check", js.FuncOf(func(js.Value, []js.Value) any {
+		return promise(func() (any, error) {
+			if err := l.check(); err != nil {
+				return nil, err
+			}
+			return true, nil
+		})
 	}))
 	api.Set("stats", js.FuncOf(func(js.Value, []js.Value) any { return l.stats() }))
 	api.Set("closeIdle", js.FuncOf(func(js.Value, []js.Value) any {
