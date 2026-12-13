@@ -80,6 +80,7 @@ var messageKeys = map[string]bool{
 	"channel.blockedEnforce":                           true,
 	"channel.blockedEnforceTitle":                      true,
 	"channel.blockedForget":                            true,
+	"channel.blockedForgetConfirm":                     true,
 	"channel.blockedForgetKeyChanged":                  true,
 	"channel.blockedForgetKeyChangedConfirm":           true,
 	"channel.blockedForgetNote":                        true,

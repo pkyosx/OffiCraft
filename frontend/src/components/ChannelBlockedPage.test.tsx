@@ -85,11 +85,24 @@ describe("ChannelBlockedPage", () => {
     ["unreachable", "這個瀏覽器已加入加密通道，但現在連不上站台的加密通道。為了不以明文送出任何資料，主控台沒有載入。通常是網路或站台暫時中斷，稍後按「重新載入」再試。"],
     ["layer-failed", "這個瀏覽器已加入加密通道，但負責加密的程式沒有啟動，或讀不到這個瀏覽器存的加入紀錄。為了不以明文送出任何資料，主控台沒有載入。"],
     ["no-control", "這個瀏覽器已加入加密通道，但負責加密的背景程式沒有接管這個頁面。為了不以明文送出任何資料，主控台沒有載入。"],
-  ] as const)("%s: reload first, leaving second", (reason, body) => {
+  ] as const)("%s: reload first, leaving second and only after asking", async (reason, body) => {
     const utils = show(reason);
     expect(card(utils)).toEqual({
       lines: ["主控台沒有載入", body, FORGET_NOTE],
       buttons: ["重新載入", "讓這個瀏覽器退出加密通道"],
     });
+    fireEvent.click(utils.getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
+    const dialog = utils.getByTestId("channel-blocked-leave-confirm");
+    expect(within(dialog).getByText(/^退出後，之後的登入/).textContent).toBe(
+      "退出後，之後的登入與資料都以明文送出。加密通道用不了，也可能是有人刻意切斷連線，好讓你改用明文；不確定原因時，先按「重新載入」再試，或在 server 主機上確認。",
+    );
+    expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["取消", "讓這個瀏覽器退出加密通道"]);
+    expect(Object.keys(Object.fromEntries(idb.data))).toEqual(["browser"]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(utils.queryByTestId("channel-blocked-leave-confirm")).toBe(null);
+    fireEvent.click(utils.getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
+    fireEvent.click(within(utils.getByTestId("channel-blocked-leave-confirm")).getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
   });
 });

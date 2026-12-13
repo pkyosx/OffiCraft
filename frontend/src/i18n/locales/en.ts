@@ -1249,6 +1249,7 @@ export const en: Dict = {
     blockedDetail: "Reason: ",
     blockedReload: "Reload",
     blockedForget: "Remove this browser from the encrypted channel",
+    blockedForgetConfirm: "After this, your sign-ins and data are sent unencrypted. The encrypted channel may also be failing because someone cut the connection on purpose, so that you switch to an unencrypted one; if you are not sure why, press Reload to try again, or check on the server host.",
     blockedForgetNote: "This browser then connects directly again; that does not work while the station only accepts the encrypted channel. Its old key on the station is removed automatically after it joins again.",
     blockedKeyRemoved: "This browser's encrypted-channel key was removed from the station (for example from the list in Account security › Encrypted channel), so the console did not load. Press Join again: this browser forgets the old key, reloads, and joins with a new key when you sign in as usual. While the station only accepts the encrypted channel, it joins with the password and waits for approval on a device that has already joined.",
     blockedRejoin: "Join again",

@@ -60,7 +60,7 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
               type="button"
               className="login__submit login__submit--secondary"
               disabled={busy}
-              onClick={() => (reason === "server-key-changed" ? setConfirmLeave(true) : void leave())}
+              onClick={() => setConfirmLeave(true)}
             >
               {reason === "server-key-changed" ? c.blockedForgetKeyChanged : c.blockedForget}
             </button>
@@ -75,7 +75,7 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
           busy={busy}
           cancelLabel={c.cancel}
           confirmLabel={c.blockedForget}
-          body={<div>{c.blockedForgetKeyChangedConfirm}</div>}
+          body={<div>{reason === "server-key-changed" ? c.blockedForgetKeyChangedConfirm : c.blockedForgetConfirm}</div>}
           onCancel={() => setConfirmLeave(false)}
           onConfirm={() => void leave()}
         />

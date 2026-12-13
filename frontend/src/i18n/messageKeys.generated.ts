@@ -79,6 +79,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.blockedEnforce",
   "channel.blockedEnforceTitle",
   "channel.blockedForget",
+  "channel.blockedForgetConfirm",
   "channel.blockedForgetKeyChanged",
   "channel.blockedForgetKeyChangedConfirm",
   "channel.blockedForgetNote",
