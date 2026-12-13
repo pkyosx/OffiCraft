@@ -37,7 +37,6 @@ type channelGateway struct {
 
 	mu      sync.Mutex
 	touched map[string]time.Time
-	started bool
 }
 
 func newChannelGateway(api *apiServer) *channelGateway {
@@ -61,18 +60,9 @@ func newChannelGateway(api *apiServer) *channelGateway {
 }
 
 // start serves the channel under the station context so SSE handlers inside
-// it see a station shutdown the same way direct ones do. Safe to call more
-// than once; tests that never call it get a gateway that starts on first use.
+// it see a station shutdown the same way direct ones do.
 func (g *channelGateway) start(base context.Context) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.started {
-		return
-	}
-	g.started = true
-	if base != nil {
-		g.srv.BaseContext = func(net.Listener) context.Context { return base }
-	}
+	g.srv.BaseContext = func(net.Listener) context.Context { return base }
 	go func() { _ = g.srv.Serve(g.ln) }()
 }
 
@@ -161,10 +151,11 @@ func (s *apiServer) HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if !isWebSocketUpgrade(r) {
+		w.Header().Set("Upgrade", "websocket")
+		w.Header().Set("Connection", "Upgrade")
 		writeError(w, http.StatusUpgradeRequired, "this entry only accepts a WebSocket upgrade")
 		return
 	}
-	g.start(nil)
 	// No Origin check: the WebSocket is only a byte pipe, and nothing inside
 	// it is reachable without a registered client key in the TLS handshake.
 	c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
