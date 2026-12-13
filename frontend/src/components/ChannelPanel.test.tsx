@@ -129,7 +129,7 @@ describe("channel marks", () => {
     );
     await waitFor(() => utils.getAllByTestId("channel-legacy-member"));
     expect(marks(utils)).toEqual([
-      ["channel-legacy-member", "重新喚醒這個成員就會改走加密通道"],
+      ["channel-legacy-member", "重新聚焦這個成員就會改走加密通道"],
       ["channel-legacy-member", "所在機器的金鑰已被移除，請用安裝指令重新安裝那台機器"],
       ["channel-legacy-member", "等機器加入加密通道"],
       ["channel-legacy-member", "等機器加入加密通道"],
@@ -164,7 +164,31 @@ describe("channel marks", () => {
       </I18nProvider>,
     );
     await waitFor(() => utils.getByTestId("channel-legacy-member"));
-    expect(marks(utils)).toEqual([["channel-legacy-member", "重新喚醒這個成員就會改走加密通道"]]);
+    expect(marks(utils)).toEqual([["channel-legacy-member", "重新聚焦這個成員就會改走加密通道"]]);
+  });
+
+  it("under English, the member hints name the Refocus action and the reinstall", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      vi.mocked(api.getChannelStatus).mockResolvedValue(statusWithWorker);
+      const utils = render(
+        <I18nProvider>
+          <ChannelStatusProvider>
+            <PresenceBadge member={member} dot={false} />
+            <PresenceBadge member={memberOnRemoved} dot={false} />
+            <ChannelMachineMark machineId="m-gone" online />
+          </ChannelStatusProvider>
+        </I18nProvider>,
+      );
+      await waitFor(() => utils.getAllByTestId("channel-legacy-member"));
+      expect(marks(utils)).toEqual([
+        ["channel-legacy-member", "Refocus this member to move it to the encrypted channel"],
+        ["channel-legacy-member", "Its machine's key was removed; reinstall that machine with the install command"],
+        ["channel-machine-key-removed", "This machine's key was removed; reinstall this machine with the install command"],
+      ]);
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 
   it("shows no channel mark without a provider", () => {

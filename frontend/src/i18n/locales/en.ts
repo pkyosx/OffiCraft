@@ -1214,7 +1214,7 @@ export const en: Dict = {
     cPush: "Recommended: clear push subscriptions and turn them on again.",
     confirmButton: "Turn on",
     enforceFailed: "Could not turn it on",
-    legacyMemberHint: "Re-wake this member to move it to the encrypted channel",
+    legacyMemberHint: "Refocus this member to move it to the encrypted channel",
     legacyMemberWaitHint: "Wait for the machine to join the encrypted channel",
     legacyMemberKeyRemovedHint: "Its machine's key was removed; reinstall that machine with the install command",
     machineNotJoinedHint: "Wait for this machine's warden to upgrade and join the encrypted channel",

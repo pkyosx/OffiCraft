@@ -1311,7 +1311,7 @@ export const zh = {
     cPush: "建議：清除推播訂閱，再重新開啟。",
     confirmButton: "開啟",
     enforceFailed: "開啟失敗",
-    legacyMemberHint: "重新喚醒這個成員就會改走加密通道",
+    legacyMemberHint: "重新聚焦這個成員就會改走加密通道",
     legacyMemberWaitHint: "等機器加入加密通道",
     legacyMemberKeyRemovedHint: "所在機器的金鑰已被移除，請用安裝指令重新安裝那台機器",
     machineNotJoinedHint: "等這台機器的 warden 自動升級並加入加密通道",
