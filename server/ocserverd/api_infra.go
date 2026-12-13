@@ -117,25 +117,6 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
-	if memberID != "" {
-		fmt.Fprintf(os.Stderr, "[sse] attach member=%s gen=%d machine=%s\n",
-			memberID, listener.Gen, machineID)
-		s.onFirstConnect(memberID)
-		// Token-key observation is recorded HERE, not at the auth gate: a renewing
-		// warden presents its candidate credential to gated routes before writing it
-		// to disk (cli/ocwarden/renewapply.go), so only this stream proves which key
-		// the machine is actually running on.
-		//
-		// Must stay AFTER hub.Connect: the observation may enqueue a renew summons, and
-		// enqueueToWarden is fail-closed on a machine the hub does not hold online.
-		// Moved above Connect, the renew-summons tests go red (two of them report
-		// PREMISE FAILED, pointing at their setup rather than at this ordering).
-		s.noteTokenKeyObservation(claimsFromContext(r.Context()), verifyingKeyFromContext(r.Context()))
-		s.stampLandedMachine(memberID, machineID)
-		// After Connect, so the cross-machine sweep never leaves a zero-live-session
-		// window.
-		s.identitySweepOnConnect(memberID, machineID)
-	}
 	detachReason := sseDetachReasonUnset
 	setDetachReason := func(reason string) {
 		if detachReason == sseDetachReasonUnset {
@@ -155,11 +136,32 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			s.consumeUninstallOnDisconnect(memberID)
 		}
 	}()
-	if !viaChannel && s.channelEnforce != nil && s.channelEnforce.enabled() {
-		// Passed the gate just before enforce mode cut the direct streams.
+	// After Connect, so a stream that passed the gate just before enforce mode cut
+	// the direct streams is caught; before the connect side effects below, so
+	// such a stream never runs them (the identity sweep can STOP other machines).
+	if s.directStreamRefused(viaChannel) {
 		setDetachReason(sseDetachReasonChannelEnforce)
 		writeChannelRequired(w, http.StatusConflict)
 		return
+	}
+	if memberID != "" {
+		fmt.Fprintf(os.Stderr, "[sse] attach member=%s gen=%d machine=%s\n",
+			memberID, listener.Gen, machineID)
+		s.onFirstConnect(memberID)
+		// Token-key observation is recorded HERE, not at the auth gate: a renewing
+		// warden presents its candidate credential to gated routes before writing it
+		// to disk (cli/ocwarden/renewapply.go), so only this stream proves which key
+		// the machine is actually running on.
+		//
+		// Must stay AFTER hub.Connect: the observation may enqueue a renew summons, and
+		// enqueueToWarden is fail-closed on a machine the hub does not hold online.
+		// Moved above Connect, the renew-summons tests go red (two of them report
+		// PREMISE FAILED, pointing at their setup rather than at this ordering).
+		s.noteTokenKeyObservation(claimsFromContext(r.Context()), verifyingKeyFromContext(r.Context()))
+		s.stampLandedMachine(memberID, machineID)
+		// After Connect, so the cross-machine sweep never leaves a zero-live-session
+		// window.
+		s.identitySweepOnConnect(memberID, machineID)
 	}
 
 	wardenID := ""
@@ -232,6 +234,13 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			setDetachReason(s.kickedDetachReason(listener))
 			return
 		default:
+		}
+		// Asked on every turn, not only by requests: on a station that gets no
+		// request after the host CLI turned enforce mode on, nothing else would
+		// notice, and events would keep going out in the clear.
+		if s.directStreamRefused(viaChannel) {
+			setDetachReason(sseDetachReasonChannelEnforce)
+			return
 		}
 		if ctx.Err() != nil {
 			setDetachReason(s.sseContextDetachReason())
@@ -321,6 +330,10 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
+}
+
+func (s *apiServer) directStreamRefused(viaChannel bool) bool {
+	return !viaChannel && s.channelEnforce != nil && s.channelEnforce.enabled()
 }
 
 // sseHeartbeatFrame: only an owner (browser) connection gets the named event its

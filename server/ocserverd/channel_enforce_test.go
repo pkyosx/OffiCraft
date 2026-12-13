@@ -632,6 +632,36 @@ func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
 		}
 		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel)
 	})
+
+	t.Run("turned on by the host CLI with no request after it", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
+		js.hostCLI(t, "on")
+		direct.awaitClose(t, 5*time.Second)
+		agent.awaitClose(t, 5*time.Second)
+		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel)
+	})
+
+	t.Run("a cut warden stream ends like any disconnect: its standing uninstall is consumed", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		warden := openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", putTestWarden(t, js.api, "m-direct"))
+		for !js.api.hub.IsOnline("m-direct") {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if code, body := js.call(t, "POST", "/api/machines/m-direct/uninstall", owner, false); code != http.StatusOK {
+			t.Fatalf("uninstall: want 200, got %d %s", code, body)
+		}
+		apiTestWantDesiredState(t, js.dal, "m-direct", DesiredStateUninstall)
+		js.turnOnThroughChannel(t, owner)
+		warden.awaitClose(t, 5*time.Second)
+		deadline := time.Now().Add(5 * time.Second)
+		for m, _ := js.dal.GetMember("m-direct"); m != nil && m.DesiredState == DesiredStateUninstall && time.Now().Before(deadline); m, _ = js.dal.GetMember("m-direct") {
+			time.Sleep(10 * time.Millisecond)
+		}
+		apiTestWantDesiredState(t, js.dal, "m-direct", DesiredStateOffline)
+	})
 }
 
 var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
