@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -3580,6 +3581,61 @@ func TestRunCodexSession(t *testing.T) {
 		}
 		if !strings.HasSuffix(got, "\n---\n"+personaText) {
 			t.Errorf("developerInstructions does not end with the boot file verbatim: %q", got)
+		}
+	})
+
+	t.Run("a member pointed at the local entry sends its secret with station requests and MCP calls", func(t *testing.T) {
+		t.Setenv("HOME", t.TempDir())
+		var mu sync.Mutex
+		var seen []string
+		entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			seen = append(seen, r.Method+" "+r.URL.Path+" secret="+r.Header.Get(localSecretHeader))
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer entry.Close()
+		work := t.TempDir()
+		captured := filepath.Join(work, "thread_start.json")
+		script := "#!/bin/sh\n" +
+			"while IFS= read -r line; do\n" +
+			"  case \"$line\" in\n" +
+			"    *'\"method\":\"initialize\"'*) echo '{\"id\":1,\"result\":{}}' ;;\n" +
+			"    *'\"method\":\"account/rateLimits/read\"'*) echo '{\"id\":2,\"result\":{}}' ;;\n" +
+			"    *'\"method\":\"thread/start\"'*) printf '%s\\n' \"$line\" > " + captured + "; exit 0 ;;\n" +
+			"  esac\n" +
+			"done\n"
+		codexBin := filepath.Join(work, "codex")
+		if err := os.WriteFile(codexBin, []byte(script), 0o755); err != nil {
+			t.Fatalf("stage codex stub: %v", err)
+		}
+		entryEnv := envMap(map[string]string{"OC_BASE": entry.URL, "OC_TOKEN": "tok", "OC_LOCAL_SECRET": "s3"})
+
+		runCodexSession([]string{"--codex-bin", codexBin, "--workdir", work, "--persona", stagePersona(t, work)}, entryEnv, &lockedBuffer{})
+
+		mu.Lock()
+		got := append([]string(nil), seen...)
+		mu.Unlock()
+		if want := []string{"POST /api/monitoring/telemetry secret=s3"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("the entry saw %q, want %q", got, want)
+		}
+		var msg struct {
+			Params struct {
+				Config struct {
+					MCPServers map[string]struct {
+						URL     string            `json:"url"`
+						Headers map[string]string `json:"http_headers"`
+					} `json:"mcp_servers"`
+				} `json:"config"`
+			} `json:"params"`
+		}
+		if err := json.Unmarshal([]byte(readTestFile(t, captured)), &msg); err != nil {
+			t.Fatalf("thread/start is not JSON: %v", err)
+		}
+		oc := msg.Params.Config.MCPServers["officraft"]
+		wantHeaders := map[string]string{"Authorization": "Bearer tok", "X-OC-Local-Secret": "s3"}
+		if oc.URL != entry.URL+"/api/mcp" || !reflect.DeepEqual(oc.Headers, wantHeaders) {
+			t.Errorf("MCP server = %+v, want %s/api/mcp with headers %v", oc, entry.URL, wantHeaders)
 		}
 	})
 
