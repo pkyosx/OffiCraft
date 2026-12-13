@@ -14,7 +14,7 @@ import (
 
 const (
 	channelKeyNotAWardenMsg   = "only a machine (warden) credential can register a machine channel key"
-	channelKeyConflictMsg     = "this machine already has a different channel key registered, or this key was removed; the attempt is recorded and the machine is marked"
+	channelKeyConflictMsg     = "this machine already has a different channel key registered, or a channel key of this machine was removed; the attempt is recorded and the machine is marked"
 	channelUnavailableMsg     = "the encrypted channel is not available on this server (identity key not loaded)"
 	channelKeyTypeMsg         = "public_key must be an Ed25519 key or an ECDSA key on P-256, P-384 or P-521"
 	channelKeyLabelMaxRunes   = 128
@@ -92,7 +92,7 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 		return
 	}
 	fp := channelKeyFingerprint(spki)
-	// All three refusals answer the same body: the caller is never told which
+	// All four refusals answer the same body: the caller is never told which
 	// machine holds a key, only the server log names it.
 	switch verdict {
 	case machineKeyHeldElsewhere:
@@ -113,6 +113,11 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 	case machineKeyRevoked:
 		log.Printf("[channel] REFUSED key registration for machine %s: key %s… was removed by the Owner and is not "+
 			"reactivated. Machine marked.", machine.ID, fp[:16])
+		writeError(w, http.StatusConflict, channelKeyConflictMsg)
+		return
+	case machineKeyMachineRemoved:
+		log.Printf("[channel] REFUSED key registration for machine %s: the Owner removed this machine's key, so it "+
+			"rejoins only with a new install command; presented %s…. Machine marked.", machine.ID, fp[:16])
 		writeError(w, http.StatusConflict, channelKeyConflictMsg)
 		return
 	case machineKeyRegistered:

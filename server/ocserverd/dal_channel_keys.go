@@ -156,11 +156,12 @@ func (d *DAL) GetChannelKeyConflict(machineID string) (*ChannelKeyConflict, erro
 type machineKeyVerdict int
 
 const (
-	machineKeyRegistered    machineKeyVerdict = iota // new row
-	machineKeyAlready                                // same key presented again
-	machineKeyConflict                               // a different key already holds the machine
-	machineKeyRevoked                                // this key was removed by the Owner; never reactivated
-	machineKeyHeldElsewhere                          // this key is live for another machine or a browser
+	machineKeyRegistered     machineKeyVerdict = iota // new row
+	machineKeyAlready                                 // same key presented again
+	machineKeyConflict                                // a different key already holds the machine
+	machineKeyRevoked                                 // this key was removed by the Owner; never reactivated
+	machineKeyHeldElsewhere                           // this key is live for another machine or a browser
+	machineKeyMachineRemoved                          // the Owner removed a key of this machine; any key is refused
 )
 
 // registerMachineChannelKey enforces one registration per machine in one
@@ -196,6 +197,18 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 			}
 			return noteChannelKeyConflictOn(tx, machineID, spki, now)
 		}
+		// A removed key is the Owner's answer to a machine credential that may be in
+		// other hands, so that credential must not register a replacement: only a
+		// join code (replaceMachineChannelKey) brings the machine back.
+		var removed int
+		if err := tx.QueryRow(`SELECT COUNT(*) FROM channel_client_key
+			WHERE machine_id = ? AND status = 'revoked'`, machineID).Scan(&removed); err != nil {
+			return err
+		}
+		if removed > 0 {
+			verdict = machineKeyMachineRemoved
+			return noteChannelKeyConflictOn(tx, machineID, spki, now)
+		}
 		out = ChannelClientKey{
 			ID:        "ck-" + newHexID(12),
 			PublicKey: spki,
@@ -208,8 +221,8 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 		if err := insertChannelClientKeyOn(tx, out); err != nil {
 			return err
 		}
-		// A new key on a machine with no live key is a reinstall after the Owner
-		// removed the old one; the mark left by the old key's retries goes with it.
+		// The machine's first key: the only mark it can carry is from presenting a
+		// key another identity holds.
 		_, err = tx.Exec(`DELETE FROM channel_key_conflict WHERE machine_id = ?`, machineID)
 		return err
 	})

@@ -6,6 +6,7 @@ import (
 	"crypto"
 	"crypto/elliptic"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"io"
 	"net/http"
@@ -100,8 +101,25 @@ func TestChannelEntry(t *testing.T) {
 		tok := putTestWarden(t, api, "m-chan")
 		oldKeyID := registerTestChannelKey(t, api, tok, testP256Key(t, 0x44))
 		removeTestChannelKey(t, api, oldKeyID)
+		// A machine whose key was removed rejoins with a join code.
+		code, err := api.channelJoinCodes.mint("m-chan", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
 		key := testP256Key(t, 0x45)
-		keyID := registerTestChannelKey(t, api, tok, key)
+		if status, body := channelCall(t, joinClient(t, srv.URL, key, testChannelServerSPKI(t), channelJoinALPN), "POST", channelJoinPath, "",
+			`{"join_code":"`+code+`"}`); status != http.StatusOK {
+			t.Fatalf("rejoin with a join code: want 200, got %d %s", status, body)
+		}
+		spki, err := x509.MarshalPKIXPublicKey(key.Public())
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := api.dal.GetChannelClientKeyByPublicKey(spki)
+		if err != nil || current == nil {
+			t.Fatalf("the rejoined key: %+v (err %v)", current, err)
+		}
+		keyID := current.ID
 		before := float64(time.Now().Unix())
 
 		c, _ := channelTestClient(t, srv.URL, channelTLSConfig(t, key, testChannelServerSPKI(t)))

@@ -1601,7 +1601,10 @@ export interface paths {
          *     - Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).
          *     - Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.
          *     - One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.
-         *     - A key that was removed is refused with 409 (and marks the machine); it is never reactivated. A machine with no live key may register a new key, which clears the mark.
+         *     - A key that was removed is refused with 409 (and marks the machine); it is never reactivated.
+         *     - Once the Owner has removed a key of this machine, every registration here is refused with 409 and marks the machine, the removed key or a new one: the machine credential that would register it may be the reason the key was removed. The machine rejoins only through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark).
+         *     - A machine that has never had a key registers its first one here; that also clears a mark left by presenting a key another identity holds.
+         *     - Every 409 carries the same message, which never says which case it was or who holds a key.
          *     - 503 while the server has no identity key loaded.
          */
         post: operations["handle_register_machine_channel_key_api_machines_channel_key_post"];

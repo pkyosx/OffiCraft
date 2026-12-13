@@ -217,7 +217,7 @@ It is still on the old direct connection. A member moves to the encrypted channe
 
 ### A machine has a red exclamation mark, or its warden log says its channel key was removed
 
-Two different keys tried to register for that machine, or you removed its key. The machine stays off the channel until you reinstall it: in Monitor › Machines open "Install" for that machine from a browser that has joined, and run the new install command on it.
+Two different keys tried to register for that machine, or you removed its key (the mark turns red if a key is presented for it after that). The machine stays off the channel until you reinstall it: in Monitor › Machines open "Install" for that machine from a browser that has joined, and run the new install command on it.
 
 When you remove a machine's key, its warden stops reaching the server at once. After the warden restarts, it goes back to the direct connection while enforce mode is off (the machine then shows a yellow mark), and stays offline while enforce mode is on.
 

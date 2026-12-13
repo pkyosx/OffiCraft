@@ -351,8 +351,19 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	oldB := newTestP256Key(t)
 	kb := registerTestMachineKey(t, st.api, "m-b", oldB)
 
-	// m-a: its key was removed by the Owner.
+	// m-a: its key was removed by the Owner, and its old credential cannot
+	// register a replacement: the machine turns red.
 	removeTestChannelKey(t, st.api, ka.ID)
+	tokA, err := st.api.mintWardenToken(Member{ID: "m-a", Kind: KindWarden})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, body := registerChannelKey(t, st.api, tokA, `{"public_key":"`+encodeTestPublicKey(t, &newTestP256Key(t).PublicKey)+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
+		t.Fatalf("a new key for m-a under its old credential: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+	}
+	if s, _ := st.api.machineChannelState("m-a"); s != "conflict" {
+		t.Fatalf("m-a state %q, want conflict", s)
+	}
 	// m-b: two keys tried to register.
 	intruder := newTestP256Key(t)
 	tokB, err := st.api.mintWardenToken(Member{ID: "m-b", Kind: KindWarden})

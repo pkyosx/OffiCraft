@@ -24,7 +24,7 @@ import (
 
 const channelKeyPath = "/api/machines/channel-key"
 
-const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this machine already has a different channel key registered, or this key was removed; the attempt is recorded and the machine is marked"}}`
+const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this machine already has a different channel key registered, or a channel key of this machine was removed; the attempt is recorded and the machine is marked"}}`
 
 func newTestChannelKey(t *testing.T) string {
 	t.Helper()
@@ -205,7 +205,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		}
 	})
 
-	t.Run("a key the Owner removed is refused and not reactivated; a new key may register", func(t *testing.T) {
+	t.Run("after the Owner removed its key, the machine's credential registers neither that key nor a new one", func(t *testing.T) {
 		api := channelStack(t)
 		tok := putTestWarden(t, api, "m-box")
 		keyA := newTestChannelKey(t)
@@ -232,15 +232,17 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 
 		keyC := newTestChannelKey(t)
 		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+keyC+`"}`)
-		if code != http.StatusOK {
-			t.Fatalf("new key after removal: want 200, got %d %s", code, body)
+		if code != http.StatusConflict || body != channelKeyConflictBody {
+			t.Fatalf("new key after removal: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 		}
-		third := decodeChannelKeyResult(t, body)
-		if c, _ := api.dal.GetChannelKeyConflict("m-box"); c != nil {
-			t.Errorf("registering a new key must clear the mark, got %+v", c)
+		if c, _ := api.dal.GetChannelKeyConflict("m-box"); c == nil || c.Attempts != 2 {
+			t.Errorf("conflict mark = %+v, want attempts 2", c)
 		}
-		if live, _ := api.dal.LiveMachineChannelKey("m-box"); live == nil || live.ID != third.KeyID || live.ID == first.KeyID {
-			t.Errorf("live key = %+v, want the new key %s", live, third.KeyID)
+		if live, _ := api.dal.LiveMachineChannelKey("m-box"); live != nil {
+			t.Errorf("no key may hold the machine after a refused registration, got %+v", live)
+		}
+		if state, _ := api.machineChannelState("m-box"); state != "conflict" {
+			t.Errorf("machine state %q, want conflict", state)
 		}
 	})
 
