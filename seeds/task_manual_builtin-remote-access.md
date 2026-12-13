@@ -62,7 +62,9 @@ If the console already has external forwarding but two-factor authentication is 
 
 Confirm that the current member is running on the console computer.
 
-When your own server URL (`OC_BASE`) is `127.0.0.1` or `localhost`, treat it as running on the console computer, and take the console port from that URL.
+When `OC_LOCAL_SECRET` is not set and your own server URL (`OC_BASE`) is `127.0.0.1` or `localhost`, treat it as running on the console computer, and take the console port from that URL.
+
+When `OC_LOCAL_SECRET` is set, `OC_BASE` is your machine's local entrance to the encrypted channel, not the console, even though it is `127.0.0.1`: it does not tell you which computer the console runs on, and its port is not the console port. In that case, treat it as running on the console computer only when your own `machine` in `get_member` is `m-server-self`, and take the console port from the port the `ocserverd` process on this computer listens on; if you cannot find it, or more than one `ocserverd` is listening, ask the user for the console port in the reply card at step 2.4.
 
 If not, stop and open a reply card asking the user to reassign the task to a member running on the console computer.
 
