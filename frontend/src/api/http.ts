@@ -17,8 +17,8 @@
 // PERMANENTLY HAND-WRITTEN (schema-external by nature, never migrated):
 //   - subscribeEvents (bottom) — an EventSource, not a fetch; the owner JWT
 //     rides as `?token=` because EventSource cannot set headers.
-//   - authedAttachmentUrl — a `?token=` URL rewrite for bare <img>/<a>, not a
-//     network call at all.
+//   - authedAttachmentUrl — a URL rewrite for bare <img>/<a> (`?token=`, or the
+//     channel worker's marker on a joined browser), not a network call at all.
 //   - auth.ts login() — a public endpoint (no Authorization) whose job is the
 //     setToken side effect; routing it through the authed client buys nothing.
 // The `?token=` query fallback is OUTSIDE the OpenAPI contract (the schema has
@@ -256,7 +256,10 @@ function readFileBytes(file: File): Promise<ArrayBuffer> {
 // rewrite, not a fetch call; there is nothing for an OpenAPI client to type.
 // Mirror the SSE downlink: ride the owner JWT as a `?token=` query param
 // (service/auth.py accepts the identical query fallback for every gated route;
-// the param is OUTSIDE the OpenAPI schema). Only same-origin API paths are tokenised;
+// the param is OUTSIDE the OpenAPI schema). A page whose requests go through the
+// encrypted channel's worker gets the worker's marker instead, and the worker adds
+// the credential inside the channel: the token never enters that URL, so a
+// download sent past the worker carries none. Only same-origin API paths are rewritten;
 // inline `data:`/`blob:` URIs (the composer's pending preview, mock mode) carry
 // their bytes and need no auth, so they pass through untouched.
 export function authedAttachmentUrl(url: string): string;

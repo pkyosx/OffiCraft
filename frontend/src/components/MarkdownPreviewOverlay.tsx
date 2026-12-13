@@ -312,8 +312,8 @@ export function MarkdownPreviewOverlay({
     if (message.type === "ready") setFrameReady((n) => n + 1);
   });
   const [zoom, setZoom] = useState(1);
-  // The bytes the header's 下載 link points at. A stored blob needs the ?token=
-  // gate; a staged data: URI already IS the bytes. An inline text `source` has
+  // The bytes the header's 下載 link points at. A stored blob needs the
+  // authedAttachmentUrl gate; a staged data: URI already IS the bytes. An inline text `source` has
   // neither — nothing is fabricated for it.
   const downloadHref =
     imageSrc ?? (url !== undefined ? authedAttachmentUrl(url) : undefined);
@@ -396,7 +396,7 @@ export function MarkdownPreviewOverlay({
     return () => window.removeEventListener("resize", measureFit);
   }, [image, imageBytes, measureFit]);
 
-  // Fetch the markdown text once (the authed blob URL — same ?token= gate the
+  // Fetch the markdown text once (the authed blob URL — same authedAttachmentUrl gate the
   // download/thumbnail paths use). A non-ok response / network error surfaces
   // the honest error state, never a blank render.
   useEffect(() => {
@@ -852,8 +852,9 @@ export function MarkdownPreviewOverlay({
             />
           )}
           {/* 「在新頁面顯示」 opens the SHARE link (the ?sig= credential), not
-           * the ?token= authed URL the download uses — a whole owner session
-           * token has no business sitting in another tab's address bar.
+           * the authed URL the download uses, which outside the encrypted
+           * channel carries the whole owner session token — it has no business
+           * sitting in another tab's address bar.
            * Present only when the browser would show the file rather than
            * download it (see `inlineInBrowser`). */}
           {typeof shareHref === "string" && (

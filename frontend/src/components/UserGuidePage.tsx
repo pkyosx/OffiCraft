@@ -2,7 +2,7 @@
 // docs/guide/ content, read the same way Mira reads it (get_doc). The LIST picks
 // a doc; the DOC view renders its markdown via the shared XSS-safe Markdown
 // component, with relative image refs (already rewritten server-side to
-// /api/docs/assets/…) loaded through the gated ?token= auth a bare <img> needs.
+// /api/docs/assets/…) loaded through the URL auth a bare <img> needs (authedAttachmentUrl).
 //
 // A Settings sub-page (owner ruling: the guide lives in Settings, not in a nav
 // tab), opened from the settings landing's last row.

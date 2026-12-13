@@ -27,8 +27,8 @@
 //                resolved call always carries 2xx data.
 //
 // NOT routed through this client (permanently hand-written, see http.ts):
-// the SSE downlink (EventSource), authedAttachmentUrl (?token= URL rewrite,
-// not a fetch) and auth.ts login() (public endpoint + setToken side effect).
+// the SSE downlink (EventSource), authedAttachmentUrl (a URL rewrite, not a
+// fetch) and auth.ts login() (public endpoint + setToken side effect).
 
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema";

@@ -100,7 +100,7 @@ interface MarkdownProps {
    * (chat / manuals / seeds / task text) keeps rendering `![…](…)` as literal
    * text (no image loads, no regression). The 使用說明 doc page turns it ON,
    * passing a resolver that same-origin `/api/docs/assets/…` paths ride the
-   * gated `?token=` auth on (authedAttachmentUrl) — a bare <img> cannot send an
+   * gated URL auth on (authedAttachmentUrl) — a bare <img> cannot send an
    * Authorization header. Unsafe/foreign schemes fall through as literal text. */
   resolveImageSrc?: (src: string) => string;
   /** Resolve a REPO-RELATIVE markdown reference (`[看這個](docs/guide/why.md)`,

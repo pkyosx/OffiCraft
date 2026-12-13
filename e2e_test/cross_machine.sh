@@ -432,8 +432,9 @@ log "isolation ack confirmed in preflight — proceeding to warden bootstrap"
 # The server-self warden member ('m-server-self') is auto-seeded by the DB. We
 # install a real local warden bound to it via the REAL PRODUCT FLOW:
 #   POST /api/machines/{m-server-self}/bootstrap-here
-# The server resolves the ocwarden binary (503 if absent), re-mints a fresh
-# exec-token internally, and runs `<ocwarden> install --force` as a subprocess in
+# The server resolves the ocwarden binary (503 if absent), mints a one-time join
+# code for the encrypted channel (an exec-token when the server has no channel
+# identity key), and runs `<ocwarden> install --force` as a subprocess in
 # the SERVER USER's own ~/.officraft (HOME is inherited) — i.e. it installs the
 # warden ON THIS HOST, which is exactly what "bootstrap server-self" means. We use
 # this (rather than a side installer) because it is the flow the owner actually clicks in

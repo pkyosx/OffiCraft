@@ -1415,8 +1415,9 @@ oc_bootstrap_warden() {
   # The server-self warden member ('m-server-self') is auto-seeded by the DB. We
   # install a real local warden via the REAL PRODUCT FLOW (OWNER-ONLY):
   #   POST /api/machines/{m-server-self}/bootstrap-here
-  # The server resolves the ocwarden binary (503 if absent), re-mints a fresh
-  # exec-token, and runs `<ocwarden> install --force` in the server user's own
+  # The server resolves the ocwarden binary (503 if absent), mints a one-time join
+  # code for the encrypted channel (an exec-token when the server has no channel
+  # identity key), and runs `<ocwarden> install --force` in the server user's own
   # ~/.officraft — i.e. it installs the warden ON THIS HOST.
   log "POST /api/machines/$SERVER_SELF_ID/bootstrap-here (server installs its own warden via ocwarden install --force)"
   # bootstrap-here is a SYNCHRONOUS install RPC: the handler runs `ocwarden install
