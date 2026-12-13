@@ -28,8 +28,14 @@ func (t localSecretRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	return t.next.RoundTrip(r)
 }
 
+var pristineDefaultTransport = http.DefaultTransport
+
 func withLocalSecret(next http.RoundTripper) http.RoundTripper {
-	if s := os.Getenv(localSecretEnv); s != "" {
+	return withLocalSecretFromEnv(os.Getenv, next)
+}
+
+func withLocalSecretFromEnv(env func(string) string, next http.RoundTripper) http.RoundTripper {
+	if s := env(localSecretEnv); s != "" {
 		return localSecretRT{next: next, secret: s}
 	}
 	return next

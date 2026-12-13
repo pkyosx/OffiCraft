@@ -1,37 +1,60 @@
 package main
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 )
 
 func TestStationClientsCarryTheLocalEntrySecret(t *testing.T) {
+	t.Cleanup(func() { http.DefaultTransport = pristineDefaultTransport })
+	getWith := func(client func() *http.Client) func(t *testing.T, base, secret string) {
+		return func(t *testing.T, base, secret string) {
+			t.Setenv(localSecretEnv, secret)
+			resp, err := client().Get(base + "/api/self/secrets")
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+		}
+	}
 	for _, tc := range []struct {
-		name   string
-		client func() *http.Client
+		name string
+		send func(t *testing.T, base, secret string)
 	}{
-		{"download, upload and diff", newNoDeadlineClient},
-		{"the listen stream", newSSEStreamClient},
+		{"download, upload and diff", getWith(newNoDeadlineClient)},
+		{"the listen stream", getWith(newSSEStreamClient)},
+		// realMain points the default transport, which every other client
+		// uses, at the entry; secret list stands for them.
+		{"a subcommand on the default client, from realMain", func(t *testing.T, base, secret string) {
+			env := testEnv(map[string]string{"OC_BASE": base, "OC_TOKEN": "tok-1", localSecretEnv: secret})
+			var out bytes.Buffer
+			if rc := realMain([]string{"secret", "list"}, env, strings.NewReader(""), &out); rc != 0 {
+				t.Fatalf("rc = %d, out %q; want 0", rc, out.String())
+			}
+			if want := "sec-000000000001  GitHub\n"; out.String() != want {
+				t.Errorf("stdout = %q, want %q", out.String(), want)
+			}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []string
 			entry := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				got = append(got, r.Header.Get(localSecretHeader))
-				w.WriteHeader(http.StatusNoContent)
+				got = append(got, r.Method+" "+r.URL.Path+" secret="+r.Header.Get(localSecretHeader))
+				_, _ = io.WriteString(w, `{"secrets":[{"id":"sec-000000000001","name":"GitHub","note":""}]}`)
 			}))
 			defer entry.Close()
 
 			for _, secret := range []string{"s3", ""} {
-				t.Setenv(localSecretEnv, secret)
-				resp, err := tc.client().Get(entry.URL + "/api/events")
-				if err != nil {
-					t.Fatal(err)
-				}
-				resp.Body.Close()
+				tc.send(t, entry.URL, secret)
 			}
-			if want := []string{"s3", ""}; len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
-				t.Errorf("the entry saw secrets %q, want %q", got, want)
+			want := []string{"GET /api/self/secrets secret=s3", "GET /api/self/secrets secret="}
+			if !slices.Equal(got, want) {
+				t.Errorf("the entry saw %q, want %q", got, want)
 			}
 		})
 	}
