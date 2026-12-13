@@ -871,8 +871,8 @@ export function MonitorPage() {
 
         {/* reinstall confirm — server-self row, machine ONLINE. This is the one
          * install shape that actually mutates a host: it overwrites the warden
-         * in service and drops every member on that box, and it cannot be
-         * undone. Cancel must leave NOTHING behind — no request, no state.
+         * in service and restarts it, and the overwrite cannot be undone.
+         * Cancel must leave NOTHING behind — no request, no state.
          * The remote-machine install deliberately does NOT come through here;
          * it renders a command and sends nothing. */}
         {bootstrapConfirmTarget && (

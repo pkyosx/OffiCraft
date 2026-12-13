@@ -144,8 +144,9 @@ export function ChannelJoinFlow({
       <form className="login__card" onSubmit={(e) => void submit(e)}>
         <div className="login__hint channel-join__title" role="heading" aria-level={1}>{j.title}</div>
         {ready?.passwordJoinDisabled ? (
-          // The instructions promise that a sign-in joins, which does not
-          // hold while the station's key material is unusable.
+          // The instructions do not hold when the identity key is the part
+          // that failed (no browser can then join, by sign-in or otherwise),
+          // and this flag does not say which part failed.
           <div className="login__hint">{j.disabled}</div>
         ) : ready && !ready.passwordJoinAvailable ? (
           <>
