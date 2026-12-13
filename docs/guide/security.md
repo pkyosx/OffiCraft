@@ -210,7 +210,7 @@ A browser that has not joined does not get the sign-in page while enforce mode i
 1. Enter your password, and the two-factor code if you use one, and press "Join". The password is not sent anywhere: it only lets the server and this browser confirm each other, with OPAQUE, a standard method for two sides to check a password without sending it.
 2. The page shows "Waiting for approval" and a confirmation code.
 3. On a browser that has already joined, open Account security › Encrypted channel. "Browsers waiting for approval" lists the new browser with its code. Press "Approve" only if the code is the same as on the new browser; if you did not just join a browser yourself, press "Reject".
-4. The new browser moves on by itself and shows the sign-in page; that sign-in already goes through the channel.
+4. The new browser moves on by itself and shows the sign-in page. Joining does not sign you in, so sign in there as usual, with your password again (or a passkey); that sign-in already goes through the channel.
 
 At most 3 browsers can wait for approval at a time, and a browser nobody approves within 15 minutes is removed and has to join again. Approval needs a browser that has already joined; with none left, turn enforce mode off on the server host, sign in once in a browser (that joins it), and turn enforce mode on again.
 

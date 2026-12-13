@@ -80,8 +80,33 @@ describe("ChannelBlockedPage password join", () => {
     );
     const utils = render(<I18nProvider><ChannelBlockedPage reason="join-pending" detail="159135" /></I18nProvider>);
     expect(utils.getByTestId("channel-join-code").textContent).toBe("159 135");
-    expect(utils.getByTestId("channel-join-wait").textContent).toContain("帳號安全 › 加密通道");
+    expect(Array.from(utils.getByTestId("channel-join-wait").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
+      "等待確認",
+      "到已經加入的裝置上，打開「帳號安全 › 加密通道」。確認那裡顯示的確認碼和這裡相同，再按「核准」。",
+      "確認碼",
+      "核准後這個畫面會自動前往登入頁：加入不等於登入，請在那裡照常登入。",
+    ]);
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/channel/join/status", { cache: "no-store" }));
+  });
+});
+
+describe("ChannelBlockedPage waiting for approval, in English", () => {
+  it("says the sign-in comes after the approval", () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(JSON.stringify({ key_id: "ck-new", status: "pending" }), { status: 200 }),
+      );
+      const utils = render(<I18nProvider><ChannelBlockedPage reason="join-pending" detail="159135" /></I18nProvider>);
+      expect(Array.from(utils.getByTestId("channel-join-wait").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
+        "Waiting for approval",
+        "On a device that has already joined, open Account security › Encrypted channel. Check that the code shown there matches the code here, then press Approve.",
+        "Confirmation code",
+        "This page moves on by itself once the browser is approved, to the sign-in page: joining does not sign you in, so sign in there as usual.",
+      ]);
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 });
 

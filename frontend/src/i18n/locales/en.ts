@@ -3077,7 +3077,7 @@ export const en: Dict = {
     waitTitle: "Waiting for approval",
     waitBody: "On a device that has already joined, open Account security › Encrypted channel. Check that the code shown there matches the code here, then press Approve.",
     codeLabel: "Confirmation code",
-    waitChecking: "This page moves on by itself once the browser is approved.",
+    waitChecking: "This page moves on by itself once the browser is approved, to the sign-in page: joining does not sign you in, so sign in there as usual.",
     rejected: "This browser's join request was rejected or removed.",
     startOver: "Join again",
     pendingTitle: "Browsers waiting for approval",

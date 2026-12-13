@@ -3157,7 +3157,7 @@ export const zh = {
     waitTitle: "等待確認",
     waitBody: "到已經加入的裝置上，打開「帳號安全 › 加密通道」。確認那裡顯示的確認碼和這裡相同，再按「核准」。",
     codeLabel: "確認碼",
-    waitChecking: "核准後這個畫面會自動往下走。",
+    waitChecking: "核准後這個畫面會自動前往登入頁：加入不等於登入，請在那裡照常登入。",
     rejected: "這個瀏覽器的加入要求被拒絕或已移除。",
     startOver: "重新加入",
     pendingTitle: "等待確認的瀏覽器",
