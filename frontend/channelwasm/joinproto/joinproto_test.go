@@ -183,14 +183,17 @@ type browserVectors struct {
 	KE1        []byte `json:"ke1"`
 	Commitment []byte `json:"commitment"`
 	KE2        []byte `json:"ke2"`
+	KE3        []byte `json:"ke3"`
 	Session    []byte `json:"session"`
 	C2S        []byte `json:"c2s"`
 }
 
 const browserVectorsNote = "Password-join vectors, browser half: a join by frontend/channelwasm/joinproto with fixed " +
-	"randomness against station.json's record and the key material both halves derive from fixed strings. Written after station.json by " +
+	"randomness against station.json's record and the key material both halves derive from fixed strings. Its station answers KE1 " +
+	"with the fixed KE2 inputs both halves write out (vectorKE2Options / joinVectorKE2Options). Written after station.json by " +
 	"OC_WRITE_JOIN_VECTORS=1 go test -run TestJoinVectors ./joinproto/ in frontend/channelwasm. " +
-	"server/ocserverd opens c2s with its own transcript and keys."
+	"server/ocserverd answers ke1 with its own OPAQUE server and those inputs, must produce ke2 byte for byte, accept ke3 " +
+	"and arrive at session, then opens c2s with its own session, transcript and keys."
 
 // vectorKeyMaterial is the station key material station.json's record was
 // made with, derived from the same fixed strings as the station's
@@ -201,6 +204,18 @@ func vectorKeyMaterial() *opaque.ServerKeyMaterial {
 	seed := sha512.Sum512([]byte("officraft password-join vectors: OPRF seed"))
 	return &opaque.ServerKeyMaterial{Identity: []byte(serverID), PrivateKey: sk,
 		PublicKeyBytes: g.Base().Multiply(sk).Encode(), OPRFGlobalSeed: seed[:]}
+}
+
+// vectorKE2Options are the station's random KE2 inputs, fixed, the same as the
+// station's joinVectorKE2Options: with them the station's own server reproduces
+// the KE2 this browser finished, which is what makes a difference in AKE-only
+// settings (the context) between the two halves fail.
+func vectorKE2Options() *opaque.ServerOptions {
+	return &opaque.ServerOptions{
+		MaskingNonce: bytes.Repeat([]byte{5}, 32),
+		AKE: &opaque.AKEOptions{Nonce: bytes.Repeat([]byte{6}, 32),
+			SecretKeyShareSeed: []byte("officraft password-join vectors: station key share")},
+	}
 }
 
 func readVectors(t *testing.T, name string, v any) {
@@ -235,7 +250,7 @@ func TestJoinVectors(t *testing.T) {
 			t.Fatal(err)
 		}
 		ke1, _ := srv.Deserialize.KE1(ke1Raw)
-		ke2, out, err := srv.GenerateKE2(ke1, rec)
+		ke2, out, err := srv.GenerateKE2(ke1, rec, vectorKE2Options())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -247,7 +262,7 @@ func TestJoinVectors(t *testing.T) {
 		if err := srv.LoginFinish(ke3, out.ClientMAC); err != nil {
 			t.Fatalf("the station refused this browser's KE3: %v", err)
 		}
-		got := browserVectors{Note: browserVectorsNote, KE1: ke1Raw, Commitment: commitment, KE2: ke2.Serialize(), Session: j.session, C2S: sealed}
+		got := browserVectors{Note: browserVectorsNote, KE1: ke1Raw, Commitment: commitment, KE2: ke2.Serialize(), KE3: ke3Raw, Session: j.session, C2S: sealed}
 		if writeJoinVectors {
 			out, _ := json.MarshalIndent(got, "", "  ")
 			if err := os.WriteFile(filepath.Join("testdata", "browser.json"), append(out, '\n'), 0o644); err != nil {
@@ -264,8 +279,8 @@ func TestJoinVectors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if code != "876443" {
-			t.Fatalf("confirmation code: want 876443 (the station's tests pin the same), got %s", code)
+		if code != "318172" {
+			t.Fatalf("confirmation code: want 318172 (the station's tests pin the same), got %s", code)
 		}
 	})
 

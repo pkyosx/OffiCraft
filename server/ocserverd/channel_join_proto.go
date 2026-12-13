@@ -3,9 +3,9 @@ package main
 // The password-based browser join (OPAQUE), wire half. The browser half is
 // frontend/channelwasm/joinproto, another Go module; the two meet in the
 // vectors in its testdata/ (TestPasswordJoinVectors here, TestJoinVectors
-// there). A change to either half's derivations, sealing or payload fields
-// fails that half's test until its vectors are rewritten, and then the other
-// half's test unless both changed alike.
+// there). A change to either half's derivations, OPAQUE settings, sealing or
+// payload fields fails that half's test until its vectors are rewritten, and
+// then the other half's test unless both changed alike.
 
 import (
 	"crypto/aes"
