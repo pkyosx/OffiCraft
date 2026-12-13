@@ -1,0 +1,187 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"errors"
+)
+
+const (
+	channelKeyKindMachine = "machine"
+
+	channelKeyStatusActive  = "active"
+	channelKeyStatusRevoked = "revoked"
+)
+
+type ChannelClientKey struct {
+	ID         string
+	PublicKey  []byte // DER SubjectPublicKeyInfo
+	Kind       string
+	MachineID  string // "" when NULL
+	Label      string
+	Status     string
+	CreatedTS  float64
+	LastSeenTS *float64
+}
+
+type ChannelKeyConflict struct {
+	MachineID     string
+	FirstTS       float64
+	LastTS        float64
+	Attempts      int
+	LastPublicKey []byte
+}
+
+// Logging only; the handshake always compares the whole key.
+func channelKeyFingerprint(spki []byte) string {
+	sum := sha256.Sum256(spki)
+	return hex.EncodeToString(sum[:])
+}
+
+const channelClientKeyColumns = `id, public_key, kind, machine_id, label, status, created_ts, last_seen_ts`
+
+func scanChannelClientKey(row interface{ Scan(...any) error }) (ChannelClientKey, error) {
+	var k ChannelClientKey
+	var machine sql.NullString
+	err := row.Scan(&k.ID, &k.PublicKey, &k.Kind, &machine, &k.Label, &k.Status, &k.CreatedTS, &k.LastSeenTS)
+	k.MachineID = machine.String
+	return k, err
+}
+
+func oneChannelClientKey(row *sql.Row) (*ChannelClientKey, error) {
+	k, err := scanChannelClientKey(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &k, nil
+}
+
+func (d *DAL) GetChannelClientKey(id string) (*ChannelClientKey, error) {
+	return oneChannelClientKey(d.rdb.QueryRow(`SELECT `+channelClientKeyColumns+` FROM channel_client_key
+		WHERE id = ?`, id))
+}
+
+// liveMachineChannelKeyOn is the machine's one non-revoked key, or nil.
+func liveMachineChannelKeyOn(q sqlRowQuerier, machineID string) (*ChannelClientKey, error) {
+	return oneChannelClientKey(q.QueryRow(`SELECT `+channelClientKeyColumns+` FROM channel_client_key
+		WHERE machine_id = ? AND status != 'revoked'`, machineID))
+}
+
+func (d *DAL) LiveMachineChannelKey(machineID string) (*ChannelClientKey, error) {
+	return liveMachineChannelKeyOn(d.rdb, machineID)
+}
+
+func (d *DAL) CountChannelClientKeys() (int, error) {
+	var n int
+	err := d.rdb.QueryRow(`SELECT COUNT(*) FROM channel_client_key WHERE status != 'revoked'`).Scan(&n)
+	return n, err
+}
+
+func insertChannelClientKeyOn(ex sqlExecer, k ChannelClientKey) error {
+	var machine any
+	if k.MachineID != "" {
+		machine = k.MachineID
+	}
+	_, err := ex.Exec(`INSERT INTO channel_client_key (`+channelClientKeyColumns+`)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		k.ID, k.PublicKey, k.Kind, machine, k.Label, k.Status, k.CreatedTS, k.LastSeenTS)
+	return err
+}
+
+func (d *DAL) SetChannelClientKeyStatus(id, status string) (bool, error) {
+	res, err := d.wdb.Exec(`UPDATE channel_client_key SET status = ? WHERE id = ?`, status, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+func noteChannelKeyConflictOn(ex sqlExecer, machineID string, spki []byte, ts float64) error {
+	_, err := ex.Exec(`INSERT INTO channel_key_conflict (machine_id, first_ts, last_ts, attempts, last_public_key)
+		VALUES (?, ?, ?, 1, ?)
+		ON CONFLICT(machine_id) DO UPDATE SET last_ts = excluded.last_ts, attempts = attempts + 1,
+			last_public_key = excluded.last_public_key`, machineID, ts, ts, spki)
+	return err
+}
+
+func (d *DAL) GetChannelKeyConflict(machineID string) (*ChannelKeyConflict, error) {
+	var c ChannelKeyConflict
+	err := d.rdb.QueryRow(`SELECT machine_id, first_ts, last_ts, attempts, last_public_key
+		FROM channel_key_conflict WHERE machine_id = ?`, machineID).
+		Scan(&c.MachineID, &c.FirstTS, &c.LastTS, &c.Attempts, &c.LastPublicKey)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+type machineKeyVerdict int
+
+const (
+	machineKeyRegistered machineKeyVerdict = iota // new row
+	machineKeyAlready                             // same key presented again
+	machineKeyConflict                            // a different key already holds the machine
+	machineKeyRevoked                             // this key was removed by the Owner; never reactivated
+)
+
+// registerMachineChannelKey enforces one registration per machine in one
+// transaction. A conflict is recorded (and committed) rather than returned as
+// an error, so the red mark survives the refusal.
+func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label string, now float64) (ChannelClientKey, machineKeyVerdict, error) {
+	var out ChannelClientKey
+	verdict := machineKeyRegistered
+	err := d.inTx(func(tx *writeTx) error {
+		cur, err := liveMachineChannelKeyOn(tx, machineID)
+		if err != nil {
+			return err
+		}
+		if cur != nil {
+			if bytes.Equal(cur.PublicKey, spki) {
+				out, verdict = *cur, machineKeyAlready
+				return nil
+			}
+			out, verdict = *cur, machineKeyConflict
+			return noteChannelKeyConflictOn(tx, machineID, spki, now)
+		}
+		// The same key registered for a different machine (or as a browser)
+		// is a conflict for THIS machine too: one private key, two identities.
+		other, err := oneChannelClientKey(tx.QueryRow(`SELECT `+channelClientKeyColumns+`
+			FROM channel_client_key WHERE public_key = ?`, spki))
+		if err != nil {
+			return err
+		}
+		if other != nil {
+			out, verdict = *other, machineKeyConflict
+			if other.Status == channelKeyStatusRevoked {
+				verdict = machineKeyRevoked
+			}
+			return noteChannelKeyConflictOn(tx, machineID, spki, now)
+		}
+		out = ChannelClientKey{
+			ID:        "ck-" + newHexID(12),
+			PublicKey: spki,
+			Kind:      channelKeyKindMachine,
+			MachineID: machineID,
+			Label:     label,
+			Status:    channelKeyStatusActive,
+			CreatedTS: now,
+		}
+		if err := insertChannelClientKeyOn(tx, out); err != nil {
+			return err
+		}
+		// A new key on a machine with no live key is a reinstall after the Owner
+		// removed the old one; the mark left by the old key's retries goes with it.
+		_, err = tx.Exec(`DELETE FROM channel_key_conflict WHERE machine_id = ?`, machineID)
+		return err
+	})
+	return out, verdict, err
+}

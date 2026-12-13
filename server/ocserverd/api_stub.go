@@ -201,6 +201,9 @@ type apiServer struct {
 	// vault is nil until serve wires it beside the database; every secret route
 	// then answers 503 instead of sealing under a key nobody can find.
 	vault *secretVault
+	// channelID is nil until serve loads the identity key; the machine key
+	// registration then answers 503.
+	channelID *channelIdentity
 	// ocwardenFS is a test seam (nil in production → the server platform's
 	// bindist). The EXEC seam is the package-level runOcwarden var — do not add
 	// a second one here.

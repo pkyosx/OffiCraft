@@ -304,6 +304,12 @@ def _check_matrix_owner_avatar_delete(
     )
 
 
+_CONF_CHANNEL_KEY = (
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li"
+    "/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="
+)
+
+
 def _check_renewed_credential(
     ctx: Ctx, identity: str, response: httpx.Response
 ) -> None:
@@ -1386,6 +1392,20 @@ MATRIX: dict[str, Route] = {
     "GET /api/machines/credential-policy": Route(
         requires="machine",
         check=_check_credential_policy,
+    ),
+    # Auto-join for an upgraded machine: same floor and same handler-side
+    # warden-only refusal as renew-credential, so the non-machine 403s are
+    # semantic. The key is the P-256 generator point (a public constant, not a
+    # secret); re-presenting it is idempotent, so the warden cell stays 200.
+    "POST /api/machines/channel-key": Route(
+        requires="machine",
+        body={"public_key": _CONF_CHANNEL_KEY, "label": "conformance"},
+        overrides={
+            "owner": 403,
+            "admin_agent": 403,
+            "agent_self": 403,
+            "agent_other": 403,
+        },
     ),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(
         # DEGRADED positive faces: unknown machine id → 404 (resolve runs

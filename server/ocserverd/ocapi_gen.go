@@ -1393,6 +1393,20 @@ type ChangePasswordDTO struct {
 	NewPassword     string `json:"new_password"`
 }
 
+// ChannelKeyRegisterDTO A machine's channel client key registration (`POST /api/machines/channel-key`).
+type ChannelKeyRegisterDTO struct {
+	Label     *string `json:"label,omitempty"`
+	PublicKey string  `json:"public_key"`
+}
+
+// ChannelKeyRegisterResultDTO The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.
+type ChannelKeyRegisterResultDTO struct {
+	KeyId           string `json:"key_id"`
+	MachineId       string `json:"machine_id"`
+	ServerPublicKey string `json:"server_public_key"`
+	Status          string `json:"status"`
+}
+
 // ChatAttachmentDTO Served-surface view of ONE attachment on a chat message (a pasted image OR
 // an uploaded file; image is the case where “mime“ is “image/*“). “url“ is
 // the per-blob serve path (“/api/chat/attachment/<id>“) — the bytes stay a
@@ -6346,6 +6360,9 @@ type HandleSetLoreEntryStateApiLoreEntryIdStatePostJSONRequestBody = LoreEntrySt
 // HandleOnboardMachineApiMachinesPostJSONRequestBody defines body for HandleOnboardMachineApiMachinesPost for application/json ContentType.
 type HandleOnboardMachineApiMachinesPostJSONRequestBody = MachineOnboardDTO
 
+// HandleRegisterMachineChannelKeyApiMachinesChannelKeyPostJSONRequestBody defines body for HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost for application/json ContentType.
+type HandleRegisterMachineChannelKeyApiMachinesChannelKeyPostJSONRequestBody = ChannelKeyRegisterDTO
+
 // HandleClaimMachineTokenApiMachinesClaimPostJSONRequestBody defines body for HandleClaimMachineTokenApiMachinesClaimPost for application/json ContentType.
 type HandleClaimMachineTokenApiMachinesClaimPostJSONRequestBody = MachineClaimDTO
 
@@ -7011,6 +7028,9 @@ type ServerInterface interface {
 	// Onboard a machine: new warden member (id == machine id) + exec-token.
 	// (POST /api/machines)
 	HandleOnboardMachineApiMachinesPost(w http.ResponseWriter, r *http.Request)
+	// Register the CALLER's own machine channel key and learn the server's identity key. One key per machine; a second, different key is refused and flagged.
+	// (POST /api/machines/channel-key)
+	HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w http.ResponseWriter, r *http.Request)
 	// Exchange a one-time claim code for the machine's exec-token.
 	// (POST /api/machines/claim)
 	HandleClaimMachineTokenApiMachinesClaimPost(w http.ResponseWriter, r *http.Request)
@@ -9621,6 +9641,20 @@ func (siw *ServerInterfaceWrapper) HandleOnboardMachineApiMachinesPost(w http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleOnboardMachineApiMachinesPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13965,6 +13999,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/lore/{entry_id}/state", wrapper.HandleSetLoreEntryStateApiLoreEntryIdStatePost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines", wrapper.HandleListMachinesApiMachinesGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines", wrapper.HandleOnboardMachineApiMachinesPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/channel-key", wrapper.HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/claim", wrapper.HandleClaimMachineTokenApiMachinesClaimPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/machines/credential-policy", wrapper.HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/machines/renew-credential", wrapper.HandleRenewMachineCredentialApiMachinesRenewCredentialPost)
