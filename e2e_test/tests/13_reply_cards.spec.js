@@ -84,6 +84,7 @@ const {
   mintMemberToken,
   unreadCountOf,
   bootAuthedSpa,
+  expectChannelJoined,
   uniqueName,
 } = require('../lib/fixtures');
 
@@ -663,13 +664,21 @@ test.describe('B13 · reply cards — SPEC full loop over real UI + API', () => 
       options: options(['先不要', '升級'], 1),
     });
 
+    // The first authed boot joins the encrypted channel and then reopens the
+    // downlink inside it; the count is about the boot after that, which is how
+    // every later visit to the console starts. Leaving through about:blank
+    // ends the first document, so nothing it still opens is counted.
+    await bootAuthedSpa(page, token);
+    await expectChannelJoined(page);
+    await page.goto('about:blank');
+
     // Count every SSE downlink the SPA opens (register BEFORE boot).
     let sseOpens = 0;
     page.on('request', (req) => {
       if (new URL(req.url()).pathname === '/api/events') sseOpens += 1;
     });
 
-    await bootAuthedSpa(page, token);
+    await page.goto('/');
     await expectBadge(page, baseWaiting + 2);
     await page.locator('.member-card', { hasText: M.name }).click();
 

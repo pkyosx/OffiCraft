@@ -265,6 +265,31 @@ async function bootAuthedSpa(page, token) {
   await page.reload();
 }
 
+// test.use() this in a spec that intercepts /api requests with page.route.
+// An owner console joins the encrypted channel on login, and from then on every
+// /api request travels inside a WebSocket the router cannot see into: the route
+// would silently stop applying and the spec would pass without its fault. With
+// the service worker blocked the console stays unjoined and talks to the server
+// directly, as a browser without the channel does.
+const DIRECT_REQUESTS = { serviceWorkers: 'block' };
+
+// Resolves once the console's service worker reports this browser joined to the
+// encrypted channel with its client running.
+async function expectChannelJoined(page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const r = await fetch('/__channel/status', { cache: 'no-store' });
+          if (r.headers.get('X-OC-Channel-Probe') !== '1') return 'no worker answered';
+          const s = await r.json();
+          return s.joined && s.layer_ready ? 'joined' : `joined=${s.joined} layer_ready=${s.layer_ready} ${s.last_error}`;
+        }),
+      { timeout: 30_000 },
+    )
+    .toBe('joined');
+}
+
 module.exports = {
   BASE,
   PASSWORD,
@@ -284,4 +309,6 @@ module.exports = {
   unreadCountOf,
   blockWebFonts,
   bootAuthedSpa,
+  DIRECT_REQUESTS,
+  expectChannelJoined,
 };

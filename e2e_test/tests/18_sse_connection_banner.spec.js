@@ -29,7 +29,7 @@
 //      goes away — no reload. A recovery that stayed silent would have traded a
 //      stall the owner can see for a hole he cannot.
 const { test, expect } = require('@playwright/test');
-const { ownerToken, bootAuthedSpa } = require('../lib/fixtures');
+const { ownerToken, bootAuthedSpa, DIRECT_REQUESTS } = require('../lib/fixtures');
 
 // The bar deliberately waits out short blips before speaking (see
 // CONNECTION_BANNER_GRACE_MS). These timeouts must clear that window plus the
@@ -39,6 +39,7 @@ const APPEAR_MS = 20000;
 const RECOVER_MS = 60000;
 
 test.describe('T-b0bb · SSE downlink death is visible, and self-heals', () => {
+  test.use(DIRECT_REQUESTS);
   test('a permanently failing /api/events raises the banner; restoring the stream clears it without a reload', async ({
     page,
   }) => {

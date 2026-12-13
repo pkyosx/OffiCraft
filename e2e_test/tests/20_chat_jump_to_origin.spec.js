@@ -37,6 +37,7 @@ const {
   unreadCountOf,
   bootAuthedSpa,
   uniqueName,
+  DIRECT_REQUESTS,
 } = require('../lib/fixtures');
 
 const TOTAL = 80; // ≫ 一頁 30，目標挑第 3 則:往舊往新都還有東西
@@ -212,6 +213,7 @@ test.describe('T-48 · 剩下的靜默失敗', () => {
 // 「現在讀不到」會讓他**再試一次**。訊息躺在 502 後面時說前者,就是這張票開票的
 // 那個病 —— 對使用者說一句不成立的話 —— 換了一個地方重演。
 test.describe('T-48 · 讀取失敗要說「現在讀不到」,而且真的給得出重試', () => {
+  test.use(DIRECT_REQUESTS);
   test('開窗請求失敗時說的是新那句、附重試鈕;按下去真的再撈一次並落在那一則', async ({
     page,
   }) => {
@@ -428,6 +430,7 @@ test.describe('T-48 · 錨點視窗中有新訊息進來,點預覽列跳下去',
 // member prop 與 useChat 的訂閱重建 —— jsdom 那一層(ChatArea.anchor-entry.test.tsx)
 // 量得到同一件事,但量不到「真的點下去」。
 test.describe('T-48 · 錨點還在飛的時候切去別條對話', () => {
+  test.use(DIRECT_REQUESTS);
   test('切過去的那一間照樣載得起來,而且上一條的錨點落地也不會把它換掉', async ({
     page,
   }) => {
@@ -519,6 +522,7 @@ test.describe('T-48 · 錨點還在飛的時候切去別條對話', () => {
 // 錯的地方」—— 只斷言轉圈的測試會全綠。所以每一次跳轉都要把
 // 「轉圈在場 → 訊息區被它取代 → 落在目標那一則且亮起定位閃光」整條走完。
 test.describe('T-48 fix14 · 同一間房裡的第二次跳轉', () => {
+  test.use(DIRECT_REQUESTS);
   test('房間已經開著、只換 msgId —— 兩次跳轉都有轉圈，而且都真的停在目標那一則', async ({
     page,
   }) => {
@@ -647,6 +651,7 @@ test.describe('T-48 fix14 · 同一間房裡的第二次跳轉', () => {
 //   · 舊走訪的結果**不准落到新畫面上** —— 它被叫停之後什麼都不准 commit。
 //     沒有這一條，讀者會在 B 的房間裡看到 A 的歷史，而那是最難看懂的一種錯。
 test.describe('T-48 fix14 · 同房跳轉還在撈的時候切去別條對話', () => {
+  test.use(DIRECT_REQUESTS);
   test('切過去的那一間正常載入，被叫停的走訪一列都不准落到新畫面上', async ({
     page,
   }) => {

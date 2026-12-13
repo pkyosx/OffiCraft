@@ -27,6 +27,7 @@ const {
   bootAuthedSpa,
   uniqueName,
   PNG_400x300_B64,
+  DIRECT_REQUESTS,
 } = require('../lib/fixtures');
 
 const NAME_M = uniqueName('Unread M');
@@ -38,6 +39,7 @@ const PAD =
   '— padding line so the thread overflows one screen height and the entry position is a real scroll decision';
 
 test.describe('B9 · unread — badge, entry divider anchor, 進房 mark-read, floating chip', () => {
+  test.use(DIRECT_REQUESTS);
   test('badge shows the server count; entering anchors at the divider; entering clears it; SSE chip on new inbound', async ({
     page,
   }) => {
