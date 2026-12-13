@@ -3,8 +3,10 @@ package main
 import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -14,12 +16,16 @@ const (
 	channelKeyNotAWardenMsg   = "only a machine (warden) credential can register a machine channel key"
 	channelKeyConflictMsg     = "this machine already has a different channel key registered, or this key was removed; the attempt is recorded and the machine is marked"
 	channelUnavailableMsg     = "the encrypted channel is not available on this server (identity key not loaded)"
+	channelKeyTypeMsg         = "public_key must be an Ed25519 key or an ECDSA key on P-256, P-384 or P-521"
 	channelKeyLabelMaxRunes   = 128
 	channelKeyMaxEncodedBytes = 1024
 )
 
-// parseChannelPublicKey accepts the client key types crypto/tls can present in
-// TLS 1.3 (ECDSA P-256/P-384, Ed25519) and returns its canonical DER SPKI.
+// parseChannelPublicKey accepts only the key types the channel's TLS 1.3 can
+// sign with (Ed25519; ECDSA on P-256, P-384, P-521) and returns its canonical
+// DER SPKI. Anything else must be refused here: the first key registered holds
+// the machine, so a key TLS cannot use would lock the machine out of the
+// channel until the Owner removes it.
 func parseChannelPublicKey(b64 string) ([]byte, string) {
 	b64 = strings.TrimSpace(b64)
 	if b64 == "" || len(b64) > channelKeyMaxEncodedBytes {
@@ -33,10 +39,14 @@ func parseChannelPublicKey(b64 string) ([]byte, string) {
 	if err != nil {
 		return nil, "public_key is not a DER SubjectPublicKeyInfo"
 	}
-	switch pub.(type) {
-	case *ecdsa.PublicKey, ed25519.PublicKey:
+	switch k := pub.(type) {
+	case ed25519.PublicKey:
+	case *ecdsa.PublicKey:
+		if k.Curve != elliptic.P256() && k.Curve != elliptic.P384() && k.Curve != elliptic.P521() {
+			return nil, channelKeyTypeMsg
+		}
 	default:
-		return nil, "public_key must be an ECDSA or Ed25519 key"
+		return nil, channelKeyTypeMsg
 	}
 	canon, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
@@ -51,8 +61,12 @@ func parseChannelPublicKey(b64 string) ([]byte, string) {
 // registerMachineChannelKey for the conflict rule.
 func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w http.ResponseWriter, r *http.Request) {
 	machine, err := s.resolveMachine(currentActor(r))
-	if err != nil {
+	if errors.Is(err, errNotFound) {
 		writeError(w, http.StatusForbidden, channelKeyNotAWardenMsg)
+		return
+	}
+	if err != nil {
+		internalError(w, err)
 		return
 	}
 	var body channelKeyRegisterDTO
@@ -78,7 +92,18 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 		return
 	}
 	fp := channelKeyFingerprint(spki)
+	// All three refusals answer the same body: the caller is never told which
+	// machine holds a key, only the server log names it.
 	switch verdict {
+	case machineKeyHeldElsewhere:
+		holder := "machine " + key.MachineID
+		if key.MachineID == "" {
+			holder = key.Kind + " key " + key.ID
+		}
+		log.Printf("[channel] REFUSED key registration for machine %s: key %s… is already registered to %s. "+
+			"Machine marked: one key presented for two identities.", machine.ID, fp[:16], holder)
+		writeError(w, http.StatusConflict, channelKeyConflictMsg)
+		return
 	case machineKeyConflict:
 		log.Printf("[channel] REFUSED key registration for machine %s: a different key (%s…) already holds it; "+
 			"presented %s…. Machine marked: two keys tried to register.", machine.ID,

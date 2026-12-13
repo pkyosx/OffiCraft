@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -23,11 +25,21 @@ const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this mach
 
 func newTestChannelKey(t *testing.T) string {
 	t.Helper()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return newTestECDSAKey(t, elliptic.P256())
+}
+
+func newTestECDSAKey(t *testing.T, curve elliptic.Curve) string {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(curve, rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	spki, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	return encodeTestPublicKey(t, &k.PublicKey)
+}
+
+func encodeTestPublicKey(t *testing.T, pub any) string {
+	t.Helper()
+	spki, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,14 +220,11 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			t.Fatal(err)
 		}
 		key := newTestChannelKey(t)
-		edPub, _, err := ed25519.GenerateKey(rand.Reader)
+		rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 		if err != nil {
 			t.Fatal(err)
 		}
-		edDER, err := x509.MarshalPKIXPublicKey(edPub)
-		if err != nil {
-			t.Fatal(err)
-		}
+		const wrongTypeBody = `{"error":{"code":"validation_error","message":"public_key must be an Ed25519 key or an ECDSA key on P-256, P-384 or P-521"}}`
 
 		cases := []struct {
 			name, token, body, want string
@@ -227,17 +236,21 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 				`{"error":{"code":"validation_error","message":"public_key is not a DER SubjectPublicKeyInfo"}}`, 422},
 			{"not base64", tok, `{"public_key":"%%%"}`,
 				`{"error":{"code":"validation_error","message":"public_key is not valid base64 (standard alphabet)"}}`, 422},
+			{"ECDSA P-224, which TLS 1.3 cannot sign with", tok, `{"public_key":"` + newTestECDSAKey(t, elliptic.P224()) + `"}`,
+				wrongTypeBody, 422},
+			{"RSA", tok, `{"public_key":"` + encodeTestPublicKey(t, &rsaKey.PublicKey) + `"}`,
+				wrongTypeBody, 422},
+			{"public_key over 1024 characters", tok, `{"public_key":"` + strings.Repeat("A", 1028) + `"}`,
+				`{"error":{"code":"validation_error","message":"public_key must be base64 of a DER SubjectPublicKeyInfo"}}`, 422},
+			{"no credential", "", `{"public_key":"` + key + `"}`,
+				`{"error":{"code":"unauthorized","message":"missing credentials"}}`, 401},
+			{"missing public_key", tok, `{}`,
+				`{"error":{"code":"validation_error","message":"field required: public_key"}}`, 422},
 		}
 		for _, c := range cases {
 			if code, body := registerChannelKey(t, api, c.token, c.body); code != c.code || body != c.want {
 				t.Errorf("%s: want %d %s, got %d %s", c.name, c.code, c.want, code, body)
 			}
-		}
-		if code, body := registerChannelKey(t, api, "", `{"public_key":"`+key+`"}`); code != http.StatusUnauthorized {
-			t.Errorf("no credential: want 401, got %d %s", code, body)
-		}
-		if code, body := registerChannelKey(t, api, tok, `{}`); code != http.StatusUnprocessableEntity {
-			t.Errorf("missing public_key: want 422, got %d %s", code, body)
 		}
 		if n, _ := api.dal.CountChannelClientKeys(); n != 0 {
 			t.Errorf("refused calls registered %d key(s)", n)
@@ -252,17 +265,124 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			t.Errorf("a 503 registered %d key(s)", n)
 		}
 
-		// Ed25519 is one of the key types TLS 1.3 clients can present.
-		api = channelStack(t)
-		tok = putTestWarden(t, api, "m-box")
-		edKey := base64.StdEncoding.EncodeToString(edDER)
-		if code, body := registerChannelKey(t, api, tok, `{"public_key":"`+edKey+`"}`); code != http.StatusOK {
-			t.Errorf("Ed25519 key: want 200, got %d %s", code, body)
+	})
+
+	t.Run("a storage failure while identifying the caller is a 500, not a refusal", func(t *testing.T) {
+		api := channelStack(t)
+		tok := putTestWarden(t, api, "m-box")
+		if err := api.dal.rdb.Close(); err != nil {
+			t.Fatal(err)
+		}
+		want := `{"error":{"code":"internal_error","message":"internal error: sql: database is closed"}}`
+		if code, body := registerChannelKey(t, api, tok, `{"public_key":"`+newTestChannelKey(t)+`"}`); code != http.StatusInternalServerError || body != want {
+			t.Errorf("want 500 %s, got %d %s", want, code, body)
+		}
+	})
+
+	t.Run("accepts Ed25519 and ECDSA on P-256, P-384 and P-521", func(t *testing.T) {
+		api := channelStack(t)
+		edPub, _, err := ed25519.GenerateKey(rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := map[string]string{
+			"m-ed25519": encodeTestPublicKey(t, edPub),
+			"m-p256":    newTestECDSAKey(t, elliptic.P256()),
+			"m-p384":    newTestECDSAKey(t, elliptic.P384()),
+			"m-p521":    newTestECDSAKey(t, elliptic.P521()),
+		}
+		for machine, key := range keys {
+			tok := putTestWarden(t, api, machine)
+			if code, body := registerChannelKey(t, api, tok, `{"public_key":"`+key+`"}`); code != http.StatusOK {
+				t.Errorf("%s: want 200, got %d %s", machine, code, body)
+			}
+		}
+	})
+
+	t.Run("a label over 128 characters is stored as its first 128 and an ellipsis", func(t *testing.T) {
+		api := channelStack(t)
+		tok := putTestWarden(t, api, "m-box")
+		code, body := registerChannelKey(t, api, tok, `{"public_key":"`+newTestChannelKey(t)+`","label":"`+strings.Repeat("é", 130)+`"}`)
+		if code != http.StatusOK {
+			t.Fatalf("want 200, got %d %s", code, body)
+		}
+		k, err := api.dal.GetChannelClientKey(decodeChannelKeyResult(t, body).KeyID)
+		if err != nil || k == nil {
+			t.Fatalf("stored row: %+v %v", k, err)
+		}
+		if want := strings.Repeat("é", 128) + "…"; k.Label != want {
+			t.Errorf("stored label = %q, want %q", k.Label, want)
+		}
+	})
+
+	t.Run("concurrent registrations for one machine: one different key wins, the same key is idempotent", func(t *testing.T) {
+		const n = 8
+		api := channelStack(t)
+		race := func(tok string, bodyFor func(i int) string) (codes map[int]int, keyIDs map[string]bool) {
+			codes, keyIDs = map[int]int{}, map[string]bool{}
+			var mu sync.Mutex
+			var wg sync.WaitGroup
+			for i := 0; i < n; i++ {
+				wg.Add(1)
+				go func(i int) {
+					defer wg.Done()
+					code, body := registerChannelKey(t, api, tok, bodyFor(i))
+					mu.Lock()
+					defer mu.Unlock()
+					codes[code]++
+					if code == http.StatusOK {
+						keyIDs[decodeChannelKeyResult(t, body).KeyID] = true
+					} else if body != channelKeyConflictBody {
+						t.Errorf("refusal body = %d %s, want 409 %s", code, body, channelKeyConflictBody)
+					}
+				}(i)
+			}
+			wg.Wait()
+			return codes, keyIDs
+		}
+
+		different := make([]string, n)
+		for i := range different {
+			different[i] = newTestChannelKey(t)
+		}
+		codes, ids := race(putTestWarden(t, api, "m-box"), func(i int) string { return `{"public_key":"` + different[i] + `"}` })
+		if codes[http.StatusOK] != 1 || codes[http.StatusConflict] != n-1 || len(ids) != 1 {
+			t.Errorf("different keys: status counts %v, key ids %v; want one 200 and %d 409", codes, ids, n-1)
+		}
+		if c, _ := api.dal.GetChannelKeyConflict("m-box"); c == nil || c.Attempts != n-1 {
+			t.Errorf("conflict mark = %+v, want attempts %d", c, n-1)
+		}
+
+		same := newTestChannelKey(t)
+		codes, ids = race(putTestWarden(t, api, "m-two"), func(int) string { return `{"public_key":"` + same + `"}` })
+		if codes[http.StatusOK] != n || len(ids) != 1 {
+			t.Errorf("same key: status counts %v, key ids %v; want %d 200 with one key id", codes, ids, n)
+		}
+		if c, _ := api.dal.GetChannelKeyConflict("m-two"); c != nil {
+			t.Errorf("the same key raced must not mark a conflict, got %+v", c)
 		}
 	})
 }
 
 func TestChannelIdentityFile(t *testing.T) {
+	t.Run("serve creates it on a fresh data folder and loads it", func(t *testing.T) {
+		w := newServeWorld(t)
+		var out strings.Builder
+		if rc := cmdServe(w.env, true, true, &out); rc != 1 {
+			t.Fatalf("cmdServe returned %d, want the held-port refusal; output:\n%s", rc, out.String())
+		}
+		st, err := os.Stat(filepath.Join(w.dataDir, "channel-identity.key"))
+		if err != nil {
+			t.Fatalf("serve did not create channel-identity.key in the data folder: %v\noutput:\n%s", err, out.String())
+		}
+		if st.Mode().Perm() != 0o600 {
+			t.Errorf("mode = %o, want 600", st.Mode().Perm())
+		}
+		if strings.Contains(out.String(), "encrypted channel disabled") {
+			t.Errorf("serve reported the channel disabled on a fresh data folder:\n%s", out.String())
+		}
+	})
+
 	t.Run("created owner-only beside the database and stable across restarts", func(t *testing.T) {
 		api := channelStack(t)
 		dbPath := filepath.Join(t.TempDir(), "officraft.db")
