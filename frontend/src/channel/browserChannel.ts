@@ -293,8 +293,10 @@ function startWorkerMessages(): void {
       const reason = BROKEN_REASON[d.reason ?? ""];
       if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
     } else if (d.type === "channel-joined") {
-      // Another tab joined: this tab's event stream was opened direct.
-      setCredentialViaWorker(true);
+      // Another tab joined: this tab's event stream was opened direct. A page the
+      // worker does not control (after a hard reload) still sends its requests
+      // direct, where a URL without the credential is refused.
+      if (navigator.serviceWorker.controller) setCredentialViaWorker(true);
       restartSseDownlink();
     }
   });

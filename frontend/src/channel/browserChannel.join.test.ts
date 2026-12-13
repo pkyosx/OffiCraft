@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, waitFor } from "@testing-library/react";
 import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
 
 const { registerBrowserChannelKey, removeChannelKey, restartSseDownlink } = vi.hoisted(() => ({
@@ -161,5 +162,63 @@ describe("what the worker tells this page", () => {
     send({ type: "credential-request" }, [ch.port2]);
     expect(await got).toEqual({ credential: "owner-token" });
     ch.port1.close();
+  });
+});
+
+describe("a click on a download link while the worker carries this page", () => {
+  const FILE = "/api/chat/attachment/at-1?oc_auth=worker";
+  let saved: { href: string | null; download: string }[];
+  let leftToBrowser: boolean[];
+  const noteDefault = (e: Event) => {
+    leftToBrowser.push(!e.defaultPrevented);
+    e.preventDefault(); // jsdom cannot navigate
+  };
+
+  beforeEach(() => {
+    saved = [];
+    leftToBrowser = [];
+    Object.assign(URL, { createObjectURL: () => "blob:station/file-1", revokeObjectURL: () => undefined });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push({ href: this.getAttribute("href"), download: this.download });
+    });
+    document.addEventListener("click", noteDefault);
+  });
+  afterEach(() => {
+    document.removeEventListener("click", noteDefault);
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  async function clickDownload(modifiers: Record<string, boolean>) {
+    const tab: Tab = await import("./browserChannel");
+    tab.installAutoJoin();
+    const a = document.createElement("a");
+    a.href = FILE;
+    a.download = "report.pdf";
+    document.body.append(a);
+    fireEvent.click(a, modifiers);
+    return () => vi.mocked(fetch).mock.calls.map(([u]) => String(u)).filter((u) => u === FILE);
+  }
+
+  it.each([
+    ["a plain click", {}],
+    ["Alt+click, Chromium's download-link gesture", { altKey: true }],
+  ])("%s fetches the file through the worker and saves it from memory", async (_gesture, modifiers) => {
+    const fetched = await clickDownload(modifiers);
+    await waitFor(() => expect(saved.length).toBe(1));
+    expect({ leftToBrowser, fetched: fetched(), saved }).toEqual({
+      leftToBrowser: [false],
+      fetched: [FILE],
+      saved: [{ href: "blob:station/file-1", download: "report.pdf" }],
+    });
+  });
+
+  it.each([
+    ["Ctrl+click", { ctrlKey: true }],
+    ["Cmd+click", { metaKey: true }],
+    ["Shift+click", { shiftKey: true }],
+  ])("%s is left to the browser, which opens a tab the worker serves", async (_gesture, modifiers) => {
+    const fetched = await clickDownload(modifiers);
+    expect({ leftToBrowser, fetched: fetched(), saved }).toEqual({ leftToBrowser: [true], fetched: [], saved: [] });
   });
 });

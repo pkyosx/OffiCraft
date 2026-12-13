@@ -10,6 +10,7 @@ import { ChannelPanel } from "./ChannelPanel";
 import { ChannelMachineMark } from "./ChannelMarks";
 import { PresenceBadge } from "./PresenceBadge";
 import { OutsourceTaskLine } from "./OutsourcePanel";
+import { OutsourceSessionRow } from "./MonitorPage";
 import type { OutsourceWorkerView } from "../api/adapter";
 import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
@@ -99,16 +100,25 @@ describe("channel marks", () => {
   const statusWithWorker: ChannelStatusView = { ...structuredClone(STATUS), legacyMemberIds: ["a-legacy", "ow-legacy"] };
 
   function marks(utils: ReturnType<typeof render>) {
-    return utils.getAllByRole("img").map((el) => [el.getAttribute("data-testid"), el.getAttribute("aria-label")]);
+    return utils
+      .getAllByRole("img")
+      .filter((el) => el.getAttribute("data-testid")?.startsWith("channel-"))
+      .map((el) => [el.getAttribute("data-testid"), el.getAttribute("aria-label")]);
   }
 
-  it("yellow on a staff member and an outsource worker still on the old connection, yellow/red/neutral on machines", async () => {
+  it("yellow on a staff member and an outsource worker (outsource panel and monitor row) still on the old connection, yellow/red/neutral on machines", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(statusWithWorker);
+    const cells = { member: "O-7", machine: "", account: "", model: "", context: null, estCost: null };
     const utils = render(
       <I18nProvider>
         <ChannelStatusProvider>
           <PresenceBadge member={member} dot={false} />
           <OutsourceTaskLine worker={worker} mark idPrefix="outsource" onOpenTask={() => undefined} />
+          <table>
+            <tbody>
+              <OutsourceSessionRow worker={worker} cells={cells} dash="—" onOpen={() => undefined} />
+            </tbody>
+          </table>
           <ChannelMachineMark machineId="m-new" online />
           <ChannelMachineMark machineId="m-new" online={false} />
           <ChannelMachineMark machineId="m-dup" online />
@@ -120,12 +130,14 @@ describe("channel marks", () => {
     expect(marks(utils)).toEqual([
       ["channel-legacy-member", "重新喚醒這個成員就會改走加密通道"],
       ["channel-legacy-member", "等機器加入加密通道"],
+      ["channel-legacy-member", "等機器加入加密通道"],
       ["channel-machine-not-joined", "等這台機器的 warden 自動升級並加入加密通道"],
       ["channel-machine-not-joined", "開機後會自動加入加密通道"],
       ["channel-machine-conflict", "用安裝指令重新安裝這台機器"],
       ["channel-machine-joined", "這台機器已加入加密通道"],
     ]);
     expect(utils.getAllByTestId("channel-legacy-member").map((el) => el.className)).toEqual([
+      "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
     ]);
