@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -156,6 +157,16 @@ func TestInstallCommandPinsServerKeyAndWardenHashesAndAJoinCodeJoinsANewMachine(
 		`Darwin-arm64) O=darwin A=arm64 H=` + testWardenMacSHA + `;; ` +
 		`Linux-x86_64|Linux-amd64) O=linux A=amd64 H=` + testWardenLinuxSHA + `;; ` +
 		`*) echo "OffiCraft: no warden for $(uname -s) $(uname -m)" >&2; exit 1;; esac; ` +
+		`if ! command -v tmux >/dev/null 2>&1; then ` +
+		`if command -v brew >/dev/null 2>&1; then echo "tmux not found — installing it with Homebrew..."; brew install tmux </dev/null || true; ` +
+		`elif command -v apt-get >/dev/null 2>&1; then P=sudo; if [ "$(id -u)" = 0 ]; then P=; fi; ` +
+		`echo "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)..."; ` +
+		`$P sh -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux" </dev/null >/dev/null || true; fi; fi; ` +
+		`for T in tmux curl; do if ! command -v "$T" >/dev/null 2>&1; then ` +
+		`echo "Error: $T is required, please install it first" >&2; ` +
+		`echo "Fix: install it, then run this command again (its join code was not used):" >&2; ` +
+		`echo "  macOS:  brew install $T" >&2; ` +
+		`echo "  Linux:  sudo apt-get install -y $T (or your distro package manager)" >&2; exit 1; fi; done; ` +
 		`D=$(mktemp -d); curl -fsSL "$B/api/warden/binary?os=$O&arch=$A" -o "$D/ocwarden"; ` +
 		`S=$( (shasum -a 256 "$D/ocwarden" 2>/dev/null || sha256sum "$D/ocwarden") | cut -d" " -f1); ` +
 		`if [ "$S" != "$H" ]; then echo "OffiCraft: the downloaded warden does not match the hash in this command; NOT running it" >&2; rm -rf "$D"; exit 1; fi; ` +
@@ -414,4 +425,82 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	if k, _ := st.dal.GetChannelClientKey(ka.ID); k == nil || k.Status != channelKeyStatusRevoked {
 		t.Errorf("m-a's removed key after rejoin: %+v, want still revoked", k)
 	}
+}
+
+// fakeDownloadedWarden is what the curl stub below saves as the warden: it
+// records its arguments in $HOME/warden.log. Its SHA-256 is fakeDownloadedWardenSHA.
+const (
+	fakeDownloadedWarden    = "#!/bin/sh\nprintf \"%s\" \"$*\" >\"$HOME/warden.log\"\n"
+	fakeDownloadedWardenSHA = "b37818a3f31ec8bf572e2f484bc06dd02345c35e43fcea3b04d6d619edb60736"
+)
+
+// installCommandStubs answers curl with fakeDownloadedWarden (logging each
+// call) and passes the tools the command uses through to the host's own, so
+// they still resolve when a test empties PATH down to the stub directory.
+func installCommandStubs(t *testing.T) map[string]string {
+	t.Helper()
+	stubs := map[string]string{
+		"curl": "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$BIN/../curl.log\"\n" +
+			"while [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then cat >\"$2\" <<'W'\n" + fakeDownloadedWarden + "W\nfi; shift; done\n",
+	}
+	for _, tool := range []string{"mktemp", "cut", "rm", "cat", "shasum", "sha256sum"} {
+		if p, err := exec.LookPath(tool); err == nil {
+			stubs[tool] = "#!/bin/sh\nexec " + p + " \"$@\"\n"
+		}
+	}
+	return stubs
+}
+
+func TestInstallCommandInstallsOrDemandsTmuxBeforeFetchingTheWarden(t *testing.T) {
+	const key = "1111111111111111111111111111111111111111111111111111111111111111"
+	cmd := buildChannelInstallCommand("https://station", key, "code-1", "", map[string]string{"linux-amd64": fakeDownloadedWardenSHA, "darwin-arm64": fakeDownloadedWardenSHA})
+	wantWarden := "install --force --base https://station --server-key " + key + " --join-code code-1"
+	installsTmux := "#!/bin/sh\necho \"$(basename \"$0\") $*\" >>\"$BIN/installer.log\"\n" +
+		"case \"$*\" in *install*tmux*) printf '#!/bin/sh\\n' >\"$BIN/tmux\"; chmod +x \"$BIN/tmux\" ;; esac\n"
+	with := func(extra map[string]string) map[string]string {
+		m := installCommandStubs(t)
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+
+	t.Run("with tmux present it fetches the verified warden and runs it", func(t *testing.T) {
+		run := runInstallScriptWithStubs(t, cmd, "Linux", "x86_64", "200", installCommandStubs(t))
+		if run.err != nil || run.warden != wantWarden || run.output != "" ||
+			len(run.curl) != 1 || !strings.HasPrefix(run.curl[0], "-fsSL https://station/api/warden/binary?os=linux&arch=amd64 -o ") {
+			t.Fatalf("err=%v warden=%q curl=%q output=%q", run.err, run.warden, run.curl, run.output)
+		}
+	})
+
+	for _, c := range []struct {
+		name, kernel, machine string
+		stubs                 map[string]string
+		wantOutput            string
+	}{
+		{"Homebrew", "Darwin", "arm64", map[string]string{"tmux": "", "brew": installsTmux},
+			"tmux not found — installing it with Homebrew...\n"},
+		{"apt-get", "Linux", "x86_64", map[string]string{"tmux": "", "apt-get": installsTmux, "sudo": "#!/bin/sh\nexec \"$@\"\n"},
+			"tmux not found — installing it with apt-get (sudo may ask for your Linux user password)...\n"},
+	} {
+		t.Run("without tmux it installs it with "+c.name+" first", func(t *testing.T) {
+			run := runInstallScriptWithStubs(t, cmd, c.kernel, c.machine, "200", with(c.stubs))
+			if run.err != nil || run.warden != wantWarden || run.output != c.wantOutput || len(run.curl) != 1 {
+				t.Fatalf("err=%v warden=%q curl=%q output=%q, want output %q and the warden run", run.err, run.warden, run.curl, run.output, c.wantOutput)
+			}
+		})
+	}
+
+	t.Run("when tmux cannot be installed it stops before fetching anything", func(t *testing.T) {
+		run := runInstallScriptWithStubs(t, cmd, "Linux", "x86_64", "200",
+			with(map[string]string{"tmux": "", "apt-get": "#!/bin/sh\nexit 100\n", "sudo": "#!/bin/sh\nexec \"$@\"\n"}))
+		want := "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)...\n" +
+			"Error: tmux is required, please install it first\n" +
+			"Fix: install it, then run this command again (its join code was not used):\n" +
+			"  macOS:  brew install tmux\n" +
+			"  Linux:  sudo apt-get install -y tmux (or your distro package manager)\n"
+		if run.err == nil || len(run.curl) != 0 || run.warden != "" || run.output != want {
+			t.Fatalf("err=%v curl=%q warden=%q output=\n%s\nwant a failure with\n%s", run.err, run.curl, run.warden, run.output, want)
+		}
+	})
 }

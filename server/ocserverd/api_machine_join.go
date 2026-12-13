@@ -93,11 +93,27 @@ func buildChannelInstallCommand(base, serverKeySHA, code, namespace string, hash
 	return "sh -c 'set -eu; B=" + base + "; K=" + serverKeySHA + "; C=" + code + "; " +
 		`case "$(uname -s)-$(uname -m)" in ` + cases.String() +
 		`*) echo "OffiCraft: no warden for $(uname -s) $(uname -m)" >&2; exit 1;; esac; ` +
+		installCommandPrereqs +
 		`D=$(mktemp -d); curl -fsSL "$B/api/warden/binary?os=$O&arch=$A" -o "$D/ocwarden"; ` +
 		`S=$( (shasum -a 256 "$D/ocwarden" 2>/dev/null || sha256sum "$D/ocwarden") | cut -d" " -f1); ` +
 		`if [ "$S" != "$H" ]; then echo "OffiCraft: the downloaded warden does not match the hash in this command; NOT running it" >&2; rm -rf "$D"; exit 1; fi; ` +
 		`chmod +x "$D/ocwarden"; R=0; ` + ns + `"$D/ocwarden" install --force --base "$B" --server-key "$K" --join-code "$C" || R=$?; rm -rf "$D"; exit $R'`
 }
+
+// installCommandPrereqs is install.sh's tmux step (tmuxAutoInstall and the
+// tool loop after it) for a command that runs inside sh -c '…', so it carries
+// no single quote. It runs before the warden is fetched, so a machine without
+// tmux keeps its join code unspent.
+const installCommandPrereqs = `if ! command -v tmux >/dev/null 2>&1; then ` +
+	`if command -v brew >/dev/null 2>&1; then echo "tmux not found — installing it with Homebrew..."; brew install tmux </dev/null || true; ` +
+	`elif command -v apt-get >/dev/null 2>&1; then P=sudo; if [ "$(id -u)" = 0 ]; then P=; fi; ` +
+	`echo "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)..."; ` +
+	`$P sh -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux" </dev/null >/dev/null || true; fi; fi; ` +
+	`for T in tmux curl; do if ! command -v "$T" >/dev/null 2>&1; then ` +
+	`echo "Error: $T is required, please install it first" >&2; ` +
+	`echo "Fix: install it, then run this command again (its join code was not used):" >&2; ` +
+	`echo "  macOS:  brew install $T" >&2; ` +
+	`echo "  Linux:  sudo apt-get install -y $T (or your distro package manager)" >&2; exit 1; fi; done; `
 
 func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w http.ResponseWriter, r *http.Request) {
 	if s.channelEnforceOn() && !requestViaChannel(r) {
