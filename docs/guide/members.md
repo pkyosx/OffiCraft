@@ -46,7 +46,7 @@ Measured in December 2026 on one multi-step purchasing task in OffiCraft: compar
 | Codex sol (gpt-6.2-sol) | Low | Every check in 3 of 3 runs |
 | Claude Opus 5.5 (claude-opus-5-5) | Low | Every check in 3 of 3 runs |
 | Claude Sonnet 5.5 (claude-sonnet-5-5) | Medium | Every check in 3 of 3 runs |
-| Codex luna (gpt-6-luna) | Max | Every check in 3 of 3 runs, but each run took 17 to 29 minutes; the settings above took about 4 to 5 minutes. With 15 minutes, no effort finished the task |
+| Codex luna (gpt-6-luna) | Medium | Every check in 3 of 3 runs, but each run took 11 to 15 minutes; the settings above took about 4 to 5 minutes |
 | Claude Haiku 5.5 (claude-haiku-5-5) | None | Never finished every check at any effort; usually worked without opening a task |
 
 Not measured: Codex astra and terra, and Claude Fable.
