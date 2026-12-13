@@ -6,7 +6,7 @@ A theme changes only the look and the wording. It does not change where things a
 
 ## Choosing the appearance
 
-There are two ways into the theme settings: "Theme" under avatar menu › Preferences opens "Appearance"; or press the gear icon in the top bar to go to **Settings › Theme**. That page has two sections, "Appearance" at the top and "Theme library" below. Adding, importing, exporting, and editing themes are done in "Theme library".
+You can open the theme settings in either of these ways: "Theme" under avatar menu › Preferences opens "Appearance"; or press the gear icon in the top bar to go to **Settings › Theme**. That page has the sections "Appearance" at the top and "Theme library" below. Adding, importing, exporting, and editing themes are done in "Theme library".
 
 "Office · Morning light", "Office · Dusk", and "Office · Night lamp" are built-in themes with an office background; "OffiCraft Illustrated · Morning", "OffiCraft Illustrated · Noon", "OffiCraft Illustrated · Afternoon", and "OffiCraft Illustrated · Night" are built-in themes with an illustrated background and their own avatars; "Office · Dark (no background)" and "Office · Light (no background)" are built-in themes with colors only. The theme does not switch automatically to follow your computer's dark or light mode setting.
 
@@ -46,7 +46,7 @@ Mira can manage sets for you as well: she can list the sets and their times, sav
 
 During holidays (for example Halloween or Thanksgiving), the console automatically switches to a seasonal theme that replaces the colors, avatars, navigation icons, and background as a set. Some seasonal themes also switch to a daytime, dusk, or night version depending on the time of day. "Office" and the "Staff" and "Outsource" tabs inside Office may be renamed for the holiday. All other wording stays the same as usual, except that a holiday emoji or a short seasonal phrase is added after the navigation, the headings, and the hints in empty lists. When the holiday period ends, the console automatically switches back to the original theme, without a page reload.
 
-At Christmas the seasonal theme goes through two "Christmas Octopus" looks in turn, six days each: "Mountain Gondola" first, then "Aurora Camp". Like the other seasonal themes, they are not in the theme list and cannot be chosen.
+At Christmas the seasonal theme goes through the "Christmas Octopus" looks in turn, six days each: "Mountain Gondola" first, then "Aurora Camp". Like the other seasonal themes, they are not in the theme list and cannot be chosen.
 
 When "Show seasonal theme" in the theme settings is set to "Off", the console does not switch to seasonal themes.
 
@@ -77,7 +77,7 @@ For what each section can change, the size limits for images, and how the outer 
 
 **Export**: press "Export" on a row in **Settings › Theme** to get a `.json` theme file.
 
-**Import**: press "Import", then do one of three things: paste the content of a theme file, choose a `.json` file, or paste a link to a theme file.
+**Import**: press "Import", then do one of these: paste the content of a theme file, choose a `.json` file, or paste a link to a theme file.
 
 Before importing, the system checks the content. Invalid color values, arbitrary code, and content that is too large are all blocked, so importing a theme file someone else gave you is safe.
 

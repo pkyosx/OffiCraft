@@ -19,7 +19,7 @@ This page lists what each term in the console and the user guide means, and whic
 
 ## Member status and actions
 
-- **Status dot**: the dot at the bottom right of the avatar. There are five: Waking, Online, Stopping, Stopped, Offline. See [Architecture and how it works](architecture.md).
+- **Status dot**: the dot at the bottom right of the avatar. Its states are Waking, Online, Stopping, Stopped, and Offline. See [Architecture and how it works](architecture.md).
 - **Waking**: the start command has been sent, and the server is waiting for the member to connect.
 - **Online**: the member's connection is up, so it can receive messages and work.
 - **Stopping**: a stop has been requested, and the member is wrapping up.
@@ -28,10 +28,10 @@ This page lists what each term in the console and the user guide means, and whic
 - **Activity status**: the icon next to the name, showing whether the member is Working, Waiting, or Idle right now; before the member reports, it shows "Status unknown". Sub-agents and background waits are shown under "Runtime". See [Adding members and hiring outsource](members.md).
 - **Warning (exclamation mark)**: the exclamation mark below the member's name, before the role. It means the member has hit its usage limit, its login has expired, the server has a problem, a model call failed (with a code), or the machine it runs on is not logged in to Claude / Codex, whether or not the member is online. See [Troubleshooting and FAQ](troubleshooting.md).
 - **Wake**: makes a stopped or offline member start working. "Wake" in the member details wakes it immediately.
-- **Stop / Accelerated stop / Force stop**: three stages of the same button. Stop asks the member to wrap up and then end; Accelerated stop gives the wrap-up a deadline; Force stop ends it immediately, and unsaved work is lost.
+- **Stop / Accelerated stop / Force stop**: stages of the same button. Stop asks the member to wrap up and then end; Accelerated stop gives the wrap-up a deadline; Force stop ends it immediately, and unsaved work is lost.
 - **Refocus**: asks an online member to write its progress into a handover, end its current session, and start a new session that continues from the handover.
 - **Handover**: the member ends its current session and a new session takes over. It happens when memory use reaches a threshold, on Refocus, when settings change, when the member asks for it itself, and when its login credential is about to expire. See [Architecture and how it works](architecture.md).
-- **First notice / Final call**: the two memory-use thresholds that trigger a handover. Claude members are measured by percentage, Codex members by the number of memory compactions. Under Settings › Advanced settings.
+- **First notice / Final call**: the memory-use thresholds that trigger a handover. Claude members are measured by percentage, Codex members by the number of memory compactions. Under Settings › Advanced settings.
 - **Memory used**: how much memory capacity the member's current session has used. Codex members also show the number of memory compactions.
 - **Runtime**: the section in the member details that shows the current status, sub-agents, and background waits. A sub-agent is an extra AI worker a member opens to split up work and handle part of it; a background wait means the member is waiting on a command or schedule running in the background.
 - **Last operation**: the result and reason of the latest wake or stop, in the member details. The reason a wake failed is recorded here.
@@ -59,7 +59,7 @@ This page lists what each term in the console and the user guide means, and whic
 ## Tasks
 
 - **Task**: a piece of work split into several steps, each with its own definition of done. See [Tracking task progress](tasks.md).
-- **Task status**: eight in all: Not started, In progress, Awaiting my reply, Waiting on external, Ready to close, Done, Dropped, Duplicate. Done, Dropped, and Duplicate are closed states.
+- **Task status**: Not started, In progress, Awaiting my reply, Waiting on external, Ready to close, Done, Dropped, Duplicate. Done, Dropped, and Duplicate are closed states.
 - **Ready to close**: every step is done, and the task is waiting for its owner to wrap it up and close it. A task never moves from Ready to close to Done on its own.
 - **Reassigning**: a marker shown next to the status while a task is being handed to another member or outsource member.
 - **Priority**: High, Mid, Low, Frozen. Frozen tasks are paused.
@@ -87,15 +87,17 @@ This page lists what each term in the console and the user guide means, and whic
 - **Member lore / Task lore / Everyone**: the scope a lore entry applies to: one member, one task manual, or all members.
 - **Lore type**: Instruction conflict, Instruction supplement, Owner decision, Owner preference, Other.
 - **Pinned / Active / Retired**: the states of a lore entry. Entries collapsed to one line and tagged "Not read" on the Lore tab cannot be read by members.
-- **Global context**: documents every member reads, in three groups, Boot, Stop, and Task events, under Settings › Global context. See [Settings](settings.md).
+- **Global context**: documents every member reads, in the groups Boot, Stop, and Task events, under Settings › Global context. See [Settings](settings.md).
 - **User additions**: the document at the top of Global context kept for you to write to all members; developer mode does not affect it.
 - **Default content / Sync to default**: the factory content of a document; Sync to default changes the document back to its factory content.
 - **Version history**: documents in Settings keep their last few edits, which you can compare or restore. See [Settings](settings.md).
 - **Secret**: a secret value handed to a member, such as an account password or API key; also the main tab that holds them. Values are stored encrypted, and members fetch them from the server when they need them. See [Give members your account keys (secrets)](secrets.md).
 - **vault.key**: the key file used to encrypt secrets, in the same folder as the database. Database backups do not include it; if you move a backup to another computer to restore it without this file, the secrets cannot be read. See [Protect your studio](security.md).
-- **channel-identity.key**: the server's identity key for the encrypted channel, in the same folder as the database, created the first time the server starts. Database backups do not include it; if you move the server to another computer without this file after machines have joined the encrypted channel, the server keeps the encrypted channel off for every machine, including ones that have not joined yet, until the file is put back and the server is restarted. See [Protect your studio](security.md).
+- **channel-identity.key**: the server's identity key for the encrypted channel, in the same folder as the database, created the first time the server starts. Database backups do not include it; if you move the server to another computer without this file after machines or browsers have joined the encrypted channel, the server keeps the encrypted channel off for every machine and browser, including ones that have not joined yet, until the file is put back and the server is restarted. See [Protect your studio](security.md).
 - **channel-opaque.key**: in the same folder as the database; lets a new browser join the encrypted channel with the password while enforce mode is on. Database backups do not include it; take it along when you move the server. See [Protect your studio](security.md).
 - **Encrypted channel**: the connection machines and browsers use to reach the server, encrypted end to end inside the server so that a tunnel or CDN in between sees only encrypted bytes. **Enforce mode** makes the server accept nothing else. See "Encrypted channel" in [Protect your studio](security.md).
+- **Join (encrypted channel)**: what a machine or browser does once before it uses the encrypted channel: it remembers the server's public key, and the server records its key. A machine joins as it installs or the first time its upgraded warden starts; a browser joins after you sign in, or with the password and an approval while enforce mode is on. See "Encrypted channel" in [Protect your studio](security.md).
+- **Local entry**: the address on a machine itself (`127.0.0.1`) that the members on a machine that has joined the encrypted channel send their requests to; the warden passes them on through the channel. See [Architecture and how it works](architecture.md).
 - **Scheduled message**: a message sent to a member automatically at the frequency, time of day, and time zone you set, configured in the member details. See [Doing something on a schedule (Scheduled messages)](schedule.md).
 - **Webhook endpoint**: a URL that belongs to one member; when an outside service calls it, the content becomes a chat message to that member. See [Send outside events to members automatically (webhooks)](webhook.md).
 - **Endpoint ID**: the name in a webhook endpoint's URL. It cannot be changed after the endpoint is created.
@@ -103,7 +105,7 @@ This page lists what each term in the console and the user guide means, and whic
 
 ## Account, security, and settings
 
-- **Account security**: the place in the avatar menu for changing your password, two-factor authentication, and passkeys. See [Protect your studio](security.md).
+- **Account security**: the place in the avatar menu for changing your password, two-factor authentication, and passkeys, and for the encrypted channel's list of joined machines and browsers. See [Protect your studio](security.md).
 - **Two-factor authentication**: at sign-in, besides the password, you also enter a 6-digit code from an authenticator app.
 - **Passkeys**: sign in with your device's biometrics or screen lock, without typing a password.
 - **Claim code**: the one-time code needed the first time you set the admin password.

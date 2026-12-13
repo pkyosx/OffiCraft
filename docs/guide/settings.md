@@ -4,13 +4,13 @@ After reading this page, you will know what each settings subpage covers, the ra
 
 ## Opening settings
 
-Settings opens from the gear in the top bar. The settings home page lists its entries in four groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
+Settings opens from the gear in the top bar. The settings home page lists its entries in groups, each under a small heading: **Context** (Global context, Roles, Task manuals), **System** (System update & backup, Security settings, General settings, Advanced settings), **Appearance** (Theme), and **Help** (User guide). The last one, "User guide", opens these guide pages; the others are the settings subpages. The path at the top of a subpage links back up one level.
 
 ## Settings outside the settings page
 
 - **Theme, language, layout** — Avatar menu › Preferences. "Theme" in Preferences opens the theme settings, where you can choose a theme, set switching by time of day (including picking a theme set), animation, and showing seasonal themes; adding, editing, importing, and exporting themes is in "Settings › Theme". Language also decides what language members use to reply to you and write reports: after you change it, members switch the next time they start, and members already working are not notified.
 - **Notification email** — Avatar menu › Notification email. Push notifications can only be turned on after you fill in this field; this email is given to the push service run by the browser vendor and does not stay only on your server. Push is turned on with the bell button in the top bar, separately on each device.
-- **Password, two-factor authentication, passkeys** — Avatar menu › Account security. See [Protect your studio](security.md).
+- **Password, two-factor authentication, passkeys, encrypted channel** — Avatar menu › Account security. See [Protect your studio](security.md).
 - **Outsource hiring cap** — Office tab › Outsource tab › Recruit a member, then open "Outsource cap". It can be set from 0 to 20 or "Unlimited"; the default is 3. Setting it to 0 pauses outsource assignment.
 - **Member-specific suggested replies** — the dashed "+ Suggested replies" button at the end of the suggested replies below the chat input box, one list per member, for both staff and outsource. The chat lists this member's sentences first, then "Chat suggestions" from General settings; identical sentences are shown only once. When the task an outsource member holds has a type, the suggested replies of that task manual come first. Reply cards this member opens also list these sentences, after the task manual's suggested replies and before "Reply-card suggestions".
 - **Scheduled messages, webhook endpoints** — Member details. See [Doing something on a schedule (Scheduled messages)](schedule.md) and [Send outside events to members automatically (webhooks)](webhook.md).
@@ -26,14 +26,14 @@ From top to bottom:
 
 All the documents sent to members are on this page; after you save, members read the new content the next time.
 
-The two cards at the top, under "User preferences", are **User language** and then **User additions**. They can be edited at any time, developer mode or not, so they carry no "editable" tag:
+The cards at the top, under "User preferences", are **User language** and then **User additions**. They can be edited at any time, developer mode or not, so they carry no "editable" tag:
 
 - **User language** tells members which language to write to you in. Every member reads it when it starts, before User additions; its character limit is 37500. Until you edit it, it follows the display language: Chinese gives the Chinese default, English (or not set) gives the English default. Once you edit it, members read your text whatever the display language. If you sync it to default, or save text that matches either default, it follows the display language again.
 - **User additions** has no character limit; every member reads it when it starts.
 
 The other documents are locked while developer mode is off (turn it on in Settings › Advanced settings › Developer mode). While locked, the document rows carry no "editable" tag; you can open a document and read it in full, but there is no edit button. Once developer mode is on, every document can be edited.
 
-The other documents come in three groups:
+The other documents come in these groups:
 
 | Group | Document | When members read it | Character limit |
 | --- | --- | --- | --- |
@@ -89,8 +89,8 @@ The working manual for each kind of task, in two groups: "Built-in" and "Custom"
 
 **The manual page**
 
-- The manual page has three parts: the "Assigned executor" card, the "Task definition" in the "Task planning" area (what this task is, what information it needs, and how it is done), and "Suggested replies".
-- "Suggested replies" are sentences specific to this kind of task, at most 20 sentences of at most 120 characters each, visible only to you. These sentences are listed first in three places: the reply box of a reply card that is linked to this kind of task or asks about one; the message box on the task card of this kind of task; and the chat with an outsource member holding this kind of task. Staff members' chats do not list them, because a staff member may be responsible for several kinds of tasks at once. Deleting the manual deletes these sentences; syncing a built-in manual to its default content keeps them.
+- The manual page has these parts: the "Assigned executor" card, the "Task definition" in the "Task planning" area (what this task is, what information it needs, and how it is done), and "Suggested replies".
+- "Suggested replies" are sentences specific to this kind of task, at most 20 sentences of at most 120 characters each, visible only to you. These sentences are listed first in these places: the reply box of a reply card that is linked to this kind of task or asks about one; the message box on the task card of this kind of task; and the chat with an outsource member holding this kind of task. Staff members' chats do not list them, because a staff member may be responsible for several kinds of tasks at once. Deleting the manual deletes these sentences; syncing a built-in manual to its default content keeps them.
 - When you add a manual with "Add task manual", the system generates its internal ID automatically; you do not need to fill it in and cannot. A new manual starts empty.
 - The display name can be changed directly in the title on the manual page; when it is left empty, the internal ID is shown.
 - Members can change a manual's purpose, fields, and SOP; when a member wants to change the SOP, it first opens a reply card and waits for your approval.
@@ -119,7 +119,7 @@ Only you and the Assistant Mira can set it; ordinary members cannot change it.
 
 **Built-in manuals and deleting manuals**
 
-- OffiCraft has three built-in manuals: "Create / edit role", "Create / edit task manual", and "Allow remote connections". Built-in manuals can be changed but not deleted. "Default content" in the SOP version history can sync the whole manual (including the assigned executor) back to its default settings.
+- OffiCraft's built-in manuals are "Create / edit role", "Create / edit task manual", and "Allow remote connections". Built-in manuals can be changed but not deleted. "Default content" in the SOP version history can sync the whole manual (including the assigned executor) back to its default settings.
 - The trash-can icon at the right of each row in the list (it shows "Delete" on hover) deletes a custom manual, and you must press "Delete" to confirm first; a built-in manual's trash can is grayed out and cannot be used.
 - Deleting removes the manual's definition, SOP, and version history together, and cannot be undone. A type that still has unfinished tasks cannot be deleted; it can be deleted after those tasks have all ended.
 
@@ -168,7 +168,7 @@ Each field on the screen, from top to bottom:
 | Chat suggestions | Sentences shared by all member chats that you can insert with one click, listed after the member-specific sentences | At most 20 sentences, at most 120 characters each | — |
 | Due-soon lead time | How long before its due time a task starts counting as "Due soon"; individual tasks can set their own on the task card | 1 minute–30 days | 1 day |
 
-**Suggested replies**: the four lists are saved separately. The reply box of a reply card lists, in order: the "Suggested replies" of the task manual of the task the card belongs to, the sentences specific to the member who opened the card, and "Reply-card suggestions". The message box of a task card lists, in order: the "Suggested replies" of this task's task manual, and "Task-message suggestions". The chat with an outsource member lists, in order: the "Suggested replies" of the task manual of the task it holds, the sentences specific to this member, and "Chat suggestions". The message box of a lore card lists "Lore-message suggestions". Identical sentences are shown only once in each box. When there is no matching task, the task is ad-hoc, or a list has no sentences, that list is not shown. Clicking a sentence only puts it into the input box and does not send it for you; if the input box already has text, the sentence is added on a new line after it. A list can be left empty, in which case no suggestions are shown under the matching input box; when the chat or reply card list is empty, the member-specific sentences are still shown. A sentence over the character limit is rejected when saving, not shortened automatically.
+**Suggested replies**: the lists are saved separately. The reply box of a reply card lists, in order: the "Suggested replies" of the task manual of the task the card belongs to, the sentences specific to the member who opened the card, and "Reply-card suggestions". The message box of a task card lists, in order: the "Suggested replies" of this task's task manual, and "Task-message suggestions". The chat with an outsource member lists, in order: the "Suggested replies" of the task manual of the task it holds, the sentences specific to this member, and "Chat suggestions". The message box of a lore card lists "Lore-message suggestions". Identical sentences are shown only once in each box. When there is no matching task, the task is ad-hoc, or a list has no sentences, that list is not shown. Clicking a sentence only puts it into the input box and does not send it for you; if the input box already has text, the sentence is added on a new line after it. A list can be left empty, in which case no suggestions are shown under the matching input box; when the chat or reply card list is empty, the member-specific sentences are still shown. A sentence over the character limit is rejected when saving, not shortened automatically.
 
 ## Advanced settings
 
@@ -221,7 +221,7 @@ Each field on the screen, from top to bottom:
 
 ## Theme
 
-"Settings › Theme" has two areas: "Appearance" chooses which theme to use, sets switching by time of day and its theme set, animation of the background and avatars (saved only on this device), turns seasonal themes on or off, and restores the default; "Theme library" lets you add, import, export, edit, and delete themes, and import, export, rename, and delete your own theme sets. "Theme" in Avatar menu › Preferences opens the same appearance settings. For what each appearance setting means, see [Themes (look and wording)](theme.md).
+"Settings › Theme" has these areas: "Appearance" chooses which theme to use, sets switching by time of day and its theme set, animation of the background and avatars (saved only on this device), turns seasonal themes on or off, and restores the default; "Theme library" lets you add, import, export, edit, and delete themes, and import, export, rename, and delete your own theme sets. "Theme" in Avatar menu › Preferences opens the same appearance settings. For what each appearance setting means, see [Themes (look and wording)](theme.md).
 
 **Editor sections**
 
@@ -230,9 +230,9 @@ When you add a theme, the system makes a copy based on Office · Dark (no backgr
 - **Colours** — Seventy-odd named colors, grouped by use: Brand & accent, Background & surface, Text, Status, Presence dots, Icons, Dependencies, Decoration, Other. Each one is labeled with a readable name; click it to pick a color with the color picker, and you can also adjust its opacity.
 - **Wording** — A searchable list of interface wording; fill in the "replacement" for the line you want to change to override it, or leave it empty to keep the original.
 - **Fonts** — "Body font" and "Title font" are each picked from a built-in list of safe fonts (including Chinese fonts such as Kaiti, Heiti, Songti, and rounded fonts); choose "Default (theme font)" to keep the original font.
-- **Avatars** — Rows Staff avatar, Outsource avatar, CEO avatar, Assistant avatar. Staff, Outsource and Assistant each have four images: Default, Idle, Waiting, Working; the CEO avatar has Default only (PNG, JPEG, WEBP, GIF, max 256 KB; animated images play). The CEO avatar shows on the avatar button in the top-right corner and beside your name as creator on Collection cards; a theme without one shows a person icon there. Your own avatar, set by clicking the avatar at the top of the avatar menu, comes before it (the CEO avatar row says so). In the office's member list, outsource list, chat header and member and outsource details, a member who is online and working shows the Working image, waiting shows Waiting, idle shows Idle; a member who is offline, waking, stopping or stopped, or whose status is unknown, shows Default. Every other screen always shows Default. An empty state image falls back to Default. A member's own avatar, set by clicking its avatar in the member or outsource details, comes before the theme's (see [Interface reference](interface.md), Member details › Avatar). A theme with no Assistant avatar shows the Assistant as the octopus with headphones from the OffiCraft logo, on a solid deep sea-blue background (#12557c).
-- **Navigation icons** — Icons for the seven tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
-- **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with three layouts:
+- **Avatars** — Rows Staff avatar, Outsource avatar, CEO avatar, Assistant avatar. Staff, Outsource and Assistant each have the images Default, Idle, Waiting, Working; the CEO avatar has Default only (PNG, JPEG, WEBP, GIF, max 256 KB; animated images play). The CEO avatar shows on the avatar button in the top-right corner and beside your name as creator on Collection cards; a theme without one shows a person icon there. Your own avatar, set by clicking the avatar at the top of the avatar menu, comes before it (the CEO avatar row says so). In the office's member list, outsource list, chat header and member and outsource details, a member who is online and working shows the Working image, waiting shows Waiting, idle shows Idle; a member who is offline, waking, stopping or stopped, or whose status is unknown, shows Default. Every other screen always shows Default. An empty state image falls back to Default. A member's own avatar, set by clicking its avatar in the member or outsource details, comes before the theme's (see [Interface reference](interface.md), Member details › Avatar). A theme with no Assistant avatar shows the Assistant as the octopus with headphones from the OffiCraft logo, on a solid deep sea-blue background (#12557c).
+- **Navigation icons** — Icons for the tabs Office, Ask, Tasks, Secret, Collection, Lore, and Monitor; one image can be uploaded for each (PNG, JPEG, WEBP, max 64 KB). Older theme files may still carry a User guide icon; they import as usual, but that icon is not shown anywhere, and it is removed without notice when you press Save in the theme editor.
+- **Outer canvas** — An image laid over the base color (PNG, JPEG, WEBP, max 1 MB), with these layouts:
   - **Tile** — Repeats to fill the frame on both sides of the content column.
   - **Sides** — Places one copy of the same image on each side, without mirroring.
   - **Cover** — One image fills the whole window. It is only visible when this theme sets the colors of the top bar, tab bar, and content area to semi-transparent (color values with transparency, such as `#RRGGBBAA` or `rgba`); the system does not adjust the contrast between the image and the text.
@@ -243,7 +243,7 @@ Colors can only be concrete color values, fonts can only be chosen from the safe
 **Exporting and importing**
 
 - Exporting a custom theme exports its full content: colors, wording, fonts, avatars, navigation icons, and outer canvas are all in the file. Exporting a built-in theme exports that theme's full set of colors.
-- There are three ways to import: paste the theme file's content into "Paste theme JSON here…"; "Choose .json file"; or paste the theme file's web address into "…or import from a link" and press "Fetch and import". Theme files with a background image are usually large, so pasting the content directly is inconvenient.
+- Ways to import: paste the theme file's content into "Paste theme JSON here…"; "Choose .json file"; or paste the theme file's web address into "…or import from a link" and press "Fetch and import". Theme files with a background image are usually large, so pasting the content directly is inconvenient.
 - The content is checked before import, and invalid color values, arbitrary CSS, and oversized content are blocked.
 - When a theme file has wording codes that are not recognized, it is still imported, but the skipped codes are listed.
 - When the same custom theme already exists, you are told "This custom theme already exists".

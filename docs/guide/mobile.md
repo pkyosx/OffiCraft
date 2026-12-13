@@ -17,6 +17,8 @@ The console **only accepts connections from the computer OffiCraft is installed 
 
 On your phone you sign in the same way as on the computer, with your password and two-factor authentication. You can also add a passkey and sign in with Face ID or a fingerprint instead. **Add the passkey on your phone, using the forwarded address.** A passkey added on the computer through a `localhost` address does not work on your phone.
 
+After you sign in, the phone's browser joins the encrypted channel by itself, the encrypted connection that a tunnel in between cannot read. While enforce mode is on (the setting that makes the server accept only the encrypted channel), a phone that has not joined does not show the sign-in page: it shows "Join this browser", asks for your password and two-factor code, and then waits until you approve it on a browser that has already joined, in Account security › Encrypted channel. Each address counts as a separate browser, so a phone that opens a new forwarded address joins again there. See "Encrypted channel" in [Protect your studio](security.md).
+
 ## Home screen and push notifications
 
 - **Add to Home Screen**: use "Share › Add to Home Screen" in Safari or "Add to Home screen" in the Chrome menu. After that, the console opens full screen like a standalone app.

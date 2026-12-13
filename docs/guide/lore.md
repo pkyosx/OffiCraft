@@ -60,7 +60,7 @@ For what staff and outsource members each read when they boot, see "What members
 
 ## Lore states and the character cap
 
-Each lore entry has one of three states:
+Each lore entry has one of these states:
 
 - **Active**: the normal state.
 - **Pinned**: listed first and read first. When a member boots, pinned entries come before all other entries, whether they belong to "Everyone" or to the member itself. Only you and the Assistant can pin entries.

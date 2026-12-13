@@ -39,7 +39,7 @@ Behind each member is a Claude Code or Codex session on your computer. When a se
 
 ## What you get
 
-OffiCraft's features fall into three groups: giving and tracking work, letting the studio run on its own, and managing the studio.
+OffiCraft's features fall into these groups: giving and tracking work, letting the studio run on its own, and managing the studio.
 
 ### Giving and tracking work
 
@@ -109,7 +109,7 @@ To see which programs OffiCraft actually runs on your computer, see [Architectur
 
 ## What to read next
 
-The user guide is split into five groups. You do not need to read all of it; read what you need.
+The user guide is split into groups. You do not need to read all of it; read what you need.
 
 **Getting started**
 
@@ -144,7 +144,7 @@ Read these when you want to hand off repeated, timed, or externally triggered wo
 Read these when you want to look up a field, a setting, or a term, or want to know how things work underneath.
 
 - [Interface reference](interface.md) — A guide to every tab and field.
-- [Settings](settings.md) — The six Settings subpages and the range of every parameter.
+- [Settings](settings.md) — The Settings subpages and the range of every parameter.
 - [Themes (look and wording)](theme.md) — Change the look, switch by time of day, animation, custom themes and importing/exporting them, and seasonal themes.
 - [Architecture and how it works](architecture.md) — How the server, machines, and members divide the work.
 - [Glossary](glossary.md) — Terms used in OffiCraft.

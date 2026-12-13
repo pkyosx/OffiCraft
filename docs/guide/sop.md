@@ -10,7 +10,7 @@ When a member receives a request, the member compares it with the existing manua
 
 You add and manage manuals in **Settings › Task manuals**. Each manual has:
 
-- **Task definition**: the answers to three questions: "What is this task?", "What information is needed?", and "How is it done?".
+- **Task definition**: the answers to the questions "What is this task?", "What information is needed?", and "How is it done?".
 - **Assigned executor**: who does this kind of task.
 - **Task lore**: experience that members have built up while doing this kind of task.
 
@@ -39,7 +39,7 @@ When the SOP is saved, older versions are kept and can be restored. See "Version
 
 ## Assigned executor
 
-Only you and the Assistant, Mira, can set the "Assigned executor". There are two options:
+Only you and the Assistant, Mira, can set the "Assigned executor". The options:
 
 - **Pick a member**: one staff member handles all tasks of this kind.
 - **Outsource**: each task gets its own outsource member, who leaves once the task is closed. You also set the model, the machine, and how many outsource members can be hired at the same time.

@@ -222,7 +222,7 @@ That computer also has to meet the "System requirements" (`tmux` 3.0 or later; C
 
 ### Removing a machine from the console
 
-Under Monitor › Machines, the machine name menu has two removal options:
+Under Monitor › Machines, the machine name menu has these removal options:
 
 - **Uninstall**: has that machine remove OffiCraft from itself. Once it succeeds, the machine goes offline and its record is kept, so you can "Install" it again later. Only online machines can be uninstalled; if members on that machine are still online, a warning appears first.
 - **Delete**: removes the machine from the list. That machine's sign-in credential stops working immediately, and members on that machine are disconnected. The programs on the machine are not removed. **Deleting cannot be undone**; the only way back is to reinstall.
@@ -319,7 +319,7 @@ Uninstalling leaves the following untouched:
 | `~/.officraft/warden/` | The warden and its own background service `com.officraft.ocwarden`, which keep running after the uninstall. |
 | The `~/.officraft` folder itself | Not deleted. |
 
-There are two ways to remove this computer's warden:
+Ways to remove this computer's warden:
 
 - Before uninstalling the server, choose "Uninstall" in the machine name menu under "Monitor › Machines" in the console.
 - Run `~/.officraft/warden/ocwarden teardown --canonical` on that computer. For a second studio's warden, use `OC_NAMESPACE=<name> ~/.officraft-<name>/warden/ocwarden teardown` instead.
@@ -381,7 +381,7 @@ All files for this route are in `~/.officraft/server/`:
   log/      logs
 ```
 
-It also registers three background services that start automatically at boot:
+It also registers these background services that start automatically at boot:
 
 | Background service | Purpose |
 | --- | --- |

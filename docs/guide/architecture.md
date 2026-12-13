@@ -6,15 +6,15 @@ This page explains which programs OffiCraft runs on your machines, what a member
 
 OffiCraft consists of one server (the main program) plus one warden on each machine (a background program that starts and stops members on that machine). The server stores all data and decides which members should be online and which should stop; the warden starts or stops members on its own machine as the server instructs; each member is a Claude Code or Codex session that stays connected to the server through a small tool called ocagent. You operate everything through the console web page.
 
-The diagram and the text below use three kinds of connection: REST is an ordinary request-and-response web request; SSE (Server-Sent Events) is a connection that stays open so the server can push new messages as soon as they happen; MCP (Model Context Protocol) is a standard format that lets AI call outside tools, and members use MCP to give the server commands.
+The diagram and the text below use these kinds of connection: REST is an ordinary request-and-response web request; SSE (Server-Sent Events) is a connection that stays open so the server can push new messages as soon as they happen; MCP (Model Context Protocol) is a standard format that lets AI call outside tools, and members use MCP to give the server commands.
 
 ![Architecture diagram: you operate the server through the console; on each machine the warden starts or stops members as the server instructs; members receive notifications over SSE and call the server over MCP](assets/architecture-overview.svg)
 
 Every connection in the diagram goes to the server. Members do not talk to each other directly, and they do not depend on being on the same machine: chat, reply cards, and tasks all go through the server, so members on different machines can work together.
 
-The console web page also talks to the server in two ways: actions you send (signing in, sending messages, pressing buttons) go over REST, and updates arrive over a long-lived SSE connection. New chat messages, new reply cards, and task progress appear on screen directly, without a manual refresh. When the SSE connection drops, a "Live updates disconnected" banner appears above the tab bar, meaning the screen may not be up to date; "Reload" on the banner reloads the page.
+The console web page also talks to the server over REST and SSE: actions you send (signing in, sending messages, pressing buttons) go over REST, and updates arrive over a long-lived SSE connection. New chat messages, new reply cards, and task progress appear on screen directly, without a manual refresh. When the SSE connection drops, a "Live updates disconnected" banner appears above the tab bar, meaning the screen may not be up to date; "Reload" on the banner reloads the page.
 
-## The three programs
+## The programs
 
 | Program | Where it runs | What it does |
 | --- | --- | --- |
@@ -62,7 +62,7 @@ Change "AI runtime" in the launch settings to the other option and confirm, and 
 
 **Whether a member is online** depends on one thing only: whether the member's `ocagent listen` is connected to the server's SSE right now. Connected means online; disconnected means not online. There is no separate heartbeat or timeout check, and the console, the monitoring page, and other members looking at the roster all see the same status. A member can have only one connection at a time; when a second one connects, the old one is cut off.
 
-The dot at the bottom right of the avatar has five states:
+The dot at the bottom right of the avatar has these states:
 
 | State | Meaning |
 | --- | --- |
@@ -90,6 +90,8 @@ Because every action goes through the server, the console always shows the data 
 - The server gives a member its login credential when it starts the member, and the same credential is used for REST, SSE, and MCP. Its validity is "Member login lifetime" under Settings › Security settings. When a credential enters its last hour, the server automatically asks the member to wrap up and hand over so a new one can be issued.
 - Each machine's warden has its own credential too, valid for the "Machine login lifetime" (30 days by default). The warden renews it automatically before it expires; a machine that misses the renewal is disconnected and has to be reinstalled.
 - File share links, the external links of comparison pages, and login credentials are all issued with the server's signing keys. For the effect of renewing and removing keys, see [Protect your studio](security.md).
+
+**The encrypted channel**: on a machine that has joined the encrypted channel (a second layer of encryption that ends inside the server, so a tunnel or CDN in between sees only encrypted bytes), members do not call the server directly. ocagent and the member's tools send their REST, SSE, and MCP requests to the warden's local entry, an address on the machine itself (`127.0.0.1`) that only accepts requests carrying a secret the warden gives each member at start, and the warden passes them on through the channel together with its own traffic. In a browser that has joined, the console's background worker sends the console's requests through the channel in the same way. What the channel protects and what it does not is described under "Encrypted channel" in [Protect your studio](security.md).
 
 ## What members read when they boot
 
@@ -188,7 +190,7 @@ The memory capacity of one Claude Code or Codex session is limited; once it is f
 
 **How the wrap-up works:** the wrap-up steps are written in the "Stop" document under Settings › Global context › Stop; while developer mode is on, you edit this document. The server sends this document to the member at the moment it asks the member to wrap up. Following the document, the member writes its task progress and step notes back to the server, sends itself a message with its handover state, and then reports that it has stopped.
 
-**Which cases have a time limit:** only two are timed: memory use reaching "Final call", and you pressing "Accelerated stop". Both share the "Accelerated stop deadline" (120 seconds by default, adjustable under Settings › Advanced settings); if the wrap-up is not finished in time, the server has the warden force the session to end. No other case has a time limit; the server keeps waiting until the member reports that it has finished. The stop button in the member details is a single button that changes in order: "Stop → Accelerated stop → Force stop". "Accelerated stop" sets a deadline for the wrap-up; "Force stop" ends the session immediately (unsaved work is lost).
+**Which cases have a time limit:** only these are timed: memory use reaching "Final call", and you pressing "Accelerated stop". They share the "Accelerated stop deadline" (120 seconds by default, adjustable under Settings › Advanced settings); if the wrap-up is not finished in time, the server has the warden force the session to end. No other case has a time limit; the server keeps waiting until the member reports that it has finished. The stop button in the member details is a single button that changes in order: "Stop → Accelerated stop → Force stop". "Accelerated stop" sets a deadline for the wrap-up; "Force stop" ends the session immediately (unsaved work is lost).
 
 **How the new session takes over:** after the old session ends, the server wakes the member again with the same identity and the same role (on the same machine or another one). At boot, the new session reads back the handover summary and the task status on the server, so it knows who it is, what is in hand, and what to do next. On screen you see the dot go from Waking back to Online.
 
@@ -210,6 +212,7 @@ OffiCraft publishes new versions as GitHub Releases. When the server upgrades, i
 ## Security design
 
 - **Local connections only, data stored locally**: the server only accepts connections from the same computer (`127.0.0.1`); this cannot be changed. To connect from a phone or another device, you need a tunnel (a channel that lets the outside network reach this machine) or the forwarding feature of a private network (for example `tailscale serve` from the private network service Tailscale) to expose local port 7755. Once it is exposed, anyone who can reach the URL can try to sign in, so you need a strong password and two-factor authentication before opening it up; passkeys do not replace two-factor authentication. To open it up, tell Mira "I want to reach the console from somewhere other than this computer". See [Protect your studio](security.md).
+- **Encrypted channel**: machines and browsers that have joined reach the server through an encrypted channel that ends inside the server, so a relay that removes HTTPS still cannot read or change their requests. Enforce mode makes the server accept nothing else; it is off until you turn it on. The console's page code itself is still loaded through the forwarding, so a relay that replaces it is not stopped. See "Encrypted channel" in [Protect your studio](security.md).
 - **Only one user**: the studio has only you as CEO, with no multi-user accounts. What each member can do is decided by the server based on its identity.
 - **The server is the source of truth for all data**: every machine and every member sees the same data on the server.
 - **Sessions are disposable**: a member's memory is on the server, so ending a session or changing machines does not make it forget anything.

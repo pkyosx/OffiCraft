@@ -11,14 +11,14 @@ Right after installation, the studio has only two people: you, and your Assistan
 ## Step 1: Open the console, choose a language, and set a sign-in password
 
 1. On the computer where OffiCraft is installed, open the setup link printed at the end of installation in a browser. The link starts with `http://127.0.0.1:7755/?code=`. If OffiCraft is installed inside WSL2 on Windows, open it in a Windows browser.
-2. The first screen says "選擇語言 · Choose your language" and has two buttons, "繁體中文" and "English". The language you pick is the console's display language and the language Mira and every other member write to you in. You can change it later in Avatar menu › Preferences, or by asking Mira.
+2. The first screen says "選擇語言 · Choose your language" and has the buttons "繁體中文" and "English". The language you pick is the console's display language and the language Mira and every other member write to you in. You can change it later in Avatar menu › Preferences, or by asking Mira.
 3. The screen switches to that language. It says "First time here — pick the password you will sign in with.", and the claim code is already filled in. Enter a new password twice (at least 8 characters) and click "Get started". "Use another language" under the button goes back to the language choice.
 
 After the password is set, the system automatically prepares this computer and wakes Mira. You do not need to do anything else. Once Mira is online, she sends you a chat message in the language you picked: she introduces herself and points you to the OffiCraft tutorial videos.
 
 To come back to the console later, open `http://localhost:7755` and sign in with the password you just set.
 
-Two things to note:
+Things to note:
 
 - The setup link **can be used only once**. After the password is set, the link no longer works.
 - The console **can be opened only on this computer**, and this cannot be changed. To use it from a phone or another computer, first see [Protect your studio](security.md), then set it up following [Use it on your phone](mobile.md).
