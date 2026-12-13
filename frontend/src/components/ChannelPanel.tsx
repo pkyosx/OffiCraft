@@ -247,12 +247,13 @@ export function ChannelPanel() {
                 ))}
               </ul>
               <div className="profile-dd__field-label">{c.consequencesTitle}</div>
-              <ul>
+              <ul data-testid="channel-enforce-confirm-consequences">
                 <li>{c.cRotate}</li>
                 <li>{c.cOtherBrowsers}</li>
                 <li>{c.cShare}</li>
                 <li>{c.cInstall}</li>
                 <li>{c.cOffline}</li>
+                <li>{c.cAssistant}</li>
                 <li>{c.cPassword}</li>
                 <li>{c.cPush}</li>
               </ul>

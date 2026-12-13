@@ -106,6 +106,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.browserNotJoined",
   "channel.browserTitle",
   "channel.browserUnsupported",
+  "channel.cAssistant",
   "channel.cInstall",
   "channel.cOffline",
   "channel.cOtherBrowsers",

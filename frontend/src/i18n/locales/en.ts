@@ -1209,6 +1209,7 @@ export const en: Dict = {
     cShare: "Share links keep working.",
     cInstall: "The old install command stops working. New machines use the new install command.",
     cOffline: "A machine that has not joined (for example one that is switched off) cannot connect afterwards; reinstall it with the install command.",
+    cAssistant: "Members still on the old connection are cut off, and the server sends the assistant a message asking it to start them again.",
     cPassword: "Recommended: afterwards, reset your password and two-step verification from this browser.",
     cPush: "Recommended: clear push subscriptions and turn them on again.",
     confirmButton: "Turn on",

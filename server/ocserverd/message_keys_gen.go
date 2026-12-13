@@ -107,6 +107,7 @@ var messageKeys = map[string]bool{
 	"channel.browserNotJoined":                         true,
 	"channel.browserTitle":                             true,
 	"channel.browserUnsupported":                       true,
+	"channel.cAssistant":                               true,
 	"channel.cInstall":                                 true,
 	"channel.cOffline":                                 true,
 	"channel.cOtherBrowsers":                           true,

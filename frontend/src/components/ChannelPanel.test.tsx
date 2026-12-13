@@ -52,10 +52,39 @@ describe("ChannelPanel", () => {
     expect(Array.from(yellow.querySelectorAll("li")).map((li) => li.textContent)).toEqual([
       "機器 · m-new", "機器 · m-dup", "a-legacy",
     ]);
-    expect(dialog.textContent).toContain("分享連結不受影響，繼續可用。");
-    expect(dialog.textContent).toContain("其他已加入的瀏覽器仍在加密通道內，但要重新登入；這個瀏覽器會保持登入。");
+    expect(Array.from(within(dialog).getByTestId("channel-enforce-confirm-consequences").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+      "所有舊的登入憑證立刻失效，包括外洩過的。已加入機器上的成員會經加密通道重新取得，期間短暫重新連線。",
+      "其他已加入的瀏覽器仍在加密通道內，但要重新登入；這個瀏覽器會保持登入。",
+      "分享連結不受影響，繼續可用。",
+      "舊的安裝指令停用。新機器要用新的安裝指令。",
+      "還沒加入的機器（例如關機中的）開機後會連不上，要用安裝指令重新安裝。",
+      "還在走舊連線的成員會被切斷，server 會發訊息請特助把他們重新啟動。",
+      "建議：開啟後在這個瀏覽器重設密碼與兩步驟驗證。",
+      "建議：清除推播訂閱，再重新開啟。",
+    ]);
     fireEvent.click(within(dialog).getByRole("button", { name: "開啟" }));
     await waitFor(() => expect(enable).toHaveBeenCalledTimes(1));
+  });
+
+  it("under English, the confirmation says what happens in English", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const utils = render(<I18nProvider><ChannelPanel /></I18nProvider>);
+      fireEvent.click(await utils.findByTestId("channel-enforce-on"));
+      const dialog = utils.getByTestId("channel-enforce-confirm");
+      expect(Array.from(within(dialog).getByTestId("channel-enforce-confirm-consequences").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
+        "Every old sign-in credential stops working at once, including leaked ones. Members on joined machines get new ones through the channel and reconnect briefly.",
+        "Other browsers that already joined stay joined but will have to sign in again; this browser stays signed in.",
+        "Share links keep working.",
+        "The old install command stops working. New machines use the new install command.",
+        "A machine that has not joined (for example one that is switched off) cannot connect afterwards; reinstall it with the install command.",
+        "Members still on the old connection are cut off, and the server sends the assistant a message asking it to start them again.",
+        "Recommended: afterwards, reset your password and two-step verification from this browser.",
+        "Recommended: clear push subscriptions and turn them on again.",
+      ]);
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
   });
 });
 
