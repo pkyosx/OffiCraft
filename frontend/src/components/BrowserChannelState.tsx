@@ -43,11 +43,14 @@ export function BrowserChannelState({ enforce }: { enforce: boolean }) {
   if (!st) return null;
   let line: string;
   let detail = "";
+  let notes: string[] = [];
   if (st.state === "active") {
     line = c.browserActive;
-    detail = st.direct > 0
-      ? `${c.browserCounts} ${st.viaChannel} · ${c.browserDirectCounts} ${st.direct}`
-      : `${c.browserCounts} ${st.viaChannel}`;
+    detail = `${c.browserCounts} ${st.viaChannel}`;
+    // The worker sees only requests from pages it already controls, so a
+    // count of direct requests would leave out signing in and the live
+    // connection opened before the join.
+    notes = [c.browserCountsScope, c.browserBeforeJoin];
   } else if (st.state === "failed") {
     line = c.browserFailed;
     detail = st.detail;
@@ -61,6 +64,7 @@ export function BrowserChannelState({ enforce }: { enforce: boolean }) {
     <div className="profile-dd__form" data-testid="channel-browser-state" data-state={st.state}>
       <div className="profile-dd__field-label">{`${c.browserTitle}: ${line}`}</div>
       {detail && <div className="profile-dd__hint">{detail}</div>}
+      {notes.map((n) => <div key={n} className="profile-dd__hint">{n}</div>)}
       {st.state !== "not-joined" && (
         <button
           type="button"

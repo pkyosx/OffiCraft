@@ -55,7 +55,7 @@ export type ChannelBlockReason =
 export type ChannelGuardResult = { kind: "ok" } | { kind: "blocked"; reason: ChannelBlockReason; detail: string };
 
 export type BrowserChannelState =
-  | { state: "active"; fingerprint: string; viaChannel: number; direct: number; lastError: string | null }
+  | { state: "active"; fingerprint: string; viaChannel: number; lastError: string | null }
   | { state: "not-joined"; reason: "unsupported" | "no-worker" | "waiting" | "failed" | "key-store"; detail: string }
   | { state: "failed"; fingerprint: string; detail: string };
 
@@ -568,7 +568,6 @@ interface WorkerStatus {
   layer_ready: boolean;
   server_fingerprint: string | null;
   via_channel: number;
-  direct: number;
   last_error: string | null;
 }
 
@@ -584,5 +583,5 @@ export async function browserChannelState(): Promise<BrowserChannelState> {
   }
   const fingerprint = st.server_fingerprint ?? "";
   if (!st.layer_ready) return { state: "failed", fingerprint, detail: st.last_error ?? "" };
-  return { state: "active", fingerprint, viaChannel: st.via_channel, direct: st.direct, lastError: st.last_error };
+  return { state: "active", fingerprint, viaChannel: st.via_channel, lastError: st.last_error };
 }

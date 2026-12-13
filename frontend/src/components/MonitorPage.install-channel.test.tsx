@@ -92,7 +92,7 @@ describe("MonitorPage install command and the encrypted channel", () => {
   });
 
   it("a browser on the channel gets the pinned install command and its note", async () => {
-    channelState.mockResolvedValue({ state: "active", fingerprint: "ab", viaChannel: 1, direct: 0, lastError: null });
+    channelState.mockResolvedValue({ state: "active", fingerprint: "ab", viaChannel: 1, lastError: null });
     renderMonitor();
     fireEvent.click(await machineAction("mon-install-btn"));
     await waitFor(() =>

@@ -7,7 +7,7 @@ vi.mock("../channel/browserChannel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../channel/browserChannel")>()),
   readChannelRecord: vi.fn(async () => ({ keyId: "ck-self" })),
   browserChannelState: vi.fn(async () => ({
-    state: "active", fingerprint: "3f9a1c7e5b2d4a6f8e0c", viaChannel: 9, direct: 0, lastError: null,
+    state: "active", fingerprint: "3f9a1c7e5b2d4a6f8e0c", viaChannel: 9, lastError: null,
   })),
 }));
 
@@ -19,7 +19,7 @@ import { readChannelRecord, type ChannelRecord } from "../channel/browserChannel
 import type { ChannelStatusView } from "../types";
 
 describe("ChannelPanel this browser", () => {
-  it("marks this browser, shows the server fingerprint once, and hides an unknown last-used and a zero direct count", async () => {
+  it("marks this browser, shows the server fingerprint once, and hides an unknown last-used", async () => {
     resetChannelStatusForTest();
     vi.spyOn(api, "getChannelStatus").mockResolvedValue({
       enforce: false,
@@ -42,7 +42,6 @@ describe("ChannelPanel this browser", () => {
     expect(other.textContent).toContain("最後使用");
     const browser = await utils.findByTestId("channel-browser-state");
     expect(browser.textContent).toContain("經加密通道的請求 9");
-    expect(browser.textContent).not.toContain("直接送出");
     expect(utils.container.textContent?.split("server 金鑰指紋").length).toBe(2);
   });
 });
