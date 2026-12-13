@@ -1611,6 +1611,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the encrypted channel: a WebSocket carrying TLS 1.3 with mutual key authentication; HTTP requests inside it reach the same API.
+         * @description - The encrypted channel's entry: upgrades to a WebSocket (binary messages) and runs TLS 1.3 inside it; an offer of an older TLS version fails the handshake.
+         *     - The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or removed key fails the handshake; a key removed while a connection is open is refused with 403 at that connection's next request.
+         *     - Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).
+         *     - PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426.
+         *     - A request already inside the channel cannot open the channel again (400).
+         *     - 503 while the server has no identity key loaded.
+         */
+        get: operations["handle_channel_api_channel_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/machines/claim": {
         parameters: {
             query?: never;
@@ -17466,6 +17491,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelopeDTO"];
                 };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_api_channel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching Protocols: the WebSocket carrying TLS 1.3 is open. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Client error (unified error envelope). */
             "4XX": {

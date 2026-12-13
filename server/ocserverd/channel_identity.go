@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -97,7 +98,7 @@ func newChannelIdentity(key *ecdsa.PrivateKey) (*channelIdentity, error) {
 
 // The certificate is a wrapper TLS needs; nobody verifies it against a CA.
 // Clients compare its full public key, so it is rebuilt at every start.
-func selfSignedChannelCert(key *ecdsa.PrivateKey, cn string) (tls.Certificate, error) {
+func selfSignedChannelCert(key crypto.Signer, cn string) (tls.Certificate, error) {
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
 	if err != nil {
 		return tls.Certificate{}, err
@@ -110,7 +111,7 @@ func selfSignedChannelCert(key *ecdsa.PrivateKey, cn string) (tls.Certificate, e
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
 	if err != nil {
 		return tls.Certificate{}, err
 	}

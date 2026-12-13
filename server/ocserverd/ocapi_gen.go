@@ -6838,6 +6838,9 @@ type ServerInterface interface {
 	// Assemble an agent boot context + mint the member JWT (spawn seam).
 	// (POST /api/bootstrap)
 	HandleBootstrapApiBootstrapPost(w http.ResponseWriter, r *http.Request)
+	// Open the encrypted channel: a WebSocket carrying TLS 1.3 with mutual key authentication; HTTP requests inside it reach the same API.
+	// (GET /api/channel)
+	HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Request)
 	// List the chat stream (?with=<id>&limit=<n>; oldest→newest). Answers an OBJECT {messages, next_cursor}, never a bare array: next_cursor is opaque, send it back as cursor= for the next page, and its ABSENCE — not a short page — is the only 'nothing more' signal. Your unread backfill: unread=true returns the OLDEST unread addressed to you, judged against the per-sender watermark, and still marks nothing read. Narrow either side with sender= / recipient=. Search one line's messages with with=<id>&q=<text>: bodies, plus a reply card's question and answer (ASCII letters in any case; pages with cursor like the plain listing). Window by message id: start_id walks TOWARDS THE NEWEST, end_id TOWARDS THE OLDEST, both inclusive. The older before_ts + before_id cursor still works but is deprecated. Re-read specific messages by id: ids=<id>&ids=<id>. THIS ROUTE NEVER MARKS ANYTHING READ (T-48) — to mark a conversation read, call mark_read explicitly.
 	//
 	// PARAMETER NOTES. In the input schema the parameters below carry only a short summary; these are their full rules.
@@ -8181,6 +8184,20 @@ func (siw *ServerInterfaceWrapper) HandleBootstrapApiBootstrapPost(w http.Respon
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleBootstrapApiBootstrapPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelApiChannelGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelApiChannelGet(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13956,6 +13973,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/boot-sequence/{runtime_key}", wrapper.HandleReplaceBootSequenceApiBootSequenceRuntimeKeyPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/boot-sequence/{runtime_key}/reset", wrapper.HandleResetBootSequenceApiBootSequenceRuntimeKeyResetPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/bootstrap", wrapper.HandleBootstrapApiBootstrapPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel", wrapper.HandleChannelApiChannelGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/chat", wrapper.HandleListChatApiChatGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/chat", wrapper.HandlePostChatApiChatPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/chat/attachment/{attachment_id}", wrapper.HandleGetChatAttachmentApiChatAttachmentAttachmentIdGet)

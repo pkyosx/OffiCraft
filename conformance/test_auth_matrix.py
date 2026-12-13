@@ -2660,6 +2660,11 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # unknown/absent token, disabled endpoint — answers the same 200 so it never
     # leaks endpoint existence. The anonymous face (no ?t=) is that silent 200.
     "POST /in": ("/in", 200),
+    # the channel entry is a WebSocket upgrade; a plain GET is refused 426.
+    # The TLS-inside-WebSocket behaviour is pinned in the Go tests
+    # (channel_gateway_test.go): a black-box client would need WebSocket
+    # framing and TLS over it, which httpx does not do.
+    "GET /api/channel": ("/api/channel", 426),
 }
 
 
