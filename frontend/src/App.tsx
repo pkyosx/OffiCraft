@@ -35,6 +35,7 @@ import { DiffModalHost } from "./components/DiffModalHost";
 import { AttachmentModalHost } from "./components/AttachmentModalHost";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
+import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
@@ -350,6 +351,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
             property of any one tab. Renders nothing while the stream is healthy. */}
         <ConnectionBanner />
         <BuildUpdateBanner />
+        <ChannelReloadBanner />
       </div>
 
       <nav className="nav-tabs">

@@ -200,6 +200,64 @@ describe("what the worker tells this page", () => {
     expect(heard).toEqual([["key-removed", "refused"], ["server-key-changed", "mismatch"], ["layer-failed", "no wasm"]]);
   });
 
+  describe("another tab joined, on a page the worker does not control", () => {
+    async function uncontrolledPage() {
+      const page = await pageListening();
+      (navigator.serviceWorker as unknown as { controller: unknown }).controller = null;
+      const reloads: number[] = [];
+      page.tab.subscribeChannelRequired(() => reloads.push(1));
+      const route = await import("./channelCredential");
+      return { ...page, reloads, route };
+    }
+
+    it("nothing unsent: its requests wait, and it reloads as for a refused direct request", async () => {
+      const { send, reloads, route, tab } = await uncontrolledPage();
+      send({ type: "channel-joined" });
+      expect({ route: route.credentialRoute(), reloads: reloads.length, banner: tab.reloadForChannelNeeded() }).toEqual({
+        route: "pending", reloads: 1, banner: false,
+      });
+    });
+
+    it("a chat draft: no reload, which would lose it; the page asks for one instead", async () => {
+      const drafts = await import("../lib/chatDraftStore");
+      drafts.saveChatDraftText("m-1", "half a sentence");
+      const { send, reloads, route, tab } = await uncontrolledPage();
+      const heard: number[] = [];
+      tab.subscribeReloadForChannel(() => heard.push(1));
+      send({ type: "channel-joined" });
+      expect({ route: route.credentialRoute(), reloads: reloads.length, banner: tab.reloadForChannelNeeded(), heard: heard.length }).toEqual({
+        route: "pending", reloads: 0, banner: true, heard: 1,
+      });
+    });
+
+    it("a write still in flight: reloads once it is answered", async () => {
+      const { trackWriteInFlight } = await import("../api/client");
+      const answered = trackWriteInFlight();
+      const { send, reloads } = await uncontrolledPage();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      send({ type: "channel-joined" });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reloads.length).toBe(0);
+      answered();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(reloads.length).toBe(1);
+    });
+  });
+
+  it("the page that replaces the console stays as it is when another tab joins", async () => {
+    const { send, tab } = await pageListening();
+    const route = await import("./channelCredential");
+    const reloads: number[] = [];
+    tab.subscribeChannelRequired(() => reloads.push(1));
+    route.setCredentialRoute("none");
+    send({ type: "channel-joined" });
+    (navigator.serviceWorker as unknown as { controller: unknown }).controller = null;
+    send({ type: "channel-joined" });
+    expect({ route: route.credentialRoute(), restarts: restartSseDownlink.mock.calls.length, reloads: reloads.length }).toEqual({
+      route: "none", restarts: 0, reloads: 0,
+    });
+  });
+
   it("a restarted worker asks for the credential and gets it", async () => {
     const { send } = await pageListening();
     const ch = new MessageChannel();

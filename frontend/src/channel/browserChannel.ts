@@ -8,7 +8,11 @@
 
 import { api, USE_MOCK } from "../api";
 import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
+import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
+import { hasAnyChatDraft } from "../lib/chatDraftStore";
+import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
+import { hasRegisteredUnsavedWork } from "../lib/unsavedInput";
 import { credentialRoute, setCredentialRoute } from "./channelCredential";
 
 // Shared with public/sw.js; change both together.
@@ -238,6 +242,8 @@ function startWorkerMessages(): void {
       const reason = BROKEN_REASON[d.reason ?? ""];
       if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
     } else if (d.type === "channel-joined") {
+      // The page that replaces the console sends nothing until it reloads.
+      if (credentialRoute() === "none") return;
       // Another tab joined: this tab's event stream was opened direct.
       if (navigator.serviceWorker.controller) {
         setCredentialRoute("worker");
@@ -248,9 +254,38 @@ function startWorkerMessages(): void {
       // joined browser's credential direct: hold it and reload, as for a
       // refusal of a direct request.
       setCredentialRoute("pending");
-      for (const cb of requiredListeners) cb();
+      reloadWhenNothingUnsent();
     }
   });
+}
+
+let reloadForChannel = false;
+const reloadForChannelListeners = new Set<() => void>();
+
+/** A reload loses chat drafts and aborts a write still in flight: wait for the
+ * writes, and leave unsent text to the person (the banner asks for a reload). */
+function reloadWhenNothingUnsent(): void {
+  if (hasAnyChatDraft() || hasRegisteredUnsavedWork()) {
+    reloadForChannel = true;
+    for (const cb of reloadForChannelListeners) cb();
+    return;
+  }
+  if (hasWritesInFlight()) {
+    window.setTimeout(reloadWhenNothingUnsent, WRITE_SETTLE_RETRY_MS);
+    return;
+  }
+  for (const cb of requiredListeners) cb();
+}
+
+/** Whether this page waits for a reload to go through the channel another tab
+ * just joined. */
+export function reloadForChannelNeeded(): boolean {
+  return reloadForChannel;
+}
+
+export function subscribeReloadForChannel(cb: () => void): () => void {
+  reloadForChannelListeners.add(cb);
+  return () => reloadForChannelListeners.delete(cb);
 }
 
 interface ProbeAnswer {

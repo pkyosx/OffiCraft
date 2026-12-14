@@ -48,10 +48,6 @@ export function credentialRoute(): CredentialRoute {
   return route;
 }
 
-export function credentialViaWorker(): boolean {
-  return route === "worker";
-}
-
 export function credentialMaySendNow(): boolean {
   return route === "direct" || route === "worker";
 }

@@ -306,6 +306,8 @@ A browser that has joined the encrypted channel never falls back to sending unen
 
 Inside a working console, a single action can also fail with "The encrypted channel could not be reached; this request was not sent.", "The station no longer accepts this browser's encrypted-channel key; this request was not sent.", or "The station presented a key different from the one this browser remembers; this request was not sent." Nothing was sent in each case; reload the console; if the problem persists, it shows "The console did not load" with the reason.
 
+A console tab opened with a forced reload (Cmd+Shift+R on a Mac, Ctrl+Shift+R elsewhere) is not handled by the background worker. When the browser joins the encrypted channel in another tab, that tab holds its requests and reloads by itself. If it has a message or other text not yet sent, it does not reload, because the text would be lost; it shows "This page needs to reload" above the tabs instead. Copy what you have not sent, then press "Reload".
+
 ### A browser's stored data was cleared
 
 Clearing the site data of the console's address in the browser also removes the browser's encrypted-channel key. The browser then counts as one that has not joined: while enforce mode is off, it joins again with a new key when you sign in; while enforce mode is on, it shows "Join this browser" and joins with your password, which also signs it in.
