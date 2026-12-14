@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "@testing-library/react";
 import type { ChannelStatusView } from "../types";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
-import { ApiError } from "../api/errors";
+import { mockApiError } from "../api/errorCodes";
 
 const { getChannelStatus, registerBrowserChannelKey } = vi.hoisted(() => ({
   getChannelStatus: vi.fn(),
@@ -111,7 +111,7 @@ describe("presenting this browser's key again for a new station's enforce mode",
 
   it("after a refusal it waits until the status has changed", async () => {
     registerBrowserChannelKey.mockRejectedValueOnce(
-      new ApiError("http 409 for POST /api/channel/browser-key", 409, "conflict", "this key was revoked"),
+      mockApiError("http 409 for POST /api/channel/browser-key", 409, "this key was revoked"),
     );
     await read();
     expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
@@ -152,8 +152,8 @@ describe("presenting this browser's key again for a new station's enforce mode",
   });
 
   it.each([
-    ["a server error", new ApiError("http 500 for POST /api/channel/browser-key", 500, "internal", "")],
-    ["a 429", new ApiError("http 429 for POST /api/channel/browser-key", 429, "throttled", "", 5)],
+    ["a server error", mockApiError("http 500 for POST /api/channel/browser-key", 500, "")],
+    ["a 429", mockApiError("http 429 for POST /api/channel/browser-key", 429, "")],
     ["a dropped connection", new TypeError("Failed to fetch")],
   ])("after %s it tries again a minute later, with the status unchanged", async (_what, err) => {
     registerBrowserChannelKey.mockRejectedValueOnce(err);
