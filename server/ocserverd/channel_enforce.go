@@ -540,8 +540,9 @@ func (s *apiServer) freshOwnerToken() (string, int64, error) {
 }
 
 // autoEnforceOnFirstBrowser turns enforce mode on for a station set up by
-// this version's first-run activation, once a browser has joined and nothing
-// else is left on a direct connection. true: it turned it on now.
+// this version's first-run activation, once a joined browser presents its key
+// through the channel and nothing else is left on a direct connection. true:
+// it turned it on now.
 func (s *apiServer) autoEnforceOnFirstBrowser() (bool, error) {
 	if s.channelEnforceOn() {
 		return false, nil

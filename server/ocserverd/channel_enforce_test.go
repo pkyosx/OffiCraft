@@ -546,10 +546,9 @@ func TestCmdChannelEnforce(t *testing.T) {
 		if v, err := js.dal.GetSetting(settingChannelAutoEnforce); err != nil || v != nil {
 			t.Fatalf("first-run mark after off: want none, got %v %v", v, err)
 		}
-		code, body := revokeCall(t, "POST", js.srv.URL+browserKeyPath, js.signInDirect(t),
-			`{"public_key":"`+encodeTestPublicKey(t, testEd25519Key(0x24).Public())+`"}`)
+		code, body, _ := registerBrowser(t, js, js.browser, js.signInDirect(t), 0x21)
 		if code != http.StatusOK || strings.Contains(body, `"enforce"`) {
-			t.Errorf("a browser registering after off: want 200 without enforce, got %d %s", code, body)
+			t.Errorf("a joined browser presenting its key through the channel after off: want 200 without enforce, got %d %s", code, body)
 		}
 		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status: got %q", out)

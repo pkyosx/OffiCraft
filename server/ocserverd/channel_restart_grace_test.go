@@ -73,16 +73,16 @@ func TestEnforceModeWaitsAfterAStartForMembersThatShouldBeOnline(t *testing.T) {
 		justStarted(t, js)
 		first := activate(t, js, claim)
 		putOnlineMember(t, js, "a-unseen2")
-		code, body, res := registerBrowser(t, js, nil, first, 0x21)
+		code, body, res, browser := joinThenPresent(t, js, first, 0x21)
 		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
-			t.Fatalf("first browser: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+			t.Fatalf("first browser through the channel: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
 		}
 		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status: got %q", out)
 		}
 		// Once the wait is over, the same browser presenting its key turns it on.
 		js.api.channelStartedAt = time.Now().Add(-3 * time.Minute)
-		code, body, again := registerBrowser(t, js, nil, first, 0x21)
+		code, body, again := registerBrowser(t, js, browser, first, 0x21)
 		if want := browserKeyTurnedOnBody(res.KeyID, again.Token); code != http.StatusOK || body != want {
 			t.Errorf("the same key after the wait: want 200 %s, got %d %s", want, code, body)
 		}

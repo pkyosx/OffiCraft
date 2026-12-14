@@ -51,10 +51,15 @@ func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w ht
 		ServerFingerprint: channelKeyFingerprint(s.channelID.spki),
 		Status:            key.Status,
 	}
-	turnedOn, err := s.autoEnforceOnFirstBrowser()
-	if err != nil {
-		internalError(w, err)
-		return
+	// Only a key presented through the channel it opens: the token this answer
+	// then carries must not cross a direct connection, where whoever relays it
+	// could read it.
+	turnedOn := false
+	if peer, ok := channelPeerFrom(r.Context()); ok && peer.KeyID == key.ID {
+		if turnedOn, err = s.autoEnforceOnFirstBrowser(); err != nil {
+			internalError(w, err)
+			return
+		}
 	}
 	if turnedOn {
 		token, ttl, err := s.freshOwnerToken()

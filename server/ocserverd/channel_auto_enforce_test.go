@@ -61,13 +61,27 @@ func browserKeyBody(keyID string) string {
 		`","server_public_key":"` + testChannelServerPublicKey + `","status":"active"}`
 }
 
+// joinThenPresent is the console's way in on a new station: the browser
+// registers its key directly, which turns nothing on and hands out no token,
+// then presents it again through the channel it now opens.
+func joinThenPresent(t *testing.T, js joinedStation, token string, seed byte) (int, string, channelBrowserKeyResultDTO, *http.Client) {
+	t.Helper()
+	code, body, res := registerBrowser(t, js, nil, token, seed)
+	if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+		t.Fatalf("the direct registration: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+	}
+	c := js.channelClientFor(t, seed)
+	code, body, res = registerBrowser(t, js, c, token, seed)
+	return code, body, res, c
+}
+
 func browserKeyTurnedOnBody(keyID, token string) string {
 	return `{"key_id":"` + keyID + `","server_fingerprint":"` + testServerFingerprint +
 		`","server_public_key":"` + testChannelServerPublicKey + `","status":"active","enforce":true,"token":"` + token + `","expires_in":3600}`
 }
 
 func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
-	t.Run("the first browser to join turns it on and stays signed in through the channel; direct requests are refused", func(t *testing.T) {
+	t.Run("the first browser's direct registration turns nothing on; its key presented through the channel does, and it stays signed in through the channel; direct requests are refused", func(t *testing.T) {
 		js, claim := newFreshStation(t)
 		first := activate(t, js, claim)
 		if out := js.hostCLI(t); out != cliStatusOff {
@@ -75,10 +89,21 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		}
 
 		code, body, res := registerBrowser(t, js, nil, first, 0x21)
-		if want := browserKeyTurnedOnBody(res.KeyID, res.Token); code != http.StatusOK || !keyIDPattern.MatchString(res.KeyID) || res.Token == "" || body != want {
-			t.Fatalf("first browser: want 200 %s, got %d %s", want, code, body)
+		if code != http.StatusOK || !keyIDPattern.MatchString(res.KeyID) || body != browserKeyBody(res.KeyID) {
+			t.Fatalf("first browser, direct: want 200 %s without a token, got %d %s", browserKeyBody(res.KeyID), code, body)
 		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Fatalf("host status after the direct registration: got %q", out)
+		}
+		if code, body := js.call(t, "GET", loginProtectionPath, first); code != http.StatusOK {
+			t.Fatalf("a direct request after the direct registration: want 200, got %d %s", code, body)
+		}
+
 		browser := js.channelClientFor(t, 0x21)
+		code, body, res = registerBrowser(t, js, browser, first, 0x21)
+		if want := browserKeyTurnedOnBody(res.KeyID, res.Token); code != http.StatusOK || res.Token == "" || body != want {
+			t.Fatalf("the same key through the channel: want 200 %s, got %d %s", want, code, body)
+		}
 		if code, body := channelCall(t, browser, "GET", loginProtectionPath, res.Token, ""); code != http.StatusOK || body != `{"mfa_enrolled":false,"passkey_count":0}` {
 			t.Errorf("the same browser's next request, through the channel with the token it was handed: want 200, got %d %s", code, body)
 		}
@@ -102,6 +127,27 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		}
 	})
 
+	t.Run("a key registered through another browser's channel turns nothing on; through its own it does", func(t *testing.T) {
+		js, claim := newFreshStation(t)
+		first := activate(t, js, claim)
+		for _, seed := range []byte{0x21, 0x22} {
+			if code, body, res := registerBrowser(t, js, nil, first, seed); code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+				t.Fatalf("direct registration of %#x: want 200 without a token, got %d %s", seed, code, body)
+			}
+		}
+		code, body, res := registerBrowser(t, js, js.channelClientFor(t, 0x21), first, 0x22)
+		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+			t.Fatalf("the second key through the first browser's channel: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Fatalf("host status: got %q", out)
+		}
+		code, body, res = registerBrowser(t, js, js.channelClientFor(t, 0x22), first, 0x22)
+		if want := browserKeyTurnedOnBody(res.KeyID, res.Token); code != http.StatusOK || body != want {
+			t.Errorf("the second key through its own channel: want 200 %s, got %d %s", want, code, body)
+		}
+	})
+
 	t.Run("the server host's warden and the assistant on it get fresh credentials through the channel", func(t *testing.T) {
 		js, claim := newFreshStation(t)
 		first := activate(t, js, claim)
@@ -121,8 +167,8 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		mira.DesiredState = DesiredStateOnline
 		putTestMember(t, js.api, *mira)
 
-		if code, body, res := registerBrowser(t, js, nil, first, 0x21); code != http.StatusOK || res.Token == "" {
-			t.Fatalf("first browser: want 200 with a token, got %d %s", code, body)
+		if code, body, res, _ := joinThenPresent(t, js, first, 0x21); code != http.StatusOK || res.Token == "" {
+			t.Fatalf("first browser through the channel: want 200 with a token, got %d %s", code, body)
 		}
 		if code, body := channelCall(t, host, "GET", "/api/machines/credential-policy", wardenTok, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
 			t.Errorf("the warden's old credential: want 401 %s, got %d %s", invalidTokenBody, code, body)
@@ -161,9 +207,9 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		_, hangUp := openCancelableStream(t, http.DefaultClient, js.srv.URL+"/api/events", miraTok)
 		awaitOnline(t, js.api, seedMiraID)
 
-		code, body, res := registerBrowser(t, js, nil, first, 0x21)
+		code, body, res, _ := joinThenPresent(t, js, first, 0x21)
 		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
-			t.Fatalf("first browser: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+			t.Fatalf("first browser through the channel: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
 		}
 		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Fatalf("host status after the first browser: got %q", out)
@@ -171,7 +217,7 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 
 		hangUp()
 		awaitOffline(t, js.api, seedMiraID)
-		code, body, second := registerBrowser(t, js, nil, first, 0x22)
+		code, body, second, _ := joinThenPresent(t, js, first, 0x22)
 		if want := browserKeyTurnedOnBody(second.KeyID, second.Token); code != http.StatusOK || second.Token == "" || body != want {
 			t.Fatalf("a browser joining after the move: want 200 %s, got %d %s", want, code, body)
 		}
@@ -227,9 +273,9 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		if v, err := js.dal.GetSetting(settingChannelAutoEnforce); err != nil || v != nil {
 			t.Fatalf("first-run mark: want none, got %v %v", v, err)
 		}
-		code, body, res := registerBrowser(t, js, nil, first, 0x21)
+		code, body, res, _ := joinThenPresent(t, js, first, 0x21)
 		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
-			t.Fatalf("first browser: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+			t.Fatalf("first browser through the channel: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
 		}
 		if code, body := js.call(t, "GET", "/api/channel/status", first); code != http.StatusOK || strings.Contains(body, "auto_enforce_pending") {
 			t.Errorf("status: want no pending, got %d %s", code, body)
@@ -244,9 +290,9 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		activate(t, js, claim)
 		js.hostCLI(t, "on")
 		js.hostCLI(t, "off")
-		code, body, res := registerBrowser(t, js, nil, js.signInDirect(t), 0x21)
+		code, body, res, _ := joinThenPresent(t, js, js.signInDirect(t), 0x21)
 		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
-			t.Fatalf("a browser after on and off: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+			t.Fatalf("a browser after on and off, through the channel: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
 		}
 		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status: got %q", out)
@@ -258,9 +304,9 @@ func TestAStationUpgradedFromAnEarlierVersionNeverTurnsEnforceModeOnByItself(t *
 	// newJoinedStation sets the password the way a station that existed before
 	// this version has it: no first-run activation.
 	js := newJoinedStation(t)
-	code, body, res := registerBrowser(t, js, nil, js.signInDirect(t), 0x22)
+	code, body, res := registerBrowser(t, js, js.browser, js.signInDirect(t), 0x21)
 	if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
-		t.Fatalf("a browser joining: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+		t.Fatalf("a joined browser presenting its key through the channel: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
 	}
 	if out := js.hostCLI(t); out != cliStatusOff {
 		t.Errorf("host status: got %q", out)
@@ -270,8 +316,10 @@ func TestAStationUpgradedFromAnEarlierVersionNeverTurnsEnforceModeOnByItself(t *
 	}
 }
 
-// Two browsers registering at the same moment turn enforce mode on once: the
-// token the one that turned it on was handed keeps working.
+// Two joined browsers presenting their keys through the channel at the same
+// moment turn enforce mode on once: the token the one that turned it on was
+// handed keeps working. The other's credential may already have stopped
+// verifying when it is checked.
 func TestTwoFirstBrowsersAtOnceTurnEnforceModeOnOnce(t *testing.T) {
 	for round := 0; round < 5; round++ {
 		js, claim := newFreshStation(t)
@@ -282,12 +330,19 @@ func TestTwoFirstBrowsersAtOnceTurnEnforceModeOnOnce(t *testing.T) {
 			body string
 			res  channelBrowserKeyResultDTO
 		}
+		clients := map[byte]*http.Client{}
+		for _, seed := range []byte{0x21, 0x22} {
+			if code, body, res := registerBrowser(t, js, nil, first, seed); code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+				t.Fatalf("round %d: direct registration: %d %s", round, code, body)
+			}
+			clients[seed] = js.channelClientFor(t, seed)
+		}
 		answers := make(chan answer, 2)
 		start := make(chan struct{})
 		for _, seed := range []byte{0x21, 0x22} {
 			go func() {
 				<-start
-				code, body, res := registerBrowser(t, js, nil, first, seed)
+				code, body, res := registerBrowser(t, js, clients[seed], first, seed)
 				answers <- answer{seed, code, body, res}
 			}()
 		}
@@ -299,7 +354,7 @@ func TestTwoFirstBrowsersAtOnceTurnEnforceModeOnOnce(t *testing.T) {
 			case a.code == http.StatusOK && a.res.Token != "":
 				turnedOn = append(turnedOn, a)
 			case a.code == http.StatusOK && a.body == browserKeyBody(a.res.KeyID):
-			case a.code == http.StatusForbidden && a.body == channelRequiredBody:
+			case a.code == http.StatusUnauthorized && a.body == invalidTokenBody:
 			default:
 				t.Fatalf("round %d: unexpected answer %d %s", round, a.code, a.body)
 			}
@@ -307,8 +362,7 @@ func TestTwoFirstBrowsersAtOnceTurnEnforceModeOnOnce(t *testing.T) {
 		if len(turnedOn) != 1 {
 			t.Fatalf("round %d: want exactly one answer that turned enforce mode on, got %d", round, len(turnedOn))
 		}
-		c := js.channelClientFor(t, turnedOn[0].seed)
-		if code, body := channelCall(t, c, "GET", loginProtectionPath, turnedOn[0].res.Token, ""); code != http.StatusOK {
+		if code, body := channelCall(t, clients[turnedOn[0].seed], "GET", loginProtectionPath, turnedOn[0].res.Token, ""); code != http.StatusOK {
 			t.Errorf("round %d: the token the turn-on handed back: want 200, got %d %s", round, code, body)
 		}
 	}
