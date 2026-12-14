@@ -1409,6 +1409,105 @@ func newKeyPEM(t *testing.T) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
 }
 
+// The install writing a new key and a refused warden comparing the key on disk
+// and moving it aside exclude each other: whichever starts while the other
+// holds the directory lock waits for it.
+func TestChannelKeyWritesWaitForTheDirectoryLock(t *testing.T) {
+	const stillWaiting = 300 * time.Millisecond
+	keyAndSPKI := func(t *testing.T) ([]byte, []byte) {
+		t.Helper()
+		keyPEM := newKeyPEM(t)
+		k, err := parseChannelKey(keyPEM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		spki, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return keyPEM, spki
+	}
+	stationSPKI := []byte{48, 42}
+
+	t.Run("a refused warden waits for an install holding the lock, then leaves the key it wrote", func(t *testing.T) {
+		dir := t.TempDir()
+		oldKey, oldSPKI := keyAndSPKI(t)
+		writeOwnerOnly(t, filepath.Join(dir, channelKeyFile), string(oldKey))
+		unlock, err := lockChannelDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		type result struct {
+			replaced bool
+			err      error
+		}
+		done := make(chan result, 1)
+		go func() {
+			replaced, err := setAsideRevokedChannelKey(dir, oldSPKI, time.Now())
+			done <- result{replaced, err}
+		}()
+		select {
+		case r := <-done:
+			unlock()
+			t.Fatalf("the warden did not wait for the lock: %+v", r)
+		case <-time.After(stillWaiting):
+		}
+		newKey, _ := keyAndSPKI(t)
+		if err := replaceOwnerOnly(filepath.Join(dir, channelKeyFile), newKey); err != nil {
+			t.Fatal(err)
+		}
+		unlock()
+		select {
+		case r := <-done:
+			if !r.replaced || r.err != nil {
+				t.Errorf("setAside = %+v; want replaced, no error", r)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the warden still waits after the lock was released")
+		}
+		if got := readTestFile(t, filepath.Join(dir, channelKeyFile)); got != string(newKey) {
+			t.Errorf("the key on disk is not the one the install wrote")
+		}
+		if _, err := os.Stat(filepath.Join(dir, channelRevokedFile)); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("a refused-key mark was written over the install's key: %v", err)
+		}
+	})
+
+	t.Run("an install waits for a warden holding the lock", func(t *testing.T) {
+		dir := t.TempDir()
+		oldKey, _ := keyAndSPKI(t)
+		writeOwnerOnly(t, filepath.Join(dir, channelKeyFile), string(oldKey))
+		unlock, err := lockChannelDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		newKey, _ := keyAndSPKI(t)
+		done := make(chan error, 1)
+		go func() { done <- writeJoinedChannelFiles(dir, newKey, stationSPKI) }()
+		select {
+		case err := <-done:
+			unlock()
+			t.Fatalf("the install did not wait for the lock: %v", err)
+		case <-time.After(stillWaiting):
+		}
+		if got := readTestFile(t, filepath.Join(dir, channelKeyFile)); got != string(oldKey) {
+			t.Errorf("the install wrote its key while the warden held the lock")
+		}
+		unlock()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("the install still waits after the lock was released")
+		}
+		if got := readTestFile(t, filepath.Join(dir, channelKeyFile)); got != string(newKey) {
+			t.Errorf("the key on disk is not the one the install wrote")
+		}
+	})
+}
+
 // A machine reinstalled while its warden runs: the install registers and writes
 // a new key, the station then refuses the old key the running warden still
 // presents. That warden must not take the new key with it.
