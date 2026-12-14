@@ -143,6 +143,28 @@ describe("joining this browser", () => {
     expect(route.credentialRoute()).toBe("worker");
   });
 
+  it("the record cannot be written: the browser has not joined, and its requests go out as before", async () => {
+    idb.failPut = "browser";
+    const tab: Tab = await import("./browserChannel");
+    const route = await import("./channelCredential");
+    await tab.joinThisBrowser();
+    expect(route.credentialRoute()).toBe("direct");
+    await expect(route.whenCredentialMaySend()).resolves.toBeUndefined();
+    expect(await tab.readChannelRecord()).toBeNull();
+  });
+
+  it("forgetting this browser: from that moment until the reload, no credentialed request leaves the page", async () => {
+    const tab: Tab = await import("./browserChannel");
+    const route = await import("./channelCredential");
+    await tab.joinThisBrowser();
+    expect(route.credentialRoute()).toBe("worker");
+    const forgetting = tab.forgetThisBrowser();
+    expect(route.credentialRoute()).toBe("none");
+    await forgetting;
+    await expect(route.whenCredentialMaySend()).rejects.toBeInstanceOf(route.CredentialHeldError);
+    expect(await tab.readChannelRecord()).toBeNull();
+  });
+
   it("hands the worker the credential once joined", async () => {
     const tab: Tab = await import("./browserChannel");
     const { authedAttachmentUrl } = await vi.importActual<typeof import("../api/http")>("../api/http");

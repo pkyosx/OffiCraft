@@ -4,10 +4,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authedAttachmentUrl, httpApi } from "./http";
+import { fetchDiffPair } from "./diff";
 import { AUTH_EXPIRED_EVENT } from "./client";
 import { CredentialHeldError, setCredentialRoute } from "../channel/channelCredential";
 
-const fetchMock = vi.fn<(req: Request) => Promise<Response>>();
+const fetchMock = vi.fn<(req: Request, init?: RequestInit) => Promise<Response>>();
 const sseOpened: string[] = [];
 
 function json(status: number, body: unknown): Response {
@@ -106,6 +107,67 @@ describe("which credentialed requests leave the page", () => {
     fetchMock.mockResolvedValue(json(200, { ok: true }));
     await httpApi.getChannelStatus().catch(() => undefined);
     expect(requestsSent()).toEqual([{ path: "/api/channel/status", auth: "Bearer old-token" }]);
+  });
+});
+
+describe("the requests sent outside the typed client wait for the route too", () => {
+  const sentBy = (input: unknown, init?: RequestInit) =>
+    input instanceof Request
+      ? { path: new URL(input.url).pathname, auth: input.headers.get("Authorization") }
+      : { path: String(input).split("?")[0], auth: new Headers(init?.headers).get("Authorization") };
+  const sentOutside = () => fetchMock.mock.calls.map(([input, init]) => sentBy(input, init));
+
+  class FakeXhr {
+    static sent: (string | null)[] = [];
+    upload: { onprogress: unknown } = { onprogress: null };
+    status = 0;
+    responseText = "";
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    private auth: string | null = null;
+    open() {}
+    setRequestHeader(name: string, value: string) {
+      if (name === "Authorization") this.auth = value;
+    }
+    send() {
+      FakeXhr.sent.push(this.auth);
+      this.status = 200;
+      this.responseText = JSON.stringify({ id: "at-1" });
+      queueMicrotask(() => this.onload?.());
+    }
+  }
+
+  beforeEach(() => {
+    FakeXhr.sent = [];
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    fetchMock.mockImplementation(async (input: unknown) =>
+      String(input instanceof Request ? input.url : input).includes("/api/diff")
+        ? json(200, { before: { address: "a", text: "x", gone: false }, after: { address: "b", text: "y", gone: false } })
+        : json(200, { token: "new-token" }),
+    );
+  });
+
+  const exits: [string, () => Promise<unknown>, () => unknown[]][] = [
+    ["an attachment upload", () => httpApi.uploadAttachment(new Blob(["x"]), "a.txt"), () => FakeXhr.sent],
+    ["a password change (it carries the current password)", () => httpApi.changePassword("current-pw", "next-password"), () => sentOutside().map((r) => r.auth)],
+    ["a comparison read as the session", () => fetchDiffPair({ before: "a", after: "b" }), () => sentOutside().map((r) => r.auth)],
+  ];
+
+  it.each(exits)("%s waits while pending and goes out once the worker carries the page", async (_name, run, sent) => {
+    setCredentialRoute("pending");
+    const call = run();
+    await flush();
+    expect(sent()).toEqual([]);
+    setCredentialRoute("worker");
+    await call;
+    expect(sent()).toEqual(["Bearer old-token"]);
+  });
+
+  it.each(exits)("%s is never sent on the page that replaces the console", async (_name, run, sent) => {
+    setCredentialRoute("none");
+    await expect(run()).rejects.toBeInstanceOf(CredentialHeldError);
+    expect(sent()).toEqual([]);
   });
 });
 

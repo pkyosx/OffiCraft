@@ -3,13 +3,25 @@
 // providers as the console. With a sign-in still held, none of them may send
 // it: those requests would leave unencrypted.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import type { ChannelGuardResult } from "./channel/browserChannel";
 
 const guard = vi.hoisted(() => ({ result: { kind: "ok" } as ChannelGuardResult }));
 
 const sent: { url: string; auth: string | null }[] = [];
+
+// The first import of the console's modules transforms them all (seconds, more
+// under load); every boot after reuses that. Paid here, under the hook's own
+// timeout, not inside the first case's.
+beforeAll(async () => {
+  await Promise.all([
+    import("./AuthGate"),
+    import("./components/ChannelBlockedPage"),
+    import("./components/DiffPage"),
+    import("./api/http"),
+  ]);
+}, 60_000);
 
 beforeEach(() => {
   sent.length = 0;

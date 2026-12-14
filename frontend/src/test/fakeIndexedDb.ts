@@ -18,6 +18,8 @@ export interface FakeIndexedDb {
   failOpen: boolean;
   /** A put of this key does not commit until `until` resolves, as a slow disk. */
   holdPut: { key: string; until: Promise<void> } | null;
+  /** A put of this key fails, as a full disk. */
+  failPut: string | null;
   open: () => FakeRequest;
 }
 
@@ -26,6 +28,7 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
     data: new Map(Object.entries(initial)),
     failOpen: false,
     holdPut: null,
+    failPut: null,
     open: () => {
       const req: FakeRequest = {};
       queueMicrotask(() => {
@@ -44,7 +47,7 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
     close: () => undefined,
     createObjectStore: () => undefined,
     transaction: () => {
-      const tx: { oncomplete?: Handler; onerror?: Handler; onabort?: Handler; objectStore: () => unknown } = {
+      const tx: { error?: unknown; oncomplete?: Handler; onerror?: Handler; onabort?: Handler; objectStore: () => unknown } = {
         objectStore: () => store,
       };
       const finish = (req: FakeRequest, result: unknown, after: Promise<void> = Promise.resolve()) => {
@@ -60,6 +63,13 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
       const store = {
         get: (k: string) => finish({}, fake.data.get(k)),
         put: (v: unknown, k: string) => {
+          if (fake.failPut === k) {
+            queueMicrotask(() => {
+              tx.error = new Error("QuotaExceededError");
+              tx.onerror?.();
+            });
+            return {};
+          }
           fake.data.set(k, v);
           return finish({}, k, fake.holdPut?.key === k ? fake.holdPut.until : undefined);
         },
