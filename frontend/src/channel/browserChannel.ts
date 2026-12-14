@@ -349,11 +349,13 @@ export async function stationSaysChannelOnly(): Promise<boolean | null> {
  * sign-in only after the password has left, and takes a first-run activation.
  * True: the caller reloads instead, and the guard shows the join page. A shell
  * that cannot be read lets the password go, as before: a station with enforce
- * mode off must still be reachable. Only a page the worker carries skips this:
- * the sign-in does not wait for the credential route, so a page still waiting
- * for its reload into the channel would send it direct too. */
+ * mode off must still be reachable. Only a page the worker carries skips this.
+ * A page still waiting for its reload into the channel another tab joined
+ * reloads whatever the station enforces: this browser has joined, and the
+ * sign-in does not wait for the credential route, so it would go direct. */
 export async function passwordMustNotGoDirect(): Promise<boolean> {
   if (USE_MOCK || credentialRoute() === "worker") return false;
+  if (credentialRoute() === "pending") return true;
   return pageSaysChannelOnly() || (await stationSaysChannelOnly()) === true;
 }
 
