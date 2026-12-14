@@ -647,3 +647,66 @@ func TestInstallWithoutAJoinCodeChecksTheMachineBeforeTouchingIt(t *testing.T) {
 		t.Errorf("the refused install touched the host: %v", sys.calls)
 	}
 }
+
+func TestReinstallingAMachineWhoseKeyWasRemovedClearsTheMarkAndTheWardenUsesTheChannelAgain(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	station := newFakeStation(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		via := "direct"
+		if r.TLS != nil && len(r.TLS.PeerCertificates) == 1 {
+			via = "channel"
+		}
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path+" via "+via)
+		mu.Unlock()
+		_, _ = io.WriteString(w, "OCAGENT-BYTES")
+	}))
+	join := newFakeJoinStationWithKey(t, `{"token":"tok-new","machine_id":"m-1"}`, station.key)
+	home := plainTempDir(t)
+	w := wardenDirOf(home)
+	writeOwnerOnly(t, filepath.Join(w, channelKeyFile+".revoked-20260101T000000Z"), "old key\n")
+	writeOwnerOnly(t, filepath.Join(w, channelServerFile+".revoked-20260101T000000Z"), "old station key\n")
+	sys := joinedInstallHost(t, home)
+	mark := filepath.Join(w, channelRevokedFile)
+	sys.files[mark] = "2026-01-01T00:00:00Z\n"
+	env := func(k string) string { return map[string]string{"HOME": home}[k] }
+	var out strings.Builder
+
+	rc := realMain([]string{"install", "--force", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
+
+	if rc != 0 {
+		t.Fatalf("install rc = %d, output:\n%s", rc, out.String())
+	}
+	<-join.done
+	if _, ok := sys.files[mark]; ok {
+		t.Errorf("the reinstall left %s in place", channelRevokedFile)
+	}
+	if got, want := readTestFile(t, filepath.Join(w, channelServerFile)), base64.StdEncoding.EncodeToString(station.spki)+"\n"; got != want {
+		t.Fatalf("remembered station key %q, want %q", got, want)
+	}
+
+	logs := &logLines{}
+	ch := startWarden(t, station.srv.URL, home, logs)
+
+	if ch == nil || ch.entry == nil || memberChannel != ch {
+		t.Fatalf("setup = %+v, memberChannel = %+v; want the channel with a local entry members use", ch, memberChannel)
+	}
+	port := strings.TrimSpace(readTestFile(t, filepath.Join(w, channelPortFile)))
+	if got, want := logs.get(), []string{"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it"}; !slices.Equal(got, want) {
+		t.Errorf("logs =\n%q\nwant\n%q", got, want)
+	}
+	mu.Lock()
+	seen = nil
+	mu.Unlock()
+	if code, body, err := wardenGet(station.srv.URL + "/api/machines/heartbeat"); err != nil || code != http.StatusOK || body != "OCAGENT-BYTES" {
+		t.Fatalf("warden request: %d %q %v, want the station's answer through the channel", code, body, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"GET /api/machines/heartbeat via channel"}; !slices.Equal(seen, want) {
+		t.Errorf("station served %q, want %q", seen, want)
+	}
+	if station.direct.Load() != 0 || station.joins.Load() != 0 {
+		t.Errorf("direct %d, joins %d; want neither (the join code made the new key this machine's)", station.direct.Load(), station.joins.Load())
+	}
+}

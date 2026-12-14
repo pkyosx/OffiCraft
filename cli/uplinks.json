@@ -1349,16 +1349,44 @@
     {
       "id": "ocwarden-channel-files-unreadable",
       "source": "cli/ocwarden/channel.go",
-      "callsite": "return channelFilesUnreadable(cfg.Base, err, logf)",
+      "callsite": "return channelFilesUnreadable(cfg, env, dir, err, logf)",
       "kind": "seam",
-      "seam_reason": "takes the station base only to name the host whose traffic it holds back; sends nothing."
+      "seam_reason": "hands the config to holdOffline; sends nothing."
+    },
+    {
+      "id": "ocwarden-channel-key-removed-offline",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "return holdOffline(cfg, env, dir, errChannelKeyRemoved, logf)",
+      "kind": "seam",
+      "seam_reason": "a machine whose key the Owner removed hands the config to holdOffline; sends nothing."
+    },
+    {
+      "id": "ocwarden-channel-dialer-failed-offline",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "\t\treturn holdOffline(cfg, env, dir, down, logf)",
+      "kind": "seam",
+      "seam_reason": "a joined machine whose channel dialer cannot be built hands the config to holdOffline; sends nothing."
+    },
+    {
+      "id": "ocwarden-channel-files-unreadable-offline",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "\n\treturn holdOffline(cfg, env, dir, down, logf)",
+      "kind": "seam",
+      "seam_reason": "hands the config to holdOffline; sends nothing."
+    },
+    {
+      "id": "ocwarden-channel-offline-entry",
+      "source": "cli/ocwarden/channel.go",
+      "callsite": "if entry, err := newLocalEntry(dir, cfg.Base, defaultAgentHome(env), stuck, logf); err != nil {",
+      "kind": "seam",
+      "seam_reason": "starts the loopback local entry over the dialer that always fails; members' requests through it reach nothing."
     },
     {
       "id": "ocwarden-channel-route-stuck",
       "source": "cli/ocwarden/channel.go",
       "callsite": "routeWardenTrafficThroughChannel(stuck)",
       "kind": "seam",
-      "seam_reason": "routes the warden's transports into a dialer that always fails, so a joined machine with unreadable channel files sends nothing; see ocwarden-channel-route-all."
+      "seam_reason": "routes the warden's transports into a dialer that always fails, so a warden held offline sends nothing; see ocwarden-channel-route-all."
     },
     {
       "id": "ocwarden-channel-route-default",

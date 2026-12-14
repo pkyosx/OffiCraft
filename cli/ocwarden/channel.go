@@ -275,6 +275,9 @@ type channelDialer struct {
 	down error
 }
 
+const rejoinAdvice = "To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
+	"and run it on this machine; it joins with a new key"
+
 var errChannelKeyRemoved = errors.New("this machine's channel key was removed by the Owner; reinstall the warden on this machine to rejoin")
 
 // isChannelKeyRefused may only judge an error read after the handshake
@@ -289,8 +292,8 @@ func isChannelKeyRefused(err error) bool {
 }
 
 // keyRefused sets the refused key aside once, so it is never presented again,
-// and leaves a mark that keeps a restarted warden from minting a new key under
-// the old credential: only `ocwarden install` clears it.
+// and leaves a mark that keeps a restarted warden offline instead of minting a
+// new key under the old credential: only `ocwarden install` clears it.
 func (d *channelDialer) keyRefused() {
 	d.mu.Lock()
 	first := d.down == nil
@@ -303,8 +306,8 @@ func (d *channelDialer) keyRefused() {
 	}
 	if d.logf != nil {
 		d.logf("[ocwarden] channel: the station refused this machine's channel key: the Owner removed it. " +
-			"This warden no longer reaches the station; after a restart it uses the direct connection if the station still accepts one (enforce mode off). " +
-			"To rejoin, get a new install command in the console (Monitor › this machine › Install) and run it on this machine; it joins with a new key")
+			"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
+			rejoinAdvice)
 	}
 	if d.dir == "" {
 		return
@@ -650,15 +653,17 @@ type channelSetup struct {
 	secretFile string
 }
 
-// memberChannel is set once a joined warden's local entry is up; spawn reads
-// it to point new members at the entry. Nil = members talk to cfg.Base.
+// memberChannel is set once a joined warden's local entry is up, or when the
+// warden holds itself offline; spawn reads it to point new members at the
+// entry. Nil = members talk to cfg.Base.
 var memberChannel *channelSetup
 
 // setupChannel joins (first time) and brings up the channel. A nil result
 // means this warden stays on the direct connection: the station predates the
-// channel, this machine's registration conflicts or was removed, or
-// OC_CHANNEL=off. Once a station key is remembered there is no direct path for
-// station traffic, even when the channel files cannot be read.
+// channel, this machine's registration conflicts, the join failed, or
+// OC_CHANNEL=off. Once a station key is remembered, or the Owner removed this
+// machine's key, there is no direct path for station traffic, even when the
+// channel cannot be opened.
 func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)) *channelSetup {
 	if strings.EqualFold(env(channelOffEnv), "off") {
 		logf("[ocwarden] channel: disabled by %s=off; staying on the direct connection", channelOffEnv)
@@ -669,14 +674,14 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 		return nil
 	}
 	if _, err := os.Stat(filepath.Join(dir, channelRevokedFile)); err == nil {
-		logf("[ocwarden] channel: the Owner removed this machine's channel key; not creating a new one under the old credential. " +
-			"Staying on the direct connection; to rejoin, reinstall the warden on this machine (ocwarden install with a fresh install command)")
-		return nil
+		logf("[ocwarden] channel: the Owner removed this machine's channel key, so this warden stays offline: " +
+			"it connects to the station neither directly nor through the channel and sends it no credential. " + rejoinAdvice)
+		return holdOffline(cfg, env, dir, errChannelKeyRemoved, logf)
 	}
 	st, err := loadChannelState(dir)
 	if err != nil {
 		if channelJoined(dir) {
-			return channelFilesUnreadable(cfg.Base, err, logf)
+			return channelFilesUnreadable(cfg, env, dir, err, logf)
 		}
 		logf("[ocwarden] channel: cannot load this machine's key: %v; staying on the direct connection", err)
 		return nil
@@ -701,8 +706,10 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 	}
 	d, err := newChannelDialer(cfg.Base, st, logf)
 	if err != nil {
-		logf("[ocwarden] channel: %v", err)
-		return nil
+		down := fmt.Errorf("this machine joined the encrypted channel but cannot open it (%v); not connecting to the station. "+
+			"Run a new install command from the console (Monitor › Machines › this machine › Install) on this machine", err)
+		logf("[ocwarden] channel: %v", down)
+		return holdOffline(cfg, env, dir, down, logf)
 	}
 	entry, err := newLocalEntry(dir, cfg.Base, defaultAgentHome(env), d, logf)
 	if err != nil {
@@ -723,20 +730,34 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 	return setup
 }
 
-// channelFilesUnreadable routes the warden's station traffic into a dialer
-// that always fails: a joined machine must not drop to the direct connection.
-func channelFilesUnreadable(base string, cause error, logf func(string, ...any)) *channelSetup {
+func channelFilesUnreadable(cfg Config, env func(string) string, dir string, cause error, logf func(string, ...any)) *channelSetup {
 	down := fmt.Errorf("this machine joined the encrypted channel but cannot read its channel files (%v); "+
 		"not connecting to the station. Restore the file, or run a new install command from the console "+
 		"(Monitor › this machine › Install) on this machine, then restart the warden", cause)
 	logf("[ocwarden] channel: %v", down)
-	u, _ := url.Parse(base)
+	return holdOffline(cfg, env, dir, down, logf)
+}
+
+// holdOffline routes the warden's station traffic into a dialer that always
+// fails with down, and points the members it starts at a local entry over the
+// same dialer, so neither carries a credential to the station directly.
+func holdOffline(cfg Config, env func(string) string, dir string, down error, logf func(string, ...any)) *channelSetup {
+	u, _ := url.Parse(cfg.Base)
 	if u == nil {
 		u = &url.URL{}
 	}
 	stuck := &channelDialer{remote: hostPortOf(u), logf: logf, down: down}
 	routeWardenTrafficThroughChannel(stuck)
-	return &channelSetup{dialer: stuck}
+	setup := &channelSetup{dialer: stuck, secretFile: filepath.Join(dir, channelSecretFile)}
+	if entry, err := newLocalEntry(dir, cfg.Base, defaultAgentHome(env), stuck, logf); err != nil {
+		logf("[ocwarden] channel: local entry failed: %v; members started now cannot connect", err)
+	} else {
+		entry.wardenSub = jwtSub(cfg.Token)
+		setup.entry = entry
+		logf("[ocwarden] channel: local entry %s; members started now connect to it, and it sends nothing to the station while this warden is offline", entry.base())
+	}
+	memberChannel = setup
+	return setup
 }
 
 var sseTransportRoute func(*http.Transport)
@@ -799,11 +820,19 @@ func withLocalSecretFromEnv(env func(string) string, next http.RoundTripper) htt
 	return next
 }
 
+// unreachableMemberBase is where members go while the warden is offline and
+// has no local entry: nothing can listen on port 0, so they fail to connect.
+const unreachableMemberBase = "http://127.0.0.1:0"
+
 func memberBase(cfg Config) string {
-	if memberChannel != nil && memberChannel.entry != nil {
+	switch {
+	case memberChannel == nil:
+		return cfg.Base
+	case memberChannel.entry != nil:
 		return memberChannel.entry.base()
+	default:
+		return unreachableMemberBase
 	}
-	return cfg.Base
 }
 
 func memberLocalSecret() string {

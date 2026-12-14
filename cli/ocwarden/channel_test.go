@@ -698,14 +698,35 @@ func TestSetupChannel(t *testing.T) {
 
 				ch := startWarden(t, station.srv.URL, home, logs)
 
-				if ch == nil || ch.entry != nil || memberChannel != nil {
-					t.Fatalf("setup = %+v, memberChannel = %+v; want station traffic held in the channel and no local entry", ch, memberChannel)
-				}
 				down := "this machine joined the encrypted channel but cannot read its channel files (" + tc.cause(dir) + "); " +
 					"not connecting to the station. Restore the file, or run a new install command from the console " +
 					"(Monitor › this machine › Install) on this machine, then restart the warden"
-				if got, want := logs.get(), []string{"[ocwarden] channel: " + down}; !slices.Equal(got, want) {
-					t.Errorf("logs =\n%q\nwant\n%q", got, want)
+				wantLogs := []string{"[ocwarden] channel: " + down}
+				if tc.name == "warden folder cannot be entered" {
+					if ch == nil || ch.entry != nil || memberChannel != ch {
+						t.Fatalf("setup = %+v, memberChannel = %+v; want station traffic held in the channel and no local entry", ch, memberChannel)
+					}
+					wantLogs = append(wantLogs, "[ocwarden] channel: local entry failed: open "+dir+"/channel-local.secret: permission denied; members started now cannot connect")
+					if got := memberBase(Config{Base: station.srv.URL}); got != "http://127.0.0.1:0" {
+						t.Errorf("members are pointed at %q, want http://127.0.0.1:0", got)
+					}
+				} else {
+					if ch == nil || ch.entry == nil || memberChannel != ch {
+						t.Fatalf("setup = %+v, memberChannel = %+v; want station traffic held in the channel and a local entry for members", ch, memberChannel)
+					}
+					port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+					wantLogs = append(wantLogs, "[ocwarden] channel: local entry http://127.0.0.1:"+port+
+						"; members started now connect to it, and it sends nothing to the station while this warden is offline")
+					resp := entryRequest(t, ch.entry, "127.0.0.1:"+port, nil)
+					body, _ := io.ReadAll(resp.Body)
+					resp.Body.Close()
+					want := "ocwarden local entry: request NOT sent (encrypted channel unavailable, no direct fallback): " + down + "\n"
+					if resp.StatusCode != http.StatusBadGateway || string(body) != want {
+						t.Errorf("member request: want 502 %q, got %d %q", want, resp.StatusCode, body)
+					}
+				}
+				if got := logs.get(); !slices.Equal(got, wantLogs) {
+					t.Errorf("logs =\n%q\nwant\n%q", got, wantLogs)
 				}
 				url := station.srv.URL + "/api/machines/heartbeat"
 				if _, _, err := wardenGet(url); err == nil || err.Error() != `Get "`+url+`": `+down {
@@ -725,16 +746,21 @@ func TestSetupChannel(t *testing.T) {
 		}
 	})
 
-	t.Run("a warden whose key was removed stays direct after a restart and mints no key", func(t *testing.T) {
+	t.Run("a warden whose key was removed stays offline after a restart and mints no key", func(t *testing.T) {
 		for _, tc := range []struct {
 			name string
 			home func(t *testing.T, station *fakeStation) string
 		}{
-			{"key files already moved aside", func(t *testing.T, _ *fakeStation) string { return plainTempDir(t) }},
+			{"key files already moved aside", func(t *testing.T, _ *fakeStation) string {
+				home := plainTempDir(t)
+				writeOwnerOnly(t, filepath.Join(wardenDirOf(home), channelSecretFile), testLocalSecret+"\n")
+				return home
+			}},
 			{"stopped after the mark, before the key files moved", joinedHome},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				station := newFakeStation(t, http.NotFoundHandler())
+				rec := &pathRecorder{}
+				station := newFakeStation(t, rec)
 				home := tc.home(t, station)
 				dir := wardenDirOf(home)
 				writeOwnerOnly(t, filepath.Join(dir, channelRevokedFile), "2026-01-01T00:00:00Z\n")
@@ -742,24 +768,214 @@ func TestSetupChannel(t *testing.T) {
 				joins, accepted := station.joins.Load(), station.accepted.Load()
 				logs := &logLines{}
 
-				if ch := startWarden(t, station.srv.URL, home, logs); ch != nil {
-					t.Fatal("a warden whose key was removed joined again without a reinstall")
+				ch := startWarden(t, station.srv.URL, home, logs)
+
+				if ch == nil || ch.entry == nil || memberChannel != ch {
+					t.Fatalf("setup = %+v, memberChannel = %+v; want station traffic held in the channel and a local entry for members", ch, memberChannel)
+				}
+				port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+				want := []string{
+					"[ocwarden] channel: the Owner removed this machine's channel key, so this warden stays offline: " +
+						"it connects to the station neither directly nor through the channel and sends it no credential. " +
+						"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
+						"and run it on this machine; it joins with a new key",
+					"[ocwarden] channel: local entry http://127.0.0.1:" + port +
+						"; members started now connect to it, and it sends nothing to the station while this warden is offline",
+				}
+				if got := logs.get(); !slices.Equal(got, want) {
+					t.Errorf("logs =\n%q\nwant\n%q", got, want)
+				}
+				removed := "this machine's channel key was removed by the Owner; reinstall the warden on this machine to rejoin"
+				assertWardenHeldOffline(t, station.srv.URL, removed)
+				h := newSpawnHarness()
+				d := h.deps()
+				d.Base = memberBase(Config{Base: station.srv.URL})
+				if got := d.start(startParamsM1()); !got.OK {
+					t.Fatalf("member start outcome = %+v, want OK", got)
+				}
+				wantLaunch := "tmux -L officraft new-session -d -s member-m1 -x 160 -y 50 " +
+					`cd /w/m1; ` + goldenClaudePurge + `unset CLAUDE_CONFIG_DIR; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
+					`OC_LOCAL_SECRET="$(/bin/cat ` + dir + `/channel-local.secret)" ` +
+					`OC_BASE=http://127.0.0.1:` + port + ` OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft ` +
+					`HOME=/Users/wardenowner CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1 CLAUDE_CODE_RETRY_WATCHDOG=1; ` +
+					`export PATH=/w/m1:"$PATH"; ` +
+					`exec /usr/local/bin/claude --dangerously-skip-permissions ` +
+					`--disallowedTools AskUserQuestion --mcp-config /w/m1/officraft-mcp.json --effort medium ` +
+					`--append-system-prompt-file /w/m1/system-prompt.md --settings ` + shellQuote(goldenInlineSettings) +
+					` --plugin-dir /w/m1/.officraft-mod`
+				if !slices.Contains(h.runner.calls, wantLaunch) {
+					t.Errorf("calls =\n%q\nwant the launch\n%q", h.runner.calls, wantLaunch)
+				}
+				resp := entryRequest(t, ch.entry, "127.0.0.1:"+port, nil)
+				body, _ := io.ReadAll(resp.Body)
+				resp.Body.Close()
+				wantBody := "ocwarden local entry: request NOT sent (encrypted channel unavailable, no direct fallback): " + removed + "\n"
+				if resp.StatusCode != http.StatusBadGateway || string(body) != wantBody {
+					t.Errorf("member request: want 502 %q, got %d %q", wantBody, resp.StatusCode, body)
+				}
+
+				if got := rec.get(); len(got) != 0 {
+					t.Errorf("the station served %q, want nothing", got)
+				}
+				if station.direct.Load() != 0 || station.joins.Load() != joins || station.accepted.Load() != accepted {
+					t.Errorf("direct %d, joins %d→%d, channel connections %d→%d; want the station left alone",
+						station.direct.Load(), joins, station.joins.Load(), accepted, station.accepted.Load())
 				}
 				if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
 					t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
 				}
-				if station.joins.Load() != joins || station.accepted.Load() != accepted {
-					t.Errorf("joins %d→%d, channel connections %d→%d; want the station left alone",
-						joins, station.joins.Load(), accepted, station.accepted.Load())
+			})
+		}
+	})
+
+	t.Run("a removed key whose warden cannot open a local entry points members at an address nothing listens on", func(t *testing.T) {
+		station := newFakeStation(t, http.NotFoundHandler())
+		home := plainTempDir(t)
+		dir := wardenDirOf(home)
+		writeOwnerOnly(t, filepath.Join(dir, channelSecretFile), "\n")
+		writeOwnerOnly(t, filepath.Join(dir, channelRevokedFile), "2026-01-01T00:00:00Z\n")
+		logs := &logLines{}
+
+		ch := startWarden(t, station.srv.URL, home, logs)
+
+		if ch == nil || ch.entry != nil || memberChannel != ch {
+			t.Fatalf("setup = %+v, memberChannel = %+v; want station traffic held in the channel and no local entry", ch, memberChannel)
+		}
+		want := []string{
+			"[ocwarden] channel: the Owner removed this machine's channel key, so this warden stays offline: " +
+				"it connects to the station neither directly nor through the channel and sends it no credential. " +
+				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
+				"and run it on this machine; it joins with a new key",
+			"[ocwarden] channel: local entry failed: " + dir + "/channel-local.secret is empty or malformed; " +
+				"delete it and restart the warden to make a new one; members started now cannot connect",
+		}
+		if got := logs.get(); !slices.Equal(got, want) {
+			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+		base := memberBase(Config{Base: station.srv.URL})
+		if base != "http://127.0.0.1:0" {
+			t.Fatalf("members are pointed at %q, want http://127.0.0.1:0", base)
+		}
+		if code, body, err := wardenGet(base + "/api/version"); err == nil {
+			t.Errorf("a member request to %s got an answer: %d %q", base, code, body)
+		}
+		assertWardenHeldOffline(t, station.srv.URL, "this machine's channel key was removed by the Owner; reinstall the warden on this machine to rejoin")
+		if station.direct.Load() != 0 || station.joins.Load() != 0 || station.accepted.Load() != 0 {
+			t.Errorf("direct %d, joins %d, channel connections %d; want the station left alone",
+				station.direct.Load(), station.joins.Load(), station.accepted.Load())
+		}
+	})
+
+	t.Run("a joined warden whose station address cannot carry the channel stays offline", func(t *testing.T) {
+		station := newFakeStation(t, http.NotFoundHandler())
+		home := joinedHome(t, station)
+		dir := wardenDirOf(home)
+		base := "ftp" + strings.TrimPrefix(station.srv.URL, "http")
+		before := channelFilesIn(t, dir)
+		joins, accepted := station.joins.Load(), station.accepted.Load()
+		logs := &logLines{}
+
+		ch := startWarden(t, base, home, logs)
+
+		if ch == nil || ch.entry == nil || memberChannel != ch {
+			t.Fatalf("setup = %+v, memberChannel = %+v; want station traffic held in the channel and a local entry for members", ch, memberChannel)
+		}
+		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+		want := []string{
+			"[ocwarden] channel: this machine joined the encrypted channel but cannot open it (station base \"" + base + "\": no http(s) scheme); " +
+				"not connecting to the station. Run a new install command from the console (Monitor › Machines › this machine › Install) on this machine",
+			"[ocwarden] channel: local entry http://127.0.0.1:" + port +
+				"; members started now connect to it, and it sends nothing to the station while this warden is offline",
+		}
+		if got := logs.get(); !slices.Equal(got, want) {
+			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+		if got := memberBase(Config{Base: base}); got != "http://127.0.0.1:"+port {
+			t.Errorf("members are pointed at %q, want the local entry http://127.0.0.1:%s", got, port)
+		}
+		resp := entryRequest(t, ch.entry, "127.0.0.1:"+port, nil)
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		wantBody := "ocwarden local entry: request NOT sent (encrypted channel unavailable, no direct fallback): unsupported protocol scheme \"ftp\"\n"
+		if resp.StatusCode != http.StatusBadGateway || string(body) != wantBody {
+			t.Errorf("member request: want 502 %q, got %d %q", wantBody, resp.StatusCode, body)
+		}
+		if station.direct.Load() != 0 || station.joins.Load() != joins || station.accepted.Load() != accepted {
+			t.Errorf("direct %d, joins %d→%d, channel connections %d→%d; want the station left alone",
+				station.direct.Load(), joins, station.joins.Load(), accepted, station.accepted.Load())
+		}
+		if got := channelFilesIn(t, dir); !maps.Equal(got, before) {
+			t.Errorf("channel files changed:\n%q\nwant\n%q", got, before)
+		}
+	})
+
+	t.Run("a machine that never joined stays on the direct connection when the station refuses the join", func(t *testing.T) {
+		for _, tc := range []struct {
+			status int
+			log    string
+		}{
+			{http.StatusNotFound, "station has no channel (HTTP 404); staying on the direct connection until the station is upgraded"},
+			{http.StatusMethodNotAllowed, "station has no channel (HTTP 405); staying on the direct connection until the station is upgraded"},
+			{http.StatusConflict, "another key is already registered for this machine (station refused: {\"detail\":\"refused\"}); the station marks this machine. " +
+				"Staying on the direct connection; reinstall this machine with a fresh install command"},
+		} {
+			t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
+				station := newFakeStation(t, http.NotFoundHandler())
+				station.joinStatus = tc.status
+				home := plainTempDir(t)
+				logs := &logLines{}
+
+				if ch := startWarden(t, station.srv.URL, home, logs); ch != nil || memberChannel != nil {
+					t.Fatalf("setup = %+v, memberChannel = %+v; want the direct connection", ch, memberChannel)
 				}
-				want := []string{"[ocwarden] channel: the Owner removed this machine's channel key; not creating a new one under the old credential. " +
-					"Staying on the direct connection; to rejoin, reinstall the warden on this machine (ocwarden install with a fresh install command)"}
-				if got := logs.get(); !slices.Equal(got, want) {
-					t.Errorf("logs = %q, want %q", got, want)
+				if got, want := logs.get(), []string{"[ocwarden] channel: " + tc.log}; !slices.Equal(got, want) {
+					t.Errorf("logs =\n%q\nwant\n%q", got, want)
+				}
+				if got := memberBase(Config{Base: station.srv.URL}); got != station.srv.URL {
+					t.Errorf("members are pointed at %q, want the station %q", got, station.srv.URL)
+				}
+				code, body, err := wardenGet(station.srv.URL + "/api/machines/heartbeat")
+				if err != nil || code != http.StatusTeapot || body != "direct path used\n" {
+					t.Errorf("warden request: %d %q %v, want the station's direct answer", code, body, err)
+				}
+				if station.direct.Load() != 1 || station.joins.Load() != 1 || station.accepted.Load() != 0 {
+					t.Errorf("direct %d, joins %d, channel connections %d; want 1, 1, 0",
+						station.direct.Load(), station.joins.Load(), station.accepted.Load())
+				}
+				if _, err := os.Stat(filepath.Join(wardenDirOf(home), channelRevokedFile)); !errors.Is(err, fs.ErrNotExist) {
+					t.Errorf("removed-key mark: %v, want none", err)
 				}
 			})
 		}
 	})
+}
+
+// assertWardenHeldOffline sends a request carrying the warden's credential
+// through each of the warden's clients and wants every one to fail with down.
+func assertWardenHeldOffline(t *testing.T, base, down string) {
+	t.Helper()
+	for _, c := range []struct {
+		path   string
+		client *http.Client
+	}{
+		{"/api/machines/heartbeat", &http.Client{Timeout: 10 * time.Second}},
+		{"/api/version", selfUpdateRequestClient},
+		{"/api/warden/binary", selfUpdateDownloadClient},
+		{"/api/events", newSSEClient()},
+	} {
+		url := base + c.path
+		req, _ := http.NewRequest("GET", url, nil)
+		req.Header.Set("Authorization", "Bearer "+testWardenToken)
+		resp, err := c.client.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			t.Errorf("GET %s got %d, want no connection", c.path, resp.StatusCode)
+			continue
+		}
+		if err.Error() != `Get "`+url+`": `+down {
+			t.Errorf("GET %s: %v, want %q", c.path, err, down)
+		}
+	}
 }
 
 // channelFilesIn maps each channel file in dir (the port file aside) to its
@@ -929,22 +1145,34 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 			t.Errorf("removed-key mark content: %v", err)
 		}
 
+		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
 		ch.entry.close()
-		if again := startWarden(t, station.srv.URL, home, logs); again != nil {
-			t.Errorf("after a restart: setup = %+v, want the direct connection", again)
+		station.refuse.Store(false)
+		accepted = station.accepted.Load()
+		again := startWarden(t, station.srv.URL, home, logs)
+		if again == nil || again.entry == nil || memberChannel != again {
+			t.Fatalf("after a restart: setup = %+v, memberChannel = %+v; want the warden held offline with a local entry", again, memberChannel)
 		}
 		if _, err := os.Stat(filepath.Join(dir, channelKeyFile)); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("a new key was minted under the old credential: %v", err)
 		}
-		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+		assertWardenHeldOffline(t, station.srv.URL, removed)
+		if station.accepted.Load() != accepted || station.direct.Load() != 0 || station.joins.Load() != 1 {
+			t.Errorf("after a restart: channel connections %d→%d, direct %d, joins %d; want no new connection and the one first join",
+				accepted, station.accepted.Load(), station.direct.Load(), station.joins.Load())
+		}
 		want := []string{
 			"[ocwarden] channel: joined; station key remembered in " + dir + "/channel-server.pub",
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
 			"[ocwarden] channel: the station refused this machine's channel key: the Owner removed it. " +
-				"This warden no longer reaches the station; after a restart it uses the direct connection if the station still accepts one (enforce mode off). " +
-				"To rejoin, get a new install command in the console (Monitor › this machine › Install) and run it on this machine; it joins with a new key",
-			"[ocwarden] channel: the Owner removed this machine's channel key; not creating a new one under the old credential. " +
-				"Staying on the direct connection; to rejoin, reinstall the warden on this machine (ocwarden install with a fresh install command)",
+				"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
+				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) and run it on this machine; it joins with a new key",
+			"[ocwarden] channel: the Owner removed this machine's channel key, so this warden stays offline: " +
+				"it connects to the station neither directly nor through the channel and sends it no credential. " +
+				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
+				"and run it on this machine; it joins with a new key",
+			"[ocwarden] channel: local entry http://127.0.0.1:" + port +
+				"; members started now connect to it, and it sends nothing to the station while this warden is offline",
 		}
 		if got := logs.get(); !slices.Equal(got, want) {
 			t.Errorf("logs =\n%q\nwant\n%q", got, want)
@@ -1091,8 +1319,8 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		want := []string{
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
 			"[ocwarden] channel: the station refused this machine's channel key: the Owner removed it. " +
-				"This warden no longer reaches the station; after a restart it uses the direct connection if the station still accepts one (enforce mode off). " +
-				"To rejoin, get a new install command in the console (Monitor › this machine › Install) and run it on this machine; it joins with a new key",
+				"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
+				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) and run it on this machine; it joins with a new key",
 			"[ocwarden] channel: could not set the removed key aside: open " + mark + ": no such file or directory",
 		}
 		if got := logs.get(); !slices.Equal(got, want) {
