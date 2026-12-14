@@ -14,13 +14,16 @@ import (
 	"encoding/pem"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -42,6 +45,13 @@ func newFakeJoinStation(t *testing.T, answer string) *fakeJoinStation {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return newFakeJoinStationWithKey(t, answer, k)
+}
+
+// newFakeJoinStationWithKey presents k, so the join can be followed by the
+// channel of a fakeStation holding the same identity key.
+func newFakeJoinStationWithKey(t *testing.T, answer string, k *ecdsa.PrivateKey) *fakeJoinStation {
+	t.Helper()
 	cert, err := selfSignedCert(k)
 	if err != nil {
 		t.Fatal(err)
@@ -287,10 +297,8 @@ func countJoinDials(t *testing.T) *int {
 	return &n
 }
 
-// preflightLog is what the install prints before the join on this test's
-// host: HOME=home, station https://station.example, claude at claude ("" =
-// none found).
-func preflightLog(t *testing.T, home, claude string) string {
+// testExe is the path the install copies itself from: this test binary.
+func testExe(t *testing.T) string {
 	t.Helper()
 	exe, err := os.Executable()
 	if err != nil {
@@ -299,9 +307,17 @@ func preflightLog(t *testing.T, home, claude string) string {
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
 	}
-	agentURL := "https://station.example/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
+	return exe
+}
+
+// preflightLog is what the install prints before the join on this test's
+// host: HOME=home, station base, claude at claude ("" = none found).
+func preflightLog(t *testing.T, base, home, claude string) string {
+	t.Helper()
+	exe := testExe(t)
+	agentURL := base + "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
 	if runtime.GOOS == "linux" {
-		log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=https://station.example OC_ID=<derive-from-token-sub>\n" +
+		log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=" + base + " OC_ID=<derive-from-token-sub>\n" +
 			"[ocwarden install] targets:  TOKFILE=" + home + "/.officraft/warden/exec-warden.tok UNIT=" + home + "/.config/systemd/user/com.officraft.ocwarden.service BIN=" + home + "/.officraft/warden/ocwarden SRC=" + exe + "\n" +
 			"[ocwarden install] ocagent:  DOWNLOAD " + agentURL + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n"
 		if claude != "" {
@@ -311,7 +327,7 @@ func preflightLog(t *testing.T, home, claude string) string {
 		}
 		return log
 	}
-	log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=https://station.example OC_ID=<derive-from-token-sub>\n" +
+	log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=" + base + " OC_ID=<derive-from-token-sub>\n" +
 		"[ocwarden install] targets:  TOKFILE=" + home + "/.officraft/warden/exec-warden.tok PLIST=" + home + "/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=" + home + "/.officraft/warden/ocwarden SRC=" + exe + "\n" +
 		"[ocwarden install] ocagent:  DOWNLOAD " + agentURL + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n"
 	if claude != "" {
@@ -339,7 +355,7 @@ func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Errorf("the station received no join; install printed %q", out.String())
 	}
-	want := preflightLog(t, home, "/opt/claude") +
+	want := preflightLog(t, "https://station.example", home, "/opt/claude") +
 		"[ocwarden install] FATAL: joining the station failed: the station answered no usable credential\n" +
 		"[ocwarden install] Get a fresh install command from the console (Monitor › Machines) and run it again; a join code works once, for 10 minutes.\n"
 	if rc != 1 || out.String() != want {
@@ -356,14 +372,14 @@ func TestInstallOnAMachineWithoutClaudeOrCodexKeepsTheJoinCodeAndRegistersNothin
 	var out strings.Builder
 	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
 
-	want := preflightLog(t, home, "") +
+	want := preflightLog(t, "https://station.example", home, "") +
 		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
-		"[ocwarden install] FATAL: runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):\n" +
+		"[ocwarden install] FATAL: runtime_bin_unresolved: install one of them and run it once to sign in:\n" +
 		"[ocwarden install] FATAL:   Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (then sign in: claude)\n" +
 		"[ocwarden install] FATAL:   Codex:       curl -fsSL https://chatgpt.com/codex/install.sh | sh   (then sign in: codex)\n" +
 		"[ocwarden install] FATAL:   already installed elsewhere? set OC_CLAUDE_BIN or OC_CODEX_BIN to its absolute path\n" +
-		"[ocwarden install] FATAL: runtime_bin_unresolved: install Claude Code or Codex, or set OC_CLAUDE_BIN/OC_CODEX_BIN (re-run is safe — idempotent)\n" +
-		"[ocwarden install] The join code in this command was NOT used and this machine registered nothing with the station: once the problem above is fixed, run the same command again (it works until 10 minutes after it was generated) or get a fresh one from the console (Monitor › Machines).\n"
+		"[ocwarden install] FATAL: runtime_bin_unresolved: install Claude Code or Codex, or set OC_CLAUDE_BIN/OC_CODEX_BIN\n" +
+		"[ocwarden install] The join code in this command was NOT used and this machine registered nothing with the station: once the problem above is fixed, run the same command again (it works until 10 minutes after it was generated, unless the station restarts before then) or get a fresh one from the console (Monitor › Machines).\n"
 	if rc != 1 || out.String() != want {
 		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
 	}
@@ -392,7 +408,7 @@ func TestInstallThatFailsAfterJoiningSaysTheMachineJoinedAndTheCodeIsSpent(t *te
 	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
 		t.Errorf("station received %q", body)
 	}
-	want := preflightLog(t, home, "/opt/claude") +
+	want := preflightLog(t, "https://station.example", home, "/opt/claude") +
 		"[ocwarden install] joined the station as machine m-new; station key remembered in " + home + "/.officraft/warden/channel-server.pub\n" +
 		"[ocwarden install] FATAL: mkdir bin dir " + home + "/.officraft/warden: read-only file system\n" +
 		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
@@ -410,4 +426,166 @@ func hostnameForTest(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return h
+}
+
+// joinedInstallHost is a host the whole install succeeds on: claude at
+// /opt/claude, the service manager starts the warden and it stays up. Its
+// ocagent getter goes to the station directly, like the real host seam's.
+func joinedInstallHost(t *testing.T, home string) *sysRecorder {
+	t.Helper()
+	sys := newSysRecorder()
+	exe := testExe(t)
+	sys.files[exe] = "OCWARDEN-BYTES"
+	sys.files[filepath.Join(filepath.Dir(exe), "officraft")] = "ANCHOR-BYTES"
+	uid := strconv.Itoa(os.Getuid())
+	if runtime.GOOS == "linux" {
+		m := newFakeUserManager(sys)
+		m.unitDir, m.runtimeDir, m.uid, m.linger = home+"/.config/systemd/user", "/run/user/"+uid, uid, true
+	} else {
+		target := "gui/" + uid + "/com.officraft.ocwarden"
+		sys.run = func(argv string, nth int) (string, error) {
+			if argv == "launchctl print "+target && nth == 0 {
+				return "", errors.New("Could not find service in domain")
+			}
+			return "\tpid = 4242\n", nil
+		}
+	}
+	prev := newHostSeam
+	newHostSeam = func() hostSeam {
+		return hostSeam{
+			sys:          sys.ops(),
+			versionProbe: func(string, string, string) error { return nil },
+			findClaude:   func(func(string) string) string { return "/opt/claude" },
+			findCodex:    func(func(string) string) string { return "" },
+			agentGet: func(base, token string) getter {
+				return httpGetter(&http.Client{Timeout: 5 * time.Second}, base, token)
+			},
+			agentProbe: func(string) error { return nil },
+		}
+	}
+	t.Cleanup(func() { newHostSeam = prev })
+	return sys
+}
+
+func TestInstallWithAJoinCodeInstallsWithTheJoinedCredentialAndFetchesOcagentThroughTheChannel(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	station := newFakeStation(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		via := "direct"
+		if r.TLS != nil && len(r.TLS.PeerCertificates) == 1 {
+			via = "channel"
+		}
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization")+" via "+via)
+		mu.Unlock()
+		_, _ = io.WriteString(w, "OCAGENT-BYTES")
+	}))
+	join := newFakeJoinStationWithKey(t, `{"token":"tok-new","machine_id":"m-new"}`, station.key)
+	home := t.TempDir()
+	sys := joinedInstallHost(t, home)
+	env := func(k string) string { return map[string]string{"HOME": home}[k] }
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force", "--base", station.srv.URL, "--server-key", hex.EncodeToString(digestOf(station.spki)), "--join-code", "code-123"}, env, &out)
+
+	if body := <-join.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
+		t.Errorf("station received %q", body)
+	}
+	w := home + "/.officraft/warden"
+	agentPath := "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
+	service := "[ocwarden install] plist rendered + lint-clean: " + home + "/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
+		"[ocwarden install] bootstrapped + kickstarted com.officraft.ocwarden (exact label; python warden untouched)\n" +
+		"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
+		"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4242 held >=6s). Logs: " + w + "/log/ocwarden.{out,err}.log\n"
+	if runtime.GOOS == "linux" {
+		service = "[ocwarden install] unit rendered: " + home + "/.config/systemd/user/com.officraft.ocwarden.service\n" +
+			"[ocwarden install] enabled + restarted com.officraft.ocwarden.service (exact unit)\n" +
+			"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
+			"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). Logs: " + w + "/log/ocwarden.{out,err}.log\n"
+	}
+	want := preflightLog(t, station.srv.URL, home, "/opt/claude") +
+		"[ocwarden install] joined the station as machine m-new; station key remembered in " + w + "/channel-server.pub\n" +
+		"[ocwarden install] installed binary (0755): " + w + "/ocwarden\n" +
+		"[ocwarden install] installed fixed identity anchor (0755): " + w + "/officraft\n" +
+		"[ocwarden install] downloading ocagent from " + station.srv.URL + agentPath + " ...\n" +
+		"[ocwarden install] installed ocagent (0755): " + w + "/ocagent\n" +
+		"[ocwarden install] wrote tokfile (0600): " + w + "/exec-warden.tok\n" +
+		service
+	if rc != 0 || out.String() != want {
+		t.Errorf("install: want rc 0 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+	if got := sys.files[w+"/exec-warden.tok"]; got != "tok-new" || sys.perms[w+"/exec-warden.tok"] != 0o600 {
+		t.Errorf("tokfile holds %q (mode %o), want the credential the join answered, tok-new, mode 600", got, sys.perms[w+"/exec-warden.tok"])
+	}
+	if got := sys.files[w+"/ocagent"]; got != "OCAGENT-BYTES" {
+		t.Errorf("installed ocagent holds %q, want the station's OCAGENT-BYTES", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"GET " + agentPath + " Bearer tok-new via channel"}; !slices.Equal(seen, want) {
+		t.Errorf("station served %q, want %q", seen, want)
+	}
+	if n := station.direct.Load(); n != 0 {
+		t.Errorf("%d request(s) reached the station directly", n)
+	}
+}
+
+func TestInstallThatCannotOpenTheChannelAfterJoiningSaysWhyAndThatTheMachineJoined(t *testing.T) {
+	st := newFakeJoinStation(t, `{"token":"tok-new","machine_id":"m-new"}`)
+	sys := joinInstallSeam(t, "/opt/claude")
+	prev := loadJoinedChannelState
+	loadJoinedChannelState = func(dir string) (*channelState, error) {
+		return nil, errors.New("open " + dir + "/channel-client.key: input/output error")
+	}
+	t.Cleanup(func() { loadJoinedChannelState = prev })
+	home := t.TempDir()
+	env := func(k string) string { return map[string]string{"HOME": home}[k] }
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
+
+	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
+		t.Errorf("station received %q", body)
+	}
+	want := preflightLog(t, "https://station.example", home, "/opt/claude") +
+		"[ocwarden install] joined the station as machine m-new; station key remembered in " + home + "/.officraft/warden/channel-server.pub\n" +
+		"[ocwarden install] FATAL: cannot open the encrypted channel after joining: open " + home + "/.officraft/warden/channel-client.key: input/output error\n" +
+		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
+		"The install stopped at the error above, so the warden may not be running. " +
+		"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu) and run it; it replaces this key with a new one.\n"
+	if rc != 1 || out.String() != want {
+		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+	if len(sys.files) != 0 {
+		t.Errorf("the install wrote %v without a channel to fetch ocagent through", slices.Sorted(maps.Keys(sys.files)))
+	}
+}
+
+func TestJoinedChannelTransportSaysWhyItCannotBuildTheDialer(t *testing.T) {
+	_, err := joinedChannelTransport("ftp://station.example", t.TempDir())
+	if err == nil || err.Error() != `station base "ftp://station.example": no http(s) scheme` {
+		t.Errorf("err = %v, want the dialer's own reason", err)
+	}
+}
+
+func TestInstallWithoutAJoinCodeChecksTheMachineBeforeTouchingIt(t *testing.T) {
+	sys := joinInstallSeam(t, "")
+	home := t.TempDir()
+	env := func(k string) string {
+		return map[string]string{"HOME": home, "OC_BASE": "https://station.example", "OC_TOKEN": jwtWardenOne}[k]
+	}
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force"}, env, &out)
+
+	want := preflightLog(t, "https://station.example", home, "") +
+		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
+		"[ocwarden install] FATAL: runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):\n" +
+		"[ocwarden install] FATAL:   Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (then sign in: claude)\n" +
+		"[ocwarden install] FATAL:   Codex:       curl -fsSL https://chatgpt.com/codex/install.sh | sh   (then sign in: codex)\n" +
+		"[ocwarden install] FATAL:   already installed elsewhere? set OC_CLAUDE_BIN or OC_CODEX_BIN to its absolute path\n" +
+		"[ocwarden install] FATAL: runtime_bin_unresolved: install Claude Code or Codex, or set OC_CLAUDE_BIN/OC_CODEX_BIN (re-run is safe — idempotent)\n"
+	if rc != 1 || out.String() != want {
+		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+	if len(sys.calls) != 0 {
+		t.Errorf("the refused install touched the host: %v", sys.calls)
+	}
 }

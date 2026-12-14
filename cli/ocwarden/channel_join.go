@@ -283,8 +283,9 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 	}
 	i, p, ok := newInstall(baseEnv, out, true, false)
 	if ok {
+		i.joining = true
 		if err := i.preflight(&p); err != nil {
-			i.errf("%v (re-run is safe — idempotent)", err)
+			i.errf("%v", err)
 			ok = false
 		}
 	}
@@ -300,16 +301,8 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 		return 1
 	}
 	fmt.Fprintf(out, "[ocwarden install] joined the station as machine %s; station key remembered in %s\n", res.MachineID, filepath.Join(dir, channelServerFile))
-	st, err := loadChannelState(dir)
-	var agentTransport http.RoundTripper
-	if err == nil {
-		if d, derr := newChannelDialer(base, st, nil); derr == nil {
-			t := &http.Transport{}
-			d.route(t)
-			agentTransport = t
-		}
-	}
-	if agentTransport == nil {
+	agentTransport, err := joinedChannelTransport(base, dir)
+	if err != nil {
 		fmt.Fprintf(out, "[ocwarden install] FATAL: cannot open the encrypted channel after joining: %v\n", err)
 		fmt.Fprintf(out, joinedButNotInstalledMsg+"\n", res.MachineID)
 		return 1
@@ -324,8 +317,26 @@ func installWithJoin(env func(string) string, out io.Writer, a installArgs) int 
 	return 0
 }
 
+// loadJoinedChannelState is a seam for tests: right after a join wrote them,
+// the channel files fail to load only on a broken disk.
+var loadJoinedChannelState = loadChannelState
+
+func joinedChannelTransport(base, dir string) (http.RoundTripper, error) {
+	st, err := loadJoinedChannelState(dir)
+	if err != nil {
+		return nil, err
+	}
+	d, err := newChannelDialer(base, st, nil)
+	if err != nil {
+		return nil, err
+	}
+	t := &http.Transport{}
+	d.route(t)
+	return t, nil
+}
+
 const joinCodeUnusedMsg = "[ocwarden install] The join code in this command was NOT used and this machine registered nothing with the station: " +
-	"once the problem above is fixed, run the same command again (it works until 10 minutes after it was generated) or get a fresh one from the console (Monitor › Machines)."
+	"once the problem above is fixed, run the same command again (it works until 10 minutes after it was generated, unless the station restarts before then) or get a fresh one from the console (Monitor › Machines)."
 
 const joinedButNotInstalledMsg = "[ocwarden install] This machine HAS joined the station as machine %s: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
 	"The install stopped at the error above, so the warden may not be running. " +

@@ -2403,8 +2403,4 @@ func TestRunInstall(t *testing.T) {
 	})
 }
 
-func TestInstallCmd(t *testing.T) {
-	t.Skip("the entry point builds its effects from newHostSeam(), which this package binds to realHostSeam — calling it from a test binary is a deliberate os.Exit(1) (TestRealHostSeam) that would take the whole test process with it")
-}
-
 const installTestAgentBinaryPath = "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH

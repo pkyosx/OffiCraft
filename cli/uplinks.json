@@ -1452,6 +1452,13 @@
       "seam_reason": "routes the installer's ocagent download through the channel; that GET carries no body."
     },
     {
+      "id": "ocwarden-channel-join-transport-hop",
+      "source": "cli/ocwarden/channel_join.go",
+      "callsite": "agentTransport, err := joinedChannelTransport(base, dir)",
+      "kind": "seam",
+      "seam_reason": "hop to ocwarden-channel-join-route-agent: builds the transport the ocagent download rides; sends nothing itself."
+    },
+    {
       "id": "ocwarden-channel-join-install-hop",
       "source": "cli/ocwarden/channel_join.go",
       "callsite": "if err := i.installSteps(p); err != nil {",
