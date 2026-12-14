@@ -265,7 +265,7 @@ describe("ChannelPanel machine removal", () => {
     fireEvent.click(within(row).getByRole("button", { name: "移除" }));
     const dialog = utils.getByTestId("channel-key-remove-confirm");
     expect(within(dialog).getByText("移除這個裝置？").nextElementSibling?.textContent).toBe(
-      "移除後，這台機器的 warden 和在上面執行的成員用這把金鑰送出的新請求都會被拒絕；但它們已經開著的即時連線，server 不會主動關掉，也沒有時間上限。要確定這台機器斷開，移除後請重新啟動 server。要讓這台機器回來：在「監控」打開這台機器的「安裝」，到那台機器執行新的安裝指令，它會用新的金鑰重新加入（強制模式開著時也可以）。",
+      "移除後，這台機器的 warden 和在上面執行的成員用這把金鑰送出的新請求都會被拒絕；但它們已經開著的即時連線，server 不會主動關掉，也沒有時間上限，重新啟動 server 才會關掉。這些連線結束後，這台機器的 warden 會保持離線，直到重新安裝。強制模式開著時，這台機器連不進來；強制模式關閉時，拿著這台機器憑證的人仍可用直接連線連進來：要擋下，請開啟強制模式，或在這台機器上沒有成員在線時，到「監控」刪除這台機器。要讓這台機器回來：在「監控」打開這台機器的「安裝」，到那台機器執行新的安裝指令，它會用新的金鑰重新加入（強制模式開著時也可以）。",
     );
     vi.mocked(api.getChannelStatus).mockResolvedValue(removed);
     fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
@@ -293,7 +293,7 @@ describe("ChannelPanel machine removal under English", () => {
       fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
       const dialog = utils.getByTestId("channel-key-remove-confirm");
       expect(within(dialog).getByText("Remove this device?").nextElementSibling?.textContent).toBe(
-        "The server refuses every new request this machine's warden and members send with its key, but it does not close the live connections they already have open, and there is no time limit on them. To be sure the machine is cut off, restart the server afterwards. To bring the machine back: in Monitor open that machine's Install and run the new install command on that machine; it joins again with a new key (this also works while enforce mode is on).",
+        "The server refuses every new request this machine's warden and members send with its key, but it does not close the live connections they already have open, and there is no time limit on them; restarting the server closes them. Once they end, the machine's warden stays offline until it is reinstalled. While enforce mode is on, the machine cannot connect; while it is off, someone holding this machine's credential can still connect directly: to keep them out, turn on enforce mode, or delete the machine in Monitor while no member is online on it. To bring the machine back: in Monitor open that machine's Install and run the new install command on that machine; it joins again with a new key (this also works while enforce mode is on).",
       );
     } finally {
       window.localStorage.removeItem("oc.language");
