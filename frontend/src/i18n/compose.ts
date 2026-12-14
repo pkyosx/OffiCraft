@@ -239,9 +239,13 @@ export interface Messages {
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
   // ── account security › encrypted channel ──
-  channelJoined: (machines: number, browsers: number) => string;
-  /** Short form for the account-security menu row. */
-  channelRowSub: (machines: number, browsers: number, enforce: boolean) => string;
+  /** The panel and the account-security menu row say it the same way. */
+  channelEnforceState: (on: boolean) => string;
+  channelBrowserState: (viaChannel: boolean) => string;
+  channelUnmigratedMachine: (name: string, conflict: boolean) => string;
+  channelAskAssistant: (assistant: string) => string;
+  channelAskSent: (assistant: string) => string;
+  channelAskAlreadySent: (assistant: string) => string;
   // ── diff ──
   diffTooLarge: (lines: number) => string;
 }
@@ -287,12 +291,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   const prof = t.profile;
   const diff = t.diff;
   const ch = t.channel;
-  const channelJoinedText = (machines: number, browsers: number): string => {
-    const parts: string[] = [];
-    if (machines > 0) parts.push(`${num(machines)} ${machines === 1 ? ch.joinedMachineUnit : ch.joinedMachinesUnit}`);
-    if (browsers > 0) parts.push(`${num(browsers)} ${browsers === 1 ? ch.joinedBrowserUnit : ch.joinedBrowsersUnit}`);
-    return parts.length === 0 ? ch.joinedNone : `${ch.joinedLead}${parts.join(listSep)}`;
-  };
   // The list separator between two codes: a join, not vocabulary.
   const listSep = language === "zh" ? "、" : ", ";
   const num = (n: number) => n.toLocaleString("en-US");
@@ -859,9 +857,13 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
-    channelJoined: (machines, browsers) => channelJoinedText(machines, browsers),
-    channelRowSub: (machines, browsers, enforce) =>
-      `${channelJoinedText(machines, browsers)} · ${enforce ? ch.rowLegacyRefused : ch.rowLegacyAccepted}`,
+    channelEnforceState: (on) => `${ch.enforceStateLead}${sp}${on ? ch.enforceStateOn : ch.enforceStateOff}`,
+    channelBrowserState: (via) => `${ch.browserStateLead}${sp}${via ? ch.browserStateVia : ch.browserStateDirect}`,
+    channelUnmigratedMachine: (name, conflict) =>
+      `${ch.kindMachine} · ${name}${ch.unmigratedReasonLead}${conflict ? ch.unmigratedConflict : ch.unmigratedNotJoined}${ch.unmigratedReasonTail}`,
+    channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
+    channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentTail}`,
+    channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,
   };
   return messages;
 }

@@ -21,6 +21,7 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
+  ChannelMigrationAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -3404,6 +3405,7 @@ const mockChannelStatus: WireChannelStatus = {
   unmigrated_members: [],
   machines: [],
 };
+let mockChannelAskSent = false;
 
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
   { key_id: "k-a1b2c3d4e5f60718", created_ts: 0, is_signing: true },
@@ -7242,7 +7244,17 @@ const mockApiImpl = {
   },
 
   async enableChannelEnforce(): Promise<void> {
+    if (!mockChannelStatus.migration_complete) {
+      throw mockApiError("http 409 for POST /api/channel/enforce", 409, "enforce mode can be turned on once everything has moved to the encrypted channel");
+    }
     mockChannelStatus.enforce = true;
+  },
+
+  async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
+    if (mockChannelStatus.migration_complete) return "not_needed";
+    if (mockChannelAskSent) return "already_sent";
+    mockChannelAskSent = true;
+    return "sent";
   },
 
   async registerBrowserChannelKey(): Promise<BrowserChannelKeyView> {

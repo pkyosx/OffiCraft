@@ -1172,6 +1172,10 @@ export interface ChannelStatusView {
   legacyMemberIds: string[];
 }
 
+/** What POST /api/channel/migration/ask-assistant did; an outcome this build
+ * does not know stays as the server wrote it. */
+export type ChannelMigrationAskOutcome = "sent" | "already_sent" | "not_needed" | (string & {});
+
 export interface BrowserChannelKeyView {
   keyId: string;
   /** Base64 DER SubjectPublicKeyInfo of the server identity key, pinned in full. */

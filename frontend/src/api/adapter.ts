@@ -26,6 +26,7 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
+  ChannelMigrationAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -3149,6 +3150,10 @@ export interface Api {
    * through the channel). Every older credential dies, this session's too: the
    * implementation stores the fresh owner token it answers. There is no off. */
   enableChannelEnforce(): Promise<void>;
+  /** POST /api/channel/migration/ask-assistant — ask the assistant to help
+   * move what is left onto the channel (owner only). Rejects with the 409
+   * ApiError when the roster has no assistant. */
+  askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome>;
   /** POST /api/channel/browser-key — register this browser's channel key
    * (owner login) and learn the server identity key to pin. */
   registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView>;

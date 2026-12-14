@@ -148,8 +148,6 @@ export function ProfileDropdown({
   // exact opposite of the truth, on every fresh mount of the menu.
   const [mfaEnrolled, setMfaEnrolled] = useState<boolean | null>(null);
   const channelStatus = useChannelStatusContext();
-  const channelRowSub = (s: NonNullable<typeof channelStatus>) =>
-    s.enforce ? t.channel.rowLegacyRefused : t.channel.rowLegacyAccepted;
   // The ship-dark rollout flag. null = not read yet (same "never fabricate a
   // default" rule as mfaEnrolled): claiming the feature is unavailable when we
   // simply have not asked would hide a button the owner does have.
@@ -557,7 +555,7 @@ export function ProfileDropdown({
 
           <button type="button" className="profile-dd__row" data-testid="profile-channel-row" onClick={() => setView("channel")}>
             <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
-            <span className="profile-dd__row-body"><span className="profile-dd__row-title">{t.channel.menuTitle}</span><span className="profile-dd__row-sub">{channelStatus === null ? "" : channelRowSub(channelStatus)}</span></span>
+            <span className="profile-dd__row-body"><span className="profile-dd__row-title">{t.channel.menuTitle}</span><span className="profile-dd__row-sub">{channelStatus === null ? "" : msg.channelEnforceState(channelStatus.enforce)}</span></span>
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
         </>

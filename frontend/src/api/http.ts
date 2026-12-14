@@ -32,6 +32,7 @@ import type {
   BackupHealthView,
   SigningKeyView,
   ChannelStatusView,
+  ChannelMigrationAskOutcome,
   BrowserChannelKeyView,
   SecretView,
   PasskeyView,
@@ -2783,6 +2784,10 @@ export const httpApi: Api = {
     // The token this session was using stopped verifying the moment this
     // returned; without the swap the next request logs the owner out.
     setToken(wire.token);
+  },
+
+  async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
+    return unwrap(await client.POST("/api/channel/migration/ask-assistant")).outcome;
   },
 
   async registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView> {

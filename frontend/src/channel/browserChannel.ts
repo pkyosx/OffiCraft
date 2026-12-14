@@ -143,16 +143,9 @@ export async function forgetThisBrowser(): Promise<void> {
   await askWorker({ type: "reload-key" }).catch(() => undefined);
 }
 
-/** Leaves the channel: this browser forgets its key and pin and reloads. The
- * key stays registered on the server, where nothing can use it without the
- * private key dropped here. */
-export async function leaveThisBrowser(): Promise<void> {
-  await forgetThisBrowser();
-  window.location.reload();
-}
-
 /** Leaves the channel when it cannot carry any request (the full-page
- * refusal); the same as leaveThisBrowser without the reload. */
+ * refusal). The key stays registered on the server, where nothing can use it
+ * without the private key dropped here. */
 export async function leaveBrokenChannel(): Promise<void> {
   await forgetThisBrowser();
 }

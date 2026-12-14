@@ -1,27 +1,46 @@
-import { useState } from "react";
-import { serverMessageOf } from "../api/errors";
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, serverMessageOf } from "../api/errors";
 import { useI18n } from "../i18n";
 import { api } from "../api";
+import { browserChannelState, CHANNEL_STATE_EVENT } from "../channel/browserChannel";
 import { useChannelStatus } from "../hooks/useChannelStatus";
 import { useActorName } from "../hooks/useActorName";
 import { ConfirmModal } from "./ConfirmModal";
-import { BrowserChannelState } from "./BrowserChannelState";
 import "./profile-dropdown.css";
 
-/** 頭像選單 › 帳號安全 › 加密通道: state, joined devices, members still on
- * the old connection, enforce on.
+// The member the server asks for help (seedMiraID in ocserverd); the name on
+// the button is whatever the roster calls it.
+const ASSISTANT_ID = "mira";
+
+/** Whether this browser's requests go through the channel, as its service
+ * worker says; null until it has answered. */
+function useBrowserViaChannel(): boolean | null {
+  const [via, setVia] = useState<boolean | null>(null);
+  const refresh = useCallback(() => {
+    void browserChannelState().then((st) => setVia(st.state === "active"));
+  }, []);
+  useEffect(() => {
+    refresh();
+    window.addEventListener(CHANNEL_STATE_EVENT, refresh);
+    return () => window.removeEventListener(CHANNEL_STATE_EVENT, refresh);
+  }, [refresh]);
+  return via;
+}
+
+/** 頭像選單 › 帳號安全 › 加密通道: one status line and at most one button.
  * There is deliberately no "off": that is only the server host's CLI. */
 export function ChannelPanel() {
-  const { t } = useI18n();
+  const { t, msg } = useI18n();
   const c = t.channel;
   const { status, error, refresh } = useChannelStatus();
+  const via = useBrowserViaChannel();
   const name = useActorName();
+  const assistant = name(ASSISTANT_ID);
   const [confirmEnforce, setConfirmEnforce] = useState(false);
   const [enforcing, setEnforcing] = useState(false);
   const [enforceError, setEnforceError] = useState("");
-
-  const notJoined = (status?.unmigratedMachines ?? []).map((m) => m.machineId);
-  const legacy = status?.legacyMemberIds ?? [];
+  const [asking, setAsking] = useState(false);
+  const [askResult, setAskResult] = useState("");
 
   async function handleEnforce() {
     setEnforcing(true);
@@ -31,9 +50,33 @@ export function ChannelPanel() {
       setConfirmEnforce(false);
       await refresh();
     } catch (err) {
-      setEnforceError(serverMessageOf(err) || c.enforceFailed);
+      if (err instanceof ApiError && err.status === 409) {
+        // Something left the channel since the status was read: show what.
+        setConfirmEnforce(false);
+        await refresh();
+      } else {
+        setEnforceError(serverMessageOf(err) || c.enforceFailed);
+      }
     } finally {
       setEnforcing(false);
+    }
+  }
+
+  async function handleAsk() {
+    setAsking(true);
+    setAskResult("");
+    try {
+      const outcome = await api.askChannelMigrationAssistant();
+      if (outcome === "not_needed") {
+        setAskResult(c.askNotNeeded);
+        await refresh();
+      } else {
+        setAskResult(outcome === "already_sent" ? msg.channelAskAlreadySent(assistant) : msg.channelAskSent(assistant));
+      }
+    } catch (err) {
+      setAskResult(err instanceof ApiError && err.status === 409 ? c.askNoAssistant : `${c.askFailed}${serverMessageOf(err)}`);
+    } finally {
+      setAsking(false);
     }
   }
 
@@ -48,22 +91,53 @@ export function ChannelPanel() {
     ) : null;
   }
 
+  const unmigrated = !status.enforce && status.channelAvailable && !status.migrationComplete;
   return (
     <>
-      <BrowserChannelState enforce={status.enforce} />
       <div className="profile-dd__form" data-testid="channel-state">
-        <div className="profile-dd__field-label">{status.enforce ? c.legacyRefused : c.legacyAccepted}</div>
-        {!status.channelAvailable && <div className="profile-dd__hint">{c.channelDisabled}</div>}
+        <div className="profile-dd__field-label">
+          {via !== null && <span data-testid="channel-state-browser">{msg.channelBrowserState(via)}</span>}
+          {via !== null && " · "}
+          <span data-testid="channel-state-enforce">{msg.channelEnforceState(status.enforce)}</span>
+        </div>
       </div>
 
-      <div className="profile-dd__form">
-        <div className="profile-dd__field-label">{c.legacyMembersTitle}</div>
-        <div className="profile-dd__hint">{legacy.length === 0 ? c.legacyMembersNone : legacy.map(name).join(", ")}</div>
-      </div>
+      {!status.enforce && !status.channelAvailable && (
+        <div className="profile-dd__form">
+          <div className="profile-dd__hint">{c.channelDisabled}</div>
+        </div>
+      )}
 
-      <div className="profile-dd__form">
-        <div className="profile-dd__field-label">{c.enforceTitle}</div>
-        {!status.enforce && status.channelAvailable && (
+      {unmigrated && (
+        <div className="profile-dd__form" data-testid="channel-unmigrated">
+          <div className="profile-dd__hint">{c.unmigratedTitle}</div>
+          <ul className="profile-dd__hint" data-testid="channel-unmigrated-list">
+            {status.unmigratedMachines.map((x) => (
+              <li key={x.machineId}>{msg.channelUnmigratedMachine(x.name, x.reason === "conflict")}</li>
+            ))}
+            {status.unmigratedMembers.map((x) => (
+              <li key={x.memberId}>{x.name}</li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="profile-dd__submit"
+            data-testid="channel-ask-assistant"
+            disabled={asking}
+            onClick={() => void handleAsk()}
+          >
+            {msg.channelAskAssistant(assistant)}
+          </button>
+          {askResult && (
+            <div className="profile-dd__hint" data-testid="channel-ask-result" role="status">
+              {askResult}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!status.enforce && status.channelAvailable && status.migrationComplete && (
+        <div className="profile-dd__form">
           <button
             type="button"
             className="profile-dd__submit profile-dd__submit--danger"
@@ -75,9 +149,8 @@ export function ChannelPanel() {
           >
             {c.enforceButton}
           </button>
-        )}
-        <div className="profile-dd__hint">{c.enforceOffNote}</div>
-      </div>
+        </div>
+      )}
 
       {confirmEnforce && (
         <ConfirmModal
@@ -89,29 +162,11 @@ export function ChannelPanel() {
           confirmLabel={c.confirmButton}
           error={enforceError || null}
           body={
-            <>
-              <div className="profile-dd__field-label">{c.confirmYellow}</div>
-              <ul data-testid="channel-enforce-confirm-yellow">
-                {notJoined.length + legacy.length === 0 && <li>{c.confirmNone}</li>}
-                {notJoined.map((id) => (
-                  <li key={id}>{`${c.kindMachine} · ${name(id)}`}</li>
-                ))}
-                {legacy.map((id) => (
-                  <li key={id}>{name(id)}</li>
-                ))}
-              </ul>
-              <div className="profile-dd__field-label">{c.consequencesTitle}</div>
-              <ul data-testid="channel-enforce-confirm-consequences">
-                <li>{c.cRotate}</li>
-                <li>{c.cOtherBrowsers}</li>
-                <li>{c.cShare}</li>
-                <li>{c.cInstall}</li>
-                <li>{c.cOffline}</li>
-                <li>{c.cAssistant}</li>
-                <li>{c.cPassword}</li>
-                <li>{c.cPush}</li>
-              </ul>
-            </>
+            <ul data-testid="channel-enforce-confirm-body">
+              <li>{c.confirmOnlyChannel}</li>
+              <li>{c.confirmSignInAgain}</li>
+              <li>{c.confirmNoOff}</li>
+            </ul>
           }
           onCancel={() => setConfirmEnforce(false)}
           onConfirm={() => void handleEnforce()}
