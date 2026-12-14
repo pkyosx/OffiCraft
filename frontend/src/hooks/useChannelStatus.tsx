@@ -63,8 +63,8 @@ function maybePresentKeyAgain(st: ChannelStatusView) {
     });
 }
 
-// The server said no to this key (409: revoked, or held by a machine); a 429
-// only says not now.
+// Any 4xx but 429 is the server saying no (a revoked key, one held by a
+// machine, a sign-in that ran out); a 429 only says not now.
 function isRefusal(e: unknown): boolean {
   return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
 }
