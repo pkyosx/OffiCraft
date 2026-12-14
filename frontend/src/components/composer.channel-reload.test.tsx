@@ -1,22 +1,28 @@
 // A tab the service worker does not control, after another tab of this browser
 // joined the encrypted channel, shows a bar asking the person to copy what they
-// have not sent and reload. Pressing send in a message box there must leave
-// that text in the box, send nothing, and say why.
+// have not sent and reload. Pressing send (or resend) in a message box there
+// must leave that text where the person can copy it, send nothing, and say why.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import type { Member } from "../types";
-import type { ReplyCard } from "../api/adapter";
+import type { Api, ReplyCard, TaskView } from "../api/adapter";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 
-// Requests go through the real http api, so "nothing was sent" is read off the
-// network. The mocked module outlives vi.resetModules, so it forwards to the
-// http module of the current test.
-const current = vi.hoisted(() => ({ http: null as null | typeof import("../api/http") }));
+// The chat and reply-card cases go through the real http api, so "nothing was
+// sent" is read off the network. The task and lore cases need a roster and
+// lists the http api would have to be fed request by request; they run on the
+// mock api and read "nothing was sent" off its send call. The mocked module
+// outlives vi.resetModules, so it forwards to the api of the current test.
+const current = vi.hoisted(() => ({ api: null as null | Api }));
 vi.mock("../api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api")>()),
-  api: new Proxy({}, { get: (_target, name) => Reflect.get(current.http?.httpApi ?? {}, name) }),
+  // Off, as on a station: this tab's own join runs only then.
+  USE_MOCK: false,
+  api: new Proxy({}, { get: (_target, name) => Reflect.get(current.api ?? {}, name) }),
 }));
+
+const NOTICE_ZH = "這一頁要先重新載入才能送出。請先把這段內容複製起來，再按上方的「重新載入」。";
 
 let http: typeof import("../api/http");
 let page: {
@@ -24,9 +30,14 @@ let page: {
   I18nProvider: typeof import("../i18n").I18nProvider;
   ChatArea: typeof import("./ChatArea").ChatArea;
   ReplyCardWaitingBody: typeof import("./ReplyCardBody").ReplyCardWaitingBody;
+  ReplyCardAnsweredBody: typeof import("./ReplyCardBody").ReplyCardAnsweredBody;
 };
 let sent: string[];
-let worker: { postMessage: (msg: unknown, ports?: MessagePort[]) => void };
+/** Status the station answers POST /api/chat with. */
+let postChatStatus: number;
+/** Holds the worker's answer to "reload-key" (this tab's own join) until called. */
+let releaseReloadKey: (() => void) | null;
+let worker: { postMessage: (msg: { type?: string }, ports?: MessagePort[]) => void };
 let send: (data: unknown) => void;
 
 const member: Member = {
@@ -53,16 +64,42 @@ const member: Member = {
   unreadCount: 0,
 };
 
+const chatPage = JSON.stringify({
+  messages: [{ id: "c-1", from: "m-1", to: "owner", body: "明天要出貨嗎？", ts: 1_700_000_000 }],
+  next_cursor: null,
+});
+
+function answer(req: Request): Response {
+  const path = new URL(req.url).pathname;
+  if (req.method === "GET" && path === "/api/chat") {
+    return new Response(chatPage, { headers: { "Content-Type": "application/json" } });
+  }
+  if (req.method === "POST" && path === "/api/chat") return new Response("", { status: postChatStatus });
+  if (req.method === "POST" && path === "/api/channel/browser-key") {
+    return new Response(
+      JSON.stringify({ key_id: "ck-1", server_public_key: btoa("\x30\x2a"), server_fingerprint: "3f9a1c7e5b2d4a6f", status: "active" }),
+      { headers: { "Content-Type": "application/json" } },
+    );
+  }
+  return new Response("", { status: 200 });
+}
+
 beforeEach(async () => {
   sent = [];
+  postChatStatus = 200;
+  releaseReloadKey = null;
   localStorage.setItem("oc_token", "owner-token");
   vi.stubGlobal("indexedDB", fakeIndexedDb());
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
-      const req = input instanceof Request ? input : null;
-      sent.push(req ? `${req.method} ${new URL(req.url).pathname}` : String(input));
-      return new Response("", { status: 200 });
+      if (input instanceof Request) {
+        sent.push(`${input.method} ${new URL(input.url).pathname}`);
+        return answer(input);
+      }
+      sent.push(String(input));
+      // Only the channel's own worker answers its probe with this header.
+      return new Response(JSON.stringify({ joined: false, layer_ready: true }), { headers: { "X-OC-Channel-Probe": "1" } });
     }),
   );
   vi.stubGlobal(
@@ -79,20 +116,28 @@ beforeEach(async () => {
       }
     },
   );
-  worker = { postMessage: (_msg, ports) => ports?.[0]?.postMessage({ ok: true }) };
+  worker = {
+    postMessage: (msg, ports) => {
+      const reply = () => ports?.[0]?.postMessage({ ok: true });
+      if (msg.type === "reload-key") releaseReloadKey = reply;
+      else reply();
+    },
+  };
   const addEventListener = vi.fn();
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: { controller: worker, ready: Promise.resolve({ active: worker }), register: vi.fn(async () => undefined), addEventListener },
   });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.resetModules();
   http = await import("../api/http");
-  current.http = http;
+  current.api = http.httpApi;
   page = {
     saveChatDraftText: (await import("../lib/chatDraftStore")).saveChatDraftText,
     I18nProvider: (await import("../i18n")).I18nProvider,
     ChatArea: (await import("./ChatArea")).ChatArea,
     ReplyCardWaitingBody: (await import("./ReplyCardBody")).ReplyCardWaitingBody,
+    ReplyCardAnsweredBody: (await import("./ReplyCardBody")).ReplyCardAnsweredBody,
   };
   await (await import("../channel/browserChannel")).startChannelGuard();
   const onMessage = addEventListener.mock.calls.find(([type]) => type === "message")?.[1] as (e: MessageEvent) => void;
@@ -101,69 +146,161 @@ beforeEach(async () => {
 
 afterEach(() => {
   http.__resetSseDownlinkForTests();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete (navigator as unknown as Record<string, unknown>).serviceWorker;
   localStorage.clear();
 });
 
-/** This tab holds a chat draft, so it does not reload on its own, and the
- * worker says another tab joined while it does not control this one. */
-function anotherTabJoinsWhileThisOneHasADraft() {
-  page.saveChatDraftText("m-1", "half a sentence");
+/** The worker says another tab joined while it does not control this one. The
+ * tab holds something unsent (`draft` saved to a chat room, or whatever its
+ * boxes already hold), so it does not reload on its own. */
+function anotherTabJoins({ draft = true }: { draft?: boolean } = {}) {
+  if (draft) page.saveChatDraftText("elsewhere", "half a sentence");
   (navigator.serviceWorker as unknown as { controller: unknown }).controller = null;
   act(() => send({ type: "channel-joined" }));
 }
 
+async function settle() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 50));
+  });
+}
+
 describe("ChatArea · send on a tab waiting to reload into the encrypted channel", () => {
-  it.each([
-    ["zh", "這一頁要先重新載入才能送出。請先把這段內容複製起來，再按上方的「重新載入」。"],
-    ["en", 'This page has to reload before it can send. Copy this text first, then press "Reload" above.'],
-  ])("keeps the text in the box, sends nothing and says why (%s)", async (language, notice) => {
-    localStorage.setItem("oc.language", language);
-    anotherTabJoinsWhileThisOneHasADraft();
+  // jsdom has no layout, so no scrollIntoView.
+  const realScrollIntoView = Element.prototype.scrollIntoView;
+  beforeEach(() => {
+    Element.prototype.scrollIntoView = () => {};
+  });
+  afterEach(() => {
+    Element.prototype.scrollIntoView = realScrollIntoView;
+  });
+
+  async function openRoom() {
     const { I18nProvider, ChatArea } = page;
-    const { container } = render(
+    const utils = render(
       <I18nProvider>
         <ChatArea key={member.id} member={member} />
       </I18nProvider>,
     );
+    await waitFor(() => expect(utils.container.querySelector('[data-msg-id="c-1"]')).not.toBeNull());
+    return utils;
+  }
+
+  function type(container: HTMLElement, text: string) {
+    fireEvent.change(container.querySelector<HTMLTextAreaElement>(".chat__input")!, { target: { value: text } });
+  }
+
+  function pressEnter(container: HTMLElement) {
+    fireEvent.keyDown(container.querySelector<HTMLTextAreaElement>(".chat__input")!, { key: "Enter" });
+  }
+
+  it.each([
+    ["zh", NOTICE_ZH],
+    ["en", 'This page has to reload before it can send. Copy this text first, then press "Reload" above.'],
+  ])("keeps the text and the message it answers in the box, queues and sends nothing, and says why (%s)", async (language, notice) => {
+    localStorage.setItem("oc.language", language);
+    const { container } = await openRoom();
+    fireEvent.click(container.querySelector('[data-msg-id="c-1"] .chat__msg-reply')!);
+    type(container, "a line I must not lose");
+    anotherTabJoins({ draft: false });
     sent.length = 0;
-    const box = container.querySelector<HTMLTextAreaElement>(".chat__input")!;
-    fireEvent.change(box, { target: { value: "a line I must not lose" } });
-    fireEvent.keyDown(box, { key: "Enter" });
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    pressEnter(container);
+    await settle();
 
     expect({
       box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value,
+      answering: container.querySelector('[data-testid="chat-reply-banner"] .chat__reply-banner__body')?.textContent,
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      queued: container.querySelectorAll('[data-testid="outgoing-message"]').length,
+      sent,
+    }).toEqual({ box: "a line I must not lose", answering: "明天要出貨嗎？", notice, queued: 0, sent: [] });
+  });
+
+  it("resending a failed message keeps it failed, sends nothing and says why", async () => {
+    localStorage.setItem("oc.language", "zh");
+    postChatStatus = 500;
+    const { container } = await openRoom();
+    type(container, "沒送出去的那句");
+    pressEnter(container);
+    await waitFor(() => expect(container.querySelector('[data-testid="outgoing-resend"]')).not.toBeNull());
+    anotherTabJoins({ draft: false });
+    sent.length = 0;
+    fireEvent.click(container.querySelector('[data-testid="outgoing-resend"]')!);
+    await settle();
+
+    const row = container.querySelector('[data-testid="outgoing-message"]');
+    expect({
+      state: row?.getAttribute("data-state"),
+      text: row?.querySelector(".chat__msg-text")?.textContent,
+      status: row?.querySelector('[data-testid="outgoing-unsent"]')?.textContent,
       notice: container.querySelector(".chat__preview-error")?.textContent,
       sent,
-    }).toEqual({ box: "a line I must not lose", notice, sent: [] });
+    }).toEqual({ state: "failed", text: "沒送出去的那句", status: "未送出", notice: NOTICE_ZH, sent: [] });
+  });
+
+  it("once the worker has taken this tab over, a send goes out", async () => {
+    localStorage.setItem("oc.language", "zh");
+    const { container } = await openRoom();
+    type(container, "接管之後送的");
+    anotherTabJoins({ draft: false });
+    (navigator.serviceWorker as unknown as { controller: unknown }).controller = worker;
+    act(() => send({ type: "channel-joined" }));
+    sent.length = 0;
+    pressEnter(container);
+    await waitFor(() => expect(sent).toContain("POST /api/chat"));
+
+    expect({
+      box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value,
+      notice: container.querySelector(".chat__preview-error")?.textContent ?? null,
+    }).toEqual({ box: "", notice: null });
+  });
+
+  it("while this tab joins the channel itself, a send waits for the join and goes out, without asking for a reload", async () => {
+    localStorage.setItem("oc.language", "zh");
+    const { container } = await openRoom();
+    const joined = (await import("../channel/browserChannel")).joinThisBrowser();
+    await waitFor(() => expect(releaseReloadKey).not.toBeNull());
+    type(container, "加入途中送的");
+    sent.length = 0;
+    pressEnter(container);
+    await settle();
+    const duringJoin = {
+      box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value,
+      notice: container.querySelector(".chat__preview-error")?.textContent ?? null,
+      posted: sent.includes("POST /api/chat"),
+    };
+    act(() => releaseReloadKey!());
+    await joined;
+    await waitFor(() => expect(sent).toContain("POST /api/chat"));
+
+    expect(duringJoin).toEqual({ box: "", notice: null, posted: false });
   });
 });
 
 describe("ReplyCardWaitingBody · answer on a tab waiting to reload into the encrypted channel", () => {
+  const card: ReplyCard = {
+    id: "rc-1",
+    from: "m-1",
+    kind: "decision",
+    summary: "這批要走哪條線？",
+    body: "",
+    options: [],
+    selectMode: "single",
+    status: "waiting",
+    attachments: [],
+    createdTs: 1_700_000_000,
+    answeredTs: null,
+    chatMessageId: "msg-1",
+    answer: null,
+  };
+
   it("keeps the answer in the box, sends nothing and says why", async () => {
     localStorage.setItem("oc.language", "zh");
-    anotherTabJoinsWhileThisOneHasADraft();
+    anotherTabJoins();
     const { I18nProvider, ReplyCardWaitingBody } = page;
     const onAnswer = vi.fn(async () => undefined);
-    const card: ReplyCard = {
-      id: "rc-1",
-      from: "m-1",
-      kind: "decision",
-      summary: "這批要走哪條線？",
-      body: "",
-      options: [],
-      selectMode: "single",
-      status: "waiting",
-      attachments: [],
-      createdTs: 1_700_000_000,
-      answeredTs: null,
-      chatMessageId: "msg-1",
-      answer: null,
-    };
     const { container } = render(
       <I18nProvider>
         <ReplyCardWaitingBody card={card} onAnswer={onAnswer} />
@@ -173,9 +310,7 @@ describe("ReplyCardWaitingBody · answer on a tab waiting to reload into the enc
     const box = container.querySelector<HTMLTextAreaElement>(".chat__input")!;
     fireEvent.change(box, { target: { value: "走海運" } });
     fireEvent.click(container.querySelector<HTMLButtonElement>(".chat__send")!);
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 50));
-    });
+    await settle();
 
     expect({
       box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value,
@@ -184,9 +319,229 @@ describe("ReplyCardWaitingBody · answer on a tab waiting to reload into the enc
       sent,
     }).toEqual({
       box: "走海運",
-      notice: "這一頁要先重新載入才能送出。請先把這段內容複製起來，再按上方的「重新載入」。",
+      notice: NOTICE_ZH,
       answered: 0,
       sent: [],
     });
+  });
+
+  it("a multi-select card keeps the options ticked", async () => {
+    localStorage.setItem("oc.language", "zh");
+    anotherTabJoins();
+    const { I18nProvider, ReplyCardWaitingBody } = page;
+    const onAnswer = vi.fn(async () => undefined);
+    const multi: ReplyCard = {
+      ...card,
+      id: "rc-2",
+      selectMode: "multi",
+      options: [
+        { text: "海運", aiPick: false },
+        { text: "空運", aiPick: false },
+        { text: "陸運", aiPick: false },
+      ],
+    };
+    const { container } = render(
+      <I18nProvider>
+        <ReplyCardWaitingBody card={multi} onAnswer={onAnswer} />
+      </I18nProvider>,
+    );
+    const chips = () => [...container.querySelectorAll<HTMLElement>(".reply-option")];
+    fireEvent.click(chips()[0]);
+    fireEvent.click(chips()[2]);
+    fireEvent.click(container.querySelector<HTMLButtonElement>(".chat__send")!);
+    await settle();
+
+    expect({
+      ticked: chips().map((c) => c.getAttribute("aria-checked")),
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      answered: onAnswer.mock.calls.length,
+    }).toEqual({ ticked: ["true", "false", "true"], notice: NOTICE_ZH, answered: 0 });
+  });
+
+  it("resending a failed answer keeps it failed and says why; 重新決定 still puts it back in the box", async () => {
+    localStorage.setItem("oc.language", "zh");
+    const { I18nProvider, ReplyCardWaitingBody } = page;
+    const onAnswer = vi.fn(async () => {
+      throw new Error("station unreachable");
+    });
+    const { container, getByRole } = render(
+      <I18nProvider>
+        <ReplyCardWaitingBody card={card} onAnswer={onAnswer} />
+      </I18nProvider>,
+    );
+    fireEvent.change(container.querySelector<HTMLTextAreaElement>(".chat__input")!, { target: { value: "走海運" } });
+    fireEvent.click(container.querySelector<HTMLButtonElement>(".chat__send")!);
+    await waitFor(() => expect(container.querySelector('[data-testid="outgoing-resend"]')).not.toBeNull());
+    anotherTabJoins();
+    fireEvent.click(container.querySelector('[data-testid="outgoing-resend"]')!);
+    await settle();
+    const afterResend = {
+      status: container.querySelector('[data-testid="outgoing-unsent"]')?.textContent,
+      sending: container.querySelector('[data-testid="outgoing-sending"]'),
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      answered: onAnswer.mock.calls.length,
+    };
+    fireEvent.click(getByRole("button", { name: "查看當初選項" }));
+    fireEvent.click(getByRole("button", { name: "重新決定" }));
+
+    expect({ afterResend, box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value }).toEqual({
+      afterResend: { status: "未送出", sending: null, notice: NOTICE_ZH, answered: 1 },
+      box: "走海運",
+    });
+  });
+});
+
+describe("ReplyCardAnsweredBody · 重新決定 on a tab waiting to reload into the encrypted channel", () => {
+  it("keeps the 重新決定 box open with its text, sends nothing and says why", async () => {
+    localStorage.setItem("oc.language", "zh");
+    const { I18nProvider, ReplyCardAnsweredBody } = page;
+    const onReanswer = vi.fn(async () => undefined);
+    const answered: ReplyCard = {
+      id: "rc-3",
+      from: "m-1",
+      kind: "decision",
+      summary: "這批要走哪條線？",
+      body: "",
+      options: [
+        { text: "海運", aiPick: false },
+        { text: "空運", aiPick: false },
+      ],
+      selectMode: "single",
+      status: "answered",
+      attachments: [],
+      createdTs: 1_700_000_000,
+      answeredTs: 1_700_000_100,
+      chatMessageId: "msg-3",
+      answer: { optionIdxs: [0], text: "", attachments: [] },
+    };
+    const { container, getByRole } = render(
+      <I18nProvider>
+        <ReplyCardAnsweredBody card={answered} onReanswer={onReanswer} />
+      </I18nProvider>,
+    );
+    fireEvent.click(getByRole("button", { name: "查看當初選項" }));
+    fireEvent.click(getByRole("button", { name: "重新決定" }));
+    fireEvent.change(container.querySelector<HTMLTextAreaElement>(".chat__input")!, { target: { value: "改走空運" } });
+    anotherTabJoins();
+    fireEvent.click(container.querySelector<HTMLButtonElement>(".chat__send")!);
+    await settle();
+
+    expect({
+      box: container.querySelector<HTMLTextAreaElement>(".chat__input")?.value,
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      reanswered: onReanswer.mock.calls.length,
+    }).toEqual({ box: "改走空運", notice: NOTICE_ZH, reanswered: 0 });
+  });
+});
+
+describe("TaskCard message box · send on a tab waiting to reload into the encrypted channel", () => {
+  it("keeps the text and the attached file in the box, sends nothing and says why", async () => {
+    localStorage.setItem("oc.language", "zh");
+    const mock = await import("../api/mock");
+    current.api = mock.mockApi;
+    mock.__resetMock();
+    const task: TaskView = {
+      id: "task-1",
+      taskNo: "T-9001",
+      title: "出貨確認",
+      typeKey: "",
+      description: "",
+      status: "in_progress",
+      priority: "mid",
+      executorKind: "staff",
+      executorId: "mira",
+      creatorId: "",
+      dedupeKey: "",
+      deps: [],
+      waitingReason: "",
+      duplicateOf: "",
+      createdTs: Date.now() / 1000 - 3600,
+      updatedTs: Date.now() / 1000 - 60,
+      closedTs: null,
+      progressDone: 0,
+      progressTotal: 0,
+      steps: [],
+    };
+    mock.__injectMockTask(task);
+    const posted = [vi.spyOn(mock.mockApi, "postChat"), vi.spyOn(mock.mockApi, "postTaskMessage")];
+    const { I18nProvider } = page;
+    const { TasksPage } = await import("./TasksPage");
+    anotherTabJoins();
+    const { container, findByTestId, getByTestId } = render(
+      <I18nProvider>
+        <TasksPage />
+      </I18nProvider>,
+    );
+    fireEvent.change(await findByTestId("task-msg-input"), { target: { value: "任務訊息" } });
+    fireEvent.change(container.querySelector<HTMLInputElement>(".chat__file-input")!, {
+      target: { files: [new File(["hello"], "notes.txt", { type: "text/plain" })] },
+    });
+    await waitFor(() => expect(container.querySelectorAll(".chat__preview-file")).toHaveLength(1));
+    fireEvent.click(getByTestId("task-msg-send"));
+    await settle();
+
+    expect({
+      box: (getByTestId("task-msg-input") as HTMLTextAreaElement).value,
+      files: [...container.querySelectorAll(".chat__preview-file-name")].map((f) => f.textContent),
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      queued: container.querySelectorAll('[data-testid="outgoing-message"]').length,
+      posted: posted.map((p) => p.mock.calls.length),
+    }).toEqual({ box: "任務訊息", files: ["notes.txt"], notice: NOTICE_ZH, queued: 0, posted: [0, 0] });
+  });
+});
+
+describe("Lore message box · send on a tab waiting to reload into the encrypted channel", () => {
+  it("keeps the text in the box, sends nothing and says why", async () => {
+    localStorage.setItem("oc.language", "zh");
+    localStorage.setItem("oc_lore_dir_collapsed", "[]");
+    const mock = await import("../api/mock");
+    current.api = mock.mockApi;
+    mock.__resetMock();
+    vi.spyOn(mock.mockApi, "listLoreBudgets").mockResolvedValue([
+      { scopeKind: "agent", scopeKey: "mira", capChars: 10000, usedChars: 0, entryCount: 1, droppedCount: 0 },
+    ] as never);
+    vi.spyOn(mock.mockApi, "listLoreEntries").mockResolvedValue({
+      entries: [
+        {
+          id: "L-1", seq: 1, scopeKind: "agent", scopeKey: "mira", taskTypeKey: "", scopeOptions: [], title: "出貨前先對帳", body: "b",
+          authorId: "warden-mbp5", sourceTaskId: "", state: "active", retireReason: "", effectiveTs: 1788400000,
+          createdTs: 1788400000, updatedTs: 1788400000, loreType: "other",
+        },
+      ],
+      limit: 30, offset: 0, total: 1, usedChars: 0, firstDroppedChars: 0, budgetSegments: [], capChars: 0, firstDroppedId: "",
+    } as never);
+    const posted = vi.spyOn(mock.mockApi, "postChat");
+    const { I18nProvider } = page;
+    const { LorePage } = await import("./LorePage");
+    anotherTabJoins();
+    history.replaceState(null, "", window.location.pathname);
+    const { container } = render(
+      <I18nProvider>
+        <LorePage />
+      </I18nProvider>,
+    );
+    const found = (selector: string) => () => {
+      const el = container.querySelector<HTMLElement>(selector);
+      if (!el) throw new Error(`no ${selector} yet`);
+      return el;
+    };
+    fireEvent.click(await waitFor(found('[data-testid="lore-target"]'), { timeout: 3000 }));
+    const row = await waitFor(found('[data-testid="lore-row"][data-entry-id="L-1"]'));
+    if (row.dataset.folded === "true") fireEvent.click(row);
+    const box = await waitFor(() => {
+      const b = row.querySelector<HTMLTextAreaElement>('[data-testid="lore-msg-input"]');
+      if (!b || b.placeholder !== "傳訊息給 Warden · mbp5…") throw new Error("the box has no recipient yet");
+      return b;
+    });
+    fireEvent.change(box, { target: { value: "傳承訊息" } });
+    fireEvent.click(row.querySelector<HTMLButtonElement>('[data-testid="lore-msg-send"]')!);
+    await settle();
+
+    expect({
+      box: row.querySelector<HTMLTextAreaElement>('[data-testid="lore-msg-input"]')?.value,
+      notice: row.querySelector(".chat__preview-error")?.textContent,
+      queued: row.querySelectorAll('[data-testid="outgoing-message"]').length,
+      posted: posted.mock.calls.length,
+    }).toEqual({ box: "傳承訊息", notice: NOTICE_ZH, queued: 0, posted: 0 });
   });
 });

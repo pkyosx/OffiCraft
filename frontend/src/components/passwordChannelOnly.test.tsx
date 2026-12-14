@@ -141,35 +141,41 @@ describe("the sign-in form", () => {
 });
 
 describe("the passkey sign-in", () => {
+  async function pressPasskey() {
+    const getAssertion = vi.fn();
+    vi.stubGlobal(
+      "PublicKeyCredential",
+      Object.assign(function PublicKeyCredential() {}, {
+        parseCreationOptionsFromJSON: vi.fn(),
+        parseRequestOptionsFromJSON: vi.fn((json: unknown) => json),
+      }),
+    );
+    Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: getAssertion } });
+    const utils = render(
+      <I18nProvider>
+        <LoginPage onSuccess={() => undefined} passkeyLoginAvailable />
+      </I18nProvider>,
+    );
+    fireEvent.click(utils.getByRole("button", { name: "用通行密鑰登入" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    const seen = { sent, assertions: getAssertion.mock.calls.length, token: localStorage.getItem("oc_token") };
+    Reflect.deleteProperty(navigator, "credentials");
+    return seen;
+  }
+
   it.each<Shell>(["channel-only", "not-channel-only", "unreadable"])(
     "a page waiting to reload into the channel another tab joined, station shell %s: nothing is sent, no token is kept, the page reloads",
     async (s) => {
-      const getAssertion = vi.fn();
-      vi.stubGlobal(
-        "PublicKeyCredential",
-        Object.assign(function PublicKeyCredential() {}, {
-          parseCreationOptionsFromJSON: vi.fn(),
-          parseRequestOptionsFromJSON: vi.fn((json: unknown) => json),
-        }),
-      );
-      Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: getAssertion } });
       setCredentialRoute("pending");
       shell = s;
-      const utils = render(
-        <I18nProvider>
-          <LoginPage onSuccess={() => undefined} passkeyLoginAvailable />
-        </I18nProvider>,
-      );
-      fireEvent.click(utils.getByRole("button", { name: "用通行密鑰登入" }));
-      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-      expect({ sent, assertions: getAssertion.mock.calls.length, token: localStorage.getItem("oc_token") }).toEqual({
-        sent: [],
-        assertions: 0,
-        token: null,
-      });
-      Reflect.deleteProperty(navigator, "credentials");
+      expect(await pressPasskey()).toEqual({ sent: [], assertions: 0, token: null });
     },
   );
+
+  it("a browser that has not joined, on a station that now takes only the channel: only the shell is read, the page reloads", async () => {
+    shell = "channel-only";
+    expect(await pressPasskey()).toEqual({ sent: ["/"], assertions: 0, token: null });
+  });
 });
 
 describe("the first-run form", () => {
