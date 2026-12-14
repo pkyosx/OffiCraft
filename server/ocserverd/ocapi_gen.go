@@ -1523,7 +1523,7 @@ type ChannelUnmigratedMachineDTO struct {
 	MachineId string `json:"machine_id"`
 	Name      string `json:"name"`
 
-	// Reason `not_joined`: its warden has connected to this station but has no channel key yet (it registers one itself, with its credential, when it starts while enforce mode is off); `revoked`: it had a key and every key it had is revoked (reset on the server host, or a key the station no longer accepts), so its warden stays offline and the station refuses a new key under its credential; `conflict`: the machine is marked red, because a second, different key tried to register for it, a revoked key was presented for it, a key registered to another identity was presented for it, or a new key was presented after its keys were revoked. `revoked` and `conflict` need a reinstall with a new install command; so does `not_joined` while enforce mode is on.
+	// Reason `not_joined`: its warden has connected to this station but has no channel key yet (it registers one itself, with its credential, when it starts while enforce mode is off); `revoked`: it had a key and every key it had is revoked (reset on the server host, or a key the station no longer accepts), so its warden stays offline and the station refuses a new key under its credential; `conflict`: the machine is marked red, because a second, different key tried to register for it while it had an active key, or a key registered to another machine or to a browser (active or revoked) was presented for it; presenting its own revoked key, or a new key after its keys were revoked, leaves it `revoked` and unmarked. `revoked` and `conflict` need a reinstall with a new install command; so does `not_joined` while enforce mode is on.
 	Reason string `json:"reason"`
 }
 
