@@ -218,6 +218,9 @@ type apiServer struct {
 	channelEnforce *channelEnforceState
 	// channelMigrationAsk: POST /api/channel/migration/ask-assistant.
 	channelMigrationAsk channelMigrationAsk
+	// channelAutoEnforceMu: two browsers joining at once turn enforce mode on
+	// once; a second turn-on would void the token the first was handed.
+	channelAutoEnforceMu txguard.Mutex
 	// ocwardenFS is a test seam (nil in production → the server platform's
 	// bindist). The EXEC seam is the package-level runOcwarden var — do not add
 	// a second one here.

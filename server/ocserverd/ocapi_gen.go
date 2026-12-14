@@ -1401,10 +1401,18 @@ type ChangePasswordDTO struct {
 
 // ChannelBrowserKeyResultDTO The result of registering this browser's channel client key: the key id and status, and the server identity public key (base64 DER SubjectPublicKeyInfo) with its SHA-256 fingerprint (hex) for the browser to pin.
 type ChannelBrowserKeyResultDTO struct {
+	// Enforce Only when this registration turned enforce mode on: true.
+	Enforce *bool `json:"enforce,omitempty"`
+
+	// ExpiresIn Only with `token`: its lifetime in seconds.
+	ExpiresIn         *int   `json:"expires_in,omitempty"`
 	KeyId             string `json:"key_id"`
 	ServerFingerprint string `json:"server_fingerprint"`
 	ServerPublicKey   string `json:"server_public_key"`
 	Status            string `json:"status"`
+
+	// Token Only when this registration turned enforce mode on: a fresh owner token for the calling session, which must replace the one it holds.
+	Token *string `json:"token,omitempty"`
 }
 
 // ChannelEnforceResultDTO The result of turning enforce mode on. Every credential issued before this call has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session.

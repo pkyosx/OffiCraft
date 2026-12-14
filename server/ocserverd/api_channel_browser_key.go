@@ -46,12 +46,26 @@ func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w ht
 	if created {
 		log.Printf("[channel] registered browser key %s (%s…) %q", key.ID, channelKeyFingerprint(spki)[:16], label)
 	}
-	writeJSON(w, http.StatusOK, channelBrowserKeyResultDTO{
+	res := channelBrowserKeyResultDTO{
 		KeyID:             key.ID,
 		ServerPublicKey:   base64.StdEncoding.EncodeToString(s.channelID.spki),
 		ServerFingerprint: channelKeyFingerprint(s.channelID.spki),
 		Status:            key.Status,
-	})
+	}
+	turnedOn, err := s.autoEnforceOnFirstBrowser()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if turnedOn {
+		token, ttl, err := s.freshOwnerToken()
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		res.Enforce, res.Token, res.ExpiresIn = &turnedOn, token, ttl
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64) (ChannelClientKey, bool, error) {

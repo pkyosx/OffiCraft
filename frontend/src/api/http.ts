@@ -2808,6 +2808,10 @@ export const httpApi: Api = {
     const wire = unwrap(
       await client.POST("/api/channel/browser-key", { body: { public_key: publicKey, label } }),
     );
+    // A new station turns enforce mode on with its first browser: the token this
+    // session held stopped verifying, and without the swap the next request
+    // logs the owner out.
+    if (wire.token) setToken(wire.token);
     return {
       keyId: wire.key_id,
       serverPublicKey: wire.server_public_key,

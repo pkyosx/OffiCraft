@@ -1865,7 +1865,7 @@ export interface paths {
         /**
          * Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.
          * @description - Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.
-         *     - Turns enforce mode ON. There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
+         *     - Turns enforce mode ON. A station set up by this version's first-run activation turns it on by itself when its first browser joins (`POST /api/channel/browser-key`). There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
          *     - Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.
          *     - Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.
          *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
@@ -2008,6 +2008,7 @@ export interface paths {
          *     - Body: `public_key`, base64 (standard alphabet) of the browser key's DER SubjectPublicKeyInfo (Ed25519 or ECDSA); optional `label` (the console sends its user agent).
          *     - The key is stored with kind `browser`, status `active`. Presenting a key that is already registered and active is idempotent (200, same key id); a revoked key or a key held by a machine is refused with 409.
          *     - Answers the server's identity public key and its fingerprint so the browser can pin it.
+         *     - On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that finds the migration complete (see `GET /api/channel/status`) also turns enforce mode on, once: the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). From then on this browser must send its requests through the channel. A station upgraded from an earlier version, or one where enforce mode was turned on before, never turns it on here.
          */
         post: operations["handle_register_browser_channel_key_api_channel_browser_key_post"];
         delete?: never;
@@ -6372,6 +6373,21 @@ export interface components {
             server_public_key: string;
             /** Status */
             status: string;
+            /**
+             * Enforce
+             * @description Only when this registration turned enforce mode on: true.
+             */
+            enforce?: boolean;
+            /**
+             * Token
+             * @description Only when this registration turned enforce mode on: a fresh owner token for the calling session, which must replace the one it holds.
+             */
+            token?: string;
+            /**
+             * Expires In
+             * @description Only with `token`: its lifetime in seconds.
+             */
+            expires_in?: number;
         };
         /**
          * ChannelJoinStartDTO

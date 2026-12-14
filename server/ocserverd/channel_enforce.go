@@ -21,6 +21,11 @@ const (
 	// OFF only by the host CLI. 🔴 Keep it out of GET/PATCH /api/settings: a page
 	// served to the browser could otherwise switch the protection off.
 	settingChannelEnforce = "transport.channel_enforce"
+	// Written by the first-run activation only, so a station upgraded from an
+	// earlier version never has it: enforce mode turns on by itself once, when
+	// the first browser joins (api_channel_browser_key.go). Every turn-on
+	// deletes it, so `channel-enforce off` afterwards stays off.
+	settingChannelAutoEnforce = "transport.channel_auto_enforce"
 	// Keys dropped from the token ring when enforce mode was turned on, kept so
 	// share links signed under them keep verifying.
 	settingShareRetainedKeys = "auth.share_retained_keys"
@@ -122,6 +127,9 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 			return err
 		}
 		if err := putSettingOn(tx, settingShareRetainedKeys, retainedJSON); err != nil {
+			return err
+		}
+		if err := deleteSettingOn(tx, settingChannelAutoEnforce); err != nil {
 			return err
 		}
 		return putSettingOn(tx, settingChannelEnforce, "true")
@@ -450,13 +458,48 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 	if s.channelEnforce != nil {
 		s.channelEnforce.turnedOn()
 	}
-	ttl := s.ownerTokenTTLValue()
-	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
+	token, ttl, err := s.freshOwnerToken()
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true, Token: token, ExpiresIn: ttl})
+}
+
+// freshOwnerToken is the credential handed back to the browser whose request
+// turned enforce mode on: every token it held stopped verifying.
+func (s *apiServer) freshOwnerToken() (string, int64, error) {
+	ttl := s.ownerTokenTTLValue()
+	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
+	return token, ttl, err
+}
+
+// autoEnforceOnFirstBrowser turns enforce mode on for a station set up by
+// this version's first-run activation, once a browser has joined and nothing
+// else is left on a direct connection. true: it turned it on now.
+func (s *apiServer) autoEnforceOnFirstBrowser() (bool, error) {
+	s.channelAutoEnforceMu.Lock()
+	defer s.channelAutoEnforceMu.Unlock()
+	pending, err := s.dal.GetSetting(settingChannelAutoEnforce)
+	if err != nil || pending == nil || *pending != "true" {
+		return false, err
+	}
+	mig, err := s.channelMigrationState()
+	if err != nil {
+		return false, err
+	}
+	if !mig.complete() {
+		log.Printf("[channel] enforce mode not turned on by itself yet: %s", channelMigrationIncompleteMsg(mig))
+		return false, nil
+	}
+	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
+		return false, err
+	}
+	if s.channelEnforce != nil {
+		s.channelEnforce.turnedOn()
+	}
+	log.Printf("[channel] enforce mode turned on by itself: this new station's first browser joined the encrypted channel")
+	return true, nil
 }
 
 func channelMigrationIncompleteMsg(mig channelMigration) string {

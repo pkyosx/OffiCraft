@@ -385,6 +385,10 @@ type channelBrowserKeyResultDTO struct {
 	ServerFingerprint string `json:"server_fingerprint"`
 	ServerPublicKey   string `json:"server_public_key"`
 	Status            string `json:"status"`
+	// Only when this registration turned enforce mode on.
+	Enforce   *bool  `json:"enforce,omitempty"`
+	Token     string `json:"token,omitempty"`
+	ExpiresIn int64  `json:"expires_in,omitempty"`
 }
 
 type channelPendingBrowserDTO struct {
