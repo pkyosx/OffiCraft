@@ -264,7 +264,7 @@ ceiling of the warden lifetime setting (§1.6).
   - `…/finish` takes its slot before anything but a malformed body (422) or no channel
     (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
     open, a wrong second factor — are held to the floor. A key that cannot be a browser
-    key (422), a key removed earlier (409), and the success answer at once.
+    key (422), a key revoked earlier or registered to a machine (409), and the success answer at once.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
   no lockout and no decay window. Each pool is the same two mechanisms:
@@ -367,14 +367,18 @@ ceiling of the warden lifetime setting (§1.6).
      /api/machines/{member_id}/uninstall` KEEPS the record and therefore does NOT revoke
      anything; the machine stays on the roster and re-installable.
 
-     **Scope of "immediate" — it is per REQUEST, not per connection.** The cut lives in
-     the auth gate, which runs when a request (or an SSE handshake) ARRIVES. It therefore
-     does NOT tear down an SSE stream that is already open: a deleted machine whose warden
-     is mid-stream keeps that stream, and keeps projecting `online`, until it disconnects
-     on its own; only its RECONNECT is refused. What it cannot do meanwhile is act — every
-     new request 401s, and both `reconcile` and `wardenTargetOf` require an ACTIVE roster
-     row, so nothing new is ever enqueued for it. Read "the credentials stop working
-     immediately" as "no request succeeds from now on", not "the socket drops now".
+     **Scope of "immediate" — the cut itself is per REQUEST, not per connection.** The cut
+     lives in the auth gate, which runs when a request (or an SSE handshake) ARRIVES, so on
+     its own it does not tear down an SSE stream that is already open; only a RECONNECT is
+     refused. `DELETE /api/machines/{member_id}` therefore ends the open connections itself,
+     after its transaction commits: the SSE streams of that warden and of every member whose
+     token is booted on it, and every encrypted-channel connection that machine's key has
+     made a request on (closed, so a request still streaming on one ends too). In the same
+     transaction it revokes the machine's channel keys, because the channel handshake
+     judges the key alone, not the roster. A CONFIRMED `teardown-here` soft-deletes only
+     after the daemon was torn down. Either way nothing new is enqueued for the machine:
+     every new request 401s, and both `reconcile` and `wardenTargetOf` require an ACTIVE
+     roster row.
 
      Refusal precedence on `GET /api/events`: the auth gate runs BEFORE the zombie stop
      gate, so a removed WARDEN's reconnect is a 401 (this cut). A dismissed member's or

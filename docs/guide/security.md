@@ -102,7 +102,7 @@ For a description of the Signing keys card, see "Security settings" in [Settings
 
 The encrypted channel is a second layer of encryption between the server and the machines and browsers that use it. It runs inside the connection you already have and ends inside the server itself, so a relay in between (a service that passes your traffic on, such as a Cloudflare tunnel or a CDN) carries only encrypted bytes, even when the relay removes the HTTPS layer and can read what is inside it. The two ends recognize each other by keys OffiCraft keeps itself, not by the relay's certificate: the server by `channel-identity.key` in the same folder as the database, and each machine and browser by a key of its own that never leaves it.
 
-A machine or browser **joins** once before it uses the channel: it remembers the server's public key, and the server records the machine's or browser's public key. **Enforce mode** makes the server accept nothing but the encrypted channel. It is off until you turn it on, on a new installation and on an upgraded one alike.
+A machine or browser **joins** once before it uses the channel: it remembers the server's public key, and the server records the machine's or browser's public key. **Enforce mode** makes the server accept nothing but the encrypted channel. On a new installation it turns on by itself (see "After an upgrade, and on a new installation"); on an upgraded one it stays off until you turn it on.
 
 ### What the channel protects on machines
 
@@ -134,71 +134,63 @@ In a browser, a relay can still read:
 - **Webhook endpoints.** Outside services send their events to the webhook address directly, readable to the relay.
 - **The server host itself.** Anyone who can run commands on the computer the server runs on can turn enforce mode off with `ocserverd channel-enforce off`, just as they can reset your password; that includes a member running on that computer.
 - **Traffic analysis and outages.** A relay still sees when and how much data goes between each machine or browser and the server, and it can slow down or cut the connection.
-- **What was taken before enforce mode was on.** Until then, a browser joins on the strength of your sign-in credential alone, and an upgraded machine on the strength of its machine credential alone. Someone who copied one of those from the relay could register a key of their own, and that key stays valid after enforce mode is turned on. Before you turn enforce mode on, check the list of joined machines and browsers and remove any you do not recognize. A red exclamation mark on a machine means a second key tried to register for it.
+- **What was taken before enforce mode was on.** Until then, a browser joins on the strength of your sign-in credential alone, and an upgraded machine on the strength of its machine credential alone. Someone who copied one of those from the relay could register a key of their own, and that key stays valid after enforce mode is turned on. A machine has only one key: when a second key tries to register for it, the machine gets a red exclamation mark, and the console does not turn enforce mode on until that machine has been reinstalled or deleted. For browsers, if you think your sign-in may have been copied, run `ocserverd channel-browser-reset` on the server host once enforce mode is on (see "When a device is lost"): every browser then joins again with your password.
 
 ### After an upgrade, and on a new installation
 
-In both cases, the server creates `channel-identity.key` when it starts and finds none while no machine or browser has joined yet, and enforce mode stays off until you turn it on.
+In both cases, the server creates `channel-identity.key` when it starts and finds none while no machine or browser has joined yet.
 
-- **After an upgrade**, each machine joins by itself the first time its upgraded warden starts, without anything for you to do. A browser that is signed in joins the first time it loads the upgraded console, and a browser that signs in later joins right after signing in. Members that were already running keep their direct connection and show a yellow exclamation mark until they restart; a Refocus, a handover, or any later start moves them to the channel. Joining a new browser with your password while enforce mode is on becomes possible once you have signed in with your password after the upgrade (a passkey sign-in does not count): that sign-in prepares what the password join needs.
-- **On a new installation**, the server's own machine joins as its warden is installed, the browser you set the password in joins as soon as you are signed in, and each machine you add joins as it installs, when you copy its install command from a browser that has joined. A machine installed with the classic install command (the one a browser that has not joined is given) joins too, while enforce mode is off: by itself, the first time its warden starts, the same way as after an upgrade. Joining a new browser with your password works from the moment you set the password.
+- **After an upgrade**, each machine joins by itself the first time its upgraded warden starts, without anything for you to do. A browser that is signed in joins the first time it loads the upgraded console, and a browser that signs in later joins right after signing in. Members that were already running keep their direct connection and show a yellow exclamation mark until they restart; a Refocus, a handover, or any later start moves them to the channel. Enforce mode stays off until you turn it on. Joining a new browser with your password while enforce mode is on becomes possible once you have signed in with your password after the upgrade (a passkey sign-in does not count): that sign-in prepares what the password join needs.
+- **On a new installation**, the server's own machine joins as its warden is installed, the browser you set the password in joins as soon as you are signed in, and each machine you add joins as it installs, when you copy its install command from a browser that has joined. Enforce mode turns on by itself when the browser you set the password in joins, if by then nothing else is left on a direct connection; that browser stays signed in. If something is, enforce mode turns on by itself when a later browser joins at a moment when nothing is left, or you turn it on yourself (see "Enforce mode"). Once enforce mode has been on, it does not turn on by itself again: after `ocserverd channel-enforce off` it stays off. A machine installed with the classic install command (the one a browser that has not joined is given) joins too, while enforce mode is off: by itself, the first time its warden starts, the same way as after an upgrade. Joining a new browser with your password works from the moment you set the password.
 
 ### Account security › Encrypted channel
 
-Open it from the avatar menu › Account security › Encrypted channel; the menu row already shows how many machines and browsers have joined. Only you can change anything here. It shows:
+Open it from the avatar menu › Account security › Encrypted channel; the menu row already says "Enforce mode: on" or "Enforce mode: off". Only you can change anything here.
 
-- **This browser**: whether its encrypted channel is working; how many requests went through the channel, counted since the browser last started the console's background worker (the count is kept only in that worker's memory, so it starts again from 0 whenever the browser starts the worker again: for example after the worker has been idle for a while, after the browser itself restarts, or after a new version of the worker is installed); a note that requests sent before this browser joined, including signing in and the live connection opened at that time, went directly without the channel and are not counted, because the browser cannot see them all; and "Remove this browser from the encrypted channel".
-- **Browsers waiting for approval**: browsers that joined with your password while enforce mode is on, each with its confirmation code, and "Approve" and "Reject".
-- Whether the server still accepts old direct connections, and the server key fingerprint (a short string computed from the server's public key, used to compare keys). On a server that cannot use its `channel-identity.key`, it says "The encrypted channel is disabled on this server (no identity key)."
-- **Joined machines and browsers**, each with when it was last used and "Remove". A machine whose key you removed stays in the list as "Removed — reinstall to rejoin" until it is reinstalled.
-- **Members still on the old connection**.
-- **Turn on enforce mode…**
+The page shows one status line, for example "This browser: through the encrypted channel · Enforce mode: off" ("not through the encrypted channel" when this browser's requests do not go through the channel), and below it at most one button:
 
-**Removing a browser**: it can no longer use the encrypted channel with its key, but it is not signed out. The next time it opens the console, it shows "The console did not load" with the message that its key was removed, and a "Join again" button: pressing it makes the browser forget the old key and reload. While enforce mode is off, a browser whose sign-in is still valid then joins again with a new key by itself, without signing in; one whose sign-in has expired joins when you sign in. While enforce mode is on, it joins with your password and waits for approval instead. Removing the browser you are using asks first; afterwards that browser reloads and, while enforce mode is off, joins again with a new key right away (or at the next sign-in, if its sign-in has expired); while enforce mode is on, it cannot open the console until it has joined with your password and been approved.
+- **While enforce mode is off and something is not on the encrypted channel yet**, it lists them under "Not on the encrypted channel yet:": machines as "Machine · " followed by the name and "(not joined)" or "(key conflict)", and members still on the old direct connection by name. A machine whose warden has never connected to the server is not listed: its first install joins it. The button "Ask Mira to help move them" (with the assistant's name as the roster shows it) sends the assistant a message listing what is left and how to move each one, and the page says "Asked Mira to help; you will be told when everything has moved." The assistant is asked to Refocus each member listed, and to restart itself if it is one of them. A machine joins only when its warden is installed again with a new install command, which only you can generate, so the assistant asks you to do that, or to delete a machine you no longer use. The server's own machine is the exception: the assistant can reinstall it by itself. Pressing the button again while the list is the same sends nothing ("Already asked Mira about this same list.") until the server restarts.
+- **While enforce mode is off and everything is on the encrypted channel**, the button is "Turn on" (see "Enforce mode").
+- **While enforce mode is on**, there is no button: enforce mode cannot be turned off from the console.
 
-Removing a browser therefore does not keep out someone who holds that browser: while enforce mode is off, its sign-in still works, directly or after joining again. To keep out a browser that may be in someone else's hands, also create a new signing key and remove the old one, as described under "Signing keys", or turn on enforce mode.
+On a server that cannot use its `channel-identity.key`, the page says "The encrypted channel is disabled on this server (no identity key)." while enforce mode is off.
 
-**Removing a machine**: the server refuses every new request its warden and the members running on it send with the removed key, and the machine's old credential cannot register a new key. It comes back on the channel only when you run a new install command on that machine (Monitor › Machines › the machine's name › "Install", or "Reinstall" while it is online, from a browser that has joined); this works while enforce mode is on too. For the server's own machine, "Install" reinstalls it right away; once you have removed its key, only you can do that, and the assistant is refused. Until it is reinstalled, its warden stays offline once its live connections end, whether enforce mode is on or off: it does not fall back to the direct connection, also after a restart.
+The server key fingerprint (a string computed from the server's public key, used to compare keys) is not shown in the console. On the server host, `~/.officraft/bin/ocserverd channel-enforce` prints it, together with whether enforce mode is on.
 
-Removing a machine does not cut the live connections it already has open. A connection that is already streaming with the removed key, such as the live event connection of the warden or of a member, keeps going: the server does not close it, and there is no time limit. It ends only when that end disconnects, so the machine and its members can stay online. A warden that is working normally notices the removal only when it opens a new connection to the server and the server refuses its key during the handshake (a request on a connection that is already open is refused and makes the warden connect again, which is when it notices). From then on it opens no new connections to the server, but that does not close a live connection it already has open. Restarting the server closes every connection. After that:
-
-- While enforce mode is on, the machine cannot connect again: its removed key is refused during the handshake, and the server refuses every connection that does not come through the channel.
-- While enforce mode is off, the machine's own warden stays offline, as above. But removing the key does not touch the machine's sign-in credential, and the server still accepts direct, unencrypted connections, so someone who holds that credential can still connect with it. To keep them out, turn on enforce mode (see "Enforce mode": every credential issued before stops working), or delete the machine while no member is online on it (see "Deleting a machine" below).
-
-**Deleting a machine** (Monitor › Machines › the machine name menu › "Delete") makes its sign-in credential stop working and removes its keys in the same step, so they no longer open the encrypted channel. It is refused while a member is online on that machine, and the server's own machine cannot be deleted. The machine then leaves this page altogether, rather than staying as "Removed — reinstall to rejoin". A deleted machine does not come back under its old record: to use that computer again, add it as a new machine and run that machine's install command; it joins with a new key and gets no red mark.
+**Deleting a machine** (Monitor › Machines › the machine name menu › "Delete") makes its sign-in credential stop working, revokes its encrypted-channel keys in the same step, and closes the connections it has open at once, including its warden's live event connection. It is refused while a member is online on that machine, and the server's own machine cannot be deleted. If the warden on that computer is still running, the server refuses its key the next time it connects; it then stays offline, also after a restart, and does not fall back to the direct connection. A deleted machine does not come back under its old record: to use that computer again, add it as a new machine and run that machine's install command; it joins with a new key.
 
 ### Yellow and red marks
 
-- **Yellow, on a member**: it is still on the old direct connection. It moves to the channel the next time it restarts, for example after a Refocus. While its machine has not joined, the hint says "Wait for the machine to join the encrypted channel"; when you removed its machine's key, the hint says to reinstall that machine with the install command.
-- **Yellow, on a machine** in Monitor › Machines: its warden has not joined. An upgraded machine joins by itself once its warden has updated, and a machine that is switched off joins when it is switched on. A machine whose key you removed does not join by itself: its hint says "This machine's key was removed; reinstall this machine with the install command", and Account security › Encrypted channel lists it as "Removed — reinstall to rejoin".
-- **Red, on a machine**: a second, different key tried to register for it, or a key was presented for it after you removed its key. If that key did not come from your machine, someone else holds the machine's credential. Reinstalling the machine with a new install command from a browser that has joined replaces every earlier key of the machine with a new one and clears the mark.
-- **A shield, on a machine**: the machine has joined the encrypted channel.
+- **Yellow, on a member**: it is still on the old direct connection. It moves to the channel the next time it restarts, for example after a Refocus. While its machine has joined, the hint says "Refocus this member to move it to the encrypted channel"; while it has not, the hint says "Wait for the machine to join the encrypted channel".
+- **Yellow, on a machine** in Monitor › Machines: its warden has not joined. An upgraded machine joins by itself once its warden has updated ("Wait for this machine's warden to upgrade and join the encrypted channel"), and a machine that is switched off joins when it is switched on ("It joins the encrypted channel automatically once it is switched on"). A machine whose key the server no longer accepts, for example after `ocserverd channel-browser-reset --all`, does not join by itself: reinstall it with a new install command.
+- **Red, on a machine**: a second, different key, or a key the server no longer accepts, tried to register for it ("Reinstall this machine with the install command"). If that key did not come from your machine, someone else holds the machine's credential. While the mark is there, Account security › Encrypted channel lists the machine with "(key conflict)" and does not offer "Turn on". Reinstalling the machine with a new install command from a browser that has joined replaces every earlier key of the machine with a new one and clears the mark.
+- **A shield, on a machine**: the machine has joined the encrypted channel ("This machine has joined the encrypted channel").
 
 ### Enforce mode
 
-**Before turning it on**, "Turn on enforce mode…" opens a confirmation that lists the joined machines and browsers, and, as "Machines that have not joined and members still on the old connection (they will be cut off):", the machines that have no valid key, whether they are marked yellow or red, and the members still marked yellow. A machine marked red that still has a valid key is not in that list, because it keeps working. Use it to:
+**Turning it on in the console**: "Turn on" appears in Account security › Encrypted channel once every machine and member is on the encrypted channel. It opens "Turn on enforce mode?", which says:
 
-1. Check every joined machine and browser in the list, and remove any you do not recognize or no longer use (close the confirmation and press "Remove" next to it in Account security › Encrypted channel).
-2. Make sure each machine you still use has joined. A machine that has not joined, for example one that is switched off and has not upgraded yet, cannot connect afterwards until you reinstall it with a new install command from a browser that has joined.
+- "Only the encrypted channel is accepted from then on; old direct connections are refused."
+- "Every other browser has to sign in again; this browser stays signed in."
+- "Once on, it cannot be turned off from the console, only by running ocserverd channel-enforce off on the server host."
 
-**Turning it on** works from a browser that has joined, with "Turn on enforce mode…", or on the server host:
+Press "Turn on" to confirm. It works only from a browser whose status line says "This browser: through the encrypted channel", because turning it on from a browser that has not joined would lock that browser out. If something has left the encrypted channel since the page was loaded, enforce mode stays off and the page lists it again.
+
+**Turning it on on the server host**:
 
 ```bash
 ~/.officraft/bin/ocserverd channel-enforce on
 ```
 
-A browser that has not joined is refused, because turning it on from there would lock that browser out. On the server host, run the command with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); a running server follows within seconds. `~/.officraft/bin/ocserverd channel-enforce` on its own shows whether enforce mode is on.
+Run it with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); a running server follows within seconds. Unlike the console, it does not wait until everything has moved: it prints the machines that have not joined and are cut off, and the members that run on them. Running it again does the same once more: every credential issued since the previous time stops working too.
 
 **When it is on**:
 
 - Every sign-in credential issued before stops working at once, including any that leaked. Joined machines and the members on them get new ones through the channel by themselves and reconnect briefly.
 - When you turn it on from a browser, that browser stays signed in and the other joined browsers have to sign in again, through the channel. When you turn it on from the server host, every browser has to sign in again.
-- Live event connections that do not come through the channel are closed, so members still on the old direct connection are cut off. The running server sends the assistant a message naming them and asking it to start them again; for a member on a machine that has not joined, the message asks the assistant to have you reinstall that machine first. If the server is not running when you run `channel-enforce on` on the server host, nobody is cut off at that moment and no message is sent; members that stay offline after the server starts have to be started again, by you or the assistant.
+- Live event connections that do not come through the channel are closed. After the console's "Turn on" there are none left from machines or members; after `channel-enforce on` on the server host, members still on the old direct connection are cut off, and stay offline until they are started again on a machine that has joined.
 - The classic install command stops working; the "Install" window of a browser that has joined gives the new one.
 - Share links keep working.
-- The confirmation recommends resetting your password and two-factor authentication from this browser afterwards, and clearing push subscriptions and turning them on again, since a relay may have seen them earlier. The console does not do these for you.
-
-Turning it on again, from the button or the command, does the same once more: every credential issued since the previous time stops working too.
 
 **Turning it off** is only possible on the server host, so that replaced page code cannot switch the protection off:
 
@@ -213,15 +205,27 @@ Run it with the same configuration the server runs with; a running server follow
 A browser that has not joined does not get the sign-in page while enforce mode is on. It shows "Join this browser" instead:
 
 1. Enter your password, and the two-factor code if you use one, and press "Join". The password is not sent anywhere: it only lets the server and this browser confirm each other, with OPAQUE, a standard method for two sides to check a password without sending it.
-2. The page shows "Waiting for approval" and a confirmation code.
-3. On a browser that has already joined, open Account security › Encrypted channel. "Browsers waiting for approval" lists the new browser with its code. Press "Approve" only if the code is the same as on the new browser; if you did not just join a browser yourself, press "Reject".
-4. The new browser moves on by itself. Joining does not sign you in: when it shows the sign-in page, sign in there as usual, with your password again (or a passkey); that sign-in already goes through the channel. A browser that is still signed in from before opens the console directly.
+2. The browser joins, reloads, and opens the console, signed in. Everything from then on goes through the channel.
 
-At most 3 browsers can wait for approval at a time, and a browser nobody approves within 15 minutes is removed and has to join again. Approval needs a browser that has already joined; with none left, turn enforce mode off on the server host, sign in once in a browser (that joins it), and turn enforce mode on again.
+Joining asks for the same password and two-factor code as signing in, so anyone who knows them can join a browser, just as they could sign in.
 
 Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, and again whenever you change the password in the console. `ocserverd set-password` on the server host takes effect when the server restarts. Until then the old password still signs in and still joins a browser; after the restart, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while enforce mode is off.
 
 A browser that has no Ed25519 keys, or cannot store its key, cannot join; while enforce mode is on, it cannot open the console.
+
+### When a device is lost
+
+If a phone or computer that had the console open is lost, revoke the browsers' keys on the server host:
+
+```bash
+~/.officraft/bin/ocserverd channel-browser-reset
+```
+
+It revokes the encrypted-channel key of every browser; machine keys and your password stay. Run it with the same configuration the server runs with, then restart the server: until then, a live event connection those keys already have open keeps going, although every new request with them is refused. The next time a browser you still use loads the console, it shows "The console did not load", saying that the station no longer accepts its key; press "Join again". While enforce mode is off, a browser whose sign-in is still valid joins again with a new key by itself, and otherwise when you sign in. While enforce mode is on, it joins with your password on the "Join this browser" page, which also signs it in. When enforce mode is on and this station cannot join a browser by password yet, the command's output says so and how to let a browser in.
+
+While enforce mode is off, this alone does not keep the lost device out: its sign-in still works, and with it the device joins again. Change your password as well, which makes every earlier sign-in stop working, or turn enforce mode on.
+
+`ocserverd channel-browser-reset --all` also revokes every machine's key. Every machine then stays offline until it is installed again with a new install command (Monitor › Machines › "Install"), and with no key left, the server can make a new `channel-identity.key` at startup if the file is missing (see "The server log says the encrypted channel is disabled" in [Troubleshooting and FAQ](troubleshooting.md)).
 
 ---
 

@@ -587,7 +587,7 @@ For how members retrieve secrets, see "How members fetch secrets" in [Architectu
 
 **Machines**
 
-- **Machine** — Connection dot, machine name and ID. When members on the machine are still running in the old environment, a "Not in effect" exclamation mark is added at the end. A shield after the name means the machine has joined the encrypted channel, a yellow exclamation mark that it has not, and a red one that a second key tried to register for it ("Reinstall this machine with the install command"). Click the machine name to open a menu: "Details", "Rename", "Install" ("Reinstall" when online), "Uninstall", "Delete".
+- **Machine** — Connection dot, machine name and ID. When members on the machine are still running in the old environment, a "Not in effect" exclamation mark is added at the end. A shield after the name means the machine has joined the encrypted channel, a yellow exclamation mark that it has not, and a red one that a second key, or a key the server no longer accepts, tried to register for it ("Reinstall this machine with the install command"). Click the machine name to open a menu: "Details", "Rename", "Install" ("Reinstall" when online), "Uninstall", "Delete".
 - **Status, Claude, Codex, Account, CPU, RAM, Battery, Power** — Data reported by the machine. The version numbers in the Claude and Codex columns can be clicked, and the menu includes "Sign in"; the Claude column also has "Upgrade Claude Code".
 - **Disk** — Space OffiCraft uses on this machine. Click the number to expand the breakdown: "Database", "Automatic database backups", "Member workspaces", "Logs", "Upgrade leftovers", "Old database copies", "Other", "Disk free / total". Shows "Not measured" if it has not been measured yet. This only measures; it does not delete anything.
 
@@ -657,13 +657,11 @@ For setup steps, see [Protect your studio](security.md).
 
 **Encrypted channel**
 
-- The row in Account security shows how many machines and browsers have joined the encrypted channel, and whether old direct connections are still accepted.
-- **This browser** — Whether this browser's encrypted channel is active, "Requests through the channel" (counted since the browser last started the console's background worker; the count is kept only in that worker's memory, so it starts again from 0 whenever the browser starts the worker again, for example after the worker has been idle for a while, after the browser itself restarts, or after a new version of the worker is installed), a note that requests sent before this browser joined went directly and are not counted, and "Remove this browser from the encrypted channel".
-- **Browsers waiting for approval** — Browsers that joined with the password while enforce mode is on, each with its "Confirmation code", "Approve" and "Reject". Approve only if the code matches the one on the new browser's screen.
-- **Server key fingerprint** — The beginning of the fingerprint of the server's public key. On a server that cannot use its identity key, the screen says "The encrypted channel is disabled on this server (no identity key)." instead.
-- **Joined machines and browsers** — Each with "Machine" or "Browser", its name, "Last used", and "Remove"; the browser you are using is marked "This browser". A machine whose key you removed is listed as "Removed — reinstall to rejoin".
-- **Members still on the old connection** — Members that connect directly, outside the encrypted channel.
-- **Turn on enforce mode…** — Opens the confirmation "Turn on enforce mode?", which lists the joined machines and browsers, the machines that have not joined and the members still on the old connection (they will be cut off), and what happens. Enforce mode cannot be turned off in the console, only with `ocserverd channel-enforce off` on the server host.
+- The row in Account security shows "Enforce mode: on" or "Enforce mode: off".
+- **Status line** — "This browser: through the encrypted channel" or "This browser: not through the encrypted channel", then "Enforce mode: on" or "Enforce mode: off". On a server that cannot use its identity key, while enforce mode is off, the page also says "The encrypted channel is disabled on this server (no identity key)."
+- **Not on the encrypted channel yet:** — While enforce mode is off, the machines that have not joined ("Machine · " with the name and "(not joined)" or "(key conflict)") and the members still on the old direct connection, with "Ask Mira to help move them" (the assistant's name as the roster shows it). Pressing it sends the assistant the list and how to move each one; pressing it again while the list is the same sends nothing.
+- **Turn on** — Shown instead while enforce mode is off and everything is on the encrypted channel. Opens the confirmation "Turn on enforce mode?", which says what happens; "Turn on" there confirms.
+- While enforce mode is on, the page has no button: enforce mode cannot be turned off in the console, only with `ocserverd channel-enforce off` on the server host.
 
 For what the encrypted channel protects and the steps around enforce mode, see [Protect your studio](security.md).
 
