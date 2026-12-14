@@ -385,6 +385,13 @@ func (d *channelDialer) keyRefused() {
 		rejoinAdvice)
 }
 
+// Tests stop the warden and the install here to check that each still holds
+// the directory lock between its comparison or first write and the rest.
+var (
+	afterRefusedKeyCompared = func() {}
+	afterJoinedKeyWritten   = func() {}
+)
+
 // setAsideRevokedChannelKey moves the refused key aside, and marks which key
 // it was, only while the key on disk is still the refused one; replaced: the
 // key on disk is another one, left untouched. The mark is written before the
@@ -401,6 +408,7 @@ func setAsideRevokedChannelKey(dir string, refusedSPKI []byte, now time.Time) (r
 	if onDisk := channelKeyFingerprintOnDisk(dir); onDisk != "" && onDisk != refused {
 		return true, nil
 	}
+	afterRefusedKeyCompared()
 	mark := now.UTC().Format(time.RFC3339) + "\nkey " + refused + "\n"
 	if err := os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(mark), 0o600); err != nil {
 		return false, err
