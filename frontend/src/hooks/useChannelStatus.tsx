@@ -31,8 +31,9 @@ function refreshAfterJoin() {
 }
 
 // A new station turns enforce mode on by itself only on a browser key
-// registration. When its first browser joined before everything had moved,
-// this browser presents its key again once the status says it can; a 200 that
+// registration that comes through the channel, never on the direct one that
+// joins: this browser presents its key again once its join has completed and
+// the status says it can (the join's end reads the status again); a 200 that
 // did not turn it on (the server waits for members after a restart), a server
 // error or a dropped connection is tried again on a later read, at most once a
 // minute, and a refusal only after the status has changed.
@@ -53,6 +54,9 @@ function maybePresentKeyAgain(st: ChannelStatusView) {
   void presentKeyAgain()
     .then((sent) => {
       if (sent) void freshChannelStatus();
+      // Nothing went out: the read when this browser's join completes must not
+      // wait out the minute a read before the join started.
+      else presentedAt = 0;
     })
     .catch((e) => {
       console.warn("useChannelStatus: presenting this browser's key again failed", e);

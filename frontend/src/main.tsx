@@ -14,6 +14,7 @@ import {
   subscribeChannelRequired,
   type ChannelGuardResult,
 } from "./channel/browserChannel";
+import { setCredentialRoute } from "./channel/channelCredential";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -44,7 +45,10 @@ if (httpsTarget !== null) {
   window.location.replace(httpsTarget);
 } else {
   const root = createRoot(document.getElementById("root")!);
-  const render = (guard: ChannelGuardResult) =>
+  const render = (guard: ChannelGuardResult) => {
+    // The page that replaces the console mounts the same providers, which would
+    // otherwise read the station with the credential this browser still holds.
+    if (guard.kind === "blocked") setCredentialRoute("none");
     root.render(
       <StrictMode>
         <I18nProvider>
@@ -60,6 +64,7 @@ if (httpsTarget !== null) {
         </I18nProvider>
       </StrictMode>
     );
+  };
   // The console must not send anything before a joined browser is confirmed to
   // be under its encrypting service worker.
   void startChannelGuard()

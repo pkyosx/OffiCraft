@@ -222,11 +222,19 @@ import { ApiError, parseRetryAfter } from "./errors";
 import { fetchDiffPair } from "./diff";
 import type { WireChatAttachmentInput } from "./wire";
 import type { DiffParams } from "../lib/diffLink";
-import { credentialViaWorker, WORKER_AUTH_PARAM } from "../channel/channelCredential";
+import {
+  credentialMaySendNow,
+  credentialRoute,
+  whenCredentialMaySend,
+  WORKER_AUTH_PARAM,
+} from "../channel/channelCredential";
 import {
   apiErrorFromResponse,
   client,
+  credentialSwapPending,
   handleUnauthorized,
+  handleUnauthorizedFor,
+  swappingCredential,
   trackWriteInFlight,
 } from "./client";
 
@@ -268,7 +276,9 @@ export function authedAttachmentUrl(url: undefined): undefined;
 export function authedAttachmentUrl(url?: string): string | undefined;
 export function authedAttachmentUrl(url?: string): string | undefined {
   if (!url || !url.startsWith("/")) return url;
-  if (credentialViaWorker()) {
+  // Not only "worker": a joined browser whose page the worker does not carry
+  // yet must not put the credential in a URL either.
+  if (credentialRoute() !== "direct") {
     const u = new URL(url, window.location.origin);
     u.hash = "";
     u.searchParams.delete("token");
@@ -299,7 +309,10 @@ async function credentialPost<T = { token: string }>(
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    await whenCredentialMaySend();
+    headers.Authorization = `Bearer ${token}`;
+  }
   const res = await fetch(path, {
     method: "POST",
     headers,
@@ -714,8 +727,25 @@ async function attemptSseReconnect(): Promise<void> {
   // The world may have moved while the timer slept (unsubscribed, or another
   // path already reopened the stream).
   if (sseSubscribers.size === 0 || sseSource) return;
+  if (!credentialMaySendNow()) {
+    // Not a dead session: this joined browser's page is not carried by the
+    // channel's worker (yet).
+    scheduleSseReconnect();
+    return;
+  }
+  const sent = ownerToken();
   const status = await probeEventsEndpoint();
   if (sseSubscribers.size === 0 || sseSource) return;
+  if ((status === 401 || status === 403) && sent !== ownerToken()) {
+    // Refused for a token this session has since replaced.
+    ensureSseSource();
+    if (!sseSource) scheduleSseReconnect();
+    return;
+  }
+  if ((status === 401 || status === 403) && credentialSwapPending()) {
+    scheduleSseReconnect();
+    return;
+  }
   if (status === 401 || status === 403) {
     // The session is dead. STOP — and say so, rather than retrying forever
     // behind a banner that promises a recovery that can never come.
@@ -859,6 +889,15 @@ function ensureSseSource(): void {
   if (sseSource) return;
   const t = ownerToken();
   if (!t) return; // honest: gated, would 401 (callers already checked too)
+  if (!credentialMaySendNow()) {
+    void whenCredentialMaySend().then(
+      () => {
+        if (sseSubscribers.size > 0) ensureSseSource();
+      },
+      () => undefined,
+    );
+    return;
+  }
   const es = new EventSource(`/api/events?token=${encodeURIComponent(t)}`);
   // The browser reconnects the stream transparently, but there is NO replay
   // (spec/sse.md §2.1): a delta emitted during the drop→reconnect gap is gone.
@@ -2780,11 +2819,13 @@ export const httpApi: Api = {
   },
 
   async enableChannelEnforce(): Promise<void> {
-    const wire = unwrap(await client.POST("/api/channel/enforce"));
-    // When this call turned it on, the token this session was using stopped
-    // verifying; without the swap the next request logs the owner out. Already
-    // on: no token, and the one held still verifies.
-    if (wire.token) setToken(wire.token);
+    await swappingCredential(async () => {
+      const wire = unwrap(await client.POST("/api/channel/enforce"));
+      // When this call turned it on, the token this session was using stopped
+      // verifying; without the swap the next request logs the owner out. Already
+      // on: no token, and the one held still verifies.
+      if (wire.token) setToken(wire.token);
+    });
   },
 
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
@@ -2792,13 +2833,14 @@ export const httpApi: Api = {
   },
 
   async registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView> {
-    const wire = unwrap(
-      await client.POST("/api/channel/browser-key", { body: { public_key: publicKey, label } }),
-    );
-    // A new station turns enforce mode on with its first browser: the token this
-    // session held stopped verifying, and without the swap the next request
-    // logs the owner out.
-    if (wire.token) setToken(wire.token);
+    const wire = await swappingCredential(async () => {
+      const w = unwrap(await client.POST("/api/channel/browser-key", { body: { public_key: publicKey, label } }));
+      // A new station turns enforce mode on with its first browser's key
+      // presented through the channel: the token this session held stopped
+      // verifying, and without the swap the next request logs the owner out.
+      if (w.token) setToken(w.token);
+      return w;
+    });
     return {
       keyId: wire.key_id,
       serverPublicKey: wire.server_public_key,
@@ -2875,7 +2917,7 @@ export const httpApi: Api = {
     // progress. Auth, 401 and the error envelope are handled the way the
     // client middleware handles them.
     const path = `/api/chat/attachments?filename=${encodeURIComponent(filename)}`;
-    return new Promise<string>((resolve, reject) => {
+    const start = () => new Promise<string>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const settled = trackWriteInFlight();
       xhr.open("POST", path);
@@ -2891,7 +2933,7 @@ export const httpApi: Api = {
         } catch {
           // Not JSON — an error keeps the honest empties; a 2xx is refused below.
         }
-        if (xhr.status === 401) handleUnauthorized();
+        if (xhr.status === 401) handleUnauthorizedFor(token);
         if (xhr.status < 200 || xhr.status >= 300) {
           reject(apiErrorFromResponse(xhr.status, "POST", path, body));
           return;
@@ -2907,6 +2949,8 @@ export const httpApi: Api = {
       xhr.onabort = xhr.onerror;
       xhr.send(file);
     });
+    if (!ownerToken() || credentialMaySendNow()) return start();
+    return whenCredentialMaySend().then(start);
   },
 
   async listSharedDocs(): Promise<SharedDocView[]> {

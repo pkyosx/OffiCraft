@@ -108,6 +108,41 @@ describe("joining this browser", () => {
     expect((await second.readChannelRecord())?.keyId).toBe("ck-1");
   });
 
+  it("from the moment its record is written until the worker carries the page, a credentialed request waits", async () => {
+    let releaseReload: (() => void) | undefined;
+    const worker = {
+      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+        workerMessages.push(msg.type ?? "");
+        if (msg.type === "reload-key") releaseReload = () => ports?.[0]?.postMessage({ ok: true });
+        else if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
+        else ports?.[0]?.postMessage({ ok: true });
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+    const tab: Tab = await import("./browserChannel");
+    const route = await import("./channelCredential");
+    let routeWhenRegistering = "";
+    registerBrowserChannelKey.mockImplementationOnce(async (_spki: string, label: string) => {
+      routeWhenRegistering = route.credentialRoute();
+      return { keyId: "ck-1", serverPublicKey: serverKeyB64(), serverFingerprint: "3f9a1c7e5b2d4a6f", label };
+    });
+    const done = tab.joinThisBrowser();
+    await waitFor(() => expect(releaseReload).toBeDefined());
+    expect(routeWhenRegistering).toBe("direct");
+    expect(route.credentialRoute()).toBe("pending");
+    let sent = false;
+    const waiting = route.whenCredentialMaySend().then(() => (sent = true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(sent).toBe(false);
+    releaseReload?.();
+    await done;
+    await waiting;
+    expect(route.credentialRoute()).toBe("worker");
+  });
+
   it("hands the worker the credential once joined", async () => {
     const tab: Tab = await import("./browserChannel");
     const { authedAttachmentUrl } = await vi.importActual<typeof import("../api/http")>("../api/http");

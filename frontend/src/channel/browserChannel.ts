@@ -9,7 +9,7 @@
 import { api, USE_MOCK } from "../api";
 import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
 import { restartSseDownlink } from "../api/http";
-import { setCredentialViaWorker } from "./channelCredential";
+import { setCredentialRoute } from "./channelCredential";
 
 // Shared with public/sw.js; change both together.
 const DB_NAME = "officraft-channel";
@@ -136,10 +136,11 @@ export async function generateStoredKey(): Promise<StoredKey> {
   }
 }
 
-/** Drops this browser's key and pin; the worker forgets its loaded layer. */
+/** Drops this browser's key and pin; the worker forgets its loaded layer.
+ * Nothing credentialed leaves the page until the reload that follows. */
 export async function forgetThisBrowser(): Promise<void> {
+  setCredentialRoute("none");
   await idb("readwrite", (s) => s.delete(RECORD_KEY));
-  setCredentialViaWorker(false);
   await askWorker({ type: "reload-key" }).catch(() => undefined);
 }
 
@@ -209,7 +210,7 @@ function startKeepAlive(): void {
 }
 
 function handOverCredential(): void {
-  setCredentialViaWorker(true);
+  setCredentialRoute("worker");
   navigator.serviceWorker.controller?.postMessage({ type: "ping", credential: ownerToken() || null });
 }
 
@@ -237,11 +238,17 @@ function startWorkerMessages(): void {
       const reason = BROKEN_REASON[d.reason ?? ""];
       if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
     } else if (d.type === "channel-joined") {
-      // Another tab joined: this tab's event stream was opened direct. A page the
-      // worker does not control (after a hard reload) still sends its requests
-      // direct, where a URL without the credential is refused.
-      if (navigator.serviceWorker.controller) setCredentialViaWorker(true);
-      restartSseDownlink();
+      // Another tab joined: this tab's event stream was opened direct.
+      if (navigator.serviceWorker.controller) {
+        setCredentialRoute("worker");
+        restartSseDownlink();
+        return;
+      }
+      // A page the worker does not control (after a hard reload) would send the
+      // joined browser's credential direct: hold it and reload, as for a
+      // refusal of a direct request.
+      setCredentialRoute("pending");
+      for (const cb of requiredListeners) cb();
     }
   });
 }
@@ -340,6 +347,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
     return channelOnly ? ENFORCE_NOT_JOINED : { kind: "ok" };
   }
 
+  setCredentialRoute("pending");
   if (!(await claimControl(3000, 3000))) {
     if (sessionStorage.getItem(RELOAD_FLAG) !== "1") {
       sessionStorage.setItem(RELOAD_FLAG, "1");
@@ -491,6 +499,9 @@ export function joinThisBrowser(): Promise<void> {
     const { privateKey, publicSpki } = await generateStoredKey();
     const label = labelFromUserAgent();
     const res = await api.registerBrowserChannelKey(base64(publicSpki), label);
+    // From the record on, this browser has joined: until the worker carries this
+    // page, a credentialed request would still go direct.
+    setCredentialRoute("pending");
     await writeChannelRecord({
       privateKey,
       publicSpki,
@@ -499,6 +510,9 @@ export function joinThisBrowser(): Promise<void> {
       keyId: res.keyId,
       label,
       joinedAt: Date.now(),
+    }).catch((err: unknown) => {
+      setCredentialRoute("direct");
+      throw err;
     });
     try {
       await askWorker({ type: "reload-key" }, 15000);
@@ -523,8 +537,8 @@ export function joinThisBrowser(): Promise<void> {
 export const CHANNEL_STATE_EVENT = "oc-channel-state";
 
 /** Presents this browser's registered key again, through the channel, so a new
- * station whose first browser joined before the migration was complete can
- * still turn enforce mode on by itself (the server does it on a registration).
+ * station turns enforce mode on by itself (the server does it only on a
+ * registration through the channel, and hands the new token back inside it).
  * Resolves whether the request was sent and answered; false when this browser
  * has not joined or its requests do not go through the channel. */
 export function presentKeyAgain(): Promise<boolean> {

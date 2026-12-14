@@ -34,6 +34,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema";
 import { ownerToken, clearToken } from "./auth";
 import { ApiError } from "./errors";
+import { whenCredentialMaySend } from "../channel/channelCredential";
 
 // A gated call answered with 401 means the owner token is missing/expired. The
 // honest response is NOT a silent empty office: clear the dead token and signal
@@ -49,6 +50,42 @@ export function handleUnauthorized(): void {
   } catch {
     // No DOM (SSR/test) — clearing the token is enough; nothing to notify.
   }
+}
+
+// A request whose answer can hand this session a new token in place of every
+// earlier one (turning enforce mode on). Requests sent with the old token at
+// the same time are refused with 401 once the server has switched, and their
+// answers may arrive before the one with the new token.
+let credentialSwap: Promise<void> | null = null;
+
+export function swappingCredential<T>(run: () => Promise<T>): Promise<T> {
+  const p = run();
+  const settled = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  credentialSwap = settled;
+  void settled.then(() => {
+    if (credentialSwap === settled) credentialSwap = null;
+  });
+  return p;
+}
+
+export function credentialSwapPending(): boolean {
+  return credentialSwap !== null;
+}
+
+/** A 401 for a request sent with `sent`: the session is over only if that is
+ * still the token it holds once any swap in flight has settled. */
+export function handleUnauthorizedFor(sent: string): void {
+  if (sent !== ownerToken()) return;
+  if (credentialSwap) {
+    void credentialSwap.then(() => {
+      if (ownerToken() === sent) handleUnauthorized();
+    });
+    return;
+  }
+  handleUnauthorized();
 }
 
 // The API is same-origin, but openapi-fetch builds a real `Request` object and
@@ -84,12 +121,17 @@ export function apiErrorFromResponse(
 }
 
 const authMiddleware: Middleware = {
-  onRequest({ request }) {
+  async onRequest({ request }) {
+    if (!ownerToken()) return;
+    await whenCredentialMaySend();
+    // Read again: the wait may have outlasted a token swap.
     const t = ownerToken();
     if (t) request.headers.set("Authorization", `Bearer ${t}`);
   },
   async onResponse({ request, response }) {
-    if (response.status === 401) handleUnauthorized();
+    if (response.status === 401) {
+      handleUnauthorizedFor((request.headers.get("Authorization") ?? "").replace(/^Bearer /, ""));
+    }
     if (!response.ok) {
       let body: unknown = null;
       try {

@@ -1040,6 +1040,12 @@ const MODULE_STATE = [
       "the app-wide set of sent, unanswered write requests, read only as a count to hold off an automatic page reload; each request removes itself when answered or failed, and no room's value is stored here",
   },
   {
+    file: "api/client.ts",
+    name: "credentialSwap",
+    verdict:
+      "the one request in flight that may replace the session's owner token (turning enforce mode on), or null; app-wide, read only to decide whether a 401 for the old token signs out. It holds no conversation's value, and it clears itself when that request settles",
+  },
+  {
     file: "components/InstantHint.tsx",
     name: "closeOpenHint",
     verdict:

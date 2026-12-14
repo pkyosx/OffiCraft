@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../api", () => ({ USE_MOCK: false, api: {} }));
 
 import { pageSaysChannelOnly, resolveChannelRequired, startChannelGuard } from "./browserChannel";
-import { setCredentialViaWorker } from "./channelCredential";
+import { setCredentialRoute } from "./channelCredential";
 import { authedAttachmentUrl } from "../api/http";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 
@@ -287,7 +287,7 @@ describe("what the worker's probe says decides whether a joined browser's consol
     delete (navigator as unknown as Record<string, unknown>).serviceWorker;
     Object.defineProperty(window, "location", { configurable: true, value: realLocation });
     localStorage.clear();
-    setCredentialViaWorker(false);
+    setCredentialRoute("direct");
   });
 
   const joined = { keyId: "k1", serverFingerprint: "3f9a1c7e5b2d4a6f" };
@@ -353,7 +353,7 @@ describe("a direct request refused because the station only accepts the channel"
     delete (navigator as unknown as Record<string, unknown>).serviceWorker;
     Object.defineProperty(window, "location", { configurable: true, value: realLocation });
     sessionStorage.clear();
-    setCredentialViaWorker(false);
+    setCredentialRoute("direct");
   });
 
   it("a browser that has not joined: the join page, no reload", async () => {

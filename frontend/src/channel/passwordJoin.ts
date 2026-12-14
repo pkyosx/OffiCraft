@@ -102,7 +102,8 @@ export async function passwordJoin(password: string, code: string, label: string
     joinedAt: Date.now(),
   };
   await writeChannelRecord(rec);
-  setToken(res.token);
-  // The worker caches "not joined"; make it read the new record and pin.
+  // The worker caches "not joined"; make it read the new record and pin before
+  // anything holds the token.
   await ask(worker, { type: "reload-key" }, 15_000).catch(() => undefined);
+  setToken(res.token);
 }

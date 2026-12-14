@@ -97,6 +97,16 @@ describe("presenting this browser's key again for a new station's enforce mode",
     expect(registerBrowserChannelKey).not.toHaveBeenCalled();
   });
 
+  it("a read before this browser joined does not hold back the one when its join completes", async () => {
+    vi.stubGlobal("indexedDB", fakeIndexedDb());
+    await read();
+    expect(registerBrowserChannelKey).not.toHaveBeenCalled();
+    vi.stubGlobal("indexedDB", fakeIndexedDb({ browser: { keyId: "ck-1", publicSpki: SPKI, label: "Firefox on macOS" } }));
+    vi.setSystemTime(new Date("2026-12-14T09:00:05Z"));
+    await read();
+    expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
+  });
+
   it("an answer that did not turn it on is tried again on a read a minute later, not on every read", async () => {
     await read();
     expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
