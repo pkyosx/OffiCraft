@@ -248,26 +248,33 @@ ceiling of the warden lifetime setting (§1.6).
   by the whole station, so putting them behind it would let unverified connections hold
   the slots the owner's login needs.
 
-  The password join (`POST /api/channel/join/start` + `…/finish`) is the other kind: it
-  verifies the owner password (through OPAQUE) and the second factor, and a password can
-  be guessed, so it is braked. Its success is an active browser key and an owner token,
-  the same as a login (it makes the login's checks before minting), but it has a pool
-  of its own: the same two mechanisms and the same refusal floor as below, with fewer
+  The password join (`POST /api/channel/join/start` + `…/finish`, answered only while
+  enforce mode is on) is the other kind: it verifies the owner password (through OPAQUE)
+  and the second factor, and a password can be guessed, so it is braked. Its success is an
+  active browser key and an owner token. It checks the password and the second factor
+  before minting either, but unlike a login it lets the browser learn whether the password
+  is right without sending `…/finish` (the browser cannot open the server's answer to
+  `…/start` otherwise). A started join that never completes — no `…/finish`, an expired
+  join, or a refused `…/finish` — is therefore counted in server memory, and 5 of them
+  within 15 minutes send the assistant one system chat message (at most one every 15
+  minutes, carrying the count since). It has a pool of its own: the same two mechanisms and the same refusal floor as below, with fewer
   slots than the login pool, so guessing through the join stays slower than through
   `/api/login` and junk join traffic cannot make the owner's login answer 429. What waits for the floor is what comes after the
   slot is taken, and the two routes take it at different points:
   - `…/start` answers at once everything it refuses before taking a slot: a malformed
-    body or `ke1` (422), no channel (503), no password-join record yet (409). From the slot on, every answer is held to
+    body or `ke1` (422), enforce mode off (409), no channel (503), no password-join record
+    yet (409). From the slot on, every answer is held to
     the floor, the success included — a wrong password is discovered only by the browser,
     which then never sends `…/finish`, so the attempt itself is what must cost — and so
     are a `ke1` the OPAQUE step rejects (422) and a full session table (429).
-  - `…/finish` takes its slot before anything but a malformed body (422) or no channel
-    (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
+  - `…/finish` takes its slot before anything but a malformed body (422), enforce mode off
+    (409) or no channel (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
     open, a wrong second factor — are held to the floor. A key that cannot be a browser
     key (422), a key revoked earlier or registered to a machine (409), and the success answer at once.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
-  no lockout and no decay window. Each pool is the same two mechanisms:
+  no lockout and no decay window (the unfinished-join count above only notifies; it never
+  slows or refuses anyone). Each pool is the same two mechanisms:
   - a **concurrency cap** on credential verifications in progress at once, shared by the
     seams of that pool. A caller refused for concurrency gets **429 + `Retry-After`**; on
     the owner-token seams that is the only 429 they can produce (the join's `…/start` has

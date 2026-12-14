@@ -226,14 +226,17 @@ It is still on the old direct connection, outside the encrypted channel. It move
 
 ### A machine has a yellow exclamation mark
 
-Its warden has not joined the encrypted channel. An upgraded machine joins by itself once its warden has updated, and a machine that is switched off joins when it is switched on.
+Its warden has not joined the encrypted channel. While enforce mode is off, it joins by itself once its warden runs the current version and reaches the server: an online machine once its warden has updated, a machine that is switched off when it is switched on. "Ask Mira to help move them" in Account security › Encrypted channel has the assistant update the warden of each such machine that is online.
 
 - If the warden log says "join failed (…); staying on the direct connection, will retry at next start", the join request did not get through, for example because the server could not be reached. Restart the warden once the server is reachable. While enforce mode is on, the server refuses the join request; reinstall the machine instead: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for that machine from a browser that has joined, and run the new install command on it.
-- If its warden log says the station refused this machine's channel key, it does not join by itself; see "The warden log says the station no longer accepts this machine's channel key".
 
 ### A machine has a red exclamation mark
 
-A second, different key, or a key the server no longer accepts, tried to register for that machine. If the warden log on that machine says "another key is already registered for this machine", the refused key was its own: the machine stays on the direct connection, and while enforce mode is on it stays offline. Otherwise the machine's own key was registered first and the machine keeps working on the channel, and the refused key came from somewhere else, which means someone else holds that machine's credential.
+The hint on the mark says which of two cases it is.
+
+**"This machine's keys were revoked; reinstall it with a new install command"**: the machine had joined, and every key it had was revoked, for example with `ocserverd channel-browser-reset --all`. Its warden stays offline and does not join by itself, also after a restart or an update, and the server does not let it register a new key with its old credential. Account security › Encrypted channel lists it with "(keys revoked; reinstall with a new install command)" and does not offer "Turn on" until it has been reinstalled or deleted. Reinstall it as described under "The warden log says the station no longer accepts this machine's channel key".
+
+**"Reinstall this machine with the install command"**: a second, different key, or a key the server no longer accepts, tried to register for that machine. If the warden log on that machine says "another key is already registered for this machine", the refused key was its own: the machine stays on the direct connection, and while enforce mode is on it stays offline. Otherwise the machine's own key was registered first and the machine keeps working on the channel, and the refused key came from somewhere else, which means someone else holds that machine's credential.
 
 Reinstall the machine: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for that machine from a browser that has joined, and run the new install command on it. The new command replaces every earlier key of the machine with a new one and clears the red mark. For the server's own machine, "Install" reinstalls it right away. Until then, or until you delete the machine, Account security › Encrypted channel lists it with "(key conflict)" and does not offer "Turn on".
 
@@ -241,7 +244,7 @@ Reinstall the machine: in Monitor › Machines, open "Install" ("Reinstall" whil
 
 The server refuses a machine's key during the handshake when the machine was deleted in the console, when a newer install replaced its key, when the key was revoked on the server host with `ocserverd channel-browser-reset --all`, or when the server's database no longer has the key (for example after restoring a backup made before the machine joined). The warden log then says "the station refused this machine's channel key: it no longer accepts it", the warden stops opening new connections to the server (a live connection it already has open stays open until it ends), and it moves the old key files aside in `~/.officraft/warden/` (they keep their names with a `.revoked-<time>` suffix) next to a new `channel-revoked` file. After the warden restarts, its log says "the station refused this machine's channel key earlier, so this warden stays offline". Whether enforce mode is on or off, it stays offline: it does not use the direct connection and sends the server no credential, and members on that machine that connect through the warden cannot reach the server either.
 
-To bring it back, open "Install" ("Reinstall" while it is online) for that machine in Monitor › Machines from a browser that has joined, and run the new install command on it; it joins with a new key, also while enforce mode is on. For the server's own machine, "Install" reinstalls it right away. A machine you deleted is no longer in Monitor › Machines: add the computer as a new machine and run that machine's install command.
+The log line ends with how to rejoin: "To rejoin, run a new install command from the console on this machine; it joins with a new key." For a machine still in Monitor › Machines (marked red there when all its keys were revoked), open "Install" ("Reinstall" while it is online) for it from a browser that has joined, and run the new install command on it; it joins with a new key, also while enforce mode is on. For the server's own machine, "Install" reinstalls it right away. A machine you deleted is no longer in Monitor › Machines: add the computer again there as a new machine ("Add machine / onboard") and run the install command that comes with it.
 
 ### The warden log says the handshake was "refused before the station proved who it is"
 
@@ -312,10 +315,14 @@ A browser that cannot store its encrypted-channel key (some private-browsing mod
 The "Join this browser" page shows "Not joined:" followed by the reason:
 
 - **"the password is wrong, or the station's answer was altered on the way"**: check the password. Only the browser can tell whether the password was right; if you are sure it is, something between you and the server may have changed the server's answer.
-- **"wrong password or 2FA code, or the exchange was altered on the way"**: usually the two-factor code was wrong or had already been used; wait for the next code and try again.
+- **"wrong password or code, or the exchange was altered on the way"**: usually the two-factor code was wrong or had already been used; wait for the next code and try again.
 - **"the station's answer failed verification; it may have been altered on the way"**: something between you and the server changed the exchange. Try again later, from another network if you can.
 - **"too many joins in progress; try again in a moment"**: wait a moment and press "Join" again.
 - **"the station did not complete the join."** followed by technical details, which are the server's own answer. When they say the key cannot be registered for a browser, clear this site's data in the browser and join again; the browser then makes a new key.
+
+When pressing "Join" shows "This station does not need a password join right now. Reload the page and sign in." instead of "Not joined:", enforce mode was turned off after the page was opened. Press "Reload" and sign in on the sign-in page; the browser joins the encrypted channel after the sign-in.
+
+Starting a join and not completing it is counted: when it happens 5 times within 15 minutes, the assistant gets a chat message and asks you whether the attempts were yours. A mistyped password or two stays below that; if the attempts were not yours, someone may be guessing your password, so change it, and turn on two-factor authentication if you have not.
 
 When the page says "This station cannot join a new browser by password yet" instead of asking for the password, the server has no usable password record. That happens until your first password sign-in after an upgrade, after the password was reset with `ocserverd set-password` on the server host, and after `channel-opaque.key` was replaced. Sign in with your password once on a browser that has already joined; after that, this browser can join by password. With no browser joined, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in this browser (that joins it), and turn enforce mode on again.
 
@@ -327,6 +334,10 @@ When the page says "This station cannot join a browser by password right now, an
 
 - **"could not be read as OPAQUE key material (…); moved it to … and made new key material"**: the file was damaged. The server kept it beside the new one as `channel-opaque.key.unreadable` and made a new one. Joining by password works again after your next password sign-in on a browser that has already joined.
 - **"[ocserverd] ERROR: password join disabled:"**: the server could neither read nor create the file, for example because of the permissions of that folder. Until this is fixed, the "Join this browser" page says "This station cannot join a browser by password right now, and signing in does not change that". A browser that has already joined still opens the console meanwhile; to get in with none joined, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in a browser (that joins it), and turn enforce mode on again. To fix it, make the folder and the file readable and writable by your own user, and restart the server.
+
+### "Turn on" is refused right after the server restarts
+
+For two minutes after the server starts, it has not yet seen the members that were online reconnect, so it cannot tell whether they are on the encrypted channel. "Turn on enforce mode?" then stays open with the server's reason, which starts with "the server has just started and has not seen these members reconnect yet", names those members, and ends with when to try again. Press "Turn on" again once they are online, or after that time.
 
 ### Enforce mode is on and no browser can open the console
 
