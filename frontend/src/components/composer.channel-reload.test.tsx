@@ -686,6 +686,29 @@ describe("TaskCard message box · send on a tab waiting to reload into the encry
       posted: posted.mock.calls.length,
     }).toEqual({ state: "failed", text: "沒送出去的任務訊息", status: "未送出", notice: NOTICE_ZH, posted: 0 });
   });
+
+  it("after the executor has left, resending a failed message still says why it was not sent", async () => {
+    const mock = await mockTask();
+    const first = await failOneMessage(mock);
+    first.unmount();
+    await mock.mockApi.dismissMember("mira");
+    anotherTabJoins();
+    const { container, findByText } = await openTasks();
+    await findByText("出貨確認");
+    await waitFor(() => expect(container.querySelector('[data-testid="task-msg-input"]')).toBeNull());
+    const posted = vi.spyOn(mock.mockApi, "postTaskMessage");
+    posted.mockClear();
+    fireEvent.click(container.querySelector('[data-testid="outgoing-resend"]')!);
+    await settle();
+
+    const row = container.querySelector('[data-testid="outgoing-message"]');
+    expect({
+      state: row?.getAttribute("data-state"),
+      status: row?.querySelector('[data-testid="outgoing-unsent"]')?.textContent,
+      notice: container.querySelector(".chat__preview-error")?.textContent,
+      posted: posted.mock.calls.length,
+    }).toEqual({ state: "failed", status: "未送出", notice: NOTICE_ZH, posted: 0 });
+  });
 });
 
 describe("Lore message box · send on a tab waiting to reload into the encrypted channel", () => {

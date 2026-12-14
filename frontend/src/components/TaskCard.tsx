@@ -2343,7 +2343,7 @@ export function TaskCard({
           ))}
         </div>
       )}
-      {!executorHasLeft && (pendingAttachments.length > 0 || attachError) && (
+      {((!executorHasLeft && pendingAttachments.length > 0) || attachError) && (
         <ComposerAttachmentPreview
           pendingAttachments={pendingAttachments}
           attachError={attachError}
