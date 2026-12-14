@@ -898,9 +898,12 @@ func (i *installer) preflight(p *wardenPaths) error {
 		i.logf("targets:  TOKFILE=%s PLIST=%s BIN=%s SRC=%s", p.tokfile, p.plistPath, p.binPath, p.srcExe)
 	}
 	def := p.serviceDefNoun()
-	if p.ocAgentSrc != "" {
+	switch {
+	case p.ocAgentSrc != "":
 		i.logf("ocagent:  LOCAL OVERRIDE (OC_AGENT_BIN) SRC=%s -> BIN=%s (home sibling; runtime-discovered, not in %s)", p.ocAgentSrc, p.ocAgentBin, def)
-	} else {
+	case i.joining:
+		i.logf("ocagent:  WILL DOWNLOAD %s%s through the encrypted channel after joining -> BIN=%s (home sibling; runtime-discovered, not in %s)", p.ocBase, agentBinaryPath, p.ocAgentBin, def)
+	default:
 		i.logf("ocagent:  DOWNLOAD %s%s -> BIN=%s (home sibling; runtime-discovered, not in %s)", p.ocBase, agentBinaryPath, p.ocAgentBin, def)
 	}
 	if i.resolveClaude != nil {
@@ -925,7 +928,7 @@ func (i *installer) preflight(p *wardenPaths) error {
 		(i.resolveCodex == nil || p.codexBin == "") {
 		i.errf("neither Claude Code nor Codex is installed on this machine — NOTHING was installed")
 		if i.joining {
-			i.errf("runtime_bin_unresolved: install one of them and run it once to sign in:")
+			i.errf("install one of them and run it once to sign in:")
 		} else {
 			i.errf("runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):")
 		}

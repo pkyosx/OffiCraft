@@ -313,14 +313,18 @@ func testExe(t *testing.T) string {
 
 // preflightLog is what the install prints before the join on this test's
 // host: HOME=home, station base, claude at claude ("" = none found).
-func preflightLog(t *testing.T, base, home, claude string) string {
+func preflightLog(t *testing.T, base, home, claude string, joining bool) string {
 	t.Helper()
 	exe := testExe(t)
 	agentURL := base + "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
+	download := "DOWNLOAD " + agentURL
+	if joining {
+		download = "WILL DOWNLOAD " + agentURL + " through the encrypted channel after joining"
+	}
 	if runtime.GOOS == "linux" {
 		log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=" + base + " OC_ID=<derive-from-token-sub>\n" +
 			"[ocwarden install] targets:  TOKFILE=" + home + "/.officraft/warden/exec-warden.tok UNIT=" + home + "/.config/systemd/user/com.officraft.ocwarden.service BIN=" + home + "/.officraft/warden/ocwarden SRC=" + exe + "\n" +
-			"[ocwarden install] ocagent:  DOWNLOAD " + agentURL + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n"
+			"[ocwarden install] ocagent:  " + download + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n"
 		if claude != "" {
 			log += "[ocwarden install] claude:   " + claude + " (stamped OC_CLAUDE_BIN into the unit)\n" +
 				"[ocwarden install] --force: skipping one-warden-per-machine guard\n" +
@@ -330,7 +334,7 @@ func preflightLog(t *testing.T, base, home, claude string) string {
 	}
 	log := "[ocwarden install] resolved: ROOT=" + home + "/.officraft HOME=" + home + " OC_BASE=" + base + " OC_ID=<derive-from-token-sub>\n" +
 		"[ocwarden install] targets:  TOKFILE=" + home + "/.officraft/warden/exec-warden.tok PLIST=" + home + "/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=" + home + "/.officraft/warden/ocwarden SRC=" + exe + "\n" +
-		"[ocwarden install] ocagent:  DOWNLOAD " + agentURL + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n"
+		"[ocwarden install] ocagent:  " + download + " -> BIN=" + home + "/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n"
 	if claude != "" {
 		log += "[ocwarden install] claude:   " + claude + " (stamped OC_CLAUDE_BIN into the plist)\n" +
 			"[ocwarden install] --force: skipping one-warden-per-machine guard\n"
@@ -356,7 +360,7 @@ func TestInstallSendsTheJoinCodeFromTheEnvironment(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Errorf("the station received no join; install printed %q", out.String())
 	}
-	want := preflightLog(t, "https://station.example", home, "/opt/claude") +
+	want := preflightLog(t, "https://station.example", home, "/opt/claude", true) +
 		"[ocwarden install] FATAL: joining the station failed: the station answered no usable credential\n" +
 		"[ocwarden install] Get a fresh install command from the console (Monitor › Machines) and run it again; a join code works once, for 10 minutes.\n"
 	if rc != 1 || out.String() != want {
@@ -373,9 +377,9 @@ func TestInstallOnAMachineWithoutClaudeOrCodexKeepsTheJoinCodeAndRegistersNothin
 	var out strings.Builder
 	rc := realMain([]string{"install", "--force", "--base", "https://station.example", "--server-key", hex.EncodeToString(digestOf(st.spki)), "--join-code", "code-123"}, env, &out)
 
-	want := preflightLog(t, "https://station.example", home, "") +
+	want := preflightLog(t, "https://station.example", home, "", true) +
 		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
-		"[ocwarden install] FATAL: runtime_bin_unresolved: install one of them and run it once to sign in:\n" +
+		"[ocwarden install] FATAL: install one of them and run it once to sign in:\n" +
 		"[ocwarden install] FATAL:   Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (then sign in: claude)\n" +
 		"[ocwarden install] FATAL:   Codex:       curl -fsSL https://chatgpt.com/codex/install.sh | sh   (then sign in: codex)\n" +
 		"[ocwarden install] FATAL:   already installed elsewhere? set OC_CLAUDE_BIN or OC_CODEX_BIN to its absolute path\n" +
@@ -409,7 +413,7 @@ func TestInstallThatFailsAfterJoiningSaysTheMachineJoinedAndTheCodeIsSpent(t *te
 	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
 		t.Errorf("station received %q", body)
 	}
-	want := preflightLog(t, "https://station.example", home, "/opt/claude") +
+	want := preflightLog(t, "https://station.example", home, "/opt/claude", true) +
 		"[ocwarden install] joined the station as machine m-new; station key remembered in " + home + "/.officraft/warden/channel-server.pub\n" +
 		"[ocwarden install] FATAL: mkdir bin dir " + home + "/.officraft/warden: read-only file system\n" +
 		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
@@ -503,7 +507,7 @@ func TestInstallWithAJoinCodeInstallsWithTheJoinedCredentialAndFetchesOcagentThr
 			"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
 			"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). Logs: " + w + "/log/ocwarden.{out,err}.log\n"
 	}
-	want := preflightLog(t, station.srv.URL, home, "/opt/claude") +
+	want := preflightLog(t, station.srv.URL, home, "/opt/claude", true) +
 		"[ocwarden install] joined the station as machine m-new; station key remembered in " + w + "/channel-server.pub\n" +
 		"[ocwarden install] installed binary (0755): " + w + "/ocwarden\n" +
 		"[ocwarden install] installed fixed identity anchor (0755): " + w + "/officraft\n" +
@@ -560,7 +564,7 @@ func TestInstallWithoutAJoinCodeInstallsWithOcTokenAndFetchesOcagentDirectly(t *
 			"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
 			"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). Logs: " + w + "/log/ocwarden.{out,err}.log\n"
 	}
-	want := preflightLog(t, station.URL, home, "/opt/claude") +
+	want := preflightLog(t, station.URL, home, "/opt/claude", false) +
 		"[ocwarden install] installed binary (0755): " + w + "/ocwarden\n" +
 		"[ocwarden install] installed fixed identity anchor (0755): " + w + "/officraft\n" +
 		"[ocwarden install] downloading ocagent from " + station.URL + agentPath + " ...\n" +
@@ -599,7 +603,7 @@ func TestInstallThatCannotOpenTheChannelAfterJoiningSaysWhyAndThatTheMachineJoin
 	if body := <-st.gotBody; body != `POST /api/machines/channel-join {"join_code":"code-123","label":"`+hostnameForTest(t)+`"}` {
 		t.Errorf("station received %q", body)
 	}
-	want := preflightLog(t, "https://station.example", home, "/opt/claude") +
+	want := preflightLog(t, "https://station.example", home, "/opt/claude", true) +
 		"[ocwarden install] joined the station as machine m-new; station key remembered in " + home + "/.officraft/warden/channel-server.pub\n" +
 		"[ocwarden install] FATAL: cannot open the encrypted channel after joining: open " + home + "/.officraft/warden/channel-client.key: input/output error\n" +
 		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
@@ -629,7 +633,7 @@ func TestInstallWithoutAJoinCodeChecksTheMachineBeforeTouchingIt(t *testing.T) {
 	var out strings.Builder
 	rc := realMain([]string{"install", "--force"}, env, &out)
 
-	want := preflightLog(t, "https://station.example", home, "") +
+	want := preflightLog(t, "https://station.example", home, "", false) +
 		"[ocwarden install] FATAL: neither Claude Code nor Codex is installed on this machine — NOTHING was installed\n" +
 		"[ocwarden install] FATAL: runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):\n" +
 		"[ocwarden install] FATAL:   Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (then sign in: claude)\n" +
