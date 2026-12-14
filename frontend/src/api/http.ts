@@ -2781,9 +2781,10 @@ export const httpApi: Api = {
 
   async enableChannelEnforce(): Promise<void> {
     const wire = unwrap(await client.POST("/api/channel/enforce"));
-    // The token this session was using stopped verifying the moment this
-    // returned; without the swap the next request logs the owner out.
-    setToken(wire.token);
+    // When this call turned it on, the token this session was using stopped
+    // verifying; without the swap the next request logs the owner out. Already
+    // on: no token, and the one held still verifies.
+    if (wire.token) setToken(wire.token);
   },
 
   async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {

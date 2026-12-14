@@ -124,6 +124,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.loadFailed",
   "channel.machineConflictHint",
   "channel.machineJoinedHint",
+  "channel.machineNotJoinedEnforceHint",
   "channel.machineNotJoinedHint",
   "channel.machineOfflineNotJoinedHint",
   "channel.machineRevokedHint",

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import type { ChannelStatusView } from "../types";
 import { api } from "../api";
-import { CHANNEL_STATE_EVENT } from "../channel/browserChannel";
+import { CHANNEL_STATE_EVENT, presentKeyAgain } from "../channel/browserChannel";
 
 // One shared read for every mark on screen: PresenceBadge renders once per
 // member, and a fetch per badge would multiply the load by the roster size.
@@ -29,6 +29,39 @@ function refreshAfterJoin() {
   void freshChannelStatus();
 }
 
+// A new station turns enforce mode on by itself only on a browser key
+// registration. When its first browser joined before everything had moved,
+// this browser presents its key again once the status says it can; a 200 that
+// did not turn it on (the server waits for members after a restart) is tried
+// again on a later read, at most once a minute, and a refusal only after the
+// status has changed.
+const PRESENT_KEY_AGAIN_MS = 60_000;
+let presentedAt = 0;
+let presentRefused = false;
+let presenting = false;
+
+function maybePresentKeyAgain(st: ChannelStatusView) {
+  if (!(st.autoEnforcePending && !st.enforce && st.channelAvailable && st.migrationComplete)) {
+    presentedAt = 0;
+    presentRefused = false;
+    return;
+  }
+  if (presenting || presentRefused || (presentedAt && Date.now() - presentedAt < PRESENT_KEY_AGAIN_MS)) return;
+  presenting = true;
+  presentedAt = Date.now();
+  void presentKeyAgain()
+    .then((sent) => {
+      if (sent) void freshChannelStatus();
+    })
+    .catch((e) => {
+      console.warn("useChannelStatus: presenting this browser's key again failed", e);
+      presentRefused = true;
+    })
+    .finally(() => {
+      presenting = false;
+    });
+}
+
 function emit() {
   for (const l of listeners) l();
 }
@@ -42,6 +75,7 @@ export function refreshChannelStatus(): Promise<void> {
     .then((next) => {
       current = next;
       failed = false;
+      maybePresentKeyAgain(next);
     })
     .catch((e) => {
       console.warn("useChannelStatus: load failed", e);
@@ -59,6 +93,9 @@ export function resetChannelStatusForTest() {
   current = null;
   failed = false;
   inflight = null;
+  presentedAt = 0;
+  presentRefused = false;
+  presenting = false;
   if (timer) clearInterval(timer);
   timer = null;
   window.removeEventListener(CHANNEL_STATE_EVENT, refreshAfterJoin);

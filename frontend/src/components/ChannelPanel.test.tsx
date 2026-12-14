@@ -32,6 +32,7 @@ const STATUS: ChannelStatusView = {
   unmigratedMembers: [{ memberId: "a-legacy", name: "Ada" }],
   machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict", "m-gone": "revoked" },
   legacyMemberIds: ["a-legacy"],
+  autoEnforcePending: false,
 };
 
 beforeEach(() => {
@@ -190,6 +191,18 @@ describe("ChannelPanel", () => {
       "這個瀏覽器沒有經加密通道，所以不能從這裡開啟。請重新整理，或改用已加入的瀏覽器。",
     );
     expect(buttons(utils)).toEqual([]);
+  });
+
+  it("everything moved, before the worker has said whether this browser goes through the channel: neither Turn on nor the hint", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    let answer!: (st: Awaited<ReturnType<typeof browserChannelState>>) => void;
+    browserChannelState.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const utils = panel();
+    await waitFor(() => expect(utils.getByTestId("channel-state").textContent).toBe("強制模式：關閉"));
+    expect(buttons(utils)).toEqual([]);
+    expect(utils.queryByTestId("channel-enforce-not-via")).toBeNull();
+    answer({ state: "active", fingerprint: "", viaChannel: 1, lastError: null });
+    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
   });
 
   it.each([
@@ -435,6 +448,25 @@ describe("channel marks", () => {
       "runtime-login-warning runtime-login-warning--danger",
       "runtime-login-warning runtime-login-warning--danger",
       "runtime-login-warning runtime-login-warning--neutral",
+    ]);
+  });
+
+  it("under enforce mode a machine that has not joined is told to reinstall, online or not", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(STATUS), enforce: true });
+    const utils = render(
+      <I18nProvider>
+        <ChannelStatusProvider>
+          <ChannelMachineMark machineId="m-new" online />
+          <ChannelMachineMark machineId="m-new" online={false} />
+          <ChannelMachineMark machineId="m-gone" online />
+        </ChannelStatusProvider>
+      </I18nProvider>,
+    );
+    await waitFor(() => utils.getAllByTestId("channel-machine-not-joined"));
+    expect(marks(utils)).toEqual([
+      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令重新安裝"],
+      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令重新安裝"],
+      ["channel-machine-revoked", "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝"],
     ]);
   });
 

@@ -1304,6 +1304,7 @@ export const zh = {
     legacyMemberWaitHint: "等機器加入加密通道",
     machineNotJoinedHint: "等這台機器的 warden 自動升級並加入加密通道",
     machineOfflineNotJoinedHint: "開機後會自動加入加密通道",
+    machineNotJoinedEnforceHint: "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令重新安裝",
     browserKeyStoreFailed: "這個瀏覽器無法儲存加密通道的金鑰，所以無法加入。技術細節：",
     blockedTitle: "主控台沒有載入",
     blockedNoControl: "這個瀏覽器已加入加密通道，但負責加密的背景程式沒有接管這個頁面。為了不以明文送出任何資料，主控台沒有載入。",

@@ -78,6 +78,12 @@ describe("enableChannelEnforce", () => {
     expect(localStorage.getItem("oc_token")).toBe("enforce-token");
   });
 
+  it("already on: the answer has no token and the session keeps its own", async () => {
+    answer = () => json(200, { enforce: true });
+    await httpApi.enableChannelEnforce();
+    expect(localStorage.getItem("oc_token")).toBe("old-token");
+  });
+
   it("a 409 rejects with the server's reason and keeps the token", async () => {
     answer = () => conflict("turn enforce mode on from a browser that has joined the encrypted channel");
     const err = await httpApi.enableChannelEnforce().catch((e: unknown) => e);

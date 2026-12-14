@@ -77,6 +77,19 @@ describe("startup decision from the page's channel-only marker", () => {
     });
   });
 
+  describe("session storage that throws", () => {
+    afterEach(() => vi.restoreAllMocks());
+    it("reads as no reload flag: the guard still decides from the marker", async () => {
+      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+        throw new DOMException("denied", "SecurityError");
+      });
+      setMarker("0");
+      expect(await startChannelGuard()).toEqual({ kind: "ok" });
+      setMarker("1");
+      expect(await startChannelGuard()).toEqual({ kind: "blocked", reason: "enforce-not-joined", detail: "" });
+    });
+  });
+
   describe("browser with a worker but no stored key (not joined)", () => {
     beforeEach(() => {
       vi.stubGlobal("indexedDB", emptyIndexedDb());
@@ -376,6 +389,33 @@ describe("a direct request refused because the station only accepts the channel"
     await loadPage({ keyId: "k1" });
     await Promise.all([resolveChannelRequired(), resolveChannelRequired(), resolveChannelRequired()]);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refusal while this browser's join holds the lock waits for its record: a reload, not the join page", async () => {
+    await loadPage(null);
+    let tail: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, run: () => Promise<unknown>) => {
+          const next = tail.then(run);
+          tail = next.catch(() => undefined);
+          return next;
+        },
+      },
+    });
+    let finishJoin!: () => void;
+    void (navigator as Navigator & { locks: LockManager }).locks.request(
+      "oc-channel-join",
+      () => new Promise<void>((resolve) => (finishJoin = resolve)),
+    );
+    const got = resolveChannelRequired();
+    await new Promise((r) => setTimeout(r, 0));
+    idb.data.set("browser", { keyId: "k1" });
+    finishJoin();
+    expect(await got).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+    delete (navigator as unknown as Record<string, unknown>).locks;
   });
 
   it("the record cannot be read: the channel-cannot-start page, never the join page", async () => {

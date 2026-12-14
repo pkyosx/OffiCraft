@@ -41,6 +41,16 @@ describe("toChannelStatus", () => {
         "m-e": "not_joined",
       },
       legacyMemberIds: ["a-ada"],
+      autoEnforcePending: false,
     });
+  });
+
+  it("reads auto_enforce_pending only when the server sends it true", () => {
+    const base: WireChannelStatus = {
+      enforce: false, channel_available: true, migration_complete: true,
+      unmigrated_machines: [], unmigrated_members: [], machines: [],
+    };
+    expect(toChannelStatus({ ...base, auto_enforce_pending: true }).autoEnforcePending).toBe(true);
+    expect(toChannelStatus(base).autoEnforcePending).toBe(false);
   });
 });

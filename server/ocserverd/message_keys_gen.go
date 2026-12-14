@@ -125,6 +125,7 @@ var messageKeys = map[string]bool{
 	"channel.loadFailed":                               true,
 	"channel.machineConflictHint":                      true,
 	"channel.machineJoinedHint":                        true,
+	"channel.machineNotJoinedEnforceHint":              true,
 	"channel.machineNotJoinedHint":                     true,
 	"channel.machineOfflineNotJoinedHint":              true,
 	"channel.machineRevokedHint":                       true,

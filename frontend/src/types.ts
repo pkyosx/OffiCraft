@@ -1170,6 +1170,9 @@ export interface ChannelStatusView {
   machines: Record<string, ChannelMachineState>;
   /** Online members still on the old direct connection (the unmigrated members). */
   legacyMemberIds: string[];
+  /** A new station that has not turned enforce mode on by itself yet: a joined
+   * browser presenting its key again turns it on once the migration is complete. */
+  autoEnforcePending: boolean;
 }
 
 /** What POST /api/channel/migration/ask-assistant did; an outcome this build

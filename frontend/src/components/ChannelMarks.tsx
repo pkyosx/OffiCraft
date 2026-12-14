@@ -46,8 +46,8 @@ export function ChannelLegacyMemberMark({
 }
 
 /** Machine rows: neutral shield once joined, yellow until the warden has
- * joined (waiting brings it), red when only a reinstall brings it back: its
- * keys were all revoked, or a key conflict. */
+ * joined (waiting brings it while enforce mode is off), red when only a
+ * reinstall brings it back: its keys were all revoked, or a key conflict. */
 export function ChannelMachineMark({ machineId, online }: { machineId: string; online: boolean }) {
   const { t } = useI18n();
   const status = useChannelStatusContext();
@@ -66,11 +66,11 @@ export function ChannelMachineMark({ machineId, online }: { machineId: string; o
   if (state === "revoked") {
     return <WarningMark hint={t.channel.machineRevokedHint} testId="channel-machine-revoked" />;
   }
-  return (
-    <WarningMark
-      tone="caution"
-      hint={online ? t.channel.machineNotJoinedHint : t.channel.machineOfflineNotJoinedHint}
-      testId="channel-machine-not-joined"
-    />
-  );
+  // Under enforce mode the warden's own join is refused at the gate.
+  const hint = status.enforce
+    ? t.channel.machineNotJoinedEnforceHint
+    : online
+      ? t.channel.machineNotJoinedHint
+      : t.channel.machineOfflineNotJoinedHint;
+  return <WarningMark tone="caution" hint={hint} testId="channel-machine-not-joined" />;
 }

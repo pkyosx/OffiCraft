@@ -306,8 +306,13 @@ const ENFORCE_NOT_JOINED: ChannelGuardResult = { kind: "blocked", reason: "enfor
  * either this browser has not joined (coexistence: direct requests), or it has
  * and the worker controls the page with the channel loaded. */
 export async function startChannelGuard(): Promise<ChannelGuardResult> {
-  reloadedForRequired = sessionStorage.getItem(REQUIRED_RELOAD_FLAG) === "1";
-  sessionStorage.removeItem(REQUIRED_RELOAD_FLAG);
+  // Storage that cannot be read reads as no flag.
+  try {
+    reloadedForRequired = sessionStorage.getItem(REQUIRED_RELOAD_FLAG) === "1";
+    sessionStorage.removeItem(REQUIRED_RELOAD_FLAG);
+  } catch {
+    reloadedForRequired = false;
+  }
   // An unjoined browser on a channel-only station must not reach the login
   // form: its password would go out in plaintext before the server refuses it.
   const channelOnly = pageSaysChannelOnly();
@@ -381,7 +386,9 @@ export function resolveChannelRequired(): Promise<ChannelGuardResult | null> {
   resolvingRequired ??= (async (): Promise<ChannelGuardResult | null> => {
     let rec: ChannelRecord | null;
     try {
-      rec = await readChannelRecord();
+      // After any join in progress (in any tab): its record is written only
+      // after the answer that may have turned enforce mode on.
+      rec = await underJoinLock(() => readChannelRecord());
     } catch (err) {
       return { kind: "blocked", reason: "layer-failed", detail: `reading this browser's channel record failed: ${String(err)}` };
     }
@@ -443,6 +450,14 @@ let lastJoinError = "";
 let lastJoinKeyStore = false;
 let joining: Promise<void> | null = null;
 
+/** Runs after any join in progress: under the join lock, or after this tab's
+ * own join where there are no Web Locks. */
+function underJoinLock<T>(run: () => Promise<T>): Promise<T> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  if (!locks) return (joining ?? Promise.resolve()).then(run);
+  return locks.request(JOIN_LOCK, () => run()) as Promise<T>;
+}
+
 /** Holds the cross-tab join lock: tabs restored together would each register a
  * key. Web Locks ship in every browser that has Ed25519 keys; without them the
  * join runs unlocked. */
@@ -500,6 +515,22 @@ export function joinThisBrowser(): Promise<void> {
 }
 
 export const CHANNEL_STATE_EVENT = "oc-channel-state";
+
+/** Presents this browser's registered key again, through the channel, so a new
+ * station whose first browser joined before the migration was complete can
+ * still turn enforce mode on by itself (the server does it on a registration).
+ * Resolves whether the request was sent and answered; false when this browser
+ * has not joined or its requests do not go through the channel. */
+export function presentKeyAgain(): Promise<boolean> {
+  if (USE_MOCK || !workerSupported() || !hasToken()) return Promise.resolve(false);
+  return underJoinLock(async () => {
+    const rec = await readChannelRecord();
+    if (!rec) return false;
+    if ((await browserChannelState()).state !== "active") return false;
+    await api.registerBrowserChannelKey(base64(rec.publicSpki), rec.label);
+    return true;
+  });
+}
 
 /** Chromium sends a click on `<a download>` straight to the network, past the
  * service worker. Under the worker the same file is fetched (through the
