@@ -46,12 +46,10 @@ type joinAlertState struct {
 	// in pending, for the message to say when they happened.
 	firstMin, lastMin int64
 	lastAt            time.Time
-	// owed: a rule was reached while an alert was held back, last at owedMin. It
-	// is judged again when the interval ends, at owedMin, so the window having
-	// moved on since does not drop it: sending it only with a later join would
-	// let the Owner's own next join bring it, read as being about that join.
+	// owed: a rule was reached while an alert was held back. It is judged again
+	// when the interval ends rather than sent with a later join, which could be
+	// the Owner's own and would read as being about that join.
 	owed      bool
-	owedMin   int64
 	stopTimer func() // nil when no timer is armed
 	closed    bool
 
@@ -160,35 +158,43 @@ func (s *apiServer) stopJoinAlertTimer() {
 	}
 }
 
-func (a *joinAlertState) countIn(window time.Duration, nowMin int64) int {
+// countIn counts the window that ends at minute end. Joins after end are left
+// out, except when end is the current minute: a join recorded later than now
+// was counted before the wall clock was set back, and is still recent.
+func (a *joinAlertState) countIn(window time.Duration, end, nowMin int64) int {
 	span := int64(window / time.Minute)
 	n := 0
-	// nowMin can be an owed rule's minute, with later joins already counted.
 	for i := range a.counts {
-		if a.counts[i] > 0 && a.minute[i] <= nowMin && nowMin-a.minute[i] < span {
+		if a.counts[i] > 0 && end-a.minute[i] < span && (a.minute[i] <= end || end == nowMin) {
 			n += int(a.counts[i])
 		}
 	}
 	return n
 }
 
-// owedHitLocked judges what is owed on the joins not yet reported as they are
-// now: joins that completed since the rule was reached are not counted, and
-// when they bring the count under both rules nothing is owed any more.
+// owedHitLocked judges the joins still unfinished now against a window ending
+// at each minute of the held-back interval, then at the current minute, and
+// takes the first that reaches a rule. Every minute a rule was reached in while
+// held back is among them, and completions since can only lower a count, so
+// nothing reached then is dropped unless completions brought it back under.
+// Minutes after the interval need no look: a join then was judged as it came.
 func (a *joinAlertState) owedHitLocked(nowMin int64) *joinAlertHit {
-	hit := a.ruleHit(nowMin)
-	if hit == nil {
-		hit = a.ruleHit(a.owedMin)
+	last := a.lastAt.Add(authAlertInterval).Unix() / 60
+	for m := a.lastAt.Unix() / 60; m <= last; m++ {
+		if hit := a.ruleHit(m, nowMin); hit != nil {
+			return hit
+		}
 	}
-	if hit == nil {
-		a.owed = false
+	if hit := a.ruleHit(nowMin, nowMin); hit != nil {
+		return hit
 	}
-	return hit
+	a.owed = false
+	return nil
 }
 
-func (a *joinAlertState) ruleHit(nowMin int64) *joinAlertHit {
+func (a *joinAlertState) ruleHit(end, nowMin int64) *joinAlertHit {
 	for _, r := range joinAlertRules {
-		if n := a.countIn(r.window, nowMin); n >= r.threshold {
+		if n := a.countIn(r.window, end, nowMin); n >= r.threshold {
 			return &joinAlertHit{rule: r, count: n}
 		}
 	}
@@ -214,17 +220,19 @@ func (s *apiServer) countUnfinishedJoin() joinAlertMark {
 	a.pending++
 	mark := joinAlertMark{set: true, epoch: a.epoch, minute: nowMin}
 
-	hit := a.ruleHit(nowMin)
 	if a.holding(now) {
-		if hit != nil {
-			a.owed, a.owedMin = true, nowMin
+		if !a.owed && a.ruleHit(nowMin, nowMin) != nil {
+			a.owed = true
 			s.armOwedTimerLocked(now)
 		}
 		a.mu.Unlock()
 		return mark
 	}
-	if hit == nil && a.owed {
+	var hit *joinAlertHit
+	if a.owed {
 		hit = a.owedHitLocked(nowMin)
+	} else {
+		hit = a.ruleHit(nowMin, nowMin)
 	}
 	if hit == nil {
 		a.mu.Unlock()
@@ -365,8 +373,9 @@ func unfinishedJoinAlertBody(r joinAlertReport, twoStep bool) string {
 	}
 	interval := strconv.Itoa(int(authAlertInterval.Minutes())) + " minutes"
 	return b + " This alert appears at most once every " + interval + ". Unfinished joins in between are added to the " +
-		"next one: if they reach either threshold before the " + interval + " are up, it is sent when they are up, unless " +
-		"joins completed since have brought them back under both; otherwise it is sent with the first unfinished join that brings the joins not yet reported to either threshold."
+		"next one. When the " + interval + " are up, it is sent if those of them still unfinished reached either threshold " +
+		"at any point in between (joins completed since no longer count); otherwise it is sent with the first unfinished " +
+		"join that brings the joins not yet reported to either threshold."
 }
 
 func joinAlertMinuteText(minute int64) string {

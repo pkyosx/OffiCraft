@@ -422,9 +422,27 @@ func TestUnfinishedJoinCountUsesFixedMemory(t *testing.T) {
 	}
 	at = at.Add(24 * time.Hour)
 	s.countUnfinishedJoin()
-	if n := s.joinAlert.countIn(wholeDay.window, at.Unix()/60); n != 1 {
+	if n := s.joinAlert.countIn(wholeDay.window, at.Unix()/60, at.Unix()/60); n != 1 {
 		t.Fatalf("a day later: want 1 counted, got %d", n)
 	}
+}
+
+// Joins counted before the wall clock was set back are later than now, and
+// still count toward the window that ends now.
+func TestUnfinishedJoinsCountAcrossAClockSetBack(t *testing.T) {
+	s := &apiServer{}
+	at := time.Date(2026, 12, 14, 9, 5, 0, 0, time.UTC)
+	delivered := make(chan joinAlertReport, 8)
+	s.joinAlert.now = func() time.Time { return at }
+	s.joinAlert.deliver = func(r joinAlertReport) { delivered <- r }
+	for range 3 {
+		s.countUnfinishedJoin()
+	}
+	later := at.Unix() / 60
+	at = at.Add(-5 * time.Minute)
+	s.countUnfinishedJoin()
+	s.countUnfinishedJoin()
+	oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, first: at.Unix() / 60, last: later})
 }
 
 func TestUnfinishedJoinAlertBody(t *testing.T) {
@@ -435,10 +453,10 @@ func TestUnfinishedJoinAlertBody(t *testing.T) {
 			"so repeated unfinished joins can be someone guessing the password. It can also be the owner mistyping the password " +
 			"or closing the page midway; the two look the same, so ask first and do not jump to a conclusion.\n\n"
 	}
-	tail := " This alert appears at most once every 15 minutes. Unfinished joins in between are added to the next one: " +
-		"if they reach either threshold before the 15 minutes are up, it is sent when they are up, unless joins completed " +
-		"since have brought them back under both; otherwise it is sent " +
-		"with the first unfinished join that brings the joins not yet reported to either threshold."
+	tail := " This alert appears at most once every 15 minutes. Unfinished joins in between are added to the next one. " +
+		"When the 15 minutes are up, it is sent if those of them still unfinished reached either threshold at any point " +
+		"in between (joins completed since no longer count); otherwise it is sent with the first unfinished join that " +
+		"brings the joins not yet reported to either threshold."
 	withTwoStep := "Completing a join also needs the two-factor code, so a correct guess alone does not let anyone in.\n\n" +
 		"Please remind the owner: confirm whether these attempts were theirs, and if they were not, change the password " +
 		"(avatar menu › Account security › Change password)." + tail
@@ -488,10 +506,12 @@ func TestUnfinishedJoinAlertReachesTheAssistant(t *testing.T) {
 	}
 }
 
-// What is owed is judged again on the joins not yet reported when it comes due,
-// so joins that completed meanwhile are not reported as unfinished.
+// What is owed is judged again on the joins still unfinished when it comes due,
+// against a window ending at each minute of the held-back interval.
 func TestOwedUnfinishedJoinAlertCountsWhatIsStillUnfinished(t *testing.T) {
-	setup := func() (*apiServer, chan joinAlertReport, *joinAlertClock) {
+	// alerted sends an alert at 09:00:30, which holds back the next one until
+	// 09:15:30.
+	alerted := func() (*apiServer, chan joinAlertReport, *joinAlertClock) {
 		s := &apiServer{}
 		start := time.Date(2026, 12, 14, 9, 0, 30, 0, time.UTC)
 		clock := &joinAlertClock{now: start, start: start}
@@ -503,6 +523,10 @@ func TestOwedUnfinishedJoinAlertCountsWhatIsStillUnfinished(t *testing.T) {
 			s.countUnfinishedJoin()
 		}
 		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, first: clock.minute(0), last: clock.minute(0)})
+		return s, delivered, clock
+	}
+	setup := func() (*apiServer, chan joinAlertReport, *joinAlertClock) {
+		s, delivered, clock := alerted()
 		clock.advance(time.Minute)
 		return s, delivered, clock
 	}
@@ -513,41 +537,115 @@ func TestOwedUnfinishedJoinAlertCountsWhatIsStillUnfinished(t *testing.T) {
 		}
 		return marks
 	}
+	completed := func(s *apiServer, marks []joinAlertMark) {
+		for _, m := range marks {
+			s.uncountUnfinishedJoin(m)
+		}
+	}
 
 	t.Run("most of them completing before the interval ends leaves nothing to send", func(t *testing.T) {
 		s, delivered, clock := setup()
-		for _, m := range held(s, quarterHour.threshold)[1:] {
-			s.uncountUnfinishedJoin(m)
-		}
+		completed(s, held(s, quarterHour.threshold)[1:])
 		clock.advance(14 * time.Minute)
 		noAlert(t, delivered, "one join left unfinished when the interval ends")
-		if s.joinAlert.owed {
-			t.Fatal("nothing is owed any more, but the mark is still set")
-		}
 		s.countUnfinishedJoin()
 		noAlert(t, delivered, "two unfinished joins")
 	})
 
 	t.Run("the join that would bring what was owed sends nothing once it no longer reaches a rule", func(t *testing.T) {
 		s, delivered, clock := setup()
-		for _, m := range held(s, quarterHour.threshold)[1:] {
-			s.uncountUnfinishedJoin(m)
-		}
+		completed(s, held(s, quarterHour.threshold)[1:])
 		clock.advanceOnly(15 * time.Minute)
 		s.countUnfinishedJoin()
 		noAlert(t, delivered, "a join after the interval, with one unfinished before it")
-		if s.joinAlert.owed {
-			t.Fatal("nothing is owed any more, but the mark is still set")
-		}
 		clock.fireDue()
 		noAlert(t, delivered, "the timer after that join")
 	})
 
 	t.Run("one completing of six still sends, counting five", func(t *testing.T) {
 		s, delivered, clock := setup()
-		s.uncountUnfinishedJoin(held(s, quarterHour.threshold+1)[0])
+		completed(s, held(s, quarterHour.threshold+1)[:1])
 		clock.advance(14 * time.Minute)
 		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, afterPrevious: true,
 			first: clock.minute(time.Minute), last: clock.minute(time.Minute)})
+	})
+
+	// A burst early in the interval is not dropped because the window ending at
+	// the last minute holds fewer, after joins there completed.
+	t.Run("a burst early in the interval is sent though joins late in it completed", func(t *testing.T) {
+		s, delivered, clock := alerted()
+		clock.advance(5 * time.Second)
+		held(s, quarterHour.threshold)
+		clock.advance(5 * time.Minute)
+		held(s, quarterHour.threshold-1)
+		clock.advance(9*time.Minute + 45*time.Second)
+		completed(s, held(s, 1))
+		clock.advance(10 * time.Second)
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 9, afterPrevious: true,
+			first: clock.minute(0), last: clock.minute(5 * time.Minute)})
+		s.countUnfinishedJoin()
+		noAlert(t, delivered, "one join after that alert")
+	})
+
+	t.Run("a burst early in the interval is sent though most joins at its end completed", func(t *testing.T) {
+		s, delivered, clock := alerted()
+		clock.advance(5 * time.Second)
+		held(s, quarterHour.threshold)
+		clock.advance(14*time.Minute + 45*time.Second)
+		completed(s, held(s, quarterHour.threshold)[1:])
+		clock.advance(10 * time.Second)
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 6, afterPrevious: true,
+			first: clock.minute(0), last: clock.minute(15 * time.Minute)})
+	})
+
+	t.Run("no minute of the interval reaching a rule once joins completed sends nothing", func(t *testing.T) {
+		s, delivered, clock := alerted()
+		clock.advance(5 * time.Second)
+		completed(s, held(s, quarterHour.threshold)[:3])
+		clock.advance(10 * time.Minute)
+		completed(s, held(s, 3)[:1])
+		clock.advance(4*time.Minute + 55*time.Second)
+		noAlert(t, delivered, "four unfinished at most in any 15 minutes when the interval ends")
+		if n := clock.armed(); n != 0 {
+			t.Fatalf("%d timer(s) armed after nothing was sent", n)
+		}
+		clock.advance(10 * time.Second)
+		s.countUnfinishedJoin()
+		noAlert(t, delivered, "a join after the interval")
+	})
+
+	t.Run("a join after the interval sends the earliest window that reaches a rule", func(t *testing.T) {
+		s, delivered, clock := setup()
+		held(s, quarterHour.threshold+1)
+		clock.advanceOnly(13*time.Minute + 50*time.Second)
+		held(s, quarterHour.threshold-1)
+		clock.advanceOnly(20 * time.Second)
+		s.countUnfinishedJoin()
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 6}, total: 11, afterPrevious: true,
+			first: clock.minute(time.Minute), last: clock.minute(15 * time.Minute)})
+	})
+
+	t.Run("a join after the interval that itself brings a rule sends what was owed", func(t *testing.T) {
+		s, delivered, clock := setup()
+		completed(s, held(s, quarterHour.threshold))
+		clock.advanceOnly(9 * time.Minute)
+		held(s, 2)
+		clock.advanceOnly(4 * time.Minute)
+		held(s, 2)
+		clock.advanceOnly(2 * time.Minute)
+		s.countUnfinishedJoin()
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, afterPrevious: true,
+			first: clock.minute(10 * time.Minute), last: clock.minute(16 * time.Minute)})
+		clock.fireDue()
+		noAlert(t, delivered, "the timer after that join")
+	})
+
+	t.Run("a burst in the last minute of the interval is sent by a timer running late", func(t *testing.T) {
+		s, delivered, clock := alerted()
+		clock.advance(14*time.Minute + 50*time.Second)
+		held(s, quarterHour.threshold)
+		clock.advance(16 * time.Minute)
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, afterPrevious: true,
+			first: clock.minute(15 * time.Minute), last: clock.minute(15 * time.Minute)})
 	})
 }
