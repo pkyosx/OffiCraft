@@ -129,6 +129,23 @@ func TestUnfinishedPasswordJoinsTellTheAssistant(t *testing.T) {
 		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5})
 	})
 
+	t.Run("a join completing after an alert reported it takes back nothing counted since", func(t *testing.T) {
+		st, delivered, clock := joinAlertStack(t)
+		guesses(t, st, quarterHour.threshold-1)
+		_, spki := newJoinBrowserKey(t)
+		ok := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{ke3: func(b []byte) []byte {
+			guess(t, st)
+			return b
+		}})
+		if ok.stage != "ok" {
+			t.Fatalf("join: %s %d %s", ok.stage, ok.status, ok.body)
+		}
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5})
+		clock.advance(16 * time.Minute)
+		guesses(t, st, quarterHour.threshold)
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 6, afterPrevious: true})
+	})
+
 	t.Run("a finish after its join ran out takes nothing back", func(t *testing.T) {
 		st, delivered, _ := joinAlertStack(t)
 		guesses(t, st, 3)
