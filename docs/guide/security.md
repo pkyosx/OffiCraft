@@ -155,7 +155,7 @@ The page shows one status line, for example "This browser: through the encrypted
 
 On a server that cannot use its `channel-identity.key`, the page says "The encrypted channel is disabled on this server (no identity key)." while enforce mode is off.
 
-The server key fingerprint (a string computed from the server's public key, used to compare keys) is not shown in the console. On the server host, `~/.officraft/bin/ocserverd channel-enforce` prints it, together with whether enforce mode is on.
+The server key fingerprint (a string computed from the server's public key, used to compare keys) is not shown in Account security. A browser shows the fingerprint it remembers in one place only: on "The console did not load", when the station presents a key different from the one the browser remembers (see "A browser shows "The console did not load"" in [Troubleshooting and FAQ](troubleshooting.md)). On the server host, `~/.officraft/bin/ocserverd channel-enforce` prints it, together with whether enforce mode is on.
 
 **Deleting a machine** (Monitor › Machines › the machine name menu › "Delete") makes its sign-in credential stop working, revokes its encrypted-channel keys in the same step, and closes the connections it has open at once, including its warden's live event connection. It is refused while a member is online on that machine, and the server's own machine cannot be deleted. If the warden on that computer is still running, the server refuses its key the next time it connects; it then stays offline, also after a restart, and does not fall back to the direct connection. A deleted machine does not come back under its old record: to use that computer again, add it as a new machine and run that machine's install command; it joins with a new key.
 
@@ -231,6 +231,8 @@ It revokes the encrypted-channel key of every browser; machine keys and your pas
 While enforce mode is off, this alone does not keep the lost device out: its sign-in still works, and with it the device joins again. Change your password as well, which makes every earlier sign-in stop working, or turn enforce mode on.
 
 `ocserverd channel-browser-reset --all` also revokes every machine's key. Every machine then stays offline until it is installed again with a new install command (Monitor › Machines › "Install"), and with no key left, the server can make a new `channel-identity.key` at startup if the file is missing (see "The server log says the encrypted channel is disabled" in [Troubleshooting and FAQ](troubleshooting.md)).
+
+For a machine whose encrypted-channel files are lost or cannot be read, see "A machine is offline and its warden log says it cannot read its channel files" in [Troubleshooting and FAQ](troubleshooting.md); for a browser whose stored data was cleared, see "A browser's stored data was cleared" on the same page.
 
 ---
 
