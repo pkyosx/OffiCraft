@@ -314,6 +314,19 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		}
 	})
 
+	t.Run("a press while it is on and a machine has not joined says it is on, not that the migration is incomplete", func(t *testing.T) {
+		js := newJoinedStation(t)
+		tok := js.turnOnThroughChannel(t, js.signInDirect(t))
+		putTestMember(t, js.api, Member{ID: "m-late", Name: "m-late", Kind: KindWarden, Effort: "medium",
+			DesiredState: DesiredStateOffline, RosterStatus: RosterStatusActive, SessionBootTS: 1})
+		if mig, err := js.api.channelMigrationState(); err != nil || mig.complete() {
+			t.Fatalf("setup: want a machine that has not joined, got complete=%v err=%v", mig.complete(), err)
+		}
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, ""); code != http.StatusOK || body != `{"enforce":true}` {
+			t.Fatalf("a press while on: want 200 {\"enforce\":true}, got %d %s", code, body)
+		}
+	})
+
 	t.Run("an admin agent cannot turn it on", func(t *testing.T) {
 		js := newJoinedStation(t)
 		admin := js.putAdminAgent(t, "a-admin")

@@ -1498,7 +1498,7 @@ type ChannelMigrationAskResultDTO struct {
 
 // ChannelStatusDTO The encrypted channel as the console shows it under Account security.
 type ChannelStatusDTO struct {
-	// AutoEnforcePending Present and true only while enforce mode is off on a station set up by this version's first-run activation that has not turned it on by itself yet (it never turned on, and `ocserverd channel-enforce off` was not run). A browser that has joined can then register its key again (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, that registration turns enforce mode on.
+	// AutoEnforcePending Present, and then true, only while enforce mode is off and the station carries the first-run mark. First-run activation (`POST /api/auth/activate`) writes the mark when the enforce switch has never been set (`ocserverd channel-enforce on` or `off` on the host before it sets it); only `ocserverd channel-enforce off` removes it. Turning enforce mode on keeps the mark but this field is then absent, and enforce mode can be turned off only by that same command, so this is true exactly while a station set up by first-run activation has never had enforce mode on. While it is true, a browser that has joined can register its key again (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, and within two minutes after the server started no member that should be online is still unseen, that registration turns enforce mode on.
 	AutoEnforcePending *bool `json:"auto_enforce_pending,omitempty"`
 
 	// ChannelAvailable false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.
