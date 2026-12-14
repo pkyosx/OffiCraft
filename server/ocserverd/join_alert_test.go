@@ -169,18 +169,33 @@ func TestUnfinishedPasswordJoinsTellTheAssistant(t *testing.T) {
 		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, first: clock.minute(0), last: clock.minute(0)})
 	})
 
-	t.Run("a refused finish leaves the start counted", func(t *testing.T) {
-		st, delivered, clock := joinAlertStack(t)
-		guesses(t, st, 3)
-		_, spki := newJoinBrowserKey(t)
-		r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{ke3: func(b []byte) []byte { return make([]byte, len(b)) }})
-		if r.stage != "finish" || r.status != http.StatusUnauthorized {
-			t.Fatalf("forged join: want finish 401, got %s %d %s", r.stage, r.status, r.body)
-		}
-		noAlert(t, delivered, "three guesses and a join refused at its finish")
-		guess(t, st)
-		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, first: clock.minute(0), last: clock.minute(0)})
-	})
+	for _, forged := range []struct {
+		name string
+		ke3  func([]byte) []byte
+	}{
+		// What a guesser sends: the right length, so it decodes, and a MAC that
+		// does not verify.
+		{"a wrong MAC", func(b []byte) []byte {
+			c := append([]byte(nil), b...)
+			c[0] ^= 1
+			return c
+		}},
+		// opaque refuses an all-zero MAC while decoding, before any MAC check.
+		{"one that does not decode", func(b []byte) []byte { return make([]byte, len(b)) }},
+	} {
+		t.Run("a finish refused for "+forged.name+" leaves the start counted", func(t *testing.T) {
+			st, delivered, clock := joinAlertStack(t)
+			guesses(t, st, 3)
+			_, spki := newJoinBrowserKey(t)
+			r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{ke3: forged.ke3})
+			if r.stage != "finish" || r.status != http.StatusUnauthorized {
+				t.Fatalf("forged join: want finish 401, got %s %d %s", r.stage, r.status, r.body)
+			}
+			noAlert(t, delivered, "three guesses and a join refused at its finish")
+			guess(t, st)
+			oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, first: clock.minute(0), last: clock.minute(0)})
+		})
+	}
 
 	t.Run("a join that completes is taken back, and replaying its finish takes nothing more", func(t *testing.T) {
 		st, delivered, clock := joinAlertStack(t)
