@@ -191,8 +191,8 @@ function sendAnswer(
   cardId: string,
   answer: { selected: number[]; text: string; files: PendingAttachment[]; replyExcerpt: string },
   submit: (input: ReplyCardAnswerInput) => Promise<void>,
-): void {
-  sendOutgoing(
+): boolean {
+  const queued = sendOutgoing(
     draftKey,
     {
       text: answer.text,
@@ -201,6 +201,7 @@ function sendAnswer(
     },
     answerTransport(draftKey, cardId, submit),
   );
+  return queued !== null;
 }
 
 /** Take a failed answer out of the outbox and back into the box it was typed
@@ -924,14 +925,16 @@ export function ReplyCardWaitingBody({
         quote={excerpt}
         onClearQuote={() => setExcerpt("")}
         onSend={(body, files) => {
-          sendAnswer(
+          const queued = sendAnswer(
             draftKey,
             card.id,
             { selected: takeClicked() ?? selected, text: body, files, replyExcerpt: excerpt },
             onAnswer,
           );
+          if (!queued) return false;
           setSelected([]);
           setExcerpt("");
+          return true;
         }}
       />
     </>
@@ -1126,7 +1129,7 @@ function ReplyCardStandingAnswer({
                 quote={excerpt}
                 onClearQuote={() => setExcerpt("")}
                 onSend={(body, files) => {
-                  sendAnswer(
+                  const queued = sendAnswer(
                     draftKey,
                     card.id,
                     {
@@ -1137,7 +1140,8 @@ function ReplyCardStandingAnswer({
                     },
                     onReanswer,
                   );
-                  setEditing(false);
+                  if (queued) setEditing(false);
+                  return queued;
                 }}
               />
               <button

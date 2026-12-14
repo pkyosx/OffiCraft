@@ -1218,6 +1218,7 @@ export const en: Dict = {
     reloadBannerTitle: "This page needs to reload",
     reloadBannerBody: "This browser just joined the encrypted channel in another tab. Nothing you do on this page is sent until it reloads; anything not yet sent is lost when it reloads, so copy it first, then press \"Reload\".",
     reloadBannerAria: "Encrypted channel status",
+    sendHeldForReload: 'This page has to reload before it can send. Copy this text first, then press "Reload" above.',
     blockedForget: "Remove this browser from the encrypted channel",
     blockedForgetConfirm: "After this, while the station does not enforce the encrypted channel, your sign-ins and data are sent without it; while it only accepts the encrypted channel, this browser shows the password join instead. The encrypted channel may also be failing because someone cut the connection on purpose, so that you switch to a connection without it; if you are not sure why, press Reload to try again, or check on the server host.",
     blockedForgetNote: "This browser then connects directly again; while the station only accepts the encrypted channel, it shows the password join instead.",

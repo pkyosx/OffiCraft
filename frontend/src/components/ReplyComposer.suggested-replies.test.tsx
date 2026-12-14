@@ -19,7 +19,7 @@ import { WithSuggestedReplies } from "../test/suggestedReplies";
 import { resetAllSharedSnapshots } from "../lib/sharedSnapshot";
 import * as shared from "../hooks/sharedServerSettings";
 
-const onSend = vi.fn(() => Promise.resolve());
+const onSend = vi.fn(() => true);
 
 function renderComposer(authorId?: string, taskTypeKey?: string) {
   const utils = render(

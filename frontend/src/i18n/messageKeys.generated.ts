@@ -139,6 +139,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.requestChannelUnavailable",
   "channel.requestTechnicalDetail",
   "channel.retry",
+  "channel.sendHeldForReload",
   "channel.unmigratedConflict",
   "channel.unmigratedLegacy",
   "channel.unmigratedNotJoined",

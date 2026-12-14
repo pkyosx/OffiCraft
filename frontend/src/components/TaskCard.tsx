@@ -1153,6 +1153,7 @@ export function TaskCard({
   const {
     pendingAttachments,
     attachError,
+    setAttachError,
     onPaste,
     onPickFile,
     removeAttachment,
@@ -1192,7 +1193,7 @@ export function TaskCard({
 
   function sendMessage() {
     if (!canSend) return;
-    sendOutgoing(
+    const queued = sendOutgoing(
       draftKey,
       {
         text: linkMentions(draft.trim(), mentionRoster.candidates),
@@ -1201,6 +1202,10 @@ export function TaskCard({
       },
       messageTransport(),
     );
+    if (queued === null) {
+      setAttachError(t.channel.sendHeldForReload);
+      return;
+    }
     clearChatDraft(draftKey);
     clearAttachments();
   }

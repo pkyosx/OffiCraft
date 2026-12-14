@@ -285,6 +285,12 @@ export function reloadForChannelNeeded(): boolean {
   return reloadForChannel;
 }
 
+/** Whether a send from this page would wait, unsent, for that reload: the
+ * page loses it on the reload the banner asks for. */
+export function sendsWaitForChannelReload(): boolean {
+  return reloadForChannel && credentialRoute() === "pending";
+}
+
 export function subscribeReloadForChannel(cb: () => void): () => void {
   reloadForChannelListeners.add(cb);
   return () => reloadForChannelListeners.delete(cb);

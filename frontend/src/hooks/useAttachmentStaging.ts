@@ -96,6 +96,8 @@ export interface AttachmentStaging {
   /** Transient rejection reason (too large / too many) raised in THIS slot;
    * null when none. */
   attachError: string | null;
+  /** Raise (or clear) this slot's notice for a send the composer refused. */
+  setAttachError: (message: string | null) => void;
   /** The ONE multi-file funnel: paste, picker and drag-drop all go through
    * here. */
   stageFiles: (files: File[]) => void;
@@ -292,6 +294,7 @@ export function useAttachmentStaging(target: string): AttachmentStaging {
   return {
     pendingAttachments: slot.attachments,
     attachError: slot.error,
+    setAttachError: slot.setError,
     stageFiles,
     onPaste,
     onPickFile,

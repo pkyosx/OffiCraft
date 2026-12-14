@@ -2524,6 +2524,7 @@ function LoreMessageBox({
   const {
     pendingAttachments,
     attachError,
+    setAttachError,
     onPaste,
     onPickFile,
     removeAttachment,
@@ -2565,11 +2566,15 @@ function LoreMessageBox({
 
   function send() {
     if (!canSend) return;
-    sendOutgoing(
+    const queued = sendOutgoing(
       slot,
       { text: draft.trim(), files: pendingAttachments, payload: null },
       messageTransport(),
     );
+    if (queued === null) {
+      setAttachError(t.channel.sendHeldForReload);
+      return;
+    }
     setDraft("");
     clearAttachments();
   }

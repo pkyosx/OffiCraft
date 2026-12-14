@@ -12,7 +12,7 @@ import { render, fireEvent, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { ReplyComposer } from "./ReplyComposer";
 
-const onSend = vi.fn(() => Promise.resolve());
+const onSend = vi.fn(() => true);
 
 function renderComposer() {
   const utils = render(

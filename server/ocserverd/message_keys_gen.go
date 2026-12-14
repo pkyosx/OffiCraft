@@ -140,6 +140,7 @@ var messageKeys = map[string]bool{
 	"channel.requestChannelUnavailable":                true,
 	"channel.requestTechnicalDetail":                   true,
 	"channel.retry":                                    true,
+	"channel.sendHeldForReload":                        true,
 	"channel.unmigratedConflict":                       true,
 	"channel.unmigratedLegacy":                         true,
 	"channel.unmigratedNotJoined":                      true,

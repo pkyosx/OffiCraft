@@ -10,6 +10,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { api } from "../api";
+import { sendsWaitForChannelReload } from "../channel/browserChannel";
 import type { PendingAttachment } from "../hooks/useAttachmentStaging";
 import { registerUnsavedWork } from "./unsavedInput";
 
@@ -143,12 +144,16 @@ async function run<P>(slot: string, id: string, transport: OutgoingTransport<P>)
   }
 }
 
-/** Queue a message in `slot` and start sending it; answers its client id. */
+/** Queue a message in `slot` and start sending it; answers its client id.
+ * Answers null and queues nothing while this page waits for its reload into
+ * the encrypted channel: the caller keeps the text in its box, where the
+ * person can still copy it before that reload. */
 export function sendOutgoing<P>(
   slot: string,
   message: { text: string; files: PendingAttachment[]; payload: P },
   transport: OutgoingTransport<P>,
-): string {
+): string | null {
+  if (sendsWaitForChannelReload()) return null;
   const id = `out-${++seq}`;
   write(slot, [
     ...(slots.get(slot) ?? NONE),
