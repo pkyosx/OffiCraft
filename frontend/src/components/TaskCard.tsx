@@ -2335,7 +2335,9 @@ export function TaskCard({
               key={m.id}
               message={m}
               body={<Markdown source={m.text} className="chat__msg-text doc-md" breaks />}
-              onResend={() => retryOutgoing(draftKey, m.id, messageTransport())}
+              onResend={() => {
+                if (!retryOutgoing(draftKey, m.id, messageTransport())) setAttachError(t.channel.sendHeldForReload);
+              }}
               onDiscard={() => discardOutgoing(draftKey, m.id)}
             />
           ))}

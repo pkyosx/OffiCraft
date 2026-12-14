@@ -2531,7 +2531,9 @@ export function ChatArea({
             <Markdown source={m.text} className="chat__msg-text doc-md" breaks />
           </MentionOpenerContext.Provider>
         }
-        onResend={() => retryOutgoing(member.id, m.id, chatTransport(member.id))}
+        onResend={() => {
+          if (!retryOutgoing(member.id, m.id, chatTransport(member.id))) setAttachError(t.channel.sendHeldForReload);
+        }}
         onDiscard={() => discardOutgoing(member.id, m.id)}
       />
     );

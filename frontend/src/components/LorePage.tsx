@@ -2595,7 +2595,9 @@ function LoreMessageBox({
               key={m.id}
               message={m}
               body={<Markdown source={m.text} className="chat__msg-text doc-md" breaks />}
-              onResend={() => retryOutgoing(slot, m.id, messageTransport())}
+              onResend={() => {
+                if (!retryOutgoing(slot, m.id, messageTransport())) setAttachError(t.channel.sendHeldForReload);
+              }}
               onDiscard={() => discardOutgoing(slot, m.id)}
             />
           ))}

@@ -180,11 +180,16 @@ export function sendOutgoing<P>(
   return id;
 }
 
-/** Send a failed message again: only the files that never landed upload. */
-export function retryOutgoing<P>(slot: string, id: string, transport: OutgoingTransport<P>): void {
-  if (find(slot, id)?.state !== "failed") return;
+/** Send a failed message again: only the files that never landed upload.
+ * Answers false while this page waits for its reload into the encrypted
+ * channel, as `sendOutgoing` does: nothing is sent and the message stays
+ * failed, so a reply card keeps 重新決定 to take it back into the box. */
+export function retryOutgoing<P>(slot: string, id: string, transport: OutgoingTransport<P>): boolean {
+  if (sendsWaitForChannelReload()) return false;
+  if (find(slot, id)?.state !== "failed") return true;
   update(slot, id, (m) => ({ ...m, state: "sending" }));
   void run(slot, id, transport);
+  return true;
 }
 
 export function discardOutgoing(slot: string, id: string): void {
