@@ -1,11 +1,15 @@
 package main
 
 import (
+	"context"
+	"crypto"
 	"encoding/json"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
@@ -43,14 +47,6 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 			t.Errorf("channel status after the delete: want 200 %s, got %d %s", want, code, body)
 		}
 
-		resp, body, err := channelDo(t, box, "GET", "/api/auth/status", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		refused := `{"error":{"code":"forbidden","message":"channel client key refused: client key ` + boxKey.ID + ` is revoked"}}`
-		if resp.StatusCode != http.StatusForbidden || strings.TrimSpace(body) != refused || !resp.Close {
-			t.Errorf("m-box's key on its open connection: want 403 %s closing the connection, got %d %s close=%v", refused, resp.StatusCode, body, resp.Close)
-		}
 		if resp, body, err := channelDo(t, box, "POST", "/api/login", ""); err == nil || err.Error() != `Post "https://station/api/login": remote error: tls: bad certificate` {
 			t.Errorf("m-box's key at a new handshake: want the bad-certificate alert, got %v %v %s", resp, err, body)
 		}
@@ -149,4 +145,214 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 			t.Errorf("the rejoined box through the channel: want 200, got %d %s", code, body)
 		}
 	})
+}
+
+// machineStreamClient talks through the channel with a machine key and no
+// overall timeout, for an event stream that stays open.
+func machineStreamClient(t *testing.T, stationURL string, key crypto.Signer, pinnedSPKI []byte) *http.Client {
+	t.Helper()
+	conf := channelTLSConfig(t, key, pinnedSPKI)
+	tr := &http.Transport{DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return channelDial(ctx, stationURL, conf)
+	}}
+	t.Cleanup(tr.CloseIdleConnections)
+	return &http.Client{Transport: tr}
+}
+
+func awaitOffline(t *testing.T, api *apiServer, id string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for api.hub.IsOnline(id) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s still reads online 5s after its machine was deleted", id)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func awaitOnline(t *testing.T, api *apiServer, id string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for !api.hub.IsOnline(id) {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s did not come online within 5s", id)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestDeletingAMachineEndsItsOpenConnections(t *testing.T) {
+	t.Run("a joined machine: its event stream through the channel ends and its idle channel connection is closed, so the next request meets the refused handshake", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		tokBox := putTestWarden(t, js.api, "m-box")
+		registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
+		stream := openEventStream(t, machineStreamClient(t, js.srv.URL, testP256Key(t, 0x35), js.api.channelID.spki), "https://station/api/events", tokBox)
+		awaitOnline(t, js.api, "m-box")
+		idle, dials := channelTestClient(t, js.srv.URL, channelTLSConfig(t, testP256Key(t, 0x35), js.api.channelID.spki))
+		if code, body := channelCall(t, idle, "GET", "/api/machines/credential-policy", tokBox, ""); code != http.StatusOK {
+			t.Fatalf("m-box through the channel before the delete: want 200, got %d %s", code, body)
+		}
+
+		if code, body := js.call(t, "DELETE", "/api/machines/m-box", owner); code != http.StatusOK {
+			t.Fatalf("DELETE /api/machines/m-box: want 200, got %d %s", code, body)
+		}
+		stream.awaitClose(t, 2*time.Second)
+		awaitOffline(t, js.api, "m-box")
+		resp, body, err := channelDo(t, idle, "GET", "/api/machines/credential-policy", tokBox)
+		if err == nil || err.Error() != `Get "https://station/api/machines/credential-policy": remote error: tls: bad certificate` {
+			t.Errorf("m-box's idle connection after the delete: want it closed and the new handshake refused, got %v %v %s", resp, err, body)
+		}
+		if got := dials.Load(); got != 2 {
+			t.Errorf("channel connections m-box opened: want 2 (the second because the first was closed), got %d", got)
+		}
+	})
+
+	t.Run("a machine that never joined: its direct event stream ends at once", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		stream := openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", putTestWarden(t, js.api, "m-old"))
+		awaitOnline(t, js.api, "m-old")
+		if code, body := js.call(t, "DELETE", "/api/machines/m-old", owner); code != http.StatusOK {
+			t.Fatalf("DELETE /api/machines/m-old: want 200, got %d %s", code, body)
+		}
+		stream.awaitClose(t, 2*time.Second)
+		awaitOffline(t, js.api, "m-old")
+	})
+
+	t.Run("another machine's connections stay open", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		putTestWarden(t, js.api, "m-box")
+		tokKeep := putTestWarden(t, js.api, "m-keep")
+		registerTestMachineKey(t, js.api, "m-keep", testP256Key(t, 0x37))
+		keepClient := machineStreamClient(t, js.srv.URL, testP256Key(t, 0x37), js.api.channelID.spki)
+		stream := openEventStream(t, keepClient, "https://station/api/events", tokKeep)
+		awaitOnline(t, js.api, "m-keep")
+		if code, body := js.call(t, "DELETE", "/api/machines/m-box", owner); code != http.StatusOK {
+			t.Fatalf("DELETE /api/machines/m-box: want 200, got %d %s", code, body)
+		}
+		select {
+		case l, ok := <-stream.lines:
+			if !ok {
+				t.Fatalf("m-keep's stream ended when m-box was deleted")
+			}
+			_ = l
+		case <-time.After(300 * time.Millisecond):
+		}
+		if !js.api.hub.IsOnline("m-keep") {
+			t.Errorf("m-keep reads offline after m-box was deleted")
+		}
+	})
+}
+
+// holdDeleteOf opens the transaction a machine delete commits (roster removed,
+// keys revoked) and holds the write connection until release is called, so a
+// request can arrive while the delete is in progress.
+func holdDeleteOf(t *testing.T, d *DAL, machineID string) (release func()) {
+	t.Helper()
+	started, done := make(chan struct{}), make(chan struct{})
+	finished := make(chan error, 1)
+	go func() {
+		finished <- d.inTx(func(tx *writeTx) error {
+			cur, err := getMemberOn(tx, machineID)
+			if err != nil {
+				return err
+			}
+			before := *cur
+			cur.RosterStatus = RosterStatusRemoved
+			cur.DesiredState = DesiredStateOffline
+			if err := writeMemberOn(tx, before, *cur); err != nil {
+				return err
+			}
+			if err := revokeMachineChannelKeysOn(tx, machineID); err != nil {
+				return err
+			}
+			close(started)
+			<-done
+			return nil
+		})
+	}()
+	<-started
+	return func() {
+		close(done)
+		if err := <-finished; err != nil {
+			t.Fatalf("the held delete: %v", err)
+		}
+	}
+}
+
+func TestAKeyArrivingDuringAMachineDeleteIsRefused(t *testing.T) {
+	t.Run("a key registration with the machine credential", func(t *testing.T) {
+		js := newJoinedStation(t)
+		tok := putTestWarden(t, js.api, "m-box")
+		release := holdDeleteOf(t, js.dal, "m-box")
+		type answer struct {
+			code int
+			body string
+		}
+		got := make(chan answer, 1)
+		go func() {
+			code, body := registerChannelKey(t, js.api, tok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x35).Public())+`"}`)
+			got <- answer{code, body}
+		}()
+		// Long enough for the request to pass every read and queue for the write
+		// connection the delete holds.
+		time.Sleep(300 * time.Millisecond)
+		release()
+		a := <-got
+		if want := `{"error":{"code":"forbidden","message":"` + channelKeyNotAWardenMsg + `"}}`; a.code != http.StatusForbidden || a.body != want {
+			t.Errorf("registration during the delete: want 403 %s, got %d %s", want, a.code, a.body)
+		}
+		if live, err := js.dal.LiveMachineChannelKey("m-box"); err != nil || live != nil {
+			t.Errorf("m-box after the delete: want no live key, got %+v %v", live, err)
+		}
+	})
+
+	t.Run("a join with an install command's join code", func(t *testing.T) {
+		js := newJoinedStation(t)
+		putTestWarden(t, js.api, "m-box")
+		res := mintInstallCommand(t, js.enforceStack, js.browser, `{"machine_id":"m-box"}`)
+		release := holdDeleteOf(t, js.dal, "m-box")
+		type answer struct {
+			code int
+			body string
+		}
+		got := make(chan answer, 1)
+		go func() {
+			code, body := joinWith(t, js.enforceStack, testP256Key(t, 0x31), res.JoinCode)
+			got <- answer{code, body}
+		}()
+		time.Sleep(300 * time.Millisecond)
+		release()
+		a := <-got
+		if want := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`; a.code != http.StatusUnauthorized || strings.TrimSpace(a.body) != want {
+			t.Errorf("join during the delete: want 401 %s, got %d %s", want, a.code, a.body)
+		}
+		if live, err := js.dal.LiveMachineChannelKey("m-box"); err != nil || live != nil {
+			t.Errorf("m-box after the delete: want no live key, got %+v %v", live, err)
+		}
+	})
+}
+
+func TestAFailedKeyRevocationUndoesTheMachineDelete(t *testing.T) {
+	js := newJoinedStation(t)
+	owner := js.signInDirect(t)
+	putTestWarden(t, js.api, "m-box")
+	boxKey := registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
+	if _, err := js.dal.wdb.Exec(`CREATE TRIGGER refuse_key_update BEFORE UPDATE ON channel_client_key
+		BEGIN SELECT RAISE(ABORT, 'key update refused by the test'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := js.call(t, "DELETE", "/api/machines/m-box", owner); code != http.StatusInternalServerError {
+		t.Fatalf("DELETE with the revocation failing: want 500, got %d %s", code, body)
+	}
+	m, err := js.dal.GetMember("m-box")
+	if err != nil || m == nil || m.RosterStatus != RosterStatusActive {
+		t.Errorf("m-box after the failed delete: want it still on the roster, got %+v %v", m, err)
+	}
+	k, err := js.dal.GetChannelClientKey(boxKey.ID)
+	if err != nil || k == nil || k.Status != channelKeyStatusActive {
+		t.Errorf("m-box's key after the failed delete: want active, got %+v %v", k, err)
+	}
 }

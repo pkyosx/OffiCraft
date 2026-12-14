@@ -28,6 +28,7 @@ const (
 	sseDetachReasonUnset           = ""
 	sseDetachReasonTakeover        = kickReasonTakeover
 	sseDetachReasonChannelEnforce  = kickReasonChannelEnforce
+	sseDetachReasonMachineRemoved  = kickReasonMachineRemoved
 	sseDetachReasonPeerClosed      = "peer-closed"
 	sseDetachReasonWriteFailed     = "write-failed"
 	sseDetachReasonStationShutdown = "station-shutdown"

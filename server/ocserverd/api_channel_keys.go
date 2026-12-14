@@ -87,6 +87,10 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 		return
 	}
 	key, verdict, err := s.dal.registerMachineChannelKey(machine.ID, spki, label, nowSecs())
+	if errors.Is(err, errNotFound) {
+		writeError(w, http.StatusForbidden, channelKeyNotAWardenMsg)
+		return
+	}
 	if err != nil {
 		internalError(w, err)
 		return

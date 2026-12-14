@@ -172,6 +172,7 @@ func (h *Hub) ConnectEventStream(memberID, machineID string, credentialIat float
 const (
 	kickReasonTakeover       = "takeover"
 	kickReasonChannelEnforce = "channel-enforce"
+	kickReasonMachineRemoved = "machine-removed"
 )
 
 // h.mu held. Closes kicked at most once: a stream cut by enforce mode stays in
@@ -194,6 +195,23 @@ func (h *Hub) CutDirectStreams() {
 	for l := range h.listeners {
 		if !l.ViaChannel {
 			l.kickLocked(kickReasonChannelEnforce)
+		}
+	}
+}
+
+// CutMachine ends the streams of a machine leaving the roster: its warden's
+// and every member's whose credential names it. Their reconnects meet the
+// roster refusal; like CutDirectStreams, each listener leaves the map when its
+// handler returns.
+func (h *Hub) CutMachine(machineID string) {
+	if machineID == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for l := range h.listeners {
+		if l.MemberID == machineID || l.MachineID == machineID {
+			l.kickLocked(kickReasonMachineRemoved)
 		}
 	}
 }

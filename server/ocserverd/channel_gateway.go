@@ -37,10 +37,15 @@ type channelGateway struct {
 
 	mu      sync.Mutex
 	touched map[string]time.Time
+	// machineConns: the open connections each machine's key has made a request
+	// on, so a deleted machine's connections can be closed at once.
+	machineConns map[net.Conn]string
 }
 
+type channelConnKey struct{}
+
 func newChannelGateway(api *apiServer) *channelGateway {
-	g := &channelGateway{api: api, ln: newChanListener(), touched: map[string]time.Time{}}
+	g := &channelGateway{api: api, ln: newChanListener(), touched: map[string]time.Time{}, machineConns: map[net.Conn]string{}}
 	g.conf = &tls.Config{
 		MinVersion:   tls.VersionTLS13,
 		MaxVersion:   tls.VersionTLS13,
@@ -58,6 +63,16 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       10 * time.Minute,
 		ErrorLog:          log.New(channelLogWriter{}, "", 0),
+		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+			return context.WithValue(ctx, channelConnKey{}, c)
+		},
+		ConnState: func(c net.Conn, st http.ConnState) {
+			if st == http.StateClosed || st == http.StateHijacked {
+				g.mu.Lock()
+				delete(g.machineConns, c)
+				g.mu.Unlock()
+			}
+		},
 		// Trap: net/http closes a TLS connection whose ALPN protocol has no
 		// entry here instead of falling back to HTTP/1.1.
 		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){
@@ -223,6 +238,11 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	g.touch(k.ID)
+	if c, ok := r.Context().Value(channelConnKey{}).(net.Conn); ok && k.MachineID != "" {
+		g.mu.Lock()
+		g.machineConns[c] = k.MachineID
+		g.mu.Unlock()
+	}
 	h := g.api.loopback
 	if h == nil {
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
@@ -250,6 +270,27 @@ func (g *channelGateway) serveJoin(w http.ResponseWriter, r *http.Request) {
 	spki := r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo
 	ctx := context.WithValue(r.Context(), channelJoinPeerKey{}, channelJoinPeer{SPKI: spki})
 	h.ServeHTTP(w, r.WithContext(ctx))
+}
+
+// closeMachineConns closes the connections the machine's key opened. Closing
+// rather than waiting for the next request also ends a request still
+// streaming on one (an event stream).
+func (g *channelGateway) closeMachineConns(machineID string) {
+	g.mu.Lock()
+	var conns []net.Conn
+	for c, id := range g.machineConns {
+		if id == machineID {
+			conns = append(conns, c)
+			delete(g.machineConns, c)
+		}
+	}
+	g.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+	if len(conns) > 0 {
+		log.Printf("[channel] closed %d connection(s) of deleted machine %s", len(conns), machineID)
+	}
 }
 
 func (g *channelGateway) touch(keyID string) {

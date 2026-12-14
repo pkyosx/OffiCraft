@@ -12,6 +12,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io/fs"
 	"log"
 	"net/http"
@@ -223,6 +224,10 @@ func (s *apiServer) HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseW
 		label = truncateRunes(strings.TrimSpace(*body.Label), channelKeyLabelMaxRunes)
 	}
 	key, inUse, err := s.dal.replaceMachineChannelKey(machine.ID, peer.SPKI, label, nowSecs())
+	if errors.Is(err, errNotFound) {
+		writeError(w, http.StatusUnauthorized, claimCodeDeniedMsg)
+		return
+	}
 	if err != nil {
 		internalError(w, err)
 		return

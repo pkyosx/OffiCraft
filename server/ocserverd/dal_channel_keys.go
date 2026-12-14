@@ -146,15 +146,8 @@ func setChannelClientKeyStatusOn(ex sqlExecer, id, status string) (bool, error) 
 }
 
 func revokeMachineChannelKeysOn(tx *writeTx, machineID string) error {
-	for {
-		k, err := liveMachineChannelKeyOn(tx, machineID)
-		if err != nil || k == nil {
-			return err
-		}
-		if _, err := setChannelClientKeyStatusOn(tx, k.ID, channelKeyStatusRevoked); err != nil {
-			return err
-		}
-	}
+	_, err := tx.Exec(`UPDATE channel_client_key SET status = 'revoked' WHERE machine_id = ? AND status != 'revoked'`, machineID)
+	return err
 }
 
 func (d *DAL) TouchChannelClientKey(id string, ts float64) error {
@@ -197,11 +190,18 @@ const (
 
 // registerMachineChannelKey enforces one registration per machine in one
 // transaction. A conflict is recorded (and committed) rather than returned as
-// an error, so the red mark survives the refusal.
+// an error, so the red mark survives the refusal. errNotFound: the machine is
+// not (or no longer) on the roster.
 func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label string, now float64) (ChannelClientKey, machineKeyVerdict, error) {
 	var out ChannelClientKey
 	verdict := machineKeyRegistered
 	err := d.inTx(func(tx *writeTx) error {
+		// Checked again here, not only by the caller: a delete committing between
+		// the caller's read and this write would otherwise leave the deleted
+		// machine an active key.
+		if _, err := resolveMachineOn(tx, machineID); err != nil {
+			return err
+		}
 		cur, err := liveMachineChannelKeyOn(tx, machineID)
 		if err != nil {
 			return err
@@ -263,8 +263,13 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 // (re)install, so it revokes every earlier key of the machine, clears its
 // conflict mark and makes spki the one active key, in one transaction.
 // inUse reports a key already registered under any identity (left untouched).
+// errNotFound: the machine is not (or no longer) on the roster.
 func (d *DAL) replaceMachineChannelKey(machineID string, spki []byte, label string, now float64) (key ChannelClientKey, inUse bool, err error) {
 	err = d.inTx(func(tx *writeTx) error {
+		// See registerMachineChannelKey: a delete may commit after the caller's read.
+		if _, err := resolveMachineOn(tx, machineID); err != nil {
+			return err
+		}
 		other, err := oneChannelClientKey(tx.QueryRow(`SELECT `+channelClientKeyColumns+`
 			FROM channel_client_key WHERE public_key = ?`, spki))
 		if err != nil {

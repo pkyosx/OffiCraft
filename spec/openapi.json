@@ -20961,7 +20961,7 @@
     },
     "/api/machines/{member_id}": {
       "delete": {
-        "description": "- Removes the machine from the roster only; it does NOT uninstall the daemon on the host.\n- Soft delete, but the credential is revoked at once, permanent tokens included.\n- Its encrypted channel client keys are revoked in the same transaction, the state `POST /api/channel/keys/{key_id}/remove` leaves a key in; a refused delete (409) leaves them as they were. The machine does not come back under this id: add it again (`POST /api/machines`) and install it with the new id's install command.\n- It returns no teardown command; run uninstall first if you want the daemon gone.\n- Admin only. A non-machine member is a 409 — use dismiss for those.\n- The server's own machine can never be deleted (409).",
+        "description": "- Removes the machine from the roster only; it does NOT uninstall the daemon on the host.\n- Soft delete, but the credential is revoked at once, permanent tokens included.\n- Its encrypted channel client keys are revoked in the same transaction; a refused delete (409) leaves them as they were. Its open connections end at once: the event streams of its warden and of any member whose credential names it, and every encrypted-channel connection its key opened. The machine does not come back under this id: add it again (`POST /api/machines`) and install it with the new id's install command.\n- It returns no teardown command; run uninstall first if you want the daemon gone.\n- Admin only. A non-machine member is a 409 — use dismiss for those.\n- The server's own machine can never be deleted (409).",
         "operationId": "handle_delete_machine_api_machines__member_id__delete",
         "parameters": [
           {

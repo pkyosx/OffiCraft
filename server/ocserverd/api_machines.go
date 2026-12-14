@@ -1132,6 +1132,10 @@ func (s *apiServer) HandleDeleteMachineApiMachinesMemberIdDelete(w http.Response
 		writeResolveTxError(w, err, "member", memberId)
 		return
 	}
+	s.hub.CutMachine(removed.ID)
+	if s.channel != nil {
+		s.channel.closeMachineConns(removed.ID)
+	}
 	s.publishMemberPatch(removed, requestTrigger(r))
 	writeJSON(w, http.StatusOK, machineDeleteResultDTO{
 		MemberID:  m.ID,
