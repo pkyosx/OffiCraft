@@ -698,9 +698,9 @@ const REGISTRY = [
   {
     file: "hooks/useChannelStatus.tsx",
     kind: ".then/.catch/.finally",
-    count: 6,
+    count: 9,
     verdict:
-      "the shared channel-status read, and the re-read queued behind any read in flight (after this browser joins, or for a caller that needs a fresh answer): writes only module state (the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place)",
+      "the shared channel-status read, the re-read queued behind any read in flight (after this browser joins, or for a caller that needs a fresh answer), and this browser presenting its key again when a new station's enforce mode is pending: writes only module state (the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place)",
   },
   {
     file: "hooks/useChannelStatus.tsx",
@@ -925,6 +925,24 @@ const REGISTRY = [
  * reach another. The eight rows below from `api/http.ts` are the answer to
  * that: the SSE transport is exactly where a per-room cache would be put. */
 const MODULE_STATE = [
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "presentedAt",
+    verdict:
+      "when this browser last presented its key again for a pending enforce mode, whether that was refused, and whether it is in flight; keyed by the station, not by any conversation, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "presentRefused",
+    verdict:
+      "when this browser last presented its key again for a pending enforce mode, whether that was refused, and whether it is in flight; keyed by the station, not by any conversation, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "presenting",
+    verdict:
+      "when this browser last presented its key again for a pending enforce mode, whether that was refused, and whether it is in flight; keyed by the station, not by any conversation, so a room switch cannot land it in the wrong place",
+  },
   {
     file: "hooks/useChannelStatus.tsx",
     name: "current",
