@@ -451,7 +451,7 @@ describe("channel marks", () => {
     ]);
   });
 
-  it("under enforce mode a machine that has not joined is told to reinstall, online or not", async () => {
+  it("under enforce mode a machine that has not joined is told to install with a new install command, online or not", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(STATUS), enforce: true });
     const utils = render(
       <I18nProvider>
