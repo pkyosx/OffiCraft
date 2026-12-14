@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import type { ChannelStatusView } from "../types";
 import { api } from "../api";
+import { ApiError } from "../api/errors";
 import { CHANNEL_STATE_EVENT, presentKeyAgain } from "../channel/browserChannel";
 
 // One shared read for every mark on screen: PresenceBadge renders once per
@@ -32,9 +33,9 @@ function refreshAfterJoin() {
 // A new station turns enforce mode on by itself only on a browser key
 // registration. When its first browser joined before everything had moved,
 // this browser presents its key again once the status says it can; a 200 that
-// did not turn it on (the server waits for members after a restart) is tried
-// again on a later read, at most once a minute, and a refusal only after the
-// status has changed.
+// did not turn it on (the server waits for members after a restart), a server
+// error or a dropped connection is tried again on a later read, at most once a
+// minute, and a refusal only after the status has changed.
 const PRESENT_KEY_AGAIN_MS = 60_000;
 let presentedAt = 0;
 let presentRefused = false;
@@ -55,11 +56,17 @@ function maybePresentKeyAgain(st: ChannelStatusView) {
     })
     .catch((e) => {
       console.warn("useChannelStatus: presenting this browser's key again failed", e);
-      presentRefused = true;
+      presentRefused = isRefusal(e);
     })
     .finally(() => {
       presenting = false;
     });
+}
+
+// The server said no to this key (409: revoked, or held by a machine); a 429
+// only says not now.
+function isRefusal(e: unknown): boolean {
+  return e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429;
 }
 
 function emit() {

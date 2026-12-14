@@ -394,7 +394,13 @@ export function resolveChannelRequired(): Promise<ChannelGuardResult | null> {
     }
     if (!rec) return ENFORCE_NOT_JOINED;
     if (reloadedForRequired) return { kind: "blocked", reason: "no-control", detail: "" };
-    sessionStorage.setItem(REQUIRED_RELOAD_FLAG, "1");
+    try {
+      sessionStorage.setItem(REQUIRED_RELOAD_FLAG, "1");
+    } catch {
+      // Without the flag the page that reload opens could not tell, and would
+      // reload again, without end.
+      return { kind: "blocked", reason: "no-control", detail: "" };
+    }
     window.location.reload();
     return null;
   })().finally(() => {

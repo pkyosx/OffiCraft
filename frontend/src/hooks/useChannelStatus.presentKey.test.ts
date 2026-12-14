@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "@testing-library/react";
 import type { ChannelStatusView } from "../types";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { ApiError } from "../api/errors";
 
 const { getChannelStatus, registerBrowserChannelKey } = vi.hoisted(() => ({
   getChannelStatus: vi.fn(),
@@ -109,7 +110,9 @@ describe("presenting this browser's key again for a new station's enforce mode",
   });
 
   it("after a refusal it waits until the status has changed", async () => {
-    registerBrowserChannelKey.mockRejectedValueOnce(new Error("http 409"));
+    registerBrowserChannelKey.mockRejectedValueOnce(
+      new ApiError("http 409 for POST /api/channel/browser-key", 409, "conflict", "this key was revoked"),
+    );
     await read();
     expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
     vi.setSystemTime(new Date("2026-12-14T09:05:00Z"));
@@ -117,6 +120,49 @@ describe("presenting this browser's key again for a new station's enforce mode",
     expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
     getChannelStatus.mockResolvedValueOnce({ ...READY, migrationComplete: false });
     await read();
+    await read();
+    expect(registerBrowserChannelKey).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for a join holding the join lock in any tab before it sends", async () => {
+    let tail: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, run: () => Promise<unknown>) => {
+          const next = tail.then(run);
+          tail = next.catch(() => undefined);
+          return next;
+        },
+      },
+    });
+    try {
+      let finishJoin!: () => void;
+      void (navigator as Navigator & { locks: LockManager }).locks.request(
+        "oc-channel-join",
+        () => new Promise<void>((resolve) => (finishJoin = resolve)),
+      );
+      await read();
+      expect(registerBrowserChannelKey).not.toHaveBeenCalled();
+      finishJoin();
+      await waitFor(() => expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1));
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).locks;
+    }
+  });
+
+  it.each([
+    ["a server error", new ApiError("http 500 for POST /api/channel/browser-key", 500, "internal", "")],
+    ["a 429", new ApiError("http 429 for POST /api/channel/browser-key", 429, "throttled", "", 5)],
+    ["a dropped connection", new TypeError("Failed to fetch")],
+  ])("after %s it tries again a minute later, with the status unchanged", async (_what, err) => {
+    registerBrowserChannelKey.mockRejectedValueOnce(err);
+    await read();
+    expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date("2026-12-14T09:00:30Z"));
+    await read();
+    expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(new Date("2026-12-14T09:01:01Z"));
     await read();
     expect(registerBrowserChannelKey).toHaveBeenCalledTimes(2);
   });

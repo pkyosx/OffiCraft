@@ -418,6 +418,19 @@ describe("a direct request refused because the station only accepts the channel"
     delete (navigator as unknown as Record<string, unknown>).locks;
   });
 
+  it("session storage that refuses the reload flag: the no-control page, no reload", async () => {
+    await loadPage({ keyId: "k1" });
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => null,
+      removeItem: () => undefined,
+      setItem: () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      },
+    });
+    expect(await resolveChannelRequired()).toEqual({ kind: "blocked", reason: "no-control", detail: "" });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
   it("the record cannot be read: the channel-cannot-start page, never the join page", async () => {
     await loadPage({ keyId: "k1" });
     idb.failOpen = true;

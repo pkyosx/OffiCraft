@@ -464,8 +464,8 @@ describe("channel marks", () => {
     );
     await waitFor(() => utils.getAllByTestId("channel-machine-not-joined"));
     expect(marks(utils)).toEqual([
-      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令重新安裝"],
-      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令重新安裝"],
+      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）"],
+      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）"],
       ["channel-machine-revoked", "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝"],
     ]);
   });

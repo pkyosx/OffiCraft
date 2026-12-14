@@ -1207,7 +1207,7 @@ export const en: Dict = {
     legacyMemberWaitHint: "Wait for the machine to join the encrypted channel",
     machineNotJoinedHint: "Wait for this machine's warden to upgrade and join the encrypted channel",
     machineOfflineNotJoinedHint: "It joins the encrypted channel automatically once it is switched on",
-    machineNotJoinedEnforceHint: "Enforce mode is on, so this machine cannot join by itself; reinstall it with a new install command",
+    machineNotJoinedEnforceHint: "Enforce mode is on, so this machine cannot join by itself; install it with a new install command (Install in its menu, Reinstall while it is online)",
     browserKeyStoreFailed: "This browser cannot store the encrypted channel key, so it cannot join. Technical detail: ",
     blockedTitle: "The console did not load",
     blockedNoControl: "This browser has joined the encrypted channel, but the background worker that encrypts its traffic does not control this page. The console did not load, so nothing is sent unencrypted.",
