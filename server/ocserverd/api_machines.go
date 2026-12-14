@@ -1121,7 +1121,12 @@ func (s *apiServer) HandleDeleteMachineApiMachinesMemberIdDelete(w http.Response
 		cur.RosterStatus = RosterStatusRemoved
 		cur.DesiredState = DesiredStateOffline
 		removed = *cur
-		return writeMemberOn(tx, before, *cur)
+		if err := writeMemberOn(tx, before, *cur); err != nil {
+			return err
+		}
+		// The channel handshake judges the key alone, not the roster: a key left
+		// active would still count as a joined device under enforce mode.
+		return revokeMachineChannelKeysOn(tx, cur.ID)
 	})
 	if err != nil {
 		writeResolveTxError(w, err, "member", memberId)

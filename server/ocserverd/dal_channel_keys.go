@@ -133,12 +133,28 @@ func insertChannelClientKeyOn(ex sqlExecer, k ChannelClientKey) error {
 }
 
 func (d *DAL) SetChannelClientKeyStatus(id, status string) (bool, error) {
-	res, err := d.wdb.Exec(`UPDATE channel_client_key SET status = ? WHERE id = ?`, status, id)
+	return setChannelClientKeyStatusOn(d.wdb, id, status)
+}
+
+func setChannelClientKeyStatusOn(ex sqlExecer, id, status string) (bool, error) {
+	res, err := ex.Exec(`UPDATE channel_client_key SET status = ? WHERE id = ?`, status, id)
 	if err != nil {
 		return false, err
 	}
 	n, err := res.RowsAffected()
 	return n > 0, err
+}
+
+func revokeMachineChannelKeysOn(tx *writeTx, machineID string) error {
+	for {
+		k, err := liveMachineChannelKeyOn(tx, machineID)
+		if err != nil || k == nil {
+			return err
+		}
+		if _, err := setChannelClientKeyStatusOn(tx, k.ID, channelKeyStatusRevoked); err != nil {
+			return err
+		}
+	}
 }
 
 func (d *DAL) TouchChannelClientKey(id string, ts float64) error {

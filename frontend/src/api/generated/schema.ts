@@ -2291,6 +2291,7 @@ export interface paths {
          * Delete a machine: soft-delete its warden record (no command sent).
          * @description - Removes the machine from the roster only; it does NOT uninstall the daemon on the host.
          *     - Soft delete, but the credential is revoked at once, permanent tokens included.
+         *     - Its encrypted channel client keys are revoked in the same transaction, the state `POST /api/channel/keys/{key_id}/remove` leaves a key in; a refused delete (409) leaves them as they were. The machine does not come back under this id: add it again (`POST /api/machines`) and install it with the new id's install command.
          *     - It returns no teardown command; run uninstall first if you want the daemon gone.
          *     - Admin only. A non-machine member is a 409 — use dismiss for those.
          *     - The server's own machine can never be deleted (409).

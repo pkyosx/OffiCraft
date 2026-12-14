@@ -225,7 +225,7 @@ That computer also has to meet the "System requirements" (`tmux` 3.0 or later; C
 Under Monitor › Machines, the machine name menu has these removal options:
 
 - **Uninstall**: has that machine remove OffiCraft from itself. Once it succeeds, the machine goes offline and its record is kept, so you can "Install" it again later. Only online machines can be uninstalled; if members on that machine are still online, a warning appears first.
-- **Delete**: removes the machine from the list. That machine's sign-in credential stops working immediately, and members on that machine are disconnected. The programs on the machine are not removed. **Deleting cannot be undone**; the only way back is to reinstall.
+- **Delete**: removes the machine from the list. That machine's sign-in credential stops working immediately, its encrypted channel keys are removed at the same time, and members on that machine are disconnected. The programs on the machine are not removed. **Deleting cannot be undone**; the only way back is to reinstall.
 
 Fully removing a machine needs both, in this order: uninstall first, then delete.
 
