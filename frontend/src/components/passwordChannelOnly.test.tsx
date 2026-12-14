@@ -140,6 +140,38 @@ describe("the sign-in form", () => {
   });
 });
 
+describe("the passkey sign-in", () => {
+  it.each<Shell>(["channel-only", "not-channel-only", "unreadable"])(
+    "a page waiting to reload into the channel another tab joined, station shell %s: nothing is sent, no token is kept, the page reloads",
+    async (s) => {
+      const getAssertion = vi.fn();
+      vi.stubGlobal(
+        "PublicKeyCredential",
+        Object.assign(function PublicKeyCredential() {}, {
+          parseCreationOptionsFromJSON: vi.fn(),
+          parseRequestOptionsFromJSON: vi.fn((json: unknown) => json),
+        }),
+      );
+      Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: getAssertion } });
+      setCredentialRoute("pending");
+      shell = s;
+      const utils = render(
+        <I18nProvider>
+          <LoginPage onSuccess={() => undefined} passkeyLoginAvailable />
+        </I18nProvider>,
+      );
+      fireEvent.click(utils.getByRole("button", { name: "用通行密鑰登入" }));
+      await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect({ sent, assertions: getAssertion.mock.calls.length, token: localStorage.getItem("oc_token") }).toEqual({
+        sent: [],
+        assertions: 0,
+        token: null,
+      });
+      Reflect.deleteProperty(navigator, "credentials");
+    },
+  );
+});
+
 describe("the first-run form", () => {
   it("the station now takes only the channel: the claim and password are not sent, the page reloads", async () => {
     shell = "channel-only";

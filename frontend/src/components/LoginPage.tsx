@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useI18n } from "../i18n";
 import { login, passkeyLogin } from "../api/auth";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
-import { passwordMustNotGoDirect } from "../channel/browserChannel";
+import { signInMustNotGoDirect } from "../channel/browserChannel";
 import {
   classifyBrowserError,
   getPasskeyAssertion,
@@ -85,6 +85,10 @@ export function LoginPage({
     setThrottledFor(null);
     setCodeNowRequired(false);
     setPasskeyOutcome("");
+    if (await signInMustNotGoDirect()) {
+      window.location.reload();
+      return;
+    }
     try {
       await passkeyLogin(getPasskeyAssertion);
       onSuccess();
@@ -105,7 +109,7 @@ export function LoginPage({
     setError(false);
     setThrottledFor(null);
     setCodeNowRequired(false);
-    if (await passwordMustNotGoDirect()) {
+    if (await signInMustNotGoDirect()) {
       window.location.reload();
       return;
     }
