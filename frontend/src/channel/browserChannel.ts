@@ -251,8 +251,9 @@ function startWorkerMessages(): void {
       }
       // A page the worker does not control (after a hard reload) would send the
       // joined browser's credential direct: hold it and reload, as for a
-      // refusal of a direct request. Its open stream would keep receiving in
-      // plaintext until then, possibly for as long as the banner stays up.
+      // refusal of a direct request. Its open stream would keep receiving
+      // outside the channel until then, possibly for as long as the banner
+      // stays up.
       setCredentialRoute("pending");
       restartSseDownlink();
       reloadWhenNothingUnsent();
