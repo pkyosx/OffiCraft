@@ -259,12 +259,14 @@ ceiling of the warden lifetime setting (§1.6).
   whose KE3 proves the password takes it back (a wrong second factor after that raises
   the sign-in alert instead), and an unknown, expired or reused `join_id` takes nothing
   back. When the joins not yet reported reach 5 within 15 minutes or 20 within 24 hours,
-  the assistant gets one system chat message naming which was reached and the count; at
+  the assistant gets one system chat message naming which was reached, the count, and the
+  minutes (UTC) at which the first and the last of the joins it counts were started; at
   most one goes out every 15 minutes, and joins counted meanwhile are added to the next
-  one, sent with the first unfinished join after the 15 minutes once the joins not yet
-  reported have reached either threshold. Guessing slower than both, and joins counted
-  after the last message with no join after them, are never reported. The count is one
-  counter per minute over 24 hours, in memory, reset by a restart. It has a pool of its own: the same two mechanisms and the same refusal floor as below, with fewer
+  one. If the joins not yet reported reach either threshold before the 15 minutes are up,
+  that one goes out when they are up, with or without a later join; otherwise it goes out
+  with the first unfinished join that brings them to either threshold. Guessing slower
+  than both is never reported. The count is one counter per minute over 24 hours, in
+  memory, reset by a restart. It has a pool of its own: the same two mechanisms and the same refusal floor as below, with fewer
   slots than the login pool, so guessing through the join stays slower than through
   `/api/login` and junk join traffic cannot make the owner's login answer 429. What waits for the floor is what comes after the
   slot is taken, and the two routes take it at different points:

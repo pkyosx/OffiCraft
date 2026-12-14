@@ -61,6 +61,7 @@ func (s *apiServer) cancelStationContext() {
 func (s *apiServer) beginSignalShutdown() {
 	s.markStationShutdown()
 	s.bankAllLiveCosts()
+	s.stopJoinAlertTimer()
 	s.cancelStationContext()
 }
 

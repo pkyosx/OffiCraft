@@ -42,14 +42,22 @@ type joinAlertState struct {
 	// for a join counted before it takes nothing back.
 	epoch   uint64
 	pending int
-	lastAt  time.Time
-	// owed: a rule reached while an alert was held back; the next unfinished
-	// join after the interval sends it even if the window has since moved on.
-	owed *joinAlertHit
+	// firstMin, lastMin: the minutes of the first and last join still counted
+	// in pending, for the message to say when they happened.
+	firstMin, lastMin int64
+	lastAt            time.Time
+	// owed: a rule reached while an alert was held back. It is sent when the
+	// interval ends, even if no join comes after it and the window has moved on:
+	// sending it only with a later join would let the Owner's own next join
+	// bring it, read as being about that join.
+	owed      *joinAlertHit
+	stopTimer func() // nil when no timer is armed
+	closed    bool
 
-	// Test seams; production leaves both nil.
+	// Test seams; production leaves all three nil.
 	now     func() time.Time
 	deliver func(joinAlertReport)
+	after   func(time.Duration, func()) (stop func())
 }
 
 type joinAlertHit struct {
@@ -62,6 +70,8 @@ type joinAlertReport struct {
 	// total: every unfinished join since the previous alert (or the start).
 	total         int
 	afterPrevious bool
+	// first, last: minutes (Unix time / 60) of the first and last join in total.
+	first, last int64
 }
 
 // joinAlertMark is what a join session remembers about its own count.
@@ -78,6 +88,78 @@ func (a *joinAlertState) clock() time.Time {
 	return time.Now()
 }
 
+func (a *joinAlertState) holding(now time.Time) bool {
+	return !a.lastAt.IsZero() && now.Sub(a.lastAt) < authAlertInterval
+}
+
+// reportLocked empties the count into a report; the caller dispatches it after
+// unlocking.
+func (a *joinAlertState) reportLocked(hit joinAlertHit, now time.Time) joinAlertReport {
+	r := joinAlertReport{hit: hit, total: a.pending, afterPrevious: !a.lastAt.IsZero(), first: a.firstMin, last: a.lastMin}
+	a.counts = [joinAlertSlots]int32{}
+	a.epoch++
+	a.pending = 0
+	a.owed = nil
+	a.lastAt = now
+	return r
+}
+
+// armOwedTimerLocked fires once at the end of the held-back interval; there is
+// no timer while nothing is owed, so an attack that stops leaves none running.
+func (s *apiServer) armOwedTimerLocked(now time.Time) {
+	a := &s.joinAlert
+	if a.stopTimer != nil || a.closed {
+		return
+	}
+	wait := a.lastAt.Add(authAlertInterval).Sub(now)
+	if a.after != nil {
+		a.stopTimer = a.after(wait, s.sendOwedJoinAlert)
+		return
+	}
+	t := time.AfterFunc(wait, s.sendOwedJoinAlert)
+	a.stopTimer = func() { t.Stop() }
+}
+
+func (s *apiServer) sendOwedJoinAlert() {
+	a := &s.joinAlert
+	a.mu.Lock()
+	a.stopTimer = nil
+	now := a.clock()
+	if a.owed == nil || a.closed {
+		a.mu.Unlock()
+		return
+	}
+	// A join sent the alert just before this fired, and something is owed again
+	// in the interval that alert started.
+	if a.holding(now) {
+		s.armOwedTimerLocked(now)
+		a.mu.Unlock()
+		return
+	}
+	// What is counted now, when it still reaches a rule, leaves out joins
+	// taken back since the rule was reached.
+	hit := a.ruleHit(now.Unix() / 60)
+	if hit == nil {
+		hit = a.owed
+	}
+	report := a.reportLocked(*hit, now)
+	a.mu.Unlock()
+	surviveLockInTx("unfinished-join alert", func() { s.dispatchJoinAlert(report) })
+}
+
+// stopJoinAlertTimer runs at shutdown; what is owed then is lost with the rest
+// of the count.
+func (s *apiServer) stopJoinAlertTimer() {
+	a := &s.joinAlert
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.closed = true
+	if a.stopTimer != nil {
+		a.stopTimer()
+		a.stopTimer = nil
+	}
+}
+
 func (a *joinAlertState) countIn(window time.Duration, nowMin int64) int {
 	span := int64(window / time.Minute)
 	n := 0
@@ -87,6 +169,15 @@ func (a *joinAlertState) countIn(window time.Duration, nowMin int64) int {
 		}
 	}
 	return n
+}
+
+func (a *joinAlertState) ruleHit(nowMin int64) *joinAlertHit {
+	for _, r := range joinAlertRules {
+		if n := a.countIn(r.window, nowMin); n >= r.threshold {
+			return &joinAlertHit{rule: r, count: n}
+		}
+	}
+	return nil
 }
 
 // countUnfinishedJoin is called when a start has answered a join_id.
@@ -100,19 +191,19 @@ func (s *apiServer) countUnfinishedJoin() joinAlertMark {
 		a.minute[slot], a.counts[slot] = nowMin, 0
 	}
 	a.counts[slot]++
+	if a.pending == 0 {
+		a.firstMin, a.lastMin = nowMin, nowMin
+	} else {
+		a.firstMin, a.lastMin = min(a.firstMin, nowMin), max(a.lastMin, nowMin)
+	}
 	a.pending++
 	mark := joinAlertMark{set: true, epoch: a.epoch, minute: nowMin}
 
-	var hit *joinAlertHit
-	for _, r := range joinAlertRules {
-		if n := a.countIn(r.window, nowMin); n >= r.threshold {
-			hit = &joinAlertHit{rule: r, count: n}
-			break
-		}
-	}
-	if !a.lastAt.IsZero() && now.Sub(a.lastAt) < authAlertInterval {
+	hit := a.ruleHit(nowMin)
+	if a.holding(now) {
 		if hit != nil {
 			a.owed = hit
+			s.armOwedTimerLocked(now)
 		}
 		a.mu.Unlock()
 		return mark
@@ -124,12 +215,7 @@ func (s *apiServer) countUnfinishedJoin() joinAlertMark {
 		a.mu.Unlock()
 		return mark
 	}
-	report := joinAlertReport{hit: *hit, total: a.pending, afterPrevious: !a.lastAt.IsZero()}
-	a.counts = [joinAlertSlots]int32{}
-	a.epoch++
-	a.pending = 0
-	a.owed = nil
-	a.lastAt = now
+	report := a.reportLocked(*hit, now)
 	a.mu.Unlock()
 
 	go surviveLockInTx("unfinished-join alert", func() { s.dispatchJoinAlert(report) })
@@ -151,6 +237,34 @@ func (s *apiServer) uncountUnfinishedJoin(m joinAlertMark) {
 	}
 	a.counts[slot]--
 	a.pending--
+	if a.pending == 0 || a.counts[slot] > 0 || (m.minute != a.firstMin && m.minute != a.lastMin) {
+		return
+	}
+	// Counts reset at each alert, so the joins left in pending are the ones in
+	// slots plus any whose slot a later minute reused a day on. Those are older
+	// than every slot: the newest is in a slot, and so is the oldest when the one
+	// taken back (itself in a slot) was the first.
+	lo, hi, found := int64(0), int64(0), false
+	for i := range a.counts {
+		if a.counts[i] > 0 {
+			if !found || a.minute[i] < lo {
+				lo = a.minute[i]
+			}
+			if !found || a.minute[i] > hi {
+				hi = a.minute[i]
+			}
+			found = true
+		}
+	}
+	if !found {
+		return
+	}
+	if m.minute == a.firstMin {
+		a.firstMin = lo
+	}
+	if m.minute == a.lastMin {
+		a.lastMin = hi
+	}
 }
 
 func (s *apiServer) dispatchJoinAlert(r joinAlertReport) {
@@ -219,7 +333,8 @@ func unfinishedJoinAlertBody(r joinAlertReport, twoStep bool) string {
 	b := "🔴 Join-page alert: someone started joining this server's console by password from a browser that has not joined " +
 		"the encrypted channel, and did not complete it — " + timesText(r.hit.count) + " within " +
 		joinAlertWindowText(r.hit.rule.window) + ". This alert is sent at " + rules + "; it counts " +
-		timesText(r.total) + " in all " + since + ".\n\n" +
+		timesText(r.total) + " in all " + since + ", the first started at " + joinAlertMinuteText(r.first) +
+		" and the last at " + joinAlertMinuteText(r.last) + " (UTC, to the minute).\n\n" +
 		"On the join page the browser itself finds out whether the password it tried is right, without completing the join, " +
 		"so repeated unfinished joins can be someone guessing the password. It can also be the owner mistyping the password " +
 		"or closing the page midway; the two look the same, so ask first and do not jump to a conclusion.\n\n"
@@ -233,7 +348,12 @@ func unfinishedJoinAlertBody(r joinAlertReport, twoStep bool) string {
 			"(avatar menu › Account security › Change password) and turn on two-factor authentication " +
 			"(avatar menu › Account security › Two-factor authentication)."
 	}
-	return b + " This alert appears at most once every " + strconv.Itoa(int(authAlertInterval.Minutes())) +
-		" minutes; unfinished joins in between are added to the next one, which is sent with the first unfinished join after " +
-		"that once the joins not yet reported have reached either threshold."
+	interval := strconv.Itoa(int(authAlertInterval.Minutes())) + " minutes"
+	return b + " This alert appears at most once every " + interval + ". Unfinished joins in between are added to the " +
+		"next one: if they reach either threshold before the " + interval + " are up, it is sent when they are up; " +
+		"otherwise it is sent with the first unfinished join that brings the joins not yet reported to either threshold."
+}
+
+func joinAlertMinuteText(minute int64) string {
+	return time.Unix(minute*60, 0).UTC().Format("2006-01-02 15:04")
 }
