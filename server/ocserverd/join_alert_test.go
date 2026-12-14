@@ -257,6 +257,9 @@ func TestUnfinishedPasswordJoinsTellTheAssistant(t *testing.T) {
 			expireJoinSessions(st)
 		}
 		noAlert(t, delivered, "within the interval")
+		if n := clock.armed(); n != 1 {
+			t.Fatalf("100 joins held back: want 1 timer armed, got %d", n)
+		}
 		clock.advance(14*time.Minute - time.Second)
 		noAlert(t, delivered, "a second before the interval ends")
 		clock.advance(time.Second)
@@ -433,7 +436,8 @@ func TestUnfinishedJoinAlertBody(t *testing.T) {
 			"or closing the page midway; the two look the same, so ask first and do not jump to a conclusion.\n\n"
 	}
 	tail := " This alert appears at most once every 15 minutes. Unfinished joins in between are added to the next one: " +
-		"if they reach either threshold before the 15 minutes are up, it is sent when they are up; otherwise it is sent " +
+		"if they reach either threshold before the 15 minutes are up, it is sent when they are up, unless joins completed " +
+		"since have brought them back under both; otherwise it is sent " +
 		"with the first unfinished join that brings the joins not yet reported to either threshold."
 	withTwoStep := "Completing a join also needs the two-factor code, so a correct guess alone does not let anyone in.\n\n" +
 		"Please remind the owner: confirm whether these attempts were theirs, and if they were not, change the password " +
@@ -482,4 +486,68 @@ func TestUnfinishedJoinAlertReachesTheAssistant(t *testing.T) {
 	if meta["kind"] != "password_join_unfinished" {
 		t.Errorf("meta: %v", msgs[0].Meta)
 	}
+}
+
+// What is owed is judged again on the joins not yet reported when it comes due,
+// so joins that completed meanwhile are not reported as unfinished.
+func TestOwedUnfinishedJoinAlertCountsWhatIsStillUnfinished(t *testing.T) {
+	setup := func() (*apiServer, chan joinAlertReport, *joinAlertClock) {
+		s := &apiServer{}
+		start := time.Date(2026, 12, 14, 9, 0, 30, 0, time.UTC)
+		clock := &joinAlertClock{now: start, start: start}
+		delivered := make(chan joinAlertReport, 8)
+		s.joinAlert.now = clock.get
+		s.joinAlert.after = clock.after
+		s.joinAlert.deliver = func(r joinAlertReport) { delivered <- r }
+		for range quarterHour.threshold {
+			s.countUnfinishedJoin()
+		}
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, first: clock.minute(0), last: clock.minute(0)})
+		clock.advance(time.Minute)
+		return s, delivered, clock
+	}
+	held := func(s *apiServer, n int) []joinAlertMark {
+		marks := make([]joinAlertMark, n)
+		for i := range marks {
+			marks[i] = s.countUnfinishedJoin()
+		}
+		return marks
+	}
+
+	t.Run("most of them completing before the interval ends leaves nothing to send", func(t *testing.T) {
+		s, delivered, clock := setup()
+		for _, m := range held(s, quarterHour.threshold)[1:] {
+			s.uncountUnfinishedJoin(m)
+		}
+		clock.advance(14 * time.Minute)
+		noAlert(t, delivered, "one join left unfinished when the interval ends")
+		if s.joinAlert.owed {
+			t.Fatal("nothing is owed any more, but the mark is still set")
+		}
+		s.countUnfinishedJoin()
+		noAlert(t, delivered, "two unfinished joins")
+	})
+
+	t.Run("the join that would bring what was owed sends nothing once it no longer reaches a rule", func(t *testing.T) {
+		s, delivered, clock := setup()
+		for _, m := range held(s, quarterHour.threshold)[1:] {
+			s.uncountUnfinishedJoin(m)
+		}
+		clock.advanceOnly(15 * time.Minute)
+		s.countUnfinishedJoin()
+		noAlert(t, delivered, "a join after the interval, with one unfinished before it")
+		if s.joinAlert.owed {
+			t.Fatal("nothing is owed any more, but the mark is still set")
+		}
+		clock.fireDue()
+		noAlert(t, delivered, "the timer after that join")
+	})
+
+	t.Run("one completing of six still sends, counting five", func(t *testing.T) {
+		s, delivered, clock := setup()
+		s.uncountUnfinishedJoin(held(s, quarterHour.threshold+1)[0])
+		clock.advance(14 * time.Minute)
+		oneAlert(t, delivered, joinAlertReport{hit: joinAlertHit{quarterHour, 5}, total: 5, afterPrevious: true,
+			first: clock.minute(time.Minute), last: clock.minute(time.Minute)})
+	})
 }

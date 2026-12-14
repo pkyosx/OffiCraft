@@ -263,7 +263,8 @@ ceiling of the warden lifetime setting (§1.6).
   minutes (UTC) at which the first and the last of the joins it counts were started; at
   most one goes out every 15 minutes, and joins counted meanwhile are added to the next
   one. If the joins not yet reported reach either threshold before the 15 minutes are up,
-  that one goes out when they are up, with or without a later join; otherwise it goes out
+  that one goes out when they are up, with or without a later join, unless joins that
+  completed since bring them back under both thresholds; otherwise it goes out
   with the first unfinished join that brings them to either threshold. Guessing slower
   than both is never reported. The count is one counter per minute over 24 hours, in
   memory, reset by a restart. It has a pool of its own: the same two mechanisms and the same refusal floor as below, with fewer
