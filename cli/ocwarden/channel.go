@@ -275,11 +275,12 @@ type channelDialer struct {
 	down error
 }
 
-const rejoinAdvice = "To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
-	"and run it on this machine; it joins with a new key"
+const rejoinAdvice = "To rejoin, run a new install command from the console on this machine; it joins with a new key. " +
+	"For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from " +
+	"the console, add it again there (Add machine / onboard) and run the install command that comes with it"
 
 const channelKeyRefusedCauses = "the machine was deleted in the console, its key was replaced by a newer install, " +
-	"or the station's database no longer has it"
+	"its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it"
 
 var errChannelKeyRefused = errors.New("the station no longer accepts this machine's channel key (" + channelKeyRefusedCauses +
 	"); reinstall the warden on this machine to rejoin")

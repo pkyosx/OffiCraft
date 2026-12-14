@@ -777,15 +777,14 @@ func TestSetupChannel(t *testing.T) {
 				want := []string{
 					"[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
 						"it connects to the station neither directly nor through the channel and sends it no credential. " +
-						"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
-						"and run it on this machine; it joins with a new key",
+						"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 					"[ocwarden] channel: local entry http://127.0.0.1:" + port +
 						"; members started now connect to it, and it sends nothing to the station while this warden is offline",
 				}
 				if got := logs.get(); !slices.Equal(got, want) {
 					t.Errorf("logs =\n%q\nwant\n%q", got, want)
 				}
-				removed := "the station no longer accepts this machine's channel key (the machine was deleted in the console, its key was replaced by a newer install, or the station's database no longer has it); reinstall the warden on this machine to rejoin"
+				removed := "the station no longer accepts this machine's channel key (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it); reinstall the warden on this machine to rejoin"
 				assertWardenHeldOffline(t, station.srv.URL, removed)
 				h := newSpawnHarness()
 				d := h.deps()
@@ -844,8 +843,7 @@ func TestSetupChannel(t *testing.T) {
 		want := []string{
 			"[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
 				"it connects to the station neither directly nor through the channel and sends it no credential. " +
-				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
-				"and run it on this machine; it joins with a new key",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: local entry failed: " + dir + "/channel-local.secret is empty or malformed; " +
 				"delete it and restart the warden to make a new one; members started now cannot connect",
 		}
@@ -859,10 +857,53 @@ func TestSetupChannel(t *testing.T) {
 		if code, body, err := wardenGet(base + "/api/version"); err == nil {
 			t.Errorf("a member request to %s got an answer: %d %q", base, code, body)
 		}
-		assertWardenHeldOffline(t, station.srv.URL, "the station no longer accepts this machine's channel key (the machine was deleted in the console, its key was replaced by a newer install, or the station's database no longer has it); reinstall the warden on this machine to rejoin")
+		assertWardenHeldOffline(t, station.srv.URL, "the station no longer accepts this machine's channel key (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it); reinstall the warden on this machine to rejoin")
 		if station.direct.Load() != 0 || station.joins.Load() != 0 || station.accepted.Load() != 0 {
 			t.Errorf("direct %d, joins %d, channel connections %d; want the station left alone",
 				station.direct.Load(), station.joins.Load(), station.accepted.Load())
+		}
+	})
+
+	t.Run("a joined warden whose local entry cannot open stays on the channel and points members at an address nothing listens on", func(t *testing.T) {
+		rec := &pathRecorder{}
+		station := newFakeStation(t, rec)
+		home := joinedHome(t, station)
+		dir := wardenDirOf(home)
+		writeOwnerOnly(t, filepath.Join(dir, channelSecretFile), "\n")
+		logs := &logLines{}
+
+		ch := startWarden(t, station.srv.URL, home, logs)
+
+		if ch == nil || ch.entry != nil || memberChannel != ch {
+			t.Fatalf("setup = %+v, memberChannel = %+v; want the channel with no local entry, and members held to it", ch, memberChannel)
+		}
+		want := []string{
+			"[ocwarden] channel: local entry failed: " + dir + "/channel-local.secret is empty or malformed; delete it and restart the warden " +
+				"to make a new one; members started now cannot connect: they get an address nothing listens on, so none sends its " +
+				"credential to the station directly. This warden itself stays on the encrypted channel. Fix the cause and restart " +
+				"the warden to bring the local entry up",
+		}
+		if got := logs.get(); !slices.Equal(got, want) {
+			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+		base := memberBase(Config{Base: station.srv.URL})
+		if base != unreachableMemberBase {
+			t.Fatalf("members are pointed at %q, want %q", base, unreachableMemberBase)
+		}
+		if code, body, err := wardenGet(base + "/api/version"); err == nil {
+			t.Errorf("a member request to %s got an answer: %d %q", base, code, body)
+		}
+		direct := station.direct.Load()
+		resp, err := (&http.Client{Timeout: 10 * time.Second}).Get(station.srv.URL + "/api/machines/heartbeat")
+		if err != nil {
+			t.Fatalf("warden request: %v", err)
+		}
+		resp.Body.Close()
+		if got := rec.get(); !slices.Equal(got, []string{"GET /api/machines/heartbeat channel"}) {
+			t.Errorf("the station saw %q, want the warden's request through the channel", got)
+		}
+		if station.direct.Load() != direct {
+			t.Errorf("a request went to the station directly")
 		}
 	})
 
@@ -1120,7 +1161,7 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 			t.Fatalf("a refused key still got an answer: %d %q", code, body)
 		}
 		accepted := station.accepted.Load()
-		removed := "the station no longer accepts this machine's channel key (the machine was deleted in the console, its key was replaced by a newer install, or the station's database no longer has it); reinstall the warden on this machine to rejoin"
+		removed := "the station no longer accepts this machine's channel key (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it); reinstall the warden on this machine to rejoin"
 		if _, _, err := wardenGet(url); err == nil || err.Error() != `Get "`+url+`": `+removed {
 			t.Errorf("request after the removal: %v, want %q", err, removed)
 		}
@@ -1164,13 +1205,12 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		want := []string{
 			"[ocwarden] channel: joined; station key remembered in " + dir + "/channel-server.pub",
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
-			"[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (the machine was deleted in the console, its key was replaced by a newer install, or the station's database no longer has it). " +
+			"[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it). " +
 				"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
-				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) and run it on this machine; it joins with a new key",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
 				"it connects to the station neither directly nor through the channel and sends it no credential. " +
-				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) " +
-				"and run it on this machine; it joins with a new key",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port +
 				"; members started now connect to it, and it sends nothing to the station while this warden is offline",
 		}
@@ -1318,9 +1358,9 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
 		want := []string{
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
-			"[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (the machine was deleted in the console, its key was replaced by a newer install, or the station's database no longer has it). " +
+			"[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it). " +
 				"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
-				"To rejoin, get a new install command in the console (Monitor › Machines › this machine › Install) and run it on this machine; it joins with a new key",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: could not set the refused key aside: open " + mark + ": no such file or directory",
 		}
 		if got := logs.get(); !slices.Equal(got, want) {
