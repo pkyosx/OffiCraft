@@ -46,7 +46,9 @@ export function ChannelLegacyMemberMark({
 }
 
 /** Machine rows: neutral shield once joined, yellow until the warden has
- * joined or while its key stays removed, red on a key conflict. */
+ * joined, red on a key conflict. A machine whose keys were all revoked also
+ * reads "not_joined" (the status does not tell it apart), so its yellow hint
+ * says to wait although only a reinstall brings it back. */
 export function ChannelMachineMark({ machineId, online }: { machineId: string; online: boolean }) {
   const { t } = useI18n();
   const status = useChannelStatusContext();

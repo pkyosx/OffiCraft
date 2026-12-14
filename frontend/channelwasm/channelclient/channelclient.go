@@ -32,7 +32,7 @@ type FailureKind string
 
 const (
 	// KeyRefused: the station, already authenticated by its pinned key, refused
-	// this browser's key (removed, never registered, or expired while pending).
+	// this browser's key (revoked or never registered).
 	KeyRefused FailureKind = "key_refused"
 	// ServerKeyMismatch: whoever answered did not hold the pinned server key.
 	ServerKeyMismatch FailureKind = "server_key_mismatch"
