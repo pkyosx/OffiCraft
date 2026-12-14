@@ -983,7 +983,13 @@ const MODULE_STATE = [
     file: "lib/unsavedInput.ts",
     name: "unsavedWork",
     verdict:
-      "the unsaved-work checks pages register so the stale-build reload waits; app-wide, added and removed by the page that holds the work, carries no conversation's value",
+      "the unsaved-work checks pages register so a reload for a newer build or for the encrypted channel waits; app-wide, added and removed by the page that holds the work, carries no conversation's value",
+  },
+  {
+    file: "lib/unsavedInput.ts",
+    name: "pageTextFieldEdited",
+    verdict:
+      "the page-wide text-field tracker's question, set while the build-update banner is mounted; app-wide, answers only whether some field was edited and carries no conversation's value",
   },
   {
     file: "lib/stillCanvas.ts",

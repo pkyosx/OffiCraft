@@ -210,12 +210,15 @@ describe("what the worker tells this page", () => {
       return { ...page, reloads, route };
     }
 
-    it("nothing unsent: its requests wait, and it reloads as for a refused direct request", async () => {
+    it("nothing unsent: its requests wait, its direct event stream closes, and it reloads as for a refused direct request", async () => {
       const { send, reloads, route, tab } = await uncontrolledPage();
       send({ type: "channel-joined" });
-      expect({ route: route.credentialRoute(), reloads: reloads.length, banner: tab.reloadForChannelNeeded() }).toEqual({
-        route: "pending", reloads: 1, banner: false,
-      });
+      expect({
+        route: route.credentialRoute(),
+        streamClosed: restartSseDownlink.mock.calls.length,
+        reloads: reloads.length,
+        banner: tab.reloadForChannelNeeded(),
+      }).toEqual({ route: "pending", streamClosed: 1, reloads: 1, banner: false });
     });
 
     it("a chat draft: no reload, which would lose it; the page asks for one instead", async () => {
@@ -225,9 +228,42 @@ describe("what the worker tells this page", () => {
       const heard: number[] = [];
       tab.subscribeReloadForChannel(() => heard.push(1));
       send({ type: "channel-joined" });
-      expect({ route: route.credentialRoute(), reloads: reloads.length, banner: tab.reloadForChannelNeeded(), heard: heard.length }).toEqual({
-        route: "pending", reloads: 0, banner: true, heard: 1,
-      });
+      expect({
+        route: route.credentialRoute(),
+        streamClosed: restartSseDownlink.mock.calls.length,
+        reloads: reloads.length,
+        banner: tab.reloadForChannelNeeded(),
+        heard: heard.length,
+      }).toEqual({ route: "pending", streamClosed: 1, reloads: 0, banner: true, heard: 1 });
+    });
+
+    it("a text field typed into and not yet saved: no reload; the page asks for one", async () => {
+      const { trackPageTextFields } = await import("../lib/unsavedInput");
+      const stop = trackPageTextFields();
+      const field = document.createElement("textarea");
+      document.body.append(field);
+      field.focus();
+      field.value = "a task description half written";
+      try {
+        const { send, reloads, tab } = await uncontrolledPage();
+        send({ type: "channel-joined" });
+        expect({ reloads: reloads.length, banner: tab.reloadForChannelNeeded() }).toEqual({ reloads: 0, banner: true });
+      } finally {
+        stop();
+        field.remove();
+      }
+    });
+
+    it("registered unsaved work (a message still in the outbox, staged changes): no reload; the page asks for one", async () => {
+      const { registerUnsavedWork } = await import("../lib/unsavedInput");
+      const release = registerUnsavedWork(() => true);
+      try {
+        const { send, reloads, tab } = await uncontrolledPage();
+        send({ type: "channel-joined" });
+        expect({ reloads: reloads.length, banner: tab.reloadForChannelNeeded() }).toEqual({ reloads: 0, banner: true });
+      } finally {
+        release();
+      }
     });
 
     it("a write still in flight: reloads once it is answered", async () => {

@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "../api";
 import { hasWritesInFlight } from "../api/client";
 import { useI18n } from "../i18n";
-import { hasAnyChatDraft } from "../lib/chatDraftStore";
 import { createStaleBuildWatch } from "../lib/staleBuild";
-import { hasRegisteredUnsavedWork, trackUnsavedTextFields } from "../lib/unsavedInput";
+import { hasUnsentInput, trackPageTextFields } from "../lib/unsavedInput";
 import "./status-banner.css";
 
 export function BuildUpdateBanner(): JSX.Element | null {
   const { t } = useI18n();
-  const hasEditedField = useRef<() => boolean>(() => false);
   const [watch] = useState(() =>
     createStaleBuildWatch({
       readServerSha: () => api.getVersion().then((v) => v.gitSha),
@@ -17,8 +15,7 @@ export function BuildUpdateBanner(): JSX.Element | null {
       // Not isWindowActive: WebKit in-app browsers and home-screen apps report
       // no focus until the first tap, which would reload a page being read.
       isWatched: () => document.visibilityState === "visible",
-      hasUnsavedInput: () =>
-        hasAnyChatDraft() || hasEditedField.current() || hasRegisteredUnsavedWork(),
+      hasUnsavedInput: hasUnsentInput,
       hasWritesInFlight,
       reload: () => window.location.reload(),
       storage: {
@@ -27,11 +24,8 @@ export function BuildUpdateBanner(): JSX.Element | null {
       },
     })
   );
-  useEffect(() => {
-    const fields = trackUnsavedTextFields(document);
-    hasEditedField.current = fields.hasEditedField;
-    return fields.stop;
-  }, []);
+  // Also read by the reload after another tab joins the encrypted channel.
+  useEffect(() => trackPageTextFields(), []);
   useEffect(() => watch.start(), [watch]);
   const newerSha = useSyncExternalStore(watch.subscribe, watch.getNewerSha);
 

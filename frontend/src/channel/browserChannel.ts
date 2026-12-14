@@ -10,9 +10,8 @@ import { api, USE_MOCK } from "../api";
 import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
 import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
-import { hasAnyChatDraft } from "../lib/chatDraftStore";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
-import { hasRegisteredUnsavedWork } from "../lib/unsavedInput";
+import { hasUnsentInput } from "../lib/unsavedInput";
 import { credentialRoute, setCredentialRoute } from "./channelCredential";
 
 // Shared with public/sw.js; change both together.
@@ -252,8 +251,10 @@ function startWorkerMessages(): void {
       }
       // A page the worker does not control (after a hard reload) would send the
       // joined browser's credential direct: hold it and reload, as for a
-      // refusal of a direct request.
+      // refusal of a direct request. Its open stream would keep receiving in
+      // plaintext until then, possibly for as long as the banner stays up.
       setCredentialRoute("pending");
+      restartSseDownlink();
       reloadWhenNothingUnsent();
     }
   });
@@ -262,10 +263,10 @@ function startWorkerMessages(): void {
 let reloadForChannel = false;
 const reloadForChannelListeners = new Set<() => void>();
 
-/** A reload loses chat drafts and aborts a write still in flight: wait for the
+/** A reload loses unsent text and aborts a write still in flight: wait for the
  * writes, and leave unsent text to the person (the banner asks for a reload). */
 function reloadWhenNothingUnsent(): void {
-  if (hasAnyChatDraft() || hasRegisteredUnsavedWork()) {
+  if (hasUnsentInput()) {
     reloadForChannel = true;
     for (const cb of reloadForChannelListeners) cb();
     return;
@@ -347,9 +348,11 @@ export async function stationSaysChannelOnly(): Promise<boolean | null> {
  * sign-in only after the password has left, and takes a first-run activation.
  * True: the caller reloads instead, and the guard shows the join page. A shell
  * that cannot be read lets the password go, as before: a station with enforce
- * mode off must still be reachable. */
+ * mode off must still be reachable. Only a page the worker carries skips this:
+ * the sign-in does not wait for the credential route, so a page still waiting
+ * for its reload into the channel would send it direct too. */
 export async function passwordMustNotGoDirect(): Promise<boolean> {
-  if (USE_MOCK || credentialRoute() !== "direct") return false;
+  if (USE_MOCK || credentialRoute() === "worker") return false;
   return pageSaysChannelOnly() || (await stationSaysChannelOnly()) === true;
 }
 

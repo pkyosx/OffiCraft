@@ -120,6 +120,14 @@ describe("the sign-in form", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it("a page waiting to reload into the channel another tab joined: the check still runs, no password is sent", async () => {
+    setCredentialRoute("pending");
+    shell = "channel-only";
+    await signIn();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sent).toEqual(["/"]);
+  });
+
   it("a joined browser's page goes through the worker: no check, signs in", async () => {
     setCredentialRoute("worker");
     shell = "channel-only";
