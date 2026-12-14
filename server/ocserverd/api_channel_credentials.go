@@ -77,12 +77,12 @@ func (s *apiServer) HandleChannelMachineCredentialApiChannelMachineCredentialPos
 // the new one, and that machine must not mint for it meanwhile.
 // A member being stopped still runs until its own report_stopped, which needs a
 // credential that verifies. The warden names only the member, not the credential
-// it holds, so the latch is judged with an unknown iat (the narrower answer).
+// it holds, so whether the stop is collected is read from the row alone.
 func (s *apiServer) memberRunsOn(m *Member, machineID string) bool {
 	if m == nil || m.Kind == machineKind || m.RosterStatus != RosterStatusActive {
 		return false
 	}
-	if m.DesiredState != DesiredStateOnline && !closeOutStillOwed(*m, 0) {
+	if m.DesiredState != DesiredStateOnline && !stopAwaitsCollect(*m) {
 		return false
 	}
 	if m.DesiredMachineID != "" {

@@ -191,6 +191,17 @@ func TestChannelMemberCredentialOnlyForMembersRunningOnThatMachine(t *testing.T)
 		DesiredState: DesiredStateOnline, LastMachineID: "m-a", RosterStatus: RosterStatusActive})
 	putTestMember(t, st.api, Member{ID: "ow-worker", Name: "ow-worker", Kind: KindOutsource, Effort: "medium",
 		DesiredState: DesiredStateOnline, LastMachineID: "m-a", RosterStatus: RosterStatusActive})
+	now := nowSecs()
+	// Stopped again before the session that took over reported waking, so the
+	// previous stop's report is still on the row.
+	putTestMember(t, st.api, Member{ID: "a-again", Name: "a-again", Kind: KindStaff, Effort: "medium",
+		DesiredState: DesiredStateOffline, DesiredMachineID: "m-a", RosterStatus: RosterStatusActive,
+		StoppingSince: now - 10, StoppedSince: now - 100})
+	putTestMember(t, st.api, Member{ID: "a-dismissed", Name: "a-dismissed", Kind: KindStaff, Effort: "medium",
+		DesiredState: DesiredStateOnline, DesiredMachineID: "m-a", RosterStatus: RosterStatusActive})
+	putTestMember(t, st.api, Member{ID: "ow-released", Name: "ow-released", Kind: KindOutsource, Effort: "medium",
+		DesiredState: DesiredStateOffline, LastMachineID: "m-a", RosterStatus: RosterStatusRemoved,
+		StoppingSince: now - 10})
 	oldMember, err := st.api.mintMemberToken(Member{ID: "a-run", DesiredMachineID: "m-a"}, 3600)
 	if err != nil {
 		t.Fatal(err)
@@ -208,12 +219,20 @@ func TestChannelMemberCredentialOnlyForMembersRunningOnThatMachine(t *testing.T)
 	if code, _ := channelCall(t, clients["m-a"], "GET", "/api/members/a-run", oldMember, ""); code != http.StatusUnauthorized {
 		t.Fatalf("old member token after enforce: want 401, got %d", code)
 	}
+	if code, body := channelCall(t, clients["m-a"], "DELETE", "/api/members/a-dismissed", st.ownerToken(t), ""); code != http.StatusOK {
+		t.Fatalf("dismiss: want 200, got %d %s", code, body)
+	}
+	// Dismissal stops the member first, so only the roster says it no longer runs.
+	if m, err := st.dal.GetMember("a-dismissed"); err != nil || m == nil || !closeOutStillOwed(*m, 0) {
+		t.Fatalf("dismissed row: want a stop still open, got %+v %v", m, err)
+	}
 
 	for _, tc := range []struct{ id, machine, why string }{
 		{"a-run", "m-a", "pinned there"},
 		{"a-moved", "m-b", "pinned there, not yet connected there"},
 		{"a-loose", "m-a", "unpinned, last connected there"},
 		{"ow-worker", "m-a", "outsource, last connected there"},
+		{"a-again", "m-a", "being stopped again, the previous stop's report still on its row"},
 	} {
 		code, body := channelCall(t, clients[tc.machine], "POST", "/api/channel/member-credential", "", `{"member_id":"`+tc.id+`"}`)
 		if code != http.StatusOK {
@@ -255,6 +274,8 @@ func TestChannelMemberCredentialOnlyForMembersRunningOnThatMachine(t *testing.T)
 		{"a-else", "m-a", "pinned to another machine"},
 		{"a-moved", "m-a", "moved away; its last session there is stale"},
 		{"a-off", "m-a", "not wanted online"},
+		{"a-dismissed", "m-a", "dismissed, its stop not yet reported"},
+		{"ow-released", "m-a", "released, its stop not yet reported"},
 		{"m-a", "m-a", "the machine itself (a member credential is never a warden one)"},
 		{"nobody", "m-a", "unknown"},
 	} {
