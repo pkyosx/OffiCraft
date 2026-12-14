@@ -1140,7 +1140,7 @@ export const zh = {
     errorClaim: "啟用碼不對，請再確認",
     errorTooShort: "密碼至少要 8 個字",
     errorMismatch: "兩次輸入的密碼不一樣",
-    errorTaken: "密碼已經設定過了，請直接登入",
+    errorTaken: "密碼已經設定過了，請用它登入；站台要求加入這個瀏覽器時，也用它加入",
     gotoLogin: "前往登入",
   },
   // T-ba62 首次安裝自動化的結果橫幅:設完初始密碼後,server 會自己把這台機器的

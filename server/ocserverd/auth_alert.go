@@ -91,7 +91,7 @@ func passwordExposedAlertBody(count int) string {
 	if count != 1 {
 		attempts = strconv.Itoa(count) + " times"
 	}
-	return "🔴 Sign-in alert: someone signed in to this server with the **correct password**, but the second-step verification code was wrong" +
+	return "🔴 Sign-in alert: someone used the **correct password** to sign in to this server or to join a browser to it, but the second-step verification code was wrong" +
 		" (" + attempts + " in the recent period).\n\n" +
 		"This means the password itself is in someone else's hands — the second factor is stopping them for now, but the password will not become safe again on its own. " +
 		"It is also possible that the owner changed phones and has not re-linked the authenticator yet; the two cases look exactly the same, so ask first and do not jump to a conclusion.\n\n" +

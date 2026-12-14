@@ -328,7 +328,7 @@ func TestAKeyArrivingDuringAMachineDeleteIsRefused(t *testing.T) {
 		time.Sleep(300 * time.Millisecond)
 		release()
 		a := <-got
-		if want := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`; a.code != http.StatusUnauthorized || strings.TrimSpace(a.body) != want {
+		if want := `{"error":{"code":"unauthorized","message":"` + joinCodeDeniedMsg + `"}}`; a.code != http.StatusUnauthorized || strings.TrimSpace(a.body) != want {
 			t.Errorf("join during the delete: want 401 %s, got %d %s", want, a.code, a.body)
 		}
 		if live, err := js.dal.LiveMachineChannelKey("m-box"); err != nil || live != nil {

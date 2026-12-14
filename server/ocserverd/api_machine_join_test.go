@@ -201,7 +201,7 @@ func TestInstallCommandPinsServerKeyAndWardenHashesAndAJoinCodeJoinsANewMachine(
 	// The code is spent.
 	key2 := newTestP256Key(t)
 	if code, body := joinWith(t, st, key2, res.JoinCode); code != http.StatusUnauthorized ||
-		body != `{"error":{"code":"unauthorized","message":"`+claimCodeDeniedMsg+`"}}` {
+		body != `{"error":{"code":"unauthorized","message":"`+joinCodeDeniedMsg+`"}}` {
 		t.Errorf("reused join code: want 401 denied, got %d %s", code, body)
 	}
 }
@@ -210,7 +210,7 @@ func TestChannelJoinRefusesWrongExpiredAndLegacyCodesAndDirectRequests(t *testin
 	st := joinStack(t)
 	putTestWarden(t, st.api, "m-a")
 	key := newTestP256Key(t)
-	denied := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`
+	denied := `{"error":{"code":"unauthorized","message":"` + joinCodeDeniedMsg + `"}}`
 
 	if code, body := joinWith(t, st, key, "not-a-code"); code != http.StatusUnauthorized || body != denied {
 		t.Errorf("wrong code: want 401 %s, got %d %s", denied, code, body)
@@ -235,8 +235,9 @@ func TestChannelJoinRefusesWrongExpiredAndLegacyCodesAndDirectRequests(t *testin
 	// …and a join code is not a claim code.
 	browser := ownerBrowser(t, st)
 	join := mintInstallCommand(t, st, browser, `{"machine_id":"m-a"}`).JoinCode
-	if code, body := postDirect(t, st, "/api/machines/claim", "", `{"code":"`+join+`"}`); code != http.StatusUnauthorized || body != denied {
-		t.Errorf("join code on /api/machines/claim: want 401 %s, got %d %s", denied, code, body)
+	claimDenied := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`
+	if code, body := postDirect(t, st, "/api/machines/claim", "", `{"code":"`+join+`"}`); code != http.StatusUnauthorized || body != claimDenied {
+		t.Errorf("join code on /api/machines/claim: want 401 %s, got %d %s", claimDenied, code, body)
 	}
 	// Direct: the handler refuses (enforce off), the gate refuses (enforce on).
 	code, body := postDirect(t, st, channelJoinPath, "", `{"join_code":"`+join+`"}`)

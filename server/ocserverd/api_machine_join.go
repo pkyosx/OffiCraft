@@ -195,6 +195,11 @@ func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w h
 	})
 }
 
+// One message for unknown, expired and used codes and for a machine deleted
+// since, as for the claim code: telling them apart would be a guessing oracle.
+const joinCodeDeniedMsg = "join code is invalid, expired, or already used — copy a new install command from the console " +
+	"(Monitor › Machines; a machine deleted there has to be added again first)"
+
 func (s *apiServer) HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseWriter, r *http.Request) {
 	peer, ok := channelJoinPeerFrom(r)
 	if !ok {
@@ -211,12 +216,12 @@ func (s *apiServer) HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseW
 	}
 	machineID, ok := s.channelJoinCodes.take(body.JoinCode, time.Now())
 	if !ok {
-		writeError(w, http.StatusUnauthorized, claimCodeDeniedMsg)
+		writeError(w, http.StatusUnauthorized, joinCodeDeniedMsg)
 		return
 	}
 	machine, err := s.resolveMachine(machineID)
 	if err != nil {
-		writeError(w, http.StatusUnauthorized, claimCodeDeniedMsg)
+		writeError(w, http.StatusUnauthorized, joinCodeDeniedMsg)
 		return
 	}
 	label := ""
@@ -225,7 +230,7 @@ func (s *apiServer) HandleChannelJoinApiMachinesChannelJoinPost(w http.ResponseW
 	}
 	key, inUse, err := s.dal.replaceMachineChannelKey(machine.ID, peer.SPKI, label, nowSecs())
 	if errors.Is(err, errNotFound) {
-		writeError(w, http.StatusUnauthorized, claimCodeDeniedMsg)
+		writeError(w, http.StatusUnauthorized, joinCodeDeniedMsg)
 		return
 	}
 	if err != nil {

@@ -2108,7 +2108,7 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		}
 		status, body := channelCall(t, joinClient(t, js.srv.URL, newTestP256Key(t), js.api.channelID.spki, channelJoinALPN),
 			"POST", channelJoinPath, "", `{"join_code":"`+code+`"}`)
-		if want := `{"error":{"code":"unauthorized","message":"` + claimCodeDeniedMsg + `"}}`; status != http.StatusUnauthorized || body != want {
+		if want := `{"error":{"code":"unauthorized","message":"` + joinCodeDeniedMsg + `"}}`; status != http.StatusUnauthorized || body != want {
 			t.Errorf("the code a second time: want 401 %s, got %d %s", want, status, body)
 		}
 	}

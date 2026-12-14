@@ -1063,7 +1063,7 @@ export const en: Dict = {
     errorClaim: "That claim code doesn't match — check it again",
     errorTooShort: "The password needs at least 8 characters",
     errorMismatch: "The two passwords don't match",
-    errorTaken: "A password is already set — sign in instead",
+    errorTaken: "A password is already set — use it to sign in, or to join this browser when the station asks",
     gotoLogin: "Go to sign in",
   },
   // T-ba62 first-run automation result banner. Shown ONLY when something did
