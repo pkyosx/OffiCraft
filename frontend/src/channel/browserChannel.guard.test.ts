@@ -78,11 +78,11 @@ describe("startup decision from the page's channel-only marker", () => {
   });
 
   describe("session storage that throws", () => {
-    afterEach(() => vi.restoreAllMocks());
     it("reads as no reload flag: the guard still decides from the marker", async () => {
-      vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      const denied = () => {
         throw new DOMException("denied", "SecurityError");
-      });
+      };
+      vi.stubGlobal("sessionStorage", { getItem: denied, setItem: denied, removeItem: denied });
       setMarker("0");
       expect(await startChannelGuard()).toEqual({ kind: "ok" });
       setMarker("1");
