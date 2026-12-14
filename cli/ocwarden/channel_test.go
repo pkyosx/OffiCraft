@@ -1509,9 +1509,9 @@ func TestChannelKeyWritesWaitForTheDirectoryLock(t *testing.T) {
 }
 
 // The lock is held for the whole of each side, not only taken: a warden paused
-// between comparing the key on disk and moving it aside keeps the install
-// waiting, and an install paused after writing its key keeps the warden
-// waiting.
+// after it has compared, marked and moved the key aside keeps the install
+// waiting, and an install paused after writing its files and dropping the mark
+// keeps the warden waiting.
 func TestChannelKeyWritesHoldTheDirectoryLockUntilDone(t *testing.T) {
 	const stillWaiting = 300 * time.Millisecond
 	keyAndSPKI := func(t *testing.T) ([]byte, []byte) {
@@ -1556,11 +1556,11 @@ func TestChannelKeyWritesHoldTheDirectoryLockUntilDone(t *testing.T) {
 	}
 	stationSPKI := []byte{48, 42}
 
-	t.Run("an install waits while a refused warden is between the comparison and moving the key aside", func(t *testing.T) {
+	t.Run("an install waits until a refused warden has moved the key aside and let go", func(t *testing.T) {
 		dir := t.TempDir()
 		oldKey, oldSPKI := keyAndSPKI(t)
 		writeOwnerOnly(t, filepath.Join(dir, channelKeyFile), string(oldKey))
-		reached, release := pauseAt(t, &afterRefusedKeyCompared)
+		reached, release := pauseAt(t, &refusedKeySetAsideBeforeUnlock)
 		setAside := make(chan error, 1)
 		go func() {
 			_, err := setAsideRevokedChannelKey(dir, oldSPKI, time.Now())
@@ -1574,7 +1574,7 @@ func TestChannelKeyWritesHoldTheDirectoryLockUntilDone(t *testing.T) {
 		select {
 		case err := <-install:
 			release()
-			t.Fatalf("the install wrote while the warden was between comparing and moving the key: %v", err)
+			t.Fatalf("the install wrote before the warden let go of the lock: %v", err)
 		case <-time.After(stillWaiting):
 		}
 		release()
@@ -1596,11 +1596,11 @@ func TestChannelKeyWritesHoldTheDirectoryLockUntilDone(t *testing.T) {
 		}
 	})
 
-	t.Run("a refused warden waits while an install has written its key and not yet the rest", func(t *testing.T) {
+	t.Run("a refused warden waits until an install has written its files and let go", func(t *testing.T) {
 		dir := t.TempDir()
 		oldKey, oldSPKI := keyAndSPKI(t)
 		writeOwnerOnly(t, filepath.Join(dir, channelKeyFile), string(oldKey))
-		reached, release := pauseAt(t, &afterJoinedKeyWritten)
+		reached, release := pauseAt(t, &joinedKeyWrittenBeforeUnlock)
 		newKey, _ := keyAndSPKI(t)
 		install := make(chan error, 1)
 		go func() { install <- writeJoinedChannelFiles(dir, newKey, stationSPKI) }()
@@ -1618,7 +1618,7 @@ func TestChannelKeyWritesHoldTheDirectoryLockUntilDone(t *testing.T) {
 		select {
 		case r := <-setAside:
 			release()
-			t.Fatalf("the warden ran while the install was between writing its key and the rest: %+v", r)
+			t.Fatalf("the warden ran before the install let go of the lock: %+v", r)
 		case <-time.After(stillWaiting):
 		}
 		release()

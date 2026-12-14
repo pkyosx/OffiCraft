@@ -245,13 +245,13 @@ func writeJoinedChannelFiles(dir string, keyPEM, serverSPKI []byte) error {
 	if err := replaceOwnerOnly(filepath.Join(dir, channelKeyFile), keyPEM); err != nil {
 		return err
 	}
-	afterJoinedKeyWritten()
 	if err := replaceOwnerOnly(filepath.Join(dir, channelServerFile), []byte(base64.StdEncoding.EncodeToString(serverSPKI)+"\n")); err != nil {
 		return err
 	}
 	if err := os.Remove(filepath.Join(dir, channelRevokedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
+	joinedKeyWrittenBeforeUnlock()
 	return nil
 }
 
