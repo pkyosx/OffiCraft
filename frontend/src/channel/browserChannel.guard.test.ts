@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api", () => ({ USE_MOCK: false, api: {} }));
 
-import { pageSaysChannelOnly, startChannelGuard } from "./browserChannel";
+import { pageSaysChannelOnly, resolveChannelRequired, startChannelGuard } from "./browserChannel";
 import { setCredentialViaWorker } from "./channelCredential";
 import { authedAttachmentUrl } from "../api/http";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
@@ -304,5 +304,85 @@ describe("what the worker's probe says decides whether a joined browser's consol
     await startChannelGuard();
     expect(posted).toEqual([{ type: "ping", credential: "owner-token" }]);
     expect(authedAttachmentUrl("/api/chat/attachment/at-1?token=stale#x")).toBe("/api/chat/attachment/at-1?oc_auth=worker");
+  });
+});
+
+describe("a direct request refused because the station only accepts the channel", () => {
+  const realLocation = window.location;
+  let reload: ReturnType<typeof vi.fn>;
+  let idb: ReturnType<typeof fakeIndexedDb>;
+
+  // A page load: the guard runs first, as main.tsx does.
+  async function loadPage(record: Record<string, unknown> | null) {
+    idb = fakeIndexedDb(record ? { browser: record } : {});
+    vi.stubGlobal("indexedDB", idb);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify({ joined: true, layer_ready: true, channel: "ok", last_error: null }), {
+          headers: { "X-OC-Channel-Probe": "1" },
+        }),
+      ),
+    );
+    const worker = { postMessage: vi.fn() };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), register: vi.fn().mockResolvedValue({}), addEventListener: vi.fn() },
+    });
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+  }
+
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    sessionStorage.clear();
+    setCredentialViaWorker(false);
+  });
+
+  it("a browser that has not joined: the join page, no reload", async () => {
+    await loadPage(null);
+    expect(await resolveChannelRequired()).toEqual({ kind: "blocked", reason: "enforce-not-joined", detail: "" });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("a browser with a join record (its own join just turned enforce mode on): reloads once instead of the join page", async () => {
+    await loadPage({ keyId: "k1" });
+    expect(await resolveChannelRequired()).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("refused again on the page that reload opened: the no-control page, no second reload", async () => {
+    await loadPage({ keyId: "k1" });
+    await resolveChannelRequired();
+    await loadPage({ keyId: "k1" });
+    expect(await resolveChannelRequired()).toEqual({ kind: "blocked", reason: "no-control", detail: "" });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("a later page load that did not come from that reload may reload once again", async () => {
+    await loadPage({ keyId: "k1" });
+    await resolveChannelRequired();
+    await loadPage({ keyId: "k1" });
+    await loadPage({ keyId: "k1" });
+    expect(await resolveChannelRequired()).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("several refusals at once reload once", async () => {
+    await loadPage({ keyId: "k1" });
+    await Promise.all([resolveChannelRequired(), resolveChannelRequired(), resolveChannelRequired()]);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("the record cannot be read: the channel-cannot-start page, never the join page", async () => {
+    await loadPage({ keyId: "k1" });
+    idb.failOpen = true;
+    const got = await resolveChannelRequired();
+    expect(got).toMatchObject({ kind: "blocked", reason: "layer-failed" });
+    expect(reload).not.toHaveBeenCalled();
   });
 });

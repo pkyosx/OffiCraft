@@ -12,7 +12,7 @@ import { PresenceBadge } from "./PresenceBadge";
 import { OutsourceTaskLine } from "./OutsourcePanel";
 import { OutsourceSessionRow } from "./MonitorPage";
 import type { OutsourceWorkerView } from "../api/adapter";
-import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
+import { ChannelStatusProvider, refreshChannelStatus, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const { browserChannelState } = vi.hoisted(() => ({ browserChannelState: vi.fn() }));
 vi.mock("../channel/browserChannel", async (importOriginal) => ({
@@ -59,11 +59,11 @@ describe("ChannelPanel", () => {
     await waitFor(() => utils.getByTestId("channel-state-browser"));
     expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：經加密通道 · 強制模式：關閉");
     expect(Array.from(utils.getByTestId("channel-unmigrated-list").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-      "機器 · Studio Mac（尚未加入）", "機器 · Old Box（金鑰衝突）", "Ada",
+      "機器 · Studio Mac（尚未加入）", "機器 · Old Box（金鑰衝突）", "成員 · Ada（還在用舊連線）",
     ]);
     await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
     fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("已請 Iris 協助，全部改好後會通知你。"));
+    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("已傳訊息請 Iris 協助；改好後 Iris 會在聊天室告訴你。"));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(enable).not.toHaveBeenCalled();
   });
@@ -93,20 +93,71 @@ describe("ChannelPanel", () => {
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
     fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
-    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("名冊上沒有特助可以請託。"));
+    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("名冊上沒有特助，訊息沒有送出。"));
   });
 
-  it("everything moved: one button, Turn on, which asks first and then turns enforce mode on", async () => {
+  it("another failure on ask says it was not sent, with the server's reason", async () => {
+    vi.spyOn(api, "askChannelMigrationAssistant").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("沒有送出：disk full"));
+  });
+
+  it("an outcome this console does not know is not shown as sent", async () => {
+    vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("queued_somewhere");
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("沒有送出：queued_somewhere"));
+  });
+
+  it("the ask button is disabled while the ask is in flight", async () => {
+    let answer: (o: string) => void = () => undefined;
+    vi.spyOn(api, "askChannelMigrationAssistant").mockImplementation(() => new Promise((r) => (answer = r)));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助遷移" })).toHaveProperty("disabled", true));
+    answer("sent");
+    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助遷移" })).toHaveProperty("disabled", false));
+  });
+
+  it("no assistant on the roster: says so, and there is no button to press", async () => {
+    vi.mocked(api.listMembers).mockResolvedValue([{ id: "a-legacy", name: "Ada", kind: "staff", role: "dev" } as Member]);
+    const ask = vi.spyOn(api, "askChannelMigrationAssistant");
+    const utils = panel();
+    await waitFor(() => expect(utils.getByTestId("channel-no-assistant").textContent).toBe("名冊上沒有特助。"));
+    expect(buttons(utils)).toEqual([]);
+    expect(ask).not.toHaveBeenCalled();
+  });
+
+  it("while the roster loads, or when it failed to load: no button named by an id, and no claim that there is no assistant", async () => {
+    vi.mocked(api.listMembers).mockImplementation(() => new Promise(() => undefined));
+    const loading = panel();
+    await waitFor(() => loading.getByTestId("channel-unmigrated-list"));
+    expect(buttons(loading)).toEqual([]);
+    expect(loading.queryByTestId("channel-no-assistant")).toBeNull();
+    loading.unmount();
+
+    vi.mocked(api.listMembers).mockRejectedValue(new Error("roster down"));
+    const failed = panel();
+    await waitFor(() => failed.getByTestId("channel-unmigrated-list"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(buttons(failed)).toEqual([]);
+    expect(failed.queryByTestId("channel-no-assistant")).toBeNull();
+  });
+
+  it("everything moved, from a browser through the channel: one button, Turn on, which asks first and then turns enforce mode on", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-    browserChannelState.mockResolvedValue({ state: "not-joined", reason: "waiting", detail: "" });
     const enable = vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
     });
     const utils = panel();
     await waitFor(() => utils.getByTestId("channel-state-browser"));
-    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：沒有經加密通道 · 強制模式：關閉");
+    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：經加密通道 · 強制模式：關閉");
     expect(utils.queryByTestId("channel-unmigrated")).toBeNull();
-    expect(buttons(utils)).toEqual(["開啟"]);
+    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
     fireEvent.click(utils.getByRole("button", { name: "開啟" }));
     const dialog = utils.getByTestId("channel-enforce-confirm");
     expect(within(dialog).getByText("開啟強制模式？")).not.toBeNull();
@@ -122,6 +173,57 @@ describe("ChannelPanel", () => {
     // On: the status only, and no way to turn it off.
     expect(buttons(utils)).toEqual([]);
     expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull();
+  });
+
+  it.each([
+    ["not joined", { state: "not-joined", reason: "waiting", detail: "" }],
+    ["no worker", { state: "not-joined", reason: "no-worker", detail: "" }],
+    ["channel failed", { state: "failed", fingerprint: "", detail: "x" }],
+  ])("everything moved, from a browser not through the channel (%s): a hint instead of Turn on", async (_what, st) => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    browserChannelState.mockResolvedValue(st);
+    const utils = panel();
+    await waitFor(() => utils.getByTestId("channel-enforce-not-via"));
+    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：沒有經加密通道 · 強制模式：關閉");
+    expect(utils.getByTestId("channel-enforce-not-via").textContent).toBe(
+      "這個瀏覽器沒有經加密通道，所以不能從這裡開啟。請重新整理，或改用已加入的瀏覽器。",
+    );
+    expect(buttons(utils)).toEqual([]);
+  });
+
+  it("a 409 on Turn on that the status does not explain (still everything moved) keeps the dialog with the server's reason", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(
+      new ApiError("http 409", 409, "conflict", "turn enforce mode on from a browser that has joined the encrypted channel"),
+    );
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
+    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
+    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
+    await waitFor(() =>
+      expect(utils.getByTestId("channel-enforce-confirm").textContent).toContain(
+        "turn enforce mode on from a browser that has joined the encrypted channel",
+      ),
+    );
+    expect(vi.mocked(api.getChannelStatus).mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("Turn on while a poll is in flight: the status read after it is a fresh one, so it says on at once", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
+    // A poll sent before the POST: it answers with the old state after the POST.
+    let answerPoll: (v: ChannelStatusView) => void = () => undefined;
+    vi.mocked(api.getChannelStatus).mockImplementationOnce(() => new Promise((r) => (answerPoll = r)));
+    void refreshChannelStatus();
+    vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
+      vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
+      setTimeout(() => answerPoll(structuredClone(COMPLETE)), 0);
+    });
+    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
+    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
+    await waitFor(() => expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull());
+    expect(utils.getByTestId("channel-state-enforce").textContent).toBe("強制模式：開啟");
   });
 
   it("a 409 on Turn on (something left the channel meanwhile) closes the dialog and shows what is left", async () => {
@@ -149,6 +251,28 @@ describe("ChannelPanel", () => {
     await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toContain("disk full"));
   });
 
+  it("the status cannot be read: says so, with a retry that reads it again", async () => {
+    vi.mocked(api.getChannelStatus).mockRejectedValue(new Error("down"));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["重試"]));
+    expect(utils.container.textContent).toBe("讀取失敗重試");
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
+    fireEvent.click(utils.getByRole("button", { name: "重試" }));
+    await waitFor(() => utils.getByTestId("channel-unmigrated-list"));
+  });
+
+  it.each([
+    ["something not moved", STATUS],
+    ["everything moved", COMPLETE],
+  ])("the channel is disabled on this server (%s): says so, with no list and no button", async (_what, base) => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(base), channelAvailable: false });
+    const utils = panel();
+    await waitFor(() => utils.getByText("這台 server 的加密通道沒有啟用（找不到身分金鑰）。"));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(utils.queryByTestId("channel-unmigrated")).toBeNull();
+    expect(buttons(utils)).toEqual([]);
+  });
+
   it("enforce mode on: the status line only", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
     const utils = panel();
@@ -174,11 +298,56 @@ describe("ChannelPanel", () => {
       expect(utils.getByTestId("channel-state").textContent).toBe("This browser: through the encrypted channel · Enforce mode: off");
       expect(utils.getByTestId("channel-unmigrated").firstElementChild?.textContent).toBe("Not on the encrypted channel yet:");
       expect(Array.from(utils.getByTestId("channel-unmigrated-list").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-        "Machine · Studio Mac (not joined)", "Machine · Old Box (key conflict)", "Ada",
+        "Machine · Studio Mac (not joined)", "Machine · Old Box (key conflict)", "Member · Ada (still on the old connection)",
       ]);
       await waitFor(() => expect(buttons(utils)).toEqual(["Ask Iris to help move them"]));
       fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
       await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("Already asked Iris about this same list."));
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
+  it("under English, the hints for a browser not through the channel and for a roster without an assistant", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+      browserChannelState.mockResolvedValue({ state: "not-joined", reason: "waiting", detail: "" });
+      const notVia = panel();
+      await waitFor(() =>
+        expect(notVia.getByTestId("channel-enforce-not-via").textContent).toBe(
+          "This browser is not using the encrypted channel, so it cannot turn this on. Reload, or use a browser that has joined.",
+        ),
+      );
+      notVia.unmount();
+      resetChannelStatusForTest();
+      vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
+      vi.mocked(api.listMembers).mockResolvedValue([]);
+      vi.spyOn(api, "askChannelMigrationAssistant");
+      const noAssistant = panel();
+      await waitFor(() => expect(noAssistant.getByTestId("channel-no-assistant").textContent).toBe("There is no assistant on the roster."));
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
+  it("under English, sent and no assistant say who and where", async () => {
+    window.localStorage.setItem("oc.language", "en");
+    try {
+      const ask = vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("sent");
+      const utils = panel();
+      await waitFor(() => expect(buttons(utils)).toEqual(["Ask Iris to help move them"]));
+      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
+      await waitFor(() =>
+        expect(utils.getByTestId("channel-ask-result").textContent).toBe(
+          "Sent Iris a message asking for help; Iris will tell you in chat when everything has moved.",
+        ),
+      );
+      ask.mockRejectedValue(new ApiError("http 409", 409, "conflict", "there is no assistant (mira) on the roster to ask"));
+      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
+      await waitFor(() =>
+        expect(utils.getByTestId("channel-ask-result").textContent).toBe("There is no assistant on the roster, so nothing was sent."),
+      );
     } finally {
       window.localStorage.removeItem("oc.language");
     }

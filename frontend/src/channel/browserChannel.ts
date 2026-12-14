@@ -18,6 +18,7 @@ const RECORD_KEY = "browser";
 const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
+const REQUIRED_RELOAD_FLAG = "oc.channelReloadedForRequired";
 // Firefox stops a service worker about 30 s after its last event, even with a
 // response stream open; a message from the page counts as an event.
 const KEEPALIVE_MS = 10_000;
@@ -105,9 +106,8 @@ export interface StoredKey {
 
 /** Generates this browser's channel key and proves the browser can keep it:
  * stored, read back, and the copy read back signs. 🔴 Call before anything
- * goes to the server: a key registered (or a join request made) for a key the
- * browser then cannot keep is an orphan on the server, and pending ones fill
- * the server's pending limit. */
+ * goes to the server: a key registered (or joined by password) that the
+ * browser then cannot keep is an orphan on the server that nothing can use. */
 export async function generateStoredKey(): Promise<StoredKey> {
   let pair: CryptoKeyPair;
   try {
@@ -288,6 +288,8 @@ const ENFORCE_NOT_JOINED: ChannelGuardResult = { kind: "blocked", reason: "enfor
  * either this browser has not joined (coexistence: direct requests), or it has
  * and the worker controls the page with the channel loaded. */
 export async function startChannelGuard(): Promise<ChannelGuardResult> {
+  reloadedForRequired = sessionStorage.getItem(REQUIRED_RELOAD_FLAG) === "1";
+  sessionStorage.removeItem(REQUIRED_RELOAD_FLAG);
   // An unjoined browser on a channel-only station must not reach the login
   // form: its password would go out in plaintext before the server refuses it.
   const channelOnly = pageSaysChannelOnly();
@@ -345,6 +347,35 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
 export function subscribeChannelRequired(cb: () => void): () => void {
   requiredListeners.add(cb);
   return () => requiredListeners.delete(cb);
+}
+
+let reloadedForRequired = false;
+let resolvingRequired: Promise<ChannelGuardResult | null> | null = null;
+
+/** What the page does when the worker says a direct request was refused
+ * because the station only accepts the channel. A browser with a join record
+ * reloads once: its own join can turn enforce mode on before the worker has
+ * loaded the key, and the join page would register a second key. Refused
+ * again on the page that reload opened: the worker is not carrying this page
+ * (no-control), never another reload. Without a record: the join page.
+ * Resolves null when it reloads. */
+export function resolveChannelRequired(): Promise<ChannelGuardResult | null> {
+  resolvingRequired ??= (async (): Promise<ChannelGuardResult | null> => {
+    let rec: ChannelRecord | null;
+    try {
+      rec = await readChannelRecord();
+    } catch (err) {
+      return { kind: "blocked", reason: "layer-failed", detail: `reading this browser's channel record failed: ${String(err)}` };
+    }
+    if (!rec) return ENFORCE_NOT_JOINED;
+    if (reloadedForRequired) return { kind: "blocked", reason: "no-control", detail: "" };
+    sessionStorage.setItem(REQUIRED_RELOAD_FLAG, "1");
+    window.location.reload();
+    return null;
+  })().finally(() => {
+    resolvingRequired = null;
+  });
+  return resolvingRequired;
 }
 
 /** The worker tells every page when the channel broke in a way a retry will

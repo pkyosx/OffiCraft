@@ -243,6 +243,7 @@ export interface Messages {
   channelEnforceState: (on: boolean) => string;
   channelBrowserState: (viaChannel: boolean) => string;
   channelUnmigratedMachine: (name: string, conflict: boolean) => string;
+  channelUnmigratedMember: (name: string) => string;
   channelAskAssistant: (assistant: string) => string;
   channelAskSent: (assistant: string) => string;
   channelAskAlreadySent: (assistant: string) => string;
@@ -861,8 +862,10 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     channelBrowserState: (via) => `${ch.browserStateLead}${sp}${via ? ch.browserStateVia : ch.browserStateDirect}`,
     channelUnmigratedMachine: (name, conflict) =>
       `${ch.kindMachine} · ${name}${ch.unmigratedReasonLead}${conflict ? ch.unmigratedConflict : ch.unmigratedNotJoined}${ch.unmigratedReasonTail}`,
+    channelUnmigratedMember: (name) =>
+      `${ch.kindMember} · ${name}${ch.unmigratedReasonLead}${ch.unmigratedLegacy}${ch.unmigratedReasonTail}`,
     channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
-    channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentTail}`,
+    channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
     channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,
   };
   return messages;

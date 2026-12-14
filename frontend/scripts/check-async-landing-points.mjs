@@ -698,9 +698,9 @@ const REGISTRY = [
   {
     file: "hooks/useChannelStatus.tsx",
     kind: ".then/.catch/.finally",
-    count: 5,
+    count: 6,
     verdict:
-      "the shared channel-status read, and the re-read queued behind it when this browser joins: writes only module state (the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place)",
+      "the shared channel-status read, and the re-read queued behind any read in flight (after this browser joins, or for a caller that needs a fresh answer): writes only module state (the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place)",
   },
   {
     file: "hooks/useChannelStatus.tsx",

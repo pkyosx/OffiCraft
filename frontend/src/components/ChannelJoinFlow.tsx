@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import type { Dict } from "../i18n/locales/zh";
 import { ChannelKeyStoreError, labelFromUserAgent } from "../channel/browserChannel";
@@ -37,17 +37,28 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const readReadiness = useCallback(
+    () =>
+      joinReadiness().then(
+        (r) => {
+          // This page stands in for the login wall, which is where the
+          // station's language is otherwise adopted.
+          adoptStationLanguage(r.displayLanguage);
+          setReadyError("");
+          setReady(r);
+          return r;
+        },
+        (err: unknown) => {
+          setReadyError(String(err));
+          return null;
+        },
+      ),
+    [adoptStationLanguage],
+  );
+
   useEffect(() => {
-    // This page stands in for the login wall, which is where the station's
-    // language is otherwise adopted.
-    joinReadiness().then(
-      (r) => {
-        adoptStationLanguage(r.displayLanguage);
-        setReady(r);
-      },
-      (err: unknown) => setReadyError(String(err)),
-    );
-  }, [adoptStationLanguage]);
+    void readReadiness();
+  }, [readReadiness]);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -60,7 +71,12 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       // opens with the token the join brought back.
       window.location.reload();
     } catch (err) {
-      setError(joinFailureText(err, t));
+      // The station's password record can go away after this page loaded (a
+      // 409 at the start): read again, so the page says why instead of the
+      // station's words.
+      const now = err instanceof WorkerRefusal && err.status === 409 ? await joinReadiness().catch(() => null) : null;
+      if (now) setReady(now);
+      if (!now || (now.passwordJoinAvailable && !now.passwordJoinDisabled)) setError(joinFailureText(err, t));
       setBusy(false);
     }
   }
@@ -82,7 +98,14 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
         ) : (
           <>
             <div className="login__hint">{j.intro}</div>
-            {readyError && <div className="login__error">{`${j.failed}${readyError}`}</div>}
+            {readyError && (
+              <>
+                <div className="login__error">{`${j.failed}${readyError}`}</div>
+                <button type="button" className="login__submit" onClick={() => void readReadiness()}>
+                  {t.channel.retry}
+                </button>
+              </>
+            )}
             <label className="login__hint channel-join__label">
               {j.password}
               <input
@@ -109,7 +132,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
               </label>
             )}
             {error && <div className="login__error">{`${j.failed}${error}`}</div>}
-            <button type="submit" className="login__submit" disabled={busy || !ready || password === ""}>
+            <button type="submit" className="login__submit" disabled={busy || !ready || password === "" || (ready.mfaRequired && totp.trim() === "")}>
               {busy ? j.working : j.submit}
             </button>
           </>

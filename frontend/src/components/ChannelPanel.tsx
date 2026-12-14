@@ -4,7 +4,7 @@ import { useI18n } from "../i18n";
 import { api } from "../api";
 import { browserChannelState, CHANNEL_STATE_EVENT } from "../channel/browserChannel";
 import { useChannelStatus } from "../hooks/useChannelStatus";
-import { useActorName } from "../hooks/useActorName";
+import { useMembers } from "../hooks/useMembers";
 import { ConfirmModal } from "./ConfirmModal";
 import "./profile-dropdown.css";
 
@@ -34,8 +34,12 @@ export function ChannelPanel() {
   const c = t.channel;
   const { status, error, refresh } = useChannelStatus();
   const via = useBrowserViaChannel();
-  const name = useActorName();
-  const assistant = name(ASSISTANT_ID);
+  const { members, loading: rosterLoading, error: rosterError } = useMembers();
+  const assistant = members.find((m) => m.id === ASSISTANT_ID)?.name || ASSISTANT_ID;
+  // An id on the button is not a name: no button until the roster has loaded,
+  // and none when it has no assistant. A roster that failed to load is not
+  // "no assistant".
+  const rosterHasAssistant = members.some((m) => m.id === ASSISTANT_ID);
   const [confirmEnforce, setConfirmEnforce] = useState(false);
   const [enforcing, setEnforcing] = useState(false);
   const [enforceError, setEnforceError] = useState("");
@@ -50,10 +54,13 @@ export function ChannelPanel() {
       setConfirmEnforce(false);
       await refresh();
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        // Something left the channel since the status was read: show what.
+      // A 409 is either something that left the channel since the status was
+      // read (the list shows it) or a refusal the list cannot explain, such as
+      // this browser not going through the channel: that one keeps the dialog
+      // with the server's reason.
+      const next = err instanceof ApiError && err.status === 409 ? await refresh() : null;
+      if (next && (next.enforce || !next.migrationComplete)) {
         setConfirmEnforce(false);
-        await refresh();
       } else {
         setEnforceError(serverMessageOf(err) || c.enforceFailed);
       }
@@ -70,8 +77,12 @@ export function ChannelPanel() {
       if (outcome === "not_needed") {
         setAskResult(c.askNotNeeded);
         await refresh();
+      } else if (outcome === "sent") {
+        setAskResult(msg.channelAskSent(assistant));
+      } else if (outcome === "already_sent") {
+        setAskResult(msg.channelAskAlreadySent(assistant));
       } else {
-        setAskResult(outcome === "already_sent" ? msg.channelAskAlreadySent(assistant) : msg.channelAskSent(assistant));
+        setAskResult(`${c.askFailed}${outcome}`);
       }
     } catch (err) {
       setAskResult(err instanceof ApiError && err.status === 409 ? c.askNoAssistant : `${c.askFailed}${serverMessageOf(err)}`);
@@ -116,18 +127,26 @@ export function ChannelPanel() {
               <li key={x.machineId}>{msg.channelUnmigratedMachine(x.name, x.reason === "conflict")}</li>
             ))}
             {status.unmigratedMembers.map((x) => (
-              <li key={x.memberId}>{x.name}</li>
+              <li key={x.memberId}>{msg.channelUnmigratedMember(x.name)}</li>
             ))}
           </ul>
-          <button
-            type="button"
-            className="profile-dd__submit"
-            data-testid="channel-ask-assistant"
-            disabled={asking}
-            onClick={() => void handleAsk()}
-          >
-            {msg.channelAskAssistant(assistant)}
-          </button>
+          {rosterHasAssistant ? (
+            <button
+              type="button"
+              className="profile-dd__submit"
+              data-testid="channel-ask-assistant"
+              disabled={asking}
+              onClick={() => void handleAsk()}
+            >
+              {msg.channelAskAssistant(assistant)}
+            </button>
+          ) : (
+            !rosterLoading && !rosterError && (
+              <div className="profile-dd__hint" data-testid="channel-no-assistant">
+                {c.noAssistantOnRoster}
+              </div>
+            )
+          )}
           {askResult && (
             <div className="profile-dd__hint" data-testid="channel-ask-result" role="status">
               {askResult}
@@ -136,7 +155,15 @@ export function ChannelPanel() {
         </div>
       )}
 
-      {!status.enforce && status.channelAvailable && status.migrationComplete && (
+      {!status.enforce && status.channelAvailable && status.migrationComplete && via === false && (
+        <div className="profile-dd__form">
+          <div className="profile-dd__hint" data-testid="channel-enforce-not-via">
+            {c.notViaChannelCannotEnforce}
+          </div>
+        </div>
+      )}
+
+      {!status.enforce && status.channelAvailable && status.migrationComplete && via === true && (
         <div className="profile-dd__form">
           <button
             type="button"

@@ -8,6 +8,7 @@ import { httpsRedirectTarget } from "./lib/httpsRedirect";
 import { ChannelBlockedPage } from "./components/ChannelBlockedPage";
 import {
   installAutoJoin,
+  resolveChannelRequired,
   startChannelGuard,
   subscribeChannelBroken,
   subscribeChannelRequired,
@@ -67,7 +68,11 @@ if (httpsTarget !== null) {
       render(guard);
       if (guard.kind === "ok") {
         installAutoJoin();
-        subscribeChannelRequired(() => render({ kind: "blocked", reason: "enforce-not-joined", detail: "" }));
+        subscribeChannelRequired(() => {
+          void resolveChannelRequired().then((next) => {
+            if (next) render(next);
+          });
+        });
         subscribeChannelBroken((reason, detail) => render({ kind: "blocked", reason, detail }));
       }
     });

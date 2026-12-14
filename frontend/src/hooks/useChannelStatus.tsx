@@ -16,11 +16,17 @@ let timer: ReturnType<typeof setInterval> | null = null;
 let subscribers = 0;
 const listeners = new Set<() => void>();
 
-// This browser's own join lands after the console's first read (the join
-// follows the login), so without this re-read its key stays off the joined list
-// until the next poll. A read already in flight may predate the join.
+// A read already in flight may predate what the caller just did (the first
+// browser's join turns enforce mode on; Turn on; a 409): wait it out and read
+// again.
+function freshChannelStatus(): Promise<ChannelStatusView | null> {
+  return (inflight ?? Promise.resolve())
+    .then(() => refreshChannelStatus())
+    .then(() => current);
+}
+
 function refreshAfterJoin() {
-  void (inflight ?? Promise.resolve()).then(() => refreshChannelStatus());
+  void freshChannelStatus();
 }
 
 function emit() {
@@ -69,7 +75,9 @@ export interface UseChannelStatus {
   /** null while loading or when the read failed. */
   status: ChannelStatusView | null;
   error: boolean;
-  refresh: () => Promise<void>;
+  /** Reads the status again, after any read already in flight; resolves with
+   * what is on screen afterwards (the last good read when this one failed). */
+  refresh: () => Promise<ChannelStatusView | null>;
 }
 
 export function useChannelStatus(): UseChannelStatus {
@@ -91,7 +99,7 @@ export function useChannelStatus(): UseChannelStatus {
       }
     };
   }, []);
-  return { status, error, refresh: refreshChannelStatus };
+  return { status, error, refresh: freshChannelStatus };
 }
 
 const ChannelStatusContext = createContext<ChannelStatusView | null>(null);

@@ -21,6 +21,7 @@ import { ProfileDropdown } from "./ProfileDropdown";
 import { infoHintText } from "../test/infoHint";
 import { __resetMock, __setMockNoAppearance } from "../api/mock";
 import { api } from "../api";
+import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
@@ -237,6 +238,34 @@ describe("ProfileDropdown · preferences scope", () => {
 
     fireEvent.click(utils.getByText(p.layoutNarrow));
     expect(document.documentElement.hasAttribute("data-layout")).toBe(false);
+  });
+});
+
+describe("ProfileDropdown · encrypted channel row", () => {
+  afterEach(() => {
+    resetChannelStatusForTest();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [false, "強制模式：關閉"],
+    [true, "強制模式：開啟"],
+  ])("the row under account security says the enforce state (on: %s)", async (enforce, sub) => {
+    resetChannelStatusForTest();
+    vi.spyOn(api, "getChannelStatus").mockResolvedValue({
+      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [],
+    });
+    const utils = render(
+      <I18nProvider>
+        <ChannelStatusProvider>
+          <ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} />
+        </ChannelStatusProvider>
+      </I18nProvider>,
+    );
+    fireEvent.click(utils.getByText(p.accountSecurity));
+    const row = utils.getByTestId("profile-channel-row");
+    await waitFor(() => expect(row.querySelector(".profile-dd__row-sub")?.textContent).toBe(sub));
+    expect(row.querySelector(".profile-dd__row-title")?.textContent).toBe("加密通道");
   });
 });
 

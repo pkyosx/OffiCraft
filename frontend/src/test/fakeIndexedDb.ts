@@ -16,6 +16,8 @@ export interface FakeIndexedDb {
   data: Map<string, unknown>;
   /** Every open() fails from now on, as a profile whose storage is broken. */
   failOpen: boolean;
+  /** A put of this key does not commit until `until` resolves, as a slow disk. */
+  holdPut: { key: string; until: Promise<void> } | null;
   open: () => FakeRequest;
 }
 
@@ -23,6 +25,7 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
   const fake: FakeIndexedDb = {
     data: new Map(Object.entries(initial)),
     failOpen: false,
+    holdPut: null,
     open: () => {
       const req: FakeRequest = {};
       queueMicrotask(() => {
@@ -44,19 +47,21 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
       const tx: { oncomplete?: Handler; onerror?: Handler; onabort?: Handler; objectStore: () => unknown } = {
         objectStore: () => store,
       };
-      const finish = (req: FakeRequest, result: unknown) => {
-        queueMicrotask(() => {
-          req.result = result;
-          req.onsuccess?.();
-          tx.oncomplete?.();
-        });
+      const finish = (req: FakeRequest, result: unknown, after: Promise<void> = Promise.resolve()) => {
+        void after.then(() =>
+          queueMicrotask(() => {
+            req.result = result;
+            req.onsuccess?.();
+            tx.oncomplete?.();
+          }),
+        );
         return req;
       };
       const store = {
         get: (k: string) => finish({}, fake.data.get(k)),
         put: (v: unknown, k: string) => {
           fake.data.set(k, v);
-          return finish({}, k);
+          return finish({}, k, fake.holdPut?.key === k ? fake.holdPut.until : undefined);
         },
         delete: (k: string) => {
           fake.data.delete(k);

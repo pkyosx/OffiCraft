@@ -8,7 +8,10 @@ describe("toChannelStatus", () => {
       enforce: false,
       channel_available: true,
       migration_complete: false,
-      unmigrated_machines: [{ machine_id: "m-b", name: "Box", reason: "not_joined" }],
+      unmigrated_machines: [
+        { machine_id: "m-b", name: "Box", reason: "not_joined" },
+        { machine_id: "m-d", name: "Dup", reason: "conflict" },
+      ],
       unmigrated_members: [{ member_id: "a-ada", name: "Ada" }],
       machines: [
         { machine_id: "m-a", state: "joined" },
@@ -22,7 +25,10 @@ describe("toChannelStatus", () => {
       enforce: false,
       channelAvailable: true,
       migrationComplete: false,
-      unmigratedMachines: [{ machineId: "m-b", name: "Box", reason: "not_joined" }],
+      unmigratedMachines: [
+        { machineId: "m-b", name: "Box", reason: "not_joined" },
+        { machineId: "m-d", name: "Dup", reason: "conflict" },
+      ],
       unmigratedMembers: [{ memberId: "a-ada", name: "Ada" }],
       machines: {
         "m-a": "joined",

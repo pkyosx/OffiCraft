@@ -74,7 +74,7 @@ interface JoinAnswer {
   key_id: string;
   status: string;
   server_public_key: Uint8Array;
-  token: string;
+  token: unknown;
 }
 
 async function fingerprint(spki: Uint8Array): Promise<string> {
@@ -88,6 +88,9 @@ export async function passwordJoin(password: string, code: string, label: string
   // The join registers the key on the server; only send it once this browser can keep the key.
   const { privateKey, publicSpki } = await generateStoredKey();
   const res = await ask<JoinAnswer>(worker, { type: "password-join", password, code, label, publicSpki }, 60_000);
+  // Checked before anything is stored: a record without a sign-in would open
+  // a console that sends "Bearer undefined".
+  if (typeof res.token !== "string" || res.token === "") throw new Error("the station's answer carried no sign-in token");
   const serverSpki = new Uint8Array(res.server_public_key);
   const rec: ChannelRecord = {
     privateKey,

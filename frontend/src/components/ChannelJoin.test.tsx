@@ -8,17 +8,17 @@ import { api } from "../api";
 import { ChannelBlockedPage } from "./ChannelBlockedPage";
 
 function authStatus(body: Record<string, unknown>) {
-  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
 }
 
 beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.restoreAllMocks());
 
 describe("ChannelBlockedPage password join", () => {
-  it("shows a join form with the 2FA field when the station has a record and 2FA", async () => {
+  it("shows a join form with the code field when the station has a record and two-step verification", async () => {
     authStatus({ password_set: true, mfa_required: true, password_join_available: true });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => utils.getByLabelText("2FA 驗證碼"));
+    await waitFor(() => utils.getByLabelText("驗證碼"));
     expect(utils.getByTestId("channel-join").textContent).toContain(
       "這個站台只接受加密通道。輸入 Owner 密碼，讓這個瀏覽器加入並登入。密碼不會送出去，只用來和站台互相確認。",
     );
@@ -26,11 +26,46 @@ describe("ChannelBlockedPage password join", () => {
     expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", true);
   });
 
+  it("with two-step verification, Join stays disabled until the code is filled in too", async () => {
+    authStatus({ password_set: true, mfa_required: true, password_join_available: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByLabelText("驗證碼"));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    fireEvent.change(utils.getByLabelText("驗證碼"), { target: { value: "   " } });
+    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", true);
+    fireEvent.change(utils.getByLabelText("驗證碼"), { target: { value: "123456" } });
+    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false);
+  });
+
+  it("without two-step verification there is no code field, and the password alone enables Join", async () => {
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    expect(utils.queryByLabelText("驗證碼")).toBeNull();
+    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll("input"))).toHaveLength(1);
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false);
+  });
+
+  it("the station's status cannot be read: says so, and Retry reads it again", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("down", { status: 503 }));
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByText("沒有加入：Error: HTTP 503"));
+    expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", true);
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ password_set: true, mfa_required: false, password_join_available: true }), { status: 200 }));
+    fireEvent.click(utils.getByRole("button", { name: "重試" }));
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    expect(utils.queryByText(/^沒有加入：/)).toBeNull();
+    expect(utils.queryByRole("button", { name: "重試" })).toBeNull();
+  });
+
   it("says password join is not ready yet and keeps the existing instructions", async () => {
     authStatus({ password_set: true, mfa_required: false, password_join_available: false });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByText(/升級後 Owner 還沒有用密碼登入過/));
-    expect(utils.getByTestId("channel-join").textContent).toContain("ocserverd channel-enforce off");
+    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)[2]).toBe(
+      "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器。沒有已加入的瀏覽器時：在 server 主機上用這個站台的設定執行 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入時就會加入），再到「帳號安全 › 加密通道」重新開啟強制模式。",
+    );
     expect(utils.queryByLabelText("密碼")).toBeNull();
   });
 
@@ -143,7 +178,7 @@ describe("ChannelBlockedPage password join refused", () => {
     [
       "the station refuses the finish",
       { error: "the join did not complete: wrong password or code, or the exchange was altered on the way", status: 401 },
-      "沒有加入：密碼或 2FA 驗證碼錯誤，或交換的內容在途中被改過",
+      "沒有加入：密碼或驗證碼錯誤，或交換的內容在途中被改過",
     ],
     [
       "the station's join slots are full",
@@ -174,7 +209,7 @@ describe("ChannelBlockedPage password join accepted", () => {
     window.localStorage.removeItem("oc_token");
   });
 
-  it("stores the joined key and the token the join brought back, then reloads into the console: no waiting, no second sign-in", async () => {
+  it("stores the joined key and the token the join brought back, then reloads into the console without a second sign-in", async () => {
     authStatus({ password_set: true, mfa_required: true, password_join_available: true });
     idb = fakeIndexedDb();
     vi.stubGlobal("indexedDB", idb);
@@ -196,9 +231,9 @@ describe("ChannelBlockedPage password join accepted", () => {
       value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
     });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => utils.getByLabelText("2FA 驗證碼"));
+    await waitFor(() => utils.getByLabelText("驗證碼"));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
-    fireEvent.change(utils.getByLabelText("2FA 驗證碼"), { target: { value: " 123456 " } });
+    fireEvent.change(utils.getByLabelText("驗證碼"), { target: { value: " 123456 " } });
     await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
     fireEvent.click(utils.getByRole("button", { name: "加入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
@@ -211,6 +246,93 @@ describe("ChannelBlockedPage password join accepted", () => {
     );
     expect(rec.keyId).toBe("ck-new");
     expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
-    expect(utils.queryByTestId("channel-join-wait")).toBeNull();
+  });
+});
+
+describe("ChannelBlockedPage password join: the station's answer and the order of what is kept", () => {
+  const realLocation = window.location;
+  let idb: FakeIndexedDb;
+  let reload: ReturnType<typeof vi.fn>;
+  let sent: string[];
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    window.localStorage.removeItem("oc_token");
+  });
+
+  function setUp(joinAnswer: Record<string, unknown>) {
+    idb = fakeIndexedDb();
+    vi.stubGlobal("indexedDB", idb);
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    sent = [];
+    const worker = {
+      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+        sent.push(msg.type ?? "");
+        ports?.[0]?.postMessage(msg.type === "password-join" ? joinAnswer : { ok: true });
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+  }
+
+  async function submit(utils: ReturnType<typeof render>) {
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+  }
+
+  const ACCEPTED = { ok: true, key_id: "ck-new", status: "active", server_public_key: new Uint8Array([48, 42]) };
+
+  it.each([
+    ["no token", ACCEPTED],
+    ["an empty token", { ...ACCEPTED, token: "" }],
+    ["a token that is not a string", { ...ACCEPTED, token: 42 }],
+  ])("an answer with %s is a failed join: nothing is kept and the page does not reload", async (_what, answer) => {
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    setUp(answer);
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await submit(utils);
+    await waitFor(() => utils.getByText(/^沒有加入：/));
+    expect(utils.getByText(/^沒有加入：/).textContent).toContain("站台沒有完成這次加入。");
+    expect(idb.data.has("browser")).toBe(false);
+    expect(window.localStorage.getItem("oc_token")).toBeNull();
+    expect(sent).toEqual(["password-join"]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("reloads only after the join record has been written", async () => {
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    setUp({ ...ACCEPTED, token: "join-token" });
+    let commit: () => void = () => undefined;
+    idb.holdPut = { key: "browser", until: new Promise<void>((r) => (commit = r)) };
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await submit(utils);
+    await waitFor(() => expect(idb.data.has("browser")).toBe(true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(reload).not.toHaveBeenCalled();
+    expect(sent).toEqual(["password-join"]);
+    commit();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sent).toEqual(["password-join", "reload-key"]);
+  });
+
+  it("a 409 because the station can no longer join by password: the page reads the status again and says why, in the console's language", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => new Response(JSON.stringify({ password_set: true, mfa_required: false, password_join_available: true }), { status: 200 }));
+    setUp({ ok: false, status: 409, error: "password join is not ready on this station: sign in with the password once on a browser that has already joined (or with enforce mode off) to set it up" });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ password_set: true, mfa_required: false, password_join_available: false }), { status: 200 }));
+    await submit(utils);
+    await waitFor(() => utils.getByText(/升級後 Owner 還沒有用密碼登入過/));
+    expect(utils.queryByText(/^沒有加入：/)).toBeNull();
+    expect(utils.queryByText(/password join is not ready/)).toBeNull();
+    expect(utils.queryByLabelText("密碼")).toBeNull();
+    expect(utils.getByTestId("channel-join").textContent).toContain("ocserverd channel-enforce off");
   });
 });
