@@ -54,7 +54,7 @@ describe("ChannelBlockedPage", () => {
     });
     fireEvent.click(utils.getByRole("button", { name: "重新加入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
+    expect(Object.fromEntries(idb.data)).toEqual({});
   });
 
   it("under English, the removed-key page says removal does not sign the browser out", () => {
@@ -91,7 +91,7 @@ describe("ChannelBlockedPage", () => {
     expect(Object.keys(Object.fromEntries(idb.data))).toEqual(["browser"]);
     fireEvent.click(within(dialog).getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
+    expect(Object.fromEntries(idb.data)).toEqual({});
   });
 
   it.each([
@@ -116,6 +116,6 @@ describe("ChannelBlockedPage", () => {
     fireEvent.click(utils.getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
     fireEvent.click(within(utils.getByTestId("channel-blocked-leave-confirm")).getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
+    expect(Object.fromEntries(idb.data)).toEqual({});
   });
 });

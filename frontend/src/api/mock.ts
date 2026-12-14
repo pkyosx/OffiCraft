@@ -3398,21 +3398,12 @@ let relocationDeferredNext = false;
 // by default.
 const mockChannelStatus: WireChannelStatus = {
   enforce: false,
-  server_fingerprint: "3f9a1c7e5b2d4a6f8e0c1b3d5f7a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b0d2f4a",
-  keys: [
-    {
-      key_id: "ck-mock-browser",
-      kind: "browser",
-      machine_id: null,
-      label: "This browser",
-      status: "active",
-      fingerprint: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
-      created_ts: 1765600000,
-      last_seen_ts: 1765601000,
-    },
-  ],
+  channel_available: true,
+  migration_complete: true,
+  unmigrated_machines: [],
+  unmigrated_members: [],
   machines: [],
-  legacy_member_ids: [],
+  pending_browsers: [],
 };
 
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
@@ -7255,21 +7246,22 @@ const mockApiImpl = {
     mockChannelStatus.enforce = true;
   },
 
-  async removeChannelKey(keyId: string): Promise<ChannelStatusView> {
-    const target = mockChannelStatus.keys.find((k) => k.key_id === keyId);
-    if (!target) {
+  async rejectChannelKey(keyId: string): Promise<ChannelStatusView> {
+    const at = mockChannelStatus.pending_browsers.findIndex((b) => b.key_id === keyId);
+    if (at < 0) {
       throw mockApiError(
-        `http 404 for POST /api/channel/keys/${keyId}/remove`,
+        `http 404 for POST /api/channel/keys/${keyId}/reject`,
         404,
         `no channel client key ${keyId}`,
       );
     }
-    target.status = "revoked";
+    mockChannelStatus.pending_browsers.splice(at, 1);
     return toChannelStatus(mockChannelStatus);
   },
 
   async approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView> {
-    const target = mockChannelStatus.keys.find((k) => k.key_id === keyId && k.status === "pending");
+    const at = mockChannelStatus.pending_browsers.findIndex((b) => b.key_id === keyId);
+    const target = at < 0 ? undefined : mockChannelStatus.pending_browsers[at];
     if (target && target.confirmation_code !== confirmationCode) {
       throw mockApiError(
         `http 409 for POST /api/channel/keys/${keyId}/approve`,
@@ -7284,8 +7276,7 @@ const mockApiImpl = {
         "only a browser waiting for approval can be approved",
       );
     }
-    target.status = "active";
-    delete target.confirmation_code;
+    mockChannelStatus.pending_browsers.splice(at, 1);
     return toChannelStatus(mockChannelStatus);
   },
 

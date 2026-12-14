@@ -35,11 +35,18 @@ import (
 // rather than committed as PEM: the secret scan flags any PEM private key.
 func testChannelIdentity(t *testing.T) *channelIdentity {
 	t.Helper()
+	return testChannelIdentityIn(t, t.TempDir())
+}
+
+// testChannelIdentityIn writes the identity file into dir, where the host
+// commands look for it beside the database.
+func testChannelIdentityIn(t *testing.T, dir string) *channelIdentity {
+	t.Helper()
 	der, err := x509.MarshalPKCS8PrivateKey(testP256Key(t, 0x11))
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), channelIdentityFileName)
+	path := filepath.Join(dir, channelIdentityFileName)
 	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -240,19 +247,34 @@ func (d *DAL) InsertChannelClientKey(k ChannelClientKey) error {
 	return insertChannelClientKeyOn(d.wdb, k)
 }
 
-// removeTestChannelKey removes a key the way the Owner does, through the
-// removal route.
-func removeTestChannelKey(t *testing.T, api *apiServer, keyID string) {
+// ListChannelClientKeys is every stored key, for tests that look at the
+// table as a whole.
+func (d *DAL) ListChannelClientKeys() ([]ChannelClientKey, error) {
+	rows, err := d.rdb.Query(`SELECT ` + channelClientKeyColumns + ` FROM channel_client_key ORDER BY created_ts, id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ChannelClientKey
+	for rows.Next() {
+		k, err := scanChannelClientKey(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, k)
+	}
+	return out, rows.Err()
+}
+
+// revokeTestChannelKey marks a key revoked, the state a machine delete, a
+// newer install or the host's reset leaves it in.
+func revokeTestChannelKey(t *testing.T, api *apiServer, keyID string) {
 	t.Helper()
-	owner, err := mintJWT(wireOwnerID, "owner", 3600, api.keys.signingSecret(), time.Now().Unix(), "")
+	res, err := api.dal.wdb.Exec(`UPDATE channel_client_key SET status = 'revoked' WHERE id = ?`, keyID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest("POST", "/api/channel/keys/"+keyID+"/remove", nil)
-	req.Header.Set("Authorization", "Bearer "+owner)
-	rec := httptest.NewRecorder()
-	api.loopback.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("remove channel key %s: want 200, got %d %s", keyID, rec.Code, rec.Body.String())
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("revoke channel key %s: no such key", keyID)
 	}
 }

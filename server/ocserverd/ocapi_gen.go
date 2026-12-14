@@ -1407,24 +1407,6 @@ type ChannelBrowserKeyResultDTO struct {
 	Status            string `json:"status"`
 }
 
-// ChannelClientKeyDTO One registered channel client key (a machine's warden or a browser). The key bytes are never served; `fingerprint` is the SHA-256 of its DER SubjectPublicKeyInfo, hex.
-type ChannelClientKeyDTO struct {
-	// ConfirmationCode Only on a browser key with status `pending` (joined by password): the six-digit code the new browser shows. The Owner compares the two before approving.
-	ConfirmationCode *string `json:"confirmation_code,omitempty"`
-	CreatedTs        float64 `json:"created_ts"`
-	Fingerprint      string  `json:"fingerprint"`
-	KeyId            string  `json:"key_id"`
-
-	// Kind `machine` or `browser`.
-	Kind       string   `json:"kind"`
-	Label      string   `json:"label"`
-	LastSeenTs *float64 `json:"last_seen_ts"`
-	MachineId  *string  `json:"machine_id"`
-
-	// Status `active`, `pending` or `revoked`.
-	Status string `json:"status"`
-}
-
 // ChannelEnforceResultDTO The result of turning enforce mode on. Every credential issued before this call has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session.
 type ChannelEnforceResultDTO struct {
 	Enforce   bool   `json:"enforce"`
@@ -1489,11 +1471,11 @@ type ChannelKeyRegisterResultDTO struct {
 	Status          string `json:"status"`
 }
 
-// ChannelMachineStateDTO Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `key_removed` (the Owner removed its key and it has had no active key since; it does not join by itself, only a new install command brings it back), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it). `conflict` is reported over `key_removed`: a removed machine whose old key is presented again is a conflict.
+// ChannelMachineStateDTO Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
 type ChannelMachineStateDTO struct {
 	MachineId string `json:"machine_id"`
 
-	// State `joined`, `not_joined`, `key_removed` or `conflict`.
+	// State `joined`, `not_joined` or `conflict`.
 	State string `json:"state"`
 }
 
@@ -1509,18 +1491,55 @@ type ChannelMemberCredentialResultDTO struct {
 	Token     string `json:"token"`
 }
 
+// ChannelMigrationAskResultDTO What `POST /api/channel/migration/ask-assistant` did.
+type ChannelMigrationAskResultDTO struct {
+	// Outcome `sent`, `already_sent` or `not_needed`.
+	Outcome string `json:"outcome"`
+}
+
+// ChannelPendingBrowserDTO A browser that joined by password and waits for the Owner's approval on a device that has already joined.
+type ChannelPendingBrowserDTO struct {
+	// ConfirmationCode The six-digit code the new browser shows; the Owner compares the two before approving.
+	ConfirmationCode *string `json:"confirmation_code"`
+	KeyId            string  `json:"key_id"`
+	Label            string  `json:"label"`
+}
+
 // ChannelStatusDTO The encrypted channel as the console shows it under Account security.
 type ChannelStatusDTO struct {
+	// ChannelAvailable false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.
+	ChannelAvailable bool `json:"channel_available"`
+
 	// Enforce true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).
-	Enforce bool                  `json:"enforce"`
-	Keys    []ChannelClientKeyDTO `json:"keys"`
+	Enforce bool `json:"enforce"`
 
-	// LegacyMemberIds Online members whose most recent authenticated request did NOT come through the encrypted channel (still on the old direct connection). Observed by this server process only; empty right after a restart until members reconnect.
-	LegacyMemberIds []string                 `json:"legacy_member_ids"`
-	Machines        []ChannelMachineStateDTO `json:"machines"`
+	// Machines Every machine on the roster with its join state (the marks on the machines page).
+	Machines []ChannelMachineStateDTO `json:"machines"`
 
-	// ServerFingerprint SHA-256 (hex) of the server identity key's DER SubjectPublicKeyInfo; null when the channel is disabled on this station (no usable identity key).
-	ServerFingerprint *string `json:"server_fingerprint"`
+	// MigrationComplete true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires.
+	MigrationComplete bool `json:"migration_complete"`
+
+	// PendingBrowsers Browsers waiting for approval (password join). Filled for the Owner only.
+	PendingBrowsers    []ChannelPendingBrowserDTO    `json:"pending_browsers"`
+	UnmigratedMachines []ChannelUnmigratedMachineDTO `json:"unmigrated_machines"`
+
+	// UnmigratedMembers Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect.
+	UnmigratedMembers []ChannelUnmigratedMemberDTO `json:"unmigrated_members"`
+}
+
+// ChannelUnmigratedMachineDTO A machine that keeps the migration from being complete.
+type ChannelUnmigratedMachineDTO struct {
+	MachineId string `json:"machine_id"`
+	Name      string `json:"name"`
+
+	// Reason `not_joined`: its warden has connected to this station but has no active channel key; `conflict`: a second, different key tried to register for it (marked red). Either way a reinstall with a new install command brings it onto the channel.
+	Reason string `json:"reason"`
+}
+
+// ChannelUnmigratedMemberDTO An online member whose live connection did not come through the encrypted channel.
+type ChannelUnmigratedMemberDTO struct {
+	MemberId string `json:"member_id"`
+	Name     string `json:"name"`
 }
 
 // ChatAttachmentDTO Served-surface view of ONE attachment on a chat message (a pasted image OR
@@ -2673,7 +2692,7 @@ type MachineDiskUsageMemberDTO struct {
 // MachineDiskUsageMemberDTORosterStatus “active“ for a current member, “removed“ for a released outsource member or dismissed staff whose row remains, “unknown“ when no roster row carries this id. A workspace whose member is not “active“ is what a cleanup looks at first.
 type MachineDiskUsageMemberDTORosterStatus string
 
-// MachineInstallCommandDTO What the new-machine install command is for (“POST /api/machines/install-command“): exactly one of “display_name“ (a new machine) or “machine_id“ (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).
+// MachineInstallCommandDTO What the new-machine install command is for (“POST /api/machines/install-command“): exactly one of “display_name“ (a new machine) or “machine_id“ (reinstall an existing machine, e.g. one that has not joined or is in conflict).
 type MachineInstallCommandDTO struct {
 	DisplayName *string `json:"display_name,omitempty"`
 	MachineId   *string `json:"machine_id,omitempty"`
@@ -7012,16 +7031,19 @@ type ServerInterface interface {
 	// Approve a browser waiting to join.
 	// (POST /api/channel/keys/{key_id}/approve)
 	HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w http.ResponseWriter, r *http.Request, keyId string)
-	// Remove (revoke) a registered channel client key.
-	// (POST /api/channel/keys/{key_id}/remove)
-	HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request, keyId string)
+	// Reject a browser waiting to join.
+	// (POST /api/channel/keys/{key_id}/reject)
+	HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w http.ResponseWriter, r *http.Request, keyId string)
 	// Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).
 	// (POST /api/channel/machine-credential)
 	HandleChannelMachineCredentialApiChannelMachineCredentialPost(w http.ResponseWriter, r *http.Request)
 	// Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).
 	// (POST /api/channel/member-credential)
 	HandleChannelMemberCredentialApiChannelMemberCredentialPost(w http.ResponseWriter, r *http.Request)
-	// Encrypted channel status: enforce mode, server key fingerprint, registered client keys, machine join states, members still on the old connection.
+	// Ask the assistant to help finish the move to the encrypted channel (owner only).
+	// (POST /api/channel/migration/ask-assistant)
+	HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost(w http.ResponseWriter, r *http.Request)
+	// Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states, browsers waiting for approval.
 	// (GET /api/channel/status)
 	HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request)
 	// List the chat stream (?with=<id>&limit=<n>; oldest→newest). Answers an OBJECT {messages, next_cursor}, never a bare array: next_cursor is opaque, send it back as cursor= for the next page, and its ABSENCE — not a short page — is the only 'nothing more' signal. Your unread backfill: unread=true returns the OLDEST unread addressed to you, judged against the per-sender watermark, and still marks nothing read. Narrow either side with sender= / recipient=. Search one line's messages with with=<id>&q=<text>: bodies, plus a reply card's question and answer (ASCII letters in any case; pages with cursor like the plain listing). Window by message id: start_id walks TOWARDS THE NEWEST, end_id TOWARDS THE OLDEST, both inclusive. The older before_ts + before_id cursor still works but is deprecated. Re-read specific messages by id: ids=<id>&ids=<id>. THIS ROUTE NEVER MARKS ANYTHING READ (T-48) — to mark a conversation read, call mark_read explicitly.
@@ -7238,7 +7260,7 @@ type ServerInterface interface {
 	// Re-fetch a machine's boot command anytime (re-mints its exec-token).
 	// (GET /api/machines/{machine_id}/boot-command)
 	HandleMachineBootCommandApiMachinesMachineIdBootCommandGet(w http.ResponseWriter, r *http.Request, machineId string)
-	// Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host. Once the Owner has removed this host's encrypted-channel key, only the Owner may call it; anyone else is refused (403).
+	// Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.
 	// (POST /api/machines/{machine_id}/bootstrap-here)
 	HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(w http.ResponseWriter, r *http.Request, machineId string)
 	// Start a runtime login on a machine: its warden runs the CLI login and relays the sign-in URL back.
@@ -8492,8 +8514,8 @@ func (siw *ServerInterfaceWrapper) HandleChannelKeyApproveApiChannelKeysKeyIdApp
 	handler.ServeHTTP(w, r)
 }
 
-// HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost operation middleware
-func (siw *ServerInterfaceWrapper) HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request) {
+// HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w http.ResponseWriter, r *http.Request) {
 
 	var err error
 	_ = err
@@ -8508,7 +8530,7 @@ func (siw *ServerInterfaceWrapper) HandleChannelKeyRemoveApiChannelKeysKeyIdRemo
 	}
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w, r, keyId)
+		siw.Handler.HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w, r, keyId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8537,6 +8559,20 @@ func (siw *ServerInterfaceWrapper) HandleChannelMemberCredentialApiChannelMember
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleChannelMemberCredentialApiChannelMemberCredentialPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14361,9 +14397,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/start", wrapper.HandleChannelJoinStartApiChannelJoinStartPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel/join/status", wrapper.HandleChannelJoinStatusApiChannelJoinStatusGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/approve", wrapper.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/remove", wrapper.HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/reject", wrapper.HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/machine-credential", wrapper.HandleChannelMachineCredentialApiChannelMachineCredentialPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/member-credential", wrapper.HandleChannelMemberCredentialApiChannelMemberCredentialPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/migration/ask-assistant", wrapper.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel/status", wrapper.HandleChannelStatusApiChannelStatusGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/chat", wrapper.HandleListChatApiChatGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/chat", wrapper.HandlePostChatApiChatPost)

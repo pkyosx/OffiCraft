@@ -1790,25 +1790,25 @@ export function toSigningKeys(w: WireSigningKeys): SigningKeyView[] {
 export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
   const machines: Record<string, ChannelMachineState> = {};
   for (const m of w.machines) {
-    machines[m.machine_id] =
-      m.state === "joined" || m.state === "key_removed" || m.state === "conflict" ? m.state : "not_joined";
+    machines[m.machine_id] = m.state === "joined" || m.state === "conflict" ? m.state : "not_joined";
   }
   return {
     enforce: w.enforce,
-    serverFingerprint: w.server_fingerprint ?? null,
-    keys: w.keys.map((k) => ({
-      keyId: k.key_id,
-      kind: k.kind,
-      machineId: k.machine_id ?? null,
-      label: k.label,
-      status: k.status,
-      fingerprint: k.fingerprint,
-      createdTs: k.created_ts,
-      lastSeenTs: k.last_seen_ts ?? null,
-      confirmationCode: k.confirmation_code ?? null,
+    channelAvailable: w.channel_available,
+    migrationComplete: w.migration_complete,
+    unmigratedMachines: w.unmigrated_machines.map((m) => ({
+      machineId: m.machine_id,
+      name: m.name,
+      reason: m.reason === "conflict" ? "conflict" : "not_joined",
     })),
+    unmigratedMembers: w.unmigrated_members.map((m) => ({ memberId: m.member_id, name: m.name })),
     machines,
-    legacyMemberIds: [...w.legacy_member_ids],
+    legacyMemberIds: w.unmigrated_members.map((m) => m.member_id),
+    pendingBrowsers: w.pending_browsers.map((b) => ({
+      keyId: b.key_id,
+      label: b.label,
+      confirmationCode: b.confirmation_code ?? null,
+    })),
   };
 }
 

@@ -9,8 +9,6 @@ vi.mock("../channel/browserChannel", async (importOriginal) => ({
 }));
 
 import { I18nProvider } from "../i18n";
-import { api } from "../api";
-import { ApiError } from "../api/errors";
 import { BrowserChannelState } from "./BrowserChannelState";
 
 const reload = vi.fn();
@@ -83,23 +81,6 @@ describe("BrowserChannelState status line", () => {
 });
 
 describe("BrowserChannelState leave", () => {
-  it("asks first, then removes this browser's key on the server before forgetting it locally", async () => {
-    const calls: string[] = [];
-    vi.spyOn(api, "removeChannelKey").mockImplementation(async (id) => {
-      calls.push(`remove:${id}; record kept: ${idb.data.has("browser")}`);
-      return {} as never;
-    });
-    const utils = renderIt(true);
-    const dialog = await openConfirm(utils);
-    expect(within(dialog).getByText("讓這個瀏覽器退出加密通道？").nextSibling?.textContent).toBe(
-      "server 上這個瀏覽器的金鑰會被移除。強制模式開著，所以這個瀏覽器要再打開主控台，必須用密碼加入，並由已加入的裝置核准。",
-    );
-    fireEvent.click(within(dialog).getByRole("button", { name: "移除" }));
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(calls).toEqual(["remove:ck-self; record kept: true"]);
-    expect([...idb.data.keys()]).toEqual([]);
-  });
-
   it("with enforce off the text says it is not signed out and joins again right away; cancel closes it", async () => {
     const utils = renderIt(false);
     const dialog = await openConfirm(utils);
@@ -124,27 +105,4 @@ describe("BrowserChannelState leave", () => {
     }
   });
 
-  it("keeps the local record when the server refuses, but treats an already-gone key as removed", async () => {
-    vi.spyOn(api, "removeChannelKey").mockRejectedValueOnce(new ApiError("http 500", 500, "internal_error", "boom"));
-    const utils = renderIt(false);
-    fireEvent.click(within(await openConfirm(utils)).getByRole("button", { name: "移除" }));
-    await waitFor(() => utils.getByText("boom"));
-    expect([...idb.data.keys()]).toEqual(["browser"]);
-
-    vi.mocked(api.removeChannelKey).mockRejectedValueOnce(new ApiError("http 404", 404, "not_found", "gone"));
-    fireEvent.click(within(utils.getByTestId("channel-browser-forget-confirm")).getByRole("button", { name: "移除" }));
-    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect([...idb.data.keys()]).toEqual([]);
-  });
-
-  it("a refusal from the channel itself is told in the console's words, the worker's as detail", async () => {
-    vi.spyOn(api, "removeChannelKey").mockRejectedValueOnce(
-      new ApiError("http 502", 502, "channel_unavailable", "encrypted channel failed; nothing was sent unencrypted: dial timeout"),
-    );
-    const utils = renderIt(false);
-    fireEvent.click(within(await openConfirm(utils)).getByRole("button", { name: "移除" }));
-    await waitFor(() =>
-      utils.getByText("加密通道連不上，這個請求沒有送出。技術細節：encrypted channel failed; nothing was sent unencrypted: dial timeout"),
-    );
-  });
 });

@@ -2785,9 +2785,9 @@ export const httpApi: Api = {
     setToken(wire.token);
   },
 
-  async removeChannelKey(keyId: string): Promise<ChannelStatusView> {
+  async rejectChannelKey(keyId: string): Promise<ChannelStatusView> {
     const wire = unwrap(
-      await client.POST("/api/channel/keys/{key_id}/remove", {
+      await client.POST("/api/channel/keys/{key_id}/reject", {
         params: { path: { key_id: keyId } },
       }),
     );

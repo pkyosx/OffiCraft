@@ -2,12 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, waitFor } from "@testing-library/react";
 import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
 
-const { registerBrowserChannelKey, removeChannelKey, restartSseDownlink } = vi.hoisted(() => ({
+const { registerBrowserChannelKey, restartSseDownlink } = vi.hoisted(() => ({
   registerBrowserChannelKey: vi.fn(),
-  removeChannelKey: vi.fn(),
   restartSseDownlink: vi.fn(),
 }));
-vi.mock("../api", () => ({ USE_MOCK: false, api: { registerBrowserChannelKey, removeChannelKey } }));
+vi.mock("../api", () => ({ USE_MOCK: false, api: { registerBrowserChannelKey } }));
 vi.mock("../api/auth", () => ({ AUTH_LOGIN_EVENT: "oc-login", hasToken: () => true, ownerToken: () => "owner-token" }));
 vi.mock("../api/http", () => ({ restartSseDownlink }));
 
@@ -29,7 +28,6 @@ beforeEach(() => {
     serverFingerprint: "3f9a1c7e5b2d4a6f",
     label,
   }));
-  removeChannelKey.mockReset().mockResolvedValue({});
   restartSseDownlink.mockReset();
   workerMessages.length = 0;
   probeAnswersAsWorker = true;
@@ -108,16 +106,6 @@ describe("joining this browser", () => {
     await Promise.all([first.joinThisBrowser(), second.joinThisBrowser()]);
     expect(registerBrowserChannelKey.mock.calls.length).toBe(1);
     expect((await second.readChannelRecord())?.keyId).toBe("ck-1");
-  });
-
-  it("removes the key it left behind while its channel was broken, through the new channel", async () => {
-    idb.data.set("browser", { keyId: "ck-old", serverFingerprint: "3f9a1c7e5b2d4a6f" });
-    const tab: Tab = await import("./browserChannel");
-    await tab.leaveBrokenChannel();
-    expect(Object.fromEntries(idb.data)).toEqual({ "stale-keys": ["ck-old"] });
-    await tab.joinThisBrowser();
-    expect(removeChannelKey.mock.calls).toEqual([["ck-old"]]);
-    expect([...idb.data.keys()]).toEqual(["browser"]);
   });
 
   it("hands the worker the credential once joined", async () => {

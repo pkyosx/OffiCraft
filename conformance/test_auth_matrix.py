@@ -1429,9 +1429,10 @@ MATRIX: dict[str, Route] = {
     # which the handler refuses 409 — see DEGRADED: turning it on for real would
     # revoke every credential this harness holds.
     "POST /api/channel/enforce": Route(requires="owner", overrides={"owner": 409}),
-    "POST /api/channel/keys/{key_id}/remove": Route(
+    "POST /api/channel/migration/ask-assistant": Route(requires="owner"),
+    "POST /api/channel/keys/{key_id}/reject": Route(
         requires="owner",
-        path="/api/channel/keys/ck-no-such-key/remove",
+        path="/api/channel/keys/ck-no-such-key/reject",
         overrides={"owner": 404},
     ),
     # Owner and channel-only: the owner face is a DIRECT request, refused 409
@@ -2469,11 +2470,10 @@ DEGRADED: dict[str, str] = {
         "the key rotation and the direct-request refusal are pinned in the server "
         "unit tests (channel_enforce_test.go)."
     ),
-    "POST /api/channel/keys/{key_id}/remove": (
-        "owner face probed with an unknown key id (404), so this row revokes "
-        "nothing that a later row presents. The positive face (an owner-registered "
-        "browser key removed and listed as revoked) is in test_rest_happy.py; that "
-        "the removed key no longer opens the channel is pinned in "
+    "POST /api/channel/keys/{key_id}/reject": (
+        "owner face probed with an unknown key id (404): a key to reject is a "
+        "browser waiting for approval, which only a password join through the "
+        "encrypted channel creates. The rejection is pinned in "
         "channel_enforce_test.go."
     ),
     "DELETE /api/auth/passkeys/{passkey_id}": (

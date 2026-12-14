@@ -183,7 +183,7 @@ func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClie
 //
 // 🔴 Only a refusal may fail the handshake. Every error returned here reaches
 // the peer as the same bad_certificate alert, and a warden reads that alert as
-// "the owner removed this machine's key": it sets the key aside for good. A
+// "the station no longer accepts this machine's key": it sets the key aside for good. A
 // failed lookup therefore lets the handshake finish; serveInner looks the key
 // up again before every request and answers 503 while it cannot.
 func (g *channelGateway) verifyConnection(cs tls.ConnectionState) error {

@@ -39,27 +39,21 @@ func TestHandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(t *testing.T) {
 			body != `{"mfa_enrolled":false,"passkey_count":0}` {
 			t.Fatalf("through the channel with the new key: want 200, got %d %s", code, body)
 		}
-		code, body = channelCall(t, js.browser, "GET", "/api/channel/status", owner, "")
-		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
-			`{"created_ts":0,"fingerprint":"14eb5bb3fa5eb74c55492e70a455ed7b273870acde8061a142d896a8f6ca6884","key_id":"` + res.KeyID + `","kind":"browser","label":"Firefox on Mac","last_seen_ts":null,"machine_id":null,"status":"active"}` +
-			`],"machines":[{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
-		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
-			t.Errorf("status after registration: want 200 %s, got %d %s", want, code, body)
+		k, err := js.dal.GetChannelClientKey(res.KeyID)
+		if err != nil || k == nil || k.Kind != channelKeyKindBrowser || k.Label != "Firefox on Mac" || k.Status != channelKeyStatusActive || k.MachineID != "" {
+			t.Errorf("stored key: want an active browser key labelled \"Firefox on Mac\", got %+v %v", k, err)
 		}
 	})
 
-	t.Run("a removed key cannot be registered again", func(t *testing.T) {
+	t.Run("a revoked key cannot be registered again", func(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
 		_, _, res := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
-		if code, body := js.call(t, "POST", "/api/channel/keys/"+res.KeyID+"/remove", owner); code != http.StatusOK {
-			t.Fatalf("remove: %d %s", code, body)
-		}
+		revokeTestChannelKey(t, js.api, res.KeyID)
 		code, body, _ := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
-		want := `{"error":{"code":"conflict","message":"` + channelBrowserKeyRefusedMsg + `"}}`
+		want := `{"error":{"code":"conflict","message":"this key cannot be registered for a browser: it was revoked or rejected, or it belongs to a machine. Clear this site's data in the browser to create a new key"}}`
 		if code != http.StatusConflict || body != want {
-			t.Errorf("re-registering a removed key: want 409 %s, got %d %s", want, code, body)
+			t.Errorf("re-registering a revoked key: want 409 %s, got %d %s", want, code, body)
 		}
 	})
 
@@ -81,18 +75,8 @@ func TestHandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(t *testing.T) {
 				t.Errorf("%s: want %d %s, got %d %s", c.name, wantCode, c.want, code, body)
 			}
 		}
-		code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), "")
-		if code != http.StatusOK || len(decodeStatus(t, body).Keys) != 1 {
-			t.Errorf("after the refused registrations only the joined browser is listed: got %d %s", code, body)
+		if n, err := js.dal.CountChannelClientKeys(); err != nil || n != 1 {
+			t.Errorf("after the refused registrations: want only the joined browser's key, got %d keys %v", n, err)
 		}
 	})
-}
-
-func decodeStatus(t *testing.T, body string) channelStatusDTO {
-	t.Helper()
-	var st channelStatusDTO
-	if err := json.Unmarshal([]byte(body), &st); err != nil {
-		t.Fatalf("decode %s: %v", body, err)
-	}
-	return st
 }

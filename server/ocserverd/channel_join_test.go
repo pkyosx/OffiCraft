@@ -602,7 +602,7 @@ func TestPasswordJoinRefusesAKeyChangedAfterTheCommitment(t *testing.T) {
 		Keys []struct {
 			KeyID            string `json:"key_id"`
 			ConfirmationCode string `json:"confirmation_code"`
-		} `json:"keys"`
+		} `json:"pending_browsers"`
 	}
 	if err := json.Unmarshal([]byte(body), &status); err != nil {
 		t.Fatal(err)
@@ -724,11 +724,11 @@ func TestPendingBrowsersExpireAndAreCapped(t *testing.T) {
 	if _, err := st.dal.wdb.Exec(`UPDATE channel_client_key SET created_ts = ? WHERE id = ?`, old, keys[1].reply.KeyID); err != nil {
 		t.Fatal(err)
 	}
-	status, err := st.api.channelStatus()
+	status, err := st.api.channelStatus(true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range status.Keys {
+	for _, k := range status.PendingBrowsers {
 		if k.KeyID == keys[1].reply.KeyID {
 			t.Fatal("an expired pending browser is still listed")
 		}

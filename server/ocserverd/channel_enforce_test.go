@@ -3,11 +3,13 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
 	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -106,7 +108,7 @@ func newJoinedStation(t *testing.T) joinedStation {
 func newJoinedStationAtDefaultRecheck(t *testing.T) joinedStation {
 	t.Helper()
 	st := newEnforceStack(t)
-	st.api.channelID = testChannelIdentity(t)
+	st.api.channelID = testChannelIdentityIn(t, filepath.Dir(st.dbPath))
 	st.api.channel = newChannelGateway(st.api)
 	st.api.channel.start(context.Background())
 	t.Cleanup(st.api.channel.close)
@@ -221,8 +223,14 @@ func (js joinedStation) putAdminAgent(t *testing.T, id string) string {
 const loginProtectionPath = "/api/auth/login-protection"
 
 const (
-	cliOnOutput  = "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n"
-	cliOffOutput = "[ocserverd] channel-enforce: off — direct connections are accepted again alongside the encrypted channel\n"
+	cliOnOutput = "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
+		cliOnOthersLine
+	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); a member started again on a machine that has joined connects through the encrypted channel\n"
+	// The status lines also name the station's key: the fixed test identity.
+	hostCLIFingerprintLine = "[ocserverd] channel-enforce: server key fingerprint (SHA-256): " + testServerFingerprint + "\n"
+	cliStatusOff           = "[ocserverd] channel-enforce: off\n" + hostCLIFingerprintLine
+	cliStatusOn            = "[ocserverd] channel-enforce: on\n" + hostCLIFingerprintLine
+	cliOffOutput           = "[ocserverd] channel-enforce: off — direct connections are accepted again alongside the encrypted channel\n"
 
 	invalidTokenBody = `{"error":{"code":"unauthorized","message":"invalid token"}}`
 	ownerOnlyBody    = `{"error":{"code":"forbidden","message":"principal not permitted"}}`
@@ -237,7 +245,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		if code != http.StatusConflict || body != want {
 			t.Fatalf("direct enforce-on: want 409 %s, got %d %s", want, code, body)
 		}
-		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: off\n" {
+		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Fatalf("host status after a refused switch-on: got %q", out)
 		}
 	})
@@ -270,7 +278,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, res.Token, ""); code != http.StatusOK {
 			t.Errorf("the returned token through the channel: want 200, got %d %s", code, body)
 		}
-		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: on\n" {
+		if out := js.hostCLI(t); out != cliStatusOn {
 			t.Errorf("host status: got %q", out)
 		}
 	})
@@ -285,7 +293,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		if code, body := js.call(t, "GET", "/api/members", tok); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("direct request after a second press: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
-		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: on\n" {
+		if out := js.hostCLI(t); out != cliStatusOn {
 			t.Errorf("host status after a second press: got %q", out)
 		}
 	})
@@ -296,7 +304,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", admin, ""); code != http.StatusForbidden || body != ownerOnlyBody {
 			t.Errorf("admin agent: want 403 %s, got %d %s", ownerOnlyBody, code, body)
 		}
-		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: off\n" {
+		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status: got %q", out)
 		}
 	})
@@ -514,7 +522,7 @@ func TestCmdChannelEnforce(t *testing.T) {
 		if code, body := js.call(t, "GET", loginProtectionPath, js.signInDirect(t)); code != http.StatusOK {
 			t.Errorf("a direct sign-in after off: want 200, got %d %s", code, body)
 		}
-		if out := js.hostCLI(t); out != "[ocserverd] channel-enforce: off\n" {
+		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status after off: got %q", out)
 		}
 	})
@@ -539,13 +547,50 @@ func TestCmdChannelEnforce(t *testing.T) {
 		}
 	})
 
+	t.Run("on does not wait for the migration and prints the machines it cuts off and the members on them", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		want := "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
+			"[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines › Install):\n" +
+			"[ocserverd]   m-marked: key conflict\n" +
+			"[ocserverd]   m-unjoined: not joined\n" +
+			"[ocserverd] channel-enforce: these members run on them and are cut off with them:\n" +
+			"[ocserverd]   Bo (a-bo), on m-unjoined\n" +
+			cliOnOthersLine
+		if out := ms.hostCLI(t, "on"); out != want {
+			t.Fatalf("channel-enforce on:\nwant %q\ngot  %q", want, out)
+		}
+		if out := ms.hostCLI(t); out != cliStatusOn {
+			t.Errorf("host status after on: got %q", out)
+		}
+	})
+
+	t.Run("the status says when the server key file is not there", func(t *testing.T) {
+		js := newJoinedStation(t)
+		dir, err := filepath.EvalSymlinks(filepath.Dir(js.dbPath))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, channelIdentityFileName)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		want := "[ocserverd] channel-enforce: off\n" +
+			"[ocserverd] channel-enforce: server key fingerprint: none — " + path + " is not there; the server creates it when it starts while no machine or browser has joined\n"
+		if out := js.hostCLI(t); out != want {
+			t.Errorf("status without the key file:\nwant %q\ngot  %q", want, out)
+		}
+	})
+
 	t.Run("help says what on and off do and which station", func(t *testing.T) {
 		const want = `usage: ocserverd channel-enforce [on | off]
-  (no argument)  show whether enforce mode is on
+  (no argument)  show whether enforce mode is on, and the fingerprint of the
+                 server's encrypted-channel key (compare it with what a browser
+                 or machine reports when it refuses the server)
   on             accept only the encrypted channel: every credential issued before
                  now stops working and non-channel connections, including open
-                 event streams, are refused (share links keep working); the
-                 console can do this too
+                 event streams, are refused (share links keep working). Unlike the
+                 console, it does not wait until every machine and member has
+                 moved to the channel: it prints what it cuts off
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
@@ -646,26 +691,30 @@ func channelStreamClient(t *testing.T, stationURL string, seed byte, pinnedSPKI 
 }
 
 func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
-	streamsBeforeOn := func(t *testing.T, js joinedStation, owner string) (direct, agent, viaChannel eventStream) {
+	// a-legacy, an agent on a direct stream, only where the switch does not
+	// wait for the migration: the host CLI.
+	streamsBeforeOn := func(t *testing.T, js joinedStation, owner string, withAgent bool) (direct, agent, viaChannel eventStream) {
 		t.Helper()
 		putTestMember(t, js.api, Member{ID: "a-legacy", Name: "a-legacy", Kind: KindStaff, Effort: "medium",
 			DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
-		agentTok, err := js.api.mintAgentToken("a-legacy", "", 3600)
-		if err != nil {
-			t.Fatal(err)
-		}
 		direct = openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", owner)
-		agent = openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", agentTok)
-		viaChannel = openEventStream(t, channelStreamClient(t, js.srv.URL, 0x21, js.api.channelID.spki), "https://station/api/events", owner)
-		for !js.api.hub.IsOnline("a-legacy") {
-			time.Sleep(10 * time.Millisecond)
+		if withAgent {
+			agentTok, err := js.api.mintAgentToken("a-legacy", "", 3600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			agent = openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", agentTok)
+			awaitOnline(t, js.api, "a-legacy")
 		}
+		viaChannel = openEventStream(t, channelStreamClient(t, js.srv.URL, 0x21, js.api.channelID.spki), "https://station/api/events", owner)
 		return direct, agent, viaChannel
 	}
-	checkAfterOn := func(t *testing.T, js joinedStation, fresh string, direct, agent, viaChannel eventStream) {
+	checkAfterOn := func(t *testing.T, js joinedStation, fresh string, direct, agent, viaChannel eventStream, withAgent bool) {
 		t.Helper()
 		directLines := direct.awaitClose(t, 5*time.Second)
-		agent.awaitClose(t, 5*time.Second)
+		if withAgent {
+			agent.awaitClose(t, 5*time.Second)
+		}
 		code, body := channelCall(t, js.browser, "POST", "/api/chat", fresh, `{"to":"a-legacy","body":"said after enforce mode went on"}`)
 		var receipt struct {
 			ID string `json:"id"`
@@ -687,45 +736,43 @@ func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
 	t.Run("turned on from the console", func(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
-		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
+		direct, agent, viaChannel := streamsBeforeOn(t, js, owner, false)
 		fresh := js.turnOnThroughChannel(t, owner)
-		checkAfterOn(t, js, fresh, direct, agent, viaChannel)
+		checkAfterOn(t, js, fresh, direct, agent, viaChannel, false)
 	})
 
 	t.Run("turned on by the host CLI", func(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
-		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
+		direct, agent, viaChannel := streamsBeforeOn(t, js, owner, true)
 		js.hostCLI(t, "on")
 		// Any request lets the serve notice the switch.
 		if code, body := js.call(t, "GET", "/api/members", owner); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Fatalf("direct after on: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
-		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel)
+		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel, true)
 	})
 
 	t.Run("turned on by the host CLI with no request after it", func(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
-		direct, agent, viaChannel := streamsBeforeOn(t, js, owner)
+		direct, agent, viaChannel := streamsBeforeOn(t, js, owner, true)
 		js.hostCLI(t, "on")
 		direct.awaitClose(t, 5*time.Second)
 		agent.awaitClose(t, 5*time.Second)
-		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel)
+		checkAfterOn(t, js, js.signInThroughChannel(t), direct, agent, viaChannel, true)
 	})
 
 	t.Run("a cut warden stream ends like any disconnect: its standing uninstall is consumed", func(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
 		warden := openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", putTestWarden(t, js.api, "m-direct"))
-		for !js.api.hub.IsOnline("m-direct") {
-			time.Sleep(10 * time.Millisecond)
-		}
+		awaitOnline(t, js.api, "m-direct")
 		if code, body := js.call(t, "POST", "/api/machines/m-direct/uninstall", owner); code != http.StatusOK {
 			t.Fatalf("uninstall: want 200, got %d %s", code, body)
 		}
 		apiTestWantDesiredState(t, js.dal, "m-direct", DesiredStateUninstall)
-		js.turnOnThroughChannel(t, owner)
+		js.hostCLI(t, "on")
 		warden.awaitClose(t, 5*time.Second)
 		deadline := time.Now().Add(5 * time.Second)
 		for m, _ := js.dal.GetMember("m-direct"); m != nil && m.DesiredState == DesiredStateUninstall && time.Now().Before(deadline); m, _ = js.dal.GetMember("m-direct") {
@@ -737,155 +784,136 @@ func TestChannelEnforceCutsDirectEventStreams(t *testing.T) {
 
 var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 
-// statusWithoutTimes is the status body with the key timestamps blanked: they
-// are the wall clock at registration and first use.
-func statusWithoutTimes(t *testing.T, body string) string {
-	t.Helper()
-	var st channelStatusDTO
-	if err := json.Unmarshal([]byte(body), &st); err != nil {
-		t.Fatalf("decode %s: %v", body, err)
-	}
-	for i := range st.Keys {
-		st.Keys[i].CreatedTS = 0
-		st.Keys[i].LastSeenTS = nil
-	}
-	out, err := json.Marshal(st)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(out)
+// The SHA-256 of the fixed test identity's SPKI, computed with openssl
+// outside this code.
+const testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
+
+// statusOf is GET /api/channel/status on a station whose migration is
+// complete, with pending as its waiting browsers.
+func statusOf(enforce bool, machines, pending string) string {
+	return `{"enforce":` + fmt.Sprint(enforce) + `,"channel_available":true,"migration_complete":true,"unmigrated_machines":[],` +
+		`"unmigrated_members":[],"machines":[` + machines + `],"pending_browsers":` + pending + `}`
 }
 
-const (
-	testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
-	// sha256 of the SPKI of the Ed25519 keys whose seed is 32 bytes of 0x21 /
-	// 0x22, computed with openssl outside this code.
-	testBrowserFingerprint21 = "aae257fc4d984235acb8289097669ef4391af74323316633d65ab02d1ef2eb25"
-	testBrowserFingerprint22 = "744f36cca67eb1912cb282e08e86bd2fe0d09004a28cf6e7c6bd56cdd6bf65aa"
-	// The P-256 keys whose private scalar is 32 bytes of 0x31 / 0x35 / 0x37, the same way.
-	testMachineFingerprint31 = "9464c43c42aebfebabf70ac3cb0b245123ce8d43bcbb9d53698d489ba50012e4"
-	testMachineFingerprint35 = "ec07384c3a254d029f36dbf66da4e6e5fe9f7e14aa99413164002e8621c667fc"
-	testMachineFingerprint37 = "e1c7f603d77eb1eb693916bf62346ebaa6ef6dda17d02014dac9239760a32d93"
-)
+const serverHostNotJoined = `{"machine_id":"m-server-self","state":"not_joined"}`
 
-func TestHandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(t *testing.T) {
-	t.Run("the removed key no longer opens the channel", func(t *testing.T) {
+// pendingBrowser joins a browser by password on a password-join station and
+// returns its key and the join's result.
+func pendingBrowser(t *testing.T, st enforceStack) (*ecdsa.PrivateKey, joinResult) {
+	t.Helper()
+	key, spki := newJoinBrowserKey(t)
+	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
+	if r.stage != "ok" || r.reply.Status != channelKeyStatusPending {
+		t.Fatalf("password join: stopped at %s: %d %s", r.stage, r.status, r.body)
+	}
+	return key, r
+}
+
+func TestHandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(t *testing.T) {
+	t.Run("a browser waiting for approval is rejected: it leaves the list, its key is revoked and the channel refuses it", func(t *testing.T) {
+		st := passwordJoinStack(t)
+		loginForRecord(t, st)
+		key, r := pendingBrowser(t, st)
+		code, body := postDirect(t, st, "/api/channel/keys/"+r.reply.KeyID+"/reject", st.ownerToken(t), "")
+		if want := statusOf(false, serverHostNotJoined, `[]`); code != http.StatusOK || body != want {
+			t.Fatalf("reject: want 200 %s, got %d %s", want, code, body)
+		}
+		if k, err := st.dal.GetChannelClientKey(r.reply.KeyID); err != nil || k == nil || k.Status != channelKeyStatusRevoked {
+			t.Errorf("the rejected key: want revoked, got %+v %v", k, err)
+		}
+		if resp, body, err := channelDo(t, channelClient(t, st.srv.URL, key, st.api.channelID.spki), "GET", "/api/channel/join/status", ""); err == nil ||
+			err.Error() != `Get "https://station/api/channel/join/status": remote error: tls: bad certificate` {
+			t.Errorf("the rejected browser through the channel: want the bad-certificate alert, got %v %v %s", resp, err, body)
+		}
+	})
+
+	t.Run("a joined browser or a machine cannot be rejected and stays joined", func(t *testing.T) {
 		js := newJoinedStation(t)
 		owner := js.signInDirect(t)
-		second := js.joinBrowser(t, owner, 0x22)
-		secondClient := js.channelClientFor(t, 0x22)
-		if code, body := channelCall(t, secondClient, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
-			t.Fatalf("second browser before removal: want 200, got %d %s", code, body)
-		}
-		code, body := js.call(t, "POST", "/api/channel/keys/"+second+"/remove", owner)
-		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint22 + `","key_id":"` + second + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"revoked"}` +
-			`],"machines":[{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
-		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
-			t.Fatalf("remove: want 200 %s, got %d %s", want, code, body)
-		}
-		resp, refused, err := channelDo(t, secondClient, "GET", loginProtectionPath, owner)
-		wantRefused := `{"error":{"code":"forbidden","message":"channel client key refused: client key ` + second + ` is revoked"}}`
-		if err != nil {
-			t.Errorf("removed key through the channel: want 403 %s, got %v", wantRefused, err)
-		} else if resp.StatusCode != http.StatusForbidden || refused != wantRefused {
-			t.Errorf("removed key through the channel: want 403 %s, got %d %s", wantRefused, resp.StatusCode, refused)
+		putTestWarden(t, js.api, "m-box")
+		machineKey := registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
+		for _, c := range []struct{ id, msg string }{
+			{js.browserKeyID, "only a browser waiting for approval can be rejected; this key is browser, active"},
+			{machineKey.ID, "only a browser waiting for approval can be rejected; this key is machine, active"},
+		} {
+			if code, body := js.call(t, "POST", "/api/channel/keys/"+c.id+"/reject", owner); code != http.StatusConflict || body != conflictBody(c.msg) {
+				t.Errorf("reject %s: want 409 %s, got %d %s", c.id, conflictBody(c.msg), code, body)
+			}
 		}
 		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
-			t.Errorf("the other browser after the removal: want 200, got %d %s", code, body)
+			t.Errorf("the browser after the refused reject: want 200, got %d %s", code, body)
+		}
+		if k, err := js.dal.GetChannelClientKey(machineKey.ID); err != nil || k == nil || k.Status != channelKeyStatusActive {
+			t.Errorf("m-box's key after the refused reject: want active, got %+v %v", k, err)
 		}
 	})
 
 	t.Run("an unknown key is 404", func(t *testing.T) {
 		js := newJoinedStation(t)
-		code, body := js.call(t, "POST", "/api/channel/keys/ck-000000000000/remove", js.signInDirect(t))
+		code, body := js.call(t, "POST", "/api/channel/keys/ck-000000000000/reject", js.signInDirect(t))
 		if want := `{"error":{"code":"not_found","message":"no channel client key ck-000000000000"}}`; code != http.StatusNotFound || body != want {
-			t.Errorf("remove unknown key: want 404 %s, got %d %s", want, code, body)
+			t.Errorf("reject unknown key: want 404 %s, got %d %s", want, code, body)
 		}
 	})
 
-	t.Run("an admin agent cannot remove a key", func(t *testing.T) {
-		js := newJoinedStation(t)
-		admin := js.putAdminAgent(t, "a-admin")
-		if code, body := js.call(t, "POST", "/api/channel/keys/"+js.browserKeyID+"/remove", admin); code != http.StatusForbidden || body != ownerOnlyBody {
+	t.Run("an admin agent cannot reject", func(t *testing.T) {
+		st := passwordJoinStack(t)
+		loginForRecord(t, st)
+		_, r := pendingBrowser(t, st)
+		admin, err := st.api.mintAgentToken(seedMiraID, "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code, body := postDirect(t, st, "/api/channel/keys/"+r.reply.KeyID+"/reject", admin, ""); code != http.StatusForbidden || body != ownerOnlyBody {
 			t.Errorf("admin agent: want 403 %s, got %d %s", ownerOnlyBody, code, body)
 		}
-		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, js.signInDirect(t), ""); code != http.StatusOK {
-			t.Errorf("the browser after the refused removal: want 200, got %d %s", code, body)
+		if k, err := st.dal.GetChannelClientKey(r.reply.KeyID); err != nil || k == nil || k.Status != channelKeyStatusPending {
+			t.Errorf("the key after the refused reject: want pending, got %+v %v", k, err)
 		}
 	})
 }
 
-// legacyStation has one member online through a joined machine's channel key
-// and one online on a direct connection.
-func legacyStation(t *testing.T) (joinedStation, string) {
+// openCancelableStream is openEventStream with the client's hang-up.
+func openCancelableStream(t *testing.T, c *http.Client, url, token string) (eventStream, context.CancelFunc) {
 	t.Helper()
-	js := newJoinedStation(t)
-	putTestWarden(t, js.api, "m-joined")
-	machineKey := testP256Key(t, 0x31)
-	machineKeyID := registerTestMachineKey(t, js.api, "m-joined", machineKey).ID
-	for _, id := range []string{"a-direct", "a-channel"} {
-		putTestMember(t, js.api, Member{ID: id, Name: id, Kind: KindStaff, Effort: "medium",
-			DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
-	}
-	direct, err := js.api.mintAgentToken("a-direct", "", 3600)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	req, _ := http.NewRequestWithContext(ctx, "GET", url, nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := c.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
-	viaChannel, err := js.api.mintAgentToken("a-channel", "m-joined", 3600)
-	if err != nil {
-		t.Fatal(err)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("open %s: want 200, got %d", url, resp.StatusCode)
 	}
-	openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", direct)
-	conf := channelTLSConfig(t, machineKey, js.api.channelID.spki)
-	tr := &http.Transport{DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return channelDial(ctx, js.srv.URL, conf)
-	}}
-	t.Cleanup(tr.CloseIdleConnections)
-	openEventStream(t, &http.Client{Transport: tr}, "https://station/api/events", viaChannel)
-	for !js.api.hub.IsOnline("a-direct") || !js.api.hub.IsOnline("a-channel") {
-		time.Sleep(10 * time.Millisecond)
-	}
-	return js, machineKeyID
-}
-
-func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
-	t.Run("lists the members whose live connection is direct", func(t *testing.T) {
-		js, machineKeyID := legacyStation(t)
-		code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), "")
-		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint31 + `","key_id":"` + machineKeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-joined","status":"active"}` +
-			`],"machines":[{"machine_id":"m-joined","state":"joined"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":["a-direct"]}`
-		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
-			t.Errorf("status: want 200 %s, got %d %s", want, code, body)
+	es := eventStream{lines: make(chan string, 256)}
+	go func() {
+		defer close(es.lines)
+		defer resp.Body.Close()
+		sc := bufio.NewScanner(resp.Body)
+		for sc.Scan() {
+			es.lines <- sc.Text()
 		}
-	})
+	}()
+	return es, cancel
 }
 
-// cutOffStation has, on direct connections: Ada on a joined machine, the
-// assistant on the same machine, Gus on a machine with a live key that another
-// key tried to register for (marked red), Bo and his machine's warden on a
-// machine that has not joined, Dee on the server host, which has not joined
-// either (or whose key the Owner removed: serverHostKeyRemoved), and Eve and
-// Fay, being stopped, on the joined and the unjoined machine; the outsource
-// workers Kit and Lin on the joined and the unjoined machine and Moe, being
-// stopped, on the joined one; and Cy through the channel. ownerEvents is the Owner's event stream through the channel.
-type cutOffFixture struct {
+// migrationStation has, besides the seeded server host whose warden never
+// connected: m-joined ("Studio Mac") with a key and Cy on it through the
+// channel; m-unjoined, whose warden is connected directly without a key, and
+// Bo on it directly; m-marked, joined but marked red by a second key; Ada
+// directly on m-joined; Eve, being stopped, directly on m-joined; and m-fresh,
+// added but never installed. hangUp ends Ada's and Bo's direct streams.
+type migrationStation struct {
 	joinedStation
-	ownerEvents eventStream
+	machineKey *ecdsa.PrivateKey
+	hangUp     map[string]context.CancelFunc
 }
 
-func cutOffStation(t *testing.T, serverHostKeyRemoved bool) cutOffFixture {
+func newMigrationStation(t *testing.T) migrationStation {
 	t.Helper()
 	js := newJoinedStation(t)
-	mira, err := js.dal.GetMember(seedMiraID)
-	if err != nil || mira == nil {
-		t.Fatalf("seeded assistant: %+v %v", mira, err)
-	}
-	mira.DesiredState = DesiredStateOnline
-	putTestMember(t, js.api, *mira)
 	putTestWarden(t, js.api, "m-joined")
 	if err := js.dal.PutMachineAlias(MachineAlias{MachineID: "m-joined", DisplayName: "Studio Mac"}); err != nil {
 		t.Fatal(err)
@@ -897,54 +925,138 @@ func cutOffStation(t *testing.T, serverHostKeyRemoved bool) cutOffFixture {
 	if code, body := registerChannelKey(t, js.api, marked, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x33).Public())+`"}`); code != http.StatusConflict {
 		t.Fatalf("a second key for m-marked: want 409, got %d %s", code, body)
 	}
-	if serverHostKeyRemoved {
-		removeTestChannelKey(t, js.api, registerTestMachineKey(t, js.api, ServerSelfHost, testP256Key(t, 0x34)).ID)
+	putTestWarden(t, js.api, "m-fresh")
+	unjoined := putTestWarden(t, js.api, "m-unjoined")
+	for _, m := range []struct{ id, name, machine string }{{"a-ada", "Ada", "m-joined"}, {"a-bo", "Bo", "m-unjoined"}, {"a-cy", "Cy", "m-joined"}} {
+		putTestMember(t, js.api, Member{ID: m.id, Name: m.name, Kind: KindStaff, Effort: "medium",
+			DesiredState: DesiredStateOnline, DesiredMachineID: m.machine, RosterStatus: RosterStatusActive})
 	}
-	unjoinedWarden := putTestWarden(t, js.api, "m-unjoined")
-	for id, name := range map[string]string{"a-ada": "Ada", "a-bo": "Bo", "a-cy": "Cy", "a-dee": "Dee", "a-gus": "Gus"} {
-		putTestMember(t, js.api, Member{ID: id, Name: name, Kind: KindStaff, Effort: "medium",
-			DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
-	}
-	for id, name := range map[string]string{"a-eve": "Eve", "a-fay": "Fay"} {
-		putTestMember(t, js.api, Member{ID: id, Name: name, Kind: KindStaff, Effort: "medium",
-			DesiredState: DesiredStateOffline, StoppingSince: nowSecs(), RosterStatus: RosterStatusActive})
-	}
-	for _, w := range []OutsourceWorker{
-		{ID: "ow-00000000000a", Codename: "Kit", DesiredState: DesiredStateOnline},
-		{ID: "ow-00000000000b", Codename: "Lin", DesiredState: DesiredStateOnline},
-		{ID: "ow-00000000000c", Codename: "Moe", DesiredState: DesiredStateOffline, StoppingSince: nowSecs()},
-	} {
-		w.TaskID, w.Status, w.Runtime, w.Model, w.Effort = "T-1", WorkerStatusActive, "claude", "sonnet", "medium"
-		putWorkerFixture(t, js.api, w)
-	}
-	for _, c := range []struct{ id, machine string }{{"a-ada", "m-joined"}, {seedMiraID, "m-joined"}, {"a-gus", "m-marked"},
-		{"a-bo", "m-unjoined"}, {"a-dee", ServerSelfHost}, {"a-eve", "m-joined"}, {"a-fay", "m-unjoined"},
-		{"ow-00000000000a", "m-joined"}, {"ow-00000000000b", "m-unjoined"}, {"ow-00000000000c", "m-joined"}} {
+	putTestMember(t, js.api, Member{ID: "a-eve", Name: "Eve", Kind: KindStaff, Effort: "medium",
+		DesiredState: DesiredStateOffline, DesiredMachineID: "m-joined", StoppingSince: nowSecs(), RosterStatus: RosterStatusActive})
+	ms := migrationStation{joinedStation: js, machineKey: machineKey, hangUp: map[string]context.CancelFunc{}}
+	for _, c := range []struct{ id, machine string }{{"a-ada", "m-joined"}, {"a-bo", "m-unjoined"}, {"a-eve", "m-joined"}} {
 		tok, err := js.api.mintAgentToken(c.id, c.machine, 3600)
 		if err != nil {
 			t.Fatal(err)
 		}
-		openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", tok)
+		_, ms.hangUp[c.id] = openCancelableStream(t, http.DefaultClient, js.srv.URL+"/api/events", tok)
 	}
-	openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", unjoinedWarden)
-	cy, err := js.api.mintAgentToken("a-cy", "m-joined", 3600)
+	openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", unjoined)
+	ms.throughChannel(t, "a-cy")
+	for _, id := range []string{"a-ada", "a-bo", "a-cy", "a-eve", "m-unjoined"} {
+		awaitOnline(t, js.api, id)
+	}
+	return ms
+}
+
+// throughChannel connects the member's event stream through m-joined's
+// channel, as a member started on that machine does.
+func (ms migrationStation) throughChannel(t *testing.T, id string) {
+	t.Helper()
+	tok, err := ms.api.mintAgentToken(id, "m-joined", 3600)
 	if err != nil {
 		t.Fatal(err)
 	}
-	conf := channelTLSConfig(t, machineKey, js.api.channelID.spki)
-	tr := &http.Transport{DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return channelDial(ctx, js.srv.URL, conf)
-	}}
-	t.Cleanup(tr.CloseIdleConnections)
-	openEventStream(t, &http.Client{Transport: tr}, "https://station/api/events", cy)
-	for _, id := range []string{"a-ada", seedMiraID, "a-gus", "a-bo", "a-dee", "a-eve", "a-fay", "m-unjoined", "a-cy",
-		"ow-00000000000a", "ow-00000000000b", "ow-00000000000c"} {
-		for !js.api.hub.IsOnline(id) {
-			time.Sleep(10 * time.Millisecond)
+	openEventStream(t, machineStreamClient(t, ms.srv.URL, ms.machineKey, ms.api.channelID.spki), "https://station/api/events", tok)
+}
+
+// moveAdaAndBo: Ada's session is restarted through the channel, and Bo's
+// machine is deleted after Bo went offline; m-marked is deleted too.
+func (ms migrationStation) finishMigration(t *testing.T, owner string) {
+	t.Helper()
+	ms.hangUp["a-ada"]()
+	awaitOffline(t, ms.api, "a-ada")
+	ms.throughChannel(t, "a-ada")
+	awaitOnline(t, ms.api, "a-ada")
+	ms.hangUp["a-bo"]()
+	awaitOffline(t, ms.api, "a-bo")
+	for _, id := range []string{"m-unjoined", "m-marked"} {
+		if code, body := channelCall(t, ms.browser, "DELETE", "/api/machines/"+id, owner, ""); code != http.StatusOK {
+			t.Fatalf("delete %s: want 200, got %d %s", id, code, body)
 		}
 	}
-	owner := openEventStream(t, channelStreamClient(t, js.srv.URL, 0x21, js.api.channelID.spki), "https://station/api/events", js.signInDirect(t))
-	return cutOffFixture{joinedStation: js, ownerEvents: owner}
+}
+
+const (
+	migrationMachines = `[{"machine_id":"m-fresh","state":"not_joined"},{"machine_id":"m-joined","state":"joined"},` +
+		`{"machine_id":"m-marked","state":"conflict"},{"machine_id":"m-server-self","state":"not_joined"},` +
+		`{"machine_id":"m-unjoined","state":"not_joined"}]`
+	migrationIncomplete = `{"enforce":false,"channel_available":true,"migration_complete":false,` +
+		`"unmigrated_machines":[{"machine_id":"m-marked","name":"m-marked","reason":"conflict"},{"machine_id":"m-unjoined","name":"m-unjoined","reason":"not_joined"}],` +
+		`"unmigrated_members":[{"member_id":"a-ada","name":"Ada"},{"member_id":"a-bo","name":"Bo"}],` +
+		`"machines":` + migrationMachines + `,"pending_browsers":[]}`
+	migratedMachines = `{"machine_id":"m-fresh","state":"not_joined"},{"machine_id":"m-joined","state":"joined"},` + serverHostNotJoined
+)
+
+func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
+	t.Run("lists what has not moved to the channel, the same for the Owner and an admin agent", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		for name, tok := range map[string]string{"owner": ms.signInDirect(t), "admin agent": ms.putAdminAgent(t, "a-admin")} {
+			if code, body := channelCall(t, ms.browser, "GET", "/api/channel/status", tok, ""); code != http.StatusOK || body != migrationIncomplete {
+				t.Errorf("%s: want 200 %s, got %d %s", name, migrationIncomplete, code, body)
+			}
+		}
+	})
+
+	t.Run("after the moves the migration is complete", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		owner := ms.signInDirect(t)
+		ms.finishMigration(t, owner)
+		if code, body := channelCall(t, ms.browser, "GET", "/api/channel/status", owner, ""); code != http.StatusOK || body != statusOf(false, migratedMachines, `[]`) {
+			t.Errorf("status: want 200 %s, got %d %s", statusOf(false, migratedMachines, `[]`), code, body)
+		}
+	})
+
+	t.Run("a browser waiting for approval is listed with its code for the Owner only", func(t *testing.T) {
+		st := passwordJoinStack(t)
+		loginForRecord(t, st)
+		_, r := pendingBrowser(t, st)
+		admin, err := st.api.mintAgentToken(seedMiraID, "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct{ name, token, pending string }{
+			{"owner", st.ownerToken(t), `[{"key_id":"` + r.reply.KeyID + `","label":"test browser","confirmation_code":"` + r.localCode + `"}]`},
+			{"admin agent", admin, `[]`},
+		} {
+			code, body := st.call(t, "GET", "/api/channel/status", c.token)
+			if want := statusOf(false, serverHostNotJoined, c.pending); code != http.StatusOK || body != want {
+				t.Errorf("%s: want 200 %s, got %d %s", c.name, want, code, body)
+			}
+		}
+	})
+}
+
+func TestChannelEnforceWaitsForTheMigration(t *testing.T) {
+	t.Run("refused while something has not moved; the message names it and enforce stays off", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		code, body := channelCall(t, ms.browser, "POST", "/api/channel/enforce", ms.signInDirect(t), "")
+		want := conflictBody("enforce mode can be turned on once everything has moved to the encrypted channel; not yet: " +
+			"machines that have not joined: m-marked (m-marked, key conflict), m-unjoined (m-unjoined, not joined); " +
+			"members still on the old direct connection: Ada (a-ada), Bo (a-bo)")
+		if code != http.StatusConflict || body != want {
+			t.Fatalf("enforce on: want 409 %s, got %d %s", want, code, body)
+		}
+		if out := ms.hostCLI(t); out != cliStatusOff {
+			t.Errorf("host status after the refusal: got %q", out)
+		}
+	})
+
+	t.Run("once everything has moved it turns on; a machine whose warden never connected does not hold it back", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		owner := ms.signInDirect(t)
+		ms.finishMigration(t, owner)
+		ms.turnOnThroughChannel(t, owner)
+		if out := ms.hostCLI(t); out != cliStatusOn {
+			t.Errorf("host status: got %q", out)
+		}
+	})
+}
+
+// askAssistant presses "ask the assistant" as the Owner.
+func askAssistant(t *testing.T, js joinedStation, owner string) (int, string) {
+	t.Helper()
+	return channelCall(t, js.browser, "POST", "/api/channel/migration/ask-assistant", owner, "")
 }
 
 type assistantNotice struct {
@@ -977,109 +1089,130 @@ func systemMessagesToAssistant(t *testing.T, js joinedStation, owner string) []a
 	return out
 }
 
-// awaitNotice waits for the chat event the notice publishes once it is stored.
-func (f cutOffFixture) awaitNotice(t *testing.T) {
-	t.Helper()
-	f.ownerEvents.await(t, `"from":"system"`, 5*time.Second)
-}
+const migrationAskBody = "[OffiCraft system notice]\n\n" +
+	"The Owner wants this station to accept only the encrypted channel. That can be turned on once everything has moved " +
+	"to the encrypted channel, and what is listed below has not moved yet. Please help the Owner finish.\n\n" +
+	"These members are online but still connected the old, unencrypted way:\n" +
+	"- Ada (a-ada), on Studio Mac (m-joined)\n" +
+	"- Bo (a-bo), on m-unjoined\n\n" +
+	"For each of them, call refocus_member with its id: the member starts a new session, and the new session connects " +
+	"through the encrypted channel by itself. A member on a machine listed below can move only once that machine has " +
+	"joined, so refocus it after the machine is online again.\n\n" +
+	"These machines have not joined the encrypted channel:\n" +
+	"- m-marked: key conflict (marked red on the machines page)\n" +
+	"- m-unjoined: not joined yet\n\n" +
+	"A machine joins when its warden is installed again with a new install command, and only the Owner can do that: " +
+	"ask the Owner to open Monitor › Machines, choose Install for the machine, and run the command shown there on that " +
+	"machine. If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu). " +
+	"Call list_machines to see when a machine is online again.\n\n" +
+	"When everything listed here is done, tell the Owner that the encrypted channel can now be turned on: " +
+	"Account security › Encrypted channel."
 
-const (
-	cutOffNoticeHead = "[OffiCraft system notice]\n\n" +
-		"Enforce mode of the encrypted channel has just been turned on: this station now accepts only requests that come " +
-		"through the encrypted channel. The members below were still connected the old direct way, so they have been cut " +
-		"off: they cannot reach the station, and messages and refocus requests do not reach them. A member that is started " +
-		"again connects through the encrypted channel by itself. Please get them started again.\n\n" +
-		"Start these members again:\n" +
-		"- Ada (a-ada), on Studio Mac (m-joined)\n" +
-		"- Gus (a-gus), on m-marked\n" +
-		"- Mira (mira), on Studio Mac (m-joined)\n" +
-		"- Kit (ow-00000000000a), on Studio Mac (m-joined)\n\n" +
-		"For each of them, call get_member first: if it is online, it has already been started again, so leave it. " +
-		"Otherwise call activate_member with its id: the station stops the member's old session on its machine and starts " +
-		"a new one. Do not use refocus_member or accelerated_stop_member: they reach a member only through the connection " +
-		"that was cut. Do not use force_stop_member: it stops the member and leaves it down. If a member is still not " +
-		"online about ten minutes after activate_member, tell the Owner.\n\n" +
-		"These members run on a machine that has not joined the encrypted channel, so do not start them again: that " +
-		"machine's warden cannot reach the station either, and a start would not arrive.\n" +
-		"- Bo (a-bo), on m-unjoined\n" +
-		"- Dee (a-dee), on This server (m-server-self)\n" +
-		"- Lin (ow-00000000000b), on m-unjoined\n\n" +
-		"A machine joins when its warden is reinstalled with a new install command, which only the Owner can generate: " +
-		"ask the Owner to reinstall the warden on each machine named here."
-	cutOffNoticeServerHostException = " The station's own machine (m-server-self) is the exception: " +
-		"install_warden_on_server_host reinstalls its warden and joins it, and you can call it yourself."
-	cutOffNoticeTail = " Call list_machines to see whether a machine is online again. Once it is, for each of its members " +
-		"listed here, call get_member first: if it is online, it has already been started again, so leave it. Otherwise " +
-		"call activate_member with its id.\n\n" +
-		"You (mira) are on this list too: this message reaches you only once you are back on the encrypted channel, so " +
-		"there is nothing to do for yourself. Take care of the others."
-)
-
-func wantCutOffNotice(t *testing.T, got []assistantNotice, body string) {
-	t.Helper()
-	want := []assistantNotice{{
-		From: "system", To: "mira", Body: body,
-		Meta: map[string]any{"channel_enforce_cut_off": map[string]any{"member_ids": []any{"a-ada", "a-bo", "a-dee", "a-gus", "mira", "ow-00000000000a", "ow-00000000000b"}}},
-	}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("system messages to the assistant:\n got %#v\nwant %#v", got, want)
-	}
-}
-
-func TestChannelEnforceTellsTheAssistantWhoWasCutOff(t *testing.T) {
-	const notice = cutOffNoticeHead + cutOffNoticeServerHostException + cutOffNoticeTail
-
-	t.Run("turned on from the console: one message naming the cut-off members, none for a second press", func(t *testing.T) {
-		f := cutOffStation(t, false)
-		fresh := f.turnOnThroughChannel(t, f.signInDirect(t))
-		f.awaitNotice(t)
-		wantCutOffNotice(t, systemMessagesToAssistant(t, f.joinedStation, fresh), notice)
-		again := f.turnOnThroughChannel(t, fresh)
-		wantCutOffNotice(t, systemMessagesToAssistant(t, f.joinedStation, again), notice)
-	})
-
-	t.Run("turned on by the host CLI: the running serve sends it once, and none for a second on", func(t *testing.T) {
-		f := cutOffStation(t, false)
-		f.hostCLI(t, "on")
-		owner := f.signInThroughChannel(t)
-		f.awaitNotice(t)
-		wantCutOffNotice(t, systemMessagesToAssistant(t, f.joinedStation, owner), notice)
-		f.hostCLI(t, "on")
-		if code, body := channelCall(t, f.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
-			t.Fatalf("a token from before the second on: want 401 %s, got %d %s", invalidTokenBody, code, body)
+func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
+	t.Run("one message naming what has not moved; the same press again sends nothing until the list changes", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		owner := ms.signInDirect(t)
+		if code, body := askAssistant(t, ms.joinedStation, owner); code != http.StatusOK || body != `{"outcome":"sent"}` {
+			t.Fatalf("ask: want 200 {\"outcome\":\"sent\"}, got %d %s", code, body)
 		}
-		wantCutOffNotice(t, systemMessagesToAssistant(t, f.joinedStation, f.signInThroughChannel(t)), notice)
+		first := assistantNotice{From: "system", To: "mira", Body: migrationAskBody, Meta: map[string]any{
+			"channel_migration": map[string]any{"machine_ids": []any{"m-marked", "m-unjoined"}, "member_ids": []any{"a-ada", "a-bo"}}}}
+		if got := systemMessagesToAssistant(t, ms.joinedStation, owner); !reflect.DeepEqual(got, []assistantNotice{first}) {
+			t.Fatalf("system messages to the assistant:\n got %#v\nwant %#v", got, []assistantNotice{first})
+		}
+		if code, body := askAssistant(t, ms.joinedStation, owner); code != http.StatusOK || body != `{"outcome":"already_sent"}` {
+			t.Fatalf("ask again: want 200 {\"outcome\":\"already_sent\"}, got %d %s", code, body)
+		}
+		if got := systemMessagesToAssistant(t, ms.joinedStation, owner); len(got) != 1 {
+			t.Fatalf("after the second press: want still one system message, got %d", len(got))
+		}
+
+		ms.hangUp["a-ada"]()
+		awaitOffline(t, ms.api, "a-ada")
+		ms.throughChannel(t, "a-ada")
+		awaitOnline(t, ms.api, "a-ada")
+		if code, body := askAssistant(t, ms.joinedStation, owner); code != http.StatusOK || body != `{"outcome":"sent"}` {
+			t.Fatalf("ask after Ada moved: want 200 {\"outcome\":\"sent\"}, got %d %s", code, body)
+		}
+		got := systemMessagesToAssistant(t, ms.joinedStation, owner)
+		second := assistantNotice{From: "system", To: "mira", Body: strings.Replace(migrationAskBody, "- Ada (a-ada), on Studio Mac (m-joined)\n", "", 1),
+			Meta: map[string]any{"channel_migration": map[string]any{"machine_ids": []any{"m-marked", "m-unjoined"}, "member_ids": []any{"a-bo"}}}}
+		if len(got) != 2 || !reflect.DeepEqual(got[1], second) {
+			t.Errorf("system messages after the list changed:\n got %#v\nwant the first and then %#v", got, second)
+		}
 	})
 
-	t.Run("turned on by the host CLI and then from the console before the serve saw the switch: one message", func(t *testing.T) {
-		f := cutOffStation(t, false)
-		f.api.channelEnforce.recheck = time.Hour
-		owner := f.signInThroughChannel(t)
-		f.hostCLI(t, "on")
-		fresh := f.turnOnThroughChannel(t, owner)
-		f.awaitNotice(t)
-		wantCutOffNotice(t, systemMessagesToAssistant(t, f.joinedStation, fresh), notice)
-	})
-
-	t.Run("a server host whose key the Owner removed is the Owner's to reinstall, like any other machine", func(t *testing.T) {
-		f := cutOffStation(t, true)
-		fresh := f.turnOnThroughChannel(t, f.signInDirect(t))
-		f.awaitNotice(t)
-		wantCutOffNotice(t, systemMessagesToAssistant(t, f.joinedStation, fresh), cutOffNoticeHead+cutOffNoticeTail)
-	})
-
-	t.Run("with nobody on a direct connection there is no message", func(t *testing.T) {
+	t.Run("the server host can be reinstalled by the assistant, and the assistant restarts itself last", func(t *testing.T) {
 		js := newJoinedStation(t)
-		cy, err := js.api.mintAgentToken(seedMiraID, "", 3600)
+		owner := js.signInDirect(t)
+		selfTok, err := js.api.mintWardenToken(Member{ID: ServerSelfHost, Kind: KindWarden})
 		if err != nil {
 			t.Fatal(err)
 		}
-		openEventStream(t, channelStreamClient(t, js.srv.URL, 0x21, js.api.channelID.spki), "https://station/api/events", cy)
-		for !js.api.hub.IsOnline(seedMiraID) {
-			time.Sleep(10 * time.Millisecond)
+		openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", selfTok)
+		mira, err := js.dal.GetMember(seedMiraID)
+		if err != nil || mira == nil {
+			t.Fatalf("seeded assistant: %+v %v", mira, err)
 		}
-		fresh := js.turnOnThroughChannel(t, js.signInDirect(t))
-		if got := systemMessagesToAssistant(t, js, fresh); len(got) != 0 {
+		mira.DesiredState = DesiredStateOnline
+		putTestMember(t, js.api, *mira)
+		miraTok, err := js.api.mintAgentToken(seedMiraID, ServerSelfHost, 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", miraTok)
+		awaitOnline(t, js.api, seedMiraID)
+		if code, body := askAssistant(t, js, owner); code != http.StatusOK || body != `{"outcome":"sent"}` {
+			t.Fatalf("ask: want 200 {\"outcome\":\"sent\"}, got %d %s", code, body)
+		}
+		want := "[OffiCraft system notice]\n\n" +
+			"The Owner wants this station to accept only the encrypted channel. That can be turned on once everything has moved " +
+			"to the encrypted channel, and what is listed below has not moved yet. Please help the Owner finish.\n\n" +
+			"These machines have not joined the encrypted channel:\n" +
+			"- This server (m-server-self): not joined yet\n\n" +
+			"A machine joins when its warden is installed again with a new install command, and only the Owner can do that: " +
+			"ask the Owner to open Monitor › Machines, choose Install for the machine, and run the command shown there on that " +
+			"machine. If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu). " +
+			"The station's own machine (m-server-self) is the exception: you can call install_warden_on_server_host yourself " +
+			"to install it again. Call list_machines to see when a machine is online again.\n\n" +
+			"You (mira) are still connected the old way too: once the rest is done, call restart_self, and your new session " +
+			"connects through the encrypted channel.\n\n" +
+			"When everything listed here is done, tell the Owner that the encrypted channel can now be turned on: " +
+			"Account security › Encrypted channel."
+		got := systemMessagesToAssistant(t, js, owner)
+		if len(got) != 1 || got[0].Body != want {
+			t.Errorf("system message to the assistant:\n got %#v\nwant body %q", got, want)
+		}
+	})
+
+	t.Run("with everything moved it answers not_needed and sends nothing", func(t *testing.T) {
+		js := newJoinedStation(t)
+		owner := js.signInDirect(t)
+		if code, body := askAssistant(t, js, owner); code != http.StatusOK || body != `{"outcome":"not_needed"}` {
+			t.Fatalf("ask: want 200 {\"outcome\":\"not_needed\"}, got %d %s", code, body)
+		}
+		if got := systemMessagesToAssistant(t, js, owner); len(got) != 0 {
+			t.Errorf("system messages to the assistant: want none, got %#v", got)
+		}
+	})
+
+	t.Run("with no assistant on the roster it is a 409", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		owner := ms.signInDirect(t)
+		if code, body := channelCall(t, ms.browser, "DELETE", "/api/members/"+seedMiraID, owner, ""); code != http.StatusOK {
+			t.Fatalf("dismiss the assistant: %d %s", code, body)
+		}
+		if code, body := askAssistant(t, ms.joinedStation, owner); code != http.StatusConflict || body != conflictBody("there is no assistant (mira) on the roster to ask") {
+			t.Errorf("ask: want 409 %s, got %d %s", conflictBody("there is no assistant (mira) on the roster to ask"), code, body)
+		}
+	})
+
+	t.Run("an admin agent cannot ask", func(t *testing.T) {
+		ms := newMigrationStation(t)
+		if code, body := askAssistant(t, ms.joinedStation, ms.putAdminAgent(t, "a-admin")); code != http.StatusForbidden || body != ownerOnlyBody {
+			t.Errorf("admin agent: want 403 %s, got %d %s", ownerOnlyBody, code, body)
+		}
+		if got := systemMessagesToAssistant(t, ms.joinedStation, ms.signInDirect(t)); len(got) != 0 {
 			t.Errorf("system messages to the assistant: want none, got %#v", got)
 		}
 	})

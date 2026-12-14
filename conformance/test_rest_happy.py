@@ -941,20 +941,6 @@ def _onboard_claim(ctx: HCtx) -> dict:
     return r.json()
 
 
-def _happy_browser_key_to_remove(ctx: HCtx) -> str:
-    """Register a fresh browser key (an Ed25519 SPKI around 32 random bytes,
-    which the station parses as a public key) and return its id."""
-    spki = bytes.fromhex("302a300506032b6570032100") + os.urandom(32)
-    r = ctx.client.post(
-        "/api/channel/browser-key",
-        json={"public_key": base64.b64encode(spki).decode(), "label": "conformance remove"},
-        headers=_auth(ctx.owner_token),
-    )
-    assert r.status_code == 200, f"browser-key seed failed: {r.status_code} {r.text}"
-    assert r.json()["status"] == "active", r.text
-    return r.json()["key_id"]
-
-
 def _check_claim_token_authenticates(ctx: HCtx, r: httpx.Response) -> None:
     data = r.json()
     probe = ctx.client.get("/api/members", headers=_auth(data["token"]))
@@ -3057,14 +3043,9 @@ HAPPY: dict[str, Happy] = {
             == hashlib.sha256(base64.b64decode(d["server_public_key"])).hexdigest(),
         ),
     ),
-    # Its own key: a removed browser key can never be registered again, so the
-    # browser-key row's fixed key must not be the one removed here.
-    "POST /api/channel/keys/{key_id}/remove": Happy(
-        path=lambda ctx: f"/api/channel/keys/{_happy_browser_key_to_remove(ctx)}/remove",
+    "POST /api/channel/migration/ask-assistant": Happy(
         check=lambda _c, r: _expect(
-            r,
-            lambda d: [k["status"] for k in d["keys"] if k["key_id"] == r.request.url.path.split("/")[-2]]
-            == ["revoked"],
+            r, lambda d: d["outcome"] in ("sent", "already_sent", "not_needed")
         ),
     ),
     "POST /api/machines/{member_id}/uninstall": Happy(
@@ -4171,6 +4152,10 @@ SKIPPED_HAPPY: dict[str, str] = {
     "POST /api/channel/keys/{key_id}/approve": (
         "only through the encrypted channel with a pending browser key to approve; "
         "pinned in channel_join_test.go."
+    ),
+    "POST /api/channel/keys/{key_id}/reject": (
+        "needs a browser key waiting for approval, which only a password join "
+        "through the encrypted channel creates; pinned in channel_enforce_test.go."
     ),
     "POST /api/machines/channel-join": (
         "redeemed only inside a join connection of the encrypted channel "

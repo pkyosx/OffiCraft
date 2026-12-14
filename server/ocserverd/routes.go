@@ -860,10 +860,18 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleChannelEnforceApiChannelEnforcePost,
 			MCPExclude: true,
 		}),
+		// Owner only: what the assistant is asked to do is the Owner's call.
 		Gated(principalOwner, routeDef{
 			Method:     "POST",
-			Path:       "/api/channel/keys/{key_id}/remove",
-			Handler:    w.HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost,
+			Path:       "/api/channel/migration/ask-assistant",
+			Handler:    w.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost,
+			MCPExclude: true,
+		}),
+		// Owner only, like approve: an AI member must not decide about a device.
+		Gated(principalOwner, routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/keys/{key_id}/reject",
+			Handler:    w.HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost,
 			MCPExclude: true,
 		}),
 		// Owner only: a browser key is the owner's device; an AI member must not

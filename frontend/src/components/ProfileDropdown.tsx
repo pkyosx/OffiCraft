@@ -18,7 +18,7 @@ import {
 import { InlineEdit } from "./InlineEdit";
 import { PasskeysPanel } from "./PasskeysPanel";
 import { ChannelPanel } from "./ChannelPanel";
-import { channelJoinedCounts, useChannelStatusContext } from "../hooks/useChannelStatus";
+import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { qrSvg } from "../lib/qrSvg";
 import { ThemeAppearanceDialog, ThemeEntryRow } from "./ThemeAppearanceDialog";
 import { InfoHint, TitleWithInfo } from "./InfoHint";
@@ -148,10 +148,8 @@ export function ProfileDropdown({
   // exact opposite of the truth, on every fresh mount of the menu.
   const [mfaEnrolled, setMfaEnrolled] = useState<boolean | null>(null);
   const channelStatus = useChannelStatusContext();
-  const channelRowSub = (s: NonNullable<typeof channelStatus>) => {
-    const { machines, browsers } = channelJoinedCounts(s);
-    return msg.channelRowSub(machines, browsers, s.enforce);
-  };
+  const channelRowSub = (s: NonNullable<typeof channelStatus>) =>
+    s.enforce ? t.channel.rowLegacyRefused : t.channel.rowLegacyAccepted;
   // The ship-dark rollout flag. null = not read yet (same "never fabricate a
   // default" rule as mfaEnrolled): claiming the feature is unavailable when we
   // simply have not asked would hide a button the owner does have.

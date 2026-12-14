@@ -100,7 +100,7 @@ func TestChannelEntry(t *testing.T) {
 		srv, api := channelGatewayStack(t)
 		tok := putTestWarden(t, api, "m-chan")
 		oldKeyID := registerTestChannelKey(t, api, tok, testP256Key(t, 0x44))
-		removeTestChannelKey(t, api, oldKeyID)
+		revokeTestChannelKey(t, api, oldKeyID)
 		// A machine whose key was removed rejoins with a join code.
 		code, err := api.channelJoinCodes.mint("m-chan", time.Now())
 		if err != nil {
@@ -278,7 +278,7 @@ func TestChannelEntry(t *testing.T) {
 		if resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok); err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("before the revoke: want 200, got %v %v %s", resp, err, body)
 		}
-		removeTestChannelKey(t, api, keyID)
+		revokeTestChannelKey(t, api, keyID)
 		logs := apiCaptureStandardLog(t)
 
 		resp, body, err := channelDo(t, c, "GET", "/api/machines/credential-policy", tok)

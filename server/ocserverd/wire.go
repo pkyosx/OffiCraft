@@ -387,17 +387,21 @@ type channelBrowserKeyResultDTO struct {
 	Status            string `json:"status"`
 }
 
-type channelClientKeyDTO struct {
-	CreatedTS   float64  `json:"created_ts"`
-	Fingerprint string   `json:"fingerprint"`
-	KeyID       string   `json:"key_id"`
-	Kind        string   `json:"kind"`
-	Label       string   `json:"label"`
-	LastSeenTS  *float64 `json:"last_seen_ts"`
-	MachineID   *string  `json:"machine_id"`
-	Status      string   `json:"status"`
-	// Only for a browser waiting for approval (password join).
-	ConfirmationCode *string `json:"confirmation_code,omitempty"`
+type channelPendingBrowserDTO struct {
+	KeyID            string  `json:"key_id"`
+	Label            string  `json:"label"`
+	ConfirmationCode *string `json:"confirmation_code"`
+}
+
+type channelUnmigratedMachineDTO struct {
+	MachineID string `json:"machine_id"`
+	Name      string `json:"name"`
+	Reason    string `json:"reason"`
+}
+
+type channelUnmigratedMemberDTO struct {
+	MemberID string `json:"member_id"`
+	Name     string `json:"name"`
 }
 
 type channelMachineStateDTO struct {
@@ -406,11 +410,17 @@ type channelMachineStateDTO struct {
 }
 
 type channelStatusDTO struct {
-	Enforce           bool                     `json:"enforce"`
-	ServerFingerprint *string                  `json:"server_fingerprint"`
-	Keys              []channelClientKeyDTO    `json:"keys"`
-	Machines          []channelMachineStateDTO `json:"machines"`
-	LegacyMemberIDs   []string                 `json:"legacy_member_ids"`
+	Enforce            bool                          `json:"enforce"`
+	ChannelAvailable   bool                          `json:"channel_available"`
+	MigrationComplete  bool                          `json:"migration_complete"`
+	UnmigratedMachines []channelUnmigratedMachineDTO `json:"unmigrated_machines"`
+	UnmigratedMembers  []channelUnmigratedMemberDTO  `json:"unmigrated_members"`
+	Machines           []channelMachineStateDTO      `json:"machines"`
+	PendingBrowsers    []channelPendingBrowserDTO    `json:"pending_browsers"`
+}
+
+type channelMigrationAskResultDTO struct {
+	Outcome string `json:"outcome"`
 }
 
 type channelEnforceResultDTO struct {

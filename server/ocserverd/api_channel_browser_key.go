@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-const channelBrowserKeyRefusedMsg = "this key cannot be registered for a browser: it was removed, or it belongs to a machine. Clear this site's data in the browser to create a new key"
+const channelBrowserKeyRefusedMsg = "this key cannot be registered for a browser: it was revoked or rejected, or it belongs to a machine. Clear this site's data in the browser to create a new key"
 
 var errChannelBrowserKeyRefused = errors.New(channelBrowserKeyRefusedMsg)
 
@@ -64,8 +64,8 @@ func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64) 
 			return err
 		}
 		if cur != nil {
-			// A removed browser key stays removed: re-adding it from the same page
-			// would undo the owner's removal without the owner noticing.
+			// A revoked browser key stays revoked: the same page registering it
+			// again would undo a rejection or the server host's reset unnoticed.
 			if cur.MachineID != "" || cur.Status != channelKeyStatusActive || !bytes.Equal(cur.PublicKey, spki) {
 				return errChannelBrowserKeyRefused
 			}

@@ -15,6 +15,10 @@ const (
 	channelKeyStatusActive  = "active"
 	channelKeyStatusPending = "pending"
 	channelKeyStatusRevoked = "revoked"
+
+	channelMachineJoined    = "joined"
+	channelMachineNotJoined = "not_joined"
+	channelMachineConflict  = "conflict"
 )
 
 type ChannelClientKey struct {
@@ -83,23 +87,9 @@ func (d *DAL) LiveMachineChannelKey(machineID string) (*ChannelClientKey, error)
 	return liveMachineChannelKeyOn(d.rdb, machineID)
 }
 
-// machineKeyRemovedOn: the Owner removed a key of this machine and no join
-// code has given it a live one since. A join code's replacement revokes keys
-// too, but always leaves the new one live.
-func machineKeyRemovedOn(q sqlRowQuerier, machineID string) (bool, error) {
-	var n int
-	err := q.QueryRow(`SELECT COUNT(*) FROM channel_client_key WHERE machine_id = ? AND status = 'revoked'
-		AND NOT EXISTS (SELECT 1 FROM channel_client_key WHERE machine_id = ? AND status != 'revoked')`,
-		machineID, machineID).Scan(&n)
-	return n > 0, err
-}
-
-func (d *DAL) MachineKeyRemoved(machineID string) (bool, error) {
-	return machineKeyRemovedOn(d.rdb, machineID)
-}
-
-func (d *DAL) ListChannelClientKeys() ([]ChannelClientKey, error) {
-	rows, err := d.rdb.Query(`SELECT ` + channelClientKeyColumns + ` FROM channel_client_key ORDER BY created_ts, id`)
+func (d *DAL) ListPendingBrowserKeys() ([]ChannelClientKey, error) {
+	rows, err := d.rdb.Query(`SELECT ` + channelClientKeyColumns + ` FROM channel_client_key
+		WHERE kind = 'browser' AND status = 'pending' ORDER BY created_ts, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -113,6 +103,38 @@ func (d *DAL) ListChannelClientKeys() ([]ChannelClientKey, error) {
 		out = append(out, k)
 	}
 	return out, rows.Err()
+}
+
+// rejectPendingBrowserKey revokes the key only while it is still a browser
+// waiting for approval: false when it is not (any more).
+func (d *DAL) rejectPendingBrowserKey(id string) (bool, error) {
+	res, err := d.wdb.Exec(`UPDATE channel_client_key SET status = 'revoked'
+		WHERE id = ? AND kind = 'browser' AND status = 'pending'`, id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// machineChannelState is the machine's mark: "conflict" over "joined" over
+// "not_joined".
+func (d *DAL) machineChannelState(machineID string) (string, error) {
+	conflict, err := d.GetChannelKeyConflict(machineID)
+	if err != nil {
+		return "", err
+	}
+	if conflict != nil {
+		return channelMachineConflict, nil
+	}
+	live, err := d.LiveMachineChannelKey(machineID)
+	if err != nil {
+		return "", err
+	}
+	if live != nil {
+		return channelMachineJoined, nil
+	}
+	return channelMachineNotJoined, nil
 }
 
 func (d *DAL) CountChannelClientKeys() (int, error) {
@@ -130,19 +152,6 @@ func insertChannelClientKeyOn(ex sqlExecer, k ChannelClientKey) error {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		k.ID, k.PublicKey, k.Kind, machine, k.Label, k.Status, k.CreatedTS, k.LastSeenTS)
 	return err
-}
-
-func (d *DAL) SetChannelClientKeyStatus(id, status string) (bool, error) {
-	return setChannelClientKeyStatusOn(d.wdb, id, status)
-}
-
-func setChannelClientKeyStatusOn(ex sqlExecer, id, status string) (bool, error) {
-	res, err := ex.Exec(`UPDATE channel_client_key SET status = ? WHERE id = ?`, status, id)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
 }
 
 func revokeMachineChannelKeysOn(tx *writeTx, machineID string) error {
@@ -180,12 +189,11 @@ func (d *DAL) GetChannelKeyConflict(machineID string) (*ChannelKeyConflict, erro
 type machineKeyVerdict int
 
 const (
-	machineKeyRegistered     machineKeyVerdict = iota // new row
-	machineKeyAlready                                 // same key presented again
-	machineKeyConflict                                // a different key already holds the machine
-	machineKeyRevoked                                 // this key was removed by the Owner; never reactivated
-	machineKeyHeldElsewhere                           // this key is live for another machine or a browser
-	machineKeyMachineRemoved                          // the Owner removed a key of this machine; any key is refused
+	machineKeyRegistered    machineKeyVerdict = iota // new row
+	machineKeyAlready                                // same key presented again
+	machineKeyConflict                               // a different key already holds the machine
+	machineKeyRevoked                                // this key was revoked; never reactivated
+	machineKeyHeldElsewhere                          // this key is live for another machine or a browser
 )
 
 // registerMachineChannelKey enforces one registration per machine in one
@@ -226,17 +234,6 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 			if other.Status == channelKeyStatusRevoked {
 				verdict = machineKeyRevoked
 			}
-			return noteChannelKeyConflictOn(tx, machineID, spki, now)
-		}
-		// A removed key is the Owner's answer to a machine credential that may be in
-		// other hands, so that credential must not register a replacement: only a
-		// join code (replaceMachineChannelKey) brings the machine back.
-		removed, err := machineKeyRemovedOn(tx, machineID)
-		if err != nil {
-			return err
-		}
-		if removed {
-			verdict = machineKeyMachineRemoved
 			return noteChannelKeyConflictOn(tx, machineID, spki, now)
 		}
 		out = ChannelClientKey{

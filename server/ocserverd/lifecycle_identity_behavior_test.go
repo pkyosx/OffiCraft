@@ -544,21 +544,23 @@ var identityGateLedger = map[string]string{
 	"channel_join.go :: HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost :: k.Kind != channelKeyKindBrowser": "" +
 		"not a member kind at all: the channel client key's own kind; only a browser " +
 		"that joined by password waits for approval.",
+	"channel_enforce.go :: HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost :: k.Kind != channelKeyKindBrowser": "" +
+		"not a member kind at all: the channel client key's own kind; only a browser " +
+		"that joined by password waits for approval, and only that one can be rejected.",
 	"api_channel_credentials.go :: memberRunsOn :: m.Kind == machineKind": "" +
 		"machine-vs-person, not staff-vs-outsource: a member credential is never " +
 		"issued for a warden id (that is the machine-credential route); staff and " +
 		"outsource members go down the same path and get the same mint.",
-	"channel_enforce.go :: channelStatus :: Kind: k.Kind": "" +
-		"not a member kind at all: the channel client key's own kind (machine or " +
-		"browser) copied onto its DTO.",
-	"channel_enforce_notice.go :: sendChannelEnforceNotice :: m.Kind == machineKind": "" +
-		"machine-vs-person, not staff-vs-outsource: a cut-off warden is a machine, not " +
-		"a member to start again; staff and outsource members are listed alike, as on " +
-		"the channel page's legacy list.",
-	"channel_enforce.go :: channelStatus :: m.Kind == machineKind": "" +
+	"channel_enforce.go :: channelMigrationState :: m.Kind == machineKind": "" +
 		"machine-vs-person, not staff-vs-outsource: a warden row gets a join state, " +
 		"every other member (staff and outsource alike, same path) is checked for " +
 		"the old direct connection.",
+	"channel_enforce.go :: printChannelCutOff :: m.Kind != machineKind": "" +
+		"machine-vs-person, not staff-vs-outsource: the first pass lists the machines " +
+		"that are cut off.",
+	"channel_enforce.go :: printChannelCutOff :: m.Kind == machineKind": "" +
+		"machine-vs-person, not staff-vs-outsource: the second pass lists the members " +
+		"placed on those machines, staff and outsource alike.",
 	"api_chat_suggested_replies.go :: hasChatSuggestedReplies :: m.Kind != machineKind": "" +
 		"not a staff/outsource difference: both kinds get the same list and the same " +
 		"path (owner c-85e6f1d4a233). Only a warden is refused, because it has no chat " +

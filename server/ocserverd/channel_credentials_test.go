@@ -138,7 +138,8 @@ func TestChannelCredentialRoutesRefuseBrowserRevokedAndConflictedKeys(t *testing
 	if code, body := registerChannelKey(t, st.api, tokA, `{"public_key":"`+encodeTestPublicKey(t, &other.PublicKey)+`"}`); code != http.StatusConflict {
 		t.Fatalf("second key for m-a: want 409, got %d %s", code, body)
 	}
-	enforceThroughChannel(t, st, bc)
+	// A marked machine holds back the console's switch; the host's does not wait.
+	turnEnforceOn(t, st)
 
 	for _, call := range []struct{ path, body string }{
 		{"/api/channel/machine-credential", ""},
@@ -154,23 +155,21 @@ func TestChannelCredentialRoutesRefuseBrowserRevokedAndConflictedKeys(t *testing
 		t.Errorf("conflicted machine: want 403 %s, got %d %s", want, code, body)
 	}
 
-	// Removed: a kept-alive connection is refused at its next request, a new
+	// Revoked: a kept-alive connection is refused at its next request, a new
 	// one at the handshake.
 	c2 := channelClient(t, st.srv.URL, key2, st.api.channelID.spki)
 	if code, _ := channelCall(t, c2, "POST", "/api/channel/machine-credential", "", ""); code != http.StatusOK {
-		t.Fatalf("m-b before removal: want 200, got %d", code)
+		t.Fatalf("m-b before the revocation: want 200, got %d", code)
 	}
-	if code, body := channelCall(t, bc, "POST", "/api/channel/keys/"+reg2.ID+"/remove", st.ownerToken(t), ""); code != http.StatusOK {
-		t.Fatalf("the Owner removes m-b's key: want 200, got %d %s", code, body)
-	}
+	revokeTestChannelKey(t, st.api, reg2.ID)
 	code, body = channelCall(t, c2, "POST", "/api/channel/machine-credential", "", "")
 	if want := forbiddenBody("channel client key refused: client key " + reg2.ID + " is revoked"); code != http.StatusForbidden || strings.TrimSpace(body) != want {
-		t.Errorf("removed key on a kept-alive connection: want 403 %s, got %d %s", want, code, body)
+		t.Errorf("revoked key on a kept-alive connection: want 403 %s, got %d %s", want, code, body)
 	}
 	req, _ := http.NewRequest("POST", "https://station/api/channel/machine-credential", nil)
 	if resp, err := c2.Do(req); err == nil {
 		resp.Body.Close()
-		t.Errorf("removed key on a new connection: want the handshake refused, got HTTP %d", resp.StatusCode)
+		t.Errorf("revoked key on a new connection: want the handshake refused, got HTTP %d", resp.StatusCode)
 	}
 }
 

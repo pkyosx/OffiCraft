@@ -12,15 +12,13 @@ import { ChannelPendingBrowsers } from "./ChannelPendingBrowsers";
 
 const STATUS: ChannelStatusView = {
   enforce: true,
-  serverFingerprint: "3f9a",
-  keys: [
-    { keyId: "ck-1", kind: "browser", machineId: null, label: "Eva laptop", status: "active",
-      fingerprint: "aa", createdTs: 1, lastSeenTs: null },
-    { keyId: "ck-new", kind: "browser", machineId: null, label: "Firefox on Linux", status: "pending",
-      fingerprint: "bb", createdTs: 1, lastSeenTs: null, confirmationCode: "159135" },
-  ],
+  channelAvailable: true,
+  migrationComplete: true,
+  unmigratedMachines: [],
+  unmigratedMembers: [],
   machines: {},
   legacyMemberIds: [],
+  pendingBrowsers: [{ keyId: "ck-new", label: "Firefox on Linux", confirmationCode: "159135" }],
 };
 
 function authStatus(body: Record<string, unknown>) {
@@ -213,26 +211,25 @@ describe("ChannelBlockedPage password join refused", () => {
 });
 
 describe("ChannelPendingBrowsers", () => {
-  it("lists only pending browsers with their code, and approves or rejects", async () => {
+  it("lists the pending browsers with their code, and approves or rejects", async () => {
     const approve = vi.spyOn(api, "approveChannelKey").mockResolvedValue(STATUS);
-    const remove = vi.spyOn(api, "removeChannelKey").mockResolvedValue(STATUS);
+    const reject = vi.spyOn(api, "rejectChannelKey").mockResolvedValue(STATUS);
     const changed = vi.fn();
     const utils = render(<I18nProvider><ChannelPendingBrowsers status={STATUS} onChanged={changed} /></I18nProvider>);
-    expect(utils.queryByTestId("channel-pending-ck-1")).toBeNull();
     const row = utils.getByTestId("channel-pending-ck-new");
     expect(row.textContent).toContain("Firefox on Linux");
     expect(row.textContent).toContain("確認碼 159 135");
     fireEvent.click(utils.getByRole("button", { name: "核准" }));
     await waitFor(() => expect(approve).toHaveBeenCalledWith("ck-new", "159135"));
     fireEvent.click(utils.getByRole("button", { name: "拒絕" }));
-    await waitFor(() => expect(remove).toHaveBeenCalledWith("ck-new"));
+    await waitFor(() => expect(reject).toHaveBeenCalledWith("ck-new"));
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
   it("renders nothing when no browser waits", () => {
     const utils = render(
       <I18nProvider>
-        <ChannelPendingBrowsers status={{ ...STATUS, keys: [STATUS.keys[0]] }} onChanged={() => undefined} />
+        <ChannelPendingBrowsers status={{ ...STATUS, pendingBrowsers: [] }} onChanged={() => undefined} />
       </I18nProvider>,
     );
     expect(utils.queryByTestId("channel-pending-browsers")).toBeNull();

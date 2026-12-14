@@ -41,11 +41,7 @@ export function ChannelLegacyMemberMark({
   const machineJoined = machineId
     ? machineState === "joined"
     : machineStates.length > 0 && machineStates.every((m) => m === "joined");
-  const hint = machineJoined
-    ? t.channel.legacyMemberHint
-    : machineState === "key_removed"
-      ? t.channel.legacyMemberKeyRemovedHint
-      : t.channel.legacyMemberWaitHint;
+  const hint = machineJoined ? t.channel.legacyMemberHint : t.channel.legacyMemberWaitHint;
   return <WarningMark tone="caution" hint={hint} testId="channel-legacy-member" />;
 }
 
@@ -65,9 +61,6 @@ export function ChannelMachineMark({ machineId, online }: { machineId: string; o
   }
   if (state === "conflict") {
     return <WarningMark hint={t.channel.machineConflictHint} testId="channel-machine-conflict" />;
-  }
-  if (state === "key_removed") {
-    return <WarningMark tone="caution" hint={t.channel.machineKeyRemovedHint} testId="channel-machine-key-removed" />;
   }
   return (
     <WarningMark

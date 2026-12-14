@@ -1601,8 +1601,7 @@ export interface paths {
          *     - Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).
          *     - Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.
          *     - One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.
-         *     - A key that was removed is refused with 409 (and marks the machine); it is never reactivated.
-         *     - Once the Owner has removed a key of this machine, every registration here is refused with 409 and marks the machine, the removed key or a new one: the machine credential that would register it may be the reason the key was removed. The machine rejoins only through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through the Owner's `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.
+         *     - A key that was revoked (its machine deleted, replaced by a newer install, or reset on the server host) is refused with 409 (and marks the machine); it is never reactivated. A marked machine rejoins through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.
          *     - A machine that has never had a key registers its first one here; that also clears a mark left by presenting a key another identity holds.
          *     - Every 409 carries the same message, which never says which case it was or who holds a key.
          *     - 503 while the server has no identity key loaded.
@@ -1624,7 +1623,7 @@ export interface paths {
         /**
          * Open the encrypted channel: a WebSocket carrying TLS 1.3 with mutual key authentication; HTTP requests inside it reach the same API.
          * @description - The encrypted channel's entry: upgrades to a WebSocket (binary messages) and runs TLS 1.3 inside it; an offer of an older TLS version fails the handshake.
-         *     - The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or removed key fails the handshake; a key removed while a connection is open is refused with 403 at that connection's next request. A key the server cannot look up just then (its database read failed) does not fail the handshake, which would read as a removal: every request inside answers 503 until the lookup succeeds.
+         *     - The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or revoked key fails the handshake; a key revoked while a connection is open is refused with 403 at that connection's next request (deleting a machine also closes the connections its key opened). A key the server cannot look up just then (its database read failed) does not fail the handshake, which would read as a refusal: every request inside answers 503 until the lookup succeeds.
          *     - Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).
          *     - PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426 with `Upgrade: websocket`.
          *     - An upgrade whose WebSocket handshake headers are malformed is refused by the WebSocket library with a plain-text body, not the error envelope: 426 with `Upgrade: websocket` when `Connection` lacks `Upgrade`; 426 without an `Upgrade` header when the request is HTTP/1.0; 400 when `Sec-WebSocket-Version` is not 13 or `Sec-WebSocket-Key` is missing or malformed.
@@ -1816,13 +1815,38 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Encrypted channel status: enforce mode, server key fingerprint, registered client keys, machine join states, members still on the old connection.
-         * @description - Owner and admin agents can read it.
-         *     - `enforce`, the server identity key fingerprint, every registered client key (machines and browsers, any status), each active machine's join state, and the online members still on the old direct connection.
+         * Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states, browsers waiting for approval.
+         * @description - Owner and admin agents can read it; `pending_browsers` is filled for the Owner only (an admin agent gets an empty list), because it carries the confirmation codes.
+         *     - `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.
+         *     - `unmigrated_machines` and `unmigrated_members` list what keeps it false.
          */
         get: operations["handle_channel_status_api_channel_status_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/migration/ask-assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the assistant to help finish the move to the encrypted channel (owner only).
+         * @description - Owner only, not an MCP tool.
+         *     - While the migration is not complete (`GET /api/channel/status`), sends the assistant (`mira`) one system chat message naming the members still on the old direct connection (to refocus) and the machines that have not joined (for the Owner to reinstall or delete), and asking her to tell the Owner when everything is done. Answers `outcome` `sent`.
+         *     - With the same members and machines still left as in the last message it sent, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.
+         *     - When the migration is complete it sends nothing and answers `not_needed`.
+         *     - 409 when there is no assistant on the roster to ask.
+         */
+        post: operations["handle_channel_migration_ask_assistant_api_channel_migration_ask_assistant_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1843,35 +1867,13 @@ export interface paths {
          * @description - Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.
          *     - Turns enforce mode ON. There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
          *     - Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.
+         *     - Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.
          *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
          *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).
          *     - Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.
-         *     - When it turns on while members are still connected the old direct way, they are cut off, and the server sends the assistant (`mira`) one system chat message naming them, the machine each runs on, and how to start them again (or, on a machine that has not joined, that the machine must be reinstalled first). This happens once per turn-on, whether it was turned on here or by `ocserverd channel-enforce on` on the host; with nobody on a direct connection no message is sent, and calling it again while it is already on sends none.
          *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) rotates again: credentials issued since the previous time stop verifying too. A running server follows the host command within seconds, without a restart.
          */
         post: operations["handle_channel_enforce_api_channel_enforce_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/channel/keys/{key_id}/remove": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Remove (revoke) a registered channel client key.
-         * @description - Owner only, not an MCP tool (owner device management, like passkeys).
-         *     - Marks the client key revoked: its next channel handshake fails. To use that device again it has to join again (a machine: reinstall with the install command).
-         *     - An unknown `key_id` is a 404. Answers the channel status.
-         */
-        post: operations["handle_channel_key_remove_api_channel_keys_key_id_remove_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1946,6 +1948,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channel/keys/{key_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject a browser waiting to join.
+         * @description - Owner only, not an MCP tool.
+         *     - Rejects a browser key waiting with status `pending` (password join): it is marked `revoked`, so that browser cannot open the channel; to try again it joins again from the start.
+         *     - Only a pending browser key can be rejected: any other key (a joined browser, a machine) is a 409, and an unknown `key_id` is a 404. Answers the channel status.
+         */
+        post: operations["handle_channel_key_reject_api_channel_keys_key_id_reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channel/keys/{key_id}/approve": {
         parameters: {
             query?: never;
@@ -1959,7 +1983,7 @@ export interface paths {
          * Approve a browser waiting to join.
          * @description - Owner only, through the encrypted channel only, not an MCP tool.
          *     - Approves a browser key waiting with status `pending` (password join): it becomes `active`. Body: `confirmation_code`, the code shown for this key, after comparing it with the new browser's screen. A browser not approved within 15 minutes is removed (it leaves the list, cannot open the channel and cannot be approved).
-         *     - To reject, use `POST /api/channel/keys/{key_id}/remove`.
+         *     - To reject, use `POST /api/channel/keys/{key_id}/reject`.
          *     - 409 from a direct connection, for a key that is not a pending browser key, or when `confirmation_code` is not this key's code; 404 for an unknown key. Answers the channel status.
          */
         post: operations["handle_channel_key_approve_api_channel_keys_key_id_approve_post"];
@@ -2058,7 +2082,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host. Once the Owner has removed this host's encrypted-channel key, only the Owner may call it; anyone else is refused (403).
+         * Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.
          * @description Bootstrap on server: install a machine's warden ON THE SERVER HOST in one
          *     click (``POST /api/machines/{machine_id}/bootstrap-here``).
          *
@@ -2083,17 +2107,10 @@ export interface paths {
          *     runs inside the channel. Without the identity key it installs with a fresh
          *     exec-token as described above.
          *
-         *     Once the Owner has removed the server host's channel key (and no join has
-         *     given it a live one since), only the Owner may call it: any other caller gets
-         *     403 before anything is installed or written, because the join code would bring
-         *     back a machine the Owner shut out.
-         *
          *     Governance: ``requires="admin_agent"`` — the SAME admin choke onboard uses
          *     (T-6020, owner ruling 2026-07-26: installing the warden on the server host is
          *     office operations the admin 助理 runs). Still a privileged local action, so it
          *     stays closed to every PLAIN agent and to wardens (flat 403 before any resolve).
-         *     The one exception to the admin floor is the removed-key case above, which is
-         *     the Owner's alone.
          *
          *     SECURITY: the subprocess uses an argv list (``[bin, "install"]``), NEVER a shell
          *     string — zero command-injection surface. On the exec-token path the token/base/id ride in ``env`` (a
@@ -6433,48 +6450,66 @@ export interface components {
             status: string;
         };
         /**
-         * ChannelClientKeyDTO
-         * @description One registered channel client key (a machine's warden or a browser). The key bytes are never served; `fingerprint` is the SHA-256 of its DER SubjectPublicKeyInfo, hex.
+         * ChannelPendingBrowserDTO
+         * @description A browser that joined by password and waits for the Owner's approval on a device that has already joined.
          */
-        ChannelClientKeyDTO: {
-            /**
-             * Confirmation Code
-             * @description Only on a browser key with status `pending` (joined by password): the six-digit code the new browser shows. The Owner compares the two before approving.
-             */
-            confirmation_code?: string;
-            /** Created Ts */
-            created_ts: number;
-            /** Fingerprint */
-            fingerprint: string;
+        ChannelPendingBrowserDTO: {
             /** Key Id */
             key_id: string;
-            /**
-             * Kind
-             * @description `machine` or `browser`.
-             */
-            kind: string;
             /** Label */
             label: string;
-            /** Last Seen Ts */
-            last_seen_ts: number | null;
-            /** Machine Id */
-            machine_id: string | null;
             /**
-             * Status
-             * @description `active`, `pending` or `revoked`.
+             * Confirmation Code
+             * @description The six-digit code the new browser shows; the Owner compares the two before approving.
              */
-            status: string;
+            confirmation_code: string | null;
+        };
+        /**
+         * ChannelUnmigratedMachineDTO
+         * @description A machine that keeps the migration from being complete.
+         */
+        ChannelUnmigratedMachineDTO: {
+            /** Machine Id */
+            machine_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @description `not_joined`: its warden has connected to this station but has no active channel key; `conflict`: a second, different key tried to register for it (marked red). Either way a reinstall with a new install command brings it onto the channel.
+             */
+            reason: string;
+        };
+        /**
+         * ChannelUnmigratedMemberDTO
+         * @description An online member whose live connection did not come through the encrypted channel.
+         */
+        ChannelUnmigratedMemberDTO: {
+            /** Member Id */
+            member_id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ChannelMigrationAskResultDTO
+         * @description What `POST /api/channel/migration/ask-assistant` did.
+         */
+        ChannelMigrationAskResultDTO: {
+            /**
+             * Outcome
+             * @description `sent`, `already_sent` or `not_needed`.
+             */
+            outcome: string;
         };
         /**
          * ChannelMachineStateDTO
-         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `key_removed` (the Owner removed its key and it has had no active key since; it does not join by itself, only a new install command brings it back), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it). `conflict` is reported over `key_removed`: a removed machine whose old key is presented again is a conflict.
+         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
          */
         ChannelMachineStateDTO: {
             /** Machine Id */
             machine_id: string;
             /**
              * State
-             * @description `joined`, `not_joined`, `key_removed` or `conflict`.
+             * @description `joined`, `not_joined` or `conflict`.
              */
             state: string;
         };
@@ -6489,19 +6524,32 @@ export interface components {
              */
             enforce: boolean;
             /**
-             * Server Fingerprint
-             * @description SHA-256 (hex) of the server identity key's DER SubjectPublicKeyInfo; null when the channel is disabled on this station (no usable identity key).
+             * Channel Available
+             * @description false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.
              */
-            server_fingerprint: string | null;
-            /** Keys */
-            keys: components["schemas"]["ChannelClientKeyDTO"][];
-            /** Machines */
+            channel_available: boolean;
+            /**
+             * Migration Complete
+             * @description true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires.
+             */
+            migration_complete: boolean;
+            /** Unmigrated Machines */
+            unmigrated_machines: components["schemas"]["ChannelUnmigratedMachineDTO"][];
+            /**
+             * Unmigrated Members
+             * @description Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect.
+             */
+            unmigrated_members: components["schemas"]["ChannelUnmigratedMemberDTO"][];
+            /**
+             * Machines
+             * @description Every machine on the roster with its join state (the marks on the machines page).
+             */
             machines: components["schemas"]["ChannelMachineStateDTO"][];
             /**
-             * Legacy Member Ids
-             * @description Online members whose most recent authenticated request did NOT come through the encrypted channel (still on the old direct connection). Observed by this server process only; empty right after a restart until members reconnect.
+             * Pending Browsers
+             * @description Browsers waiting for approval (password join). Filled for the Owner only.
              */
-            legacy_member_ids: string[];
+            pending_browsers: components["schemas"]["ChannelPendingBrowserDTO"][];
         };
         /**
          * ChannelEnforceResultDTO
@@ -6517,7 +6565,7 @@ export interface components {
         };
         /**
          * MachineInstallCommandDTO
-         * @description What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).
+         * @description What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one that has not joined or is in conflict).
          */
         MachineInstallCommandDTO: {
             /** Display Name */
@@ -18427,7 +18475,7 @@ export interface operations {
             };
         };
     };
-    handle_channel_enforce_api_channel_enforce_post: {
+    handle_channel_migration_ask_assistant_api_channel_migration_ask_assistant_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -18442,7 +18490,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChannelEnforceResultDTO"];
+                    "application/json": components["schemas"]["ChannelMigrationAskResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */
@@ -18474,13 +18522,11 @@ export interface operations {
             };
         };
     };
-    handle_channel_key_remove_api_channel_keys_key_id_remove_post: {
+    handle_channel_enforce_api_channel_enforce_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                key_id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -18491,7 +18537,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ChannelStatusDTO"];
+                    "application/json": components["schemas"]["ChannelEnforceResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */
@@ -18641,6 +18687,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelJoinStatusDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_key_reject_api_channel_keys_key_id_reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelStatusDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

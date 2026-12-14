@@ -38,14 +38,11 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 		}
 
 		code, body = channelCall(t, js.browser, "GET", "/api/channel/status", fresh, "")
-		want := `{"enforce":true,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + boxKey.ID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"revoked"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint37 + `","key_id":"` + keepKey.ID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-keep","status":"active"}` +
-			`],"machines":[{"machine_id":"m-keep","state":"joined"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
-		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
+		if want := statusOf(true, `{"machine_id":"m-keep","state":"joined"},`+serverHostNotJoined, `[]`); code != http.StatusOK || body != want {
 			t.Errorf("channel status after the delete: want 200 %s, got %d %s", want, code, body)
 		}
+		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusRevoked)
+		wantKeyStatus(t, js.dal, keepKey.ID, channelKeyStatusActive)
 
 		if resp, body, err := channelDo(t, box, "POST", "/api/login", ""); err == nil || err.Error() != `Post "https://station/api/login": remote error: tls: bad certificate` {
 			t.Errorf("m-box's key at a new handshake: want the bad-certificate alert, got %v %v %s", resp, err, body)
@@ -77,14 +74,11 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 			}
 		}
 		code, body := js.call(t, "GET", "/api/channel/status", owner)
-		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + boxKey.ID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"active"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint37 + `","key_id":"` + selfKey.ID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-server-self","status":"active"}` +
-			`],"machines":[{"machine_id":"m-box","state":"joined"},{"machine_id":"m-server-self","state":"joined"}],"legacy_member_ids":[]}`
-		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
+		if want := statusOf(false, `{"machine_id":"m-box","state":"joined"},{"machine_id":"m-server-self","state":"joined"}`, `[]`); code != http.StatusOK || body != want {
 			t.Errorf("channel status after the refused deletes: want 200 %s, got %d %s", want, code, body)
 		}
+		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusActive)
+		wantKeyStatus(t, js.dal, selfKey.ID, channelKeyStatusActive)
 		box := channelClient(t, js.srv.URL, testP256Key(t, 0x35), js.api.channelID.spki)
 		if code, body := channelCall(t, box, "GET", "/api/auth/status", "", ""); code != http.StatusOK {
 			t.Errorf("m-box's key after the refused delete: want 200, got %d %s", code, body)
@@ -132,19 +126,26 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 		}
 
 		code, body = channelCall(t, js.browser, "GET", "/api/channel/status", fresh, "")
-		want := `{"enforce":true,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testBrowserFingerprint21 + `","key_id":"` + js.browserKeyID + `","kind":"browser","label":"browser","last_seen_ts":null,"machine_id":null,"status":"active"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + boxKey.ID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"revoked"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint31 + `","key_id":"` + newKey.ID + `","kind":"machine","label":"new-box","last_seen_ts":null,"machine_id":"` + added.MachineID + `","status":"active"}` +
-			`],"machines":[{"machine_id":"` + added.MachineID + `","state":"joined"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
-		if code != http.StatusOK || statusWithoutTimes(t, body) != want {
+		if want := statusOf(true, `{"machine_id":"`+added.MachineID+`","state":"joined"},`+serverHostNotJoined, `[]`); code != http.StatusOK || body != want {
 			t.Errorf("channel status after the box rejoined: want 200 %s, got %d %s", want, code, body)
+		}
+		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusRevoked)
+		if newKey.Label != "new-box" || newKey.Status != channelKeyStatusActive {
+			t.Errorf("the new machine's key: want active, labelled new-box, got %+v", newKey)
 		}
 		again := channelClient(t, js.srv.URL, testP256Key(t, 0x31), js.api.channelID.spki)
 		if code, body := channelCall(t, again, "GET", "/api/machines/credential-policy", joined.Token, ""); code != http.StatusOK {
 			t.Errorf("the rejoined box through the channel: want 200, got %d %s", code, body)
 		}
 	})
+}
+
+func wantKeyStatus(t *testing.T, d *DAL, keyID, want string) {
+	t.Helper()
+	k, err := d.GetChannelClientKey(keyID)
+	if err != nil || k == nil || k.Status != want {
+		t.Errorf("key %s: want %s, got %+v %v", keyID, want, k, err)
+	}
 }
 
 // machineStreamClient talks through the channel with a machine key and no

@@ -2112,8 +2112,8 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 			t.Errorf("the code a second time: want 401 %s, got %d %s", want, status, body)
 		}
 	}
-	// serverHostChannel is the server host's keys (kind, label, status) and
-	// machine state in GET /api/channel/status.
+	// serverHostChannel is the server host's stored keys (kind, label, status)
+	// and the machine states in GET /api/channel/status.
 	serverHostChannel := func(t *testing.T, js joinedStation, owner string) ([]string, []channelMachineStateDTO) {
 		t.Helper()
 		status, body := channelCall(t, js.browser, "GET", "/api/channel/status", owner, "")
@@ -2121,11 +2121,18 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		if status != http.StatusOK || json.Unmarshal([]byte(body), &st) != nil {
 			t.Fatalf("channel status: %d %s", status, body)
 		}
+		rows, err := js.dal.rdb.Query(`SELECT kind, label, status FROM channel_client_key WHERE machine_id = ? ORDER BY created_ts, id`, ServerSelfHost)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
 		keys := []string{}
-		for _, k := range st.Keys {
-			if k.MachineID != nil && *k.MachineID == ServerSelfHost {
-				keys = append(keys, k.Kind+" "+k.Label+" "+k.Status)
+		for rows.Next() {
+			var kind, label, keyStatus string
+			if err := rows.Scan(&kind, &label, &keyStatus); err != nil {
+				t.Fatal(err)
 			}
+			keys = append(keys, kind+" "+label+" "+keyStatus)
 		}
 		return keys, st.Machines
 	}
@@ -2145,64 +2152,6 @@ func TestHandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(t *testing.T) 
 		if want := []string{"machine server host active"}; !reflect.DeepEqual(keys, want) ||
 			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
 			t.Errorf("after bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
-		}
-	})
-
-	t.Run("after the Owner removed the server host's key, an admin agent is refused and the Owner's call joins it with a code", func(t *testing.T) {
-		js, calls := bootstrapJoinStation(t)
-		owner := js.signInDirect(t)
-		removeTestChannelKey(t, js.api, registerTestMachineKey(t, js.api, ServerSelfHost, testP256Key(t, 0x34)).ID)
-		admin := js.putAdminAgent(t, "a-admin")
-		// A standing uninstall order on the server host, which a refused call must leave.
-		apiTestListen(t, js.api, ServerSelfHost)
-		if status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/uninstall", owner, ""); status != http.StatusOK {
-			t.Fatalf("uninstall the server host: %d %s", status, body)
-		}
-		dashboard := apiTestListen(t, js.api, "")
-
-		status, body := channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", admin, "")
-		want := `{"error":{"code":"forbidden","message":"the Owner removed the encrypted-channel key of this server host, so only the Owner can reinstall its warden: ask the Owner"}}`
-		if status != http.StatusForbidden || body != want {
-			t.Fatalf("bootstrap-here by an admin agent after the removal: want 403 %s, got %d %s", want, status, body)
-		}
-		if len(*calls) != 0 {
-			t.Errorf("ocwarden ran for a refused call: %+v", *calls)
-		}
-		dashboard.wantFrames()
-		status, body = channelCall(t, js.browser, "GET", "/api/members/"+ServerSelfHost, owner, "")
-		var serverHost struct {
-			DesiredState string `json:"desired_state"`
-		}
-		if status != http.StatusOK || json.Unmarshal([]byte(body), &serverHost) != nil || serverHost.DesiredState != "uninstall" {
-			t.Errorf("the server host after the refusal: want desired_state uninstall, got %d %s", status, body)
-		}
-		keys, machines := serverHostChannel(t, js, owner)
-		if want := []string{"machine  revoked"}; !reflect.DeepEqual(keys, want) ||
-			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "key_removed"}}) {
-			t.Errorf("after the refusal: server host keys %q machines %+v, want %q and key_removed", keys, machines, want)
-		}
-
-		status, body = channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", owner, "")
-		if status != http.StatusOK || body != bootstrapJoinedBody {
-			t.Fatalf("bootstrap-here by the Owner with enforce mode off: want 200 %s, got %d %s", bootstrapJoinedBody, status, body)
-		}
-		wantJoinedChild(t, js, *calls)
-		keys, machines = serverHostChannel(t, js, owner)
-		if want := []string{"machine  revoked", "machine server host active"}; !reflect.DeepEqual(keys, want) ||
-			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
-			t.Errorf("after the Owner's bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
-		}
-
-		// Restored by the Owner, the server host is again the admin agent's to repair.
-		status, body = channelCall(t, js.browser, "POST", "/api/machines/"+ServerSelfHost+"/bootstrap-here", admin, "")
-		if status != http.StatusOK || body != bootstrapJoinedBody {
-			t.Fatalf("bootstrap-here by an admin agent after the Owner's restore: want 200 %s, got %d %s", bootstrapJoinedBody, status, body)
-		}
-		wantJoinedChild(t, js, (*calls)[1:])
-		keys, machines = serverHostChannel(t, js, owner)
-		if want := []string{"machine  revoked", "machine server host revoked", "machine server host active"}; !reflect.DeepEqual(keys, want) ||
-			!reflect.DeepEqual(machines, []channelMachineStateDTO{{MachineID: ServerSelfHost, State: "joined"}}) {
-			t.Errorf("after the admin agent's bootstrap-here: server host keys %q machines %+v, want %q and joined", keys, machines, want)
 		}
 	})
 }

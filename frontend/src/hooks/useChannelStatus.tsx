@@ -48,15 +48,6 @@ export function refreshChannelStatus(): Promise<void> {
   return inflight;
 }
 
-/** Joined = an active (not pending, not removed) key, counted per kind. */
-export function channelJoinedCounts(status: ChannelStatusView): { machines: number; browsers: number } {
-  const active = status.keys.filter((k) => k.status === "active");
-  return {
-    machines: active.filter((k) => k.kind === "machine").length,
-    browsers: active.filter((k) => k.kind !== "machine").length,
-  };
-}
-
 /** Test seam: forget the shared state between tests. */
 export function resetChannelStatusForTest() {
   current = null;

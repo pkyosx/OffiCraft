@@ -801,7 +801,14 @@
     "auth": "gated",
     "mcp_tool": null,
     "method": "POST",
-    "path": "/api/channel/keys/{key_id}/remove",
+    "path": "/api/channel/migration/ask-assistant",
+    "requires": "owner"
+  },
+  {
+    "auth": "gated",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/keys/{key_id}/reject",
     "requires": "owner"
   },
   {

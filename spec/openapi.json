@@ -1687,48 +1687,19 @@
         "title": "ChannelKeyRegisterResultDTO",
         "type": "object"
       },
-      "ChannelClientKeyDTO": {
+      "ChannelPendingBrowserDTO": {
         "additionalProperties": false,
-        "description": "One registered channel client key (a machine's warden or a browser). The key bytes are never served; `fingerprint` is the SHA-256 of its DER SubjectPublicKeyInfo, hex.",
+        "description": "A browser that joined by password and waits for the Owner's approval on a device that has already joined.",
         "properties": {
-          "confirmation_code": {
-            "description": "Only on a browser key with status `pending` (joined by password): the six-digit code the new browser shows. The Owner compares the two before approving.",
-            "title": "Confirmation Code",
-            "type": "string"
-          },
-          "created_ts": {
-            "title": "Created Ts",
-            "type": "number"
-          },
-          "fingerprint": {
-            "title": "Fingerprint",
-            "type": "string"
-          },
           "key_id": {
             "title": "Key Id",
-            "type": "string"
-          },
-          "kind": {
-            "description": "`machine` or `browser`.",
-            "title": "Kind",
             "type": "string"
           },
           "label": {
             "title": "Label",
             "type": "string"
           },
-          "last_seen_ts": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Seen Ts"
-          },
-          "machine_id": {
+          "confirmation_code": {
             "anyOf": [
               {
                 "type": "string"
@@ -1737,37 +1708,90 @@
                 "type": "null"
               }
             ],
-            "title": "Machine Id"
+            "description": "The six-digit code the new browser shows; the Owner compares the two before approving.",
+            "title": "Confirmation Code"
+          }
+        },
+        "required": [
+          "key_id",
+          "label",
+          "confirmation_code"
+        ],
+        "title": "ChannelPendingBrowserDTO",
+        "type": "object"
+      },
+      "ChannelUnmigratedMachineDTO": {
+        "additionalProperties": false,
+        "description": "A machine that keeps the migration from being complete.",
+        "properties": {
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
           },
-          "status": {
-            "description": "`active`, `pending` or `revoked`.",
-            "title": "Status",
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "description": "`not_joined`: its warden has connected to this station but has no active channel key; `conflict`: a second, different key tried to register for it (marked red). Either way a reinstall with a new install command brings it onto the channel.",
+            "title": "Reason",
             "type": "string"
           }
         },
         "required": [
-          "created_ts",
-          "fingerprint",
-          "key_id",
-          "kind",
-          "label",
-          "last_seen_ts",
           "machine_id",
-          "status"
+          "name",
+          "reason"
         ],
-        "title": "ChannelClientKeyDTO",
+        "title": "ChannelUnmigratedMachineDTO",
+        "type": "object"
+      },
+      "ChannelUnmigratedMemberDTO": {
+        "additionalProperties": false,
+        "description": "An online member whose live connection did not come through the encrypted channel.",
+        "properties": {
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "name"
+        ],
+        "title": "ChannelUnmigratedMemberDTO",
+        "type": "object"
+      },
+      "ChannelMigrationAskResultDTO": {
+        "additionalProperties": false,
+        "description": "What `POST /api/channel/migration/ask-assistant` did.",
+        "properties": {
+          "outcome": {
+            "description": "`sent`, `already_sent` or `not_needed`.",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "ChannelMigrationAskResultDTO",
         "type": "object"
       },
       "ChannelMachineStateDTO": {
         "additionalProperties": false,
-        "description": "Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet: the warden has not upgraded or not run since), `key_removed` (the Owner removed its key and it has had no active key since; it does not join by itself, only a new install command brings it back), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it). `conflict` is reported over `key_removed`: a removed machine whose old key is presented again is a conflict.",
+        "description": "Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).",
         "properties": {
           "machine_id": {
             "title": "Machine Id",
             "type": "string"
           },
           "state": {
-            "description": "`joined`, `not_joined`, `key_removed` or `conflict`.",
+            "description": "`joined`, `not_joined` or `conflict`.",
             "title": "State",
             "type": "string"
           }
@@ -1788,47 +1812,56 @@
             "title": "Enforce",
             "type": "boolean"
           },
-          "server_fingerprint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "SHA-256 (hex) of the server identity key's DER SubjectPublicKeyInfo; null when the channel is disabled on this station (no usable identity key).",
-            "title": "Server Fingerprint"
+          "channel_available": {
+            "description": "false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.",
+            "title": "Channel Available",
+            "type": "boolean"
           },
-          "keys": {
+          "migration_complete": {
+            "description": "true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires.",
+            "title": "Migration Complete",
+            "type": "boolean"
+          },
+          "unmigrated_machines": {
             "items": {
-              "$ref": "#/components/schemas/ChannelClientKeyDTO"
+              "$ref": "#/components/schemas/ChannelUnmigratedMachineDTO"
             },
-            "title": "Keys",
+            "title": "Unmigrated Machines",
+            "type": "array"
+          },
+          "unmigrated_members": {
+            "description": "Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect.",
+            "items": {
+              "$ref": "#/components/schemas/ChannelUnmigratedMemberDTO"
+            },
+            "title": "Unmigrated Members",
             "type": "array"
           },
           "machines": {
+            "description": "Every machine on the roster with its join state (the marks on the machines page).",
             "items": {
               "$ref": "#/components/schemas/ChannelMachineStateDTO"
             },
             "title": "Machines",
             "type": "array"
           },
-          "legacy_member_ids": {
-            "description": "Online members whose most recent authenticated request did NOT come through the encrypted channel (still on the old direct connection). Observed by this server process only; empty right after a restart until members reconnect.",
+          "pending_browsers": {
+            "description": "Browsers waiting for approval (password join). Filled for the Owner only.",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ChannelPendingBrowserDTO"
             },
-            "title": "Legacy Member Ids",
+            "title": "Pending Browsers",
             "type": "array"
           }
         },
         "required": [
           "enforce",
-          "server_fingerprint",
-          "keys",
+          "channel_available",
+          "migration_complete",
+          "unmigrated_machines",
+          "unmigrated_members",
           "machines",
-          "legacy_member_ids"
+          "pending_browsers"
         ],
         "title": "ChannelStatusDTO",
         "type": "object"
@@ -1860,7 +1893,7 @@
       },
       "MachineInstallCommandDTO": {
         "additionalProperties": false,
-        "description": "What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one whose channel key was removed or is in conflict).",
+        "description": "What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one that has not joined or is in conflict).",
         "properties": {
           "display_name": {
             "anyOf": [
@@ -19310,7 +19343,7 @@
     },
     "/api/machines/channel-key": {
       "post": {
-        "description": "- Registers the CALLER's own channel client key (auto-join for an upgraded machine); names no target, the machine is the caller's verified sub.\n- Only an active machine (warden) credential may call it; every other caller gets 403.\n- Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).\n- Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.\n- One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.\n- A key that was removed is refused with 409 (and marks the machine); it is never reactivated.\n- Once the Owner has removed a key of this machine, every registration here is refused with 409 and marks the machine, the removed key or a new one: the machine credential that would register it may be the reason the key was removed. The machine rejoins only through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through the Owner's `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.\n- A machine that has never had a key registers its first one here; that also clears a mark left by presenting a key another identity holds.\n- Every 409 carries the same message, which never says which case it was or who holds a key.\n- 503 while the server has no identity key loaded.",
+        "description": "- Registers the CALLER's own channel client key (auto-join for an upgraded machine); names no target, the machine is the caller's verified sub.\n- Only an active machine (warden) credential may call it; every other caller gets 403.\n- Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).\n- Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.\n- One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.\n- A key that was revoked (its machine deleted, replaced by a newer install, or reset on the server host) is refused with 409 (and marks the machine); it is never reactivated. A marked machine rejoins through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.\n- A machine that has never had a key registers its first one here; that also clears a mark left by presenting a key another identity holds.\n- Every 409 carries the same message, which never says which case it was or who holds a key.\n- 503 while the server has no identity key loaded.",
         "operationId": "handle_register_machine_channel_key_api_machines_channel_key_post",
         "requestBody": {
           "content": {
@@ -19372,7 +19405,7 @@
     },
     "/api/channel": {
       "get": {
-        "description": "- The encrypted channel's entry: upgrades to a WebSocket (binary messages) and runs TLS 1.3 inside it; an offer of an older TLS version fails the handshake.\n- The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or removed key fails the handshake; a key removed while a connection is open is refused with 403 at that connection's next request. A key the server cannot look up just then (its database read failed) does not fail the handshake, which would read as a removal: every request inside answers 503 until the lookup succeeds.\n- Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).\n- PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426 with `Upgrade: websocket`.\n- An upgrade whose WebSocket handshake headers are malformed is refused by the WebSocket library with a plain-text body, not the error envelope: 426 with `Upgrade: websocket` when `Connection` lacks `Upgrade`; 426 without an `Upgrade` header when the request is HTTP/1.0; 400 when `Sec-WebSocket-Version` is not 13 or `Sec-WebSocket-Key` is missing or malformed.\n- A request already inside the channel cannot open the channel again (400).\n- 503 while the server has no identity key loaded.",
+        "description": "- The encrypted channel's entry: upgrades to a WebSocket (binary messages) and runs TLS 1.3 inside it; an offer of an older TLS version fails the handshake.\n- The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or revoked key fails the handshake; a key revoked while a connection is open is refused with 403 at that connection's next request (deleting a machine also closes the connections its key opened). A key the server cannot look up just then (its database read failed) does not fail the handshake, which would read as a refusal: every request inside answers 503 until the lookup succeeds.\n- Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).\n- PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426 with `Upgrade: websocket`.\n- An upgrade whose WebSocket handshake headers are malformed is refused by the WebSocket library with a plain-text body, not the error envelope: 426 with `Upgrade: websocket` when `Connection` lacks `Upgrade`; 426 without an `Upgrade` header when the request is HTTP/1.0; 400 when `Sec-WebSocket-Version` is not 13 or `Sec-WebSocket-Key` is missing or malformed.\n- A request already inside the channel cannot open the channel again (400).\n- 503 while the server has no identity key loaded.",
         "operationId": "handle_channel_api_channel_get",
         "responses": {
           "101": {
@@ -19761,7 +19794,7 @@
       },
     "/api/channel/status": {
       "get": {
-        "description": "- Owner and admin agents can read it.\n- `enforce`, the server identity key fingerprint, every registered client key (machines and browsers, any status), each active machine's join state, and the online members still on the old direct connection.",
+        "description": "- Owner and admin agents can read it; `pending_browsers` is filled for the Owner only (an admin agent gets an empty list), because it carries the confirmation codes.\n- `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.\n- `unmigrated_machines` and `unmigrated_members` list what keeps it false.",
         "operationId": "handle_channel_status_api_channel_status_get",
         "responses": {
           "200": {
@@ -19805,7 +19838,59 @@
             "description": "Server error (unified error envelope)."
           }
         },
-        "summary": "Encrypted channel status: enforce mode, server key fingerprint, registered client keys, machine join states, members still on the old connection.",
+        "summary": "Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states, browsers waiting for approval.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/migration/ask-assistant": {
+      "post": {
+        "description": "- Owner only, not an MCP tool.\n- While the migration is not complete (`GET /api/channel/status`), sends the assistant (`mira`) one system chat message naming the members still on the old direct connection (to refocus) and the machines that have not joined (for the Owner to reinstall or delete), and asking her to tell the Owner when everything is done. Answers `outcome` `sent`.\n- With the same members and machines still left as in the last message it sent, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.\n- When the migration is complete it sends nothing and answers `not_needed`.\n- 409 when there is no assistant on the roster to ask.",
+        "operationId": "handle_channel_migration_ask_assistant_api_channel_migration_ask_assistant_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelMigrationAskResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Ask the assistant to help finish the move to the encrypted channel (owner only).",
         "x-mcp": {
           "include": false
         }
@@ -19813,7 +19898,7 @@
     },
     "/api/channel/enforce": {
       "post": {
-        "description": "- Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.\n- Turns enforce mode ON. There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.\n- Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.\n- Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.\n- From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).\n- Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.\n- When it turns on while members are still connected the old direct way, they are cut off, and the server sends the assistant (`mira`) one system chat message naming them, the machine each runs on, and how to start them again (or, on a machine that has not joined, that the machine must be reinstalled first). This happens once per turn-on, whether it was turned on here or by `ocserverd channel-enforce on` on the host; with nobody on a direct connection no message is sent, and calling it again while it is already on sends none.\n- Calling it again while on (or `ocserverd channel-enforce on` on the host) rotates again: credentials issued since the previous time stop verifying too. A running server follows the host command within seconds, without a restart.",
+        "description": "- Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.\n- Turns enforce mode ON. There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.\n- Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.\n- Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.\n- Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.\n- From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).\n- Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.\n- Calling it again while on (or `ocserverd channel-enforce on` on the host) rotates again: credentials issued since the previous time stop verifying too. A running server follows the host command within seconds, without a restart.",
         "operationId": "handle_channel_enforce_api_channel_enforce_post",
         "responses": {
           "200": {
@@ -19858,68 +19943,6 @@
           }
         },
         "summary": "Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.",
-        "x-mcp": {
-          "include": false
-        }
-      }
-    },
-    "/api/channel/keys/{key_id}/remove": {
-      "post": {
-        "description": "- Owner only, not an MCP tool (owner device management, like passkeys).\n- Marks the client key revoked: its next channel handshake fails. To use that device again it has to join again (a machine: reinstall with the install command).\n- An unknown `key_id` is a 404. Answers the channel status.",
-        "operationId": "handle_channel_key_remove_api_channel_keys_key_id_remove_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "key_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelStatusDTO"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Validation error (unified error envelope)."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Client error (unified error envelope)."
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Server error (unified error envelope)."
-          }
-        },
-        "summary": "Remove (revoke) a registered channel client key.",
         "x-mcp": {
           "include": false
         }
@@ -20101,9 +20124,71 @@
         }
       }
     },
+    "/api/channel/keys/{key_id}/reject": {
+      "post": {
+        "description": "- Owner only, not an MCP tool.\n- Rejects a browser key waiting with status `pending` (password join): it is marked `revoked`, so that browser cannot open the channel; to try again it joins again from the start.\n- Only a pending browser key can be rejected: any other key (a joined browser, a machine) is a 409, and an unknown `key_id` is a 404. Answers the channel status.",
+        "operationId": "handle_channel_key_reject_api_channel_keys_key_id_reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatusDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Reject a browser waiting to join.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
     "/api/channel/keys/{key_id}/approve": {
       "post": {
-        "description": "- Owner only, through the encrypted channel only, not an MCP tool.\n- Approves a browser key waiting with status `pending` (password join): it becomes `active`. Body: `confirmation_code`, the code shown for this key, after comparing it with the new browser's screen. A browser not approved within 15 minutes is removed (it leaves the list, cannot open the channel and cannot be approved).\n- To reject, use `POST /api/channel/keys/{key_id}/remove`.\n- 409 from a direct connection, for a key that is not a pending browser key, or when `confirmation_code` is not this key's code; 404 for an unknown key. Answers the channel status.",
+        "description": "- Owner only, through the encrypted channel only, not an MCP tool.\n- Approves a browser key waiting with status `pending` (password join): it becomes `active`. Body: `confirmation_code`, the code shown for this key, after comparing it with the new browser's screen. A browser not approved within 15 minutes is removed (it leaves the list, cannot open the channel and cannot be approved).\n- To reject, use `POST /api/channel/keys/{key_id}/reject`.\n- 409 from a direct connection, for a key that is not a pending browser key, or when `confirmation_code` is not this key's code; 404 for an unknown key. Answers the channel status.",
         "operationId": "handle_channel_key_approve_api_channel_keys_key_id_approve_post",
         "parameters": [
           {
@@ -20379,7 +20464,7 @@
     },
     "/api/machines/{machine_id}/bootstrap-here": {
       "post": {
-        "description": "Bootstrap on server: install a machine's warden ON THE SERVER HOST in one\nclick (``POST /api/machines/{machine_id}/bootstrap-here``).\n\nThe common case is that the officraft server RUNS ON the machine being\nprovisioned, so instead of copy-pasting the boot command into a shell the owner\nclicks once and the server installs the warden locally. It resolves the ACTIVE\nwarden member (404 otherwise), re-mints a fresh exec-token (carrying ``exp = iat +\nauth.warden_credential_lifetime_secs``, like every other warden install path),\nresolves the ocwarden binary the SAME way ``handle_warden_binary`` does\n(503 if absent), and runs ``<ocwarden> install`` as a subprocess.\n\nWhen the server's encrypted-channel identity key is loaded, it mints no\nexec-token: it mints a one-time join code for this machine (the kind a new\ninstall command carries) and runs ``<ocwarden> install --force --base <this\nserver's own address> --server-key <SHA-256 of its identity key>``, with the code\nin the child's environment as ``OC_JOIN_CODE``. The warden joins the encrypted\nchannel before it installs and takes its credential from that join, so this\nworks with enforce mode on, and, like a new install command, it replaces any\nearlier channel key of this machine and clears its red mark. The code stays on\nthe server host: it rides in the child's environment, never its arguments\n(another account on the host can read a process's arguments), and the join\nruns inside the channel. Without the identity key it installs with a fresh\nexec-token as described above.\n\nOnce the Owner has removed the server host's channel key (and no join has\ngiven it a live one since), only the Owner may call it: any other caller gets\n403 before anything is installed or written, because the join code would bring\nback a machine the Owner shut out.\n\nGovernance: ``requires=\"admin_agent\"`` — the SAME admin choke onboard uses\n(T-6020, owner ruling 2026-07-26: installing the warden on the server host is\noffice operations the admin 助理 runs). Still a privileged local action, so it\nstays closed to every PLAIN agent and to wardens (flat 403 before any resolve).\nThe one exception to the admin floor is the removed-key case above, which is\nthe Owner's alone.\n\nSECURITY: the subprocess uses an argv list (``[bin, \"install\"]``), NEVER a shell\nstring — zero command-injection surface. On the exec-token path the token/base/id ride in ``env`` (a\nCOPY of ``os.environ`` so PATH/HOME are inherited — the warden installs into the\nserver user's ~/.officraft, which is the point). The runner is INJECTABLE via\n``app.state.bootstrap_runner`` so tests never launch a real installer.\n\nNon-zero exit is NOT raised: the one-warden guard in ocwarden refusing (exit 1)\nis a legitimate outcome — ``ok=false`` with the guard message surfaced in ``log``\nso the FE shows the reason. A timeout is a clear error, not a hang.",
+        "description": "Bootstrap on server: install a machine's warden ON THE SERVER HOST in one\nclick (``POST /api/machines/{machine_id}/bootstrap-here``).\n\nThe common case is that the officraft server RUNS ON the machine being\nprovisioned, so instead of copy-pasting the boot command into a shell the owner\nclicks once and the server installs the warden locally. It resolves the ACTIVE\nwarden member (404 otherwise), re-mints a fresh exec-token (carrying ``exp = iat +\nauth.warden_credential_lifetime_secs``, like every other warden install path),\nresolves the ocwarden binary the SAME way ``handle_warden_binary`` does\n(503 if absent), and runs ``<ocwarden> install`` as a subprocess.\n\nWhen the server's encrypted-channel identity key is loaded, it mints no\nexec-token: it mints a one-time join code for this machine (the kind a new\ninstall command carries) and runs ``<ocwarden> install --force --base <this\nserver's own address> --server-key <SHA-256 of its identity key>``, with the code\nin the child's environment as ``OC_JOIN_CODE``. The warden joins the encrypted\nchannel before it installs and takes its credential from that join, so this\nworks with enforce mode on, and, like a new install command, it replaces any\nearlier channel key of this machine and clears its red mark. The code stays on\nthe server host: it rides in the child's environment, never its arguments\n(another account on the host can read a process's arguments), and the join\nruns inside the channel. Without the identity key it installs with a fresh\nexec-token as described above.\n\nGovernance: ``requires=\"admin_agent\"`` — the SAME admin choke onboard uses\n(T-6020, owner ruling 2026-07-26: installing the warden on the server host is\noffice operations the admin 助理 runs). Still a privileged local action, so it\nstays closed to every PLAIN agent and to wardens (flat 403 before any resolve).\n\nSECURITY: the subprocess uses an argv list (``[bin, \"install\"]``), NEVER a shell\nstring — zero command-injection surface. On the exec-token path the token/base/id ride in ``env`` (a\nCOPY of ``os.environ`` so PATH/HOME are inherited — the warden installs into the\nserver user's ~/.officraft, which is the point). The runner is INJECTABLE via\n``app.state.bootstrap_runner`` so tests never launch a real installer.\n\nNon-zero exit is NOT raised: the one-warden guard in ocwarden refusing (exit 1)\nis a legitimate outcome — ``ok=false`` with the guard message surfaced in ``log``\nso the FE shows the reason. A timeout is a clear error, not a hang.",
         "operationId": "handle_bootstrap_here_api_machines__machine_id__bootstrap_here_post",
         "parameters": [
           {
@@ -20434,12 +20519,12 @@
             "description": "Server error (unified error envelope)."
           }
         },
-        "summary": "Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host. Once the Owner has removed this host's encrypted-channel key, only the Owner may call it; anyone else is refused (403).",
+        "summary": "Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.",
         "x-mcp": {
-          "description": "Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host. Once the Owner has removed this host's encrypted-channel key, only the Owner may call it; anyone else is refused (403).",
+          "description": "Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.",
           "include": true,
           "legacy": {
-            "descriptor": "{\n      \"description\": \"Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host. Once the Owner has removed this host's encrypted-channel key, only the Owner may call it; anyone else is refused (403).\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"machine_id\": {\n            \"description\": \"Which machine the caller claims to be talking about — NOT a target selector. The install always happens on the server's own host: the child process is addressed by the server's HOME and uid, never by this parameter. An unknown or retired id is a 404; the server-local machine (its id is 'm-server-self') is the one value that proceeds, and it reinstalls this host's warden with `install --force`, overwriting an existing install rather than refusing. Every OTHER id that resolves is a 409, refused before anything is installed or written, because honouring it would put this host's warden under another machine's identity. There is no flag that widens this verb: to install a different machine, fetch that machine's own one-liner with GET /api/machines/{machine_id}/boot-command and run it on that host.\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"machine_id\"\n        ],\n        \"type\": \"object\"\n      },\n      \"name\": \"install_warden_on_server_host\"\n    }"
+            "descriptor": "{\n      \"description\": \"Bootstrap on server: runs `ocwarden install --force` on the SERVER's own host. machine_id is NOT a target — this verb has no way to reach another machine, and naming one is refused (409); the server-local machine is the only value it accepts, and the install overwrites the existing one, which is how you repair this host's warden. To install a different machine, fetch that machine's own boot command with GET /api/machines/{machine_id}/boot-command and run it on that host.\",\n      \"inputSchema\": {\n        \"properties\": {\n          \"machine_id\": {\n            \"description\": \"Which machine the caller claims to be talking about — NOT a target selector. The install always happens on the server's own host: the child process is addressed by the server's HOME and uid, never by this parameter. An unknown or retired id is a 404; the server-local machine (its id is 'm-server-self') is the one value that proceeds, and it reinstalls this host's warden with `install --force`, overwriting an existing install rather than refusing. Every OTHER id that resolves is a 409, refused before anything is installed or written, because honouring it would put this host's warden under another machine's identity. There is no flag that widens this verb: to install a different machine, fetch that machine's own one-liner with GET /api/machines/{machine_id}/boot-command and run it on that host.\",\n            \"type\": \"string\"\n          }\n        },\n        \"required\": [\n          \"machine_id\"\n        ],\n        \"type\": \"object\"\n      },\n      \"name\": \"install_warden_on_server_host\"\n    }"
           },
           "name": "install_warden_on_server_host",
           "order": 44

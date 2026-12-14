@@ -13,7 +13,7 @@ export function ChannelPendingBrowsers({ status, onChanged }: { status: ChannelS
   const j = t.channelJoin;
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const pending = status.keys.filter((k) => k.kind === "browser" && k.status === "pending");
+  const pending = status.pendingBrowsers;
   if (pending.length === 0) return null;
 
   async function act(keyId: string, approve: boolean, code: string) {
@@ -22,7 +22,7 @@ export function ChannelPendingBrowsers({ status, onChanged }: { status: ChannelS
     try {
       // The code shown is sent back: approval binds to what the Owner compared.
       if (approve) await api.approveChannelKey(keyId, code);
-      else await api.removeChannelKey(keyId);
+      else await api.rejectChannelKey(keyId);
       onChanged();
     } catch (err) {
       setError(`${j.actionFailed}${serverMessageOf(err)}`);

@@ -353,7 +353,7 @@ func TestInstallCommandIsOwnerOnlyNotAnMCPToolAndNeedsTheChannelUnderEnforce(t *
 	}
 }
 
-func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) {
+func TestAMachineWithARevokedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) {
 	st := joinStack(t)
 	putTestWarden(t, st.api, "m-a")
 	putTestWarden(t, st.api, "m-b")
@@ -362,17 +362,17 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	oldB := newTestP256Key(t)
 	kb := registerTestMachineKey(t, st.api, "m-b", oldB)
 
-	// m-a: its key was removed by the Owner, and its old credential cannot
-	// register a replacement: the machine turns red.
-	removeTestChannelKey(t, st.api, ka.ID)
+	// m-a: its key was revoked, and its warden presents that key again: the
+	// machine turns red.
+	revokeTestChannelKey(t, st.api, ka.ID)
 	tokA, err := st.api.mintWardenToken(Member{ID: "m-a", Kind: KindWarden})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if code, body := registerChannelKey(t, st.api, tokA, `{"public_key":"`+encodeTestPublicKey(t, &newTestP256Key(t).PublicKey)+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
-		t.Fatalf("a new key for m-a under its old credential: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+	if code, body := registerChannelKey(t, st.api, tokA, `{"public_key":"`+encodeTestPublicKey(t, &oldA.PublicKey)+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
+		t.Fatalf("m-a's revoked key again: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 	}
-	if s, _ := st.api.machineChannelState("m-a"); s != "conflict" {
+	if s, _ := st.dal.machineChannelState("m-a"); s != "conflict" {
 		t.Fatalf("m-a state %q, want conflict", s)
 	}
 	// m-b: two keys tried to register.
@@ -384,11 +384,12 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	if code, body := registerChannelKey(t, st.api, tokB, `{"public_key":"`+encodeTestPublicKey(t, &intruder.PublicKey)+`"}`); code != http.StatusConflict {
 		t.Fatalf("second key for m-b: want 409, got %d %s", code, body)
 	}
-	if s, _ := st.api.machineChannelState("m-b"); s != "conflict" {
+	if s, _ := st.dal.machineChannelState("m-b"); s != "conflict" {
 		t.Fatalf("m-b state %q, want conflict", s)
 	}
 	browser := ownerBrowser(t, st)
-	enforceThroughChannel(t, st, browser)
+	// The marked machines hold back the console's switch; the host's does not wait.
+	turnEnforceOn(t, st)
 
 	keyInUse := "this client key is already registered to another identity; run the install command again so the warden makes a fresh key"
 	for _, m := range []struct {
@@ -411,7 +412,7 @@ func TestAMachineWithARemovedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 		}
 		var joined machineClaimResultDTO
 		_ = json.Unmarshal([]byte(body), &joined)
-		if s, _ := st.api.machineChannelState(m.id); s != "joined" {
+		if s, _ := st.dal.machineChannelState(m.id); s != "joined" {
 			t.Errorf("%s state after rejoin %q, want joined", m.id, s)
 		}
 		c := channelClient(t, st.srv.URL, fresh, st.api.channelID.spki)

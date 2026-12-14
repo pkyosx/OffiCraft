@@ -8,7 +8,6 @@
 
 import { api, USE_MOCK } from "../api";
 import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
-import { isHttpStatus } from "../api/errors";
 import { restartSseDownlink } from "../api/http";
 import { setCredentialViaWorker } from "./channelCredential";
 
@@ -18,7 +17,6 @@ const DB_STORE = "kv";
 const RECORD_KEY = "browser";
 // Keys this browser left while the channel was broken: still active on the
 // server until a later join removes them through the channel.
-const STALE_KEYS_KEY = "stale-keys";
 const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
@@ -151,59 +149,18 @@ export async function forgetThisBrowser(): Promise<void> {
   await askWorker({ type: "reload-key" }).catch(() => undefined);
 }
 
-/** Leaves the channel from a working console: the server removes this
- * browser's key first (that request still goes through the channel), then the
- * browser forgets it and reloads. Throws when the server refuses; the key and
- * the local record then both stay. */
+/** Leaves the channel: this browser forgets its key and pin and reloads. The
+ * key stays registered on the server, where nothing can use it without the
+ * private key dropped here. */
 export async function leaveThisBrowser(): Promise<void> {
-  const rec = await readChannelRecord();
-  if (rec) {
-    try {
-      await api.removeChannelKey(rec.keyId);
-    } catch (err) {
-      if (!isHttpStatus(err, 404)) throw err;
-    }
-  }
   await forgetThisBrowser();
   window.location.reload();
 }
 
-/** Leaves the channel when it cannot carry the removal itself (the full-page
- * refusal): the key stays active on the server, so it is remembered and
- * removed through the channel after this browser joins again. */
+/** Leaves the channel when it cannot carry any request (the full-page
+ * refusal); the same as leaveThisBrowser without the reload. */
 export async function leaveBrokenChannel(): Promise<void> {
-  const rec = await readChannelRecord().catch(() => null);
-  if (rec && !rec.pending) {
-    const stale = await readStaleKeys();
-    if (!stale.includes(rec.keyId)) await idb("readwrite", (s) => s.put([...stale, rec.keyId], STALE_KEYS_KEY));
-  }
   await forgetThisBrowser();
-}
-
-async function readStaleKeys(): Promise<string[]> {
-  const v = await idb<unknown>("readonly", (s) => s.get(STALE_KEYS_KEY));
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
-}
-
-function removeStaleKeysQuietly(): Promise<void> {
-  return removeStaleKeys().catch((err) => console.warn("Encrypted channel: removing this browser's old key failed", err));
-}
-
-/** Removes the keys left behind by leaveBrokenChannel, once this browser has
- * joined again and its requests go through the channel. */
-export async function removeStaleKeys(): Promise<void> {
-  const rec = await readChannelRecord();
-  if (!rec || rec.pending) return;
-  const left: string[] = [];
-  for (const keyId of await readStaleKeys()) {
-    if (keyId === rec.keyId) continue;
-    try {
-      await api.removeChannelKey(keyId);
-    } catch (err) {
-      if (!isHttpStatus(err, 404)) left.push(keyId);
-    }
-  }
-  await idb("readwrite", (s) => (left.length ? s.put(left, STALE_KEYS_KEY) : s.delete(STALE_KEYS_KEY)));
 }
 
 export function askWorker<T = Record<string, unknown>>(msg: Record<string, unknown>, timeoutMs = 5000): Promise<T> {
@@ -467,10 +424,7 @@ export function joinThisBrowser(): Promise<void> {
   joining = withJoinLock(async () => {
     if (USE_MOCK || !workerSupported() || !hasToken()) return;
     // Read inside the lock: another tab may have joined while this one waited.
-    if (await readChannelRecord()) {
-      await removeStaleKeysQuietly();
-      return;
-    }
+    if (await readChannelRecord()) return;
     await claimControl(3000, 3000);
     // The controller may still be a worker from a build without the channel
     // (until the new one claims the page): it would ignore the key.
@@ -499,7 +453,6 @@ export function joinThisBrowser(): Promise<void> {
     }
     lastJoinError = "";
     lastJoinKeyStore = false;
-    await removeStaleKeysQuietly();
   })
     .catch((err) => {
       lastJoinError = String(err instanceof Error ? err.message : err);

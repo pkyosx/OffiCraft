@@ -25,7 +25,7 @@ import (
 
 const channelKeyPath = "/api/machines/channel-key"
 
-const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this machine already has a different channel key registered, or a channel key of this machine was removed; the attempt is recorded and the machine is marked"}}`
+const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this key cannot be registered for this machine: the machine already has a different channel key, or this key was revoked or is registered to another identity; the attempt is recorded and the machine is marked"}}`
 
 func newTestChannelKey(t *testing.T) string {
 	t.Helper()
@@ -221,7 +221,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		}
 	})
 
-	t.Run("after the Owner removed its key, the machine's credential registers neither that key nor a new one; a machine that never had a key still joins", func(t *testing.T) {
+	t.Run("a revoked key presented again is refused and the machine is marked", func(t *testing.T) {
 		api := channelStack(t)
 		tok := putTestWarden(t, api, "m-box")
 		keyA := encodeTestPublicKey(t, testP256Key(t, 0x35).Public())
@@ -230,40 +230,21 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			t.Fatalf("first registration: want 200, got %d %s", code, body)
 		}
 		first := decodeChannelKeyResult(t, body)
-		removeTestChannelKey(t, api, first.KeyID)
-		removed := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + first.KeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"revoked"}` +
-			`],"machines":[{"machine_id":"m-box","state":"key_removed"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
-		if code, body := ownerChannelStatus(t, api); code != http.StatusOK || statusWithoutTimes(t, body) != removed {
-			t.Errorf("channel status after the removal: want 200 %s, got %d %s", removed, code, body)
-		}
-
+		revokeTestChannelKey(t, api, first.KeyID)
+		logs := apiCaptureStandardLog(t)
 		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+keyA+`"}`)
 		if code != http.StatusConflict || body != channelKeyConflictBody {
-			t.Fatalf("removed key presented again: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+			t.Fatalf("revoked key presented again: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 		}
-		code, body = registerChannelKey(t, api, tok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x36).Public())+`"}`)
-		if code != http.StatusConflict || body != channelKeyConflictBody {
-			t.Fatalf("new key after removal: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+		wantLog := "[channel] REFUSED key registration for machine m-box: key " + "ec07384c3a254d02" + "… was revoked (a deleted machine's key, " +
+			"one a newer install replaced, or one reset on the server host) and is not reactivated. Machine marked.\n"
+		if got := logs.String(); !strings.HasSuffix(got, wantLog) {
+			t.Errorf("log = %q, want it to end with %q", got, wantLog)
 		}
-
-		newTok := putTestWarden(t, api, "m-new")
-		code, body = registerChannelKey(t, api, newTok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x37).Public())+`"}`)
-		if code != http.StatusOK {
-			t.Fatalf("a machine that never had a key, after another machine's key was removed: want 200, got %d %s", code, body)
+		if state, err := api.dal.machineChannelState("m-box"); err != nil || state != "conflict" {
+			t.Errorf("m-box state: want conflict, got %q %v", state, err)
 		}
-		joined := decodeChannelKeyResult(t, body)
-		if want := (channelKeyRegisterResultDTO{KeyID: joined.KeyID, MachineID: "m-new", ServerPublicKey: testChannelServerPublicKey, Status: "active"}); joined != want {
-			t.Errorf("m-new registration = %+v, want %+v", joined, want)
-		}
-
-		want := `{"enforce":false,"server_fingerprint":"` + testServerFingerprint + `","keys":[` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint35 + `","key_id":"` + first.KeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-box","status":"revoked"},` +
-			`{"created_ts":0,"fingerprint":"` + testMachineFingerprint37 + `","key_id":"` + joined.KeyID + `","kind":"machine","label":"","last_seen_ts":null,"machine_id":"m-new","status":"active"}` +
-			`],"machines":[{"machine_id":"m-box","state":"conflict"},{"machine_id":"m-new","state":"joined"},{"machine_id":"m-server-self","state":"not_joined"}],"legacy_member_ids":[]}`
-		if code, body := ownerChannelStatus(t, api); code != http.StatusOK || statusWithoutTimes(t, body) != want {
-			t.Errorf("channel status: want 200 %s, got %d %s", want, code, body)
-		}
+		wantKeyStatus(t, api.dal, first.KeyID, channelKeyStatusRevoked)
 	})
 
 	t.Run("refuses non-machine callers, bad keys, and answers 503 without an identity", func(t *testing.T) {
@@ -530,7 +511,7 @@ func TestChannelIdentityFile(t *testing.T) {
 
 		// Once every key is revoked nothing pins the old identity.
 		key := decodeChannelKeyResult(t, body)
-		removeTestChannelKey(t, api, key.KeyID)
+		revokeTestChannelKey(t, api, key.KeyID)
 		if _, err := loadStationChannelIdentity(dbPath, api.dal); err != nil {
 			t.Fatalf("all keys revoked: want a fresh identity, got %v", err)
 		}

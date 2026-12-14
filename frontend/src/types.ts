@@ -1156,31 +1156,29 @@ export interface MfaEnrollView {
  * diagnostic string and is only ever shown as SECONDARY text.
  */
 /** Whether a machine has joined the encrypted channel (GET /api/channel/status). */
-export type ChannelMachineState = "joined" | "not_joined" | "key_removed" | "conflict";
+export type ChannelMachineState = "joined" | "not_joined" | "conflict";
 
-export interface ChannelClientKeyView {
+/** A browser that joined by password and waits for approval (the Owner only). */
+export interface ChannelPendingBrowserView {
   keyId: string;
-  /** "machine" or "browser". */
-  kind: string;
-  machineId: string | null;
   label: string;
-  /** "active", "pending" or "revoked". */
-  status: string;
-  fingerprint: string;
-  createdTs: number;
-  lastSeenTs: number | null;
-  /** Only on a browser waiting for approval (password join): the code its screen shows. */
-  confirmationCode?: string | null;
+  /** The code its screen shows. */
+  confirmationCode: string | null;
 }
 
 export interface ChannelStatusView {
   enforce: boolean;
-  serverFingerprint: string | null;
-  keys: ChannelClientKeyView[];
+  /** false: the station has no usable identity key; nothing can join. */
+  channelAvailable: boolean;
+  /** What turning enforce mode on from the console requires. */
+  migrationComplete: boolean;
+  unmigratedMachines: { machineId: string; name: string; reason: "not_joined" | "conflict" }[];
+  unmigratedMembers: { memberId: string; name: string }[];
   /** machine id → join state, for every active machine. */
   machines: Record<string, ChannelMachineState>;
-  /** Online members still on the old direct connection. */
+  /** Online members still on the old direct connection (the unmigrated members). */
   legacyMemberIds: string[];
+  pendingBrowsers: ChannelPendingBrowserView[];
 }
 
 export interface BrowserChannelKeyView {

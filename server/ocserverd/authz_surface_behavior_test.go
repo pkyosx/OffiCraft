@@ -736,6 +736,8 @@ var authzOutsideRouteTable = map[string]string{
 var nonCallerKindPredicates = map[string]string{
 	"channel_join.go :: HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost :: k.Kind != channelKeyKindBrowser": "" +
 		"the kind of the channel client key being APPROVED (machine or browser), not the caller's; the caller is decided by the owner floor on the row and the channel-only check.",
+	"channel_enforce.go :: HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost :: k.Kind != channelKeyKindBrowser": "" +
+		"the kind of the channel client key being REJECTED (machine or browser), not the caller's; the caller is decided by the owner floor on the row.",
 	"api_members.go :: HandleActivateMemberApiMembersMemberIdActivatePost :: m.Kind == KindOutsource": "" +
 		"the kind of the TARGET member selects the outsource activation implementation; it does not classify the authenticated caller.",
 	"api_members.go :: HandleGetMemberApiMembersMemberIdGet :: m.Kind == KindOutsource": "" +

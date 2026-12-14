@@ -3,10 +3,13 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -172,11 +175,7 @@ type channelEnforceState struct {
 	// kickDirect cuts every live event stream that did not come through the
 	// channel; nil when no hub is bound.
 	kickDirect func()
-	// prepareCutOffNotice runs just before the cut, while the direct streams
-	// still say who is on them, and answers what tells the assistant once the
-	// cut is done (nil: nobody to tell).
-	prepareCutOffNotice func() func()
-	recheck             time.Duration
+	recheck    time.Duration
 
 	mu     txguard.Mutex
 	on     bool
@@ -229,9 +228,7 @@ func (e *channelEnforceState) turnedOn() {
 // Runs after set(true): an event stream that connects after this sees enforce
 // on at its own check (HandleEventsApiEventsGet) and is refused there.
 // Every turn-on writes a new signing key, and the API switch and a concurrent
-// recheck can both see the same one: the cut and its notice happen once per
-// key, or the assistant would be told twice. A press while enforce mode is
-// already on finds no direct stream, so it tells nobody.
+// recheck can both see the same one: the cut happens once per key.
 func (e *channelEnforceState) cutDirectStreams() {
 	key := ""
 	if e.keys != nil {
@@ -243,17 +240,10 @@ func (e *channelEnforceState) cutDirectStreams() {
 		return
 	}
 	e.cutFor = key
-	var tell func()
-	if e.prepareCutOffNotice != nil {
-		tell = e.prepareCutOffNotice()
-	}
 	if e.kickDirect != nil {
 		e.kickDirect()
 	}
 	e.cutMu.Unlock()
-	if tell != nil {
-		tell()
-	}
 }
 
 func (e *channelEnforceState) set(on bool) {
@@ -338,85 +328,87 @@ func (s *apiServer) channelEnforceOn() bool {
 	return on
 }
 
-func (s *apiServer) channelStatus() (channelStatusDTO, error) {
-	out := channelStatusDTO{
-		Enforce:         s.channelEnforceOn(),
-		Keys:            []channelClientKeyDTO{},
-		Machines:        []channelMachineStateDTO{},
-		LegacyMemberIDs: []string{},
-	}
-	if s.channelID != nil {
-		fp := channelKeyFingerprint(s.channelID.spki)
-		out.ServerFingerprint = &fp
-	}
-	if err := s.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
-		return out, err
-	}
-	keys, err := s.dal.ListChannelClientKeys()
-	if err != nil {
-		return out, err
-	}
-	for _, k := range keys {
-		dto := channelClientKeyDTO{
-			KeyID: k.ID, Kind: k.Kind, Label: k.Label, Status: k.Status,
-			Fingerprint: channelKeyFingerprint(k.PublicKey),
-			CreatedTS:   k.CreatedTS, LastSeenTS: k.LastSeenTS,
-		}
-		if k.Status == channelKeyStatusPending {
-			dto.ConfirmationCode = s.joinCodeFor(k.ID)
-		}
-		if k.MachineID != "" {
-			mid := k.MachineID
-			dto.MachineID = &mid
-		}
-		out.Keys = append(out.Keys, dto)
+// channelMigration is what keeps the station from enforce mode.
+type channelMigration struct {
+	machines      []channelUnmigratedMachineDTO
+	members       []channelUnmigratedMemberDTO
+	machineStates []channelMachineStateDTO
+}
+
+func (m channelMigration) complete() bool { return len(m.machines) == 0 && len(m.members) == 0 }
+
+func (s *apiServer) channelMigrationState() (channelMigration, error) {
+	out := channelMigration{
+		machines:      []channelUnmigratedMachineDTO{},
+		members:       []channelUnmigratedMemberDTO{},
+		machineStates: []channelMachineStateDTO{},
 	}
 	members, err := s.dal.ListMembers()
 	if err != nil {
 		return out, err
 	}
+	names, err := s.dal.MachineDisplayNames()
+	if err != nil {
+		return out, err
+	}
+	sort.Slice(members, func(i, j int) bool { return members[i].ID < members[j].ID })
 	for _, m := range members {
 		if m.RosterStatus != RosterStatusActive {
 			continue
 		}
 		if m.Kind == machineKind {
-			state, err := s.machineChannelState(m.ID)
+			state, err := s.dal.machineChannelState(m.ID)
 			if err != nil {
 				return out, err
 			}
-			out.Machines = append(out.Machines, channelMachineStateDTO{MachineID: m.ID, State: state})
+			out.machineStates = append(out.machineStates, channelMachineStateDTO{MachineID: m.ID, State: state})
+			// A machine whose warden never connected has nothing to move: its first
+			// install is an install command, and that joins it.
+			if state == channelMachineConflict || (state == channelMachineNotJoined && m.TokenKeyID != "") {
+				name := names[m.ID]
+				if name == "" {
+					name = m.Name
+				}
+				out.machines = append(out.machines, channelUnmigratedMachineDTO{MachineID: m.ID, Name: name, Reason: state})
+			}
 			continue
 		}
-		if s.memberOnLegacyConnection(m.ID) {
-			out.LegacyMemberIDs = append(out.LegacyMemberIDs, m.ID)
+		// A member being stopped is on its way out, not something to move.
+		if m.DesiredState == DesiredStateOnline && s.memberOnLegacyConnection(m.ID) {
+			out.members = append(out.members, channelUnmigratedMemberDTO{MemberID: m.ID, Name: m.Name})
 		}
 	}
 	return out, nil
 }
 
-func (s *apiServer) machineChannelState(machineID string) (string, error) {
-	conflict, err := s.dal.GetChannelKeyConflict(machineID)
+func (s *apiServer) channelStatus(owner bool) (channelStatusDTO, error) {
+	out := channelStatusDTO{
+		Enforce:          s.channelEnforceOn(),
+		ChannelAvailable: s.channelID != nil,
+		PendingBrowsers:  []channelPendingBrowserDTO{},
+	}
+	mig, err := s.channelMigrationState()
 	if err != nil {
-		return "", err
+		return out, err
 	}
-	if conflict != nil {
-		return "conflict", nil
+	out.MigrationComplete = mig.complete()
+	out.UnmigratedMachines, out.UnmigratedMembers, out.Machines = mig.machines, mig.members, mig.machineStates
+	if !owner {
+		return out, nil
 	}
-	live, err := s.dal.LiveMachineChannelKey(machineID)
+	if err := s.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
+		return out, err
+	}
+	pending, err := s.dal.ListPendingBrowserKeys()
 	if err != nil {
-		return "", err
+		return out, err
 	}
-	if live != nil {
-		return "joined", nil
+	for _, k := range pending {
+		out.PendingBrowsers = append(out.PendingBrowsers, channelPendingBrowserDTO{
+			KeyID: k.ID, Label: k.Label, ConfirmationCode: s.joinCodeFor(k.ID),
+		})
 	}
-	removed, err := s.dal.MachineKeyRemoved(machineID)
-	if err != nil {
-		return "", err
-	}
-	if removed {
-		return "key_removed", nil
-	}
-	return "not_joined", nil
+	return out, nil
 }
 
 func (s *apiServer) memberOnLegacyConnection(memberID string) bool {
@@ -428,7 +420,7 @@ func (s *apiServer) memberOnLegacyConnection(memberID string) bool {
 }
 
 func (s *apiServer) HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request) {
-	st, err := s.channelStatus()
+	st, err := s.channelStatus(s.callerIsOwner(r))
 	if err != nil {
 		internalError(w, err)
 		return
@@ -440,6 +432,15 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 	if !requestViaChannel(r) {
 		writeError(w, http.StatusConflict, "turn enforce mode on from a browser that has joined the encrypted channel, "+
 			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out")
+		return
+	}
+	mig, err := s.channelMigrationState()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if !mig.complete() {
+		writeError(w, http.StatusConflict, channelMigrationIncompleteMsg(mig))
 		return
 	}
 	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
@@ -458,25 +459,70 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 	writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true, Token: token, ExpiresIn: ttl})
 }
 
-func (s *apiServer) HandleChannelKeyRemoveApiChannelKeysKeyIdRemovePost(w http.ResponseWriter, r *http.Request, keyId string) {
-	found, err := s.dal.SetChannelClientKeyStatus(keyId, channelKeyStatusRevoked)
+func channelMigrationIncompleteMsg(mig channelMigration) string {
+	var parts []string
+	if len(mig.machines) > 0 {
+		names := make([]string, 0, len(mig.machines))
+		for _, m := range mig.machines {
+			names = append(names, m.Name+" ("+m.MachineID+", "+channelMachineReasonText(m.Reason)+")")
+		}
+		parts = append(parts, "machines that have not joined: "+strings.Join(names, ", "))
+	}
+	if len(mig.members) > 0 {
+		names := make([]string, 0, len(mig.members))
+		for _, m := range mig.members {
+			names = append(names, m.Name+" ("+m.MemberID+")")
+		}
+		parts = append(parts, "members still on the old direct connection: "+strings.Join(names, ", "))
+	}
+	return "enforce mode can be turned on once everything has moved to the encrypted channel; not yet: " +
+		strings.Join(parts, "; ")
+}
+
+func channelMachineReasonText(reason string) string {
+	if reason == channelMachineConflict {
+		return "key conflict"
+	}
+	return "not joined"
+}
+
+func (s *apiServer) HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w http.ResponseWriter, r *http.Request, keyId string) {
+	k, err := s.dal.GetChannelClientKey(keyId)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	if !found {
+	if k == nil {
 		writeError(w, http.StatusNotFound, "no channel client key "+keyId)
 		return
 	}
+	notPending := "only a browser waiting for approval can be rejected; this key is " + k.Kind + ", " + k.Status
+	if k.Kind != channelKeyKindBrowser || k.Status != channelKeyStatusPending {
+		writeError(w, http.StatusConflict, notPending)
+		return
+	}
+	rejected, err := s.dal.rejectPendingBrowserKey(keyId)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if !rejected {
+		writeError(w, http.StatusConflict, "this browser is no longer waiting for approval; reload the list")
+		return
+	}
+	log.Printf("[channel] browser key %s rejected", keyId)
 	s.HandleChannelStatusApiChannelStatusGet(w, r)
 }
 
 const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
-  (no argument)  show whether enforce mode is on
+  (no argument)  show whether enforce mode is on, and the fingerprint of the
+                 server's encrypted-channel key (compare it with what a browser
+                 or machine reports when it refuses the server)
   on             accept only the encrypted channel: every credential issued before
                  now stops working and non-channel connections, including open
-                 event streams, are refused (share links keep working); the
-                 console can do this too
+                 event streams, are refused (share links keep working). Unlike the
+                 console, it does not wait until every machine and member has
+                 moved to the channel: it prints what it cuts off
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
@@ -515,6 +561,9 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 			return 1
 		}
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)")
+		if err := printChannelCutOff(d, out); err != nil {
+			fmt.Fprintf(out, "[ocserverd] WARN: could not list the machines that are cut off: %v\n", err)
+		}
 		return 0
 	case "off":
 		if err := d.PutSetting(settingChannelEnforce, "false"); err != nil {
@@ -534,5 +583,93 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		state = "on"
 	}
 	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", state)
+	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", serverKeyFingerprintLine(d))
 	return 0
+}
+
+func serverKeyFingerprintLine(d *DAL) string {
+	dbPath, err := d.filePath()
+	if err != nil {
+		return "server key fingerprint: unknown (" + err.Error() + ")"
+	}
+	path := channelIdentityPathFor(dbPath)
+	raw, err := readOwnerOnlyFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "server key fingerprint: none — " + path + " is not there; the server creates it when it starts while no machine or browser has joined"
+	}
+	if err != nil {
+		return "server key fingerprint: unreadable — " + err.Error()
+	}
+	id, err := parseChannelIdentity(raw)
+	if err != nil {
+		return "server key fingerprint: unreadable — " + path + ": " + err.Error()
+	}
+	return "server key fingerprint (SHA-256): " + channelKeyFingerprint(id.spki)
+}
+
+// filePath is the main database file, from SQLite itself.
+func (d *DAL) filePath() (string, error) {
+	var seq int
+	var name, file string
+	if err := d.rdb.QueryRow(`PRAGMA database_list`).Scan(&seq, &name, &file); err != nil {
+		return "", err
+	}
+	return file, nil
+}
+
+// printChannelCutOff lists, from the database, the machines that cannot reach
+// the station under enforce mode and the members placed on them. Who else is
+// still on a direct connection only the running serve sees.
+func printChannelCutOff(d *DAL, out io.Writer) error {
+	members, err := d.ListMembers()
+	if err != nil {
+		return err
+	}
+	names, err := d.MachineDisplayNames()
+	if err != nil {
+		return err
+	}
+	sort.Slice(members, func(i, j int) bool { return members[i].ID < members[j].ID })
+	cut := map[string]string{}
+	var machineLines, memberLines []string
+	for _, m := range members {
+		if m.RosterStatus != RosterStatusActive || m.Kind != machineKind {
+			continue
+		}
+		state, err := d.machineChannelState(m.ID)
+		if err != nil {
+			return err
+		}
+		if state == channelMachineJoined || (state == channelMachineNotJoined && m.TokenKeyID == "") {
+			continue
+		}
+		name := names[m.ID]
+		if name == "" {
+			name = m.Name
+		}
+		cut[m.ID] = channelMachineLabel(name, m.ID)
+		machineLines = append(machineLines, "[ocserverd]   "+cut[m.ID]+": "+channelMachineReasonText(state))
+	}
+	for _, m := range members {
+		if m.RosterStatus != RosterStatusActive || m.Kind == machineKind || m.DesiredState != DesiredStateOnline {
+			continue
+		}
+		machine := m.DesiredMachineID
+		if machine == "" {
+			machine = m.LastMachineID
+		}
+		if label, ok := cut[machine]; ok {
+			memberLines = append(memberLines, "[ocserverd]   "+m.Name+" ("+m.ID+"), on "+label)
+		}
+	}
+	if len(machineLines) > 0 {
+		fmt.Fprintln(out, "[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines › Install):")
+		fmt.Fprintln(out, strings.Join(machineLines, "\n"))
+	}
+	if len(memberLines) > 0 {
+		fmt.Fprintln(out, "[ocserverd] channel-enforce: these members run on them and are cut off with them:")
+		fmt.Fprintln(out, strings.Join(memberLines, "\n"))
+	}
+	fmt.Fprintln(out, "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); a member started again on a machine that has joined connects through the encrypted channel")
+	return nil
 }

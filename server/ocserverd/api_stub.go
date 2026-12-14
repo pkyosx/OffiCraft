@@ -216,6 +216,8 @@ type apiServer struct {
 	// channelEnforce is nil when the handler was not built by buildAPIHandler
 	// (tests); readers then go to the database.
 	channelEnforce *channelEnforceState
+	// channelMigrationAsk: POST /api/channel/migration/ask-assistant.
+	channelMigrationAsk channelMigrationAsk
 	// ocwardenFS is a test seam (nil in production → the server platform's
 	// bindist). The EXEC seam is the package-level runOcwarden var — do not add
 	// a second one here.
