@@ -18,6 +18,10 @@ const (
 	channelMachineJoined    = "joined"
 	channelMachineNotJoined = "not_joined"
 	channelMachineConflict  = "conflict"
+	// channelMachineRevoked: no live key, no mark, and a key it had was revoked.
+	// Its warden holds itself offline and the station refuses a new key under
+	// its credential, so only a join code brings it back.
+	channelMachineRevoked = "revoked"
 )
 
 type ChannelClientKey struct {
@@ -87,7 +91,7 @@ func (d *DAL) LiveMachineChannelKey(machineID string) (*ChannelClientKey, error)
 }
 
 // machineChannelState is the machine's mark: "conflict" over "joined" over
-// "not_joined".
+// "revoked" over "not_joined".
 func (d *DAL) machineChannelState(machineID string) (string, error) {
 	conflict, err := d.GetChannelKeyConflict(machineID)
 	if err != nil {
@@ -102,6 +106,13 @@ func (d *DAL) machineChannelState(machineID string) (string, error) {
 	}
 	if live != nil {
 		return channelMachineJoined, nil
+	}
+	revoked, err := d.machineHadRevokedKey(machineID)
+	if err != nil {
+		return "", err
+	}
+	if revoked {
+		return channelMachineRevoked, nil
 	}
 	return channelMachineNotJoined, nil
 }
@@ -158,12 +169,23 @@ func (d *DAL) GetChannelKeyConflict(machineID string) (*ChannelKeyConflict, erro
 type machineKeyVerdict int
 
 const (
-	machineKeyRegistered    machineKeyVerdict = iota // new row
-	machineKeyAlready                                // same key presented again
-	machineKeyConflict                               // a different key already holds the machine
-	machineKeyRevoked                                // this key was revoked; never reactivated
-	machineKeyHeldElsewhere                          // this key is live for another machine or a browser
+	machineKeyRegistered      machineKeyVerdict = iota // new row
+	machineKeyAlready                                  // same key presented again
+	machineKeyConflict                                 // a different key already holds the machine
+	machineKeyRevoked                                  // this key was revoked; never reactivated
+	machineKeyHeldElsewhere                            // this key is live for another machine or a browser
+	machineKeyAfterRevocation                          // the machine's keys were all revoked; only a join code rejoins it
 )
+
+func machineHadRevokedKeyOn(q sqlRowQuerier, machineID string) (bool, error) {
+	var n int
+	err := q.QueryRow(`SELECT COUNT(*) FROM channel_client_key WHERE machine_id = ? AND status = 'revoked'`, machineID).Scan(&n)
+	return n > 0, err
+}
+
+func (d *DAL) machineHadRevokedKey(machineID string) (bool, error) {
+	return machineHadRevokedKeyOn(d.rdb, machineID)
+}
 
 // registerMachineChannelKey enforces one registration per machine in one
 // transaction. A conflict is recorded (and committed) rather than returned as
@@ -203,6 +225,17 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 			if other.Status == channelKeyStatusRevoked {
 				verdict = machineKeyRevoked
 			}
+			return noteChannelKeyConflictOn(tx, machineID, spki, now)
+		}
+		// A revocation (reset on the server host, a refused key) is undone only
+		// by the Owner's install command: a new key under the machine's old
+		// credential would bring back whatever the revocation was meant to end.
+		revoked, err := machineHadRevokedKeyOn(tx, machineID)
+		if err != nil {
+			return err
+		}
+		if revoked {
+			verdict = machineKeyAfterRevocation
 			return noteChannelKeyConflictOn(tx, machineID, spki, now)
 		}
 		out = ChannelClientKey{

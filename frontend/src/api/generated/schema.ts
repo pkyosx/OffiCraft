@@ -1601,8 +1601,8 @@ export interface paths {
          *     - Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).
          *     - Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.
          *     - One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.
-         *     - A key that was revoked (its machine deleted, replaced by a newer install, or reset on the server host) is refused with 409 (and marks the machine); it is never reactivated. A marked machine rejoins through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.
-         *     - A machine that has never had a key registers its first one here; that also clears a mark left by presenting a key another identity holds.
+         *     - A key that was revoked (its machine deleted, replaced by a newer install, or reset on the server host) is refused with 409 (and marks the machine); it is never reactivated. A machine that had a key and now has only revoked ones (state `revoked`) cannot register any new key with its credential either: that is a 409 and marks the machine too. A marked machine rejoins through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.
+         *     - A machine that has never had a key (an upgraded machine) registers its first one here; that also clears a mark left by presenting a key another identity holds.
          *     - Every 409 carries the same message, which never says which case it was or who holds a key.
          *     - 503 while the server has no identity key loaded.
          */
@@ -1817,7 +1817,7 @@ export interface paths {
         /**
          * Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states.
          * @description - Owner and admin agents can read it.
-         *     - `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.
+         *     - `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no machine is `revoked`, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.
          *     - `unmigrated_machines` and `unmigrated_members` list what keeps it false.
          */
         get: operations["handle_channel_status_api_channel_status_get"];
@@ -1867,11 +1867,11 @@ export interface paths {
          * @description - Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.
          *     - Turns enforce mode ON. A station set up by this version's first-run activation turns it on by itself when its first browser joins (`POST /api/channel/browser-key`). There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
          *     - Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.
-         *     - Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.
+         *     - Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. Also 409 within two minutes after the server started while a member whose desired state is online has not been seen since the start (which transport a member uses is known only once the running server has seen it); the message names those members. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.
          *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
          *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).
          *     - Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.
-         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) rotates again: credentials issued since the previous time stop verifying too. A running server follows the host command within seconds, without a restart.
+         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) changes nothing: the signing key is not rotated and no other session stops verifying; the answer still carries a fresh owner token for the calling session. To make every credential stop verifying again, run `ocserverd channel-enforce off` and then `on` on the host. A running server follows the host command within seconds, without a restart.
          */
         post: operations["handle_channel_enforce_api_channel_enforce_post"];
         delete?: never;
@@ -1891,11 +1891,11 @@ export interface paths {
         put?: never;
         /**
          * Password join, step 1: OPAQUE KE1 in, KE2 out.
-         * @description - Public, and one of the two entries a direct request may reach in enforce mode. Step 1 of the password join for a browser that has not joined (OPAQUE, `bytemare/opaque` default configuration with the context `officraft-join-v1`).
+         * @description - Public, and one of the two entries a direct request may reach in enforce mode. Only while enforce mode is on: with it off the console signs in with the password and registers its key (`POST /api/channel/browser-key`) instead, and both steps answer 409 at once. Step 1 of the password join for a browser that has not joined (OPAQUE, `bytemare/opaque` default configuration with the context `officraft-join-v1`).
          *     - Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent).
          *     - Answers `join_id` (valid 2 minutes, single use), `ke2` and `server_public_key` (DER SubjectPublicKeyInfo, the key to pin), all base64.
          *     - A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.
-         *     - 409 while no OPAQUE record exists (the Owner has not signed in with the password since upgrading); 503 when the channel is off.
+         *     - 409 while enforce mode is off, and while no usable OPAQUE record exists (the Owner has not signed in with the password since upgrading, the password was changed on the server host since, or the record was made under other OPAQUE settings); 503 when the channel's identity key or the OPAQUE key material did not load. These answer at once, before a throttle slot. A password join checks the password and the second factor, but it is not the same as a sign-in: the browser itself learns whether the password was right (it cannot open KE2 otherwise) without sending `finish`.
          */
         post: operations["handle_channel_join_start_api_channel_join_start_post"];
         delete?: never;
@@ -1915,10 +1915,10 @@ export interface paths {
         put?: never;
         /**
          * Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key and owner token out.
-         * @description - Public, and one of the two entries a direct request may reach in enforce mode. Step 2 of the password join.
+         * @description - Public, and one of the two entries a direct request may reach in enforce mode. Step 2 of the password join; 409 at once while enforce mode is off.
          *     - Body: `join_id`, `ke3` (base64 OPAQUE KE3) and `sealed` (base64 AES-256-GCM under a key derived from the OPAQUE session secret and a hash of KE1, KE2 and the server public key) holding the 2FA code, a label and the browser's public key.
          *     - On success the browser key is stored with status `active` and the browser is signed in: the answer `sealed` holds the key id, the status, the server identity public key (the same as in the start answer; the browser fails the join otherwise), `token`, a fresh owner token, and `expires_in`, its lifetime in seconds. Only that browser can open it.
-         *     - Any failure (wrong password, altered message, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor. A key already registered (for example one revoked by `ocserverd channel-browser-reset`) is a 409.
+         *     - Any failure (wrong password, altered message, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor. A key that cannot be a browser key is a 422. A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409; a browser key that is already registered and active is accepted again (200, same key id).
          */
         post: operations["handle_channel_join_finish_api_channel_join_finish_post"];
         delete?: never;
@@ -1942,7 +1942,7 @@ export interface paths {
          *     - Body: `public_key`, base64 (standard alphabet) of the browser key's DER SubjectPublicKeyInfo (Ed25519 or ECDSA); optional `label` (the console sends its user agent).
          *     - The key is stored with kind `browser`, status `active`. Presenting a key that is already registered and active is idempotent (200, same key id); a revoked key or a key held by a machine is refused with 409.
          *     - Answers the server's identity public key and its fingerprint so the browser can pin it.
-         *     - On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that finds the migration complete (see `GET /api/channel/status`) also turns enforce mode on, once: the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). From then on this browser must send its requests through the channel. A station upgraded from an earlier version, or one where enforce mode was turned on before, never turns it on here.
+         *     - On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that finds the migration complete (see `GET /api/channel/status`) also turns enforce mode on, once: the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). From then on this browser must send its requests through the channel. Within two minutes after the server started it also waits for members that should be online and have not been seen since (as `POST /api/channel/enforce` does). A station upgraded from an earlier version, one where enforce mode was turned on before, or one where `ocserverd channel-enforce off` was run, never turns it on here. The password join (`POST /api/channel/join/finish`) never turns it on.
          */
         post: operations["handle_register_browser_channel_key_api_channel_browser_key_post"];
         delete?: never;
@@ -6388,7 +6388,7 @@ export interface components {
             name: string;
             /**
              * Reason
-             * @description `not_joined`: its warden has connected to this station but has no active channel key; `conflict`: a second, different key tried to register for it (marked red). Either way a reinstall with a new install command brings it onto the channel.
+             * @description `not_joined`: its warden has connected to this station but has no channel key yet (it registers one itself, with its credential, when it starts while enforce mode is off); `revoked`: it had a key and every key it had is revoked (reset on the server host, or a key the station no longer accepts), so its warden stays offline and the station refuses a new key under its credential; `conflict`: the machine is marked red, because a second, different key tried to register for it, a revoked key was presented for it, a key registered to another identity was presented for it, or a new key was presented after its keys were revoked. `revoked` and `conflict` need a reinstall with a new install command; so does `not_joined` while enforce mode is on.
              */
             reason: string;
         };
@@ -6415,14 +6415,14 @@ export interface components {
         };
         /**
          * ChannelMachineStateDTO
-         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
+         * @description Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet, and none revoked), `revoked` (every key it had is revoked; only a reinstall with a new install command brings it back), `conflict` (marked red: see `ChannelUnmigratedMachineDTO.reason`; only a reinstall clears it).
          */
         ChannelMachineStateDTO: {
             /** Machine Id */
             machine_id: string;
             /**
              * State
-             * @description `joined`, `not_joined` or `conflict`.
+             * @description `joined`, `not_joined`, `revoked` or `conflict`.
              */
             state: string;
         };
@@ -6443,14 +6443,14 @@ export interface components {
             channel_available: boolean;
             /**
              * Migration Complete
-             * @description true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires.
+             * @description true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires (right after a server start it may still answer 409 for members not seen yet; see `POST /api/channel/enforce`).
              */
             migration_complete: boolean;
             /** Unmigrated Machines */
             unmigrated_machines: components["schemas"]["ChannelUnmigratedMachineDTO"][];
             /**
              * Unmigrated Members
-             * @description Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect.
+             * @description Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect, and turning enforce mode on waits for them meanwhile (see `POST /api/channel/enforce`).
              */
             unmigrated_members: components["schemas"]["ChannelUnmigratedMemberDTO"][];
             /**

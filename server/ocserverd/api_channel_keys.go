@@ -14,7 +14,7 @@ import (
 
 const (
 	channelKeyNotAWardenMsg   = "only a machine (warden) credential can register a machine channel key"
-	channelKeyConflictMsg     = "this key cannot be registered for this machine: the machine already has a different channel key, or this key was revoked or is registered to another identity; the attempt is recorded and the machine is marked"
+	channelKeyConflictMsg     = "this key cannot be registered for this machine: the machine already has a different channel key, its keys were revoked, or this key was revoked or is registered to another identity; the attempt is recorded and the machine is marked"
 	channelUnavailableMsg     = "the encrypted channel is not available on this server (identity key not loaded)"
 	channelKeyTypeMsg         = "public_key must be an Ed25519 key or an ECDSA key on P-256, P-384 or P-521"
 	channelKeyLabelMaxRunes   = 128
@@ -96,7 +96,7 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 		return
 	}
 	fp := channelKeyFingerprint(spki)
-	// All three refusals answer the same body: the caller is never told which
+	// Every refusal answers the same body: the caller is never told which
 	// machine holds a key, only the server log names it.
 	switch verdict {
 	case machineKeyHeldElsewhere:
@@ -117,6 +117,11 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 	case machineKeyRevoked:
 		log.Printf("[channel] REFUSED key registration for machine %s: key %s… was revoked (a deleted machine's key, "+
 			"one a newer install replaced, or one reset on the server host) and is not reactivated. Machine marked.", machine.ID, fp[:16])
+		writeError(w, http.StatusConflict, channelKeyConflictMsg)
+		return
+	case machineKeyAfterRevocation:
+		log.Printf("[channel] REFUSED key registration for machine %s: its channel keys were revoked, and only a new "+
+			"install command joins it again; presented %s…. Machine marked.", machine.ID, fp[:16])
 		writeError(w, http.StatusConflict, channelKeyConflictMsg)
 		return
 	case machineKeyRegistered:

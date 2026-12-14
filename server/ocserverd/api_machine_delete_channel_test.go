@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
@@ -355,5 +356,120 @@ func TestAFailedKeyRevocationUndoesTheMachineDelete(t *testing.T) {
 	k, err := js.dal.GetChannelClientKey(boxKey.ID)
 	if err != nil || k == nil || k.Status != channelKeyStatusActive {
 		t.Errorf("m-box's key after the failed delete: want active, got %+v %v", k, err)
+	}
+}
+
+// holdWriteConn takes the write connection until release is called, so a
+// request that writes queues behind it.
+func holdWriteConn(t *testing.T, d *DAL) (release func()) {
+	t.Helper()
+	started, done := make(chan struct{}), make(chan struct{})
+	finished := make(chan error, 1)
+	go func() {
+		finished <- d.inTx(func(*writeTx) error {
+			close(started)
+			<-done
+			return nil
+		})
+	}()
+	<-started
+	return func() {
+		close(done)
+		if err := <-finished; err != nil {
+			t.Fatalf("the held write: %v", err)
+		}
+	}
+}
+
+// A member whose credential names the machine opens its stream after the
+// delete passed its "no agents on this machine" check: the delete still ends
+// it, not only the warden's.
+func TestDeletingAMachineEndsTheStreamOfAMemberWhoseCredentialNamesIt(t *testing.T) {
+	js := newJoinedStation(t)
+	owner := js.signInDirect(t)
+	putTestWarden(t, js.api, "m-old")
+	putTestMember(t, js.api, Member{ID: "a-late", Name: "a-late", Kind: KindStaff, Effort: "medium",
+		DesiredState: DesiredStateOnline, DesiredMachineID: "m-old", RosterStatus: RosterStatusActive})
+	memberTok, err := js.api.mintAgentToken("a-late", "m-old", 3600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	release := holdWriteConn(t, js.dal)
+	deleted := make(chan int, 1)
+	go func() {
+		code, _ := js.call(t, "DELETE", "/api/machines/m-old", owner)
+		deleted <- code
+	}()
+	// Long enough for the delete to pass its check and queue for the write.
+	time.Sleep(300 * time.Millisecond)
+	streams := make(chan eventStream, 1)
+	go func() { streams <- openEventStream(t, http.DefaultClient, js.srv.URL+"/api/events", memberTok) }()
+	awaitOnline(t, js.api, "a-late")
+	release()
+
+	if code := <-deleted; code != http.StatusOK {
+		t.Fatalf("DELETE /api/machines/m-old: want 200, got %d", code)
+	}
+	select {
+	case stream := <-streams:
+		stream.awaitClose(t, 2*time.Second)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the member's stream never answered")
+	}
+	awaitOffline(t, js.api, "a-late")
+}
+
+// A member stream that passed the auth gate before the delete committed, and
+// reached the hub after the delete cut the machine's streams, is refused there.
+// (The machine's own warden meets the stop gate's roster check instead.)
+func TestAStreamReachingTheHubAfterItsMachineWasDeletedIsRefused(t *testing.T) {
+	for _, c := range []struct{ name, sub, machine string }{
+		{"a member whose credential names the machine", "a-gone", "m-gone"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			js := newJoinedStation(t)
+			putTestWarden(t, js.api, "m-gone")
+			putTestMember(t, js.api, Member{ID: "a-gone", Name: "a-gone", Kind: KindStaff, Effort: "medium",
+				DesiredState: DesiredStateOnline, RosterStatus: RosterStatusActive})
+			if err := js.dal.inTx(func(tx *writeTx) error {
+				cur, err := getMemberOn(tx, "m-gone")
+				if err != nil {
+					return err
+				}
+				before := *cur
+				cur.RosterStatus, cur.DesiredState = RosterStatusRemoved, DesiredStateOffline
+				return writeMemberOn(tx, before, *cur)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			claims := map[string]any{"scope": "agent", "sub": c.sub, "iat": float64(time.Now().Unix())}
+			if c.machine != "" {
+				claims["machine_id"] = c.machine
+			}
+			ctx, cancel := context.WithCancel(context.WithValue(context.Background(), claimsContextKey, claims))
+			defer cancel()
+			req := httptest.NewRequest("GET", "/api/events", nil).WithContext(ctx)
+			rec := httptest.NewRecorder()
+			done := make(chan struct{})
+			go func() {
+				js.api.HandleEventsApiEventsGet(rec, req)
+				close(done)
+			}()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				cancel()
+				<-done
+				t.Fatalf("the stream was served: %d %q", rec.Code, rec.Body.String())
+			}
+			want := `{"error":{"code":"unauthorized","message":"` + machineRevokedMsg("m-gone") + `"}}`
+			if rec.Code != http.StatusUnauthorized || strings.TrimSpace(rec.Body.String()) != want {
+				t.Errorf("want 401 %s, got %d %s", want, rec.Code, rec.Body.String())
+			}
+			if js.api.hub.IsOnline(c.sub) {
+				t.Errorf("%s reads online after the refusal", c.sub)
+			}
+		})
 	}
 }

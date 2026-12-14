@@ -22,9 +22,10 @@ const (
 	// served to the browser could otherwise switch the protection off.
 	settingChannelEnforce = "transport.channel_enforce"
 	// Written by the first-run activation only, so a station upgraded from an
-	// earlier version never has it: enforce mode turns on by itself once, when
-	// the first browser joins (api_channel_browser_key.go). Every turn-on
-	// deletes it, so `channel-enforce off` afterwards stays off.
+	// earlier version never has it. While it stands, the first browser
+	// registration that finds the migration complete turns enforce mode on
+	// (api_channel_browser_key.go). Every turn-on and `channel-enforce off`
+	// delete it.
 	settingChannelAutoEnforce = "transport.channel_auto_enforce"
 	// Keys dropped from the token ring when enforce mode was turned on, kept so
 	// share links signed under them keep verifying.
@@ -86,14 +87,16 @@ func storedKeysJSON(keys []signingKey) (string, error) {
 // of every other key in ONE transaction: enforce on with the old keys still
 // verifying would leave every leaked credential alive behind the switch.
 // The keys it retires are the stored ones (changeRing says why).
-func (k *keyring) enableChannelEnforce(d *DAL) error {
+// Already on: nothing is written and turnedOn is false, so a second press
+// signs no other session out.
+func (k *keyring) enableChannelEnforce(d *DAL) (turnedOn bool, err error) {
 	key, err := newSigningKeyBytes()
 	if err != nil {
-		return err
+		return false, err
 	}
 	id, err := newKeyID()
 	if err != nil {
-		return err
+		return false, err
 	}
 	k.writeMu.Lock()
 	defer k.writeMu.Unlock()
@@ -102,6 +105,14 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 	inMemory := k.stored()
 	var retained []signingKey
 	if err := d.inTx(func(tx *writeTx) error {
+		on, err := getSettingOn(tx, settingChannelEnforce)
+		if err != nil {
+			return err
+		}
+		if on != nil && *on == "true" {
+			return nil
+		}
+		turnedOn = true
 		ring, err := storedRingOn(tx)
 		if err != nil {
 			return err
@@ -134,12 +145,26 @@ func (k *keyring) enableChannelEnforce(d *DAL) error {
 		}
 		return putSettingOn(tx, settingChannelEnforce, "true")
 	}); err != nil {
-		return err
+		return false, err
+	}
+	if !turnedOn {
+		return false, nil
 	}
 	k.mu.Lock()
 	k.keys, k.activeID, k.shareOnly = next, id, retained
 	k.mu.Unlock()
-	return nil
+	return true, nil
+}
+
+// disableChannelEnforce also drops the first-run mark: an `off` on a new
+// station that never turned on must not be undone by the next browser join.
+func disableChannelEnforce(d *DAL) error {
+	return d.inTx(func(tx *writeTx) error {
+		if err := deleteSettingOn(tx, settingChannelAutoEnforce); err != nil {
+			return err
+		}
+		return putSettingOn(tx, settingChannelEnforce, "false")
+	})
 }
 
 // followStoredRing takes the ring from the database when its signing key is
@@ -212,9 +237,10 @@ func (e *channelEnforceState) enabled() bool {
 	}
 	reloaded := false
 	if e.keys != nil {
-		// Every host-CLI `on` replaces the ring in the database, also when this
-		// process already saw enforce on, or never saw it on before an `off`:
-		// compare the signing key, not the switch.
+		// A host-CLI `off` then `on` between two reads replaces the ring while
+		// this process saw enforce on throughout (and an `on` then `off` leaves
+		// a new ring under a switch it never saw on): compare the signing key,
+		// not the switch.
 		if reloaded, err = e.keys.followStoredRing(e.dal); err != nil {
 			log.Printf("[channel] enforce mode: reload signing keys: %v", err)
 		}
@@ -336,11 +362,21 @@ func (s *apiServer) channelEnforceOn() bool {
 	return on
 }
 
+// channelRestartGrace bounds how long after a start the station waits to see
+// members reconnect before it trusts "not online" to mean "nothing to move":
+// well above ocagent listen's 15 s reconnect cap.
+const channelRestartGrace = 2 * time.Minute
+
 // channelMigration is what keeps the station from enforce mode.
 type channelMigration struct {
 	machines      []channelUnmigratedMachineDTO
 	members       []channelUnmigratedMemberDTO
 	machineStates []channelMachineStateDTO
+	// unseenSinceStart: members that should be online but this process has not
+	// seen since it started, within channelRestartGrace of the start. Not on
+	// the status wire; turning enforce on (API and automatic) waits for them.
+	unseenSinceStart []channelUnmigratedMemberDTO
+	unseenUntil      time.Time
 }
 
 func (m channelMigration) complete() bool { return len(m.machines) == 0 && len(m.members) == 0 }
@@ -372,7 +408,7 @@ func (s *apiServer) channelMigrationState() (channelMigration, error) {
 			out.machineStates = append(out.machineStates, channelMachineStateDTO{MachineID: m.ID, State: state})
 			// A machine whose warden never connected has nothing to move: its first
 			// install is an install command, and that joins it.
-			if state == channelMachineConflict || (state == channelMachineNotJoined && m.TokenKeyID != "") {
+			if state == channelMachineConflict || state == channelMachineRevoked || (state == channelMachineNotJoined && wardenEverConnected(m)) {
 				name := names[m.ID]
 				if name == "" {
 					name = m.Name
@@ -382,11 +418,36 @@ func (s *apiServer) channelMigrationState() (channelMigration, error) {
 			continue
 		}
 		// A member being stopped is on its way out, not something to move.
-		if m.DesiredState == DesiredStateOnline && s.memberOnLegacyConnection(m.ID) {
+		if m.DesiredState != DesiredStateOnline {
+			continue
+		}
+		if s.memberOnLegacyConnection(m.ID) {
 			out.members = append(out.members, channelUnmigratedMemberDTO{MemberID: m.ID, Name: m.Name})
+		} else if until, unseen := s.memberUnseenSinceStart(m.ID); unseen {
+			out.unseenSinceStart = append(out.unseenSinceStart, channelUnmigratedMemberDTO{MemberID: m.ID, Name: m.Name})
+			out.unseenUntil = until
 		}
 	}
 	return out, nil
+}
+
+// wardenEverConnected: session_boot_ts is stamped on a warden's first event
+// stream and never cleared for a warden; token_key_id came later, so a machine
+// last seen before it was added has only the anchor.
+func wardenEverConnected(m Member) bool {
+	return m.TokenKeyID != "" || m.SessionBootTS > 0
+}
+
+// memberUnseenSinceStart: the transport observation lives in process memory,
+// so right after a start a member on the old connection reads as offline, not
+// as unmoved, until it reconnects.
+func (s *apiServer) memberUnseenSinceStart(memberID string) (time.Time, bool) {
+	until := s.channelStartedAt.Add(s.channelRestartGrace)
+	if s.channelStartedAt.IsZero() || !time.Now().Before(until) {
+		return time.Time{}, false
+	}
+	obs, ok := lastTransportOf(memberID)
+	return until, !ok || obs.At.Before(s.channelStartedAt)
 }
 
 func (s *apiServer) channelStatus() (channelStatusDTO, error) {
@@ -426,21 +487,28 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out")
 		return
 	}
-	mig, err := s.channelMigrationState()
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if !mig.complete() {
-		writeError(w, http.StatusConflict, channelMigrationIncompleteMsg(mig))
-		return
-	}
-	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
-		internalError(w, err)
-		return
-	}
-	if s.channelEnforce != nil {
-		s.channelEnforce.turnedOn()
+	if !s.channelEnforceOn() {
+		mig, err := s.channelMigrationState()
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if !mig.complete() {
+			writeError(w, http.StatusConflict, channelMigrationIncompleteMsg(mig))
+			return
+		}
+		if len(mig.unseenSinceStart) > 0 {
+			writeError(w, http.StatusConflict, channelUnseenSinceStartMsg(mig))
+			return
+		}
+		turnedOn, err := s.keys.enableChannelEnforce(s.dal)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		if turnedOn && s.channelEnforce != nil {
+			s.channelEnforce.turnedOn()
+		}
 	}
 	token, ttl, err := s.freshOwnerToken()
 	if err != nil {
@@ -451,7 +519,8 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 }
 
 // freshOwnerToken is the credential handed back to the browser whose request
-// turned enforce mode on: every token it held stopped verifying.
+// turned enforce mode on: every token it held stopped verifying. A press while
+// already on gets one too, so the answer has one shape.
 func (s *apiServer) freshOwnerToken() (string, int64, error) {
 	ttl := s.ownerTokenTTLValue()
 	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
@@ -476,7 +545,12 @@ func (s *apiServer) autoEnforceOnFirstBrowser() (bool, error) {
 		log.Printf("[channel] enforce mode not turned on by itself yet: %s", channelMigrationIncompleteMsg(mig))
 		return false, nil
 	}
-	if err := s.keys.enableChannelEnforce(s.dal); err != nil {
+	if len(mig.unseenSinceStart) > 0 {
+		log.Printf("[channel] enforce mode not turned on by itself yet: %s", channelUnseenSinceStartMsg(mig))
+		return false, nil
+	}
+	turnedOn, err := s.keys.enableChannelEnforce(s.dal)
+	if err != nil || !turnedOn {
 		return false, err
 	}
 	if s.channelEnforce != nil {
@@ -506,12 +580,31 @@ func channelMigrationIncompleteMsg(mig channelMigration) string {
 		strings.Join(parts, "; ")
 }
 
+func channelUnseenSinceStartMsg(mig channelMigration) string {
+	names := make([]string, 0, len(mig.unseenSinceStart))
+	for _, m := range mig.unseenSinceStart {
+		names = append(names, m.Name+" ("+m.MemberID+")")
+	}
+	wait := time.Until(mig.unseenUntil).Round(time.Second)
+	if wait < time.Second {
+		wait = time.Second
+	}
+	return "the server has just started and has not seen these members reconnect yet, so it cannot tell whether they have " +
+		"moved to the encrypted channel: " + strings.Join(names, ", ") + "; try again once they are online, or in " + wait.String()
+}
+
 func channelMachineReasonText(reason string) string {
-	if reason == channelMachineConflict {
+	switch reason {
+	case channelMachineConflict:
 		return "key conflict"
+	case channelMachineRevoked:
+		return "key revoked"
 	}
 	return "not joined"
 }
+
+const channelEnforceAlreadyOnLine = "[ocserverd] channel-enforce: already on — nothing changed: the signing key stays and every credential keeps working " +
+	"(to make every credential issued so far stop working, run `ocserverd channel-enforce off` and then `ocserverd channel-enforce on`)"
 
 const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
   (no argument)  show whether enforce mode is on, and the fingerprint of the
@@ -521,9 +614,12 @@ const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
                  now stops working and non-channel connections, including open
                  event streams, are refused (share links keep working). Unlike the
                  console, it does not wait until every machine and member has
-                 moved to the channel: it prints what it cuts off
+                 moved to the channel: it prints what it cuts off. When enforce
+                 mode is already on it changes nothing
   off            accept old direct connections again; credentials that stopped
-                 working when it was turned on stay invalid (only here, not in the console)
+                 working when it was turned on stay invalid, and a new station
+                 no longer turns enforce mode on by itself when a browser joins
+                 (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
 reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
 OC_CONFIG to this station's configuration file.`
@@ -555,9 +651,14 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 			fmt.Fprintf(out, "[ocserverd] FATAL: load signing keys: %v\n", err)
 			return 1
 		}
-		if err := kr.enableChannelEnforce(d); err != nil {
+		turnedOn, err := kr.enableChannelEnforce(d)
+		if err != nil {
 			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode on: %v\n", err)
 			return 1
+		}
+		if !turnedOn {
+			fmt.Fprintln(out, channelEnforceAlreadyOnLine)
+			return 0
 		}
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)")
 		if err := printChannelCutOff(d, out); err != nil {
@@ -565,7 +666,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		}
 		return 0
 	case "off":
-		if err := d.PutSetting(settingChannelEnforce, "false"); err != nil {
+		if err := disableChannelEnforce(d); err != nil {
 			fmt.Fprintf(out, "[ocserverd] FATAL: turn enforce mode off: %v\n", err)
 			return 1
 		}
@@ -639,7 +740,7 @@ func printChannelCutOff(d *DAL, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		if state == channelMachineJoined || (state == channelMachineNotJoined && m.TokenKeyID == "") {
+		if state == channelMachineJoined || (state == channelMachineNotJoined && !wardenEverConnected(m)) {
 			continue
 		}
 		name := names[m.ID]

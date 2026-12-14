@@ -1085,7 +1085,7 @@ func (s *apiServer) HandleDeleteMachineApiMachinesMemberIdDelete(w http.Response
 		writeError(w, http.StatusConflict, serverSelfUndeletableMsg)
 		return
 	}
-	if agents := s.hub.AgentsOnMachine(m.ID); len(agents) > 0 {
+	if s.hub != nil && len(s.hub.AgentsOnMachine(m.ID)) > 0 {
 		writeError(w, http.StatusConflict,
 			"machine still has agent(s) running; move or stop them first")
 		return
@@ -1116,7 +1116,9 @@ func (s *apiServer) HandleDeleteMachineApiMachinesMemberIdDelete(w http.Response
 		writeResolveTxError(w, err, "member", memberId)
 		return
 	}
-	s.hub.CutMachine(removed.ID)
+	if s.hub != nil {
+		s.hub.CutMachine(removed.ID)
+	}
 	if s.channel != nil {
 		s.channel.closeMachineConns(removed.ID)
 	}

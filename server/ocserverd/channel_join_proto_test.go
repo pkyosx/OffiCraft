@@ -89,6 +89,7 @@ func joinVectorStack(t *testing.T, st joinStationVectors) enforceStack {
 	if err := stk.dal.PutSetting(settingOpaqueRecord, string(blob)); err != nil {
 		t.Fatal(err)
 	}
+	setEnforceSwitch(t, stk, true)
 	return stk
 }
 

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,16 @@ func postDirectJSON(t *testing.T, base, path, token string, body any) (int, []by
 	var buf bytes.Buffer
 	_, _ = buf.ReadFrom(resp.Body)
 	return resp.StatusCode, buf.Bytes()
+}
+
+// setEnforceSwitch flips only the switch, not the signing keys, so a test can
+// sign in directly with it off and join by password with it on.
+func setEnforceSwitch(t *testing.T, st enforceStack, on bool) {
+	t.Helper()
+	if err := st.dal.PutSetting(settingChannelEnforce, strconv.FormatBool(on)); err != nil {
+		t.Fatal(err)
+	}
+	st.api.channelEnforce.set(on)
 }
 
 func loginForRecord(t *testing.T, st enforceStack) {
@@ -217,10 +228,12 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	if st.api.passwordJoinReady() {
 		t.Fatal("no record before the first password sign-in")
 	}
+	setEnforceSwitch(t, st, true)
 	_, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/start", "", map[string]string{"ke1": "AAAA"})
 	if !strings.Contains(string(body), channelJoinNoRecordMsg) {
 		t.Fatalf("start without a record: want %q, got %s", channelJoinNoRecordMsg, body)
 	}
+	setEnforceSwitch(t, st, false)
 	before := `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":""}`
 	if code, body := st.call(t, "GET", "/api/auth/status", ""); code != 200 || strings.TrimSpace(body) != before {
 		t.Fatalf("auth status before: want 200 %s, got %d %s", before, code, body)
@@ -247,6 +260,7 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	if code != 200 {
 		t.Fatalf("change-password: %d %s", code, body)
 	}
+	setEnforceSwitch(t, st, true)
 	_, spki := newJoinBrowserKey(t)
 	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "client-ke3" {
 		t.Fatalf("old password after change: want failure at client-ke3, got %s %d %s", r.stage, r.status, r.body)
@@ -282,12 +296,15 @@ func TestARecordMadeUnderOtherOpaqueSettingsReadsAsNoRecord(t *testing.T) {
 	if _, body := st.call(t, "GET", "/api/auth/status", ""); strings.Contains(body, "password_join_available") {
 		t.Fatalf("auth status with a record from other settings: %s", body)
 	}
+	setEnforceSwitch(t, st, true)
 	_, spki := newJoinBrowserKey(t)
 	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
 	if want := `{"error":{"code":"conflict","message":"` + channelJoinNoRecordMsg + `"}}`; r.stage != "start" || r.status != 409 || strings.TrimSpace(r.body) != want {
 		t.Fatalf("join against it: want start 409 %s, got %s %d %s", want, r.stage, r.status, r.body)
 	}
+	setEnforceSwitch(t, st, false)
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
 	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "ok" {
 		t.Fatalf("join after the next sign-in: %s %d %s", r.stage, r.status, r.body)
 	}
@@ -331,6 +348,7 @@ func TestAnUnreadableOpaqueKeyFileIsReplacedAndOneSignInRestoresPasswordJoin(t *
 		t.Fatalf("auth status before the sign-in: %s", body)
 	}
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
 	_, spki := newJoinBrowserKey(t)
 	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "ok" {
 		t.Fatalf("join after one sign-in: %s %d %s", r.stage, r.status, r.body)
@@ -386,6 +404,7 @@ func TestPasswordJoinSignsTheBrowserInUnderEnforce(t *testing.T) {
 func TestPasswordJoinStoresNoKeyWhenItCannotSignTheBrowserIn(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
 	st.api.keys = newKeyring(nil, "")
 	_, spki := newJoinBrowserKey(t)
 	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "finish" || r.status != http.StatusInternalServerError {
@@ -400,6 +419,7 @@ func TestPasswordJoinStoresNoKeyWhenItCannotSignTheBrowserIn(t *testing.T) {
 func TestPasswordJoinRefusesARevokedKey(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
 	_, spki := newJoinBrowserKey(t)
 	if err := st.dal.InsertChannelClientKey(ChannelClientKey{ID: "ck-reset", PublicKey: spki, Kind: channelKeyKindBrowser,
 		Status: channelKeyStatusRevoked, CreatedTS: nowSecs()}); err != nil {
@@ -417,6 +437,7 @@ func TestPasswordJoinRefusesARevokedKey(t *testing.T) {
 func TestPasswordJoinNeedsTheSecondFactor(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
 	secret := apiTestArmMFA(t, st.api, st.dal)
 	_ = secret
 	_, spki := newJoinBrowserKey(t)
@@ -441,6 +462,18 @@ func joinStartGuess(t *testing.T, base string, spki []byte) (int, string) {
 func TestPasswordJoinWrongPasswordFailsAndUsesItsOwnThrottle(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
+	// Under enforce mode the Owner's sign-ins come through a joined browser.
+	loginKey := testEd25519Key(0x41)
+	loginSPKI, err := x509.MarshalPKIXPublicKey(loginKey.Public())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.dal.InsertChannelClientKey(ChannelClientKey{ID: "ck-login", PublicKey: loginSPKI, Kind: channelKeyKindBrowser,
+		Status: channelKeyStatusActive, CreatedTS: nowSecs()}); err != nil {
+		t.Fatal(err)
+	}
+	loginClient := channelClient(t, st.srv.URL, loginKey, st.api.channelID.spki)
 	_, spki := newJoinBrowserKey(t)
 	r := browserJoin(t, st.srv.URL, "wrong password!", "", spki, relay{})
 	if r.stage != "client-ke3" {
@@ -475,7 +508,7 @@ func TestPasswordJoinWrongPasswordFailsAndUsesItsOwnThrottle(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			loginCodes[i], _ = postDirectJSON(t, st.srv.URL, "/api/login", "", map[string]string{"password": pw})
+			loginCodes[i], _ = channelCall(t, loginClient, "POST", "/api/login", "", `{"password":"`+pw+`"}`)
 		}()
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -499,6 +532,7 @@ func TestPasswordJoinWrongPasswordFailsAndUsesItsOwnThrottle(t *testing.T) {
 func TestPasswordJoinFailsWhenTheRelayAltersAnyMessage(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
 	cases := map[string]relay{
 		"ke1":        {ke1: flipLast},
 		"ke2":        {ke2: flipLast},
@@ -532,5 +566,167 @@ func TestPasswordJoinFailsWhenTheRelayAltersAnyMessage(t *testing.T) {
 	}
 	if len(keys) != 1 || keys[0].ID != r.reply.KeyID || keys[0].Status != channelKeyStatusActive {
 		t.Fatalf("after the replay: want only the first join's key %s, got %+v", r.reply.KeyID, keys)
+	}
+}
+
+// With enforce mode off the console signs in and registers its key; the join
+// answers at once, before any OPAQUE work or the floor.
+func TestPasswordJoinIsRefusedWhileEnforceModeIsOff(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	st.api.credentialFailureFloor = time.Second
+	want := `{"error":{"code":"conflict","message":"` + channelJoinEnforceOffMsg + `"}}`
+	_, spki := newJoinBrowserKey(t)
+	t0 := time.Now()
+	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
+	if r.stage != "start" || r.status != http.StatusConflict || strings.TrimSpace(r.body) != want {
+		t.Fatalf("start with enforce mode off: want 409 %s, got %s %d %s", want, r.stage, r.status, r.body)
+	}
+	code, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/finish", "", map[string]string{"join_id": "jn-x", "ke3": "AAAA", "sealed": "AAAA"})
+	if code != http.StatusConflict || strings.TrimSpace(string(body)) != want {
+		t.Fatalf("finish with enforce mode off: want 409 %s, got %d %s", want, code, body)
+	}
+	if d := time.Since(t0); d > 500*time.Millisecond {
+		t.Errorf("the refusals waited %v: they must answer at once", d)
+	}
+	if k, _ := st.dal.GetChannelClientKeyByPublicKey(spki); k != nil {
+		t.Fatalf("a refused join stored a key: %+v", k)
+	}
+}
+
+// The second factor of a join is spent like a login's: a code used by either
+// door cannot open the other, or the same door twice.
+func TestPasswordJoinSpendsTheTwoStepCode(t *testing.T) {
+	newStack := func(t *testing.T) (enforceStack, string, *http.Client) {
+		st := passwordJoinStack(t)
+		secret := apiTestArmMFA(t, st.api, st.dal)
+		if code, body := postDirectJSON(t, st.srv.URL, "/api/login", "", map[string]string{"password": joinTestPassword, "code": apiTestTOTPCode(t, secret)}); code != 200 {
+			t.Fatalf("login: %d %s", code, body)
+		}
+		setEnforceSwitch(t, st, true)
+		key := testEd25519Key(0x42)
+		spki, _ := x509.MarshalPKIXPublicKey(key.Public())
+		if err := st.dal.InsertChannelClientKey(ChannelClientKey{ID: "ck-signin", PublicKey: spki, Kind: channelKeyKindBrowser,
+			Status: channelKeyStatusActive, CreatedTS: nowSecs()}); err != nil {
+			t.Fatal(err)
+		}
+		// A fresh step: the setup's sign-in spent the current one.
+		st.api.totpLastStep = 0
+		return st, secret, channelClient(t, st.srv.URL, key, st.api.channelID.spki)
+	}
+	refused := `{"error":{"code":"unauthorized","message":"` + channelJoinRefusedMsg + `"}}`
+
+	t.Run("a code a join used does not sign in", func(t *testing.T) {
+		st, secret, signin := newStack(t)
+		code := apiTestTOTPCode(t, secret)
+		_, spki := newJoinBrowserKey(t)
+		if r := browserJoin(t, st.srv.URL, joinTestPassword, code, spki, relay{}); r.stage != "ok" {
+			t.Fatalf("join: %s %d %s", r.stage, r.status, r.body)
+		}
+		if c, body := channelCall(t, signin, "POST", "/api/login", "", `{"password":"`+joinTestPassword+`","code":"`+code+`"}`); c != http.StatusUnauthorized {
+			t.Errorf("sign-in with the code the join used: want 401, got %d %s", c, body)
+		}
+	})
+
+	t.Run("a code a sign-in used does not join", func(t *testing.T) {
+		st, secret, signin := newStack(t)
+		code := apiTestTOTPCode(t, secret)
+		if c, body := channelCall(t, signin, "POST", "/api/login", "", `{"password":"`+joinTestPassword+`","code":"`+code+`"}`); c != http.StatusOK {
+			t.Fatalf("sign-in: %d %s", c, body)
+		}
+		_, spki := newJoinBrowserKey(t)
+		if r := browserJoin(t, st.srv.URL, joinTestPassword, code, spki, relay{}); r.stage != "finish" || r.status != 401 || strings.TrimSpace(r.body) != refused {
+			t.Errorf("join with the code the sign-in used: want finish 401 %s, got %s %d %s", refused, r.stage, r.status, r.body)
+		}
+		if k, _ := st.dal.GetChannelClientKeyByPublicKey(spki); k != nil {
+			t.Errorf("the refused join stored its key: %+v", k)
+		}
+	})
+
+	t.Run("a code one join used does not open a second join", func(t *testing.T) {
+		st, secret, _ := newStack(t)
+		code := apiTestTOTPCode(t, secret)
+		_, first := newJoinBrowserKey(t)
+		if r := browserJoin(t, st.srv.URL, joinTestPassword, code, first, relay{}); r.stage != "ok" {
+			t.Fatalf("first join: %s %d %s", r.stage, r.status, r.body)
+		}
+		_, second := newJoinBrowserKey(t)
+		if r := browserJoin(t, st.srv.URL, joinTestPassword, code, second, relay{}); r.stage != "finish" || r.status != 401 || strings.TrimSpace(r.body) != refused {
+			t.Errorf("second join with the same code: want finish 401 %s, got %s %d %s", refused, r.stage, r.status, r.body)
+		}
+	})
+}
+
+// A wrong second factor after the right password warns the assistant the way
+// a sign-in does.
+func TestPasswordJoinWithTheRightPasswordAndAWrongCodeRaisesTheAlert(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	apiTestArmMFA(t, st.api, st.dal)
+	setEnforceSwitch(t, st, true)
+	reported := make(chan int, 1)
+	st.api.authAlertDeliver = func(count int) { reported <- count }
+	_, spki := newJoinBrowserKey(t)
+	if r := browserJoin(t, st.srv.URL, joinTestPassword, "000000", spki, relay{}); r.stage != "finish" || r.status != 401 {
+		t.Fatalf("wrong code: want finish 401, got %s %d %s", r.stage, r.status, r.body)
+	}
+	select {
+	case n := <-reported:
+		if n != 1 {
+			t.Errorf("alert count: want 1, got %d", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no password-exposed alert after the right password and a wrong code")
+	}
+	// A wrong password never reaches finish, so it raises nothing.
+	if r := browserJoin(t, st.srv.URL, "wrong password!", "000000", spki, relay{}); r.stage != "client-ke3" {
+		t.Fatalf("wrong password: %s %d %s", r.stage, r.status, r.body)
+	}
+}
+
+// The token the join hands over lives as long as a sign-in's, by its own exp,
+// not only by the expires_in it reports.
+func TestPasswordJoinTokenLivesAsLongAsASignIn(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
+	st.api.ownerTokenTTL = 5400
+	_, spki := newJoinBrowserKey(t)
+	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
+	if r.stage != "ok" {
+		t.Fatalf("join: %s %d %s", r.stage, r.status, r.body)
+	}
+	claims, _, err := verifyJWTAnyKey(st.api.keys, r.reply.Token, time.Now().Unix())
+	if err != nil {
+		t.Fatalf("the join's token: %v", err)
+	}
+	iat, _ := claims["iat"].(float64)
+	exp, _ := claims["exp"].(float64)
+	if exp-iat != 5400 || r.reply.ExpiresIn != 5400 || claims["scope"] != "owner" || claims["sub"] != wireOwnerID {
+		t.Errorf("the join's token: want owner, exp-iat 5400 and expires_in 5400, got claims %v, expires_in %d", claims, r.reply.ExpiresIn)
+	}
+}
+
+// finish waits in the same pool as start: while two guesses hold it, a finish
+// is 429 before it looks at anything.
+func TestPasswordJoinFinishWaitsInTheJoinPool(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	setEnforceSwitch(t, st, true)
+	st.api.credentialFailureFloor = 800 * time.Millisecond
+	_, spki := newJoinBrowserKey(t)
+	var wg sync.WaitGroup
+	for i := 0; i < channelJoinMaxInFlight; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			joinStartGuess(t, st.srv.URL, spki)
+		}()
+	}
+	time.Sleep(250 * time.Millisecond)
+	code, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/finish", "", map[string]string{"join_id": "jn-x", "ke3": "AAAA", "sealed": "AAAA"})
+	wg.Wait()
+	if code != http.StatusTooManyRequests {
+		t.Fatalf("finish while the join pool is full: want 429, got %d %s", code, body)
 	}
 }

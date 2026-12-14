@@ -37,6 +37,8 @@ func newEnforceStack(t *testing.T) enforceStack {
 		t.Fatalf("keyring: %v", err)
 	}
 	api := newAPIServer(dal, NewHub(), kr, 3600, "../..")
+	// The wait after a start has its own tests (channel_restart_grace_test.go).
+	api.channelRestartGrace = 0
 	h, err := buildAPIHandler(api, dal.GetMember)
 	if err != nil {
 		t.Fatalf("buildAPIHandler: %v", err)
@@ -231,6 +233,8 @@ const (
 	cliStatusOff           = "[ocserverd] channel-enforce: off\n" + hostCLIFingerprintLine
 	cliStatusOn            = "[ocserverd] channel-enforce: on\n" + hostCLIFingerprintLine
 	cliOffOutput           = "[ocserverd] channel-enforce: off — direct connections are accepted again alongside the encrypted channel\n"
+	cliAlreadyOnOutput     = "[ocserverd] channel-enforce: already on — nothing changed: the signing key stays and every credential keeps working " +
+		"(to make every credential issued so far stop working, run `ocserverd channel-enforce off` and then `ocserverd channel-enforce on`)\n"
 
 	invalidTokenBody = `{"error":{"code":"unauthorized","message":"invalid token"}}`
 	ownerOnlyBody    = `{"error":{"code":"forbidden","message":"principal not permitted"}}`
@@ -283,10 +287,20 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		}
 	})
 
-	t.Run("a second press from the console leaves it on", func(t *testing.T) {
+	t.Run("a second press from the console leaves it on and signs no other session out", func(t *testing.T) {
 		js := newJoinedStation(t)
 		tok := js.turnOnThroughChannel(t, js.signInDirect(t))
-		js.turnOnThroughChannel(t, tok)
+		other := js.signInThroughChannel(t)
+		ring := js.api.keys.activeKeyID()
+		again := js.turnOnThroughChannel(t, tok)
+		for name, tk := range map[string]string{"the pressing session's token": tok, "another session's token": other, "the token the press returned": again} {
+			if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, tk, ""); code != http.StatusOK {
+				t.Errorf("%s after a second press: want 200, got %d %s", name, code, body)
+			}
+		}
+		if got := js.api.keys.activeKeyID(); got != ring {
+			t.Errorf("signing key after a second press: want %s unchanged, got %s", ring, got)
+		}
 		if code, body := js.call(t, "GET", "/api/auth/status", ""); code != http.StatusOK {
 			t.Fatalf("allow-listed probe: %d %s", code, body)
 		}
@@ -490,21 +504,40 @@ func TestCmdChannelEnforce(t *testing.T) {
 		}
 	})
 
-	t.Run("on again: credentials issued after the first on stop working too", func(t *testing.T) {
+	t.Run("on again: nothing changes and credentials issued after the first on keep working", func(t *testing.T) {
 		js := newJoinedStation(t)
 		js.hostCLI(t, "on")
 		between := js.signInThroughChannel(t)
+		ring := js.api.keys.activeKeyID()
+		if out := js.hostCLI(t, "on"); out != cliAlreadyOnOutput {
+			t.Fatalf("second channel-enforce on: want %q, got %q", cliAlreadyOnOutput, out)
+		}
 		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, between, ""); code != http.StatusOK {
-			t.Fatalf("token issued after the first on: want 200, got %d %s", code, body)
+			t.Errorf("token issued between the two: want 200, got %d %s", code, body)
 		}
-		if out := js.hostCLI(t, "on"); out != cliOnOutput {
-			t.Fatalf("second channel-enforce on: want %q, got %q", cliOnOutput, out)
+		if got := js.api.keys.activeKeyID(); got != ring {
+			t.Errorf("signing key after the second on: want %s unchanged, got %s", ring, got)
 		}
-		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, between, ""); code != http.StatusUnauthorized || body != invalidTokenBody {
-			t.Errorf("token issued between the two: want 401 %s, got %d %s", invalidTokenBody, code, body)
+	})
+
+	t.Run("off: a new station no longer turns enforce mode on by itself", func(t *testing.T) {
+		js := newJoinedStation(t)
+		if err := js.dal.PutSetting(settingChannelAutoEnforce, "true"); err != nil {
+			t.Fatal(err)
 		}
-		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, js.signInThroughChannel(t), ""); code != http.StatusOK {
-			t.Errorf("a sign-in after the second on: want 200, got %d %s", code, body)
+		if out := js.hostCLI(t, "off"); out != cliOffOutput {
+			t.Fatalf("channel-enforce off: want %q, got %q", cliOffOutput, out)
+		}
+		if v, err := js.dal.GetSetting(settingChannelAutoEnforce); err != nil || v != nil {
+			t.Fatalf("first-run mark after off: want none, got %v %v", v, err)
+		}
+		code, body := revokeCall(t, "POST", js.srv.URL+browserKeyPath, js.signInDirect(t),
+			`{"public_key":"`+encodeTestPublicKey(t, testEd25519Key(0x24).Public())+`"}`)
+		if code != http.StatusOK || strings.Contains(body, `"enforce"`) {
+			t.Errorf("a browser registering after off: want 200 without enforce, got %d %s", code, body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Errorf("host status: got %q", out)
 		}
 	})
 
@@ -589,9 +622,12 @@ func TestCmdChannelEnforce(t *testing.T) {
                  now stops working and non-channel connections, including open
                  event streams, are refused (share links keep working). Unlike the
                  console, it does not wait until every machine and member has
-                 moved to the channel: it prints what it cuts off
+                 moved to the channel: it prints what it cuts off. When enforce
+                 mode is already on it changes nothing
   off            accept old direct connections again; credentials that stopped
-                 working when it was turned on stay invalid (only here, not in the console)
+                 working when it was turned on stay invalid, and a new station
+                 no longer turns enforce mode on by itself when a browser joins
+                 (only here, not in the console)
 Like every ocserverd subcommand it acts on the station whose configuration it
 reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
 OC_CONFIG to this station's configuration file.
@@ -1005,12 +1041,18 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"These machines have not joined the encrypted channel:\n" +
 	"- m-marked: key conflict (marked red on the machines page)\n" +
 	"- m-unjoined: not joined yet\n\n" +
-	"A machine joins when its warden is installed again with a new install command, and only the Owner can do that: " +
-	"ask the Owner to open Monitor › Machines, choose Install for the machine, and run the command shown there on that " +
-	"machine. If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu). " +
-	"Call list_machines to see when a machine is online again.\n\n" +
+	migrationAskNotYet +
+	"A machine with a key conflict or a revoked key joins only when its warden is installed again with a new install " +
+	"command, and only the Owner can do that: ask the Owner to open Monitor › Machines, choose Install for the machine, " +
+	"and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
+	"instead (Delete in the machine name's menu). Call list_machines to see when a machine is online again.\n\n" +
 	"When everything listed here is done, tell the Owner that the encrypted channel can now be turned on: " +
 	"Account security › Encrypted channel."
+
+const migrationAskNotYet = "A machine that has not joined yet joins by itself once its warden runs the current version and " +
+	"reaches the station. Call list_machines: for such a machine that is offline, ask the Owner to switch it on; for one " +
+	"that is online, call upgrade_warden with its id so its warden updates now. If it is still not joined a few minutes " +
+	"after it is online, ask the Owner to install it again as described below.\n\n"
 
 func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 	t.Run("one message naming what has not moved; the same press again sends nothing until the list changes", func(t *testing.T) {
@@ -1074,9 +1116,10 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			"to the encrypted channel, and what is listed below has not moved yet. Please help the Owner finish.\n\n" +
 			"These machines have not joined the encrypted channel:\n" +
 			"- This server (m-server-self): not joined yet\n\n" +
-			"A machine joins when its warden is installed again with a new install command, and only the Owner can do that: " +
-			"ask the Owner to open Monitor › Machines, choose Install for the machine, and run the command shown there on that " +
-			"machine. If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu). " +
+			migrationAskNotYet +
+			"Installing a machine again with a new install command always joins it, and only the Owner can do that: " +
+			"Monitor › Machines, Install in the machine's menu, then run the command shown there on that machine. " +
+			"If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu). " +
 			"The station's own machine (m-server-self) is the exception: you can call install_warden_on_server_host yourself " +
 			"to install it again. Call list_machines to see when a machine is online again.\n\n" +
 			"You (mira) are still connected the old way too: once the rest is done, call restart_self, and your new session " +
@@ -1120,4 +1163,113 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			t.Errorf("system messages to the assistant: want none, got %#v", got)
 		}
 	})
+}
+
+// A machine whose keys were all revoked (reset on the server host, a refused
+// key) is its own state: its warden holds itself offline and only a new
+// install command brings it back, so it is never "waiting to join".
+func TestAMachineWhoseKeysWereRevoked(t *testing.T) {
+	newRevokedStation := func(t *testing.T) (joinedStation, string) {
+		js := newJoinedStation(t)
+		tok := putTestWarden(t, js.api, "m-reset")
+		key := registerTestMachineKey(t, js.api, "m-reset", testP256Key(t, 0x36))
+		revokeTestChannelKey(t, js.api, key.ID)
+		return js, tok
+	}
+
+	t.Run("its state is revoked and it keeps the migration from being complete", func(t *testing.T) {
+		js, _ := newRevokedStation(t)
+		want := `{"enforce":false,"channel_available":true,"migration_complete":false,` +
+			`"unmigrated_machines":[{"machine_id":"m-reset","name":"m-reset","reason":"revoked"}],"unmigrated_members":[],` +
+			`"machines":[{"machine_id":"m-reset","state":"revoked"},` + serverHostNotJoined + `]}`
+		if code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), ""); code != http.StatusOK || body != want {
+			t.Errorf("status: want 200 %s, got %d %s", want, code, body)
+		}
+	})
+
+	t.Run("its old credential cannot register a new key; the attempt marks it", func(t *testing.T) {
+		js, tok := newRevokedStation(t)
+		if code, body := registerChannelKey(t, js.api, tok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x37).Public())+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
+			t.Fatalf("a new key under the old credential: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+		}
+		if live, err := js.dal.LiveMachineChannelKey("m-reset"); err != nil || live != nil {
+			t.Errorf("m-reset after the refusal: want no live key, got %+v %v", live, err)
+		}
+		if s, _ := js.dal.machineChannelState("m-reset"); s != channelMachineConflict {
+			t.Errorf("m-reset's state after the attempt: want conflict, got %q", s)
+		}
+		// A machine that never had a key still registers its first one itself.
+		fresh := putTestWarden(t, js.api, "m-new")
+		if code, body := registerChannelKey(t, js.api, fresh, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x38).Public())+`"}`); code != http.StatusOK {
+			t.Errorf("a first key for a machine that never had one: want 200, got %d %s", code, body)
+		}
+	})
+
+	t.Run("an install command's join code brings it back", func(t *testing.T) {
+		js, _ := newRevokedStation(t)
+		res := mintInstallCommand(t, js.enforceStack, js.browser, `{"machine_id":"m-reset"}`)
+		if code, body := joinWith(t, js.enforceStack, testP256Key(t, 0x39), res.JoinCode); code != http.StatusOK {
+			t.Fatalf("join with the install command's code: want 200, got %d %s", code, body)
+		}
+		if s, _ := js.dal.machineChannelState("m-reset"); s != channelMachineJoined {
+			t.Errorf("m-reset after the join: want joined, got %q", s)
+		}
+	})
+
+	t.Run("the host's on and the assistant's message say it needs a new install command", func(t *testing.T) {
+		js, _ := newRevokedStation(t)
+		owner := js.signInDirect(t)
+		code, body := askAssistant(t, js, owner)
+		if code != http.StatusOK || body != `{"outcome":"sent"}` {
+			t.Fatalf("ask: want 200 sent, got %d %s", code, body)
+		}
+		got := systemMessagesToAssistant(t, js, owner)
+		wantPart := "These machines have not joined the encrypted channel:\n- m-reset: key revoked\n\n" +
+			"A machine with a key conflict or a revoked key joins only when its warden is installed again with a new install command"
+		if len(got) != 1 || !strings.Contains(got[0].Body, wantPart) || strings.Contains(got[0].Body, "joins by itself") {
+			t.Errorf("system message: want it to contain %q and not the joins-by-itself advice, got %#v", wantPart, got)
+		}
+		want := "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
+			"[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines › Install):\n" +
+			"[ocserverd]   m-reset: key revoked\n" + cliOnOthersLine
+		if out := js.hostCLI(t, "on"); out != want {
+			t.Errorf("channel-enforce on:\nwant %q\ngot  %q", want, out)
+		}
+	})
+}
+
+// session_boot_ts predates token_key_id: a warden that last connected before
+// token_key_id existed has only the anchor, and still counts as connected.
+func TestAMachineLastSeenBeforeTokenKeyIDsStillHoldsTheMigration(t *testing.T) {
+	js := newJoinedStation(t)
+	putTestWarden(t, js.api, "m-veteran")
+	if err := js.dal.SetMemberSessionBootTS("m-veteran", 1.7e9); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := js.dal.GetMember("m-veteran"); err != nil || m.TokenKeyID != "" {
+		t.Fatalf("premise: want no token_key_id, got %+v %v", m, err)
+	}
+	want := `{"enforce":false,"channel_available":true,"migration_complete":false,` +
+		`"unmigrated_machines":[{"machine_id":"m-veteran","name":"m-veteran","reason":"not_joined"}],"unmigrated_members":[],` +
+		`"machines":[` + serverHostNotJoined + `,{"machine_id":"m-veteran","state":"not_joined"}]}`
+	if code, body := channelCall(t, js.browser, "GET", "/api/channel/status", js.signInDirect(t), ""); code != http.StatusOK || body != want {
+		t.Errorf("status: want 200 %s, got %d %s", want, code, body)
+	}
+}
+
+// Under enforce mode a warden's own key registration is refused at the gate,
+// so the assistant is not told a machine will join by itself.
+func TestAskTheAssistantUnderEnforceModeSendsEveryMachineToAReinstall(t *testing.T) {
+	ms := newMigrationStation(t)
+	ms.hostCLI(t, "on")
+	owner := ms.signInThroughChannel(t)
+	code, body := askAssistant(t, ms.joinedStation, owner)
+	if code != http.StatusOK || body != `{"outcome":"sent"}` {
+		t.Fatalf("ask: want 200 sent, got %d %s", code, body)
+	}
+	got := systemMessagesToAssistant(t, ms.joinedStation, owner)
+	wantPart := "- m-unjoined: not joined yet\n\nWhile enforce mode is on, a machine listed here joins only when its warden is installed again with a new install command"
+	if len(got) != 1 || !strings.Contains(got[0].Body, wantPart) || strings.Contains(got[0].Body, "joins by itself") {
+		t.Errorf("system message: want it to contain %q and not the joins-by-itself advice, got %#v", wantPart, got)
+	}
 }

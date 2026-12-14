@@ -32,12 +32,13 @@ func (js joinedStation) hostReset(t *testing.T, args ...string) string {
 }
 
 const (
-	resetRestartLine        = "[ocserverd] channel-browser-reset: restart the server: until then, connections those keys already have open stay open\n"
+	resetRestartLine        = "[ocserverd] channel-browser-reset: a running server refuses every new request from those keys now; an event stream they already have open keeps going until it ends: restart the server to end it at once\n"
 	resetRejoinLine         = `[ocserverd] channel-browser-reset: each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then sign in` + "\n"
 	resetJoinByPasswordLine = `[ocserverd] channel-browser-reset: each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), ` +
-		"then enter the password (and the two-step code, if set) on the join page; that also signs it in\n"
+		"then enter the password (and the two-step code, if set) on the join page; that also signs it in. " +
+		"If that join fails, run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)\n"
 	resetNoPasswordJoinLine = "[ocserverd] channel-browser-reset: enforce mode is on and this station cannot join a browser by password yet (the password has not been used to sign in since this version was installed, " +
-		"or the key material it needs is missing), so no browser can join now: " +
+		"or the key material it needs is missing or unreadable), so no browser can join now: " +
 		"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)\n"
 )
 
@@ -60,12 +61,14 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 	t.Run("every browser is revoked, the one that joined by password too; machines and the password sign-in stay", func(t *testing.T) {
 		js := newJoinedStation(t)
 		js.withPasswordJoin(t)
-		owner := js.signInDirect(t)
+		js.hostCLI(t, "on")
 		_, spki := newJoinBrowserKey(t)
 		joined := browserJoin(t, js.srv.URL, enforceTestPassword, "", spki, relay{})
 		if joined.stage != "ok" {
 			t.Fatalf("password join: stopped at %s: %d %s", joined.stage, joined.status, joined.body)
 		}
+		js.hostCLI(t, "off")
+		owner := js.signInDirect(t)
 		tok := putTestWarden(t, js.api, "m-box")
 		boxKey := registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
 
@@ -146,6 +149,20 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 		}
 	})
 
+	t.Run("the password join does not count as set up while the server's identity key cannot be read", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.withPasswordJoin(t)
+		js.turnOnThroughChannel(t, js.signInDirect(t))
+		if err := os.WriteFile(channelIdentityPathFor(js.dbPath), []byte("not a key"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		want := "[ocserverd] channel-browser-reset: revoked 1 browser key(s); machine keys and the password sign-in are unchanged\n" +
+			resetRestartLine + resetNoPasswordJoinLine
+		if out := js.hostReset(t); out != want {
+			t.Fatalf("channel-browser-reset:\nwant %q\ngot  %q", want, out)
+		}
+	})
+
 	t.Run("help, and a wrong argument", func(t *testing.T) {
 		const help = `usage: ocserverd channel-browser-reset [--all]
   (no flag)  revoke the encrypted-channel key of every browser, for a lost
@@ -154,8 +171,10 @@ func TestCmdChannelBrowserReset(t *testing.T) {
   --all      also revoke every machine's key, so the server can make a new
              identity key: it makes one at startup only while no key is left.
              Every machine must then be installed again with a new install command
-Every browser joins again afterwards with a new key; a running server keeps the
-connections already open until it is restarted. While enforce mode is on a
+Every browser joins again afterwards with a new key. A running server refuses
+each new request from those keys at once; a request that is already streaming
+(an open event stream) keeps going until it ends or the server is restarted.
+While enforce mode is on a
 browser joins with the password on its page; when this station cannot join by
 password yet, the output says how to let a browser in.
 Like every ocserverd subcommand it acts on the station whose configuration it

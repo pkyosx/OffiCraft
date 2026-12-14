@@ -12,8 +12,10 @@ const channelBrowserResetHelp = `usage: ocserverd channel-browser-reset [--all]
   --all      also revoke every machine's key, so the server can make a new
              identity key: it makes one at startup only while no key is left.
              Every machine must then be installed again with a new install command
-Every browser joins again afterwards with a new key; a running server keeps the
-connections already open until it is restarted. While enforce mode is on a
+Every browser joins again afterwards with a new key. A running server refuses
+each new request from those keys at once; a request that is already streaming
+(an open event stream) keeps going until it ends or the server is restarted.
+While enforce mode is on a
 browser joins with the password on its page; when this station cannot join by
 password yet, the output says how to let a browser in.
 Like every ocserverd subcommand it acts on the station whose configuration it
@@ -75,14 +77,14 @@ func cmdChannelBrowserReset(args []string, env func(string) string, out io.Write
 	} else {
 		fmt.Fprintf(out, p+"revoked %d browser key(s); machine keys and the password sign-in are unchanged\n", browsers)
 	}
-	fmt.Fprintln(out, p+"restart the server: until then, connections those keys already have open stay open")
+	fmt.Fprintln(out, p+"a running server refuses every new request from those keys now; an event stream they already have open keeps going until it ends: restart the server to end it at once")
 	switch {
 	case !enforce:
 		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then sign in`)
 	case passwordJoinReadyOnHost(d, auth.passwordHash):
-		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then enter the password (and the two-step code, if set) on the join page; that also signs it in`)
+		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then enter the password (and the two-step code, if set) on the join page; that also signs it in. If that join fails, run `+"`ocserverd channel-enforce off`"+`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)`)
 	default:
-		fmt.Fprintln(out, p+"enforce mode is on and this station cannot join a browser by password yet (the password has not been used to sign in since this version was installed, or the key material it needs is missing), so no browser can join now: "+
+		fmt.Fprintln(out, p+"enforce mode is on and this station cannot join a browser by password yet (the password has not been used to sign in since this version was installed, or the key material it needs is missing or unreadable), so no browser can join now: "+
 			"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)")
 	}
 	return 0

@@ -36,6 +36,8 @@ const (
 
 	channelJoinRefusedMsg  = "the join did not complete: wrong password or code, or the exchange was altered on the way"
 	channelJoinNoRecordMsg = "password join is not ready on this station: sign in with the password once on a browser that has already joined (or with enforce mode off) to set it up"
+	// Enforce mode is public (the page carries it), so this answers at once.
+	channelJoinEnforceOffMsg = "enforce mode is off on this station: sign in with the password instead (the browser joins the encrypted channel after the sign-in)"
 )
 
 func channelOpaqueKeyPathFor(dbPath string) string {
@@ -206,12 +208,19 @@ func opaqueRecordMatches(st storedOpaqueRecord, skmFP, phc string) bool {
 	return phc != "" && st.SKMFP == skmFP && st.PHCFP == phcFingerprint(phc) && st.Conf == joinOpaqueConfID()
 }
 
-// passwordJoinReadyOnHost is passwordJoinReady for a host command, which has
-// no running server: read only, so it never makes the key material file
-// that serve would make.
+// passwordJoinReadyOnHost is passwordJoinReady (and not passwordJoinDisabled)
+// for a host command, which has no running server: read only, so it never
+// makes the identity or key material file that serve would make.
 func passwordJoinReadyOnHost(d *DAL, phc string) bool {
 	dbPath, err := d.filePath()
 	if err != nil {
+		return false
+	}
+	idRaw, err := readOwnerOnlyFile(channelIdentityPathFor(dbPath))
+	if err != nil {
+		return false
+	}
+	if _, err := parseChannelIdentity(idRaw); err != nil {
 		return false
 	}
 	raw, err := readOwnerOnlyFile(channelOpaqueKeyPathFor(dbPath))
@@ -313,6 +322,17 @@ type channelJoinFinishResultDTO struct {
 	Sealed string `json:"sealed"`
 }
 
+// passwordJoinRefusedWhileOff: with enforce mode off the console signs in and
+// registers its key instead, so the join would only be one more public door
+// that checks the password.
+func (s *apiServer) passwordJoinRefusedWhileOff(w http.ResponseWriter) bool {
+	if s.channelEnforceOn() {
+		return false
+	}
+	writeError(w, http.StatusConflict, channelJoinEnforceOffMsg)
+	return true
+}
+
 // POST /api/channel/join/start — public, and on the enforce allow-list. A
 // request that parses, against an existing record, pays the refusal floor
 // inside a join-throttle slot: a wrong password is only discovered by the
@@ -322,6 +342,9 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	started := time.Now()
 	var body channelJoinStartDTO
 	if !decodeJSONBodyRequired(w, r, &body, "ke1") {
+		return
+	}
+	if s.passwordJoinRefusedWhileOff(w) {
 		return
 	}
 	if s.passwordJoinDisabled() {
@@ -392,6 +415,9 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 	started := time.Now()
 	var body channelJoinFinishDTO
 	if !decodeJSONBodyRequired(w, r, &body, "join_id", "ke3", "sealed") {
+		return
+	}
+	if s.passwordJoinRefusedWhileOff(w) {
 		return
 	}
 	if s.passwordJoinDisabled() {

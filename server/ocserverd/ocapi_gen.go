@@ -1466,11 +1466,11 @@ type ChannelKeyRegisterResultDTO struct {
 	Status          string `json:"status"`
 }
 
-// ChannelMachineStateDTO Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet), `conflict` (a second, different key tried to register for this machine; only a reinstall clears it).
+// ChannelMachineStateDTO Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet, and none revoked), `revoked` (every key it had is revoked; only a reinstall with a new install command brings it back), `conflict` (marked red: see `ChannelUnmigratedMachineDTO.reason`; only a reinstall clears it).
 type ChannelMachineStateDTO struct {
 	MachineId string `json:"machine_id"`
 
-	// State `joined`, `not_joined` or `conflict`.
+	// State `joined`, `not_joined`, `revoked` or `conflict`.
 	State string `json:"state"`
 }
 
@@ -1503,11 +1503,11 @@ type ChannelStatusDTO struct {
 	// Machines Every machine on the roster with its join state (the marks on the machines page).
 	Machines []ChannelMachineStateDTO `json:"machines"`
 
-	// MigrationComplete true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires.
+	// MigrationComplete true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires (right after a server start it may still answer 409 for members not seen yet; see `POST /api/channel/enforce`).
 	MigrationComplete  bool                          `json:"migration_complete"`
 	UnmigratedMachines []ChannelUnmigratedMachineDTO `json:"unmigrated_machines"`
 
-	// UnmigratedMembers Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect.
+	// UnmigratedMembers Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect, and turning enforce mode on waits for them meanwhile (see `POST /api/channel/enforce`).
 	UnmigratedMembers []ChannelUnmigratedMemberDTO `json:"unmigrated_members"`
 }
 
@@ -1516,7 +1516,7 @@ type ChannelUnmigratedMachineDTO struct {
 	MachineId string `json:"machine_id"`
 	Name      string `json:"name"`
 
-	// Reason `not_joined`: its warden has connected to this station but has no active channel key; `conflict`: a second, different key tried to register for it (marked red). Either way a reinstall with a new install command brings it onto the channel.
+	// Reason `not_joined`: its warden has connected to this station but has no channel key yet (it registers one itself, with its credential, when it starts while enforce mode is off); `revoked`: it had a key and every key it had is revoked (reset on the server host, or a key the station no longer accepts), so its warden stays offline and the station refuses a new key under its credential; `conflict`: the machine is marked red, because a second, different key tried to register for it, a revoked key was presented for it, a key registered to another identity was presented for it, or a new key was presented after its keys were revoked. `revoked` and `conflict` need a reinstall with a new install command; so does `not_joined` while enforce mode is on.
 	Reason string `json:"reason"`
 }
 

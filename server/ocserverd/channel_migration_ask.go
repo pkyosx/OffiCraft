@@ -104,13 +104,15 @@ func channelMachineLabel(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// 🔴 The advice names what the tools do: refocus_member needs the member's
-// live stream (it has one: it is online the old way) and restarts its session,
-// which connects through the warden's channel only on a machine that has
-// joined; install_warden_on_server_host joins the server host with a join code
-// and is open to an admin agent; any other machine joins only through an
-// install command, which only the Owner can generate. Change the advice with
-// those handlers.
+// 🔴 The advice names what the tools and the warden do: refocus_member needs
+// the member's live stream (it has one: it is online the old way) and restarts
+// its session, which connects through the warden's channel only on a machine
+// that has joined; a warden that starts without a key registers one with its
+// credential while enforce mode is off (cli/ocwarden setupChannel), and
+// upgrade_warden makes it update and start again; a machine with a conflict
+// mark or a revoked key joins only with a join code: install_warden_on_server_host
+// for the server host (open to an admin agent), an install command, which only
+// the Owner can generate, for any other. Change the advice with those.
 func (s *apiServer) channelMigrationAskBody(mig channelMigration, assistantID string) (string, error) {
 	names, err := s.dal.MachineDisplayNames()
 	if err != nil {
@@ -157,19 +159,45 @@ func (s *apiServer) channelMigrationAskBody(mig channelMigration, assistantID st
 	}
 	if len(mig.machines) > 0 {
 		b.WriteString("\n\nThese machines have not joined the encrypted channel:")
-		serverHost := false
+		serverHost, notYet, reinstall := false, false, false
+		// Under enforce mode a warden's own registration is refused at the gate.
+		selfJoin := !s.channelEnforceOn()
 		for _, m := range mig.machines {
 			reason := "not joined yet"
-			if m.Reason == channelMachineConflict {
+			switch {
+			case m.Reason == channelMachineConflict:
 				reason = "key conflict (marked red on the machines page)"
+				reinstall = true
+			case m.Reason == channelMachineRevoked:
+				reason = "key revoked"
+				reinstall = true
+			case selfJoin:
+				notYet = true
+			default:
+				reinstall = true
 			}
 			b.WriteString("\n- " + channelMachineLabel(m.Name, m.MachineID) + ": " + reason)
 			serverHost = serverHost || m.MachineID == ServerSelfHost
 		}
-		b.WriteString("\n\nA machine joins when its warden is installed again with a new install command, and only the " +
-			"Owner can do that: ask the Owner to open Monitor › Machines, choose Install for the machine, and run the " +
-			"command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it instead " +
-			"(Delete in the machine name's menu).")
+		if notYet {
+			b.WriteString("\n\nA machine that has not joined yet joins by itself once its warden runs the current version " +
+				"and reaches the station. Call list_machines: for such a machine that is offline, ask the Owner to switch it " +
+				"on; for one that is online, call upgrade_warden with its id so its warden updates now. If it is still not " +
+				"joined a few minutes after it is online, ask the Owner to install it again as described below.")
+		}
+		if reinstall {
+			lead := "A machine with a key conflict or a revoked key"
+			if !selfJoin {
+				lead = "While enforce mode is on, a machine listed here"
+			}
+			b.WriteString("\n\n" + lead + " joins only when its warden is installed again " +
+				"with a new install command, and only the Owner can do that: ask the Owner to open Monitor › Machines, " +
+				"choose Install for the machine, and run the command shown there on that machine.")
+		} else {
+			b.WriteString("\n\nInstalling a machine again with a new install command always joins it, and only the Owner can " +
+				"do that: Monitor › Machines, Install in the machine's menu, then run the command shown there on that machine.")
+		}
+		b.WriteString(" If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu).")
 		if serverHost {
 			b.WriteString(" The station's own machine (" + ServerSelfHost + ") is the exception: you can call " +
 				"install_warden_on_server_host yourself to install it again.")

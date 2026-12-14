@@ -468,6 +468,8 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		binHashes:                        bindistBinaryHashesFrom(bindistFS()),
 		reconcileCfg:                     defaultReconcileConfig(),
 		identitySweepAt:                  map[string]float64{},
+		channelStartedAt:                 time.Now(),
+		channelRestartGrace:              channelRestartGrace,
 		receiptPending:                   map[string]pendingReceipt{},
 		workerSpawnAt:                    map[string]float64{},
 		workerSpawnTarget:                map[string]string{},

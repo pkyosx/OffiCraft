@@ -25,7 +25,7 @@ import (
 
 const channelKeyPath = "/api/machines/channel-key"
 
-const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this key cannot be registered for this machine: the machine already has a different channel key, or this key was revoked or is registered to another identity; the attempt is recorded and the machine is marked"}}`
+const channelKeyConflictBody = `{"error":{"code":"conflict","message":"this key cannot be registered for this machine: the machine already has a different channel key, its keys were revoked, or this key was revoked or is registered to another identity; the attempt is recorded and the machine is marked"}}`
 
 func newTestChannelKey(t *testing.T) string {
 	t.Helper()

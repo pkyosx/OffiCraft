@@ -209,3 +209,47 @@ func TestAStationUpgradedFromAnEarlierVersionNeverTurnsEnforceModeOnByItself(t *
 		t.Errorf("a direct request: want 200, got %d %s", code, body)
 	}
 }
+
+// Two browsers registering at the same moment turn enforce mode on once: the
+// token the one that turned it on was handed keeps working.
+func TestTwoFirstBrowsersAtOnceTurnEnforceModeOnOnce(t *testing.T) {
+	for round := 0; round < 5; round++ {
+		js, claim := newFreshStation(t)
+		first := activate(t, js, claim)
+		type answer struct {
+			seed byte
+			code int
+			body string
+			res  channelBrowserKeyResultDTO
+		}
+		answers := make(chan answer, 2)
+		start := make(chan struct{})
+		for _, seed := range []byte{0x21, 0x22} {
+			go func() {
+				<-start
+				code, body, res := registerBrowser(t, js, nil, first, seed)
+				answers <- answer{seed, code, body, res}
+			}()
+		}
+		close(start)
+		var turnedOn []answer
+		for range 2 {
+			a := <-answers
+			switch {
+			case a.code == http.StatusOK && a.res.Token != "":
+				turnedOn = append(turnedOn, a)
+			case a.code == http.StatusOK && a.body == browserKeyBody(a.res.KeyID):
+			case a.code == http.StatusForbidden && a.body == channelRequiredBody:
+			default:
+				t.Fatalf("round %d: unexpected answer %d %s", round, a.code, a.body)
+			}
+		}
+		if len(turnedOn) != 1 {
+			t.Fatalf("round %d: want exactly one answer that turned enforce mode on, got %d", round, len(turnedOn))
+		}
+		c := js.channelClientFor(t, turnedOn[0].seed)
+		if code, body := channelCall(t, c, "GET", loginProtectionPath, turnedOn[0].res.Token, ""); code != http.StatusOK {
+			t.Errorf("round %d: the token the turn-on handed back: want 200, got %d %s", round, code, body)
+		}
+	}
+}

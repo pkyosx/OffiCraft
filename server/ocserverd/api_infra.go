@@ -145,6 +145,15 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		writeChannelRequired(w, http.StatusConflict)
 		return
 	}
+	// Asked again after Connect: a machine delete that committed after this
+	// request passed the auth gate cut the streams before this one was in the
+	// hub to be cut.
+	if memberID != "" {
+		if refusal := revocationRefusal(claimsFromContext(r.Context()), s.dal.GetMember); refusal != "" {
+			writeError(w, http.StatusUnauthorized, refusal)
+			return
+		}
+	}
 	if memberID != "" {
 		fmt.Fprintf(os.Stderr, "[sse] attach member=%s gen=%d machine=%s\n",
 			memberID, listener.Gen, machineID)
