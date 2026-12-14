@@ -18,6 +18,7 @@ var subcommands = []struct{ name, help string }{
 	{"passkey-reset", "delete every owner passkey (lost-passkey recovery; no restart needed)"},
 	{"login-link", "[--base-url URL] | enable | disable: mint a one-time 10-minute owner login link (exit 3 while disabled)"},
 	{"channel-enforce", "[on | off]: show, turn on, or turn off encrypted-channel enforce mode (on and off both work here; the console can only turn it on)"},
+	{"channel-browser-reset", "[--all]: revoke every browser's encrypted-channel key (lost device); --all revokes every machine's too"},
 	{"migration-lock", "--write / --check server/ocserverd/migration.lock (run from that directory)"},
 	{"theme-name-verdicts", "<cases.json> <verdicts.json>: this side of the Go/TS theme-name parity check"},
 	{"nav-icon-keys", "prints the Go nav-icon allowlist for the frontend parity test"},
@@ -112,6 +113,9 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 
 	case "channel-enforce":
 		return cmdChannelEnforce(rest, env, out)
+
+	case "channel-browser-reset":
+		return cmdChannelBrowserReset(rest, env, out)
 
 	// Development subcommands: they touch no database or config, and live
 	// here because they need package-main-only code (the go:embed migration
