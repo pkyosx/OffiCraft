@@ -387,8 +387,7 @@ func (s *apiServer) sseStopGateRefusal(memberID string, credentialIat float64) s
 		// session down with the hand-off unwritten. A member that reported stopped, or
 		// was force-stopped, is still refused (gracefulStopEpochOpen, api_members.go).
 		// A latch older than the connecting credential is a predecessor's, not this session's.
-		if (m.StoppedSince <= 0.0 || latchPredatesCredential(m.StoppedSince, credentialIat)) &&
-			gracefulStopEpochOpen(*m) {
+		if closeOutStillOwed(*m, credentialIat) {
 			return ""
 		}
 		return "member '" + m.ID + "' has a stop in effect (desired_state=offline) — " +

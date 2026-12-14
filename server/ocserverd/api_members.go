@@ -227,6 +227,15 @@ func gracefulStopEpochOpen(m Member) bool {
 	return m.StoppingSince > 0.0 && !forcedEpochLive(m)
 }
 
+// closeOutStillOwed: a graceful stop is waiting on the session's own report_stopped,
+// so that session must still be able to reach the station (its event stream and a
+// credential) or the stop never completes. credentialIat is the session's
+// credential's (0 when unknown: every latch then reads as this session's).
+func closeOutStillOwed(m Member, credentialIat float64) bool {
+	return (m.StoppedSince <= 0.0 || latchPredatesCredential(m.StoppedSince, credentialIat)) &&
+		gracefulStopEpochOpen(m)
+}
+
 // 🔴 Re-stamping a live FORCED epoch to now would flip forcedEpochLive's >= and move
 // the row to the graceful side, so the arm that must stay silent would speak.
 // STOP-EPOCH-TERM-AUDIT: asks forcedEpochLive WITHOUT stopping_since > 0 on

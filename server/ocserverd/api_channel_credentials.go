@@ -75,9 +75,14 @@ func (s *apiServer) HandleChannelMachineCredentialApiChannelMachineCredentialPos
 // (outsource workers are placed per spawn) is judged by its last confirmed
 // session. A pinned member keeps its old last machine until it connects on
 // the new one, and that machine must not mint for it meanwhile.
+// A member being stopped still runs until its own report_stopped, which needs a
+// credential that verifies. The warden names only the member, not the credential
+// it holds, so the latch is judged with an unknown iat (the narrower answer).
 func (s *apiServer) memberRunsOn(m *Member, machineID string) bool {
-	if m == nil || m.Kind == machineKind || m.RosterStatus != RosterStatusActive ||
-		m.DesiredState != DesiredStateOnline {
+	if m == nil || m.Kind == machineKind || m.RosterStatus != RosterStatusActive {
+		return false
+	}
+	if m.DesiredState != DesiredStateOnline && !closeOutStillOwed(*m, 0) {
 		return false
 	}
 	if m.DesiredMachineID != "" {
