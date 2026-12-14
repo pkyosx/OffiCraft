@@ -50,7 +50,7 @@ describe("BrowserChannelState status line", () => {
   it.each([
     [{ state: "active", fingerprint: "f", viaChannel: 12, lastError: null },
       "這個瀏覽器: 加密通道使用中經加密通道的請求 12" +
-      "從瀏覽器上次啟動主控台的背景程式起算。瀏覽器會自行重新啟動它，例如重新整理之後，計數就從 0 重新開始。" +
+      "從瀏覽器上次啟動主控台的背景程式起算。計數只存在這個背景程式的記憶體裡：瀏覽器會在它閒置時自行停掉它，下次需要時再啟動，計數就從 0 重新開始。" +
       "這個瀏覽器加入前送出的請求，包括登入和當時開啟的即時連線，都是直接送出、沒有經過加密通道。瀏覽器數不到這些請求，所以不顯示數量。" +
       "讓這個瀏覽器退出加密通道"],
     [{ state: "failed", fingerprint: "f", detail: "dial failed" }, "這個瀏覽器: 已加入，但加密通道無法使用dial failed讓這個瀏覽器退出加密通道"],
@@ -72,7 +72,7 @@ describe("BrowserChannelState status line", () => {
       expect([...utils.getByTestId("channel-browser-state").children].map((el) => el.textContent)).toEqual([
         "This browser: Encrypted channel active",
         "Requests through the channel 12",
-        "Counted since the browser last started the console's background worker. The browser restarts it on its own, for example after a reload, and the count then starts again from 0.",
+        "Counted since the browser last started the console's background worker. The count is kept only in that worker's memory: the browser stops the worker on its own when it is idle and starts it again when it is next needed, and the count then starts again from 0.",
         "Requests this browser sent before it joined, including signing in and the live connection opened at that time, went directly, without the encrypted channel. The browser cannot count them, so no number is shown.",
         "Remove this browser from the encrypted channel",
       ]);

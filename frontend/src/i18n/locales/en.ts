@@ -1229,7 +1229,7 @@ export const en: Dict = {
     browserFailed: "Joined, but the encrypted channel is not working",
     browserKeyStoreFailed: "This browser cannot store the encrypted channel key, so it cannot join. Technical detail: ",
     browserCounts: "Requests through the channel",
-    browserCountsScope: "Counted since the browser last started the console's background worker. The browser restarts it on its own, for example after a reload, and the count then starts again from 0.",
+    browserCountsScope: "Counted since the browser last started the console's background worker. The count is kept only in that worker's memory: the browser stops the worker on its own when it is idle and starts it again when it is next needed, and the count then starts again from 0.",
     browserBeforeJoin: "Requests this browser sent before it joined, including signing in and the live connection opened at that time, went directly, without the encrypted channel. The browser cannot count them, so no number is shown.",
     browserForget: "Remove this browser from the encrypted channel",
     browserForgetConfirmTitle: "Remove this browser from the encrypted channel?",
