@@ -46,9 +46,8 @@ export function ChannelLegacyMemberMark({
 }
 
 /** Machine rows: neutral shield once joined, yellow until the warden has
- * joined, red on a key conflict. A machine whose keys were all revoked also
- * reads "not_joined" (the status does not tell it apart), so its yellow hint
- * says to wait although only a reinstall brings it back. */
+ * joined (waiting brings it), red when only a reinstall brings it back: its
+ * keys were all revoked, or a key conflict. */
 export function ChannelMachineMark({ machineId, online }: { machineId: string; online: boolean }) {
   const { t } = useI18n();
   const status = useChannelStatusContext();
@@ -63,6 +62,9 @@ export function ChannelMachineMark({ machineId, online }: { machineId: string; o
   }
   if (state === "conflict") {
     return <WarningMark hint={t.channel.machineConflictHint} testId="channel-machine-conflict" />;
+  }
+  if (state === "revoked") {
+    return <WarningMark hint={t.channel.machineRevokedHint} testId="channel-machine-revoked" />;
   }
   return (
     <WarningMark

@@ -335,4 +335,58 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     expect(utils.queryByLabelText("密碼")).toBeNull();
     expect(utils.getByTestId("channel-join").textContent).toContain("ocserverd channel-enforce off");
   });
+  /** auth/status as JSON, and the console shell stamped the way spa.go does. */
+  function station(channelOnly: "0" | "1" | null) {
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input) === "/"
+        ? new Response(
+            `<!doctype html><html><head>${channelOnly === null ? "" : `<meta name="oc-channel-only" content="${channelOnly}" />`}<title>OffiCraft</title></head><body></body></html>`,
+            { status: 200, headers: { "Content-Type": "text/html" } },
+          )
+        : new Response(JSON.stringify({ password_set: true, mfa_required: false, password_join_available: true }), { status: 200 }),
+    );
+  }
+
+  const ENFORCE_OFF = {
+    ok: false,
+    status: 409,
+    error: "enforce mode is off on this station: sign in with the password instead (the browser joins the encrypted channel after the sign-in)",
+  };
+
+  it.each([
+    ["zh", "這個站台目前不需要用密碼加入，請重新整理後登入。", "重新整理", "加入", "密碼"],
+    ["en", "This station does not need a password join right now. Reload the page and sign in.", "Reload", "Join", "Password"],
+  ])("a 409 because enforce mode was turned off meanwhile (%s): says so without the station's words, and Reload reloads", async (lang, shown, reloadLabel, joinLabel, pwLabel) => {
+    window.localStorage.setItem("oc.language", lang);
+    try {
+      const fetchSpy = station("0");
+      setUp(ENFORCE_OFF);
+      const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+      await waitFor(() => expect(utils.getByLabelText(pwLabel)).toHaveProperty("disabled", false));
+      fireEvent.change(utils.getByLabelText(pwLabel), { target: { value: "the password" } });
+      fireEvent.click(utils.getByRole("button", { name: joinLabel }));
+      await waitFor(() => utils.getByText(shown));
+      expect(fetchSpy.mock.calls.some(([u]) => String(u) === "/")).toBe(true);
+      expect(utils.getByTestId("channel-join").textContent).not.toMatch(/enforce mode is off/);
+      expect(utils.getByTestId("channel-join").querySelector("input")).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      fireEvent.click(utils.getByRole("button", { name: reloadLabel }));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
+  it.each([
+    ["the shell still says channel-only", "1" as const],
+    ["the shell carries no mark", null],
+  ])("a 409 when %s is not read as enforce mode off: the technical detail stays", async (_when, mark) => {
+    station(mark);
+    setUp({ ok: false, status: 409, error: "this key cannot be registered for a browser: it was revoked, or it belongs to a machine" });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await submit(utils);
+    await waitFor(() => utils.getByText(/^沒有加入：/));
+    expect(utils.getByText(/^沒有加入：/).textContent).toContain("技術細節：this key cannot be registered");
+    expect(utils.queryByText("這個站台目前不需要用密碼加入，請重新整理後登入。")).toBeNull();
+  });
 });

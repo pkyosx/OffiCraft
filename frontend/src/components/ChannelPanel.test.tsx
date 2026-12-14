@@ -27,9 +27,10 @@ const STATUS: ChannelStatusView = {
   unmigratedMachines: [
     { machineId: "m-new", name: "Studio Mac", reason: "not_joined" },
     { machineId: "m-dup", name: "Old Box", reason: "conflict" },
+    { machineId: "m-gone", name: "Spare Mac", reason: "revoked" },
   ],
   unmigratedMembers: [{ memberId: "a-legacy", name: "Ada" }],
-  machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict" },
+  machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict", "m-gone": "revoked" },
   legacyMemberIds: ["a-legacy"],
 };
 
@@ -59,7 +60,7 @@ describe("ChannelPanel", () => {
     await waitFor(() => utils.getByTestId("channel-state-browser"));
     expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：經加密通道 · 強制模式：關閉");
     expect(Array.from(utils.getByTestId("channel-unmigrated-list").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-      "機器 · Studio Mac（尚未加入）", "機器 · Old Box（金鑰衝突）", "成員 · Ada（還在用舊連線）",
+      "機器 · Studio Mac（尚未加入）", "機器 · Old Box（金鑰衝突）", "機器 · Spare Mac（金鑰已撤銷，要用新的安裝指令重新安裝）", "成員 · Ada（還在用舊連線）",
     ]);
     await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
     fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
@@ -191,20 +192,20 @@ describe("ChannelPanel", () => {
     expect(buttons(utils)).toEqual([]);
   });
 
-  it("a 409 on Turn on that the status does not explain (still everything moved) keeps the dialog with the server's reason", async () => {
+  it.each([
+    ["not through the channel", "turn enforce mode on from a browser that has joined the encrypted channel"],
+    [
+      "the server has just started",
+      "the server has just started and has not seen these members reconnect yet, so it cannot tell whether they have moved to the encrypted channel: Ada (a-ada); try again once they are online, or in 1m30s",
+    ],
+  ])("a 409 on Turn on that the status does not explain (still everything moved: %s) keeps the dialog with the server's reason", async (_why, reason) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-    vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(
-      new ApiError("http 409", 409, "conflict", "turn enforce mode on from a browser that has joined the encrypted channel"),
-    );
+    vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 409", 409, "conflict", reason));
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
     fireEvent.click(utils.getByRole("button", { name: "開啟" }));
     fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
-    await waitFor(() =>
-      expect(utils.getByTestId("channel-enforce-confirm").textContent).toContain(
-        "turn enforce mode on from a browser that has joined the encrypted channel",
-      ),
-    );
+    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toContain(reason));
     expect(vi.mocked(api.getChannelStatus).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -298,7 +299,10 @@ describe("ChannelPanel", () => {
       expect(utils.getByTestId("channel-state").textContent).toBe("This browser: through the encrypted channel · Enforce mode: off");
       expect(utils.getByTestId("channel-unmigrated").firstElementChild?.textContent).toBe("Not on the encrypted channel yet:");
       expect(Array.from(utils.getByTestId("channel-unmigrated-list").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-        "Machine · Studio Mac (not joined)", "Machine · Old Box (key conflict)", "Member · Ada (still on the old connection)",
+        "Machine · Studio Mac (not joined)",
+        "Machine · Old Box (key conflict)",
+        "Machine · Spare Mac (keys revoked; reinstall with a new install command)",
+        "Member · Ada (still on the old connection)",
       ]);
       await waitFor(() => expect(buttons(utils)).toEqual(["Ask Iris to help move them"]));
       fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
@@ -404,6 +408,7 @@ describe("channel marks", () => {
           <ChannelMachineMark machineId="m-new" online />
           <ChannelMachineMark machineId="m-new" online={false} />
           <ChannelMachineMark machineId="m-dup" online />
+          <ChannelMachineMark machineId="m-gone" online={false} />
           <ChannelMachineMark machineId="m-joined" online />
         </ChannelStatusProvider>
       </I18nProvider>,
@@ -416,6 +421,7 @@ describe("channel marks", () => {
       ["channel-machine-not-joined", "等這台機器的 warden 自動升級並加入加密通道"],
       ["channel-machine-not-joined", "開機後會自動加入加密通道"],
       ["channel-machine-conflict", "用安裝指令重新安裝這台機器"],
+      ["channel-machine-revoked", "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝"],
       ["channel-machine-joined", "這台機器已加入加密通道"],
     ]);
     expect(utils.getAllByTestId("channel-legacy-member").map((el) => el.className)).toEqual([
@@ -426,6 +432,7 @@ describe("channel marks", () => {
     expect(utils.getAllByTestId(/^channel-machine-/).map((el) => el.className)).toEqual([
       "runtime-login-warning runtime-login-warning--caution",
       "runtime-login-warning runtime-login-warning--caution",
+      "runtime-login-warning runtime-login-warning--danger",
       "runtime-login-warning runtime-login-warning--danger",
       "runtime-login-warning runtime-login-warning--neutral",
     ]);

@@ -1272,6 +1272,7 @@ export const zh = {
     unmigratedReasonLead: "（",
     unmigratedNotJoined: "尚未加入",
     unmigratedConflict: "金鑰衝突",
+    unmigratedRevoked: "金鑰已撤銷，要用新的安裝指令重新安裝",
     unmigratedReasonTail: "）",
     unmigratedLegacy: "還在用舊連線",
     askAssistantLead: "請 ",
@@ -1325,6 +1326,7 @@ export const zh = {
     requestChannelServerKeyChanged: "站台出示的金鑰跟這個瀏覽器記住的不一樣，這個請求沒有送出。",
     requestTechnicalDetail: "技術細節：",
     machineConflictHint: "用安裝指令重新安裝這台機器",
+    machineRevokedHint: "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝",
     machineJoinedHint: "這台機器已加入加密通道",
   },
   profile: {
@@ -3125,6 +3127,8 @@ export const zh = {
     errorThrottled: "目前同時處理的加入太多，請稍候再試",
     errorOther: "站台沒有完成這次加入。",
     noRecord: "這個站台還不能用密碼加入新的瀏覽器（例如升級後 Owner 還沒有用密碼登入過）。先在已加入的瀏覽器用密碼登入一次，之後這裡就能用密碼加入。",
+    enforceOff: "這個站台目前不需要用密碼加入，請重新整理後登入。",
+    reload: "重新整理",
     disabled: "這個站台目前無法用密碼加入瀏覽器，登入也不會改變這一點。請到 server 主機查看 server 的啟動紀錄；使用說明的〈Troubleshooting and FAQ〉頁〈Encrypted channel〉一節說明該怎麼處理。",
   },
 };

@@ -279,7 +279,25 @@ async function waitForChannelWorker(ms: number): Promise<boolean> {
  * serve time. Read from the page itself so the decision never rests on an
  * unencrypted API answer. */
 export function pageSaysChannelOnly(doc: Document = document): boolean {
-  return doc.querySelector('meta[name="oc-channel-only"]')?.getAttribute("content") === "1";
+  return channelOnlyMark(doc) === "1";
+}
+
+function channelOnlyMark(doc: Document): string | null {
+  return doc.querySelector('meta[name="oc-channel-only"]')?.getAttribute("content") ?? null;
+}
+
+/** The same mark on a freshly served shell, for a page that has to know
+ * whether enforce mode changed since it loaded. null: the shell could not be
+ * read or carries no mark. */
+export async function stationSaysChannelOnly(): Promise<boolean | null> {
+  try {
+    const r = await fetch("/", { cache: "no-store" });
+    if (!r.ok) return null;
+    const mark = channelOnlyMark(new DOMParser().parseFromString(await r.text(), "text/html"));
+    return mark === null ? null : mark === "1";
+  } catch {
+    return null;
+  }
 }
 
 const ENFORCE_NOT_JOINED: ChannelGuardResult = { kind: "blocked", reason: "enforce-not-joined", detail: "" };

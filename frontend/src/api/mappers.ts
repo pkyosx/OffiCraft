@@ -1790,7 +1790,7 @@ export function toSigningKeys(w: WireSigningKeys): SigningKeyView[] {
 export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
   const machines: Record<string, ChannelMachineState> = {};
   for (const m of w.machines) {
-    machines[m.machine_id] = m.state === "joined" || m.state === "conflict" ? m.state : "not_joined";
+    machines[m.machine_id] = m.state === "joined" || m.state === "revoked" || m.state === "conflict" ? m.state : "not_joined";
   }
   return {
     enforce: w.enforce,
@@ -1799,7 +1799,7 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
     unmigratedMachines: w.unmigrated_machines.map((m) => ({
       machineId: m.machine_id,
       name: m.name,
-      reason: m.reason === "conflict" ? "conflict" : "not_joined",
+      reason: m.reason === "revoked" || m.reason === "conflict" ? m.reason : "not_joined",
     })),
     unmigratedMembers: w.unmigrated_members.map((m) => ({ memberId: m.member_id, name: m.name })),
     machines,

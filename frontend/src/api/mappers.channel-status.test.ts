@@ -11,12 +11,14 @@ describe("toChannelStatus", () => {
       unmigrated_machines: [
         { machine_id: "m-b", name: "Box", reason: "not_joined" },
         { machine_id: "m-d", name: "Dup", reason: "conflict" },
+        { machine_id: "m-r", name: "Gone", reason: "revoked" },
       ],
       unmigrated_members: [{ member_id: "a-ada", name: "Ada" }],
       machines: [
         { machine_id: "m-a", state: "joined" },
         { machine_id: "m-b", state: "not_joined" },
         { machine_id: "m-d", state: "conflict" },
+        { machine_id: "m-r", state: "revoked" },
         { machine_id: "m-e", state: "something_new" },
       ],
     };
@@ -28,12 +30,14 @@ describe("toChannelStatus", () => {
       unmigratedMachines: [
         { machineId: "m-b", name: "Box", reason: "not_joined" },
         { machineId: "m-d", name: "Dup", reason: "conflict" },
+        { machineId: "m-r", name: "Gone", reason: "revoked" },
       ],
       unmigratedMembers: [{ memberId: "a-ada", name: "Ada" }],
       machines: {
         "m-a": "joined",
         "m-b": "not_joined",
         "m-d": "conflict",
+        "m-r": "revoked",
         "m-e": "not_joined",
       },
       legacyMemberIds: ["a-ada"],

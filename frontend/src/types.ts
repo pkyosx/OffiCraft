@@ -1156,7 +1156,7 @@ export interface MfaEnrollView {
  * diagnostic string and is only ever shown as SECONDARY text.
  */
 /** Whether a machine has joined the encrypted channel (GET /api/channel/status). */
-export type ChannelMachineState = "joined" | "not_joined" | "conflict";
+export type ChannelMachineState = "joined" | "not_joined" | "revoked" | "conflict";
 
 export interface ChannelStatusView {
   enforce: boolean;
@@ -1164,7 +1164,7 @@ export interface ChannelStatusView {
   channelAvailable: boolean;
   /** What turning enforce mode on from the console requires. */
   migrationComplete: boolean;
-  unmigratedMachines: { machineId: string; name: string; reason: "not_joined" | "conflict" }[];
+  unmigratedMachines: { machineId: string; name: string; reason: Exclude<ChannelMachineState, "joined"> }[];
   unmigratedMembers: { memberId: string; name: string }[];
   /** machine id → join state, for every active machine. */
   machines: Record<string, ChannelMachineState>;

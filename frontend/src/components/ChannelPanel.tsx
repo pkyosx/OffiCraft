@@ -124,7 +124,7 @@ export function ChannelPanel() {
           <div className="profile-dd__hint">{c.unmigratedTitle}</div>
           <ul className="profile-dd__hint" data-testid="channel-unmigrated-list">
             {status.unmigratedMachines.map((x) => (
-              <li key={x.machineId}>{msg.channelUnmigratedMachine(x.name, x.reason === "conflict")}</li>
+              <li key={x.machineId}>{msg.channelUnmigratedMachine(x.name, x.reason)}</li>
             ))}
             {status.unmigratedMembers.map((x) => (
               <li key={x.memberId}>{msg.channelUnmigratedMember(x.name)}</li>

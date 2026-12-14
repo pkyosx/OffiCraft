@@ -1175,6 +1175,7 @@ export const en: Dict = {
     unmigratedReasonLead: " (",
     unmigratedNotJoined: "not joined",
     unmigratedConflict: "key conflict",
+    unmigratedRevoked: "keys revoked; reinstall with a new install command",
     unmigratedReasonTail: ")",
     unmigratedLegacy: "still on the old connection",
     askAssistantLead: "Ask ",
@@ -1230,6 +1231,7 @@ export const en: Dict = {
     // space belongs to this language's text.
     requestTechnicalDetail: " Technical details: ",
     machineConflictHint: "Reinstall this machine with the install command",
+    machineRevokedHint: "This machine's keys were revoked; reinstall it with a new install command",
     machineJoinedHint: "This machine has joined the encrypted channel",
   },
   profile: {
@@ -3045,6 +3047,8 @@ export const en: Dict = {
     errorThrottled: "too many joins in progress; try again in a moment",
     errorOther: "the station did not complete the join.",
     noRecord: "This station cannot join a new browser by password yet (for example, the Owner has not signed in with the password since the upgrade). Sign in with the password once on a browser that has already joined; after that you can join here by password.",
+    enforceOff: "This station does not need a password join right now. Reload the page and sign in.",
+    reload: "Reload",
     disabled: "This station cannot join a browser by password right now, and signing in does not change that. On the server host, look at the server's startup log; the Encrypted channel section of Troubleshooting and FAQ in the user guide says what to do.",
   },
 };

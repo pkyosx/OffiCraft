@@ -242,7 +242,7 @@ export interface Messages {
   /** The panel and the account-security menu row say it the same way. */
   channelEnforceState: (on: boolean) => string;
   channelBrowserState: (viaChannel: boolean) => string;
-  channelUnmigratedMachine: (name: string, conflict: boolean) => string;
+  channelUnmigratedMachine: (name: string, reason: "not_joined" | "revoked" | "conflict") => string;
   channelUnmigratedMember: (name: string) => string;
   channelAskAssistant: (assistant: string) => string;
   channelAskSent: (assistant: string) => string;
@@ -860,8 +860,10 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
     channelEnforceState: (on) => `${ch.enforceStateLead}${sp}${on ? ch.enforceStateOn : ch.enforceStateOff}`,
     channelBrowserState: (via) => `${ch.browserStateLead}${sp}${via ? ch.browserStateVia : ch.browserStateDirect}`,
-    channelUnmigratedMachine: (name, conflict) =>
-      `${ch.kindMachine} · ${name}${ch.unmigratedReasonLead}${conflict ? ch.unmigratedConflict : ch.unmigratedNotJoined}${ch.unmigratedReasonTail}`,
+    channelUnmigratedMachine: (name, reason) =>
+      `${ch.kindMachine} · ${name}${ch.unmigratedReasonLead}${
+        reason === "conflict" ? ch.unmigratedConflict : reason === "revoked" ? ch.unmigratedRevoked : ch.unmigratedNotJoined
+      }${ch.unmigratedReasonTail}`,
     channelUnmigratedMember: (name) =>
       `${ch.kindMember} · ${name}${ch.unmigratedReasonLead}${ch.unmigratedLegacy}${ch.unmigratedReasonTail}`,
     channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
