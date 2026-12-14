@@ -1354,11 +1354,11 @@
       "seam_reason": "hands the config to holdOffline; sends nothing."
     },
     {
-      "id": "ocwarden-channel-key-removed-offline",
+      "id": "ocwarden-channel-key-refused-offline",
       "source": "cli/ocwarden/channel.go",
-      "callsite": "return holdOffline(cfg, env, dir, errChannelKeyRemoved, logf)",
+      "callsite": "return holdOffline(cfg, env, dir, errChannelKeyRefused, logf)",
       "kind": "seam",
-      "seam_reason": "a machine whose key the Owner removed hands the config to holdOffline; sends nothing."
+      "seam_reason": "a machine whose key the station refused earlier hands the config to holdOffline; sends nothing."
     },
     {
       "id": "ocwarden-channel-dialer-failed-offline",

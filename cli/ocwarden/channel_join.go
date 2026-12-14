@@ -169,7 +169,7 @@ var joinDial = func(ctx context.Context, base string) (net.Conn, error) {
 }
 
 // joinWithCode registers a FRESH key for this machine (a reinstall must not
-// reuse a key the Owner removed) and, only on success, replaces the key and
+// reuse a key the station refused) and, only on success, replaces the key and
 // the remembered station key in dir.
 func joinWithCode(base string, pinnedSHA []byte, code, label, dir string) (joinResult, error) {
 	var out joinResult

@@ -708,7 +708,7 @@ func (i *installer) writeTokfile(p wardenPaths) error {
 	}
 	i.logf("wrote tokfile (0600): %s", p.tokfile)
 	// A fresh install credential may join the encrypted channel with a new key
-	// again after the Owner removed this machine's old one.
+	// again after the station refused this machine's old one.
 	if err := i.sys.remove(filepath.Join(filepath.Dir(p.tokfile), channelRevokedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("clear removed channel key mark: %w", err)
 	}
