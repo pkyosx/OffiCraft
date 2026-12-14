@@ -49,10 +49,18 @@ if (httpsTarget !== null) {
     // The page that replaces the console mounts the same providers, which would
     // otherwise read the station with the credential this browser still holds.
     if (guard.kind === "blocked") setCredentialRoute("none");
+    // A signed comparison needs no sign-in, and the station answers its read on
+    // a direct connection in enforce mode, so a browser that has not joined
+    // still sees it. The route above stays "none": a credential this browser
+    // still holds must not leave beside it.
+    const signedDiffWithoutJoin =
+      guard.kind === "blocked" && guard.reason === "enforce-not-joined" && diffRoute?.sig !== undefined;
     root.render(
       <StrictMode>
         <I18nProvider>
-          {guard.kind === "blocked" ? (
+          {signedDiffWithoutJoin ? (
+            <DiffPage params={diffRoute} />
+          ) : guard.kind === "blocked" ? (
             <ChannelBlockedPage reason={guard.reason} detail={guard.detail} />
           ) : diffRoute === null ? (
             <AuthGate />
