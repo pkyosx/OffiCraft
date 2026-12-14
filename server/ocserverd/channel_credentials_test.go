@@ -197,6 +197,11 @@ func TestChannelMemberCredentialOnlyForMembersRunningOnThatMachine(t *testing.T)
 	putTestMember(t, st.api, Member{ID: "a-again", Name: "a-again", Kind: KindStaff, Effort: "medium",
 		DesiredState: DesiredStateOffline, DesiredMachineID: "m-a", RosterStatus: RosterStatusActive,
 		StoppingSince: now - 10, StoppedSince: now - 100})
+	// Stopped while no session was up: the stop is collected in the same second
+	// it is asked for.
+	putTestMember(t, st.api, Member{ID: "a-collected", Name: "a-collected", Kind: KindStaff, Effort: "medium",
+		DesiredState: DesiredStateOffline, DesiredMachineID: "m-a", RosterStatus: RosterStatusActive,
+		StoppingSince: now - 10, StoppedSince: now - 10})
 	putTestMember(t, st.api, Member{ID: "a-dismissed", Name: "a-dismissed", Kind: KindStaff, Effort: "medium",
 		DesiredState: DesiredStateOnline, DesiredMachineID: "m-a", RosterStatus: RosterStatusActive})
 	putTestMember(t, st.api, Member{ID: "ow-released", Name: "ow-released", Kind: KindOutsource, Effort: "medium",
@@ -274,6 +279,7 @@ func TestChannelMemberCredentialOnlyForMembersRunningOnThatMachine(t *testing.T)
 		{"a-else", "m-a", "pinned to another machine"},
 		{"a-moved", "m-a", "moved away; its last session there is stale"},
 		{"a-off", "m-a", "not wanted online"},
+		{"a-collected", "m-a", "stopped, the stop reported in the second it was asked for"},
 		{"a-dismissed", "m-a", "dismissed, its stop not yet reported"},
 		{"ow-released", "m-a", "released, its stop not yet reported"},
 		{"m-a", "m-a", "the machine itself (a member credential is never a warden one)"},
