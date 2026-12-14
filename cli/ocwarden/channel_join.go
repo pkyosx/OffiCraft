@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/url"
@@ -226,13 +227,31 @@ func joinWithCode(base string, pinnedSHA []byte, code, label, dir string) (joinR
 	if err != nil {
 		return joinResult{}, err
 	}
-	if err := replaceOwnerOnly(filepath.Join(dir, channelKeyFile), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})); err != nil {
-		return joinResult{}, err
-	}
-	if err := replaceOwnerOnly(filepath.Join(dir, channelServerFile), []byte(base64.StdEncoding.EncodeToString(serverSPKI)+"\n")); err != nil {
+	if err := writeJoinedChannelFiles(dir, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), serverSPKI); err != nil {
 		return joinResult{}, err
 	}
 	return out, nil
+}
+
+// writeJoinedChannelFiles puts the freshly registered key in place and drops
+// the mark of an earlier refused key, under the lock a warden still running
+// with the old key takes to set its refused key aside.
+func writeJoinedChannelFiles(dir string, keyPEM, serverSPKI []byte) error {
+	unlock, err := lockChannelDir(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := replaceOwnerOnly(filepath.Join(dir, channelKeyFile), keyPEM); err != nil {
+		return err
+	}
+	if err := replaceOwnerOnly(filepath.Join(dir, channelServerFile), []byte(base64.StdEncoding.EncodeToString(serverSPKI)+"\n")); err != nil {
+		return err
+	}
+	if err := os.Remove(filepath.Join(dir, channelRevokedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
 }
 
 // replaceOwnerOnly is the one place a channel key file is overwritten: the

@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -1183,8 +1184,9 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		if info, err := os.Stat(mark); err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("removed-key mark: %v, want mode 0600", err)
 		}
-		if _, err := time.Parse(time.RFC3339+"\n", readTestFile(t, mark)); err != nil {
-			t.Errorf("removed-key mark content: %v", err)
+		stamp, key, _ := strings.Cut(readTestFile(t, mark), "\n")
+		if _, err := time.Parse(time.RFC3339, stamp); err != nil || key != "key "+fingerprintOfKeyPEM(t, before[channelKeyFile])+"\n" {
+			t.Errorf("removed-key mark content: %q, %v; want the time and the refused key's fingerprint", readTestFile(t, mark), err)
 		}
 
 		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
@@ -1377,6 +1379,113 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 		}
 		if n := station.joins.Load(); n != joins {
 			t.Errorf("join requests %d→%d; want no new key joined under the old credential", joins, n)
+		}
+	})
+}
+
+func fingerprintOfKeyPEM(t *testing.T, keyPEM string) string {
+	t.Helper()
+	k, err := parseChannelKey([]byte(keyPEM))
+	if err != nil {
+		t.Fatal(err)
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return spkiFingerprint(spki)
+}
+
+func newKeyPEM(t *testing.T) []byte {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+}
+
+// A machine reinstalled while its warden runs: the install registers and writes
+// a new key, the station then refuses the old key the running warden still
+// presents. That warden must not take the new key with it.
+func TestAWardenRefusedAfterANewerInstallLeavesTheNewKey(t *testing.T) {
+	t.Run("the running warden only stops; the warden the install starts uses the new key", func(t *testing.T) {
+		station := newFakeStation(t, &pathRecorder{})
+		home := joinedHome(t, station)
+		dir := wardenDirOf(home)
+		logs := &logLines{}
+		ch := startWarden(t, station.srv.URL, home, logs)
+		if ch == nil || ch.entry == nil {
+			t.Fatal("the joined machine did not bring up its channel")
+		}
+		writeOwnerOnly(t, filepath.Join(dir, channelRevokedFile), "2026-01-01T00:00:00Z\nkey 00\n")
+		if err := writeJoinedChannelFiles(dir, newKeyPEM(t), station.spki); err != nil {
+			t.Fatal(err)
+		}
+		installed := channelFilesIn(t, dir)
+		if _, ok := installed[channelRevokedFile]; ok {
+			t.Fatalf("the install left the mark of an earlier refused key: %q", installed)
+		}
+
+		station.refuse.Store(true)
+		if code, body, err := wardenGet(station.srv.URL + "/api/machines/heartbeat"); err == nil {
+			t.Fatalf("the old key still got an answer: %d %q", code, body)
+		}
+		if got := channelFilesIn(t, dir); !maps.Equal(got, installed) {
+			t.Errorf("channel files changed:\n%q\nwant\n%q", got, installed)
+		}
+		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
+		want := []string{
+			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
+			"[ocwarden] channel: the station refused the channel key this warden started with; this machine already has a newer key on disk " +
+				"(a newer install wrote it). This warden stops using the channel and leaves that key alone; the warden that install starts uses it",
+		}
+		if got := logs.get(); !slices.Equal(got, want) {
+			t.Errorf("logs =\n%q\nwant\n%q", got, want)
+		}
+
+		ch.entry.close()
+		station.refuse.Store(false)
+		again := startWarden(t, station.srv.URL, home, &logLines{})
+		if again == nil || again.entry == nil || memberChannel != again {
+			t.Fatalf("the warden the install starts: setup = %+v; want the channel with its local entry", again)
+		}
+		if code, body, err := wardenGet(station.srv.URL + "/api/machines/heartbeat"); err != nil || code != http.StatusOK {
+			t.Errorf("the new warden: %d %q %v, want the station's answer through the channel", code, body, err)
+		}
+	})
+
+	t.Run("a mark naming an earlier key is dropped when another key is on disk; one naming no key still holds the warden offline", func(t *testing.T) {
+		station := newFakeStation(t, &pathRecorder{})
+		home := joinedHome(t, station)
+		dir := wardenDirOf(home)
+		mark := filepath.Join(dir, channelRevokedFile)
+
+		writeOwnerOnly(t, mark, "2026-01-01T00:00:00Z\n")
+		held := startWarden(t, station.srv.URL, home, &logLines{})
+		if held == nil || held.entry == nil || held.dialer.downErr() == nil {
+			t.Fatalf("a mark naming no key: setup = %+v; want the warden held offline", held)
+		}
+		held.entry.close()
+
+		if err := os.WriteFile(mark, []byte("2026-01-01T00:00:00Z\nkey "+strings.Repeat("ab", 32)+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		logs := &logLines{}
+		ch := startWarden(t, station.srv.URL, home, logs)
+		if ch == nil || ch.entry == nil || ch.dialer.downErr() != nil {
+			t.Fatalf("a mark naming another key: setup = %+v; want the channel up", ch)
+		}
+		if _, err := os.Stat(mark); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the stale mark is still there: %v", err)
+		}
+		if got := logs.get(); len(got) == 0 || got[0] != "[ocwarden] channel: the station refused an earlier key of this machine; "+
+			"a newer install has put another key in place, so that refusal no longer applies" {
+			t.Errorf("logs = %q", got)
 		}
 	})
 }

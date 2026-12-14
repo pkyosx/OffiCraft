@@ -6,6 +6,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
@@ -29,6 +30,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/coder/websocket"
@@ -48,6 +50,7 @@ const (
 	channelSecretFile   = "channel-local.secret"
 	channelPortFile     = "channel-local.port"
 	channelRevokedFile  = "channel-revoked" // present until `ocwarden install` runs again
+	channelLockFile     = "channel.lock"
 	channelDialTimeout  = 15 * time.Second
 	channelPingInterval = 20 * time.Second
 	channelPingTimeout  = 15 * time.Second
@@ -88,17 +91,9 @@ func loadChannelState(dir string) (*channelState, error) {
 	if err != nil {
 		return nil, err
 	}
-	block, _ := pem.Decode(raw)
-	if block == nil {
-		return nil, fmt.Errorf("%s: not PEM", keyPath)
-	}
-	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	ec, err := parseChannelKey(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", keyPath, err)
-	}
-	ec, ok := k.(*ecdsa.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("%s: not an ECDSA key", keyPath)
 	}
 	st.key = ec
 	if st.spki, err = x509.MarshalPKIXPublicKey(&ec.PublicKey); err != nil {
@@ -117,6 +112,66 @@ func loadChannelState(dir string) (*channelState, error) {
 		return nil, err
 	}
 	return st, nil
+}
+
+func parseChannelKey(raw []byte) (*ecdsa.PrivateKey, error) {
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		return nil, errors.New("not PEM")
+	}
+	k, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	ec, ok := k.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("not an ECDSA key")
+	}
+	return ec, nil
+}
+
+// channelKeyFingerprintOnDisk is the SHA-256 (hex) of the public half of the
+// key in dir; "" when there is none or it cannot be read.
+func channelKeyFingerprintOnDisk(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, channelKeyFile))
+	if err != nil {
+		return ""
+	}
+	ec, err := parseChannelKey(raw)
+	if err != nil {
+		return ""
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&ec.PublicKey)
+	if err != nil {
+		return ""
+	}
+	return spkiFingerprint(spki)
+}
+
+func spkiFingerprint(spki []byte) string {
+	sum := sha256.Sum256(spki)
+	return hex.EncodeToString(sum[:])
+}
+
+// lockChannelDir serializes the writes to this machine's channel key files
+// between a running warden setting a refused key aside and an install writing
+// a new key: the old warden must never move the key the install just wrote.
+func lockChannelDir(dir string) (func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, channelLockFile), os.O_RDWR|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+	}, nil
 }
 
 // channelJoined: the remembered station key is the join record. A machine key
@@ -267,6 +322,7 @@ type channelDialer struct {
 	conf   *tls.Config
 	logf   func(string, ...any)
 	dir    string // where this machine's channel files live; "" = never set them aside
+	spki   []byte // the public half of the key this dialer presents
 
 	mu       sync.Mutex
 	lastErr  string
@@ -298,7 +354,8 @@ func isChannelKeyRefused(err error) bool {
 
 // keyRefused sets the refused key aside once, so it is never presented again,
 // and leaves a mark that keeps a restarted warden offline instead of minting a
-// new key under the old credential: only `ocwarden install` clears it.
+// new key under the old credential: only `ocwarden install` clears it. When a
+// newer install has already put another key on disk, this warden only stops.
 func (d *channelDialer) keyRefused() {
 	d.mu.Lock()
 	first := d.down == nil
@@ -309,34 +366,71 @@ func (d *channelDialer) keyRefused() {
 	if !first {
 		return
 	}
-	if d.logf != nil {
-		d.logf("[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (" + channelKeyRefusedCauses + "). " +
-			"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
-			rejoinAdvice)
+	logf := d.logf
+	if logf == nil {
+		logf = func(string, ...any) {}
 	}
-	if d.dir == "" {
-		return
+	if d.dir != "" && len(d.spki) > 0 {
+		if replaced, err := setAsideRevokedChannelKey(d.dir, d.spki, time.Now()); err == nil && replaced {
+			logf("[ocwarden] channel: the station refused the channel key this warden started with; this machine " +
+				"already has a newer key on disk (a newer install wrote it). This warden stops using the channel and " +
+				"leaves that key alone; the warden that install starts uses it")
+			return
+		} else if err != nil {
+			defer logf("[ocwarden] channel: could not set the refused key aside: %v", err)
+		}
 	}
-	if err := setAsideRevokedChannelKey(d.dir, time.Now()); err != nil && d.logf != nil {
-		d.logf("[ocwarden] channel: could not set the refused key aside: %v", err)
-	}
+	logf("[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (" + channelKeyRefusedCauses + "). " +
+		"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
+		rejoinAdvice)
 }
 
-// The mark is written before the key files move: with the files moved and no
-// mark, a restarted warden would take the machine for one that never joined
-// and mint a new key under the old credential.
-func setAsideRevokedChannelKey(dir string, now time.Time) error {
-	if err := os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(now.UTC().Format(time.RFC3339)+"\n"), 0o600); err != nil {
-		return err
+// setAsideRevokedChannelKey moves the refused key aside, and marks which key
+// it was, only while the key on disk is still the refused one; replaced: the
+// key on disk is another one, left untouched. The mark is written before the
+// key files move: with the files moved and no mark, a restarted warden would
+// take the machine for one that never joined and mint a new key under the old
+// credential.
+func setAsideRevokedChannelKey(dir string, refusedSPKI []byte, now time.Time) (replaced bool, err error) {
+	unlock, err := lockChannelDir(dir)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	refused := spkiFingerprint(refusedSPKI)
+	if onDisk := channelKeyFingerprintOnDisk(dir); onDisk != "" && onDisk != refused {
+		return true, nil
+	}
+	mark := now.UTC().Format(time.RFC3339) + "\nkey " + refused + "\n"
+	if err := os.WriteFile(filepath.Join(dir, channelRevokedFile), []byte(mark), 0o600); err != nil {
+		return false, err
 	}
 	suffix := ".revoked-" + now.UTC().Format("20060102T150405Z")
 	for _, name := range []string{channelKeyFile, channelServerFile} {
 		p := filepath.Join(dir, name)
 		if err := os.Rename(p, p+suffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return false, nil
+}
+
+// revokedMarkIsStale: the mark names the key that was refused, and the key now
+// on disk is another one (a later install wrote it). A mark that names no key
+// (written by an earlier version) or a key that cannot be read keeps the mark.
+func revokedMarkIsStale(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, channelRevokedFile))
+	if err != nil {
+		return false
+	}
+	refused := ""
+	for _, line := range strings.Split(string(raw), "\n") {
+		if v, ok := strings.CutPrefix(line, "key "); ok {
+			refused = strings.TrimSpace(v)
+		}
+	}
+	onDisk := channelKeyFingerprintOnDisk(dir)
+	return refused != "" && onDisk != "" && onDisk != refused
 }
 
 func (d *channelDialer) downErr() error {
@@ -368,7 +462,7 @@ func newChannelDialer(base string, st *channelState, logf func(string, ...any)) 
 	if err != nil {
 		return nil, fmt.Errorf("station base %q: %w", base, err)
 	}
-	return &channelDialer{wsURL: wsURL, remote: hostPortOf(u), conf: st.tlsConfig(), logf: logf, dir: st.dir}, nil
+	return &channelDialer{wsURL: wsURL, remote: hostPortOf(u), conf: st.tlsConfig(), logf: logf, dir: st.dir, spki: st.spki}, nil
 }
 
 func channelWebSocketURL(u *url.URL) (string, error) {
@@ -677,6 +771,13 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 	dir := channelDirFor(env)
 	if dir == "" || cfg.Token == "" || cfg.Base == "" {
 		return nil
+	}
+	if _, err := os.Stat(filepath.Join(dir, channelRevokedFile)); err == nil && revokedMarkIsStale(dir) {
+		logf("[ocwarden] channel: the station refused an earlier key of this machine; a newer install has put " +
+			"another key in place, so that refusal no longer applies")
+		if err := os.Remove(filepath.Join(dir, channelRevokedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			logf("[ocwarden] channel: could not remove the mark of the earlier refused key: %v", err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(dir, channelRevokedFile)); err == nil {
 		logf("[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
