@@ -389,11 +389,10 @@ func (s *apiServer) channelMigrationState() (channelMigration, error) {
 	return out, nil
 }
 
-func (s *apiServer) channelStatus(owner bool) (channelStatusDTO, error) {
+func (s *apiServer) channelStatus() (channelStatusDTO, error) {
 	out := channelStatusDTO{
 		Enforce:          s.channelEnforceOn(),
 		ChannelAvailable: s.channelID != nil,
-		PendingBrowsers:  []channelPendingBrowserDTO{},
 	}
 	mig, err := s.channelMigrationState()
 	if err != nil {
@@ -401,21 +400,6 @@ func (s *apiServer) channelStatus(owner bool) (channelStatusDTO, error) {
 	}
 	out.MigrationComplete = mig.complete()
 	out.UnmigratedMachines, out.UnmigratedMembers, out.Machines = mig.machines, mig.members, mig.machineStates
-	if !owner {
-		return out, nil
-	}
-	if err := s.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
-		return out, err
-	}
-	pending, err := s.dal.ListPendingBrowserKeys()
-	if err != nil {
-		return out, err
-	}
-	for _, k := range pending {
-		out.PendingBrowsers = append(out.PendingBrowsers, channelPendingBrowserDTO{
-			KeyID: k.ID, Label: k.Label, ConfirmationCode: s.joinCodeFor(k.ID),
-		})
-	}
 	return out, nil
 }
 
@@ -428,7 +412,7 @@ func (s *apiServer) memberOnLegacyConnection(memberID string) bool {
 }
 
 func (s *apiServer) HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request) {
-	st, err := s.channelStatus(s.callerIsOwner(r))
+	st, err := s.channelStatus()
 	if err != nil {
 		internalError(w, err)
 		return
@@ -527,34 +511,6 @@ func channelMachineReasonText(reason string) string {
 		return "key conflict"
 	}
 	return "not joined"
-}
-
-func (s *apiServer) HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w http.ResponseWriter, r *http.Request, keyId string) {
-	k, err := s.dal.GetChannelClientKey(keyId)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if k == nil {
-		writeError(w, http.StatusNotFound, "no channel client key "+keyId)
-		return
-	}
-	notPending := "only a browser waiting for approval can be rejected; this key is " + k.Kind + ", " + k.Status
-	if k.Kind != channelKeyKindBrowser || k.Status != channelKeyStatusPending {
-		writeError(w, http.StatusConflict, notPending)
-		return
-	}
-	rejected, err := s.dal.rejectPendingBrowserKey(keyId)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if !rejected {
-		writeError(w, http.StatusConflict, "this browser is no longer waiting for approval; reload the list")
-		return
-	}
-	log.Printf("[channel] browser key %s rejected", keyId)
-	s.HandleChannelStatusApiChannelStatusGet(w, r)
 }
 
 const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]

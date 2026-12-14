@@ -1,25 +1,11 @@
-// Password join: the blocked page's join form / waiting screen, and the
-// pending list with Approve / Reject on a device that has already joined.
+// Password join: the blocked page's join form, which joins and signs in.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
-import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
-import type { ChannelStatusView } from "../types";
 import { ChannelBlockedPage } from "./ChannelBlockedPage";
-import { ChannelPendingBrowsers } from "./ChannelPendingBrowsers";
-
-const STATUS: ChannelStatusView = {
-  enforce: true,
-  channelAvailable: true,
-  migrationComplete: true,
-  unmigratedMachines: [],
-  unmigratedMembers: [],
-  machines: {},
-  legacyMemberIds: [],
-  pendingBrowsers: [{ keyId: "ck-new", label: "Firefox on Linux", confirmationCode: "159135" }],
-};
 
 function authStatus(body: Record<string, unknown>) {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }));
@@ -33,7 +19,9 @@ describe("ChannelBlockedPage password join", () => {
     authStatus({ password_set: true, mfa_required: true, password_join_available: true });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByLabelText("2FA 驗證碼"));
-    expect(utils.getByTestId("channel-join").textContent).toContain("密碼不會送出去");
+    expect(utils.getByTestId("channel-join").textContent).toContain(
+      "這個站台只接受加密通道。輸入 Owner 密碼，讓這個瀏覽器加入並登入。密碼不會送出去，只用來和站台互相確認。",
+    );
     expect(utils.getByLabelText("密碼")).not.toBeNull();
     expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", true);
   });
@@ -71,21 +59,6 @@ describe("ChannelBlockedPage password join", () => {
       window.localStorage.removeItem("oc.language");
     }
   });
-
-  it("shows the confirmation code while waiting for approval", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      new Response(JSON.stringify({ key_id: "ck-new", status: "pending" }), { status: 200 }),
-    );
-    const utils = render(<I18nProvider><ChannelBlockedPage reason="join-pending" detail="159135" /></I18nProvider>);
-    expect(utils.getByTestId("channel-join-code").textContent).toBe("159 135");
-    expect(Array.from(utils.getByTestId("channel-join-wait").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
-      "等待確認",
-      "到已經加入的裝置上，打開「帳號安全 › 加密通道」。確認那裡顯示的確認碼和這裡相同，再按「核准」。",
-      "確認碼",
-      "核准後這個畫面會自動往下走。加入不等於登入：如果接著出現登入頁，請在那裡照常登入。",
-    ]);
-    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith("/api/channel/join/status", { cache: "no-store" }));
-  });
 });
 
 describe("ChannelBlockedPage follows the station's language", () => {
@@ -122,26 +95,6 @@ describe("ChannelBlockedPage follows the station's language", () => {
     await waitFor(() => utils.getByLabelText("Password"));
     expect(utils.getByRole("heading").textContent).toBe("Join this browser");
     expect(window.localStorage.getItem("oc.language")).toBe("en");
-  });
-});
-
-describe("ChannelBlockedPage waiting for approval, in English", () => {
-  it("says a sign-in may still follow the approval", () => {
-    window.localStorage.setItem("oc.language", "en");
-    try {
-      vi.spyOn(globalThis, "fetch").mockResolvedValue(
-        new Response(JSON.stringify({ key_id: "ck-new", status: "pending" }), { status: 200 }),
-      );
-      const utils = render(<I18nProvider><ChannelBlockedPage reason="join-pending" detail="159135" /></I18nProvider>);
-      expect(Array.from(utils.getByTestId("channel-join-wait").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
-        "Waiting for approval",
-        "On a device that has already joined, open Account security › Encrypted channel. Check that the code shown there matches the code here, then press Approve.",
-        "Confirmation code",
-        "This page moves on by itself once the browser is approved. Joining does not sign you in: if the sign-in page appears, sign in there as usual.",
-      ]);
-    } finally {
-      window.localStorage.removeItem("oc.language");
-    }
   });
 });
 
@@ -200,38 +153,64 @@ describe("ChannelBlockedPage password join refused", () => {
     [
       "the station refuses for a reason of its own",
       {
-        error: "3 browsers are already waiting for approval: approve or reject them on a device that has already joined, or wait 15 minutes",
+        error: "this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key",
         status: 409,
       },
-      "沒有加入：站台沒有完成這次加入。技術細節：3 browsers are already waiting for approval: approve or reject them on a device that has already joined, or wait 15 minutes",
+      "沒有加入：站台沒有完成這次加入。技術細節：this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key",
     ],
   ])("%s: told in the console's language", async (_when, answer, shown) => {
     expect(await refusedWith(answer)).toBe(shown);
   });
 });
 
-describe("ChannelPendingBrowsers", () => {
-  it("lists the pending browsers with their code, and approves or rejects", async () => {
-    const approve = vi.spyOn(api, "approveChannelKey").mockResolvedValue(STATUS);
-    const reject = vi.spyOn(api, "rejectChannelKey").mockResolvedValue(STATUS);
-    const changed = vi.fn();
-    const utils = render(<I18nProvider><ChannelPendingBrowsers status={STATUS} onChanged={changed} /></I18nProvider>);
-    const row = utils.getByTestId("channel-pending-ck-new");
-    expect(row.textContent).toContain("Firefox on Linux");
-    expect(row.textContent).toContain("確認碼 159 135");
-    fireEvent.click(utils.getByRole("button", { name: "核准" }));
-    await waitFor(() => expect(approve).toHaveBeenCalledWith("ck-new", "159135"));
-    fireEvent.click(utils.getByRole("button", { name: "拒絕" }));
-    await waitFor(() => expect(reject).toHaveBeenCalledWith("ck-new"));
-    expect(changed).toHaveBeenCalledTimes(2);
+describe("ChannelBlockedPage password join accepted", () => {
+  const realLocation = window.location;
+  let idb: FakeIndexedDb;
+  let reload: ReturnType<typeof vi.fn>;
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    window.localStorage.removeItem("oc_token");
   });
 
-  it("renders nothing when no browser waits", () => {
-    const utils = render(
-      <I18nProvider>
-        <ChannelPendingBrowsers status={{ ...STATUS, pendingBrowsers: [] }} onChanged={() => undefined} />
-      </I18nProvider>,
+  it("stores the joined key and the token the join brought back, then reloads into the console: no waiting, no second sign-in", async () => {
+    authStatus({ password_set: true, mfa_required: true, password_join_available: true });
+    idb = fakeIndexedDb();
+    vi.stubGlobal("indexedDB", idb);
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    const sent: { type?: string; password?: string; code?: string }[] = [];
+    const worker = {
+      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+        sent.push(msg);
+        ports?.[0]?.postMessage(
+          msg.type === "password-join"
+            ? { ok: true, key_id: "ck-new", status: "active", server_public_key: new Uint8Array([48, 42]), token: "join-token", expires_in: 7200 }
+            : { ok: true },
+        );
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByLabelText("2FA 驗證碼"));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    fireEvent.change(utils.getByLabelText("2FA 驗證碼"), { target: { value: " 123456 " } });
+    await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
+    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sent.map((m) => m.type)).toEqual(["password-join", "reload-key"]);
+    expect(sent[0]).toMatchObject({ password: "the password", code: "123456" });
+    expect(window.localStorage.getItem("oc_token")).toBe("join-token");
+    const rec = idb.data.get("browser") as Record<string, unknown>;
+    expect(Object.keys(rec).sort()).toEqual(
+      ["joinedAt", "keyId", "label", "privateKey", "publicSpki", "serverFingerprint", "serverSpki"],
     );
-    expect(utils.queryByTestId("channel-pending-browsers")).toBeNull();
+    expect(rec.keyId).toBe("ck-new");
+    expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
+    expect(utils.queryByTestId("channel-join-wait")).toBeNull();
   });
 });

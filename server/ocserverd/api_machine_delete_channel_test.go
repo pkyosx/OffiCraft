@@ -38,7 +38,7 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 		}
 
 		code, body = channelCall(t, js.browser, "GET", "/api/channel/status", fresh, "")
-		if want := statusOf(true, `{"machine_id":"m-keep","state":"joined"},`+serverHostNotJoined, `[]`); code != http.StatusOK || body != want {
+		if want := statusOf(true, `{"machine_id":"m-keep","state":"joined"},`+serverHostNotJoined); code != http.StatusOK || body != want {
 			t.Errorf("channel status after the delete: want 200 %s, got %d %s", want, code, body)
 		}
 		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusRevoked)
@@ -74,7 +74,7 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 			}
 		}
 		code, body := js.call(t, "GET", "/api/channel/status", owner)
-		if want := statusOf(false, `{"machine_id":"m-box","state":"joined"},{"machine_id":"m-server-self","state":"joined"}`, `[]`); code != http.StatusOK || body != want {
+		if want := statusOf(false, `{"machine_id":"m-box","state":"joined"},{"machine_id":"m-server-self","state":"joined"}`); code != http.StatusOK || body != want {
 			t.Errorf("channel status after the refused deletes: want 200 %s, got %d %s", want, code, body)
 		}
 		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusActive)
@@ -126,7 +126,7 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 		}
 
 		code, body = channelCall(t, js.browser, "GET", "/api/channel/status", fresh, "")
-		if want := statusOf(true, `{"machine_id":"`+added.MachineID+`","state":"joined"},`+serverHostNotJoined, `[]`); code != http.StatusOK || body != want {
+		if want := statusOf(true, `{"machine_id":"`+added.MachineID+`","state":"joined"},`+serverHostNotJoined); code != http.StatusOK || body != want {
 			t.Errorf("channel status after the box rejoined: want 200 %s, got %d %s", want, code, body)
 		}
 		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusRevoked)

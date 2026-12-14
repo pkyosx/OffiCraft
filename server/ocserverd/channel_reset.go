@@ -6,14 +6,16 @@ import (
 )
 
 const channelBrowserResetHelp = `usage: ocserverd channel-browser-reset [--all]
-  (no flag)  revoke the encrypted-channel key of every browser and drop the
-             browsers waiting for approval, for a lost device that had the
-             console open; machine keys and the password sign-in stay
+  (no flag)  revoke the encrypted-channel key of every browser, for a lost
+             device that had the console open; machine keys and the password
+             sign-in stay
   --all      also revoke every machine's key, so the server can make a new
              identity key: it makes one at startup only while no key is left.
              Every machine must then be installed again with a new install command
 Every browser joins again afterwards with a new key; a running server keeps the
-connections already open until it is restarted.
+connections already open until it is restarted. While enforce mode is on a
+browser joins with the password on its page; when this station cannot join by
+password yet, the output says how to let a browser in.
 Like every ocserverd subcommand it acts on the station whose configuration it
 reads: $OC_CONFIG, or ./oc.toml when unset. On a host with several stations, set
 OC_CONFIG to this station's configuration file.`
@@ -34,28 +36,18 @@ func cmdChannelBrowserReset(args []string, env func(string) string, out io.Write
 		fmt.Fprintln(out, "[ocserverd] usage: ocserverd channel-browser-reset [--all]")
 		return 2
 	}
-	d, _, done, rc := openAuthDAL("channel-browser-reset", env, out)
+	d, auth, done, rc := openAuthDAL("channel-browser-reset", env, out)
 	defer done()
 	if rc != 0 {
 		return rc
 	}
-	var browsers, pending, machines int64
+	var browsers, machines int64
 	if err := d.inTx(func(tx *writeTx) error {
 		res, err := tx.Exec(`UPDATE channel_client_key SET status = 'revoked' WHERE kind = 'browser' AND status = 'active'`)
 		if err != nil {
 			return err
 		}
 		if browsers, err = res.RowsAffected(); err != nil {
-			return err
-		}
-		const waiting = `SELECT id FROM channel_client_key WHERE kind = 'browser' AND status = 'pending'`
-		if _, err := tx.Exec(`DELETE FROM channel_join_request WHERE key_id IN (` + waiting + `)`); err != nil {
-			return err
-		}
-		if res, err = tx.Exec(`DELETE FROM channel_client_key WHERE id IN (` + waiting + `)`); err != nil {
-			return err
-		}
-		if pending, err = res.RowsAffected(); err != nil {
 			return err
 		}
 		if !all {
@@ -77,16 +69,20 @@ func cmdChannelBrowserReset(args []string, env func(string) string, out io.Write
 	}
 	const p = "[ocserverd] channel-browser-reset: "
 	if all {
-		fmt.Fprintf(out, p+"revoked %d browser key(s) and %d machine key(s) and removed %d browser(s) waiting for approval; the password sign-in is unchanged\n", browsers, machines, pending)
+		fmt.Fprintf(out, p+"revoked %d browser key(s) and %d machine key(s); the password sign-in is unchanged\n", browsers, machines)
 		fmt.Fprintln(out, p+"every machine stays offline until it is installed again with a new install command (Monitor › Machines › Install)")
 		fmt.Fprintln(out, p+"no channel key is left: if "+channelIdentityFileName+" is missing when the server starts, it makes a new identity key (move the old file away first if the key itself is the problem)")
 	} else {
-		fmt.Fprintf(out, p+"revoked %d browser key(s) and removed %d browser(s) waiting for approval; machine keys and the password sign-in are unchanged\n", browsers, pending)
+		fmt.Fprintf(out, p+"revoked %d browser key(s); machine keys and the password sign-in are unchanged\n", browsers)
 	}
 	fmt.Fprintln(out, p+"restart the server: until then, connections those keys already have open stay open")
-	fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then sign in`)
-	if enforce {
-		fmt.Fprintln(out, p+"enforce mode is on and no browser has joined now, so no browser can approve a new one and none can join directly: "+
+	switch {
+	case !enforce:
+		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then sign in`)
+	case passwordJoinReadyOnHost(d, auth.passwordHash):
+		fmt.Fprintln(out, p+`each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then enter the password (and the two-step code, if set) on the join page; that also signs it in`)
+	default:
+		fmt.Fprintln(out, p+"enforce mode is on and this station cannot join a browser by password yet (the password has not been used to sign in since this version was installed, or the key material it needs is missing), so no browser can join now: "+
 			"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)")
 	}
 	return 0

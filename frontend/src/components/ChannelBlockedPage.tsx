@@ -15,12 +15,10 @@ export function ChannelBlockedPage({ reason, detail }: { reason: ChannelBlockRea
   const [confirmLeave, setConfirmLeave] = useState(false);
   const fingerprint = useRememberedFingerprint(reason === "server-key-changed");
 
-  if (showsJoinFlow(reason)) {
-    return <ChannelJoinFlow pending={reason === "join-pending"} code={detail} instructions={c.blockedEnforce} />;
-  }
+  if (reason === "enforce-not-joined") return <ChannelJoinFlow instructions={c.blockedEnforce} />;
 
-  // The local record goes; the server key it named is removed after the next
-  // join, through the channel (leaveBrokenChannel).
+  // Only the local record goes: the key stays registered on the server, where
+  // nothing can use it without the private key dropped here.
   async function leave() {
     setBusy(true);
     await leaveBrokenChannel().catch(() => undefined);
@@ -99,9 +97,4 @@ function useRememberedFingerprint(wanted: boolean): string {
     };
   }, [wanted]);
   return fp;
-}
-
-// Not a type guard on purpose: the refusal card below keeps its full union.
-function showsJoinFlow(reason: ChannelBlockReason): boolean {
-  return reason === "enforce-not-joined" || reason === "join-pending";
 }

@@ -84,7 +84,7 @@ describe("a browser that cannot store its channel key sends nothing to the serve
     expect(st.state === "not-joined" && st.detail).toContain("DataCloneError");
   });
 
-  it("password join: the worker is never asked to join, so no pending request is made", async () => {
+  it("password join: the worker is never asked to join, so no key is registered for it", async () => {
     const err = await passwordJoin("pw", "", "Safari on macOS").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ChannelKeyStoreError);
     expect((err as Error).message).toContain("The object can not be cloned.");

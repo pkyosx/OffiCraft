@@ -247,23 +247,21 @@ ceiling of the warden lifetime setting (§1.6).
 
   The password join (`POST /api/channel/join/start` + `…/finish`) is the other kind: it
   verifies the owner password (through OPAQUE) and the second factor, and a password can
-  be guessed, so it is braked. Its success is a `pending` browser key an owner must still
-  approve, not an owner token, so it has a pool of its own: the same two mechanisms and
-  the same refusal floor as below, with fewer slots than the login pool, so guessing
-  through the join stays slower than through `/api/login` and junk join traffic cannot
-  make the owner's login answer 429. What waits for the floor is what comes after the
+  be guessed, so it is braked. Its success is an active browser key and an owner token,
+  the same as a login (it makes the login's checks before minting), but it has a pool
+  of its own: the same two mechanisms and the same refusal floor as below, with fewer
+  slots than the login pool, so guessing through the join stays slower than through
+  `/api/login` and junk join traffic cannot make the owner's login answer 429. What waits for the floor is what comes after the
   slot is taken, and the two routes take it at different points:
   - `…/start` answers at once everything it refuses before taking a slot: a malformed
-    body, `ke1` or `commitment` (422), no channel (503), no password-join record yet
-    or too many browsers already waiting (409). From the slot on, every answer is held to
+    body or `ke1` (422), no channel (503), no password-join record yet (409). From the slot on, every answer is held to
     the floor, the success included — a wrong password is discovered only by the browser,
     which then never sends `…/finish`, so the attempt itself is what must cost — and so
     are a `ke1` the OPAQUE step rejects (422) and a full session table (429).
   - `…/finish` takes its slot before anything but a malformed body (422) or no channel
     (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
-    open, a key other than the one committed to in `…/start`, a wrong second factor — are
-    held to the floor. A key that cannot be a browser key (422), a key removed earlier or
-    too many browsers already waiting (409), and the success answer at once.
+    open, a wrong second factor — are held to the floor. A key that cannot be a browser
+    key (422), a key removed earlier (409), and the success answer at once.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
   no lockout and no decay window. Each pool is the same two mechanisms:

@@ -9,13 +9,12 @@ import (
 	"strings"
 )
 
-const channelBrowserKeyRefusedMsg = "this key cannot be registered for a browser: it was revoked or rejected, or it belongs to a machine. Clear this site's data in the browser to create a new key"
+const channelBrowserKeyRefusedMsg = "this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key"
 
 var errChannelBrowserKeyRefused = errors.New(channelBrowserKeyRefusedMsg)
 
 // Owner-only browser join after an ordinary login. The browser key goes
-// straight to active: the owner credential already proves who is asking; the
-// confirmation by another joined device belongs to the password-based join.
+// straight to active: the owner credential already proves who is asking.
 func (s *apiServer) HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(w http.ResponseWriter, r *http.Request) {
 	var body channelKeyRegisterDTO
 	if !decodeJSONBodyRequired(w, r, &body, "public_key") {
@@ -79,7 +78,7 @@ func (d *DAL) registerBrowserChannelKey(spki []byte, label string, now float64) 
 		}
 		if cur != nil {
 			// A revoked browser key stays revoked: the same page registering it
-			// again would undo a rejection or the server host's reset unnoticed.
+			// again would undo the server host's reset unnoticed.
 			if cur.MachineID != "" || cur.Status != channelKeyStatusActive || !bytes.Equal(cur.PublicKey, spki) {
 				return errChannelBrowserKeyRefused
 			}

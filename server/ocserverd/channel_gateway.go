@@ -155,9 +155,7 @@ func refuseChannelKey(format string, args ...any) error {
 	return channelKeyRefusal{fmt.Errorf(format, args...)}
 }
 
-// usableKey with allowPending admits a browser that joined by password and
-// waits for approval; serveInner then limits it to pendingKeyMayReach.
-func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClientKey, error) {
+func (g *channelGateway) usableKey(spki []byte) (*ChannelClientKey, error) {
 	k, err := g.api.dal.GetChannelClientKeyByPublicKey(spki)
 	if err != nil {
 		return nil, err
@@ -165,14 +163,8 @@ func (g *channelGateway) usableKey(spki []byte, allowPending bool) (*ChannelClie
 	if k == nil {
 		return nil, refuseChannelKey("client key %s… is not registered", channelKeyFingerprint(spki)[:16])
 	}
-	if k.Status != channelKeyStatusActive && !(allowPending && k.Status == channelKeyStatusPending) {
+	if k.Status != channelKeyStatusActive {
 		return nil, refuseChannelKey("client key %s is %s", k.ID, k.Status)
-	}
-	if k.Status == channelKeyStatusPending && k.CreatedTS < channelJoinCutoff() {
-		if err := g.api.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
-			log.Printf("[channel] WARN: removing browser keys past the approval window: %v", err)
-		}
-		return nil, refuseChannelKey("client key %s waited longer than the approval window and was removed", k.ID)
 	}
 	return k, nil
 }
@@ -193,7 +185,7 @@ func (g *channelGateway) verifyConnection(cs tls.ConnectionState) error {
 	if cs.NegotiatedProtocol == channelJoinALPN {
 		return nil
 	}
-	_, err := g.usableKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, true)
+	_, err := g.usableKey(cs.PeerCertificates[0].RawSubjectPublicKeyInfo)
 	var refusal channelKeyRefusal
 	switch {
 	case err == nil:
@@ -219,7 +211,7 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 	// Looked up per request, not per connection: a revoke must cut a
 	// long-lived keep-alive connection at its next request. A request already
 	// streaming is not cut.
-	k, err := g.usableKey(r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo, true)
+	k, err := g.usableKey(r.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo)
 	var refusal channelKeyRefusal
 	if errors.As(err, &refusal) {
 		// Closing makes the peer's next request redo the handshake, where a
@@ -231,10 +223,6 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		log.Printf("[channel] WARN: key lookup failed; answered 503: %v", err)
 		writeError(w, http.StatusServiceUnavailable, channelKeyLookupFailedMsg)
-		return
-	}
-	if k.Status == channelKeyStatusPending && !pendingKeyMayReach(r) {
-		writeError(w, http.StatusForbidden, "this browser is waiting for approval on a device that has already joined")
 		return
 	}
 	g.touch(k.ID)

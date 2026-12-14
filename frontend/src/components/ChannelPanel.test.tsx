@@ -24,7 +24,6 @@ const STATUS: ChannelStatusView = {
   unmigratedMembers: [{ memberId: "a-legacy", name: "a-legacy" }],
   machines: { "m-joined": "joined", "m-new": "not_joined", "m-dup": "conflict" },
   legacyMemberIds: ["a-legacy"],
-  pendingBrowsers: [],
 };
 
 beforeEach(() => {

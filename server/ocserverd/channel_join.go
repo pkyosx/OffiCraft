@@ -2,8 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"crypto/subtle"
-	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -35,15 +33,8 @@ const (
 	// than through /api/login (4 per floor).
 	channelJoinMaxInFlight = 2
 	channelJoinMaxPending  = 32
-	// A pending browser that nobody approved in this long is deleted (lazily,
-	// on list, poll, approve and new joins).
-	channelJoinApproveWindow = 15 * time.Minute
-	channelJoinMaxWaiting    = 3
-
-	channelJoinStatusPath = "/api/channel/join/status"
 
 	channelJoinRefusedMsg  = "the join did not complete: wrong password or code, or the exchange was altered on the way"
-	channelJoinTooManyMsg  = "3 browsers are already waiting for approval: approve or reject them on a device that has already joined, or wait 15 minutes"
 	channelJoinNoRecordMsg = "password join is not ready on this station: sign in with the password once on a browser that has already joined (or with enforce mode off) to set it up"
 )
 
@@ -60,12 +51,10 @@ type channelJoinState struct {
 }
 
 type channelJoinSession struct {
-	out         *opaque.ServerOutput
-	transcript  []byte
-	commitment  []byte
-	serverNonce []byte
-	serverSPKI  []byte
-	expires     time.Time
+	out        *opaque.ServerOutput
+	transcript []byte
+	serverSPKI []byte
+	expires    time.Time
 }
 
 func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
@@ -109,8 +98,12 @@ func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
 }
 
 func newChannelJoinState(skm *opaque.ServerKeyMaterial, raw []byte) *channelJoinState {
+	return &channelJoinState{skm: skm, skmFP: opaqueKeyMaterialFingerprint(raw), sessions: map[string]*channelJoinSession{}}
+}
+
+func opaqueKeyMaterialFingerprint(raw []byte) string {
 	sum := sha256.Sum256(raw)
-	return &channelJoinState{skm: skm, skmFP: hex.EncodeToString(sum[:]), sessions: map[string]*channelJoinSession{}}
+	return hex.EncodeToString(sum[:])
 }
 
 func (j *channelJoinState) server() (*opaque.Server, error) {
@@ -195,8 +188,7 @@ func (s *apiServer) currentOpaqueRecord() (*opaque.ClientRecord, error) {
 	if err := json.Unmarshal([]byte(*raw), &st); err != nil {
 		return nil, nil
 	}
-	phc := s.authPasswordHash()
-	if phc == "" || st.SKMFP != j.skmFP || st.PHCFP != phcFingerprint(phc) || st.Conf != joinOpaqueConfID() {
+	if !opaqueRecordMatches(st, j.skmFP, s.authPasswordHash()) {
 		return nil, nil
 	}
 	srv, err := j.server()
@@ -208,6 +200,36 @@ func (s *apiServer) currentOpaqueRecord() (*opaque.ClientRecord, error) {
 		return nil, nil
 	}
 	return &opaque.ClientRecord{RegistrationRecord: rec, CredentialIdentifier: st.CredID, ClientIdentity: []byte(joinOpaqueClientID)}, nil
+}
+
+func opaqueRecordMatches(st storedOpaqueRecord, skmFP, phc string) bool {
+	return phc != "" && st.SKMFP == skmFP && st.PHCFP == phcFingerprint(phc) && st.Conf == joinOpaqueConfID()
+}
+
+// passwordJoinReadyOnHost is passwordJoinReady for a host command, which has
+// no running server: read only, so it never makes the key material file
+// that serve would make.
+func passwordJoinReadyOnHost(d *DAL, phc string) bool {
+	dbPath, err := d.filePath()
+	if err != nil {
+		return false
+	}
+	raw, err := readOwnerOnlyFile(channelOpaqueKeyPathFor(dbPath))
+	if err != nil {
+		return false
+	}
+	if _, err := joinOpaqueConf().DecodeServerKeyMaterial(raw); err != nil {
+		return false
+	}
+	blob, err := d.GetSetting(settingOpaqueRecord)
+	if err != nil || blob == nil {
+		return false
+	}
+	var st storedOpaqueRecord
+	if json.Unmarshal([]byte(*blob), &st) != nil {
+		return false
+	}
+	return opaqueRecordMatches(st, opaqueKeyMaterialFingerprint(raw), phc)
 }
 
 // passwordJoinDisabled: the identity or OPAQUE key material failed to load at
@@ -272,15 +294,13 @@ func (j *channelJoinState) take(id string) *channelJoinSession {
 }
 
 type channelJoinStartDTO struct {
-	KE1        string `json:"ke1"`
-	Commitment string `json:"commitment"`
+	KE1 string `json:"ke1"`
 }
 
 type channelJoinStartResultDTO struct {
 	JoinID          string `json:"join_id"`
 	KE2             string `json:"ke2"`
 	ServerPublicKey string `json:"server_public_key"`
-	ServerNonce     string `json:"server_nonce"`
 }
 
 type channelJoinFinishDTO struct {
@@ -293,15 +313,6 @@ type channelJoinFinishResultDTO struct {
 	Sealed string `json:"sealed"`
 }
 
-type channelKeyApproveDTO struct {
-	ConfirmationCode string `json:"confirmation_code"`
-}
-
-type channelJoinStatusDTO struct {
-	KeyID  string `json:"key_id"`
-	Status string `json:"status"`
-}
-
 // POST /api/channel/join/start — public, and on the enforce allow-list. A
 // request that parses, against an existing record, pays the refusal floor
 // inside a join-throttle slot: a wrong password is only discovered by the
@@ -310,7 +321,7 @@ type channelJoinStatusDTO struct {
 func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	var body channelJoinStartDTO
-	if !decodeJSONBodyRequired(w, r, &body, "ke1", "commitment") {
+	if !decodeJSONBodyRequired(w, r, &body, "ke1") {
 		return
 	}
 	if s.passwordJoinDisabled() {
@@ -326,21 +337,9 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 		writeError(w, http.StatusConflict, channelJoinNoRecordMsg)
 		return
 	}
-	if n, err := s.dal.countWaitingBrowserKeys(channelJoinCutoff()); err != nil {
-		internalError(w, err)
-		return
-	} else if n >= channelJoinMaxWaiting {
-		writeError(w, http.StatusConflict, channelJoinTooManyMsg)
-		return
-	}
 	ke1Raw, err := base64.StdEncoding.DecodeString(body.KE1)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "ke1 must be base64")
-		return
-	}
-	commitment, err := base64.StdEncoding.DecodeString(body.Commitment)
-	if err != nil || len(commitment) != sha256.Size {
-		writeError(w, http.StatusUnprocessableEntity, "commitment must be base64 of 32 bytes")
 		return
 	}
 	srv, err := s.channelJoin.server()
@@ -367,11 +366,9 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	}
 	ke2Raw := ke2.Serialize()
 	serverSPKI := s.channelID.spki
-	serverNonce := opaque.RandomBytes(joinNonceLen)
 	id := "jn-" + newHexID(16)
 	if !s.channelJoin.put(id, &channelJoinSession{
-		out: out, transcript: joinTranscript(ke1Raw, commitment, ke2Raw, serverSPKI, serverNonce),
-		commitment: commitment, serverNonce: serverNonce, serverSPKI: serverSPKI,
+		out: out, transcript: joinTranscript(ke1Raw, ke2Raw, serverSPKI), serverSPKI: serverSPKI,
 		expires: time.Now().Add(channelJoinSessionTTL),
 	}) {
 		writeThrottled(w, throttleBurstWait)
@@ -380,13 +377,17 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	writeJSON(w, http.StatusOK, channelJoinStartResultDTO{
 		JoinID: id, KE2: base64.StdEncoding.EncodeToString(ke2Raw),
 		ServerPublicKey: base64.StdEncoding.EncodeToString(serverSPKI),
-		ServerNonce:     base64.StdEncoding.EncodeToString(serverNonce),
 	})
 }
 
 // POST /api/channel/join/finish — public, on the enforce allow-list. KE3
 // proves the password; the sealed payload (2FA code + browser key) is opened
 // with the session key, so a relay can neither read nor alter it.
+//
+// 🔴 Success signs the browser in (the owner token goes back sealed under the
+// same key), so every check /api/login makes before minting must hold here
+// too: the password, then the second factor through verifyAndSpendTOTP.
+// Dropping one makes this the weaker door to an owner token.
 func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
 	var body channelJoinFinishDTO
@@ -430,13 +431,6 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		refuse()
 		return
 	}
-	// The key and nonce revealed here must be the ones committed to in start,
-	// before this side's key and nonce were sent: a relay that swaps in another
-	// key now (to grind a matching code) fails this check.
-	if len(p.Nonce) != joinNonceLen || subtle.ConstantTimeCompare(joinCommitment(p.Nonce, p.PublicKey), sess.commitment) != 1 {
-		refuse()
-		return
-	}
 	factorOK, err := s.verifyAndSpendTOTP(p.Code, time.Now().Unix())
 	if err != nil {
 		internalError(w, err)
@@ -452,7 +446,9 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		writeError(w, http.StatusUnprocessableEntity, refusal)
 		return
 	}
-	code, err := joinConfirmationCode(session, sess.transcript, p.Nonce, sess.serverNonce, p.PublicKey, sess.serverSPKI)
+	// Minted before the key is stored, so a station that cannot sign (no
+	// signing key) stores no key it cannot hand a session to.
+	token, ttl, err := s.freshOwnerToken()
 	if err != nil {
 		internalError(w, err)
 		return
@@ -461,187 +457,22 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 	if l := strings.TrimSpace(p.Label); l != "" {
 		label = truncateRunes(l, channelKeyLabelMaxRunes)
 	}
-	key, err := s.dal.insertPendingBrowserKey(spki, label, code, nowSecs())
+	key, _, err := s.dal.registerBrowserChannelKey(spki, label, nowSecs())
 	if errors.Is(err, errChannelBrowserKeyRefused) {
 		writeError(w, http.StatusConflict, channelBrowserKeyRefusedMsg)
-		return
-	}
-	if errors.Is(err, errChannelJoinTooMany) {
-		writeError(w, http.StatusConflict, channelJoinTooManyMsg)
 		return
 	}
 	if err != nil {
 		internalError(w, err)
 		return
 	}
-	log.Printf("[channel] browser key %s (%s…) %q joined by password, waiting for approval", key.ID, channelKeyFingerprint(spki)[:16], label)
+	log.Printf("[channel] browser key %s (%s…) %q joined by password", key.ID, channelKeyFingerprint(spki)[:16], label)
 	out, err := joinSeal(session, sess.transcript, "s2c", joinServerPayload{
-		KeyID: key.ID, Status: key.Status, ServerPublicKey: sess.serverSPKI, ConfirmationCode: code,
+		KeyID: key.ID, Status: key.Status, ServerPublicKey: sess.serverSPKI, Token: token, ExpiresIn: ttl,
 	})
 	if err != nil {
 		internalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, channelJoinFinishResultDTO{Sealed: base64.StdEncoding.EncodeToString(out)})
-}
-
-// GET /api/channel/join/status — only through the channel, and the one thing
-// a pending browser key may reach (channel_gateway.go).
-func (s *apiServer) HandleChannelJoinStatusApiChannelJoinStatusGet(w http.ResponseWriter, r *http.Request) {
-	p, ok := channelPeerFrom(r.Context())
-	if !ok || p.KeyKind != channelKeyKindBrowser {
-		writeError(w, http.StatusConflict, "ask for the join status through the encrypted channel, with this browser's key")
-		return
-	}
-	k, err := s.dal.GetChannelClientKey(p.KeyID)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if k == nil {
-		writeError(w, http.StatusNotFound, "no channel client key "+p.KeyID)
-		return
-	}
-	writeJSON(w, http.StatusOK, channelJoinStatusDTO{KeyID: k.ID, Status: k.Status})
-}
-
-// POST /api/channel/keys/{key_id}/approve — owner, through the channel only,
-// not an MCP tool: a persuaded AI member must not be able to let a device in.
-func (s *apiServer) HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w http.ResponseWriter, r *http.Request, keyId string) {
-	if !requestViaChannel(r) {
-		writeError(w, http.StatusConflict, "approve a new browser from a device that has already joined the encrypted channel")
-		return
-	}
-	var body channelKeyApproveDTO
-	if !decodeJSONBodyRequired(w, r, &body, "confirmation_code") {
-		return
-	}
-	k, err := s.dal.GetChannelClientKey(keyId)
-	if err != nil {
-		internalError(w, err)
-		return
-	}
-	if k == nil {
-		writeError(w, http.StatusNotFound, "no channel client key "+keyId)
-		return
-	}
-	if k.Kind != channelKeyKindBrowser || k.Status != channelKeyStatusPending {
-		writeError(w, http.StatusConflict, "only a browser waiting for approval can be approved; this key is "+k.Status)
-		return
-	}
-	if k.CreatedTS < channelJoinCutoff() {
-		if err := s.dal.expirePendingBrowserKeys(channelJoinCutoff()); err != nil {
-			internalError(w, err)
-			return
-		}
-		writeError(w, http.StatusConflict, "this join request is older than 15 minutes and was removed; join again from the new browser")
-		return
-	}
-	// The Owner approves the code they compared, not a row position: a stale
-	// list must not approve a different pending browser.
-	stored := s.joinCodeFor(keyId)
-	if stored == nil || subtle.ConstantTimeCompare([]byte(*stored), []byte(body.ConfirmationCode)) != 1 {
-		writeError(w, http.StatusConflict, "the confirmation code does not match this waiting browser; reload the list and compare again")
-		return
-	}
-	if err := s.dal.activatePendingBrowserKey(keyId); err != nil {
-		var refusal *txRefusal
-		if errors.As(err, &refusal) {
-			writeTxError(w, err)
-			return
-		}
-		internalError(w, err)
-		return
-	}
-	log.Printf("[channel] browser key %s approved", keyId)
-	s.HandleChannelStatusApiChannelStatusGet(w, r)
-}
-
-// joinCodeFor is the confirmation code of a pending browser key, or nil.
-func (s *apiServer) joinCodeFor(keyID string) *string {
-	var code string
-	err := s.dal.rdb.QueryRow(`SELECT confirmation_code FROM channel_join_request WHERE key_id = ?`, keyID).Scan(&code)
-	if err != nil {
-		return nil
-	}
-	return &code
-}
-
-var errChannelJoinTooMany = errors.New(channelJoinTooManyMsg)
-
-func channelJoinCutoff() float64 { return nowSecs() - channelJoinApproveWindow.Seconds() }
-
-// expirePendingBrowserKeys deletes the browser keys nobody approved in time,
-// with their codes: they leave the list and can no longer open the channel.
-func (d *DAL) expirePendingBrowserKeys(cutoff float64) error {
-	return d.inTx(func(tx *writeTx) error { return expirePendingBrowserKeysOn(tx, cutoff) })
-}
-
-func expirePendingBrowserKeysOn(tx *writeTx, cutoff float64) error {
-	const expired = `SELECT id FROM channel_client_key WHERE kind = 'browser' AND status = 'pending' AND created_ts < ?`
-	if _, err := tx.Exec(`DELETE FROM channel_join_request WHERE key_id IN (`+expired+`)`, cutoff); err != nil {
-		return err
-	}
-	_, err := tx.Exec(`DELETE FROM channel_client_key WHERE id IN (`+expired+`)`, cutoff)
-	return err
-}
-
-func (d *DAL) countWaitingBrowserKeys(cutoff float64) (int, error) {
-	var n int
-	err := d.rdb.QueryRow(`SELECT COUNT(*) FROM channel_client_key WHERE kind = 'browser' AND status = 'pending' AND created_ts >= ?`, cutoff).Scan(&n)
-	return n, err
-}
-
-func (d *DAL) insertPendingBrowserKey(spki []byte, label, code string, now float64) (ChannelClientKey, error) {
-	out := ChannelClientKey{
-		ID: "ck-" + newHexID(12), PublicKey: spki, Kind: channelKeyKindBrowser,
-		Label: label, Status: channelKeyStatusPending, CreatedTS: now,
-	}
-	err := d.inTx(func(tx *writeTx) error {
-		cutoff := now - channelJoinApproveWindow.Seconds()
-		if err := expirePendingBrowserKeysOn(tx, cutoff); err != nil {
-			return err
-		}
-		var waiting int
-		if err := tx.QueryRow(`SELECT COUNT(*) FROM channel_client_key WHERE kind = 'browser' AND status = 'pending'`).Scan(&waiting); err != nil {
-			return err
-		}
-		if waiting >= channelJoinMaxWaiting {
-			return errChannelJoinTooMany
-		}
-		var exists int
-		err := tx.QueryRow(`SELECT 1 FROM channel_client_key WHERE public_key = ?`, spki).Scan(&exists)
-		if err == nil {
-			return errChannelBrowserKeyRefused
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if err := insertChannelClientKeyOn(tx, out); err != nil {
-			return err
-		}
-		_, err = tx.Exec(`INSERT INTO channel_join_request (key_id, confirmation_code, created_ts) VALUES (?, ?, ?)`, out.ID, code, now)
-		return err
-	})
-	return out, err
-}
-
-func (d *DAL) activatePendingBrowserKey(keyID string) error {
-	return d.inTx(func(tx *writeTx) error {
-		res, err := tx.Exec(`UPDATE channel_client_key SET status = 'active' WHERE id = ? AND status = 'pending'`, keyID)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			return refuseInTx(http.StatusConflict, "this key is no longer waiting for approval")
-		}
-		_, err = tx.Exec(`DELETE FROM channel_join_request WHERE key_id = ?`, keyID)
-		return err
-	})
-}
-
-// pendingKeyMayReach is the whole surface a pending browser key gets inside
-// the channel.
-func pendingKeyMayReach(r *http.Request) bool {
-	return r.Method == http.MethodGet && r.URL.Path == channelJoinStatusPath && r.URL.RawPath == ""
 }

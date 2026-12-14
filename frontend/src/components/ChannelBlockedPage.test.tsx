@@ -34,7 +34,7 @@ function card(utils: ReturnType<typeof show>) {
   };
 }
 
-const FORGET_NOTE = "退出後這個瀏覽器改回直接連線；站台只接受加密通道時就無法使用。站台上這個瀏覽器的舊金鑰，會在它重新加入後自動移除。";
+const FORGET_NOTE = "退出後這個瀏覽器改回直接連線；站台只接受加密通道時，它會改為顯示用密碼加入的畫面。";
 
 describe("ChannelBlockedPage", () => {
   it("a browser that has not joined gets the join form, not a console-failed message", () => {
@@ -42,12 +42,12 @@ describe("ChannelBlockedPage", () => {
     expect(utils.getByRole("heading").textContent).toBe("讓這個瀏覽器加入");
   });
 
-  it("this browser's key was removed: says so and offers joining again", async () => {
+  it("the station no longer accepts this browser's key: says so and offers joining again, by password while enforce mode is on", async () => {
     const utils = show("key-removed", "the station refused this browser's key");
     expect(card(utils)).toEqual({
       lines: [
         "主控台沒有載入",
-        "這個瀏覽器的加密通道金鑰已從站台移除（例如在「帳號安全 › 加密通道」的清單裡被移除），所以主控台沒有載入。移除金鑰不會讓這個瀏覽器登出。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼加入，並等已加入的裝置核准。",
+        "站台不再接受這個瀏覽器的加密通道金鑰（例如在 server 主機上重設過），所以主控台沒有載入。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼加入，加入後就直接登入。",
         "原因：the station refused this browser's key",
       ],
       buttons: ["重新加入"],
@@ -57,13 +57,13 @@ describe("ChannelBlockedPage", () => {
     expect(Object.fromEntries(idb.data)).toEqual({});
   });
 
-  it("under English, the removed-key page says removal does not sign the browser out", () => {
+  it("under English, the refused-key page says the password join signs the browser in", () => {
     window.localStorage.setItem("oc.language", "en");
     try {
       const utils = show("key-removed");
       expect(card(utils).lines).toEqual([
         "The console did not load",
-        "This browser's encrypted-channel key was removed from the station (for example from the list in Account security › Encrypted channel), so the console did not load. Removing the key does not sign this browser out. Press Join again: this browser forgets the old key and reloads; if its sign-in is still valid, it joins again with a new key by itself, otherwise when you sign in. While the station only accepts the encrypted channel, it joins with the password and waits for approval on a device that has already joined.",
+        "The station no longer accepts this browser's encrypted-channel key (for example, it was reset on the server host), so the console did not load. Press Join again: this browser forgets the old key and reloads; if its sign-in is still valid, it joins again with a new key by itself, otherwise when you sign in. While the station only accepts the encrypted channel, it joins with the password instead, which also signs it in.",
       ]);
     } finally {
       window.localStorage.removeItem("oc.language");

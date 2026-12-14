@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"log"
-	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -16,8 +15,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/bytemare/opaque"
 )
 
 const joinTestPassword = "correct horse battery"
@@ -81,10 +78,7 @@ func loginForRecord(t *testing.T, st enforceStack) {
 
 // relay lets a test alter what crosses between browser and station.
 type relay struct {
-	ke1, ke2, ke3, sealedC2S func([]byte) []byte
-	// reveal lets a relay that knows the password (and so can seal) change the
-	// nonce and key revealed in finish after it has seen the start answer.
-	reveal func(nonce, spki []byte) ([]byte, []byte)
+	ke1, ke2, ke3, sealedC2S, serverKey func([]byte) []byte
 }
 
 func pass(b []byte) []byte { return b }
@@ -101,7 +95,6 @@ type joinResult struct {
 	status     int
 	body       string
 	reply      joinServerPayload
-	localCode  string
 	browserKey []byte
 	finish     map[string]string // the finish request body as sent
 }
@@ -120,11 +113,8 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		t.Fatal(err)
 	}
 	ke1Raw := ke1.Serialize()
-	nonce := opaque.RandomBytes(joinNonceLen)
-	commitment := joinCommitment(nonce, browserSPKI)
 	code, body := postDirectJSON(t, base, "/api/channel/join/start", "", map[string]string{
-		"ke1":        base64.StdEncoding.EncodeToString(rl.f(rl.ke1)(ke1Raw)),
-		"commitment": base64.StdEncoding.EncodeToString(commitment),
+		"ke1": base64.StdEncoding.EncodeToString(rl.f(rl.ke1)(ke1Raw)),
 	})
 	res.status, res.body = code, string(body)
 	if code != 200 {
@@ -138,7 +128,7 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 	ke2Raw, _ := base64.StdEncoding.DecodeString(start.KE2)
 	ke2Raw = rl.f(rl.ke2)(ke2Raw)
 	serverSPKI, _ := base64.StdEncoding.DecodeString(start.ServerPublicKey)
-	serverNonce, _ := base64.StdEncoding.DecodeString(start.ServerNonce)
+	serverSPKI = rl.f(rl.serverKey)(serverSPKI)
 	ke2, err := cli.Deserialize.KE2(ke2Raw)
 	if err != nil {
 		res.stage = "client-ke3"
@@ -149,12 +139,8 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 		res.stage = "client-ke3"
 		return res
 	}
-	transcript := joinTranscript(ke1Raw, commitment, ke2Raw, serverSPKI, serverNonce)
-	revealNonce, revealKey := nonce, browserSPKI
-	if rl.reveal != nil {
-		revealNonce, revealKey = rl.reveal(nonce, browserSPKI)
-	}
-	sealed, err := joinSeal(session, transcript, "c2s", joinClientPayload{Code: totp, Label: "test browser", PublicKey: revealKey, Nonce: revealNonce})
+	transcript := joinTranscript(ke1Raw, ke2Raw, serverSPKI)
+	sealed, err := joinSeal(session, transcript, "c2s", joinClientPayload{Code: totp, Label: "test browser", PublicKey: browserSPKI})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,10 +161,6 @@ func browserJoin(t *testing.T, base, password, totp string, browserSPKI []byte, 
 	if err := joinOpen(session, transcript, "s2c", raw, &res.reply); err != nil || !bytes.Equal(res.reply.ServerPublicKey, serverSPKI) {
 		res.stage = "reply"
 		return res
-	}
-	res.localCode, err = joinConfirmationCode(session, transcript, nonce, serverNonce, browserSPKI, serverSPKI)
-	if err != nil {
-		t.Fatal(err)
 	}
 	res.stage = "ok"
 	return res
@@ -235,7 +217,7 @@ func TestPasswordSignInCreatesTheOpaqueRecord(t *testing.T) {
 	if st.api.passwordJoinReady() {
 		t.Fatal("no record before the first password sign-in")
 	}
-	_, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/start", "", map[string]string{"ke1": "AAAA", "commitment": base64.StdEncoding.EncodeToString(make([]byte, 32))})
+	_, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/start", "", map[string]string{"ke1": "AAAA"})
 	if !strings.Contains(string(body), channelJoinNoRecordMsg) {
 		t.Fatalf("start without a record: want %q, got %s", channelJoinNoRecordMsg, body)
 	}
@@ -355,20 +337,14 @@ func TestAnUnreadableOpaqueKeyFileIsReplacedAndOneSignInRestoresPasswordJoin(t *
 	}
 }
 
-func TestPasswordJoinPendingApproveActiveUnderEnforce(t *testing.T) {
+func TestPasswordJoinSignsTheBrowserInUnderEnforce(t *testing.T) {
 	st := passwordJoinStack(t)
 	secret := apiTestArmMFA(t, st.api, st.dal)
 	if code, body := postDirectJSON(t, st.srv.URL, "/api/login", "", map[string]string{"password": joinTestPassword, "code": apiTestTOTPCode(t, secret)}); code != 200 {
 		t.Fatalf("login: %d %s", code, body)
 	}
-	// An already-joined device.
-	oldKey, oldSPKI := newJoinBrowserKey(t)
-	if err := st.dal.InsertChannelClientKey(ChannelClientKey{ID: "ck-joined", PublicKey: oldSPKI, Kind: channelKeyKindBrowser,
-		Status: channelKeyStatusActive, CreatedTS: nowSecs()}); err != nil {
-		t.Fatal(err)
-	}
 	turnEnforceOn(t, st)
-	owner := st.ownerToken(t)
+	st.api.ownerTokenTTL = 7200
 
 	// The new browser, entirely through direct requests the enforce gate allows.
 	newKey, newSPKI := newJoinBrowserKey(t)
@@ -377,54 +353,64 @@ func TestPasswordJoinPendingApproveActiveUnderEnforce(t *testing.T) {
 	if r.stage != "ok" {
 		t.Fatalf("join: stopped at %s: %d %s", r.stage, r.status, r.body)
 	}
-	if r.reply.Status != "pending" || !bytes.Equal(r.reply.ServerPublicKey, st.api.channelID.spki) {
-		t.Fatalf("reply: status %q, server key pinned right %v", r.reply.Status, bytes.Equal(r.reply.ServerPublicKey, st.api.channelID.spki))
+	if r.reply.Status != channelKeyStatusActive || !bytes.Equal(r.reply.ServerPublicKey, st.api.channelID.spki) || r.reply.ExpiresIn != 7200 {
+		t.Fatalf("reply: status %q, server key pinned right %v, expires_in %d", r.reply.Status,
+			bytes.Equal(r.reply.ServerPublicKey, st.api.channelID.spki), r.reply.ExpiresIn)
 	}
-	if r.localCode != r.reply.ConfirmationCode || len(r.localCode) != 6 {
-		t.Fatalf("browser code %q vs server code %q", r.localCode, r.reply.ConfirmationCode)
+	if k, err := st.dal.GetChannelClientKey(r.reply.KeyID); err != nil || k == nil || k.Status != channelKeyStatusActive ||
+		k.Kind != channelKeyKindBrowser || !bytes.Equal(k.PublicKey, newSPKI) || k.Label != "test browser" {
+		t.Fatalf("stored key: %+v %v", k, err)
 	}
 
-	// Pending: the channel opens, the status poll answers, nothing else does.
+	// No other device approves it, and no second sign-in: the token it got
+	// opens the console through the channel with the key it joined with.
 	nc := channelClient(t, st.srv.URL, newKey, r.reply.ServerPublicKey)
-	if code, body := channelCall(t, nc, "GET", "/api/channel/join/status", "", ""); code != 200 || !strings.Contains(body, `"status":"pending"`) {
-		t.Fatalf("pending status poll: %d %s", code, body)
+	if code, body := channelCall(t, nc, "GET", "/api/members", r.reply.Token, ""); code != 200 {
+		t.Fatalf("the joined browser with its token: want 200, got %d %s", code, body)
 	}
-	for _, c := range []struct{ method, path, body string }{
-		{"GET", "/api/channel/status", ""},
-		{"GET", "/api/members", ""},
-		{"POST", "/api/login", `{"password":"` + joinTestPassword + `"}`},
-		{"POST", "/api/channel/keys/" + r.reply.KeyID + "/approve", approveBody(r.localCode)},
-		{"POST", "/api/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`},
-	} {
-		code, body := channelCall(t, nc, c.method, c.path, owner, c.body)
-		if code != 403 || !strings.Contains(body, "waiting for approval") {
-			t.Errorf("pending key %s %s: want 403 waiting for approval, got %d %s", c.method, c.path, code, body)
-		}
+	if code, body := channelCall(t, nc, "POST", "/api/channel/enforce", r.reply.Token, ""); code != 200 {
+		t.Fatalf("an owner-only route with the join's token: want 200, got %d %s", code, body)
 	}
-
-	// The joined device sees the same code and approves.
-	oc := channelClient(t, st.srv.URL, oldKey, st.api.channelID.spki)
-	code, body := channelCall(t, oc, "GET", "/api/channel/status", owner, "")
-	if code != 200 || !strings.Contains(body, `"confirmation_code":"`+r.localCode+`"`) {
-		t.Fatalf("joined device status: want code %s, got %d %s", r.localCode, code, body)
-	}
-	if code, body := channelCall(t, oc, "POST", "/api/channel/keys/"+r.reply.KeyID+"/approve", owner, approveBody(r.localCode)); code != 200 {
-		t.Fatalf("approve: %d %s", code, body)
-	}
-	if code, body := channelCall(t, nc, "GET", "/api/channel/join/status", "", ""); code != 200 || !strings.Contains(body, `"status":"active"`) {
-		t.Fatalf("status after approval: %d %s", code, body)
-	}
-	// Joining is not signing in: the login happens next, inside the channel.
 	if code, body := channelCall(t, nc, "GET", "/api/members", "", ""); code != 401 {
-		t.Fatalf("active key without a login: want 401, got %d %s", code, body)
+		t.Fatalf("the joined key without a token: want 401, got %d %s", code, body)
 	}
-	st.api.totpLastStep = 0
-	code, body = channelCall(t, nc, "POST", "/api/login", "", `{"password":"`+joinTestPassword+`","code":"`+apiTestTOTPCode(t, secret)+`"}`)
-	if code != 200 {
-		t.Fatalf("login inside the channel: %d %s", code, body)
+	// The token is a credential like any other: enforce mode still refuses it
+	// on a direct request.
+	if code, body := st.call(t, "GET", "/api/members", r.reply.Token); code != http.StatusForbidden {
+		t.Fatalf("the join's token on a direct request: want 403, got %d %s", code, body)
 	}
-	if code, body := channelCall(t, oc, "POST", "/api/channel/keys/"+r.reply.KeyID+"/approve", owner, approveBody(r.localCode)); code != 409 {
-		t.Errorf("approving twice: want 409, got %d %s", code, body)
+}
+
+// The token is minted before the key is stored: a station that cannot sign
+// one must not keep a key it handed no session to.
+func TestPasswordJoinStoresNoKeyWhenItCannotSignTheBrowserIn(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	st.api.keys = newKeyring(nil, "")
+	_, spki := newJoinBrowserKey(t)
+	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{}); r.stage != "finish" || r.status != http.StatusInternalServerError {
+		t.Fatalf("join without a signing key: want finish 500, got %s %d %s", r.stage, r.status, r.body)
+	}
+	if k, _ := st.dal.GetChannelClientKeyByPublicKey(spki); k != nil {
+		t.Fatalf("the key was stored: %+v", k)
+	}
+}
+
+// A key the host reset revoked cannot come back through the join either.
+func TestPasswordJoinRefusesARevokedKey(t *testing.T) {
+	st := passwordJoinStack(t)
+	loginForRecord(t, st)
+	_, spki := newJoinBrowserKey(t)
+	if err := st.dal.InsertChannelClientKey(ChannelClientKey{ID: "ck-reset", PublicKey: spki, Kind: channelKeyKindBrowser,
+		Status: channelKeyStatusRevoked, CreatedTS: nowSecs()}); err != nil {
+		t.Fatal(err)
+	}
+	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
+	if want := `{"error":{"code":"conflict","message":"` + channelBrowserKeyRefusedMsg + `"}}`; r.stage != "finish" || r.status != 409 || strings.TrimSpace(r.body) != want {
+		t.Fatalf("join with a revoked key: want finish 409 %s, got %s %d %s", want, r.stage, r.status, r.body)
+	}
+	if k, _ := st.dal.GetChannelClientKey("ck-reset"); k == nil || k.Status != channelKeyStatusRevoked {
+		t.Fatalf("the revoked key: %+v", k)
 	}
 }
 
@@ -435,8 +421,8 @@ func TestPasswordJoinNeedsTheSecondFactor(t *testing.T) {
 	_ = secret
 	_, spki := newJoinBrowserKey(t)
 	r := browserJoin(t, st.srv.URL, joinTestPassword, "000000", spki, relay{})
-	if r.stage != "finish" || r.status != 401 || !strings.Contains(r.body, channelJoinRefusedMsg) {
-		t.Fatalf("wrong 2FA code: want finish 401, got %s %d %s", r.stage, r.status, r.body)
+	if want := `{"error":{"code":"unauthorized","message":"` + channelJoinRefusedMsg + `"}}`; r.stage != "finish" || r.status != 401 || strings.TrimSpace(r.body) != want {
+		t.Fatalf("wrong 2FA code: want finish 401 %s, got %s %d %s", want, r.stage, r.status, r.body)
 	}
 	if k, _ := st.dal.GetChannelClientKeyByPublicKey(spki); k != nil {
 		t.Fatal("a refused join must not register the key")
@@ -447,8 +433,7 @@ func joinStartGuess(t *testing.T, base string, spki []byte) (int, string) {
 	cli, _ := joinOpaqueConf().Client()
 	ke1, _ := cli.GenerateKE1([]byte("guess"))
 	code, body := postDirectJSON(t, base, "/api/channel/join/start", "", map[string]string{
-		"ke1":        base64.StdEncoding.EncodeToString(ke1.Serialize()),
-		"commitment": base64.StdEncoding.EncodeToString(joinCommitment(opaque.RandomBytes(joinNonceLen), spki)),
+		"ke1": base64.StdEncoding.EncodeToString(ke1.Serialize()),
 	})
 	return code, string(body)
 }
@@ -465,7 +450,7 @@ func TestPasswordJoinWrongPasswordFailsAndUsesItsOwnThrottle(t *testing.T) {
 	// Junk is refused at once and holds no slot.
 	t0 := time.Now()
 	for i := 0; i < 2*throttleMaxInFlight; i++ {
-		if code, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/start", "", map[string]string{"ke1": "AAAA", "commitment": "AAAA"}); code != 422 {
+		if code, body := postDirectJSON(t, st.srv.URL, "/api/channel/join/start", "", map[string]string{"ke1": "AAAA"}); code != 422 {
 			t.Fatalf("junk start: want 422, got %d %s", code, body)
 		}
 	}
@@ -515,10 +500,11 @@ func TestPasswordJoinFailsWhenTheRelayAltersAnyMessage(t *testing.T) {
 	st := passwordJoinStack(t)
 	loginForRecord(t, st)
 	cases := map[string]relay{
-		"ke1":    {ke1: flipLast},
-		"ke2":    {ke2: flipLast},
-		"ke3":    {ke3: flipLast},
-		"sealed": {sealedC2S: flipLast},
+		"ke1":        {ke1: flipLast},
+		"ke2":        {ke2: flipLast},
+		"ke3":        {ke3: flipLast},
+		"sealed":     {sealedC2S: flipLast},
+		"server key": {serverKey: flipLast},
 	}
 	for name, rl := range cases {
 		_, spki := newJoinBrowserKey(t)
@@ -544,207 +530,7 @@ func TestPasswordJoinFailsWhenTheRelayAltersAnyMessage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(keys) != 1 || keys[0].ID != r.reply.KeyID || keys[0].Status != channelKeyStatusPending {
-		t.Fatalf("after the replay: want only the first join's pending key %s, got %+v", r.reply.KeyID, keys)
-	}
-}
-
-func approveBody(code string) string { return `{"confirmation_code":"` + code + `"}` }
-
-// approveViaChannel is the owner approving from an already-joined browser.
-func approveViaChannel(t *testing.T, browser *http.Client, keyID, token, code string) (int, string) {
-	t.Helper()
-	return channelCall(t, browser, "POST", "/api/channel/keys/"+keyID+"/approve", token, approveBody(code))
-}
-
-// A relay that knows the password plays the browser toward the station. Once
-// the station has answered start (its key and nonce are out), the relay knows
-// every input to the station's code except the browser key it reveals; it can
-// no longer change that key, because the station checks it against the
-// commitment sent with KE1.
-func TestPasswordJoinRefusesAKeyChangedAfterTheCommitment(t *testing.T) {
-	st := passwordJoinStack(t)
-	loginForRecord(t, st)
-	_, committed := newJoinBrowserKey(t)
-	for name, rl := range map[string]relay{
-		"ground key": {reveal: func(n, _ []byte) ([]byte, []byte) {
-			_, ground := newJoinBrowserKey(t)
-			return n, ground
-		}},
-		"other nonce": {reveal: func(_, k []byte) ([]byte, []byte) { return opaque.RandomBytes(joinNonceLen), k }},
-		"no nonce":    {reveal: func(_, k []byte) ([]byte, []byte) { return nil, k }},
-	} {
-		r := browserJoin(t, st.srv.URL, joinTestPassword, "", committed, rl)
-		if r.stage != "finish" || r.status != 401 || !strings.Contains(r.body, channelJoinRefusedMsg) {
-			t.Errorf("%s: want finish 401, got %s %d %s", name, r.stage, r.status, r.body)
-		}
-	}
-	keys, _ := st.dal.ListChannelClientKeys()
-	if len(keys) != 0 {
-		t.Fatalf("a refused finish registered %d keys", len(keys))
-	}
-	// The relay's only path: two honest-looking sessions, one with the victim
-	// and one with the station, each fixed before its reveal. Each pending row
-	// carries the code of its own session: the relay's row shows the relay's
-	// code, not the one the victim's browser shows.
-	_, victimKey := newJoinBrowserKey(t)
-	_, relayKey := newJoinBrowserKey(t)
-	victim := browserJoin(t, st.srv.URL, joinTestPassword, "", victimKey, relay{})
-	attacker := browserJoin(t, st.srv.URL, joinTestPassword, "", relayKey, relay{})
-	if victim.stage != "ok" || attacker.stage != "ok" {
-		t.Fatal("both joins should reach pending")
-	}
-	code, body := channelCall(t, ownerBrowser(t, st), "GET", "/api/channel/status", st.ownerToken(t), "")
-	if code != 200 {
-		t.Fatalf("channel status: %d %s", code, body)
-	}
-	var status struct {
-		Keys []struct {
-			KeyID            string `json:"key_id"`
-			ConfirmationCode string `json:"confirmation_code"`
-		} `json:"pending_browsers"`
-	}
-	if err := json.Unmarshal([]byte(body), &status); err != nil {
-		t.Fatal(err)
-	}
-	listed := map[string]string{}
-	for _, k := range status.Keys {
-		if k.ConfirmationCode != "" {
-			listed[k.KeyID] = k.ConfirmationCode
-		}
-	}
-	want := map[string]string{victim.reply.KeyID: victim.localCode, attacker.reply.KeyID: attacker.localCode}
-	if !maps.Equal(listed, want) {
-		t.Fatalf("pending codes on the list: want %v, got %v", want, listed)
-	}
-}
-
-func TestApproveNeedsTheCodeTheOwnerSaw(t *testing.T) {
-	st := passwordJoinStack(t)
-	loginForRecord(t, st)
-	browser := ownerBrowser(t, st)
-	_, a := newJoinBrowserKey(t)
-	_, b := newJoinBrowserKey(t)
-	ra := browserJoin(t, st.srv.URL, joinTestPassword, "", a, relay{})
-	rb := browserJoin(t, st.srv.URL, joinTestPassword, "", b, relay{})
-	if ra.stage != "ok" || rb.stage != "ok" {
-		t.Fatal("both joins should reach pending")
-	}
-	owner := st.ownerToken(t)
-	if ra.localCode != rb.localCode {
-		if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, rb.localCode); code != 409 {
-			t.Fatalf("approve with another row's code: want 409, got %d %s", code, body)
-		}
-	}
-	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, ""); code != 409 {
-		t.Fatalf("approve with an empty code: want 409, got %d %s", code, body)
-	}
-	lastDigitOff := ra.localCode[:5] + string('0'+(ra.localCode[5]-'0'+1)%10)
-	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, lastDigitOff); code != 409 {
-		t.Fatalf("approve with a code off in its last digit (%s for %s): want 409, got %d %s", lastDigitOff, ra.localCode, code, body)
-	}
-	if k, _ := st.dal.GetChannelClientKey(ra.reply.KeyID); k.Status != channelKeyStatusPending {
-		t.Fatalf("refused approve changed the key to %s", k.Status)
-	}
-	if code, body := approveViaChannel(t, browser, ra.reply.KeyID, owner, ra.localCode); code != 200 {
-		t.Fatalf("approve with the shown code: %d %s", code, body)
-	}
-}
-
-func TestApproveIsOwnerOnlyAndChannelOnly(t *testing.T) {
-	st := passwordJoinStack(t)
-	loginForRecord(t, st)
-	browser := ownerBrowser(t, st)
-	_, spki := newJoinBrowserKey(t)
-	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
-	if r.stage != "ok" {
-		t.Fatal(r.body)
-	}
-	path := "/api/channel/keys/" + r.reply.KeyID + "/approve"
-	if code, body := st.call(t, "POST", path, st.ownerToken(t)); code != 409 {
-		t.Errorf("direct approve: want 409, got %d %s", code, body)
-	}
-	admin := apiTestPrincipalToken(t, st.api, st.dal, principalAdminAgent, "a-join-admin")
-	if code, body := approveViaChannel(t, browser, r.reply.KeyID, admin, r.localCode); code != 403 {
-		t.Errorf("admin agent approve through the channel: want 403, got %d %s", code, body)
-	}
-	if k, _ := st.dal.GetChannelClientKey(r.reply.KeyID); k.Status != channelKeyStatusPending {
-		t.Fatalf("still pending after refused approvals, got %s", k.Status)
-	}
-	if code, body := approveViaChannel(t, browser, r.reply.KeyID, st.ownerToken(t), r.localCode); code != 200 {
-		t.Errorf("owner through the channel: want 200, got %d %s", code, body)
-	}
-}
-
-func TestPendingBrowsersExpireAndAreCapped(t *testing.T) {
-	st := passwordJoinStack(t)
-	loginForRecord(t, st)
-	browser := ownerBrowser(t, st)
-	var keys []joinResult
-	for i := 0; i < channelJoinMaxWaiting; i++ {
-		_, spki := newJoinBrowserKey(t)
-		r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
-		if r.stage != "ok" {
-			t.Fatalf("join %d: %s %d %s", i, r.stage, r.status, r.body)
-		}
-		keys = append(keys, r)
-	}
-	_, extra := newJoinBrowserKey(t)
-	r := browserJoin(t, st.srv.URL, joinTestPassword, "", extra, relay{})
-	if r.status != 409 || !strings.Contains(r.body, channelJoinTooManyMsg) {
-		t.Fatalf("join past the cap: want 409 %q, got %s %d %s", channelJoinTooManyMsg, r.stage, r.status, r.body)
-	}
-	// The first one ages past the approval window: it leaves the list with its
-	// code, cannot be approved, and frees a place.
-	old := nowSecs() - channelJoinApproveWindow.Seconds() - 1
-	if _, err := st.dal.wdb.Exec(`UPDATE channel_client_key SET created_ts = ? WHERE id = ?`, old, keys[0].reply.KeyID); err != nil {
-		t.Fatal(err)
-	}
-	if code, body := approveViaChannel(t, browser, keys[0].reply.KeyID, st.ownerToken(t), keys[0].localCode); code != 409 || !strings.Contains(body, "older than 15 minutes") {
-		t.Fatalf("approve after the window: want 409, got %d %s", code, body)
-	}
-	if k, _ := st.dal.GetChannelClientKey(keys[0].reply.KeyID); k != nil {
-		t.Fatalf("expired pending key still stored: %s", k.Status)
-	}
-	if st.api.joinCodeFor(keys[0].reply.KeyID) != nil {
-		t.Fatal("expired pending key kept its code")
-	}
-	if r := browserJoin(t, st.srv.URL, joinTestPassword, "", extra, relay{}); r.stage != "ok" {
-		t.Fatalf("join after one expired: %s %d %s", r.stage, r.status, r.body)
-	}
-	// The channel refuses an expired pending key at the handshake and per request.
-	g := &channelGateway{api: st.api}
-	if _, err := st.dal.wdb.Exec(`UPDATE channel_client_key SET created_ts = ? WHERE id = ?`, old, keys[2].reply.KeyID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := g.usableKey(keys[2].browserKey, true); err == nil {
-		t.Fatal("an expired pending key may still open the channel")
-	}
-	// Listing drops expired rows too.
-	if _, err := st.dal.wdb.Exec(`UPDATE channel_client_key SET created_ts = ? WHERE id = ?`, old, keys[1].reply.KeyID); err != nil {
-		t.Fatal(err)
-	}
-	status, err := st.api.channelStatus(true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, k := range status.PendingBrowsers {
-		if k.KeyID == keys[1].reply.KeyID {
-			t.Fatal("an expired pending browser is still listed")
-		}
-	}
-}
-
-func TestPendingKeyRouteCheckRefusesAnEscapedPath(t *testing.T) {
-	for target, want := range map[string]bool{
-		"/api/channel/join/status":     true,
-		"/api/channel/join%2Fstatus":   false,
-		"/api/channel/join/%73tatus":   false,
-		"/api/channel/join/status?x=1": true,
-	} {
-		r, _ := http.NewRequest("GET", "http://station"+target, nil)
-		if got := pendingKeyMayReach(r); got != want {
-			t.Errorf("%s: pendingKeyMayReach %v, want %v", target, got, want)
-		}
+	if len(keys) != 1 || keys[0].ID != r.reply.KeyID || keys[0].Status != channelKeyStatusActive {
+		t.Fatalf("after the replay: want only the first join's key %s, got %+v", r.reply.KeyID, keys)
 	}
 }

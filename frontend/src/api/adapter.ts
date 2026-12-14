@@ -3149,12 +3149,6 @@ export interface Api {
    * through the channel). Every older credential dies, this session's too: the
    * implementation stores the fresh owner token it answers. There is no off. */
   enableChannelEnforce(): Promise<void>;
-  /** POST /api/channel/keys/{keyId}/reject — reject a browser waiting after a
-   * password join (owner). */
-  rejectChannelKey(keyId: string): Promise<ChannelStatusView>;
-  /** POST /api/channel/keys/{keyId}/approve — approve a browser waiting after a
-   * password join (owner, through the channel only). */
-  approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView>;
   /** POST /api/channel/browser-key — register this browser's channel key
    * (owner login) and learn the server identity key to pin. */
   registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView>;

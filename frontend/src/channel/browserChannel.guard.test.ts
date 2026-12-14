@@ -132,7 +132,7 @@ function joinedIndexedDb() {
         objectStore: () => ({
           get: () => {
             queueMicrotask(() => (tx.oncomplete as () => void)());
-            return { result: { keyId: "k1", pending: false } };
+            return { result: { keyId: "k1" } };
           },
         }),
       };
@@ -293,8 +293,6 @@ describe("what the worker's probe says decides whether a joined browser's consol
       { kind: "blocked", reason: "layer-failed", detail: "no wasm" }],
     ["the network's SPA shell answered instead of a worker", joined, new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
       { kind: "blocked", reason: "no-control", detail: "" }],
-    ["joined by password and still waiting for approval", { ...joined, pending: true, confirmationCode: "4821" }, workerAnswer({ channel: "ok" }),
-      { kind: "blocked", reason: "join-pending", detail: "4821" }],
   ])("%s", async (_what, record, probe, want) => {
     setUp(record, probe);
     expect(await startChannelGuard()).toEqual(want);

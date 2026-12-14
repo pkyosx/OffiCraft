@@ -13,7 +13,6 @@ const (
 	channelKeyKindBrowser = "browser"
 
 	channelKeyStatusActive  = "active"
-	channelKeyStatusPending = "pending"
 	channelKeyStatusRevoked = "revoked"
 
 	channelMachineJoined    = "joined"
@@ -85,36 +84,6 @@ func liveMachineChannelKeyOn(q sqlRowQuerier, machineID string) (*ChannelClientK
 
 func (d *DAL) LiveMachineChannelKey(machineID string) (*ChannelClientKey, error) {
 	return liveMachineChannelKeyOn(d.rdb, machineID)
-}
-
-func (d *DAL) ListPendingBrowserKeys() ([]ChannelClientKey, error) {
-	rows, err := d.rdb.Query(`SELECT ` + channelClientKeyColumns + ` FROM channel_client_key
-		WHERE kind = 'browser' AND status = 'pending' ORDER BY created_ts, id`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []ChannelClientKey
-	for rows.Next() {
-		k, err := scanChannelClientKey(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, k)
-	}
-	return out, rows.Err()
-}
-
-// rejectPendingBrowserKey revokes the key only while it is still a browser
-// waiting for approval: false when it is not (any more).
-func (d *DAL) rejectPendingBrowserKey(id string) (bool, error) {
-	res, err := d.wdb.Exec(`UPDATE channel_client_key SET status = 'revoked'
-		WHERE id = ? AND kind = 'browser' AND status = 'pending'`, id)
-	if err != nil {
-		return false, err
-	}
-	n, err := res.RowsAffected()
-	return n > 0, err
 }
 
 // machineChannelState is the machine's mark: "conflict" over "joined" over

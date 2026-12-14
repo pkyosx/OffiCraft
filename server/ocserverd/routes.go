@@ -867,13 +867,6 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost,
 			MCPExclude: true,
 		}),
-		// Owner only, like approve: an AI member must not decide about a device.
-		Gated(principalOwner, routeDef{
-			Method:     "POST",
-			Path:       "/api/channel/keys/{key_id}/reject",
-			Handler:    w.HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost,
-			MCPExclude: true,
-		}),
 		// Owner only: a browser key is the owner's device; an AI member must not
 		// add one.
 		Gated(principalOwner, routeDef{
@@ -882,11 +875,9 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost,
 			MCPExclude: true,
 		}),
-		// Password join (OPAQUE), channel_join.go. start/finish are public and on
-		// the enforce allow-list: they carry OPAQUE messages and a payload sealed
-		// under the session key. status is public at the HTTP layer like the
-		// credential routes above: the pending browser key in the channel's TLS
-		// handshake is the caller, and it has no login yet.
+		// Password join (OPAQUE), channel_join.go. Public and on the enforce
+		// allow-list: they carry OPAQUE messages and payloads sealed under the
+		// session key.
 		Public(routeDef{
 			Method:     "POST",
 			Path:       "/api/channel/join/start",
@@ -897,19 +888,6 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Method:     "POST",
 			Path:       "/api/channel/join/finish",
 			Handler:    w.HandleChannelJoinFinishApiChannelJoinFinishPost,
-			MCPExclude: true,
-		}),
-		Public(routeDef{
-			Method:     "GET",
-			Path:       "/api/channel/join/status",
-			Handler:    w.HandleChannelJoinStatusApiChannelJoinStatusGet,
-			MCPExclude: true,
-		}),
-		// Owner and channel-only (handler): an AI member must not let a device in.
-		Gated(principalOwner, routeDef{
-			Method:     "POST",
-			Path:       "/api/channel/keys/{key_id}/approve",
-			Handler:    w.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost,
 			MCPExclude: true,
 		}),
 		Gated(principalAdminAgent, routeDef{

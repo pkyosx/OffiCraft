@@ -15,8 +15,6 @@ import { setCredentialViaWorker } from "./channelCredential";
 const DB_NAME = "officraft-channel";
 const DB_STORE = "kv";
 const RECORD_KEY = "browser";
-// Keys this browser left while the channel was broken: still active on the
-// server until a later join removes them through the channel.
 const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
@@ -36,9 +34,6 @@ export interface ChannelRecord {
   keyId: string;
   label: string;
   joinedAt: number;
-  /** Set by a password join (passwordJoin.ts) until a joined device approves. */
-  pending?: boolean;
-  confirmationCode?: string;
 }
 
 export type ChannelBlockReason =
@@ -47,8 +42,7 @@ export type ChannelBlockReason =
   | "key-removed"
   | "server-key-changed"
   | "unreachable"
-  | "enforce-not-joined"
-  | "join-pending";
+  | "enforce-not-joined";
 
 export type ChannelGuardResult = { kind: "ok" } | { kind: "blocked"; reason: ChannelBlockReason; detail: string };
 
@@ -340,8 +334,6 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   const probe = await probeWorker();
   if (!probe) return { kind: "blocked", reason: "no-control", detail: "" };
   if (!probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: probe.last_error ?? "" };
-  // Joined by password, not approved yet: the key reaches only its status poll.
-  if (rec.pending) return { kind: "blocked", reason: "join-pending", detail: rec.confirmationCode ?? "" };
   switch (probe.channel) {
     case "ok":
       handOverCredential();

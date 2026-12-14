@@ -808,13 +808,6 @@
     "auth": "gated",
     "mcp_tool": null,
     "method": "POST",
-    "path": "/api/channel/keys/{key_id}/reject",
-    "requires": "owner"
-  },
-  {
-    "auth": "gated",
-    "mcp_tool": null,
-    "method": "POST",
     "path": "/api/channel/browser-key",
     "requires": "owner"
   },
@@ -831,20 +824,6 @@
     "method": "POST",
     "path": "/api/channel/join/finish",
     "requires": "public"
-  },
-  {
-    "auth": "public",
-    "mcp_tool": null,
-    "method": "GET",
-    "path": "/api/channel/join/status",
-    "requires": "public"
-  },
-  {
-    "auth": "gated",
-    "mcp_tool": null,
-    "method": "POST",
-    "path": "/api/channel/keys/{key_id}/approve",
-    "requires": "owner"
   },
   {
     "auth": "gated",

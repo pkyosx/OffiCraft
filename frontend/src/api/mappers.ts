@@ -1804,11 +1804,6 @@ export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
     unmigratedMembers: w.unmigrated_members.map((m) => ({ memberId: m.member_id, name: m.name })),
     machines,
     legacyMemberIds: w.unmigrated_members.map((m) => m.member_id),
-    pendingBrowsers: w.pending_browsers.map((b) => ({
-      keyId: b.key_id,
-      label: b.label,
-      confirmationCode: b.confirmation_code ?? null,
-    })),
   };
 }
 

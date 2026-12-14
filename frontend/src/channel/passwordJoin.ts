@@ -1,11 +1,11 @@
 // channel/passwordJoin.ts — joining this browser with the Owner password while
 // the station only accepts the encrypted channel (OPAQUE, run by the Go client
 // in the service worker). The password goes to the worker by postMessage and
-// never onto the network; then the browser waits until a device that has
-// already joined approves it. Joining is not signing in: after approval the
-// console's ordinary login runs inside the channel.
+// never onto the network. A join is also a sign-in: the station's sealed
+// answer carries an owner token.
 
-import { generateStoredKey, readChannelRecord, writeChannelRecord, type ChannelRecord } from "./browserChannel";
+import { setToken } from "../api/auth";
+import { generateStoredKey, writeChannelRecord, type ChannelRecord } from "./browserChannel";
 
 export interface JoinReadiness {
   passwordJoinAvailable: boolean;
@@ -74,7 +74,7 @@ interface JoinAnswer {
   key_id: string;
   status: string;
   server_public_key: Uint8Array;
-  confirmation_code: string;
+  token: string;
 }
 
 async function fingerprint(spki: Uint8Array): Promise<string> {
@@ -82,10 +82,10 @@ async function fingerprint(spki: Uint8Array): Promise<string> {
   return Array.from(d, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Runs the join and stores the pending record. Resolves with the code to show. */
-export async function passwordJoin(password: string, code: string, label: string): Promise<string> {
+/** Runs the join, stores this browser's record and the owner token it got. */
+export async function passwordJoin(password: string, code: string, label: string): Promise<void> {
   const worker = await activeWorker();
-  // The join creates a pending key on the server; only send it once this browser can keep the key.
+  // The join registers the key on the server; only send it once this browser can keep the key.
   const { privateKey, publicSpki } = await generateStoredKey();
   const res = await ask<JoinAnswer>(worker, { type: "password-join", password, code, label, publicSpki }, 60_000);
   const serverSpki = new Uint8Array(res.server_public_key);
@@ -97,36 +97,9 @@ export async function passwordJoin(password: string, code: string, label: string
     keyId: res.key_id,
     label,
     joinedAt: Date.now(),
-    pending: true,
-    confirmationCode: res.confirmation_code,
   };
   await writeChannelRecord(rec);
+  setToken(res.token);
   // The worker caches "not joined"; make it read the new record and pin.
   await ask(worker, { type: "reload-key" }, 15_000).catch(() => undefined);
-  return res.confirmation_code;
-}
-
-export type JoinStatus = "pending" | "active" | "rejected";
-
-/** Polls through the channel (the page is controlled by the worker once the
- * record exists). A rejected key can no longer open the channel at all, so a
- * refused handshake reads as "rejected". */
-export async function pollJoinStatus(): Promise<JoinStatus> {
-  const r = await fetch("/api/channel/join/status", { cache: "no-store" });
-  if (r.ok) {
-    const j = (await r.json()) as { status?: string };
-    if (j.status === "active") return "active";
-    if (j.status === "pending") return "pending";
-    return "rejected";
-  }
-  const body = await r.text();
-  if (r.status === 502 && /refused|revoked|not registered|bad certificate/i.test(body)) return "rejected";
-  throw new Error(body || `HTTP ${r.status}`);
-}
-
-/** After approval: the record stops being pending; the next load is a joined browser. */
-export async function markJoinApproved(): Promise<void> {
-  const rec = await readChannelRecord();
-  if (!rec) return;
-  await writeChannelRecord({ ...rec, pending: false, confirmationCode: undefined });
 }

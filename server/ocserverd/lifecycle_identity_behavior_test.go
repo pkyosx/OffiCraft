@@ -541,12 +541,6 @@ const reflectKindIsNotAMemberKind = "this compares the reflect.Kind of a Go type
 // The fix applied here was to put the predicate back where the scanners can see
 // it (at each call site) and re-register it, not to widen the scanners.
 var identityGateLedger = map[string]string{
-	"channel_join.go :: HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost :: k.Kind != channelKeyKindBrowser": "" +
-		"not a member kind at all: the channel client key's own kind; only a browser " +
-		"that joined by password waits for approval.",
-	"channel_enforce.go :: HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost :: k.Kind != channelKeyKindBrowser": "" +
-		"not a member kind at all: the channel client key's own kind; only a browser " +
-		"that joined by password waits for approval, and only that one can be rejected.",
 	"api_channel_credentials.go :: memberRunsOn :: m.Kind == machineKind": "" +
 		"machine-vs-person, not staff-vs-outsource: a member credential is never " +
 		"issued for a warden id (that is the machine-credential route); staff and " +

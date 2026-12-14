@@ -56,7 +56,7 @@ func (e *joinHTTPError) Error() string {
 func (e *joinHTTPError) HTTPStatus() int { return e.Status }
 
 func passwordJoin(origin, password, code, label string, browserSPKI []byte) (any, error) {
-	j, ke1, commitment, err := joinproto.Start(password, browserSPKI)
+	j, ke1, err := joinproto.Start(password, browserSPKI)
 	if err != nil {
 		return nil, err
 	}
@@ -64,21 +64,18 @@ func passwordJoin(origin, password, code, label string, browserSPKI []byte) (any
 		JoinID          string `json:"join_id"`
 		KE2             string `json:"ke2"`
 		ServerPublicKey string `json:"server_public_key"`
-		ServerNonce     string `json:"server_nonce"`
 	}
 	if err := joinPost(origin, "/api/channel/join/start", map[string]string{
-		"ke1":        base64.StdEncoding.EncodeToString(ke1),
-		"commitment": base64.StdEncoding.EncodeToString(commitment),
+		"ke1": base64.StdEncoding.EncodeToString(ke1),
 	}, &start); err != nil {
 		return nil, err
 	}
 	ke2, err1 := base64.StdEncoding.DecodeString(start.KE2)
 	serverSPKI, err2 := base64.StdEncoding.DecodeString(start.ServerPublicKey)
-	serverNonce, err3 := base64.StdEncoding.DecodeString(start.ServerNonce)
-	if err1 != nil || err2 != nil || err3 != nil {
+	if err1 != nil || err2 != nil {
 		return nil, joinproto.ErrAuth
 	}
-	ke3, sealed, err := j.Finish(ke2, serverSPKI, serverNonce, code, label)
+	ke3, sealed, err := j.Finish(ke2, serverSPKI, code, label)
 	if err != nil {
 		return nil, err
 	}
@@ -104,12 +101,13 @@ func passwordJoin(origin, password, code, label string, browserSPKI []byte) (any
 	out.Set("key_id", r.KeyID)
 	out.Set("status", r.Status)
 	out.Set("server_public_key", bytesToJS(r.ServerPublicKey))
-	out.Set("confirmation_code", r.ConfirmationCode)
+	out.Set("token", r.Token)
+	out.Set("expires_in", r.ExpiresIn)
 	return out, nil
 }
 
 // join(origin, password, code, label, publicSPKI Uint8Array) ->
-// Promise<{key_id, status, server_public_key: Uint8Array, confirmation_code}>
+// Promise<{key_id, status, server_public_key: Uint8Array, token, expires_in}>
 func registerJoin(api js.Value) {
 	api.Set("join", js.FuncOf(func(_ js.Value, a []js.Value) any {
 		origin, password, code, label, spki := a[0].String(), a[1].String(), a[2].String(), a[3].String(), bytesFromJS(a[4])

@@ -3,7 +3,7 @@ import { toChannelStatus } from "./mappers";
 import type { WireChannelStatus } from "./wire";
 
 describe("toChannelStatus", () => {
-  it("keeps every machine state the server names, reads an unknown one as not joined, and maps the migration and the waiting browsers", () => {
+  it("keeps every machine state the server names, reads an unknown one as not joined, and maps the migration", () => {
     const wire: WireChannelStatus = {
       enforce: false,
       channel_available: true,
@@ -16,7 +16,6 @@ describe("toChannelStatus", () => {
         { machine_id: "m-d", state: "conflict" },
         { machine_id: "m-e", state: "something_new" },
       ],
-      pending_browsers: [{ key_id: "ck-p", label: "Firefox", confirmation_code: "123456" }],
     };
 
     expect(toChannelStatus(wire)).toEqual({
@@ -32,7 +31,6 @@ describe("toChannelStatus", () => {
         "m-e": "not_joined",
       },
       legacyMemberIds: ["a-ada"],
-      pendingBrowsers: [{ keyId: "ck-p", label: "Firefox", confirmationCode: "123456" }],
     });
   });
 });

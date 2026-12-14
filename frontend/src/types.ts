@@ -1158,14 +1158,6 @@ export interface MfaEnrollView {
 /** Whether a machine has joined the encrypted channel (GET /api/channel/status). */
 export type ChannelMachineState = "joined" | "not_joined" | "conflict";
 
-/** A browser that joined by password and waits for approval (the Owner only). */
-export interface ChannelPendingBrowserView {
-  keyId: string;
-  label: string;
-  /** The code its screen shows. */
-  confirmationCode: string | null;
-}
-
 export interface ChannelStatusView {
   enforce: boolean;
   /** false: the station has no usable identity key; nothing can join. */
@@ -1178,7 +1170,6 @@ export interface ChannelStatusView {
   machines: Record<string, ChannelMachineState>;
   /** Online members still on the old direct connection (the unmigrated members). */
   legacyMemberIds: string[];
-  pendingBrowsers: ChannelPendingBrowserView[];
 }
 
 export interface BrowserChannelKeyView {

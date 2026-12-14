@@ -16,7 +16,6 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
-	"fmt"
 
 	"github.com/bytemare/opaque"
 )
@@ -44,27 +43,13 @@ func joinLP(b []byte) []byte {
 	return append(out, b...)
 }
 
-// The confirmation code is a short authentication string under a
-// commit-then-reveal: the browser commits to its key and a nonce before it sees
-// anything from the station, the station fixes its key and nonce before the
-// browser reveals, so a relay holding the password cannot grind either key
-// until the two 6-digit codes agree.
-const joinNonceLen = 32
-
-func joinCommitment(clientNonce, browserSPKI []byte) []byte {
-	h := sha256.New()
-	h.Write([]byte(joinProtoLabel + " commit"))
-	h.Write(joinLP(clientNonce))
-	h.Write(joinLP(browserSPKI))
-	return h.Sum(nil)
-}
-
 // joinTranscript hashes everything the relay carried in the clear before
-// finish; every key below is salted with it.
-func joinTranscript(ke1, commitment, ke2, serverSPKI, serverNonce []byte) []byte {
+// finish; every key below is salted with it, so a server key swapped on the
+// way makes the two sides' keys differ.
+func joinTranscript(ke1, ke2, serverSPKI []byte) []byte {
 	h := sha256.New()
 	h.Write([]byte(joinProtoLabel))
-	for _, b := range [][]byte{ke1, commitment, ke2, serverSPKI, serverNonce} {
+	for _, b := range [][]byte{ke1, ke2, serverSPKI} {
 		h.Write(joinLP(b))
 	}
 	return h.Sum(nil)
@@ -132,32 +117,18 @@ func joinOpen(session, transcript []byte, dir string, ct []byte, v any) error {
 	return json.Unmarshal(pt, v)
 }
 
-// joinConfirmationCode is the code both screens show, keyed by the OPAQUE
-// session secret over the transcript, both nonces and both public keys.
-func joinConfirmationCode(session, transcript, clientNonce, serverNonce, browserSPKI, serverSPKI []byte) (string, error) {
-	info := []byte(joinProtoLabel + " confirm")
-	for _, b := range [][]byte{clientNonce, serverNonce, browserSPKI, serverSPKI} {
-		info = append(info, joinLP(b)...)
-	}
-	raw, err := hkdf.Key(sha256.New, session, transcript, string(info), 4)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(raw)%1000000), nil
-}
-
 // Sealed client→server inside the OPAQUE-keyed exchange.
 type joinClientPayload struct {
 	Code      string `json:"code"`
 	Label     string `json:"label"`
 	PublicKey []byte `json:"public_key"` // DER SubjectPublicKeyInfo
-	Nonce     []byte `json:"nonce"`      // reveals the start commitment
 }
 
 // Sealed server→client.
 type joinServerPayload struct {
-	KeyID            string `json:"key_id"`
-	Status           string `json:"status"`
-	ServerPublicKey  []byte `json:"server_public_key"` // must equal the key sent with KE2
-	ConfirmationCode string `json:"confirmation_code"`
+	KeyID           string `json:"key_id"`
+	Status          string `json:"status"`
+	ServerPublicKey []byte `json:"server_public_key"` // must equal the key sent with KE2
+	Token           string `json:"token"`             // an owner token: the join is a sign-in
+	ExpiresIn       int64  `json:"expires_in"`
 }

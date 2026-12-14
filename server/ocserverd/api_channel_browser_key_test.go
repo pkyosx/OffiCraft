@@ -51,7 +51,7 @@ func TestHandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost(t *testing.T) {
 		_, _, res := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
 		revokeTestChannelKey(t, js.api, res.KeyID)
 		code, body, _ := register(t, js, owner, `{"public_key":"`+testBrowserSPKI23+`"}`)
-		want := `{"error":{"code":"conflict","message":"this key cannot be registered for a browser: it was revoked or rejected, or it belongs to a machine. Clear this site's data in the browser to create a new key"}}`
+		want := `{"error":{"code":"conflict","message":"this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key"}}`
 		if code != http.StatusConflict || body != want {
 			t.Errorf("re-registering a revoked key: want 409 %s, got %d %s", want, code, body)
 		}

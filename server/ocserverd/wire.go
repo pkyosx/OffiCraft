@@ -391,12 +391,6 @@ type channelBrowserKeyResultDTO struct {
 	ExpiresIn int64  `json:"expires_in,omitempty"`
 }
 
-type channelPendingBrowserDTO struct {
-	KeyID            string  `json:"key_id"`
-	Label            string  `json:"label"`
-	ConfirmationCode *string `json:"confirmation_code"`
-}
-
 type channelUnmigratedMachineDTO struct {
 	MachineID string `json:"machine_id"`
 	Name      string `json:"name"`
@@ -420,7 +414,6 @@ type channelStatusDTO struct {
 	UnmigratedMachines []channelUnmigratedMachineDTO `json:"unmigrated_machines"`
 	UnmigratedMembers  []channelUnmigratedMemberDTO  `json:"unmigrated_members"`
 	Machines           []channelMachineStateDTO      `json:"machines"`
-	PendingBrowsers    []channelPendingBrowserDTO    `json:"pending_browsers"`
 }
 
 type channelMigrationAskResultDTO struct {

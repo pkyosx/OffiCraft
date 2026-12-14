@@ -6,7 +6,6 @@ import { useChannelStatus } from "../hooks/useChannelStatus";
 import { useActorName } from "../hooks/useActorName";
 import { ConfirmModal } from "./ConfirmModal";
 import { BrowserChannelState } from "./BrowserChannelState";
-import { ChannelPendingBrowsers } from "./ChannelPendingBrowsers";
 import "./profile-dropdown.css";
 
 /** 頭像選單 › 帳號安全 › 加密通道: state, joined devices, members still on
@@ -52,7 +51,6 @@ export function ChannelPanel() {
   return (
     <>
       <BrowserChannelState enforce={status.enforce} />
-      <ChannelPendingBrowsers status={status} onChanged={() => void refresh()} />
       <div className="profile-dd__form" data-testid="channel-state">
         <div className="profile-dd__field-label">{status.enforce ? c.legacyRefused : c.legacyAccepted}</div>
         {!status.channelAvailable && <div className="profile-dd__hint">{c.channelDisabled}</div>}

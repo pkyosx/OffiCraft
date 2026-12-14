@@ -335,7 +335,6 @@ func TestChannelEnforceGate(t *testing.T) {
 			{"sign-in", "POST", "/api/login", ""},
 			{"machine auto-join", "POST", "/api/machines/channel-key", oldAgent},
 			{"old install script", "GET", "/install.sh?code=x", ""},
-			{"password-join status", "GET", "/api/channel/join/status", fresh},
 		} {
 			if code, body := js.call(t, c.method, c.path, c.token); code != http.StatusForbidden || body != channelRequiredBody {
 				t.Errorf("%s: %s %s want 403 %s, got %d %s", c.name, c.method, c.path, channelRequiredBody, code, body)
@@ -789,89 +788,13 @@ var keyIDPattern = regexp.MustCompile(`^ck-[0-9a-f]{12}$`)
 const testServerFingerprint = "76805a63a6980c18075424a13f32772d02d7c71b4965754c1ce84f5841220327"
 
 // statusOf is GET /api/channel/status on a station whose migration is
-// complete, with pending as its waiting browsers.
-func statusOf(enforce bool, machines, pending string) string {
+// complete.
+func statusOf(enforce bool, machines string) string {
 	return `{"enforce":` + fmt.Sprint(enforce) + `,"channel_available":true,"migration_complete":true,"unmigrated_machines":[],` +
-		`"unmigrated_members":[],"machines":[` + machines + `],"pending_browsers":` + pending + `}`
+		`"unmigrated_members":[],"machines":[` + machines + `]}`
 }
 
 const serverHostNotJoined = `{"machine_id":"m-server-self","state":"not_joined"}`
-
-// pendingBrowser joins a browser by password on a password-join station and
-// returns its key and the join's result.
-func pendingBrowser(t *testing.T, st enforceStack) (*ecdsa.PrivateKey, joinResult) {
-	t.Helper()
-	key, spki := newJoinBrowserKey(t)
-	r := browserJoin(t, st.srv.URL, joinTestPassword, "", spki, relay{})
-	if r.stage != "ok" || r.reply.Status != channelKeyStatusPending {
-		t.Fatalf("password join: stopped at %s: %d %s", r.stage, r.status, r.body)
-	}
-	return key, r
-}
-
-func TestHandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(t *testing.T) {
-	t.Run("a browser waiting for approval is rejected: it leaves the list, its key is revoked and the channel refuses it", func(t *testing.T) {
-		st := passwordJoinStack(t)
-		loginForRecord(t, st)
-		key, r := pendingBrowser(t, st)
-		code, body := postDirect(t, st, "/api/channel/keys/"+r.reply.KeyID+"/reject", st.ownerToken(t), "")
-		if want := statusOf(false, serverHostNotJoined, `[]`); code != http.StatusOK || body != want {
-			t.Fatalf("reject: want 200 %s, got %d %s", want, code, body)
-		}
-		if k, err := st.dal.GetChannelClientKey(r.reply.KeyID); err != nil || k == nil || k.Status != channelKeyStatusRevoked {
-			t.Errorf("the rejected key: want revoked, got %+v %v", k, err)
-		}
-		if resp, body, err := channelDo(t, channelClient(t, st.srv.URL, key, st.api.channelID.spki), "GET", "/api/channel/join/status", ""); err == nil ||
-			err.Error() != `Get "https://station/api/channel/join/status": remote error: tls: bad certificate` {
-			t.Errorf("the rejected browser through the channel: want the bad-certificate alert, got %v %v %s", resp, err, body)
-		}
-	})
-
-	t.Run("a joined browser or a machine cannot be rejected and stays joined", func(t *testing.T) {
-		js := newJoinedStation(t)
-		owner := js.signInDirect(t)
-		putTestWarden(t, js.api, "m-box")
-		machineKey := registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
-		for _, c := range []struct{ id, msg string }{
-			{js.browserKeyID, "only a browser waiting for approval can be rejected; this key is browser, active"},
-			{machineKey.ID, "only a browser waiting for approval can be rejected; this key is machine, active"},
-		} {
-			if code, body := js.call(t, "POST", "/api/channel/keys/"+c.id+"/reject", owner); code != http.StatusConflict || body != conflictBody(c.msg) {
-				t.Errorf("reject %s: want 409 %s, got %d %s", c.id, conflictBody(c.msg), code, body)
-			}
-		}
-		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
-			t.Errorf("the browser after the refused reject: want 200, got %d %s", code, body)
-		}
-		if k, err := js.dal.GetChannelClientKey(machineKey.ID); err != nil || k == nil || k.Status != channelKeyStatusActive {
-			t.Errorf("m-box's key after the refused reject: want active, got %+v %v", k, err)
-		}
-	})
-
-	t.Run("an unknown key is 404", func(t *testing.T) {
-		js := newJoinedStation(t)
-		code, body := js.call(t, "POST", "/api/channel/keys/ck-000000000000/reject", js.signInDirect(t))
-		if want := `{"error":{"code":"not_found","message":"no channel client key ck-000000000000"}}`; code != http.StatusNotFound || body != want {
-			t.Errorf("reject unknown key: want 404 %s, got %d %s", want, code, body)
-		}
-	})
-
-	t.Run("an admin agent cannot reject", func(t *testing.T) {
-		st := passwordJoinStack(t)
-		loginForRecord(t, st)
-		_, r := pendingBrowser(t, st)
-		admin, err := st.api.mintAgentToken(seedMiraID, "", 3600)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if code, body := postDirect(t, st, "/api/channel/keys/"+r.reply.KeyID+"/reject", admin, ""); code != http.StatusForbidden || body != ownerOnlyBody {
-			t.Errorf("admin agent: want 403 %s, got %d %s", ownerOnlyBody, code, body)
-		}
-		if k, err := st.dal.GetChannelClientKey(r.reply.KeyID); err != nil || k == nil || k.Status != channelKeyStatusPending {
-			t.Errorf("the key after the refused reject: want pending, got %+v %v", k, err)
-		}
-	})
-}
 
 // openCancelableStream is openEventStream with the client's hang-up.
 func openCancelableStream(t *testing.T, c *http.Client, url, token string) (eventStream, context.CancelFunc) {
@@ -984,7 +907,7 @@ const (
 	migrationIncomplete = `{"enforce":false,"channel_available":true,"migration_complete":false,` +
 		`"unmigrated_machines":[{"machine_id":"m-marked","name":"m-marked","reason":"conflict"},{"machine_id":"m-unjoined","name":"m-unjoined","reason":"not_joined"}],` +
 		`"unmigrated_members":[{"member_id":"a-ada","name":"Ada"},{"member_id":"a-bo","name":"Bo"}],` +
-		`"machines":` + migrationMachines + `,"pending_browsers":[]}`
+		`"machines":` + migrationMachines + `}`
 	migratedMachines = `{"machine_id":"m-fresh","state":"not_joined"},{"machine_id":"m-joined","state":"joined"},` + serverHostNotJoined
 )
 
@@ -1002,27 +925,8 @@ func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
 		ms := newMigrationStation(t)
 		owner := ms.signInDirect(t)
 		ms.finishMigration(t, owner)
-		if code, body := channelCall(t, ms.browser, "GET", "/api/channel/status", owner, ""); code != http.StatusOK || body != statusOf(false, migratedMachines, `[]`) {
-			t.Errorf("status: want 200 %s, got %d %s", statusOf(false, migratedMachines, `[]`), code, body)
-		}
-	})
-
-	t.Run("a browser waiting for approval is listed with its code for the Owner only", func(t *testing.T) {
-		st := passwordJoinStack(t)
-		loginForRecord(t, st)
-		_, r := pendingBrowser(t, st)
-		admin, err := st.api.mintAgentToken(seedMiraID, "", 3600)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range []struct{ name, token, pending string }{
-			{"owner", st.ownerToken(t), `[{"key_id":"` + r.reply.KeyID + `","label":"test browser","confirmation_code":"` + r.localCode + `"}]`},
-			{"admin agent", admin, `[]`},
-		} {
-			code, body := st.call(t, "GET", "/api/channel/status", c.token)
-			if want := statusOf(false, serverHostNotJoined, c.pending); code != http.StatusOK || body != want {
-				t.Errorf("%s: want 200 %s, got %d %s", c.name, want, code, body)
-			}
+		if code, body := channelCall(t, ms.browser, "GET", "/api/channel/status", owner, ""); code != http.StatusOK || body != statusOf(false, migratedMachines) {
+			t.Errorf("status: want 200 %s, got %d %s", statusOf(false, migratedMachines), code, body)
 		}
 	})
 }

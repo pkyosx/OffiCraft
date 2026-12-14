@@ -18,7 +18,7 @@
 //	check() -> Promise<true>
 //	stats() -> {dials, dial_errors, last_dial_ms, last_error}
 //	closeIdle() -> Promise<true>
-//	join(origin, password, code, label, publicSPKI Uint8Array) -> Promise<{key_id, status, server_public_key, confirmation_code}> (join_js.go)
+//	join(origin, password, code, label, publicSPKI Uint8Array) -> Promise<{key_id, status, server_public_key, token, expires_in}> (join_js.go)
 //
 // A rejected promise's Error carries `kind` (key_refused, server_key_mismatch,
 // unreachable) when the channel itself failed; see channelclient.FailureKind.

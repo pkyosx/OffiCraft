@@ -3403,7 +3403,6 @@ const mockChannelStatus: WireChannelStatus = {
   unmigrated_machines: [],
   unmigrated_members: [],
   machines: [],
-  pending_browsers: [],
 };
 
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
@@ -7244,40 +7243,6 @@ const mockApiImpl = {
 
   async enableChannelEnforce(): Promise<void> {
     mockChannelStatus.enforce = true;
-  },
-
-  async rejectChannelKey(keyId: string): Promise<ChannelStatusView> {
-    const at = mockChannelStatus.pending_browsers.findIndex((b) => b.key_id === keyId);
-    if (at < 0) {
-      throw mockApiError(
-        `http 404 for POST /api/channel/keys/${keyId}/reject`,
-        404,
-        `no channel client key ${keyId}`,
-      );
-    }
-    mockChannelStatus.pending_browsers.splice(at, 1);
-    return toChannelStatus(mockChannelStatus);
-  },
-
-  async approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView> {
-    const at = mockChannelStatus.pending_browsers.findIndex((b) => b.key_id === keyId);
-    const target = at < 0 ? undefined : mockChannelStatus.pending_browsers[at];
-    if (target && target.confirmation_code !== confirmationCode) {
-      throw mockApiError(
-        `http 409 for POST /api/channel/keys/${keyId}/approve`,
-        409,
-        "the confirmation code does not match this waiting browser; reload the list and compare again",
-      );
-    }
-    if (!target) {
-      throw mockApiError(
-        `http 409 for POST /api/channel/keys/${keyId}/approve`,
-        409,
-        "only a browser waiting for approval can be approved",
-      );
-    }
-    mockChannelStatus.pending_browsers.splice(at, 1);
-    return toChannelStatus(mockChannelStatus);
   },
 
   async registerBrowserChannelKey(): Promise<BrowserChannelKeyView> {

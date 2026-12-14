@@ -1551,17 +1551,12 @@
         "additionalProperties": false,
         "description": "Password join step 1 (`POST /api/channel/join/start`).",
         "properties": {
-          "commitment": {
-            "title": "Commitment",
-            "type": "string"
-          },
           "ke1": {
             "title": "Ke1",
             "type": "string"
           }
         },
         "required": [
-          "commitment",
           "ke1"
         ],
         "title": "ChannelJoinStartDTO",
@@ -1579,10 +1574,6 @@
             "title": "Ke2",
             "type": "string"
           },
-          "server_nonce": {
-            "title": "Server Nonce",
-            "type": "string"
-          },
           "server_public_key": {
             "title": "Server Public Key",
             "type": "string"
@@ -1591,7 +1582,6 @@
         "required": [
           "join_id",
           "ke2",
-          "server_nonce",
           "server_public_key"
         ],
         "title": "ChannelJoinStartResultDTO",
@@ -1637,41 +1627,6 @@
         "title": "ChannelJoinFinishResultDTO",
         "type": "object"
       },
-      "ChannelJoinStatusDTO": {
-        "additionalProperties": false,
-        "description": "A joining browser's own key status.",
-        "properties": {
-          "key_id": {
-            "title": "Key Id",
-            "type": "string"
-          },
-          "status": {
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "required": [
-          "key_id",
-          "status"
-        ],
-        "title": "ChannelJoinStatusDTO",
-        "type": "object"
-      },
-      "ChannelKeyApproveDTO": {
-        "additionalProperties": false,
-        "description": "Approve a waiting browser (`POST /api/channel/keys/{key_id}/approve`): the confirmation code the Owner compared.",
-        "properties": {
-          "confirmation_code": {
-            "title": "Confirmation Code",
-            "type": "string"
-          }
-        },
-        "required": [
-          "confirmation_code"
-        ],
-        "title": "ChannelKeyApproveDTO",
-        "type": "object"
-      },
       "ChannelKeyRegisterResultDTO": {
         "additionalProperties": false,
         "description": "The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.",
@@ -1700,39 +1655,6 @@
           "status"
         ],
         "title": "ChannelKeyRegisterResultDTO",
-        "type": "object"
-      },
-      "ChannelPendingBrowserDTO": {
-        "additionalProperties": false,
-        "description": "A browser that joined by password and waits for the Owner's approval on a device that has already joined.",
-        "properties": {
-          "key_id": {
-            "title": "Key Id",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "confirmation_code": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The six-digit code the new browser shows; the Owner compares the two before approving.",
-            "title": "Confirmation Code"
-          }
-        },
-        "required": [
-          "key_id",
-          "label",
-          "confirmation_code"
-        ],
-        "title": "ChannelPendingBrowserDTO",
         "type": "object"
       },
       "ChannelUnmigratedMachineDTO": {
@@ -1859,14 +1781,6 @@
             },
             "title": "Machines",
             "type": "array"
-          },
-          "pending_browsers": {
-            "description": "Browsers waiting for approval (password join). Filled for the Owner only.",
-            "items": {
-              "$ref": "#/components/schemas/ChannelPendingBrowserDTO"
-            },
-            "title": "Pending Browsers",
-            "type": "array"
           }
         },
         "required": [
@@ -1875,8 +1789,7 @@
           "migration_complete",
           "unmigrated_machines",
           "unmigrated_members",
-          "machines",
-          "pending_browsers"
+          "machines"
         ],
         "title": "ChannelStatusDTO",
         "type": "object"
@@ -19809,7 +19722,7 @@
       },
     "/api/channel/status": {
       "get": {
-        "description": "- Owner and admin agents can read it; `pending_browsers` is filled for the Owner only (an admin agent gets an empty list), because it carries the confirmation codes.\n- `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.\n- `unmigrated_machines` and `unmigrated_members` list what keeps it false.",
+        "description": "- Owner and admin agents can read it.\n- `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.\n- `unmigrated_machines` and `unmigrated_members` list what keeps it false.",
         "operationId": "handle_channel_status_api_channel_status_get",
         "responses": {
           "200": {
@@ -19853,7 +19766,7 @@
             "description": "Server error (unified error envelope)."
           }
         },
-        "summary": "Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states, browsers waiting for approval.",
+        "summary": "Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states.",
         "x-mcp": {
           "include": false
         }
@@ -19965,7 +19878,7 @@
     },
     "/api/channel/join/start": {
       "post": {
-        "description": "- Public, and one of the two entries a direct request may reach in enforce mode. Step 1 of the password join for a browser that has not joined (OPAQUE, `bytemare/opaque` default configuration with the context `officraft-join-v1`).\n- Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent), and `commitment`, base64 of SHA-256 over a domain label, a fresh 32-byte browser nonce and the browser's public key (DER SubjectPublicKeyInfo), each length-prefixed. It fixes the browser key before the station's key and nonce are seen.\n- Answers `join_id` (valid 2 minutes, single use), `ke2`, `server_public_key` (DER SubjectPublicKeyInfo, the key to pin) and `server_nonce` (32 random bytes), all base64.\n- A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.\n- 409 while no OPAQUE record exists (the Owner has not signed in with the password since upgrading), or while 3 browsers already wait for approval (`finish` refuses the same way); 503 when the channel is off.",
+        "description": "- Public, and one of the two entries a direct request may reach in enforce mode. Step 1 of the password join for a browser that has not joined (OPAQUE, `bytemare/opaque` default configuration with the context `officraft-join-v1`).\n- Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent).\n- Answers `join_id` (valid 2 minutes, single use), `ke2` and `server_public_key` (DER SubjectPublicKeyInfo, the key to pin), all base64.\n- A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.\n- 409 while no OPAQUE record exists (the Owner has not signed in with the password since upgrading); 503 when the channel is off.",
         "operationId": "handle_channel_join_start_api_channel_join_start_post",
         "requestBody": {
           "content": {
@@ -20027,7 +19940,7 @@
     },
     "/api/channel/join/finish": {
       "post": {
-        "description": "- Public, and one of the two entries a direct request may reach in enforce mode. Step 2 of the password join.\n- Body: `join_id`, `ke3` (base64 OPAQUE KE3) and `sealed` (base64 AES-256-GCM under a key derived from the OPAQUE session secret and a hash of KE1, the commitment, KE2, the server public key and the server nonce) holding the 2FA code, a label, the browser's public key and the browser nonce. The nonce and key must open the commitment sent to start.\n- On success the browser key is stored with status `pending` and the answer `sealed` holds the key id, the status, the server identity public key (the same as in the start answer; the browser fails the join otherwise) and the confirmation code, derived from the session secret, that hash, both nonces and both public keys.\n- Any failure (wrong password, altered message, commitment not opened, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor.",
+        "description": "- Public, and one of the two entries a direct request may reach in enforce mode. Step 2 of the password join.\n- Body: `join_id`, `ke3` (base64 OPAQUE KE3) and `sealed` (base64 AES-256-GCM under a key derived from the OPAQUE session secret and a hash of KE1, KE2 and the server public key) holding the 2FA code, a label and the browser's public key.\n- On success the browser key is stored with status `active` and the browser is signed in: the answer `sealed` holds the key id, the status, the server identity public key (the same as in the start answer; the browser fails the join otherwise), `token`, a fresh owner token, and `expires_in`, its lifetime in seconds. Only that browser can open it.\n- Any failure (wrong password, altered message, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor. A key already registered (for example one revoked by `ocserverd channel-browser-reset`) is a 409.",
         "operationId": "handle_channel_join_finish_api_channel_join_finish_post",
         "requestBody": {
           "content": {
@@ -20081,193 +19994,7 @@
             "description": "Server error (unified error envelope)."
           }
         },
-        "summary": "Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key out.",
-        "x-mcp": {
-          "include": false
-        }
-      }
-    },
-    "/api/channel/join/status": {
-      "get": {
-        "description": "- Only through the encrypted channel, with the browser key that joined; no login. The only request a `pending` browser key may make inside the channel.\n- Answers the key's own `key_id` and `status` (`pending`, `active`, `revoked`). A key that was rejected can no longer open the channel at all.",
-        "operationId": "handle_channel_join_status_api_channel_join_status_get",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelJoinStatusDTO"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Validation error (unified error envelope)."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Client error (unified error envelope)."
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Server error (unified error envelope)."
-          }
-        },
-        "summary": "This browser's join status (through the channel).",
-        "x-mcp": {
-          "include": false
-        }
-      }
-    },
-    "/api/channel/keys/{key_id}/reject": {
-      "post": {
-        "description": "- Owner only, not an MCP tool.\n- Rejects a browser key waiting with status `pending` (password join): it is marked `revoked`, so that browser cannot open the channel; to try again it joins again from the start.\n- Only a pending browser key can be rejected: any other key (a joined browser, a machine) is a 409, and an unknown `key_id` is a 404. Answers the channel status.",
-        "operationId": "handle_channel_key_reject_api_channel_keys_key_id_reject_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "key_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelStatusDTO"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Validation error (unified error envelope)."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Client error (unified error envelope)."
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Server error (unified error envelope)."
-          }
-        },
-        "summary": "Reject a browser waiting to join.",
-        "x-mcp": {
-          "include": false
-        }
-      }
-    },
-    "/api/channel/keys/{key_id}/approve": {
-      "post": {
-        "description": "- Owner only, through the encrypted channel only, not an MCP tool.\n- Approves a browser key waiting with status `pending` (password join): it becomes `active`. Body: `confirmation_code`, the code shown for this key, after comparing it with the new browser's screen. A browser not approved within 15 minutes is removed (it leaves the list, cannot open the channel and cannot be approved).\n- To reject, use `POST /api/channel/keys/{key_id}/reject`.\n- 409 from a direct connection, for a key that is not a pending browser key, or when `confirmation_code` is not this key's code; 404 for an unknown key. Answers the channel status.",
-        "operationId": "handle_channel_key_approve_api_channel_keys_key_id_approve_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "key_id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChannelKeyApproveDTO"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChannelStatusDTO"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Validation error (unified error envelope)."
-          },
-          "4XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Client error (unified error envelope)."
-          },
-          "5XX": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
-                }
-              }
-            },
-            "description": "Server error (unified error envelope)."
-          }
-        },
-        "summary": "Approve a browser waiting to join.",
+        "summary": "Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key and owner token out.",
         "x-mcp": {
           "include": false
         }

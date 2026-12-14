@@ -2785,25 +2785,6 @@ export const httpApi: Api = {
     setToken(wire.token);
   },
 
-  async rejectChannelKey(keyId: string): Promise<ChannelStatusView> {
-    const wire = unwrap(
-      await client.POST("/api/channel/keys/{key_id}/reject", {
-        params: { path: { key_id: keyId } },
-      }),
-    );
-    return toChannelStatus(wire);
-  },
-
-  async approveChannelKey(keyId: string, confirmationCode: string): Promise<ChannelStatusView> {
-    const wire = unwrap(
-      await client.POST("/api/channel/keys/{key_id}/approve", {
-        params: { path: { key_id: keyId } },
-        body: { confirmation_code: confirmationCode },
-      }),
-    );
-    return toChannelStatus(wire);
-  },
-
   async registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView> {
     const wire = unwrap(
       await client.POST("/api/channel/browser-key", { body: { public_key: publicKey, label } }),

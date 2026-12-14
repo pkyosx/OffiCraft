@@ -11,7 +11,7 @@ CREATE TABLE channel_client_key (
     -- the warden member id for a machine key; NULL for a browser.
     machine_id    TEXT,
     label         TEXT NOT NULL DEFAULT '',
-    status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pending', 'revoked')),
+    status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked')),
     created_ts    REAL NOT NULL DEFAULT 0.0,
     last_seen_ts  REAL
 );

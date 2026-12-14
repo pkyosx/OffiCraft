@@ -1442,27 +1442,14 @@ type ChannelJoinFinishResultDTO struct {
 
 // ChannelJoinStartDTO Password join step 1 (`POST /api/channel/join/start`).
 type ChannelJoinStartDTO struct {
-	Commitment string `json:"commitment"`
-	Ke1        string `json:"ke1"`
+	Ke1 string `json:"ke1"`
 }
 
 // ChannelJoinStartResultDTO Password join step 1 answer.
 type ChannelJoinStartResultDTO struct {
 	JoinId          string `json:"join_id"`
 	Ke2             string `json:"ke2"`
-	ServerNonce     string `json:"server_nonce"`
 	ServerPublicKey string `json:"server_public_key"`
-}
-
-// ChannelJoinStatusDTO A joining browser's own key status.
-type ChannelJoinStatusDTO struct {
-	KeyId  string `json:"key_id"`
-	Status string `json:"status"`
-}
-
-// ChannelKeyApproveDTO Approve a waiting browser (`POST /api/channel/keys/{key_id}/approve`): the confirmation code the Owner compared.
-type ChannelKeyApproveDTO struct {
-	ConfirmationCode string `json:"confirmation_code"`
 }
 
 // ChannelKeyRegisterDTO A machine's channel client key registration (`POST /api/machines/channel-key`).
@@ -1505,14 +1492,6 @@ type ChannelMigrationAskResultDTO struct {
 	Outcome string `json:"outcome"`
 }
 
-// ChannelPendingBrowserDTO A browser that joined by password and waits for the Owner's approval on a device that has already joined.
-type ChannelPendingBrowserDTO struct {
-	// ConfirmationCode The six-digit code the new browser shows; the Owner compares the two before approving.
-	ConfirmationCode *string `json:"confirmation_code"`
-	KeyId            string  `json:"key_id"`
-	Label            string  `json:"label"`
-}
-
 // ChannelStatusDTO The encrypted channel as the console shows it under Account security.
 type ChannelStatusDTO struct {
 	// ChannelAvailable false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.
@@ -1525,10 +1504,7 @@ type ChannelStatusDTO struct {
 	Machines []ChannelMachineStateDTO `json:"machines"`
 
 	// MigrationComplete true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires.
-	MigrationComplete bool `json:"migration_complete"`
-
-	// PendingBrowsers Browsers waiting for approval (password join). Filled for the Owner only.
-	PendingBrowsers    []ChannelPendingBrowserDTO    `json:"pending_browsers"`
+	MigrationComplete  bool                          `json:"migration_complete"`
 	UnmigratedMachines []ChannelUnmigratedMachineDTO `json:"unmigrated_machines"`
 
 	// UnmigratedMembers Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect.
@@ -6489,9 +6465,6 @@ type HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody = ChannelJoi
 // HandleChannelJoinStartApiChannelJoinStartPostJSONRequestBody defines body for HandleChannelJoinStartApiChannelJoinStartPost for application/json ContentType.
 type HandleChannelJoinStartApiChannelJoinStartPostJSONRequestBody = ChannelJoinStartDTO
 
-// HandleChannelKeyApproveApiChannelKeysKeyIdApprovePostJSONRequestBody defines body for HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost for application/json ContentType.
-type HandleChannelKeyApproveApiChannelKeysKeyIdApprovePostJSONRequestBody = ChannelKeyApproveDTO
-
 // HandleChannelMemberCredentialApiChannelMemberCredentialPostJSONRequestBody defines body for HandleChannelMemberCredentialApiChannelMemberCredentialPost for application/json ContentType.
 type HandleChannelMemberCredentialApiChannelMemberCredentialPostJSONRequestBody = ChannelMemberCredentialDTO
 
@@ -7027,21 +7000,12 @@ type ServerInterface interface {
 	// Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.
 	// (POST /api/channel/enforce)
 	HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWriter, r *http.Request)
-	// Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key out.
+	// Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key and owner token out.
 	// (POST /api/channel/join/finish)
 	HandleChannelJoinFinishApiChannelJoinFinishPost(w http.ResponseWriter, r *http.Request)
 	// Password join, step 1: OPAQUE KE1 in, KE2 out.
 	// (POST /api/channel/join/start)
 	HandleChannelJoinStartApiChannelJoinStartPost(w http.ResponseWriter, r *http.Request)
-	// This browser's join status (through the channel).
-	// (GET /api/channel/join/status)
-	HandleChannelJoinStatusApiChannelJoinStatusGet(w http.ResponseWriter, r *http.Request)
-	// Approve a browser waiting to join.
-	// (POST /api/channel/keys/{key_id}/approve)
-	HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w http.ResponseWriter, r *http.Request, keyId string)
-	// Reject a browser waiting to join.
-	// (POST /api/channel/keys/{key_id}/reject)
-	HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w http.ResponseWriter, r *http.Request, keyId string)
 	// Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).
 	// (POST /api/channel/machine-credential)
 	HandleChannelMachineCredentialApiChannelMachineCredentialPost(w http.ResponseWriter, r *http.Request)
@@ -7051,7 +7015,7 @@ type ServerInterface interface {
 	// Ask the assistant to help finish the move to the encrypted channel (owner only).
 	// (POST /api/channel/migration/ask-assistant)
 	HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost(w http.ResponseWriter, r *http.Request)
-	// Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states, browsers waiting for approval.
+	// Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states.
 	// (GET /api/channel/status)
 	HandleChannelStatusApiChannelStatusGet(w http.ResponseWriter, r *http.Request)
 	// List the chat stream (?with=<id>&limit=<n>; oldest→newest). Answers an OBJECT {messages, next_cursor}, never a bare array: next_cursor is opaque, send it back as cursor= for the next page, and its ABSENCE — not a short page — is the only 'nothing more' signal. Your unread backfill: unread=true returns the OLDEST unread addressed to you, judged against the per-sender watermark, and still marks nothing read. Narrow either side with sender= / recipient=. Search one line's messages with with=<id>&q=<text>: bodies, plus a reply card's question and answer (ASCII letters in any case; pages with cursor like the plain listing). Window by message id: start_id walks TOWARDS THE NEWEST, end_id TOWARDS THE OLDEST, both inclusive. The older before_ts + before_id cursor still works but is deprecated. Re-read specific messages by id: ids=<id>&ids=<id>. THIS ROUTE NEVER MARKS ANYTHING READ (T-48) — to mark a conversation read, call mark_read explicitly.
@@ -8473,72 +8437,6 @@ func (siw *ServerInterfaceWrapper) HandleChannelJoinStartApiChannelJoinStartPost
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleChannelJoinStartApiChannelJoinStartPost(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// HandleChannelJoinStatusApiChannelJoinStatusGet operation middleware
-func (siw *ServerInterfaceWrapper) HandleChannelJoinStatusApiChannelJoinStatusGet(w http.ResponseWriter, r *http.Request) {
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleChannelJoinStatusApiChannelJoinStatusGet(w, r)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost operation middleware
-func (siw *ServerInterfaceWrapper) HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "key_id" -------------
-	var keyId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "key_id", r.PathValue("key_id"), &keyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost(w, r, keyId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
-// HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost operation middleware
-func (siw *ServerInterfaceWrapper) HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "key_id" -------------
-	var keyId string
-
-	err = runtime.BindStyledParameterWithOptions("simple", "key_id", r.PathValue("key_id"), &keyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "key_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost(w, r, keyId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14403,9 +14301,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/enforce", wrapper.HandleChannelEnforceApiChannelEnforcePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/finish", wrapper.HandleChannelJoinFinishApiChannelJoinFinishPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/start", wrapper.HandleChannelJoinStartApiChannelJoinStartPost)
-	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/channel/join/status", wrapper.HandleChannelJoinStatusApiChannelJoinStatusGet)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/approve", wrapper.HandleChannelKeyApproveApiChannelKeysKeyIdApprovePost)
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/keys/{key_id}/reject", wrapper.HandleChannelKeyRejectApiChannelKeysKeyIdRejectPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/machine-credential", wrapper.HandleChannelMachineCredentialApiChannelMachineCredentialPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/member-credential", wrapper.HandleChannelMemberCredentialApiChannelMemberCredentialPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/migration/ask-assistant", wrapper.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost)

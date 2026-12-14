@@ -1430,18 +1430,6 @@ MATRIX: dict[str, Route] = {
     # revoke every credential this harness holds.
     "POST /api/channel/enforce": Route(requires="owner", overrides={"owner": 409}),
     "POST /api/channel/migration/ask-assistant": Route(requires="owner"),
-    "POST /api/channel/keys/{key_id}/reject": Route(
-        requires="owner",
-        path="/api/channel/keys/ck-no-such-key/reject",
-        overrides={"owner": 404},
-    ),
-    # Owner and channel-only: the owner face is a DIRECT request, refused 409
-    # before the key is looked up.
-    "POST /api/channel/keys/{key_id}/approve": Route(
-        requires="owner",
-        path="/api/channel/keys/ck-no-such-key/approve",
-        overrides={"owner": 409},
-    ),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(
         # DEGRADED positive faces: unknown machine id → 404 (resolve runs
         # AFTER the admin_agent choke, BEFORE the host subprocess) — never
@@ -2470,12 +2458,6 @@ DEGRADED: dict[str, str] = {
         "the key rotation and the direct-request refusal are pinned in the server "
         "unit tests (channel_enforce_test.go)."
     ),
-    "POST /api/channel/keys/{key_id}/reject": (
-        "owner face probed with an unknown key id (404): a key to reject is a "
-        "browser waiting for approval, which only a password join through the "
-        "encrypted channel creates. The rejection is pinned in "
-        "channel_enforce_test.go."
-    ),
     "DELETE /api/auth/passkeys/{passkey_id}": (
         "owner face probed with an unknown passkey id (404): registering one "
         "needs a WebAuthn authenticator. The delete and its effect on sign-in "
@@ -2712,12 +2694,10 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # (channel_gateway_test.go): a black-box client would need WebSocket
     # framing and TLS over it, which httpx does not do.
     "GET /api/channel": ("/api/channel", 426),
-    # Password join (OPAQUE): an empty body is a 422 before any OPAQUE work; the
-    # status poll answers 409 to a direct request. The protocol is pinned in the
-    # Go tests (channel_join_test.go).
+    # Password join (OPAQUE): an empty body is a 422 before any OPAQUE work. The
+    # protocol is pinned in the Go tests (channel_join_test.go).
     "POST /api/channel/join/start": ("/api/channel/join/start", 422),
     "POST /api/channel/join/finish": ("/api/channel/join/finish", 422),
-    "GET /api/channel/join/status": ("/api/channel/join/status", 409),
     # credential issue authenticated by the channel's client key, not a bearer:
     # a direct request is refused 409 whatever it carries. The channel-side
     # faces are pinned in channel_credentials_test.go.

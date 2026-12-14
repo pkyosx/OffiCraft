@@ -4139,23 +4139,11 @@ SKIPPED_HAPPY: dict[str, str] = {
         "every credential the harness holds; pinned in channel_enforce_test.go."
     ),
     "POST /api/channel/join/start": (
-        "OPAQUE messages made from the password by a client library, then a "
-        "browser key waiting for approval; pinned in channel_join_test.go."
+        "OPAQUE messages made from the password by a client library; pinned in "
+        "channel_join_test.go."
     ),
     "POST /api/channel/join/finish": (
         "needs a live OPAQUE session from join/start; pinned in channel_join_test.go."
-    ),
-    "GET /api/channel/join/status": (
-        "only through the encrypted channel with a joined browser key, which httpx "
-        "cannot open; pinned in channel_join_test.go."
-    ),
-    "POST /api/channel/keys/{key_id}/approve": (
-        "only through the encrypted channel with a pending browser key to approve; "
-        "pinned in channel_join_test.go."
-    ),
-    "POST /api/channel/keys/{key_id}/reject": (
-        "needs a browser key waiting for approval, which only a password join "
-        "through the encrypted channel creates; pinned in channel_enforce_test.go."
     ),
     "POST /api/machines/channel-join": (
         "redeemed only inside a join connection of the encrypted channel "

@@ -1,9 +1,8 @@
 {
   "_note": "Password-join vectors, browser half: a join by frontend/channelwasm/joinproto with fixed randomness against station.json's record and the key material both halves derive from fixed strings. Its station answers KE1 with the fixed KE2 inputs both halves write out (vectorKE2Options / joinVectorKE2Options). Written after station.json by OC_WRITE_JOIN_VECTORS=1 go test -run TestJoinVectors ./joinproto/ in frontend/channelwasm. server/ocserverd answers ke1 with its own OPAQUE server and those inputs, must produce ke2 byte for byte, accept ke3 and arrive at session, then opens c2s with its own session, transcript and keys.",
-  "ke1": "IjWDAgvcV1P97LN3EWn1oXfWxohUFgJkPg+xhBlPnkIS9KRlTvor0R46npfi4jDh7mNazKih4tdnZmPz1BVyR+CADN66Gne63PMYb6U5YC2nCrIYzeoNqm0kc6NEep1O",
-  "commitment": "SEaAbsobJMYzCk2ftNcD1Ah/Zz+bdAmGrFOg0xQIK5s=",
-  "ke2": "3s/UPZd5lrXLAzk4fVLZRUAXkwFES+IzzIZsdm8IZD8FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBedolHlgdqsHQgVA59GLUJuS+ruU3/uw8O4Vrx11LMqTIkzIlYBOF/2vBQGf6fiEeHH2pt6TZQ+eI4/P0UK2dYxaL9+Az8u8DwX2GMHqzvWp3UQmyPrk8rhsLL23msYay+X8tqIG9WSZ1tXGi/vYJPfyhPbj5XppHtep3FDCqtTRBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBga6XL3lQ8E6MlJPUr/xaZvAL/WJmvHpi8gvQlqglLOVHur0UK9W3BuvX+gfjwcozeKBpWsUHauPwwPDIwnXNxoTxmvNI6F2mWGWgqlBWXo+Gv6d9GAzJjL5kJBjZrG7jcE=",
-  "ke3": "ld6q6V5X25xUJ6Fp/ww2WUawGwywYCi7BunuwZaQw1Jue90OKX6a5fzPrqydHuWm7MyFs40HPyIu8YRjUcEj3w==",
-  "session": "g+T4XWpA4aJFO1fr3Ar83k4JDjjYdeHvtsGq0OqxmCmUFagQMx+LSPlUov6KN+lC/4zOxwW1frgLAO2mbumszA==",
-  "c2s": "bf7ChCV6gs8ojNpX2DJ2Qrl2wyHpu/cYfunZPB2Iv63/RKnCUxLLgzW2HoabhLQOwYrIWKyuDKRWk3icn/FHhyiaQW0b1wL883AyZ/iq80gQRFPSjUgJYHXuzCKlWN4mjOd4hlK/FLS9LnX3qxAPiQKifIWeYoD33PLtzDkM39M2wXIY/F8lwmKJHqcROWfzCDtx1GvT/Is07dea"
+  "ke1": "JocjK5f/dB9weHyCJmacyrcCKgihyF3+AJS+/0THYCoM2HJ01nCEyq8ODTbISW23/vVf4OEldQqmCNXiD/wtEnTxZ7Q5feoSaL6X+XRlmGxU5izUsasEdYEYaKfVVApC",
+  "ke2": "Es8YRVXzZ9J4/7c6wXNXnb/C8EypVh3AaB8sNQxz+C0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQAWIBIYytbN03gebs1luz9m90VvbOgy3o8sR7+d5kTUgVhHTX8W87HizclXDJ6XvjUhNPpbNUXRfHyGMoenx3ioi36uwEjU2Ypi4pMIBLFcF4OfVzyFDKZAmGV8Q7SIapQPEGcPbdg/wrtsKipMO9uT8D5MjokeqWsUhHw54bIRBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBga6XL3lQ8E6MlJPUr/xaZvAL/WJmvHpi8gvQlqglLOVHk0YonkZGmgwUATEhtkesH+072iz31lEEAXXODXnSN4zx0jrU3uRCN/kAq0m1cypwpXGO43a9bPbX1b7lBIylHE=",
+  "ke3": "LqCkT48KjVfhed4ht8rGNUBvgMEsh8YgLbgEv1qB9JhJeEeJggebWjQQjY1vekNPBCDhjrlkRzGCIk2W+BCjFQ==",
+  "session": "xn7qRVunJPPVCtXMHvahXw7OjirGYamDWtrk3J3R0gaLdic/gFVnRCdcG9l5ffLVWhCita2E0wENNX7iGePuWQ==",
+  "c2s": "AAPut79BRvsM4bFG+cgXSGOWLYjdbEj56PtA8aPRgmsxacarhQ2f2P2GSLNFBgyYeArj4Jf7VbO+2keOn+/NEsJJCoNDMv2Rfku0lF6c0z6rALdiUR9DXiqZvVx6lo9V2aKKNNQ="
 }
