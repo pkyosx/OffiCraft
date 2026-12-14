@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useI18n, type Language } from "../i18n";
 import { api } from "../api";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
+import { passwordMustNotGoDirect } from "../channel/browserChannel";
 import { LoginBrand } from "./BrandLogo";
 import "./login.css";
 
@@ -69,6 +70,10 @@ export function FirstRunPage({
     }
     setBusy(true);
     setError("");
+    if (await passwordMustNotGoDirect()) {
+      window.location.reload();
+      return;
+    }
     try {
       await api.activate(claimToken.trim(), password, chosen);
       onSuccess();

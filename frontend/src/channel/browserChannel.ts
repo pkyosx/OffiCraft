@@ -9,7 +9,7 @@
 import { api, USE_MOCK } from "../api";
 import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
 import { restartSseDownlink } from "../api/http";
-import { setCredentialRoute } from "./channelCredential";
+import { credentialRoute, setCredentialRoute } from "./channelCredential";
 
 // Shared with public/sw.js; change both together.
 const DB_NAME = "officraft-channel";
@@ -305,6 +305,17 @@ export async function stationSaysChannelOnly(): Promise<boolean | null> {
   } catch {
     return null;
   }
+}
+
+/** A sign-in or first-run form on a page loaded before enforce mode turned on
+ * would send the password on the direct connection: the server refuses the
+ * sign-in only after the password has left, and takes a first-run activation.
+ * True: the caller reloads instead, and the guard shows the join page. A shell
+ * that cannot be read lets the password go, as before: a station with enforce
+ * mode off must still be reachable. */
+export async function passwordMustNotGoDirect(): Promise<boolean> {
+  if (USE_MOCK || credentialRoute() !== "direct") return false;
+  return pageSaysChannelOnly() || (await stationSaysChannelOnly()) === true;
 }
 
 const ENFORCE_NOT_JOINED: ChannelGuardResult = { kind: "blocked", reason: "enforce-not-joined", detail: "" };

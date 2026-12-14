@@ -1,0 +1,161 @@
+// A sign-in or first-run page loaded before enforce mode turned on still shows
+// its form. A password typed there must not go out on the direct connection:
+// the page reloads instead, and the guard decides again.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, waitFor } from "@testing-library/react";
+import { I18nProvider } from "../i18n";
+import { zh } from "../i18n/locales/zh";
+import { ApiError } from "../api/errors";
+import { codeForStatus } from "../api/errorCodes";
+import { setCredentialRoute } from "../channel/channelCredential";
+
+const api = vi.hoisted(() => ({
+  activate: vi.fn(),
+  getAuthStatus: vi.fn(),
+}));
+vi.mock("../api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api")>()),
+  USE_MOCK: false,
+  // A sign-in makes the display providers read the station; they never answer here.
+  api: new Proxy(api, {
+    get: (t, k: string) =>
+      k in t
+        ? t[k as keyof typeof t]
+        : k.startsWith("subscribe")
+          ? () => () => undefined
+          : () => new Promise(() => undefined),
+  }),
+}));
+
+const { LoginPage } = await import("./LoginPage");
+const { FirstRunPage } = await import("./FirstRunPage");
+const { AuthGate } = await import("../AuthGate");
+
+type Shell = "channel-only" | "not-channel-only" | "unreadable";
+let shell: Shell;
+let sent: string[];
+let reload: ReturnType<typeof vi.fn>;
+const realLocation = window.location;
+
+beforeEach(() => {
+  sent = [];
+  shell = "not-channel-only";
+  api.activate.mockReset().mockResolvedValue(undefined);
+  api.getAuthStatus.mockReset();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string) => {
+      sent.push(input);
+      if (input === "/") {
+        if (shell === "unreadable") throw new TypeError("network error");
+        const mark = shell === "channel-only" ? "1" : "0";
+        return new Response(`<html><head><meta name="oc-channel-only" content="${mark}" /></head></html>`, {
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      return new Response(JSON.stringify({ token: "minted" }), { headers: { "Content-Type": "application/json" } });
+    }),
+  );
+  reload = vi.fn();
+  Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+});
+
+afterEach(() => {
+  Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  document.head.querySelector('meta[name="oc-channel-only"]')?.remove();
+  setCredentialRoute("direct");
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+async function signIn() {
+  const utils = render(
+    <I18nProvider>
+      <LoginPage onSuccess={() => undefined} />
+    </I18nProvider>,
+  );
+  fireEvent.change(utils.getByPlaceholderText(zh.login.passwordPlaceholder), { target: { value: "the-password" } });
+  fireEvent.click(utils.getByRole("button", { name: zh.login.submit }));
+}
+
+function fillFirstRun(utils: ReturnType<typeof render>) {
+  fireEvent.click(utils.getByRole("button", { name: "繁體中文" }));
+  fireEvent.change(utils.getByLabelText(zh.firstRun.claimPlaceholder), { target: { value: "claim-code" } });
+  fireEvent.change(utils.getByLabelText(zh.firstRun.passwordPlaceholder), { target: { value: "the-password" } });
+  fireEvent.change(utils.getByLabelText(zh.firstRun.confirmPlaceholder), { target: { value: "the-password" } });
+  fireEvent.click(utils.getByRole("button", { name: zh.firstRun.submit }));
+}
+
+async function activate() {
+  fillFirstRun(
+    render(
+      <I18nProvider>
+        <FirstRunPage onSuccess={() => undefined} onGotoLogin={() => undefined} />
+      </I18nProvider>,
+    ),
+  );
+}
+
+describe("the sign-in form", () => {
+  it("the station now takes only the channel: no password is sent, the page reloads", async () => {
+    shell = "channel-only";
+    await signIn();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sent).toEqual(["/"]);
+  });
+
+  it("the page's own mark already says channel-only: reloads without asking the station", async () => {
+    document.head.insertAdjacentHTML("beforeend", '<meta name="oc-channel-only" content="1" />');
+    await signIn();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(sent).toEqual([]);
+  });
+
+  it.each<Shell>(["not-channel-only", "unreadable"])("station shell %s: signs in as before", async (s) => {
+    shell = s;
+    await signIn();
+    await waitFor(() => expect(sent).toEqual(["/", "/api/login"]));
+    expect(localStorage.getItem("oc_token")).toBe("minted");
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("a joined browser's page goes through the worker: no check, signs in", async () => {
+    setCredentialRoute("worker");
+    shell = "channel-only";
+    await signIn();
+    await waitFor(() => expect(sent).toEqual(["/api/login"]));
+    expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("the first-run form", () => {
+  it("the station now takes only the channel: the claim and password are not sent, the page reloads", async () => {
+    shell = "channel-only";
+    await activate();
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(api.activate).not.toHaveBeenCalled();
+  });
+
+  it.each<Shell>(["not-channel-only", "unreadable"])("station shell %s: activates as before", async (s) => {
+    shell = s;
+    await activate();
+    await waitFor(() => expect(api.activate).toHaveBeenCalledWith("claim-code", "the-password", "zh"));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("\"go to sign-in\" after a password was already set reloads instead of showing the sign-in form", async () => {
+    api.getAuthStatus.mockResolvedValue({ passwordSet: false, displayLanguage: "", mfaRequired: false, passkeyLoginAvailable: false });
+    api.activate.mockRejectedValue(new ApiError("http 409 for POST /api/auth/activate", 409, codeForStatus(409), ""));
+    const utils = render(
+      <I18nProvider>
+        <AuthGate />
+      </I18nProvider>,
+    );
+    await waitFor(() => expect(utils.getByRole("button", { name: "繁體中文" })).toBeTruthy());
+    fillFirstRun(utils);
+    fireEvent.click(await utils.findByRole("button", { name: zh.firstRun.gotoLogin }));
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(utils.queryByPlaceholderText(zh.login.passwordPlaceholder)).toBeNull();
+  });
+});

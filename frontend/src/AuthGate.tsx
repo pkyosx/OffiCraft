@@ -155,7 +155,9 @@ export function AuthGate({ authed }: { authed?: ReactNode } = {}) {
     return (
       <FirstRunPage
         onSuccess={() => setWall("app")}
-        onGotoLogin={() => setWall("login")}
+        // A reload, not the login wall: this page's channel-only mark may
+        // predate enforce mode, and the guard has to decide again.
+        onGotoLogin={() => window.location.reload()}
       />
     );
   }
