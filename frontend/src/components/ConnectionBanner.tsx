@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { api, type SseConnectionState } from "../api";
+import { reloadForChannelNeeded, subscribeReloadForChannel } from "../channel/browserChannel";
 import { useI18n } from "../i18n";
 import "./status-banner.css";
 
@@ -66,7 +67,12 @@ export function ConnectionBanner(): JSX.Element | null {
     return () => clearTimeout(timer);
   }, [state]);
 
-  if (!showing) return null;
+  // A tab waiting to reload into the encrypted channel does not reconnect until
+  // it reloads; its own bar says so, and "reconnecting automatically" would not
+  // be true.
+  const reloadForChannel = useSyncExternalStore(subscribeReloadForChannel, reloadForChannelNeeded);
+
+  if (!showing || reloadForChannel) return null;
 
   return (
     <div
