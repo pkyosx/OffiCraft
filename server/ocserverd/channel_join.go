@@ -274,32 +274,39 @@ func (s *apiServer) storeOpaqueRecord(password, phc string) {
 	}
 }
 
-func (j *channelJoinState) put(id string, sess *channelJoinSession) bool {
+// put also answers how many sessions it found expired unused: each is a join
+// that was started and never finished (join_alert.go).
+func (j *channelJoinState) put(id string, sess *channelJoinSession) (ok bool, expired int) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
 	for k, v := range j.sessions {
 		if now.After(v.expires) {
 			delete(j.sessions, k)
+			expired++
 		}
 	}
 	if len(j.sessions) >= channelJoinMaxPending {
-		return false
+		return false, expired
 	}
 	j.sessions[id] = sess
-	return true
+	return true, expired
 }
 
-// take is single use: a replayed finish finds nothing.
-func (j *channelJoinState) take(id string) *channelJoinSession {
+// take is single use: a replayed finish finds nothing. expired: the session
+// existed but had run out, so it ends as an unfinished join.
+func (j *channelJoinState) take(id string) (sess *channelJoinSession, expired bool) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	sess := j.sessions[id]
+	sess = j.sessions[id]
 	delete(j.sessions, id)
-	if sess == nil || time.Now().After(sess.expires) {
-		return nil
+	if sess == nil {
+		return nil, false
 	}
-	return sess
+	if time.Now().After(sess.expires) {
+		return nil, true
+	}
+	return sess, false
 }
 
 type channelJoinStartDTO struct {
@@ -390,10 +397,12 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	ke2Raw := ke2.Serialize()
 	serverSPKI := s.channelID.spki
 	id := "jn-" + newHexID(16)
-	if !s.channelJoin.put(id, &channelJoinSession{
+	stored, expired := s.channelJoin.put(id, &channelJoinSession{
 		out: out, transcript: joinTranscript(ke1Raw, ke2Raw, serverSPKI), serverSPKI: serverSPKI,
 		expires: time.Now().Add(channelJoinSessionTTL),
-	}) {
+	})
+	s.noteUnfinishedJoins(expired, time.Now())
+	if !stored {
 		writeThrottled(w, throttleBurstWait)
 		return
 	}
@@ -434,7 +443,19 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		s.holdFailureFloor(started)
 		writeError(w, http.StatusUnauthorized, channelJoinRefusedMsg)
 	}
-	sess := s.channelJoin.take(body.JoinID)
+	sess, expired := s.channelJoin.take(body.JoinID)
+	if expired {
+		s.noteUnfinishedJoins(1, time.Now())
+	}
+	// Every answer below but the success ends a started join unfinished.
+	finished := false
+	if sess != nil {
+		defer func() {
+			if !finished {
+				s.noteUnfinishedJoins(1, time.Now())
+			}
+		}()
+	}
 	ke3Raw, err1 := base64.StdEncoding.DecodeString(body.KE3)
 	sealed, err2 := base64.StdEncoding.DecodeString(body.Sealed)
 	if sess == nil || err1 != nil || err2 != nil {
@@ -500,5 +521,6 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		internalError(w, err)
 		return
 	}
+	finished = true
 	writeJSON(w, http.StatusOK, channelJoinFinishResultDTO{Sealed: base64.StdEncoding.EncodeToString(out)})
 }
