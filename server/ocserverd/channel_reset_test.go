@@ -103,7 +103,7 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 		js.turnOnThroughChannel(t, js.signInDirect(t))
 
 		want := "[ocserverd] channel-browser-reset: revoked 1 browser key(s) and 1 machine key(s); the password sign-in is unchanged\n" +
-			"[ocserverd] channel-browser-reset: every machine stays offline until it is installed again with a new install command (Monitor › Machines › Install)\n" +
+			"[ocserverd] channel-browser-reset: every machine stays offline until it is installed again with a new install command (Monitor › Machines, Install in the machine's menu, Reinstall while it is online)\n" +
 			"[ocserverd] channel-browser-reset: no channel key is left: if channel-identity.key is missing when the server starts, it makes a new identity key (move the old file away first if the key itself is the problem)\n" +
 			resetRestartLine + resetNoPasswordJoinLine
 		if out := js.hostReset(t, "--all"); out != want {

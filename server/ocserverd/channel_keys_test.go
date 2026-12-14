@@ -221,7 +221,7 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 		}
 	})
 
-	t.Run("a revoked key presented again is refused and the machine is marked", func(t *testing.T) {
+	t.Run("its own revoked key presented again is refused and the machine still reads revoked", func(t *testing.T) {
 		api := channelStack(t)
 		tok := putTestWarden(t, api, "m-box")
 		keyA := encodeTestPublicKey(t, testP256Key(t, 0x35).Public())
@@ -237,12 +237,12 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 			t.Fatalf("revoked key presented again: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 		}
 		wantLog := "[channel] REFUSED key registration for machine m-box: key " + "ec07384c3a254d02" + "… was revoked (a deleted machine's key, " +
-			"one a newer install replaced, or one reset on the server host) and is not reactivated. Machine marked.\n"
+			"one a newer install replaced, or one reset on the server host) and is not reactivated.\n"
 		if got := logs.String(); !strings.HasSuffix(got, wantLog) {
 			t.Errorf("log = %q, want it to end with %q", got, wantLog)
 		}
-		if state, err := api.dal.machineChannelState("m-box"); err != nil || state != "conflict" {
-			t.Errorf("m-box state: want conflict, got %q %v", state, err)
+		if state, err := api.dal.machineChannelState("m-box"); err != nil || state != channelMachineRevoked {
+			t.Errorf("m-box state: want revoked, got %q %v", state, err)
 		}
 		wantKeyStatus(t, api.dal, first.KeyID, channelKeyStatusRevoked)
 	})

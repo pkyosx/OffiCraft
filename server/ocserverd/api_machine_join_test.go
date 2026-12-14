@@ -362,8 +362,8 @@ func TestAMachineWithARevokedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	oldB := newTestP256Key(t)
 	kb := registerTestMachineKey(t, st.api, "m-b", oldB)
 
-	// m-a: its key was revoked, and its warden presents that key again: the
-	// machine turns red.
+	// m-a: its key was revoked, and its warden presents that key again: it
+	// stays red as revoked.
 	revokeTestChannelKey(t, st.api, ka.ID)
 	tokA, err := st.api.mintWardenToken(Member{ID: "m-a", Kind: KindWarden})
 	if err != nil {
@@ -372,8 +372,8 @@ func TestAMachineWithARevokedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	if code, body := registerChannelKey(t, st.api, tokA, `{"public_key":"`+encodeTestPublicKey(t, &oldA.PublicKey)+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
 		t.Fatalf("m-a's revoked key again: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
 	}
-	if s, _ := st.dal.machineChannelState("m-a"); s != "conflict" {
-		t.Fatalf("m-a state %q, want conflict", s)
+	if s, _ := st.dal.machineChannelState("m-a"); s != channelMachineRevoked {
+		t.Fatalf("m-a state %q, want revoked", s)
 	}
 	// m-b: two keys tried to register.
 	intruder := newTestP256Key(t)

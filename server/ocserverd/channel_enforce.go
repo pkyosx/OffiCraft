@@ -22,10 +22,10 @@ const (
 	// served to the browser could otherwise switch the protection off.
 	settingChannelEnforce = "transport.channel_enforce"
 	// Written by the first-run activation only, so a station upgraded from an
-	// earlier version never has it. While it stands, the first browser
-	// registration that finds the migration complete turns enforce mode on
-	// (api_channel_browser_key.go). Every turn-on and `channel-enforce off`
-	// delete it.
+	// earlier version never has it. While it stands and enforce mode is off,
+	// the first browser registration that finds the migration complete turns
+	// enforce mode on (api_channel_browser_key.go). `channel-enforce off`
+	// deletes it.
 	settingChannelAutoEnforce = "transport.channel_auto_enforce"
 	// Keys dropped from the token ring when enforce mode was turned on, kept so
 	// share links signed under them keep verifying.
@@ -88,7 +88,8 @@ func storedKeysJSON(keys []signingKey) (string, error) {
 // verifying would leave every leaked credential alive behind the switch.
 // The keys it retires are the stored ones (changeRing says why).
 // Already on: nothing is written and turnedOn is false, so a second press
-// signs no other session out.
+// signs no other session out. The first-run mark is left: with enforce on it
+// does nothing, and `off` removes it.
 func (k *keyring) enableChannelEnforce(d *DAL) (turnedOn bool, err error) {
 	key, err := newSigningKeyBytes()
 	if err != nil {
@@ -138,9 +139,6 @@ func (k *keyring) enableChannelEnforce(d *DAL) (turnedOn bool, err error) {
 			return err
 		}
 		if err := putSettingOn(tx, settingShareRetainedKeys, retainedJSON); err != nil {
-			return err
-		}
-		if err := deleteSettingOn(tx, settingChannelAutoEnforce); err != nil {
 			return err
 		}
 		return putSettingOn(tx, settingChannelEnforce, "true")
@@ -461,6 +459,13 @@ func (s *apiServer) channelStatus() (channelStatusDTO, error) {
 	}
 	out.MigrationComplete = mig.complete()
 	out.UnmigratedMachines, out.UnmigratedMembers, out.Machines = mig.machines, mig.members, mig.machineStates
+	if !out.Enforce {
+		pending, err := s.dal.GetSetting(settingChannelAutoEnforce)
+		if err != nil {
+			return out, err
+		}
+		out.AutoEnforcePending = pending != nil && *pending == "true"
+	}
 	return out, nil
 }
 
@@ -487,28 +492,36 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 			"or on the server host with `ocserverd channel-enforce on`: from a direct connection it would lock this browser out")
 		return
 	}
-	if !s.channelEnforceOn() {
-		mig, err := s.channelMigrationState()
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		if !mig.complete() {
-			writeError(w, http.StatusConflict, channelMigrationIncompleteMsg(mig))
-			return
-		}
-		if len(mig.unseenSinceStart) > 0 {
-			writeError(w, http.StatusConflict, channelUnseenSinceStartMsg(mig))
-			return
-		}
-		turnedOn, err := s.keys.enableChannelEnforce(s.dal)
-		if err != nil {
-			internalError(w, err)
-			return
-		}
-		if turnedOn && s.channelEnforce != nil {
-			s.channelEnforce.turnedOn()
-		}
+	// Already on: no token, since the caller's still verifies and one per press
+	// would renew an owner session without a password.
+	if s.channelEnforceOn() {
+		writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true})
+		return
+	}
+	mig, err := s.channelMigrationState()
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if !mig.complete() {
+		writeError(w, http.StatusConflict, channelMigrationIncompleteMsg(mig))
+		return
+	}
+	if len(mig.unseenSinceStart) > 0 {
+		writeError(w, http.StatusConflict, channelUnseenSinceStartMsg(mig))
+		return
+	}
+	turnedOn, err := s.keys.enableChannelEnforce(s.dal)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if !turnedOn {
+		writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true})
+		return
+	}
+	if s.channelEnforce != nil {
+		s.channelEnforce.turnedOn()
 	}
 	token, ttl, err := s.freshOwnerToken()
 	if err != nil {
@@ -519,8 +532,7 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 }
 
 // freshOwnerToken is the credential handed back to the browser whose request
-// turned enforce mode on: every token it held stopped verifying. A press while
-// already on gets one too, so the answer has one shape.
+// turned enforce mode on: every token it held stopped verifying.
 func (s *apiServer) freshOwnerToken() (string, int64, error) {
 	ttl := s.ownerTokenTTLValue()
 	token, err := mintJWT(wireOwnerID, "owner", ttl, s.keys.signingSecret(), time.Now().Unix(), "")
@@ -531,6 +543,9 @@ func (s *apiServer) freshOwnerToken() (string, int64, error) {
 // this version's first-run activation, once a browser has joined and nothing
 // else is left on a direct connection. true: it turned it on now.
 func (s *apiServer) autoEnforceOnFirstBrowser() (bool, error) {
+	if s.channelEnforceOn() {
+		return false, nil
+	}
 	s.channelAutoEnforceMu.Lock()
 	defer s.channelAutoEnforceMu.Unlock()
 	pending, err := s.dal.GetSetting(settingChannelAutoEnforce)
@@ -763,7 +778,7 @@ func printChannelCutOff(d *DAL, out io.Writer) error {
 		}
 	}
 	if len(machineLines) > 0 {
-		fmt.Fprintln(out, "[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines › Install):")
+		fmt.Fprintln(out, "[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines, Install in the machine's menu, Reinstall while it is online):")
 		fmt.Fprintln(out, strings.Join(machineLines, "\n"))
 	}
 	if len(memberLines) > 0 {

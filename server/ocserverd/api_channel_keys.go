@@ -115,13 +115,17 @@ func (s *apiServer) HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost(w h
 		writeError(w, http.StatusConflict, channelKeyConflictMsg)
 		return
 	case machineKeyRevoked:
+		marked := ""
+		if key.MachineID != machine.ID {
+			marked = " Machine marked: the key belonged to another identity."
+		}
 		log.Printf("[channel] REFUSED key registration for machine %s: key %s… was revoked (a deleted machine's key, "+
-			"one a newer install replaced, or one reset on the server host) and is not reactivated. Machine marked.", machine.ID, fp[:16])
+			"one a newer install replaced, or one reset on the server host) and is not reactivated.%s", machine.ID, fp[:16], marked)
 		writeError(w, http.StatusConflict, channelKeyConflictMsg)
 		return
 	case machineKeyAfterRevocation:
 		log.Printf("[channel] REFUSED key registration for machine %s: its channel keys were revoked, and only a new "+
-			"install command joins it again; presented %s…. Machine marked.", machine.ID, fp[:16])
+			"install command joins it again; presented %s….", machine.ID, fp[:16])
 		writeError(w, http.StatusConflict, channelKeyConflictMsg)
 		return
 	case machineKeyRegistered:

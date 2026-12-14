@@ -1871,7 +1871,7 @@ export interface paths {
          *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
          *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).
          *     - Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.
-         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) changes nothing: the signing key is not rotated and no other session stops verifying; the answer still carries a fresh owner token for the calling session. To make every credential stop verifying again, run `ocserverd channel-enforce off` and then `on` on the host. A running server follows the host command within seconds, without a restart.
+         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) changes nothing: the signing key is not rotated and no session stops verifying, so the answer carries no `token`. To make every credential stop verifying again, run `ocserverd channel-enforce off` and then `on` on the host. A running server follows the host command within seconds, without a restart.
          */
         post: operations["handle_channel_enforce_api_channel_enforce_post"];
         delete?: never;
@@ -1895,7 +1895,7 @@ export interface paths {
          *     - Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent).
          *     - Answers `join_id` (valid 2 minutes, single use), `ke2` and `server_public_key` (DER SubjectPublicKeyInfo, the key to pin), all base64.
          *     - A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.
-         *     - 409 while enforce mode is off, and while no usable OPAQUE record exists (the Owner has not signed in with the password since upgrading, the password was changed on the server host since, or the record was made under other OPAQUE settings); 503 when the channel's identity key or the OPAQUE key material did not load. These answer at once, before a throttle slot. A password join checks the password and the second factor, but it is not the same as a sign-in: the browser itself learns whether the password was right (it cannot open KE2 otherwise) without sending `finish`. So a start that never completes (no `finish`, an expired `join_id`, or a refused `finish`) is counted in server memory: 5 of them within 15 minutes send the assistant one system chat message (at most one every 15 minutes, carrying the count since), the way a sign-in with the right password and a wrong code does. Nothing is locked and the throttle is unchanged.
+         *     - 409 while enforce mode is off, and while no usable OPAQUE record exists (the Owner has not signed in with the password since upgrading, the password was changed on the server host since, or the record was made under other OPAQUE settings); 503 when the channel's identity key or the OPAQUE key material did not load. These answer at once, before a throttle slot. A password join checks the password and the second factor, but it is not the same as a sign-in: the browser itself learns whether the password was right (it cannot open KE2 otherwise) without sending `finish`. So every start that answers a `join_id` is counted in server memory as an unfinished join the moment it answers, and a `finish` for that `join_id` whose KE3 proves the password takes it back (a wrong second factor after that is reported the way a sign-in with the right password and a wrong code is, not as an unfinished join); an unknown, expired or reused `join_id` takes nothing back. When the unfinished joins not yet reported reach 5 within 15 minutes or 20 within 24 hours, the assistant gets one system chat message naming which of the two was reached and the count. At most one goes out every 15 minutes: joins counted meanwhile are added to the next one, which goes out with the first unfinished join after the 15 minutes once the joins not yet reported have reached either threshold. Guessing slower than both thresholds, and the joins counted after the last message when no join follows, are never reported. The count is kept in fixed memory (one counter per minute over 24 hours) and starts over when the server restarts. Nothing is locked and the throttle is unchanged.
          */
         post: operations["handle_channel_join_start_api_channel_join_start_post"];
         delete?: never;
@@ -1942,7 +1942,7 @@ export interface paths {
          *     - Body: `public_key`, base64 (standard alphabet) of the browser key's DER SubjectPublicKeyInfo (Ed25519 or ECDSA); optional `label` (the console sends its user agent).
          *     - The key is stored with kind `browser`, status `active`. Presenting a key that is already registered and active is idempotent (200, same key id); a revoked key or a key held by a machine is refused with 409.
          *     - Answers the server's identity public key and its fingerprint so the browser can pin it.
-         *     - On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that finds the migration complete (see `GET /api/channel/status`) also turns enforce mode on, once: the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). From then on this browser must send its requests through the channel. Within two minutes after the server started it also waits for members that should be online and have not been seen since (as `POST /api/channel/enforce` does). A station upgraded from an earlier version, one where enforce mode was turned on before, or one where `ocserverd channel-enforce off` was run, never turns it on here. The password join (`POST /api/channel/join/finish`) never turns it on.
+         *     - On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that finds the migration complete (see `GET /api/channel/status`), a new key or an active key presented again, also turns enforce mode on, once (the console presents its key again while `auto_enforce_pending` is true): the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). From then on this browser must send its requests through the channel. Within two minutes after the server started it also waits for members that should be online and have not been seen since (as `POST /api/channel/enforce` does). A station upgraded from an earlier version, one where enforce mode was turned on before, or one where `ocserverd channel-enforce off` was run, never turns it on here. The password join (`POST /api/channel/join/finish`) never turns it on.
          */
         post: operations["handle_register_browser_channel_key_api_channel_browser_key_post"];
         delete?: never;
@@ -6458,18 +6458,29 @@ export interface components {
              * @description Every machine on the roster with its join state (the marks on the machines page).
              */
             machines: components["schemas"]["ChannelMachineStateDTO"][];
+            /**
+             * Auto Enforce Pending
+             * @description Present and true only while enforce mode is off on a station set up by this version's first-run activation that has not turned it on by itself yet (it never turned on, and `ocserverd channel-enforce off` was not run). A browser that has joined can then register its key again (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, that registration turns enforce mode on.
+             */
+            auto_enforce_pending?: boolean;
         };
         /**
          * ChannelEnforceResultDTO
-         * @description The result of turning enforce mode on. Every credential issued before this call has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session.
+         * @description The result of turning enforce mode on. When this call turned it on, every credential issued before has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session. When it was already on, nothing changed and there is no `token`.
          */
         ChannelEnforceResultDTO: {
             /** Enforce */
             enforce: boolean;
-            /** Expires In */
-            expires_in: number;
-            /** Token */
-            token: string;
+            /**
+             * Expires In
+             * @description Only with `token`: its lifetime in seconds.
+             */
+            expires_in?: number;
+            /**
+             * Token
+             * @description Only when this call turned enforce mode on: a fresh owner token for the calling session, which must replace the one it holds.
+             */
+            token?: string;
         };
         /**
          * MachineInstallCommandDTO

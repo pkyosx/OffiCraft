@@ -418,7 +418,7 @@ func TestInstallThatFailsAfterJoiningSaysTheMachineJoinedAndTheCodeIsSpent(t *te
 		"[ocwarden install] FATAL: mkdir bin dir " + home + "/.officraft/warden: read-only file system\n" +
 		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
 		"The install stopped at the error above, so the warden may not be running. " +
-		"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu) and run it; it replaces this key with a new one.\n"
+		"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu, \"Reinstall\" while it is online) and run it; it replaces this key with a new one.\n"
 	if rc != 1 || out.String() != want {
 		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
 	}
@@ -608,7 +608,7 @@ func TestInstallThatCannotOpenTheChannelAfterJoiningSaysWhyAndThatTheMachineJoin
 		"[ocwarden install] FATAL: cannot open the encrypted channel after joining: open " + home + "/.officraft/warden/channel-client.key: input/output error\n" +
 		"[ocwarden install] This machine HAS joined the station as machine m-new: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
 		"The install stopped at the error above, so the warden may not be running. " +
-		"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu) and run it; it replaces this key with a new one.\n"
+		"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu, \"Reinstall\" while it is online) and run it; it replaces this key with a new one.\n"
 	if rc != 1 || out.String() != want {
 		t.Errorf("install: want rc 1 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
 	}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -175,6 +176,65 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 			t.Fatalf("a browser joining after the move: want 200 %s, got %d %s", want, code, body)
 		}
 		if out := js.hostCLI(t); out != cliStatusOn {
+			t.Errorf("host status: got %q", out)
+		}
+	})
+
+	t.Run("while it waits the status says so, and the same browser presenting its key again turns it on", func(t *testing.T) {
+		js, claim := newFreshStation(t)
+		first := activate(t, js, claim)
+		mira, err := js.dal.GetMember(seedMiraID)
+		if err != nil || mira == nil {
+			t.Fatalf("seeded assistant: %+v %v", mira, err)
+		}
+		mira.DesiredState = DesiredStateOnline
+		putTestMember(t, js.api, *mira)
+		miraTok, err := js.api.mintAgentToken(seedMiraID, "", 3600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, hangUp := openCancelableStream(t, http.DefaultClient, js.srv.URL+"/api/events", miraTok)
+		awaitOnline(t, js.api, seedMiraID)
+		code, body, res := registerBrowser(t, js, nil, first, 0x21)
+		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+			t.Fatalf("first browser: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+		}
+		browser := js.channelClientFor(t, 0x21)
+		if code, body := channelCall(t, browser, "GET", "/api/channel/status", first, ""); code != http.StatusOK ||
+			!strings.Contains(body, `"migration_complete":false`) || !strings.HasSuffix(body, `,"auto_enforce_pending":true}`) {
+			t.Fatalf("status while a member is on the old connection: want pending, got %d %s", code, body)
+		}
+
+		hangUp()
+		awaitOffline(t, js.api, seedMiraID)
+		code, body, again := registerBrowser(t, js, browser, first, 0x21)
+		if want := browserKeyTurnedOnBody(res.KeyID, again.Token); code != http.StatusOK || again.Token == "" || body != want {
+			t.Fatalf("the same key again after the move: want 200 %s, got %d %s", want, code, body)
+		}
+		if code, body := channelCall(t, browser, "GET", "/api/channel/status", again.Token, ""); code != http.StatusOK ||
+			!strings.HasPrefix(body, `{"enforce":true,`) || strings.Contains(body, "auto_enforce_pending") {
+			t.Errorf("status after it turned on: want enforce and no pending, got %d %s", code, body)
+		}
+		if code, body, _ := registerBrowser(t, js, browser, again.Token, 0x21); code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+			t.Errorf("the same key once more: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+		}
+	})
+
+	t.Run("off on the server host before the activation: nothing turns it on, and the status says nothing is pending", func(t *testing.T) {
+		js, claim := newFreshStation(t)
+		js.hostCLI(t, "off")
+		first := activate(t, js, claim)
+		if v, err := js.dal.GetSetting(settingChannelAutoEnforce); err != nil || v != nil {
+			t.Fatalf("first-run mark: want none, got %v %v", v, err)
+		}
+		code, body, res := registerBrowser(t, js, nil, first, 0x21)
+		if code != http.StatusOK || body != browserKeyBody(res.KeyID) {
+			t.Fatalf("first browser: want 200 %s, got %d %s", browserKeyBody(res.KeyID), code, body)
+		}
+		if code, body := js.call(t, "GET", "/api/channel/status", first); code != http.StatusOK || strings.Contains(body, "auto_enforce_pending") {
+			t.Errorf("status: want no pending, got %d %s", code, body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status: got %q", out)
 		}
 	})

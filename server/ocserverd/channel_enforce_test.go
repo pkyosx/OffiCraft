@@ -292,8 +292,10 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		tok := js.turnOnThroughChannel(t, js.signInDirect(t))
 		other := js.signInThroughChannel(t)
 		ring := js.api.keys.activeKeyID()
-		again := js.turnOnThroughChannel(t, tok)
-		for name, tk := range map[string]string{"the pressing session's token": tok, "another session's token": other, "the token the press returned": again} {
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, ""); code != http.StatusOK || body != `{"enforce":true}` {
+			t.Fatalf("a second press: want 200 {\"enforce\":true} with no token, got %d %s", code, body)
+		}
+		for name, tk := range map[string]string{"the pressing session's token": tok, "another session's token": other} {
 			if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, tk, ""); code != http.StatusOK {
 				t.Errorf("%s after a second press: want 200, got %d %s", name, code, body)
 			}
@@ -582,7 +584,7 @@ func TestCmdChannelEnforce(t *testing.T) {
 	t.Run("on does not wait for the migration and prints the machines it cuts off and the members on them", func(t *testing.T) {
 		ms := newMigrationStation(t)
 		want := "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
-			"[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines › Install):\n" +
+			"[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines, Install in the machine's menu, Reinstall while it is online):\n" +
 			"[ocserverd]   m-marked: key conflict\n" +
 			"[ocserverd]   m-unjoined: not joined\n" +
 			"[ocserverd] channel-enforce: these members run on them and are cut off with them:\n" +
@@ -1043,8 +1045,8 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"- m-unjoined: not joined yet\n\n" +
 	migrationAskNotYet +
 	"A machine with a key conflict or a revoked key joins only when its warden is installed again with a new install " +
-	"command, and only the Owner can do that: ask the Owner to open Monitor › Machines, choose Install for the machine, " +
-	"and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
+	"command, and only the Owner can do that: ask the Owner to open Monitor › Machines, choose Install in the machine's menu " +
+	"(Reinstall while the machine is online), and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
 	"instead (Delete in the machine name's menu). Call list_machines to see when a machine is online again.\n\n" +
 	"When everything listed here is done, tell the Owner that the encrypted channel can now be turned on: " +
 	"Account security › Encrypted channel."
@@ -1118,7 +1120,7 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			"- This server (m-server-self): not joined yet\n\n" +
 			migrationAskNotYet +
 			"Installing a machine again with a new install command always joins it, and only the Owner can do that: " +
-			"Monitor › Machines, Install in the machine's menu, then run the command shown there on that machine. " +
+			"Monitor › Machines, Install in the machine's menu (Reinstall while the machine is online), then run the command shown there on that machine. " +
 			"If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu). " +
 			"The station's own machine (m-server-self) is the exception: you can call install_warden_on_server_host yourself " +
 			"to install it again. Call list_machines to see when a machine is online again.\n\n" +
@@ -1187,16 +1189,26 @@ func TestAMachineWhoseKeysWereRevoked(t *testing.T) {
 		}
 	})
 
-	t.Run("its old credential cannot register a new key; the attempt marks it", func(t *testing.T) {
+	t.Run("its old credential cannot register a new key, nor its revoked one, and it still reads revoked", func(t *testing.T) {
 		js, tok := newRevokedStation(t)
-		if code, body := registerChannelKey(t, js.api, tok, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x37).Public())+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
-			t.Fatalf("a new key under the old credential: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+		for _, key := range []*ecdsa.PrivateKey{testP256Key(t, 0x37), testP256Key(t, 0x36)} {
+			if code, body := registerChannelKey(t, js.api, tok, `{"public_key":"`+encodeTestPublicKey(t, key.Public())+`"}`); code != http.StatusConflict || body != channelKeyConflictBody {
+				t.Fatalf("a key under the old credential: want 409 %s, got %d %s", channelKeyConflictBody, code, body)
+			}
+			if live, err := js.dal.LiveMachineChannelKey("m-reset"); err != nil || live != nil {
+				t.Errorf("m-reset after the refusal: want no live key, got %+v %v", live, err)
+			}
+			if s, _ := js.dal.machineChannelState("m-reset"); s != channelMachineRevoked {
+				t.Errorf("m-reset's state after the attempt: want revoked, got %q", s)
+			}
 		}
-		if live, err := js.dal.LiveMachineChannelKey("m-reset"); err != nil || live != nil {
-			t.Errorf("m-reset after the refusal: want no live key, got %+v %v", live, err)
+		// Another machine's revoked key is one key for two identities: marked.
+		other := putTestWarden(t, js.api, "m-other")
+		if code, body := registerChannelKey(t, js.api, other, `{"public_key":"`+encodeTestPublicKey(t, testP256Key(t, 0x36).Public())+`"}`); code != http.StatusConflict {
+			t.Fatalf("m-reset's revoked key for m-other: want 409, got %d %s", code, body)
 		}
-		if s, _ := js.dal.machineChannelState("m-reset"); s != channelMachineConflict {
-			t.Errorf("m-reset's state after the attempt: want conflict, got %q", s)
+		if s, _ := js.dal.machineChannelState("m-other"); s != channelMachineConflict {
+			t.Errorf("m-other after presenting m-reset's revoked key: want conflict, got %q", s)
 		}
 		// A machine that never had a key still registers its first one itself.
 		fresh := putTestWarden(t, js.api, "m-new")
@@ -1230,7 +1242,7 @@ func TestAMachineWhoseKeysWereRevoked(t *testing.T) {
 			t.Errorf("system message: want it to contain %q and not the joins-by-itself advice, got %#v", wantPart, got)
 		}
 		want := "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
-			"[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines › Install):\n" +
+			"[ocserverd] channel-enforce: these machines have not joined the encrypted channel and are cut off until they are installed again with a new install command (Monitor › Machines, Install in the machine's menu, Reinstall while it is online):\n" +
 			"[ocserverd]   m-reset: key revoked\n" + cliOnOthersLine
 		if out := js.hostCLI(t, "on"); out != want {
 			t.Errorf("channel-enforce on:\nwant %q\ngot  %q", want, out)

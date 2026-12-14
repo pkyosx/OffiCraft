@@ -189,7 +189,7 @@ type joinOutcome int
 const (
 	joinOK          joinOutcome = iota
 	joinUnsupported             // station predates the channel: stay direct
-	joinConflict                // another key already holds this machine
+	joinConflict                // refused: another key holds this machine, or its keys were revoked
 	joinFailed
 )
 
@@ -276,7 +276,7 @@ type channelDialer struct {
 }
 
 const rejoinAdvice = "To rejoin, run a new install command from the console on this machine; it joins with a new key. " +
-	"For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from " +
+	"For a machine still listed under Monitor › Machines, choose Install in its menu (Reinstall while it is online); for a machine deleted from " +
 	"the console, add it again there (Add machine / onboard) and run the install command that comes with it"
 
 const channelKeyRefusedCauses = "the machine was deleted in the console, its key was replaced by a newer install, " +
@@ -701,8 +701,9 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 			logf("[ocwarden] channel: %v; staying on the direct connection until the station is upgraded", err)
 			return nil
 		case joinConflict:
-			logf("[ocwarden] channel: another key is already registered for this machine (%v); the station marks this machine. "+
-				"Staying on the direct connection; reinstall this machine with a fresh install command", err)
+			logf("[ocwarden] channel: the station refused to register this machine's key (%v): another key already holds "+
+				"this machine, or this machine's keys were revoked. Staying on the direct connection; reinstall this machine "+
+				"with a fresh install command", err)
 			return nil
 		default:
 			logf("[ocwarden] channel: join failed (%v); staying on the direct connection, will retry at next start", err)
@@ -712,7 +713,7 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 	d, err := newChannelDialer(cfg.Base, st, logf)
 	if err != nil {
 		down := fmt.Errorf("this machine joined the encrypted channel but cannot open it (%v); not connecting to the station. "+
-			"Run a new install command from the console (Monitor › Machines › this machine › Install) on this machine", err)
+			"Run a new install command from the console (Monitor › Machines, Install in this machine's menu, Reinstall while it is online) on this machine", err)
 		logf("[ocwarden] channel: %v", down)
 		return holdOffline(cfg, env, dir, down, logf)
 	}
@@ -739,7 +740,7 @@ func setupChannel(cfg Config, env func(string) string, logf func(string, ...any)
 func channelFilesUnreadable(cfg Config, env func(string) string, dir string, cause error, logf func(string, ...any)) *channelSetup {
 	down := fmt.Errorf("this machine joined the encrypted channel but cannot read its channel files (%v); "+
 		"not connecting to the station. Restore the file, or run a new install command from the console "+
-		"(Monitor › this machine › Install) on this machine, then restart the warden", cause)
+		"(Monitor › Machines, Install in this machine's menu, Reinstall while it is online) on this machine, then restart the warden", cause)
 	logf("[ocwarden] channel: %v", down)
 	return holdOffline(cfg, env, dir, down, logf)
 }

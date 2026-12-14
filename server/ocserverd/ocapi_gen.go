@@ -1415,11 +1415,15 @@ type ChannelBrowserKeyResultDTO struct {
 	Token *string `json:"token,omitempty"`
 }
 
-// ChannelEnforceResultDTO The result of turning enforce mode on. Every credential issued before this call has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session.
+// ChannelEnforceResultDTO The result of turning enforce mode on. When this call turned it on, every credential issued before has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session. When it was already on, nothing changed and there is no `token`.
 type ChannelEnforceResultDTO struct {
-	Enforce   bool   `json:"enforce"`
-	ExpiresIn int    `json:"expires_in"`
-	Token     string `json:"token"`
+	Enforce bool `json:"enforce"`
+
+	// ExpiresIn Only with `token`: its lifetime in seconds.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+
+	// Token Only when this call turned enforce mode on: a fresh owner token for the calling session, which must replace the one it holds.
+	Token *string `json:"token,omitempty"`
 }
 
 // ChannelJoinDTO A new machine's join request, sent only inside a join connection of the encrypted channel (“POST /api/machines/channel-join“). The key being registered is the one the TLS handshake proved, never a body field.
@@ -1494,6 +1498,9 @@ type ChannelMigrationAskResultDTO struct {
 
 // ChannelStatusDTO The encrypted channel as the console shows it under Account security.
 type ChannelStatusDTO struct {
+	// AutoEnforcePending Present and true only while enforce mode is off on a station set up by this version's first-run activation that has not turned it on by itself yet (it never turned on, and `ocserverd channel-enforce off` was not run). A browser that has joined can then register its key again (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, that registration turns enforce mode on.
+	AutoEnforcePending *bool `json:"auto_enforce_pending,omitempty"`
+
 	// ChannelAvailable false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.
 	ChannelAvailable bool `json:"channel_available"`
 

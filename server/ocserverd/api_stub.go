@@ -93,11 +93,7 @@ type apiServer struct {
 	authAlertPending int
 
 	authAlertDeliver func(count int)
-	// joinAlert*: join_alert.go.
-	joinAlertMu      txguard.Mutex
-	joinAlertSeen    []time.Time
-	joinAlertLastAt  time.Time
-	joinAlertDeliver func(count int)
+	joinAlert        joinAlertState
 	ownerTokenTTL    int64
 	agentTokenTTL    int64
 

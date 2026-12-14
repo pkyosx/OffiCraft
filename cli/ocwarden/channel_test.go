@@ -700,7 +700,7 @@ func TestSetupChannel(t *testing.T) {
 
 				down := "this machine joined the encrypted channel but cannot read its channel files (" + tc.cause(dir) + "); " +
 					"not connecting to the station. Restore the file, or run a new install command from the console " +
-					"(Monitor › this machine › Install) on this machine, then restart the warden"
+					"(Monitor › Machines, Install in this machine's menu, Reinstall while it is online) on this machine, then restart the warden"
 				wantLogs := []string{"[ocwarden] channel: " + down}
 				if tc.name == "warden folder cannot be entered" {
 					if ch == nil || ch.entry != nil || memberChannel != ch {
@@ -777,7 +777,7 @@ func TestSetupChannel(t *testing.T) {
 				want := []string{
 					"[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
 						"it connects to the station neither directly nor through the channel and sends it no credential. " +
-						"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
+						"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu (Reinstall while it is online); for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 					"[ocwarden] channel: local entry http://127.0.0.1:" + port +
 						"; members started now connect to it, and it sends nothing to the station while this warden is offline",
 				}
@@ -843,7 +843,7 @@ func TestSetupChannel(t *testing.T) {
 		want := []string{
 			"[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
 				"it connects to the station neither directly nor through the channel and sends it no credential. " +
-				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu (Reinstall while it is online); for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: local entry failed: " + dir + "/channel-local.secret is empty or malformed; " +
 				"delete it and restart the warden to make a new one; members started now cannot connect",
 		}
@@ -924,7 +924,7 @@ func TestSetupChannel(t *testing.T) {
 		port := strings.TrimSpace(readTestFile(t, filepath.Join(dir, channelPortFile)))
 		want := []string{
 			"[ocwarden] channel: this machine joined the encrypted channel but cannot open it (station base \"" + base + "\": no http(s) scheme); " +
-				"not connecting to the station. Run a new install command from the console (Monitor › Machines › this machine › Install) on this machine",
+				"not connecting to the station. Run a new install command from the console (Monitor › Machines, Install in this machine's menu, Reinstall while it is online) on this machine",
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port +
 				"; members started now connect to it, and it sends nothing to the station while this warden is offline",
 		}
@@ -957,8 +957,9 @@ func TestSetupChannel(t *testing.T) {
 		}{
 			{http.StatusNotFound, "station has no channel (HTTP 404); staying on the direct connection until the station is upgraded"},
 			{http.StatusMethodNotAllowed, "station has no channel (HTTP 405); staying on the direct connection until the station is upgraded"},
-			{http.StatusConflict, "another key is already registered for this machine (station refused: {\"detail\":\"refused\"}); the station marks this machine. " +
-				"Staying on the direct connection; reinstall this machine with a fresh install command"},
+			{http.StatusConflict, "the station refused to register this machine's key (station refused: {\"detail\":\"refused\"}): another key already holds " +
+				"this machine, or this machine's keys were revoked. Staying on the direct connection; reinstall this machine " +
+				"with a fresh install command"},
 		} {
 			t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
 				station := newFakeStation(t, http.NotFoundHandler())
@@ -1207,10 +1208,10 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
 			"[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it). " +
 				"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
-				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu (Reinstall while it is online); for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: the station refused this machine's channel key earlier, so this warden stays offline: " +
 				"it connects to the station neither directly nor through the channel and sends it no credential. " +
-				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu (Reinstall while it is online); for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port +
 				"; members started now connect to it, and it sends nothing to the station while this warden is offline",
 		}
@@ -1360,7 +1361,7 @@ func TestOnlyTheVerifiedStationMarksThisMachinesKeyRemoved(t *testing.T) {
 			"[ocwarden] channel: local entry http://127.0.0.1:" + port + "; new members connect through it",
 			"[ocwarden] channel: the station refused this machine's channel key: it no longer accepts it (the machine was deleted in the console, its key was replaced by a newer install, its key was reset on the server host (`ocserverd channel-browser-reset --all`), or the station's database no longer has it). " +
 				"This warden no longer reaches the station and stays offline, also after a restart, until this machine is reinstalled. " +
-				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu; for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
+				"To rejoin, run a new install command from the console on this machine; it joins with a new key. For a machine still listed under Monitor › Machines, choose Install in its menu (Reinstall while it is online); for a machine deleted from the console, add it again there (Add machine / onboard) and run the install command that comes with it",
 			"[ocwarden] channel: could not set the refused key aside: open " + mark + ": no such file or directory",
 		}
 		if got := logs.get(); !slices.Equal(got, want) {

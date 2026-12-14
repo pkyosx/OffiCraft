@@ -224,6 +224,11 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 			out, verdict = *other, machineKeyHeldElsewhere
 			if other.Status == channelKeyStatusRevoked {
 				verdict = machineKeyRevoked
+				if other.MachineID == machineID {
+					// Its own revoked key: the machine already reads "revoked", and a
+					// conflict mark would hide that behind the attack signal.
+					return nil
+				}
 			}
 			return noteChannelKeyConflictOn(tx, machineID, spki, now)
 		}
@@ -235,8 +240,9 @@ func (d *DAL) registerMachineChannelKey(machineID string, spki []byte, label str
 			return err
 		}
 		if revoked {
+			// Not marked: the machine reads "revoked" and needs the same reinstall.
 			verdict = machineKeyAfterRevocation
-			return noteChannelKeyConflictOn(tx, machineID, spki, now)
+			return nil
 		}
 		out = ChannelClientKey{
 			ID:        "ck-" + newHexID(12),

@@ -192,10 +192,10 @@ func (s *apiServer) channelMigrationAskBody(mig channelMigration, assistantID st
 			}
 			b.WriteString("\n\n" + lead + " joins only when its warden is installed again " +
 				"with a new install command, and only the Owner can do that: ask the Owner to open Monitor › Machines, " +
-				"choose Install for the machine, and run the command shown there on that machine.")
+				"choose Install in the machine's menu (Reinstall while the machine is online), and run the command shown there on that machine.")
 		} else {
 			b.WriteString("\n\nInstalling a machine again with a new install command always joins it, and only the Owner can " +
-				"do that: Monitor › Machines, Install in the machine's menu, then run the command shown there on that machine.")
+				"do that: Monitor › Machines, Install in the machine's menu (Reinstall while the machine is online), then run the command shown there on that machine.")
 		}
 		b.WriteString(" If the Owner no longer uses a machine, ask them to delete it instead (Delete in the machine name's menu).")
 		if serverHost {

@@ -72,7 +72,7 @@ func cmdChannelBrowserReset(args []string, env func(string) string, out io.Write
 	const p = "[ocserverd] channel-browser-reset: "
 	if all {
 		fmt.Fprintf(out, p+"revoked %d browser key(s) and %d machine key(s); the password sign-in is unchanged\n", browsers, machines)
-		fmt.Fprintln(out, p+"every machine stays offline until it is installed again with a new install command (Monitor › Machines › Install)")
+		fmt.Fprintln(out, p+"every machine stays offline until it is installed again with a new install command (Monitor › Machines, Install in the machine's menu, Reinstall while it is online)")
 		fmt.Fprintln(out, p+"no channel key is left: if "+channelIdentityFileName+" is missing when the server starts, it makes a new identity key (move the old file away first if the key itself is the problem)")
 	} else {
 		fmt.Fprintf(out, p+"revoked %d browser key(s); machine keys and the password sign-in are unchanged\n", browsers)

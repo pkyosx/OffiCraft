@@ -266,9 +266,16 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 			}
 		}
 		// Only here, not in the CLI set-password or a migration: a station that
-		// existed before keeps the switch where its Owner puts it.
-		if err := putSettingOn(tx, settingChannelAutoEnforce, "true"); err != nil {
+		// existed before keeps the switch where its Owner puts it. Nor after
+		// `channel-enforce off` (or `on`) on the host before this activation.
+		switchSet, err := getSettingOn(tx, settingChannelEnforce)
+		if err != nil {
 			return err
+		}
+		if switchSet == nil {
+			if err := putSettingOn(tx, settingChannelAutoEnforce, "true"); err != nil {
+				return err
+			}
 		}
 		return deleteSettingOn(tx, settingClaimToken)
 	})

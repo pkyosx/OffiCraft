@@ -414,6 +414,7 @@ type channelStatusDTO struct {
 	UnmigratedMachines []channelUnmigratedMachineDTO `json:"unmigrated_machines"`
 	UnmigratedMembers  []channelUnmigratedMemberDTO  `json:"unmigrated_members"`
 	Machines           []channelMachineStateDTO      `json:"machines"`
+	AutoEnforcePending bool                          `json:"auto_enforce_pending,omitempty"`
 }
 
 type channelMigrationAskResultDTO struct {
@@ -422,8 +423,8 @@ type channelMigrationAskResultDTO struct {
 
 type channelEnforceResultDTO struct {
 	Enforce   bool   `json:"enforce"`
-	ExpiresIn int64  `json:"expires_in"`
-	Token     string `json:"token"`
+	ExpiresIn int64  `json:"expires_in,omitempty"`
+	Token     string `json:"token,omitempty"`
 }
 
 type channelMemberCredentialDTO struct {

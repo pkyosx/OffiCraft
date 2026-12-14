@@ -80,5 +80,11 @@ func TestEnforceModeWaitsAfterAStartForMembersThatShouldBeOnline(t *testing.T) {
 		if out := js.hostCLI(t); out != cliStatusOff {
 			t.Errorf("host status: got %q", out)
 		}
+		// Once the wait is over, the same browser presenting its key turns it on.
+		js.api.channelStartedAt = time.Now().Add(-3 * time.Minute)
+		code, body, again := registerBrowser(t, js, nil, first, 0x21)
+		if want := browserKeyTurnedOnBody(res.KeyID, again.Token); code != http.StatusOK || body != want {
+			t.Errorf("the same key after the wait: want 200 %s, got %d %s", want, code, body)
+		}
 	})
 }

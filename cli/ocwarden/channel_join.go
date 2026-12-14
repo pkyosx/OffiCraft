@@ -340,7 +340,7 @@ const joinCodeUnusedMsg = "[ocwarden install] The join code in this command was 
 
 const joinedButNotInstalledMsg = "[ocwarden install] This machine HAS joined the station as machine %s: its new key is registered there and the join code in this command is used up, so running this command again fails. " +
 	"The install stopped at the error above, so the warden may not be running. " +
-	"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu) and run it; it replaces this key with a new one."
+	"Fix the problem, then get a fresh install command from the console (Monitor › Machines, \"Install\" in this machine's menu, \"Reinstall\" while it is online) and run it; it replaces this key with a new one."
 
 // hasFlagPrefix: only an install that names one of the join flags is held to
 // their parser; the classic `install [--force]` keeps ignoring the rest.

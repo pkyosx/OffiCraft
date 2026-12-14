@@ -57,6 +57,7 @@ type channelJoinSession struct {
 	transcript []byte
 	serverSPKI []byte
 	expires    time.Time
+	alert      joinAlertMark
 }
 
 func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
@@ -274,39 +275,40 @@ func (s *apiServer) storeOpaqueRecord(password, phc string) {
 	}
 }
 
-// put also answers how many sessions it found expired unused: each is a join
-// that was started and never finished (join_alert.go).
-func (j *channelJoinState) put(id string, sess *channelJoinSession) (ok bool, expired int) {
+func (j *channelJoinState) put(id string, sess *channelJoinSession) bool {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	now := time.Now()
 	for k, v := range j.sessions {
 		if now.After(v.expires) {
 			delete(j.sessions, k)
-			expired++
 		}
 	}
 	if len(j.sessions) >= channelJoinMaxPending {
-		return false, expired
+		return false
 	}
 	j.sessions[id] = sess
-	return true, expired
+	return true
 }
 
-// take is single use: a replayed finish finds nothing. expired: the session
-// existed but had run out, so it ends as an unfinished join.
-func (j *channelJoinState) take(id string) (sess *channelJoinSession, expired bool) {
+func (j *channelJoinState) markCounted(id string, m joinAlertMark) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	sess = j.sessions[id]
+	if sess := j.sessions[id]; sess != nil {
+		sess.alert = m
+	}
+}
+
+// take is single use: a replayed finish finds nothing, nor does an expired one.
+func (j *channelJoinState) take(id string) *channelJoinSession {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	sess := j.sessions[id]
 	delete(j.sessions, id)
-	if sess == nil {
-		return nil, false
+	if sess == nil || time.Now().After(sess.expires) {
+		return nil
 	}
-	if time.Now().After(sess.expires) {
-		return nil, true
-	}
-	return sess, false
+	return sess
 }
 
 type channelJoinStartDTO struct {
@@ -397,15 +399,16 @@ func (s *apiServer) HandleChannelJoinStartApiChannelJoinStartPost(w http.Respons
 	ke2Raw := ke2.Serialize()
 	serverSPKI := s.channelID.spki
 	id := "jn-" + newHexID(16)
-	stored, expired := s.channelJoin.put(id, &channelJoinSession{
+	if !s.channelJoin.put(id, &channelJoinSession{
 		out: out, transcript: joinTranscript(ke1Raw, ke2Raw, serverSPKI), serverSPKI: serverSPKI,
 		expires: time.Now().Add(channelJoinSessionTTL),
-	})
-	s.noteUnfinishedJoins(expired, time.Now())
-	if !stored {
+	}) {
 		writeThrottled(w, throttleBurstWait)
 		return
 	}
+	// Counted now, not when the session runs out: a guesser who stops sends
+	// nothing more that could count it (join_alert.go).
+	s.channelJoin.markCounted(id, s.countUnfinishedJoin())
 	writeJSON(w, http.StatusOK, channelJoinStartResultDTO{
 		JoinID: id, KE2: base64.StdEncoding.EncodeToString(ke2Raw),
 		ServerPublicKey: base64.StdEncoding.EncodeToString(serverSPKI),
@@ -443,19 +446,7 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		s.holdFailureFloor(started)
 		writeError(w, http.StatusUnauthorized, channelJoinRefusedMsg)
 	}
-	sess, expired := s.channelJoin.take(body.JoinID)
-	if expired {
-		s.noteUnfinishedJoins(1, time.Now())
-	}
-	// Every answer below but the success ends a started join unfinished.
-	finished := false
-	if sess != nil {
-		defer func() {
-			if !finished {
-				s.noteUnfinishedJoins(1, time.Now())
-			}
-		}()
-	}
+	sess := s.channelJoin.take(body.JoinID)
 	ke3Raw, err1 := base64.StdEncoding.DecodeString(body.KE3)
 	sealed, err2 := base64.StdEncoding.DecodeString(body.Sealed)
 	if sess == nil || err1 != nil || err2 != nil {
@@ -472,6 +463,9 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		refuse()
 		return
 	}
+	// KE3 proves the password, so this is not an unfinished guess; a wrong code
+	// below is reported by the sign-in alert instead, which says more.
+	s.uncountUnfinishedJoin(sess.alert)
 	session := sess.out.SessionSecret
 	var p joinClientPayload
 	if joinOpen(session, sess.transcript, "c2s", sealed, &p) != nil {
@@ -521,6 +515,5 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		internalError(w, err)
 		return
 	}
-	finished = true
 	writeJSON(w, http.StatusOK, channelJoinFinishResultDTO{Sealed: base64.StdEncoding.EncodeToString(out)})
 }
