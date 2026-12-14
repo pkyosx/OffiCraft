@@ -17,6 +17,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -526,6 +527,59 @@ func TestInstallWithAJoinCodeInstallsWithTheJoinedCredentialAndFetchesOcagentThr
 	}
 	if n := station.direct.Load(); n != 0 {
 		t.Errorf("%d request(s) reached the station directly", n)
+	}
+}
+
+func TestInstallWithoutAJoinCodeInstallsWithOcTokenAndFetchesOcagentDirectly(t *testing.T) {
+	var mu sync.Mutex
+	var seen []string
+	station := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.RequestURI()+" "+r.Header.Get("Authorization"))
+		mu.Unlock()
+		_, _ = io.WriteString(w, "OCAGENT-BYTES")
+	}))
+	t.Cleanup(station.Close)
+	home := t.TempDir()
+	sys := joinedInstallHost(t, home)
+	env := func(k string) string {
+		return map[string]string{"HOME": home, "OC_BASE": station.URL, "OC_TOKEN": jwtWardenOne}[k]
+	}
+	var out strings.Builder
+	rc := realMain([]string{"install", "--force"}, env, &out)
+
+	w := home + "/.officraft/warden"
+	agentPath := "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH
+	service := "[ocwarden install] plist rendered + lint-clean: " + home + "/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
+		"[ocwarden install] bootstrapped + kickstarted com.officraft.ocwarden (exact label; python warden untouched)\n" +
+		"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
+		"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4242 held >=6s). Logs: " + w + "/log/ocwarden.{out,err}.log\n"
+	if runtime.GOOS == "linux" {
+		service = "[ocwarden install] unit rendered: " + home + "/.config/systemd/user/com.officraft.ocwarden.service\n" +
+			"[ocwarden install] enabled + restarted com.officraft.ocwarden.service (exact unit)\n" +
+			"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
+			"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). Logs: " + w + "/log/ocwarden.{out,err}.log\n"
+	}
+	want := preflightLog(t, station.URL, home, "/opt/claude") +
+		"[ocwarden install] installed binary (0755): " + w + "/ocwarden\n" +
+		"[ocwarden install] installed fixed identity anchor (0755): " + w + "/officraft\n" +
+		"[ocwarden install] downloading ocagent from " + station.URL + agentPath + " ...\n" +
+		"[ocwarden install] installed ocagent (0755): " + w + "/ocagent\n" +
+		"[ocwarden install] wrote tokfile (0600): " + w + "/exec-warden.tok\n" +
+		service
+	if rc != 0 || out.String() != want {
+		t.Errorf("install: want rc 0 and\n%s\ngot rc %d and\n%s", want, rc, out.String())
+	}
+	if got := sys.files[w+"/exec-warden.tok"]; got != jwtWardenOne || sys.perms[w+"/exec-warden.tok"] != 0o600 {
+		t.Errorf("tokfile holds %q (mode %o), want OC_TOKEN, %s, mode 600", got, sys.perms[w+"/exec-warden.tok"], jwtWardenOne)
+	}
+	if got := sys.files[w+"/ocagent"]; got != "OCAGENT-BYTES" {
+		t.Errorf("installed ocagent holds %q, want the station's OCAGENT-BYTES", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if want := []string{"GET " + agentPath + " Bearer " + jwtWardenOne}; !slices.Equal(seen, want) {
+		t.Errorf("station served %q, want %q", seen, want)
 	}
 }
 
