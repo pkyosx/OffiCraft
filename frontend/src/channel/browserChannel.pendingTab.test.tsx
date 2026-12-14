@@ -106,7 +106,7 @@ async function anotherTabJoinsWhileThisOneHasADraft() {
 }
 
 describe("a tab the worker does not control, after another tab joined", () => {
-  it("sends nothing carrying the token however long it waits, and reopens its stream once the worker carries it", async () => {
+  it("sends nothing carrying the token however long it waits, and reopens its stream once another channel-joined message arrives while the worker controls the page", async () => {
     const unsubscribe = await anotherTabJoinsWhileThisOneHasADraft();
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(sent).toEqual([]);
