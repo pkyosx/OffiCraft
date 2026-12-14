@@ -76,8 +76,8 @@ export function ReplyComposer({
   focusRef?: React.MutableRefObject<(() => void) | null>;
   /** Submit the answer — the typed text and staged files, which the caller
    * combines with whatever it has staged and hands to the outbox. Never
-   * called on a wholly empty answer. The box is emptied as it is called. */
-  /** False: nothing was queued, and the box keeps what it holds. */
+   * called on a wholly empty answer. False: nothing was queued, and the box
+   * keeps what it holds. */
   onSend: (body: string, files: PendingAttachment[]) => boolean;
 }) {
   const { t } = useI18n();
