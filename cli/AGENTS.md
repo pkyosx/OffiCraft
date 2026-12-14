@@ -14,7 +14,7 @@
 
 ## 2. 真主機副作用與自更新
 
-- `ocwarden install`／`teardown` 的 launchctl、filesystem、probe、download 副作用，production 只經 `realHostSeam()`／`newHostSeam`；測試由 `TestMain` 交換 fake seam。這保護「走過 seam 的入口」，不是對手工 composite literal 或新 process starter 的證明；新增 starter 要讓 AST zero-list query 與 process throat guard 看得到，測試不得直接呼叫 real host function。
+- `ocwarden install`／`teardown` 的 launchctl、filesystem、probe、download 副作用，production 只經 `realHostSeam()`／`newHostSeam`；要走入口的測試各自把 `newHostSeam` 換成 fake seam、在 `t.Cleanup` 換回；沒換的會拿到真的 seam，在 `refuseInTestBinary` 停下。這保護「走過 seam 的入口」，不是對手工 composite literal 或新 process starter 的證明；新增 starter 要讓 AST zero-list query 與 process throat guard 看得到，測試不得直接呼叫 real host function。
 - self-update 用 content-hash swap oracle，先 verify 新 binary 可執行才 swap。warden 必須 exec-in-place（同 PID、argv、env），不可依賴 launchd 的 KeepAlive 把 self-update 後退出的 warden 拉回來；agent 是獨立 process，warden restart 不應讓 agent 掉出 online。
 - 每輪 poll 先比站台 `/api/version` 的 `git_sha`，跟上一輪相同就不下載、也不比 bytes（`checkOnce`）。所以在試用站驗自更新時，第二個發佈包要用不同的 commit 建；同一顆 commit 只換版本字串，站台版本變了，warden 卻不會換檔。驗收讀 warden log 的 `self-update: replaced … at …` 行（換檔當下就寫），並比對檔案 sha256 是否等於新包，不能只看站台版本號；`self-update: announced … swap` 只在站台收下回報後才寫，回報失敗時檔案照樣已經換了。
 - 會擋住主流程的閘（例如啟動前驗證）跟著自更新出貨到使用者機器時，先去**別層**找這個失敗今天有沒有訊號（例如 server 對沒上線的 start 會蓋 `wake_timeout` 收據）。答不出來時不可落在拒絕那一側：在我們登入不了的機器上，那等於保證停機，而自更新會把關不掉的新版拉回來，使用者沒有任何自救路徑。改成照常走，並把回報送到人會看的地方。
