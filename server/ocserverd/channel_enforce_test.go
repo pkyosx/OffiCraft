@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -349,6 +350,14 @@ func TestChannelEnforceGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	shareSig := shareSigForRing(js.api.keys, "att-0000000000000000")
+	diffLink := func() string {
+		code, body := js.call(t, "GET", "/api/diff/share-link?before=att-000000000001&after=att-000000000002", owner)
+		var minted DiffShareLinkDTO
+		if err := json.Unmarshal([]byte(body), &minted); code != http.StatusOK || err != nil {
+			t.Fatalf("mint a comparison link: %d %s %v", code, body, err)
+		}
+		return minted.Url
+	}()
 	before := map[string]string{}
 	for _, p := range []string{"/api/health", "/api/version", "/health", "/version"} {
 		code, body := js.call(t, "GET", p, "")
@@ -469,6 +478,27 @@ func TestChannelEnforceGate(t *testing.T) {
 		}
 		if code, body := js.call(t, "GET", path, fresh); code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("share route with a bearer, direct: want 403 %s, got %d %s", channelRequiredBody, code, body)
+		}
+	})
+
+	t.Run("a comparison link signed before enforce still opens without a credential", func(t *testing.T) {
+		path := "/api" + diffLink
+		if code, body := js.call(t, "GET", path, ""); code != http.StatusOK ||
+			body != `{"after":{"address":"att-000000000002","gone":true,"gone_reason":"attachment 'att-000000000002' is no longer stored"},`+
+				`"before":{"address":"att-000000000001","gone":true,"gone_reason":"attachment 'att-000000000001' is no longer stored"}}` {
+			t.Errorf("signed comparison: want 200 with both sides (the signature passed), got %d %s", code, body)
+		}
+		sig := mustParseQuery(t, strings.SplitN(diffLink, "?", 2)[1]).Get("sig")
+		tampered := "B" + sig[1:]
+		if sig[0] == 'B' {
+			tampered = "C" + sig[1:]
+		}
+		if code, body := js.call(t, "GET", strings.Replace(path, "sig="+url.QueryEscape(sig), "sig="+url.QueryEscape(tampered), 1), ""); code != http.StatusUnauthorized ||
+			body != `{"error":{"code":"unauthorized","message":"invalid signature"}}` {
+			t.Errorf("tampered comparison sig: want 401 invalid signature, got %d %s", code, body)
+		}
+		if code, body := js.call(t, "GET", path, fresh); code != http.StatusForbidden || body != channelRequiredBody {
+			t.Errorf("comparison route with a bearer, direct: want 403 %s, got %d %s", channelRequiredBody, code, body)
 		}
 	})
 
