@@ -6,6 +6,9 @@
 
 /** Shared with public/sw.js. */
 export const WORKER_AUTH_PARAM = "oc_auth";
+/** Shared with public/sw.js: the worker sets it on every answer it gives an
+ * API request, its own error envelopes included. */
+const WORKER_ANSWER_HEADER = "X-OC-Channel";
 
 /**
  * - `direct`: this browser has not joined; requests go to the network as they
@@ -58,4 +61,22 @@ export function whenCredentialMaySend(): Promise<void> {
   if (credentialMaySendNow()) return Promise.resolve();
   if (route === "none") return Promise.reject(new CredentialHeldError());
   return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
+}
+
+const bypassListeners = new Set<() => void>();
+
+/** Called when a credentialed answer shows the worker no longer carries this
+ * page; the route is `pending` by then. */
+export function subscribeWorkerBypassed(cb: () => void): () => void {
+  bypassListeners.add(cb);
+  return () => bypassListeners.delete(cb);
+}
+
+/** The answer to a credentialed request sent while the route was `worker`.
+ * Without the worker's header it reached the network past the worker, so its
+ * credential went out unencrypted: every later credentialed request waits. */
+export function checkWorkerAnswer(headers: Headers): void {
+  if (route !== "worker" || headers.has(WORKER_ANSWER_HEADER)) return;
+  setCredentialRoute("pending");
+  for (const cb of bypassListeners) cb();
 }

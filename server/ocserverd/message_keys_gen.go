@@ -134,6 +134,7 @@ var messageKeys = map[string]bool{
 	"channel.notViaChannelCannotEnforce":               true,
 	"channel.reloadBannerAria":                         true,
 	"channel.reloadBannerBody":                         true,
+	"channel.reloadBannerBodyNotCarried":               true,
 	"channel.reloadBannerTitle":                        true,
 	"channel.requestChannelKeyRefused":                 true,
 	"channel.requestChannelServerKeyChanged":           true,

@@ -12,7 +12,7 @@ import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
 import { hasUnsentInput } from "../lib/unsavedInput";
-import { credentialRoute, setCredentialRoute } from "./channelCredential";
+import { credentialRoute, setCredentialRoute, subscribeWorkerBypassed } from "./channelCredential";
 
 // Shared with public/sw.js; change both together.
 const DB_NAME = "officraft-channel";
@@ -256,39 +256,52 @@ function startWorkerMessages(): void {
       // stays up.
       setCredentialRoute("pending");
       restartSseDownlink();
-      reloadWhenNothingUnsent();
+      reloadWhenNothingUnsent("joined-elsewhere");
     }
+  });
+  // The route is already `pending`; the stream may be going past the worker
+  // too. Reloads at most once through resolveChannelRequired's flag.
+  subscribeWorkerBypassed(() => {
+    restartSseDownlink();
+    reloadWhenNothingUnsent("not-carried");
   });
 }
 
-let reloadForChannel = false;
+/** Why this page waits for a reload into the channel: another tab of this
+ * browser just joined, or the worker stopped carrying this page. */
+export type ChannelReloadReason = "joined-elsewhere" | "not-carried";
+
+let reloadForChannel: ChannelReloadReason | null = null;
 const reloadForChannelListeners = new Set<() => void>();
 
 /** A reload loses unsent text and aborts a write still in flight: wait for the
  * writes, and leave unsent text to the person (the banner asks for a reload). */
-function reloadWhenNothingUnsent(): void {
+function reloadWhenNothingUnsent(reason: ChannelReloadReason): void {
   if (hasUnsentInput()) {
-    reloadForChannel = true;
+    reloadForChannel = reason;
     for (const cb of reloadForChannelListeners) cb();
     return;
   }
   if (hasWritesInFlight()) {
-    window.setTimeout(reloadWhenNothingUnsent, WRITE_SETTLE_RETRY_MS);
+    window.setTimeout(() => reloadWhenNothingUnsent(reason), WRITE_SETTLE_RETRY_MS);
     return;
   }
   for (const cb of requiredListeners) cb();
 }
 
-/** Whether this page waits for a reload to go through the channel another tab
- * just joined. */
+/** Whether this page waits for a reload to go through the channel. */
 export function reloadForChannelNeeded(): boolean {
+  return reloadForChannel !== null;
+}
+
+export function channelReloadReason(): ChannelReloadReason | null {
   return reloadForChannel;
 }
 
 /** Whether a send from this page would wait, unsent, for that reload: the
  * page loses it on the reload the banner asks for. */
 export function sendsWaitForChannelReload(): boolean {
-  return reloadForChannel && credentialRoute() === "pending";
+  return reloadForChannel !== null && credentialRoute() === "pending";
 }
 
 export function subscribeReloadForChannel(cb: () => void): () => void {

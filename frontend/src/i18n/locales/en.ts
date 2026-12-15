@@ -1217,6 +1217,7 @@ export const en: Dict = {
     blockedReload: "Reload",
     reloadBannerTitle: "This page needs to reload",
     reloadBannerBody: "This browser just joined the encrypted channel in another tab. Nothing you do on this page is sent until it reloads; anything not yet sent is lost when it reloads, so copy it first, then press \"Reload\".",
+    reloadBannerBodyNotCarried: "This page's requests stopped going through the encrypted channel. Nothing you do on this page is sent until it reloads; anything not yet sent is lost when it reloads, so copy it first, then press \"Reload\".",
     reloadBannerAria: "Encrypted channel status",
     sendHeldForReload: 'This page has to reload before it can send. Copy this text first, then press "Reload" above.',
     blockedForget: "Remove this browser from the encrypted channel",

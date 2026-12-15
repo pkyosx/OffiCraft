@@ -242,6 +242,9 @@ const ENVELOPE_CODE = {
   unreachable: "channel_unavailable",
 };
 
+// 🔴 X-OC-Channel goes on every answer this worker gives a joined browser's
+// API request, errors included (shared with src/channel/channelCredential.ts):
+// the page treats an answer without it as sent past the worker and reloads.
 function errorEnvelope(status, code, message) {
   return new Response(JSON.stringify({ error: { code, message } }), {
     status,

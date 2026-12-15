@@ -20,6 +20,7 @@ const reloadNeeded = vi.hoisted(() => ({ value: false }));
 vi.mock("./channel/browserChannel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./channel/browserChannel")>()),
   reloadForChannelNeeded: () => reloadNeeded.value,
+  channelReloadReason: () => (reloadNeeded.value ? "joined-elsewhere" : null),
 }));
 
 import App from "./App";

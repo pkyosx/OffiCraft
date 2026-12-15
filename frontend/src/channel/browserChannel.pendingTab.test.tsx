@@ -144,3 +144,42 @@ describe("a tab the worker does not control, after another tab joined", () => {
     unsubscribe();
   });
 });
+
+describe("a tab the worker stops carrying, with something unsent", () => {
+  it("sends nothing carrying the token, does not reload, and its bar says the page's requests stopped going through the channel", async () => {
+    const reload = vi.fn();
+    const realLocation = window.location;
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    const { I18nProvider, ConnectionBanner, ChannelReloadBanner } = page;
+    const { container } = render(
+      <I18nProvider>
+        <ConnectionBanner />
+        <ChannelReloadBanner />
+      </I18nProvider>,
+    );
+    act(() => send({ type: "channel-joined" }));
+    const unsubscribe = http.httpApi.subscribeEvents(() => undefined);
+    act(() => streams[0]?.onopen?.());
+    page.saveChatDraftText("m-1", "half a sentence");
+    await http.httpApi.getChannelStatus().catch(() => undefined);
+    sent.length = 0;
+    void http.httpApi.getServerSettings().catch(() => undefined);
+    await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
+    const bars = [...container.querySelectorAll('[role="status"]')].map((bar) => ({
+      aria: bar.getAttribute("aria-label"),
+      text: bar.textContent,
+    }));
+    expect({ sent, reloads: reload.mock.calls.length, bars }).toEqual({
+      sent: [],
+      reloads: 0,
+      bars: [
+        {
+          aria: "加密通道狀態",
+          text: "這一頁要重新載入這一頁的請求不再經過加密通道。這一頁在重新載入前不會送出任何操作；還沒送出的內容會在重新載入時消失，請先複製起來，再按「重新載入」。重新載入",
+        },
+      ],
+    });
+    unsubscribe();
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  });
+});

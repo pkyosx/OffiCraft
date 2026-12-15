@@ -133,6 +133,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.notViaChannelCannotEnforce",
   "channel.reloadBannerAria",
   "channel.reloadBannerBody",
+  "channel.reloadBannerBodyNotCarried",
   "channel.reloadBannerTitle",
   "channel.requestChannelKeyRefused",
   "channel.requestChannelServerKeyChanged",

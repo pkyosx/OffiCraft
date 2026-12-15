@@ -1314,6 +1314,7 @@ export const zh = {
     blockedReload: "重新載入",
     reloadBannerTitle: "這一頁要重新載入",
     reloadBannerBody: "這個瀏覽器剛在另一個分頁加入加密通道。這一頁在重新載入前不會送出任何操作；還沒送出的內容會在重新載入時消失，請先複製起來，再按「重新載入」。",
+    reloadBannerBodyNotCarried: "這一頁的請求不再經過加密通道。這一頁在重新載入前不會送出任何操作；還沒送出的內容會在重新載入時消失，請先複製起來，再按「重新載入」。",
     reloadBannerAria: "加密通道狀態",
     sendHeldForReload: "這一頁要先重新載入才能送出。請先把這段內容複製起來，再按上方的「重新載入」。",
     blockedForget: "讓這個瀏覽器退出加密通道",

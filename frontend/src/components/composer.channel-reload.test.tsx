@@ -110,7 +110,10 @@ beforeEach(async () => {
     vi.fn(async (input: RequestInfo | URL) => {
       if (input instanceof Request) {
         sent.push(`${input.method} ${new URL(input.url).pathname}`);
-        return answer(input);
+        const res = await answer(input);
+        // The worker marks every answer it carries.
+        if (navigator.serviceWorker?.controller) res.headers.set("X-OC-Channel", "1");
+        return res;
       }
       sent.push(String(input));
       // Only the channel's own worker answers its probe with this header.

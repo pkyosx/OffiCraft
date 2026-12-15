@@ -1047,6 +1047,12 @@ const MODULE_STATE = [
   },
   {
     file: "api/client.ts",
+    name: "sentThroughWorker",
+    verdict:
+      "the app-wide weak set of requests sent while the channel's worker carried the page, read only when that same request's answer arrives to decide whether the worker still carries the page; it holds no conversation's value, and a request drops out with the request itself",
+  },
+  {
+    file: "api/client.ts",
     name: "credentialSwap",
     verdict:
       "the one request in flight that may replace the session's owner token (turning enforce mode on), or null; app-wide, read only to decide whether a 401 for the old token signs out. It holds no conversation's value, and it clears itself when that request settles",

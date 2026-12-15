@@ -2,9 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../api", () => ({ USE_MOCK: false, api: {} }));
 
-import { pageSaysChannelOnly, resolveChannelRequired, startChannelGuard } from "./browserChannel";
-import { setCredentialRoute } from "./channelCredential";
+import {
+  pageSaysChannelOnly,
+  resolveChannelRequired,
+  startChannelGuard,
+  subscribeChannelRequired,
+  type ChannelGuardResult,
+} from "./browserChannel";
+import { credentialRoute, setCredentialRoute } from "./channelCredential";
 import { authedAttachmentUrl } from "../api/http";
+import { client, trackWriteInFlight } from "../api/client";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 
 function setMarker(content: string | null) {
@@ -437,5 +444,103 @@ describe("a direct request refused because the station only accepts the channel"
     const got = await resolveChannelRequired();
     expect(got).toMatchObject({ kind: "blocked", reason: "layer-failed" });
     expect(reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("a joined browser's answer that did not come through the worker", () => {
+  const realLocation = window.location;
+  let reload: ReturnType<typeof vi.fn>;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let shown: (ChannelGuardResult | null)[];
+  let unsubscribe: () => void;
+
+  // A page load: the guard runs first, then the console subscribes as main.tsx does.
+  async function loadPage() {
+    vi.stubGlobal("indexedDB", fakeIndexedDb({ browser: { keyId: "k1" } }));
+    fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ joined: true, layer_ready: true, channel: "ok", last_error: null }), {
+        headers: { "Content-Type": "application/json", "X-OC-Channel-Probe": "1" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const worker = { postMessage: vi.fn() };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), register: vi.fn().mockResolvedValue({}), addEventListener: vi.fn() },
+    });
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    unsubscribe?.();
+    unsubscribe = subscribeChannelRequired(() => {
+      void resolveChannelRequired().then((next) => shown.push(next));
+    });
+  }
+
+  const credentialedSent = () =>
+    (fetchMock.mock.calls as unknown as [Request][]).filter(([r]) => r instanceof Request && r.headers.has("Authorization")).length;
+
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.setItem("oc_token", "owner-token");
+    shown = [];
+  });
+  afterEach(() => {
+    unsubscribe();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    sessionStorage.clear();
+    localStorage.clear();
+    setCredentialRoute("direct");
+  });
+
+  it("holds every later credentialed request and reloads once", async () => {
+    await loadPage();
+    await client.GET("/api/settings");
+    const held = client.GET("/api/members").catch(() => undefined);
+    await vi.waitFor(() => expect(shown).toEqual([null]));
+    expect(credentialRoute()).toBe("pending");
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(credentialedSent()).toBe(1);
+    setCredentialRoute("none");
+    await held;
+  });
+
+  it("again on the page that reload opened: the no-control page, no second reload", async () => {
+    await loadPage();
+    await client.GET("/api/settings");
+    await vi.waitFor(() => expect(shown).toEqual([null]));
+    await loadPage();
+    await client.GET("/api/settings");
+    await vi.waitFor(() => expect(shown).toEqual([null, { kind: "blocked", reason: "no-control", detail: "" }]));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("a write still unanswered: reloads only once it is answered", async () => {
+    await loadPage();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const answered = trackWriteInFlight();
+    await client.GET("/api/settings");
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(reload).not.toHaveBeenCalled();
+    answered();
+    await vi.advanceTimersByTimeAsync(1000);
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+  });
+
+  it("a browser that has not joined: nothing is held and nothing reloads", async () => {
+    await loadPage();
+    setCredentialRoute("direct");
+    await client.GET("/api/settings");
+    await client.GET("/api/members");
+    await new Promise((r) => setTimeout(r, 0));
+    expect({ route: credentialRoute(), sent: credentialedSent(), shown, reloads: reload.mock.calls.length }).toEqual({
+      route: "direct",
+      sent: 2,
+      shown: [],
+      reloads: 0,
+    });
   });
 });
