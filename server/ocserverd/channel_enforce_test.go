@@ -1080,7 +1080,10 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"- Ada (a-ada), on Studio Mac (m-joined)\n" +
 	"- Bo (a-bo), on m-unjoined\n\n" +
 	"For each of them, call refocus_member with its id: the member starts a new session, and the new session connects " +
-	"through the encrypted channel by itself. A member on a machine listed below can move only once that machine has " +
+	"through the encrypted channel by itself. Do not interrupt a member in the middle of its work: before you refocus one, " +
+	"call list_tasks with executor set to its id and statuses [\"in_progress\"]; if that lists a task, post_chat the " +
+	"member to tell you when it reaches a point where it can stop, and refocus it only after it answers. " +
+	"A member on a machine listed below can move only once that machine has " +
 	"joined, so refocus it after the machine is online again.\n\n" +
 	"These machines have not joined the encrypted channel:\n" +
 	"- m-marked: key conflict (marked red on the machines page)\n" +
@@ -1090,8 +1093,8 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"command, and only the Owner can do that: ask the Owner to open Monitor › Machines, choose Install in the machine's menu " +
 	"(Reinstall while the machine is online), and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
 	"instead (Delete in the machine name's menu). Call list_machines to see when a machine is online again.\n\n" +
-	"When everything listed here is done, tell the Owner that the encrypted channel can now be turned on: " +
-	"Account security › Encrypted channel."
+	"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
+	"Account security › Encrypted channel › Enforce encryption."
 
 const migrationAskNotYet = "A machine that has not joined yet joins by itself once its warden runs the current version and " +
 	"reaches the station. Call list_machines: for such a machine that is offline, ask the Owner to switch it on; for one " +
@@ -1168,8 +1171,8 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			"to install it again. Call list_machines to see when a machine is online again.\n\n" +
 			"You (mira) are still connected the old way too: once the rest is done, call restart_self, and your new session " +
 			"connects through the encrypted channel.\n\n" +
-			"When everything listed here is done, tell the Owner that the encrypted channel can now be turned on: " +
-			"Account security › Encrypted channel."
+			"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
+			"Account security › Encrypted channel › Enforce encryption."
 		got := systemMessagesToAssistant(t, js, owner)
 		if len(got) != 1 || got[0].Body != want {
 			t.Errorf("system message to the assistant:\n got %#v\nwant body %q", got, want)

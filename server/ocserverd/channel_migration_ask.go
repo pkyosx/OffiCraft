@@ -104,7 +104,9 @@ func channelMachineLabel(name, id string) string {
 	return name + " (" + id + ")"
 }
 
-// 🔴 The advice names what the tools and the warden do: refocus_member needs
+// 🔴 The advice names what the tools and the warden do: an agent caller cannot
+// read whether a member is mid-turn (MemberDTO.activity is owner-only), so an
+// in-progress task plus the member's own answer stands for "busy"; refocus_member needs
 // the member's live stream (it has one: it is online the old way) and restarts
 // its session, which connects through the warden's channel only on a machine
 // that has joined; a warden that starts without a key registers one with its
@@ -151,7 +153,10 @@ func (s *apiServer) channelMigrationAskBody(mig channelMigration, assistantID st
 			b.WriteString(line)
 		}
 		b.WriteString("\n\nFor each of them, call refocus_member with its id: the member starts a new session, and the " +
-			"new session connects through the encrypted channel by itself.")
+			"new session connects through the encrypted channel by itself. Do not interrupt a member in the middle of its " +
+			"work: before you refocus one, call list_tasks with executor set to its id and statuses [\"in_progress\"]; " +
+			"if that lists a task, post_chat the member to tell you when it reaches a point where it can stop, and refocus " +
+			"it only after it answers.")
 		if onUnjoined {
 			b.WriteString(" A member on a machine listed below can move only once that machine has joined, so refocus " +
 				"it after the machine is online again.")
@@ -208,7 +213,7 @@ func (s *apiServer) channelMigrationAskBody(mig channelMigration, assistantID st
 		b.WriteString("\n\nYou (" + assistantID + ") are still connected the old way too: once the rest is done, call " +
 			"restart_self, and your new session connects through the encrypted channel.")
 	}
-	b.WriteString("\n\nWhen everything listed here is done, tell the Owner that the encrypted channel can now be turned " +
-		"on: Account security › Encrypted channel.")
+	b.WriteString("\n\nWhen everything listed here is done, tell the Owner that encryption can now be enforced: " +
+		"Account security › Encrypted channel › Enforce encryption.")
 	return b.String(), nil
 }
