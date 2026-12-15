@@ -260,10 +260,23 @@ function startWorkerMessages(): void {
     }
   });
   // The route is already `pending`; the stream may be going past the worker
-  // too. Reloads at most once through resolveChannelRequired's flag.
+  // too. The reload goes through resolveChannelRequired's flag, which the
+  // guard's own reload for control carries over: at most one such reload until
+  // the tab is reloaded by a person or for a new build.
   subscribeWorkerBypassed(() => {
     restartSseDownlink();
-    reloadWhenNothingUnsent("not-carried");
+    void underJoinLock(() => readChannelRecord()).then(
+      (rec) => {
+        // Removed in another tab: the worker sends direct because this browser
+        // is no longer joined, which is no reason to hold or reload. Only from
+        // `pending`: this tab's own removal sets `none`, which must stay.
+        if (rec) reloadWhenNothingUnsent("not-carried");
+        else if (credentialRoute() === "pending") setCredentialRoute("direct");
+      },
+      (err: unknown) => {
+        for (const cb of brokenListeners) cb("layer-failed", `reading this browser's channel record failed: ${String(err)}`);
+      },
+    );
   });
 }
 
@@ -423,6 +436,9 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   if (!(await claimControl(3000, 3000))) {
     if (sessionStorage.getItem(RELOAD_FLAG) !== "1") {
       sessionStorage.setItem(RELOAD_FLAG, "1");
+      // Read and cleared above: without it the page this reload opens would
+      // reload for the channel again.
+      if (reloadedForRequired) sessionStorage.setItem(REQUIRED_RELOAD_FLAG, "1");
       window.location.reload();
       return new Promise(() => undefined);
     }

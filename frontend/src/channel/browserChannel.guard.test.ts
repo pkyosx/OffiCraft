@@ -6,6 +6,7 @@ import {
   pageSaysChannelOnly,
   resolveChannelRequired,
   startChannelGuard,
+  subscribeChannelBroken,
   subscribeChannelRequired,
   type ChannelGuardResult,
 } from "./browserChannel";
@@ -453,10 +454,13 @@ describe("a joined browser's answer that did not come through the worker", () =>
   let fetchMock: ReturnType<typeof vi.fn>;
   let shown: (ChannelGuardResult | null)[];
   let unsubscribe: () => void;
+  let idb: ReturnType<typeof fakeIndexedDb>;
 
-  // A page load: the guard runs first, then the console subscribes as main.tsx does.
-  async function loadPage() {
-    vi.stubGlobal("indexedDB", fakeIndexedDb({ browser: { keyId: "k1" } }));
+  // A joined browser's page, before its guard runs; a worker that does not
+  // control it ignores the guard's claim.
+  function openPage({ controlled }: { controlled: boolean }) {
+    idb = fakeIndexedDb({ browser: { keyId: "k1" } });
+    vi.stubGlobal("indexedDB", idb);
     fetchMock = vi.fn(async () =>
       new Response(JSON.stringify({ joined: true, layer_ready: true, channel: "ok", last_error: null }), {
         headers: { "Content-Type": "application/json", "X-OC-Channel-Probe": "1" },
@@ -466,15 +470,30 @@ describe("a joined browser's answer that did not come through the worker", () =>
     const worker = { postMessage: vi.fn() };
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), register: vi.fn().mockResolvedValue({}), addEventListener: vi.fn() },
+      value: {
+        controller: controlled ? worker : null,
+        ready: Promise.resolve({ active: worker }),
+        register: vi.fn().mockResolvedValue({}),
+        addEventListener: vi.fn(),
+      },
     });
     reload = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+  }
+
+  // A page load: the guard runs first, then the console subscribes as main.tsx does.
+  async function loadPage() {
+    openPage({ controlled: true });
     expect(await startChannelGuard()).toEqual({ kind: "ok" });
     unsubscribe?.();
-    unsubscribe = subscribeChannelRequired(() => {
+    const offRequired = subscribeChannelRequired(() => {
       void resolveChannelRequired().then((next) => shown.push(next));
     });
+    const offBroken = subscribeChannelBroken((reason, detail) => shown.push({ kind: "blocked", reason, detail }));
+    unsubscribe = () => {
+      offRequired();
+      offBroken();
+    };
   }
 
   const credentialedSent = () =>
@@ -490,15 +509,20 @@ describe("a joined browser's answer that did not come through the worker", () =>
     vi.useRealTimers();
     vi.unstubAllGlobals();
     delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    delete (navigator as unknown as Record<string, unknown>).locks;
     Object.defineProperty(window, "location", { configurable: true, value: realLocation });
     sessionStorage.clear();
     localStorage.clear();
     setCredentialRoute("direct");
   });
 
-  it("holds every later credentialed request and reloads once", async () => {
+  it.each([
+    ["an answer", 200],
+    ["a refusal", 403],
+  ])("%s without the worker's header: holds every later credentialed request and reloads once", async (_what, status) => {
     await loadPage();
-    await client.GET("/api/settings");
+    fetchMock.mockImplementationOnce(async () => new Response("{}", { status, headers: { "Content-Type": "application/json" } }));
+    await client.GET("/api/settings").catch(() => undefined);
     const held = client.GET("/api/members").catch(() => undefined);
     await vi.waitFor(() => expect(shown).toEqual([null]));
     expect(credentialRoute()).toBe("pending");
@@ -516,6 +540,60 @@ describe("a joined browser's answer that did not come through the worker", () =>
     await client.GET("/api/settings");
     await vi.waitFor(() => expect(shown).toEqual([null, { kind: "blocked", reason: "no-control", detail: "" }]));
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("again on a page that the guard reloaded for control after that reload: the no-control page, no further reload", async () => {
+    await loadPage();
+    await client.GET("/api/settings");
+    await vi.waitFor(() => expect(shown).toEqual([null]));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    openPage({ controlled: false });
+    void startChannelGuard();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+    await loadPage();
+    await client.GET("/api/settings");
+    await vi.waitFor(() => expect(shown).toEqual([null, { kind: "blocked", reason: "no-control", detail: "" }]));
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("this browser was removed from the channel in another tab: back to direct, the held request goes out, nothing shown, no reload", async () => {
+    await loadPage();
+    let joinLockFree!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (joinLockFree = resolve));
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: (_name: string, run: () => Promise<unknown>) => lockTaken.then(run) },
+    });
+    idb.data.delete("browser");
+    await client.GET("/api/settings");
+    const afterwards = client.GET("/api/members");
+    await new Promise((r) => setTimeout(r, 0));
+    expect({ route: credentialRoute(), sent: credentialedSent() }).toEqual({ route: "pending", sent: 1 });
+    joinLockFree();
+    await afterwards;
+    expect({ route: credentialRoute(), sent: credentialedSent(), shown, reloads: reload.mock.calls.length }).toEqual({
+      route: "direct",
+      sent: 2,
+      shown: [],
+      reloads: 0,
+    });
+  });
+
+  it("the record cannot be read then: the channel-cannot-start page, nothing more sent, no reload", async () => {
+    await loadPage();
+    idb.failOpen = true;
+    await client.GET("/api/settings");
+    void client.GET("/api/members").catch(() => undefined);
+    await vi.waitFor(() => expect(shown).toHaveLength(1));
+    expect({ route: credentialRoute(), sent: credentialedSent(), shown, reloads: reload.mock.calls.length }).toEqual({
+      route: "pending",
+      sent: 1,
+      shown: [{ kind: "blocked", reason: "layer-failed", detail: "reading this browser's channel record failed: Error: storage unavailable" }],
+      reloads: 0,
+    });
+    setCredentialRoute("none");
   });
 
   it("a write still unanswered: reloads only once it is answered", async () => {

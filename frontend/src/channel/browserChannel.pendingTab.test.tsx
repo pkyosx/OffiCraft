@@ -28,7 +28,7 @@ let page: {
 
 type Sent = { via: "fetch" | "EventSource"; url: string; auth: string | null };
 let sent: Sent[];
-let streams: { onopen: (() => void) | null }[];
+let streams: { onopen: (() => void) | null; readyState: number }[];
 let worker: { postMessage: (msg: unknown, ports?: MessagePort[]) => void };
 let send: (data: unknown) => void;
 
@@ -146,7 +146,7 @@ describe("a tab the worker does not control, after another tab joined", () => {
 });
 
 describe("a tab the worker stops carrying, with something unsent", () => {
-  it("sends nothing carrying the token, does not reload, and its bar says the page's requests stopped going through the channel", async () => {
+  it("closes its event stream at once, sends nothing carrying the token, does not reload, and its bar says the page's requests stopped going through the channel", async () => {
     const reload = vi.fn();
     const realLocation = window.location;
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
@@ -161,7 +161,10 @@ describe("a tab the worker stops carrying, with something unsent", () => {
     const unsubscribe = http.httpApi.subscribeEvents(() => undefined);
     act(() => streams[0]?.onopen?.());
     page.saveChatDraftText("m-1", "half a sentence");
+    vi.stubGlobal("indexedDB", fakeIndexedDb({ browser: { keyId: "k1" } }));
+    expect(streams.map((s) => s.readyState)).toEqual([2, 0]);
     await http.httpApi.getChannelStatus().catch(() => undefined);
+    expect(streams.map((s) => s.readyState)).toEqual([2, 2]);
     sent.length = 0;
     void http.httpApi.getServerSettings().catch(() => undefined);
     await act(() => vi.advanceTimersByTimeAsync(5 * 60_000));
