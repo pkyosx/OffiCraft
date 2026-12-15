@@ -4,7 +4,7 @@ release of the same Go minor fixes them, apply the version bump that PR #650 did
 by hand. Driven by .github/workflows/go-security-bump.yml; run from the repo root.
 
   scan              govulncheck every module; prints the bump target (or nothing)
-  apply OLD NEW     rewrite the Go version in go.mod, ci.yml and the install guide
+  apply OLD NEW     rewrite the Go version in go.mod and ci.yml
   anchor SRC_SHA    rebuild dist/officraft per dist/officraft/BUILD.md
 
 GOVULNCHECK and GO_RELEASES_URL override the scanner binary and the release list.
@@ -21,7 +21,6 @@ from pathlib import Path
 ROOT = Path.cwd()
 MODULE_DIRS = ["server/ocserverd", "cli/ocagent", "cli/ocwarden", "cli/officraft", "frontend/channelwasm"]
 CI_WORKFLOW = ".github/workflows/ci.yml"
-INSTALL_GUIDE = "docs/guide/install.md"
 GO_RELEASES_URL = os.environ.get("GO_RELEASES_URL", "https://go.dev/dl/?mode=json")
 # "toolchain" findings are vulnerabilities in the go command itself; they are fixed
 # by the same release bump as "stdlib" ones.
@@ -153,14 +152,13 @@ def cmd_apply(old, new):
         rewrite(f"{d}/go.mod", [(rf"^go {o}$", f"go {new}"), (rf"^toolchain go{o}$", f"toolchain go{new}")])
     rewrite(CI_WORKFLOW, [(rf"go-version: '{o}'", f"go-version: '{new}'"),
                           (rf"go\.mod says {o}\b", f"go.mod says {new}")])
-    rewrite(INSTALL_GUIDE, [(rf"`go {o}`", f"`go {new}`")])
     # The rewrite above is pattern-by-pattern; a spelling it does not know would
     # survive and leave CI and go.mod disagreeing, so any leftover fails the run.
     # Bounded so that 1.27.1 does not match inside its own replacement 1.27.12.
     old_version = re.compile(rf"(?<![\d.]){o}(?![\d])")
     leftovers = [
         f"{path}:{n}:{line}"
-        for path in [*[f"{d}/go.mod" for d in MODULE_DIRS], CI_WORKFLOW, INSTALL_GUIDE]
+        for path in [*[f"{d}/go.mod" for d in MODULE_DIRS], CI_WORKFLOW]
         for n, line in enumerate((ROOT / path).read_text().splitlines(), 1)
         if old_version.search(line)
     ]

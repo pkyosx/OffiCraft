@@ -53,7 +53,7 @@ new_repo() { # new_repo DIR GOVERSION
         with:
           go-version: '$v'
 YML
-  printf '> 版本依據：**Go 1.26** 取自 repo 的 `go.mod`（`go %s`）；\n' "$v" > "$d/docs/guide/install.md"
+  printf '| Go | %s | Compiles the server |\n' "${v%.*}" > "$d/docs/guide/install.md"
   printf '# build record\n\nSource commit: `0000000` (the source snapshot)\n' > "$d/dist/officraft/BUILD.md"
   (cd "$d" && git init -q && git add -A && git -c user.name=t -c user.email=t@t commit -qm init)
 }
@@ -142,18 +142,17 @@ check "apply rewrites every setup-go pin and the go.mod comment in ci.yml" \
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.10'" "$(cat "$REPO/.github/workflows/ci.yml")"
-check "apply rewrites the install guide" '> 版本依據：**Go 1.26** 取自 repo 的 `go.mod`（`go 1.26.10`）；' "$(cat "$REPO/docs/guide/install.md")"
 
 PREFIX="$WORK/prefix"; new_repo "$PREFIX" 1.26.1
 (cd "$PREFIX" && python3 bin/go-security-bump.py apply 1.26.1 1.26.10 2>"$WORK/err"); RC=$?
 check "apply 1.26.1 -> 1.26.10, where the old version prefixes the new one, exits 0" "0" "$RC"
-check "apply 1.26.1 -> 1.26.10 rewrites the install guide" '> 版本依據：**Go 1.26** 取自 repo 的 `go.mod`（`go 1.26.10`）；' "$(cat "$PREFIX/docs/guide/install.md")"
+check "apply 1.26.1 -> 1.26.10 rewrites go.mod" "go 1.26.10" "$(sed -n 3p "$PREFIX/server/ocserverd/go.mod")"
 
 DRIFT="$WORK/drift"; new_repo "$DRIFT" 1.26.4
-printf '> Go version: 1.26.4\n' > "$DRIFT/docs/guide/install.md"
+printf 'GO_PIN: 1.26.4\n' > "$DRIFT/.github/workflows/ci.yml"
 (cd "$DRIFT" && python3 bin/go-security-bump.py apply 1.26.4 1.26.10 2>"$WORK/err"); RC=$?
 check "apply on a file whose Go version spelling drifted exits 1" "1" "$RC"
-has "apply on a file whose Go version spelling drifted names the file" "docs/guide/install.md: no Go version found to rewrite" "$(cat "$WORK/err")"
+has "apply on a file whose Go version spelling drifted names the file" ".github/workflows/ci.yml: no Go version found to rewrite" "$(cat "$WORK/err")"
 
 LEFT="$WORK/leftover"; new_repo "$LEFT" 1.26.4
 printf "          go-version: '1.26.4'\n          go-version: \"1.26.4\"\n" >> "$LEFT/.github/workflows/ci.yml"
