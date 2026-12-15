@@ -1,9 +1,0 @@
-.channel-join__title {
-  font-weight: 600;
-}
-
-.channel-join__label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}

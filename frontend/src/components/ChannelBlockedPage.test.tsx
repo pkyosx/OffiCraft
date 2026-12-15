@@ -39,7 +39,9 @@ const FORGET_NOTE = "退出後這個瀏覽器改回直接連線；站台只接�
 describe("ChannelBlockedPage", () => {
   it("a browser that has not joined gets the join form, not a console-failed message", () => {
     const utils = show("enforce-not-joined");
-    expect(utils.getByRole("heading").textContent).toBe("讓這個瀏覽器加入");
+    expect(utils.getByRole("form", { name: "登入" })).toBeTruthy();
+    expect(utils.getByLabelText("密碼")).toBeTruthy();
+    expect(utils.queryByTestId("channel-blocked")).toBeNull();
   });
 
   it("the station no longer accepts this browser's key: says so and offers joining again, by password or passkey while enforce mode is on", async () => {

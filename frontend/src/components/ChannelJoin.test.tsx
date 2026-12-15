@@ -19,56 +19,69 @@ import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ChannelBlockedPage } from "./ChannelBlockedPage";
+import { LoginPage } from "./LoginPage";
 
 function authStatus(body: Record<string, unknown>) {
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }));
+}
+
+/** What the card shows, top to bottom: the wordmark by its name, the rest by its text. */
+function cardLines(utils: ReturnType<typeof render>) {
+  return Array.from(
+    utils.getByTestId("channel-join").querySelectorAll(".login__card > *"),
+    (el) => el.getAttribute("aria-label") ?? el.textContent,
+  );
+}
+
+function errorLines(utils: ReturnType<typeof render>) {
+  return Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__error"), (el) => el.textContent);
 }
 
 beforeEach(() => vi.restoreAllMocks());
 afterEach(() => vi.restoreAllMocks());
 
 describe("ChannelBlockedPage password join", () => {
-  it("shows a join form with the code field when the station has a record and two-step verification", async () => {
+  it("shows the login wall's form with the code field when the station has a record and two-step verification, and no explanation of the join", async () => {
     authStatus({ password_set: true, mfa_required: true, password_join_available: true });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => utils.getByLabelText("驗證碼"));
-    expect(utils.getByTestId("channel-join").textContent).toContain(
-      "這個站台只接受加密通道。輸入 Owner 密碼，讓這個瀏覽器加入並登入。密碼不會送出去，只用來和站台互相確認。",
-    );
-    expect(utils.getByLabelText("密碼")).not.toBeNull();
-    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", true);
+    await waitFor(() => utils.getByLabelText("6 位數驗證碼"));
+    expect(cardLines(utils)).toEqual(["OffiCraft", "密碼", "6 位數驗證碼", "來自你的驗證器 App", "登入"]);
+    expect(utils.getByPlaceholderText("密碼")).toBe(utils.getByLabelText("密碼"));
+    expect(document.activeElement).toBe(utils.getByLabelText("密碼"));
+    expect(utils.queryByRole("heading")).toBeNull();
+    expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", true);
   });
 
   it("with two-step verification, Join stays disabled until the code is filled in too", async () => {
     authStatus({ password_set: true, mfa_required: true, password_join_available: true });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => utils.getByLabelText("驗證碼"));
+    await waitFor(() => utils.getByLabelText("6 位數驗證碼"));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
-    fireEvent.change(utils.getByLabelText("驗證碼"), { target: { value: "   " } });
-    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", true);
-    fireEvent.change(utils.getByLabelText("驗證碼"), { target: { value: "123456" } });
-    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false);
+    fireEvent.change(utils.getByLabelText("6 位數驗證碼"), { target: { value: "   " } });
+    expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", true);
+    fireEvent.change(utils.getByLabelText("6 位數驗證碼"), { target: { value: "123456" } });
+    expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false);
   });
 
   it("without two-step verification there is no code field, and the password alone enables Join", async () => {
     authStatus({ password_set: true, mfa_required: false, password_join_available: true });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
-    expect(utils.queryByLabelText("驗證碼")).toBeNull();
+    expect(utils.queryByLabelText("6 位數驗證碼")).toBeNull();
     expect(Array.from(utils.getByTestId("channel-join").querySelectorAll("input"))).toHaveLength(1);
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
-    expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false);
+    expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false);
   });
 
   it("the station's status cannot be read: says so, and Retry reads it again", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("down", { status: 503 }));
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => utils.getByText("沒有加入：Error: HTTP 503"));
+    await waitFor(() => expect(errorLines(utils)).toEqual(["讀不到站台的登入狀態。技術細節：Error: HTTP 503"]));
     expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", true);
     fetchSpy.mockResolvedValue(new Response(JSON.stringify({ password_set: true, mfa_required: false, password_join_available: true }), { status: 200 }));
     fireEvent.click(utils.getByRole("button", { name: "重試" }));
     await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
-    expect(utils.queryByText(/^沒有加入：/)).toBeNull();
+    expect(errorLines(utils)).toEqual([]);
     expect(utils.queryByRole("button", { name: "重試" })).toBeNull();
   });
 
@@ -76,7 +89,7 @@ describe("ChannelBlockedPage password join", () => {
     authStatus({ password_set: true, mfa_required: false, password_join_available: false });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByText(/升級後 Owner 還沒有用密碼登入過/));
-    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)[2]).toBe(
+    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)[1]).toBe(
       "這個站台只接受加密通道，而這個瀏覽器還沒有加入。請改用已加入的瀏覽器。沒有已加入的瀏覽器時：在 server 主機上用這個站台的設定執行 ocserverd channel-enforce off，在這個瀏覽器登入一次（登入時就會加入），再到「帳號安全 › 加密通道」重新按「強制加密」。",
     );
     expect(utils.queryByLabelText("密碼")).toBeNull();
@@ -86,8 +99,8 @@ describe("ChannelBlockedPage password join", () => {
     authStatus({ password_set: true, mfa_required: false, password_join_disabled: true });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByText(/啟動紀錄/));
-    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
-      "讓這個瀏覽器加入",
+    expect(cardLines(utils)).toEqual([
+      "OffiCraft",
       "這個站台目前無法用密碼加入瀏覽器，登入也不會改變這一點。請到 server 主機查看 server 的啟動紀錄；使用說明的〈Troubleshooting and FAQ〉頁〈Encrypted channel〉一節說明該怎麼處理。",
     ]);
     expect(utils.queryByLabelText("密碼")).toBeNull();
@@ -99,8 +112,8 @@ describe("ChannelBlockedPage password join", () => {
       authStatus({ password_set: true, mfa_required: false, password_join_disabled: true });
       const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
       await waitFor(() => utils.getByText(/startup log/));
-      expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__hint")).map((el) => el.textContent)).toEqual([
-        "Join this browser",
+      expect(cardLines(utils)).toEqual([
+        "OffiCraft",
         "This station cannot join a browser by password right now, and signing in does not change that. On the server host, look at the server's startup log; the Encrypted channel section of Troubleshooting and FAQ in the user guide says what to do.",
       ]);
     } finally {
@@ -120,7 +133,7 @@ describe("ChannelBlockedPage join for a browser that cannot use the encrypted ch
   });
 
   const shown = (utils: ReturnType<typeof render>) => ({
-    text: Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__card > *"), (el) => el.textContent),
+    text: cardLines(utils),
     fields: utils.getByTestId("channel-join").querySelectorAll("input").length,
     buttons: utils.getByTestId("channel-join").querySelectorAll("button").length,
   });
@@ -130,7 +143,7 @@ describe("ChannelBlockedPage join for a browser that cannot use the encrypted ch
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByTestId("channel-unsupported"));
     expect(shown(utils)).toEqual({
-      text: ["讓這個瀏覽器加入", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。"],
+      text: ["OffiCraft", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。"],
       fields: 0,
       buttons: 0,
     });
@@ -143,7 +156,7 @@ describe("ChannelBlockedPage join for a browser that cannot use the encrypted ch
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByTestId("channel-unsupported"));
     expect(shown(utils)).toEqual({
-      text: ["讓這個瀏覽器加入", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。", "無痕視窗通常存不了金鑰。"],
+      text: ["OffiCraft", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。", "無痕視窗通常存不了金鑰。"],
       fields: 0,
       buttons: 0,
     });
@@ -172,8 +185,8 @@ describe("ChannelBlockedPage follows the station's language", () => {
     window.localStorage.removeItem("oc.language");
     authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "en" });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => expect(utils.getByRole("heading").textContent).toBe("Join this browser"));
-    expect(utils.getByRole("button", { name: "Join" })).not.toBeNull();
+    await waitFor(() => expect(utils.getByRole("button", { name: "Sign in" })).not.toBeNull());
+    expect(utils.getByLabelText("Password")).not.toBeNull();
     expect(window.localStorage.getItem("oc.language")).toBe("en");
   });
 
@@ -184,7 +197,7 @@ describe("ChannelBlockedPage follows the station's language", () => {
       authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "en" });
       const patchSettings = vi.spyOn(api, "patchServerSettings");
       const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-      await waitFor(() => expect(utils.getByRole("heading").textContent).toBe("Join this browser"));
+      await waitFor(() => expect(utils.getByRole("button", { name: "Sign in" })).not.toBeNull());
       await new Promise((r) => setTimeout(r, 50));
       expect(patchSettings).not.toHaveBeenCalled();
     } finally {
@@ -197,7 +210,7 @@ describe("ChannelBlockedPage follows the station's language", () => {
     authStatus({ password_set: true, mfa_required: false, password_join_available: true, display_language: "" });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByLabelText("Password"));
-    expect(utils.getByRole("heading").textContent).toBe("Join this browser");
+    expect(utils.getByRole("button", { name: "Sign in" })).not.toBeNull();
     expect(window.localStorage.getItem("oc.language")).toBe("en");
   });
 });
@@ -209,8 +222,8 @@ describe("ChannelBlockedPage password join refused", () => {
   });
 
   /** Submits the form; the worker answers the join the way public/sw.js does. */
-  async function refusedWith(answer: Record<string, unknown>) {
-    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+  async function refusedWith(answer: Record<string, unknown>, mfa = false) {
+    authStatus({ password_set: true, mfa_required: mfa, password_join_available: true });
     vi.stubGlobal("indexedDB", fakeIndexedDb());
     const sent: unknown[] = [];
     const worker = {
@@ -226,33 +239,62 @@ describe("ChannelBlockedPage password join refused", () => {
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByLabelText("密碼"));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "a guess" } });
-    await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
-    fireEvent.click(utils.getByRole("button", { name: "加入" }));
-    await waitFor(() => utils.getByText(/^沒有加入：/));
+    if (mfa) fireEvent.change(await utils.findByLabelText("6 位數驗證碼"), { target: { value: "123456" } });
+    await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
+    fireEvent.click(utils.getByRole("button", { name: "登入" }));
+    await waitFor(() => expect(errorLines(utils)).toHaveLength(1));
     expect(sent).toEqual(["password-join"]);
-    return utils.getByText(/^沒有加入：/).textContent;
+    return errorLines(utils)[0];
   }
 
   it.each([
     [
       "this browser cannot open the station's answer with the password",
       { error: "the password is wrong, or the station's answer was altered on the way", kind: "join_auth" },
-      "沒有加入：密碼錯誤，或站台的回應在途中被改過",
+      false,
+      "密碼錯誤，請再試一次",
+    ],
+    [
+      "this browser cannot open the station's answer with the password, with two-step verification",
+      { error: "the password is wrong, or the station's answer was altered on the way", kind: "join_auth" },
+      true,
+      "密碼或驗證碼錯誤，請再試一次",
     ],
     [
       "the sealed answer names another station key",
       { error: "the station's key changed during the join", kind: "join_server_key" },
-      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
+      false,
+      "站台的回應沒有通過驗證，可能在途中被改過。",
     ],
     [
       "the station refuses the finish",
       { error: "the join did not complete: wrong password or code, or the exchange was altered on the way", status: 401 },
-      "沒有加入：密碼或驗證碼錯誤，或交換的內容在途中被改過",
+      false,
+      "密碼錯誤，請再試一次",
+    ],
+    [
+      "the station refuses the finish, with two-step verification",
+      { error: "the join did not complete: wrong password or code, or the exchange was altered on the way", status: 401 },
+      true,
+      "密碼或驗證碼錯誤，請再試一次",
     ],
     [
       "the station's join slots are full",
-      { error: "too many failed credential attempts; retry in 1s", status: 429 },
-      "沒有加入：目前同時處理的加入太多，請稍候再試",
+      { error: "too many failed credential attempts; retry in 7s", status: 429 },
+      false,
+      "目前同時處理的登入太多，請於 7 秒後再試。",
+    ],
+    [
+      "the station's join slots are full, its wait not given",
+      { error: "too many joins", status: 429 },
+      false,
+      "目前同時處理的登入太多，請於 1 秒後再試。",
+    ],
+    [
+      "the station cannot be reached",
+      { error: "encrypted channel unavailable (websocket): failed", kind: "unreachable" },
+      false,
+      "無法經加密通道連上站台，請確認連線後再試。",
     ],
     [
       "the station refuses for a reason of its own",
@@ -260,10 +302,11 @@ describe("ChannelBlockedPage password join refused", () => {
         error: "this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key",
         status: 409,
       },
-      "沒有加入：站台沒有完成這次加入。技術細節：this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key",
+      false,
+      "站台沒有完成這次登入。技術細節：this key cannot be registered for a browser: it was revoked, or it belongs to a machine. Clear this site's data in the browser to create a new key",
     ],
-  ])("%s: told in the console's language", async (_when, answer, shown) => {
-    expect(await refusedWith(answer)).toBe(shown);
+  ])("%s: told in the login wall's words where it has them", async (_when, answer, mfa, shown) => {
+    expect(await refusedWith(answer, mfa)).toBe(shown);
   });
 
   it("the key cannot be stored when joining: the sentence and the private-window hint replace the form", async () => {
@@ -279,12 +322,13 @@ describe("ChannelBlockedPage password join refused", () => {
       value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
     });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    fireEvent.change(await utils.findByLabelText("密碼"), { target: { value: "the password" } });
-    await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
-    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
+    fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => utils.getByTestId("channel-unsupported"));
-    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__card > *"), (el) => el.textContent)).toEqual([
-      "讓這個瀏覽器加入",
+    expect(cardLines(utils)).toEqual([
+      "OffiCraft",
       "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。",
       "無痕視窗通常存不了金鑰。",
     ]);
@@ -325,11 +369,11 @@ describe("ChannelBlockedPage password join accepted", () => {
       value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
     });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
-    await waitFor(() => utils.getByLabelText("驗證碼"));
+    await waitFor(() => utils.getByLabelText("6 位數驗證碼"));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
-    fireEvent.change(utils.getByLabelText("驗證碼"), { target: { value: " 123456 " } });
-    await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
-    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    fireEvent.change(utils.getByLabelText("6 位數驗證碼"), { target: { value: " 123456 " } });
+    await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
+    fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(sent.map((m) => m.type)).toEqual(["password-join", "reload-key"]);
     expect(sent[0]).toMatchObject({ password: "the password", code: "123456" });
@@ -376,7 +420,7 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
   async function submit(utils: ReturnType<typeof render>) {
     await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
-    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    fireEvent.click(utils.getByRole("button", { name: "登入" }));
   }
 
   const ACCEPTED = { ok: true, key_id: "ck-new", status: "active", server_public_key: new Uint8Array([48, 42]) };
@@ -390,8 +434,8 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     setUp(answer);
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await submit(utils);
-    await waitFor(() => utils.getByText(/^沒有加入：/));
-    expect(utils.getByText(/^沒有加入：/).textContent).toContain("站台沒有完成這次加入。");
+    await waitFor(() => expect(errorLines(utils)).toHaveLength(1));
+    expect(errorLines(utils)[0]).toContain("站台沒有完成這次登入。");
     expect(idb.data.has("browser")).toBe(false);
     expect(window.localStorage.getItem("oc_token")).toBeNull();
     expect(sent).toEqual(["password-join"]);
@@ -424,7 +468,7 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ password_set: true, mfa_required: false, password_join_available: false }), { status: 200 }));
     await submit(utils);
     await waitFor(() => utils.getByText(/升級後 Owner 還沒有用密碼登入過/));
-    expect(utils.queryByText(/^沒有加入：/)).toBeNull();
+    expect(utils.getByTestId("channel-join").querySelector(".login__error")).toBeNull();
     expect(utils.queryByText(/password join is not ready/)).toBeNull();
     expect(utils.queryByLabelText("密碼")).toBeNull();
     expect(utils.getByTestId("channel-join").textContent).toContain("ocserverd channel-enforce off");
@@ -448,8 +492,8 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
   };
 
   it.each([
-    ["zh", "這個站台目前不需要加入，請重新整理後登入。", "重新整理", "加入", "密碼"],
-    ["en", "This station does not need a join right now. Reload the page and sign in.", "Reload", "Join", "Password"],
+    ["zh", "這個站台目前不需要加入，請重新整理後登入。", "重新整理", "登入", "密碼"],
+    ["en", "This station does not need a join right now. Reload the page and sign in.", "Reload", "Sign in", "Password"],
   ])("a 409 because enforce mode was turned off meanwhile (%s): says so without the station's words, and Reload reloads", async (lang, shown, reloadLabel, joinLabel, pwLabel) => {
     window.localStorage.setItem("oc.language", lang);
     try {
@@ -479,8 +523,8 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     setUp({ ok: false, status: 409, error: "this key cannot be registered for a browser: it was revoked, or it belongs to a machine" });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await submit(utils);
-    await waitFor(() => utils.getByText(/^沒有加入：/));
-    expect(utils.getByText(/^沒有加入：/).textContent).toContain("技術細節：this key cannot be registered");
+    await waitFor(() => expect(errorLines(utils)).toHaveLength(1));
+    expect(errorLines(utils)[0]).toContain("技術細節：this key cannot be registered");
     expect(utils.queryByText("這個站台目前不需要加入，請重新整理後登入。")).toBeNull();
   });
 });
@@ -565,7 +609,7 @@ describe("ChannelBlockedPage passkey join", () => {
   }
 
   const types = () => sent.map((m) => m.type);
-  const BUTTON = "用通行密鑰加入";
+  const BUTTON = "用通行密鑰登入";
 
   async function pressWhenPrepared(utils: ReturnType<typeof render>, button = BUTTON) {
     await waitFor(() => expect(types()).toContain("passkey-join-start"));
@@ -582,8 +626,7 @@ describe("ChannelBlockedPage passkey join", () => {
     await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
     await new Promise((r) => setTimeout(r, 20));
     expect(utils.queryByRole("button", { name: BUTTON }) !== null).toBe(shown);
-    expect(utils.queryByText("也可以用在這個網址新增的通行密鑰加入：這個瀏覽器會加入並登入，不需要密碼。") !== null).toBe(shown);
-    expect(utils.getByRole("button", { name: "加入" })).not.toBeNull();
+    expect(utils.getByRole("button", { name: "登入" })).not.toBeNull();
     expect(types()).toEqual(shown ? ["passkey-join-start"] : []);
   });
 
@@ -622,12 +665,13 @@ describe("ChannelBlockedPage passkey join", () => {
     expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
   });
 
-  it("the passkey dialog closed: says nothing changed, sends no finish, and the same join is used on the next press", async () => {
+  it("the passkey dialog closed: says it was cancelled as the login wall does, sends no finish, and the same join is used on the next press", async () => {
     getAssertion.mockRejectedValue(new DOMException("closed", "NotAllowedError"));
     const utils = setUp();
     await pressWhenPrepared(utils);
-    await waitFor(() => utils.getByText("通行密鑰視窗已關閉，或這個瀏覽器找不到這個網址的通行密鑰。沒有任何變更。"));
-    expect(utils.queryByText(/^沒有加入：/)).toBeNull();
+    await waitFor(() => utils.getByText("已取消通行密鑰登入，可以再試一次或改用密碼。"));
+    expect(utils.getByText("已取消通行密鑰登入，可以再試一次或改用密碼。").className).toBe("login__hint");
+    expect(errorLines(utils)).toEqual([]);
     expect(types()).toEqual(["passkey-join-start"]);
     expect(reload).not.toHaveBeenCalled();
     getAssertion.mockResolvedValue(CREDENTIAL);
@@ -638,38 +682,90 @@ describe("ChannelBlockedPage passkey join", () => {
   });
 
   it.each([
+    ["the browser or an extension hands back no toJSON", () => getAssertion.mockResolvedValue({}), "這個瀏覽器或擴充功能無法使用通行密鑰，請更新後再試，或改用密碼登入。"],
+    ["the browser refuses for another reason", () => getAssertion.mockRejectedValue(new DOMException("no", "SecurityError")), "通行密鑰登入失敗，請再試一次或改用密碼。"],
+  ])("%s: the login wall's sentence, and no finish is sent", async (_when, browser, shown) => {
+    browser();
+    const utils = setUp();
+    await pressWhenPrepared(utils);
+    await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
+    expect(types()).toEqual(["passkey-join-start"]);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "zh",
+      {
+        fields: ["密碼", "6 位數驗證碼"],
+        hints: ["來自你的驗證器 App"],
+        buttons: ["登入", "用通行密鑰登入"],
+        text: "來自你的驗證器 App登入用通行密鑰登入",
+      },
+    ],
+    [
+      "en",
+      {
+        fields: ["Password", "6-digit code"],
+        hints: ["From your authenticator app"],
+        buttons: ["Sign in", "Sign in with a passkey"],
+        text: "From your authenticator appSign inSign in with a passkey",
+      },
+    ],
+  ])("shows the same field labels, hint, buttons and nothing else as the login wall (%s)", async (lang, expected) => {
+    window.localStorage.setItem("oc.language", lang);
+    const visible = (root: HTMLElement) => ({
+      fields: Array.from(root.querySelectorAll("input"), (el) => el.placeholder),
+      hints: Array.from(root.querySelectorAll(".login__hint"), (el) => el.textContent),
+      buttons: Array.from(root.querySelectorAll("button"), (el) => el.textContent),
+      text: root.querySelector("form")?.textContent,
+    });
+    const join = setUp({ station: { ...STATION, mfa_required: true } });
+    await waitFor(() => join.getByRole("button", { name: expected.buttons[1] }));
+    expect(visible(join.getByTestId("channel-join"))).toEqual(expected);
+    join.unmount();
+
+    const wall = render(
+      <I18nProvider>
+        <LoginPage onSuccess={() => undefined} mfaRequired passkeyLoginAvailable />
+      </I18nProvider>,
+    );
+    expect(visible(wall.container)).toEqual(expected);
+  });
+
+  it.each([
     [
       "the station refuses the passkey (401)",
       { ok: false, status: 401, error: "the passkey join was refused" },
-      "沒有加入：站台沒有接受這個通行密鑰；必須是在這個網址新增的通行密鑰",
-      "Not joined: the station did not accept this passkey; it has to be a passkey added at this address",
+      "通行密鑰登入失敗，請再試一次或改用密碼。",
+      "Passkey sign-in failed. Try again, or use the password.",
     ],
     [
       "the station's join slots are full (429)",
       { ok: false, status: 429, error: "too many failed credential attempts; retry in 1s" },
-      "沒有加入：目前同時處理的加入太多，請稍候再試",
-      "Not joined: too many joins in progress; try again in a moment",
+      "目前同時處理的登入太多，請於 1 秒後再試。",
+      "Too many logins in flight. Try again in 1s.",
     ],
     [
       "the key cannot be registered while enforce mode is still on (409)",
       { ok: false, status: 409, error: "this key cannot be registered for a browser: it was revoked, or it belongs to a machine" },
-      "沒有加入：站台沒有完成這次加入。技術細節：this key cannot be registered for a browser: it was revoked, or it belongs to a machine",
-      "Not joined: the station did not complete the join. Technical details: this key cannot be registered for a browser: it was revoked, or it belongs to a machine",
+      "站台沒有完成這次登入。技術細節：this key cannot be registered for a browser: it was revoked, or it belongs to a machine",
+      "The station did not complete the sign-in. Technical details: this key cannot be registered for a browser: it was revoked, or it belongs to a machine",
     ],
     [
       "the finish reached another server key",
       { ok: false, kind: "join_server_key", error: "the station's key changed during the join" },
-      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
-      "Not joined: the station's answer failed verification; it may have been altered on the way",
+      "站台的回應沒有通過驗證，可能在途中被改過。",
+      "The station's answer failed verification; it may have been altered on the way.",
     ],
     [
       "the station cannot be reached",
       { ok: false, kind: "unreachable", error: "encrypted channel unavailable (websocket): failed" },
-      "沒有加入：無法經加密通道連上站台，請確認連線後再試",
-      "Not joined: the station could not be reached through the encrypted channel; check the connection and try again",
+      "無法經加密通道連上站台，請確認連線後再試。",
+      "Can't reach the station through the encrypted channel; check the connection and try again.",
     ],
   ])("the finish fails because %s: told in the console's language, nothing is kept, and a new join is prepared", async (_why, answer, zh, en) => {
-    for (const [lang, shown, button] of [["zh", zh, BUTTON], ["en", en, "Join with a passkey"]]) {
+    for (const [lang, shown, button] of [["zh", zh, BUTTON], ["en", en, "Sign in with a passkey"]]) {
       window.localStorage.setItem("oc.language", lang);
       getAssertion.mockResolvedValue(CREDENTIAL);
       const utils = setUp({ finish: () => answer });
@@ -688,29 +784,29 @@ describe("ChannelBlockedPage passkey join", () => {
     [
       "this address cannot carry a passkey (400)",
       { ok: false, status: 400, error: "passkeys are not available on this host" },
-      "沒有加入：這個網址不能使用通行密鑰；請改用新增通行密鑰時的網址開啟主控台，或用密碼加入",
-      "Not joined: passkeys cannot be used at this address; open the console at the address where the passkey was added, or join with the password",
+      "這個網址不能使用通行密鑰，請改用新增通行密鑰時的網址開啟主控台，或改用密碼。",
+      "Passkeys can't be used at this address; open the console at the address where the passkey was added, or use the password.",
     ],
     [
       "the station's answer names another key than the connection's",
       { ok: false, kind: "join_server_key", error: "the station's key changed during the join" },
-      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
-      "Not joined: the station's answer failed verification; it may have been altered on the way",
+      "站台的回應沒有通過驗證，可能在途中被改過。",
+      "The station's answer failed verification; it may have been altered on the way.",
     ],
     [
       "the station's answer carries a challenge not bound to this browser's key",
       { ok: false, kind: "join_reply", error: "the station's answer is malformed" },
-      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
-      "Not joined: the station's answer failed verification; it may have been altered on the way",
+      "站台的回應沒有通過驗證，可能在途中被改過。",
+      "The station's answer failed verification; it may have been altered on the way.",
     ],
     [
       "the station cannot be reached",
       { ok: false, kind: "unreachable", error: "encrypted channel unavailable (websocket): failed" },
-      "沒有加入：無法經加密通道連上站台，請確認連線後再試",
-      "Not joined: the station could not be reached through the encrypted channel; check the connection and try again",
+      "無法經加密通道連上站台，請確認連線後再試。",
+      "Can't reach the station through the encrypted channel; check the connection and try again.",
     ],
   ])("the start fails because %s: the press tries again, says why, and WebAuthn is never asked", async (_why, answer, zh, en) => {
-    for (const [lang, shown, button] of [["zh", zh, BUTTON], ["en", en, "Join with a passkey"]]) {
+    for (const [lang, shown, button] of [["zh", zh, BUTTON], ["en", en, "Sign in with a passkey"]]) {
       window.localStorage.setItem("oc.language", lang);
       const utils = setUp({ start: () => answer });
       await pressWhenPrepared(utils, button);
@@ -723,7 +819,7 @@ describe("ChannelBlockedPage passkey join", () => {
 
   it.each([
     ["zh", "這個站台目前不需要加入，請重新整理後登入。", BUTTON],
-    ["en", "This station does not need a join right now. Reload the page and sign in.", "Join with a passkey"],
+    ["en", "This station does not need a join right now. Reload the page and sign in.", "Sign in with a passkey"],
   ])("a 409 because enforce mode was turned off meanwhile (%s): says so, and the passkey button goes away", async (lang, shown, button) => {
     window.localStorage.setItem("oc.language", lang);
     getAssertion.mockResolvedValue(CREDENTIAL);
@@ -781,7 +877,7 @@ describe("ChannelBlockedPage passkey join", () => {
     await waitFor(() => utils.getByRole("button", { name: BUTTON }));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
     const passkey = utils.getByRole("button", { name: BUTTON });
-    const join = utils.getByRole("button", { name: "加入" });
+    const join = utils.getByRole("button", { name: "登入" });
     await waitFor(() => expect(join).toHaveProperty("disabled", false));
 
     await pressWhenPrepared(utils);
@@ -801,8 +897,8 @@ describe("ChannelBlockedPage passkey join", () => {
 
   it("a refusal after the join expired says it expired, in the console's language", async () => {
     for (const [lang, shown, button] of [
-      ["zh", "沒有加入：通行密鑰的請求在確認前就過期了，請再按一次「用通行密鑰加入」", BUTTON],
-      ["en", "Not joined: the passkey request expired before it was confirmed; press Join with a passkey again", "Join with a passkey"],
+      ["zh", "通行密鑰的請求在確認前就過期了，請再試一次。", BUTTON],
+      ["en", "The passkey request expired before it was confirmed; try again.", "Sign in with a passkey"],
     ]) {
       window.localStorage.setItem("oc.language", lang);
       getAssertion.mockResolvedValue(CREDENTIAL);
@@ -824,7 +920,7 @@ describe("ChannelBlockedPage passkey join", () => {
     };
     await waitFor(() => utils.getByRole("button", { name: BUTTON }));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
-    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
     expect(types()).toEqual(["passkey-join-start", "password-join", "reload-key"]);
     expect(getAssertion).not.toHaveBeenCalled();

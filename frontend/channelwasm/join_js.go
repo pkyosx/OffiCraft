@@ -39,8 +39,8 @@ func joinPost(origin, path string, body any, out any) error {
 	return json.Unmarshal(b, out)
 }
 
-// joinHTTPError's text is shown to the user as is ("Not joined: <text>"), so
-// it is the server's message alone; Status is for code that needs the status.
+// joinHTTPError's text is shown to the user as is (the technical details
+// after the page's own sentence), so it is the server's message alone; Status is for code that needs the status.
 type joinHTTPError struct {
 	Status int
 	Msg    string

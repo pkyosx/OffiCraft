@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { login, passkeyLogin } from "../api/auth";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
@@ -147,18 +147,145 @@ export function LoginPage({
 
   if (channelBlock) {
     return (
-      <div className="login">
-        <div className="login__card">
-          <LoginBrand />
-          <ChannelUnsupportedNotice reason={channelBlock} />
-        </div>
-      </div>
+      <SignInCard>
+        <ChannelUnsupportedNotice reason={channelBlock} />
+      </SignInCard>
     );
   }
 
   return (
-    <div className="login">
-      <form className="login__card" aria-label={t.login.submit} onSubmit={handleSubmit}>
+    <SignInForm
+      password={password}
+      onPasswordChange={(v) => {
+        setPassword(v);
+        clearErrors();
+      }}
+      mfaRequired={mfaRequired}
+      code={code}
+      onCodeChange={(v) => {
+        setCode(v);
+        clearErrors();
+      }}
+      fieldsDisabled={busy}
+      busy={busy}
+      passkeyBusy={passkeyBusy}
+      submitDisabled={busy || passkeyBusy || !password || (mfaRequired && !code)}
+      onSubmit={handleSubmit}
+      onPasskey={showPasskey ? () => void handlePasskey() : undefined}
+      notices={
+        <>
+          {loginLinkFailure !== null && loginLinkFailure.throttledFor === null && (
+            <div className="login__error">{t.login.loginLinkInvalid}</div>
+          )}
+          {throttledFor !== null && (
+            <div className="login__error">{msg.loginThrottled(throttledFor)}</div>
+          )}
+          {codeNowRequired && (
+            <div className="login__error">{t.login.codeNowRequired}</div>
+          )}
+          {error && (
+            <div className="login__error">
+              {mfaRequired ? t.login.errorWithCode : t.login.error}
+            </div>
+          )}
+          {passkeyOutcome === "cancelled" && (
+            <div className="login__hint">{t.login.passkeyCancelled}</div>
+          )}
+          {passkeyOutcome === "failed" && (
+            <div className="login__error">{t.login.passkeyFailed}</div>
+          )}
+          {passkeyOutcome === "noToJSON" && (
+            <div className="login__error">{t.login.passkeyNoToJSON}</div>
+          )}
+        </>
+      }
+      footer={
+        <>
+          {showUnsupportedHint && <div className="login__hint">{t.login.passkeyUnsupported}</div>}
+          {showLocalhostHint && (
+            <div className="login__hint">{msg.passkeyIpHint(localhostAlternative())}</div>
+          )}
+        </>
+      }
+    />
+  );
+}
+
+/** The sign-in card without the form: the wordmark, then whatever stands in
+ * for the form. */
+export function SignInCard({ testId, children }: { testId?: string; children: ReactNode }) {
+  return (
+    <div className="login" data-testid={testId}>
+      <div className="login__card">
+        <LoginBrand />
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function PasskeySignInButton({
+  busy,
+  disabled,
+  onPress,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      className="login__submit login__submit--secondary"
+      disabled={disabled}
+      onClick={onPress}
+    >
+      {busy ? t.login.passkeyWaiting : t.login.passkeySubmit}
+    </button>
+  );
+}
+
+/** The sign-in form as the login wall shows it. The page a browser that has
+ * not joined the encrypted channel sees renders the same form, so the two
+ * cannot drift apart. */
+export function SignInForm({
+  testId,
+  password,
+  onPasswordChange,
+  mfaRequired,
+  code,
+  onCodeChange,
+  fieldsDisabled,
+  busy,
+  passkeyBusy,
+  submitDisabled,
+  onSubmit,
+  onPasskey,
+  notices,
+  footer,
+}: {
+  testId?: string;
+  password: string;
+  onPasswordChange: (value: string) => void;
+  mfaRequired: boolean;
+  code: string;
+  onCodeChange: (value: string) => void;
+  fieldsDisabled: boolean;
+  busy: boolean;
+  passkeyBusy: boolean;
+  submitDisabled: boolean;
+  onSubmit: (e: FormEvent) => void;
+  /** Set, the passkey button is shown. */
+  onPasskey?: () => void;
+  /** Errors and notices, between the fields and the submit button. */
+  notices?: ReactNode;
+  footer?: ReactNode;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className="login" data-testid={testId}>
+      <form className="login__card" aria-label={t.login.submit} onSubmit={onSubmit}>
         <LoginBrand />
 
         <input
@@ -168,11 +295,9 @@ export function LoginPage({
           autoFocus
           autoComplete="current-password"
           placeholder={t.login.passwordPlaceholder}
-          disabled={busy}
-          onChange={(e) => {
-            setPassword(e.target.value);
-            clearErrors();
-          }}
+          aria-label={t.login.passwordPlaceholder}
+          disabled={fieldsDisabled}
+          onChange={(e) => onPasswordChange(e.target.value)}
         />
 
         {mfaRequired && (
@@ -187,62 +312,23 @@ export function LoginPage({
               inputMode="numeric"
               placeholder={t.login.codePlaceholder}
               aria-label={t.login.codePlaceholder}
-              disabled={busy}
-              onChange={(e) => {
-                setCode(e.target.value);
-                clearErrors();
-              }}
+              disabled={fieldsDisabled}
+              onChange={(e) => onCodeChange(e.target.value)}
             />
             <div className="login__hint">{t.login.codeHint}</div>
           </>
         )}
 
-        {loginLinkFailure !== null && loginLinkFailure.throttledFor === null && (
-          <div className="login__error">{t.login.loginLinkInvalid}</div>
-        )}
-        {throttledFor !== null && (
-          <div className="login__error">{msg.loginThrottled(throttledFor)}</div>
-        )}
-        {codeNowRequired && (
-          <div className="login__error">{t.login.codeNowRequired}</div>
-        )}
-        {error && (
-          <div className="login__error">
-            {mfaRequired ? t.login.errorWithCode : t.login.error}
-          </div>
-        )}
-        {passkeyOutcome === "cancelled" && (
-          <div className="login__hint">{t.login.passkeyCancelled}</div>
-        )}
-        {passkeyOutcome === "failed" && (
-          <div className="login__error">{t.login.passkeyFailed}</div>
-        )}
-        {passkeyOutcome === "noToJSON" && (
-          <div className="login__error">{t.login.passkeyNoToJSON}</div>
-        )}
+        {notices}
 
-        <button
-          type="submit"
-          className="login__submit"
-          disabled={busy || passkeyBusy || !password || (mfaRequired && !code)}
-        >
+        <button type="submit" className="login__submit" disabled={submitDisabled}>
           {busy ? t.login.submitting : t.login.submit}
         </button>
 
-        {showPasskey && (
-          <button
-            type="button"
-            className="login__submit login__submit--secondary"
-            disabled={busy || passkeyBusy}
-            onClick={() => void handlePasskey()}
-          >
-            {passkeyBusy ? t.login.passkeyWaiting : t.login.passkeySubmit}
-          </button>
+        {onPasskey && (
+          <PasskeySignInButton busy={passkeyBusy} disabled={busy || passkeyBusy} onPress={onPasskey} />
         )}
-        {showUnsupportedHint && <div className="login__hint">{t.login.passkeyUnsupported}</div>}
-        {showLocalhostHint && (
-          <div className="login__hint">{msg.passkeyIpHint(localhostAlternative())}</div>
-        )}
+        {footer}
       </form>
     </div>
   );

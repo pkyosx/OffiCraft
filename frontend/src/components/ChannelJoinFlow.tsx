@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import type { Dict } from "../i18n/locales/zh";
+import type { Messages as Msg } from "../i18n/compose";
 import {
   channelSignInBlock,
   ChannelKeyStoreError,
@@ -12,36 +13,49 @@ import { joinReadiness, passwordJoin, WorkerRefusal, type JoinReadiness } from "
 import { finishPasskeyJoin, startPasskeyJoin, type PasskeyJoinStarted } from "../channel/passkeyJoin";
 import { classifyBrowserError, getPasskeyAssertion, passkeysSupported } from "../lib/webauthn";
 import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
+import { PasskeySignInButton, SignInCard, SignInForm } from "./LoginPage";
 import "./login.css";
-import "./channelJoin.css";
 
 const ANSWER_FAILED_KINDS = new Set(["join_reply", "join_server_key"]);
 
-/** Why the join failed, in the console's language; what the worker or the
- * station said in English stays only as the technical detail of the rest. */
-function joinFailureText(err: unknown, t: Dict): string {
-  const j = t.channelJoin;
-  const raw = String(err instanceof Error ? err.message : err);
-  if (err instanceof WorkerRefusal) {
-    if (err.kind === "join_auth") return j.errorWrongPassword;
-    if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
-    if (err.status === 401) return j.errorRefused;
-    if (err.status === 429) return j.errorThrottled;
-  }
-  return `${j.errorOther}${t.channel.requestTechnicalDetail}${raw}`;
+/** What a throttled join reads as on the login wall. The worker passes on the
+ * station's message, not its Retry-After header. */
+function throttledText(err: WorkerRefusal, msg: Msg): string {
+  const secs = Number(/retry in (\d+)s/.exec(err.message)?.[1]);
+  return msg.loginThrottled(Number.isFinite(secs) && secs > 0 ? secs : 1);
 }
 
-function passkeyJoinFailureText(err: unknown, t: Dict, expired: boolean): string {
+function otherFailureText(err: unknown, t: Dict): string {
+  const raw = String(err instanceof Error ? err.message : err);
+  return `${t.channelJoin.errorOther}${t.channel.requestTechnicalDetail}${raw}`;
+}
+
+/** Why the join failed, in the login wall's words where it has them; what the
+ * worker or the station said in English stays only as the technical detail of
+ * the rest. */
+function joinFailureText(err: unknown, t: Dict, msg: Msg, mfaRequired: boolean): string {
+  const j = t.channelJoin;
+  if (err instanceof WorkerRefusal) {
+    const wrong = mfaRequired ? t.login.errorWithCode : t.login.error;
+    if (err.kind === "join_auth") return wrong;
+    if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
+    if (err.kind === "unreachable") return j.errorUnreachable;
+    if (err.status === 401) return wrong;
+    if (err.status === 429) return throttledText(err, msg);
+  }
+  return otherFailureText(err, t);
+}
+
+function passkeyJoinFailureText(err: unknown, t: Dict, msg: Msg, expired: boolean): string {
   const j = t.channelJoin;
   if (err instanceof WorkerRefusal) {
     if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
-    if (err.kind === "unreachable") return j.passkeyErrorUnreachable;
-    if (err.status === 401) return expired ? j.passkeyErrorExpired : j.passkeyErrorRefused;
-    if (err.status === 429) return j.errorThrottled;
+    if (err.kind === "unreachable") return j.errorUnreachable;
+    if (err.status === 401) return expired ? j.passkeyErrorExpired : t.login.passkeyFailed;
+    if (err.status === 429) return throttledText(err, msg);
     if (err.status === 400) return j.passkeyErrorAddress;
   }
-  const raw = String(err instanceof Error ? err.message : err);
-  return `${j.errorOther}${t.channel.requestTechnicalDetail}${raw}`;
+  return otherFailureText(err, t);
 }
 
 // The dialog needs time too: an answer that reaches the station after it
@@ -117,7 +131,7 @@ function usePreparedPasskeyJoin(offered: boolean) {
  * which also signs it in. `instructions` is the blocked-page text, kept for a
  * station that cannot join by password yet. */
 export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
-  const { t, adoptStationLanguage } = useI18n();
+  const { t, msg, adoptStationLanguage } = useI18n();
   const j = t.channelJoin;
   const [ready, setReady] = useState<JoinReadiness | null>(null);
   const [readyError, setReadyError] = useState("");
@@ -183,7 +197,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
         setPasskeyBusy(false);
         return;
       }
-      await failed(err, passkeyJoinFailureText(err, t, false));
+      await failed(err, passkeyJoinFailureText(err, t, msg, false));
       return;
     }
     try {
@@ -195,8 +209,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
         setPasskeyBusy(false);
         return;
       }
-      const raw = String(err instanceof Error ? err.message : err);
-      await failed(err, outcome === "noToJSON" ? j.passkeyErrorNoToJSON : `${j.errorOther}${t.channel.requestTechnicalDetail}${raw}`);
+      await failed(err, outcome === "noToJSON" ? t.login.passkeyNoToJSON : t.login.passkeyFailed);
       return;
     }
     try {
@@ -204,7 +217,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       window.location.reload();
     } catch (err) {
       const expired = Date.now() >= started.expiresAt;
-      await failed(err, passkeyJoinFailureText(err, t, expired), true);
+      await failed(err, passkeyJoinFailureText(err, t, msg, expired), true);
     }
   }
 
@@ -246,102 +259,92 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       const conflict = err instanceof WorkerRefusal && err.status === 409;
       const now = conflict ? await joinReadiness().catch(() => null) : null;
       if (now) setReady(now);
-      if (!now || (now.passwordJoinAvailable && !now.passwordJoinDisabled)) setError(joinFailureText(err, t));
+      if (!now || (now.passwordJoinAvailable && !now.passwordJoinDisabled)) setError(joinFailureText(err, t, msg, !!ready?.mfaRequired));
       setBusy(false);
     }
   }
 
-  const passkeySection = passkeyOffered && (
+  const passkeyNotices = (
     <>
-      <div className="login__hint">{j.passkeyIntro}</div>
-      {passkeyCancelled && <div className="login__hint">{j.passkeyErrorCancelled}</div>}
-      {passkeyError && <div className="login__error">{`${j.failed}${passkeyError}`}</div>}
-      <button
-        type="button"
-        className="login__submit login__submit--secondary"
-        disabled={busy || passkeyBusy}
-        onClick={() => void joinWithPasskey()}
-      >
-        {passkeyBusy ? j.working : j.passkeySubmit}
-      </button>
+      {passkeyCancelled && <div className="login__hint">{t.login.passkeyCancelled}</div>}
+      {passkeyError && <div className="login__error">{passkeyError}</div>}
     </>
   );
+  const passkeyButton = passkeyOffered && (
+    <PasskeySignInButton busy={passkeyBusy} disabled={busy || passkeyBusy} onPress={() => void joinWithPasskey()} />
+  );
+
+  if (enforceOff) {
+    return (
+      <SignInCard testId="channel-join">
+        <div className="login__hint">{j.enforceOff}</div>
+        <button type="button" className="login__submit" onClick={() => window.location.reload()}>
+          {j.reload}
+        </button>
+      </SignInCard>
+    );
+  }
+  if (ready?.passwordJoinDisabled) {
+    return (
+      <SignInCard testId="channel-join">
+        {/* The instructions do not hold when the identity key is the part
+            that failed (no browser can then join, by sign-in or otherwise),
+            and this flag does not say which part failed. */}
+        <div className="login__hint">{j.disabled}</div>
+        {passkeyNotices}
+        {passkeyButton}
+      </SignInCard>
+    );
+  }
+  if (block) {
+    return (
+      <SignInCard testId="channel-join">
+        <ChannelUnsupportedNotice reason={block} />
+      </SignInCard>
+    );
+  }
+  if (ready && !ready.passwordJoinAvailable) {
+    return (
+      <SignInCard testId="channel-join">
+        <div className="login__hint">{j.noRecord}</div>
+        <div className="login__hint">{instructions}</div>
+        {passkeyNotices}
+        {passkeyButton}
+      </SignInCard>
+    );
+  }
 
   return (
-    <div className="login" data-testid="channel-join">
-      <form className="login__card" onSubmit={(e) => void submit(e)}>
-        <div className="login__hint channel-join__title" role="heading" aria-level={1}>{j.title}</div>
-        {enforceOff ? (
-          <>
-            <div className="login__hint">{j.enforceOff}</div>
-            <button type="button" className="login__submit" onClick={() => window.location.reload()}>
-              {j.reload}
-            </button>
-          </>
-        ) : ready?.passwordJoinDisabled ? (
-          <>
-            {/* The instructions do not hold when the identity key is the part
-                that failed (no browser can then join, by sign-in or otherwise),
-                and this flag does not say which part failed. */}
-            <div className="login__hint">{j.disabled}</div>
-            {passkeySection}
-          </>
-        ) : block ? (
-          <ChannelUnsupportedNotice reason={block} />
-        ) : ready && !ready.passwordJoinAvailable ? (
-          <>
-            <div className="login__hint">{j.noRecord}</div>
-            <div className="login__hint">{instructions}</div>
-            {passkeySection}
-          </>
-        ) : (
-          <>
-            <div className="login__hint">{j.intro}</div>
-            {readyError && (
-              <>
-                <div className="login__error">{`${j.failed}${readyError}`}</div>
-                <button type="button" className="login__submit" onClick={() => void readReadiness()}>
-                  {t.channel.retry}
-                </button>
-              </>
-            )}
-            <label className="login__hint channel-join__label">
-              {j.password}
-              <input
-                className="login__input"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                disabled={busy || !ready}
-                autoFocus
-              />
-            </label>
-            {ready?.mfaRequired && (
-              <label className="login__hint channel-join__label">
-                {j.code}
-                <input
-                  className="login__input"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  value={totp}
-                  onChange={(e) => setTotp(e.target.value)}
-                  disabled={busy}
-                />
-              </label>
-            )}
-            {error && <div className="login__error">{`${j.failed}${error}`}</div>}
-            <button
-              type="submit"
-              className="login__submit"
-              disabled={busy || passkeyBusy || !ready || password === "" || (ready.mfaRequired && totp.trim() === "")}
-            >
-              {busy ? j.working : j.submit}
-            </button>
-            {passkeySection}
-          </>
-        )}
-      </form>
-    </div>
+    <SignInForm
+      // Remounted once the status arrives: the password field starts disabled,
+      // and a disabled field does not take the autofocus the login wall's has.
+      key={ready ? "ready" : "loading"}
+      testId="channel-join"
+      password={password}
+      onPasswordChange={setPassword}
+      mfaRequired={!!ready?.mfaRequired}
+      code={totp}
+      onCodeChange={setTotp}
+      fieldsDisabled={busy || !ready}
+      busy={busy}
+      passkeyBusy={passkeyBusy}
+      submitDisabled={busy || passkeyBusy || !ready || password === "" || (ready.mfaRequired && totp.trim() === "")}
+      onSubmit={(e) => void submit(e)}
+      onPasskey={passkeyOffered ? () => void joinWithPasskey() : undefined}
+      notices={
+        <>
+          {readyError && (
+            <>
+              <div className="login__error">{`${j.statusUnreadable}${t.channel.requestTechnicalDetail}${readyError}`}</div>
+              <button type="button" className="login__submit" onClick={() => void readReadiness()}>
+                {t.channel.retry}
+              </button>
+            </>
+          )}
+          {error && <div className="login__error">{error}</div>}
+          {passkeyNotices}
+        </>
+      }
+    />
   );
 }
