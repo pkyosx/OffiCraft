@@ -303,6 +303,12 @@
 .presence-badge__sub {
   color: var(--color-text-muted);
 }
+/* The marks beside the role are flex: none, so in a narrow member column the
+ * role is the only item left to shrink and a CJK role breaks one character per
+ * line; keep it on one line and let the column widen instead. */
+.mon-member__sub .presence-badge__sub {
+  white-space: nowrap;
+}
 
 .mon-model {
   color: var(--color-text);

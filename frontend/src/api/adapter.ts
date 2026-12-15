@@ -25,6 +25,9 @@ import type {
   ReleaseCheckView,
   BackupHealthView,
   SigningKeyView,
+  ChannelStatusView,
+  ChannelMigrationAskOutcome,
+  BrowserChannelKeyView,
   SecretView,
   PasskeyView,
   PasskeyCeremonyView,
@@ -3089,6 +3092,14 @@ export interface Api {
    */
   getMachineBootCommand(machineId: string): Promise<BootCommandView>;
   /**
+   * The encrypted-channel install command for an existing machine (`POST
+   * /api/machines/install-command` with `machine_id`): pins this station's key
+   * and the warden hashes and carries a single-use join code. Owner only; the
+   * only install command offered while enforce mode is on. Same SECURITY rule as
+   * above: render into a copy control only.
+   */
+  getMachineInstallCommand(machineId: string): Promise<BootCommandView>;
+  /**
    * Install THIS machine's warden on the SERVER host in one click (`POST
    * /api/machines/{machineId}/bootstrap-here`, owner/admin-agent). A HOST-mutating action
    * — the caller CONFIRMS first (like teardown). Returns the view result:
@@ -3133,6 +3144,19 @@ export interface Api {
    * `healthy`.
    */
   getBackupHealth(): Promise<BackupHealthView>;
+  /** GET /api/channel/status — encrypted channel state for Account security. */
+  getChannelStatus(): Promise<ChannelStatusView>;
+  /** POST /api/channel/enforce — turn enforce mode ON (owner only; must come
+   * through the channel). Every older credential dies, this session's too: the
+   * implementation stores the fresh owner token it answers. There is no off. */
+  enableChannelEnforce(): Promise<void>;
+  /** POST /api/channel/migration/ask-assistant — ask the assistant to help
+   * move what is left onto the channel (owner only). Rejects with the 409
+   * ApiError when the roster has no assistant. */
+  askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome>;
+  /** POST /api/channel/browser-key — register this browser's channel key
+   * (owner login) and learn the server identity key to pin. */
+  registerBrowserChannelKey(publicKey: string, label: string): Promise<BrowserChannelKeyView>;
   /** GET /api/auth/signing-keys — the ring, oldest first (T-62, owner-gated). */
   getSigningKeys(): Promise<SigningKeyView[]>;
   /** POST /api/auth/signing-keys/rotate — add a key and hand signing to it.

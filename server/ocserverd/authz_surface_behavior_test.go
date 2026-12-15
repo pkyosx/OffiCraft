@@ -1003,6 +1003,14 @@ var machineFloorWriteRulings = map[string]machineFloorRuling{
 			"The route also names NO target: the machine acted on is the caller's " +
 			"verified sub, so the floor grants 'renew yourself', never 'renew anyone'.",
 	},
+	"POST /api/machines/channel-key": {
+		Ruling: "T-919 · owner-approved design v5 rc-e776207356ba (precedent: renew-credential)",
+		Why: "the floor is FORCED for the same reason as renew-credential: the warden " +
+			"is the only intended caller and ranks machine. The handler admits only an " +
+			"ACTIVE machine row for the verified sub (resolveMachine; every other caller " +
+			"gets 403, pinned in channel_keys_test.go), and the route names no target: " +
+			"the key is registered for the caller's own machine, never another's.",
+	},
 	"POST /api/monitoring/runtime-login": {
 		Ruling: "T-309 · owner-approved spec (precedent: renew-credential)",
 		Why: "the floor is FORCED for the same reason as renew-credential: the warden " +

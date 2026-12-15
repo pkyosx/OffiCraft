@@ -20,6 +20,9 @@ import type {
   ReleaseCheckView,
   BackupHealthView,
   SigningKeyView,
+  ChannelStatusView,
+  ChannelMigrationAskOutcome,
+  BrowserChannelKeyView,
   SecretView,
   PasskeyView,
   PasskeyCeremonyView,
@@ -144,6 +147,7 @@ import type {
   WireVersion,
   WireBackupHealth,
   WireSigningKeys,
+  WireChannelStatus,
   WireSecret,
   WirePasskey,
   WireSharedDoc,
@@ -170,6 +174,7 @@ import {
   toReleaseCheck,
   toBackupHealth,
   toSigningKeys,
+  toChannelStatus,
   toSecret,
   toSecrets,
   toSharedDoc,
@@ -3392,6 +3397,16 @@ let relocationDeferredNext = false;
 // placeholder: it is how an install that predates the ring reports a key whose
 // creation time was never recorded, so the card's "unknown" branch is exercised
 // by default.
+const mockChannelStatus: WireChannelStatus = {
+  enforce: false,
+  channel_available: true,
+  migration_complete: true,
+  unmigrated_machines: [],
+  unmigrated_members: [],
+  machines: [],
+};
+let mockChannelAskSent = false;
+
 const MOCK_WIRE_SIGNING_KEYS: WireSigningKeys["keys"] = [
   { key_id: "k-a1b2c3d4e5f60718", created_ts: 0, is_signing: true },
 ];
@@ -7152,6 +7167,14 @@ const mockApiImpl = {
     };
   },
 
+  async getMachineInstallCommand(_machineId: string): Promise<BootCommandView> {
+    const joinCode = `mock-join-code-${Math.random().toString(36).slice(2, 14)}`;
+    return {
+      command: `sh -c 'set -eu; B=https://officraft.local; K=0000000000000000000000000000000000000000000000000000000000000000; C=${joinCode}; "$D/ocwarden" install --force --base "$B" --server-key "$K" --join-code "$C"'`,
+      expiresInSecs: 600,
+    };
+  },
+
   async bootstrapOnServer(_machineId: string): Promise<BootstrapResultView> {
     // Fake one-click server install: the mock host has no real installer to run,
     // so it reports an honest fixed success (never a fabricated failure). The real
@@ -7214,6 +7237,29 @@ const mockApiImpl = {
       });
     });
     return toBackupHealth(wire);
+  },
+
+  async getChannelStatus(): Promise<ChannelStatusView> {
+    return toChannelStatus(mockChannelStatus);
+  },
+
+  async enableChannelEnforce(): Promise<void> {
+    if (!mockChannelStatus.migration_complete) {
+      throw mockApiError("http 409 for POST /api/channel/enforce", 409, "enforce mode can be turned on once everything has moved to the encrypted channel");
+    }
+    mockChannelStatus.enforce = true;
+  },
+
+  async askChannelMigrationAssistant(): Promise<ChannelMigrationAskOutcome> {
+    if (mockChannelStatus.migration_complete) return "not_needed";
+    if (mockChannelAskSent) return "already_sent";
+    mockChannelAskSent = true;
+    return "sent";
+  },
+
+  async registerBrowserChannelKey(): Promise<BrowserChannelKeyView> {
+    // The mock has no channel: the browser layer only runs against a server.
+    throw mockApiError("http 503 for POST /api/channel/browser-key", 503, "no encrypted channel in the mock");
   },
 
   async getSigningKeys(): Promise<SigningKeyView[]> {
@@ -7447,6 +7493,7 @@ const mockApiImpl = {
       mfaRequired: mockMfaActive,
       passkeyLoginAvailable: !isIpHost(window.location.hostname),
       displayLanguage: mockServerSettings.display_language,
+      passwordJoinDisabled: false,
     };
   },
 

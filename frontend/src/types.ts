@@ -1113,6 +1113,9 @@ export interface AuthStatusView {
   passkeyLoginAvailable: boolean;
   /** The station's display language: "zh", "en", or "" when never chosen. */
   displayLanguage: string;
+  /** The station cannot join a browser by password right now; also true
+   * whenever it has no encrypted channel at all. */
+  passwordJoinDisabled: boolean;
 }
 
 /** The one-time output of `POST /api/auth/mfa/enroll`.
@@ -1155,6 +1158,38 @@ export interface MfaEnrollView {
  * sentence is derived from `code` via i18n; `detail` is the server's English
  * diagnostic string and is only ever shown as SECONDARY text.
  */
+/** Whether a machine has joined the encrypted channel (GET /api/channel/status). */
+export type ChannelMachineState = "joined" | "not_joined" | "revoked" | "conflict";
+
+export interface ChannelStatusView {
+  enforce: boolean;
+  /** false: the station has no usable identity key; nothing can join. */
+  channelAvailable: boolean;
+  /** What turning enforce mode on from the console requires. */
+  migrationComplete: boolean;
+  unmigratedMachines: { machineId: string; name: string; reason: Exclude<ChannelMachineState, "joined"> }[];
+  unmigratedMembers: { memberId: string; name: string }[];
+  /** machine id → join state, for every active machine. */
+  machines: Record<string, ChannelMachineState>;
+  /** Online members still on the old direct connection (the unmigrated members). */
+  legacyMemberIds: string[];
+  /** A new station that has not turned enforce mode on by itself yet: a joined
+   * browser presenting its key again turns it on once the migration is complete. */
+  autoEnforcePending: boolean;
+}
+
+/** What POST /api/channel/migration/ask-assistant did; an outcome this build
+ * does not know stays as the server wrote it. */
+export type ChannelMigrationAskOutcome = "sent" | "already_sent" | "not_needed" | (string & {});
+
+export interface BrowserChannelKeyView {
+  keyId: string;
+  /** Base64 DER SubjectPublicKeyInfo of the server identity key, pinned in full. */
+  serverPublicKey: string;
+  serverFingerprint: string;
+  status: string;
+}
+
 /** ONE signing key as the cockpit may know it (T-62).
  *
  * 🔴 There is no field for key material, and there is not meant to be: the wire

@@ -46,6 +46,8 @@ import type {
   BackupFileInventoryView,
   BackupPoolInventoryView,
   SigningKeyView,
+  ChannelStatusView,
+  ChannelMachineState,
   SecretView,
   PasskeyView,
   SharedDocKind,
@@ -91,6 +93,7 @@ import type {
   WireReleaseCheck,
   WireBackupHealth,
   WireSigningKeys,
+  WireChannelStatus,
   WireSecret,
   WirePasskey,
   WireSecrets,
@@ -1782,6 +1785,27 @@ export function toSigningKeys(w: WireSigningKeys): SigningKeyView[] {
     createdTs: k.created_ts === 0 ? null : k.created_ts,
     isSigning: k.is_signing,
   }));
+}
+
+export function toChannelStatus(w: WireChannelStatus): ChannelStatusView {
+  const machines: Record<string, ChannelMachineState> = {};
+  for (const m of w.machines) {
+    machines[m.machine_id] = m.state === "joined" || m.state === "revoked" || m.state === "conflict" ? m.state : "not_joined";
+  }
+  return {
+    enforce: w.enforce,
+    channelAvailable: w.channel_available,
+    migrationComplete: w.migration_complete,
+    unmigratedMachines: w.unmigrated_machines.map((m) => ({
+      machineId: m.machine_id,
+      name: m.name,
+      reason: m.reason === "revoked" || m.reason === "conflict" ? m.reason : "not_joined",
+    })),
+    unmigratedMembers: w.unmigrated_members.map((m) => ({ memberId: m.member_id, name: m.name })),
+    machines,
+    legacyMemberIds: w.unmigrated_members.map((m) => m.member_id),
+    autoEnforcePending: w.auto_enforce_pending === true,
+  };
 }
 
 export function toPasskey(w: WirePasskey): PasskeyView {

@@ -57,7 +57,7 @@ function Roster({ children }: { children: ReactNode }) {
   return <MentionRosterContext.Provider value={roster}>{children}</MentionRosterContext.Provider>;
 }
 
-const onSend = vi.fn((_body: string, _atts: unknown[]) => Promise.resolve());
+const onSend = vi.fn((_body: string, _atts: unknown[]) => true);
 
 function renderComposer({ withRoster = true } = {}) {
   const composer = <ReplyComposer draftKey="reply-card:rc-1:answer" placeholder="輸入回覆…" onSend={onSend} />;
@@ -75,7 +75,7 @@ function renderComposer({ withRoster = true } = {}) {
 beforeEach(() => {
   Element.prototype.scrollIntoView = vi.fn();
   onSend.mockReset();
-  onSend.mockImplementation(() => Promise.resolve());
+  onSend.mockImplementation(() => true);
 });
 
 describe("ReplyComposer @mention", () => {

@@ -2524,6 +2524,7 @@ function LoreMessageBox({
   const {
     pendingAttachments,
     attachError,
+    setAttachError,
     onPaste,
     onPickFile,
     removeAttachment,
@@ -2565,11 +2566,15 @@ function LoreMessageBox({
 
   function send() {
     if (!canSend) return;
-    sendOutgoing(
+    const queued = sendOutgoing(
       slot,
       { text: draft.trim(), files: pendingAttachments, payload: null },
       messageTransport(),
     );
+    if (queued === null) {
+      setAttachError(t.channel.sendHeldForReload);
+      return;
+    }
     setDraft("");
     clearAttachments();
   }
@@ -2590,7 +2595,9 @@ function LoreMessageBox({
               key={m.id}
               message={m}
               body={<Markdown source={m.text} className="chat__msg-text doc-md" breaks />}
-              onResend={() => retryOutgoing(slot, m.id, messageTransport())}
+              onResend={() => {
+                if (!retryOutgoing(slot, m.id, messageTransport())) setAttachError(t.channel.sendHeldForReload);
+              }}
               onDiscard={() => discardOutgoing(slot, m.id)}
             />
           ))}

@@ -62,7 +62,11 @@ If the console already has external forwarding but two-factor authentication is 
 
 Confirm that the current member is running on the console computer.
 
-When your own server URL (`OC_BASE`) is `127.0.0.1` or `localhost`, treat it as running on the console computer, and take the console port from that URL.
+`OC_LOCAL_SECRET` is a secret: check only whether it is set, without printing its value, for example with `[ -n "$OC_LOCAL_SECRET" ] && echo set || echo not set`. You must not use `echo $OC_LOCAL_SECRET`, `env`, or `printenv` for this check; whatever a command prints stays in the conversation record.
+
+When `OC_LOCAL_SECRET` is not set and your own server URL (`OC_BASE`) is `127.0.0.1` or `localhost`, treat it as running on the console computer, and take the console port from that URL.
+
+When `OC_LOCAL_SECRET` is set, `OC_BASE` is your machine's local entry to the encrypted channel, not the console, even though it is `127.0.0.1`: it does not tell you which computer the console runs on, and its port is not the console port. In that case, treat it as running on the console computer only when your own `machine` in `get_member` is `m-server-self`, and take the console port from the port the `ocserverd` process on this computer listens on; if you cannot find it, or more than one `ocserverd` is listening, ask the user for the console port in the reply card at step 2.4.
 
 If not, stop and open a reply card asking the user to reassign the task to a member running on the console computer.
 
@@ -197,6 +201,7 @@ If other studio machines need to switch to this URL, after acceptance succeeds, 
 - List the machines that need to switch to the new URL.
 - Ask the user to log in through the new URL, go to "Monitor › Machines", and choose "Reinstall" for each machine that needs updating.
 - Ask the user to run the resulting install command on the corresponding machine.
+- If the station enforces encryption, say that the first sign-in at the new URL in each browser must use the password (and the two-factor code if two-factor authentication is enabled), because a passkey added at the old URL does not work at the new one; that sign-in also joins the browser to the encrypted channel.
 - State explicitly that "Add machine / onboard" must not be used, to avoid creating duplicate machine records.
 
 After the user replies that it is done, read back the machine status, confirm all machines needing migration are back online, then restart the members on them.

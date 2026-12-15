@@ -5,6 +5,16 @@ import { AuthGate } from "./AuthGate";
 import { DiffPage } from "./components/DiffPage";
 import { diffRouteFromLocation } from "./lib/diffLink";
 import { httpsRedirectTarget } from "./lib/httpsRedirect";
+import { ChannelBlockedPage } from "./components/ChannelBlockedPage";
+import {
+  installAutoJoin,
+  resolveChannelRequired,
+  startChannelGuard,
+  subscribeChannelBroken,
+  subscribeChannelRequired,
+  type ChannelGuardResult,
+} from "./channel/browserChannel";
+import { setCredentialRoute } from "./channel/channelCredential";
 import "./styles/theme.css";
 import "./styles/global.css";
 
@@ -34,17 +44,49 @@ const httpsTarget = httpsRedirectTarget(window.location);
 if (httpsTarget !== null) {
   window.location.replace(httpsTarget);
 } else {
-  createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <I18nProvider>
-        {diffRoute === null ? (
-          <AuthGate />
-        ) : diffRoute.sig !== undefined ? (
-          <DiffPage params={diffRoute} />
-        ) : (
-          <AuthGate authed={<DiffPage params={diffRoute} />} />
-        )}
-      </I18nProvider>
-    </StrictMode>
-  );
+  const root = createRoot(document.getElementById("root")!);
+  const render = (guard: ChannelGuardResult) => {
+    // The page that replaces the console mounts the same providers, which would
+    // otherwise read the station with the credential this browser still holds.
+    if (guard.kind === "blocked") setCredentialRoute("none");
+    // A signed comparison needs no sign-in, and the station answers its read on
+    // a direct connection in enforce mode, so a browser that has not joined
+    // still sees it. The route above stays "none": a credential this browser
+    // still holds must not leave beside it.
+    const signedDiffWithoutJoin =
+      guard.kind === "blocked" && guard.reason === "enforce-not-joined" && diffRoute?.sig !== undefined;
+    root.render(
+      <StrictMode>
+        <I18nProvider>
+          {signedDiffWithoutJoin ? (
+            <DiffPage params={diffRoute} />
+          ) : guard.kind === "blocked" ? (
+            <ChannelBlockedPage reason={guard.reason} detail={guard.detail} />
+          ) : diffRoute === null ? (
+            <AuthGate />
+          ) : diffRoute.sig !== undefined ? (
+            <DiffPage params={diffRoute} />
+          ) : (
+            <AuthGate authed={<DiffPage params={diffRoute} />} />
+          )}
+        </I18nProvider>
+      </StrictMode>
+    );
+  };
+  // The console must not send anything before a joined browser is confirmed to
+  // be under its encrypting service worker.
+  void startChannelGuard()
+    .catch((err): ChannelGuardResult => ({ kind: "blocked", reason: "no-control", detail: String(err) }))
+    .then((guard) => {
+      render(guard);
+      if (guard.kind === "ok") {
+        installAutoJoin();
+        subscribeChannelRequired((joinedKnown) => {
+          void resolveChannelRequired(joinedKnown).then((next) => {
+            if (next) render(next);
+          });
+        });
+        subscribeChannelBroken((reason, detail) => render({ kind: "blocked", reason, detail }));
+      }
+    });
 }

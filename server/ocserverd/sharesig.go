@@ -61,7 +61,9 @@ func verifyDiffSig(secret []byte, before, after, labelBefore, labelAfter, sig st
 // 🔴 Both sig kinds live exactly as long as the ring key that signed them:
 // removing a key kills every link made under it at once, with no grace period —
 // intentionally, since a key removed as possibly leaked must not keep its
-// reading authority alive through either kind of link.
+// reading authority alive through either kind of link. The one exception is
+// turning on channel enforce mode: the keys it drops stay valid for share links
+// (keyring.shareOnly), because share links must survive that switch.
 func shareSigForRing(kr *keyring, attachmentID string) string {
 	secret := kr.signingSecret()
 	if len(secret) == 0 {
@@ -74,7 +76,7 @@ func shareSigForRing(kr *keyring, attachmentID string) string {
 // WHICH key matched, or whether an early key matched at all.
 func verifyShareSigAnyKey(kr *keyring, attachmentID, sig string) bool {
 	ok := false
-	for _, secret := range kr.verifySecrets() {
+	for _, secret := range kr.shareVerifySecrets() {
 		if verifyShareSig(secret, attachmentID, sig) {
 			ok = true
 		}
@@ -92,7 +94,7 @@ func diffSigForRing(kr *keyring, before, after, labelBefore, labelAfter string) 
 
 func verifyDiffSigAnyKey(kr *keyring, before, after, labelBefore, labelAfter, sig string) bool {
 	ok := false
-	for _, secret := range kr.verifySecrets() {
+	for _, secret := range kr.shareVerifySecrets() {
 		if verifyDiffSig(secret, before, after, labelBefore, labelAfter, sig) {
 			ok = true
 		}

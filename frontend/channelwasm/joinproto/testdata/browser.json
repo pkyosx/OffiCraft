@@ -1,0 +1,8 @@
+{
+  "_note": "Password-join vectors, browser half: a join by frontend/channelwasm/joinproto with fixed randomness against station.json's record and the key material both halves derive from fixed strings. Its station answers KE1 with the fixed KE2 inputs both halves write out (vectorKE2Options / joinVectorKE2Options). Written after station.json by OC_WRITE_JOIN_VECTORS=1 go test -run TestJoinVectors ./joinproto/ in frontend/channelwasm. server/ocserverd answers ke1 with its own OPAQUE server and those inputs, must produce ke2 byte for byte, accept ke3 and arrive at session, then opens c2s with its own session, transcript and keys.",
+  "ke1": "JocjK5f/dB9weHyCJmacyrcCKgihyF3+AJS+/0THYCoM2HJ01nCEyq8ODTbISW23/vVf4OEldQqmCNXiD/wtEnTxZ7Q5feoSaL6X+XRlmGxU5izUsasEdYEYaKfVVApC",
+  "ke2": "Es8YRVXzZ9J4/7c6wXNXnb/C8EypVh3AaB8sNQxz+C0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQAWIBIYytbN03gebs1luz9m90VvbOgy3o8sR7+d5kTUgVhHTX8W87HizclXDJ6XvjUhNPpbNUXRfHyGMoenx3ioi36uwEjU2Ypi4pMIBLFcF4OfVzyFDKZAmGV8Q7SIapQPEGcPbdg/wrtsKipMO9uT8D5MjokeqWsUhHw54bIRBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBga6XL3lQ8E6MlJPUr/xaZvAL/WJmvHpi8gvQlqglLOVHk0YonkZGmgwUATEhtkesH+072iz31lEEAXXODXnSN4zx0jrU3uRCN/kAq0m1cypwpXGO43a9bPbX1b7lBIylHE=",
+  "ke3": "LqCkT48KjVfhed4ht8rGNUBvgMEsh8YgLbgEv1qB9JhJeEeJggebWjQQjY1vekNPBCDhjrlkRzGCIk2W+BCjFQ==",
+  "session": "xn7qRVunJPPVCtXMHvahXw7OjirGYamDWtrk3J3R0gaLdic/gFVnRCdcG9l5ffLVWhCita2E0wENNX7iGePuWQ==",
+  "c2s": "AAPut79BRvsM4bFG+cgXSGOWLYjdbEj56PtA8aPRgmsxacarhQ2f2P2GSLNFBgyYeArj4Jf7VbO+2keOn+/NEsJJCoNDMv2Rfku0lF6c0z6rALdiUR9DXiqZvVx6lo9V2aKKNNQ="
+}

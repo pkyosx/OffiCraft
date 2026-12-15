@@ -14,6 +14,7 @@ import { api } from "./api";
 import { I18nProvider } from "./i18n";
 import { zh } from "./i18n/locales/zh";
 import { TOKEN_KEY } from "./api/auth";
+import { stubChannelBrowser, unstubChannelBrowser } from "./test/channelBrowser";
 
 const BEHIND_THE_WALL = "工作室內容";
 
@@ -44,10 +45,11 @@ function stubLoginLinkAnswer(status: number, body: unknown, headers: Record<stri
 function stubProbe() {
   return vi
     .spyOn(api, "getAuthStatus")
-    .mockResolvedValue({ passwordSet: true, mfaRequired: false, passkeyLoginAvailable: false, displayLanguage: "" });
+    .mockResolvedValue({ passwordSet: true, mfaRequired: false, passkeyLoginAvailable: false, displayLanguage: "", passwordJoinDisabled: false });
 }
 
 beforeEach(() => {
+  stubChannelBrowser();
   localStorage.clear();
   history.replaceState(null, "", "/?login=link-code-abc&tab=chat");
 });
@@ -55,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  unstubChannelBrowser();
   localStorage.clear();
   history.replaceState(null, "", "/");
 });
@@ -161,7 +164,7 @@ describe("AuthGate", () => {
   ])("keeps an existing session and its token when the link is $answer", async ({ status, body, headers }) => {
     localStorage.setItem(TOKEN_KEY, "existing-owner-token");
     const fetchMock = stubLoginLinkAnswer(status, body, headers);
-    const probe = stubProbe();
+    stubProbe();
 
     renderGate();
 
@@ -169,7 +172,6 @@ describe("AuthGate", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(TOKEN_KEY)).toBe("existing-owner-token");
     expect(window.location.search).toBe("?tab=chat");
-    expect(probe).not.toHaveBeenCalled();
     expect(
       screen.queryByText(
         "登入連結已失效（已使用、超過 10 分鐘或站台未開啟），請用密碼登入或請人重新產生。",

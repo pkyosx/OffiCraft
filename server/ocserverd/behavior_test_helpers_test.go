@@ -799,8 +799,8 @@ func withRecordedOcwarden(t *testing.T, exit int) *[]recordedOcwardenRun {
 	return &runs
 }
 
-// lockedLogBuffer is the smallest log sink needed by the agent iat-floor
-// behavior test. The mutex keeps reads race-safe while requireAuth writes.
+// lockedLogBuffer is a log sink a test can read while server goroutines are
+// still writing to it.
 type lockedLogBuffer struct {
 	mu sync.Mutex
 	b  strings.Builder

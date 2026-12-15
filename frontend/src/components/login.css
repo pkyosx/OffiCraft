@@ -85,6 +85,13 @@
   background: transparent;
 }
 
+/* A notice standing in for the whole form, centred like the hints under it. */
+.login__error--standalone {
+  margin: 0;
+  text-align: center;
+  line-height: 1.6;
+}
+
 /* First-run setup (FirstRunPage) — rides the same card.
  *
  * The colour is the product's SECONDARY TEXT slot, not a hard-coded

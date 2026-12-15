@@ -73,7 +73,7 @@ const OWNED_SHEETS = [
   "choice-chip.css",
   // The chips, funnel and count row above the 請示頁 and 任務頁 lists.
   "list-head.css",
-  // ConnectionBanner and BuildUpdateBanner.
+  // ConnectionBanner, BuildUpdateBanner and ChannelReloadBanner.
   "status-banner.css",
   "chat-search.css",
   // The label/value rows of the task, reply, secret, file and lore cards.

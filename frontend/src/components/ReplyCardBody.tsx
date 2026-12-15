@@ -58,6 +58,7 @@ import {
 import type { DocCommentRecipient } from "../lib/docComments";
 import { AttachmentStrip } from "./AttachmentStrip";
 import { ReplyComposer } from "./ReplyComposer";
+import { ComposerAttachmentPreview } from "./ComposerAttachmentPreview";
 import { useReplyCardQuoteTarget } from "./ChatSelectionReply";
 import { MentionText } from "./MentionText";
 import { useMentionRosterContext } from "../hooks/useMentionComposer";
@@ -191,8 +192,8 @@ function sendAnswer(
   cardId: string,
   answer: { selected: number[]; text: string; files: PendingAttachment[]; replyExcerpt: string },
   submit: (input: ReplyCardAnswerInput) => Promise<void>,
-): void {
-  sendOutgoing(
+): boolean {
+  const queued = sendOutgoing(
     draftKey,
     {
       text: answer.text,
@@ -201,6 +202,7 @@ function sendAnswer(
     },
     answerTransport(draftKey, cardId, submit),
   );
+  return queued !== null;
 }
 
 /** Take a failed answer out of the outbox and back into the box it was typed
@@ -291,11 +293,13 @@ function ReplyCardOutgoingAnswer({
 }: {
   card: ReplyCard;
   message: OutgoingMessage<OutgoingAnswer>;
-  onResend: () => void;
+  /** False: the answer was not sent again (see `retryOutgoing`). */
+  onResend: () => boolean;
   onRedecide: () => void;
 }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
+  const [resendHeld, setResendHeld] = useState(false);
   const noOptionsToReview = card.kind === "secret";
   const failed = message.state === "failed";
   return (
@@ -315,9 +319,12 @@ function ReplyCardOutgoingAnswer({
           imageClassName="reply-card__answer-image"
         />
         <div className="chat__msg-sidemeta">
-          <OutgoingSendState message={message} onResend={onResend} />
+          <OutgoingSendState message={message} onResend={() => setResendHeld(!onResend())} />
         </div>
       </div>
+      {resendHeld && (
+        <ComposerAttachmentPreview pendingAttachments={[]} attachError={t.channel.sendHeldForReload} onRemove={() => {}} />
+      )}
       {failed && !noOptionsToReview && (
         <ReplyOptionsToggle expanded={expanded} onToggle={() => setExpanded((v) => !v)} />
       )}
@@ -924,14 +931,16 @@ export function ReplyCardWaitingBody({
         quote={excerpt}
         onClearQuote={() => setExcerpt("")}
         onSend={(body, files) => {
-          sendAnswer(
+          const queued = sendAnswer(
             draftKey,
             card.id,
             { selected: takeClicked() ?? selected, text: body, files, replyExcerpt: excerpt },
             onAnswer,
           );
+          if (!queued) return false;
           setSelected([]);
           setExcerpt("");
+          return true;
         }}
       />
     </>
@@ -1126,7 +1135,7 @@ function ReplyCardStandingAnswer({
                 quote={excerpt}
                 onClearQuote={() => setExcerpt("")}
                 onSend={(body, files) => {
-                  sendAnswer(
+                  const queued = sendAnswer(
                     draftKey,
                     card.id,
                     {
@@ -1137,7 +1146,8 @@ function ReplyCardStandingAnswer({
                     },
                     onReanswer,
                   );
-                  setEditing(false);
+                  if (queued) setEditing(false);
+                  return queued;
                 }}
               />
               <button

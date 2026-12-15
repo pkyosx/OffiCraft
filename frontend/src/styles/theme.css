@@ -165,6 +165,8 @@
   --color-icon-blue-bg: #6085e0;   /* 藍圖示底 wash 基色 */
   --color-icon-amber: #e0b060;     /* 琥珀圖示前景 + 無限 toggle 底/邊 */
   --color-icon-amber-text: #e8c283;/* 無限 toggle active 文字(較亮琥珀) */
+  --color-caution-fill: #f5b301;
+  --color-caution-ink: #4a3200;
   --color-switch-on: #34c759;      /* toggle / webhook 啟用 iOS 綠(刻意非 accent) */
   --color-knob: var(--color-overlay);              /* T-081b 自 --color-overlay 拆出:iOS 風格開關的滑塊實色 */
 
@@ -266,6 +268,8 @@
   --color-icon-blue-bg: #5da8bd;
   --color-icon-amber: #765019;
   --color-icon-amber-text: #6c4713;
+  --color-caution-fill: #f5b301;
+  --color-caution-ink: #4a3200;
   --color-switch-on: #2f7d4d;
   --color-knob: #ffffff;
   --color-danger-soft: #7e3535;

@@ -53,6 +53,8 @@ func realMain(argv []string, env func(string) string, in io.Reader, out io.Write
 	}
 	cmd, rest := argv[0], argv[1:]
 	cfg := loadConfig(env)
+	// Clients built without a transport of their own use this one.
+	http.DefaultTransport = withLocalSecretFromEnv(env, pristineDefaultTransport)
 
 	switch cmd {
 	case "context-report":

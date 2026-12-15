@@ -21,6 +21,7 @@ import { ProfileDropdown } from "./ProfileDropdown";
 import { infoHintText } from "../test/infoHint";
 import { __resetMock, __setMockNoAppearance } from "../api/mock";
 import { api } from "../api";
+import { ChannelStatusProvider, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
 const seasonalWindows = vi.hoisted(() => [] as LoadableSeasonalWindow[]);
 vi.mock("../lib/seasonalTheme", () => ({ SEASONAL_WINDOWS: seasonalWindows }));
@@ -237,6 +238,34 @@ describe("ProfileDropdown · preferences scope", () => {
 
     fireEvent.click(utils.getByText(p.layoutNarrow));
     expect(document.documentElement.hasAttribute("data-layout")).toBe(false);
+  });
+});
+
+describe("ProfileDropdown · encrypted channel row", () => {
+  afterEach(() => {
+    resetChannelStatusForTest();
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [false, "尚未強制加密"],
+    [true, "已強制加密"],
+  ])("the row under account security says whether encryption is enforced (enforced: %s)", async (enforce, sub) => {
+    resetChannelStatusForTest();
+    vi.spyOn(api, "getChannelStatus").mockResolvedValue({
+      enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false,
+    });
+    const utils = render(
+      <I18nProvider>
+        <ChannelStatusProvider>
+          <ProfileDropdown open onClose={vi.fn()} userName="使用者" setOwnerName={vi.fn()} ownerAvatarUrl="" uploadOwnerAvatar={vi.fn()} removeOwnerAvatar={vi.fn()} />
+        </ChannelStatusProvider>
+      </I18nProvider>,
+    );
+    fireEvent.click(utils.getByText(p.accountSecurity));
+    const row = utils.getByTestId("profile-channel-row");
+    await waitFor(() => expect(row.querySelector(".profile-dd__row-sub")?.textContent).toBe(sub));
+    expect(row.querySelector(".profile-dd__row-title")?.textContent).toBe("加密通道");
   });
 });
 
@@ -478,7 +507,7 @@ describe("ProfileDropdown · menu levels", () => {
     }
   });
 
-  it("account security opens a sub-list of password, two-step verification and passkeys", () => {
+  it("account security opens a sub-list of password, two-step verification, passkeys and the encrypted channel", () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
     expect(backText(utils.container)).toBe("帳號安全");
@@ -486,13 +515,14 @@ describe("ProfileDropdown · menu levels", () => {
       ["修改密碼", ""],
       ["兩步驟驗證", ""],
       ["通行密鑰", ""],
+      ["加密通道", ""],
     ]);
   });
 
   it("each security screen's Back returns to the sub-list, and the sub-list's Back to the first level", async () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
-    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰"]) {
+    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰", "加密通道"]) {
       fireEvent.click(utils.getByText(entry));
       expect(backText(utils.container)).toBe(entry);
       fireEvent.click(utils.container.querySelector(".profile-dd__back")!);

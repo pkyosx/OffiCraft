@@ -88,6 +88,9 @@ func baseURLForHost(host string) string {
 	return schemeForHost(host) + "://" + host
 }
 
+const bootCommandUnderEnforceMsg = "enforce mode is on: the old install command is no longer offered; " +
+	"use POST /api/machines/install-command (the console's Install dialog does)"
+
 func buildBootCommand(baseURL, code string) string {
 	return "curl -fsSL '" + baseURL + "/install.sh?code=" + code + "' | bash"
 }
@@ -614,6 +617,12 @@ func (s *apiServer) clearResidualUninstall(m *Member, trigger string) error {
 }
 
 func (s *apiServer) HandleMachineBootCommandApiMachinesMachineIdBootCommandGet(w http.ResponseWriter, r *http.Request, machineId string) {
+	// Its install.sh runs unverified downloads and is refused under enforce
+	// anyway; the channel install command replaces it.
+	if s.channelEnforceOn() {
+		writeError(w, http.StatusConflict, bootCommandUnderEnforceMsg)
+		return
+	}
 	machine, err := s.resolveMachine(machineId)
 	if err != nil {
 		writeResolveError(w, err, "machine", machineId)
@@ -862,16 +871,31 @@ func (s *apiServer) HandleBootstrapHereApiMachinesMachineIdBootstrapHerePost(w h
 }
 
 func (s *apiServer) runWardenInstallHere(machine Member, binPath, baseURL string) (bootstrapResultDTO, error) {
-	token, err := s.mintWardenToken(machine)
-	if err != nil {
-		return bootstrapResultDTO{}, err
-	}
 	env := ocwardenChildEnv(os.Environ())
-	env = append(env, "OC_BASE="+baseURL, "OC_TOKEN="+token)
+	args := []string{"install", "--force"}
+	if s.channelID != nil && s.channelJoinCodes != nil {
+		// The warden joins the encrypted channel before it installs and takes its
+		// credential from the join: that works with enforce mode on, and when its
+		// old key was revoked and its old credential may no longer register one.
+		// The code rides in the environment like OC_TOKEN: another account on
+		// this host can read a process's arguments, not its environment.
+		code, err := s.channelJoinCodes.mint(machine.ID, time.Now())
+		if err != nil {
+			return bootstrapResultDTO{}, err
+		}
+		args = append(args, "--base", baseURL, "--server-key", channelKeyFingerprint(s.channelID.spki))
+		env = append(env, "OC_JOIN_CODE="+code)
+	} else {
+		token, err := s.mintWardenToken(machine)
+		if err != nil {
+			return bootstrapResultDTO{}, err
+		}
+		env = append(env, "OC_BASE="+baseURL, "OC_TOKEN="+token)
+	}
 	if s.namespace != "" {
 		env = append(env, "OC_NAMESPACE="+s.namespace)
 	}
-	exitCode, log, timedOut := runOcwarden(binPath, []string{"install", "--force"}, env)
+	exitCode, log, timedOut := runOcwarden(binPath, args, env)
 	if timedOut {
 		return bootstrapResultDTO{
 			MachineID: machine.ID,
@@ -1061,7 +1085,7 @@ func (s *apiServer) HandleDeleteMachineApiMachinesMemberIdDelete(w http.Response
 		writeError(w, http.StatusConflict, serverSelfUndeletableMsg)
 		return
 	}
-	if agents := s.hub.AgentsOnMachine(m.ID); len(agents) > 0 {
+	if s.hub != nil && len(s.hub.AgentsOnMachine(m.ID)) > 0 {
 		writeError(w, http.StatusConflict,
 			"machine still has agent(s) running; move or stop them first")
 		return
@@ -1081,11 +1105,22 @@ func (s *apiServer) HandleDeleteMachineApiMachinesMemberIdDelete(w http.Response
 		cur.RosterStatus = RosterStatusRemoved
 		cur.DesiredState = DesiredStateOffline
 		removed = *cur
-		return writeMemberOn(tx, before, *cur)
+		if err := writeMemberOn(tx, before, *cur); err != nil {
+			return err
+		}
+		// The channel handshake judges the key alone, not the roster: a key left
+		// active would still count as a joined device under enforce mode.
+		return revokeMachineChannelKeysOn(tx, cur.ID)
 	})
 	if err != nil {
 		writeResolveTxError(w, err, "member", memberId)
 		return
+	}
+	if s.hub != nil {
+		s.hub.CutMachine(removed.ID)
+	}
+	if s.channel != nil {
+		s.channel.closeMachineConns(removed.ID)
 	}
 	s.publishMemberPatch(removed, requestTrigger(r))
 	writeJSON(w, http.StatusOK, machineDeleteResultDTO{

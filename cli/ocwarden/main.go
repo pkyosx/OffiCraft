@@ -621,6 +621,12 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	if len(argv) > 0 {
 		switch argv[0] {
 		case "install":
+			if args, err := parseInstallArgs(argv[1:], env); err == nil && args.joinCode != "" {
+				return installWithJoin(env, out, args)
+			} else if err != nil && (hasFlagPrefix(argv[1:], "--join-code") || hasFlagPrefix(argv[1:], "--server-key") || hasFlagPrefix(argv[1:], "--base")) {
+				fmt.Fprintf(out, "[ocwarden install] FATAL: %v\n", err)
+				return 2
+			}
 			force := false
 			for _, a := range argv[1:] {
 				if a == "--force" || a == "-force" {
@@ -690,6 +696,15 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	}
 
 	cfg := loadConfig(renv)
+	// Before anything below opens a connection: once joined, the warden's own
+	// stream, heartbeat, receipts, renewal and self-update all ride the channel.
+	if cfg.Token != "" && cfg.ID != "" && !*once {
+		if ch := setupChannel(cfg, renv, func(format string, args ...any) {
+			fmt.Fprintf(out, "%s "+format+"\n", append([]any{time.Now().UTC().Format(time.RFC3339)}, args...)...)
+		}); ch != nil && ch.entry != nil {
+			defer ch.entry.close()
+		}
+	}
 	runner := newCmdRunner(subprocessBudget)
 	collect := func() map[string]any { return collectHardware(runner, runtime.GOOS) }
 	machine := func() string { return readMachineName(runner) }

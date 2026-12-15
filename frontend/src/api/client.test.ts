@@ -22,6 +22,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { client, hasWritesInFlight } from "./client";
 import { ApiError } from "./errors";
 import { TOKEN_KEY } from "./auth";
+import { credentialRoute, setCredentialRoute } from "../channel/channelCredential";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -82,6 +83,73 @@ describe("client · auth middleware", () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     expect(onExpired).toHaveBeenCalledTimes(1);
     window.removeEventListener("oc-auth-expired", onExpired);
+  });
+
+  describe("an answer on a page the channel's worker carries", () => {
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const answer = (status: number, headers: Record<string, string>) =>
+      new Response(JSON.stringify({}), { status, headers: { "Content-Type": "application/json", ...headers } });
+
+    beforeEach(() => {
+      localStorage.setItem(TOKEN_KEY, "tok-123");
+      setCredentialRoute("worker");
+    });
+    afterEach(() => setCredentialRoute("direct"));
+
+    it("without the worker's header: the route turns pending and the next credentialed request is not sent", async () => {
+      fetchMock.mockImplementation(async () => answer(200, {}));
+      await client.GET("/api/members");
+      expect(credentialRoute()).toBe("pending");
+      const held = client.GET("/api/settings").catch(() => undefined);
+      await flush();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      setCredentialRoute("none");
+      await held;
+    });
+
+    it.each([
+      ["through the channel", answer(200, { "X-OC-Channel": "1" })],
+      ["the worker's own error envelope", answer(502, { "X-OC-Channel": "refused" })],
+    ])("%s: the route stays worker", async (_what, res) => {
+      fetchMock.mockImplementation(async () => res);
+      await client.GET("/api/members").catch(() => undefined);
+      expect(credentialRoute()).toBe("worker");
+    });
+
+    it("a request that carried no credential: the route stays worker", async () => {
+      localStorage.clear();
+      fetchMock.mockImplementation(async () => answer(200, {}));
+      await client.GET("/api/members");
+      expect(credentialRoute()).toBe("worker");
+    });
+
+    it("a request that never got an answer: the route stays worker", async () => {
+      fetchMock.mockImplementation(async () => {
+        throw new TypeError("Failed to fetch");
+      });
+      await client.GET("/api/members").catch(() => undefined);
+      expect(credentialRoute()).toBe("worker");
+    });
+
+    it("a request sent direct before the route turned worker: the route stays worker", async () => {
+      setCredentialRoute("direct");
+      let respond!: (r: Response) => void;
+      fetchMock.mockImplementation(() => new Promise<Response>((r) => (respond = r)));
+      const call = client.GET("/api/members");
+      await flush();
+      setCredentialRoute("worker");
+      respond(answer(200, {}));
+      await call;
+      expect(credentialRoute()).toBe("worker");
+    });
+  });
+
+  it("a browser that has not joined: an answer without the worker's header changes nothing", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-123");
+    await client.GET("/api/members");
+    await client.GET("/api/settings");
+    expect(credentialRoute()).toBe("direct");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
 

@@ -34,6 +34,11 @@ type authStatusDTO struct {
 	MFARequired           bool   `json:"mfa_required"`
 	PasskeyLoginAvailable bool   `json:"passkey_login_available"`
 	DisplayLanguage       string `json:"display_language"`
+	// omitempty: an older client and the closed auth-status expectations see
+	// the shape they always did until password join is ready.
+	PasswordJoinAvailable bool `json:"password_join_available,omitempty"`
+	PasswordJoinDisabled  bool `json:"password_join_disabled,omitempty"`
+	PasskeyJoinAvailable  bool `json:"passkey_join_available,omitempty"`
 }
 
 // No key material on the wire: no public key, credential id, counter or AAGUID.
@@ -57,6 +62,28 @@ type passkeyCeremonyDTO struct {
 	CeremonyID string `json:"ceremony_id"`
 	ExpiresIn  int    `json:"expires_in"`
 	Options    any    `json:"options"`
+}
+
+type channelPasskeyJoinStartResultDTO struct {
+	JoinID          string `json:"join_id"`
+	ExpiresIn       int    `json:"expires_in"`
+	Nonce           string `json:"nonce"`
+	ServerPublicKey string `json:"server_public_key"`
+	Options         any    `json:"options"`
+}
+
+type channelPasskeyJoinFinishBody struct {
+	JoinID     string          `json:"join_id"`
+	Credential json.RawMessage `json:"credential"`
+	Label      *string         `json:"label"`
+}
+
+type channelPasskeyJoinResultDTO struct {
+	KeyID           string `json:"key_id"`
+	Status          string `json:"status"`
+	ServerPublicKey string `json:"server_public_key"`
+	Token           string `json:"token"`
+	ExpiresIn       int64  `json:"expires_in"`
 }
 
 // Secret / OtpauthURI: null = no pending secret to show. Only enroll fills them,
@@ -355,6 +382,18 @@ type machineOnboardResultDTO struct {
 	ClaimExpiresIn int64  `json:"claim_expires_in"`
 }
 
+type channelKeyRegisterDTO struct {
+	PublicKey string  `json:"public_key"`
+	Label     *string `json:"label"`
+}
+
+type channelKeyRegisterResultDTO struct {
+	KeyID           string `json:"key_id"`
+	MachineID       string `json:"machine_id"`
+	ServerPublicKey string `json:"server_public_key"`
+	Status          string `json:"status"`
+}
+
 type bootCommandResultDTO struct {
 	MachineID      string `json:"machine_id"`
 	BootCommand    string `json:"boot_command"`
@@ -362,6 +401,63 @@ type bootCommandResultDTO struct {
 	ExpiresIn      int64  `json:"expires_in"`
 	ClaimCode      string `json:"claim_code"`
 	ClaimExpiresIn int64  `json:"claim_expires_in"`
+}
+
+type channelBrowserKeyResultDTO struct {
+	KeyID             string `json:"key_id"`
+	ServerFingerprint string `json:"server_fingerprint"`
+	ServerPublicKey   string `json:"server_public_key"`
+	Status            string `json:"status"`
+	// Only when this registration turned enforce mode on.
+	Enforce   *bool  `json:"enforce,omitempty"`
+	Token     string `json:"token,omitempty"`
+	ExpiresIn int64  `json:"expires_in,omitempty"`
+}
+
+type channelUnmigratedMachineDTO struct {
+	MachineID string `json:"machine_id"`
+	Name      string `json:"name"`
+	Reason    string `json:"reason"`
+}
+
+type channelUnmigratedMemberDTO struct {
+	MemberID string `json:"member_id"`
+	Name     string `json:"name"`
+}
+
+type channelMachineStateDTO struct {
+	MachineID string `json:"machine_id"`
+	State     string `json:"state"`
+}
+
+type channelStatusDTO struct {
+	Enforce            bool                          `json:"enforce"`
+	ChannelAvailable   bool                          `json:"channel_available"`
+	MigrationComplete  bool                          `json:"migration_complete"`
+	UnmigratedMachines []channelUnmigratedMachineDTO `json:"unmigrated_machines"`
+	UnmigratedMembers  []channelUnmigratedMemberDTO  `json:"unmigrated_members"`
+	Machines           []channelMachineStateDTO      `json:"machines"`
+	AutoEnforcePending bool                          `json:"auto_enforce_pending,omitempty"`
+}
+
+type channelMigrationAskResultDTO struct {
+	Outcome string `json:"outcome"`
+}
+
+type channelEnforceResultDTO struct {
+	Enforce   bool   `json:"enforce"`
+	ExpiresIn int64  `json:"expires_in,omitempty"`
+	Token     string `json:"token,omitempty"`
+}
+
+type channelMemberCredentialDTO struct {
+	MemberID string `json:"member_id"`
+}
+
+type channelMemberCredentialResultDTO struct {
+	Token     string `json:"token"`
+	ExpiresIn int64  `json:"expires_in"`
+	MemberID  string `json:"member_id"`
 }
 
 type machineClaimResultDTO struct {

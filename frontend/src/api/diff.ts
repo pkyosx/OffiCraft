@@ -32,6 +32,7 @@ import type { components } from "./generated/schema";
 import { ownerToken } from "./auth";
 import { handleUnauthorized } from "./client";
 import { ApiError } from "./errors";
+import { whenCredentialMaySend } from "../channel/channelCredential";
 
 type WireDiffSide = components["schemas"]["DiffSideDTO"];
 type WireDiffPair = components["schemas"]["DiffPairDTO"];
@@ -85,9 +86,9 @@ export async function fetchDiffPair(params: DiffParams): Promise<DiffPairView> {
   // rejected: it spends a second round trip on every genuinely bad signature,
   // and it makes "which credential was refused" unanswerable, which is exactly
   // the question the handleUnauthorized() call below has to get right.
-  if (params.sig === undefined) {
-    const token = ownerToken();
-    if (token) headers.Authorization = `Bearer ${token}`;
+  if (params.sig === undefined && ownerToken()) {
+    await whenCredentialMaySend();
+    headers.Authorization = `Bearer ${ownerToken()}`;
   }
 
   const res = await fetch(`/api/diff?${diffQuery(params)}`, { headers });

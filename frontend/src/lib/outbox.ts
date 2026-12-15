@@ -10,6 +10,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { api } from "../api";
+import { sendsWaitForChannelReload } from "../channel/browserChannel";
 import type { PendingAttachment } from "../hooks/useAttachmentStaging";
 import { registerUnsavedWork } from "./unsavedInput";
 
@@ -143,12 +144,16 @@ async function run<P>(slot: string, id: string, transport: OutgoingTransport<P>)
   }
 }
 
-/** Queue a message in `slot` and start sending it; answers its client id. */
+/** Queue a message in `slot` and start sending it; answers its client id.
+ * Answers null and queues nothing while this page waits for its reload into
+ * the encrypted channel: the caller keeps the text in its box, where the
+ * person can still copy it before that reload. */
 export function sendOutgoing<P>(
   slot: string,
   message: { text: string; files: PendingAttachment[]; payload: P },
   transport: OutgoingTransport<P>,
-): string {
+): string | null {
+  if (sendsWaitForChannelReload()) return null;
   const id = `out-${++seq}`;
   write(slot, [
     ...(slots.get(slot) ?? NONE),
@@ -175,11 +180,16 @@ export function sendOutgoing<P>(
   return id;
 }
 
-/** Send a failed message again: only the files that never landed upload. */
-export function retryOutgoing<P>(slot: string, id: string, transport: OutgoingTransport<P>): void {
-  if (find(slot, id)?.state !== "failed") return;
+/** Send a failed message again: only the files that never landed upload.
+ * Answers false while this page waits for its reload into the encrypted
+ * channel, as `sendOutgoing` does: nothing is sent and the message stays
+ * failed, so a reply card keeps 重新決定 to take it back into the box. */
+export function retryOutgoing<P>(slot: string, id: string, transport: OutgoingTransport<P>): boolean {
+  if (sendsWaitForChannelReload()) return false;
+  if (find(slot, id)?.state !== "failed") return true;
   update(slot, id, (m) => ({ ...m, state: "sending" }));
   void run(slot, id, transport);
+  return true;
 }
 
 export function discardOutgoing(slot: string, id: string): void {

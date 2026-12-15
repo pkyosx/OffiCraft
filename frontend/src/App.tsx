@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChannelStatusProvider } from "./hooks/useChannelStatus";
 import { useActiveAvatars, useI18n } from "./i18n";
 import { useHashRoute } from "./lib/hashRoute";
 import type { NavTabKey } from "./lib/themeBundle";
@@ -34,6 +35,7 @@ import { DiffModalHost } from "./components/DiffModalHost";
 import { AttachmentModalHost } from "./components/AttachmentModalHost";
 import { ConnectionBanner } from "./components/ConnectionBanner";
 import { BuildUpdateBanner } from "./components/BuildUpdateBanner";
+import { ChannelReloadBanner } from "./components/ChannelReloadBanner";
 import { PushNotifications } from "./components/PushNotifications";
 import { OwnerNameProvider, useOwnerName } from "./hooks/useOwnerName";
 import { OwnerAvatarProvider, useOwnerAvatar } from "./hooks/useOwnerAvatar";
@@ -262,6 +264,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     // say the same name the pill does (T-4e95 — he set 「韓立」 and the thread
     // was still printing the theme's default word for the human).
     <OwnerNameProvider value={userName}>
+    <ChannelStatusProvider>
     <OwnerAvatarProvider value={ownerAvatarUrl}>
     <ChatSuggestedRepliesProvider value={chatSuggestedReplies}>
     <TaskManualSuggestedRepliesProvider value={taskManualSuggestedReplies}>
@@ -348,6 +351,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
             property of any one tab. Renders nothing while the stream is healthy. */}
         <ConnectionBanner />
         <BuildUpdateBanner />
+        <ChannelReloadBanner />
       </div>
 
       <nav className="nav-tabs">
@@ -500,6 +504,7 @@ export default function App({ onLogout }: { onLogout?: () => void } = {}) {
     </TaskManualSuggestedRepliesProvider>
     </ChatSuggestedRepliesProvider>
     </OwnerAvatarProvider>
+    </ChannelStatusProvider>
     </OwnerNameProvider>
   );
 }

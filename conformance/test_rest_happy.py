@@ -3029,6 +3029,25 @@ HAPPY: dict[str, Happy] = {
         body=lambda ctx: {"code": _onboard_claim(ctx)["claim_code"]},
         check=_check_claim_token_authenticates,
     ),
+    # The RFC 8032 test-vector Ed25519 public key (a published constant).
+    "POST /api/channel/browser-key": Happy(
+        body={
+            "public_key": "MCowBQYDK2VwAyEA11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=",
+            "label": "conformance",
+        },
+        check=lambda _c, r: _expect(
+            r,
+            lambda d: d["status"] == "active"
+            and d["key_id"].startswith("ck-")
+            and d["server_fingerprint"]
+            == hashlib.sha256(base64.b64decode(d["server_public_key"])).hexdigest(),
+        ),
+    ),
+    "POST /api/channel/migration/ask-assistant": Happy(
+        check=lambda _c, r: _expect(
+            r, lambda d: d["outcome"] in ("sent", "already_sent", "not_needed")
+        ),
+    ),
     "POST /api/machines/{member_id}/uninstall": Happy(
         path=lambda ctx: f"/api/machines/{ctx.machine_id}/uninstall",
     ),
@@ -4104,6 +4123,63 @@ SKIPPED_HAPPY: dict[str, str] = {
         "principal are pinned in the auth matrix (which does have that identity), "
         "and the credential's usability plus the removed-machine refusal in the "
         "server unit tests (api_machines_renew_tfc53_test.go)."
+    ),
+    "POST /api/machines/channel-key": (
+        "the positive face needs a WARDEN identity (owner/agent get the 403); the "
+        "warden 200 is pinned in the auth matrix, and first-wins, the 409 + conflict "
+        "mark for a second or removed key, and the idempotent re-registration in the "
+        "server unit tests (channel_keys_test.go)."
+    ),
+    "GET /api/channel/status": (
+        "covered by the auth matrix (admin_agent and owner 200) and its body by "
+        "the server unit tests (channel_enforce_test.go)."
+    ),
+    "POST /api/channel/enforce": (
+        "the positive face must arrive THROUGH the encrypted channel and revokes "
+        "every credential the harness holds; pinned in channel_enforce_test.go."
+    ),
+    "POST /api/channel/join/start": (
+        "OPAQUE messages made from the password by a client library; pinned in "
+        "channel_join_test.go."
+    ),
+    "POST /api/channel/join/finish": (
+        "needs a live OPAQUE session from join/start; pinned in channel_join_test.go."
+    ),
+    "POST /api/machines/channel-join": (
+        "redeemed only inside a join connection of the encrypted channel "
+        "(WebSocket carrying TLS 1.3, ALPN officraft-join/1), which httpx cannot "
+        "open; the positive face and its refusals are pinned in "
+        "api_machine_join_test.go."
+    ),
+    "POST /api/channel/join/passkey/start": (
+        "answered only inside a join connection of the encrypted channel "
+        "(WebSocket carrying TLS 1.3, ALPN officraft-join/1), which httpx cannot "
+        "open; the positive face and its refusals are pinned in "
+        "channel_join_passkey_test.go."
+    ),
+    "POST /api/channel/join/passkey/finish": (
+        "needs a join connection and a WebAuthn assertion over the start answer's "
+        "challenge; pinned in channel_join_passkey_test.go."
+    ),
+    "POST /api/machines/install-command": (
+        "its 200 face is the auth matrix owner cell; the command text, the "
+        "hashes and the join it authorises are pinned in api_machine_join_test.go."
+    ),
+    "POST /api/channel/machine-credential": (
+        "issued only through the encrypted channel (WebSocket carrying TLS 1.3 "
+        "with a registered machine key), which httpx cannot open; the positive "
+        "face and the direct/browser/revoked/conflict refusals are pinned in the "
+        "server unit tests (channel_credentials_test.go)."
+    ),
+    "POST /api/channel/member-credential": (
+        "issued only through the encrypted channel, which httpx cannot open; the "
+        "positive face and the not-on-this-machine refusal are pinned in the "
+        "server unit tests (channel_credentials_test.go)."
+    ),
+    "GET /api/channel": (
+        "WebSocket upgrade carrying TLS 1.3, not an HTTP JSON face; its plain-GET "
+        "426 is pinned in the auth matrix public table and the channel behaviour "
+        "in the server unit tests (channel_gateway_test.go)."
     ),
     # Runtime login: one reason for all five rows.
     "POST /api/machines/{machine_id}/runtime-login": _RUNTIME_LOGIN_SKIP,

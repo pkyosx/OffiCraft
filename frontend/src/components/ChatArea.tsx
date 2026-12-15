@@ -789,6 +789,7 @@ export function ChatArea({
   const {
     pendingAttachments,
     attachError,
+    setAttachError,
     stageFiles,
     onPaste,
     onPickFile,
@@ -2053,11 +2054,7 @@ export function ChatArea({
 
   function submit() {
     if (!canSend) return;
-    // Sending my own message always scrolls to the bottom, even if I had scrolled
-    // up to read history — my just-sent message should be visible.
-    session.nearBottom = true;
-    if (hasNewer) jumpToLatest();
-    sendOutgoing(
+    const queued = sendOutgoing(
       member.id,
       {
         text: linkMentions(draft, mentionRoster.candidates).trim(),
@@ -2066,6 +2063,14 @@ export function ChatArea({
       },
       chatTransport(member.id),
     );
+    if (queued === null) {
+      setAttachError(t.channel.sendHeldForReload);
+      return;
+    }
+    // Sending my own message always scrolls to the bottom, even if I had scrolled
+    // up to read history — my just-sent message should be visible.
+    session.nearBottom = true;
+    if (hasNewer) jumpToLatest();
     setDraft("");
     clearAttachments();
     // Cleared with the rest of the composer: a reply target that survived its
@@ -2526,7 +2531,9 @@ export function ChatArea({
             <Markdown source={m.text} className="chat__msg-text doc-md" breaks />
           </MentionOpenerContext.Provider>
         }
-        onResend={() => retryOutgoing(member.id, m.id, chatTransport(member.id))}
+        onResend={() => {
+          if (!retryOutgoing(member.id, m.id, chatTransport(member.id))) setAttachError(t.channel.sendHeldForReload);
+        }}
         onDiscard={() => discardOutgoing(member.id, m.id)}
       />
     );

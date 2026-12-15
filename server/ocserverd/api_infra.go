@@ -26,7 +26,9 @@ const (
 	// setDetachReason's first-cause-wins compares against it (when the initial
 	// value was peer-closed, later calls silently overwrote real causes).
 	sseDetachReasonUnset           = ""
-	sseDetachReasonTakeover        = "takeover"
+	sseDetachReasonTakeover        = kickReasonTakeover
+	sseDetachReasonChannelEnforce  = kickReasonChannelEnforce
+	sseDetachReasonMachineRemoved  = kickReasonMachineRemoved
 	sseDetachReasonPeerClosed      = "peer-closed"
 	sseDetachReasonWriteFailed     = "write-failed"
 	sseDetachReasonStationShutdown = "station-shutdown"
@@ -59,6 +61,7 @@ func (s *apiServer) cancelStationContext() {
 func (s *apiServer) beginSignalShutdown() {
 	s.markStationShutdown()
 	s.bankAllLiveCosts()
+	s.stopJoinAlertTimer()
 	s.cancelStationContext()
 }
 
@@ -67,6 +70,13 @@ func detachReasonForLog(reason string) string {
 		return sseDetachReasonPeerClosed
 	}
 	return reason
+}
+
+func (s *apiServer) kickedDetachReason(l *hubListener) string {
+	if s.stationShuttingDown.Load() {
+		return sseDetachReasonStationShutdown
+	}
+	return l.kickReason
 }
 
 func (s *apiServer) sseContextDetachReason() string {
@@ -103,29 +113,11 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	}
-	listener, err := s.hub.ConnectWithCredential(memberID, machineID, callerIat(r))
+	viaChannel := requestViaChannel(r)
+	listener, err := s.hub.ConnectEventStream(memberID, machineID, callerIat(r), viaChannel)
 	if err != nil {
 		writeError(w, http.StatusConflict, err.Error())
 		return
-	}
-	if memberID != "" {
-		fmt.Fprintf(os.Stderr, "[sse] attach member=%s gen=%d machine=%s\n",
-			memberID, listener.Gen, machineID)
-		s.onFirstConnect(memberID)
-		// Token-key observation is recorded HERE, not at the auth gate: a renewing
-		// warden presents its candidate credential to gated routes before writing it
-		// to disk (cli/ocwarden/renewapply.go), so only this stream proves which key
-		// the machine is actually running on.
-		//
-		// Must stay AFTER hub.Connect: the observation may enqueue a renew summons, and
-		// enqueueToWarden is fail-closed on a machine the hub does not hold online.
-		// Moved above Connect, the renew-summons tests go red (two of them report
-		// PREMISE FAILED, pointing at their setup rather than at this ordering).
-		s.noteTokenKeyObservation(claimsFromContext(r.Context()), verifyingKeyFromContext(r.Context()))
-		s.stampLandedMachine(memberID, machineID)
-		// After Connect, so the cross-machine sweep never leaves a zero-live-session
-		// window.
-		s.identitySweepOnConnect(memberID, machineID)
 	}
 	detachReason := sseDetachReasonUnset
 	setDetachReason := func(reason string) {
@@ -146,6 +138,42 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			s.consumeUninstallOnDisconnect(memberID)
 		}
 	}()
+	// After Connect, so a stream that passed the gate just before enforce mode cut
+	// the direct streams is caught; before the connect side effects below, so
+	// such a stream never runs them (the identity sweep can STOP other machines).
+	if s.directStreamRefused(viaChannel) {
+		setDetachReason(sseDetachReasonChannelEnforce)
+		writeChannelRequired(w, http.StatusConflict)
+		return
+	}
+	// Asked again after Connect: a machine delete that committed after this
+	// request passed the auth gate cut the streams before this one was in the
+	// hub to be cut.
+	if memberID != "" {
+		if refusal := revocationRefusal(claimsFromContext(r.Context()), s.dal.GetMember); refusal != "" {
+			writeError(w, http.StatusUnauthorized, refusal)
+			return
+		}
+	}
+	if memberID != "" {
+		fmt.Fprintf(os.Stderr, "[sse] attach member=%s gen=%d machine=%s\n",
+			memberID, listener.Gen, machineID)
+		s.onFirstConnect(memberID)
+		// Token-key observation is recorded HERE, not at the auth gate: a renewing
+		// warden presents its candidate credential to gated routes before writing it
+		// to disk (cli/ocwarden/renewapply.go), so only this stream proves which key
+		// the machine is actually running on.
+		//
+		// Must stay AFTER hub.Connect: the observation may enqueue a renew summons, and
+		// enqueueToWarden is fail-closed on a machine the hub does not hold online.
+		// Moved above Connect, the renew-summons tests go red (two of them report
+		// PREMISE FAILED, pointing at their setup rather than at this ordering).
+		s.noteTokenKeyObservation(claimsFromContext(r.Context()), verifyingKeyFromContext(r.Context()))
+		s.stampLandedMachine(memberID, machineID)
+		// After Connect, so the cross-machine sweep never leaves a zero-live-session
+		// window.
+		s.identitySweepOnConnect(memberID, machineID)
+	}
 
 	wardenID := ""
 	if memberID != "" {
@@ -214,13 +242,16 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		}
 		select {
 		case <-listener.kicked:
-			if s.stationShuttingDown.Load() {
-				setDetachReason(sseDetachReasonStationShutdown)
-			} else {
-				setDetachReason(sseDetachReasonTakeover)
-			}
+			setDetachReason(s.kickedDetachReason(listener))
 			return
 		default:
+		}
+		// Asked on every turn, not only by requests: on a station that gets no
+		// request after the host CLI turned enforce mode on, nothing else would
+		// notice, and events would keep going out in the clear.
+		if s.directStreamRefused(viaChannel) {
+			setDetachReason(sseDetachReasonChannelEnforce)
+			return
 		}
 		if ctx.Err() != nil {
 			setDetachReason(s.sseContextDetachReason())
@@ -228,11 +259,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		}
 		select {
 		case <-listener.kicked:
-			if s.stationShuttingDown.Load() {
-				setDetachReason(sseDetachReasonStationShutdown)
-			} else {
-				setDetachReason(sseDetachReasonTakeover)
-			}
+			setDetachReason(s.kickedDetachReason(listener))
 			return
 		default:
 		}
@@ -303,11 +330,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			setDetachReason(s.sseContextDetachReason())
 			return
 		case <-listener.kicked:
-			if s.stationShuttingDown.Load() {
-				setDetachReason(sseDetachReasonStationShutdown)
-			} else {
-				setDetachReason(sseDetachReasonTakeover)
-			}
+			setDetachReason(s.kickedDetachReason(listener))
 			return
 		case <-time.After(ssePoll):
 		}
@@ -318,6 +341,10 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
+}
+
+func (s *apiServer) directStreamRefused(viaChannel bool) bool {
+	return !viaChannel && s.channelEnforce != nil && s.channelEnforce.enabled()
 }
 
 // sseHeartbeatFrame: only an owner (browser) connection gets the named event its
@@ -360,8 +387,7 @@ func (s *apiServer) sseStopGateRefusal(memberID string, credentialIat float64) s
 		// session down with the hand-off unwritten. A member that reported stopped, or
 		// was force-stopped, is still refused (gracefulStopEpochOpen, api_members.go).
 		// A latch older than the connecting credential is a predecessor's, not this session's.
-		if (m.StoppedSince <= 0.0 || latchPredatesCredential(m.StoppedSince, credentialIat)) &&
-			gracefulStopEpochOpen(*m) {
+		if closeOutStillOwed(*m, credentialIat) {
 			return ""
 		}
 		return "member '" + m.ID + "' has a stop in effect (desired_state=offline) — " +

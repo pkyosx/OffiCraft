@@ -20,20 +20,24 @@
 //                (machine-readable snake_case) and `.serverMessage` (human
 //                text). Callers read `.status`/`.code` (SettingsPage's
 //                isHttpStatus(e, 409) for deleteRole's 有成員在線上 case) —
-//                never parse the message. Error.message keeps the historical
+//                never parse the message. Before that, an answer to a request
+//                sent through the channel's worker that lacks the worker's
+//                header holds every later credentialed request
+//                (checkWorkerAnswer). Error.message keeps the historical
 //                `http <status> for <METHOD> <path>` format verbatim (pinned
 //                by client.test.ts) so logs and legacy string-matching stay
 //                stable. A middleware throw rejects the client call, so a
 //                resolved call always carries 2xx data.
 //
 // NOT routed through this client (permanently hand-written, see http.ts):
-// the SSE downlink (EventSource), authedAttachmentUrl (?token= URL rewrite,
-// not a fetch) and auth.ts login() (public endpoint + setToken side effect).
+// the SSE downlink (EventSource), authedAttachmentUrl (a URL rewrite, not a
+// fetch) and auth.ts login() (public endpoint + setToken side effect).
 
 import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema";
 import { ownerToken, clearToken } from "./auth";
 import { ApiError } from "./errors";
+import { checkWorkerAnswer, credentialRoute, whenCredentialMaySend } from "../channel/channelCredential";
 
 // A gated call answered with 401 means the owner token is missing/expired. The
 // honest response is NOT a silent empty office: clear the dead token and signal
@@ -49,6 +53,42 @@ export function handleUnauthorized(): void {
   } catch {
     // No DOM (SSR/test) — clearing the token is enough; nothing to notify.
   }
+}
+
+// A request whose answer can hand this session a new token in place of every
+// earlier one (turning enforce mode on). Requests sent with the old token at
+// the same time are refused with 401 once the server has switched, and their
+// answers may arrive before the one with the new token.
+let credentialSwap: Promise<void> | null = null;
+
+export function swappingCredential<T>(run: () => Promise<T>): Promise<T> {
+  const p = run();
+  const settled = p.then(
+    () => undefined,
+    () => undefined,
+  );
+  credentialSwap = settled;
+  void settled.then(() => {
+    if (credentialSwap === settled) credentialSwap = null;
+  });
+  return p;
+}
+
+export function credentialSwapPending(): boolean {
+  return credentialSwap !== null;
+}
+
+/** A 401 for a request sent with `sent`: the session is over only if that is
+ * still the token it holds once any swap in flight has settled. */
+export function handleUnauthorizedFor(sent: string): void {
+  if (sent !== ownerToken()) return;
+  if (credentialSwap) {
+    void credentialSwap.then(() => {
+      if (ownerToken() === sent) handleUnauthorized();
+    });
+    return;
+  }
+  handleUnauthorized();
 }
 
 // The API is same-origin, but openapi-fetch builds a real `Request` object and
@@ -83,13 +123,25 @@ export function apiErrorFromResponse(
   );
 }
 
+// Only a request sent while the worker carried the page: one sent direct
+// before this browser joined may be answered after the route turned `worker`.
+const sentThroughWorker = new WeakSet<Request>();
+
 const authMiddleware: Middleware = {
-  onRequest({ request }) {
+  async onRequest({ request }) {
+    if (!ownerToken()) return;
+    await whenCredentialMaySend();
+    // Read again: the wait may have outlasted a token swap.
     const t = ownerToken();
-    if (t) request.headers.set("Authorization", `Bearer ${t}`);
+    if (!t) return;
+    request.headers.set("Authorization", `Bearer ${t}`);
+    if (credentialRoute() === "worker") sentThroughWorker.add(request);
   },
   async onResponse({ request, response }) {
-    if (response.status === 401) handleUnauthorized();
+    if (sentThroughWorker.has(request)) checkWorkerAnswer(response.headers);
+    if (response.status === 401) {
+      handleUnauthorizedFor((request.headers.get("Authorization") ?? "").replace(/^Bearer /, ""));
+    }
     if (!response.ok) {
       let body: unknown = null;
       try {

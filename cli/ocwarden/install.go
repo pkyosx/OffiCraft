@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -91,14 +92,16 @@ func realSysOps() sysOps {
 }
 
 // hostSeam is the SINGLE construction point for every real-host effect the
-// install / teardown / uninstall-RPC entry points can reach. Nothing rebinds
-// newHostSeam in this tree, so a test that calls an entry point gets the real
-// seam and dies in refuseInTestBinary. Wiring assembled inline (a `sysOps{…}`
+// install / teardown / uninstall-RPC entry points can reach. A test that calls
+// an entry point without rebinding newHostSeam gets the real seam and dies in
+// refuseInTestBinary. Wiring assembled inline (a `sysOps{…}`
 // literal) is caught only by main.go's execRunner.exec opening with
 // refuseInTestBinary — at the syscall, not before the tests run.
 type hostSeam struct {
 	sys          sysOps
 	versionProbe func(bin, pathEnv, home string) error
+	findClaude   func(env func(string) string) string
+	findCodex    func(env func(string) string) string
 	agentGet     func(base, token string) getter
 	agentProbe   func(bin string) error
 }
@@ -109,6 +112,8 @@ func realHostSeam() hostSeam {
 	return hostSeam{
 		sys:          realSysOps(),
 		versionProbe: realVersionProbe,
+		findClaude:   resolveClaudeBin,
+		findCodex:    resolveCodexBin,
 		agentGet: func(base, token string) getter {
 			return httpGetter(&http.Client{Timeout: selfUpdateRequestBudget}, base, token)
 		},
@@ -127,6 +132,9 @@ type installer struct {
 	sys    sysOps
 
 	tag string
+	// The install command's join code may still be unspent, so its caller alone
+	// says how to retry; a second, different instruction here would contradict it.
+	joining bool
 
 	resolveClaude func() (claudeBin, plistPATH string)
 	resolveCodex  func() (codexBin, plistPATH string)
@@ -208,6 +216,12 @@ func (p wardenPaths) labelOrDefault() string {
 // The env contract (OC_BASE / OC_TOKEN / OC_ID) is defined to align with the
 // server's boot_command.
 func resolvePaths(env func(string) string, exe string, uid int, goos string) (wardenPaths, error) {
+	return resolveInstallPaths(env, exe, uid, goos, true)
+}
+
+// resolveInstallPaths without needToken leaves ocToken empty: the join path
+// learns its credential only from the join, after its preflight.
+func resolveInstallPaths(env func(string) string, exe string, uid int, goos string, needToken bool) (wardenPaths, error) {
 	home := env("HOME")
 	if home == "" {
 		return wardenPaths{}, errors.New("HOME must be set")
@@ -233,8 +247,11 @@ func resolvePaths(env func(string) string, exe string, uid int, goos string) (wa
 		return wardenPaths{}, fmt.Errorf("OC_BASE must be http(s)://host[:port] with no whitespace/XML-special chars, got: %s", ocBase)
 	}
 
-	ocToken := env("OC_TOKEN")
-	if ocToken == "" {
+	ocToken := ""
+	if needToken {
+		ocToken = env("OC_TOKEN")
+	}
+	if needToken && ocToken == "" {
 		return wardenPaths{}, errors.New("OC_TOKEN is required (the exec-warden member token; NOT the telemetry warden's). Usage: OC_BASE=<base> OC_TOKEN=<jwt> [OC_ID=<id>] ocwarden install")
 	}
 
@@ -690,6 +707,11 @@ func (i *installer) writeTokfile(p wardenPaths) error {
 		return err
 	}
 	i.logf("wrote tokfile (0600): %s", p.tokfile)
+	// A fresh install credential may join the encrypted channel with a new key
+	// again after the station refused this machine's old one.
+	if err := i.sys.remove(filepath.Join(filepath.Dir(p.tokfile), channelRevokedFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("clear removed channel key mark: %w", err)
+	}
 	return nil
 }
 
@@ -856,6 +878,15 @@ func orNone(s string) string {
 }
 
 func (i *installer) runInstall(p wardenPaths) error {
+	if err := i.preflight(&p); err != nil {
+		return err
+	}
+	return i.installSteps(p)
+}
+
+// preflight is every check that needs neither the station nor an OffiCraft
+// file written, so the join path can run it before it spends its join code.
+func (i *installer) preflight(p *wardenPaths) error {
 	idDisplay := p.ocID
 	if idDisplay == "" {
 		idDisplay = "<derive-from-token-sub>"
@@ -867,9 +898,12 @@ func (i *installer) runInstall(p wardenPaths) error {
 		i.logf("targets:  TOKFILE=%s PLIST=%s BIN=%s SRC=%s", p.tokfile, p.plistPath, p.binPath, p.srcExe)
 	}
 	def := p.serviceDefNoun()
-	if p.ocAgentSrc != "" {
+	switch {
+	case p.ocAgentSrc != "":
 		i.logf("ocagent:  LOCAL OVERRIDE (OC_AGENT_BIN) SRC=%s -> BIN=%s (home sibling; runtime-discovered, not in %s)", p.ocAgentSrc, p.ocAgentBin, def)
-	} else {
+	case i.joining:
+		i.logf("ocagent:  WILL DOWNLOAD %s%s through the encrypted channel after joining -> BIN=%s (home sibling; runtime-discovered, not in %s)", p.ocBase, agentBinaryPath, p.ocAgentBin, def)
+	default:
 		i.logf("ocagent:  DOWNLOAD %s%s -> BIN=%s (home sibling; runtime-discovered, not in %s)", p.ocBase, agentBinaryPath, p.ocAgentBin, def)
 	}
 	if i.resolveClaude != nil {
@@ -893,7 +927,11 @@ func (i *installer) runInstall(p wardenPaths) error {
 	if i.resolveClaude != nil && p.claudeBin == "" &&
 		(i.resolveCodex == nil || p.codexBin == "") {
 		i.errf("neither Claude Code nor Codex is installed on this machine — NOTHING was installed")
-		i.errf("runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):")
+		if i.joining {
+			i.errf("install one of them and run it once to sign in:")
+		} else {
+			i.errf("runtime_bin_unresolved: install one of them and run it once to sign in, then get a fresh install command from the control panel's \"Install machine\" dialog and run it (a station install via install.sh can simply be re-run):")
+		}
 		i.errf("  Claude Code: curl -fsSL https://claude.ai/install.sh | bash   (then sign in: claude)")
 		i.errf("  Codex:       curl -fsSL https://chatgpt.com/codex/install.sh | sh   (then sign in: codex)")
 		i.errf("  already installed elsewhere? set OC_CLAUDE_BIN or OC_CODEX_BIN to its absolute path")
@@ -906,14 +944,18 @@ func (i *installer) runInstall(p wardenPaths) error {
 		}
 		i.logf("DRY-RUN mode: no file writes / no %s / no verification.", tool)
 	}
-	if err := i.guard(p); err != nil {
+	if err := i.guard(*p); err != nil {
 		return err
 	}
 	if p.onSystemd() {
-		if err := i.systemdPreflight(p); err != nil {
+		if err := i.systemdPreflight(*p); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+func (i *installer) installSteps(p wardenPaths) error {
 	if err := i.copyBinary(p); err != nil {
 		return err
 	}
@@ -956,14 +998,14 @@ func (i *installer) runInstall(p wardenPaths) error {
 	return nil
 }
 
-func (i *installer) bindRuntimeResolvers(env func(string) string, p wardenPaths,
-	probe func(bin, pathEnv, home string) error) {
+func (i *installer) bindRuntimeResolvers(env func(string) string, p wardenPaths, host hostSeam) {
 	minimalPATH := p.minimalPATH
+	probe := host.versionProbe
 	i.resolveClaude = func() (string, string) {
-		return resolveClaudeForInstall(env, minimalPATH, func() string { return resolveClaudeBin(env) }, probe, i.logf)
+		return resolveClaudeForInstall(env, minimalPATH, func() string { return host.findClaude(env) }, probe, i.logf)
 	}
 	i.resolveCodex = func() (string, string) {
-		candidate := resolveCodexBin(env)
+		candidate := host.findCodex(env)
 		if candidate == "" || !stampableClaude(candidate) {
 			return "", ""
 		}
@@ -979,10 +1021,23 @@ func (i *installer) bindRuntimeResolvers(env func(string) string, p wardenPaths,
 }
 
 func installCmd(env func(string) string, out io.Writer, force bool) int {
+	i, p, ok := newInstall(env, out, force, true)
+	if !ok {
+		return 1
+	}
+	if err := i.runInstall(p); err != nil {
+		i.errf("%v (re-run is safe — idempotent)", err)
+		return 1
+	}
+	return 0
+}
+
+// newInstall prints its own refusal; ok false means nothing was touched.
+func newInstall(env func(string) string, out io.Writer, force, needToken bool) (*installer, wardenPaths, bool) {
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Fprintf(out, "[ocwarden install] FATAL: cannot resolve own binary path: %v\n", err)
-		return 1
+		return nil, wardenPaths{}, false
 	}
 	if resolved, rerr := filepath.EvalSymlinks(exe); rerr == nil {
 		exe = resolved
@@ -997,15 +1052,11 @@ func installCmd(env func(string) string, out io.Writer, force bool) int {
 		agentGet:   host.agentGet(cfg.Base, cfg.Token),
 		agentProbe: host.agentProbe,
 	}
-	p, err := resolvePaths(env, exe, os.Getuid(), runtime.GOOS)
+	p, err := resolveInstallPaths(env, exe, os.Getuid(), runtime.GOOS, needToken)
 	if err != nil {
 		i.errf("%v", err)
-		return 1
+		return nil, wardenPaths{}, false
 	}
-	i.bindRuntimeResolvers(env, p, host.versionProbe)
-	if err := i.runInstall(p); err != nil {
-		i.errf("%v (re-run is safe — idempotent)", err)
-		return 1
-	}
-	return 0
+	i.bindRuntimeResolvers(env, p, host)
+	return i, p, true
 }

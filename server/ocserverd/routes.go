@@ -780,6 +780,23 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			// §1.3).
 			MCPExclude: true,
 		}),
+		// Owner only, unlike onboard/boot-command (admin_agent): its join code
+		// lets a machine join the encrypted channel, an AI member must not mint
+		// one.
+		Gated(principalOwner, routeDef{
+			Method:     "POST",
+			Path:       "/api/machines/install-command",
+			Handler:    w.HandleMachineInstallCommandApiMachinesInstallCommandPost,
+			MCPExclude: true,
+		}),
+		// Public: the join code is the gate, and the handler refuses anything
+		// that did not arrive on a join connection of the channel.
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/machines/channel-join",
+			Handler:    w.HandleChannelJoinApiMachinesChannelJoinPost,
+			MCPExclude: true,
+		}),
 		// principalMachine, not principalAgent: the warden ranks machine, so
 		// a higher floor would lock it out. The warden-only property lives in
 		// the handler.
@@ -795,6 +812,96 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Method:     "GET",
 			Path:       "/api/machines/credential-policy",
 			Handler:    w.HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet,
+			MCPExclude: true,
+		}),
+		// principalMachine for the same reason as renew-credential: the warden
+		// ranks machine. The warden-only property lives in the handler.
+		Gated(principalMachine, routeDef{
+			Method:     "POST",
+			Path:       "/api/machines/channel-key",
+			Handler:    w.HandleRegisterMachineChannelKeyApiMachinesChannelKeyPost,
+			MCPExclude: true,
+		}),
+		Public(routeDef{
+			Method:  "GET",
+			Path:    "/api/channel",
+			Handler: w.HandleChannelApiChannelGet,
+			// Public at the HTTP layer: the registered client key in the TLS
+			// handshake inside the WebSocket is the gate.
+			MCPExclude: true,
+		}),
+		// Public at the HTTP layer, like the entry itself: the caller is the
+		// machine whose registered key the channel's TLS handshake proved, and
+		// the handler refuses anything that did not arrive through the channel.
+		// A bearer cannot be the gate here: these exist for the moment every
+		// bearer has stopped verifying (enforce mode rotated the key).
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/machine-credential",
+			Handler:    w.HandleChannelMachineCredentialApiChannelMachineCredentialPost,
+			MCPExclude: true,
+		}),
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/member-credential",
+			Handler:    w.HandleChannelMemberCredentialApiChannelMemberCredentialPost,
+			MCPExclude: true,
+		}),
+		Gated(principalAdminAgent, routeDef{
+			Method:     "GET",
+			Path:       "/api/channel/status",
+			Handler:    w.HandleChannelStatusApiChannelStatusGet,
+			MCPExclude: true,
+		}),
+		// Owner personal security, like passkeys: an AI member must not switch it.
+		Gated(principalOwner, routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/enforce",
+			Handler:    w.HandleChannelEnforceApiChannelEnforcePost,
+			MCPExclude: true,
+		}),
+		// Owner only: what the assistant is asked to do is the Owner's call.
+		Gated(principalOwner, routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/migration/ask-assistant",
+			Handler:    w.HandleChannelMigrationAskAssistantApiChannelMigrationAskAssistantPost,
+			MCPExclude: true,
+		}),
+		// Owner only: a browser key is the owner's device; an AI member must not
+		// add one.
+		Gated(principalOwner, routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/browser-key",
+			Handler:    w.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost,
+			MCPExclude: true,
+		}),
+		// Password join (OPAQUE), channel_join.go. Public and on the enforce
+		// allow-list: they carry OPAQUE messages and payloads sealed under the
+		// session key.
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/join/start",
+			Handler:    w.HandleChannelJoinStartApiChannelJoinStartPost,
+			MCPExclude: true,
+		}),
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/join/finish",
+			Handler:    w.HandleChannelJoinFinishApiChannelJoinFinishPost,
+			MCPExclude: true,
+		}),
+		// Passkey join, channel_join_passkey.go. Public: only a join
+		// connection reaches it, and the assertion is the gate.
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/join/passkey/start",
+			Handler:    w.HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost,
+			MCPExclude: true,
+		}),
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/join/passkey/finish",
+			Handler:    w.HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost,
 			MCPExclude: true,
 		}),
 		Gated(principalAdminAgent, routeDef{

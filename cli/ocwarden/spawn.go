@@ -97,7 +97,12 @@ func buildMCPConfig(base, token string) string {
 	if token != "" {
 		sb.WriteString(",\n")
 		sb.WriteString("      \"headers\": {\n")
-		sb.WriteString("        \"Authorization\": " + jsonStr("Bearer "+token) + "\n")
+		if secret := memberLocalSecret(); secret != "" {
+			sb.WriteString("        \"Authorization\": " + jsonStr("Bearer "+token) + ",\n")
+			sb.WriteString("        " + jsonStr(localSecretHeader) + ": " + jsonStr(secret) + "\n")
+		} else {
+			sb.WriteString("        \"Authorization\": " + jsonStr("Bearer "+token) + "\n")
+		}
 		sb.WriteString("      }\n")
 	} else {
 		sb.WriteString("\n")
@@ -416,6 +421,7 @@ func buildLaunchCommandWithEnv(claudeBin, workdir, mcpConfigPath string, sys cla
 	// earlier may leave PATH without /bin, and a bare `cat` then makes OC_TOKEN silently
 	// EMPTY.
 	kvs = append(kvs, tokenEnv+`="$(/bin/cat `+shellQuote(tokenFile)+`)"`)
+	kvs = append(kvs, localSecretExport(base)...)
 	for _, p := range pairs {
 		kvs = append(kvs, p[0]+"="+shellQuote(p[1]))
 	}

@@ -66,12 +66,12 @@ type listener struct {
 func newSSEStreamClient() *http.Client {
 	return &http.Client{
 		Timeout: 0,
-		Transport: &http.Transport{
+		Transport: withLocalSecret(&http.Transport{
 			Proxy:                 http.ProxyFromEnvironment,
 			DialContext:           (&net.Dialer{Timeout: listenDialTimeout}).DialContext,
 			TLSHandshakeTimeout:   listenDialTimeout,
 			ResponseHeaderTimeout: listenHeaderTimeout,
-		},
+		}),
 	}
 }
 

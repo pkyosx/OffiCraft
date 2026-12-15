@@ -1,3 +1,5 @@
+import { hasAnyChatDraft } from "./chatDraftStore";
+
 type TextField = HTMLInputElement | HTMLTextAreaElement | HTMLElement;
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -53,8 +55,8 @@ export function trackUnsavedTextFields(doc: Document): {
 const unsavedWork = new Set<() => boolean>();
 
 /** Work held outside text fields (e.g. 傳承 changes staged before 儲存變更). While a
- * registered check says true, the stale-build watch does not reload the page
- * on its own. Returns the release. */
+ * registered check says true, neither a newer build nor another tab joining
+ * the encrypted channel reloads the page on its own. Returns the release. */
 export function registerUnsavedWork(check: () => boolean): () => void {
   unsavedWork.add(check);
   return () => {
@@ -65,4 +67,22 @@ export function registerUnsavedWork(check: () => boolean): () => void {
 export function hasRegisteredUnsavedWork(): boolean {
   for (const check of unsavedWork) if (check()) return true;
   return false;
+}
+
+let pageTextFieldEdited: (() => boolean) | null = null;
+
+/** Starts watching this page's text fields for hasUnsentInput. Returns the stop. */
+export function trackPageTextFields(): () => void {
+  const fields = trackUnsavedTextFields(document);
+  pageTextFieldEdited = fields.hasEditedField;
+  return () => {
+    fields.stop();
+    if (pageTextFieldEdited === fields.hasEditedField) pageTextFieldEdited = null;
+  };
+}
+
+/** Something on this page a reload would lose: a chat draft, a text field
+ * typed into (only while trackPageTextFields runs), or registered work. */
+export function hasUnsentInput(): boolean {
+  return hasAnyChatDraft() || (pageTextFieldEdited?.() ?? false) || hasRegisteredUnsavedWork();
 }

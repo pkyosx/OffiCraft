@@ -247,6 +247,8 @@ func gateAuth(keys *keyring, ownerIatFloor func() int64, lookup func(id string) 
 			writeError(w, http.StatusUnauthorized, refusal)
 			return
 		}
+		sub, _ := claims["sub"].(string)
+		transportPaths.note(sub, r)
 		ctx := context.WithValue(r.Context(), claimsContextKey, claims)
 		ctx = context.WithValue(ctx, verifyingKeyContextKey, keyID)
 		next.ServeHTTP(w, r.WithContext(ctx))
@@ -276,10 +278,24 @@ func shareSigGate(keys *keyring, verify shareSigVerifier, raw, authed http.Handl
 // other than api.keys and a rotation moves the minting half while the verifying
 // half stays behind — tokens the server itself refuses, with nothing going red.
 func buildAPIHandler(api *apiServer, lookup func(id string) (*Member, error)) (http.Handler, error) {
-	return buildHandler(specsFor(api), api.keys, lookup, api.authPasswordChangedAt)
+	var cut func()
+	if api.hub != nil {
+		cut = api.hub.CutDirectStreams
+	}
+	api.channelEnforce = newChannelEnforceState(api.dal, api.keys, cut)
+	h, err := buildHandlerWithShell(specsFor(api), api.keys, lookup, api.authPasswordChangedAt, api.channelEnforce.enabled)
+	if err != nil {
+		return nil, err
+	}
+	return channelEnforceGate(api.channelEnforce, h), nil
 }
 
 func buildHandler(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64) (http.Handler, error) {
+	return buildHandlerWithShell(specs, keys, lookup, ownerIatFloor, nil)
+}
+
+// channelOnly (nil = always off) is stamped into the served SPA shell.
+func buildHandlerWithShell(specs []RouteSpec, keys *keyring, lookup func(id string) (*Member, error), ownerIatFloor func() int64, channelOnly func() bool) (http.Handler, error) {
 	mux := http.NewServeMux()
 	for _, spec := range specs {
 		var h http.Handler = spec.Handler
@@ -294,7 +310,7 @@ func buildHandler(specs []RouteSpec, keys *keyring, lookup func(id string) (*Mem
 		}
 		mux.Handle(spec.Method+" "+spec.Path, h)
 	}
-	mux.Handle("/", newFallbackHandler(specs, webdistFS()))
+	mux.Handle("/", newFallbackHandlerWithShell(specs, webdistFS(), channelOnly))
 	return strictTransportSecurity(answerLockInTx(mux)), nil
 }
 
@@ -409,6 +425,7 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		accountRateLimits:                newAccountRateLimitStore(),
 		activity:                         newActivityStore(),
 		machineClaims:                    newMachineClaimStore(),
+		channelJoinCodes:                 newMachineClaimStore(),
 		passkeyCeremonies:                newPasskeyCeremonyStore(),
 		runtimeLogins:                    newRuntimeLoginStore(),
 		runtimeUpgrades:                  newRuntimeUpgradeStore(),
@@ -451,6 +468,8 @@ func newAPIServerWithBuild(dal *DAL, hub *Hub, keys *keyring, tokenTTL int64, ro
 		binHashes:                        bindistBinaryHashesFrom(bindistFS()),
 		reconcileCfg:                     defaultReconcileConfig(),
 		identitySweepAt:                  map[string]float64{},
+		channelStartedAt:                 time.Now(),
+		channelRestartGrace:              channelRestartGrace,
 		receiptPending:                   map[string]pendingReceipt{},
 		workerSpawnAt:                    map[string]float64{},
 		workerSpawnTarget:                map[string]string{},
@@ -574,6 +593,26 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	api.namespace = cfg.Server.Namespace
 	api.binCacheDir = filepath.Join(filepath.Dir(dbPath), "bin")
 	api.vault = newSecretVault(vaultKeyPathFor(dbPath))
+	// A missing or broken identity key disables only the channel: direct
+	// connections are still the supported path, and refusing to start would
+	// strand every machine that has not joined.
+	if id, err := loadStationChannelIdentity(dbPath, dal); err != nil {
+		fmt.Fprintf(out, "[ocserverd] ERROR: encrypted channel disabled: %v\n", err)
+		if on, _ := readChannelEnforce(dal); on {
+			fmt.Fprintf(out, "[ocserverd] ERROR: enforce mode is on and the encrypted channel is disabled: "+
+				"only the enforce allow-list (health, version, console page, share links) can reach this station. "+
+				"Put %s back and restart; or run `ocserverd channel-enforce off` on this host, which lets direct "+
+				"connections in again unencrypted.\n", channelIdentityPathFor(dbPath))
+		}
+	} else {
+		api.channelID = id
+		api.channel = newChannelGateway(api)
+		if j, err := loadOrCreateChannelJoin(channelOpaqueKeyPathFor(dbPath)); err != nil {
+			fmt.Fprintf(out, "[ocserverd] ERROR: password join disabled: %v\n", err)
+		} else {
+			api.channelJoin = j
+		}
+	}
 	if n, err := api.reconcileTaskStatusesOnBoot(); err != nil {
 		fmt.Fprintf(out, "[ocserverd] WARN: task status boot reconcile: %v\n", err)
 	} else if n > 0 {
@@ -656,6 +695,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 	// marks the same cause but keeps the listener alive until syscall.Exec.
 	stationCtx, stationCancel := context.WithCancel(context.Background())
 	api.stationCancel = stationCancel
+	if api.channel != nil {
+		api.channel.start(stationCtx)
+	}
 	httpServer := &http.Server{
 		Handler: handler,
 		BaseContext: func(net.Listener) context.Context {
@@ -671,6 +713,9 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), stationShutdownTimeout)
 		defer cancel()
 		_ = httpServer.Shutdown(shutdownCtx)
+		if api.channel != nil {
+			api.channel.close()
+		}
 		close(shutdownDone)
 	}()
 	if err := httpServer.Serve(keepAliveListener{ln}); err != nil && !errors.Is(err, http.ErrServerClosed) {

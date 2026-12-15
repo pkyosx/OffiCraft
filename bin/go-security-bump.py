@@ -19,7 +19,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path.cwd()
-MODULE_DIRS = ["server/ocserverd", "cli/ocagent", "cli/ocwarden", "cli/officraft"]
+MODULE_DIRS = ["server/ocserverd", "cli/ocagent", "cli/ocwarden", "cli/officraft", "frontend/channelwasm"]
 CI_WORKFLOW = ".github/workflows/ci.yml"
 INSTALL_GUIDE = "docs/guide/install.md"
 GO_RELEASES_URL = os.environ.get("GO_RELEASES_URL", "https://go.dev/dl/?mode=json")

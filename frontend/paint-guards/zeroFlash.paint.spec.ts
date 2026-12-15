@@ -390,7 +390,9 @@ for (const profile of ["fourg", "loopback"] as NetProfile[]) {
     // The stub's settings answer (and its delay) with the selected theme a
     // built-in and the schedule naming the custom theme the stub serves, so
     // only the schedule can put that colour on screen.
-    await page.route("**/api/settings", async (route) => {
+    // On the context, not the page: once the console's service worker controls
+    // the page it makes the /api request itself, and page.route never sees it.
+    await page.context().route("**/api/settings", async (route) => {
       if (route.request().method() !== "GET") return route.continue();
       const response = await route.fetch();
       const body = (await response.json()) as Record<string, unknown>;

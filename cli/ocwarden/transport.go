@@ -103,15 +103,19 @@ type sseTransport struct {
 // newSSEClient bounds connection SETUP only (dial / TLS / response headers). Never
 // give it an overall Timeout: that would guillotine the always-open stream.
 func newSSEClient() *http.Client {
-	return &http.Client{
-		Timeout: 0,
-		Transport: &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			DialContext:           (&net.Dialer{Timeout: sseDialTimeout}).DialContext,
-			TLSHandshakeTimeout:   sseDialTimeout,
-			ResponseHeaderTimeout: sseHeaderTimeout,
-		},
+	tr := &http.Transport{
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           (&net.Dialer{Timeout: sseDialTimeout}).DialContext,
+		TLSHandshakeTimeout:   sseDialTimeout,
+		ResponseHeaderTimeout: sseHeaderTimeout,
 	}
+	if sseTransportRoute != nil {
+		sseTransportRoute(tr)
+	}
+	if wardenRoundTripWrap != nil {
+		return &http.Client{Timeout: 0, Transport: wardenRoundTripWrap(tr)}
+	}
+	return &http.Client{Timeout: 0, Transport: tr}
 }
 
 func (t *sseTransport) run(ctx context.Context) {
@@ -413,7 +417,7 @@ func buildSpawnDeps(cfg Config, env func(string) string, runner CmdRunner, socke
 	listenPIDs := ocagentPIDsByCwdFor(runtime.GOOS, runner, "/proc")
 	return SpawnDeps{
 		Runner:    runner,
-		Base:      cfg.Base,
+		Base:      memberBase(cfg),
 		Socket:    socket,
 		Home:      defaultAgentHome(env),
 		Namespace: ns,

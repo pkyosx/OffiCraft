@@ -6,7 +6,7 @@ This page lists causes and where to fix them, organized by the symptom you see o
 
 ### The install script says this computer is not supported
 
-OffiCraft supports three kinds of computer: Apple Silicon Macs (darwin/arm64), x86_64 Linux (amd64), and arm64 Linux (aarch64). Intel Macs and Linux on other processor architectures are refused at the very start of the install, before anything is downloaded.
+OffiCraft supports these kinds of computer: Apple Silicon Macs (darwin/arm64), x86_64 Linux (amd64), and arm64 Linux (aarch64). Intel Macs and Linux on other processor architectures are refused at the very start of the install, before anything is downloaded.
 
 Running directly on Windows is not supported either. On Windows, first install WSL2 and Ubuntu, then install inside Ubuntu. For the steps, see "Windows (WSL2)" in [Install, upgrade, and uninstall](install.md).
 
@@ -56,7 +56,7 @@ After you set your password, the server automatically installs this machine's wa
 
 ### Forgot your password, lost your authenticator, or a passkey stops working
 
-All three are handled with the recovery commands of `~/.officraft/bin/ocserverd` on the machine the server is installed on. Being able to run commands on that machine proves you are the owner of the studio, so no other verification is needed. The command to restart the server:
+All of these are handled with the recovery commands of `~/.officraft/bin/ocserverd` on the machine the server is installed on. Being able to run commands on that machine proves you are the owner of the studio, so no other verification is needed. The command to restart the server:
 
 ```bash
 # macOS
@@ -67,7 +67,7 @@ systemctl --user restart com.officraft.serve.service
 
 - **Reset your password**: `OC_NEW_PASSWORD='new password' ~/.officraft/bin/ocserverd set-password`. The new password is passed in through the `OC_NEW_PASSWORD` environment variable; the command itself takes no arguments. The new password does not take effect until the server restarts.
 - **Turn off two-factor authentication**: `~/.officraft/bin/ocserverd mfa-disable`. Until the server restarts, signing in still asks for a code.
-- **Delete all passkeys**: `~/.officraft/bin/ocserverd passkey-reset`. All passkeys are deleted immediately, without restarting the server; afterwards, sign in with your password.
+- **Delete all passkeys**: `~/.officraft/bin/ocserverd passkey-reset`. All passkeys are deleted immediately, without restarting the server; afterwards, sign in with your password. While encryption is enforced, a browser that has not joined then joins only with the password.
 
 What to keep in mind about two-factor authentication and passkeys is in [Protect your studio](security.md).
 
@@ -75,7 +75,7 @@ What to keep in mind about two-factor authentication and passkeys is in [Protect
 
 ### Where to look first
 
-The reason a member will not start is recorded in three places:
+The reason a member will not start is recorded in these places:
 
 - **"Last operation" in Member details**: the result and reason of the last wake. This is the most accurate line.
 - **Monitor › Machines**: whether the member's machine is online, and whether the Claude and Codex columns show a version, "not installed", "signed out", or "too old".
@@ -85,7 +85,7 @@ After the server sends a wake, the member first shows "Waking". If it does not c
 
 ### "No wake command went out this time" pops up
 
-This means the server did not send out the wake command this time; it retries automatically in the background. There are two common reasons:
+This means the server did not send out the wake command this time; it retries automatically in the background. Common reasons:
 
 - The target machine is not connected. Whether a machine is online is shown in Monitor.
 - An earlier wake is still being retried. The retries are recorded in this member's "Last operation".
@@ -120,7 +120,7 @@ The Claude Code version on that machine is too old to load the OffiCraft notific
 
 Claude Code started, but the OffiCraft notification module did not load in time, so the member did not connect to the server. The warden first restarts Claude Code once automatically; if it still fails, the message also says "Claude Code was restarted once automatically and the module still did not load", followed by the switch value read before each launch. After a while, Last operation switches to the less specific `wake_timeout`, and the reason is kept only in the warden log.
 
-The actual cause is recorded on that machine: lines containing `notify-mod` in the warden log `~/.officraft/warden/log/ocwarden.err.log`, and two marker files in the member's folder `~/.officraft/agents/<member ID>/`: `.officraft-mod-started` (created when the module starts running) and `.officraft-mod-loaded` (created when the module starts the connection program). What each record means:
+The actual cause is recorded on that machine: lines containing `notify-mod` in the warden log `~/.officraft/warden/log/ocwarden.err.log`, and marker files in the member's folder `~/.officraft/agents/<member ID>/`: `.officraft-mod-started` (created when the module starts running) and `.officraft-mod-loaded` (created when the module starts the connection program). What each record means:
 
 - The log has `.officraft-mod-started written ...s after launch`: the module ran, but Claude Code was slow to start. The lines starting with `pane|` in the log are the last few lines of the member's screen at the time, showing which dialog or error it stopped at.
 - The log has `.officraft-mod-started absent`: the module did not run at all. The most common cause is that the organization's plugins synced when Claude Code started had changed, and the screen shows `Plugins changed. Run /reload-plugins to activate.`; the warden sends `/reload-plugins` once automatically. If it still fails, other possible causes are that the working directory is not trusted by Claude Code, or that Claude Code settings have turned hooks or plugins off (for example `disableAllHooks`, `--safe-mode`, or settings managed centrally by your company).
@@ -209,6 +209,172 @@ The member's dot shows "Online", but no reply or progress comes. Possible causes
 
 A normal stop has no time limit; the server keeps waiting for the member to finish wrapping up on its own. "Accelerated stop" in Member details gives the wrap-up a deadline (120 seconds by default); "Force stop" ends the member immediately, and **unsaved work is lost**.
 
+## Encrypted channel
+
+The encrypted channel is the encrypted connection machines and browsers use to reach the server, so that a relay in between (a tunnel or CDN) sees only encrypted bytes; what it protects is described under "Encrypted channel" in [Protect your studio](security.md). On a machine, the warden writes what happens to its channel in `~/.officraft/warden/log/ocwarden.out.log`; on the server's computer, the server writes its side in `~/.officraft/server/log/serve.log`. The commands to restart a machine's warden:
+
+```bash
+# macOS
+launchctl kickstart -k gui/$(id -u)/com.officraft.ocwarden
+# Linux and Windows (WSL2)
+systemctl --user restart com.officraft.ocwarden.service
+```
+
+### A member has a yellow exclamation mark
+
+It is still on the old direct connection, outside the encrypted channel. It moves to the channel the next time it restarts, for example after a Refocus or a handover. While its machine has not joined the encrypted channel, the hint says "Wait for the machine to join the encrypted channel"; the member moves once the machine has joined and the member has restarted. Account security › Encrypted channel lists it under "Waiting for:", where "Ask Mira to help" asks the assistant to Refocus it for you.
+
+### A machine has a yellow exclamation mark
+
+Its warden has not joined the encrypted channel. While encryption is enforced, it cannot join by itself (the hint says "Encryption is enforced, so this machine cannot join by itself; install it with a new install command (Install in its menu, Reinstall while it is online)"): install it with a new install command as described at the end of this section. That is the same for a machine that was added but never installed and for one whose warden is on an earlier version. While encryption is not enforced, it joins by itself once its warden runs the current version and reaches the server: an online machine once its warden has updated, a machine that is switched off when it is switched on. "Ask Mira to help" in Account security › Encrypted channel has the assistant update the warden of each such machine that is online.
+
+- If the warden log says "join failed (…); staying on the direct connection, will retry at next start", the join request did not get through, for example because the server could not be reached. Restart the warden once the server is reachable. While encryption is enforced, the server refuses the join request; reinstall the machine instead: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for that machine from a browser that has joined, and run the new install command on it.
+
+### A machine has a red exclamation mark
+
+The hint on the mark says which of two cases it is.
+
+**"This machine's keys were revoked; reinstall it with a new install command"**: the machine had joined, and every key it had was revoked, for example with `ocserverd channel-browser-reset --all`. Its warden stays offline and does not join by itself, also after a restart or an update, and the server does not let it register a new key with its old credential; if its warden tries, its log says "the station refused to register this machine's key", and the mark stays "revoked". Account security › Encrypted channel lists it under "Waiting for:" and does not offer "Enforce encryption" until it has been reinstalled or deleted. Reinstall it as described under "The warden log says the station no longer accepts this machine's channel key".
+
+**"Reinstall this machine with the install command"**: a second, different key, or a key that belongs to another machine or a browser (also one revoked there), tried to register for that machine. If the warden log on that machine says "the station refused to register this machine's key", the refused key was its own: the machine stays on the direct connection, and while encryption is enforced it stays offline. Otherwise the machine's own key was registered first and the machine keeps working on the channel, and the refused key came from somewhere else, which means someone else holds that machine's credential.
+
+Reinstall the machine: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for that machine from a browser that has joined, and run the new install command on it. The new command replaces every earlier key of the machine with a new one and clears the red mark. For the server's own machine, "Install" reinstalls it right away. Until then, or until you delete the machine, Account security › Encrypted channel lists it under "Waiting for:" and does not offer "Enforce encryption".
+
+### The warden log says the station no longer accepts this machine's channel key
+
+The server refuses a machine's key during the handshake when the machine was deleted in the console, when a newer install replaced its key, when the key was revoked on the server host with `ocserverd channel-browser-reset --all`, or when the server's database no longer has the key (for example after restoring a backup made before the machine joined). The warden log then says "the station refused this machine's channel key: it no longer accepts it", the warden stops opening new connections to the server (a live connection it already has open stays open until it ends), and it moves the old key files aside in `~/.officraft/warden/` (they keep their names with a `.revoked-<time>` suffix) next to a new `channel-revoked` file. After the warden restarts, its log says "the station refused this machine's channel key earlier, so this warden stays offline". Whether encryption is enforced or not, it stays offline: it does not use the direct connection and sends the server no credential, and members on that machine that connect through the warden cannot reach the server either.
+
+When you reinstall a machine while its warden is running, the new install replaces the key, so the old warden is refused the moment it reconnects. If the new install has already written its key by then, the old warden leaves the files alone and writes no `channel-revoked` file; its log says "the station refused the channel key this warden started with; this machine already has a newer key on disk", and the warden the install starts uses the new key. A `channel-revoked` file records which key was refused, and a warden that finds a different key in place at startup removes the file and connects.
+
+The log line ends with how to rejoin: "To rejoin, run a new install command from the console on this machine; it joins with a new key." For a machine still in Monitor › Machines (marked red there when all its keys were revoked), open "Install" ("Reinstall" while it is online) for it from a browser that has joined, and run the new install command on it; it joins with a new key, also while encryption is enforced. For the server's own machine, "Install" reinstalls it right away. A machine you deleted is no longer in Monitor › Machines: add the computer again there as a new machine ("Add machine / onboard") and run the install command that comes with it.
+
+### The warden log says the handshake was "refused before the station proved who it is"
+
+Something between the machine and the server (a tunnel or CDN) answered instead of the server. This does not mean the server refused the machine's key: the machine keeps its key and keeps trying. Check the forwarding.
+
+### The warden log says "server identity mismatch"
+
+The server presented a key different from the one this machine remembers, so the warden refuses to talk to it, and it does not fall back to a direct connection. Either something between the machine and the server is intercepting the connection, or the server's `channel-identity.key` was replaced. If you did not replace the server's key, check the forwarding before anything else. If you did, reinstall the machine with a new install command from a browser that has joined (the "Install" window then says "This command joins the encrypted channel"): that command replaces the server key the machine remembers. The classic install command, which a browser that has not joined gets, does not.
+
+When a new install command itself says "server identity mismatch: the station did not present the key named by --server-key; the join code was NOT sent", the address in the command reached a server other than the one the command came from. Check that you copied the whole command from this studio's console.
+
+### A machine is offline and its warden log says it cannot read its channel files
+
+The machine has joined the encrypted channel, but in `~/.officraft/warden/` on that machine `channel-client.key` (the machine's own key) is missing, damaged, or cannot be read, or `channel-server.pub` (the server key it remembers) is damaged or cannot be read. (When only `channel-server.pub` is missing, the warden joins again by itself with its existing key, as an upgraded machine does; while encryption is enforced, the server refuses that join, and its log says "join failed".) The warden does not fall back to a direct connection. Put the file back from a backup and restart the warden, or reinstall the machine: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for that machine from a browser that has joined, and run the new install command on it; it joins with a new key.
+
+### The warden log says the local entry secret is empty or malformed
+
+`~/.officraft/warden/channel-local.secret` on that machine is damaged, so the warden did not open its local entry, the address on the machine itself that its members connect through. The warden itself still uses the encrypted channel. Until this is fixed, members started on that machine cannot connect: the warden gives them an address nothing listens on, so none of them sends its credential to the server directly. Members started earlier lose their connection. Delete the file and restart the warden; it makes a new secret. Then restart the members on that machine.
+
+### The warden log says the remembered local entry port is taken
+
+Another program was using the port of the warden's local entry when the warden restarted, so the warden opened its local entry on a new port. Members started before the restart still use the old address and have lost their connection; restart the members on that machine.
+
+### The server log says the encrypted channel is disabled
+
+The server could not use `channel-identity.key` from the folder of the database (`~/.officraft/server/data/`); the line starting with `[ocserverd] ERROR: encrypted channel disabled:` says why. When the file is missing while machines or browsers have joined, the server does not make a new key, because every one of them remembers the old one and would refuse a new one. When the file is there but damaged, the line says it "could not be read" and names the file; the server leaves the file as it is and does not make a new key either. While the channel is disabled:
+
+- Machines that have joined show as offline, and their warden log says the encrypted channel is unavailable; they do not fall back to a direct connection. Machines that have not joined stay on the direct connection.
+- Browsers that have joined show "The console did not load", saying that the encrypted channel cannot be reached right now.
+- Account security › Encrypted channel says "The encrypted channel is disabled on this server (no identity key)."
+- While encryption is enforced, a browser that has not joined shows, on the sign-in page it sees, "This station cannot join a browser by password right now, and signing in does not change that" instead of the password field.
+- While encryption is not enforced, a browser that cannot use the encrypted channel (see "A browser's stored data was cleared") signs in again, on the direct connection.
+- If encryption is enforced, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, and webhooks. The server log has a second line saying so.
+
+**If you still have the file** (on the computer or in the backup it came from), put it back into `~/.officraft/server/data/` and restart the server. Every machine and browser that had joined works again as before.
+
+**If the file is lost**, every machine and browser has to join again with a new server key:
+
+1. If encryption is enforced, stop enforcing it on the server host: `~/.officraft/bin/ocserverd channel-enforce off` (for a second studio, with its `OC_CONFIG`).
+2. On the server host, run `~/.officraft/bin/ocserverd channel-browser-reset --all` (with the same configuration). It revokes the key of every browser and every machine, so that no machine or browser depends on the old server key any more.
+3. If a damaged `channel-identity.key` is still in `~/.officraft/server/data/`, move it out of that folder: the server makes a new key only when the file is missing.
+4. Restart the server. It makes a new `channel-identity.key`.
+5. Reload the console in a browser that had joined. It shows "The console did not load", saying the station presented a key different from the one it remembers: press "I am sure the station's key was replaced: remove this browser from the encrypted channel" there and confirm. The browser then connects directly and joins with the new server key, after you sign in if asked. Do the same in every other browser that had joined.
+6. Reinstall every machine that had joined: in Monitor › Machines, open "Install" ("Reinstall" while it is online) for each from a browser that has joined, and run the new install command on it; for the server's own machine, "Install" reinstalls it right away. Until then, their warden logs say "server identity mismatch". A machine that had not joined joins by itself the next time its warden starts.
+7. Enforce encryption again if you use it: "Enforce encryption" in Account security › Encrypted channel appears once every machine and member is back on the encrypted channel.
+
+### A browser shows "The console did not load"
+
+A browser that has joined the encrypted channel never falls back to sending unencrypted. When its traffic cannot go through the channel, it shows "The console did not load" instead of the console, with the reason:
+
+- **"…the background worker that encrypts its traffic does not control this page."** Press "Reload".
+- **"…the program that encrypts its traffic did not start, or this browser's join record could not be read."** Press "Reload". If it keeps happening, press "Remove this browser from the encrypted channel" and confirm; the browser forgets its key and reloads; it is not signed out, so with a sign-in that is still valid it joins again with a new key right away, otherwise when you sign in. While encryption is enforced, it shows the sign-in page a browser that has not joined yet sees instead, and signing in there with your password or a passkey joins it again.
+- **"The station no longer accepts this browser's encrypted-channel key…"** For example, the browser keys were revoked on the server host with `ocserverd channel-browser-reset`. Press "Join again": the browser forgets the old key and reloads. Revoking the key did not sign it out, so with a sign-in that is still valid it joins again with a new key by itself, otherwise when you sign in; while encryption is enforced, it joins with your password or a passkey, which also signs it in.
+- **"The station presented a key different from the one this browser remembers…"** Someone between you and the server may be intercepting the connection, or the server's identity key was replaced. The page shows the server key fingerprint this browser remembers; compare it with the one `~/.officraft/bin/ocserverd channel-enforce` prints on the server host. If you did not replace the server's key, do not continue; check on the server host first. Only if you did, press "I am sure the station's key was replaced: remove this browser from the encrypted channel".
+- **"…the station's encrypted channel cannot be reached right now."** Usually the network or the server is down for a moment; press "Reload". If it lasts, check that the server is running and that the forwarding works; the server log says whether the encrypted channel is disabled.
+
+"Remove this browser from the encrypted channel" on this page asks first, because the browser then sends your sign-ins and data unencrypted, and a channel that fails on purpose may be someone trying to make you do exactly that. While encryption is enforced, a browser removed this way cannot open the console until it has joined again by signing in with your password or a passkey.
+
+Inside a working console, a single action can also fail with "The encrypted channel could not be reached; this request was not sent.", "The station no longer accepts this browser's encrypted-channel key; this request was not sent.", or "The station presented a key different from the one this browser remembers; this request was not sent." Nothing was sent in each case; reload the console; if the problem persists, it shows "The console did not load" with the reason.
+
+A console tab opened with a forced reload (Cmd+Shift+R on a Mac, Ctrl+Shift+R elsewhere) is not handled by the background worker. When the browser joins the encrypted channel in another tab, that tab stops sending anything and reloads by itself. If something typed there has not been sent yet (a message, or text in a field you are editing), the tab does not reload, because a reload would lose it. It shows "This page needs to reload" above the tabs instead, and nothing you do on that page is sent until it reloads. Pressing send in a message box there (a chat, a reply card, a task or lore message) sends nothing: the text stays in the box and a line under it says the page has to reload before it can send. Resending a message that failed earlier does the same: it stays marked unsent, and the same line says why. Copy what you have not sent, then press "Reload". If that tab is on the sign-in page, signing in there (with the password or a passkey) reloads it instead of sending anything, and a message not yet sent in that tab is lost; sign in again after it reloads.
+
+A console tab whose requests stop going through the encrypted channel while it is open (the background worker no longer handles it) stops sending anything that carries your sign-in and reloads by itself in the same way, waiting first for any message still being sent. With something not yet sent, it shows "This page needs to reload" saying that the page's requests stopped going through the encrypted channel, and sending works as described above until you reload. If it happens again on the page that reload opened, at any time while that page is open, the tab does not reload again: it shows "The console did not load" with the message about the background worker; see that message above. With something not yet sent on that page, it shows "This page needs to reload" instead; copy what you have not sent and press "Reload", and if it keeps happening, the tab ends up showing "The console did not load". If this browser was removed from the encrypted channel in another tab, the tab does none of this and carries on without the channel, like a browser that has not joined.
+
+### A browser's stored data was cleared
+
+Clearing the site data of the console's address in the browser also removes the browser's encrypted-channel key. The browser then counts as one that has not joined: while encryption is not enforced, it joins again with a new key when you sign in; while encryption is enforced, it shows the sign-in page a browser that has not joined yet sees, and signing in there with your password or a passkey also joins it.
+
+A browser that cannot use the encrypted channel cannot sign in, whether or not encryption is enforced: it has no background worker or no stored site data, it has no Ed25519 keys, or it cannot store its encrypted-channel key (private browsing windows often cannot). A passing storage error, or storage that does not answer within a few seconds, does not count. The sign-in page (also the one a browser that has not joined yet sees) and the first-run setup page show "This browser can't use the encrypted channel. Use another browser." instead of the form, and "Private browsing windows often can't store the key." below it when the key is what it cannot store; a sign-in link opened there does not sign it in. A browser that was already signed in (for example a private window signed in before the upgrade) is signed out the next time the console loads and shows the same. Use another browser, or a normal window instead of a private one. While the server's encrypted channel or its password joining is disabled (see "The server log says the encrypted channel is disabled"), such a browser signs in as before.
+
+### Joining a new browser with the password fails
+
+On the sign-in page a browser that has not joined yet sees, signing in with the password also joins the browser to the encrypted channel. When that fails, the page shows the reason under the fields, in the same words as the usual sign-in page where it has them:
+
+- **"Incorrect password, try again"**, or **"Incorrect password or code, try again"** with two-factor authentication: check the password; with two-factor authentication, also wait for the next code, since a code that was wrong or already used gives the same answer. Only the browser can tell whether the password was right; if you are sure it is, something between you and the server may have changed the server's answer.
+- **"The station's answer failed verification; it may have been altered on the way."**: something between you and the server changed the exchange. Try again later, from another network if you can.
+- **"Can't reach the station through the encrypted channel; check the connection and try again."**: check the connection and try again.
+- **"Too many logins in flight. Try again in …"**: wait that long and press "Sign in" again.
+- **"The station did not complete the sign-in."** followed by technical details, which are the server's own answer. When they say the key cannot be registered for a browser, clear this site's data in the browser and sign in again; the browser then makes a new key.
+
+When pressing "Sign in" or "Sign in with a passkey" there shows "This station does not need a join right now. Reload the page and sign in." instead, encryption stopped being enforced after the page was opened. Press "Reload" and sign in on the sign-in page; the browser joins the encrypted channel after the sign-in.
+
+Every join is counted as soon as it is started, and taken back once it gets past the password: when 5 within 15 minutes or 20 within 24 hours are not taken back, the assistant gets a chat message and asks you whether the attempts were yours. A mistyped password or two stays below that, but a few mistyped passwords followed by the right one can reach it; if the attempts were not yours, someone may be guessing your password, so change it, and turn on two-factor authentication if you have not.
+
+When the page says "This station cannot join a new browser by password yet" instead of asking for the password, the server has no usable password record. That happens until your first password sign-in after an upgrade, after the password was reset with `ocserverd set-password` on the server host, and after `channel-opaque.key` was replaced. Sign in with your password once on a browser that has already joined; after that, this browser can join by password. Meanwhile it can join with a passkey ("Sign in with a passkey") if one was added at this address. With no browser joined and no passkey, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in this browser (that joins it), and enforce encryption again.
+
+When the page says "This station cannot join a browser by password right now, and signing in does not change that", the server could not load what password joining needs when it started, and only the server host can fix that. Look at `~/.officraft/server/log/serve.log` on the server host: a line starting with `[ocserverd] ERROR: encrypted channel disabled:` is described under "The server log says the encrypted channel is disabled", and one starting with `[ocserverd] ERROR: password join disabled:` under "The server log mentions channel-opaque.key". Until it is fixed: when the cause is `channel-opaque.key`, a browser that has already joined still opens the console, and a browser can still join with a passkey added at this address; with no browser joined and no passkey, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in this browser (that joins it), and enforce encryption again. When the cause is `channel-identity.key`, no browser can use the encrypted channel, joined or not, so run `~/.officraft/bin/ocserverd channel-enforce off` on the server host and sign in directly. Signing in then does not join the browser, so do not enforce encryption again before the identity key is fixed.
+
+### Joining a new browser with a passkey fails
+
+On the sign-in page a browser that has not joined yet sees, "Sign in with a passkey" also joins the browser to the encrypted channel. When you close the passkey dialog, or the browser finds no passkey, the page says "Passkey sign-in was cancelled. Try again, or use the password.", as the usual sign-in page does; nothing was changed. A passkey works only on the address it was added on, so a passkey added at `http://localhost:7755` does not join a browser at the forwarded address. Press "Sign in with a passkey" again, sign in with the password instead, or add a passkey at this address from a browser that has already joined.
+
+Otherwise the page shows the reason under the fields:
+
+- **"Passkey sign-in failed. Try again, or use the password."**: the server did not accept the passkey (it was deleted, belongs to another server, or was used on another address than the one the join started on), or the browser refused the passkey dialog for a reason of its own. Sign in with the password instead.
+- **"The passkey request expired before it was confirmed; try again."**: the passkey dialog stayed open for several minutes. Press "Sign in with a passkey" again.
+- **"The station's answer failed verification; it may have been altered on the way."**: the browser refused the server's answer, because it named a server key other than the one the connection presented, or asked for a signature that was not bound to this browser's key and that server key. Something between you and the server may have changed the exchange. Try again later, from another network if you can, or sign in with the password, which confirms the server.
+- **"Too many logins in flight. Try again in …"**: joins with a passkey wait in the same queue as joins with the password; wait that long and try again.
+- **"Passkeys can't be used at this address; …"**: open the console at the address where the passkey was added, or sign in with the password.
+- **"Can't reach the station through the encrypted channel; …"**: check the connection and try again.
+- **"This browser or extension can't use passkeys. …"**: some password-manager extensions answer the passkey dialog in a way the console cannot use. Update the browser or the extension, or sign in with the password.
+- **"The station did not complete the sign-in."** followed by technical details, which are the server's own answer, as for the password.
+
+Every passkey join that completes is reported to the assistant, like a password join; refused passkey joins are not counted or reported.
+
+### The server log mentions channel-opaque.key
+
+`channel-opaque.key` in `~/.officraft/server/data/` lets a new browser join with your password while encryption is enforced.
+
+- **"could not be read as OPAQUE key material (…); moved it to … and made new key material"**: the file was damaged. The server kept it beside the new one as `channel-opaque.key.unreadable` and made a new one. Joining by password works again after your next password sign-in on a browser that has already joined.
+- **"[ocserverd] ERROR: password join disabled:"**: the server could neither read nor create the file, for example because of the permissions of that folder. Until this is fixed, the sign-in page a browser that has not joined yet sees says "This station cannot join a browser by password right now, and signing in does not change that" instead of the password field. A browser that has already joined still opens the console meanwhile, and a browser can still join with a passkey added at this address; to get in with none joined and no passkey, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in a browser (that joins it), and enforce encryption again. To fix it, make the folder and the file readable and writable by your own user, and restart the server.
+
+### "Enforce encryption" is refused right after the server restarts
+
+For two minutes after the server starts, it has not yet seen the members that were online reconnect, so it cannot tell whether they are on the encrypted channel. The server's reason then shows under the "Enforce encryption" button; it starts with "the server has just started and has not seen these members reconnect yet", names those members, and ends with when to try again. Press "Enforce encryption" again once they are online, or after that time.
+
+### Encryption is enforced and no browser can open the console
+
+A browser that has not joined shows the sign-in page a browser that has not joined yet sees; signing in there with your password or a passkey also joins it; when that fails, see "Joining a new browser with the password fails" or "Joining a new browser with a passkey fails". To get in while password joining is unavailable and no passkey was added at this address, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host (for a second studio, with its `OC_CONFIG`), sign in once in the browser (that joins it), then press "Enforce encryption" again in Account security › Encrypted channel.
+
+### After moving the server back to a version without the encrypted channel
+
+Machines that have joined do not fall back to the direct connection: they show as offline, and their warden log says the encrypted channel is unavailable. Reinstall each of them with the install command from that server's console (Monitor › Machines › "Install", or "Reinstall" while it is online); that installs the warden of that version, which does not use the encrypted channel. Then restart the members on that machine.
+
+A warden started with the environment variable `OC_CHANNEL=off` also stays on the direct connection, and its log says "disabled by OC_CHANNEL=off; staying on the direct connection". The warden service that the installer sets up does not set this variable, and while encryption is enforced the server refuses such a warden.
+
+Browsers that have joined show "The console did not load", saying the encrypted channel cannot be reached; press "Remove this browser from the encrypted channel" and confirm, and the browser connects directly.
+
 ## Backup and restore
 
 ### Where to see backup health
@@ -227,7 +393,7 @@ Only a scheduled backup returns the status to healthy. Running `ocserverd backup
 
 The database is in `~/.officraft/server/data/` and consists of three files: `officraft.db`, `officraft.db-wal`, and `officraft.db-shm`. **Copying only `officraft.db` while the server is running loses data**: recently written data is in the `-wal` file, so a backup of only the main file looks fine but is missing the latest data after a restore.
 
-There are two ways to make a complete backup:
+Ways to make a complete backup:
 
 - **Without stopping**: `~/.officraft/bin/ocserverd backup` produces a restorable `.db` file in `~/.officraft/server/data/backups/`. A separate `.git-sha` sidecar may record the build version for display; restore the `.db` file only. Before running, it prints the config file and database path it uses; `database` is the database actually being backed up.
 - **Copy after stopping**: after the server stops, copy all three files together, or copy the whole `data` folder.
@@ -240,7 +406,7 @@ Database backups (automatic or manual) never include `vault.key`, and the secret
 
 ### Restoring from a backup
 
-Restoring means replacing the database in `~/.officraft/server/data/` with a backup file while the server is stopped: move the existing `officraft.db`, `officraft.db-wal`, and `officraft.db-shm` somewhere else, then copy the backup file to `officraft.db` (for example `cp backups/officraft-20261020-060000-scheduled.db officraft.db`). The same folder must contain the `vault.key` from that time; without it, the secrets cannot be read after the restore.
+Restoring means replacing the database in `~/.officraft/server/data/` with a backup file while the server is stopped: move the existing `officraft.db`, `officraft.db-wal`, and `officraft.db-shm` somewhere else, then copy the backup file to `officraft.db` (for example `cp backups/officraft-20261020-060000-scheduled.db officraft.db`). The same folder must contain the `vault.key` from that time; without it, the secrets cannot be read after the restore. When restoring on another computer, also take `channel-identity.key` and `channel-opaque.key` from the same folder along.
 
 Commands to stop and start the server on macOS:
 

@@ -159,7 +159,7 @@ export function AttachmentStrip({
     }
     // Non-image → a download chip/link (Content-Disposition: attachment on
     // the serve side downloads it under its stored filename). Same gated
-    // blob → same ?token= auth as the image.
+    // blob → same authedAttachmentUrl auth as the image.
     // `title` = the full filename: the chip name truncates with an ellipsis
     // when it outgrows its row, so hovering must still yield the whole name
     // (T-90df). Presentation only — href/download are untouched.

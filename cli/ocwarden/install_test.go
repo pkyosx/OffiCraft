@@ -767,7 +767,8 @@ func TestBindRuntimeResolvers(t *testing.T) {
 		"PATH": installerPATH})
 	var out bytes.Buffer
 	i := &installer{out: &out}
-	i.bindRuntimeResolvers(env, wardenPaths{minimalPATH: minimalPATH}, realVersionProbe)
+	i.bindRuntimeResolvers(env, wardenPaths{minimalPATH: minimalPATH},
+		hostSeam{versionProbe: realVersionProbe, findClaude: resolveClaudeBin, findCodex: resolveCodexBin})
 
 	if bin, path := i.resolveClaude(); bin != claude || path != "" {
 		t.Errorf("resolveClaude = (%q, %q), want (%q, \"\")", bin, path, claude)
@@ -1533,6 +1534,19 @@ func TestWriteTokfile(t *testing.T) {
 	}
 	if out.String() != "" {
 		t.Errorf("a failed write still logged %q", out.String())
+	}
+}
+
+func TestWriteTokfileClearsTheRemovedChannelKeyMark(t *testing.T) {
+	p := installFixture()
+	mark := filepath.Join(filepath.Dir(p.tokfile), channelRevokedFile)
+	i, sys, _ := newRecordingInstaller(false)
+	sys.files[mark] = "2026-12-13T07:00:00Z\n"
+	if err := i.writeTokfile(p); err != nil {
+		t.Fatalf("writeTokfile: %v", err)
+	}
+	if _, ok := sys.files[mark]; ok {
+		t.Errorf("a fresh install must clear %s so the warden can join with a new key", channelRevokedFile)
 	}
 }
 
@@ -2387,10 +2401,6 @@ func TestRunInstall(t *testing.T) {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), wantLog)
 		}
 	})
-}
-
-func TestInstallCmd(t *testing.T) {
-	t.Skip("the entry point builds its effects from newHostSeam(), which this package binds to realHostSeam — calling it from a test binary is a deliberate os.Exit(1) (TestRealHostSeam) that would take the whole test process with it")
 }
 
 const installTestAgentBinaryPath = "/api/agent/binary?os=" + runtime.GOOS + "&arch=" + runtime.GOARCH

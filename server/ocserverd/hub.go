@@ -42,10 +42,17 @@ type hubListener struct {
 	// one live fact that says which generation is connected. A START's token reaches no
 	// process when the warden refuses it, so a stream carrying it proves the session runs.
 	CredentialIat float64
+	// ViaChannel: opened through the encrypted channel. Turning enforce mode on
+	// cuts every stream without it.
+	ViaChannel bool
 
 	Gen int64
 
 	kicked chan struct{}
+	// kickReason and kickClosed are written under Hub.mu; the stream reads
+	// kickReason only after kicked is closed.
+	kickReason string
+	kickClosed bool
 
 	attachedAt time.Time
 
@@ -108,6 +115,10 @@ func (h *Hub) Connect(memberID, machineID string) (*hubListener, error) {
 }
 
 func (h *Hub) ConnectWithCredential(memberID, machineID string, credentialIat float64) (*hubListener, error) {
+	return h.ConnectEventStream(memberID, machineID, credentialIat, false)
+}
+
+func (h *Hub) ConnectEventStream(memberID, machineID string, credentialIat float64, viaChannel bool) (*hubListener, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.clock()
@@ -135,7 +146,7 @@ func (h *Hub) ConnectWithCredential(memberID, machineID string, credentialIat fl
 			}
 			h.kicks[memberID] = append(recent, now)
 			delete(h.listeners, old)
-			close(old.kicked)
+			old.kickLocked(kickReasonTakeover)
 		}
 	}
 	h.connGen++
@@ -143,6 +154,7 @@ func (h *Hub) ConnectWithCredential(memberID, machineID string, credentialIat fl
 		MemberID:      memberID,
 		MachineID:     machineID,
 		CredentialIat: credentialIat,
+		ViaChannel:    viaChannel,
 		Gen:           h.connGen,
 		kicked:        make(chan struct{}),
 		attachedAt:    now,
@@ -155,6 +167,53 @@ func (h *Hub) ConnectWithCredential(memberID, machineID string, credentialIat fl
 			now.Sub(old.attachedAt).Round(time.Millisecond), len(h.kicks[memberID]))
 	}
 	return l, nil
+}
+
+const (
+	kickReasonTakeover       = "takeover"
+	kickReasonChannelEnforce = "channel-enforce"
+	kickReasonMachineRemoved = "machine-removed"
+)
+
+// h.mu held. Closes kicked at most once: a stream cut by enforce mode stays in
+// the map until its handler returns, so a takeover can still find it.
+func (l *hubListener) kickLocked(reason string) {
+	if l.kickClosed {
+		return
+	}
+	l.kickClosed = true
+	l.kickReason = reason
+	close(l.kicked)
+}
+
+// CutDirectStreams ends every stream that did not come through the encrypted
+// channel. Unlike a takeover the listener stays in the map until its handler
+// returns, so the member's last-disconnect edge fires as for any other drop.
+func (h *Hub) CutDirectStreams() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for l := range h.listeners {
+		if !l.ViaChannel {
+			l.kickLocked(kickReasonChannelEnforce)
+		}
+	}
+}
+
+// CutMachine ends the streams of a machine leaving the roster: its warden's
+// and every member's whose credential names it. Their reconnects meet the
+// roster refusal; like CutDirectStreams, each listener leaves the map when its
+// handler returns.
+func (h *Hub) CutMachine(machineID string) {
+	if machineID == "" {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for l := range h.listeners {
+		if l.MemberID == machineID || l.MachineID == machineID {
+			l.kickLocked(kickReasonMachineRemoved)
+		}
+	}
 }
 
 // Disconnect's lastForMember gates the §5.2 last-disconnect edge hooks. A kicked

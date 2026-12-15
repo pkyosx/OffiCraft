@@ -21,6 +21,8 @@ var themeColorTokens = map[string]bool{
 	"--color-callout-note":          true,
 	"--color-callout-warning":       true,
 	"--color-card":                  true,
+	"--color-caution-fill":          true,
+	"--color-caution-ink":           true,
 	"--color-danger":                true,
 	"--color-danger-badge":          true,
 	"--color-danger-badge-ring":     true,

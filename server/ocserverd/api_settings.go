@@ -169,6 +169,9 @@ func (s *apiServer) HandleAuthStatusApiAuthStatusGet(w http.ResponseWriter, r *h
 		MFARequired:           s.authMFAEnrolled(),
 		PasskeyLoginAvailable: passkeyRefusal == "",
 		DisplayLanguage:       s.displayLanguageSnapshot(),
+		PasswordJoinAvailable: s.passwordJoinReady(),
+		PasswordJoinDisabled:  s.passwordJoinDisabled(),
+		PasskeyJoinAvailable:  s.passkeyJoinAvailable(r.Host),
 	})
 }
 
@@ -204,9 +207,10 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 	// 🔴 THE THROTTLE SITS *AFTER* THE 409: the already-set path consults no
 	// secret, and gating it turns a documented 409 into a 429 (measured).
 	// It keeps the brake despite the owner's 「只有登入需要 throttling」: the line
-	// is "can an unauthenticated caller reach it" (throttle.go), and this public
-	// route runs argon2id — dropping the brake opens an unauthenticated argon2id
-	// amplifier. Flagged to the owner as a deliberate exception.
+	// is "can an unauthenticated caller reach it and leave with an owner token"
+	// (throttle.go), and this public route runs argon2id — dropping the brake
+	// opens an unauthenticated argon2id amplifier. Flagged to the owner as a
+	// deliberate exception.
 	release, wait, blocked := s.loginThrottle.begin()
 	if blocked {
 		writeThrottled(w, wait)
@@ -262,6 +266,18 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 				return err
 			}
 		}
+		// Only here, not in the CLI set-password or a migration: a station that
+		// existed before keeps the switch where its Owner puts it. Nor after
+		// `channel-enforce off` (or `on`) on the host before this activation.
+		switchSet, err := getSettingOn(tx, settingChannelEnforce)
+		if err != nil {
+			return err
+		}
+		if switchSet == nil {
+			if err := putSettingOn(tx, settingChannelAutoEnforce, "true"); err != nil {
+				return err
+			}
+		}
 		return deleteSettingOn(tx, settingClaimToken)
 	})
 	var refusal *txRefusal
@@ -275,6 +291,7 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 		internalError(w, err)
 		return
 	}
+	s.storeOpaqueRecord(body.Password, phc)
 	s.applySettings(func() {
 		s.passwordHash = phc
 		s.displayLanguage = displayLanguage
@@ -334,6 +351,7 @@ func (s *apiServer) HandleChangePasswordApiAuthChangePasswordPost(w http.Respons
 		internalError(w, err)
 		return
 	}
+	s.storeOpaqueRecord(body.NewPassword, phc)
 	s.applySettings(func() {
 		s.passwordHash = phc
 		s.passwordChangedAt = now

@@ -24,6 +24,7 @@ import { useMonitoring } from "../hooks/useMonitoring";
 import { useMachines } from "../hooks/useMachines";
 import { useOutsourceWorkers } from "../hooks/useOutsourceWorkers";
 import { useServerSettings } from "../hooks/useServerSettings";
+import { browserChannelState } from "../channel/browserChannel";
 import type {
   MonMachineView,
   MonAccountView,
@@ -67,6 +68,7 @@ import { RuntimeActionMenu } from "./RuntimeActionMenu";
 import { RuntimeLoginDialog } from "./RuntimeLoginDialog";
 import { RuntimeUpgradeDialog } from "./RuntimeUpgradeDialog";
 import { RuntimeLoginWarningMark, WarningMark } from "./RuntimeLoginWarningMark";
+import { ChannelLegacyMemberMark, ChannelMachineMark } from "./ChannelMarks";
 // The 歸零 pill on the account card is the SAME control as the one on the member
 // panel — same look, same danger colour, same size — so it wears the `mp` block's
 // class rather than a second copy of those rules under `mon`. Importing the
@@ -869,8 +871,8 @@ export function MonitorPage() {
 
         {/* reinstall confirm — server-self row, machine ONLINE. This is the one
          * install shape that actually mutates a host: it overwrites the warden
-         * in service and drops every member on that box, and it cannot be
-         * undone. Cancel must leave NOTHING behind — no request, no state.
+         * in service and restarts it, and the overwrite cannot be undone.
+         * Cancel must leave NOTHING behind — no request, no state.
          * The remote-machine install deliberately does NOT come through here;
          * it renders a command and sends nothing. */}
         {bootstrapConfirmTarget && (
@@ -1439,6 +1441,7 @@ export function MachinesTable({
                       onDelete={() => onDelete(m)}
                     />
                     <CutoverEffectMark effect={m.cutoverEffect} />
+                    <ChannelMachineMark machineId={m.machineId} online={m.online} />
                   </div>
                 </td>
                 {/* Per-runtime version columns (T-674d), replacing the old
@@ -2268,6 +2271,7 @@ export function MachineInstallDialog({
   const m = t.monitor.machine;
   const [os, setOs] = useState<InstallOs>("mac");
   const [command, setCommand] = useState<string | null>(null);
+  const [pinned, setPinned] = useState(false);
   const [fetchFailed, setFetchFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [expired, setExpired] = useState(false);
@@ -2294,9 +2298,23 @@ export function MachineInstallDialog({
     setFetchFailed(false);
     attemptRef.current = attempt;
     resetCopyResult();
-    api.getMachineBootCommand(machineId).then(
+    // A browser on the encrypted channel gets the command that pins the station
+    // key and the warden hash; the old one stays for browsers off the channel
+    // (enforce off only: with enforce on, nothing else reaches the station).
+    let viaChannel = false;
+    browserChannelState()
+      .then(
+        (s) => s.state === "active",
+        () => false,
+      )
+      .then((onChannel) => {
+        viaChannel = onChannel;
+        return onChannel ? api.getMachineInstallCommand(machineId) : api.getMachineBootCommand(machineId);
+      })
+      .then(
       (c) => {
         if (!live) return;
+        setPinned(viaChannel);
         expiresAt.current = Date.now() + c.expiresInSecs * 1000;
         setCommand(c.command);
         expiryTimer = window.setTimeout(() => setExpired(true), c.expiresInSecs * 1000);
@@ -2445,6 +2463,11 @@ export function MachineInstallDialog({
           </div>
         </div>
         <p className="mon-install__note">{m.installCmdOneTime}</p>
+        {pinned && (
+          <p className="mon-install__note" data-testid="mon-install-pinned">
+            {m.installCmdPinned}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -2852,6 +2875,7 @@ export function OutsourceSessionRow({
                 warnings={worker.runtimeLoginWarnings}
                 modelCallWarnings={worker.modelCallWarnings}
               />
+              <ChannelLegacyMemberMark memberId={worker.id} machineId={worker.desiredMachineId} />
               <span>{context}</span>
             </div>
           </div>

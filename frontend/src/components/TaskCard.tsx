@@ -1153,6 +1153,7 @@ export function TaskCard({
   const {
     pendingAttachments,
     attachError,
+    setAttachError,
     onPaste,
     onPickFile,
     removeAttachment,
@@ -1192,7 +1193,7 @@ export function TaskCard({
 
   function sendMessage() {
     if (!canSend) return;
-    sendOutgoing(
+    const queued = sendOutgoing(
       draftKey,
       {
         text: linkMentions(draft.trim(), mentionRoster.candidates),
@@ -1201,6 +1202,10 @@ export function TaskCard({
       },
       messageTransport(),
     );
+    if (queued === null) {
+      setAttachError(t.channel.sendHeldForReload);
+      return;
+    }
     clearChatDraft(draftKey);
     clearAttachments();
   }
@@ -2330,13 +2335,15 @@ export function TaskCard({
               key={m.id}
               message={m}
               body={<Markdown source={m.text} className="chat__msg-text doc-md" breaks />}
-              onResend={() => retryOutgoing(draftKey, m.id, messageTransport())}
+              onResend={() => {
+                if (!retryOutgoing(draftKey, m.id, messageTransport())) setAttachError(t.channel.sendHeldForReload);
+              }}
               onDiscard={() => discardOutgoing(draftKey, m.id)}
             />
           ))}
         </div>
       )}
-      {!executorHasLeft && (pendingAttachments.length > 0 || attachError) && (
+      {((!executorHasLeft && pendingAttachments.length > 0) || attachError) && (
         <ComposerAttachmentPreview
           pendingAttachments={pendingAttachments}
           attachError={attachError}

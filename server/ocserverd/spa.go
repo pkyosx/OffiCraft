@@ -11,6 +11,7 @@ package main
 // "/" pattern, so every declared route wins.
 
 import (
+	"bytes"
 	"embed"
 	"io/fs"
 	"net/http"
@@ -63,7 +64,52 @@ func pathMatchesTemplate(template, path string) bool {
 	return true
 }
 
+// channelOnlyMeta is read by the console at startup (frontend
+// channel/browserChannel.ts). It travels inside the page itself so a browser
+// that has not joined never needs an unencrypted API answer to decide not to
+// show the password form.
+const channelOnlyMetaName = "oc-channel-only"
+
+func stampShell(index []byte, channelOnly bool) []byte {
+	v := "0"
+	if channelOnly {
+		v = "1"
+	}
+	meta := []byte(`<meta name="` + channelOnlyMetaName + `" content="` + v + `" />`)
+	i := bytes.Index(index, []byte("<head>"))
+	if i < 0 {
+		return append(meta, index...)
+	}
+	i += len("<head>")
+	out := make([]byte, 0, len(index)+len(meta))
+	out = append(out, index[:i]...)
+	out = append(out, meta...)
+	return append(out, index[i:]...)
+}
+
+func serveShell(w http.ResponseWriter, r *http.Request, dist fs.FS, channelOnly func() bool) {
+	index, err := fs.ReadFile(dist, "index.html")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "dashboard unavailable")
+		return
+	}
+	on := channelOnly != nil && channelOnly()
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	// The marker changes when enforce mode is switched; a cached shell (the CDN
+	// in front of the station caches by default) would keep showing the old one.
+	h.Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	w.WriteHeader(http.StatusOK)
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(stampShell(index, on))
+	}
+}
+
 func newFallbackHandler(specs []RouteSpec, dist fs.FS) http.Handler {
+	return newFallbackHandlerWithShell(specs, dist, nil)
+}
+
+func newFallbackHandlerWithShell(specs []RouteSpec, dist fs.FS, channelOnly func() bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 
@@ -89,7 +135,15 @@ func newFallbackHandler(specs []RouteSpec, dist fs.FS) http.Handler {
 
 		name := strings.TrimPrefix(path, "/")
 		if name != "" && !strings.HasSuffix(name, "/") {
+			if servePrecompressedWasm(w, r, dist, name) {
+				return
+			}
 			if info, err := fs.Stat(dist, name); err == nil && !info.IsDir() {
+				// A CDN that caches these under its default TTL keeps browsers on an
+				// old service worker (and old channel client) for hours.
+				if name == "sw.js" || strings.HasPrefix(name, "channel/") {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
 				http.ServeFileFS(w, r, dist, name)
 				return
 			}
@@ -101,7 +155,7 @@ func newFallbackHandler(specs []RouteSpec, dist fs.FS) http.Handler {
 		}
 
 		if hasIndex {
-			http.ServeFileFS(w, r, dist, "index.html")
+			serveShell(w, r, dist, channelOnly)
 			return
 		}
 		if path == "/" {

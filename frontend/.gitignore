@@ -32,3 +32,6 @@ recon-out/*.png
 # so nothing here is ever worth committing. Scoped to *.png for the same reason —
 # a hand-written note dropped next to the images stays tracked.
 shots-out/*.png
+
+# Built by scripts/build-channel-wasm.sh on every `npm run build`.
+public/channel/

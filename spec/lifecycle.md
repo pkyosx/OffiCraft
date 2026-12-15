@@ -52,8 +52,12 @@ password change never rotates it, so already-issued tokens keep verifying.
 The ring is loaded at app assembly and thereafter held BY POINTER, shared by the minting
 surfaces and by the HTTP gate. Rotation therefore takes effect on the next request —
 there is no restart and no handler rebuild. (This is a reload within ONE process: the DB
-row is the durable authority, but a second server on the same database does not learn of
-a rotation until it restarts.)
+row is the durable authority. Another process on the same database — the host CLI below,
+or a second server — is followed only through the signing mark: a running server compares
+the stored `auth.jwt_active_key_id` with its own at every enforce-mode recheck (a few
+seconds, whether enforce mode is on or off) and reloads the whole ring when they differ.
+A change that leaves the signing mark where it was, such as removing a retired key, is
+not seen until restart.)
 
 Two operator actions, and no timer anywhere:
 
@@ -73,7 +77,22 @@ Two operator actions, and no timer anywhere:
   Credentials minted before §1.6 carry no `exp` at all and are valid until their key leaves
   the ring or that machine renews.
 
-Both actions MUST write the DB BEFORE swapping memory, so a failed write cannot leave a
+Turning on encrypted-channel enforce mode (`POST /api/channel/enforce` from a joined
+browser, or `ocserverd channel-enforce on` on the host; spec/openapi.json) is the one other
+writer of the ring, and it is not an operator key action but a side effect of the switch:
+
+- in ONE transaction with the switch it mints a key and makes it the WHOLE ring, so every
+  other key stops verifying tokens at once (§1.3 cut 4 on all of them, without the
+  convergence §1.6 condition 1 asks for — machines and browsers that joined the channel
+  get fresh credentials through it instead). Turning it on while it is already on writes
+  nothing: the ring stays as it is, and the API answers without a token.
+- the keys it drops are NOT deleted: they move to `auth.share_retained_keys` and keep
+  verifying share-link `?sig=` credentials (both kinds), never a token. That list only
+  grows, is not on the settings page, and no operator action removes a key from it. So for
+  a link signed before enforce mode was first turned on, "remove is the revocation" above
+  does not hold: nothing short of editing the database stops it.
+
+All three MUST write the DB BEFORE swapping memory, so a failed write cannot leave a
 process signing with a key no restart could recover.
 
 Key ids MUST be random and persisted, NEVER derived from key material. A hash-derived id
@@ -103,11 +122,17 @@ retired `var/jwt_secret` fallback file has no successor.
 |---|---|---|---|
 | `POST /api/login` (owner password **+ TOTP code once enrolled** → token) | `owner` / the fixed single-tenant owner id `"owner"` | DB setting `auth.owner_token_ttl` (default **86400 s**; owner-adjustable via `PATCH /api/settings`, applies from the next login) | none |
 | `POST /api/auth/passkey-login/finish` (public; a registered owner passkey's assertion → token, no password, no TOTP) | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
+| `POST /api/channel/join/finish` (public, only while enforce mode is on; the password join: OPAQUE proves the owner password, plus the TOTP code once enrolled → token sealed to the joining browser) | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
+| `POST /api/channel/join/passkey/finish` (public, only inside a join connection of the encrypted channel and only while enforce mode is on; the passkey join: a registered owner passkey's assertion over a challenge bound to the handshake's browser key and the server key → token to the joining browser inside that TLS connection, no password, no TOTP) | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
+| `POST /api/channel/enforce` (owner, through the encrypted channel; only when this call turned it on) and `POST /api/channel/browser-key` when it turns enforce mode on by itself, which only a registration through the encrypted channel opened with the registered key does (the response's `token`; a direct registration never carries one) — a fresh token for the calling session, because turning enforce mode on retires every earlier signing key | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
 | `POST /api/mint` (owner-gated) | `agent` / `body.member_id` | `min(ttl_days*86400, 400 days)` — the 400-day ceiling MUST cap every long-lived agent token, and an `exp` is ALWAYS stamped (`mintJWT` computes `now + ttl` unconditionally; `ttl_days: 0` mints a token that is already expired, never a permanent one). 🔴 For a member whose `kind` is NOT `warden`, the ceiling is not a guarantee of lifetime: the token carries NO exemption from the §1.2 cut 3 agent floor, so it dies the moment that member next reports waking, however many days are left on it (owner 2026-08-30, rc-162a4ace086d option 0 — asked and accepted). A long-lived token handed to an external script therefore stops working at that member's next boot. 🔴 THE `kind="warden"` CASE IS THE EXCEPTION AND IT IS OPEN ON PURPOSE. This route resolves its target with `staffOnly`, which refuses `kind='outsource'` and NOTHING ELSE — so a mint MAY be aimed at a machine (warden) member, and §1.2 cut 3 exempts `kind="warden"` rows by design. The resulting token is therefore an `agent`-scope credential that NO boot report can end. It is NOT unrevocable: it still expires (≤ 400 days), and removing that machine from the roster still refuses it through the cut 2 machine revocation. What is missing is only the boot cut. Two guards were proposed for this — refusing a machine target here, and raising the floor at dispatch time — and owner DEFERRED both on 2026-08-31, verbatim 「都先不加」(rc-b08b0a5d678b, free text, no option selected). That is a POSTPONEMENT, not an accepted permanent gap: this paragraph MUST be revisited rather than read as a settled design. | none |
 | `POST /api/bootstrap` (with `member_id`) | `agent` / member id | DB setting `auth.agent_token_ttl` (default **604800 s**) | `member.desired_machine_id` (omitted if empty) |
 | reconcile START payload (server-side, per spawn) | `agent` / member id | `auth.agent_token_ttl` | `member.desired_machine_id` |
-| machine onboard / boot-command / bootstrap-here exec-token | `agent` / warden member id | DB setting `auth.warden_credential_lifetime_secs` (default **2592000 s** = 30 days; §1.6) — `exp = iat + lifetime`, response `expires_in` = the same number | none (warden tokens carry no placement claim) |
+| machine onboard / boot-command exec-token; bootstrap-here only while the encrypted channel's identity key is not loaded | `agent` / warden member id | DB setting `auth.warden_credential_lifetime_secs` (default **2592000 s** = 30 days; §1.6) — `exp = iat + lifetime`, response `expires_in` = the same number | none (warden tokens carry no placement claim) |
 | `POST /api/machines/claim` (public; redeems a one-time claim code) | `agent` / warden member id | `auth.warden_credential_lifetime_secs` — the same mint used by every warden install path | none (warden tokens carry no placement claim) |
+| `POST /api/machines/channel-join` (only inside a join connection of the encrypted channel; redeems a one-time join code from the install command, or the one bootstrap-here mints when the identity key is loaded) | `agent` / warden member id | `auth.warden_credential_lifetime_secs` — the same warden mint | none (warden tokens carry no placement claim) |
+| `POST /api/channel/machine-credential` (only through the encrypted channel; the caller is the machine whose active key the handshake proved) | `agent` / that warden member id | `auth.warden_credential_lifetime_secs` — the same warden mint | none (warden tokens carry no placement claim) |
+| `POST /api/channel/member-credential` (only through the encrypted channel, for a member that runs on the calling machine: wanted online, or being stopped gracefully and not reported stopped since that stop was asked for, because that report needs a credential that verifies) | `agent` / `body.member_id` | `auth.agent_token_ttl` | the calling machine |
 | `POST /api/machines/renew-credential` (a warden replacing its OWN credential — §1.4) | `agent` / the caller's own warden member id | `auth.warden_credential_lifetime_secs` — the SAME mint as the install paths above, deliberately not a second one | none (warden tokens carry no placement claim) |
 
 Warden credentials are revoked three ways: they now EXPIRE (§1.6); removing that machine
@@ -201,29 +226,89 @@ ceiling of the warden lifetime setting (§1.6).
     lost-device CLI `ocserverd passkey-reset` take effect at the next sign-in with no
     restart. Neither revokes owner tokens already minted with the passkey; those live to
     their TTL or the next password change.
-- **Credential-attempt brake.** It applies to the PUBLIC credential seams and to
-  NOTHING else: `POST /api/login`, `POST /api/auth/activate`'s claim token,
-  `POST /api/auth/login-link` and `POST /api/auth/passkey-login/finish`.
+- **Credential-attempt brake.** It applies to the PUBLIC seams whose success hands the
+  caller an owner token, and to NOTHING else: `POST /api/login`,
+  `POST /api/auth/activate`'s claim token, `POST /api/auth/login-link` and
+  `POST /api/auth/passkey-login/finish`.
   `POST /api/auth/change-password`, the `/api/auth/mfa/activate` +
   `/api/auth/mfa/disable` and `/api/auth/passkeys/register/begin` credential checks are NOT braked in any way — no floor, no
   concurrency cap, no call into the throttle at all.
 
-  🔑 **The dividing line is whether an UNAUTHENTICATED caller can reach the seam, not
-  whether the caller is logged in.** Those are different sentences and activate is
-  where they come apart: it is not a login, yet it is braked, because it is public, it
-  compares a caller-supplied 32-byte secret, and it runs the same argon2id as login. Any
-  future seam that is public and verifies a secret belongs behind this brake regardless of
-  what it is called.
+  🔑 **The dividing line is whether an UNAUTHENTICATED caller can reach the seam and
+  leave it holding an owner token, not whether the seam is a login.** Those are different
+  sentences and activate is where they come apart: it is not a login, yet it is braked,
+  because it is public, its success logs the caller in as the owner, and it runs the same
+  argon2id as login. A future seam that is public and ends in an owner token belongs
+  behind this brake regardless of what it is called.
+
+  The public MACHINE seams that check a signature or a long random value are outside it:
+  `POST /api/machines/claim`'s claim code, the encrypted channel's handshake
+  (`GET /api/channel`, where the TLS session proves the registered client key) and the
+  channel's machine join (`POST /api/machines/channel-join`'s join code). Those secrets
+  cannot be guessed, so a brake buys nothing there; and the brake is a few slots shared
+  by the whole station, so putting them behind it would let unverified connections hold
+  the slots the owner's login needs.
+
+  The password join (`POST /api/channel/join/start` + `…/finish`, answered only while
+  enforce mode is on) is the other kind: it verifies the owner password (through OPAQUE)
+  and the second factor, and a password can be guessed, so it is braked. Its success is an
+  active browser key and an owner token. It checks the password and the second factor
+  before minting either, but unlike a login it lets the browser learn whether the password
+  is right without sending `…/finish` (the browser cannot open the server's answer to
+  `…/start` otherwise). Every `…/start` that answers a `join_id` is therefore counted in
+  server memory as an unfinished join when it answers; a `…/finish` for that `join_id`
+  whose KE3 proves the password takes it back (a wrong second factor after that raises
+  the sign-in alert instead), and an unknown, expired or reused `join_id` takes nothing
+  back. When the joins not yet reported reach 5 within 15 minutes or 20 within 24 hours,
+  the assistant gets one system chat message naming which was reached, the count, and the
+  minutes (UTC) at which the first and the last of the joins it counts were started; at
+  most one goes out every 15 minutes, and joins counted meanwhile are added to the next
+  one. If the joins not yet reported reach either threshold before the 15 minutes are up,
+  they are judged again when the 15 minutes are up, with or without a later join, on
+  those still unfinished then: the message goes out if they reach either threshold in a
+  window ending at any minute of those 15 minutes or at that moment, and names the count
+  in the earliest such window. Joins completed since no longer count, and later joins do
+  not push earlier ones out of the judgment. If they reach neither, nothing goes out
+  then, and it goes out with the first unfinished join that brings them to either
+  threshold. Guessing slower
+  than both is never reported. The count is one counter per minute over 24 hours, in
+  memory, reset by a restart. It has a pool of its own: the same two mechanisms and the same refusal floor as below, with fewer
+  slots than the login pool, so guessing through the join stays slower than through
+  `/api/login` and junk join traffic cannot make the owner's login answer 429. What waits for the floor is what comes after the
+  slot is taken, and the two routes take it at different points:
+  - `…/start` answers at once everything it refuses before taking a slot: a malformed
+    body or `ke1` (422), enforce mode off (409), no channel (503), no password-join record
+    yet (409). From the slot on, every answer is held to
+    the floor, the success included — a wrong password is discovered only by the browser,
+    which then never sends `…/finish`, so the attempt itself is what must cost — and so
+    are a `ke1` the OPAQUE step rejects (422) and a full session table (429).
+  - `…/finish` takes its slot before anything but a malformed body (422), enforce mode off
+    (409) or no channel (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
+    open, a wrong second factor — are held to the floor. A key that cannot be a browser
+    key (422), a key revoked earlier or registered to a machine (409), and the success answer at once.
+
+  The passkey join (`POST /api/channel/join/passkey/start` + `…/finish`, reachable only
+  inside a join connection of the encrypted channel and answered only while enforce mode
+  is on) also ends in an active browser key and an owner token. Its `…/start` does no
+  credential work and takes no slot, as `/api/auth/passkey-login/begin`. Its `…/finish`
+  takes a slot in the password join's pool before anything but a malformed body (422),
+  a request outside a join connection (409), enforce mode off (409) or no channel (503);
+  every 401 refusal is held to the floor, and a key revoked earlier or registered to a
+  machine (409) and the success answer at once. A passkey cannot be guessed, so nothing
+  about it is counted as an unfinished join, and a refusal never raises the sign-in alert.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
-  no lockout and no decay window. It is two mechanisms, both on those seams only:
-  - a **concurrency cap** on credential verifications in progress at once, shared by
-    them. A caller refused for concurrency gets **429 + `Retry-After`**; that is the only
-    429 these routes can produce. It exists for memory as much as for policy: argon2id is
+  no lockout and no decay window (the unfinished-join count above only notifies; it never
+  slows or refuses anyone). Each pool is the same two mechanisms:
+  - a **concurrency cap** on credential verifications in progress at once, shared by the
+    seams of that pool. A caller refused for concurrency gets **429 + `Retry-After`**; on
+    the owner-token seams that is the only 429 they can produce (the join's `…/start` has
+    the second one above). It exists for memory as much as for policy: argon2id is
     ~19 MiB a verification, so an unbounded burst is an OOM kill.
   - a **refusal floor**: a refusal answers no earlier than a fixed interval after the
-    request started, while a SUCCESS is answered immediately. Together with the cap this
-    bounds the front door at `cap ÷ floor` attempts a second.
+    request started, while a SUCCESS is answered immediately (`…/start` above is the one
+    exception). Together with the cap this bounds the front door at `cap ÷ floor` attempts
+    a second.
 
   Because every braked seam is public, nothing an AUTHENTICATED caller does can consume a
   slot the login page needs. That coupling existed while the owner-gated seams shared the
@@ -314,14 +399,18 @@ ceiling of the warden lifetime setting (§1.6).
      /api/machines/{member_id}/uninstall` KEEPS the record and therefore does NOT revoke
      anything; the machine stays on the roster and re-installable.
 
-     **Scope of "immediate" — it is per REQUEST, not per connection.** The cut lives in
-     the auth gate, which runs when a request (or an SSE handshake) ARRIVES. It therefore
-     does NOT tear down an SSE stream that is already open: a deleted machine whose warden
-     is mid-stream keeps that stream, and keeps projecting `online`, until it disconnects
-     on its own; only its RECONNECT is refused. What it cannot do meanwhile is act — every
-     new request 401s, and both `reconcile` and `wardenTargetOf` require an ACTIVE roster
-     row, so nothing new is ever enqueued for it. Read "the credentials stop working
-     immediately" as "no request succeeds from now on", not "the socket drops now".
+     **Scope of "immediate" — the cut itself is per REQUEST, not per connection.** The cut
+     lives in the auth gate, which runs when a request (or an SSE handshake) ARRIVES, so on
+     its own it does not tear down an SSE stream that is already open; only a RECONNECT is
+     refused. `DELETE /api/machines/{member_id}` therefore ends the open connections itself,
+     after its transaction commits: the SSE streams of that warden and of every member whose
+     token is booted on it, and every encrypted-channel connection that machine's key has
+     made a request on (closed, so a request still streaming on one ends too). In the same
+     transaction it revokes the machine's channel keys, because the channel handshake
+     judges the key alone, not the roster. A CONFIRMED `teardown-here` soft-deletes only
+     after the daemon was torn down. Either way nothing new is enqueued for the machine:
+     every new request 401s, and both `reconcile` and `wardenTargetOf` require an ACTIVE
+     roster row.
 
      Refusal precedence on `GET /api/events`: the auth gate runs BEFORE the zombie stop
      gate, so a removed WARDEN's reconnect is a 401 (this cut). A dismissed member's or
@@ -437,6 +526,11 @@ ceiling of the warden lifetime setting (§1.6).
      enough out — up to a full lifetime — that waiting for it is not a substitute. That is why it is a human's decision with no timer and no undo, and why
      the settings page states the cost before the press. It also ends every attachment
      share-link `?sig=` produced under that key, which is not a token at all.
+
+     Turning on enforce mode (§1.2) makes this cut on every key but the new one in a
+     single step, and is the one place it is made without the convergence of §1.6
+     condition 1. It differs from a removal in one way: the share links those keys signed
+     survive it, and from then on no removal can reach them (§1.2).
 
   5. **member scope — leaving the roster.** Whenever a staff or outsource row is set
      `roster_status="removed"` — a dismissal (`DELETE /api/members/{member_id}`, or a
@@ -659,7 +753,11 @@ does not know them will read the machinery above as self-sufficient, and it is n
    the key before then refuses every machine still holding one, at once, with no grace
    (§1.3 cut 4). The instrument is `token_key_current` on `GET /api/machines`, not the
    calendar: removal is safe when every machine has come back on the current key, and
-   unsafe otherwise however many days have passed.
+   unsafe otherwise however many days have passed. Turning on enforce mode (§1.2) breaks
+   this condition on purpose: every key leaves the ring at once, and a machine that joined
+   the encrypted channel recovers by asking for a new credential through the channel
+   (`POST /api/channel/machine-credential`), while one that has not joined could not reach
+   the station under enforce mode in any case.
 2. **A machine off the network for longer than its retry window now loses its credential
    permanently** — the last third of the lifetime, 10 days at the default. This is NEW with
    the expiry: while credentials were permanent, a host that missed every renewal for a year

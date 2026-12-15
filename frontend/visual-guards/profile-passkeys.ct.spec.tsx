@@ -1,4 +1,4 @@
-// The profile dropdown's three levels (first level, 帳號安全, 通行密鑰) must
+// The profile dropdown's levels (first level, 帳號安全, 通行密鑰, 加密通道) must
 // stay inside the viewport and not spill sideways on a phone. jsdom has no
 // layout, so only a browser can say whether a long tunnel host in a passkey row
 // wraps or pushes the 288px menu past the screen edge.
@@ -27,7 +27,7 @@ async function measure(page: Page) {
       // .profile-dd__pk-list scrolls vertically, which makes it a horizontal
       // scroll container too: a row too wide for the menu spills INTO it as a
       // sideways pan and never reaches the menu or page numbers above.
-      inner: Array.from(dd.querySelectorAll(".profile-dd__pk-list, .profile-dd__pk, .profile-dd__form"))
+      inner: Array.from(dd.querySelectorAll(".profile-dd__pk-list, .profile-dd__pk, .profile-dd__form, .profile-dd__channel-head"))
         .map((el) => el.scrollWidth - el.clientWidth)
         .filter((over) => over > 0),
       page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -67,5 +67,15 @@ for (const width of [390, 1280]) {
       await del.scrollIntoViewIfNeeded();
       await expect(del).toBeInViewport({ ratio: 1 });
     }
+  });
+
+  test(`width ${width}: 加密通道 with long names waiting stays on screen`, async ({ mount, page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const cmp = await mount(<ProfilePasskeysStory />);
+    await cmp.getByText("帳號安全").click();
+    await cmp.getByText("加密通道", { exact: true }).click();
+    await expect(cmp.getByText("StudioMacMiniInTheBackRoomUnderTheStairs")).toBeVisible();
+    await expect(cmp.getByText("這個瀏覽器", { exact: true })).toBeVisible();
+    expectContained(await measure(page));
   });
 }

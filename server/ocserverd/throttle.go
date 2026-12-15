@@ -1,7 +1,8 @@
 package main
 
 // throttle.go — the brute-force brake on the credential-guessing surface. The
-// braked set is the `loginThrottle.begin` call sites, not this comment.
+// braked set is the `loginThrottle.begin` and `joinThrottle.beginUpTo` call
+// sites, not this comment.
 //
 // WHY: once an owner follows our own mobile instructions (docs/guide/mobile.md)
 // and puts a tunnel in front of this loopback server, /api/login is otherwise an
@@ -32,12 +33,15 @@ package main
 // would be one the attacker chooses.
 //
 // 🔴 WHICH SEAMS (owner ruling 「只有登入需要 throttling」): the test is "CAN AN
-// UNAUTHENTICATED CALLER REACH IT and does it verify a secret", not "is it a
-// login". So /api/auth/activate (public, argon2id) is braked, and
-// change-password / mfa/activate / mfa/disable (owner token) are not — a shared
-// pool let a token holder make the owner's login 429. Accepted by the owner: a
-// live owner token can guess the current password at change-password unbraked
-// (「被進來本身嚴重程度跟密碼外流是一樣的」). Not unbounded: it holds
+// UNAUTHENTICATED CALLER REACH IT and leave with an owner token", not "is it a
+// login" (spec/lifecycle.md §1.3). Public machine seams that check a signature
+// or a long random value stay off this pool: unguessable, and their unverified
+// callers would hold the login's slots. So /api/auth/activate (public,
+// argon2id) is braked, and change-password / mfa/activate / mfa/disable (owner
+// token) are not — a shared pool let a token holder make the owner's login
+// 429. Accepted by the owner: a live owner token can guess the current
+// password at change-password unbraked (「被進來本身嚴重程度跟密碼外流是一樣的」).
+// Not unbounded: it holds
 // settingsWriteMu across verifyPassword, so those argon2id calls are serialised
 // (measured: 8 concurrent ≈ 7.1–7.9x one call).
 //
@@ -76,9 +80,13 @@ type credentialThrottle struct {
 // begin takes a slot only if one is free at the moment it takes it (the CAS);
 // the returned release gives it back once however often it is called.
 func (t *credentialThrottle) begin() (func(), time.Duration, bool) {
+	return t.beginUpTo(throttleMaxInFlight)
+}
+
+func (t *credentialThrottle) beginUpTo(limit int32) (func(), time.Duration, bool) {
 	for {
 		n := t.inFlight.Load()
-		if n >= throttleMaxInFlight {
+		if n >= limit {
 			return nil, throttleBurstWait, true
 		}
 		if t.inFlight.CompareAndSwap(n, n+1) {

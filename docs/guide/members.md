@@ -4,7 +4,7 @@ This page explains the difference between staff members and outsource members, t
 
 ## Staff and Outsource
 
-"Office members" on the left side of the Office tab has two tabs: "Staff" and "Outsource". When OffiCraft is first installed, the studio has only you and the Assistant, Mira.
+"Office members" on the left side of the Office tab has the tabs "Staff" and "Outsource". When OffiCraft is first installed, the studio has only you and the Assistant, Mira.
 
 | | Staff | Outsource |
 | --- | --- | --- |
@@ -30,7 +30,7 @@ Both you and the Assistant can add, rename, and delete roles.
 
 In "Office", click a member's avatar to open the member details.
 
-**The four settings used when waking a member**:
+**The settings used when waking a member**:
 
 - **AI runtime**: whether to use Claude Code or Codex.
 - **Model**: a stronger model does better work and also costs more.
@@ -92,7 +92,7 @@ While a member is offline, you can still leave a message in the chat box. The me
 
 ## Outsource
 
-You do not need to find outsource members one by one. In the three cases below, the system finds an outsource member automatically:
+You do not need to find outsource members one by one. In these cases, the system finds an outsource member automatically:
 
 - The "Assigned executor" of a task manual is set to Outsource. The manual also sets the AI runtime, model, and machine the outsource members use, and the "Hire count": the maximum number of outsource members working on this kind of task at the same time. Only you and the Assistant can set a manual's assigned executor. See [Having AI follow an SOP for repeated work (Task manuals)](sop.md).
 - You choose "Reassign…" at the right end of the assignee on a task card to hand a task to an outsource member. See [Tracking task progress](tasks.md).

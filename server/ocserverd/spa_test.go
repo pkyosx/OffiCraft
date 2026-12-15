@@ -116,8 +116,8 @@ func TestNewFallbackHandler(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("want 200, got %d", rec.Code)
 		}
-		if got := rec.Body.String(); got != "INDEX" {
-			t.Fatalf("body = %q, want %q", got, "INDEX")
+		if got, want := rec.Body.String(), `<meta name="oc-channel-only" content="0" />INDEX`; got != want {
+			t.Fatalf("body = %q, want %q", got, want)
 		}
 		if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
 			t.Fatalf("content type = %q, want text/html; charset=utf-8", got)

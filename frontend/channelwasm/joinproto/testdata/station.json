@@ -1,0 +1,8 @@
+{
+  "_note": "Password-join vectors, station half. Written by server/ocserverd: OC_WRITE_JOIN_VECTORS=1 go test -run TestPasswordJoinVectors . (record and seal nonce are random each time). Both halves derive the station key material from the fixed strings in joinVectorKeyMaterial / vectorKeyMaterial, so no key is stored here. frontend/channelwasm/joinproto joins against that key material and record and opens s2c; ocserverd checks the record still serves a join and that its seal reproduces s2c, and answers browser.json's ke1 with its own OPAQUE server and the fixed KE2 inputs both halves write out (joinVectorKE2Options / vectorKE2Options): it must reproduce browser.json's ke2 and accept its ke3, so a setting only one half changed fails even after both files are rewritten. After rewriting this file, rewrite browser.json.",
+  "password": "correct horse battery",
+  "record": "ZKHjUAo8mQsqXEiKT8FoiVrsou0KdKlTWicCe8yLfGWwBBGYsh0JAZKQ1wCkxYIjyJ4n6jxiP6W0FlBA+4n7hUBKffETeANV8Qe35a49OwuRD0GNJhBlcyhvHZjd9SodNr4v2uzoF44QQqDjiKRK5py3pFHJl4LF0wj0eBz2HuLUxbsE337joo7lusn73Eyyph2/RTYGOei5j9la6v4M6cMFvLwaKXoeFHv0xJNLxONZDz5UocwcTG24gllG4hMn",
+  "cred_id": "lgFguET3pqdEMLWuZUUyaha0MGvMUVEru2Z0tzVulas=",
+  "conf": "01010107070700116f66666963726166742d6a6f696e2d7631 [3 65536 4]",
+  "s2c": "R0buC9w6s0ac+Yc0IwgQVvWPR4LKsBB74eNYIMzF/+9ojUjOingvOloeSjWFZgifmkw4cWutIw0/cuVbwEAdi/YyQEdWprLfZkUD0C9GVr3d4jglRWXIvw/VKKo3sF17huBPuJE5q8SCfk2oqCEUSR7VKdygHmoPmY4YbZIaC6j5wrRd9ExD+eQG1BkzZx7zq1ih4YaI0wJgV9cjN40wGQ=="
+}

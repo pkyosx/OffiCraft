@@ -76,14 +76,16 @@ export function ReplyComposer({
   focusRef?: React.MutableRefObject<(() => void) | null>;
   /** Submit the answer — the typed text and staged files, which the caller
    * combines with whatever it has staged and hands to the outbox. Never
-   * called on a wholly empty answer. The box is emptied as it is called. */
-  onSend: (body: string, files: PendingAttachment[]) => void;
+   * called on a wholly empty answer. False: nothing was queued, and the box
+   * keeps what it holds. */
+  onSend: (body: string, files: PendingAttachment[]) => boolean;
 }) {
   const { t } = useI18n();
   const [draft, setDraft] = useDraftText(draftKey);
   const {
     pendingAttachments,
     attachError,
+    setAttachError,
     onPaste,
     onPickFile,
     removeAttachment,
@@ -134,11 +136,12 @@ export function ReplyComposer({
 
   function submit({ force = false }: { force?: boolean } = {}) {
     if (!force && !canSend) return;
-    const body = draft.trim();
-    const files = pendingAttachments;
+    if (!onSend(linkMentions(draft.trim(), candidates), pendingAttachments)) {
+      setAttachError(t.channel.sendHeldForReload);
+      return;
+    }
     clearChatDraft(draftKey);
     clearAttachments();
-    onSend(linkMentions(body, candidates), files);
   }
 
   // Re-published on EVERY render so the callback the card holds closes over

@@ -32,6 +32,7 @@ import { I18nProvider } from "./i18n";
 import { zh } from "./i18n/locales/zh";
 import { en } from "./i18n/locales/en";
 import { TOKEN_KEY } from "./api/auth";
+import { stubChannelBrowser, unstubChannelBrowser } from "./test/channelBrowser";
 
 const L = zh.login;
 
@@ -55,15 +56,18 @@ function renderGate() {
 function stubProbe(passwordSet: boolean, mfaRequired: boolean, displayLanguage = "") {
   return vi
     .spyOn(api, "getAuthStatus")
-    .mockResolvedValue({ passwordSet, mfaRequired, passkeyLoginAvailable: false, displayLanguage });
+    .mockResolvedValue({ passwordSet, mfaRequired, passkeyLoginAvailable: false, displayLanguage, passwordJoinDisabled: false });
 }
 
 beforeEach(() => {
+  stubChannelBrowser();
   localStorage.clear();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  unstubChannelBrowser();
   localStorage.clear();
 });
 
@@ -114,7 +118,7 @@ describe("AuthGate — a wall that is out of date recovers itself", () => {
     expect(utils.queryByLabelText(L.codePlaceholder)).toBeNull();
 
     // Meanwhile, elsewhere, the factor is armed — and the login is refused.
-    probe.mockResolvedValue({ passwordSet: true, mfaRequired: true, passkeyLoginAvailable: false, displayLanguage: "" });
+    probe.mockResolvedValue({ passwordSet: true, mfaRequired: true, passkeyLoginAvailable: false, displayLanguage: "", passwordJoinDisabled: false });
     vi.stubGlobal(
       "fetch",
       vi.fn(
@@ -147,7 +151,7 @@ describe("AuthGate — a wall that is out of date recovers itself", () => {
     const probe = vi
       .spyOn(api, "getAuthStatus")
       .mockRejectedValueOnce(new Error("network down"))
-      .mockResolvedValue({ passwordSet: true, mfaRequired: true, passkeyLoginAvailable: false, displayLanguage: "" });
+      .mockResolvedValue({ passwordSet: true, mfaRequired: true, passkeyLoginAvailable: false, displayLanguage: "", passwordJoinDisabled: false });
 
     const utils = renderGate();
     await utils.findByPlaceholderText(L.passwordPlaceholder);

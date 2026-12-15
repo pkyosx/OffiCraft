@@ -947,6 +947,24 @@
             "title": "Passkey Login Available",
             "type": "boolean"
           },
+          "passkey_join_available": {
+            "default": false,
+            "description": "Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.",
+            "title": "Passkey Join Available",
+            "type": "boolean"
+          },
+          "password_join_available": {
+            "default": false,
+            "description": "Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.",
+            "title": "Password Join Available",
+            "type": "boolean"
+          },
+          "password_join_disabled": {
+            "default": false,
+            "description": "Whether this station cannot join a browser with the password at all right now (its encrypted channel or its password-join key material is unusable), so signing in does not make `password_join_available` true; only the server host can fix it. False while it is merely waiting for a record. Why it is disabled is not disclosed here; the server host's startup log says. Optional for compatibility, like `mfa_required`.",
+            "title": "Password Join Disabled",
+            "type": "boolean"
+          },
           "password_set": {
             "title": "Password Set",
             "type": "boolean"
@@ -1490,6 +1508,582 @@
         "title": "BootstrapResultDTO",
         "type": "object"
       },
+      "ChannelBrowserKeyResultDTO": {
+        "additionalProperties": false,
+        "description": "The result of registering this browser's channel client key: the key id and status, and the server identity public key (base64 DER SubjectPublicKeyInfo) with its SHA-256 fingerprint (hex) for the browser to pin.",
+        "properties": {
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "server_fingerprint": {
+            "title": "Server Fingerprint",
+            "type": "string"
+          },
+          "server_public_key": {
+            "title": "Server Public Key",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "enforce": {
+            "description": "Only when this registration turned enforce mode on: true.",
+            "title": "Enforce",
+            "type": "boolean"
+          },
+          "token": {
+            "description": "Only when this registration turned enforce mode on: a fresh owner token for the calling session, which must replace the one it holds.",
+            "title": "Token",
+            "type": "string"
+          },
+          "expires_in": {
+            "description": "Only with `token`: its lifetime in seconds.",
+            "title": "Expires In",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "key_id",
+          "server_fingerprint",
+          "server_public_key",
+          "status"
+        ],
+        "title": "ChannelBrowserKeyResultDTO",
+        "type": "object"
+      },
+      "ChannelJoinStartDTO": {
+        "additionalProperties": false,
+        "description": "Password join step 1 (`POST /api/channel/join/start`).",
+        "properties": {
+          "ke1": {
+            "title": "Ke1",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ke1"
+        ],
+        "title": "ChannelJoinStartDTO",
+        "type": "object"
+      },
+      "ChannelJoinStartResultDTO": {
+        "additionalProperties": false,
+        "description": "Password join step 1 answer.",
+        "properties": {
+          "join_id": {
+            "title": "Join Id",
+            "type": "string"
+          },
+          "ke2": {
+            "title": "Ke2",
+            "type": "string"
+          },
+          "server_public_key": {
+            "title": "Server Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "join_id",
+          "ke2",
+          "server_public_key"
+        ],
+        "title": "ChannelJoinStartResultDTO",
+        "type": "object"
+      },
+      "ChannelJoinFinishDTO": {
+        "additionalProperties": false,
+        "description": "Password join step 2 (`POST /api/channel/join/finish`).",
+        "properties": {
+          "join_id": {
+            "title": "Join Id",
+            "type": "string"
+          },
+          "ke3": {
+            "title": "Ke3",
+            "type": "string"
+          },
+          "sealed": {
+            "title": "Sealed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "join_id",
+          "ke3",
+          "sealed"
+        ],
+        "title": "ChannelJoinFinishDTO",
+        "type": "object"
+      },
+      "ChannelJoinFinishResultDTO": {
+        "additionalProperties": false,
+        "description": "Password join step 2 answer: sealed under the OPAQUE session key.",
+        "properties": {
+          "sealed": {
+            "title": "Sealed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sealed"
+        ],
+        "title": "ChannelJoinFinishResultDTO",
+        "type": "object"
+      },
+      "ChannelPasskeyJoinStartResultDTO": {
+        "additionalProperties": false,
+        "description": "Passkey join step 1 answer (`POST /api/channel/join/passkey/start`, inside a join connection of the encrypted channel). Identical in shape whether or not a passkey is registered.",
+        "properties": {
+          "expires_in": {
+            "description": "Seconds until `join_id` expires (300).",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "join_id": {
+            "description": "One-time id to send back to `/api/channel/join/passkey/finish`.",
+            "title": "Join Id",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "base64 (standard alphabet) of 32 random bytes; one input of `options.challenge`.",
+            "title": "Nonce",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "description": "`PublicKeyCredentialRequestOptionsJSON` as defined by the WebAuthn specification (binary members base64url-encoded, `allowCredentials` always empty, `userVerification` required), as `/api/auth/passkey-login/begin` answers it but with `challenge` derived as the path describes. Shape owned by the specification, not by this API.",
+            "title": "Options",
+            "type": "object"
+          },
+          "server_public_key": {
+            "description": "base64 (standard alphabet) of the server identity's DER SubjectPublicKeyInfo; the browser refuses the join unless it is the key the join connection's handshake presented.",
+            "title": "Server Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "join_id",
+          "expires_in",
+          "nonce",
+          "server_public_key",
+          "options"
+        ],
+        "title": "ChannelPasskeyJoinStartResultDTO",
+        "type": "object"
+      },
+      "ChannelPasskeyJoinFinishDTO": {
+        "additionalProperties": false,
+        "description": "Passkey join step 2 (`POST /api/channel/join/passkey/finish`, inside a join connection of the encrypted channel). The key being registered is the one the TLS handshake proved, never a body field.",
+        "properties": {
+          "credential": {
+            "additionalProperties": true,
+            "description": "The browser's `PublicKeyCredential` serialized with `.toJSON()` (the result of `navigator.credentials.get()`), passed through to the verifier unchanged.",
+            "title": "Credential",
+            "type": "object"
+          },
+          "join_id": {
+            "description": "The one-time id from the matching `.../start` answer.",
+            "title": "Join Id",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A name for the browser key (the console sends its browser and system, for example `Safari on iOS`); `browser` when absent or blank.",
+            "title": "Label"
+          }
+        },
+        "required": [
+          "join_id",
+          "credential"
+        ],
+        "title": "ChannelPasskeyJoinFinishDTO",
+        "type": "object"
+      },
+      "ChannelPasskeyJoinResultDTO": {
+        "additionalProperties": false,
+        "description": "Passkey join step 2 answer: the browser key is registered and the browser is signed in. It travels only inside the join connection's TLS.",
+        "properties": {
+          "expires_in": {
+            "description": "Lifetime of `token` in seconds (`auth.owner_token_ttl`).",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "server_public_key": {
+            "description": "base64 (standard alphabet) of the server identity's DER SubjectPublicKeyInfo, the same as in the start answer.",
+            "title": "Server Public Key",
+            "type": "string"
+          },
+          "status": {
+            "description": "The browser key's status: `active`.",
+            "title": "Status",
+            "type": "string"
+          },
+          "token": {
+            "description": "A fresh owner token.",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "status",
+          "server_public_key",
+          "token",
+          "expires_in"
+        ],
+        "title": "ChannelPasskeyJoinResultDTO",
+        "type": "object"
+      },
+      "ChannelKeyRegisterResultDTO": {
+        "additionalProperties": false,
+        "description": "The result of a machine channel key registration: the registered key id and its status, and the server identity public key (base64 DER SubjectPublicKeyInfo) the client must pin.",
+        "properties": {
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "server_public_key": {
+            "title": "Server Public Key",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key_id",
+          "machine_id",
+          "server_public_key",
+          "status"
+        ],
+        "title": "ChannelKeyRegisterResultDTO",
+        "type": "object"
+      },
+      "ChannelUnmigratedMachineDTO": {
+        "additionalProperties": false,
+        "description": "A machine that keeps the migration from being complete.",
+        "properties": {
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "description": "`not_joined`: its warden has connected to this station but has no channel key yet (it registers one itself, with its credential, when it starts while enforce mode is off); `revoked`: it had a key and every key it had is revoked (reset on the server host, or a key the station no longer accepts), so its warden stays offline and the station refuses a new key under its credential; `conflict`: the machine is marked red, because a second, different key tried to register for it while it had an active key, or a key registered to another machine or to a browser (active or revoked) was presented for it; presenting its own revoked key, or a new key after its keys were revoked, leaves it `revoked` and unmarked. `revoked` and `conflict` need a reinstall with a new install command; so does `not_joined` while enforce mode is on.",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "name",
+          "reason"
+        ],
+        "title": "ChannelUnmigratedMachineDTO",
+        "type": "object"
+      },
+      "ChannelUnmigratedMemberDTO": {
+        "additionalProperties": false,
+        "description": "An online member whose live connection did not come through the encrypted channel.",
+        "properties": {
+          "member_id": {
+            "title": "Member Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member_id",
+          "name"
+        ],
+        "title": "ChannelUnmigratedMemberDTO",
+        "type": "object"
+      },
+      "ChannelMigrationAskResultDTO": {
+        "additionalProperties": false,
+        "description": "What `POST /api/channel/migration/ask-assistant` did.",
+        "properties": {
+          "outcome": {
+            "description": "`sent`, `already_sent` or `not_needed`.",
+            "title": "Outcome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome"
+        ],
+        "title": "ChannelMigrationAskResultDTO",
+        "type": "object"
+      },
+      "ChannelMachineStateDTO": {
+        "additionalProperties": false,
+        "description": "Whether a machine has joined the encrypted channel: `joined` (an active key is registered), `not_joined` (none yet, and none revoked), `revoked` (every key it had is revoked; only a reinstall with a new install command brings it back), `conflict` (marked red: see `ChannelUnmigratedMachineDTO.reason`; only a reinstall clears it).",
+        "properties": {
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "state": {
+            "description": "`joined`, `not_joined`, `revoked` or `conflict`.",
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "state"
+        ],
+        "title": "ChannelMachineStateDTO",
+        "type": "object"
+      },
+      "ChannelStatusDTO": {
+        "additionalProperties": false,
+        "description": "The encrypted channel as the console shows it under Account security.",
+        "properties": {
+          "enforce": {
+            "description": "true: the station refuses every request that did not arrive through the encrypted channel, apart from a fixed list of entries that carry no credential (see POST /api/channel/enforce).",
+            "title": "Enforce",
+            "type": "boolean"
+          },
+          "channel_available": {
+            "description": "false when the channel is disabled on this station (no usable identity key): nothing can join and enforce mode cannot be turned on from the console.",
+            "title": "Channel Available",
+            "type": "boolean"
+          },
+          "migration_complete": {
+            "description": "true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires (right after a server start it may still answer 409 for members not seen yet; see `POST /api/channel/enforce`).",
+            "title": "Migration Complete",
+            "type": "boolean"
+          },
+          "unmigrated_machines": {
+            "items": {
+              "$ref": "#/components/schemas/ChannelUnmigratedMachineDTO"
+            },
+            "title": "Unmigrated Machines",
+            "type": "array"
+          },
+          "unmigrated_members": {
+            "description": "Online members still on the old direct connection. Observed by this server process only; empty right after a restart until members reconnect, and turning enforce mode on waits for them meanwhile (see `POST /api/channel/enforce`).",
+            "items": {
+              "$ref": "#/components/schemas/ChannelUnmigratedMemberDTO"
+            },
+            "title": "Unmigrated Members",
+            "type": "array"
+          },
+          "machines": {
+            "description": "Every machine on the roster with its join state (the marks on the machines page).",
+            "items": {
+              "$ref": "#/components/schemas/ChannelMachineStateDTO"
+            },
+            "title": "Machines",
+            "type": "array"
+          },
+          "auto_enforce_pending": {
+            "description": "Present, and then true, only while enforce mode is off and the station carries the first-run mark. First-run activation (`POST /api/auth/activate`) writes the mark when the enforce switch has never been set (`ocserverd channel-enforce on` or `off` on the host before it sets it); only `ocserverd channel-enforce off` removes it. Turning enforce mode on keeps the mark but this field is then absent, and enforce mode can be turned off only by that same command, so this is true only on a station set up by first-run activation that has never had enforce mode on, and stays false there once `ocserverd channel-enforce off` has been run, even if enforce mode was never on. While it is true, a browser that has joined can register its key again through the encrypted channel it opens (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, and within two minutes after the server started no member that should be online is still unseen, that registration turns enforce mode on. A registration on a direct connection never does.",
+            "title": "Auto Enforce Pending",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enforce",
+          "channel_available",
+          "migration_complete",
+          "unmigrated_machines",
+          "unmigrated_members",
+          "machines"
+        ],
+        "title": "ChannelStatusDTO",
+        "type": "object"
+      },
+      "ChannelEnforceResultDTO": {
+        "additionalProperties": false,
+        "description": "The result of turning enforce mode on. When this call turned it on, every credential issued before has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session. When it was already on, nothing changed and there is no `token`.",
+        "properties": {
+          "enforce": {
+            "title": "Enforce",
+            "type": "boolean"
+          },
+          "expires_in": {
+            "description": "Only with `token`: its lifetime in seconds.",
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "token": {
+            "description": "Only when this call turned enforce mode on: a fresh owner token for the calling session, which must replace the one it holds.",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enforce"
+        ],
+        "title": "ChannelEnforceResultDTO",
+        "type": "object"
+      },
+      "MachineInstallCommandDTO": {
+        "additionalProperties": false,
+        "description": "What the new-machine install command is for (``POST /api/machines/install-command``): exactly one of ``display_name`` (a new machine) or ``machine_id`` (reinstall an existing machine, e.g. one that has not joined or is in conflict).",
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "machine_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Machine Id"
+          }
+        },
+        "title": "MachineInstallCommandDTO",
+        "type": "object"
+      },
+      "MachineInstallCommandResultDTO": {
+        "additionalProperties": false,
+        "description": "A new-machine install command that pins the station's channel identity key and the warden binary hashes, and carries a single-use join code.",
+        "properties": {
+          "command": {
+            "title": "Command",
+            "type": "string"
+          },
+          "expires_in": {
+            "title": "Expires In",
+            "type": "integer"
+          },
+          "join_code": {
+            "title": "Join Code",
+            "type": "string"
+          },
+          "machine_id": {
+            "title": "Machine Id",
+            "type": "string"
+          },
+          "server_key_sha256": {
+            "title": "Server Key Sha256",
+            "type": "string"
+          },
+          "warden_sha256": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Warden Sha256",
+            "type": "object"
+          }
+        },
+        "required": [
+          "command",
+          "expires_in",
+          "join_code",
+          "machine_id",
+          "server_key_sha256",
+          "warden_sha256"
+        ],
+        "title": "MachineInstallCommandResultDTO",
+        "type": "object"
+      },
+      "ChannelJoinDTO": {
+        "additionalProperties": false,
+        "description": "A new machine's join request, sent only inside a join connection of the encrypted channel (``POST /api/machines/channel-join``). The key being registered is the one the TLS handshake proved, never a body field.",
+        "properties": {
+          "join_code": {
+            "title": "Join Code",
+            "type": "string"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "required": [
+          "join_code"
+        ],
+        "title": "ChannelJoinDTO",
+        "type": "object"
+      },
+        "ChannelMemberCredentialDTO": {
+          "additionalProperties": false,
+          "description": "Which member's credential the warden's local entry asks for (``POST /api/channel/member-credential``).",
+          "properties": {
+            "member_id": {
+              "title": "Member Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "member_id"
+          ],
+          "title": "ChannelMemberCredentialDTO",
+          "type": "object"
+        },
+        "ChannelMemberCredentialResultDTO": {
+          "additionalProperties": false,
+          "description": "A fresh member credential issued through the encrypted channel: the same claims and lifetime as the credential the warden's start command carries.",
+          "properties": {
+            "expires_in": {
+              "title": "Expires In",
+              "type": "integer"
+            },
+            "member_id": {
+              "title": "Member Id",
+              "type": "string"
+            },
+            "token": {
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "expires_in",
+            "member_id",
+            "token"
+          ],
+          "title": "ChannelMemberCredentialResultDTO",
+          "type": "object"
+        },
       "ChangePasswordDTO": {
         "additionalProperties": false,
         "description": "Owner password change (`POST /api/auth/change-password`, owner-gated).\n`current_password` re-verified against the stored argon2id hash (401 on a\nmismatch). On success `auth.password_changed_at` is stamped: every owner\ntoken minted BEFORE the change (iat < changed_at) is refused from then on —\nthe response carries a fresh owner token for the current session. Agent and\nwarden tokens are unaffected.",
@@ -1509,6 +2103,32 @@
           "new_password"
         ],
         "title": "ChangePasswordDTO",
+        "type": "object"
+      },
+      "ChannelKeyRegisterDTO": {
+        "additionalProperties": false,
+        "description": "A machine's channel client key registration (`POST /api/machines/channel-key`).",
+        "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "public_key": {
+            "title": "Public Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "public_key"
+        ],
+        "title": "ChannelKeyRegisterDTO",
         "type": "object"
       },
       "ChatAttachmentDTO": {
@@ -18775,6 +19395,103 @@
         }
       }
     },
+    "/api/machines/channel-key": {
+      "post": {
+        "description": "- Registers the CALLER's own channel client key (auto-join for an upgraded machine); names no target, the machine is the caller's verified sub.\n- Only an active machine (warden) credential may call it; every other caller gets 403.\n- Body: `public_key`, the client's public key as base64 (standard alphabet) of its DER SubjectPublicKeyInfo, at most 1024 characters; only an Ed25519 key or an ECDSA key on P-256, P-384 or P-521 is accepted (the key types the channel's TLS 1.3 can sign with), any other key is refused with 422; optional `label`; a label longer than 128 characters is stored as its first 128 followed by an ellipsis (…).\n- Answers the server's identity public key (same encoding) so the warden can pin it, plus the registered key id.\n- One registration per machine: presenting the key already registered is idempotent (200, same key id); a DIFFERENT key for a machine that already has a live key is refused with 409 and marks the machine as having had two keys try to register.\n- A key that was revoked (its machine deleted, replaced by a newer install, or reset on the server host) is refused with 409 (and marks the machine); it is never reactivated. A machine that had a key and now has only revoked ones (state `revoked`) cannot register any new key with its credential either: that is a 409 and marks the machine too. A marked machine rejoins through a new install command (`POST /api/machines/install-command`, whose join code replaces its keys and clears the mark), or, for the server host, through `POST /api/machines/{machine_id}/bootstrap-here`, which joins with a join code the same way.\n- A machine that has never had a key (an upgraded machine) registers its first one here; that also clears a mark left by presenting a key another identity holds.\n- Every 409 carries the same message, which never says which case it was or who holds a key.\n- 503 while the server has no identity key loaded.",
+        "operationId": "handle_register_machine_channel_key_api_machines_channel_key_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelKeyRegisterDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelKeyRegisterResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Register the CALLER's own machine channel key and learn the server's identity key. One key per machine; a second, different key is refused and flagged.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel": {
+      "get": {
+        "description": "- The encrypted channel's entry: upgrades to a WebSocket (binary messages) and runs TLS 1.3 inside it; an offer of an older TLS version fails the handshake.\n- The server presents its identity key (the `server_public_key` answered by `POST /api/machines/channel-key`). The client must present a registered, active client key; the handshake compares the whole public key. An unregistered or revoked key fails the handshake; a key revoked while a connection is open is refused with 403 at that connection's next request (deleting a machine also closes the connections its key opened). A key the server cannot look up just then (its database read failed) does not fail the handshake, which would read as a refusal: every request inside answers 503 until the lookup succeeds.\n- Inside the TLS session the client speaks ordinary HTTP/1.1: each request is served by the same API as a direct request, with the same bearer credentials and the same authorization; responses stream as they are written (an event stream arrives event by event).\n- PUBLIC at the HTTP layer: the client key inside the TLS handshake is the gate. A plain (non-WebSocket) request is answered 426 with `Upgrade: websocket`.\n- An upgrade whose WebSocket handshake headers are malformed is refused by the WebSocket library with a plain-text body, not the error envelope: 426 with `Upgrade: websocket` when `Connection` lacks `Upgrade`; 426 without an `Upgrade` header when the request is HTTP/1.0; 400 when `Sec-WebSocket-Version` is not 13 or `Sec-WebSocket-Key` is missing or malformed.\n- A request already inside the channel cannot open the channel again (400).\n- 503 while the server has no identity key loaded.",
+        "operationId": "handle_channel_api_channel_get",
+        "responses": {
+          "101": {
+            "description": "Switching Protocols: the WebSocket carrying TLS 1.3 is open."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Open the encrypted channel: a WebSocket carrying TLS 1.3 with mutual key authentication; HTTP requests inside it reach the same API.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
     "/api/machines/claim": {
       "post": {
         "description": "Exchange a one-time claim code for the machine's exec-token (``POST /api/machines/claim``).\n\nThe onboard / boot-command responses no longer template the machine's long-lived exec-token into the copy-paste one-liner; they mint a short-lived (600 s), SINGLE-USE claim code instead and the served ``install.sh?code=`` script calls this endpoint to redeem it. On a valid, unexpired, unused code the response carries a freshly minted exec-token (``scope=\"agent\"``, ``sub=machine_id``, ``exp = iat + auth.warden_credential_lifetime_secs`` — the same mint every warden install path performs) plus ``expires_in`` = that same lifetime and the ``machine_id`` the token is bound to. Redemption CONSUMES the code atomically: a second call with the same code — or any invalid/expired code — is a flat 401 with no hint which it was (no guessing oracle).\n\nAuth: PUBLIC — the code IS the credential (possession proves the caller holds a boot command the owner just minted). Codes live in memory only (TTL 600 s); a server restart voids them, which reads as expiry.",
@@ -18901,6 +19618,680 @@
         }
       }
     },
+    "/api/machines/install-command": {
+      "post": {
+        "description": "- Owner only, and not an MCP tool: the join code inside the command is the Owner's permission for a machine to join, so no AI member (admin agents included) may mint one.\n- While enforce mode is on the request must itself arrive through the encrypted channel (409 otherwise).\n- Body: exactly one of `display_name` (creates a new machine, as `POST /api/machines` does) or `machine_id` (reinstall an existing machine; a standing uninstall order is cleared).\n- Answers a one-line shell command that first installs tmux when it is missing (with Homebrew or apt-get, as install.sh does) and stops before downloading anything if tmux or curl is still missing, then downloads the warden binary for the machine's platform from the public binary endpoint, refuses to run it unless its SHA-256 equals the hash embedded in the command, then runs `ocwarden install --base … --server-key … --join-code …`. `server_key_sha256` is the SHA-256 of the station's full channel identity key (DER SubjectPublicKeyInfo); the warden compares it with the key the station presents before it sends the join code. `warden_sha256` maps `os-arch` to the full SHA-256 of the embedded warden binary.\n- The join code is single use and expires after `expires_in` seconds (600). It is redeemed only by `POST /api/machines/channel-join` inside the channel; the older `POST /api/machines/claim` does not accept it. Codes live in memory; a restart voids them.\n- 503 when the station has no channel identity key loaded or carries no warden binary.",
+        "operationId": "handle_machine_install_command_api_machines_install_command_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineInstallCommandDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineInstallCommandResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Mint a new-machine install command pinning the station key and warden hashes, with a single-use join code (owner only).",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/machines/channel-join": {
+      "post": {
+        "description": "- Reachable ONLY inside a join connection of the encrypted channel: a TLS 1.3 session inside the `/api/channel` WebSocket that negotiated the ALPN protocol `officraft-join/1`. Only there may the client present a key the station does not know yet, and such a connection can reach nothing but this route. A direct request, or one on an ordinary channel connection, is refused with 409; while enforce mode is on, a direct request is refused earlier with 403 `channel_required`.\n- PUBLIC at the HTTP layer: the single-use join code from `POST /api/machines/install-command` is the gate. Unknown, expired and already used codes get one 401 message.\n- Registers the client key the TLS handshake proved as the machine's only active channel key. Every earlier key of that machine is revoked and its two-keys conflict mark is cleared: the join code is the Owner's explicit decision to (re)install it.\n- Answers a fresh machine (warden) credential, the same mint as `POST /api/machines/claim`.",
+        "operationId": "handle_channel_join_api_machines_channel_join_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelJoinDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineClaimResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Join a new or reinstalled machine with a single-use join code, registering the key its channel TLS handshake proved.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+      "/api/channel/machine-credential": {
+        "post": {
+          "description": "- Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.\n- Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.\n- Answers a fresh machine (warden) credential for that machine: same claims and lifetime as `POST /api/machines/renew-credential`. Takes no body; the machine is the channel peer, never a parameter.",
+          "operationId": "handle_channel_machine_credential_api_channel_machine_credential_post",
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineClaimResultDTO"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "4XX": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                  }
+                }
+              },
+              "description": "Client error (unified error envelope)."
+            },
+            "5XX": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                  }
+                }
+              },
+              "description": "Server error (unified error envelope)."
+            }
+          },
+          "summary": "Issue a fresh machine credential to the machine proved by the encrypted channel's client key (no bearer).",
+          "x-mcp": {
+            "include": false
+          }
+        }
+      },
+      "/api/channel/member-credential": {
+        "post": {
+          "description": "- Reachable ONLY through the encrypted channel, and authenticated by the channel itself, not by a bearer credential: the caller is the machine whose registered, ACTIVE machine key the TLS handshake proved. A direct request is refused with 409 (403 `channel_required` while enforce mode is on); a browser key, a revoked key, or a machine marked as having had two keys try to register is refused with 403.\n- Exists so a joined machine recovers by itself after enforce mode rotated the signing key and every earlier credential stopped verifying.\n- Answers a fresh credential for `member_id`, with the same claims and lifetime as the start command carries, only when that member is on the roster, wanted online or being stopped and not yet done (a graceful stop that nothing has collected since it was asked for: a stopped report left on the member from an earlier stop does not count; a force-stopped member is not), and placed on the calling machine (its warden target or its last confirmed session is that machine); otherwise 403. Used by the warden's local entry to keep members that were already running when enforce mode was turned on, including one stopped before it got a fresh credential, which needs one to report that it stopped.",
+          "operationId": "handle_channel_member_credential_api_channel_member_credential_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelMemberCredentialDTO"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChannelMemberCredentialResultDTO"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                  }
+                }
+              },
+              "description": "Validation error (unified error envelope)."
+            },
+            "4XX": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                  }
+                }
+              },
+              "description": "Client error (unified error envelope)."
+            },
+            "5XX": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                  }
+                }
+              },
+              "description": "Server error (unified error envelope)."
+            }
+          },
+          "summary": "Issue a fresh credential for a member running on the machine proved by the encrypted channel's client key (no bearer).",
+          "x-mcp": {
+            "include": false
+          }
+        }
+      },
+    "/api/channel/status": {
+      "get": {
+        "description": "- Owner and admin agents can read it.\n- `migration_complete` is what `POST /api/channel/enforce` requires: every machine whose warden has connected to this station has an active channel key and no conflict mark, and no machine is `revoked`, and no online member is on the old direct connection. Members being stopped do not count, nor do browsers: a browser joins when the Owner signs in again.\n- `unmigrated_machines` and `unmigrated_members` list what keeps it false.",
+        "operationId": "handle_channel_status_api_channel_status_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelStatusDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Encrypted channel status: enforce mode, whether everything has moved to the channel and what has not, machine join states.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/migration/ask-assistant": {
+      "post": {
+        "description": "- Owner only, not an MCP tool.\n- While the migration is not complete (`GET /api/channel/status`), sends the assistant (`mira`) one system chat message naming the members still on the old direct connection (to refocus) and the machines that have not joined (for the Owner to reinstall or delete), and asking her to tell the Owner when everything is done. Answers `outcome` `sent`.\n- With the same members and machines still left as in the last message it sent, it sends nothing and answers `already_sent`. That memory is this server process's: after a restart the next call sends again.\n- When the migration is complete it sends nothing and answers `not_needed`.\n- 409 when there is no assistant on the roster to ask.",
+        "operationId": "handle_channel_migration_ask_assistant_api_channel_migration_ask_assistant_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelMigrationAskResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Ask the assistant to help finish the move to the encrypted channel (owner only).",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/enforce": {
+      "post": {
+        "description": "- Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.\n- Turns enforce mode ON. A station set up by this version's first-run activation turns it on by itself when its first browser, once joined, presents its key again through the channel (`POST /api/channel/browser-key`). There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.\n- Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.\n- Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. Also 409 within two minutes after the server started while a member whose desired state is online has not been seen since the start (which transport a member uses is known only once the running server has seen it); the message names those members. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.\n- Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.\n- From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).\n- Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.\n- Calling it again while on (or `ocserverd channel-enforce on` on the host) changes nothing: the signing key is not rotated and no session stops verifying, so the answer carries no `token`. This also holds for a call whose credential was checked just before another call (or the first browser's registration) turned enforce mode on: it gets no `token`, and the credential it was sent with has stopped verifying, so that browser has to sign in again. To make every credential stop verifying again, run `ocserverd channel-enforce off` and then `on` on the host. A running server follows the host command within seconds, without a restart.",
+        "operationId": "handle_channel_enforce_api_channel_enforce_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelEnforceResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Turn encrypted-channel enforce mode on (owner only; off only on the server host). Invalidates every previously issued credential.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/join/start": {
+      "post": {
+        "description": "- Public, and one of the two entries a direct request may reach in enforce mode. Only while enforce mode is on: with it off the console signs in with the password and registers its key (`POST /api/channel/browser-key`) instead, and both steps answer 409 at once. Step 1 of the password join for a browser that has not joined (OPAQUE, `bytemare/opaque` default configuration with the context `officraft-join-v1`).\n- Body: `ke1`, base64 of the OPAQUE KE1 the browser made from the password (the password itself is never sent).\n- Answers `join_id` (valid 2 minutes, single use), `ke2` and `server_public_key` (DER SubjectPublicKeyInfo, the key to pin), all base64.\n- A request that parses, while the OPAQUE record exists, takes a slot in the join throttle (its own pool of 2, separate from the login pool) and waits the refusal floor: a wrong password is found out by the browser, so the attempt itself is what costs. `finish` uses the same pool.\n- 409 while enforce mode is off, and while no usable OPAQUE record exists (the Owner has not signed in with the password since upgrading, the password was changed on the server host since, or the record was made under other OPAQUE settings); 503 when the channel's identity key or the OPAQUE key material did not load. These answer at once, before a throttle slot. A password join checks the password and the second factor, but it is not the same as a sign-in: the browser itself learns whether the password was right (it cannot open KE2 otherwise) without sending `finish`. So every start that answers a `join_id` is counted in server memory as an unfinished join the moment it answers, and a `finish` for that `join_id` whose KE3 proves the password takes it back (a wrong second factor after that is reported the way a sign-in with the right password and a wrong code is, not as an unfinished join); an unknown, expired or reused `join_id` takes nothing back. When the unfinished joins not yet reported reach 5 within 15 minutes or 20 within 24 hours, the assistant gets one system chat message naming which of the two was reached and the count. At most one goes out every 15 minutes, and joins counted meanwhile are added to the next one: if the joins not yet reported reach either threshold before the 15 minutes are up, they are judged again when the 15 minutes are up, whether or not another join comes, on those still unfinished then: it goes out if they reach either threshold in a window ending at any minute of those 15 minutes or at that moment, naming the count in the earliest such window. Joins completed since no longer count, and later joins do not push earlier ones out of the judgment. If they reach neither, nothing goes out then, and it goes out with the first unfinished join that brings them to either threshold. The message also gives the minute (UTC) at which the first and the last of the joins it counts were started. Guessing slower than both thresholds is never reported. The count is kept in fixed memory (one counter per minute over 24 hours) and starts over when the server restarts. Nothing is locked and the throttle is unchanged.",
+        "operationId": "handle_channel_join_start_api_channel_join_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelJoinStartDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelJoinStartResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Password join, step 1: OPAQUE KE1 in, KE2 out.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/join/finish": {
+      "post": {
+        "description": "- Public, and one of the two entries a direct request may reach in enforce mode. Step 2 of the password join; 409 at once while enforce mode is off.\n- Body: `join_id`, `ke3` (base64 OPAQUE KE3) and `sealed` (base64 AES-256-GCM under a key derived from the OPAQUE session secret and a hash of KE1, KE2 and the server public key) holding the 2FA code, a label and the browser's public key.\n- On success the browser key is stored with status `active` and the browser is signed in: the answer `sealed` holds the key id, the status, the server identity public key (the same as in the start answer; the browser fails the join otherwise), `token`, a fresh owner token, and `expires_in`, its lifetime in seconds. Only that browser can open it.\n- Any failure (wrong password, altered message, wrong or missing 2FA code, expired or reused `join_id`) is the same 401 after the refusal floor. A key that cannot be a browser key is a 422. A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409; a browser key that is already registered and active is accepted again (200, same key id).\n- After a success the assistant gets one system chat message saying a browser joined by password, with the time, the key's label and id, and what to do if it was not the Owner; with no assistant on the roster nothing is sent, and a failure to send never fails the join.",
+        "operationId": "handle_channel_join_finish_api_channel_join_finish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelJoinFinishDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelJoinFinishResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key and owner token out.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/join/passkey/start": {
+      "post": {
+        "description": "- Public, but reachable ONLY inside a join connection of the encrypted channel (TLS 1.3 inside the `/api/channel` WebSocket, the client offering nothing but ALPN `officraft-join/1`, as `POST /api/machines/channel-join`). The browser key is the one that TLS handshake proved, never a body field. A request on any other connection is a 409 (while enforce mode is on, a direct one is the gate's 403 `channel_required` first).\n- Step 1 of the passkey join for a browser that has not joined. Only while enforce mode is on: with it off the console signs in and registers its key instead, and both steps answer 409 at once. 503 while the channel identity key is not loaded. 400 when the request's host cannot carry a passkey (same rules and messages as `/api/auth/passkey-login/begin`). 401 `auth not configured` while the server has no signing secret. 422 when the handshake key cannot be a browser key (Ed25519 or ECDSA). Takes no request body.\n- Answers `join_id` (single use, `expires_in` seconds, 300), `nonce`, `server_public_key` and `options`. `options.challenge` is SHA-256(\"officraft-passkey-join-v1\" || len(nonce) || nonce || len(server key) || server key || len(browser key) || browser key), each length a 4-byte big-endian count and each key its DER SubjectPublicKeyInfo. The browser recomputes it from the key it holds and the server key the handshake presented, and refuses the join on a mismatch: an authenticator signs whatever challenge it is handed.\n- The answer is the same whether or not a passkey is registered (`allowCredentials` is empty). It takes no throttle slot: it does no credential work. Passkey join ceremonies in flight are capped server-wide on their own, the oldest dropped first, so they never push out a passkey sign-in ceremony.\n- The passkey join does not need the OPAQUE record that the password join needs.",
+        "operationId": "handle_channel_passkey_join_start_api_channel_join_passkey_start_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPasskeyJoinStartResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Passkey join, step 1: WebAuthn request options bound to this browser's key and the server key.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/join/passkey/finish": {
+      "post": {
+        "description": "- Public, but reachable ONLY inside a join connection of the encrypted channel, as `start`; 409 on any other connection, and 409 at once while enforce mode is off.\n- Body: `join_id`, `credential` (the `PublicKeyCredential` `.toJSON()` from `navigator.credentials.get()` for the start answer's `options`) and an optional `label`.\n- No password and no TOTP code: a registered owner passkey for this host, with user verification, is the whole gate, as for `/api/auth/passkey-login/finish`.\n- On success the handshake key is stored as an `active` browser key and the answer carries `key_id`, `status`, `server_public_key`, `token` (a fresh owner token, lifetime `auth.owner_token_ttl`) and `expires_in`. It travels only inside the join connection's TLS. A browser key that is already registered and active is accepted again (200, same key id). Then the assistant gets one system chat message saying a browser joined by passkey, with the time, the key's label and id, and what to do if it was not the Owner; with no assistant on the roster nothing is sent, and a failure to send never fails the join.\n- Every refusal (unknown, expired, used or other-purpose `join_id`, a handshake key other than the one `start` bound, the server key changed since `start`, another host or port, not the owner's user handle, unknown passkey, bad signature, signature counter gone backwards) is the same 401 after the refusal floor, in the join throttle pool (2, shared with the password join; 429 while it is full). A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409. A refusal never raises the password-exposed alert and is not counted as an unfinished password join.",
+        "operationId": "handle_channel_passkey_join_finish_api_channel_join_passkey_finish_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelPasskeyJoinFinishDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelPasskeyJoinResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Passkey join, step 2: the assertion in; the browser key registered and an owner token out, inside the join connection.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
+    "/api/channel/browser-key": {
+      "post": {
+        "description": "- Owner only, not an MCP tool: registers THIS browser's channel client key after an ordinary owner login (the browser analogue of the machine auto-join).\n- Body: `public_key`, base64 (standard alphabet) of the browser key's DER SubjectPublicKeyInfo (Ed25519 or ECDSA); optional `label` (the console sends its user agent).\n- The key is stored with kind `browser`, status `active`. Presenting a key that is already registered and active is idempotent (200, same key id); a revoked key or a key held by a machine is refused with 409.\n- Answers the server's identity public key and its fingerprint so the browser can pin it.\n- On a station set up by this version's first-run activation (`POST /api/auth/activate`), the first registration that arrives through the encrypted channel opened with the very key it registers, and finds the migration complete (see `GET /api/channel/status`), also turns enforce mode on, once: the response then carries `enforce` true and `token`, a fresh owner token, because every credential issued before, the caller's included, has stopped verifying (as with `POST /api/channel/enforce`). A registration on a direct connection never turns it on and never carries `token`, so that token is never readable by whatever relays a direct connection: the console registers its key directly, and once its requests go through the channel presents it again there while `auto_enforce_pending` is true. From then on this browser must send its requests through the channel. Within two minutes after the server started it also waits for members that should be online and have not been seen since (as `POST /api/channel/enforce` does). A station upgraded from an earlier version, one where enforce mode was turned on before, or one where `ocserverd channel-enforce off` was run, never turns it on here. The password join (`POST /api/channel/join/finish`) never turns it on.",
+        "operationId": "handle_register_browser_channel_key_api_channel_browser_key_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelKeyRegisterDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChannelBrowserKeyResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Validation error (unified error envelope)."
+          },
+          "4XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Client error (unified error envelope)."
+          },
+          "5XX": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelopeDTO"
+                }
+              }
+            },
+            "description": "Server error (unified error envelope)."
+          }
+        },
+        "summary": "Register this browser's channel client key (owner login) and learn the server's identity key.",
+        "x-mcp": {
+          "include": false
+        }
+      }
+    },
     "/api/machines/{machine_id}": {
       "patch": {
         "description": "- Sets the display name only; the machine id never changes, so views grouped by id do not shift.\n- PATCH semantics: omitted fields untouched; the display name is overwritten each call.\n- A blank `display_name` is a 422.\n- Any non-empty machine id can be aliased; it need not be registered first.",
@@ -18982,7 +20373,7 @@
     },
     "/api/machines/{machine_id}/boot-command": {
       "get": {
-        "description": "Re-fetch a machine's boot command anytime (``GET\n/api/machines/{machine_id}/boot-command``).\n\nThe onboard result is shown once; an owner must be able to get the copy-paste\ninstaller for an existing machine again later (Seth: \"I can get the machine\nboot command anytime\") without re-onboarding (which would mint a NEW machine).\nResolves the ACTIVE warden member whose id IS ``machine_id`` (404 otherwise),\nRE-MINTS a fresh exec-token (``exp = iat +\nauth.warden_credential_lifetime_secs``; ``expires_in`` is that same lifetime),\nand rebuilds the one-liner via the shared ``_build_boot_command``.\n\nGovernance: the SAME ``requires=\"admin_agent\"`` route choke onboard uses. Route\nis GATED + ``mcp_exclude`` — it mints a credential (an exec-token), so it is a\nmint seam, not an agent tool.",
+        "description": "Re-fetch a machine's boot command anytime (``GET\n/api/machines/{machine_id}/boot-command``).\n\nThe onboard result is shown once; an owner must be able to get the copy-paste\ninstaller for an existing machine again later (Seth: \"I can get the machine\nboot command anytime\") without re-onboarding (which would mint a NEW machine).\nResolves the ACTIVE warden member whose id IS ``machine_id`` (404 otherwise),\nRE-MINTS a fresh exec-token (``exp = iat +\nauth.warden_credential_lifetime_secs``; ``expires_in`` is that same lifetime),\nand rebuilds the one-liner via the shared ``_build_boot_command``.\n\nGovernance: the SAME ``requires=\"admin_agent\"`` route choke onboard uses. Route\nis GATED + ``mcp_exclude`` — it mints a credential (an exec-token), so it is a\nmint seam, not an agent tool. While enforce mode is on it is refused with 409: its install.sh is not reachable then and runs unverified downloads; use ``POST /api/machines/install-command``.",
         "operationId": "handle_machine_boot_command_api_machines__machine_id__boot_command_get",
         "parameters": [
           {
@@ -19045,7 +20436,7 @@
     },
     "/api/machines/{machine_id}/bootstrap-here": {
       "post": {
-        "description": "Bootstrap on server: install a machine's warden ON THE SERVER HOST in one\nclick (``POST /api/machines/{machine_id}/bootstrap-here``).\n\nThe common case is that the officraft server RUNS ON the machine being\nprovisioned, so instead of copy-pasting the boot command into a shell the owner\nclicks once and the server installs the warden locally. It resolves the ACTIVE\nwarden member (404 otherwise), re-mints a fresh exec-token (carrying ``exp = iat +\nauth.warden_credential_lifetime_secs``, like every other warden install path),\nresolves the ocwarden binary the SAME way ``handle_warden_binary`` does\n(503 if absent), and runs ``<ocwarden> install`` as a subprocess.\n\nGovernance: ``requires=\"admin_agent\"`` — the SAME admin choke onboard uses\n(T-6020, owner ruling 2026-07-26: installing the warden on the server host is\noffice operations the admin 助理 runs). Still a privileged local action, so it\nstays closed to every PLAIN agent and to wardens (flat 403 before any resolve).\n\nSECURITY: the subprocess uses an argv list (``[bin, \"install\"]``), NEVER a shell\nstring — zero command-injection surface. The token/base/id ride in ``env`` (a\nCOPY of ``os.environ`` so PATH/HOME are inherited — the warden installs into the\nserver user's ~/.officraft, which is the point). The runner is INJECTABLE via\n``app.state.bootstrap_runner`` so tests never launch a real installer.\n\nNon-zero exit is NOT raised: the one-warden guard in ocwarden refusing (exit 1)\nis a legitimate outcome — ``ok=false`` with the guard message surfaced in ``log``\nso the FE shows the reason. A timeout is a clear error, not a hang.",
+        "description": "Bootstrap on server: install a machine's warden ON THE SERVER HOST in one\nclick (``POST /api/machines/{machine_id}/bootstrap-here``).\n\nThe common case is that the officraft server RUNS ON the machine being\nprovisioned, so instead of copy-pasting the boot command into a shell the owner\nclicks once and the server installs the warden locally. It resolves the ACTIVE\nwarden member (404 otherwise), re-mints a fresh exec-token (carrying ``exp = iat +\nauth.warden_credential_lifetime_secs``, like every other warden install path),\nresolves the ocwarden binary the SAME way ``handle_warden_binary`` does\n(503 if absent), and runs ``<ocwarden> install`` as a subprocess.\n\nWhen the server's encrypted-channel identity key is loaded, it mints no\nexec-token: it mints a one-time join code for this machine (the kind a new\ninstall command carries) and runs ``<ocwarden> install --force --base <this\nserver's own address> --server-key <SHA-256 of its identity key>``, with the code\nin the child's environment as ``OC_JOIN_CODE``. The warden joins the encrypted\nchannel before it installs and takes its credential from that join, so this\nworks with enforce mode on, and, like a new install command, it replaces any\nearlier channel key of this machine and clears its red mark. The code stays on\nthe server host: it rides in the child's environment, never its arguments\n(another account on the host can read a process's arguments), and the join\nruns inside the channel. Without the identity key it installs with a fresh\nexec-token as described above.\n\nGovernance: ``requires=\"admin_agent\"`` — the SAME admin choke onboard uses\n(T-6020, owner ruling 2026-07-26: installing the warden on the server host is\noffice operations the admin 助理 runs). Still a privileged local action, so it\nstays closed to every PLAIN agent and to wardens (flat 403 before any resolve).\n\nSECURITY: the subprocess uses an argv list (``[bin, \"install\"]``), NEVER a shell\nstring — zero command-injection surface. On the exec-token path the token/base/id ride in ``env`` (a\nCOPY of ``os.environ`` so PATH/HOME are inherited — the warden installs into the\nserver user's ~/.officraft, which is the point). The runner is INJECTABLE via\n``app.state.bootstrap_runner`` so tests never launch a real installer.\n\nNon-zero exit is NOT raised: the one-warden guard in ocwarden refusing (exit 1)\nis a legitimate outcome — ``ok=false`` with the guard message surfaced in ``log``\nso the FE shows the reason. A timeout is a clear error, not a hang.",
         "operationId": "handle_bootstrap_here_api_machines__machine_id__bootstrap_here_post",
         "parameters": [
           {
@@ -19627,7 +21018,7 @@
     },
     "/api/machines/{member_id}": {
       "delete": {
-        "description": "- Removes the machine from the roster only; it does NOT uninstall the daemon on the host.\n- Soft delete, but the credential is revoked at once, permanent tokens included.\n- It returns no teardown command; run uninstall first if you want the daemon gone.\n- Admin only. A non-machine member is a 409 — use dismiss for those.\n- The server's own machine can never be deleted (409).",
+        "description": "- Removes the machine from the roster only; it does NOT uninstall the daemon on the host.\n- Soft delete, but the credential is revoked at once, permanent tokens included.\n- Its encrypted channel client keys are revoked in the same transaction; a refused delete (409) leaves them as they were. Its open connections end at once: the event streams of its warden and of any member whose credential names it, and every encrypted-channel connection its key opened. The machine does not come back under this id: add it again (`POST /api/machines`) and install it with the new id's install command.\n- It returns no teardown command; run uninstall first if you want the daemon gone.\n- Admin only. A non-machine member is a 409 — use dismiss for those.\n- The server's own machine can never be deleted (409).",
         "operationId": "handle_delete_machine_api_machines__member_id__delete",
         "parameters": [
           {

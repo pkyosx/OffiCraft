@@ -5,6 +5,7 @@
 
 import { OWNER_ID } from "./ownerUnread";
 import { isSyntheticSender } from "./syntheticSender";
+import { WORKER_AUTH_PARAM } from "../channel/channelCredential";
 
 /** Where a selected passage is. All optional: drafts stored before these
  * existed, and passages that could not be placed, carry none.
@@ -179,8 +180,9 @@ function linkTarget(src: string): string {
 }
 
 /** A rendered image's address as the document wrote it: host-less when it is
- * same-origin, and without the `?token=` the page added to load it — the
- * address goes into a chat message, the owner's credential must not. */
+ * same-origin, and without the `?token=` (or the channel worker's credential
+ * marker) the page added to load it — the address goes into a chat message,
+ * the owner's credential must not. */
 export function imageCommentSrc(rendered: string): string {
   let u: URL;
   try {
@@ -190,6 +192,7 @@ export function imageCommentSrc(rendered: string): string {
   }
   if (u.origin !== window.location.origin) return rendered;
   u.searchParams.delete("token");
+  u.searchParams.delete(WORKER_AUTH_PARAM);
   return `${u.pathname}${u.search}${u.hash}`;
 }
 

@@ -153,6 +153,8 @@ build-go:
 	  echo "[build-go] go build $$dir"; \
 	  (cd "$$dir" && "$$GO" build -o "$$binary" .); \
 	done; \
+	echo "[build-go] go build frontend/channelwasm (js/wasm)"; \
+	(cd frontend/channelwasm && GOOS=js GOARCH=wasm "$$GO" build -o /dev/null .); \
 	$(DONE)
 
 # A host's own build, vet and test see only its own GOOS/GOARCH, so a file that
@@ -177,6 +179,9 @@ build-go-cross:
 	      "$$GO" build ./... && "$$GO" vet ./... && "$$GO" test -count=1 -c -o "$$out/" ./...); \
 	  done; \
 	done; \
+	echo "[build-go-cross] frontend/channelwasm js/wasm"; \
+	(cd frontend/channelwasm && export GOOS=js GOARCH=wasm && \
+	  "$$GO" build ./... && "$$GO" vet ./... && "$$GO" test -count=1 -c -o "$$out/" ./...); \
 	$(DONE)
 
 # npm ci is its own target because five other targets need node_modules and none
@@ -295,7 +300,7 @@ lint-go-naming:
 lint-go-fmt:
 	@$(P) \
 	GOFMT="$$(oc_gofmt)"; \
-	for gomod in cli/*/go.mod server/*/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod frontend/channelwasm/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  echo "[lint-go-fmt] $$dir"; \
@@ -320,6 +325,8 @@ lint-go-vet:
 	  echo "[lint-go-vet] $$dir"; \
 	  (cd "$$dir" && "$$GO" vet ./...); \
 	done; \
+	echo "[lint-go-vet] frontend/channelwasm (host, then js/wasm: main is js && wasm only)"; \
+	(cd frontend/channelwasm && "$$GO" vet ./... && GOOS=js GOARCH=wasm "$$GO" vet ./...); \
 	$(DONE)
 
 # Client-payload contract gate (T-9c8d). It had a selftest that planted one
@@ -695,7 +702,7 @@ test-go: build-embed-assets
 	limit_s="$$(dur_s "$(GO_TEST_TIMEOUT)" GO_TEST_TIMEOUT)"; \
 	warn_s="$$(dur_s "$(GO_TEST_TOTAL_WARN)" GO_TEST_TOTAL_WARN)"; \
 	total=0; \
-	for gomod in cli/*/go.mod server/*/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod frontend/channelwasm/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  echo "[test-go] go test -count=1 -timeout $(GO_TEST_TIMEOUT) $$dir"; \

@@ -829,6 +829,18 @@ export function ShieldIcon({ size = 16, className }: IconProps) {
   );
 }
 
+/** Server glyph (lucide "server"): a machine, beside a member's person glyph. */
+export function ServerIcon({ size = 16, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
+      <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+      <line x1="6" x2="6.01" y1="6" y2="6" />
+      <line x1="6" x2="6.01" y1="18" y2="18" />
+    </svg>
+  );
+}
+
 export function FlagIcon({ size = 16, className }: IconProps) {
   return (
     <svg {...base(size)} className={className}>

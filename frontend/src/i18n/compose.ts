@@ -238,6 +238,10 @@ export interface Messages {
   docOverCap: (size: number, cap: number) => string;
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
+  // ── account security › encrypted channel ──
+  channelAskAssistant: (assistant: string) => string;
+  channelAskSent: (assistant: string) => string;
+  channelAskAlreadySent: (assistant: string) => string;
   // ── diff ──
   diffTooLarge: (lines: number) => string;
 }
@@ -282,6 +286,7 @@ export function makeMessages(t: Dict, language: Lang): Messages {
   const set = t.settings;
   const prof = t.profile;
   const diff = t.diff;
+  const ch = t.channel;
   // The list separator between two codes: a join, not vocabulary.
   const listSep = language === "zh" ? "、" : ", ";
   const num = (n: number) => n.toLocaleString("en-US");
@@ -848,6 +853,9 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
+    channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
+    channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
+    channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,
   };
   return messages;
 }

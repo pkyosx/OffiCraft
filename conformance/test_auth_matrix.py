@@ -304,6 +304,16 @@ def _check_matrix_owner_avatar_delete(
     )
 
 
+_CONF_CHANNEL_KEY = (
+    "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaxfR8uEsQkf4vOblY6RA8ncDfYEt6zOg9KE5RdiYwpZP40Li"
+    "/hp/m47n60p8D54WK84zV2sxXs7LtkBoN79R9Q=="
+)
+_CONF_BROWSER_CHANNEL_KEY = (
+    "MCowBQYDK2VwAyEA"
+    "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="
+)
+
+
 def _check_renewed_credential(
     ctx: Ctx, identity: str, response: httpx.Response
 ) -> None:
@@ -1387,6 +1397,39 @@ MATRIX: dict[str, Route] = {
         requires="machine",
         check=_check_credential_policy,
     ),
+    # Auto-join for an upgraded machine: same floor and same handler-side
+    # warden-only refusal as renew-credential, so the non-machine 403s are
+    # semantic. The key is the P-256 generator point (a public constant, not a
+    # secret); re-presenting it is idempotent, so the warden cell stays 200.
+    "POST /api/machines/channel-key": Route(
+        requires="machine",
+        body={"public_key": _CONF_CHANNEL_KEY, "label": "conformance"},
+        overrides={
+            "owner": 403,
+            "admin_agent": 403,
+            "agent_self": 403,
+            "agent_other": 403,
+        },
+    ),
+    # Owner only (MCP-excluded): the join code it mints lets a machine join the
+    # encrypted channel. Enforce is off in the harness, so the owner's direct
+    # request is the 200; the under-enforce refusal is in api_machine_join_test.go.
+    "POST /api/machines/install-command": Route(
+        requires="owner", body={"display_name": "conformance install-command"},
+    ),
+    "GET /api/channel/status": Route(requires="admin_agent"),
+    # The key is the RFC 8032 test-vector Ed25519 public key (a published
+    # constant); re-presenting an active browser key is idempotent, so the
+    # owner cell stays 200 however often the row runs.
+    "POST /api/channel/browser-key": Route(
+        requires="owner",
+        body={"public_key": _CONF_BROWSER_CHANNEL_KEY, "label": "conformance"},
+    ),
+    # Owner personal security (MCP-excluded). The owner face is a DIRECT request,
+    # which the handler refuses 409 — see DEGRADED: turning it on for real would
+    # revoke every credential this harness holds.
+    "POST /api/channel/enforce": Route(requires="owner", overrides={"owner": 409}),
+    "POST /api/channel/migration/ask-assistant": Route(requires="owner"),
     "POST /api/machines/{machine_id}/bootstrap-here": Route(
         # DEGRADED positive faces: unknown machine id → 404 (resolve runs
         # AFTER the admin_agent choke, BEFORE the host subprocess) — never
@@ -2409,6 +2452,12 @@ DEGRADED: dict[str, str] = {
         "a WebAuthn authenticator. The ceremony is pinned in the server unit "
         "tests (api_auth_passkey_test.go)."
     ),
+    "POST /api/channel/enforce": (
+        "owner face is a direct (non-channel) request, refused 409 by design: a "
+        "real switch-on revokes every credential this harness holds. The switch, "
+        "the key rotation and the direct-request refusal are pinned in the server "
+        "unit tests (channel_enforce_test.go)."
+    ),
     "DELETE /api/auth/passkeys/{passkey_id}": (
         "owner face probed with an unknown passkey id (404): registering one "
         "needs a WebAuthn authenticator. The delete and its effect on sign-in "
@@ -2640,6 +2689,29 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # unknown/absent token, disabled endpoint — answers the same 200 so it never
     # leaks endpoint existence. The anonymous face (no ?t=) is that silent 200.
     "POST /in": ("/in", 200),
+    # the channel entry is a WebSocket upgrade; a plain GET is refused 426.
+    # The TLS-inside-WebSocket behaviour is pinned in the Go tests
+    # (channel_gateway_test.go): a black-box client would need WebSocket
+    # framing and TLS over it, which httpx does not do.
+    "GET /api/channel": ("/api/channel", 426),
+    # Password join (OPAQUE): an empty body is a 422 before any OPAQUE work. The
+    # protocol is pinned in the Go tests (channel_join_test.go).
+    "POST /api/channel/join/start": ("/api/channel/join/start", 422),
+    "POST /api/channel/join/finish": ("/api/channel/join/finish", 422),
+    # credential issue authenticated by the channel's client key, not a bearer:
+    # a direct request is refused 409 whatever it carries. The channel-side
+    # faces are pinned in channel_credentials_test.go.
+    "POST /api/channel/machine-credential": ("/api/channel/machine-credential", 409),
+    "POST /api/channel/member-credential": ("/api/channel/member-credential", 409),
+    # join-code redemption is only accepted inside a join connection of the
+    # channel (TLS ALPN officraft-join/1); a direct request is 409 whatever it
+    # carries. The channel-side faces are pinned in api_machine_join_test.go.
+    "POST /api/machines/channel-join": ("/api/machines/channel-join", 409),
+    # passkey join: only inside a join connection of the channel, like
+    # channel-join; a direct request is 409 before its body is read. The
+    # channel-side faces are pinned in channel_join_passkey_test.go.
+    "POST /api/channel/join/passkey/start": ("/api/channel/join/passkey/start", 409),
+    "POST /api/channel/join/passkey/finish": ("/api/channel/join/passkey/finish", 409),
 }
 
 

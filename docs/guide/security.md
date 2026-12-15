@@ -1,6 +1,6 @@
 # Protect your studio
 
-After reading this page, you can control who gets into the console, prepare before opening access from your phone or from outside, and know which keys and files you need to keep safe.
+After reading this page, you can control who gets into the console, prepare before opening access from your phone or from outside, know what the encrypted channel protects and what it does not, and know which keys and files you need to keep safe.
 
 Behind the console is your entire studio: members have wide permissions on your computer, and the Secret tab holds the account keys you have handed to members. So set up how you sign in to the console first, and only then think about connecting from outside.
 
@@ -10,7 +10,7 @@ Behind the console is your entire studio: members have wide permissions on your 
 
 By default, the console can only be opened on the computer OffiCraft is installed on; phones and other computers cannot connect directly. To use it from a phone or another computer, tell Mira "I want to reach the console from somewhere other than this computer". See [Use it on your phone](mobile.md).
 
-**Before forwarding is turned on, do these three things first:**
+**Before forwarding is turned on, do these first:**
 
 1. Make sure your sign-in password is hard to guess. Once outside access is open, other people can reach the sign-in page too.
 2. Turn on two-factor authentication. A passkey does not replace two-factor authentication: even with a passkey, you can still sign in with only the password.
@@ -56,6 +56,8 @@ After that, the sign-in page shows "Sign in with a passkey".
 
 **Each passkey only works on the address it was added on.** If you open the console at different addresses (for example the forwarded HTTPS address and `http://localhost:7755`), add a passkey on each address separately. Passkeys cannot be used when you open the console through an IP address such as `http://127.0.0.1:7755`; open it through the `localhost` address instead. Both addresses open the same studio.
 
+While encryption is enforced, a passkey also joins a new browser to the encrypted channel and signs it in (see "Joining a new browser while encryption is enforced"), so a passkey counts for as much as your password and two-factor code together there.
+
 If you lose a device, delete that device's passkey from the same list.
 
 For a description of the settings screen, see "Account security and sign-in" in [Interface reference](interface.md).
@@ -76,6 +78,8 @@ The values in the Secret tab, and the content of Secret reply cards that has not
 
 You only need to be careful when you copy a database backup to another computer (for example, when you change computers): backups do not include `vault.key`, so take `vault.key` along with them. Otherwise the existing secrets cannot be read and can only be deleted and created again. Leaving `vault.key` out of backups is deliberate: someone who gets hold of only a backup cannot decrypt the secrets inside it.
 
+Take `channel-identity.key` and `channel-opaque.key` from the same folder along too; backups do not include them either. `channel-identity.key` is the server's identity in the encrypted channel (the encrypted connection that machines and browsers use to reach the server): every machine and browser that has joined it remembers the server's public key and refuses a server with a different one. So once machines or browsers have joined, a server that starts without this file does not make a new one, and a server that finds it damaged never replaces it. It keeps the encrypted channel off for every machine and browser, including ones that have not joined yet, until the file is back in that folder and the server has been restarted (the server reads it only when it starts). `channel-opaque.key` lets a new browser join the encrypted channel with your password while encryption is enforced (the setting that makes the server accept only the encrypted channel); a server without it makes a new one when it starts, and joining with the password works again after your next password sign-in.
+
 For the steps to back up and restore the database, see "Backup and restore" in [Troubleshooting and FAQ](troubleshooting.md). For adding, editing, and deleting secrets, and how members fetch them, see [Give members your account keys (secrets)](secrets.md).
 
 ---
@@ -92,7 +96,159 @@ If you suspect a sign-in or a share link has leaked:
 
 **Removing cannot be undone and takes effect immediately**: every sign-in and share link signed with the old key stops working, and people holding those links are not notified. Machines that have not yet switched to the new key are disconnected immediately. So before removing, make sure every machine has come online.
 
+**After encryption has been enforced** (the setting that makes the server accept only its encrypted channel), these steps reach only what was signed since then. Enforcing encryption takes every older key off the card: sign-ins signed with them stop working at once, but share links made with them keep working, and those keys can no longer be seen or removed anywhere. A share link made before encryption was enforced therefore cannot be stopped from the console.
+
 For a description of the Signing keys card, see "Security settings" in [Settings](settings.md). For how long your browser login, member logins and machine logins stay active, see the same "Security settings" section.
+
+## Encrypted channel
+
+The encrypted channel is a second layer of encryption between the server and the machines and browsers that use it. It runs inside the connection you already have and ends inside the server itself, so a relay in between (a service that passes your traffic on, such as a Cloudflare tunnel or a CDN) carries only encrypted bytes, even when the relay removes the HTTPS layer and can read what is inside it. The two ends recognize each other by keys OffiCraft keeps itself, not by the relay's certificate: the server by `channel-identity.key` in the same folder as the database, and each machine and browser by a key of its own that never leaves it.
+
+A machine or browser **joins** once before it uses the channel: it remembers the server's public key, and the server records the machine's or browser's public key. **Enforcing encryption** makes the server accept nothing but the encrypted channel. On a new installation encryption is enforced automatically (see "After an upgrade, and on a new installation"); on an upgraded one it is not enforced until you enforce it.
+
+### What the channel protects on machines
+
+Once a machine has joined, everything its warden (the program on each machine that runs the members for OffiCraft) sends to the server goes through the channel: its live event connection, heartbeats, command results, credential renewal, and self-updates. Members started on that machine after it joined do not call the server directly. `ocagent` and the member's tools send their requests to the warden's local entry, an address on the machine itself (`127.0.0.1`) that only accepts requests carrying a secret the warden hands to the members it starts, and the warden passes them on through the channel. That covers chat messages, reply cards, tasks, secrets fetched with `ocagent secret`, and the member's credential.
+
+A relay sees that the machine keeps a connection open to `/api/channel`, when data goes through it, and how much. It cannot read or change the requests, and it cannot send a request in the machine's name.
+
+On a machine, a relay can still read:
+
+- The requests of members started before the machine joined. They keep their direct connection until they restart, and carry a yellow exclamation mark until then.
+- The request with which an upgraded machine joins: the warden sends its new public key together with its existing machine credential, before the channel exists.
+- What the classic install command (the one a browser that has not joined is given) sends and downloads. The install command a joined browser gives you downloads the warden outside the channel too, but runs it only if its SHA-256 matches the one in the command, trusts only this server's key, and sends its one-time join code only inside the channel.
+
+### What the channel protects in a browser
+
+A browser joins by itself after you sign in. It makes a key for this purpose that cannot be copied out of the browser. From then on, the console's background worker (a part of the console that runs in the browser alongside the page) sends every request the console makes to the server through the channel: sign-ins, chat, tasks, secrets, attachments, and the live event connection. If the channel cannot open, the console shows a page saying so and sends nothing unencrypted. While the console is open, it also keeps checking the answers to most of its signed-in requests: when one did not come back through the channel (the background worker no longer handles the page, for example after it was replaced while the page was open), that request has already reached the server without the channel. From then on the console sends nothing that carries your sign-in until the page reloads, and reloads itself, which brings it back on the channel without signing in again (with something not yet sent on the page, it asks you to reload instead). If the same happens again on the page that reload opened, the console does not reload again and shows "The console did not load" instead. If this browser was removed from the channel in another tab, the console carries on without the channel, like a browser that has not joined.
+
+This protection holds as long as the console's page code is the code the server sent. The page code itself (the HTML, the scripts, and the background worker) is still loaded the usual way, through your forwarding.
+
+In a browser, a relay can still read:
+
+- What a browser sends before it has joined. While encryption is not enforced, that is the sign-in itself, including your password, and the first requests right after it; and in a browser that is already signed in when the server is upgraded, the requests from its first load of the upgraded console until it has joined, a moment later.
+- Share links opened in a browser that has not joined, by you or by anyone you gave them to.
+
+### What the channel does not protect
+
+- **The console's page code.** Someone who can change what your relay delivers can replace the console's page code, and the replaced code can read the password you type and everything the console shows. The encrypted channel does not stop this.
+- **Share links.** They keep working while encryption is enforced, for anyone who has them, and their content passes the relay readable when they are opened in a browser that has not joined. A share link made before encryption was enforced can no longer be stopped by removing a signing key: enforcing encryption keeps the signing keys of that time for share links only, out of sight in the console, and every later time encryption is enforced adds the keys of its own time.
+- **Webhook endpoints.** Outside services send their events to the webhook address directly, readable to the relay.
+- **The server host itself.** Anyone who can run commands on the computer the server runs on can stop enforcing encryption with `ocserverd channel-enforce off`, just as they can reset your password; that includes a member running on that computer.
+- **Traffic analysis and outages.** A relay still sees when and how much data goes between each machine or browser and the server, and it can slow down or cut the connection.
+- **What was taken before encryption was enforced.** Until then, a browser joins on the strength of your sign-in credential alone, and an upgraded machine on the strength of its machine credential alone. Someone who copied one of those from the relay could register a key of their own, and that key stays valid after encryption is enforced. A machine has only one key: when a second key tries to register for it, the machine gets a red exclamation mark, and the console does not offer "Enforce encryption" until that machine has been reinstalled or deleted. For browsers, if you think your sign-in may have been copied, run `ocserverd channel-browser-reset` on the server host once encryption is enforced (see "When a device is lost"): every browser then joins again with your password or a passkey.
+
+### After an upgrade, and on a new installation
+
+In both cases, the server creates `channel-identity.key` when it starts and finds none while no machine or browser has joined yet.
+
+- **After an upgrade**, each machine joins by itself the first time its upgraded warden starts, without anything for you to do. A browser that is signed in joins the first time it loads the upgraded console, and a browser that signs in later joins right after signing in. Members that were already running keep their direct connection and show a yellow exclamation mark until they restart; a Refocus, a handover, or any later start moves them to the channel. Encryption is not enforced until you enforce it. Joining a new browser with your password while encryption is enforced becomes possible once you have signed in with your password after the upgrade (a passkey sign-in does not count): that sign-in prepares what the password join needs. Joining with a passkey does not need that sign-in: it works as soon as encryption is enforced, at an address where a passkey was added.
+- **On a new installation**, the server's own machine joins as its warden is installed, the browser you set the password in joins as soon as you are signed in, and each machine you add joins as it installs, when you copy its install command from a browser that has joined. Encryption is enforced automatically a moment after the browser you set the password in joins, if by then nothing else is left on a direct connection: as soon as that browser sends its requests through the encrypted channel, it asks the server through the channel to enforce encryption, and it stays signed in. The new sign-in the server hands back then never crosses an unencrypted connection. A browser that cannot join does not enforce it. If something is still on a direct connection, or if the server started less than 2 minutes earlier and has not yet seen a member that should be online, encryption is enforced automatically later: a browser that has joined, with the console open, asks the server again once Account security › Encrypted channel would offer "Enforce encryption" (at most once a minute), and so does any browser that joins later. You can also enforce it yourself (see "Enforce encryption"). After `ocserverd channel-enforce off` it is no longer enforced automatically, whether or not it had been enforced before: it stays not enforced until you enforce it. A machine installed with the classic install command (the one a browser that has not joined is given) joins too, while encryption is not enforced: by itself, the first time its warden starts, the same way as after an upgrade. Joining a new browser with your password works from the moment you set the password.
+
+### Account security › Encrypted channel
+
+Open it from the avatar menu › Account security › Encrypted channel; the menu row already says "Encryption enforced" or "Not enforced". Only you can change anything here.
+
+The page title "Encrypted channel" is also the back button. The ⓘ beside it says: "Your connection passes through a tunnel (cloudflared/tailscale). OffiCraft adds its own encryption on top, so the tunnel can't read what you send. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption." When this browser's requests go through the encrypted channel, a green shield sits beside the title ("This browser uses the encrypted channel"). Below the title, one line says "OffiCraft adds its own encryption; tunnels (cloudflared/tailscale) can't read your data."
+
+When this page needs a reload to use the channel (this browser has not joined yet, its join failed, the channel did not start, the page is not handled by the console's background worker, or the page stopped going through the channel), there is no green shield; instead a row "This browser  Needs reload" with a yellow triangle and a "Reload" button appears.
+
+Below that, the page shows exactly one of:
+
+- **"Encryption enforced"** with a green check, once encryption is enforced. There is no button: encryption cannot stop being enforced from the console.
+- **"Waiting for:"**, while encryption is not enforced and something has not moved to the encrypted channel yet, followed by just the names: machines with a machine icon, members with a person icon. Hover over (or tap) a name to see why it is waiting: for a machine, one of the hints described under "Yellow and red marks" below; for a member, "Refocus this member to move it to the encrypted channel" or "Wait for the machine to join the encrypted channel". A machine whose warden has never connected to the server is not listed: its first install joins it. Below the names, the button "Ask Mira to help" (with the assistant's name as the roster shows it) sends the assistant a message listing what is left and how to move each one, and the page says "Sent Mira a message asking for help; Mira will tell you in chat when everything has moved." The assistant is asked to Refocus each member listed, without interrupting a member in the middle of its work (if the member has a task in progress, the assistant first asks it to say when it can stop, and refocuses it only after it answers), and to restart itself if it is one of them. A machine that has not joined joins by itself once its warden runs the current version and reaches the server, so the assistant updates the warden of each such machine that is online and asks you to switch on the ones that are off. A machine with a key conflict or revoked keys joins only when its warden is installed again with a new install command, which only you can generate, so the assistant asks you to do that, or to delete a machine you no longer use. The server's own machine is the exception: the assistant can reinstall it by itself. When everything has moved, the assistant tells you that encryption can now be enforced. Pressing the button again while the list is the same sends nothing ("Already asked Mira about this same list.") until the server restarts. With no assistant on the roster there is no button; the page says "There is no assistant on the roster." instead. There is no "Enforce encryption" button while anything is listed.
+- **The button "Enforce encryption"**, while encryption is not enforced, everything is on the encrypted channel, and this browser's requests go through the channel (see "Enforce encryption").
+- **"Enforce encryption from a browser that uses the encrypted channel."**, with no button, in the same case when this browser's requests do not go through the channel: it needs a reload, or it is a browser that cannot join at all.
+
+On a server that cannot use its `channel-identity.key`, the page says "The encrypted channel is disabled on this server (no identity key)." while encryption is not enforced.
+
+The server key fingerprint (a string computed from the server's public key, used to compare keys) is not shown in Account security. A browser shows the fingerprint it remembers in one place only: on "The console did not load", when the server presents a key different from the one the browser remembers (see the section on "The console did not load" in [Troubleshooting and FAQ](troubleshooting.md)). The install command a joined browser gives you also carries the server's key fingerprint (see [Install, upgrade, and uninstall](install.md)). On the server host, `~/.officraft/bin/ocserverd channel-enforce` prints it, together with whether encryption is enforced.
+
+**Deleting a machine** (Monitor › Machines › the machine name menu › "Delete") makes its sign-in credential stop working, revokes its encrypted-channel keys in the same step, and closes the connections it has open at once, including its warden's live event connection. It is refused while a member is online on that machine, and the server's own machine cannot be deleted. If the warden on that computer is still running, the server refuses its key the next time it connects; it then stays offline, also after a restart, and does not fall back to the direct connection. A deleted machine does not come back under its old record: to use that computer again, add it as a new machine and run that machine's install command; it joins with a new key.
+
+### Yellow and red marks
+
+- **Yellow, on a member**: it is still on the old direct connection. It moves to the channel the next time it restarts, for example after a Refocus. While its machine has joined, the hint says "Refocus this member to move it to the encrypted channel"; while it has not, the hint says "Wait for the machine to join the encrypted channel".
+- **Yellow, on a machine** in Monitor › Machines: its warden has not joined. While encryption is not enforced, it joins by itself once its warden runs the current version and reaches the server: an online machine once its warden has updated ("Wait for this machine's warden to upgrade and join the encrypted channel"), a machine that is switched off when it is switched on ("It joins the encrypted channel automatically once it is switched on"). While encryption is enforced, it cannot join by itself, and the hint says "Encryption is enforced, so this machine cannot join by itself; install it with a new install command (Install in its menu, Reinstall while it is online)".
+- **Red, on a machine, with "This machine's keys were revoked; reinstall it with a new install command"**: the machine had joined, and every key it had was revoked, for example with `ocserverd channel-browser-reset --all`. Its warden stays offline and does not join by itself, and the server does not let it register a new key with its old credential. Account security › Encrypted channel lists it under "Waiting for:" and does not offer "Enforce encryption". Reinstall it with a new install command from a browser that has joined.
+- **Red, on a machine, with "Reinstall this machine with the install command"**: a second, different key, or a key that belongs to another machine or a browser (also one revoked there), tried to register for it. A machine whose own keys were revoked keeps the "revoked" mark when its warden tries again. If that key did not come from your machine, someone else holds the machine's credential. While the mark is there, Account security › Encrypted channel lists the machine under "Waiting for:" and does not offer "Enforce encryption". Reinstalling the machine with a new install command from a browser that has joined replaces every earlier key of the machine with a new one and clears the mark.
+- **A shield, on a machine**: the machine has joined the encrypted channel ("This machine has joined the encrypted channel").
+
+### Enforce encryption
+
+**In the console**: the button "Enforce encryption" appears in Account security › Encrypted channel once every machine and member is on the encrypted channel. Pressing it enforces encryption at once; there is no confirmation. The button is offered only in a browser whose requests go through the encrypted channel, because enforcing encryption from a browser that has not joined would lock that browser out. If something has left the encrypted channel since the page was loaded, encryption stays not enforced and the page shows "Waiting for:" again. For two minutes after the server starts, until the members that were online have reconnected, the server cannot yet tell whether they are on the encrypted channel: "Enforce encryption" is then refused, and the server's reason shows under the button; it starts with "the server has just started and has not seen these members reconnect yet" and names the members. Try again once they are online, or after the time it names. Pressing "Enforce encryption" while encryption is already enforced changes nothing.
+
+**On the server host**:
+
+```bash
+~/.officraft/bin/ocserverd channel-enforce on
+```
+
+Run it with the same configuration the server runs with (for a second studio, the same `OC_CONFIG`); a running server follows within seconds. Unlike the console, it does not wait until everything has moved: it prints the machines that have not joined and are cut off, and the members that run on them. Running it while encryption is already enforced changes nothing and says so: the signing key stays and every credential keeps working. To make every credential issued so far stop working, run `ocserverd channel-enforce off` and then `ocserverd channel-enforce on`.
+
+**Once encryption is enforced**:
+
+- Every sign-in credential issued before stops working at once, including any that leaked. Joined machines and the members on them get new ones through the channel by themselves and reconnect briefly.
+- Only the encrypted channel is accepted; old direct connections are refused.
+- When you enforce it from a browser, that browser stays signed in and the other joined browsers have to sign in again, through the channel. When you enforce it from the server host, every browser has to sign in again.
+- Live event connections that do not come through the channel are closed. After enforcing it from the console there are none left from machines or members; after `channel-enforce on` on the server host, members still on the old direct connection are cut off. One whose machine has joined shows as offline, then as waking, for a few minutes while its old session gives up, and the server then starts it again through the encrypted channel by itself; one whose machine has not joined stays offline until that machine is installed again with a new install command.
+- The classic install command stops working; the "Install" window of a browser that has joined gives the new one.
+- Share links keep working.
+
+**Stopping enforcement** is only possible on the server host, so that replaced page code cannot switch the protection off:
+
+```bash
+~/.officraft/bin/ocserverd channel-enforce off
+```
+
+Run it with the same configuration the server runs with; a running server follows within seconds. Direct, unencrypted connections are accepted again; credentials that stopped working when encryption was enforced stay invalid. On a new installation, encryption is then no longer enforced automatically.
+
+### Joining a new browser while encryption is enforced
+
+A browser that has not joined does not get the usual sign-in page while encryption is enforced. It gets the sign-in page a browser that has not joined yet sees: it looks and works like the usual one, and signing in there also joins this browser to the encrypted channel. Joining this way exists only while encryption is enforced (while it is not, a browser joins when you sign in). There are two ways to join.
+
+**With the password**:
+
+1. Enter your password, and the two-factor code if you use one, and press "Sign in". The password is not sent anywhere: it only lets the server and this browser confirm each other, with OPAQUE, a standard method for two sides to check a password without sending it.
+2. The browser joins, reloads, and opens the console, signed in. Everything from then on goes through the channel.
+
+**With a passkey**: press "Sign in with a passkey" and confirm in the dialog the browser shows, as on the usual sign-in page. It asks for neither the password nor the two-factor code. The browser joins, reloads, and opens the console, signed in. The button is there while encryption is enforced at an address that can use a passkey (not an IP address such as `http://127.0.0.1:7755`), in a browser that can use passkeys, whether or not a passkey was added there; the passkey has to be one added on this same address (see "Passkeys"), and without one the browser's own dialog says so. Joining with a passkey does not need the password record described below, so it also works when password joining is not ready yet.
+
+The two ways differ in what the browser can check:
+
+- **The password join confirms the server.** Only your server holds the record made from your password, so someone in between who answers with a server key of their own cannot complete the join.
+- **The passkey join cannot confirm the server.** The passkey proves you to the server, not the server to the browser: a browser that has not joined has nothing to compare the server key with, and takes the one it is shown. Someone in between who can answer the join with a key of their own makes this browser join them instead of your server. They do not get into your server that way: the passkey's answer is bound to this browser's key and to the server key it was shown, so it is no use to your server. But the browser then trusts them, so what you send in it later, a password sign-in or a passkey sign-in included, reaches them first. If they stop doing it, the browser shows "The console did not load" with a server key different from the one it remembers. When you cannot trust the forwarding in between, join with the password.
+- **Anyone with one of your passkeys can join a browser.** A passkey also comes with the device it is on and, for a synced passkey, with the account it is synced through (for example iCloud Keychain or Google Password Manager). Delete a passkey whose device or account you lost.
+
+After every join, with the password or with a passkey, the assistant gets a chat message with the time, which way was used, the name the browser gave for itself (shortened, and not checked by anyone) and its key, and asks you whether it was you. If it was not, run `ocserverd channel-browser-reset` on the server host (see "When a device is lost") and change your password, or delete the passkey that was used. A browser that joins when you sign in while encryption is not enforced, and the first browser of a new installation, are not reported.
+
+A sign-in page or first-run setup page that was opened before encryption was enforced does not send the password or a passkey sign-in on the direct connection either. "Sign in", "Sign in with a passkey" and "Get started" first check whether the server now accepts only the encrypted channel; if it does, the page reloads instead of sending, and a browser that has not joined then shows the sign-in page a browser that has not joined yet sees. "Go to sign in" on the setup page always reloads. When the check gets no answer from the server, the password is sent as before.
+
+Joining asks for the same password and two-factor code as signing in, so anyone who knows them can join a browser, just as they could sign in. It differs from signing in in one way: the browser finds out whether the password it tried is right before the join is complete, so someone guessing your password on this page learns each answer without completing a join, and without a two-factor code a right guess lets them in. The server therefore counts every join as soon as it is started, and takes it back when the join gets past the password. When the joins not taken back reach 5 within 15 minutes or 20 within 24 hours, the assistant gets a chat message that says which of the two it was, how many, and when the first and the last of them were started (to the minute, in UTC), and asks you whether those attempts were yours. A join you start yourself counts too until you have entered the right password, so a few mistyped passwords followed by the right one can also bring the message. At most one message is sent every 15 minutes, and joins started in between are added to the next one. If they reach 5 within 15 minutes or 20 within 24 hours before the 15 minutes are up, that message is sent as soon as the 15 minutes are up, even if nobody starts another join, as long as the joins among them that are still not completed by then are enough to have reached one of the two at some point in those 15 minutes. Joins completed by then no longer count, so if enough were completed that the rest never reached either, nothing is sent then, and the message comes with the join that brings them to one of the two. A join where the password was right and the two-factor code wrong is not counted here: it brings the sign-in alert instead, which says your password is known to someone. The count is kept only while the server runs. If they were not, change your password, and turn on two-factor authentication if you have not.
+
+If encryption stops being enforced while the sign-in page a browser that has not joined yet sees is open, pressing "Sign in" or "Sign in with a passkey" shows "This station does not need a join right now. Reload the page and sign in." with a "Reload" button: reload, and sign in on the usual sign-in page instead.
+
+Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, and again whenever you change the password in the console. `ocserverd set-password` on the server host takes effect when the server restarts. Until then the old password still signs in and still joins a browser; after the restart, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while encryption is not enforced.
+
+A browser that has no background worker or no stored site data, has no Ed25519 keys, or cannot store its key, cannot join, and it cannot sign in either, whether or not encryption is enforced: the sign-in page says "This browser can't use the encrypted channel. Use another browser." (see "A browser's stored data was cleared" in [Troubleshooting and FAQ](troubleshooting.md)).
+
+### When a device is lost
+
+If a phone or computer that had the console open is lost, revoke the browsers' keys on the server host:
+
+```bash
+~/.officraft/bin/ocserverd channel-browser-reset
+```
+
+It revokes the encrypted-channel key of every browser; machine keys and your password stay. Run it with the same configuration the server runs with, then restart the server: until then, a live event connection those keys already have open keeps going, although every new request with them is refused. The next time a browser you still use loads the console, it shows "The console did not load", saying that the station no longer accepts its key; press "Join again". While encryption is not enforced, a browser whose sign-in is still valid joins again with a new key by itself, and otherwise when you sign in. While encryption is enforced, it joins by signing in with your password or a passkey on the sign-in page a browser that has not joined yet sees. When encryption is enforced and this station cannot join a browser by password yet, the command's output says so and how to let a browser in.
+
+If the lost device holds one of your passkeys, delete that passkey as well (Account security › Passkeys): while encryption is enforced, it can join a new browser on its own.
+
+While encryption is not enforced, this alone does not keep the lost device out: its sign-in still works, and with it the device joins again. Change your password as well, which makes every earlier sign-in stop working, or enforce encryption.
+
+`ocserverd channel-browser-reset --all` also revokes every machine's key. Every machine then stays offline until it is installed again with a new install command (Monitor › Machines › "Install"), and with no key left, the server can make a new `channel-identity.key` at startup if the file is missing (see "The server log says the encrypted channel is disabled" in [Troubleshooting and FAQ](troubleshooting.md)).
+
+For a machine whose encrypted-channel files are lost or cannot be read, see "A machine is offline and its warden log says it cannot read its channel files" in [Troubleshooting and FAQ](troubleshooting.md); for a browser whose stored data was cleared, see "A browser's stored data was cleared" on the same page.
 
 ---
 

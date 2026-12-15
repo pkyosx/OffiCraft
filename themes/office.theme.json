@@ -66,6 +66,8 @@
     "--color-icon-blue-bg": "#6085e0",
     "--color-icon-amber": "#e0b060",
     "--color-icon-amber-text": "#e8c283",
+    "--color-caution-fill": "#f5b301",
+    "--color-caution-ink": "#4a3200",
     "--color-switch-on": "#34c759",
     "--color-knob": "var(--color-overlay)",
     "--color-danger-soft": "#e07a7a",
