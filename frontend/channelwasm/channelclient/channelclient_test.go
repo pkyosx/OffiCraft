@@ -102,7 +102,7 @@ func (l *oneConn) Close() error   { return nil }
 func (l *oneConn) Addr() net.Addr { return &net.TCPAddr{} }
 
 // get sends one request over a fresh loopback connection to a station, through
-// the same transport shape main.go builds. Loopback rather than net.Pipe: an
+// an HTTP/1.1 transport (HTTP/2 is ../channelpool's test). Loopback rather than net.Pipe: an
 // unbuffered pipe deadlocks when one side stops reading mid-handshake.
 func get(t *testing.T, pinned []byte, browser identity, serve func(net.Conn)) (string, error) {
 	t.Helper()

@@ -139,7 +139,7 @@ func ClientConfig(serverSPKI []byte, cert tls.Certificate) (*tls.Config, error) 
 		MinVersion:         tls.VersionTLS13,
 		MaxVersion:         tls.VersionTLS13,
 		InsecureSkipVerify: true, // replaced by the full-key comparison below
-		NextProtos:         []string{"http/1.1"},
+		NextProtos:         []string{"h2", "http/1.1"},
 		ServerName:         "officraft-station",
 		Certificates:       []tls.Certificate{cert},
 		VerifyConnection: func(cs tls.ConnectionState) error {
@@ -221,7 +221,7 @@ func Handshake(ctx context.Context, raw net.Conn, conf *tls.Config) (net.Conn, e
 	return &verifiedConn{Conn: tc}, nil
 }
 
-type verifiedConn struct{ net.Conn }
+type verifiedConn struct{ *tls.Conn }
 
 func (c *verifiedConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)

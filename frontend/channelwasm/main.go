@@ -159,7 +159,7 @@ func (k webKey) Sign(msg []byte) ([]byte, error) {
 
 type layer struct {
 	mu   sync.Mutex
-	tr   *http.Transport
+	tr   *channelpool.Transport
 	host string // the page's host: handlers such as passkeys read r.Host
 
 	dials, dialErrs atomic.Int64
@@ -229,7 +229,8 @@ func (l *layer) handshake(ctx context.Context, c net.Conn, conf *tls.Config) (ne
 	// every connection every 20 s and the browser answers by itself, which
 	// keeps a proxy's idle timeout from dropping it and lets the server close a
 	// dead one. Here a dead connection shows up as a read or write error on
-	// the TLS stream (or ResponseHeaderTimeout), and the transport drops it.
+	// the TLS stream, as an unanswered HTTP/2 ping, or on HTTP/1.1 as
+	// ResponseHeaderTimeout, and the transport drops it.
 	return tc, nil
 }
 
@@ -239,7 +240,7 @@ func (l *layer) dialFailed(err error) error {
 	return err
 }
 
-func (l *layer) transport() (*http.Transport, string, error) {
+func (l *layer) transport() (*channelpool.Transport, string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.tr == nil {
