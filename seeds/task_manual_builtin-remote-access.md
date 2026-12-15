@@ -201,7 +201,7 @@ If other studio machines need to switch to this URL, after acceptance succeeds, 
 - List the machines that need to switch to the new URL.
 - Ask the user to log in through the new URL, go to "Monitor › Machines", and choose "Reinstall" for each machine that needs updating.
 - Ask the user to run the resulting install command on the corresponding machine.
-- If enforce mode of the encrypted channel is on, say that the browser must first join the encrypted channel at the new URL (it asks for the password, and the two-factor code if two-factor authentication is enabled; joining also logs it in) before the console opens there.
+- If the station enforces encryption, say that the first sign-in at the new URL in each browser must use the password (and the two-factor code if two-factor authentication is enabled), because a passkey added at the old URL does not work at the new one; that sign-in also joins the browser to the encrypted channel.
 - State explicitly that "Add machine / onboard" must not be used, to avoid creating duplicate machine records.
 
 After the user replies that it is done, read back the machine status, confirm all machines needing migration are back online, then restart the members on them.
