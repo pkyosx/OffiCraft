@@ -8,6 +8,8 @@ import { hasToken, clearToken, redeemLoginLink } from "./api/auth";
 import { isHttpStatus, retryAfterSeconds } from "./api/errors";
 import { ReplyCardsProvider } from "./hooks/useReplyCards";
 import { useI18n } from "./i18n";
+import { channelSignInBlock, type ChannelIncapability } from "./channel/browserChannel";
+import type { AuthStatusView } from "./types";
 
 type Wall = "checking" | "firstrun" | "login" | "app";
 
@@ -65,6 +67,7 @@ export function AuthGate({ authed }: { authed?: ReactNode } = {}) {
   // the auth-expired handler both go through "checking" for this reason.
   const [mfaRequired, setMfaRequired] = useState(false);
   const [passkeyLoginAvailable, setPasskeyLoginAvailable] = useState(false);
+  const [channelBlock, setChannelBlock] = useState<ChannelIncapability | null>(null);
 
   // 🔴 One redemption per page load, shared by every run of the effect below: a
   // code is single-use, so StrictMode's second effect run redeeming again would
@@ -76,22 +79,38 @@ export function AuthGate({ authed }: { authed?: ReactNode } = {}) {
     if (!USE_MOCK) scrubLoginLinkFromURL();
   }, []);
 
-  // Real-mode-only: resolve the "checking" wall via the login link, if any, and
-  // then the first-run probe.
+  // Real-mode-only: resolve the "checking" wall via the first-run probe, the
+  // channel decision, and then the login link, if any.
   useEffect(() => {
     if (wall !== "checking") return;
     let cancelled = false;
-    const code = loginLinkCode.current;
-    if (code) {
-      loginLinkRedemption.current ??= redeemLoginLink(code).then(
-        () => null,
-        (err: unknown) => ({
-          throttledFor: isHttpStatus(err, 429) ? retryAfterSeconds(err) : null,
-        }),
-      );
-    }
     void (async () => {
-      if (code) {
+      let status: AuthStatusView | null;
+      try {
+        status = await api.getAuthStatus();
+      } catch {
+        status = null;
+      }
+      if (cancelled) return;
+      // An unreadable status counts as a station with the channel: the browser's
+      // own ability then decides.
+      const block = await channelSignInBlock(!(status?.passwordJoinDisabled ?? false));
+      if (cancelled) return;
+      if (status) {
+        adoptStationLanguage(status.displayLanguage);
+        setMfaRequired(status.mfaRequired);
+        setPasskeyLoginAvailable(status.passkeyLoginAvailable);
+      }
+      setChannelBlock(block);
+      const code = loginLinkCode.current;
+      // A blocked browser does not redeem the link either: that is a sign-in.
+      if (code && !block) {
+        loginLinkRedemption.current ??= redeemLoginLink(code).then(
+          () => null,
+          (err: unknown) => ({
+            throttledFor: isHttpStatus(err, 429) ? retryAfterSeconds(err) : null,
+          }),
+        );
         const failure = await loginLinkRedemption.current;
         if (cancelled) return;
         loginLinkCode.current = "";
@@ -101,16 +120,7 @@ export function AuthGate({ authed }: { authed?: ReactNode } = {}) {
         }
         setLoginLinkFailure(failure);
       }
-      try {
-        const status = await api.getAuthStatus();
-        if (cancelled) return;
-        adoptStationLanguage(status.displayLanguage);
-        setMfaRequired(status.mfaRequired);
-        setPasskeyLoginAvailable(status.passkeyLoginAvailable);
-        setWall(status.passwordSet ? "login" : "firstrun");
-      } catch {
-        if (!cancelled) setWall("login");
-      }
+      setWall(status && !status.passwordSet ? "firstrun" : "login");
     })();
     return () => {
       cancelled = true;
@@ -158,6 +168,7 @@ export function AuthGate({ authed }: { authed?: ReactNode } = {}) {
         // A reload, not the login wall: this page's channel-only mark may
         // predate enforce mode, and the guard has to decide again.
         onGotoLogin={() => window.location.reload()}
+        channelBlock={channelBlock}
       />
     );
   }
@@ -172,6 +183,7 @@ export function AuthGate({ authed }: { authed?: ReactNode } = {}) {
         passkeyLoginAvailable={passkeyLoginAvailable}
         refreshMfaRequired={refreshMfaRequired}
         loginLinkFailure={loginLinkFailure}
+        channelBlock={channelBlock}
       />
     );
   }

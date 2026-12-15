@@ -3070,6 +3070,7 @@ export const httpApi: Api = {
       mfaRequired: wire.mfa_required ?? false,
       passkeyLoginAvailable: wire.passkey_login_available ?? false,
       displayLanguage: wire.display_language ?? "",
+      passwordJoinDisabled: wire.password_join_disabled ?? false,
     };
   },
 

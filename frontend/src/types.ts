@@ -1113,6 +1113,9 @@ export interface AuthStatusView {
   passkeyLoginAvailable: boolean;
   /** The station's display language: "zh", "en", or "" when never chosen. */
   displayLanguage: string;
+  /** The station cannot join a browser by password right now; also true
+   * whenever it has no encrypted channel at all. */
+  passwordJoinDisabled: boolean;
 }
 
 /** The one-time output of `POST /api/auth/mfa/enroll`.

@@ -25,13 +25,17 @@ import { api } from "./api";
 import { I18nProvider } from "./i18n";
 import { zh } from "./i18n/locales/zh";
 import { TOKEN_KEY } from "./api/auth";
+import { stubChannelBrowser, unstubChannelBrowser } from "./test/channelBrowser";
 
 beforeEach(() => {
+  stubChannelBrowser();
   localStorage.clear();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  unstubChannelBrowser();
   localStorage.clear();
 });
 
@@ -51,7 +55,7 @@ describe("AuthGate", () => {
   it("still walls that page off when there is no session", async () => {
     const probe = vi
       .spyOn(api, "getAuthStatus")
-      .mockResolvedValue({ passwordSet: true, mfaRequired: false, passkeyLoginAvailable: false, displayLanguage: "" });
+      .mockResolvedValue({ passwordSet: true, mfaRequired: false, passkeyLoginAvailable: false, displayLanguage: "", passwordJoinDisabled: false });
     render(
       <I18nProvider>
         <AuthGate authed={<div>比較畫面</div>} />

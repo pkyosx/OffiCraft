@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { useI18n } from "../i18n";
 import type { Dict } from "../i18n/locales/zh";
-import { ChannelKeyStoreError, labelFromUserAgent, stationSaysChannelOnly } from "../channel/browserChannel";
+import {
+  channelSignInBlock,
+  ChannelKeyStoreError,
+  labelFromUserAgent,
+  stationSaysChannelOnly,
+  type ChannelIncapability,
+} from "../channel/browserChannel";
 import { joinReadiness, passwordJoin, WorkerRefusal, type JoinReadiness } from "../channel/passwordJoin";
+import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
 import "./login.css";
 import "./channelJoin.css";
 
@@ -13,7 +20,6 @@ const ANSWER_FAILED_KINDS = new Set(["join_reply", "join_server_key"]);
 function joinFailureText(err: unknown, t: Dict): string {
   const j = t.channelJoin;
   const raw = String(err instanceof Error ? err.message : err);
-  if (err instanceof ChannelKeyStoreError) return `${t.channel.browserKeyStoreFailed}${raw}`;
   if (err instanceof WorkerRefusal) {
     if (err.kind === "join_auth") return j.errorWrongPassword;
     if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
@@ -37,14 +43,17 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [enforceOff, setEnforceOff] = useState(false);
+  const [block, setBlock] = useState<ChannelIncapability | null>(null);
 
   const readReadiness = useCallback(
     () =>
       joinReadiness().then(
-        (r) => {
+        async (r) => {
+          const blocked = await channelSignInBlock(!r.passwordJoinDisabled);
           // This page stands in for the login wall, which is where the
           // station's language is otherwise adopted.
           adoptStationLanguage(r.displayLanguage);
+          setBlock(blocked);
           setReadyError("");
           setReady(r);
           return r;
@@ -72,6 +81,11 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       // opens with the token the join brought back.
       window.location.reload();
     } catch (err) {
+      if (err instanceof ChannelKeyStoreError) {
+        setBlock("key-store");
+        setBusy(false);
+        return;
+      }
       // Enforce mode can be turned off, or the station's password record go
       // away, after this page loaded (both a 409): read again, so the page
       // says why instead of the station's words.
@@ -104,6 +118,8 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
           // that failed (no browser can then join, by sign-in or otherwise),
           // and this flag does not say which part failed.
           <div className="login__hint">{j.disabled}</div>
+        ) : block ? (
+          <ChannelUnsupportedNotice reason={block} />
         ) : ready && !ready.passwordJoinAvailable ? (
           <>
             <div className="login__hint">{j.noRecord}</div>

@@ -20,6 +20,8 @@ export interface FakeIndexedDb {
   holdPut: { key: string; until: Promise<void> } | null;
   /** A put of this key fails, as a full disk. */
   failPut: string | null;
+  /** A put of a CryptoKey throws DataCloneError, as some private windows. */
+  refuseKeys: boolean;
   open: () => FakeRequest;
 }
 
@@ -29,6 +31,7 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
     failOpen: false,
     holdPut: null,
     failPut: null,
+    refuseKeys: false,
     open: () => {
       const req: FakeRequest = {};
       queueMicrotask(() => {
@@ -63,6 +66,9 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
       const store = {
         get: (k: string) => finish({}, fake.data.get(k)),
         put: (v: unknown, k: string) => {
+          if (fake.refuseKeys && (v as { privateKey?: unknown } | null)?.privateKey instanceof CryptoKey) {
+            throw new DOMException("The object can not be cloned.", "DataCloneError");
+          }
           if (fake.failPut === k) {
             queueMicrotask(() => {
               tx.error = new Error("QuotaExceededError");

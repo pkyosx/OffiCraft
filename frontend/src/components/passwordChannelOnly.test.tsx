@@ -9,6 +9,7 @@ import { zh } from "../i18n/locales/zh";
 import { ApiError } from "../api/errors";
 import { codeForStatus } from "../api/errorCodes";
 import { setCredentialRoute } from "../channel/channelCredential";
+import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
 
 const api = vi.hoisted(() => ({
   activate: vi.fn(),
@@ -39,6 +40,7 @@ let reload: ReturnType<typeof vi.fn>;
 const realLocation = window.location;
 
 beforeEach(() => {
+  stubChannelBrowser();
   sent = [];
   shell = "not-channel-only";
   api.activate.mockReset().mockResolvedValue(undefined);
@@ -66,6 +68,7 @@ afterEach(() => {
   document.head.querySelector('meta[name="oc-channel-only"]')?.remove();
   setCredentialRoute("direct");
   vi.unstubAllGlobals();
+  unstubChannelBrowser();
   localStorage.clear();
 });
 
@@ -194,7 +197,7 @@ describe("the first-run form", () => {
   });
 
   it("\"go to sign-in\" after a password was already set reloads instead of showing the sign-in form", async () => {
-    api.getAuthStatus.mockResolvedValue({ passwordSet: false, displayLanguage: "", mfaRequired: false, passkeyLoginAvailable: false });
+    api.getAuthStatus.mockResolvedValue({ passwordSet: false, displayLanguage: "", mfaRequired: false, passkeyLoginAvailable: false, passwordJoinDisabled: false });
     api.activate.mockRejectedValue(new ApiError("http 409 for POST /api/auth/activate", 409, codeForStatus(409), ""));
     const utils = render(
       <I18nProvider>
@@ -206,5 +209,122 @@ describe("the first-run form", () => {
     fireEvent.click(await utils.findByRole("button", { name: zh.firstRun.gotoLogin }));
     expect(reload).toHaveBeenCalledTimes(1);
     expect(utils.queryByPlaceholderText(zh.login.passwordPlaceholder)).toBeNull();
+  });
+});
+
+describe("a browser that cannot use the encrypted channel", () => {
+  function wallOf(utils: ReturnType<typeof render>) {
+    const card = utils.container.querySelector(".login__card")!;
+    return {
+      text: Array.from(card.children, (el) => el.textContent),
+      fields: card.querySelectorAll("input").length,
+      buttons: Array.from(card.querySelectorAll("button"), (b) => b.textContent),
+    };
+  }
+
+  function renderGate() {
+    return render(
+      <I18nProvider>
+        <AuthGate />
+      </I18nProvider>,
+    );
+  }
+
+  function station(over: { passwordSet?: boolean; passwordJoinDisabled?: boolean } = {}) {
+    api.getAuthStatus.mockResolvedValue({
+      passwordSet: true,
+      displayLanguage: "",
+      mfaRequired: false,
+      passkeyLoginAvailable: true,
+      passwordJoinDisabled: false,
+      ...over,
+    });
+  }
+
+  it("no service worker: the sign-in wall says so and offers no way to sign in, by password or passkey", async () => {
+    unstubChannelBrowser();
+    vi.stubGlobal(
+      "PublicKeyCredential",
+      Object.assign(function PublicKeyCredential() {}, {
+        parseCreationOptionsFromJSON: vi.fn(),
+        parseRequestOptionsFromJSON: vi.fn(),
+      }),
+    );
+    const getAssertion = vi.fn();
+    Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: getAssertion } });
+    station();
+    const utils = renderGate();
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    Reflect.deleteProperty(navigator, "credentials");
+    expect(getAssertion).not.toHaveBeenCalled();
+    expect(wallOf(utils)).toEqual({
+      text: ["", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。"],
+      fields: 0,
+      buttons: [],
+    });
+    expect(sent).toEqual([]);
+  });
+
+  it("a key it cannot store: the same sentence and the private-window hint, in English too", async () => {
+    stubChannelBrowser().refuseKeys = true;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    localStorage.setItem("oc.language", "en");
+    station();
+    const utils = renderGate();
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(wallOf(utils)).toEqual({
+      text: [
+        "",
+        "This browser can't use the encrypted channel. Use another browser.",
+        "Private browsing windows often can't store the key.",
+      ],
+      fields: 0,
+      buttons: [],
+    });
+  });
+
+  it("first run: after the language choice, the same sentence and no way to activate", async () => {
+    unstubChannelBrowser();
+    station({ passwordSet: false });
+    const utils = renderGate();
+    fireEvent.click(await utils.findByRole("button", { name: "繁體中文" }));
+    expect(wallOf(utils)).toEqual({
+      text: ["", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。", "改用其他語言"],
+      fields: 0,
+      buttons: ["改用其他語言"],
+    });
+    expect(api.activate).not.toHaveBeenCalled();
+  });
+
+  it("a one-time sign-in link is not redeemed", async () => {
+    unstubChannelBrowser();
+    history.replaceState(null, "", "/?login=link-code");
+    try {
+      station();
+      const utils = renderGate();
+      await waitFor(() => utils.getByTestId("channel-unsupported"));
+      expect(sent).toEqual([]);
+      expect(localStorage.getItem("oc_token")).toBeNull();
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
+
+  it("a station without the encrypted channel: the sign-in works as before", async () => {
+    unstubChannelBrowser();
+    station({ passwordJoinDisabled: true });
+    const utils = renderGate();
+    fireEvent.change(await utils.findByPlaceholderText(zh.login.passwordPlaceholder), { target: { value: "the-password" } });
+    fireEvent.click(utils.getByRole("button", { name: zh.login.submit }));
+    await waitFor(() => expect(sent).toEqual(["/", "/api/login"]));
+    expect(localStorage.getItem("oc_token")).toBe("minted");
+  });
+
+  it("a browser that can use the channel: the sign-in works as before", async () => {
+    station();
+    const utils = renderGate();
+    fireEvent.change(await utils.findByPlaceholderText(zh.login.passwordPlaceholder), { target: { value: "the-password" } });
+    fireEvent.click(utils.getByRole("button", { name: zh.login.submit }));
+    await waitFor(() => expect(sent).toEqual(["/", "/api/login"]));
   });
 });

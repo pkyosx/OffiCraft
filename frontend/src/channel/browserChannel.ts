@@ -7,7 +7,7 @@
 // response from the network.
 
 import { api, USE_MOCK } from "../api";
-import { AUTH_LOGIN_EVENT, hasToken, ownerToken } from "../api/auth";
+import { AUTH_LOGIN_EVENT, clearToken, hasToken, ownerToken } from "../api/auth";
 import { hasWritesInFlight } from "../api/client";
 import { restartSseDownlink } from "../api/http";
 import { WRITE_SETTLE_RETRY_MS } from "../lib/staleBuild";
@@ -137,6 +137,68 @@ export async function generateStoredKey(): Promise<StoredKey> {
   } finally {
     await idb("readwrite", (s) => s.delete(checkKey)).catch(() => undefined);
   }
+}
+
+export interface JoinReadiness {
+  passwordJoinAvailable: boolean;
+  /** No sign-in can make it available; only the server host can. */
+  passwordJoinDisabled: boolean;
+  mfaRequired: boolean;
+  /** The station's display language: "zh", "en", or "" when never chosen. */
+  displayLanguage: string;
+}
+
+/** GET /api/auth/status is on the enforce allow-list and carries no secret. */
+export async function joinReadiness(): Promise<JoinReadiness> {
+  const r = await fetch("/api/auth/status", { cache: "no-store" });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = (await r.json()) as {
+    password_join_available?: boolean;
+    password_join_disabled?: boolean;
+    mfa_required?: boolean;
+    display_language?: string;
+  };
+  return {
+    passwordJoinAvailable: j.password_join_available === true,
+    passwordJoinDisabled: j.password_join_disabled === true,
+    mfaRequired: j.mfa_required === true,
+    displayLanguage: j.display_language ?? "",
+  };
+}
+
+/** Why this browser cannot use the encrypted channel: "key-store" when it has
+ * a service worker and IndexedDB but cannot keep a non-extractable key (some
+ * private-browsing windows), "unsupported" for everything else it lacks. */
+export type ChannelIncapability = "unsupported" | "key-store";
+
+async function browserChannelIncapability(): Promise<ChannelIncapability | null> {
+  if (!workerSupported()) return "unsupported";
+  try {
+    await generateStoredKey();
+    return null;
+  } catch (err) {
+    return err instanceof ChannelKeyStoreError ? "key-store" : "unsupported";
+  }
+}
+
+/** The one decision for the sign-in, first-run and join pages and for a
+ * session that is already signed in: non-null means this browser must not sign
+ * in. 🔴 Owner's ruling: a browser that cannot use the channel does not get in,
+ * whether or not encryption is enforced; do not let it carry on direct. Only
+ * the browser's ability counts, never a failed join, and a station without a
+ * channel (`stationHasChannel` false) lets every browser in. */
+export async function channelSignInBlock(stationHasChannel: boolean): Promise<ChannelIncapability | null> {
+  if (USE_MOCK || !stationHasChannel) return null;
+  return browserChannelIncapability();
+}
+
+/** A session signed in before this browser was found unable to use the
+ * channel (one from before the upgrade) is signed out; the login wall then
+ * says why. A joined browser has already shown it can. */
+async function signOutIfChannelUnusable(): Promise<void> {
+  if (USE_MOCK || !hasToken()) return;
+  const station = await joinReadiness().catch(() => null);
+  if (await channelSignInBlock(!(station?.passwordJoinDisabled ?? false))) clearToken();
 }
 
 /** Drops this browser's key and pin; the worker forgets its loaded layer.
@@ -408,7 +470,11 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   // An unjoined browser on a channel-only station must not reach the login
   // form: its password would go out in plaintext before the server refuses it.
   const channelOnly = pageSaysChannelOnly();
-  if (!workerSupported()) return channelOnly ? ENFORCE_NOT_JOINED : { kind: "ok" };
+  if (!workerSupported()) {
+    if (channelOnly) return ENFORCE_NOT_JOINED;
+    await signOutIfChannelUnusable();
+    return { kind: "ok" };
+  }
   try {
     await navigator.serviceWorker.register(SW_URL, { updateViaCache: "none" });
   } catch {
@@ -429,7 +495,9 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
     // Not joined: requests may go direct, so the console does not wait; the
     // join after login needs the worker in control and claims again itself.
     void claimControl(3000, 3000);
-    return channelOnly ? ENFORCE_NOT_JOINED : { kind: "ok" };
+    if (channelOnly) return ENFORCE_NOT_JOINED;
+    await signOutIfChannelUnusable();
+    return { kind: "ok" };
   }
 
   setCredentialRoute("pending");

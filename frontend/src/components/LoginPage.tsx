@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useI18n } from "../i18n";
 import { login, passkeyLogin } from "../api/auth";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
-import { signInMustNotGoDirect } from "../channel/browserChannel";
+import { signInMustNotGoDirect, type ChannelIncapability } from "../channel/browserChannel";
 import {
   classifyBrowserError,
   getPasskeyAssertion,
@@ -10,6 +10,7 @@ import {
   passkeysSupported,
 } from "../lib/webauthn";
 import { LoginBrand } from "./BrandLogo";
+import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
 import "./login.css";
 
 /** Why a `?login=` link did not log in: refused (throttledFor null) or braked. */
@@ -39,6 +40,7 @@ export function LoginPage({
   refreshMfaRequired,
   loginLinkFailure = null,
   passkeyLoginAvailable = false,
+  channelBlock = null,
 }: {
   onSuccess: () => void;
   mfaRequired?: boolean;
@@ -50,6 +52,8 @@ export function LoginPage({
   loginLinkFailure?: LoginLinkFailure | null;
   /** From the public auth probe: whether this host can offer passkey sign-in. */
   passkeyLoginAvailable?: boolean;
+  /** From AuthGate (channelSignInBlock): set, the wall offers no way to sign in. */
+  channelBlock?: ChannelIncapability | null;
 }) {
   const { t, msg } = useI18n();
   const [password, setPassword] = useState("");
@@ -139,6 +143,17 @@ export function LoginPage({
       setPassword("");
       setBusy(false);
     }
+  }
+
+  if (channelBlock) {
+    return (
+      <div className="login">
+        <div className="login__card">
+          <LoginBrand />
+          <ChannelUnsupportedNotice reason={channelBlock} />
+        </div>
+      </div>
+    );
   }
 
   return (

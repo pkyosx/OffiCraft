@@ -278,6 +278,7 @@ The server could not use `channel-identity.key` from the folder of the database 
 - Browsers that have joined show "The console did not load", saying that the encrypted channel cannot be reached right now.
 - Account security › Encrypted channel says "The encrypted channel is disabled on this server (no identity key)."
 - While encryption is enforced, a browser that has not joined shows "Join this browser" with "This station cannot join a browser by password right now, and signing in does not change that".
+- While encryption is not enforced, a browser that cannot use the encrypted channel (see "A browser's stored data was cleared") signs in again, on the direct connection.
 - If encryption is enforced, nothing else reaches the server either: no browser, machine, or member gets in, only health checks, the console page itself, share links, and webhooks. The server log has a second line saying so.
 
 **If you still have the file** (on the computer or in the backup it came from), put it back into `~/.officraft/server/data/` and restart the server. Every machine and browser that had joined works again as before.
@@ -314,7 +315,7 @@ A console tab whose requests stop going through the encrypted channel while it i
 
 Clearing the site data of the console's address in the browser also removes the browser's encrypted-channel key. The browser then counts as one that has not joined: while encryption is not enforced, it joins again with a new key when you sign in; while encryption is enforced, it shows "Join this browser" and joins with your password, which also signs it in.
 
-A browser that cannot store its encrypted-channel key (some private-browsing modes refuse to keep it) stays on the direct connection while encryption is not enforced; Account security › Encrypted channel shows no green shield beside its title, and says "Enforce encryption from a browser that uses the encrypted channel." once everything else has moved. While encryption is enforced, its "Join this browser" page says "This browser cannot store the encrypted channel key, so it cannot join", and it cannot open the console.
+A browser that cannot use the encrypted channel cannot sign in, whether or not encryption is enforced: it has no background worker or no stored site data, or it cannot store its encrypted-channel key (private browsing windows often cannot). The sign-in page, the first-run setup page and "Join this browser" show "This browser can't use the encrypted channel. Use another browser." instead of the form, and "Private browsing windows often can't store the key." below it when the key is what it cannot store; a sign-in link opened there does not sign it in. A browser that was already signed in (for example a private window signed in before the upgrade) is signed out the next time the console loads and shows the same. Use another browser, or a normal window instead of a private one. While the server's encrypted channel or its password joining is disabled (see "The server log says the encrypted channel is disabled"), such a browser signs in as before.
 
 ### Joining a new browser with the password fails
 

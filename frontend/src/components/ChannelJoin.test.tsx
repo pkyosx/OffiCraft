@@ -2,7 +2,20 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
+
+const mode = vi.hoisted(() => ({ mock: true }));
+vi.mock("../api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../api")>();
+  return {
+    ...real,
+    get USE_MOCK() {
+      return mode.mock;
+    },
+  };
+});
+
 import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
+import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ChannelBlockedPage } from "./ChannelBlockedPage";
@@ -93,6 +106,62 @@ describe("ChannelBlockedPage password join", () => {
     } finally {
       window.localStorage.removeItem("oc.language");
     }
+  });
+});
+
+describe("ChannelBlockedPage join for a browser that cannot use the encrypted channel", () => {
+  beforeEach(() => {
+    mode.mock = false;
+  });
+  afterEach(() => {
+    mode.mock = true;
+    vi.unstubAllGlobals();
+    unstubChannelBrowser();
+  });
+
+  const shown = (utils: ReturnType<typeof render>) => ({
+    text: Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__card > *"), (el) => el.textContent),
+    fields: utils.getByTestId("channel-join").querySelectorAll("input").length,
+    buttons: utils.getByTestId("channel-join").querySelectorAll("button").length,
+  });
+
+  it("no service worker: the sentence instead of the join form", async () => {
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(shown(utils)).toEqual({
+      text: ["讓這個瀏覽器加入", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。"],
+      fields: 0,
+      buttons: 0,
+    });
+  });
+
+  it("a key it cannot store: the sentence and the private-window hint, also without a password record", async () => {
+    stubChannelBrowser().refuseKeys = true;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    authStatus({ password_set: true, mfa_required: false, password_join_available: false });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(shown(utils)).toEqual({
+      text: ["讓這個瀏覽器加入", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。", "無痕視窗通常存不了金鑰。"],
+      fields: 0,
+      buttons: 0,
+    });
+  });
+
+  it("a station that cannot join any browser says so, not that this browser is the problem", async () => {
+    authStatus({ password_set: true, mfa_required: false, password_join_disabled: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByText(/啟動紀錄/));
+    expect(utils.queryByTestId("channel-unsupported")).toBeNull();
+  });
+
+  it("a browser that can use the channel gets the join form", async () => {
+    stubChannelBrowser();
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    expect(utils.queryByTestId("channel-unsupported")).toBeNull();
   });
 });
 
@@ -195,6 +264,31 @@ describe("ChannelBlockedPage password join refused", () => {
     ],
   ])("%s: told in the console's language", async (_when, answer, shown) => {
     expect(await refusedWith(answer)).toBe(shown);
+  });
+
+  it("the key cannot be stored when joining: the sentence and the private-window hint replace the form", async () => {
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    const idb = fakeIndexedDb();
+    idb.refuseKeys = true;
+    vi.stubGlobal("indexedDB", idb);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const sent: unknown[] = [];
+    const worker = { postMessage: (msg: { type?: string }) => sent.push(msg.type) };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    fireEvent.change(await utils.findByLabelText("密碼"), { target: { value: "the password" } });
+    await waitFor(() => expect(utils.getByRole("button", { name: "加入" })).toHaveProperty("disabled", false));
+    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__card > *"), (el) => el.textContent)).toEqual([
+      "讓這個瀏覽器加入",
+      "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。",
+      "無痕視窗通常存不了金鑰。",
+    ]);
+    expect(sent).toEqual([]);
   });
 });
 

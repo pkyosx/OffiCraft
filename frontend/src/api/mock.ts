@@ -7493,6 +7493,7 @@ const mockApiImpl = {
       mfaRequired: mockMfaActive,
       passkeyLoginAvailable: !isIpHost(window.location.hostname),
       displayLanguage: mockServerSettings.display_language,
+      passwordJoinDisabled: false,
     };
   },
 

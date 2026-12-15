@@ -2,8 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useI18n, type Language } from "../i18n";
 import { api } from "../api";
 import { isHttpStatus, retryAfterSeconds } from "../api/errors";
-import { signInMustNotGoDirect } from "../channel/browserChannel";
+import { signInMustNotGoDirect, type ChannelIncapability } from "../channel/browserChannel";
 import { LoginBrand } from "./BrandLogo";
+import { ChannelUnsupportedNotice } from "./ChannelUnsupportedNotice";
 import "./login.css";
 
 /**
@@ -29,9 +30,12 @@ function readClaimCodeFromURL(): string {
 export function FirstRunPage({
   onSuccess,
   onGotoLogin,
+  channelBlock = null,
 }: {
   onSuccess: () => void;
   onGotoLogin: () => void;
+  /** From AuthGate (channelSignInBlock): set, the page offers no way to activate. */
+  channelBlock?: ChannelIncapability | null;
 }) {
   const { t, msg, setLanguage } = useI18n();
   const [chosen, setChosen] = useState<Language | null>(null);
@@ -127,6 +131,20 @@ export function FirstRunPage({
             onClick={() => pick("en")}
           >
             {t.firstRun.languageEn}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (channelBlock) {
+    return (
+      <div className="login">
+        <div className="login__card">
+          <LoginBrand />
+          <ChannelUnsupportedNotice reason={channelBlock} />
+          <button type="button" className="login__link" onClick={() => setChosen(null)}>
+            {t.firstRun.changeLanguage}
           </button>
         </div>
       </div>

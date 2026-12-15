@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../api", () => ({ USE_MOCK: false, api: {} }));
+const mode = vi.hoisted(() => ({ mock: false }));
+vi.mock("../api", () => ({
+  get USE_MOCK() {
+    return mode.mock;
+  },
+  api: {},
+}));
 
 import {
   pageSaysChannelOnly,
@@ -14,6 +20,7 @@ import { credentialRoute, setCredentialRoute } from "./channelCredential";
 import { authedAttachmentUrl } from "../api/http";
 import { client, trackWriteInFlight } from "../api/client";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
 
 function setMarker(content: string | null) {
   document.head.querySelectorAll('meta[name="oc-channel-only"]').forEach((m) => m.remove());
@@ -142,6 +149,77 @@ describe("startup decision from the page's channel-only marker", () => {
         expect(got.kind === "blocked" && got.detail).toContain("storage unavailable");
       }
     });
+  });
+});
+
+describe("a session signed in before this browser was found unable to use the channel", () => {
+  let statusAsked: number;
+
+  function station(body: Record<string, unknown> | "down") {
+    statusAsked = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string) => {
+        if (input !== "/api/auth/status") throw new Error(`unexpected request ${input}`);
+        statusAsked++;
+        if (body === "down") throw new TypeError("network error");
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    setMarker("0");
+    localStorage.setItem("oc_token", "held-token");
+  });
+  afterEach(() => {
+    setMarker(null);
+    mode.mock = false;
+    localStorage.clear();
+    vi.unstubAllGlobals();
+    unstubChannelBrowser();
+  });
+
+  it.each<[string, () => void]>([
+    ["no service worker", () => undefined],
+    ["a key it cannot store", () => {
+      stubChannelBrowser().refuseKeys = true;
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    }],
+  ])("%s: signed out before the console loads", async (_case, browser) => {
+    browser();
+    station({ password_set: true });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect(localStorage.getItem("oc_token")).toBeNull();
+  });
+
+  it("the station's status cannot be read: still signed out", async () => {
+    station("down");
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect(localStorage.getItem("oc_token")).toBeNull();
+  });
+
+  it("a station without the encrypted channel: stays signed in", async () => {
+    station({ password_set: true, password_join_disabled: true });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect(localStorage.getItem("oc_token")).toBe("held-token");
+  });
+
+  it("a browser that can use the channel: stays signed in, and the probe key is not left behind", async () => {
+    const idb = stubChannelBrowser();
+    station({ password_set: true });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect(localStorage.getItem("oc_token")).toBe("held-token");
+    expect(statusAsked).toBe(1);
+    expect([...idb.data.keys()]).toEqual([]);
+  });
+
+  it("mock mode: stays signed in without asking the station", async () => {
+    mode.mock = true;
+    station({ password_set: true });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect(localStorage.getItem("oc_token")).toBe("held-token");
+    expect(statusAsked).toBe(0);
   });
 });
 

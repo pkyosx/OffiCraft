@@ -216,7 +216,7 @@ If encryption stops being enforced while the "Join this browser" page is open, p
 
 Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, and again whenever you change the password in the console. `ocserverd set-password` on the server host takes effect when the server restarts. Until then the old password still signs in and still joins a browser; after the restart, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while encryption is not enforced.
 
-A browser that has no Ed25519 keys, or cannot store its key, cannot join; while encryption is enforced, it cannot open the console.
+A browser that has no Ed25519 keys, or cannot store its key, cannot join, and it cannot sign in either, whether or not encryption is enforced: the sign-in page says "This browser can't use the encrypted channel. Use another browser." (see "A browser's stored data was cleared" in [Troubleshooting and FAQ](troubleshooting.md)).
 
 ### When a device is lost
 

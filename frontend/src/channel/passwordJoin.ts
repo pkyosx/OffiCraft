@@ -7,32 +7,7 @@
 import { setToken } from "../api/auth";
 import { generateStoredKey, writeChannelRecord, type ChannelRecord } from "./browserChannel";
 
-export interface JoinReadiness {
-  passwordJoinAvailable: boolean;
-  /** No sign-in can make it available; only the server host can. */
-  passwordJoinDisabled: boolean;
-  mfaRequired: boolean;
-  /** The station's display language: "zh", "en", or "" when never chosen. */
-  displayLanguage: string;
-}
-
-/** GET /api/auth/status is on the enforce allow-list and carries no secret. */
-export async function joinReadiness(): Promise<JoinReadiness> {
-  const r = await fetch("/api/auth/status", { cache: "no-store" });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  const j = (await r.json()) as {
-    password_join_available?: boolean;
-    password_join_disabled?: boolean;
-    mfa_required?: boolean;
-    display_language?: string;
-  };
-  return {
-    passwordJoinAvailable: j.password_join_available === true,
-    passwordJoinDisabled: j.password_join_disabled === true,
-    mfaRequired: j.mfa_required === true,
-    displayLanguage: j.display_language ?? "",
-  };
-}
+export { joinReadiness, type JoinReadiness } from "./browserChannel";
 
 async function activeWorker(): Promise<ServiceWorker> {
   const reg = await Promise.race([
