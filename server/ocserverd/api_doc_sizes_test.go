@@ -24,7 +24,7 @@ func apiSeededAssistantRow() map[string]any {
 	return map[string]any{
 		"role_key": "assistant",
 		"duty":     map[string]any{"size_chars": 539, "cap_chars": 2500},
-		"insight":  map[string]any{"size_chars": 4167, "cap_chars": 37500},
+		"insight":  map[string]any{"size_chars": 4430, "cap_chars": 37500},
 	}
 }
 
@@ -43,6 +43,10 @@ func apiBuiltinManualSizeRows(capChars int) []any {
 		map[string]any{
 			"type_key": "builtin-task-manual-design",
 			"sop":      map[string]any{"size_chars": 12337, "cap_chars": capChars},
+		},
+		map[string]any{
+			"type_key": "builtin-github-discussions",
+			"sop":      map[string]any{"size_chars": 9065, "cap_chars": capChars},
 		},
 	}
 }
@@ -95,6 +99,10 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 					"sop":      map[string]any{"size_chars": 12337, "cap_chars": 37500},
 				},
 				map[string]any{
+					"type_key": "builtin-github-discussions",
+					"sop":      map[string]any{"size_chars": 9065, "cap_chars": 37500},
+				},
+				map[string]any{
 					"type_key": "crate",
 					"sop":      map[string]any{"size_chars": 0, "cap_chars": 37500},
 				},
@@ -137,7 +145,7 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 			"roles": []any{map[string]any{
 				"role_key": "assistant",
 				"duty":     map[string]any{"size_chars": 539, "cap_chars": 2500},
-				"insight":  map[string]any{"size_chars": 4167, "cap_chars": 20000},
+				"insight":  map[string]any{"size_chars": 4430, "cap_chars": 20000},
 			}},
 			"task_manuals": []any{
 				map[string]any{
@@ -151,6 +159,10 @@ func TestHandlePeekDocSizesApiDocSizesGet(t *testing.T) {
 				map[string]any{
 					"type_key": "builtin-task-manual-design",
 					"sop":      map[string]any{"size_chars": 12337, "cap_chars": 30000},
+				},
+				map[string]any{
+					"type_key": "builtin-github-discussions",
+					"sop":      map[string]any{"size_chars": 9065, "cap_chars": 30000},
 				},
 				map[string]any{
 					"type_key": "crate",

@@ -25,6 +25,9 @@ describe("taskTypeLabel", () => {
     expect(taskTypeLabel(zh, "builtin-remote-access", "Allow remote connections")).toBe(
       "開放遠端連線",
     );
+    expect(taskTypeLabel(zh, "builtin-github-discussions", "Post to GitHub Discussions")).toBe(
+      "到 GitHub Discussions 發文",
+    );
     expect(taskTypeLabel(en, "builtin-role-design", "Create / edit role")).toBe(
       "Create / edit role",
     );
@@ -50,16 +53,23 @@ describe("taskTypeLabel", () => {
       shipped.map(([key]) => key),
       "server/ocserverd/assets.go no longer lists the built-in manuals as TypeKey/DisplayName " +
         "pairs this guard can read — point it at their new home.",
-    ).toEqual(["builtin-role-design", "builtin-task-manual-design", "builtin-remote-access"]);
+    ).toEqual([
+      "builtin-role-design",
+      "builtin-task-manual-design",
+      "builtin-remote-access",
+      "builtin-github-discussions",
+    ]);
     expect(shipped.map(([key, name]) => taskTypeLabel(en, key, name))).toEqual([
       "Create / edit role",
       "Create / edit task manual",
       "Allow remote connections",
+      "Post to GitHub Discussions",
     ]);
     expect(shipped.map(([key, name]) => taskTypeLabel(zh, key, name))).toEqual([
       "建立／修改角色",
       "建立／修改任務手冊",
       "開放遠端連線",
+      "到 GitHub Discussions 發文",
     ]);
   });
 

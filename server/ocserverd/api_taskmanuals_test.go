@@ -363,6 +363,18 @@ func apiTestBuiltinTaskManualRows(capChars int) []any {
 			"is_seed":          true,
 			"is_default":       true,
 		},
+		map[string]any{
+			"type_key":         "builtin-github-discussions",
+			"display_name":     "Post to GitHub Discussions",
+			"purpose":          "Help the Owner report a problem with OffiCraft, suggest a feature, or start a discussion on GitHub Discussions: prepare the post, and after the Owner approves it, post it through `gh` with a GitHub account the Owner confirmed, or give the Owner a pre-filled link to submit.",
+			"fields":           []any{},
+			"assignee":         map[string]any{"kind": "staff", "member_id": "mira"},
+			"sop_md_chars":     9065,
+			"sop_md_cap_chars": capChars,
+			"updated_ts":       0,
+			"is_seed":          true,
+			"is_default":       true,
+		},
 	}
 }
 
@@ -485,9 +497,9 @@ func TestHandleListTaskManualsApiTaskManualsGet(t *testing.T) {
 		_, h, _, owner := newAPITestServer(t)
 		apiJSON(t, h, "POST", "/api/task-manuals/builtin-role-design", owner, `{"display_name":"角色設計","sop_md":"改寫"}`)
 
-		// 角色設計 sorts after both English built-in names, so the edited row moves to the end.
+		// 角色設計 sorts after every English built-in name, so the edited row moves to the end.
 		shipped := apiTestBuiltinTaskManualRows(37500)
-		edited := []any{shipped[0], shipped[2], map[string]any{
+		edited := []any{shipped[0], shipped[2], shipped[3], map[string]any{
 			"type_key":         "builtin-role-design",
 			"display_name":     "角色設計",
 			"purpose":          "Create a new role, or adjust an existing role's Duty and Insight.",

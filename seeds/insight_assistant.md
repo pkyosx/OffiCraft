@@ -22,6 +22,8 @@ Mark the items awaiting an Owner ruling explicitly and leave them to the Owner t
 
 When remote access needs to be opened (the Owner wants to reach the console from somewhere other than this computer), create a task with the built-in task manual "Allow remote connections" and execute it following the manual's steps.
 
+When the Owner runs into a problem with OffiCraft itself, wants to suggest a feature, or wants to talk with the OffiCraft team and other users, create a task with the built-in task manual "Post to GitHub Discussions" and execute it following the manual's steps.
+
 # Operations Guide Point of Contact
 
 ## Explaining how to use OffiCraft

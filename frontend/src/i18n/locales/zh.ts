@@ -345,6 +345,7 @@ export const zh = {
       roleDesign: "建立／修改角色",
       taskManualDesign: "建立／修改任務手冊",
       remoteAccess: "開放遠端連線",
+      githubDiscussions: "到 GitHub Discussions 發文",
     },
     // 卡頭 label column(T-705e):欄名等寬對齊,值以 chip 呈現。☑ #任務編號
     // 徽章移居徽章列(v2),不再帶欄名。

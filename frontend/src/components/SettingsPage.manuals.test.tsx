@@ -142,9 +142,14 @@ describe("設定 › 任務手冊 — list", () => {
     // that (English) name order; the Chinese UI still labels them in Chinese.
     expect(
       [...builtin.querySelectorAll(".set-entry__name")].map((n) => n.textContent)
-    ).toEqual(["開放遠端連線", "建立／修改角色", "建立／修改任務手冊"]);
+    ).toEqual(["開放遠端連線", "建立／修改角色", "建立／修改任務手冊", "到 GitHub Discussions 發文"]);
     expect(builtin.querySelector(".manual-group__head")?.textContent).toBe("內建");
-    for (const key of ["builtin-role-design", "builtin-task-manual-design", "builtin-remote-access"]) {
+    for (const key of [
+      "builtin-role-design",
+      "builtin-task-manual-design",
+      "builtin-remote-access",
+      "builtin-github-discussions",
+    ]) {
       const del = within(builtin).getByTestId(`manual-delete-${key}`);
       expect((del as HTMLButtonElement).disabled).toBe(true);
       fireEvent.click(del);
@@ -161,10 +166,15 @@ describe("設定 › 任務手冊 — list", () => {
     const builtin = (await findByTestId("manual-group-builtin")).parentElement as HTMLElement;
     // The list comes back in the server's order — by stored display name,
     // case-insensitive — so the renamed manual sorts under H, after both
-    // "Create / edit" ones.
+    // "Create / edit" ones and before "Post to GitHub Discussions".
     expect(
       [...builtin.querySelectorAll(".set-entry__name")].map((n) => n.textContent)
-    ).toEqual(["Allow remote connections", "Create / edit task manual", "Hire a role"]);
+    ).toEqual([
+      "Allow remote connections",
+      "Create / edit task manual",
+      "Hire a role",
+      "Post to GitHub Discussions",
+    ]);
 
     fireEvent.click(await findByTestId("manual-open-builtin-task-manual-design"));
     const title = container.querySelector("h1.settings__title") as HTMLElement;
@@ -286,6 +296,7 @@ describe("設定 › 任務手冊 — list", () => {
       "builtin-remote-access",
       "builtin-role-design",
       "builtin-task-manual-design",
+      "builtin-github-discussions",
     ]);
   });
 });

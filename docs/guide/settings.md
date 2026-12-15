@@ -119,7 +119,7 @@ Only you and the Assistant Mira can set it; ordinary members cannot change it.
 
 **Built-in manuals and deleting manuals**
 
-- OffiCraft has three built-in manuals: "Create / edit role", "Create / edit task manual", and "Allow remote connections". Built-in manuals can be changed but not deleted. "Default content" in the SOP version history can sync the whole manual (including the assigned executor) back to its default settings.
+- OffiCraft has four built-in manuals: "Create / edit role", "Create / edit task manual", "Allow remote connections", and "Post to GitHub Discussions". Built-in manuals can be changed but not deleted. "Default content" in the SOP version history can sync the whole manual (including the assigned executor) back to its default settings.
 - The trash-can icon at the right of each row in the list (it shows "Delete" on hover) deletes a custom manual, and you must press "Delete" to confirm first; a built-in manual's trash can is grayed out and cannot be used.
 - Deleting removes the manual's definition, SOP, and version history together, and cannot be undone. A type that still has unfinished tasks cannot be deleted; it can be deleted after those tasks have all ended.
 

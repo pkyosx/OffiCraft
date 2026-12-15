@@ -368,6 +368,7 @@ describe("mock listLoreBudgets", () => {
       target("manual", "builtin-remote-access", 0, 0),
       target("manual", "builtin-role-design", 0, 0),
       target("manual", "builtin-task-manual-design", 0, 0),
+      target("manual", "builtin-github-discussions", 0, 0),
     ]);
   });
 
