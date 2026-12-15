@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto"
+	"crypto/tls"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -185,29 +186,38 @@ func awaitOnline(t *testing.T, api *apiServer, id string) {
 
 func TestDeletingAMachineEndsItsOpenConnections(t *testing.T) {
 	t.Run("a joined machine: its event stream through the channel ends and its idle channel connection is closed, so the next request meets the refused handshake", func(t *testing.T) {
-		js := newJoinedStation(t)
-		owner := js.signInDirect(t)
-		tokBox := putTestWarden(t, js.api, "m-box")
-		registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
-		stream := openEventStream(t, machineStreamClient(t, js.srv.URL, testP256Key(t, 0x35), js.api.channelID.spki), "https://station/api/events", tokBox)
-		awaitOnline(t, js.api, "m-box")
-		idle, dials := channelTestClient(t, js.srv.URL, channelTLSConfig(t, testP256Key(t, 0x35), js.api.channelID.spki))
-		if code, body := channelCall(t, idle, "GET", "/api/machines/credential-policy", tokBox, ""); code != http.StatusOK {
-			t.Fatalf("m-box through the channel before the delete: want 200, got %d %s", code, body)
-		}
+		eachChannelProtocol(t, func(t *testing.T, proto string, offer func(*tls.Config) *tls.Config) {
+			js := newJoinedStation(t)
+			owner := js.signInDirect(t)
+			tokBox := putTestWarden(t, js.api, "m-box")
+			registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
+			streaming, _ := channelTestClient(t, js.srv.URL, offer(channelTLSConfig(t, testP256Key(t, 0x35), js.api.channelID.spki)))
+			streaming.Timeout = 0
+			stream := openEventStream(t, streaming, "https://station/api/events", tokBox)
+			awaitOnline(t, js.api, "m-box")
+			idle, dials := channelTestClient(t, js.srv.URL, offer(channelTLSConfig(t, testP256Key(t, 0x35), js.api.channelID.spki)))
+			if code, body := channelCall(t, idle, "GET", "/api/machines/credential-policy", tokBox, ""); code != http.StatusOK {
+				t.Fatalf("m-box through the channel before the delete: want 200, got %d %s", code, body)
+			}
 
-		if code, body := js.call(t, "DELETE", "/api/machines/m-box", owner); code != http.StatusOK {
-			t.Fatalf("DELETE /api/machines/m-box: want 200, got %d %s", code, body)
-		}
-		stream.awaitClose(t, 2*time.Second)
-		awaitOffline(t, js.api, "m-box")
-		resp, body, err := channelDo(t, idle, "GET", "/api/machines/credential-policy", tokBox)
-		if err == nil || err.Error() != `Get "https://station/api/machines/credential-policy": remote error: tls: bad certificate` {
-			t.Errorf("m-box's idle connection after the delete: want it closed and the new handshake refused, got %v %v %s", resp, err, body)
-		}
-		if got := dials.Load(); got != 2 {
-			t.Errorf("channel connections m-box opened: want 2 (the second because the first was closed), got %d", got)
-		}
+			if code, body := js.call(t, "DELETE", "/api/machines/m-box", owner); code != http.StatusOK {
+				t.Fatalf("DELETE /api/machines/m-box: want 200, got %d %s", code, body)
+			}
+			stream.awaitClose(t, 2*time.Second)
+			awaitOffline(t, js.api, "m-box")
+			resp, body, err := channelDo(t, idle, "GET", "/api/machines/credential-policy", tokBox)
+			if proto == "HTTP/2.0" && err != nil && dials.Load() == 1 {
+				// It left before the client saw the close; on HTTP/2 net/http does
+				// not send it again by itself.
+				resp, body, err = channelDo(t, idle, "GET", "/api/machines/credential-policy", tokBox)
+			}
+			if err == nil || (proto == "HTTP/1.1" && err.Error() != `Get "https://station/api/machines/credential-policy": remote error: tls: bad certificate`) {
+				t.Errorf("m-box's idle connection after the delete: want it closed and the new handshake refused, got %v %v %s", resp, err, body)
+			}
+			if got := dials.Load(); got != 2 {
+				t.Errorf("channel connections m-box opened: want 2 (the second because the first was closed), got %d", got)
+			}
+		})
 	})
 
 	t.Run("a machine that never joined: its direct event stream ends at once", func(t *testing.T) {

@@ -24,6 +24,17 @@ const (
 	channelPingInterval = 20 * time.Second
 	channelPingTimeout  = 15 * time.Second
 	channelTouchEvery   = 60 * time.Second
+
+	// A browser sends all its requests on one HTTP/2 connection. Past
+	// channelMaxStreams at once it opens another WebSocket, which takes it a
+	// second or more through a CDN.
+	channelMaxStreams = 1000
+	// How much of the uploads a connection takes in before its handlers read
+	// them. With net/http's defaults both are 1 MiB, so one upload nobody reads
+	// uses up the connection's window and stops every other request with a body.
+	// channelStreamWindow also caps one upload at this much per round trip.
+	channelStreamWindow = 512 << 10
+	channelConnWindow   = 4<<20 - 1 // net/http documents: less than 4 MiB
 )
 
 // channelGateway turns each accepted WebSocket into one TLS 1.3 server
@@ -51,10 +62,11 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		MaxVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{api.channelID.cert},
 		ClientAuth:   tls.RequireAnyClientCert,
-		// Server preference picks http/1.1 for every ordinary client; only a
-		// client that offers nothing but the join protocol gets a join
-		// connection (see api_machine_join.go).
-		NextProtos:             []string{"http/1.1", channelJoinALPN},
+		// Server preference: h2 for a client that offers it (a browser), http/1.1
+		// for the other ordinary ones (a warden, an older browser); only a client
+		// that offers nothing but the join protocol gets a join connection (see
+		// api_machine_join.go).
+		NextProtos:             []string{"h2", "http/1.1", channelJoinALPN},
 		SessionTicketsDisabled: true,
 		VerifyConnection:       g.verifyConnection,
 	}
@@ -78,7 +90,17 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){
 			channelJoinALPN: g.serveJoinConn,
 		},
+		// Trap: a TLSNextProto without "h2" turns HTTP/2 off unless Protocols asks
+		// for it.
+		Protocols: new(http.Protocols),
+		HTTP2: &http.HTTP2Config{
+			MaxConcurrentStreams:          channelMaxStreams,
+			MaxReceiveBufferPerConnection: channelConnWindow,
+			MaxReceiveBufferPerStream:     channelStreamWindow,
+		},
 	}
+	g.srv.Protocols.SetHTTP1(true)
+	g.srv.Protocols.SetHTTP2(true)
 	return g
 }
 

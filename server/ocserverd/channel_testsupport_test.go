@@ -134,6 +134,20 @@ func channelTLSConfig(t *testing.T, key crypto.Signer, pinnedSPKI []byte) *tls.C
 	}
 }
 
+// eachChannelProtocol runs test for each HTTP version an ordinary client speaks
+// inside the channel: a warden and an older browser HTTP/1.1, a browser HTTP/2.
+func eachChannelProtocol(t *testing.T, test func(t *testing.T, proto string, offer func(*tls.Config) *tls.Config)) {
+	t.Helper()
+	for proto, alpn := range map[string][]string{"HTTP/1.1": {"http/1.1"}, "HTTP/2.0": {"h2", "http/1.1"}} {
+		t.Run(proto, func(t *testing.T) {
+			test(t, proto, func(conf *tls.Config) *tls.Config {
+				conf.NextProtos = alpn
+				return conf
+			})
+		})
+	}
+}
+
 // channelDial opens the WebSocket to /api/channel and runs the TLS handshake
 // inside it.
 func channelDial(ctx context.Context, stationURL string, conf *tls.Config) (*tls.Conn, error) {
@@ -160,6 +174,7 @@ func channelTestClient(t *testing.T, stationURL string, conf *tls.Config) (c *ht
 			dials.Add(1)
 			return channelDial(ctx, stationURL, conf)
 		},
+		ForceAttemptHTTP2: true,
 	}
 	t.Cleanup(tr.CloseIdleConnections)
 	return &http.Client{Transport: tr, Timeout: 10 * time.Second}, dials
