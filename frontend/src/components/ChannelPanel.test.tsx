@@ -1,7 +1,7 @@
 // 帳號安全 › 加密通道 and the yellow/red marks, against a stubbed adapter.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, waitFor, screen } from "@testing-library/react";
+import { render, fireEvent, waitFor, screen, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
@@ -340,6 +340,31 @@ describe("ChannelPanel", () => {
     expect(vi.mocked(api.getChannelStatus).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it("a refusal shown under Enforce, then something leaves the channel and comes back: the button returns without the old reason", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(
+      new ApiError("http 409", 409, "conflict", "turn enforce mode on from a browser that has joined the encrypted channel"),
+    );
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    await waitFor(() =>
+      expect(utils.container.textContent).toBe(
+        `加密通道${SUMMARY_ZH}強制加密turn enforce mode on from a browser that has joined the encrypted channel`,
+      ),
+    );
+
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
+    await act(() => refreshChannelStatus());
+    await waitFor(() => utils.getByTestId("channel-waiting-list"));
+
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    await act(() => refreshChannelStatus());
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密`);
+    expect(utils.queryByTestId("channel-enforce-error")).toBeNull();
+  });
+
   it("Enforce while a poll is in flight: the status read after it is a fresh one, so it says enforced at once", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     const utils = panel();
@@ -356,7 +381,7 @@ describe("ChannelPanel", () => {
     await waitFor(() => expect(utils.getByTestId("channel-enforced").textContent).toBe("已強制加密"));
   });
 
-  it("a 409 on Enforce (something left the channel meanwhile) shows who it waits for, with no error", async () => {
+  it("a 409 on Enforce (something left the channel meanwhile) shows who it waits for, with no error, and none once everything is back", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
@@ -368,6 +393,11 @@ describe("ChannelPanel", () => {
     await waitFor(() => utils.getByTestId("channel-waiting-list"));
     expect(utils.queryByTestId("channel-enforce-error")).toBeNull();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    await act(() => refreshChannelStatus());
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密`);
   });
 
   it("another failure on Enforce shows the reason under the button, which can be pressed again", async () => {

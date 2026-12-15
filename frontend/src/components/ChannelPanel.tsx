@@ -109,6 +109,10 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const [enforceError, setEnforceError] = useState("");
   const [asking, setAsking] = useState(false);
   const [askResult, setAskResult] = useState("");
+  const ready = !!status && !status.enforce && status.channelAvailable && status.migrationComplete;
+  useEffect(() => {
+    if (!ready) setEnforceError("");
+  }, [ready]);
 
   async function handleEnforce() {
     setEnforcing(true);
@@ -190,7 +194,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   }
 
   const unmigrated = !status.enforce && status.channelAvailable && !status.migrationComplete;
-  const ready = !status.enforce && status.channelAvailable && status.migrationComplete;
   return (
     <>
       {head}
