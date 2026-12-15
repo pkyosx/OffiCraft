@@ -1127,6 +1127,9 @@ type AuthStatusDTO struct {
 	// MfaRequired Whether an active TOTP secret is enrolled, i.e. whether `/api/login` demands a `code`. Optional for compatibility: a client that does not read it, or an older server that does not send it, behaves exactly as before.
 	MfaRequired *bool `json:"mfa_required,omitempty"`
 
+	// PasskeyJoinAvailable Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+	PasskeyJoinAvailable *bool `json:"passkey_join_available,omitempty"`
+
 	// PasskeyLoginAvailable Whether the login wall should offer passkey sign-in on THIS host: the request's host is usable as a WebAuthn RP ID (a domain name, or `localhost` on the port this server listens on; never an IP address). It says NOTHING about whether any passkey is registered. Optional for compatibility, like `mfa_required`.
 	PasskeyLoginAvailable *bool `json:"passkey_login_available,omitempty"`
 
@@ -1494,6 +1497,52 @@ type ChannelMemberCredentialResultDTO struct {
 type ChannelMigrationAskResultDTO struct {
 	// Outcome `sent`, `already_sent` or `not_needed`.
 	Outcome string `json:"outcome"`
+}
+
+// ChannelPasskeyJoinFinishDTO Passkey join step 2 (`POST /api/channel/join/passkey/finish`, inside a join connection of the encrypted channel). The key being registered is the one the TLS handshake proved, never a body field.
+type ChannelPasskeyJoinFinishDTO struct {
+	// Credential The browser's `PublicKeyCredential` serialized with `.toJSON()` (the result of `navigator.credentials.get()`), passed through to the verifier unchanged.
+	Credential map[string]interface{} `json:"credential"`
+
+	// JoinId The one-time id from the matching `.../start` answer.
+	JoinId string `json:"join_id"`
+
+	// Label A name for the browser key (the console sends its browser and system, for example `Safari on iOS`); `browser` when absent or blank.
+	Label *string `json:"label,omitempty"`
+}
+
+// ChannelPasskeyJoinResultDTO Passkey join step 2 answer: the browser key is registered and the browser is signed in. It travels only inside the join connection's TLS.
+type ChannelPasskeyJoinResultDTO struct {
+	// ExpiresIn Lifetime of `token` in seconds (`auth.owner_token_ttl`).
+	ExpiresIn int    `json:"expires_in"`
+	KeyId     string `json:"key_id"`
+
+	// ServerPublicKey base64 (standard alphabet) of the server identity's DER SubjectPublicKeyInfo, the same as in the start answer.
+	ServerPublicKey string `json:"server_public_key"`
+
+	// Status The browser key's status: `active`.
+	Status string `json:"status"`
+
+	// Token A fresh owner token.
+	Token string `json:"token"`
+}
+
+// ChannelPasskeyJoinStartResultDTO Passkey join step 1 answer (`POST /api/channel/join/passkey/start`, inside a join connection of the encrypted channel). Identical in shape whether or not a passkey is registered.
+type ChannelPasskeyJoinStartResultDTO struct {
+	// ExpiresIn Seconds until `join_id` expires (300).
+	ExpiresIn int `json:"expires_in"`
+
+	// JoinId One-time id to send back to `/api/channel/join/passkey/finish`.
+	JoinId string `json:"join_id"`
+
+	// Nonce base64 (standard alphabet) of 32 random bytes; one input of `options.challenge`.
+	Nonce string `json:"nonce"`
+
+	// Options `PublicKeyCredentialRequestOptionsJSON` as defined by the WebAuthn specification (binary members base64url-encoded, `allowCredentials` always empty, `userVerification` required), as `/api/auth/passkey-login/begin` answers it but with `challenge` derived as the path describes. Shape owned by the specification, not by this API.
+	Options map[string]interface{} `json:"options"`
+
+	// ServerPublicKey base64 (standard alphabet) of the server identity's DER SubjectPublicKeyInfo; the browser refuses the join unless it is the key the join connection's handshake presented.
+	ServerPublicKey string `json:"server_public_key"`
 }
 
 // ChannelStatusDTO The encrypted channel as the console shows it under Account security.
@@ -6469,6 +6518,9 @@ type HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody = Ch
 // HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody defines body for HandleChannelJoinFinishApiChannelJoinFinishPost for application/json ContentType.
 type HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody = ChannelJoinFinishDTO
 
+// HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPostJSONRequestBody defines body for HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost for application/json ContentType.
+type HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPostJSONRequestBody = ChannelPasskeyJoinFinishDTO
+
 // HandleChannelJoinStartApiChannelJoinStartPostJSONRequestBody defines body for HandleChannelJoinStartApiChannelJoinStartPost for application/json ContentType.
 type HandleChannelJoinStartApiChannelJoinStartPostJSONRequestBody = ChannelJoinStartDTO
 
@@ -7010,6 +7062,12 @@ type ServerInterface interface {
 	// Password join, step 2: OPAQUE KE3 and the sealed browser key in, sealed server key and owner token out.
 	// (POST /api/channel/join/finish)
 	HandleChannelJoinFinishApiChannelJoinFinishPost(w http.ResponseWriter, r *http.Request)
+	// Passkey join, step 2: the assertion in; the browser key registered and an owner token out, inside the join connection.
+	// (POST /api/channel/join/passkey/finish)
+	HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost(w http.ResponseWriter, r *http.Request)
+	// Passkey join, step 1: WebAuthn request options bound to this browser's key and the server key.
+	// (POST /api/channel/join/passkey/start)
+	HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(w http.ResponseWriter, r *http.Request)
 	// Password join, step 1: OPAQUE KE1 in, KE2 out.
 	// (POST /api/channel/join/start)
 	HandleChannelJoinStartApiChannelJoinStartPost(w http.ResponseWriter, r *http.Request)
@@ -8430,6 +8488,34 @@ func (siw *ServerInterfaceWrapper) HandleChannelJoinFinishApiChannelJoinFinishPo
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.HandleChannelJoinFinishApiChannelJoinFinishPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost operation middleware
+func (siw *ServerInterfaceWrapper) HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -14307,6 +14393,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/browser-key", wrapper.HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/enforce", wrapper.HandleChannelEnforceApiChannelEnforcePost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/finish", wrapper.HandleChannelJoinFinishApiChannelJoinFinishPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/passkey/finish", wrapper.HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/passkey/start", wrapper.HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/join/start", wrapper.HandleChannelJoinStartApiChannelJoinStartPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/machine-credential", wrapper.HandleChannelMachineCredentialApiChannelMachineCredentialPost)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/channel/member-credential", wrapper.HandleChannelMemberCredentialApiChannelMemberCredentialPost)

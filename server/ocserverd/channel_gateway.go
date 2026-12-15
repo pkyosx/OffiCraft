@@ -240,14 +240,25 @@ func (g *channelGateway) serveInner(w http.ResponseWriter, r *http.Request) {
 	h.ServeHTTP(w, r.WithContext(ctx))
 }
 
-// serveJoin: a join connection's key is unknown by definition, so it reaches
-// the join route and nothing else, and carries no channelPeer.
+// joinConnPaths: a join connection's key is unknown by definition, so it
+// reaches these routes and nothing else.
+var joinConnPaths = map[string]bool{
+	channelJoinPath:                    true,
+	"/api/channel/join/passkey/start":  true,
+	"/api/channel/join/passkey/finish": true,
+}
+
+const joinConnRefusedMsg = "a join connection can only join: POST " + channelJoinPath +
+	", /api/channel/join/passkey/start or /api/channel/join/passkey/finish"
+
+// serveJoin carries no channelPeer: nothing that trusts requestViaChannel may
+// see an unregistered key.
 func (g *channelGateway) serveJoin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "close")
 	// RawPath too: routing matches the escaped path, so an escaped spelling of
 	// another route must not pass a check made on the decoded one.
-	if r.Method != http.MethodPost || r.URL.Path != channelJoinPath || r.URL.RawPath != "" {
-		writeError(w, http.StatusForbidden, "a join connection can only join: POST "+channelJoinPath)
+	if r.Method != http.MethodPost || !joinConnPaths[r.URL.Path] || r.URL.RawPath != "" {
+		writeError(w, http.StatusForbidden, joinConnRefusedMsg)
 		return
 	}
 	h := g.api.loopback

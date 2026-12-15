@@ -123,6 +123,7 @@ retired `var/jwt_secret` fallback file has no successor.
 | `POST /api/login` (owner password **+ TOTP code once enrolled** → token) | `owner` / the fixed single-tenant owner id `"owner"` | DB setting `auth.owner_token_ttl` (default **86400 s**; owner-adjustable via `PATCH /api/settings`, applies from the next login) | none |
 | `POST /api/auth/passkey-login/finish` (public; a registered owner passkey's assertion → token, no password, no TOTP) | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
 | `POST /api/channel/join/finish` (public, only while enforce mode is on; the password join: OPAQUE proves the owner password, plus the TOTP code once enrolled → token sealed to the joining browser) | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
+| `POST /api/channel/join/passkey/finish` (public, only inside a join connection of the encrypted channel and only while enforce mode is on; the passkey join: a registered owner passkey's assertion over a challenge bound to the handshake's browser key and the server key → token to the joining browser inside that TLS connection, no password, no TOTP) | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
 | `POST /api/channel/enforce` (owner, through the encrypted channel; only when this call turned it on) and `POST /api/channel/browser-key` when it turns enforce mode on by itself, which only a registration through the encrypted channel opened with the registered key does (the response's `token`; a direct registration never carries one) — a fresh token for the calling session, because turning enforce mode on retires every earlier signing key | `owner` / `"owner"` | `auth.owner_token_ttl`, the same as `/api/login` | none |
 | `POST /api/mint` (owner-gated) | `agent` / `body.member_id` | `min(ttl_days*86400, 400 days)` — the 400-day ceiling MUST cap every long-lived agent token, and an `exp` is ALWAYS stamped (`mintJWT` computes `now + ttl` unconditionally; `ttl_days: 0` mints a token that is already expired, never a permanent one). 🔴 For a member whose `kind` is NOT `warden`, the ceiling is not a guarantee of lifetime: the token carries NO exemption from the §1.2 cut 3 agent floor, so it dies the moment that member next reports waking, however many days are left on it (owner 2026-08-30, rc-162a4ace086d option 0 — asked and accepted). A long-lived token handed to an external script therefore stops working at that member's next boot. 🔴 THE `kind="warden"` CASE IS THE EXCEPTION AND IT IS OPEN ON PURPOSE. This route resolves its target with `staffOnly`, which refuses `kind='outsource'` and NOTHING ELSE — so a mint MAY be aimed at a machine (warden) member, and §1.2 cut 3 exempts `kind="warden"` rows by design. The resulting token is therefore an `agent`-scope credential that NO boot report can end. It is NOT unrevocable: it still expires (≤ 400 days), and removing that machine from the roster still refuses it through the cut 2 machine revocation. What is missing is only the boot cut. Two guards were proposed for this — refusing a machine target here, and raising the floor at dispatch time — and owner DEFERRED both on 2026-08-31, verbatim 「都先不加」(rc-b08b0a5d678b, free text, no option selected). That is a POSTPONEMENT, not an accepted permanent gap: this paragraph MUST be revisited rather than read as a settled design. | none |
 | `POST /api/bootstrap` (with `member_id`) | `agent` / member id | DB setting `auth.agent_token_ttl` (default **604800 s**) | `member.desired_machine_id` (omitted if empty) |
@@ -285,6 +286,16 @@ ceiling of the warden lifetime setting (§1.6).
     (409) or no channel (503). Its 401 refusals — unknown or expired join, wrong `ke3`, a payload that does not
     open, a wrong second factor — are held to the floor. A key that cannot be a browser
     key (422), a key revoked earlier or registered to a machine (409), and the success answer at once.
+
+  The passkey join (`POST /api/channel/join/passkey/start` + `…/finish`, reachable only
+  inside a join connection of the encrypted channel and answered only while enforce mode
+  is on) also ends in an active browser key and an owner token. Its `…/start` does no
+  credential work and takes no slot, as `/api/auth/passkey-login/begin`. Its `…/finish`
+  takes a slot in the password join's pool before anything but a malformed body (422),
+  a request outside a join connection (409), enforce mode off (409) or no channel (503);
+  every 401 refusal is held to the floor, and a key revoked earlier or registered to a
+  machine (409) and the success answer at once. A passkey cannot be guessed, so nothing
+  about it is counted as an unfinished join, and a refusal never raises the sign-in alert.
 
   The brake keeps NO failure history: there is no attempt counter, no exponential backoff,
   no lockout and no decay window (the unfinished-join count above only notifies; it never

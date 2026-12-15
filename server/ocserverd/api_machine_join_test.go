@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/tls"
@@ -40,7 +41,7 @@ func joinStack(t *testing.T) enforceStack {
 
 // joinClient is the warden's join half: WebSocket to /api/channel, TLS 1.3
 // offering only the join protocol, the server key pinned in full.
-func joinClient(t *testing.T, stationURL string, key *ecdsa.PrivateKey, pinnedSPKI []byte, alpn string) *http.Client {
+func joinClient(t *testing.T, stationURL string, key crypto.Signer, pinnedSPKI []byte, alpn string) *http.Client {
 	t.Helper()
 	cert, err := selfSignedChannelCert(key, "new-machine")
 	if err != nil {
@@ -277,7 +278,7 @@ func TestAnUnknownKeyReachesNothingButTheJoinRoute(t *testing.T) {
 	}
 	// Join protocol: in, but confined to the join route, whatever it carries.
 	jc := joinClient(t, st.srv.URL, key, st.api.channelID.spki, channelJoinALPN)
-	want := `{"error":{"code":"forbidden","message":"a join connection can only join: POST /api/machines/channel-join"}}`
+	want := `{"error":{"code":"forbidden","message":"a join connection can only join: POST /api/machines/channel-join, /api/channel/join/passkey/start or /api/channel/join/passkey/finish"}}`
 	for _, probe := range []struct{ method, path, body string }{
 		{"GET", "/api/machines", ""},
 		{"GET", "/api/health", ""},
@@ -285,10 +286,25 @@ func TestAnUnknownKeyReachesNothingButTheJoinRoute(t *testing.T) {
 		{"POST", "/api/channel/machine-credential", ""},
 		{"GET", channelJoinPath, ""},
 		{"POST", channelJoinPath + "/", `{"join_code":"x"}`},
+		{"POST", "/api/channel/join/start", `{"ke1":"AAAA"}`},
+		{"POST", "/api/channel/join/finish", `{"join_id":"x","ke3":"AAAA","sealed":"AAAA"}`},
+		{"POST", "/api/login", `{"password":"x"}`},
+		{"POST", "/api/auth/passkey-login/begin", ""},
+		{"GET", "/api/channel/join/passkey/start", ""},
+		{"POST", "/api/channel/join/passkey%2Fstart", ""},
+		{"POST", "/api/channel/join/passkey/start/", ""},
+		{"POST", "/api/channel/join/%70asskey/finish", `{"join_id":"x","credential":{}}`},
 	} {
 		code, body := channelCall(t, jc, probe.method, probe.path, ownerTok, probe.body)
 		if code != http.StatusForbidden || strings.TrimSpace(body) != want {
 			t.Errorf("%s %s on a join connection: want 403 %s, got %d %s", probe.method, probe.path, want, code, body)
+		}
+	}
+	// The passkey join's two routes are reached (enforce mode is off here).
+	enforceOff := `{"error":{"code":"conflict","message":"` + channelPasskeyJoinEnforceOffMsg + `"}}`
+	for _, path := range []string{"/api/channel/join/passkey/start", "/api/channel/join/passkey/finish"} {
+		if code, body := channelCall(t, jc, "POST", path, "", `{"join_id":"x","credential":{}}`); code != http.StatusConflict || strings.TrimSpace(body) != enforceOff {
+			t.Errorf("POST %s on a join connection: want 409 %s, got %d %s", path, enforceOff, code, body)
 		}
 	}
 	// A wrong pinned server key never gets as far as sending the code.

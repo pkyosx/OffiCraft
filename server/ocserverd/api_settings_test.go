@@ -425,6 +425,40 @@ func TestHandleAuthStatusApiAuthStatusGet(t *testing.T) {
 			apiWantBody(t, data, map[string]any{"password_set": true, "mfa_required": false, "passkey_login_available": want, "display_language": "en", "password_join_disabled": true})
 		}
 	})
+
+	t.Run("passkey join is offered only while enforce mode is on, the channel identity is loaded and the host can carry a passkey, passkey or not", func(t *testing.T) {
+		off := map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": "", "password_join_disabled": true}
+		on := map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": "", "password_join_disabled": true, "passkey_join_available": true}
+		noIdentity := map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": true, "display_language": "", "password_join_disabled": true}
+		ipHost := map[string]any{"password_set": false, "mfa_required": false, "passkey_login_available": false, "display_language": "", "password_join_disabled": true}
+
+		st := enforceChannelStack(t)
+		h := st.srv.Config.Handler
+		status, data := apiJSONAt(t, h, "GET", "/api/auth/status", "office.example.com", "", "")
+		if status != 200 {
+			t.Fatalf("want 200, got %d (%v)", status, data)
+		}
+		apiWantBody(t, data, off)
+		turnEnforceOn(t, st)
+		_, data = apiJSONAt(t, h, "GET", "/api/auth/status", "office.example.com", "", "")
+		apiWantBody(t, data, on)
+		_, data = apiJSONAt(t, h, "GET", "/api/auth/status", "127.0.0.1:8787", "", "")
+		apiWantBody(t, data, ipHost)
+		if err := st.dal.inTx(func(tx *writeTx) error {
+			return insertPasskeyOn(tx, Passkey{ID: "pk-000000000001", CredentialID: []byte("c"), RPID: "office.example.com",
+				Origin: "https://office.example.com", PublicKey: []byte("k"), AttestationType: "none", Transports: "[]",
+				Name: "n", CreatedTS: nowSecs()})
+		}); err != nil {
+			t.Fatal(err)
+		}
+		_, data = apiJSONAt(t, h, "GET", "/api/auth/status", "office.example.com", "", "")
+		apiWantBody(t, data, on)
+
+		bare := newEnforceStack(t)
+		turnEnforceOn(t, bare)
+		_, data = apiJSONAt(t, bare.srv.Config.Handler, "GET", "/api/auth/status", "office.example.com", "", "")
+		apiWantBody(t, data, noIdentity)
+	})
 }
 
 // apiTestStampBuild runs the rest of the test as a build stamped with version,

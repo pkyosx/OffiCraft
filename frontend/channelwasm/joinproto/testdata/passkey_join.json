@@ -1,0 +1,7 @@
+{
+  "_note": "Passkey-join challenge vectors, shared by both halves. Written by server/ocserverd: OC_WRITE_JOIN_VECTORS=1 go test -run TestPasskeyJoinChallenge . ; checked by TestPasskeyJoinChallenge there and by TestPasskeyJoinChallenge in frontend/channelwasm/joinproto.",
+  "nonce": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "server_spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAhfmF/C2RDkoJ4+WmZ5pojpPLBUr321s32bluAKC1O0ZSn3ry5dxLS3aPKhaqHZaVvRfx1hZllLyiXxlMG5XlA==",
+  "browser_spki": "MCowBQYDK2VwAyEA25lf4lFp0UHKubu6krqgH58uHs599MsqwFGQ83/MH50=",
+  "challenge": "7IHyn3VsUO/oAFkqlrkyXoba2zjWpBq/DYWGA5I19lc="
+}

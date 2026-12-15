@@ -4151,6 +4151,16 @@ SKIPPED_HAPPY: dict[str, str] = {
         "open; the positive face and its refusals are pinned in "
         "api_machine_join_test.go."
     ),
+    "POST /api/channel/join/passkey/start": (
+        "answered only inside a join connection of the encrypted channel "
+        "(WebSocket carrying TLS 1.3, ALPN officraft-join/1), which httpx cannot "
+        "open; the positive face and its refusals are pinned in "
+        "channel_join_passkey_test.go."
+    ),
+    "POST /api/channel/join/passkey/finish": (
+        "needs a join connection and a WebAuthn assertion over the start answer's "
+        "challenge; pinned in channel_join_passkey_test.go."
+    ),
     "POST /api/machines/install-command": (
         "its 200 face is the auth matrix owner cell; the command text, the "
         "hashes and the join it authorises are pinned in api_machine_join_test.go."

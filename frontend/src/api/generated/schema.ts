@@ -1927,6 +1927,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/channel/join/passkey/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passkey join, step 1: WebAuthn request options bound to this browser's key and the server key.
+         * @description - Public, but reachable ONLY inside a join connection of the encrypted channel (TLS 1.3 inside the `/api/channel` WebSocket, the client offering nothing but ALPN `officraft-join/1`, as `POST /api/machines/channel-join`). The browser key is the one that TLS handshake proved, never a body field. A request on any other connection is a 409 (while enforce mode is on, a direct one is the gate's 403 `channel_required` first).
+         *     - Step 1 of the passkey join for a browser that has not joined. Only while enforce mode is on: with it off the console signs in and registers its key instead, and both steps answer 409 at once. 503 while the channel identity key is not loaded. 400 when the request's host cannot carry a passkey (same rules and messages as `/api/auth/passkey-login/begin`). 401 `auth not configured` while the server has no signing secret. 422 when the handshake key cannot be a browser key (Ed25519 or ECDSA). Takes no request body.
+         *     - Answers `join_id` (single use, `expires_in` seconds, 300), `nonce`, `server_public_key` and `options`. `options.challenge` is SHA-256("officraft-passkey-join-v1" || len(nonce) || nonce || len(server key) || server key || len(browser key) || browser key), each length a 4-byte big-endian count and each key its DER SubjectPublicKeyInfo. The browser recomputes it from the key it holds and the server key the handshake presented, and refuses the join on a mismatch: an authenticator signs whatever challenge it is handed.
+         *     - The answer is the same whether or not a passkey is registered (`allowCredentials` is empty). It takes no throttle slot: it does no credential work. Passkey join ceremonies in flight are capped server-wide on their own, the oldest dropped first, so they never push out a passkey sign-in ceremony.
+         *     - The passkey join does not need the OPAQUE record that the password join needs.
+         */
+        post: operations["handle_channel_passkey_join_start_api_channel_join_passkey_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/channel/join/passkey/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Passkey join, step 2: the assertion in; the browser key registered and an owner token out, inside the join connection.
+         * @description - Public, but reachable ONLY inside a join connection of the encrypted channel, as `start`; 409 on any other connection, and 409 at once while enforce mode is off.
+         *     - Body: `join_id`, `credential` (the `PublicKeyCredential` `.toJSON()` from `navigator.credentials.get()` for the start answer's `options`) and an optional `label`.
+         *     - No password and no TOTP code: a registered owner passkey for this host, with user verification, is the whole gate, as for `/api/auth/passkey-login/finish`.
+         *     - On success the handshake key is stored as an `active` browser key and the answer carries `key_id`, `status`, `server_public_key`, `token` (a fresh owner token, lifetime `auth.owner_token_ttl`) and `expires_in`. It travels only inside the join connection's TLS. A browser key that is already registered and active is accepted again (200, same key id).
+         *     - Every refusal (unknown, expired, used or other-purpose `join_id`, a handshake key other than the one `start` bound, the server key changed since `start`, another host or port, not the owner's user handle, unknown passkey, bad signature, signature counter gone backwards) is the same 401 after the refusal floor, in the join throttle pool (2, shared with the password join; 429 while it is full). A key that was revoked (for example by `ocserverd channel-browser-reset`) or that is registered for a machine is a 409. A refusal never raises the password-exposed alert and is not counted as an unfinished password join.
+         */
+        post: operations["handle_channel_passkey_join_finish_api_channel_join_passkey_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/channel/browser-key": {
         parameters: {
             query?: never;
@@ -5888,6 +5936,12 @@ export interface components {
              */
             passkey_login_available: boolean;
             /**
+             * Passkey Join Available
+             * @description Whether a browser that has not joined the encrypted channel can be offered a passkey join here (`POST /api/channel/join/passkey/start`): enforce mode is on, the channel identity key is loaded, and this host can carry a passkey (as `passkey_login_available`). It says NOTHING about whether any passkey is registered, and it does not depend on the OPAQUE record or key material behind `password_join_available` / `password_join_disabled`. Optional for compatibility, like `mfa_required`.
+             * @default false
+             */
+            passkey_join_available: boolean;
+            /**
              * Password Join Available
              * @description Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.
              * @default false
@@ -6362,6 +6416,90 @@ export interface components {
         ChannelJoinFinishResultDTO: {
             /** Sealed */
             sealed: string;
+        };
+        /**
+         * ChannelPasskeyJoinStartResultDTO
+         * @description Passkey join step 1 answer (`POST /api/channel/join/passkey/start`, inside a join connection of the encrypted channel). Identical in shape whether or not a passkey is registered.
+         */
+        ChannelPasskeyJoinStartResultDTO: {
+            /**
+             * Expires In
+             * @description Seconds until `join_id` expires (300).
+             */
+            expires_in: number;
+            /**
+             * Join Id
+             * @description One-time id to send back to `/api/channel/join/passkey/finish`.
+             */
+            join_id: string;
+            /**
+             * Nonce
+             * @description base64 (standard alphabet) of 32 random bytes; one input of `options.challenge`.
+             */
+            nonce: string;
+            /**
+             * Options
+             * @description `PublicKeyCredentialRequestOptionsJSON` as defined by the WebAuthn specification (binary members base64url-encoded, `allowCredentials` always empty, `userVerification` required), as `/api/auth/passkey-login/begin` answers it but with `challenge` derived as the path describes. Shape owned by the specification, not by this API.
+             */
+            options: {
+                [key: string]: unknown;
+            };
+            /**
+             * Server Public Key
+             * @description base64 (standard alphabet) of the server identity's DER SubjectPublicKeyInfo; the browser refuses the join unless it is the key the join connection's handshake presented.
+             */
+            server_public_key: string;
+        };
+        /**
+         * ChannelPasskeyJoinFinishDTO
+         * @description Passkey join step 2 (`POST /api/channel/join/passkey/finish`, inside a join connection of the encrypted channel). The key being registered is the one the TLS handshake proved, never a body field.
+         */
+        ChannelPasskeyJoinFinishDTO: {
+            /**
+             * Credential
+             * @description The browser's `PublicKeyCredential` serialized with `.toJSON()` (the result of `navigator.credentials.get()`), passed through to the verifier unchanged.
+             */
+            credential: {
+                [key: string]: unknown;
+            };
+            /**
+             * Join Id
+             * @description The one-time id from the matching `.../start` answer.
+             */
+            join_id: string;
+            /**
+             * Label
+             * @description A name for the browser key (the console sends its browser and system, for example `Safari on iOS`); `browser` when absent or blank.
+             */
+            label?: string | null;
+        };
+        /**
+         * ChannelPasskeyJoinResultDTO
+         * @description Passkey join step 2 answer: the browser key is registered and the browser is signed in. It travels only inside the join connection's TLS.
+         */
+        ChannelPasskeyJoinResultDTO: {
+            /**
+             * Expires In
+             * @description Lifetime of `token` in seconds (`auth.owner_token_ttl`).
+             */
+            expires_in: number;
+            /** Key Id */
+            key_id: string;
+            /**
+             * Server Public Key
+             * @description base64 (standard alphabet) of the server identity's DER SubjectPublicKeyInfo, the same as in the start answer.
+             */
+            server_public_key: string;
+            /**
+             * Status
+             * @description The browser key's status: `active`.
+             */
+            status: string;
+            /**
+             * Token
+             * @description A fresh owner token.
+             */
+            token: string;
         };
         /**
          * ChannelKeyRegisterResultDTO
@@ -18559,6 +18697,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChannelJoinFinishResultDTO"];
+                };
+            };
+            /** @description Validation error (unified error envelope). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_passkey_join_start_api_channel_join_passkey_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelPasskeyJoinStartResultDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_channel_passkey_join_finish_api_channel_join_passkey_finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelPasskeyJoinFinishDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelPasskeyJoinResultDTO"];
                 };
             };
             /** @description Validation error (unified error envelope). */

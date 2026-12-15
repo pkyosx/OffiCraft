@@ -38,6 +38,7 @@ type authStatusDTO struct {
 	// the shape they always did until password join is ready.
 	PasswordJoinAvailable bool `json:"password_join_available,omitempty"`
 	PasswordJoinDisabled  bool `json:"password_join_disabled,omitempty"`
+	PasskeyJoinAvailable  bool `json:"passkey_join_available,omitempty"`
 }
 
 // No key material on the wire: no public key, credential id, counter or AAGUID.
@@ -61,6 +62,28 @@ type passkeyCeremonyDTO struct {
 	CeremonyID string `json:"ceremony_id"`
 	ExpiresIn  int    `json:"expires_in"`
 	Options    any    `json:"options"`
+}
+
+type channelPasskeyJoinStartResultDTO struct {
+	JoinID          string `json:"join_id"`
+	ExpiresIn       int    `json:"expires_in"`
+	Nonce           string `json:"nonce"`
+	ServerPublicKey string `json:"server_public_key"`
+	Options         any    `json:"options"`
+}
+
+type channelPasskeyJoinFinishBody struct {
+	JoinID     string          `json:"join_id"`
+	Credential json.RawMessage `json:"credential"`
+	Label      *string         `json:"label"`
+}
+
+type channelPasskeyJoinResultDTO struct {
+	KeyID           string `json:"key_id"`
+	Status          string `json:"status"`
+	ServerPublicKey string `json:"server_public_key"`
+	Token           string `json:"token"`
+	ExpiresIn       int64  `json:"expires_in"`
 }
 
 // Secret / OtpauthURI: null = no pending secret to show. Only enroll fills them,

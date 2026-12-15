@@ -826,6 +826,20 @@
     "requires": "public"
   },
   {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/join/passkey/start",
+    "requires": "public"
+  },
+  {
+    "auth": "public",
+    "mcp_tool": null,
+    "method": "POST",
+    "path": "/api/channel/join/passkey/finish",
+    "requires": "public"
+  },
+  {
     "auth": "gated",
     "mcp_tool": "install_warden_on_server_host",
     "method": "POST",

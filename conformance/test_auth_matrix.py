@@ -2707,6 +2707,11 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     # channel (TLS ALPN officraft-join/1); a direct request is 409 whatever it
     # carries. The channel-side faces are pinned in api_machine_join_test.go.
     "POST /api/machines/channel-join": ("/api/machines/channel-join", 409),
+    # passkey join: only inside a join connection of the channel, like
+    # channel-join; a direct request is 409 before its body is read. The
+    # channel-side faces are pinned in channel_join_passkey_test.go.
+    "POST /api/channel/join/passkey/start": ("/api/channel/join/passkey/start", 409),
+    "POST /api/channel/join/passkey/finish": ("/api/channel/join/passkey/finish", 409),
 }
 
 

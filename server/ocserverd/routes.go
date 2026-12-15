@@ -890,6 +890,20 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleChannelJoinFinishApiChannelJoinFinishPost,
 			MCPExclude: true,
 		}),
+		// Passkey join, channel_join_passkey.go. Public: only a join
+		// connection reaches it, and the assertion is the gate.
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/join/passkey/start",
+			Handler:    w.HandleChannelPasskeyJoinStartApiChannelJoinPasskeyStartPost,
+			MCPExclude: true,
+		}),
+		Public(routeDef{
+			Method:     "POST",
+			Path:       "/api/channel/join/passkey/finish",
+			Handler:    w.HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost,
+			MCPExclude: true,
+		}),
 		Gated(principalAdminAgent, routeDef{
 			Method:  "POST",
 			Path:    "/api/machines/{machine_id}/bootstrap-here",

@@ -171,6 +171,7 @@ func (s *apiServer) HandleAuthStatusApiAuthStatusGet(w http.ResponseWriter, r *h
 		DisplayLanguage:       s.displayLanguageSnapshot(),
 		PasswordJoinAvailable: s.passwordJoinReady(),
 		PasswordJoinDisabled:  s.passwordJoinDisabled(),
+		PasskeyJoinAvailable:  s.passkeyJoinAvailable(r.Host),
 	})
 }
 

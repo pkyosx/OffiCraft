@@ -31,6 +31,7 @@ import (
 const (
 	passkeyCeremonyTTL      = 300 * time.Second
 	passkeyLoginCeremonyCap = 64
+	passkeyJoinCeremonyCap  = 32
 	passkeyMaxPerOwner      = 20
 	passkeyUserHandleBytes  = 32
 	passkeyUserName         = "OffiCraft owner"
@@ -49,7 +50,16 @@ type passkeyPurpose int
 const (
 	passkeyPurposeRegister passkeyPurpose = iota + 1
 	passkeyPurposeLogin
+	passkeyPurposeJoin
 )
+
+// passkeyCeremonyCaps: begin-login and the passkey join's start are public, so
+// each keeps its own cap and drops its own oldest; joins can never push out a
+// sign-in in flight.
+var passkeyCeremonyCaps = map[passkeyPurpose]int{
+	passkeyPurposeLogin: passkeyLoginCeremonyCap,
+	passkeyPurposeJoin:  passkeyJoinCeremonyCap,
+}
 
 type passkeyCeremony struct {
 	id        string
@@ -58,6 +68,10 @@ type passkeyCeremony struct {
 	origin    string
 	session   webauthn.SessionData
 	expiresAt time.Time
+	// The passkey join's binding: the key its start's handshake proved and the
+	// server key the challenge was made with.
+	browserSPKI []byte
+	serverSPKI  []byte
 }
 
 // In memory on purpose: begin-login is public, and keeping its state here means
@@ -65,7 +79,7 @@ type passkeyCeremony struct {
 // begin and finish must reach the same process.
 type passkeyCeremonyStore struct {
 	mu txguard.Mutex
-	// insertion order, so the oldest login ceremony is the first one dropped.
+	// insertion order, so the oldest ceremony of a capped purpose is the first one dropped.
 	entries []passkeyCeremony
 }
 
@@ -84,7 +98,7 @@ func (st *passkeyCeremonyStore) put(c passkeyCeremony, now time.Time) (string, e
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	kept := st.entries[:0]
-	logins := 0
+	same := 0
 	for _, e := range st.entries {
 		if now.After(e.expiresAt) {
 			continue
@@ -93,16 +107,16 @@ func (st *passkeyCeremonyStore) put(c passkeyCeremony, now time.Time) (string, e
 		if c.purpose == passkeyPurposeRegister && e.purpose == passkeyPurposeRegister {
 			continue
 		}
-		if e.purpose == passkeyPurposeLogin {
-			logins++
+		if e.purpose == c.purpose {
+			same++
 		}
 		kept = append(kept, e)
 	}
-	if c.purpose == passkeyPurposeLogin && logins >= passkeyLoginCeremonyCap {
-		drop := logins - passkeyLoginCeremonyCap + 1
+	if limit, capped := passkeyCeremonyCaps[c.purpose]; capped && same >= limit {
+		drop := same - limit + 1
 		trimmed := kept[:0]
 		for _, e := range kept {
-			if drop > 0 && e.purpose == passkeyPurposeLogin {
+			if drop > 0 && e.purpose == c.purpose {
 				drop--
 				continue
 			}
@@ -558,7 +572,8 @@ func (s *apiServer) HandleFinishPasskeyLoginApiAuthPasskeyLoginFinishPost(w http
 	}
 	defer release()
 
-	if !s.verifyPasskeyAssertion(r, body) {
+	c, ok := s.passkeyCeremonies.take(body.CeremonyID, passkeyPurposeLogin, time.Now())
+	if !ok || s.verifyPasskeyAssertion(r, c, body.Credential) == nil {
 		s.holdFailureFloor(started)
 		writeError(w, http.StatusUnauthorized, passkeyLoginFailedMsg)
 		return
@@ -566,30 +581,29 @@ func (s *apiServer) HandleFinishPasskeyLoginApiAuthPasskeyLoginFinishPost(w http
 	s.writeOwnerToken(w, s.ownerTokenTTLValue(), time.Now().Unix())
 }
 
-func (s *apiServer) verifyPasskeyAssertion(r *http.Request, body passkeyLoginFinishBody) bool {
-	c, ok := s.passkeyCeremonies.take(body.CeremonyID, passkeyPurposeLogin, time.Now())
-	if !ok {
-		return false
-	}
+// verifyPasskeyAssertion checks credential against a ceremony already taken
+// from the store, so the caller decides the purpose. It answers the passkey
+// that signed, its counter already advanced, or nil for any refusal.
+func (s *apiServer) verifyPasskeyAssertion(r *http.Request, c passkeyCeremony, credential json.RawMessage) *Passkey {
 	rpID, refusal := s.passkeyRPIDOf(r.Host)
 	if refusal != "" || rpID != c.rpID || baseURLForHost(r.Host) != c.origin {
-		return false
+		return nil
 	}
-	parsed, err := protocol.ParseCredentialRequestResponseBytes(body.Credential)
+	parsed, err := protocol.ParseCredentialRequestResponseBytes(credential)
 	if err != nil {
-		return false
+		return nil
 	}
 	rp, err := s.passkeyRP(c.rpID, c.origin)
 	if err != nil {
-		return false
+		return nil
 	}
 	stored, err := s.dal.GetSetting(settingPasskeyUserHandle)
 	if err != nil {
-		return false
+		return nil
 	}
 	handle := decodePasskeyUserHandle(stored)
 	if handle == nil {
-		return false
+		return nil
 	}
 	var row *Passkey
 	lookup := func(rawID, userHandle []byte) (webauthn.User, error) {
@@ -608,18 +622,18 @@ func (s *apiServer) verifyPasskeyAssertion(r *http.Request, body passkeyLoginFin
 	}
 	_, cred, err := rp.ValidatePasskeyLogin(lookup, c.session, parsed)
 	if err != nil || row == nil {
-		return false
+		return nil
 	}
 	now := nowSecs()
 	if cred.Authenticator.CloneWarning {
 		if err := s.dal.MarkPasskeyCloneWarning(row.ID, now); err != nil {
 			log.Printf("[passkey] recording the clone warning on %s failed: %v", row.ID, err)
 		}
-		return false
+		return nil
 	}
 	still, err := s.dal.MarkPasskeySignedIn(row.ID, cred.Authenticator.SignCount, cred.Flags.BackupState, now)
 	if err != nil || !still {
-		return false
+		return nil
 	}
-	return true
+	return row
 }
