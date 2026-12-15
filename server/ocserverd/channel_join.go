@@ -516,4 +516,5 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		return
 	}
 	writeJSON(w, http.StatusOK, channelJoinFinishResultDTO{Sealed: base64.StdEncoding.EncodeToString(out)})
+	s.tellAssistantBrowserJoined(browserJoinByPassword, key, "", time.Now())
 }

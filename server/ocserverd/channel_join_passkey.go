@@ -191,4 +191,5 @@ func (s *apiServer) HandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPos
 		KeyID: key.ID, Status: key.Status, ServerPublicKey: base64.StdEncoding.EncodeToString(c.serverSPKI),
 		Token: token, ExpiresIn: ttl,
 	})
+	s.tellAssistantBrowserJoined(browserJoinByPasskey, key, signer.Name, time.Now())
 }
