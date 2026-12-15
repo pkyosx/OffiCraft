@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"strconv"
 	"strings"
 	"sync"
@@ -526,7 +527,7 @@ func TestChannelEntry(t *testing.T) {
 		}
 	})
 
-	t.Run("an upload nobody reads does not hold up another upload on the same HTTP/2 connection", func(t *testing.T) {
+	t.Run("three uploads nobody reads do not hold up another upload on the same HTTP/2 connection", func(t *testing.T) {
 		srv, api := channelGatewayStack(t)
 		tok := putTestWarden(t, api, "m-chan")
 		key := testP256Key(t, 0x44)
@@ -543,24 +544,61 @@ func TestChannelEntry(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		unread := &countingReader{r: bytes.NewReader(make([]byte, 4<<20))}
-		req, _ := http.NewRequestWithContext(ctx, "POST", "https://station/stub/unread", unread)
+		for range 3 {
+			unread := &countingReader{r: bytes.NewReader(make([]byte, 4<<20))}
+			req, _ := http.NewRequestWithContext(ctx, "POST", "https://station/stub/unread", unread)
+			go func() {
+				if resp, err := c.Do(req); err == nil {
+					resp.Body.Close()
+				}
+			}()
+			// The upload has used up what it may once it stops moving.
+			for last := int64(-1); last != unread.n.Load() || last == 0; time.Sleep(200 * time.Millisecond) {
+				last = unread.n.Load()
+			}
+		}
+
+		beside := &http.Client{Transport: c.Transport, Timeout: 5 * time.Second}
+		if code, body := channelCall(t, beside, "POST", "/stub/read", "", strings.Repeat("x", 200<<10)); code != http.StatusOK || body != "204800" {
+			t.Errorf("a 200 KiB upload beside them: want 200 with 204800 bytes read, got %d %s", code, body)
+		}
+		if n := dials.Load(); n != 1 {
+			t.Errorf("opened %d channel connections, want 1", n)
+		}
+	})
+
+	t.Run("the first mebibyte of an upload is sent without waiting for the station to read", func(t *testing.T) {
+		srv, api := channelGatewayStack(t)
+		tok := putTestWarden(t, api, "m-chan")
+		key := testP256Key(t, 0x44)
+		registerTestChannelKey(t, api, tok, key)
+		channelStubRoute(api, "/stub/unread", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+		conf := channelTLSConfig(t, key, testChannelServerSPKI(t))
+		conf.NextProtos = []string{"h2", "http/1.1"}
+		c, _ := channelTestClient(t, srv.URL, conf)
+
+		// Opening the connection sends a request of its own, which the trace below
+		// would take for the upload.
+		channelCall(t, c, "GET", "/api/version", "", "")
+
+		sent := make(chan error, 1)
+		ctx, cancel := context.WithCancel(httptrace.WithClientTrace(context.Background(), &httptrace.ClientTrace{
+			WroteRequest: func(info httptrace.WroteRequestInfo) { sent <- info.Err },
+		}))
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, "POST", "https://station/stub/unread", bytes.NewReader(make([]byte, 1<<20)))
 		go func() {
 			if resp, err := c.Do(req); err == nil {
 				resp.Body.Close()
 			}
 		}()
-		// The upload has used up what it may once it stops moving.
-		for last := int64(-1); last != unread.n.Load() || last == 0; time.Sleep(200 * time.Millisecond) {
-			last = unread.n.Load()
-		}
-
-		beside := &http.Client{Transport: c.Transport, Timeout: 5 * time.Second}
-		if code, body := channelCall(t, beside, "POST", "/stub/read", "", strings.Repeat("x", 200<<10)); code != http.StatusOK || body != "204800" {
-			t.Errorf("a 200 KiB upload beside it: want 200 with 204800 bytes read, got %d %s", code, body)
-		}
-		if n := dials.Load(); n != 1 {
-			t.Errorf("opened %d channel connections, want 1", n)
+		select {
+		case err := <-sent:
+			if err != nil {
+				t.Errorf("sending 1 MiB: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("1 MiB was not sent within 5s")
 		}
 	})
 }

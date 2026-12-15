@@ -33,7 +33,7 @@ const (
 	// them. With net/http's defaults both are 1 MiB, so one upload nobody reads
 	// uses up the connection's window and stops every other request with a body.
 	// channelStreamWindow also caps one upload at this much per round trip.
-	channelStreamWindow = 512 << 10
+	channelStreamWindow = 1 << 20
 	channelConnWindow   = 4<<20 - 1 // net/http documents: less than 4 MiB
 )
 

@@ -38,7 +38,7 @@ const (
 	// StreamReceiveWindow is what one download may have on its way. All of it
 	// sits in front of the next small answer on the same connection; it also caps
 	// one download at this much per round trip.
-	StreamReceiveWindow = 512 << 10
+	StreamReceiveWindow = 1536 << 10 // net/http documents: less than 4 MiB
 
 	// maxRepeats bounds how often a GET or HEAD is sent again after its
 	// connection died.

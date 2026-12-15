@@ -332,7 +332,7 @@ func TestTransportRoundTrip(t *testing.T) {
 		})
 	})
 
-	t.Run("while a large download fills a slow line, a small request is answered within half a second", func(t *testing.T) {
+	t.Run("while a large download fills a slow line, a small request is answered within 0.8 seconds", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s, tr := newStation(t, today)
 			s.handle(func(w http.ResponseWriter, r *http.Request) {
@@ -354,11 +354,30 @@ func TestTransportRoundTrip(t *testing.T) {
 			time.Sleep(2 * time.Second)
 			start := time.Now()
 			got := call(tr, "GET", "")
-			if took := time.Since(start); got != "200 " || took > 500*time.Millisecond {
-				t.Errorf("got %s after %v, want 200 within 500ms", got, took)
+			if took := time.Since(start); got != "200 " || took > 800*time.Millisecond {
+				t.Errorf("got %s after %v, want 200 within 800ms", got, took)
 			}
 			if n := <-done; n != 20<<20 {
 				t.Errorf("downloaded %d bytes, want %d", n, 20<<20)
+			}
+		})
+	})
+
+	t.Run("a 25 MiB download over a line with a 300 ms round trip takes at most six seconds", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s, tr := newStation(t, today)
+			s.handle(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, 25<<20)) })
+			s.oneWay = 150 * time.Millisecond
+			call(tr, "HEAD", "")
+			req, _ := http.NewRequest("GET", "https://station/download", nil)
+			start := time.Now()
+			resp, err := tr.RoundTrip(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n, err := io.Copy(io.Discard, resp.Body)
+			if took := time.Since(start); n != 25<<20 || err != nil || took > 6*time.Second {
+				t.Errorf("got %d bytes, error %v, after %v; want %d within 6s", n, err, took, 25<<20)
 			}
 		})
 	})
@@ -492,6 +511,7 @@ type station struct {
 	openTakes, handshakeTakes   time.Duration
 	handshakePause              time.Duration // after the handshake
 	bytesPerSecond              float64       // 0: unlimited
+	oneWay                      time.Duration // how long the line takes to carry a byte
 	lineSilent, handshakeSilent atomic.Bool
 	refuses                     atomic.Bool
 	turnsAway                   atomic.Int32 // how many of the next connections
@@ -656,9 +676,15 @@ func (w *webSocket) Write(p []byte) (int, error) {
 // carry moves bytes from one end to the other without making the sender wait,
 // as a tunnel's buffers do.
 func (s *station) carry(from, to net.Conn) {
-	buffered := make(chan []byte, 1<<16)
+	type sent struct {
+		b  []byte
+		at time.Time
+	}
+	buffered := make(chan sent, 1<<16)
 	s.carriers.Go(func() {
-		for b := range buffered {
+		for m := range buffered {
+			b := m.b
+			time.Sleep(time.Until(m.at.Add(s.oneWay)))
 			if s.bytesPerSecond > 0 {
 				time.Sleep(time.Duration(float64(len(b)) / s.bytesPerSecond * float64(time.Second)))
 			}
@@ -676,7 +702,7 @@ func (s *station) carry(from, to net.Conn) {
 		if err != nil {
 			return
 		}
-		buffered <- b[:n]
+		buffered <- sent{b[:n], time.Now()}
 	}
 }
 
