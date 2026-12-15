@@ -180,6 +180,26 @@ func TestTellAssistantBrowserJoined(t *testing.T) {
 		}
 	})
 
+	t.Run("a notice that cannot be written leaves the join answered 200 with its key stored", func(t *testing.T) {
+		st, a, _ := passkeyJoinStack(t)
+		if _, err := st.dal.wdb.Exec(`CREATE TRIGGER refuse_chat_write BEFORE INSERT ON chat_message
+			BEGIN SELECT RAISE(FAIL, 'the chat write fails'); END`); err != nil {
+			t.Fatalf("create trigger: %v", err)
+		}
+		j := newPasskeyJoiner(t, st)
+
+		code, data := j.join(t, a)
+		if code != http.StatusOK {
+			t.Fatalf("join: want 200, got %d %v", code, data)
+		}
+		if k, err := st.dal.GetChannelClientKeyByPublicKey(j.spki); err != nil || k == nil || k.Status != channelKeyStatusActive || k.ID != data["key_id"] {
+			t.Fatalf("stored key: %+v %v", k, err)
+		}
+		if n := browserJoinNoticesInStore(t, st); n != 0 {
+			t.Fatalf("want no notice written, got %d", n)
+		}
+	})
+
 	t.Run("with no assistant on the roster the join succeeds and nothing is written", func(t *testing.T) {
 		st, a, _ := passkeyJoinStack(t)
 		dalTestDeleteMemberRow(t, st.dal, seedMiraID)

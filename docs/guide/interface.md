@@ -649,9 +649,9 @@ In Settings, the avatar menu and their dialogs, a row or a setting whose title d
 - Adding one asks for your password again, so that someone else who gets hold of your signed-in session cannot quietly add their own passkey.
 - Requires Chrome / Edge 129, Firefox 119, Safari 18.4 or later. If the browser version is too old, the screen shows "This browser version does not support passkeys; please update the browser".
 - Every passkey in the list shows "Bound to". Ones that are not bound to the current address are marked "Not usable at this address". If you see a "Bound to" address you do not recognize, delete that passkey.
-- "May have been copied; deleting it is advised": when someone signed in with this passkey, the usage count it reported was lower than the previous one, which suggests it has been copied. That sign-in was rejected.
-- "Last used": the last time this passkey was used to sign in. Shows "Not used yet" if it has never been used.
-- After you delete a passkey, it can no longer be used to sign in, effective immediately. Tabs already signed in with it stay signed in until the sign-in expires or you change the password.
+- "May have been copied; deleting it is advised": when someone signed in or joined a browser with this passkey, the usage count it reported was lower than the previous one, which suggests it has been copied. That sign-in or join was rejected.
+- "Last used": the last time this passkey was used to sign in or to join a browser. Shows "Not used yet" if it has never been used.
+- After you delete a passkey, it can no longer be used to sign in or to join a browser, effective immediately. Tabs already signed in with it stay signed in until the sign-in expires or you change the password. Browsers it joined stay joined: to remove them, run `ocserverd channel-browser-reset` on the server host (see "When a device is lost" in [Protect your studio](security.md)).
 
 For setup steps, see [Protect your studio](security.md).
 

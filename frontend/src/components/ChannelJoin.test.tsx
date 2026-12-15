@@ -754,6 +754,51 @@ describe("ChannelBlockedPage passkey join", () => {
     await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
   });
 
+  it("a page left open is given a new join before the prepared one expires, and the press uses the new one", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      getAssertion.mockResolvedValue(CREDENTIAL);
+      const utils = setUp({ start: (n) => ({ ...STARTED, join_id: `pj-${n}` }) });
+      await vi.waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(types()).toEqual(["passkey-join-start"]);
+      await vi.advanceTimersByTimeAsync(50_000);
+      await vi.waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
+
+      fireEvent.click(utils.getByRole("button", { name: BUTTON }));
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+      expect(types()).toEqual(["passkey-join-start", "passkey-join-start", "passkey-join-finish", "reload-key"]);
+      expect(sent[2]).toMatchObject({ joinId: "pj-2" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("while a passkey join is under way, the passkey button and the password Join are both disabled, so neither sends a second join", async () => {
+    let answer: (c: unknown) => void = () => undefined;
+    getAssertion.mockImplementation(() => new Promise((r) => (answer = r)));
+    const utils = setUp();
+    await waitFor(() => utils.getByRole("button", { name: BUTTON }));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    const passkey = utils.getByRole("button", { name: BUTTON });
+    const join = utils.getByRole("button", { name: "加入" });
+    await waitFor(() => expect(join).toHaveProperty("disabled", false));
+
+    await pressWhenPrepared(utils);
+    await waitFor(() => expect(getAssertion).toHaveBeenCalledTimes(1));
+    expect(passkey).toHaveProperty("disabled", true);
+    expect(join).toHaveProperty("disabled", true);
+    fireEvent.click(passkey);
+    fireEvent.click(join);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(getAssertion).toHaveBeenCalledTimes(1);
+    expect(types()).toEqual(["passkey-join-start"]);
+
+    answer(CREDENTIAL);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+  });
+
   it("a refusal after the join expired says it expired, in the console's language", async () => {
     for (const [lang, shown, button] of [
       ["zh", "沒有加入：通行密鑰的請求在確認前就過期了，請再按一次「用通行密鑰加入」", BUTTON],

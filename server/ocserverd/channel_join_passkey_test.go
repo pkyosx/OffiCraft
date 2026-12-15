@@ -463,6 +463,39 @@ func TestHandleChannelPasskeyJoinFinishApiChannelJoinPasskeyFinishPost(t *testin
 		passkeyJoinWantRefused(t, code, data)
 	})
 
+	t.Run("a finish after its join has expired answers 401 and stores no key", func(t *testing.T) {
+		st, a, _ := passkeyJoinStack(t)
+		j := newPasskeyJoiner(t, st)
+		id, options := j.begin(t)
+		store := st.api.passkeyCeremonies
+		store.mu.Lock()
+		for i := range store.entries {
+			store.entries[i].expiresAt = time.Now().Add(-time.Second)
+		}
+		store.mu.Unlock()
+
+		code, data := j.finish(t, id, a.get(t, options, passkeyJoinTestOrigin))
+		passkeyJoinWantRefused(t, code, data)
+		passkeyJoinWantNoKey(t, st, j.spki)
+	})
+
+	t.Run("a label of 128 characters is stored whole, and a longer one cut to 128 and an ellipsis", func(t *testing.T) {
+		st, a, _ := passkeyJoinStack(t)
+		label128 := strings.Repeat("0123456789abcdeF", 8)
+		for _, c := range []struct{ label, stored string }{
+			{label128, label128},
+			{label128 + "X", label128 + "…"},
+		} {
+			j := newPasskeyJoiner(t, st)
+			if code, data := j.joinLabelled(t, a, c.label); code != http.StatusOK {
+				t.Fatalf("join: want 200, got %d %v", code, data)
+			}
+			if k, _ := st.dal.GetChannelClientKeyByPublicKey(j.spki); k == nil || k.Label != c.stored {
+				t.Fatalf("label of %d characters: stored %+v, want %q", len(c.label), k, c.stored)
+			}
+		}
+	})
+
 	t.Run("a sign-in ceremony answers 401 at the join, and a join ceremony 401 at sign-in", func(t *testing.T) {
 		st, a, browser := passkeyJoinStack(t)
 		j := newPasskeyJoiner(t, st)
