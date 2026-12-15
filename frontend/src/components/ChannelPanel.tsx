@@ -13,7 +13,6 @@ import { useChannelStatus } from "../hooks/useChannelStatus";
 import { useMachines } from "../hooks/useMachines";
 import { useMembers } from "../hooks/useMembers";
 import type { ChannelStatusView, Member } from "../types";
-import { ConfirmModal } from "./ConfirmModal";
 import { InfoHint } from "./InfoHint";
 import { InstantHint } from "./InstantHint";
 import { legacyMemberHint, unjoinedMachineHint } from "./ChannelMarks";
@@ -106,7 +105,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   // and none when it has no assistant. A roster that failed to load is not
   // "no assistant".
   const rosterHasAssistant = members.some((m) => m.id === ASSISTANT_ID);
-  const [confirmEnforce, setConfirmEnforce] = useState(false);
   const [enforcing, setEnforcing] = useState(false);
   const [enforceError, setEnforceError] = useState("");
   const [asking, setAsking] = useState(false);
@@ -117,17 +115,14 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
     setEnforceError("");
     try {
       await api.enableChannelEnforce();
-      setConfirmEnforce(false);
       await refresh();
     } catch (err) {
       // A 409 is either something that left the channel since the status was
       // read (the list shows it) or a refusal the list cannot explain, such as
-      // this browser not going through the channel: that one keeps the dialog
-      // with the server's reason.
+      // this browser not going through the channel: that one shows the server's
+      // reason.
       const next = err instanceof ApiError && err.status === 409 ? await refresh() : null;
-      if (next && (next.enforce || !next.migrationComplete)) {
-        setConfirmEnforce(false);
-      } else {
+      if (!next || (!next.enforce && next.migrationComplete)) {
         setEnforceError(serverMessageOf(err) || c.enforceFailed);
       }
     } finally {
@@ -257,17 +252,22 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
         )}
 
         {ready && browser === "protected" && (
-          <button
-            type="button"
-            className="profile-dd__submit"
-            data-testid="channel-enforce"
-            onClick={() => {
-              setEnforceError("");
-              setConfirmEnforce(true);
-            }}
-          >
-            {c.enforceButton}
-          </button>
+          <>
+            <button
+              type="button"
+              className="profile-dd__submit"
+              data-testid="channel-enforce"
+              disabled={enforcing}
+              onClick={() => void handleEnforce()}
+            >
+              {c.enforceButton}
+            </button>
+            {enforceError && (
+              <div className="profile-dd__hint" data-testid="channel-enforce-error" role="alert">
+                {enforceError}
+              </div>
+            )}
+          </>
         )}
 
         {ready && browser !== null && browser !== "protected" && (
@@ -276,19 +276,6 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           </div>
         )}
       </div>
-
-      {confirmEnforce && (
-        <ConfirmModal
-          testId="channel-enforce-confirm"
-          title={c.confirmTitle}
-          busy={enforcing}
-          cancelLabel={c.cancel}
-          confirmLabel={c.confirmButton}
-          error={enforceError || null}
-          onCancel={() => setConfirmEnforce(false)}
-          onConfirm={() => void handleEnforce()}
-        />
-      )}
     </>
   );
 }

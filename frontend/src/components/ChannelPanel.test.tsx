@@ -1,7 +1,7 @@
 // 帳號安全 › 加密通道 and the yellow/red marks, against a stubbed adapter.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, waitFor, within, screen } from "@testing-library/react";
+import { render, fireEvent, waitFor, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
@@ -98,7 +98,7 @@ describe("ChannelPanel", () => {
     );
   });
 
-  it("Enforce encryption asks first with a plain title, sends only on confirm, then says it is enforced with no button left", async () => {
+  it("Enforce encryption sends at once with no dialog, then says it is enforced with no button left", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     const enable = vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
@@ -107,24 +107,28 @@ describe("ChannelPanel", () => {
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
 
     fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    let dialog = utils.getByTestId("channel-enforce-confirm");
-    expect(dialog.textContent).toBe("強制加密？取消強制加密");
-    expect(within(dialog).getAllByRole("button").map((b) => [b.textContent, b.className])).toEqual([
-      ["取消", "confirm-modal__btn"],
-      ["強制加密", "confirm-modal__btn confirm-modal__btn--accent"],
-    ]);
-    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
-    expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull();
-    expect(enable).not.toHaveBeenCalled();
-
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    dialog = utils.getByTestId("channel-enforce-confirm");
-    expect(enable).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "強制加密" }));
-    await waitFor(() => expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull());
     expect(enable).toHaveBeenCalledTimes(1);
-    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`));
     expect(buttons(utils)).toEqual(["加密通道"]);
+    expect(enable).toHaveBeenCalledTimes(1);
+  });
+
+  it("the Enforce encryption button is disabled while the request is in flight, so a second press sends nothing", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    let answer: () => void = () => undefined;
+    const enable = vi.spyOn(api, "enableChannelEnforce").mockImplementation(() => new Promise<void>((r) => (answer = r)));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    const button = utils.getByRole("button", { name: "強制加密" });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveProperty("disabled", true));
+    fireEvent.click(button);
+    expect(enable).toHaveBeenCalledTimes(1);
+    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
+    answer();
+    await waitFor(() => utils.getByTestId("channel-enforced"));
+    expect(enable).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -326,14 +330,13 @@ describe("ChannelPanel", () => {
       "the server has just started",
       "the server has just started and has not seen these members reconnect yet, so it cannot tell whether they have moved to the encrypted channel: Ada (a-ada); try again once they are online, or in 1m30s",
     ],
-  ])("a 409 on Enforce that the status does not explain (still everything moved: %s) keeps the dialog with the server's reason", async (_why, reason) => {
+  ])("a 409 on Enforce that the status does not explain (still everything moved: %s) shows the server's reason under the button", async (_why, reason) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 409", 409, "conflict", reason));
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
     fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
-    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toBe(`強制加密？${reason}取消強制加密`));
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密${reason}`));
     expect(vi.mocked(api.getChannelStatus).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -350,12 +353,10 @@ describe("ChannelPanel", () => {
       setTimeout(() => answerPoll(structuredClone(COMPLETE)), 0);
     });
     fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
-    await waitFor(() => expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull());
-    expect(utils.getByTestId("channel-enforced").textContent).toBe("已強制加密");
+    await waitFor(() => expect(utils.getByTestId("channel-enforced").textContent).toBe("已強制加密"));
   });
 
-  it("a 409 on Enforce (something left the channel meanwhile) closes the dialog and shows who it waits for", async () => {
+  it("a 409 on Enforce (something left the channel meanwhile) shows who it waits for, with no error", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
@@ -364,20 +365,28 @@ describe("ChannelPanel", () => {
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
     fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
     await waitFor(() => utils.getByTestId("channel-waiting-list"));
-    expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull();
+    expect(utils.queryByTestId("channel-enforce-error")).toBeNull();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
   });
 
-  it("another failure on Enforce stays in the dialog with the reason", async () => {
+  it("another failure on Enforce shows the reason under the button, which can be pressed again", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-    vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
+    const enable = vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
     fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
-    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toBe("強制加密？disk full取消強制加密"));
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密disk full`));
+    expect(utils.getByTestId("channel-enforce-error").className).toBe("profile-dd__hint");
+    const button = utils.getByRole("button", { name: "強制加密" });
+    expect(button).toHaveProperty("disabled", false);
+
+    enable.mockImplementation(async () => {
+      vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
+    });
+    fireEvent.click(button);
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`));
+    expect(enable).toHaveBeenCalledTimes(2);
   });
 
   it("the status cannot be read: says so, with a retry that reads it again", async () => {
@@ -412,8 +421,6 @@ describe("ChannelPanel", () => {
       expect(hintOf(ready.getByRole("img", { name: "About Encrypted channel" }))).toBe(
         "Your connection passes through a tunnel (cloudflared/tailscale). OffiCraft adds its own encryption on top, so the tunnel can't read what you send. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption.",
       );
-      fireEvent.click(ready.getByRole("button", { name: "Enforce encryption" }));
-      expect(ready.getByTestId("channel-enforce-confirm").textContent).toBe("Enforce encryption?CancelEnforce");
       ready.unmount();
 
       resetChannelStatusForTest();

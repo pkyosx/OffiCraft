@@ -1190,8 +1190,6 @@ export const en: Dict = {
     loadFailed: "Could not load",
     retry: "Retry",
     enforceButton: "Enforce encryption",
-    confirmTitle: "Enforce encryption?",
-    confirmButton: "Enforce",
     enforceFailed: "Could not enforce encryption",
     legacyMemberHint: "Refocus this member to move it to the encrypted channel",
     legacyMemberWaitHint: "Wait for the machine to join the encrypted channel",

@@ -1287,8 +1287,6 @@ export const zh = {
     loadFailed: "讀取失敗",
     retry: "重試",
     enforceButton: "強制加密",
-    confirmTitle: "強制加密？",
-    confirmButton: "強制加密",
     enforceFailed: "強制加密失敗",
     legacyMemberHint: "重新聚焦這個成員就會改走加密通道",
     legacyMemberWaitHint: "等機器加入加密通道",

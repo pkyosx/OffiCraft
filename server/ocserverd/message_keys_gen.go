@@ -110,8 +110,6 @@ var messageKeys = map[string]bool{
 	"channel.browserProtected":                         true,
 	"channel.cancel":                                   true,
 	"channel.channelDisabled":                          true,
-	"channel.confirmButton":                            true,
-	"channel.confirmTitle":                             true,
 	"channel.enforceButton":                            true,
 	"channel.enforceFailed":                            true,
 	"channel.enforced":                                 true,

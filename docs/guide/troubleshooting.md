@@ -344,7 +344,7 @@ When the page says "This station cannot join a browser by password right now, an
 
 ### "Enforce encryption" is refused right after the server restarts
 
-For two minutes after the server starts, it has not yet seen the members that were online reconnect, so it cannot tell whether they are on the encrypted channel. "Enforce encryption?" then stays open with the server's reason, which starts with "the server has just started and has not seen these members reconnect yet", names those members, and ends with when to try again. Press "Enforce" again once they are online, or after that time.
+For two minutes after the server starts, it has not yet seen the members that were online reconnect, so it cannot tell whether they are on the encrypted channel. The server's reason then shows under the "Enforce encryption" button; it starts with "the server has just started and has not seen these members reconnect yet", names those members, and ends with when to try again. Press "Enforce encryption" again once they are online, or after that time.
 
 ### Encryption is enforced and no browser can open the console
 
