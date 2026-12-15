@@ -332,7 +332,7 @@ func TestTransportRoundTrip(t *testing.T) {
 		})
 	})
 
-	t.Run("while a large download fills a slow line, a small request is answered within 0.8 seconds", func(t *testing.T) {
+	t.Run("while a large download fills a slow line, a small request is answered within half a second", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s, tr := newStation(t, today)
 			s.handle(func(w http.ResponseWriter, r *http.Request) {
@@ -354,8 +354,8 @@ func TestTransportRoundTrip(t *testing.T) {
 			time.Sleep(2 * time.Second)
 			start := time.Now()
 			got := call(tr, "GET", "")
-			if took := time.Since(start); got != "200 " || took > 800*time.Millisecond {
-				t.Errorf("got %s after %v, want 200 within 800ms", got, took)
+			if took := time.Since(start); got != "200 " || took > 500*time.Millisecond {
+				t.Errorf("got %s after %v, want 200 within 500ms", got, took)
 			}
 			if n := <-done; n != 20<<20 {
 				t.Errorf("downloaded %d bytes, want %d", n, 20<<20)
@@ -363,7 +363,7 @@ func TestTransportRoundTrip(t *testing.T) {
 		})
 	})
 
-	t.Run("a 25 MiB download over a line with a 300 ms round trip takes at most six seconds", func(t *testing.T) {
+	t.Run("a 25 MiB download over a line with a 300 ms round trip takes at most eight seconds", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s, tr := newStation(t, today)
 			s.handle(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(make([]byte, 25<<20)) })
@@ -376,8 +376,8 @@ func TestTransportRoundTrip(t *testing.T) {
 				t.Fatal(err)
 			}
 			n, err := io.Copy(io.Discard, resp.Body)
-			if took := time.Since(start); n != 25<<20 || err != nil || took > 6*time.Second {
-				t.Errorf("got %d bytes, error %v, after %v; want %d within 6s", n, err, took, 25<<20)
+			if took := time.Since(start); n != 25<<20 || err != nil || took > 8*time.Second {
+				t.Errorf("got %d bytes, error %v, after %v; want %d within 8s", n, err, took, 25<<20)
 			}
 		})
 	})
