@@ -30,6 +30,8 @@ interface Program {
     stats: () => Record<string, unknown>;
     closeIdle: () => Promise<boolean>;
     join: ReturnType<typeof vi.fn>;
+    passkeyJoinStart: ReturnType<typeof vi.fn>;
+    passkeyJoinFinish: ReturnType<typeof vi.fn>;
   };
   exit: () => void;
 }
@@ -64,10 +66,14 @@ interface Harness {
   message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
 }
 
+type GoCall = (...args: unknown[]) => Promise<unknown>;
+
 function loadWorker({
   joined = true,
   join = async () => ({}),
-}: { joined?: boolean; join?: (...args: unknown[]) => Promise<unknown> } = {}): Harness {
+  passkeyJoinStart = async () => ({}),
+  passkeyJoinFinish = async () => ({}),
+}: { joined?: boolean; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
   const idb = fakeIndexedDb(joined ? JOINED : {});
   const programs: Program[] = [];
   const handlers: Record<string, (event: unknown) => void> = {};
@@ -125,6 +131,8 @@ function loadWorker({
           stats: () => ({}),
           closeIdle: async () => true,
           join: vi.fn(guard(join)),
+          passkeyJoinStart: vi.fn(guard(passkeyJoinStart)),
+          passkeyJoinFinish: vi.fn(guard(passkeyJoinFinish)),
         },
         exit: () => {
           gone = true;
@@ -545,5 +553,57 @@ describe("a password join the page asks for", () => {
     const got = await sw.message({ type: "password-join", password: "pw", code: "", label: "Safari on macOS", publicSpki: new Uint8Array([1]) });
     expect(Object.entries(got)).toEqual(Object.entries(answer));
     expect(sw.programs[0].api.join.mock.calls).toEqual([[ORIGIN, "pw", "", "Safari on macOS", new Uint8Array([1])]]);
+  });
+});
+
+describe("a passkey join the page asks for", () => {
+  const KEY = { extractable: false };
+
+  it("the start gets this page's origin and the key, and its answer comes back as the Go client gave it", async () => {
+    const options = { challenge: "Y2hhbGxlbmdl", userVerification: "required" };
+    const sw = loadWorker({
+      joined: false,
+      passkeyJoinStart: async () => ({ join_id: "pj-1", expires_in: 300, options, server_public_key: new Uint8Array([2]) }),
+    });
+    const got = await sw.message({ type: "passkey-join-start", privateKey: KEY, publicSpki: new Uint8Array([1]) });
+    expect(got).toEqual({ ok: true, join_id: "pj-1", expires_in: 300, options, server_public_key: new Uint8Array([2]) });
+    expect(sw.programs[0].api.passkeyJoinStart.mock.calls).toEqual([[ORIGIN, KEY, new Uint8Array([1])]]);
+  });
+
+  it("the finish gets the key, the server key the start saw, the join, the credential and the label, in that order", async () => {
+    const sw = loadWorker({
+      joined: false,
+      passkeyJoinFinish: async () => ({ key_id: "ck-1", status: "active", server_public_key: new Uint8Array([2]), token: "t", expires_in: 7200 }),
+    });
+    const got = await sw.message({
+      type: "passkey-join-finish",
+      privateKey: KEY,
+      publicSpki: new Uint8Array([1]),
+      serverSpki: new Uint8Array([2]),
+      joinId: "pj-1",
+      credential: '{"id":"cred-1"}',
+      label: "Safari on macOS",
+    });
+    expect(got).toEqual({ ok: true, key_id: "ck-1", status: "active", server_public_key: new Uint8Array([2]), token: "t", expires_in: 7200 });
+    expect(sw.programs[0].api.passkeyJoinFinish.mock.calls).toEqual([
+      [ORIGIN, KEY, new Uint8Array([1]), new Uint8Array([2]), "pj-1", '{"id":"cred-1"}', "Safari on macOS"],
+    ]);
+  });
+
+  it.each([
+    [
+      "this browser's join client refuses the station's answer",
+      Object.assign(new Error("the station's key changed during the join"), { kind: "join_server_key" }),
+      { ok: false, error: "the station's key changed during the join", status: undefined, kind: "join_server_key" },
+    ],
+    [
+      "the station refuses",
+      Object.assign(new Error("the passkey join was refused"), { status: 401 }),
+      { ok: false, error: "the passkey join was refused", status: 401, kind: undefined },
+    ],
+  ])("%s: the answer carries the words, the status and the kind", async (_who, refusal, answer) => {
+    const sw = loadWorker({ joined: false, passkeyJoinFinish: async () => Promise.reject(refusal) });
+    const got = await sw.message({ type: "passkey-join-finish", privateKey: KEY, publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), joinId: "pj-1", credential: "{}", label: "" });
+    expect(Object.entries(got)).toEqual(Object.entries(answer));
   });
 });

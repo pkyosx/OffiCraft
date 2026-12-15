@@ -494,6 +494,18 @@ self.addEventListener("message", (event) => {
         const r = await goCall(rt, (api) => api.join(ORIGIN, d.password, d.code || "", d.label || "", d.publicSpki));
         return { ok: true, ...r };
       }
+      case "passkey-join-start": {
+        const rt = await ensureGo();
+        const r = await goCall(rt, (api) => api.passkeyJoinStart(ORIGIN, d.privateKey, d.publicSpki));
+        return { ok: true, ...r };
+      }
+      case "passkey-join-finish": {
+        const rt = await ensureGo();
+        const r = await goCall(rt, (api) =>
+          api.passkeyJoinFinish(ORIGIN, d.privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
+        );
+        return { ok: true, ...r };
+      }
       default:
         return { ok: false, error: "unknown message" };
     }

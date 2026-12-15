@@ -1,4 +1,4 @@
-// Password join: the blocked page's join form, which joins and signs in.
+// The blocked page's join: by password or passkey, each of which joins and signs in.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, fireEvent, waitFor } from "@testing-library/react";
@@ -448,8 +448,8 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
   };
 
   it.each([
-    ["zh", "這個站台目前不需要用密碼加入，請重新整理後登入。", "重新整理", "加入", "密碼"],
-    ["en", "This station does not need a password join right now. Reload the page and sign in.", "Reload", "Join", "Password"],
+    ["zh", "這個站台目前不需要加入，請重新整理後登入。", "重新整理", "加入", "密碼"],
+    ["en", "This station does not need a join right now. Reload the page and sign in.", "Reload", "Join", "Password"],
   ])("a 409 because enforce mode was turned off meanwhile (%s): says so without the station's words, and Reload reloads", async (lang, shown, reloadLabel, joinLabel, pwLabel) => {
     window.localStorage.setItem("oc.language", lang);
     try {
@@ -481,6 +481,308 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     await submit(utils);
     await waitFor(() => utils.getByText(/^沒有加入：/));
     expect(utils.getByText(/^沒有加入：/).textContent).toContain("技術細節：this key cannot be registered");
-    expect(utils.queryByText("這個站台目前不需要用密碼加入，請重新整理後登入。")).toBeNull();
+    expect(utils.queryByText("這個站台目前不需要加入，請重新整理後登入。")).toBeNull();
+  });
+});
+
+describe("ChannelBlockedPage passkey join", () => {
+  const realLocation = window.location;
+  let idb: FakeIndexedDb;
+  let reload: ReturnType<typeof vi.fn>;
+  let sent: Record<string, unknown>[];
+  const getAssertion = vi.fn();
+  const parseRequestOptionsFromJSON = vi.fn((json: unknown) => ({ parsed: json }));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Reflect.deleteProperty(navigator, "credentials");
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    window.localStorage.removeItem("oc_token");
+    window.localStorage.removeItem("oc.language");
+    getAssertion.mockReset();
+    parseRequestOptionsFromJSON.mockClear();
+  });
+
+  const OPTIONS = { challenge: "Y2hhbGxlbmdl", rpId: "station.test", userVerification: "required" };
+  const STARTED = { ok: true, join_id: "pj-1", expires_in: 300, options: OPTIONS, server_public_key: new Uint8Array([48, 42]) };
+  const JOINED = { ok: true, key_id: "ck-pk", status: "active", server_public_key: new Uint8Array([48, 42]), token: "passkey-token", expires_in: 7200 };
+  const CREDENTIAL = { toJSON: () => ({ id: "cred-1", type: "public-key" }) };
+  const STATION = { password_set: true, mfa_required: false, password_join_available: true, passkey_join_available: true };
+
+  /** The worker answers each start with `start(n)` (n counts from 1) and each
+   * finish with `finish(n)`, the way public/sw.js passes on the Go client's. */
+  function setUp({
+    station = STATION,
+    shell = "1",
+    webauthn = true,
+    start = () => STARTED,
+    finish = () => JOINED,
+  }: {
+    station?: Record<string, unknown>;
+    shell?: "0" | "1";
+    webauthn?: boolean;
+    start?: (n: number) => Record<string, unknown>;
+    finish?: (n: number) => Record<string, unknown>;
+  } = {}) {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input) === "/"
+        ? new Response(`<!doctype html><html><head><meta name="oc-channel-only" content="${shell}" /></head><body></body></html>`, {
+            status: 200,
+            headers: { "Content-Type": "text/html" },
+          })
+        : new Response(JSON.stringify(station), { status: 200 }),
+    );
+    idb = fakeIndexedDb();
+    vi.stubGlobal("indexedDB", idb);
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    // Per page: a start still on its way when a test ends must not land in the next one's list.
+    const mine: Record<string, unknown>[] = [];
+    sent = mine;
+    let starts = 0;
+    let finishes = 0;
+    const worker = {
+      postMessage: (msg: Record<string, unknown>, ports?: MessagePort[]) => {
+        mine.push(msg);
+        ports?.[0]?.postMessage(
+          msg.type === "passkey-join-start" ? start(++starts) : msg.type === "passkey-join-finish" ? finish(++finishes) : { ok: true },
+        );
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+    if (webauthn) {
+      vi.stubGlobal(
+        "PublicKeyCredential",
+        Object.assign(function PublicKeyCredential() {}, { parseCreationOptionsFromJSON: vi.fn(), parseRequestOptionsFromJSON }),
+      );
+      Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: getAssertion } });
+    }
+    return render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+  }
+
+  const types = () => sent.map((m) => m.type);
+  const BUTTON = "用通行密鑰加入";
+
+  async function pressWhenPrepared(utils: ReturnType<typeof render>, button = BUTTON) {
+    await waitFor(() => expect(types()).toContain("passkey-join-start"));
+    fireEvent.click(utils.getByRole("button", { name: button }));
+  }
+
+  it.each([
+    ["available, and the browser has WebAuthn", true, true, true],
+    ["available, but the browser lacks WebAuthn", true, false, false],
+    ["not available, though the browser has WebAuthn", false, true, false],
+    ["not available, and the browser lacks WebAuthn", false, false, false],
+  ])("%s: the passkey button is shown only for both, and the password form stays either way", async (_when, available, webauthn, shown) => {
+    const utils = setUp({ station: { ...STATION, passkey_join_available: available }, webauthn });
+    await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(utils.queryByRole("button", { name: BUTTON }) !== null).toBe(shown);
+    expect(utils.queryByText("也可以用在這個網址新增的通行密鑰加入：這個瀏覽器會加入並登入，不需要密碼。") !== null).toBe(shown);
+    expect(utils.getByRole("button", { name: "加入" })).not.toBeNull();
+    expect(types()).toEqual(shown ? ["passkey-join-start"] : []);
+  });
+
+  it.each([
+    ["password joining is not ready yet", { password_join_available: false }, /升級後 Owner 還沒有用密碼登入過/],
+    ["password joining is disabled", { password_join_available: false, password_join_disabled: true }, /啟動紀錄/],
+  ])("%s: the passkey button is still offered, without the password form", async (_when, over, sentence) => {
+    const utils = setUp({ station: { ...STATION, ...over } });
+    await waitFor(() => utils.getByText(sentence));
+    await waitFor(() => utils.getByRole("button", { name: BUTTON }));
+    expect(utils.queryByLabelText("密碼")).toBeNull();
+  });
+
+  it("joins: the join is started before the press, then WebAuthn, the finish, the record and the token, and a reload into the console", async () => {
+    getAssertion.mockResolvedValue(CREDENTIAL);
+    const utils = setUp();
+    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    fireEvent.click(utils.getByRole("button", { name: BUTTON }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(parseRequestOptionsFromJSON).toHaveBeenCalledWith(OPTIONS);
+    expect(getAssertion).toHaveBeenCalledWith({ publicKey: { parsed: OPTIONS } });
+    const [start, finish] = sent;
+    expect(finish).toMatchObject({
+      joinId: "pj-1",
+      credential: '{"id":"cred-1","type":"public-key"}',
+      serverSpki: new Uint8Array([48, 42]),
+      label: expect.any(String),
+    });
+    expect(finish.publicSpki).toEqual(start.publicSpki);
+    expect(finish.privateKey).toBe(start.privateKey);
+    expect(window.localStorage.getItem("oc_token")).toBe("passkey-token");
+    const rec = idb.data.get("browser") as Record<string, unknown>;
+    expect(rec.keyId).toBe("ck-pk");
+    expect(rec.publicSpki).toEqual(start.publicSpki);
+    expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
+  });
+
+  it("the passkey dialog closed: says nothing changed, sends no finish, and the same join is used on the next press", async () => {
+    getAssertion.mockRejectedValue(new DOMException("closed", "NotAllowedError"));
+    const utils = setUp();
+    await pressWhenPrepared(utils);
+    await waitFor(() => utils.getByText("通行密鑰視窗已關閉，或這個瀏覽器找不到這個網址的通行密鑰。沒有任何變更。"));
+    expect(utils.queryByText(/^沒有加入：/)).toBeNull();
+    expect(types()).toEqual(["passkey-join-start"]);
+    expect(reload).not.toHaveBeenCalled();
+    getAssertion.mockResolvedValue(CREDENTIAL);
+    fireEvent.click(utils.getByRole("button", { name: BUTTON }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(sent[1]).toMatchObject({ joinId: "pj-1" });
+  });
+
+  it.each([
+    [
+      "the station refuses the passkey (401)",
+      { ok: false, status: 401, error: "the passkey join was refused" },
+      "沒有加入：站台沒有接受這個通行密鑰；必須是在這個網址新增的通行密鑰",
+      "Not joined: the station did not accept this passkey; it has to be a passkey added at this address",
+    ],
+    [
+      "the station's join slots are full (429)",
+      { ok: false, status: 429, error: "too many failed credential attempts; retry in 1s" },
+      "沒有加入：目前同時處理的加入太多，請稍候再試",
+      "Not joined: too many joins in progress; try again in a moment",
+    ],
+    [
+      "the key cannot be registered while enforce mode is still on (409)",
+      { ok: false, status: 409, error: "this key cannot be registered for a browser: it was revoked, or it belongs to a machine" },
+      "沒有加入：站台沒有完成這次加入。技術細節：this key cannot be registered for a browser: it was revoked, or it belongs to a machine",
+      "Not joined: the station did not complete the join. Technical details: this key cannot be registered for a browser: it was revoked, or it belongs to a machine",
+    ],
+    [
+      "the finish reached another server key",
+      { ok: false, kind: "join_server_key", error: "the station's key changed during the join" },
+      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
+      "Not joined: the station's answer failed verification; it may have been altered on the way",
+    ],
+    [
+      "the station cannot be reached",
+      { ok: false, kind: "unreachable", error: "encrypted channel unavailable (websocket): failed" },
+      "沒有加入：無法經加密通道連上站台，請確認連線後再試",
+      "Not joined: the station could not be reached through the encrypted channel; check the connection and try again",
+    ],
+  ])("the finish fails because %s: told in the console's language, nothing is kept, and a new join is prepared", async (_why, answer, zh, en) => {
+    for (const [lang, shown, button] of [["zh", zh, BUTTON], ["en", en, "Join with a passkey"]]) {
+      window.localStorage.setItem("oc.language", lang);
+      getAssertion.mockResolvedValue(CREDENTIAL);
+      const utils = setUp({ finish: () => answer });
+      await pressWhenPrepared(utils, button);
+      await waitFor(() => utils.getByText(shown));
+      expect(types().slice(0, 2)).toEqual(["passkey-join-start", "passkey-join-finish"]);
+      await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "passkey-join-start"]));
+      expect(idb.data.has("browser")).toBe(false);
+      expect(window.localStorage.getItem("oc_token")).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      utils.unmount();
+    }
+  });
+
+  it.each([
+    [
+      "this address cannot carry a passkey (400)",
+      { ok: false, status: 400, error: "passkeys are not available on this host" },
+      "沒有加入：這個網址不能使用通行密鑰；請改用新增通行密鑰時的網址開啟主控台，或用密碼加入",
+      "Not joined: passkeys cannot be used at this address; open the console at the address where the passkey was added, or join with the password",
+    ],
+    [
+      "the station's answer names another key than the connection's",
+      { ok: false, kind: "join_server_key", error: "the station's key changed during the join" },
+      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
+      "Not joined: the station's answer failed verification; it may have been altered on the way",
+    ],
+    [
+      "the station's answer carries a challenge not bound to this browser's key",
+      { ok: false, kind: "join_reply", error: "the station's answer is malformed" },
+      "沒有加入：站台的回應沒有通過驗證，可能在途中被改過",
+      "Not joined: the station's answer failed verification; it may have been altered on the way",
+    ],
+    [
+      "the station cannot be reached",
+      { ok: false, kind: "unreachable", error: "encrypted channel unavailable (websocket): failed" },
+      "沒有加入：無法經加密通道連上站台，請確認連線後再試",
+      "Not joined: the station could not be reached through the encrypted channel; check the connection and try again",
+    ],
+  ])("the start fails because %s: the press tries again, says why, and WebAuthn is never asked", async (_why, answer, zh, en) => {
+    for (const [lang, shown, button] of [["zh", zh, BUTTON], ["en", en, "Join with a passkey"]]) {
+      window.localStorage.setItem("oc.language", lang);
+      const utils = setUp({ start: () => answer });
+      await pressWhenPrepared(utils, button);
+      await waitFor(() => utils.getByText(shown));
+      expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]);
+      expect(getAssertion).not.toHaveBeenCalled();
+      utils.unmount();
+    }
+  });
+
+  it.each([
+    ["zh", "這個站台目前不需要加入，請重新整理後登入。", BUTTON],
+    ["en", "This station does not need a join right now. Reload the page and sign in.", "Join with a passkey"],
+  ])("a 409 because enforce mode was turned off meanwhile (%s): says so, and the passkey button goes away", async (lang, shown, button) => {
+    window.localStorage.setItem("oc.language", lang);
+    getAssertion.mockResolvedValue(CREDENTIAL);
+    const utils = setUp({ shell: "0", finish: () => ({ ok: false, status: 409, error: "enforce mode is off on this station" }) });
+    await pressWhenPrepared(utils, button);
+    await waitFor(() => utils.getByText(shown));
+    expect(utils.queryByRole("button", { name: button })).toBeNull();
+    expect(utils.getByTestId("channel-join").textContent).not.toMatch(/enforce mode is off/);
+  });
+
+  it("a prepared join too close to expiry is started again on the press, and WebAuthn gets the new one", async () => {
+    getAssertion.mockResolvedValue(CREDENTIAL);
+    const second = { ...OPTIONS, challenge: "c2Vjb25k" };
+    const utils = setUp({ start: (n) => (n === 1 ? { ...STARTED, expires_in: 0 } : { ...STARTED, join_id: "pj-2", options: second }) });
+    await pressWhenPrepared(utils);
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["passkey-join-start", "passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(getAssertion).toHaveBeenCalledWith({ publicKey: { parsed: second } });
+    expect(sent[2]).toMatchObject({ joinId: "pj-2" });
+  });
+
+  it("a prepared join that went stale while the page was hidden is started again when the page shows", async () => {
+    const utils = setUp({ start: () => ({ ...STARTED, expires_in: 0 }) });
+    await waitFor(() => utils.getByRole("button", { name: BUTTON }));
+    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    await new Promise((r) => setTimeout(r, 20));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
+  });
+
+  it("a refusal after the join expired says it expired, in the console's language", async () => {
+    for (const [lang, shown, button] of [
+      ["zh", "沒有加入：通行密鑰的請求在確認前就過期了，請再按一次「用通行密鑰加入」", BUTTON],
+      ["en", "Not joined: the passkey request expired before it was confirmed; press Join with a passkey again", "Join with a passkey"],
+    ]) {
+      window.localStorage.setItem("oc.language", lang);
+      getAssertion.mockResolvedValue(CREDENTIAL);
+      const utils = setUp({ start: () => ({ ...STARTED, expires_in: 0 }), finish: () => ({ ok: false, status: 401, error: "the passkey join was refused" }) });
+      await pressWhenPrepared(utils, button);
+      await waitFor(() => utils.getByText(shown));
+      utils.unmount();
+    }
+  });
+
+  it("the password join still works next to the passkey button, and its answer is kept", async () => {
+    const utils = setUp();
+    const worker = (navigator.serviceWorker as unknown as { controller: { postMessage: (m: Record<string, unknown>, p?: MessagePort[]) => void } }).controller;
+    const passkeyAnswers = worker.postMessage;
+    worker.postMessage = (msg, ports) => {
+      if (msg.type !== "password-join") return passkeyAnswers(msg, ports);
+      sent.push(msg);
+      ports?.[0]?.postMessage({ ...JOINED, token: "password-token" });
+    };
+    await waitFor(() => utils.getByRole("button", { name: BUTTON }));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
+    fireEvent.click(utils.getByRole("button", { name: "加入" }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["passkey-join-start", "password-join", "reload-key"]);
+    expect(getAssertion).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem("oc_token")).toBe("password-token");
   });
 });

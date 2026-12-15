@@ -5,11 +5,11 @@
 // answer carries an owner token.
 
 import { setToken } from "../api/auth";
-import { generateStoredKey, writeChannelRecord, type ChannelRecord } from "./browserChannel";
+import { generateStoredKey, writeChannelRecord, type ChannelRecord, type StoredKey } from "./browserChannel";
 
 export { joinReadiness, type JoinReadiness } from "./browserChannel";
 
-async function activeWorker(): Promise<ServiceWorker> {
+export async function activeWorker(): Promise<ServiceWorker> {
   const reg = await Promise.race([
     navigator.serviceWorker.ready,
     new Promise<null>((r) => window.setTimeout(() => r(null), 10_000)),
@@ -31,7 +31,7 @@ export class WorkerRefusal extends Error {
   }
 }
 
-function ask<T>(target: ServiceWorker, msg: Record<string, unknown>, timeoutMs: number): Promise<T> {
+export function ask<T>(target: ServiceWorker, msg: Record<string, unknown>, timeoutMs: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const ch = new MessageChannel();
     const timer = window.setTimeout(() => reject(new Error("service worker did not answer")), timeoutMs);
@@ -45,7 +45,7 @@ function ask<T>(target: ServiceWorker, msg: Record<string, unknown>, timeoutMs: 
   });
 }
 
-interface JoinAnswer {
+export interface JoinAnswer {
   key_id: string;
   status: string;
   server_public_key: Uint8Array;
@@ -61,15 +61,21 @@ async function fingerprint(spki: Uint8Array): Promise<string> {
 export async function passwordJoin(password: string, code: string, label: string): Promise<void> {
   const worker = await activeWorker();
   // The join registers the key on the server; only send it once this browser can keep the key.
-  const { privateKey, publicSpki } = await generateStoredKey();
-  const res = await ask<JoinAnswer>(worker, { type: "password-join", password, code, label, publicSpki }, 60_000);
+  const key = await generateStoredKey();
+  const res = await ask<JoinAnswer>(worker, { type: "password-join", password, code, label, publicSpki: key.publicSpki }, 60_000);
+  await keepJoin(worker, key, res, label);
+}
+
+/** Stores what a join (password or passkey) brought back: this browser's
+ * record, then the owner token. */
+export async function keepJoin(worker: ServiceWorker, key: StoredKey, res: JoinAnswer, label: string): Promise<void> {
   // Checked before anything is stored: a record without a sign-in would open
   // a console that sends "Bearer undefined".
   if (typeof res.token !== "string" || res.token === "") throw new Error("the station's answer carried no sign-in token");
   const serverSpki = new Uint8Array(res.server_public_key);
   const rec: ChannelRecord = {
-    privateKey,
-    publicSpki,
+    privateKey: key.privateKey,
+    publicSpki: key.publicSpki,
     serverSpki,
     serverFingerprint: await fingerprint(serverSpki),
     keyId: res.key_id,

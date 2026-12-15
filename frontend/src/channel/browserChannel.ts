@@ -115,7 +115,7 @@ export interface StoredKey {
 
 /** Generates this browser's channel key and proves the browser can keep it:
  * stored, read back, and the copy read back signs. 🔴 Call before anything
- * goes to the server: a key registered (or joined by password) that the
+ * goes to the server: a key registered (or joined by password or passkey) that the
  * browser then cannot keep is an orphan on the server that nothing can use. */
 export async function generateStoredKey(): Promise<StoredKey> {
   let pair: CryptoKeyPair;
@@ -153,6 +153,8 @@ export interface JoinReadiness {
   passwordJoinAvailable: boolean;
   /** No sign-in can make it available; only the server host can. */
   passwordJoinDisabled: boolean;
+  /** Says nothing about whether a passkey was added here. */
+  passkeyJoinAvailable: boolean;
   mfaRequired: boolean;
   /** The station's display language: "zh", "en", or "" when never chosen. */
   displayLanguage: string;
@@ -165,12 +167,14 @@ export async function joinReadiness(): Promise<JoinReadiness> {
   const j = (await r.json()) as {
     password_join_available?: boolean;
     password_join_disabled?: boolean;
+    passkey_join_available?: boolean;
     mfa_required?: boolean;
     display_language?: string;
   };
   return {
     passwordJoinAvailable: j.password_join_available === true,
     passwordJoinDisabled: j.password_join_disabled === true,
+    passkeyJoinAvailable: j.passkey_join_available === true,
     mfaRequired: j.mfa_required === true,
     displayLanguage: j.display_language ?? "",
   };

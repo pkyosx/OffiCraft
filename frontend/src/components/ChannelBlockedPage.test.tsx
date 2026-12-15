@@ -34,7 +34,7 @@ function card(utils: ReturnType<typeof show>) {
   };
 }
 
-const FORGET_NOTE = "退出後這個瀏覽器改回直接連線；站台只接受加密通道時，它會改為顯示用密碼加入的畫面。";
+const FORGET_NOTE = "退出後這個瀏覽器改回直接連線；站台只接受加密通道時，它會改為顯示加入的畫面，用密碼或通行密鑰加入。";
 
 describe("ChannelBlockedPage", () => {
   it("a browser that has not joined gets the join form, not a console-failed message", () => {
@@ -42,12 +42,12 @@ describe("ChannelBlockedPage", () => {
     expect(utils.getByRole("heading").textContent).toBe("讓這個瀏覽器加入");
   });
 
-  it("the station no longer accepts this browser's key: says so and offers joining again, by password while enforce mode is on", async () => {
+  it("the station no longer accepts this browser's key: says so and offers joining again, by password or passkey while enforce mode is on", async () => {
     const utils = show("key-removed", "the station refused this browser's key");
     expect(card(utils)).toEqual({
       lines: [
         "主控台沒有載入",
-        "站台不再接受這個瀏覽器的加密通道金鑰（例如在 server 主機上重設過），所以主控台沒有載入。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼加入，加入後就直接登入。",
+        "站台不再接受這個瀏覽器的加密通道金鑰（例如在 server 主機上重設過），所以主控台沒有載入。按「重新加入」：這個瀏覽器會忘掉舊金鑰並重新整理；登入還沒過期時，它會自己用新的金鑰加入，否則在你登入時加入。站台只接受加密通道時，改用密碼或通行密鑰加入，加入後就直接登入。",
         "原因：the station refused this browser's key",
       ],
       buttons: ["重新加入"],
@@ -57,13 +57,13 @@ describe("ChannelBlockedPage", () => {
     expect(Object.fromEntries(idb.data)).toEqual({});
   });
 
-  it("under English, the refused-key page says the password join signs the browser in", () => {
+  it("under English, the refused-key page says the password or passkey join signs the browser in", () => {
     window.localStorage.setItem("oc.language", "en");
     try {
       const utils = show("key-removed");
       expect(card(utils).lines).toEqual([
         "The console did not load",
-        "The station no longer accepts this browser's encrypted-channel key (for example, it was reset on the server host), so the console did not load. Press Join again: this browser forgets the old key and reloads; if its sign-in is still valid, it joins again with a new key by itself, otherwise when you sign in. While the station only accepts the encrypted channel, it joins with the password instead, which also signs it in.",
+        "The station no longer accepts this browser's encrypted-channel key (for example, it was reset on the server host), so the console did not load. Press Join again: this browser forgets the old key and reloads; if its sign-in is still valid, it joins again with a new key by itself, otherwise when you sign in. While the station only accepts the encrypted channel, it joins with the password or a passkey instead, which also signs it in.",
       ]);
     } finally {
       window.localStorage.removeItem("oc.language");
@@ -107,7 +107,7 @@ describe("ChannelBlockedPage", () => {
     fireEvent.click(utils.getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
     const dialog = utils.getByTestId("channel-blocked-leave-confirm");
     expect(within(dialog).getByText(/^退出後，站台沒有強制加密時/).textContent).toBe(
-      "退出後，站台沒有強制加密時，之後的登入與資料都不經加密通道送出；站台只接受加密通道時，會改為顯示用密碼加入的畫面。加密通道用不了，也可能是有人刻意切斷連線，好讓你改用不經加密通道的連線；不確定原因時，先按「重新載入」再試，或在 server 主機上確認。",
+      "退出後，站台沒有強制加密時，之後的登入與資料都不經加密通道送出；站台只接受加密通道時，會改為顯示加入的畫面，用密碼或通行密鑰加入。加密通道用不了，也可能是有人刻意切斷連線，好讓你改用不經加密通道的連線；不確定原因時，先按「重新載入」再試，或在 server 主機上確認。",
     );
     expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["取消", "讓這個瀏覽器退出加密通道"]);
     expect(Object.keys(Object.fromEntries(idb.data))).toEqual(["browser"]);
