@@ -11,7 +11,9 @@ package main
 
 import (
 	"log"
+	"strings"
 	"time"
+	"unicode"
 )
 
 type browserJoinWay string
@@ -57,9 +59,32 @@ func browserJoinedNoticeBody(way browserJoinWay, key ChannelClientKey, passkeyNa
 		"A browser has joined this station's encrypted channel and is signed in as the Owner.\n" +
 		"- Time: " + at.UTC().Format("2006-01-02 15:04:05") + " UTC\n" +
 		"- Joined with: " + with + "\n" +
-		"- Browser: " + key.Label + "\n" +
+		"- Browser (name reported by the browser itself, not verified): " + noticeBrowserLabel(key.Label) + "\n" +
 		"- Browser key: " + key.ID + "\n\n" +
 		"Please tell the Owner that a new browser has joined. If the Owner says it was not them, ask them to run " +
 		"`ocserverd channel-browser-reset` on the server host, which removes every browser from the encrypted channel " +
 		"(their own browsers then join again), and then to " + undo + "."
+}
+
+const browserJoinNoticeLabelMaxRunes = 40
+
+// The label is whatever the joining browser sent, and this notice is read by
+// an LLM: a label left with line breaks could pose as the Owner telling the
+// assistant to keep quiet about the join, which is what the notice is for.
+func noticeBrowserLabel(label string) string {
+	oneLine := strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, label)
+	// Fields also splits on the Unicode line and paragraph separators.
+	s := strings.Join(strings.Fields(oneLine), " ")
+	if r := []rune(s); len(r) > browserJoinNoticeLabelMaxRunes {
+		s = strings.TrimRight(string(r[:browserJoinNoticeLabelMaxRunes]), " ")
+	}
+	if s == "" {
+		return "(none)"
+	}
+	return s
 }

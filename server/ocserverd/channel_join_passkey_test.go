@@ -162,6 +162,14 @@ func (j passkeyJoiner) join(t *testing.T, a *softPasskey) (int, map[string]any) 
 	return j.finish(t, id, a.get(t, options, passkeyJoinTestOrigin))
 }
 
+// joinLabelled is join with the browser reporting label as its name.
+func (j passkeyJoiner) joinLabelled(t *testing.T, a *softPasskey, label string) (int, map[string]any) {
+	t.Helper()
+	id, options := j.begin(t)
+	return callAt(t, j.c, passkeyJoinTestHost, "POST", "/api/channel/join/passkey/finish", "",
+		string(softJSON(t, map[string]any{"join_id": id, "credential": a.get(t, options, passkeyJoinTestOrigin), "label": label})))
+}
+
 func passkeyJoinWantRefused(t *testing.T, code int, data map[string]any) {
 	t.Helper()
 	if code != http.StatusUnauthorized {
