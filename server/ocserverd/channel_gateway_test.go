@@ -9,10 +9,12 @@ import (
 	"crypto/x509"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/coder/websocket"
@@ -269,6 +271,31 @@ func TestChannelEntry(t *testing.T) {
 		}
 	})
 
+	t.Run("a client whose key is refused while it is still sending is not cut off before it reads the refusal", func(t *testing.T) {
+		srv, _ := channelGatewayStack(t)
+		for i := range 20 {
+			tc, err := channelDial(context.Background(), srv.URL, channelTLSConfig(t, testP256Key(t, 0x33), testChannelServerSPKI(t)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// A browser drops what it received and did not read yet once a send
+			// fails, so the sends have to keep working.
+			// Sending without a break, and only once the station has hung up.
+			pause := time.Duration(i%2) * 3 * time.Millisecond
+			for start := time.Now(); time.Since(start) < 20*time.Millisecond; {
+				time.Sleep(pause)
+				if _, err := tc.Write(make([]byte, 100)); err != nil {
+					t.Errorf("connection %d: sending after the refusal: %v", i, err)
+					break
+				}
+			}
+			if _, err := tc.Read(make([]byte, 1)); err == nil || err.Error() != "remote error: tls: bad certificate" {
+				t.Errorf("connection %d: want the server's bad-certificate alert, got %v", i, err)
+			}
+			tc.Close()
+		}
+	})
+
 	t.Run("a revoked key is refused on its open connection at the next request, and at the handshake after that", func(t *testing.T) {
 		srv, api := channelGatewayStack(t)
 		tok := putTestWarden(t, api, "m-chan")
@@ -431,3 +458,48 @@ func TestChannelEntry(t *testing.T) {
 		}
 	})
 }
+
+func TestPipedConn(t *testing.T) {
+	t.Run("what the station wrote last reaches a peer that is still sending when the station hangs up, and the connection is then given up", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			peer := &sendingPeer{ctx: ctx}
+			station := pipedConn(peer, func() {}, cancel)
+			if _, err := station.Write([]byte("key refused")); err != nil {
+				t.Fatal(err)
+			}
+			station.Close()
+			<-ctx.Done()
+			synctest.Wait()
+			if got := peer.got.String(); got != "key refused" {
+				t.Errorf("the peer received %q, want %q", got, "key refused")
+			}
+		})
+	})
+}
+
+// sendingPeer is a WebSocket whose far end never stops sending; what is written
+// to it takes a moment to leave, and is lost once ctx ends.
+type sendingPeer struct {
+	net.Conn
+	ctx context.Context
+	got strings.Builder
+}
+
+func (p *sendingPeer) Read(b []byte) (int, error) {
+	if err := p.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+
+func (p *sendingPeer) Write(b []byte) (int, error) {
+	select {
+	case <-time.After(100 * time.Millisecond):
+		return p.got.Write(b)
+	case <-p.ctx.Done():
+		return 0, p.ctx.Err()
+	}
+}
+
+func (p *sendingPeer) Close() error { return nil }

@@ -335,7 +335,8 @@ func (s *apiServer) HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Re
 	// anyway: NetConn streams each frame into tls.Conn, which reads one record
 	// at a time and refuses a record over 16 KiB.
 	ctx, cancel := context.WithCancel(context.Background())
-	nc := pipedConn(websocket.NetConn(ctx, c, websocket.MessageBinary), cancel)
+	hangUp := func() { _ = c.Close(websocket.StatusNormalClosure, "") }
+	nc := pipedConn(websocket.NetConn(ctx, c, websocket.MessageBinary), hangUp, cancel)
 	go pingUntilDead(ctx, c, cancel)
 	g.ln.Push(tls.Server(nc, g.conf))
 }
@@ -374,17 +375,28 @@ func pingUntilDead(ctx context.Context, c *websocket.Conn, cancel context.Cancel
 // WebSocket for good, so each channel would serve exactly one request. A pipe
 // has ordinary deadline semantics (the SSE write deadlines rely on them too);
 // the copy goroutines never see deadlines.
-func pipedConn(ws net.Conn, cancel context.CancelFunc) net.Conn {
+//
+// When the station closes its end, hangUp must close ws the polite way: take in
+// what the peer still sends until it answers the close. The station's last record
+// may be the refusal of the peer's key, and closing with unread bytes makes the
+// peer's system throw that record away, so a browser would report a station it
+// cannot reach instead of a refused key.
+func pipedConn(ws net.Conn, hangUp func(), cancel context.CancelFunc) net.Conn {
 	a, b := net.Pipe()
+	sent := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(b, ws)
+		_, err := io.Copy(b, ws)
 		b.Close()
+		if errors.Is(err, io.ErrClosedPipe) {
+			<-sent // the station closed its end: cancel would cut hangUp short
+		}
 		cancel()
 	}()
 	go func() {
+		defer close(sent)
 		buf := make([]byte, 64<<10)
 		_, _ = io.CopyBuffer(ws, b, buf)
-		ws.Close()
+		hangUp()
 		cancel()
 	}()
 	return a
