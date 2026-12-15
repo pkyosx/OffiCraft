@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { ApiError, serverMessageOf } from "../api/errors";
+import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
+import { ApiError, isHttpStatus, serverMessageOf } from "../api/errors";
 import { useI18n } from "../i18n";
 import { api } from "../api";
 import {
@@ -49,6 +49,108 @@ function useBrowserShown(): BrowserShown | null {
   }, [refresh]);
   if (reloadReason) return "needs-reload";
   return st ? shownFor(st) : null;
+}
+
+/** Whether only the server host can make password joining work; null until
+ * read. Read again with every channel status while `needed`, since a server
+ * restart changes it. A failed read keeps the last answer. */
+function usePasswordJoinDisabled(status: ChannelStatusView | null, needed: boolean) {
+  const [disabled, setDisabled] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!needed) return;
+    let stale = false;
+    api.getAuthStatus().then(
+      (next) => {
+        if (stale) return;
+        setDisabled(next.passwordJoinDisabled);
+        setFailed(false);
+      },
+      () => {
+        if (!stale) setFailed(true);
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [status, needed]);
+  return { disabled, failed: failed && disabled === null };
+}
+
+function EnforceForm({ refresh }: { refresh: () => Promise<ChannelStatusView | null> }) {
+  const { t } = useI18n();
+  const c = t.channel;
+  const p = t.profile;
+  const [password, setPassword] = useState("");
+  const [enforcing, setEnforcing] = useState(false);
+  const [wrongPassword, setWrongPassword] = useState(false);
+  const [refusal, setRefusal] = useState("");
+
+  async function handleEnforce(e: FormEvent) {
+    e.preventDefault();
+    if (enforcing || !password) return;
+    setEnforcing(true);
+    setWrongPassword(false);
+    setRefusal("");
+    try {
+      await api.enableChannelEnforce(password);
+      setPassword("");
+      await refresh();
+    } catch (err) {
+      if (isHttpStatus(err, 401)) {
+        setWrongPassword(true);
+        return;
+      }
+      // A 409 is either something that left the channel since the status was
+      // read (the list shows it) or a refusal the list cannot explain, such as
+      // this browser not going through the channel: that one shows the server's
+      // reason.
+      const next = isHttpStatus(err, 409) ? await refresh() : null;
+      if (!next || (!next.enforce && next.migrationComplete)) {
+        setRefusal(serverMessageOf(err) || c.enforceFailed);
+      }
+    } finally {
+      setEnforcing(false);
+    }
+  }
+
+  return (
+    <form className="profile-dd__channel-enforce" data-testid="channel-enforce-form" onSubmit={handleEnforce}>
+      <div className="profile-dd__hint">{c.enforcePasswordPrompt}</div>
+      <input
+        className="profile-dd__input"
+        type="password"
+        autoComplete="current-password"
+        placeholder={p.currentPasswordPlaceholder}
+        aria-label={p.currentPasswordPlaceholder}
+        value={password}
+        disabled={enforcing}
+        onChange={(e) => {
+          setPassword(e.target.value);
+          setWrongPassword(false);
+          setRefusal("");
+        }}
+      />
+      {wrongPassword && (
+        <div className="profile-dd__error" role="alert">
+          {p.pwdErrorCurrent}
+        </div>
+      )}
+      <button
+        type="submit"
+        className="profile-dd__submit"
+        data-testid="channel-enforce"
+        disabled={enforcing || !password}
+      >
+        {c.enforceButton}
+      </button>
+      {refusal && (
+        <div className="profile-dd__hint" data-testid="channel-enforce-error" role="alert">
+          {refusal}
+        </div>
+      )}
+    </form>
+  );
 }
 
 function WaitingNames({ status, members }: { status: ChannelStatusView; members: Member[] }) {
@@ -105,34 +207,10 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   // and none when it has no assistant. A roster that failed to load is not
   // "no assistant".
   const rosterHasAssistant = members.some((m) => m.id === ASSISTANT_ID);
-  const [enforcing, setEnforcing] = useState(false);
-  const [enforceError, setEnforceError] = useState("");
   const [asking, setAsking] = useState(false);
   const [askResult, setAskResult] = useState("");
   const ready = !!status && !status.enforce && status.channelAvailable && status.migrationComplete;
-  useEffect(() => {
-    if (!ready) setEnforceError("");
-  }, [ready]);
-
-  async function handleEnforce() {
-    setEnforcing(true);
-    setEnforceError("");
-    try {
-      await api.enableChannelEnforce();
-      await refresh();
-    } catch (err) {
-      // A 409 is either something that left the channel since the status was
-      // read (the list shows it) or a refusal the list cannot explain, such as
-      // this browser not going through the channel: that one shows the server's
-      // reason.
-      const next = err instanceof ApiError && err.status === 409 ? await refresh() : null;
-      if (!next || (!next.enforce && next.migrationComplete)) {
-        setEnforceError(serverMessageOf(err) || c.enforceFailed);
-      }
-    } finally {
-      setEnforcing(false);
-    }
-  }
+  const { disabled: passwordJoinDisabled, failed: passwordJoinUnread } = usePasswordJoinDisabled(status, ready);
 
   async function handleAsk() {
     setAsking(true);
@@ -254,24 +332,22 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
           </div>
         )}
 
-        {ready && browser === "protected" && (
+        {ready && browser === "protected" && passwordJoinUnread && (
           <>
-            <button
-              type="button"
-              className="profile-dd__submit"
-              data-testid="channel-enforce"
-              disabled={enforcing}
-              onClick={() => void handleEnforce()}
-            >
-              {c.enforceButton}
+            <div className="profile-dd__error">{c.loadFailed}</div>
+            <button type="button" className="profile-dd__submit" onClick={() => void refresh()}>
+              {c.retry}
             </button>
-            {enforceError && (
-              <div className="profile-dd__hint" data-testid="channel-enforce-error" role="alert">
-                {enforceError}
-              </div>
-            )}
           </>
         )}
+
+        {ready && browser === "protected" && passwordJoinDisabled === true && (
+          <div className="profile-dd__hint" data-testid="channel-password-join-disabled">
+            {c.passwordJoinDisabled}
+          </div>
+        )}
+
+        {ready && browser === "protected" && passwordJoinDisabled === false && <EnforceForm refresh={refresh} />}
 
         {ready && browser !== null && browser !== "protected" && (
           <div className="profile-dd__hint" data-testid="channel-enforce-not-via">

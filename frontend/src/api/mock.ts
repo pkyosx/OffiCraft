@@ -7243,9 +7243,13 @@ const mockApiImpl = {
     return toChannelStatus(mockChannelStatus);
   },
 
-  async enableChannelEnforce(): Promise<void> {
+  async enableChannelEnforce(currentPassword: string): Promise<void> {
+    if (mockChannelStatus.enforce) return;
     if (!mockChannelStatus.migration_complete) {
       throw mockApiError("http 409 for POST /api/channel/enforce", 409, "enforce mode can be turned on once everything has moved to the encrypted channel");
+    }
+    if (currentPassword !== mockPassword) {
+      throw mockApiError("http 401 for POST /api/channel/enforce", 401, "invalid password");
     }
     mockChannelStatus.enforce = true;
   },

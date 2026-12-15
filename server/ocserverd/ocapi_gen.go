@@ -1133,7 +1133,7 @@ type AuthStatusDTO struct {
 	// PasskeyLoginAvailable Whether the login wall should offer passkey sign-in on THIS host: the request's host is usable as a WebAuthn RP ID (a domain name, or `localhost` on the port this server listens on; never an IP address). It says NOTHING about whether any passkey is registered. Optional for compatibility, like `mfa_required`.
 	PasskeyLoginAvailable *bool `json:"passkey_login_available,omitempty"`
 
-	// PasswordJoinAvailable Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.
+	// PasswordJoinAvailable Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, set the password since, or typed it to turn enforce mode on). Optional for compatibility, like `mfa_required`.
 	PasswordJoinAvailable *bool `json:"password_join_available,omitempty"`
 
 	// PasswordJoinDisabled Whether this station cannot join a browser with the password at all right now (its encrypted channel or its password-join key material is unusable), so signing in does not make `password_join_available` true; only the server host can fix it. False while it is merely waiting for a record. Why it is disabled is not disclosed here; the server host's startup log says. Optional for compatibility, like `mfa_required`.
@@ -1418,6 +1418,11 @@ type ChannelBrowserKeyResultDTO struct {
 	Token *string `json:"token,omitempty"`
 }
 
+// ChannelEnforceDTO Turning encrypted-channel enforce mode on (`POST /api/channel/enforce`, owner-gated). `current_password` is re-verified against the stored argon2id hash (401 on a mismatch), the same gate as `/api/auth/change-password`.
+type ChannelEnforceDTO struct {
+	CurrentPassword *string `json:"current_password,omitempty"`
+}
+
 // ChannelEnforceResultDTO The result of turning enforce mode on. When this call turned it on, every credential issued before has stopped verifying, including the caller's: `token` is a fresh owner token for the calling session. When it was already on, nothing changed and there is no `token`.
 type ChannelEnforceResultDTO struct {
 	Enforce bool `json:"enforce"`
@@ -1559,7 +1564,7 @@ type ChannelStatusDTO struct {
 	// Machines Every machine on the roster with its join state (the marks on the machines page).
 	Machines []ChannelMachineStateDTO `json:"machines"`
 
-	// MigrationComplete true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires (right after a server start it may still answer 409 for members not seen yet; see `POST /api/channel/enforce`).
+	// MigrationComplete true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires of the migration (`POST /api/channel/enforce` names its other refusals, such as members not seen yet right after a server start).
 	MigrationComplete  bool                          `json:"migration_complete"`
 	UnmigratedMachines []ChannelUnmigratedMachineDTO `json:"unmigrated_machines"`
 
@@ -6514,6 +6519,9 @@ type HandleBootstrapApiBootstrapPostJSONRequestBody = BootstrapRequestDTO
 
 // HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody defines body for HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPost for application/json ContentType.
 type HandleRegisterBrowserChannelKeyApiChannelBrowserKeyPostJSONRequestBody = ChannelKeyRegisterDTO
+
+// HandleChannelEnforceApiChannelEnforcePostJSONRequestBody defines body for HandleChannelEnforceApiChannelEnforcePost for application/json ContentType.
+type HandleChannelEnforceApiChannelEnforcePostJSONRequestBody = ChannelEnforceDTO
 
 // HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody defines body for HandleChannelJoinFinishApiChannelJoinFinishPost for application/json ContentType.
 type HandleChannelJoinFinishApiChannelJoinFinishPostJSONRequestBody = ChannelJoinFinishDTO

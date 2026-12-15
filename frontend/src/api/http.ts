@@ -2825,13 +2825,24 @@ export const httpApi: Api = {
     return toChannelStatus(unwrap(await client.GET("/api/channel/status")));
   },
 
-  async enableChannelEnforce(): Promise<void> {
+  async enableChannelEnforce(currentPassword: string): Promise<void> {
     await swappingCredential(async () => {
-      const wire = unwrap(await client.POST("/api/channel/enforce"));
-      // When this call turned it on, the token this session was using stopped
-      // verifying; without the swap the next request logs the owner out. Already
-      // on: no token, and the one held still verifies.
-      if (wire.token) setToken(wire.token);
+      const settled = trackWriteInFlight();
+      try {
+        // credentialPost: a wrong password is a 401 the panel shows inline; the
+        // typed client would read it as an expired session and log out.
+        const wire = await credentialPost<{ token?: string }>(
+          "/api/channel/enforce",
+          { current_password: currentPassword },
+          ownerToken(),
+        );
+        // When this call turned it on, the token this session was using stopped
+        // verifying; without the swap the next request logs the owner out. Already
+        // on: no token, and the one held still verifies.
+        if (wire.token) setToken(wire.token);
+      } finally {
+        settled();
+      }
     });
   },
 

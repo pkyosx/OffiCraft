@@ -43,7 +43,8 @@ func turnEnforceOn(t *testing.T, st enforceStack) {
 // client that has joined, through the channel.
 func enforceThroughChannel(t *testing.T, st enforceStack, c *http.Client) {
 	t.Helper()
-	if code, body := channelCall(t, c, "POST", "/api/channel/enforce", st.ownerToken(t), ""); code != http.StatusOK {
+	st.withPasswordJoin(t)
+	if code, body := channelCall(t, c, "POST", "/api/channel/enforce", st.ownerToken(t), enforceTestPasswordBody); code != http.StatusOK {
 		t.Fatalf("turn enforce on through the channel: want 200, got %d %s", code, body)
 	}
 }

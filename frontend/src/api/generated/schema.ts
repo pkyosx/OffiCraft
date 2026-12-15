@@ -1867,11 +1867,14 @@ export interface paths {
          * @description - Owner only, and not an MCP tool: like password, two-step verification and passkeys this is the owner's personal security, so an AI member cannot switch it.
          *     - Turns enforce mode ON. A station set up by this version's first-run activation turns it on by itself when its first browser, once joined, presents its key again through the channel (`POST /api/channel/browser-key`). There is no API to turn it off: that is only `ocserverd channel-enforce off` on the server host, so a replaced web page cannot switch the protection off.
          *     - Must itself arrive through the encrypted channel (409 otherwise): turning it on from a direct connection would lock that browser out.
-         *     - Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. Also 409 within two minutes after the server started while a member whose desired state is online has not been seen since the start (which transport a member uses is known only once the running server has seen it); the message names those members. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them. `ocserverd channel-enforce on` on the host is not held back by the migration.
+         *     - Refused with 409 until the migration is complete (`migration_complete` on `GET /api/channel/status`); the message names the machines and members that have not moved yet. Also 409 within two minutes after the server started while a member whose desired state is online has not been seen since the start (which transport a member uses is known only once the running server has seen it); the message names those members. `POST /api/channel/migration/ask-assistant` asks the assistant to help with them.
+         *     - Refused with 409 too while `password_join_disabled` on `GET /api/auth/status` is true: only the server host can fix that.
+         *     - `current_password` is re-verified once none of the refusals above applies; a mismatch is 401 and turns nothing on. The server then makes the record a new browser needs to join with the password (`password_join_available` on `GET /api/auth/status`) from it, before enforce mode turns on; when the record cannot be made or stored, the answer is 500 and enforce mode stays off. No two-step verification code is asked for.
+         *     - `ocserverd channel-enforce on` on the host asks for no password and is held back by none of this; it prints what to do when new browsers cannot join with the password.
          *     - Rotates the token signing key and removes every older key, so every credential issued before (owner, member, warden, long-lived minted) stops verifying at once. The removed keys are kept for share-link signatures only, so existing share links keep working.
          *     - From then on a request that did not come through the channel is refused with 403 `channel_required` (409 on `GET /api/events`, so an old listener ends itself instead of retrying); the refusal carries the response header `X-OC-Channel-Required: 1`, which is what a client should read. Still reachable directly: the channel entry, health and version probes, console page assets, warden and ocagent binary downloads, the webhook inlet, share-signature reads without a credential, first-run status/activation, and the two password-join steps (`POST /api/channel/join/start` and `/finish`).
          *     - Event streams (`GET /api/events`) already open on a direct connection are closed when it turns on; streams through the channel stay open.
-         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) changes nothing: the signing key is not rotated and no session stops verifying, so the answer carries no `token`. This also holds for a call whose credential was checked just before another call (or the first browser's registration) turned enforce mode on: it gets no `token`, and the credential it was sent with has stopped verifying, so that browser has to sign in again. To make every credential stop verifying again, run `ocserverd channel-enforce off` and then `on` on the host. A running server follows the host command within seconds, without a restart.
+         *     - Calling it again while on (or `ocserverd channel-enforce on` on the host) changes nothing, whatever `current_password` is: the signing key is not rotated and no session stops verifying, so the answer carries no `token`. This also holds for a call whose credential was checked just before another call (or the first browser's registration) turned enforce mode on: it gets no `token`, and the credential it was sent with has stopped verifying, so that browser has to sign in again. To make every credential stop verifying again, run `ocserverd channel-enforce off` and then `on` on the host. A running server follows the host command within seconds, without a restart.
          */
         post: operations["handle_channel_enforce_api_channel_enforce_post"];
         delete?: never;
@@ -5944,7 +5947,7 @@ export interface components {
             passkey_join_available: boolean;
             /**
              * Password Join Available
-             * @description Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, or set the password since). Optional for compatibility, like `mfa_required`.
+             * @description Whether a browser that has not joined the encrypted channel can join with the password here (an OPAQUE record exists: the Owner has signed in with the password since upgrading, set the password since, or typed it to turn enforce mode on). Optional for compatibility, like `mfa_required`.
              * @default false
              */
             password_join_available: boolean;
@@ -6582,7 +6585,7 @@ export interface components {
             channel_available: boolean;
             /**
              * Migration Complete
-             * @description true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires (right after a server start it may still answer 409 for members not seen yet; see `POST /api/channel/enforce`).
+             * @description true when `unmigrated_machines` and `unmigrated_members` are both empty: what turning enforce mode on from the console requires of the migration (`POST /api/channel/enforce` names its other refusals, such as members not seen yet right after a server start).
              */
             migration_complete: boolean;
             /** Unmigrated Machines */
@@ -6602,6 +6605,14 @@ export interface components {
              * @description Present, and then true, only while enforce mode is off and the station carries the first-run mark. First-run activation (`POST /api/auth/activate`) writes the mark when the enforce switch has never been set (`ocserverd channel-enforce on` or `off` on the host before it sets it); only `ocserverd channel-enforce off` removes it. Turning enforce mode on keeps the mark but this field is then absent, and enforce mode can be turned off only by that same command, so this is true only on a station set up by first-run activation that has never had enforce mode on, and stays false there once `ocserverd channel-enforce off` has been run, even if enforce mode was never on. While it is true, a browser that has joined can register its key again through the encrypted channel it opens (`POST /api/channel/browser-key`, idempotent for its active key): if by then the migration is complete, and within two minutes after the server started no member that should be online is still unseen, that registration turns enforce mode on. A registration on a direct connection never does.
              */
             auto_enforce_pending?: boolean;
+        };
+        /**
+         * ChannelEnforceDTO
+         * @description Turning encrypted-channel enforce mode on (`POST /api/channel/enforce`, owner-gated). `current_password` is re-verified against the stored argon2id hash (401 on a mismatch), the same gate as `/api/auth/change-password`.
+         */
+        ChannelEnforceDTO: {
+            /** Current Password */
+            current_password: string;
         };
         /**
          * ChannelEnforceResultDTO
@@ -18587,7 +18598,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelEnforceDTO"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

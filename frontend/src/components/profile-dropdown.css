@@ -610,6 +610,11 @@
   flex-direction: column;
   gap: 8px;
 }
+.profile-dd__channel-enforce {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
 .profile-dd__channel-waiting > .profile-dd__hint {
   margin-bottom: -4px;
 }

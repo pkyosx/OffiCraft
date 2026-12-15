@@ -5,7 +5,7 @@ import { render, fireEvent, waitFor, screen, act } from "@testing-library/react"
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
-import type { ChannelStatusView, MachineView, Member } from "../types";
+import type { AuthStatusView, ChannelStatusView, MachineView, Member } from "../types";
 import { ChannelPanel } from "./ChannelPanel";
 import { ChannelMachineMark } from "./ChannelMarks";
 import { PresenceBadge } from "./PresenceBadge";
@@ -39,9 +39,19 @@ const STATUS: ChannelStatusView = {
   autoEnforcePending: false,
 };
 
+const AUTH: AuthStatusView = {
+  passwordSet: true,
+  mfaRequired: false,
+  passkeyLoginAvailable: false,
+  displayLanguage: "",
+  passwordJoinDisabled: false,
+};
+const UNUSABLE_KEYS: AuthStatusView = { ...AUTH, passwordJoinDisabled: true };
+
 beforeEach(() => {
   resetChannelStatusForTest();
   vi.restoreAllMocks();
+  vi.spyOn(api, "getAuthStatus").mockResolvedValue(AUTH);
   vi.spyOn(api, "getChannelStatus").mockResolvedValue(structuredClone(STATUS));
   vi.spyOn(api, "listMembers").mockResolvedValue([{ id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member]);
   vi.spyOn(api, "listMachines").mockResolvedValue([]);
@@ -52,9 +62,21 @@ const COMPLETE: ChannelStatusView = { ...STATUS, migrationComplete: true, unmigr
 
 const SUMMARY_ZH = "經加密通道傳送的資料，在你的裝置與 OffiCraft 站台之間全程加密，Cloudflare、Tailscale 等中繼服務無法讀取內容。";
 const SUMMARY_EN = "Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server. Relay services such as Cloudflare and Tailscale can't read it.";
+const PROMPT_ZH = "要再次輸入密碼，才能啟動強制加密。";
+const UNUSABLE_KEYS_ZH = "新的瀏覽器現在無法用密碼加入，所以還不能強制加密。要在 server 主機上修復，原因寫在 server 的啟動紀錄。";
+const OWNER_PASSWORD = " owner password ";
 
 function panel() {
   return render(<I18nProvider><ChannelPanel onBack={() => undefined} /></I18nProvider>);
+}
+
+function passwordField(utils: ReturnType<typeof panel>) {
+  return utils.getByLabelText("目前密碼") as HTMLInputElement;
+}
+
+function enforceWith(utils: ReturnType<typeof panel>, password = OWNER_PASSWORD) {
+  fireEvent.change(passwordField(utils), { target: { value: password } });
+  fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
 }
 
 function buttons(utils: ReturnType<typeof panel>) {
@@ -82,12 +104,120 @@ async function inEnglish(run: () => Promise<void>) {
 }
 
 describe("ChannelPanel", () => {
-  it("everything moved, from a browser through the channel: a green shield by the title, the summary, and one Enforce encryption button", async () => {
+  it("everything moved, from a browser through the channel: a green shield by the title, the summary, and Enforce encryption behind an empty password field", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密`);
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`);
     expect(shield(utils)).toBe("這個瀏覽器走加密通道");
+    const field = passwordField(utils);
+    expect([field.type, field.placeholder, field.value]).toEqual(["password", "目前密碼", ""]);
+  });
+
+  it("Enforce encryption cannot be pressed or submitted while the password is empty", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    const enable = vi.spyOn(api, "enableChannelEnforce").mockResolvedValue(undefined);
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    const button = utils.getByRole("button", { name: "強制加密" });
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.submit(utils.getByTestId("channel-enforce-form"));
+    expect(enable).not.toHaveBeenCalled();
+    fireEvent.change(passwordField(utils), { target: { value: "x" } });
+    expect(button).toHaveProperty("disabled", false);
+    fireEvent.change(passwordField(utils), { target: { value: "" } });
+    expect(button).toHaveProperty("disabled", true);
+  });
+
+  it("a wrong password says so and turns nothing on; typing again clears the message, and the right password turns it on", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    const enable = vi
+      .spyOn(api, "enableChannelEnforce")
+      .mockRejectedValueOnce(new ApiError("http 401", 401, "unauthorized", "invalid password"))
+      .mockImplementationOnce(async () => {
+        vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
+      });
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    enforceWith(utils, "wrong password");
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}目前密碼不對強制加密`));
+    expect(utils.getByRole("alert").className).toBe("profile-dd__error");
+    expect(passwordField(utils).value).toBe("wrong password");
+
+    fireEvent.change(passwordField(utils), { target: { value: OWNER_PASSWORD } });
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`);
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`));
+    expect(enable.mock.calls).toEqual([["wrong password"], [OWNER_PASSWORD]]);
+  });
+
+  it("the password is cleared once it is accepted, even when the status cannot be read afterwards", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
+      vi.mocked(api.getChannelStatus).mockRejectedValue(new Error("down"));
+    });
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    enforceWith(utils);
+    await waitFor(() => expect(passwordField(utils).value).toBe(""));
+  });
+
+  it("everything moved, with unusable password-join key material: says the server host has to fix it, with no field and no button; usable again, an earlier refusal is gone", async () => {
+    vi.mocked(api.getChannelStatus).mockImplementation(async () => structuredClone(COMPLETE));
+    vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
+      vi.mocked(api.getAuthStatus).mockResolvedValue(UNUSABLE_KEYS);
+      throw new ApiError("http 409", 409, "conflict", "enforce mode cannot be turned on from the console");
+    });
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    enforceWith(utils);
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${UNUSABLE_KEYS_ZH}`));
+    expect(buttons(utils)).toEqual(["加密通道"]);
+    expect(utils.queryByLabelText("目前密碼")).toBeNull();
+
+    vi.mocked(api.getAuthStatus).mockResolvedValue(AUTH);
+    await act(() => refreshChannelStatus());
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`));
+    expect(passwordField(utils).value).toBe("");
+  });
+
+  it("not moved yet, with unusable password-join key material: only who it waits for", async () => {
+    vi.mocked(api.getAuthStatus).mockResolvedValue(UNUSABLE_KEYS);
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda請 Iris 協助`);
+  });
+
+  it("whether password joining works cannot be read: says so, with a retry that brings the field; a later failed read keeps what is typed", async () => {
+    vi.mocked(api.getChannelStatus).mockImplementation(async () => structuredClone(COMPLETE));
+    vi.mocked(api.getAuthStatus).mockRejectedValue(new Error("down"));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "重試"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}讀取失敗重試`);
+    vi.mocked(api.getAuthStatus).mockResolvedValue(AUTH);
+    fireEvent.click(utils.getByRole("button", { name: "重試" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+
+    fireEvent.change(passwordField(utils), { target: { value: "half typed" } });
+    vi.mocked(api.getAuthStatus).mockRejectedValue(new Error("down"));
+    const reads = vi.mocked(api.getAuthStatus).mock.calls.length;
+    await act(() => refreshChannelStatus());
+    await waitFor(() => expect(vi.mocked(api.getAuthStatus).mock.calls.length).toBe(reads + 1));
+    await act(async () => undefined);
+    expect(passwordField(utils).value).toBe("half typed");
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`);
+  });
+
+  it("an older answer about password joining that lands after a newer one is ignored", async () => {
+    vi.mocked(api.getChannelStatus).mockImplementation(async () => structuredClone(COMPLETE));
+    let answerOld!: (v: AuthStatusView) => void;
+    vi.mocked(api.getAuthStatus).mockImplementationOnce(() => new Promise((r) => (answerOld = r)));
+    const utils = panel();
+    await waitFor(() => expect(api.getAuthStatus).toHaveBeenCalledTimes(1));
+    await act(() => refreshChannelStatus());
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    await act(async () => answerOld(UNUSABLE_KEYS));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`);
   });
 
   it("the ⓘ by the title explains the channel", async () => {
@@ -98,7 +228,7 @@ describe("ChannelPanel", () => {
     );
   });
 
-  it("Enforce encryption sends at once with no dialog, then says it is enforced with no button left", async () => {
+  it("Enforce encryption sends the password at once with no dialog, then says it is enforced with no button left", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     const enable = vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
@@ -106,8 +236,8 @@ describe("ChannelPanel", () => {
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
 
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    expect(enable).toHaveBeenCalledTimes(1);
+    enforceWith(utils);
+    expect(enable.mock.calls).toEqual([[OWNER_PASSWORD]]);
     expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`));
     expect(buttons(utils)).toEqual(["加密通道"]);
@@ -121,7 +251,7 @@ describe("ChannelPanel", () => {
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
     const button = utils.getByRole("button", { name: "強制加密" });
-    fireEvent.click(button);
+    enforceWith(utils);
     await waitFor(() => expect(button).toHaveProperty("disabled", true));
     fireEvent.click(button);
     expect(enable).toHaveBeenCalledTimes(1);
@@ -295,11 +425,13 @@ describe("ChannelPanel", () => {
   it.each([
     ["no service worker support", { state: "not-joined", reason: "unsupported", detail: "" }],
     ["no key storage", { state: "not-joined", reason: "key-store", detail: "x" }],
-  ])("everything moved, from a browser that cannot join (%s): no shield, no browser row, and no Enforce encryption", async (_what, st) => {
+  ])("everything moved, from a browser that cannot join (%s): no shield, no browser row, and no Enforce encryption, whatever the password-join keys", async (_what, st) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    vi.mocked(api.getAuthStatus).mockResolvedValue(UNUSABLE_KEYS);
     browserChannelState.mockResolvedValue(st);
     const utils = panel();
     await waitFor(() => utils.getByTestId("channel-enforce-not-via"));
+    await act(async () => undefined);
     expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}要在走加密通道的瀏覽器上才能強制加密。`);
     expect(buttons(utils)).toEqual(["加密通道"]);
     expect(shield(utils)).toBeNull();
@@ -335,8 +467,8 @@ describe("ChannelPanel", () => {
     vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 409", 409, "conflict", reason));
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密${reason}`));
+    enforceWith(utils);
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密${reason}`));
     expect(vi.mocked(api.getChannelStatus).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
@@ -347,10 +479,10 @@ describe("ChannelPanel", () => {
     );
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    enforceWith(utils);
     await waitFor(() =>
       expect(utils.container.textContent).toBe(
-        `加密通道${SUMMARY_ZH}強制加密turn enforce mode on from a browser that has joined the encrypted channel`,
+        `加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密turn enforce mode on from a browser that has joined the encrypted channel`,
       ),
     );
 
@@ -361,7 +493,7 @@ describe("ChannelPanel", () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     await act(() => refreshChannelStatus());
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密`);
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`);
     expect(utils.queryByTestId("channel-enforce-error")).toBeNull();
   });
 
@@ -377,7 +509,7 @@ describe("ChannelPanel", () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
       setTimeout(() => answerPoll(structuredClone(COMPLETE)), 0);
     });
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    enforceWith(utils);
     await waitFor(() => expect(utils.getByTestId("channel-enforced").textContent).toBe("已強制加密"));
   });
 
@@ -389,7 +521,7 @@ describe("ChannelPanel", () => {
     });
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    enforceWith(utils);
     await waitFor(() => utils.getByTestId("channel-waiting-list"));
     expect(utils.queryByTestId("channel-enforce-error")).toBeNull();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
@@ -397,7 +529,7 @@ describe("ChannelPanel", () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     await act(() => refreshChannelStatus());
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密`);
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密`);
   });
 
   it("another failure on Enforce shows the reason under the button, which can be pressed again", async () => {
@@ -405,8 +537,8 @@ describe("ChannelPanel", () => {
     const enable = vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
     const utils = panel();
     await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
-    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
-    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密disk full`));
+    enforceWith(utils);
+    await waitFor(() => expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}${PROMPT_ZH}強制加密disk full`));
     expect(utils.getByTestId("channel-enforce-error").className).toBe("profile-dd__hint");
     const button = utils.getByRole("button", { name: "強制加密" });
     expect(button).toHaveProperty("disabled", false);
@@ -446,12 +578,32 @@ describe("ChannelPanel", () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
       const ready = panel();
       await waitFor(() => expect(buttons(ready)).toEqual(["Encrypted channel", "Enforce encryption"]));
-      expect(ready.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Enforce encryption`);
+      expect(ready.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Enter your password again to turn on enforced encryption.Enforce encryption`);
       expect(shield(ready)).toBe("This browser uses the encrypted channel");
       expect(hintOf(ready.getByRole("img", { name: "About Encrypted channel" }))).toBe(
         "Your connection may pass through a relay service such as Cloudflare or Tailscale. Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server, so the relay service can't read it. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption.",
       );
+      expect(ready.getByLabelText("Current password")).toHaveProperty("placeholder", "Current password");
+      vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 401", 401, "unauthorized", "invalid password"));
+      fireEvent.change(ready.getByLabelText("Current password"), { target: { value: "wrong password" } });
+      fireEvent.click(ready.getByRole("button", { name: "Enforce encryption" }));
+      await waitFor(() =>
+        expect(ready.container.textContent).toBe(
+          `Encrypted channel${SUMMARY_EN}Enter your password again to turn on enforced encryption.That current password is wrongEnforce encryption`,
+        ),
+      );
       ready.unmount();
+
+      resetChannelStatusForTest();
+      vi.mocked(api.getAuthStatus).mockResolvedValue(UNUSABLE_KEYS);
+      const unusable = panel();
+      await waitFor(() =>
+        expect(unusable.container.textContent).toBe(
+          `Encrypted channel${SUMMARY_EN}New browsers can't join with the password right now, so encryption can't be enforced yet. Fix it on the server host; the server's startup log says why.`,
+        ),
+      );
+      unusable.unmount();
+      vi.mocked(api.getAuthStatus).mockResolvedValue(AUTH);
 
       resetChannelStatusForTest();
       vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });

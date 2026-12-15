@@ -1165,7 +1165,8 @@ export interface ChannelStatusView {
   enforce: boolean;
   /** false: the station has no usable identity key; nothing can join. */
   channelAvailable: boolean;
-  /** What turning enforce mode on from the console requires. */
+  /** Every machine and member is on the channel: one of the things turning
+   * enforce mode on from the console requires. */
   migrationComplete: boolean;
   unmigratedMachines: { machineId: string; name: string; reason: Exclude<ChannelMachineState, "joined"> }[];
   unmigratedMembers: { memberId: string; name: string }[];

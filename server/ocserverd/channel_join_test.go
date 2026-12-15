@@ -386,7 +386,7 @@ func TestPasswordJoinSignsTheBrowserInUnderEnforce(t *testing.T) {
 	if code, body := channelCall(t, nc, "GET", "/api/members", r.reply.Token, ""); code != 200 {
 		t.Fatalf("the joined browser with its token: want 200, got %d %s", code, body)
 	}
-	if code, body := channelCall(t, nc, "POST", "/api/channel/enforce", r.reply.Token, ""); code != 200 {
+	if code, body := channelCall(t, nc, "POST", "/api/channel/enforce", r.reply.Token, `{"current_password":"`+joinTestPassword+`"}`); code != 200 {
 		t.Fatalf("an owner-only route with the join's token: want 200, got %d %s", code, body)
 	}
 	if code, body := channelCall(t, nc, "GET", "/api/members", "", ""); code != 401 {

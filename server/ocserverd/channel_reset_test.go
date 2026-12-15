@@ -42,25 +42,9 @@ const (
 		"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)\n"
 )
 
-// withPasswordJoin gives the station its OPAQUE key material where serve
-// keeps it, beside the database, and signs in once so the record exists.
-func (js joinedStation) withPasswordJoin(t *testing.T) {
-	t.Helper()
-	j, err := loadOrCreateChannelJoin(channelOpaqueKeyPathFor(js.dbPath))
-	if err != nil {
-		t.Fatal(err)
-	}
-	js.api.channelJoin = j
-	js.signInDirect(t)
-	if !js.api.passwordJoinReady() {
-		t.Fatal("the password sign-in did not create the OPAQUE record")
-	}
-}
-
 func TestCmdChannelBrowserReset(t *testing.T) {
 	t.Run("every browser is revoked, the one that joined by password too; machines and the password sign-in stay", func(t *testing.T) {
 		js := newJoinedStation(t)
-		js.withPasswordJoin(t)
 		js.hostCLI(t, "on")
 		_, spki := newJoinBrowserKey(t)
 		joined := browserJoin(t, js.srv.URL, enforceTestPassword, "", spki, relay{})
@@ -101,6 +85,7 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 		putTestWarden(t, js.api, "m-box")
 		boxKey := registerTestMachineKey(t, js.api, "m-box", testP256Key(t, 0x35))
 		js.turnOnThroughChannel(t, js.signInDirect(t))
+		js.withoutPasswordJoinRecord(t)
 
 		want := "[ocserverd] channel-browser-reset: revoked 1 browser key(s) and 1 machine key(s); the password sign-in is unchanged\n" +
 			"[ocserverd] channel-browser-reset: every machine stays offline until it is installed again with a new install command (Monitor › Machines, Install in the machine's menu, Reinstall while it is online)\n" +
@@ -118,7 +103,6 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 
 	t.Run("with enforce mode on and password join set up, a browser joins with the password", func(t *testing.T) {
 		js := newJoinedStation(t)
-		js.withPasswordJoin(t)
 		js.turnOnThroughChannel(t, js.signInDirect(t))
 
 		want := "[ocserverd] channel-browser-reset: revoked 1 browser key(s); machine keys and the password sign-in are unchanged\n" +
@@ -134,7 +118,6 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 
 	t.Run("the password join stops counting as set up when its key material is gone", func(t *testing.T) {
 		js := newJoinedStation(t)
-		js.withPasswordJoin(t)
 		js.turnOnThroughChannel(t, js.signInDirect(t))
 		if err := os.Remove(channelOpaqueKeyPathFor(js.dbPath)); err != nil {
 			t.Fatal(err)
@@ -151,7 +134,6 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 
 	t.Run("the password join does not count as set up while the server's identity key cannot be read", func(t *testing.T) {
 		js := newJoinedStation(t)
-		js.withPasswordJoin(t)
 		js.turnOnThroughChannel(t, js.signInDirect(t))
 		if err := os.WriteFile(channelIdentityPathFor(js.dbPath), []byte("not a key"), 0o600); err != nil {
 			t.Fatal(err)

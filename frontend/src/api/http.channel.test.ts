@@ -2,6 +2,7 @@
 // sends, what it keeps from the answer, and the token it swaps in.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { hasWritesInFlight } from "./client";
 import { httpApi } from "./http";
 import { ApiError } from "./errors";
 import { codeForStatus } from "./errorCodes";
@@ -71,22 +72,50 @@ describe("registerBrowserChannelKey", () => {
 });
 
 describe("enableChannelEnforce", () => {
-  it("turning it on swaps in the owner token it answers", async () => {
-    answer = () => json(200, { enforce: true, token: "enforce-token" });
-    await httpApi.enableChannelEnforce();
-    expect(await lastRequest()).toMatchObject({ path: "/api/channel/enforce", method: "POST" });
+  it("turning it on sends the password as typed, counts as a write in flight until answered, and swaps in the owner token it answers", async () => {
+    let respond!: (r: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise<Response>((r) => (respond = r)));
+    const done = httpApi.enableChannelEnforce(" owner password ");
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(hasWritesInFlight()).toBe(true);
+    respond(json(200, { enforce: true, token: "enforce-token" }));
+    await done;
+    expect(hasWritesInFlight()).toBe(false);
+    expect(fetchMock.mock.calls).toEqual([
+      [
+        "/api/channel/enforce",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: "Bearer old-token" },
+          body: '{"current_password":" owner password "}',
+        },
+      ],
+    ]);
     expect(localStorage.getItem("oc_token")).toBe("enforce-token");
   });
 
   it("already on: the answer has no token and the session keeps its own", async () => {
     answer = () => json(200, { enforce: true });
-    await httpApi.enableChannelEnforce();
+    await httpApi.enableChannelEnforce("owner password");
     expect(localStorage.getItem("oc_token")).toBe("old-token");
+  });
+
+  it("a wrong password (401) rejects and does not sign the owner out", async () => {
+    const expired = vi.fn();
+    window.addEventListener("oc-auth-expired", expired);
+    answer = () => json(401, { error: { code: "unauthorized", message: "invalid password" } });
+    const err = await httpApi.enableChannelEnforce("wrong").catch((e: unknown) => e);
+    window.removeEventListener("oc-auth-expired", expired);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(401);
+    expect(localStorage.getItem("oc_token")).toBe("old-token");
+    expect(expired).not.toHaveBeenCalled();
+    expect(hasWritesInFlight()).toBe(false);
   });
 
   it("a 409 rejects with the server's reason and keeps the token", async () => {
     answer = () => conflict("turn enforce mode on from a browser that has joined the encrypted channel");
-    const err = await httpApi.enableChannelEnforce().catch((e: unknown) => e);
+    const err = await httpApi.enableChannelEnforce("owner password").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).status).toBe(409);
     expect((err as ApiError).serverMessage).toBe("turn enforce mode on from a browser that has joined the encrypted channel");

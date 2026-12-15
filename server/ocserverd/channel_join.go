@@ -149,7 +149,7 @@ func phcFingerprint(phc string) string {
 
 // buildOpaqueRecord runs both halves of OPAQUE registration in-process: the
 // server holds the plaintext password at this moment anyway (sign-in, set,
-// change), the same as today.
+// change, turning enforce mode on), the same as today.
 func (j *channelJoinState) buildOpaqueRecord(password, phc string) (string, error) {
 	conf := joinOpaqueConf()
 	srv, err := j.server()
@@ -213,22 +213,8 @@ func opaqueRecordMatches(st storedOpaqueRecord, skmFP, phc string) bool {
 // for a host command, which has no running server: read only, so it never
 // makes the identity or key material file that serve would make.
 func passwordJoinReadyOnHost(d *DAL, phc string) bool {
-	dbPath, err := d.filePath()
+	raw, err := opaqueKeyMaterialOnHost(d)
 	if err != nil {
-		return false
-	}
-	idRaw, err := readOwnerOnlyFile(channelIdentityPathFor(dbPath))
-	if err != nil {
-		return false
-	}
-	if _, err := parseChannelIdentity(idRaw); err != nil {
-		return false
-	}
-	raw, err := readOwnerOnlyFile(channelOpaqueKeyPathFor(dbPath))
-	if err != nil {
-		return false
-	}
-	if _, err := joinOpaqueConf().DecodeServerKeyMaterial(raw); err != nil {
 		return false
 	}
 	blob, err := d.GetSetting(settingOpaqueRecord)
@@ -240,6 +226,30 @@ func passwordJoinReadyOnHost(d *DAL, phc string) bool {
 		return false
 	}
 	return opaqueRecordMatches(st, opaqueKeyMaterialFingerprint(raw), phc)
+}
+
+// opaqueKeyMaterialOnHost also fails when the identity key file is not usable,
+// since password join needs both.
+func opaqueKeyMaterialOnHost(d *DAL) ([]byte, error) {
+	dbPath, err := d.filePath()
+	if err != nil {
+		return nil, err
+	}
+	idRaw, err := readOwnerOnlyFile(channelIdentityPathFor(dbPath))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := parseChannelIdentity(idRaw); err != nil {
+		return nil, err
+	}
+	raw, err := readOwnerOnlyFile(channelOpaqueKeyPathFor(dbPath))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := joinOpaqueConf().DecodeServerKeyMaterial(raw); err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
 
 // passwordJoinDisabled: the identity or OPAQUE key material failed to load at
@@ -259,20 +269,26 @@ func (s *apiServer) ensureOpaqueRecord(password string) {
 	if s.channelJoin == nil || s.passwordJoinReady() {
 		return
 	}
-	s.storeOpaqueRecord(password, s.authPasswordHash())
+	s.storeOpaqueRecordOrWarn(password, s.authPasswordHash())
 }
 
-func (s *apiServer) storeOpaqueRecord(password, phc string) {
+// storeOpaqueRecordOrWarn is for callers that succeed without the record:
+// signing in, setting and changing the password.
+func (s *apiServer) storeOpaqueRecordOrWarn(password, phc string) {
 	if s.channelJoin == nil || phc == "" {
 		return
 	}
-	blob, err := s.channelJoin.buildOpaqueRecord(password, phc)
-	if err == nil {
-		err = s.dal.PutSetting(settingOpaqueRecord, blob)
-	}
-	if err != nil {
+	if err := s.storeOpaqueRecord(password, phc); err != nil {
 		log.Printf("[channel] WARN: could not store the password-join record: %v", err)
 	}
+}
+
+func (s *apiServer) storeOpaqueRecord(password, phc string) error {
+	blob, err := s.channelJoin.buildOpaqueRecord(password, phc)
+	if err != nil {
+		return err
+	}
+	return s.dal.PutSetting(settingOpaqueRecord, blob)
 }
 
 func (j *channelJoinState) put(id string, sess *channelJoinSession) bool {
