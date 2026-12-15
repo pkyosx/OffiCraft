@@ -45,16 +45,12 @@ import (
 	"github.com/coder/websocket"
 
 	"channelwasm/channelclient"
+	"channelwasm/channelpool"
 	"channelwasm/joinproto"
 )
 
 const (
-	channelPath        = "/api/channel"
-	channelDialTimeout = 15 * time.Second
-	// A new socket through a CDN can take 5-13 s to open, so the page's burst of
-	// concurrent requests queues for one of a few kept connections instead of
-	// dialing one each. The event stream holds one of them for as long as it is open.
-	channelMaxConns = 6
+	channelPath = "/api/channel"
 )
 
 // ---- JS promise glue -------------------------------------------------------
@@ -194,28 +190,10 @@ func (l *layer) load(origin string, serverSPKI []byte, s channelclient.Signer) e
 	if err != nil {
 		return err
 	}
-	tr := &http.Transport{
-		DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			t0 := time.Now()
-			c, err := l.dial(ctx, wsURL, conf)
-			if err != nil {
-				l.dialErrs.Add(1)
-				l.lastErr.Store(err.Error())
-				return nil, err
-			}
-			l.dials.Add(1)
-			l.lastDialMS.Store(time.Since(t0).Milliseconds())
-			return c, nil
-		},
-		ForceAttemptHTTP2:  false,
-		DisableCompression: true,
-		// A tunnel that died silently (no close frame) would otherwise hang a
-		// request forever. The event stream sends its headers at once.
-		ResponseHeaderTimeout: 60 * time.Second,
-		IdleConnTimeout:       5 * time.Minute,
-		MaxIdleConnsPerHost:   channelMaxConns,
-		MaxConnsPerHost:       channelMaxConns,
-	}
+	tr := channelpool.NewTransport(
+		func(ctx context.Context) (net.Conn, error) { return l.open(ctx, wsURL) },
+		func(ctx context.Context, c net.Conn) (net.Conn, error) { return l.handshake(ctx, c, conf) },
+	)
 	l.mu.Lock()
 	if l.tr != nil {
 		old := l.tr
@@ -227,20 +205,25 @@ func (l *layer) load(origin string, serverSPKI []byte, s channelclient.Signer) e
 	return nil
 }
 
-func (l *layer) dial(ctx context.Context, wsURL string, conf *tls.Config) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, channelDialTimeout)
-	defer cancel()
+func (l *layer) open(ctx context.Context, wsURL string) (net.Conn, error) {
+	t0 := time.Now()
 	c, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
-		return nil, &channelclient.Failure{Kind: channelclient.Unreachable, Err: fmt.Errorf("encrypted channel unavailable (websocket): %w", err)}
+		return nil, l.dialFailed(&channelclient.Failure{Kind: channelclient.Unreachable, Err: fmt.Errorf("encrypted channel unavailable (websocket): %w", err)})
 	}
+	l.lastDialMS.Store(time.Since(t0).Milliseconds())
 	// No SetReadLimit: NetConn resets it to unlimited, and here the browser has
 	// already buffered each whole message before Go sees it. The server writes
 	// one TLS record (at most ~16 KiB) per message.
-	tc, err := channelclient.Handshake(ctx, websocket.NetConn(context.Background(), c, websocket.MessageBinary), conf)
+	return websocket.NetConn(context.Background(), c, websocket.MessageBinary), nil
+}
+
+func (l *layer) handshake(ctx context.Context, c net.Conn, conf *tls.Config) (net.Conn, error) {
+	tc, err := channelclient.Handshake(ctx, c, conf)
 	if err != nil {
-		return nil, err
+		return nil, l.dialFailed(err)
 	}
+	l.dials.Add(1)
 	// No client-side ping: in the browser build Ping returns nil without
 	// sending anything (the WebSocket API cannot send pings). The server pings
 	// every connection every 20 s and the browser answers by itself, which
@@ -248,6 +231,12 @@ func (l *layer) dial(ctx context.Context, wsURL string, conf *tls.Config) (net.C
 	// dead one. Here a dead connection shows up as a read or write error on
 	// the TLS stream (or ResponseHeaderTimeout), and the transport drops it.
 	return tc, nil
+}
+
+func (l *layer) dialFailed(err error) error {
+	l.dialErrs.Add(1)
+	l.lastErr.Store(err.Error())
+	return err
 }
 
 func (l *layer) transport() (*http.Transport, string, error) {
