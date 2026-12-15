@@ -35,10 +35,10 @@ const (
 	resetRestartLine        = "[ocserverd] channel-browser-reset: a running server refuses every new request from those keys now; an event stream they already have open keeps going until it ends: restart the server to end it at once\n"
 	resetRejoinLine         = `[ocserverd] channel-browser-reset: each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), then sign in` + "\n"
 	resetJoinByPasswordLine = `[ocserverd] channel-browser-reset: each browser joins again with a new key: on its "The console did not load" page press "Join again" (or clear this site's data), ` +
-		"then enter the password (and the two-step code, if set) on the join page, or press \"Join with a passkey\" there if a passkey is registered at that address; either also signs it in. " +
+		"then enter the password (and the two-step code, if set) on the sign-in page, or press \"Sign in with a passkey\" there if a passkey is registered at that address; either also signs it in. " +
 		"If that join fails, run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)\n"
 	resetNoPasswordJoinLine = "[ocserverd] channel-browser-reset: enforce mode is on and this station cannot join a browser by password yet (the password has not been used to sign in since this version was installed, " +
-		"or the key material it needs is missing or unreadable), so a browser can join now only with a passkey registered at its address (\"Join with a passkey\" on the join page). Without one, " +
+		"or the key material it needs is missing or unreadable), so a browser can join now only with a passkey registered at its address (\"Sign in with a passkey\" on the sign-in page). Without one, " +
 		"run `ocserverd channel-enforce off`, sign in from a browser so it joins, then turn enforce mode on again from that browser (Account security › Encrypted channel)\n"
 )
 
