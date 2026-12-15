@@ -81,8 +81,8 @@ if (httpsTarget !== null) {
       render(guard);
       if (guard.kind === "ok") {
         installAutoJoin();
-        subscribeChannelRequired(() => {
-          void resolveChannelRequired().then((next) => {
+        subscribeChannelRequired((joinedKnown) => {
+          void resolveChannelRequired(joinedKnown).then((next) => {
             if (next) render(next);
           });
         });

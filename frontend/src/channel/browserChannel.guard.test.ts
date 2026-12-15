@@ -9,6 +9,7 @@ vi.mock("../api", () => ({
 }));
 
 import {
+  forgetThisBrowser,
   pageSaysChannelOnly,
   resolveChannelRequired,
   startChannelGuard,
@@ -176,6 +177,7 @@ describe("a session signed in before this browser was found unable to use the ch
     setMarker(null);
     mode.mock = false;
     localStorage.clear();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     unstubChannelBrowser();
   });
@@ -184,6 +186,11 @@ describe("a session signed in before this browser was found unable to use the ch
     ["no service worker", () => undefined],
     ["a key it cannot store", () => {
       stubChannelBrowser().refuseKeys = true;
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    }],
+    ["a stored key that no longer signs", () => {
+      stubChannelBrowser();
+      vi.spyOn(crypto.subtle, "sign").mockRejectedValue(new DOMException("The operation failed.", "OperationError"));
       vi.spyOn(console, "error").mockImplementation(() => undefined);
     }],
   ])("%s: signed out before the console loads", async (_case, browser) => {
@@ -205,8 +212,15 @@ describe("a session signed in before this browser was found unable to use the ch
     expect(localStorage.getItem("oc_token")).toBe("held-token");
   });
 
-  it("a browser that can use the channel: stays signed in, and the probe key is not left behind", async () => {
+  it.each<[string, (idb: ReturnType<typeof fakeIndexedDb>) => void]>([
+    ["nothing goes wrong", () => undefined],
+    ["its storage fails once while the key is checked", (idb) => {
+      idb.failNthOpen = 2;
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
+    }],
+  ])("a browser that can use the channel, %s: stays signed in, and the probe key is not left behind", async (_case, hiccup) => {
     const idb = stubChannelBrowser();
+    hiccup(idb);
     station({ password_set: true });
     expect(await startChannelGuard()).toEqual({ kind: "ok" });
     expect(localStorage.getItem("oc_token")).toBe("held-token");
@@ -564,8 +578,8 @@ describe("a joined browser's answer that did not come through the worker", () =>
     openPage({ controlled: true });
     expect(await startChannelGuard()).toEqual({ kind: "ok" });
     unsubscribe?.();
-    const offRequired = subscribeChannelRequired(() => {
-      void resolveChannelRequired().then((next) => shown.push(next));
+    const offRequired = subscribeChannelRequired((joinedKnown) => {
+      void resolveChannelRequired(joinedKnown).then((next) => shown.push(next));
     });
     const offBroken = subscribeChannelBroken((reason, detail) => shown.push({ kind: "blocked", reason, detail }));
     unsubscribe = () => {
@@ -657,6 +671,45 @@ describe("a joined browser's answer that did not come through the worker", () =>
       shown: [],
       reloads: 0,
     });
+  });
+
+  it("this tab left the channel itself meanwhile: it stays without credentials, nothing shown, no reload", async () => {
+    await loadPage();
+    let joinLockFree!: () => void;
+    const lockTaken = new Promise<void>((resolve) => (joinLockFree = resolve));
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: (_name: string, run: () => Promise<unknown>) => lockTaken.then(run) },
+    });
+    await client.GET("/api/settings");
+    void forgetThisBrowser();
+    await new Promise((r) => setTimeout(r, 0));
+    joinLockFree();
+    await new Promise((r) => setTimeout(r, 0));
+    expect({ route: credentialRoute(), sent: credentialedSent(), shown, reloads: reload.mock.calls.length }).toEqual({
+      route: "none",
+      sent: 1,
+      shown: [],
+      reloads: 0,
+    });
+  });
+
+  it("the record is removed in another tab after it was read: still the one reload, never the join page", async () => {
+    await loadPage();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async (_name: string, run: () => Promise<unknown>) => {
+          const read = await run();
+          idb.data.delete("browser");
+          return read;
+        },
+      },
+    });
+    await client.GET("/api/settings");
+    await vi.waitFor(() => expect(shown).toEqual([null]));
+    expect({ route: credentialRoute(), reloads: reload.mock.calls.length }).toEqual({ route: "pending", reloads: 1 });
+    setCredentialRoute("none");
   });
 
   it("the record cannot be read then: the channel-cannot-start page, nothing more sent, no reload", async () => {

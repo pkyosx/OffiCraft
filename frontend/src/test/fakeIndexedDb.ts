@@ -16,6 +16,10 @@ export interface FakeIndexedDb {
   data: Map<string, unknown>;
   /** Every open() fails from now on, as a profile whose storage is broken. */
   failOpen: boolean;
+  /** Only the open() with this number (the first is 1) fails, as a passing hiccup. */
+  failNthOpen: number | null;
+  /** Every open() from now on never answers, as WebKit has on a first load. */
+  hangOpen: boolean;
   /** A put of this key does not commit until `until` resolves, as a slow disk. */
   holdPut: { key: string; until: Promise<void> } | null;
   /** A put of this key fails, as a full disk. */
@@ -26,16 +30,21 @@ export interface FakeIndexedDb {
 }
 
 export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexedDb {
+  let opens = 0;
   const fake: FakeIndexedDb = {
     data: new Map(Object.entries(initial)),
     failOpen: false,
+    failNthOpen: null,
+    hangOpen: false,
     holdPut: null,
     failPut: null,
     refuseKeys: false,
     open: () => {
       const req: FakeRequest = {};
+      const nth = ++opens;
+      if (fake.hangOpen) return req;
       queueMicrotask(() => {
-        if (fake.failOpen) {
+        if (fake.failOpen || fake.failNthOpen === nth) {
           req.error = new Error("storage unavailable");
           req.onerror?.();
           return;

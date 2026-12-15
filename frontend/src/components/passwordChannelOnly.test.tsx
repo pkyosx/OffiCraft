@@ -10,6 +10,7 @@ import { ApiError } from "../api/errors";
 import { codeForStatus } from "../api/errorCodes";
 import { setCredentialRoute } from "../channel/channelCredential";
 import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
+import type { FakeIndexedDb } from "../test/fakeIndexedDb";
 
 const api = vi.hoisted(() => ({
   activate: vi.fn(),
@@ -64,6 +65,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
   Object.defineProperty(window, "location", { configurable: true, value: realLocation });
   document.head.querySelector('meta[name="oc-channel-only"]')?.remove();
   setCredentialRoute("direct");
@@ -241,8 +244,13 @@ describe("a browser that cannot use the encrypted channel", () => {
     });
   }
 
-  it("no service worker: the sign-in wall says so and offers no way to sign in, by password or passkey", async () => {
-    unstubChannelBrowser();
+  it.each<[string, () => void]>([
+    ["no service worker", () => unstubChannelBrowser()],
+    ["no Ed25519 keys", () => {
+      vi.spyOn(crypto.subtle, "generateKey").mockRejectedValue(new DOMException("Unrecognized name.", "NotSupportedError"));
+    }],
+  ])("%s: the sign-in wall says so and offers no way to sign in, by password or passkey", async (_case, browser) => {
+    browser();
     vi.stubGlobal(
       "PublicKeyCredential",
       Object.assign(function PublicKeyCredential() {}, {
@@ -298,6 +306,7 @@ describe("a browser that cannot use the encrypted channel", () => {
 
   it("a one-time sign-in link is not redeemed", async () => {
     unstubChannelBrowser();
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
     history.replaceState(null, "", "/?login=link-code");
     try {
       station();
@@ -310,6 +319,18 @@ describe("a browser that cannot use the encrypted channel", () => {
     }
   });
 
+  it("the station's status cannot be read: the same sentence, as on a station with the channel", async () => {
+    unstubChannelBrowser();
+    api.getAuthStatus.mockRejectedValue(new TypeError("network error"));
+    const utils = renderGate();
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(wallOf(utils)).toEqual({
+      text: ["", "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。"],
+      fields: 0,
+      buttons: [],
+    });
+  });
+
   it("a station without the encrypted channel: the sign-in works as before", async () => {
     unstubChannelBrowser();
     station({ passwordJoinDisabled: true });
@@ -320,9 +341,29 @@ describe("a browser that cannot use the encrypted channel", () => {
     expect(localStorage.getItem("oc_token")).toBe("minted");
   });
 
-  it("a browser that can use the channel: the sign-in works as before", async () => {
+  it.each<[string, (idb: FakeIndexedDb) => void]>([
+    ["nothing goes wrong", () => undefined],
+    ["its storage fails once", (idb) => (idb.failNthOpen = 1)],
+    ["its storage fails every time", (idb) => (idb.failOpen = true)],
+  ])("a browser that can use the channel, %s: the sign-in works as before", async (_case, storage) => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    storage(stubChannelBrowser());
     station();
     const utils = renderGate();
+    fireEvent.change(await utils.findByPlaceholderText(zh.login.passwordPlaceholder), { target: { value: "the-password" } });
+    fireEvent.click(utils.getByRole("button", { name: zh.login.submit }));
+    await waitFor(() => expect(sent).toEqual(["/", "/api/login"]));
+  });
+
+  it("its storage never answers: the sign-in form after 3 seconds, and the sign-in works", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    stubChannelBrowser().hangOpen = true;
+    station();
+    const utils = renderGate();
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(utils.container.textContent).toBe("");
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
     fireEvent.change(await utils.findByPlaceholderText(zh.login.passwordPlaceholder), { target: { value: "the-password" } });
     fireEvent.click(utils.getByRole("button", { name: zh.login.submit }));
     await waitFor(() => expect(sent).toEqual(["/", "/api/login"]));

@@ -93,14 +93,20 @@ export async function writeChannelRecord(rec: ChannelRecord): Promise<void> {
   await idb("readwrite", (s) => s.put(rec, RECORD_KEY));
 }
 
-/** This browser cannot keep a channel key in IndexedDB (WebKit has refused to
- * structured-clone a non-extractable CryptoKey with DataCloneError). */
+/** Storing this browser's channel key failed. `cannotKeepKeys`: the browser
+ * itself refused the key (WebKit has refused to structured-clone a
+ * non-extractable CryptoKey with DataCloneError), or the key read back is gone
+ * or does not sign; false: the storage failed, which a retry may get past. */
 export class ChannelKeyStoreError extends Error {
-  constructor(detail: string) {
+  readonly cannotKeepKeys: boolean;
+  constructor(detail: string, cannotKeepKeys: boolean) {
     super(detail);
     this.name = "ChannelKeyStoreError";
+    this.cannotKeepKeys = cannotKeepKeys;
   }
 }
+
+class KeyNotKept extends Error {}
 
 export interface StoredKey {
   privateKey: CryptoKey;
@@ -124,16 +130,20 @@ export async function generateStoredKey(): Promise<StoredKey> {
   try {
     await idb("readwrite", (s) => s.put({ privateKey: pair.privateKey }, checkKey));
     const back = await idb<{ privateKey?: CryptoKey } | undefined>("readonly", (s) => s.get(checkKey));
-    if (!back?.privateKey) throw new Error("the stored key could not be read back");
+    if (!back?.privateKey) throw new KeyNotKept("the stored key could not be read back");
     const probe = new TextEncoder().encode("officraft channel key check");
-    const sig = await crypto.subtle.sign("Ed25519", back.privateKey, probe);
-    if (!(await crypto.subtle.verify("Ed25519", pair.publicKey, sig, probe))) {
-      throw new Error("the key read back does not match the generated key");
-    }
+    const matches = await crypto.subtle.sign("Ed25519", back.privateKey, probe).then(
+      (sig) => crypto.subtle.verify("Ed25519", pair.publicKey, sig, probe),
+      (err: unknown) => {
+        throw new KeyNotKept(`the key read back cannot sign: ${String(err)}`);
+      },
+    );
+    if (!matches) throw new KeyNotKept("the key read back does not match the generated key");
     return { privateKey: back.privateKey, publicSpki };
   } catch (err) {
     console.error("Encrypted channel: this browser cannot store the channel key, so it cannot join.", err);
-    throw new ChannelKeyStoreError(err instanceof Error ? `${err.name}: ${err.message}` : String(err));
+    const cannotKeepKeys = err instanceof KeyNotKept || (err as { name?: unknown } | null)?.name === "DataCloneError";
+    throw new ChannelKeyStoreError(err instanceof Error ? `${err.name}: ${err.message}` : String(err), cannotKeepKeys);
   } finally {
     await idb("readwrite", (s) => s.delete(checkKey)).catch(() => undefined);
   }
@@ -171,13 +181,36 @@ export async function joinReadiness(): Promise<JoinReadiness> {
  * private-browsing windows), "unsupported" for everything else it lacks. */
 export type ChannelIncapability = "unsupported" | "key-store";
 
+// The sign-in wall stays blank until the check answers, and some WebKit
+// versions have left indexedDB.open unanswered on a first load.
+const CHANNEL_ABILITY_CHECK_TIMEOUT_MS = 3000;
+
 async function browserChannelIncapability(): Promise<ChannelIncapability | null> {
   if (!workerSupported()) return "unsupported";
+  let timer = 0;
+  const cannotTell = new Promise<null>((resolve) => {
+    timer = window.setTimeout(() => resolve(null), CHANNEL_ABILITY_CHECK_TIMEOUT_MS);
+  });
   try {
-    await generateStoredKey();
-    return null;
-  } catch (err) {
-    return err instanceof ChannelKeyStoreError ? "key-store" : "unsupported";
+    return await Promise.race([keyStoreIncapability(), cannotTell]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/** 🔴 Only a browser that refused or lost the key counts: a storage error that
+ * fails again on the retry reads as "cannot tell" (null), which blocks nobody;
+ * the join then reports it as it always has. */
+async function keyStoreIncapability(): Promise<ChannelIncapability | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await generateStoredKey();
+      return null;
+    } catch (err) {
+      if (!(err instanceof ChannelKeyStoreError)) return "unsupported";
+      if (err.cannotKeepKeys) return "key-store";
+      if (attempt === 2) return null;
+    }
   }
 }
 
@@ -281,7 +314,7 @@ function handOverCredential(): void {
 
 let workerMessagesStarted = false;
 const brokenListeners = new Set<(reason: ChannelBlockReason, detail: string) => void>();
-const requiredListeners = new Set<() => void>();
+const requiredListeners = new Set<(joinedKnown: boolean) => void>();
 
 const BROKEN_REASON: Record<string, ChannelBlockReason> = {
   key_refused: "key-removed",
@@ -298,7 +331,7 @@ function startWorkerMessages(): void {
       // A restarted worker has lost the credential it adds to marked URLs.
       e.ports[0]?.postMessage({ credential: ownerToken() || null });
     } else if (d.type === "channel-required") {
-      for (const cb of requiredListeners) cb();
+      for (const cb of requiredListeners) cb(false);
     } else if (d.type === "channel-broken") {
       const reason = BROKEN_REASON[d.reason ?? ""];
       if (reason) for (const cb of brokenListeners) cb(reason, d.detail ?? "");
@@ -332,7 +365,7 @@ function startWorkerMessages(): void {
         // Removed in another tab: the worker sends direct because this browser
         // is no longer joined, which is no reason to hold or reload. Only from
         // `pending`: this tab's own removal sets `none`, which must stay.
-        if (rec) reloadWhenNothingUnsent("not-carried");
+        if (rec) reloadWhenNothingUnsent("not-carried", true);
         else if (credentialRoute() === "pending") setCredentialRoute("direct");
       },
       (err: unknown) => {
@@ -351,17 +384,17 @@ const reloadForChannelListeners = new Set<() => void>();
 
 /** A reload loses unsent text and aborts a write still in flight: wait for the
  * writes, and leave unsent text to the person (the banner asks for a reload). */
-function reloadWhenNothingUnsent(reason: ChannelReloadReason): void {
+function reloadWhenNothingUnsent(reason: ChannelReloadReason, joinedKnown = false): void {
   if (hasUnsentInput()) {
     reloadForChannel = reason;
     for (const cb of reloadForChannelListeners) cb();
     return;
   }
   if (hasWritesInFlight()) {
-    window.setTimeout(() => reloadWhenNothingUnsent(reason), WRITE_SETTLE_RETRY_MS);
+    window.setTimeout(() => reloadWhenNothingUnsent(reason, joinedKnown), WRITE_SETTLE_RETRY_MS);
     return;
   }
-  for (const cb of requiredListeners) cb();
+  for (const cb of requiredListeners) cb(joinedKnown);
 }
 
 /** Whether this page waits for a reload to go through the channel. */
@@ -531,7 +564,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
 
 /** The worker tells every page when a direct request was refused because the
  * station only accepts the channel. */
-export function subscribeChannelRequired(cb: () => void): () => void {
+export function subscribeChannelRequired(cb: (joinedKnown: boolean) => void): () => void {
   requiredListeners.add(cb);
   return () => requiredListeners.delete(cb);
 }
@@ -545,18 +578,22 @@ let resolvingRequired: Promise<ChannelGuardResult | null> | null = null;
  * loaded the key, and the join page would register a second key. Refused
  * again on the page that reload opened: the worker is not carrying this page
  * (no-control), never another reload. Without a record: the join page.
- * Resolves null when it reloads. */
-export function resolveChannelRequired(): Promise<ChannelGuardResult | null> {
+ * Resolves null when it reloads. `joinedKnown`: the caller has just read the
+ * record under the join lock; a second read could find it removed since,
+ * which says nothing about enforce mode. */
+export function resolveChannelRequired(joinedKnown = false): Promise<ChannelGuardResult | null> {
   resolvingRequired ??= (async (): Promise<ChannelGuardResult | null> => {
-    let rec: ChannelRecord | null;
-    try {
-      // After any join in progress (in any tab): its record is written only
-      // after the answer that may have turned enforce mode on.
-      rec = await underJoinLock(() => readChannelRecord());
-    } catch (err) {
-      return { kind: "blocked", reason: "layer-failed", detail: `reading this browser's channel record failed: ${String(err)}` };
+    if (!joinedKnown) {
+      let rec: ChannelRecord | null;
+      try {
+        // After any join in progress (in any tab): its record is written only
+        // after the answer that may have turned enforce mode on.
+        rec = await underJoinLock(() => readChannelRecord());
+      } catch (err) {
+        return { kind: "blocked", reason: "layer-failed", detail: `reading this browser's channel record failed: ${String(err)}` };
+      }
+      if (!rec) return ENFORCE_NOT_JOINED;
     }
-    if (!rec) return ENFORCE_NOT_JOINED;
     if (reloadedForRequired) return { kind: "blocked", reason: "no-control", detail: "" };
     try {
       sessionStorage.setItem(REQUIRED_RELOAD_FLAG, "1");
