@@ -18,7 +18,7 @@ let subscribers = 0;
 const listeners = new Set<() => void>();
 
 // A read already in flight may predate what the caller just did (the first
-// browser's join turns enforce mode on; Turn on; a 409): wait it out and read
+// browser's join turns enforce mode on; Enforce encryption; a 409): wait it out and read
 // again.
 function freshChannelStatus(): Promise<ChannelStatusView | null> {
   return (inflight ?? Promise.resolve())

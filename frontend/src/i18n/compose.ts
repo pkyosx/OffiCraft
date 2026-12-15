@@ -239,11 +239,6 @@ export interface Messages {
   deleteManualConfirm: (key: string) => string;
   manualEditSection: (section: string) => string;
   // ── account security › encrypted channel ──
-  /** The panel and the account-security menu row say it the same way. */
-  channelEnforceState: (on: boolean) => string;
-  channelBrowserState: (viaChannel: boolean) => string;
-  channelUnmigratedMachine: (name: string, reason: "not_joined" | "revoked" | "conflict") => string;
-  channelUnmigratedMember: (name: string) => string;
   channelAskAssistant: (assistant: string) => string;
   channelAskSent: (assistant: string) => string;
   channelAskAlreadySent: (assistant: string) => string;
@@ -858,14 +853,6 @@ export function makeMessages(t: Dict, language: Lang): Messages {
     // Reports the longer side's line count, the only number the refused diff
     // still knows (lib/lineDiff returns the counts even when it declines).
     diffTooLarge: (lines) => `${diff.tooLargeLead}${lines}${diff.tooLargeTail}`,
-    channelEnforceState: (on) => `${ch.enforceStateLead}${sp}${on ? ch.enforceStateOn : ch.enforceStateOff}`,
-    channelBrowserState: (via) => `${ch.browserStateLead}${sp}${via ? ch.browserStateVia : ch.browserStateDirect}`,
-    channelUnmigratedMachine: (name, reason) =>
-      `${ch.kindMachine} · ${name}${ch.unmigratedReasonLead}${
-        reason === "conflict" ? ch.unmigratedConflict : reason === "revoked" ? ch.unmigratedRevoked : ch.unmigratedNotJoined
-      }${ch.unmigratedReasonTail}`,
-    channelUnmigratedMember: (name) =>
-      `${ch.kindMember} · ${name}${ch.unmigratedReasonLead}${ch.unmigratedLegacy}${ch.unmigratedReasonTail}`,
     channelAskAssistant: (assistant) => `${ch.askAssistantLead}${assistant}${ch.askAssistantTail}`,
     channelAskSent: (assistant) => `${ch.askSentLead}${assistant}${ch.askSentMid}${assistant}${ch.askSentTail}`,
     channelAskAlreadySent: (assistant) => `${ch.askAlreadySentLead}${assistant}${ch.askAlreadySentTail}`,

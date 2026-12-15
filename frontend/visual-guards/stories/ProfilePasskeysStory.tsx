@@ -4,11 +4,12 @@
 // mount would hand it slack the app does not have.
 //
 // The fixture is the widest row there is: a long tunnel host that is not usable
-// here AND carries the clone warning, beside an ordinary one.
+// here AND carries the clone warning, beside an ordinary one. 加密通道 waits on
+// a machine and a member whose names have no break opportunity.
 import { useEffect, useState } from "react";
 import { I18nProvider } from "../../src/i18n";
 import { ProfileDropdown } from "../../src/components/ProfileDropdown";
-import { __injectMockPasskey, __resetMock } from "../../src/api/mock";
+import { __injectMockPasskey, __resetMock, mockApi } from "../../src/api/mock";
 
 export function ProfilePasskeysStory() {
   const [seeded, setSeeded] = useState(false);
@@ -25,6 +26,16 @@ export function ProfilePasskeysStory() {
       rp_id: "officraft-trial-station-for-the-whole-studio.example-tunnel.trycloudflare.com",
       origin: "https://officraft-trial-station-for-the-whole-studio.example-tunnel.trycloudflare.com",
       created_ts: now - 86400 * 400, last_used_ts: null, usable_here: false, clone_warning_ts: now - 600,
+    });
+    mockApi.getChannelStatus = async () => ({
+      enforce: false,
+      channelAvailable: true,
+      migrationComplete: false,
+      unmigratedMachines: [{ machineId: "m-long", name: "StudioMacMiniInTheBackRoomUnderTheStairs", reason: "not_joined" }],
+      unmigratedMembers: [{ memberId: "a-long", name: "研究助理（長期專案・跨部門支援小組）" }],
+      machines: { "m-long": "not_joined" },
+      legacyMemberIds: ["a-long"],
+      autoEnforcePending: false,
     });
     setSeeded(true);
   }, []);

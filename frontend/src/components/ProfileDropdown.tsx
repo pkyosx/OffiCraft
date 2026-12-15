@@ -555,21 +555,13 @@ export function ProfileDropdown({
 
           <button type="button" className="profile-dd__row" data-testid="profile-channel-row" onClick={() => setView("channel")}>
             <span className="profile-dd__row-icon"><GearIcon size={16} /></span>
-            <span className="profile-dd__row-body"><span className="profile-dd__row-title">{t.channel.menuTitle}</span><span className="profile-dd__row-sub">{channelStatus === null ? "" : msg.channelEnforceState(channelStatus.enforce)}</span></span>
+            <span className="profile-dd__row-body"><span className="profile-dd__row-title">{t.channel.menuTitle}</span><span className="profile-dd__row-sub">{channelStatus === null ? "" : channelStatus.enforce ? t.channel.enforced : t.channel.notEnforced}</span></span>
             <ChevronRightIcon size={16} className="profile-dd__row-chevron" />
           </button>
         </>
       )}
 
-      {view === "channel" && (
-        <>
-          <button type="button" className="profile-dd__back" onClick={() => setView("security")}>
-            <ChevronLeftIcon size={16} />
-            <span>{t.channel.menuTitle}</span>
-          </button>
-          <ChannelPanel />
-        </>
-      )}
+      {view === "channel" && <ChannelPanel onBack={() => setView("security")} />}
 
       {view === "passkeys" && (
         <>

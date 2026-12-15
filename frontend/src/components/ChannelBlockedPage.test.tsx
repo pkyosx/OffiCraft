@@ -106,8 +106,8 @@ describe("ChannelBlockedPage", () => {
     });
     fireEvent.click(utils.getByRole("button", { name: "讓這個瀏覽器退出加密通道" }));
     const dialog = utils.getByTestId("channel-blocked-leave-confirm");
-    expect(within(dialog).getByText(/^退出後，站台沒開強制模式時/).textContent).toBe(
-      "退出後，站台沒開強制模式時，之後的登入與資料都不經加密通道送出；站台只接受加密通道時，會改為顯示用密碼加入的畫面。加密通道用不了，也可能是有人刻意切斷連線，好讓你改用不經加密通道的連線；不確定原因時，先按「重新載入」再試，或在 server 主機上確認。",
+    expect(within(dialog).getByText(/^退出後，站台沒有強制加密時/).textContent).toBe(
+      "退出後，站台沒有強制加密時，之後的登入與資料都不經加密通道送出；站台只接受加密通道時，會改為顯示用密碼加入的畫面。加密通道用不了，也可能是有人刻意切斷連線，好讓你改用不經加密通道的連線；不確定原因時，先按「重新載入」再試，或在 server 主機上確認。",
     );
     expect(within(dialog).getAllByRole("button").map((b) => b.textContent)).toEqual(["取消", "讓這個瀏覽器退出加密通道"]);
     expect(Object.keys(Object.fromEntries(idb.data))).toEqual(["browser"]);

@@ -248,9 +248,9 @@ describe("ProfileDropdown · encrypted channel row", () => {
   });
 
   it.each([
-    [false, "強制模式：關閉"],
-    [true, "強制模式：開啟"],
-  ])("the row under account security says the enforce state (on: %s)", async (enforce, sub) => {
+    [false, "尚未強制加密"],
+    [true, "已強制加密"],
+  ])("the row under account security says whether encryption is enforced (enforced: %s)", async (enforce, sub) => {
     resetChannelStatusForTest();
     vi.spyOn(api, "getChannelStatus").mockResolvedValue({
       enforce, channelAvailable: true, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], machines: {}, legacyMemberIds: [], autoEnforcePending: false,
@@ -522,7 +522,7 @@ describe("ProfileDropdown · menu levels", () => {
   it("each security screen's Back returns to the sub-list, and the sub-list's Back to the first level", async () => {
     const utils = renderMenu();
     fireEvent.click(utils.getByText("帳號安全"));
-    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰"]) {
+    for (const entry of ["修改密碼", "兩步驟驗證", "通行密鑰", "加密通道"]) {
       fireEvent.click(utils.getByText(entry));
       expect(backText(utils.container)).toBe(entry);
       fireEvent.click(utils.container.querySelector(".profile-dd__back")!);

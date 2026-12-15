@@ -1,11 +1,11 @@
 // 帳號安全 › 加密通道 and the yellow/red marks, against a stubbed adapter.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, fireEvent, waitFor, within, screen } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
-import type { ChannelStatusView, Member } from "../types";
+import type { ChannelStatusView, MachineView, Member } from "../types";
 import { ChannelPanel } from "./ChannelPanel";
 import { ChannelMachineMark } from "./ChannelMarks";
 import { PresenceBadge } from "./PresenceBadge";
@@ -14,10 +14,14 @@ import { OutsourceSessionRow } from "./MonitorPage";
 import type { OutsourceWorkerView } from "../api/adapter";
 import { ChannelStatusProvider, refreshChannelStatus, resetChannelStatusForTest } from "../hooks/useChannelStatus";
 
-const { browserChannelState } = vi.hoisted(() => ({ browserChannelState: vi.fn() }));
+const { browserChannelState, reloadReason } = vi.hoisted(() => ({
+  browserChannelState: vi.fn(),
+  reloadReason: { value: null as "not-carried" | null },
+}));
 vi.mock("../channel/browserChannel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../channel/browserChannel")>()),
   browserChannelState,
+  channelReloadReason: () => reloadReason.value,
 }));
 
 const STATUS: ChannelStatusView = {
@@ -40,34 +44,131 @@ beforeEach(() => {
   vi.restoreAllMocks();
   vi.spyOn(api, "getChannelStatus").mockResolvedValue(structuredClone(STATUS));
   vi.spyOn(api, "listMembers").mockResolvedValue([{ id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member]);
+  vi.spyOn(api, "listMachines").mockResolvedValue([]);
   browserChannelState.mockReset().mockResolvedValue({ state: "active", fingerprint: "", viaChannel: 3, lastError: null });
 });
 
 const COMPLETE: ChannelStatusView = { ...STATUS, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], legacyMemberIds: [] };
 
+const SUMMARY_ZH = "OffiCraft 自己多加一層加密，tunnel（cloudflared／tailscale）讀不到你的資料。";
+const SUMMARY_EN = "OffiCraft adds its own encryption; tunnels (cloudflared/tailscale) can't read your data.";
+
 function panel() {
-  return render(<I18nProvider><ChannelPanel /></I18nProvider>);
+  return render(<I18nProvider><ChannelPanel onBack={() => undefined} /></I18nProvider>);
 }
 
 function buttons(utils: ReturnType<typeof panel>) {
   return utils.queryAllByRole("button").map((b) => b.textContent);
 }
 
+function shield(utils: ReturnType<typeof panel>) {
+  return utils.queryByTestId("channel-browser-protected")?.getAttribute("aria-label") ?? null;
+}
+
+function hintOf(el: HTMLElement): string {
+  fireEvent.mouseEnter(el);
+  const text = screen.getByRole("tooltip").textContent ?? "";
+  fireEvent.mouseLeave(el);
+  return text;
+}
+
+async function inEnglish(run: () => Promise<void>) {
+  window.localStorage.setItem("oc.language", "en");
+  try {
+    await run();
+  } finally {
+    window.localStorage.removeItem("oc.language");
+  }
+}
+
 describe("ChannelPanel", () => {
-  it("not moved yet: the status line, what is left, and one button that asks the assistant by its roster name", async () => {
+  it("everything moved, from a browser through the channel: a green shield by the title, the summary, and one Enforce encryption button", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}強制加密`);
+    expect(shield(utils)).toBe("這個瀏覽器走加密通道");
+  });
+
+  it("the ⓘ by the title explains the channel", async () => {
+    const utils = panel();
+    await waitFor(() => utils.getByTestId("channel-panel"));
+    expect(hintOf(utils.getByRole("img", { name: "關於 加密通道" }))).toBe(
+      "你的連線會經過 tunnel（cloudflared／tailscale）。OffiCraft 在上面自己再加一層加密，tunnel 讀不到你傳的內容。機器上線並更新後會自動加入；成員在你重新聚焦後加入。全部加入後，按「強制加密」。",
+    );
+  });
+
+  it("Enforce encryption asks first with a plain title, sends only on confirm, then says it is enforced with no button left", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    const enable = vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
+      vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
+    });
+    const utils = panel();
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    let dialog = utils.getByTestId("channel-enforce-confirm");
+    expect(dialog.textContent).toBe("強制加密？取消強制加密");
+    expect(within(dialog).getAllByRole("button").map((b) => [b.textContent, b.className])).toEqual([
+      ["取消", "confirm-modal__btn"],
+      ["強制加密", "confirm-modal__btn confirm-modal__btn--accent"],
+    ]);
+    fireEvent.click(within(dialog).getByRole("button", { name: "取消" }));
+    expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull();
+    expect(enable).not.toHaveBeenCalled();
+
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    dialog = utils.getByTestId("channel-enforce-confirm");
+    expect(enable).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "強制加密" }));
+    await waitFor(() => expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull());
+    expect(enable).toHaveBeenCalledTimes(1);
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`);
+    expect(buttons(utils)).toEqual(["加密通道"]);
+  });
+
+  it.each([
+    ["everything moved", COMPLETE],
+    ["something still on the old connection", STATUS],
+  ])("encryption enforced (%s): says so, with no button and no list", async (_what, base) => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(base), enforce: true });
+    const utils = panel();
+    await waitFor(() => utils.getByTestId("channel-enforced"));
+    await waitFor(() => expect(shield(utils)).toBe("這個瀏覽器走加密通道"));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}已強制加密`);
+    expect(buttons(utils)).toEqual(["加密通道"]);
+  });
+
+  it("not moved yet: who it waits for, each with its reason on hover, and a button that asks the assistant by its roster name instead of Enforce encryption", async () => {
+    vi.mocked(api.listMembers).mockResolvedValue([
+      { id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member,
+      { id: "a-legacy", name: "Ada", kind: "staff", role: "dev", machine: "m-joined" } as Member,
+    ]);
+    vi.spyOn(api, "listMachines").mockResolvedValue([{ machineId: "m-new", online: false } as MachineView]);
     const ask = vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("sent");
     const enable = vi.spyOn(api, "enableChannelEnforce");
     const utils = panel();
-    await waitFor(() => utils.getByTestId("channel-state-browser"));
-    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：經加密通道 · 強制模式：關閉");
-    expect(Array.from(utils.getByTestId("channel-unmigrated-list").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-      "機器 · Studio Mac（尚未加入）", "機器 · Old Box（金鑰衝突）", "機器 · Spare Mac（金鑰已撤銷，要用新的安裝指令重新安裝）", "成員 · Ada（還在用舊連線）",
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda請 Iris 協助`);
+    await waitFor(() => expect(hintOf(utils.getAllByTestId("channel-waiting-machine")[0])).toBe("開機後會自動加入加密通道"));
+    expect(utils.getAllByTestId("channel-waiting-machine").map(hintOf)).toEqual([
+      "開機後會自動加入加密通道",
+      "用安裝指令重新安裝這台機器",
+      "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝",
     ]);
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    expect(utils.getAllByTestId("channel-waiting-member").map(hintOf)).toEqual(["重新聚焦這個成員就會改走加密通道"]);
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
     await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("已傳訊息請 Iris 協助；改好後 Iris 會在聊天室告訴你。"));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(enable).not.toHaveBeenCalled();
+  });
+
+  it("a machine whose online state is not known yet waits for its warden, and a member off the roster waits for the machines", async () => {
+    vi.spyOn(api, "listMachines").mockImplementation(() => new Promise(() => undefined));
+    const utils = panel();
+    await waitFor(() => utils.getByTestId("channel-waiting-list"));
+    expect(hintOf(utils.getAllByTestId("channel-waiting-machine")[0])).toBe("等這台機器的 warden 自動升級並加入加密通道");
+    expect(utils.getAllByTestId("channel-waiting-member").map(hintOf)).toEqual(["等機器加入加密通道"]);
   });
 
   it.each([
@@ -76,41 +177,41 @@ describe("ChannelPanel", () => {
   ] as const)("asking again: %s", async (outcome, shown) => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue(outcome);
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
     await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe(shown));
   });
 
-  it("not_needed reads the status again, so the button becomes Turn on", async () => {
+  it("not_needed reads the status again, so the button becomes Enforce encryption", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("not_needed");
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
   });
 
   it("no assistant on the roster (409): says so", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockRejectedValue(new ApiError("http 409", 409, "conflict", "there is no assistant (mira) on the roster to ask"));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
     await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("名冊上沒有特助，訊息沒有送出。"));
   });
 
   it("another failure on ask says it was not sent, with the server's reason", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
     await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("沒有送出：disk full"));
   });
 
   it("an outcome this console does not know is not shown as sent", async () => {
     vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("queued_somewhere");
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
     await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("沒有送出：queued_somewhere"));
   });
 
@@ -118,91 +219,105 @@ describe("ChannelPanel", () => {
     let answer: (o: string) => void = () => undefined;
     vi.spyOn(api, "askChannelMigrationAssistant").mockImplementation(() => new Promise((r) => (answer = r)));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
-    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助遷移" }));
-    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助遷移" })).toHaveProperty("disabled", true));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
+    fireEvent.click(utils.getByRole("button", { name: "請 Iris 協助" }));
+    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助" })).toHaveProperty("disabled", true));
     answer("sent");
-    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助遷移" })).toHaveProperty("disabled", false));
+    await waitFor(() => expect(utils.getByRole("button", { name: "請 Iris 協助" })).toHaveProperty("disabled", false));
   });
 
   it("no assistant on the roster: says so, and there is no button to press", async () => {
     vi.mocked(api.listMembers).mockResolvedValue([{ id: "a-legacy", name: "Ada", kind: "staff", role: "dev" } as Member]);
     const ask = vi.spyOn(api, "askChannelMigrationAssistant");
     const utils = panel();
-    await waitFor(() => expect(utils.getByTestId("channel-no-assistant").textContent).toBe("名冊上沒有特助。"));
-    expect(buttons(utils)).toEqual([]);
+    await waitFor(() => utils.getByTestId("channel-no-assistant"));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}還在等：Studio MacOld BoxSpare MacAda名冊上沒有特助。`);
+    expect(buttons(utils)).toEqual(["加密通道"]);
     expect(ask).not.toHaveBeenCalled();
   });
 
   it("while the roster loads, or when it failed to load: no button named by an id, and no claim that there is no assistant", async () => {
     vi.mocked(api.listMembers).mockImplementation(() => new Promise(() => undefined));
     const loading = panel();
-    await waitFor(() => loading.getByTestId("channel-unmigrated-list"));
-    expect(buttons(loading)).toEqual([]);
+    await waitFor(() => loading.getByTestId("channel-waiting-list"));
+    expect(buttons(loading)).toEqual(["加密通道"]);
     expect(loading.queryByTestId("channel-no-assistant")).toBeNull();
     loading.unmount();
 
     vi.mocked(api.listMembers).mockRejectedValue(new Error("roster down"));
     const failed = panel();
-    await waitFor(() => failed.getByTestId("channel-unmigrated-list"));
+    await waitFor(() => failed.getByTestId("channel-waiting-list"));
     await new Promise((r) => setTimeout(r, 20));
-    expect(buttons(failed)).toEqual([]);
+    expect(buttons(failed)).toEqual(["加密通道"]);
     expect(failed.queryByTestId("channel-no-assistant")).toBeNull();
   });
 
-  it("everything moved, from a browser through the channel: one button, Turn on, which asks first and then turns enforce mode on", async () => {
+  it.each([
+    ["not joined yet", { state: "not-joined", reason: "waiting", detail: "" }],
+    ["joining failed", { state: "not-joined", reason: "failed", detail: "x" }],
+    ["no worker", { state: "not-joined", reason: "no-worker", detail: "" }],
+    ["channel failed", { state: "failed", fingerprint: "", detail: "x" }],
+  ])("everything moved, from a browser that needs a reload (%s): no shield, a Needs reload row with Reload, and no Enforce encryption", async (_what, st) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-    const enable = vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
-      vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
-    });
-    const utils = panel();
-    await waitFor(() => utils.getByTestId("channel-state-browser"));
-    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：經加密通道 · 強制模式：關閉");
-    expect(utils.queryByTestId("channel-unmigrated")).toBeNull();
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
-    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
-    const dialog = utils.getByTestId("channel-enforce-confirm");
-    expect(within(dialog).getByText("開啟強制模式？")).not.toBeNull();
-    expect(Array.from(within(dialog).getByTestId("channel-enforce-confirm-body").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-      "開啟後只接受加密通道，舊的直接連線都會被拒絕。",
-      "其他瀏覽器都要重新登入；這個瀏覽器會保持登入。",
-      "開啟後無法在主控台關閉，只能在 server 主機上執行 ocserverd channel-enforce off。",
-    ]);
-    expect(enable).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "開啟" }));
-    await waitFor(() => expect(enable).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(utils.getByTestId("channel-state-enforce").textContent).toBe("強制模式：開啟"));
-    // On: the status only, and no way to turn it off.
-    expect(buttons(utils)).toEqual([]);
-    expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull();
+    browserChannelState.mockResolvedValue(st);
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...window.location, reload });
+    try {
+      const utils = panel();
+      await waitFor(() => utils.getByTestId("channel-browser-reload"));
+      expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}這個瀏覽器需要重新載入重新載入要在走加密通道的瀏覽器上才能強制加密。`);
+      expect(buttons(utils)).toEqual(["加密通道", "重新載入"]);
+      expect(shield(utils)).toBeNull();
+      fireEvent.click(utils.getByRole("button", { name: "重新載入" }));
+      expect(reload).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("a page waiting for a reload into the channel needs a reload even while the worker says it is active", async () => {
+    vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+    reloadReason.value = "not-carried";
+    try {
+      const utils = panel();
+      await waitFor(() => utils.getByTestId("channel-browser-reload"));
+      expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}這個瀏覽器需要重新載入重新載入要在走加密通道的瀏覽器上才能強制加密。`);
+      expect(buttons(utils)).toEqual(["加密通道", "重新載入"]);
+    } finally {
+      reloadReason.value = null;
+    }
   });
 
   it.each([
-    ["not joined", { state: "not-joined", reason: "waiting", detail: "" }],
-    ["no worker", { state: "not-joined", reason: "no-worker", detail: "" }],
-    ["channel failed", { state: "failed", fingerprint: "", detail: "x" }],
-  ])("everything moved, from a browser not through the channel (%s): a hint instead of Turn on", async (_what, st) => {
+    ["no service worker support", { state: "not-joined", reason: "unsupported", detail: "" }],
+    ["no key storage", { state: "not-joined", reason: "key-store", detail: "x" }],
+  ])("everything moved, from a browser that cannot join (%s): no shield, no browser row, and no Enforce encryption", async (_what, st) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     browserChannelState.mockResolvedValue(st);
     const utils = panel();
     await waitFor(() => utils.getByTestId("channel-enforce-not-via"));
-    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：沒有經加密通道 · 強制模式：關閉");
-    expect(utils.getByTestId("channel-enforce-not-via").textContent).toBe(
-      "這個瀏覽器沒有經加密通道，所以不能從這裡開啟。請重新整理，或改用已加入的瀏覽器。",
-    );
-    expect(buttons(utils)).toEqual([]);
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}要在走加密通道的瀏覽器上才能強制加密。`);
+    expect(buttons(utils)).toEqual(["加密通道"]);
+    expect(shield(utils)).toBeNull();
   });
 
-  it("everything moved, before the worker has said whether this browser goes through the channel: neither Turn on nor the hint", async () => {
+  it("everything moved, before the worker has said how this browser connects: neither Enforce encryption nor the hint", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     let answer!: (st: Awaited<ReturnType<typeof browserChannelState>>) => void;
     browserChannelState.mockReturnValue(new Promise((resolve) => (answer = resolve)));
     const utils = panel();
-    await waitFor(() => expect(utils.getByTestId("channel-state").textContent).toBe("強制模式：關閉"));
-    expect(buttons(utils)).toEqual([]);
-    expect(utils.queryByTestId("channel-enforce-not-via")).toBeNull();
+    await waitFor(() => utils.getByTestId("channel-panel"));
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}`);
+    expect(buttons(utils)).toEqual(["加密通道"]);
     answer({ state: "active", fingerprint: "", viaChannel: 1, lastError: null });
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+  });
+
+  it("the back button goes back", async () => {
+    const onBack = vi.fn();
+    const utils = render(<I18nProvider><ChannelPanel onBack={onBack} /></I18nProvider>);
+    fireEvent.click(utils.getByRole("button", { name: "加密通道" }));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -211,21 +326,21 @@ describe("ChannelPanel", () => {
       "the server has just started",
       "the server has just started and has not seen these members reconnect yet, so it cannot tell whether they have moved to the encrypted channel: Ada (a-ada); try again once they are online, or in 1m30s",
     ],
-  ])("a 409 on Turn on that the status does not explain (still everything moved: %s) keeps the dialog with the server's reason", async (_why, reason) => {
+  ])("a 409 on Enforce that the status does not explain (still everything moved: %s) keeps the dialog with the server's reason", async (_why, reason) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 409", 409, "conflict", reason));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
-    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
-    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toContain(reason));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
+    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toBe(`強制加密？${reason}取消強制加密`));
     expect(vi.mocked(api.getChannelStatus).mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("Turn on while a poll is in flight: the status read after it is a fresh one, so it says on at once", async () => {
+  it("Enforce while a poll is in flight: the status read after it is a fresh one, so it says enforced at once", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
     // A poll sent before the POST: it answers with the old state after the POST.
     let answerPoll: (v: ChannelStatusView) => void = () => undefined;
     vi.mocked(api.getChannelStatus).mockImplementationOnce(() => new Promise((r) => (answerPoll = r)));
@@ -234,45 +349,45 @@ describe("ChannelPanel", () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
       setTimeout(() => answerPoll(structuredClone(COMPLETE)), 0);
     });
-    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
     await waitFor(() => expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull());
-    expect(utils.getByTestId("channel-state-enforce").textContent).toBe("強制模式：開啟");
+    expect(utils.getByTestId("channel-enforced").textContent).toBe("已強制加密");
   });
 
-  it("a 409 on Turn on (something left the channel meanwhile) closes the dialog and shows what is left", async () => {
+  it("a 409 on Enforce (something left the channel meanwhile) closes the dialog and shows who it waits for", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     vi.spyOn(api, "enableChannelEnforce").mockImplementation(async () => {
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
       throw new ApiError("http 409", 409, "conflict", "enforce mode can be turned on once everything has moved");
     });
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
-    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
-    await waitFor(() => utils.getByTestId("channel-unmigrated-list"));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
+    await waitFor(() => utils.getByTestId("channel-waiting-list"));
     expect(utils.queryByTestId("channel-enforce-confirm")).toBeNull();
-    await waitFor(() => expect(buttons(utils)).toEqual(["請 Iris 協助遷移"]));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "請 Iris 協助"]));
   });
 
-  it("another failure on Turn on stays in the dialog with the reason", async () => {
+  it("another failure on Enforce stays in the dialog with the reason", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
     vi.spyOn(api, "enableChannelEnforce").mockRejectedValue(new ApiError("http 500", 500, "internal_error", "disk full"));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["開啟"]));
-    fireEvent.click(utils.getByRole("button", { name: "開啟" }));
-    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "開啟" }));
-    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toContain("disk full"));
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "強制加密"]));
+    fireEvent.click(utils.getByRole("button", { name: "強制加密" }));
+    fireEvent.click(within(utils.getByTestId("channel-enforce-confirm")).getByRole("button", { name: "強制加密" }));
+    await waitFor(() => expect(utils.getByTestId("channel-enforce-confirm").textContent).toBe("強制加密？disk full取消強制加密"));
   });
 
   it("the status cannot be read: says so, with a retry that reads it again", async () => {
     vi.mocked(api.getChannelStatus).mockRejectedValue(new Error("down"));
     const utils = panel();
-    await waitFor(() => expect(buttons(utils)).toEqual(["重試"]));
-    expect(utils.container.textContent).toBe("讀取失敗重試");
+    await waitFor(() => expect(buttons(utils)).toEqual(["加密通道", "重試"]));
+    expect(utils.container.textContent).toBe("加密通道讀取失敗重試");
     vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
     fireEvent.click(utils.getByRole("button", { name: "重試" }));
-    await waitFor(() => utils.getByTestId("channel-unmigrated-list"));
+    await waitFor(() => utils.getByTestId("channel-waiting-list"));
   });
 
   it.each([
@@ -281,112 +396,86 @@ describe("ChannelPanel", () => {
   ])("the channel is disabled on this server (%s): says so, with no list and no button", async (_what, base) => {
     vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(base), channelAvailable: false });
     const utils = panel();
-    await waitFor(() => utils.getByText("這台 server 的加密通道沒有啟用（找不到身分金鑰）。"));
+    await waitFor(() => utils.getByTestId("channel-panel"));
     await new Promise((r) => setTimeout(r, 20));
-    expect(utils.queryByTestId("channel-unmigrated")).toBeNull();
-    expect(buttons(utils)).toEqual([]);
+    expect(utils.container.textContent).toBe(`加密通道${SUMMARY_ZH}這台 server 的加密通道沒有啟用（找不到身分金鑰）。`);
+    expect(buttons(utils)).toEqual(["加密通道"]);
   });
 
-  it("enforce mode on: the status line only", async () => {
-    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
-    const utils = panel();
-    await waitFor(() => utils.getByTestId("channel-state-browser"));
-    expect(utils.getByTestId("channel-state").textContent).toBe("這個瀏覽器：經加密通道 · 強制模式：開啟");
-    expect(buttons(utils)).toEqual([]);
-  });
+  it("under English, every state in English", async () => {
+    await inEnglish(async () => {
+      vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
+      const ready = panel();
+      await waitFor(() => expect(buttons(ready)).toEqual(["Encrypted channel", "Enforce encryption"]));
+      expect(ready.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Enforce encryption`);
+      expect(shield(ready)).toBe("This browser uses the encrypted channel");
+      expect(hintOf(ready.getByRole("img", { name: "About Encrypted channel" }))).toBe(
+        "Your connection passes through a tunnel (cloudflared/tailscale). OffiCraft adds its own encryption on top, so the tunnel can't read what you send. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption.",
+      );
+      fireEvent.click(ready.getByRole("button", { name: "Enforce encryption" }));
+      expect(ready.getByTestId("channel-enforce-confirm").textContent).toBe("Enforce encryption?CancelEnforce");
+      ready.unmount();
 
-  it("enforce mode on with something still on the old connection: still no button and no list", async () => {
-    vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(STATUS), enforce: true });
-    const utils = panel();
-    await waitFor(() => utils.getByTestId("channel-state-browser"));
-    expect(buttons(utils)).toEqual([]);
-    expect(utils.queryByTestId("channel-unmigrated")).toBeNull();
-  });
+      resetChannelStatusForTest();
+      vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(COMPLETE), enforce: true });
+      const enforced = panel();
+      await waitFor(() => enforced.getByTestId("channel-enforced"));
+      expect(enforced.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Encryption enforced`);
+      enforced.unmount();
 
-  it("under English, the same elements in English", async () => {
-    window.localStorage.setItem("oc.language", "en");
-    try {
-      vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("already_sent");
-      const utils = panel();
-      await waitFor(() => utils.getByTestId("channel-state-browser"));
-      expect(utils.getByTestId("channel-state").textContent).toBe("This browser: through the encrypted channel · Enforce mode: off");
-      expect(utils.getByTestId("channel-unmigrated").firstElementChild?.textContent).toBe("Not on the encrypted channel yet:");
-      expect(Array.from(utils.getByTestId("channel-unmigrated-list").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-        "Machine · Studio Mac (not joined)",
-        "Machine · Old Box (key conflict)",
-        "Machine · Spare Mac (keys revoked; reinstall with a new install command)",
-        "Member · Ada (still on the old connection)",
-      ]);
-      await waitFor(() => expect(buttons(utils)).toEqual(["Ask Iris to help move them"]));
-      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
-      await waitFor(() => expect(utils.getByTestId("channel-ask-result").textContent).toBe("Already asked Iris about this same list."));
-    } finally {
-      window.localStorage.removeItem("oc.language");
-    }
-  });
-
-  it("under English, the hints for a browser not through the channel and for a roster without an assistant", async () => {
-    window.localStorage.setItem("oc.language", "en");
-    try {
+      resetChannelStatusForTest();
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
       browserChannelState.mockResolvedValue({ state: "not-joined", reason: "waiting", detail: "" });
-      const notVia = panel();
-      await waitFor(() =>
-        expect(notVia.getByTestId("channel-enforce-not-via").textContent).toBe(
-          "This browser is not using the encrypted channel, so it cannot turn this on. Reload, or use a browser that has joined.",
-        ),
+      const reload = panel();
+      await waitFor(() => reload.getByTestId("channel-browser-reload"));
+      expect(reload.container.textContent).toBe(
+        `Encrypted channel${SUMMARY_EN}This browserNeeds reloadReloadEnforce encryption from a browser that uses the encrypted channel.`,
       );
-      notVia.unmount();
+      expect(buttons(reload)).toEqual(["Encrypted channel", "Reload"]);
+      reload.unmount();
+
       resetChannelStatusForTest();
+      browserChannelState.mockResolvedValue({ state: "active", fingerprint: "", viaChannel: 3, lastError: null });
       vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(STATUS));
+      vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("already_sent");
+      const waiting = panel();
+      await waitFor(() => expect(buttons(waiting)).toEqual(["Encrypted channel", "Ask Iris to help"]));
+      expect(waiting.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Waiting for:Studio MacOld BoxSpare MacAdaAsk Iris to help`);
+      expect(waiting.getAllByTestId("channel-waiting-machine").map(hintOf)).toEqual([
+        "Wait for this machine's warden to upgrade and join the encrypted channel",
+        "Reinstall this machine with the install command",
+        "This machine's keys were revoked; reinstall it with a new install command",
+      ]);
+      fireEvent.click(waiting.getByRole("button", { name: "Ask Iris to help" }));
+      await waitFor(() => expect(waiting.getByTestId("channel-ask-result").textContent).toBe("Already asked Iris about this same list."));
+    });
+  });
+
+  it("under English, a roster without an assistant, and sent and no assistant say who and where", async () => {
+    await inEnglish(async () => {
       vi.mocked(api.listMembers).mockResolvedValue([]);
       vi.spyOn(api, "askChannelMigrationAssistant");
       const noAssistant = panel();
       await waitFor(() => expect(noAssistant.getByTestId("channel-no-assistant").textContent).toBe("There is no assistant on the roster."));
-    } finally {
-      window.localStorage.removeItem("oc.language");
-    }
-  });
+      noAssistant.unmount();
 
-  it("under English, sent and no assistant say who and where", async () => {
-    window.localStorage.setItem("oc.language", "en");
-    try {
+      resetChannelStatusForTest();
+      vi.mocked(api.listMembers).mockResolvedValue([{ id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member]);
       const ask = vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("sent");
       const utils = panel();
-      await waitFor(() => expect(buttons(utils)).toEqual(["Ask Iris to help move them"]));
-      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
+      await waitFor(() => expect(buttons(utils)).toEqual(["Encrypted channel", "Ask Iris to help"]));
+      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help" }));
       await waitFor(() =>
         expect(utils.getByTestId("channel-ask-result").textContent).toBe(
           "Sent Iris a message asking for help; Iris will tell you in chat when everything has moved.",
         ),
       );
       ask.mockRejectedValue(new ApiError("http 409", 409, "conflict", "there is no assistant (mira) on the roster to ask"));
-      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help move them" }));
+      fireEvent.click(utils.getByRole("button", { name: "Ask Iris to help" }));
       await waitFor(() =>
         expect(utils.getByTestId("channel-ask-result").textContent).toBe("There is no assistant on the roster, so nothing was sent."),
       );
-    } finally {
-      window.localStorage.removeItem("oc.language");
-    }
-  });
-
-  it("under English, the confirmation says what happens", async () => {
-    window.localStorage.setItem("oc.language", "en");
-    try {
-      vi.mocked(api.getChannelStatus).mockResolvedValue(structuredClone(COMPLETE));
-      const utils = panel();
-      await waitFor(() => expect(buttons(utils)).toEqual(["Turn on"]));
-      fireEvent.click(utils.getByRole("button", { name: "Turn on" }));
-      const dialog = utils.getByTestId("channel-enforce-confirm");
-      expect(within(dialog).getByText("Turn on enforce mode?")).not.toBeNull();
-      expect(Array.from(within(dialog).getByTestId("channel-enforce-confirm-body").querySelectorAll("li")).map((li) => li.textContent)).toEqual([
-        "Only the encrypted channel is accepted from then on; old direct connections are refused.",
-        "Every other browser has to sign in again; this browser stays signed in.",
-        "Once on, it cannot be turned off from the console, only by running ocserverd channel-enforce off on the server host.",
-      ]);
-    } finally {
-      window.localStorage.removeItem("oc.language");
-    }
+    });
   });
 });
 
@@ -451,7 +540,7 @@ describe("channel marks", () => {
     ]);
   });
 
-  it("under enforce mode a machine that has not joined is told to install with a new install command, online or not", async () => {
+  it("while encryption is enforced a machine that has not joined is told to install with a new install command, online or not", async () => {
     vi.mocked(api.getChannelStatus).mockResolvedValue({ ...structuredClone(STATUS), enforce: true });
     const utils = render(
       <I18nProvider>
@@ -464,8 +553,8 @@ describe("channel marks", () => {
     );
     await waitFor(() => utils.getAllByTestId("channel-machine-not-joined"));
     expect(marks(utils)).toEqual([
-      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）"],
-      ["channel-machine-not-joined", "強制模式已開啟，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）"],
+      ["channel-machine-not-joined", "已強制加密，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）"],
+      ["channel-machine-not-joined", "已強制加密，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）"],
       ["channel-machine-revoked", "這台機器的金鑰已撤銷，要用新的安裝指令重新安裝"],
     ]);
   });

@@ -32,7 +32,7 @@ export function ConfirmModal({
   confirmTestId,
 }: {
   title?: string;
-  body: ReactNode;
+  body?: ReactNode;
   /** Honest inline failure line; the modal stays open so the user can retry. */
   error?: string | null;
   cancelLabel: string;
@@ -97,7 +97,7 @@ export function ConfirmModal({
             {title}
           </h2>
         )}
-        <div className="confirm-modal__body">{body}</div>
+        {body != null && <div className="confirm-modal__body">{body}</div>}
         {error && <div className="confirm-modal__error">{error}</div>}
         <div className="confirm-modal__actions">
           <button

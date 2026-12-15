@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import type { ChannelMachineState, ChannelStatusView } from "../types";
+import type { Dict } from "../i18n/locales/zh";
 import { useI18n } from "../i18n";
 import { useChannelStatusContext } from "../hooks/useChannelStatus";
 import { WarningMark } from "./RuntimeLoginWarningMark";
@@ -35,14 +37,29 @@ export function ChannelLegacyMemberMark({
   const { t } = useI18n();
   const status = useChannelStatusContext();
   if (!status || !status.legacyMemberIds.includes(memberId)) return null;
+  return <WarningMark tone="caution" hint={legacyMemberHint(t, status, machineId)} testId="channel-legacy-member" />;
+}
+
+export function legacyMemberHint(t: Dict, status: ChannelStatusView, machineId: string | null | undefined): string {
   // An unknown machine is joined only when every machine is.
   const machineStates = Object.values(status.machines);
-  const machineState = machineId ? status.machines[machineId] : undefined;
   const machineJoined = machineId
-    ? machineState === "joined"
+    ? status.machines[machineId] === "joined"
     : machineStates.length > 0 && machineStates.every((m) => m === "joined");
-  const hint = machineJoined ? t.channel.legacyMemberHint : t.channel.legacyMemberWaitHint;
-  return <WarningMark tone="caution" hint={hint} testId="channel-legacy-member" />;
+  return machineJoined ? t.channel.legacyMemberHint : t.channel.legacyMemberWaitHint;
+}
+
+export function unjoinedMachineHint(
+  t: Dict,
+  status: ChannelStatusView,
+  reason: Exclude<ChannelMachineState, "joined">,
+  online: boolean,
+): string {
+  if (reason === "conflict") return t.channel.machineConflictHint;
+  if (reason === "revoked") return t.channel.machineRevokedHint;
+  // Under enforce mode the warden's own join is refused at the gate.
+  if (status.enforce) return t.channel.machineNotJoinedEnforceHint;
+  return online ? t.channel.machineNotJoinedHint : t.channel.machineOfflineNotJoinedHint;
 }
 
 /** Machine rows: neutral shield once joined, yellow until the warden has
@@ -60,17 +77,8 @@ export function ChannelMachineMark({ machineId, online }: { machineId: string; o
       </NeutralMark>
     );
   }
-  if (state === "conflict") {
-    return <WarningMark hint={t.channel.machineConflictHint} testId="channel-machine-conflict" />;
-  }
-  if (state === "revoked") {
-    return <WarningMark hint={t.channel.machineRevokedHint} testId="channel-machine-revoked" />;
-  }
-  // Under enforce mode the warden's own join is refused at the gate.
-  const hint = status.enforce
-    ? t.channel.machineNotJoinedEnforceHint
-    : online
-      ? t.channel.machineNotJoinedHint
-      : t.channel.machineOfflineNotJoinedHint;
+  const hint = unjoinedMachineHint(t, status, state, online);
+  if (state === "conflict") return <WarningMark hint={hint} testId="channel-machine-conflict" />;
+  if (state === "revoked") return <WarningMark hint={hint} testId="channel-machine-revoked" />;
   return <WarningMark tone="caution" hint={hint} testId="channel-machine-not-joined" />;
 }
