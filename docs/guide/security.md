@@ -189,7 +189,7 @@ Run it with the same configuration the server runs with (for a second studio, th
 - Every sign-in credential issued before stops working at once, including any that leaked. Joined machines and the members on them get new ones through the channel by themselves and reconnect briefly.
 - Only the encrypted channel is accepted; old direct connections are refused.
 - When you enforce it from a browser, that browser stays signed in and the other joined browsers have to sign in again, through the channel. When you enforce it from the server host, every browser has to sign in again.
-- Live event connections that do not come through the channel are closed. After enforcing it from the console there are none left from machines or members; after `channel-enforce on` on the server host, members still on the old direct connection are cut off, and stay offline until they are started again on a machine that has joined.
+- Live event connections that do not come through the channel are closed. After enforcing it from the console there are none left from machines or members; after `channel-enforce on` on the server host, members still on the old direct connection are cut off. One whose machine has joined shows as offline, then as waking, for a few minutes while its old session gives up, and the server then starts it again through the encrypted channel by itself; one whose machine has not joined stays offline until that machine is installed again with a new install command.
 - The classic install command stops working; the "Install" window of a browser that has joined gives the new one.
 - Share links keep working.
 
