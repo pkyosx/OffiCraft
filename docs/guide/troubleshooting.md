@@ -327,7 +327,7 @@ The "Join this browser" page shows "Not joined:" followed by the reason:
 - **"too many joins in progress; try again in a moment"**: wait a moment and press "Join" again.
 - **"the station did not complete the join."** followed by technical details, which are the server's own answer. When they say the key cannot be registered for a browser, clear this site's data in the browser and join again; the browser then makes a new key.
 
-When pressing "Join" shows "This station does not need a password join right now. Reload the page and sign in." instead of "Not joined:", encryption stopped being enforced after the page was opened. Press "Reload" and sign in on the sign-in page; the browser joins the encrypted channel after the sign-in.
+When pressing "Join" or "Join with a passkey" shows "This station does not need a join right now. Reload the page and sign in." instead of "Not joined:", encryption stopped being enforced after the page was opened. Press "Reload" and sign in on the sign-in page; the browser joins the encrypted channel after the sign-in.
 
 Every join is counted as soon as it is started, and taken back once it gets past the password: when 5 within 15 minutes or 20 within 24 hours are not taken back, the assistant gets a chat message and asks you whether the attempts were yours. A mistyped password or two stays below that, but a few mistyped passwords followed by the right one can reach it; if the attempts were not yours, someone may be guessing your password, so change it, and turn on two-factor authentication if you have not.
 
@@ -337,12 +337,18 @@ When the page says "This station cannot join a browser by password right now, an
 
 ### Joining a new browser with a passkey fails
 
-"Join with a passkey" fails in these cases:
+When you close the passkey dialog, or the browser finds no passkey, the page says "The passkey dialog was closed, or this browser found no passkey for this address. Nothing was changed." A passkey works only on the address it was added on, so a passkey added at `http://localhost:7755` does not join a browser at the forwarded address. Press "Join with a passkey" again, join with the password instead, or add a passkey at this address from a browser that has already joined.
 
-- **You closed the passkey dialog, or the browser found no passkey.** Nothing was changed. A passkey works only on the address it was added on, so a passkey added at `http://localhost:7755` does not join a browser at the forwarded address. Join with the password instead, or add a passkey at this address from a browser that has already joined.
-- **The server did not accept the passkey.** The passkey was deleted, belongs to another server, or was used on another address than the one the join started on. Join with the password instead.
-- **The browser refused the server's answer**, because it named a server key other than the one the connection presented, or asked for a signature that was not bound to this browser's key and that server key. Something between you and the server may have changed the exchange. Try again later, from another network if you can, or join with the password, which confirms the server.
-- **Too many joins in progress**: joins with a passkey wait in the same queue as joins with the password; wait a moment and try again.
+Otherwise the page shows "Not joined:" followed by the reason:
+
+- **"the station did not accept this passkey; it has to be a passkey added at this address"**: the passkey was deleted, belongs to another server, or was used on another address than the one the join started on. Join with the password instead.
+- **"the passkey request expired before it was confirmed; press Join with a passkey again"**: the passkey dialog stayed open for several minutes. Press "Join with a passkey" again.
+- **"the station's answer failed verification; it may have been altered on the way"**: the browser refused the server's answer, because it named a server key other than the one the connection presented, or asked for a signature that was not bound to this browser's key and that server key. Something between you and the server may have changed the exchange. Try again later, from another network if you can, or join with the password, which confirms the server.
+- **"too many joins in progress; try again in a moment"**: joins with a passkey wait in the same queue as joins with the password; wait a moment and try again.
+- **"passkeys cannot be used at this address; …"**: open the console at the address where the passkey was added, or join with the password.
+- **"the station could not be reached through the encrypted channel; …"**: check the connection and try again.
+- **"this browser or extension can't use passkeys; …"**: some password-manager extensions answer the passkey dialog in a way the console cannot use. Update the browser or the extension, or join with the password.
+- **"the station did not complete the join."** followed by technical details, which are the server's own answer, as for the password join.
 
 Every passkey join that completes is reported to the assistant, like a password join; refused passkey joins are not counted or reported.
 
@@ -351,7 +357,7 @@ Every passkey join that completes is reported to the assistant, like a password 
 `channel-opaque.key` in `~/.officraft/server/data/` lets a new browser join with your password while encryption is enforced.
 
 - **"could not be read as OPAQUE key material (…); moved it to … and made new key material"**: the file was damaged. The server kept it beside the new one as `channel-opaque.key.unreadable` and made a new one. Joining by password works again after your next password sign-in on a browser that has already joined.
-- **"[ocserverd] ERROR: password join disabled:"**: the server could neither read nor create the file, for example because of the permissions of that folder. Until this is fixed, the "Join this browser" page says "This station cannot join a browser by password right now, and signing in does not change that". A browser that has already joined still opens the console meanwhile; to get in with none joined, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in a browser (that joins it), and enforce encryption again. To fix it, make the folder and the file readable and writable by your own user, and restart the server.
+- **"[ocserverd] ERROR: password join disabled:"**: the server could neither read nor create the file, for example because of the permissions of that folder. Until this is fixed, the "Join this browser" page says "This station cannot join a browser by password right now, and signing in does not change that". A browser that has already joined still opens the console meanwhile, and a browser can still join with a passkey added at this address; to get in with none joined and no passkey, run `~/.officraft/bin/ocserverd channel-enforce off` on the server host, sign in once in a browser (that joins it), and enforce encryption again. To fix it, make the folder and the file readable and writable by your own user, and restart the server.
 
 ### "Enforce encryption" is refused right after the server restarts
 
