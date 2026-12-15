@@ -19,6 +19,8 @@
 //	stats() -> {dials, dial_errors, last_dial_ms, last_error}
 //	closeIdle() -> Promise<true>
 //	join(origin, password, code, label, publicSPKI Uint8Array) -> Promise<{key_id, status, server_public_key, token, expires_in}> (join_js.go)
+//	passkeyJoinStart(origin, privateKey CryptoKey, publicSPKI Uint8Array) -> Promise<{join_id, expires_in, options, server_public_key: Uint8Array}> (passkey_join_js.go)
+//	passkeyJoinFinish(origin, privateKey CryptoKey, publicSPKI Uint8Array, serverSPKI Uint8Array, joinID, credentialJSON, label) -> Promise<{key_id, status, server_public_key: Uint8Array, token, expires_in}>
 //
 // A rejected promise's Error carries `kind` (key_refused, server_key_mismatch,
 // unreachable) when the channel itself failed; see channelclient.FailureKind.
@@ -411,6 +413,7 @@ func main() {
 		})
 	}))
 	registerJoin(api)
+	registerPasskeyJoin(api)
 	js.Global().Set("__occhannel", api)
 	if cb := js.Global().Get("__occhannel_ready"); cb.Type() == js.TypeFunction {
 		cb.Invoke()

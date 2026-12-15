@@ -21,6 +21,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -148,6 +149,58 @@ func ClientConfig(serverSPKI []byte, cert tls.Certificate) (*tls.Config, error) 
 			return nil
 		},
 	}, nil
+}
+
+// JoinALPN is the only protocol a join connection offers; the station lets a
+// key it does not know through such a handshake and confines the connection
+// to the join routes.
+const JoinALPN = "officraft-join/1"
+
+// SeenKey is the server key a join connection's handshake presented.
+type SeenKey struct {
+	mu   sync.Mutex
+	spki []byte
+}
+
+func (s *SeenKey) Get() []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return bytes.Clone(s.spki)
+}
+
+// JoinConfig is ClientConfig for a join connection. With pin nil it takes any
+// server key and records it in the SeenKey: a browser that has not joined has
+// nothing to compare it with yet. With a pin it compares in full, as
+// ClientConfig does.
+func JoinConfig(pin []byte, cert tls.Certificate) (*tls.Config, *SeenKey, error) {
+	if pin != nil {
+		if _, err := x509.ParsePKIXPublicKey(pin); err != nil {
+			return nil, nil, fmt.Errorf("pinned server key: %w", err)
+		}
+		pin = bytes.Clone(pin)
+	}
+	seen := &SeenKey{}
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS13,
+		MaxVersion:         tls.VersionTLS13,
+		InsecureSkipVerify: true, // replaced by VerifyConnection below
+		NextProtos:         []string{JoinALPN},
+		ServerName:         "officraft-station",
+		Certificates:       []tls.Certificate{cert},
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 {
+				return ErrServerIdentityMismatch
+			}
+			got := cs.PeerCertificates[0].RawSubjectPublicKeyInfo
+			if pin != nil && !bytes.Equal(got, pin) {
+				return ErrServerIdentityMismatch
+			}
+			seen.mu.Lock()
+			seen.spki = bytes.Clone(got)
+			seen.mu.Unlock()
+			return nil
+		},
+	}, seen, nil
 }
 
 // Handshake runs the client handshake over raw. A TLS 1.3 client finishes
