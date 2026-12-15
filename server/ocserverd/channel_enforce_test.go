@@ -228,7 +228,7 @@ const loginProtectionPath = "/api/auth/login-protection"
 const (
 	cliOnOutput = "[ocserverd] channel-enforce: on — only the encrypted channel is accepted; every credential issued before now has stopped working (share links keep working)\n" +
 		cliOnOthersLine
-	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); a member started again on a machine that has joined connects through the encrypted channel\n"
+	cliOnOthersLine = "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again\n"
 	// The status lines also name the station's key: the fixed test identity.
 	hostCLIFingerprintLine = "[ocserverd] channel-enforce: server key fingerprint (SHA-256): " + testServerFingerprint + "\n"
 	cliStatusOff           = "[ocserverd] channel-enforce: off\n" + hostCLIFingerprintLine

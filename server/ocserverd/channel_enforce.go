@@ -786,6 +786,6 @@ func printChannelCutOff(d *DAL, out io.Writer) error {
 		fmt.Fprintln(out, "[ocserverd] channel-enforce: these members run on them and are cut off with them:")
 		fmt.Fprintln(out, strings.Join(memberLines, "\n"))
 	}
-	fmt.Fprintln(out, "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); a member started again on a machine that has joined connects through the encrypted channel")
+	fmt.Fprintln(out, "[ocserverd] channel-enforce: any other member still connected the old direct way is cut off too (the console lists them under Account security › Encrypted channel before it is turned on); one whose machine has joined is started again through the encrypted channel by the server within a few minutes, and one whose machine has not joined stays offline until that machine is installed again")
 	return nil
 }
