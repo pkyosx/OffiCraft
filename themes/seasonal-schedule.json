@@ -24,7 +24,7 @@
   {
     "id": "christmas-2026-gondola",
     "start": "2026-12-14T00:00",
-    "end": "2026-12-20T00:00",
+    "end": "2026-12-17T00:00",
     "schedule": [
       { "start": "06:00", "theme": "octopus-advent-b-morning.theme.json" },
       { "start": "11:30", "theme": "octopus-advent-b-noon.theme.json" },
@@ -34,7 +34,7 @@
   },
   {
     "id": "christmas-2026-aurora",
-    "start": "2026-12-20T00:00",
+    "start": "2026-12-17T00:00",
     "end": "2026-12-26T00:00",
     "schedule": [
       { "start": "06:00", "theme": "octopus-advent-g-morning.theme.json" },

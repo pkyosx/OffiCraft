@@ -46,7 +46,7 @@ Mira can manage sets for you as well: she can list the sets and their times, sav
 
 During holidays (for example Halloween or Thanksgiving), the console automatically switches to a seasonal theme that replaces the colors, avatars, navigation icons, and background as a set. Some seasonal themes also switch to a daytime, dusk, or night version depending on the time of day. "Office" and the "Staff" and "Outsource" tabs inside Office may be renamed for the holiday. All other wording stays the same as usual, except that a holiday emoji or a short seasonal phrase is added after the navigation, the headings, and the hints in empty lists. When the holiday period ends, the console automatically switches back to the original theme, without a page reload.
 
-At Christmas the seasonal theme goes through the "Christmas Octopus" looks in turn, six days each: "Mountain Gondola" first, then "Aurora Camp". Like the other seasonal themes, they are not in the theme list and cannot be chosen.
+At Christmas the seasonal theme goes through the "Christmas Octopus" looks in turn: "Mountain Gondola" first, then "Aurora Camp". Like the other seasonal themes, they are not in the theme list and cannot be chosen.
 
 When "Show seasonal theme" in the theme settings is set to "Off", the console does not switch to seasonal themes.
 

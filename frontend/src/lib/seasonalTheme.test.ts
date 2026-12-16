@@ -170,7 +170,7 @@ describe("the shipped themes/ seasonal data", () => {
     expect(shown(new Date(2027, 0, 1, 23, 59))).toBe("new-year-2027-night");
   });
 
-  it("from Dec 14 to Dec 25 shows the two Christmas octopus sets six days each, 雪山纜車 then 極光露營, switching at 06:00, 11:30, 16:00 and 18:30 and changing set at midnight", () => {
+  it("from Dec 14 to Dec 25 shows the Christmas octopus sets in turn, 雪山纜車 to Dec 16 then 極光露營, switching at 06:00, 11:30, 16:00 and 18:30 and changing set at midnight", () => {
     const windows = scheduleFrom(raw);
     const shown = (at: Date) => {
       const w = activeSeasonalWindow(at, windows);
@@ -195,19 +195,19 @@ describe("the shipped themes/ seasonal data", () => {
       [new Date(2026, 11, 16, 11, 30), "octopus-advent-b-noon"],
       [new Date(2026, 11, 16, 16, 0), "octopus-advent-b-dusk"],
       [new Date(2026, 11, 16, 18, 30), "octopus-advent-b-night"],
-      [new Date(2026, 11, 17, 6, 0), "octopus-advent-b-morning"],
-      [new Date(2026, 11, 17, 11, 30), "octopus-advent-b-noon"],
-      [new Date(2026, 11, 17, 16, 0), "octopus-advent-b-dusk"],
-      [new Date(2026, 11, 17, 18, 30), "octopus-advent-b-night"],
-      [new Date(2026, 11, 18, 6, 0), "octopus-advent-b-morning"],
-      [new Date(2026, 11, 18, 11, 30), "octopus-advent-b-noon"],
-      [new Date(2026, 11, 18, 16, 0), "octopus-advent-b-dusk"],
-      [new Date(2026, 11, 18, 18, 30), "octopus-advent-b-night"],
-      [new Date(2026, 11, 19, 6, 0), "octopus-advent-b-morning"],
-      [new Date(2026, 11, 19, 11, 30), "octopus-advent-b-noon"],
-      [new Date(2026, 11, 19, 16, 0), "octopus-advent-b-dusk"],
-      [new Date(2026, 11, 19, 18, 30), "octopus-advent-b-night"],
-      [new Date(2026, 11, 20, 0, 0), "octopus-advent-g-night"],
+      [new Date(2026, 11, 17, 0, 0), "octopus-advent-g-night"],
+      [new Date(2026, 11, 17, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 17, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 17, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 17, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 18, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 18, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 18, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 18, 18, 30), "octopus-advent-g-night"],
+      [new Date(2026, 11, 19, 6, 0), "octopus-advent-g-morning"],
+      [new Date(2026, 11, 19, 11, 30), "octopus-advent-g-noon"],
+      [new Date(2026, 11, 19, 16, 0), "octopus-advent-g-dusk"],
+      [new Date(2026, 11, 19, 18, 30), "octopus-advent-g-night"],
       [new Date(2026, 11, 20, 6, 0), "octopus-advent-g-morning"],
       [new Date(2026, 11, 20, 11, 30), "octopus-advent-g-noon"],
       [new Date(2026, 11, 20, 16, 0), "octopus-advent-g-dusk"],
@@ -235,8 +235,8 @@ describe("the shipped themes/ seasonal data", () => {
       [new Date(2026, 11, 26, 0, 0), null],
     ]);
     expect(shown(new Date(2026, 11, 13, 23, 59))).toBeNull();
-    expect(shown(new Date(2026, 11, 19, 23, 59))).toBe("octopus-advent-b-night");
-    expect(shown(new Date(2026, 11, 20, 5, 59))).toBe("octopus-advent-g-night");
+    expect(shown(new Date(2026, 11, 16, 23, 59))).toBe("octopus-advent-b-night");
+    expect(shown(new Date(2026, 11, 17, 5, 59))).toBe("octopus-advent-g-night");
     expect(shown(new Date(2026, 11, 25, 23, 59))).toBe("octopus-advent-g-night");
   });
 
@@ -246,7 +246,7 @@ describe("the shipped themes/ seasonal data", () => {
       [
         "christmas-2026-gondola",
         "2026-12-14T00:00",
-        "2026-12-20T00:00",
+        "2026-12-17T00:00",
         [
           ["06:00", "octopus-advent-b-morning.theme.json"],
           ["11:30", "octopus-advent-b-noon.theme.json"],
@@ -256,7 +256,7 @@ describe("the shipped themes/ seasonal data", () => {
       ],
       [
         "christmas-2026-aurora",
-        "2026-12-20T00:00",
+        "2026-12-17T00:00",
         "2026-12-26T00:00",
         [
           ["06:00", "octopus-advent-g-morning.theme.json"],
