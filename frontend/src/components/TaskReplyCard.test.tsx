@@ -84,10 +84,9 @@ describe("TaskReplyCard", () => {
   // silently. Deliberate — not a bug to patch here.
   it("the header's icon-only 跳到原訊息 routes to the member's chat with the ask message id", async () => {
     __injectMockReplyCard(mkCard({}));
-    const { findByTestId, getByRole } = renderCard();
-    await findByTestId("task-reply-card");
+    const { findByRole } = renderCard();
 
-    const jump = getByRole("button", { name: "跳到原訊息" });
+    const jump = await findByRole("button", { name: "跳到原訊息" });
     expect(jump.getAttribute("title")).toBe("跳到原訊息");
     expect(jump.textContent).toBe("");
     fireEvent.click(jump);
