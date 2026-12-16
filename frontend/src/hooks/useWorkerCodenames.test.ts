@@ -219,6 +219,19 @@ describe("useWorkerCodenames", () => {
     );
   });
 
+  it("several cards by the same worker → one read per change, not one per card", async () => {
+    getOutsourceWorker.mockResolvedValue({ id: "ow-abc", codename: "X-1", taskId: "T-9", taskTitle: "舊的那一張" });
+    const { result } = renderHook(() => useWorkerCurrentTasks(["ow-abc", "ow-abc", "ow-abc"]));
+    await waitFor(() => expect(result.current.get("ow-abc")?.taskTitle).toBe("舊的那一張"));
+    getOutsourceWorker.mockClear();
+    getOutsourceWorker.mockResolvedValue({ id: "ow-abc", codename: "X-1", taskId: "T-10", taskTitle: "現在這一張" });
+
+    await emit("member");
+
+    await waitFor(() => expect(result.current.get("ow-abc")?.taskTitle).toBe("現在這一張"));
+    expect(getOutsourceWorker.mock.calls).toEqual([["ow-abc"]]);
+  });
+
   it("re-reads on member too — assignment and release move the task", async () => {
     getOutsourceWorker.mockResolvedValue({ id: "ow-abc", codename: "X-1", taskId: "T-9" });
     renderHook(() => useWorkerCurrentTasks(["ow-abc"]));
