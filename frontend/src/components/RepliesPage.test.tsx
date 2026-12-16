@@ -481,7 +481,7 @@ describe("RepliesPage", () => {
         const card = await findByTestId("expired-card");
         expect(card.querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe(expected);
         expect(card.getAttribute("aria-expanded")).toBe("true");
-        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+        await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
         unmount();
       }
     } finally {
