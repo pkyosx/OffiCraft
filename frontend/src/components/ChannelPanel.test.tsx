@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, fireEvent, waitFor, screen, act } from "@testing-library/react";
 import { I18nProvider } from "../i18n";
+import { resetAllSharedSnapshots } from "../lib/sharedSnapshot";
 import { api } from "../api";
 import { ApiError } from "../api/errors";
 import type { AuthStatusView, ChannelStatusView, MachineView, Member } from "../types";
@@ -649,6 +650,7 @@ describe("ChannelPanel", () => {
       noAssistant.unmount();
 
       resetChannelStatusForTest();
+      resetAllSharedSnapshots();
       vi.mocked(api.listMembers).mockResolvedValue([{ id: "mira", name: "Iris", kind: "staff", role: "assistant" } as Member]);
       const ask = vi.spyOn(api, "askChannelMigrationAssistant").mockResolvedValue("sent");
       const utils = panel();

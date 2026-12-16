@@ -313,6 +313,29 @@ describe("I18nProvider following another tab's settings", () => {
     );
   });
 
+  it("two saves elsewhere whose reads are answered in the wrong order → the later save stays", async () => {
+    await mountSettled();
+    const list = api.listThemes.bind(api);
+    let release = () => {};
+    vi.spyOn(api, "listThemes").mockImplementationOnce(async () => {
+      await new Promise<void>((r) => (release = r));
+      return list();
+    });
+    const save = async (displayTheme: string) => {
+      await act(async () => {
+        await mockApi.patchServerSettings({ displayTheme });
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    };
+    await save("office-light");
+    await save("office");
+    await act(async () => {
+      release();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.getByTestId("probe").dataset.theme).toBe("office");
+  });
+
   it("a settings read answered after this tab's own switch does not undo it", async () => {
     await mountSettled();
     const read = api.getServerSettings.bind(api);

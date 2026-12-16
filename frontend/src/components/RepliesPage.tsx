@@ -55,6 +55,7 @@ import {
 } from "react";
 import { useI18n, type Locale } from "../i18n";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { secretCardMayStillChange } from "../lib/replyCardReceipt";
 import type {
   OutsourceWorkerView,
@@ -65,7 +66,7 @@ import type {
 import type { Member } from "../types";
 import { isHttpStatus } from "../api/errors";
 import { useMembers } from "../hooks/useMembers";
-import { useOutsourceWorkers } from "../hooks/useOutsourceWorkers";
+import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { MentionRosterContext, useMentionRoster } from "../hooks/useMentionComposer";
 import { useReplyCards } from "../hooks/useReplyCards";
 import { useDueSoonLeadMinutes } from "../hooks/useDueSoonLeadMinutes";
@@ -232,18 +233,8 @@ export function RepliesPage({
   openerId?: string;
 }) {
   const { t, msg, locale } = useI18n();
-  // Light roster (T-cf91): the page attributes each card to its asker by
-  // name + role only, so it takes the identity-only projection AND does not
-  // refetch it when anyone in the company sends a chat message.
-  const {
-    members,
-    loading: membersLoading,
-  } = useMembers({ light: true });
-  // The @ list in an open card's answer box also needs each outsource worker's
-  // task number and title, which the light roster lacks. That full list (and
-  // its member/task/chat subscriptions) is only mounted while a card is open —
-  // see `OutsourceWorkersFeed` at the bottom of the page.
-  const [workers, setWorkers] = useState<OutsourceWorkerView[]>([]);
+  const { members, loading: membersLoading } = useMembers({ showsUnread: false });
+  const workers = outsourceWorkersOf(members);
   const {
     waiting,
     snoozed,
@@ -321,7 +312,8 @@ export function RepliesPage({
     }
     let alive = true;
     setLookup({ state: "loading" });
-    api.getReplyCard(idQuery).then(
+    const reads = watchFailedReads(() => setLookupNonce((n) => n + 1));
+    reads.watch(api.getReplyCard(idQuery)).then(
       (card) => {
         if (alive) setLookup({ state: "found", card });
       },
@@ -333,6 +325,7 @@ export function RepliesPage({
     );
     return () => {
       alive = false;
+      reads.stop();
     };
   }, [idQuery, lookupNonce]);
 
@@ -346,18 +339,22 @@ export function RepliesPage({
     if (!lookupMayChange) return;
     let alive = true;
     let latestRead = 0;
-    const unsubscribe = api.subscribeEvents((topic) => {
-      if (topic !== "reply_card") return;
+    const reads = watchFailedReads(() => reread());
+    const reread = () => {
       const read = ++latestRead;
-      api.getReplyCard(idQuery).then(
+      reads.watch(api.getReplyCard(idQuery)).then(
         (card) => {
           if (alive && read === latestRead) setLookup({ state: "found", card });
         },
         (e: unknown) => console.warn("RepliesPage: card re-read failed", e),
       );
+    };
+    const unsubscribe = api.subscribeEvents((topic) => {
+      if (topic === "reply_card") reread();
     });
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [idQuery, lookupMayChange]);
@@ -1114,14 +1111,10 @@ export function RepliesPage({
 
   const handledLoading = wantsHandled && !handledLoaded && !handledLoadError;
 
-  // Outsource askers (ow- ids) get their codename from the lazy per-id read
-  // rather than from `members`. Not because they are missing from it — GET
-  // /api/members does carry kind='outsource' rows — but because this page
-  // must cover the RELEASED ones too, and release soft-removes the row, which
-  // is exactly what the endpoint filters out. One read that works for live AND
-  // released keeps the identity row on the same 代號 the office rail shows
-  // instead of the raw id. `whoOf` below routes to it on `kind === "outsource"`,
-  // so a live worker that IS in `members` takes this path as well.
+  // An asker off the roster — a released worker, a staff member who has left —
+  // still has a name: the per-id read serves it. Judged only once the roster has
+  // loaded: before that every live colleague looks absent and would cost a read
+  // each.
   // A card reached by its id may sit in neither pane (a deep link to a handled
   // card whose pane was never fetched), so its asker is named here too.
   const askerIds = [
@@ -1132,37 +1125,24 @@ export function RepliesPage({
   ].map(
     (c) => c.from,
   );
-  const workerIds = askerIds.filter((id) => id.startsWith("ow-"));
-  // A staff asker who has since left is soft-removed from `members` the same
-  // way, and the same read still serves the name. Judged only once the roster
-  // has loaded: before that every live colleague looks absent and would cost a
-  // read each.
   const rosterLoaded = !membersLoading;
-  const departedStaffIds = rosterLoaded
+  const unlistedAskerIds = rosterLoaded
     ? askerIds.filter(
         (id) =>
-          !id.startsWith("ow-") &&
-          id !== "" &&
-          !isSyntheticSender(id) &&
-          !members.some((m) => m.id === id),
+          id !== "" && !isSyntheticSender(id) && !members.some((m) => m.id === id),
       )
     : [];
-  const askerNames = useWorkerCodenames([...workerIds, ...departedStaffIds]);
-  const workerAvatarUrls = useWorkerAvatarUrls(workerIds);
-  // T-196 (owner rc-dce285c5274c:「只在 UI 上補上顯示就好 就像在 chat 那邊 使用者
-  // 列表上 outsource worker 會顯示他在進行的工作是哪一個」): the asker's CURRENT
-  // task — the worker's own, NOT `row.task`, which is the task this CARD was
-  // bound to and is null on a plain chat ask. Same read and same cache as the
-  // codename/avatar above, so the identity row speaks with one voice.
-  const workerTasks = useWorkerCurrentTasks(workerIds);
+  const askerNames = useWorkerCodenames(unlistedAskerIds);
+  const unlistedAvatarUrls = useWorkerAvatarUrls(unlistedAskerIds);
+  // The asker's CURRENT task — the worker's own, NOT `row.task`, which is the
+  // task this CARD was bound to and is null on a plain chat ask.
+  const workerTasks = useWorkerCurrentTasks(askerIds.filter((id) => id.startsWith("ow-")));
 
   // Resolve the initiating member for a card. A card can outlive its member
   // (removed roster row) — fall back to the name the per-id read serves, then
   // the raw id, never fabricate.
   function whoOfId(fromId: string): string {
-    const m = members.find((x) => x.id === fromId);
-    if (!m || m.kind === "outsource") return askerNames.get(fromId) ?? fromId;
-    return m.name;
+    return members.find((x) => x.id === fromId)?.name ?? askerNames.get(fromId) ?? fromId;
   }
   function whoOf(card: ReplyCardRow): string {
     return whoOfId(card.from);
@@ -1449,9 +1429,7 @@ export function RepliesPage({
         name={whoOf(row)}
         avatar={{
           kind: avatarKindForMember(asker ?? { id: row.from }),
-          src:
-            (asker?.kind === "outsource" ? undefined : asker?.avatarUrl) ??
-            workerAvatarUrls.get(row.from),
+          src: asker?.avatarUrl ?? unlistedAvatarUrls.get(row.from),
         }}
         openLabel={t.replies.messageOpener}
         onOpen={() => setRoute({ page: "office", chatId: row.from })}
@@ -1891,7 +1869,6 @@ export function RepliesPage({
         />
       )}
 
-      {expandedIds.size > 0 && <OutsourceWorkersFeed onWorkers={setWorkers} />}
     </div>
   );
 
@@ -1922,16 +1899,6 @@ export function RepliesPage({
       )}
     </ReplyCardQuoteProvider>
   );
-}
-
-function OutsourceWorkersFeed({
-  onWorkers,
-}: {
-  onWorkers: (workers: OutsourceWorkerView[]) => void;
-}) {
-  const { workers } = useOutsourceWorkers();
-  useEffect(() => onWorkers(workers), [workers, onWorkers]);
-  return null;
 }
 
 function ReplyListTabs({

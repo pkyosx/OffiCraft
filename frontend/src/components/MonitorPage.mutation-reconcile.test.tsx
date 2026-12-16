@@ -121,7 +121,6 @@ vi.mock("../api", () => ({
     deleteMachine: () => h.deleteMachine(),
     listMembers: async (): Promise<Member[]> => [],
     getMonitoring: async () => ({ accounts: [], sessions: [], machines: [] }),
-    listOutsourceWorkers: async () => [],
     listTasks: async () => [],
     listTaskTypes: async () => [],
     getServerSettings: async () => ({ outsourceMaxParallel: 0 }),

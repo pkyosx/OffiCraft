@@ -2,7 +2,8 @@
 //
 // The sibling useChatUnread.test.ts pins ONE link (which topics call refetch,
 // against a FAKE subscribeEvents). http.sse-pool.test.ts pins ANOTHER (the real
-// http.ts fans a full resync on foreground restore). Neither chains them: none
+// http.ts fans a full resync on a foreground restore
+// after the stream dropped or went quiet). Neither chains them: none
 // asserts that, with NO manual reload, the 辦公室 badge's RENDERED count actually
 // moves off its stale value to the fresh backend truth. That end-to-end path —
 // SSE/foreground event → real http.ts fan → useChatUnread refetch → setState →
@@ -56,6 +57,7 @@ class FakeEventSource {
   closed = false;
   onmessage: ((e: MessageEvent) => void) | null = null;
   onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   addEventListener(): void {}
   constructor(url: string) {
     this.url = url;
@@ -122,8 +124,8 @@ describe("useChatUnread — end-to-end convergence with no reload (T-b86c)", () 
     await waitFor(() => expect(result.current).toBe(9));
   });
 
-  // B: the owner-reported path. The connection was PAUSED in the background (no
-  // reconnect, so onopen never re-fired); deltas were missed. On return to the
+  // B: the owner-reported path. The stream went down in the background and has not
+  // come back; deltas were missed. On return to the
   // foreground the http.ts handler fans a full resync → useChatUnread refetches
   // → the badge converges WITHOUT a reload. MUTANT: drop the visibilitychange
   // listener in http.ts → goForeground() no longer fans → count stays 8.
@@ -133,8 +135,9 @@ describe("useChatUnread — end-to-end convergence with no reload (T-b86c)", () 
     await waitFor(() => expect(result.current).toBe(8));
 
     // While backgrounded the true total moved to 10; no event was delivered
-    // (paused connection) and the user did NOT reload.
+    // and the user did NOT reload.
     h.getChatUnreadCount.mockResolvedValue(10);
+    act(() => FakeEventSource.instances[0].onerror?.());
     goForeground();
 
     await waitFor(() => expect(result.current).toBe(10));

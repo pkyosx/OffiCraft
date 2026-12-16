@@ -8,7 +8,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { createDeltaSink } from "../lib/deltaSink";
+import { watchFailedReads } from "../lib/failedReads";
+import { createDeltaSink, MEMBER_EVENT_SPACING_MS } from "../lib/deltaSink";
 import { burstMovesNoOwnerUnread } from "../lib/ownerUnread";
 
 // The SSE topics that can change the office total — the SINGLE source of truth
@@ -50,8 +51,9 @@ export function useChatUnread(): number {
   // ⚠️ THE GAP THIS LEAVES OPEN, VERBATIM AND ON PURPOSE:
   // 「下一個事件來就補」意味著:如果那條線之後再也沒有任何事件,就還是不會補。
   // If no further chat / chat_read / member delta ever
-  // arrives on this connection, the stale count STAYS stale until something
-  // else remounts or reconnects. That residual is a KNOWN, ACCEPTED trade made
+  // arrives on this connection, the stale count STAYS stale until the owner
+  // returns to the page (lib/failedReads.ts), or something remounts or
+  // reconnects. That residual is a KNOWN, ACCEPTED trade made
   // by the owner in exchange for a smaller change (2026-08-20). Do not read the
   // flag below as "the stale-badge bug is fixed"; read it as "the badge now
   // self-heals on the next event instead of never".
@@ -74,10 +76,32 @@ export function useChatUnread(): number {
     let lastLanded = 0;
     let lastFailed = 0;
 
+    let memberReadAt = 0;
+    let spacing: ReturnType<typeof setTimeout> | null = null;
+    const stopWaiting = () => {
+      if (spacing !== null) clearTimeout(spacing);
+      spacing = null;
+    };
+    const refetchForMembers = () => {
+      if (spacing !== null) return;
+      const elapsed = Date.now() - memberReadAt;
+      if (elapsed >= 0 && elapsed < MEMBER_EVENT_SPACING_MS) {
+        spacing = setTimeout(() => {
+          memberReadAt = Date.now();
+          refetch();
+        }, MEMBER_EVENT_SPACING_MS - elapsed);
+        return;
+      }
+      memberReadAt = Date.now();
+      refetch();
+    };
+
+    const reads = watchFailedReads(() => refetch());
     const refetch = () => {
+      stopWaiting();
       const read = ++lastIssued;
-      api
-        .getChatUnreadCount()
+      reads
+        .watch(api.getChatUnreadCount())
         .then((n) => {
           if (!alive || read < lastLanded) return;
           lastLanded = read;
@@ -137,12 +161,15 @@ export function useChatUnread(): number {
         // (`mine.length === 0` above still stands: a topic this badge does not
         // reconcile on is not a relevant event, debt or no debt.)
         if (!staleRef.current && burstMovesNoOwnerUnread(batch, mine)) return;
-        refetch();
+        if (!batch.resync && mine.every((t) => t === "member")) refetchForMembers();
+        else refetch();
       })
     );
 
     return () => {
       alive = false;
+      stopWaiting();
+      reads.stop();
       unsubscribe();
     };
   }, []);

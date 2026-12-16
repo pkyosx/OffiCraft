@@ -27,6 +27,7 @@ import { I18nProvider } from "../i18n";
 import { MonitorPage } from "./MonitorPage";
 import type { Member, MonSessionView } from "../types";
 import type { OutsourceWorkerView } from "../api/adapter";
+import { outsourceRow } from "../test/outsourceRow";
 import { clearLocale, useEnglishLocale } from "../test/effortOptions";
 
 const listMembers = vi.fn(async (): Promise<Member[]> => []);
@@ -35,14 +36,16 @@ const getMonitoring = vi.fn(async () => ({
   sessions: [] as MonSessionView[],
   machines: [],
 }));
-const listOutsourceWorkers = vi.fn(async (): Promise<OutsourceWorkerView[]> => []);
+const outsourceOnRoster = vi.fn(async (): Promise<OutsourceWorkerView[]> => []);
 
 vi.mock("../api", () => ({
   api: {
-    listMembers: () => listMembers(),
+    listMembers: async () => [
+      ...(await listMembers()),
+      ...(await outsourceOnRoster()).map(outsourceRow),
+    ],
     listMachines: () => Promise.resolve([]),
     getMonitoring: () => getMonitoring(),
-    listOutsourceWorkers: () => listOutsourceWorkers(),
     listTasks: () => Promise.resolve([]),
     listTaskTypes: () => Promise.resolve([]),
     getServerSettings: () => Promise.resolve({ outsourceMaxParallel: 0 }),
@@ -106,7 +109,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   beforeEach(() => {
     listMembers.mockResolvedValue([]);
     getMonitoring.mockResolvedValue({ accounts: [], sessions: [], machines: [] });
-    listOutsourceWorkers.mockResolvedValue([]);
+    outsourceOnRoster.mockResolvedValue([]);
     clearLocale();
     // Routing rides on the real window.location.hash (lib/hashRoute.ts) — reset
     // it so a route left by a previous test cannot leak into the next.
@@ -114,7 +117,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("lists an outsource worker with its codename, task context and runtime columns", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker()]);
+    outsourceOnRoster.mockResolvedValue([worker()]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       machines: [],
@@ -180,7 +183,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("shows an honest dash for every column the worker never reported", async () => {
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({
         id: "ow-2",
         codename: "O-9",
@@ -207,7 +210,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
 
   it("in English names an untitled task by its built-in type in English, ahead of the task number", async () => {
     useEnglishLocale();
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({
         taskTitle: "",
         taskTypeKey: "builtin-role-design",
@@ -228,7 +231,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
       sessions: [session()],
       machines: [],
     });
-    listOutsourceWorkers.mockResolvedValue([worker(), worker({ id: "ow-2", codename: "O-9" })]);
+    outsourceOnRoster.mockResolvedValue([worker(), worker({ id: "ow-2", codename: "O-9" })]);
     renderMonitor();
 
     // both outsource rows present
@@ -256,7 +259,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
         activity: busy,
       },
     ] as unknown as Member[]);
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({
         presence: "online",
         avatarUrl: "/a/o7",
@@ -274,7 +277,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("draws each outsource row's presence dot on the avatar corner, offline when unreported, never on the task line", async () => {
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ presence: "waking" }),
       worker({ id: "ow-2", codename: "O-9", presence: undefined }),
     ]);
@@ -302,7 +305,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   // of silently falling back to the configured value (the old bug's shape).
 
   it("shows the worker's REPORTED effort, not the effort it was configured with", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker({ effort: "high" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ effort: "high" })]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       machines: [],
@@ -324,7 +327,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("leaves the effort blank when the worker never reported one, even though it is configured", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker({ effort: "high" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ effort: "high" })]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       machines: [],
@@ -344,7 +347,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   // took it, so these two pin the blank as the WANTED outcome.
 
   it("shows the OBSERVED machine and account, not the ones the worker DTO carries", async () => {
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ machine: "dispatch-target", account: "dto@example.test" }),
     ]);
     getMonitoring.mockResolvedValue({
@@ -368,7 +371,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("dashes 機器/帳號 for a worker that was dispatched but has not reported yet", async () => {
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ machine: "dispatch-target", account: "dto@example.test" }),
     ]);
     getMonitoring.mockResolvedValue({ accounts: [], machines: [], sessions: [] });
@@ -384,7 +387,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("dashes 機器/帳號 when the session is live but reported neither", async () => {
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ machine: "dispatch-target", account: "dto@example.test" }),
     ]);
     getMonitoring.mockResolvedValue({
@@ -403,7 +406,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("dashes the worker's telemetry columns when it has no session row at all", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker({ effort: "high" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ effort: "high" })]);
     getMonitoring.mockResolvedValue({ accounts: [], machines: [], sessions: [] });
     renderMonitor();
 
@@ -421,7 +424,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   // (#office/worker/<id>) — a real destination, not an invented one, and not a
   // separate avatar hit-target (that option was shown to the owner and declined).
   it("clicking the outsource row navigates to that worker's office detail route", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker()]);
+    outsourceOnRoster.mockResolvedValue([worker()]);
     renderMonitor();
 
     const row = await screen.findByTestId("mon-outsource-row");
@@ -431,7 +434,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
   });
 
   it("navigates on Enter and Space for keyboard parity with the member row", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker()]);
+    outsourceOnRoster.mockResolvedValue([worker()]);
     renderMonitor();
 
     const row = await screen.findByTestId("mon-outsource-row");
@@ -459,7 +462,7 @@ describe("MonitorPage AI Sessions — outsource workers", () => {
     listMembers.mockResolvedValue([
       { id: "mem-eva", name: "Eva", role: "engineer", status: "online" } as Member,
     ]);
-    listOutsourceWorkers.mockResolvedValue([worker()]);
+    outsourceOnRoster.mockResolvedValue([worker()]);
     renderMonitor();
 
     await screen.findByTestId("mon-outsource-row");
@@ -483,7 +486,7 @@ describe("MonitorPage AI Sessions — missing-effort guard", () => {
   beforeEach(() => {
     listMembers.mockResolvedValue([]);
     getMonitoring.mockResolvedValue({ accounts: [], sessions: [], machines: [] });
-    listOutsourceWorkers.mockResolvedValue([]);
+    outsourceOnRoster.mockResolvedValue([]);
     window.location.hash = "";
   });
 
@@ -534,7 +537,7 @@ describe("MonitorPage AI Sessions — missing-effort guard", () => {
   });
 
   it("marks an outsource row that is reporting telemetry but sent no effort", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker({ effort: "high" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ effort: "high" })]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       machines: [],
@@ -549,7 +552,7 @@ describe("MonitorPage AI Sessions — missing-effort guard", () => {
   });
 
   it("leaves an outsource row with no session row at all unmarked", async () => {
-    listOutsourceWorkers.mockResolvedValue([worker({ effort: "high" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ effort: "high" })]);
     getMonitoring.mockResolvedValue({ accounts: [], machines: [], sessions: [] });
     renderMonitor();
 

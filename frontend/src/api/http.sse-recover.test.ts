@@ -24,8 +24,9 @@
 // MEASURED MUTANTS — every guard below was made to fail on purpose, and each one
 // is re-runnable by hand: apply the edit to api/http.ts, run this file, put it
 // back. Re-measured 2026-08-27 after independent review round 3, and extended
-// 2026-08-31 after round 4 (M3 split into M3/M3b, M14 and R1b added); 25
-// caught, plus 2 equivalent mutants documented below rather than falsely
+// 2026-08-31 after round 4 (M3 split into M3/M3b, M14 and R1b added). M2, M2b
+// and N3 are gone with the rule they broke: whether an open resyncs is decided in
+// api/firstStreamOpen.ts now. 22 caught, plus 2 equivalent mutants documented below rather than falsely
 // pinned.
 //
 // ⚠️ THREE ROUND-4 FIXES CARRY NO MUTANT, and saying so is part of the record:
@@ -61,13 +62,11 @@
 //   #    the edit                                              reds  the assertion that names it
 //   ---  ----------------------------------------------------  ----  ---------------------------
 //   M1   delete the whole `es.onerror = …` handler (THE BUG)     13   "a permanently CLOSED stream is REBUILT"
-//   M2   `if (opened || sseGapPending)` → `if (opened)`           4   "the rebuilt connection's FIRST open fans a FULL resync"
-//   M2b  delete `sseGapPending = true` in the CLOSED branch       4   "a NEW subscriber mounting during the outage…"
 //   M3   `… === 401 || … === 403` → `if (status === 401)`         1   "403 STOPS the retry loop too…"
 //   M3b  `… === 401 || … === 403` → `if (status === 403)`         1   "401 STOPS the retry loop…"
 //   M4   `if (es.readyState !== 2 …)` → `if (false)`              1   "a TRANSIENT error … does NOT tear the connection down"
 //   M5   `const idx = Math.min(sseRetryAttempt, …)` → `= 0`       1   "repeated failures BACK OFF"
-//   M6   drop `&& sseVisibilityHandler === null`                  1   "rebuilding does NOT stack a second foreground listener"
+//   M6   drop `if (sseReturnListening …) return`                   1   "rebuilding does NOT stack a second foreground listener"
 //   M7   restore `&& sseSource` on the last-unsubscribe teardown  1   "the LAST unsubscribe during the retry window…"
 //   M10  delete `ctrl.abort()` in the probe                       1   "the probe ABORTS the stream it opened"
 //   M11  delete the `if (sseSource !== es) return` stale guard    1   "a handler from a connection we already replaced is IGNORED"
@@ -75,7 +74,6 @@
 //   M13  neuter the probe deadline (`setTimeout(() => {}, …)`)    1   "a probe that never answers is ENDED by its deadline"
 //   N1   drop the try/catch inside `resyncAll`'s fan               1   "one subscriber throwing SYNCHRONOUSLY…"
 //   N1b  drop the try/catch inside the live delta fan              1   "a throwing subscriber does not stop an ordinary delta…"
-//   N3   delete `sseGapPending = false` (never clear the debt)     2   "the debt is discharged ONCE…"
 //   N6   `SSE_PROBE_TIMEOUT_MS` 8000 → 600000                      1   "the probe deadline is BOUNDED, not merely present"
 //   M14  delete `handleUnauthorized()` in ensureSseSource's           1   "the second door reaches the SAME conclusion…"
 //        decline arm (leave only `setSseState("unauthorized")`)
@@ -308,6 +306,99 @@ const latest = () => FakeEventSource.instances[FakeEventSource.instances.length 
 const sseSourceIsAlive = (es: FakeEventSource) =>
   !es.closed && latest() === es;
 
+describe("httpApi · returning to the page", () => {
+  const setVisible = (visible: boolean) =>
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: visible ? "visible" : "hidden",
+    });
+  const leave = () => {
+    window.dispatchEvent(new Event("blur"));
+    setVisible(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const comeBack = () => {
+    setVisible(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  };
+  const SILENCE_MS = 21_000;
+
+  let seen: string[];
+  let off: () => void;
+  let es: FakeEventSource;
+  beforeEach(() => {
+    setVisible(true);
+    seen = [];
+    off = httpApi.subscribeEvents((t) => seen.push(t));
+    es = latest();
+    es.open();
+    seen.length = 0;
+  });
+  afterEach(() => {
+    off();
+    setVisible(true);
+  });
+
+  it("a stream that kept its heartbeat → no resync", () => {
+    leave();
+    vi.advanceTimersByTime(15_000);
+    es.heartbeat();
+    vi.advanceTimersByTime(15_000);
+    es.heartbeat();
+    comeBack();
+    expect(seen).toEqual([]);
+  });
+
+  it("a stream silent for longer than its heartbeat allows → one resync for visibilitychange and focus together", () => {
+    leave();
+    vi.advanceTimersByTime(SILENCE_MS);
+    comeBack();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+    es.heartbeat();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+  });
+
+  it("heartbeats that queued up arrive while the page is still hidden → the resync waits for the return, and runs once", () => {
+    leave();
+    vi.advanceTimersByTime(SILENCE_MS);
+    es.heartbeat();
+    es.heartbeat();
+    expect(seen).toEqual([]);
+    comeBack();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+  });
+
+  it("data after a silence on a page that stayed visible → a resync at once, then the event itself", () => {
+    vi.advanceTimersByTime(SILENCE_MS);
+    es.emit({ topic: "chat" });
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS, "chat"]);
+  });
+
+  it("a clock set back while the page was away → a resync, since the silence cannot be measured", () => {
+    leave();
+    vi.setSystemTime(Date.now() - 3_600_000);
+    comeBack();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+  });
+
+  it("the stream is down → one resync per return, and another when it opens again", () => {
+    es.transientError();
+    leave();
+    comeBack();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+    leave();
+    comeBack();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS, ...SSE_RESYNC_TOPICS]);
+    seen.length = 0;
+    es.open();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+    leave();
+    comeBack();
+    expect(seen).toEqual([...SSE_RESYNC_TOPICS]);
+  });
+});
+
 describe("httpApi · SSE downlink recovery from a PERMANENT failure", () => {
   it("a permanently CLOSED stream is REBUILT — the old code left the corpse in place and never reconnected", async () => {
     const off = httpApi.subscribeEvents(() => {});
@@ -331,8 +422,7 @@ describe("httpApi · SSE downlink recovery from a PERMANENT failure", () => {
     const seen: string[] = [];
     const off = httpApi.subscribeEvents((t) => seen.push(t));
     FakeEventSource.instances[0].open();
-    // First open of a FRESH connection: no resync (every hook fetched on mount).
-    expect(seen).toEqual([]);
+    seen.length = 0;
 
     FakeEventSource.instances[0].permanentError();
     await runRetry();
@@ -354,6 +444,7 @@ describe("httpApi · SSE downlink recovery from a PERMANENT failure", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     const stalled = FakeEventSource.instances[0];
     act(() => stalled.open());
+    await act(() => vi.advanceTimersByTimeAsync(0));
     expect(hookApi.listMembers).toHaveBeenCalled();
     expect(hookApi.listChat).toHaveBeenCalled();
     hookApi.listMembers.mockClear();
@@ -385,6 +476,8 @@ describe("httpApi · SSE downlink recovery from a PERMANENT failure", () => {
     await act(() => vi.advanceTimersByTimeAsync(0));
     const es = FakeEventSource.instances[0];
     act(() => es.open());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    seen.length = 0;
     hookApi.listMembers.mockClear();
     hookApi.listChat.mockClear();
 
@@ -710,6 +803,8 @@ describe("httpApi · SSE downlink recovery from a PERMANENT failure", () => {
     FakeEventSource.instances[0].permanentError();
     await runRetry();
     latest().open();
+    // A dropped stream: what a return to the page resyncs for.
+    latest().transientError();
     seen.length = 0;
 
     Object.defineProperty(document, "visibilityState", {
@@ -743,6 +838,7 @@ describe("httpApi · the doors OTHER than the retry timer (a rebuild nobody rout
     const seen: string[] = [];
     const offA = httpApi.subscribeEvents((t) => seen.push(t));
     FakeEventSource.instances[0].open();
+    seen.length = 0;
     FakeEventSource.instances[0].permanentError();
     expect(FakeEventSource.instances).toHaveLength(1);
 
@@ -759,46 +855,6 @@ describe("httpApi · the doors OTHER than the retry timer (a rebuild nobody rout
       ).toEqual([...SSE_RESYNC_TOPICS]);
     offA();
     offB();
-  });
-
-  it("the debt is discharged ONCE: a LATER connection that owes nothing does not fan a resync", async () => {
-    // 🔴 THIS TEST USED TO BE A LIE, and the shape of the lie is worth keeping
-    // written down because it is the same one the owner caught elsewhere today:
-    // it LOOKED like it guarded "the debt gets cleared", and it guarded nothing.
-    // The old version added a second subscriber while the stream was already
-    // healthy — so `ensureSseSource` early-returned, NO second connection was
-    // ever built, NO second open ever happened, and the clearing line was never
-    // on the path under test. Measured: deleting `sseGapPending = false`
-    // outright left all 35 tests green.
-    //
-    // To reach the line at all the test has to get a connection to OPEN while
-    // carrying no debt, which means tearing the downlink all the way down
-    // (last unsubscribe) and building a fresh one.
-    const seen: string[] = [];
-    const off = httpApi.subscribeEvents((t) => seen.push(t));
-    FakeEventSource.instances[0].open();
-    FakeEventSource.instances[0].permanentError();
-    await runRetry();
-    latest().open(); // the rebuilt connection PAYS the debt
-    expect(seen, "the outage's debt is paid on the rebuilt connection").toEqual([
-      ...SSE_RESYNC_TOPICS,
-    ]);
-
-    off(); // last subscriber leaves → the whole downlink is torn down
-    seen.length = 0;
-
-    // A fresh session on a healthy station: every hook refetches on mount, so
-    // this connection owes nothing and must fan NOTHING. If the debt were never
-    // cleared, one permanent failure would condemn the rest of the session to a
-    // full 13-topic resync on every connection it ever opens.
-    const off2 = httpApi.subscribeEvents((t) => seen.push(t));
-    expect(FakeEventSource.instances, "a genuinely new connection").toHaveLength(3);
-    latest().open();
-    expect(
-      seen,
-      "a first open with no outage behind it must not resync",
-    ).toEqual([]);
-    off2();
   });
 
   it("one subscriber throwing SYNCHRONOUSLY must not take down the resync, the other subscribers, or the state machine", async () => {
@@ -818,6 +874,7 @@ describe("httpApi · the doors OTHER than the retry timer (a rebuild nobody rout
     const seen: string[] = [];
     const offGood = httpApi.subscribeEvents((t) => seen.push(t));
     FakeEventSource.instances[0].open();
+    seen.length = 0;
     FakeEventSource.instances[0].permanentError();
     await runRetry();
     latest().open();
@@ -830,16 +887,8 @@ describe("httpApi · the doors OTHER than the retry timer (a rebuild nobody rout
       sseConnectionState(),
       "the stream is open and delivering — saying otherwise is the banner lying",
     ).toBe("live");
-
-    // And the bookkeeping that runs after the fan is still reachable: the debt
-    // was cleared, so the NEXT connection with nothing owed fans nothing.
     offBad();
     offGood();
-    seen.length = 0;
-    const off3 = httpApi.subscribeEvents((t) => seen.push(t));
-    latest().open();
-    expect(seen, "the debt was cleared despite the throw").toEqual([]);
-    off3();
   });
 
   it("a throwing subscriber does not stop an ordinary delta reaching the others either", () => {
@@ -849,6 +898,7 @@ describe("httpApi · the doors OTHER than the retry timer (a rebuild nobody rout
     const seen: string[] = [];
     const offGood = httpApi.subscribeEvents((t) => seen.push(t));
     FakeEventSource.instances[0].open();
+    seen.length = 0;
 
     FakeEventSource.instances[0].emit({ topic: "chat" });
 

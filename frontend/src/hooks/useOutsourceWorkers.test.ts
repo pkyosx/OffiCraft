@@ -18,27 +18,29 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 import type { OutsourceWorkerView, SseDelta } from "../api/adapter";
 import { deferred } from "../test/deferred";
+import { outsourceRow } from "../test/outsourceRow";
 
 const h = vi.hoisted(() => ({
-  listOutsourceWorkers: vi.fn<() => Promise<unknown[]>>(),
-  getOutsourceWorker: vi.fn<(id: string) => Promise<unknown>>(),
+  listWorkers: vi.fn<() => Promise<OutsourceWorkerView[]>>(),
+  getWorker: vi.fn<(id: string) => Promise<OutsourceWorkerView>>(),
   listTasks: vi.fn<() => Promise<unknown[]>>(),
   listTaskTypes: vi.fn<() => Promise<unknown[]>>(),
   getServerSettings: vi.fn(async () => ({ outsourceMaxParallel: 3 })),
-  sseHandler: null as ((topic: string, delta?: SseDelta) => void) | null,
+  sseHandlers: [] as ((topic: string, delta?: SseDelta) => void)[],
 }));
 
 vi.mock("../api", () => ({
   api: {
-    listOutsourceWorkers: h.listOutsourceWorkers,
-    getOutsourceWorker: h.getOutsourceWorker,
+    listMembers: async () => (await h.listWorkers()).map(outsourceRow),
+    getMember: async (id: string) => outsourceRow(await h.getWorker(id)),
     listTasks: h.listTasks,
     listTaskTypes: h.listTaskTypes,
     getServerSettings: h.getServerSettings,
+    patchServerSettings: async (patch: { outsourceMaxParallel: number }) => patch,
     subscribeEvents: (cb: (topic: string, delta?: SseDelta) => void) => {
-      h.sseHandler = cb;
+      h.sseHandlers.push(cb);
       return () => {
-        h.sseHandler = null;
+        h.sseHandlers = h.sseHandlers.filter((x) => x !== cb);
       };
     },
   },
@@ -58,16 +60,17 @@ function worker(over: Partial<OutsourceWorkerView>): OutsourceWorkerView {
 }
 
 beforeEach(() => {
-  h.listOutsourceWorkers.mockReset().mockResolvedValue([]);
-  h.getOutsourceWorker.mockReset();
+  h.listWorkers.mockReset().mockResolvedValue([]);
+  h.getWorker.mockReset();
   h.listTasks.mockReset().mockResolvedValue([]);
   h.listTaskTypes.mockReset().mockResolvedValue([]);
-  h.sseHandler = null;
+  h.sseHandlers = [];
+  h.getServerSettings.mockReset().mockResolvedValue({ outsourceMaxParallel: 3 });
 });
 
 function emit(topic: string) {
   act(() => {
-    h.sseHandler?.(topic);
+    for (const cb of [...h.sseHandlers]) cb(topic);
   });
 }
 
@@ -75,7 +78,7 @@ describe("useOutsourceWorkers (T-a3e4)", () => {
   it("mount pulls the workers list ONLY — no task list, no manuals list", async () => {
     renderHook(() => useOutsourceWorkers());
     await waitFor(() =>
-      expect(h.listOutsourceWorkers).toHaveBeenCalledTimes(1)
+      expect(h.listWorkers).toHaveBeenCalledTimes(1)
     );
     // MUTANT: put `api.listTasks()` back into refetch → red. On e7120c5 both of
     // these were 1, so this assertion is NOT true of the code being replaced.
@@ -83,10 +86,29 @@ describe("useOutsourceWorkers (T-a3e4)", () => {
     expect(h.listTaskTypes).not.toHaveBeenCalled();
   });
 
+  it("a task delta with no outsource row on the roster re-pulls nothing; a member delta still does", async () => {
+    renderHook(() => useOutsourceWorkers());
+    await waitFor(() => expect(h.listWorkers).toHaveBeenCalledTimes(1));
+    emit("task");
+    emit("task_manual");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 30));
+    });
+    expect(h.listWorkers).toHaveBeenCalledTimes(1);
+    // Assignment is a member event, and it brings the row in.
+    h.listWorkers.mockResolvedValue([worker({ taskTitle: "新任務" })]);
+    emit("member");
+    await waitFor(() => expect(h.listWorkers).toHaveBeenCalledTimes(2));
+    // Now a row carries task fields, so the next task delta is read.
+    emit("task");
+    await waitFor(() => expect(h.listWorkers).toHaveBeenCalledTimes(3));
+  });
+
   it("EVERY delta (task / worker / chat / chat_read) re-pulls just that list", async () => {
+    h.listWorkers.mockResolvedValue([worker({})]);
     renderHook(() => useOutsourceWorkers());
     await waitFor(() =>
-      expect(h.listOutsourceWorkers).toHaveBeenCalledTimes(1)
+      expect(h.listWorkers).toHaveBeenCalledTimes(1)
     );
     for (const [i, topic] of [
       "task",
@@ -96,7 +118,7 @@ describe("useOutsourceWorkers (T-a3e4)", () => {
     ].entries()) {
       emit(topic);
       await waitFor(() =>
-        expect(h.listOutsourceWorkers).toHaveBeenCalledTimes(i + 2)
+        expect(h.listWorkers).toHaveBeenCalledTimes(i + 2)
       );
     }
     // The task-list download that T-ec2c had to route around is not reachable
@@ -105,11 +127,36 @@ describe("useOutsourceWorkers (T-a3e4)", () => {
     expect(h.listTaskTypes).not.toHaveBeenCalled();
   });
 
+  it("the cap changed somewhere else → the new cap, with no roster read", async () => {
+    const { result } = renderHook(() => useOutsourceWorkers());
+    await waitFor(() => expect(result.current.maxParallel).toBe(3));
+    h.getServerSettings.mockResolvedValue({ outsourceMaxParallel: 8 });
+    emit("settings");
+    await waitFor(() => expect(result.current.maxParallel).toBe(8));
+    expect(h.listWorkers).toHaveBeenCalledTimes(1);
+  });
+
+  it("a settings read sent before this tab saved the cap, answered last of all → the saved cap stays", async () => {
+    const { result } = renderHook(() => useOutsourceWorkers());
+    await waitFor(() => expect(result.current.maxParallel).toBe(3));
+    const beforeSave = deferred<{ outsourceMaxParallel: number }>();
+    h.getServerSettings.mockReturnValueOnce(beforeSave.promise);
+    emit("settings");
+    await waitFor(() => expect(h.getServerSettings).toHaveBeenCalledTimes(2));
+
+    await act(() => result.current.saveMaxParallel(8));
+    h.getServerSettings.mockResolvedValue({ outsourceMaxParallel: 8 });
+    emit("settings");
+    await waitFor(() => expect(h.getServerSettings).toHaveBeenCalledTimes(3));
+    await act(async () => beforeSave.resolve({ outsourceMaxParallel: 3 }));
+    expect(result.current.maxParallel).toBe(8);
+  });
+
   it("orders rows by the WIRE task_created_ts, falling back to the mint stamp", async () => {
     // The other half of the contract: dropping the task-list fetch must not cost
     // the ordering. Newest bound task first; a worker whose task did not resolve
     // (task_created_ts 0) sorts on its own created_ts — honest, never fabricated.
-    h.listOutsourceWorkers.mockResolvedValue([
+    h.listWorkers.mockResolvedValue([
       worker({ id: "ow-old", taskCreatedTs: 1000, createdTs: 9999 }),
       worker({ id: "ow-unresolved", taskCreatedTs: 0, createdTs: 1500 }),
       worker({ id: "ow-new", taskCreatedTs: 2000, createdTs: 1 }),
@@ -124,7 +171,7 @@ describe("useOutsourceWorkers (T-a3e4)", () => {
   });
 
   it("keeps the row labels the panel renders — straight off the worker DTO", async () => {
-    h.listOutsourceWorkers.mockResolvedValue([
+    h.listWorkers.mockResolvedValue([
       worker({
         taskNo: "T-1111",
         taskTypeKey: "tm-review",
@@ -160,6 +207,7 @@ describe("useOutsourceWorkers read order", () => {
     ids: ["c-1", "ow-1", "owner"],
   };
   const workersChanged: SseDelta = { topic: "member", names: {}, ids: [] };
+  const resynced: SseDelta = { ...workersChanged, resync: true };
 
   async function settle(work: () => void): Promise<void> {
     await act(async () => {
@@ -170,10 +218,12 @@ describe("useOutsourceWorkers read order", () => {
     });
   }
   const emitDelta = (delta: SseDelta) =>
-    settle(() => h.sseHandler?.(delta.topic, delta));
+    settle(() => {
+      for (const cb of [...h.sseHandlers]) cb(delta.topic, delta);
+    });
 
   async function mounted(initial: OutsourceWorkerView[]) {
-    h.listOutsourceWorkers.mockResolvedValueOnce(initial);
+    h.listWorkers.mockResolvedValueOnce(initial);
     const view = renderHook(() => useOutsourceWorkers());
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     return view;
@@ -183,10 +233,10 @@ describe("useOutsourceWorkers read order", () => {
     const { result } = await mounted([row("ow-1", 3, 2), row("ow-2", 0, 1)]);
 
     const olderList = deferred<OutsourceWorkerView[]>();
-    h.listOutsourceWorkers.mockReturnValueOnce(olderList.promise);
+    h.listWorkers.mockReturnValueOnce(olderList.promise);
     await emitDelta(workersChanged);
 
-    h.getOutsourceWorker.mockResolvedValueOnce(row("ow-1", 0, 2));
+    h.getWorker.mockResolvedValueOnce(row("ow-1", 0, 2));
     await emitDelta(ownerReadW1);
 
     await settle(() =>
@@ -203,10 +253,10 @@ describe("useOutsourceWorkers read order", () => {
     const { result } = await mounted([row("ow-1", 3)]);
 
     const older = deferred<OutsourceWorkerView>();
-    h.getOutsourceWorker.mockReturnValueOnce(older.promise);
+    h.getWorker.mockReturnValueOnce(older.promise);
     await emitDelta(w1WroteToOwner);
 
-    h.getOutsourceWorker.mockResolvedValueOnce(row("ow-1", 0));
+    h.getWorker.mockResolvedValueOnce(row("ow-1", 0));
     await emitDelta(ownerReadW1);
 
     await settle(() => older.resolve(row("ow-1", 4)));
@@ -220,11 +270,11 @@ describe("useOutsourceWorkers read order", () => {
     const { result } = await mounted([row("ow-1", 3)]);
 
     const older = deferred<OutsourceWorkerView[]>();
-    h.listOutsourceWorkers.mockReturnValueOnce(older.promise);
+    h.listWorkers.mockReturnValueOnce(older.promise);
     await emitDelta(workersChanged);
 
-    h.listOutsourceWorkers.mockResolvedValueOnce([row("ow-1", 0)]);
-    await emitDelta(workersChanged);
+    h.listWorkers.mockResolvedValueOnce([row("ow-1", 0)]);
+    await emitDelta(resynced);
 
     await settle(() => older.resolve([row("ow-1", 3), row("ow-gone", 9)]));
 
@@ -239,11 +289,11 @@ describe("useOutsourceWorkers read order", () => {
       names: { id: "c-3", from: "ow-gone", to: "owner" },
       ids: ["c-3", "ow-gone", "owner"],
     });
-    expect(h.getOutsourceWorker).not.toHaveBeenCalled();
+    expect(h.getWorker).not.toHaveBeenCalled();
 
-    h.getOutsourceWorker.mockResolvedValueOnce(row("ow-1", 2));
+    h.getWorker.mockResolvedValueOnce(row("ow-1", 2));
     await emitDelta(w1WroteToOwner);
-    expect(h.getOutsourceWorker).toHaveBeenCalledWith("ow-1");
+    expect(h.getWorker).toHaveBeenCalledWith("ow-1");
     expect(rows(result.current.workers)).toEqual([
       { id: "ow-1", unreadCount: 2 },
     ]);
@@ -251,11 +301,11 @@ describe("useOutsourceWorkers read order", () => {
 
   it("the mount read landing after a newer event read is dropped", async () => {
     const mountRead = deferred<OutsourceWorkerView[]>();
-    h.listOutsourceWorkers.mockReturnValueOnce(mountRead.promise);
+    h.listWorkers.mockReturnValueOnce(mountRead.promise);
     const { result } = renderHook(() => useOutsourceWorkers());
 
-    h.listOutsourceWorkers.mockResolvedValueOnce([row("ow-1", 0)]);
-    await emitDelta(workersChanged);
+    h.listWorkers.mockResolvedValueOnce([row("ow-1", 0)]);
+    await emitDelta(resynced);
 
     await settle(() => mountRead.resolve([row("ow-1", 3)]));
 
@@ -265,23 +315,26 @@ describe("useOutsourceWorkers read order", () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it("a mount read failing after a newer event read landed raises no error; with nothing landed it does", async () => {
+  it("a mount read failing after a newer event read landed raises no error", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mountRead = deferred<OutsourceWorkerView[]>();
-    h.listOutsourceWorkers.mockReturnValueOnce(mountRead.promise);
+    h.listWorkers.mockReturnValueOnce(mountRead.promise);
     const landed = renderHook(() => useOutsourceWorkers());
 
-    h.listOutsourceWorkers.mockResolvedValueOnce([row("ow-1", 0)]);
-    await emitDelta(workersChanged);
+    h.listWorkers.mockResolvedValueOnce([row("ow-1", 0)]);
+    await emitDelta(resynced);
     await settle(() => mountRead.reject(new Error("network")));
 
     expect(landed.result.current.error).toBe(false);
     expect(rows(landed.result.current.workers)).toEqual([
       { id: "ow-1", unreadCount: 0 },
     ]);
-    landed.unmount();
+    warn.mockRestore();
+  });
 
-    h.listOutsourceWorkers.mockRejectedValueOnce(new Error("network"));
+  it("a mount read failing with nothing landed raises the error", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    h.listWorkers.mockRejectedValueOnce(new Error("network"));
     const failed = renderHook(() => useOutsourceWorkers());
     await waitFor(() => expect(failed.result.current.loading).toBe(false));
 
@@ -292,13 +345,13 @@ describe("useOutsourceWorkers read order", () => {
   it("in order, a new message raises the number and marking it read clears it", async () => {
     const { result } = await mounted([row("ow-1", 3)]);
 
-    h.getOutsourceWorker.mockResolvedValueOnce(row("ow-1", 4));
+    h.getWorker.mockResolvedValueOnce(row("ow-1", 4));
     await emitDelta(w1WroteToOwner);
     expect(rows(result.current.workers)).toEqual([
       { id: "ow-1", unreadCount: 4 },
     ]);
 
-    h.getOutsourceWorker.mockResolvedValueOnce(row("ow-1", 0));
+    h.getWorker.mockResolvedValueOnce(row("ow-1", 0));
     await emitDelta(ownerReadW1);
     expect(rows(result.current.workers)).toEqual([
       { id: "ow-1", unreadCount: 0 },

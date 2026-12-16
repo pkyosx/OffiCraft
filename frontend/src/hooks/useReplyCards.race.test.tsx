@@ -25,7 +25,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
-import type { ReplyCard } from "../api/adapter";
+import type { ReplyCard, SseDelta } from "../api/adapter";
 
 const h = vi.hoisted(() => ({
   listReplyCards: vi.fn<(status: string) => Promise<ReplyCard[]>>(),
@@ -34,7 +34,7 @@ const h = vi.hoisted(() => ({
   answerReplyCard: vi.fn(),
   expireReplyCard: vi.fn(),
   reanswerReplyCard: vi.fn(),
-  sseHandler: null as ((topic: string) => void) | null,
+  sseHandler: null as ((topic: string, delta?: SseDelta) => void) | null,
 }));
 
 vi.mock("../api", () => ({
@@ -45,7 +45,7 @@ vi.mock("../api", () => ({
     answerReplyCard: h.answerReplyCard,
     expireReplyCard: h.expireReplyCard,
     reanswerReplyCard: h.reanswerReplyCard,
-    subscribeEvents: (cb: (topic: string) => void) => {
+    subscribeEvents: (cb: (topic: string, delta?: SseDelta) => void) => {
       h.sseHandler = cb;
       return () => {
         h.sseHandler = null;
@@ -87,13 +87,14 @@ function deferred<T>() {
 // One probe renders BOTH the page's waiting list and the badge's count off the
 // shared provider, so a single DOM read compares the two sources.
 let snoozeFromProbe: ((id: string, untilTs: number | null) => Promise<void>) | null = null;
-let writesFromProbe: Pick<ReturnType<typeof useReplyCards>, "answer" | "expire" | "reanswer"> | null = null;
+let writesFromProbe: Pick<ReturnType<typeof useReplyCards>, "answer" | "expire" | "reanswer" | "loadHandled"> | null =
+  null;
 
 function Probe() {
-  const { waiting, snoozed, snooze, handledCount, handledLoaded, answer, expire, reanswer } = useReplyCards();
+  const { waiting, snoozed, snooze, handledCount, handledLoaded, answer, expire, reanswer, loadHandled } = useReplyCards();
   const badge = useReplyCardWaitingCount();
   snoozeFromProbe = snooze;
-  writesFromProbe = { answer, expire, reanswer };
+  writesFromProbe = { answer, expire, reanswer, loadHandled };
   return (
     <div>
       <span data-testid="list-ids">{waiting.map((c) => c.id).join(",")}</span>
@@ -163,6 +164,7 @@ describe("useReplyCards state race (T-e862)", () => {
     // Two more refetches fire (a resolve's fan-out + a peer's new card). R_early
     // is fired FIRST, R_late SECOND.
     emit("reply_card"); // R_early
+    await waitFor(() => expect(calls.length).toBe(2));
     emit("reply_card"); // R_late
     await waitFor(() => expect(calls.length).toBe(3));
 
@@ -424,5 +426,71 @@ describe("useReplyCards snooze", () => {
     emit("task");
     await waitFor(() => expect(h.listReplyCards).toHaveBeenCalledTimes(2));
     expect(h.listReplyCards).toHaveBeenLastCalledWith("waiting");
+  });
+});
+
+describe("useReplyCards task events", () => {
+  const about = (c: ReplyCard, taskId: string) => ({ ...c, task: { id: taskId } }) as ReplyCard;
+  const taskEdited = (id: string) => act(async () => h.sseHandler?.("task", { topic: "task", names: { id }, ids: [id] }));
+  const waitingReads = () => h.listReplyCards.mock.calls.filter(([status]) => status === "waiting").length;
+  const handledReads = () => h.listReplyCards.mock.calls.filter(([status]) => status === "answered").length;
+
+  async function mounted() {
+    h.listReplyCards.mockImplementation(async (status) => (status === "waiting" ? [about(card("A"), "T-1")] : []));
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("list-ids").textContent).toBe("A"));
+    expect(waitingReads()).toBe(1);
+  }
+
+  it("a task no listed card is about → no read; a listed card's task, or an event naming none → a read", async () => {
+    await mounted();
+    await taskEdited("T-2");
+    expect(waitingReads()).toBe(1);
+    await taskEdited("T-1");
+    expect(waitingReads()).toBe(2);
+    await act(async () => h.sseHandler?.("task", { topic: "task", names: {}, ids: [] }));
+    expect(waitingReads()).toBe(3);
+  });
+
+  it("the task of an already answered card, once those are listed → a read", async () => {
+    await mounted();
+    h.listReplyCards.mockImplementation(async (status) =>
+      status === "answered" ? [{ ...about(card("B"), "T-3"), status: "answered", answeredTs: 1 }] : [],
+    );
+    await act(async () => writesFromProbe!.loadHandled());
+    expect(handledReads()).toBe(1);
+    await taskEdited("T-2");
+    expect(handledReads()).toBe(1);
+    await taskEdited("T-3");
+    expect(handledReads()).toBe(2);
+  });
+
+  it("while the list is being read, any task's event → a read, since the answer may name it", async () => {
+    await mounted();
+    const slow = deferred<ReplyCard[]>();
+    h.listReplyCards.mockReturnValueOnce(slow.promise);
+    emit("reply_card");
+    await waitFor(() => expect(waitingReads()).toBe(2));
+    await taskEdited("T-2");
+    expect(waitingReads()).toBe(3);
+  });
+
+  it("after a read that failed, any task's event → a read", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await mounted();
+    h.listReplyCards.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => h.sseHandler?.("reply_card"));
+    expect(waitingReads()).toBe(2);
+    await taskEdited("T-2");
+    expect(waitingReads()).toBe(3);
+    vi.mocked(console.warn).mockRestore();
+  });
+
+  it("one resync, which fans both topics → one read", async () => {
+    await mounted();
+    await act(async () => {
+      for (const topic of ["reply_card", "task"]) h.sseHandler?.(topic, { topic, names: {}, ids: [], resync: true });
+    });
+    expect(waitingReads()).toBe(2);
   });
 });

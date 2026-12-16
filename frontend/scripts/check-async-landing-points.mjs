@@ -233,9 +233,9 @@ const REGISTRY = [
   {
     file: "components/ChatReplyCard.tsx",
     kind: ".then/.catch/.finally",
-    count: 3,
+    count: 4,
     verdict:
-      "the same three calls' arms plus the task-delta re-read (a refetch of this card only); keyed row, unmounted by the switch",
+      "the same three calls' arms plus the task-delta re-read (a refetch of this card only); keyed row, unmounted by the switch. The fourth only swallows the rejection of the same read when a return to the page sends it again; it commits nothing",
   },
   {
     file: "components/ChatReplyCard.tsx",
@@ -361,12 +361,6 @@ const REGISTRY = [
   },
   {
     file: "hooks/useChat.ts",
-    kind: "addEventListener",
-    count: 2,
-    verdict: "focus / visibilitychange; removed in the same effect's cleanup",
-  },
-  {
-    file: "hooks/useChat.ts",
     kind: "subscribe",
     count: 1,
     verdict: "the SSE delta sink; unsubscribed in the same cleanup",
@@ -433,9 +427,9 @@ const REGISTRY = [
   {
     file: "components/ChatGalleryPanel.tsx",
     kind: ".then/.catch/.finally",
-    count: 2,
+    count: 1,
     verdict:
-      "gallery fetch; `alive` + deps [member.id], and the panel dies with the room",
+      "gallery fetch, landed through `failedReads.land`; `alive` + deps [member.id], and the panel dies with the room",
   },
   {
     file: "components/ChatSelectionReply.tsx",
@@ -474,9 +468,9 @@ const REGISTRY = [
   {
     file: "hooks/useDueSoonLeadMinutes.ts",
     kind: ".then/.catch/.finally",
-    count: 2,
+    count: 1,
     verdict:
-      "the workspace's due-soon lead read for a chat card's task box; `alive` guards the write and the value is the workspace's, the same in every room",
+      "the workspace's due-soon lead read for a chat card's task box, landed through `failedReads.land`; `alive` guards the write and the value is the workspace's, the same in every room",
   },
   {
     file: "hooks/useDueSoonLeadMinutes.ts",
@@ -751,9 +745,9 @@ const REGISTRY = [
   {
     file: "hooks/useReplyCards.tsx",
     kind: ".then/.catch/.finally",
-    count: 5,
+    count: 7,
     verdict:
-      "the 請示卡 waiting/handled lists; mounted once app-wide (AuthGate) and read through a provider, so a landing writes the one global snapshot, never one room's value into another. The chat surface only reads it (the inline tag's 已延後). Refetches commit only while their generation ticket is the latest (waitingGenRef/handledGenRef); the initial-load landing is gated by `alive`",
+      "the 請示卡 waiting/handled lists; mounted once app-wide (AuthGate) and read through a provider, so a landing writes the one global snapshot, never one room's value into another. The chat surface only reads it (the inline tag's 已延後). Refetches commit only while their generation ticket is the latest (waitingGenRef/handledGenRef); the initial-load landing is gated by `alive`. Two only swallow the rejection of those same refetches when a return to the page sends them again",
   },
   {
     file: "hooks/useReplyCards.tsx",
@@ -806,30 +800,44 @@ const REGISTRY = [
   {
     file: "hooks/useSuggestedReplies.ts",
     kind: ".then/.catch/.finally",
-    count: 4,
-    verdict:
-      "the owner's 建議回覆; global, not per conversation. FOUR lists (請示卡 / 任務 / 傳承 / 聊天室) behind ONE loader: the hook picks by a constant argument fixed at the call site, so a landing writes the same value a new mount would write, whichever box it belongs to. useSuggestedRepliesChat has its own landing, which also takes the re-read it starts on a `settings` delta; what lands is still the one global list, so it cannot carry one room's value into another. The `alive` latches keep React quiet about a setState after unmount",
-  },
-  {
-    file: "hooks/useWorkerCodenames.ts",
-    kind: ".then/.catch/.finally",
     count: 3,
     verdict:
-      "module-level cache keyed by globally-unique `ow-` ids; setTick only asks for a repaint. Two of the four are the T-196 current-task refresh: a worker id names the same worker in every room, so a landing writes the value the new mount would write anyway — there is no room for it to land in the wrong one. The refresh keeps its own `alive` latch (setState after unmount only) and clears its in-flight latch BEFORE that check, so a round that finishes after the page is gone cannot wedge the next one",
+      "the owner's 建議回覆; global, not per conversation. FOUR lists (請示卡 / 任務 / 傳承 / 聊天室) behind ONE loader: the hook picks by a constant argument fixed at the call site, so a landing writes the same value a new mount would write, whichever box it belongs to. useSuggestedRepliesChat has its own landing (`failedReads.land`), which also takes the re-read it starts on a `settings` delta; what lands is still the one global list, so it cannot carry one room's value into another. The `alive` latches keep React quiet about a setState after unmount",
   },
   {
-    file: "hooks/useWorkerCodenames.ts",
+    file: "hooks/unlistedMembers.ts",
+    kind: ".then/.catch/.finally",
+    count: 2,
+    verdict:
+      "the one read per member who is off the roster, into a module cache keyed by member id. An id names the same member in every room, so a late landing writes what a fresh mount would write anyway; one from a previous session is dropped (`session`), and one sent before the member left the list does not replace the marked row (`outdated`)",
+  },
+  {
+    file: "hooks/unlistedMembers.ts",
+    kind: "addEventListener",
+    count: 2,
+    verdict:
+      "sign-in and session expiry, for the life of the page: both only forget that cache",
+  },
+  {
+    file: "hooks/sharedRoster.ts",
     kind: "await",
     count: 1,
     verdict:
-      "the T-196 refresh round, awaiting its per-id reads inside a do/while that runs one more pass when a burst overtook it. Landings go to the same globally-keyed cache — a worker id names the same worker in every room — so a late landing writes what a fresh mount would write anyway. The round clears its in-flight latch before it can recurse, and `notifyAll` runs whether or not THIS hook is still mounted, because the other consumers of that cache are the ones holding the row it just replaced",
+      "readRow: one member's row into the one shared roster, by member id. A landing from a previous session is dropped (`mine !== order`), and `order` keeps a newer row over an older answer",
   },
   {
-    file: "hooks/useWorkerCodenames.ts",
+    file: "hooks/sharedRoster.ts",
     kind: "subscribe",
     count: 1,
     verdict:
-      "the T-196 current-task accessor's SSE subscription: it re-reads only the `ow-` ids its own caller asked for, into the same globally-keyed cache, and unsubscribes on unmount — nothing it writes is per conversation",
+      "the shared roster's one SSE sink, held for the signed-in session rather than by any room; it only marks what changed and starts reads whose answers are ordered",
+  },
+  {
+    file: "hooks/sessionStore.ts",
+    kind: "addEventListener",
+    count: 3,
+    verdict:
+      "sign-in, session expiry and sign-out, for the life of the page: each only drops the session's shared values (sign-in also re-reads them for the mounted views)",
   },
   {
     file: "lib/deltaSink.ts",
@@ -885,11 +893,32 @@ const REGISTRY = [
       "`attachmentShareLinkUrl` and `diffShareLinkUrl` each await the server's mint and absolutize it; both RETURN or throw, hold no React state or module table, so a resolve after the screen moved on can only hand a value back to a caller that is itself registered here (useShareHref, ShareLinkButton)",
   },
   {
+    file: "lib/failedReads.ts",
+    kind: ".then/.catch/.finally",
+    count: 2,
+    verdict:
+      "the first notes whether a read failed, per watch; it commits no data, and a watch whose view is gone records nothing (`stopped`). The second (`land`) hands an answer to its caller's own callback only when no later read of the same watch has answered; whether the screen moved on is that callback's question (`alive`, or the keyed mount), answered in the caller's row",
+  },
+  {
+    file: "lib/freshRead.ts",
+    kind: ".then/.catch/.finally",
+    count: 3,
+    verdict:
+      "the one read loop behind the roster and the open-task counts; both are global, not per conversation. An answer from a previous session is dropped (`epoch`), and one older than the answer already held is not handed on (`order > landed`). Another only passes the request's outcome to that same landing. The third starts the limit on an unanswered request once it may be sent; it commits nothing, and starts nothing for a request already answered (`settled`)",
+  },
+  {
+    file: "lib/freshRead.ts",
+    kind: "setTimeout/setInterval",
+    count: 2,
+    verdict:
+      "one sends the read that spaced changes waited for, and commits nothing itself; `reset` clears it with the session. The other is the limit on one unanswered request: it sends that read again or reports it failed, does nothing for a previous session (`epoch`) or a request already superseded, and is cleared by the answer",
+  },
+  {
     file: "lib/sharedSnapshot.ts",
     kind: ".then/.catch/.finally",
-    count: 1,
+    count: 2,
     verdict:
-      "single-flight settings snapshot; global generation, not per conversation",
+      "single-flight settings snapshot; global generation, not per conversation. The second is the microtask a refresh waits for, which commits nothing",
   },
 ];
 
@@ -1077,9 +1106,21 @@ const MODULE_STATE = [
   },
   {
     file: "api/http.ts",
-    name: "sseVisibilityHandler",
+    name: "sseLastResyncAt",
     verdict:
-      "the one visibilitychange listener paired with that connection, kept so it can be removed again; global",
+      "when the last resync of that connection ran; a timestamp, no room's value",
+  },
+  {
+    file: "api/http.ts",
+    name: "ssePageLeft",
+    verdict:
+      "whether the page was left since the last return; about the window, not any room",
+  },
+  {
+    file: "api/http.ts",
+    name: "sseReturnListening",
+    verdict:
+      "whether the page-return listeners are attached; global",
   },
   {
     file: "api/http.ts",
@@ -1109,7 +1150,7 @@ const MODULE_STATE = [
     file: "api/http.ts",
     name: "sseGapPending",
     verdict:
-      "one boolean saying a resync is owed after a dropped connection; it triggers a refetch in every mounted hook rather than carrying data itself",
+      "one boolean saying a resync is owed after a silence the page was hidden for; it triggers a refetch in every mounted hook rather than carrying data itself",
   },
   {
     file: "api/http.ts",
@@ -1142,22 +1183,58 @@ const MODULE_STATE = [
       "the one empty list handed to a caller with no peer, so `useSyncExternalStore` sees a stable snapshot; never written to, and a peerless composer has no room to leak into",
   },
   {
-    file: "hooks/useWorkerCodenames.ts",
+    file: "hooks/unlistedMembers.ts",
     name: "cache",
     verdict:
-      "keyed by the globally-unique `ow-` worker id, which names one worker in every room alike",
+      "keyed by member id, which names one member in every room alike; forgotten with the session",
   },
   {
-    file: "hooks/useWorkerCodenames.ts",
+    file: "hooks/unlistedMembers.ts",
+    name: "outdated",
+    verdict:
+      "the same ids, marked to be read again; not per conversation",
+  },
+  {
+    file: "hooks/unlistedMembers.ts",
+    name: "retryAfterNextList",
+    verdict:
+      "the same ids, whose re-read failed; not per conversation",
+  },
+  {
+    file: "hooks/unlistedMembers.ts",
     name: "inflight",
     verdict:
-      "the same `ow-` ids, de-duplicating requests; not per conversation",
+      "the same ids, de-duplicating requests; not per conversation",
   },
   {
-    file: "hooks/useWorkerCodenames.ts",
+    file: "hooks/unlistedMembers.ts",
+    name: "failedReads",
+    verdict:
+      "the same ids, each with the watch over its read; it holds no row",
+  },
+  {
+    file: "hooks/unlistedMembers.ts",
     name: "listeners",
     verdict:
-      "repaint callbacks for that global cache; each unsubscribes on unmount",
+      "repaint callbacks for that cache, by id; each unsubscribes on unmount",
+  },
+  {
+    file: "hooks/unlistedMembers.ts",
+    name: "session",
+    verdict:
+      "a counter that retires reads of a previous session",
+  },
+  {
+    file: "hooks/sharedRoster.ts",
+    name: "order",
+    verdict:
+      "the read order of the one shared roster, by member id; replaced with the session",
+  },
+  {
+    file: "hooks/sharedRoster.ts",
+    name: "workersOf",
+    verdict:
+      "a WeakMap from a roster array to its sorted outsource rows; derived, and the same in every room",
   },
   {
     file: "components/Markdown.tsx",
@@ -1227,6 +1304,36 @@ const MODULE_STATE = [
     name: "listening",
     verdict:
       "one boolean saying whether the shared keydown listener is attached; layers deregister on unmount",
+  },
+  {
+    file: "api/firstStreamOpen.ts",
+    name: "state",
+    verdict:
+      "where the session's one event stream stands; connection-wide, names no room",
+  },
+  {
+    file: "api/firstStreamOpen.ts",
+    name: "mayHaveMissed",
+    verdict:
+      "whether the next open re-reads everything; connection-wide, and a needless true costs one round of requests",
+  },
+  {
+    file: "api/firstStreamOpen.ts",
+    name: "released",
+    verdict:
+      "resolvers of reads held while the first stream opens; each lets its own request go and carries no data",
+  },
+  {
+    file: "api/firstStreamOpen.ts",
+    name: "limit",
+    verdict:
+      "the one timer bounding that hold; cleared on every change of `state` away from opening",
+  },
+  {
+    file: "lib/failedReads.ts",
+    name: "owed",
+    verdict:
+      "callbacks that send a failed read again; each belongs to one mounted view and is removed when it stops, and no data is stored here",
   },
   {
     file: "lib/sharedSnapshot.ts",

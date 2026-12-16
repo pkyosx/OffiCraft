@@ -12,6 +12,7 @@ import { setChannelFailureWording } from "../channel/channelErrorText";
 import { zh, type Dict } from "./locales/zh";
 import { en } from "./locales/en";
 import { api } from "../api";
+import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import type { ServerSettingsPatch, ThemeListItem } from "../api/adapter";
 import { ThemeSetGoneError, type ThemeSet, type ThemeSetItem } from "../lib/themeSets";
 import { hasToken, AUTH_LOGIN_EVENT } from "../api/auth";
@@ -1275,13 +1276,22 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   // failed load must never masquerade as "reset to default". Applying an equal
   // value is a React state no-op, so the common (cache == server) case does not
   // repaint — no flash.
+  const watchReconcile = useFailedReadWatch(() => {
+    if (hasToken()) reconcileFromServer(true);
+  });
+  const reconcileIssuedRef = useRef(0);
+  const reconcileLandedRef = useRef(0);
   const reconcileFromServer = useCallback((fresh = false) => {
     const epoch = writeEpochRef.current;
+    const read = ++reconcileIssuedRef.current;
     // Both faces at once: settings still owns WHICH theme is active, the theme
     // resource now owns what themes there are.
-    Promise.all([fresh ? refreshServerSettings() : loadServerSettings(), api.listThemes()])
+    watchReconcile(
+      Promise.all([fresh ? refreshServerSettings() : loadServerSettings(), api.listThemes()]),
+    )
       .then(([s, list]) => {
-        if (readCrossedWrite(epoch)) return;
+        if (readCrossedWrite(epoch) || read < reconcileLandedRef.current) return;
+        reconcileLandedRef.current = read;
         // [T-83ef] The set arrives as ONE LINE EACH; the bundles are fetched
         // per theme. Only ONE bundle is ever needed to paint — the active one —
         // so this is two small requests instead of one that carried every image
@@ -1352,6 +1362,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       })
       .catch((e) => console.warn("i18n reconcile: load failed", e));
   }, [
+    watchReconcile,
     readCrossedWrite,
     cacheTheme,
     cacheLanguage,

@@ -575,16 +575,19 @@ describe("httpApi · perf-light query contracts (T-2b9d/cf91/ec2c)", () => {
     // 有一則時回的是那一則(上一支),所以這裡的 null 來自空頁。
   });
 
-  it("listMembers({light}) sends fields=light; default omits it", async () => {
-    fetchMock.mockImplementation(async () => jsonResponse([]));
-    await httpApi.listMembers({ light: true });
-    expect(
-      new URLSearchParams((await lastRequest()).url.split("?")[1] ?? "").get(
-        "fields"
-      )
-    ).toBe("light");
-    await httpApi.listMembers();
+  it("listMembers reads the full roster and keeps the outsource projection on outsource rows only", async () => {
+    fetchMock.mockImplementation(async () =>
+      jsonResponse([
+        { id: "m-1", name: "Mira", kind: "staff", status: "active" },
+        { id: "ow-1", name: "O-7", kind: "outsource", status: "active", task_id: "T-9", task_title: "補上" },
+      ])
+    );
+    const rows = await httpApi.listMembers();
     expect((await lastRequest()).url).toBe("/api/members");
+    expect(rows.map((m) => [m.id, m.name, m.outsource?.codename, m.outsource?.taskTitle])).toEqual([
+      ["m-1", "Mira", undefined, undefined],
+      ["ow-1", "O-7", "O-7", "補上"],
+    ]);
   });
 
   it("listTasks({open}) sends open=true; default omits it (full population)", async () => {

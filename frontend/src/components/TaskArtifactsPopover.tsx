@@ -39,6 +39,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import type { TaskArtifactView, ChatAttachmentView } from "../api/adapter";
 import type { DocCommentRecipient } from "../lib/docComments";
 import { formatAbsolute } from "../lib/dateFormat";
@@ -283,10 +284,10 @@ function ArtifactsPopover({
   // no rows) and adds the failure line above them.
   useEffect(() => {
     let alive = true;
+    const reads = watchFailedReads(() => refetch());
     const refetch = () => {
-      api
-        .listTaskArtifacts(taskId)
-        .then((rows) => {
+      reads
+        .land(api.listTaskArtifacts(taskId), (rows) => {
           if (!alive) return;
           setArtifacts(rows);
           setFailed(false);
@@ -303,6 +304,7 @@ function ArtifactsPopover({
     });
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [taskId]);

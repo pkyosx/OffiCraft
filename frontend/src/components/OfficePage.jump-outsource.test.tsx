@@ -403,7 +403,7 @@ describe("OfficePage — a released worker says the same thing from either entry
     );
   });
 
-  it("while the live worker list is still loading a live worker's detail entry is not drawn as released nor read per id, and once it lands it is the ordinary panel", async () => {
+  it("while the roster is still loading a live worker's detail entry is not drawn as released nor read per id, and once it lands it is the ordinary panel", async () => {
     __injectMockOutsourceWorker({
       id: workerId,
       codename: "O-7",
@@ -413,10 +413,10 @@ describe("OfficePage — a released worker says the same thing from either entry
       taskId: "t-live",
       presence: "online",
     });
-    const live = await api.listOutsourceWorkers();
+    const live = await api.listMembers();
     let land: (rows: typeof live) => void = () => {};
     const list = vi
-      .spyOn(api, "listOutsourceWorkers")
+      .spyOn(api, "listMembers")
       .mockReturnValue(new Promise((resolve) => (land = resolve)));
     const perId = vi.spyOn(api, "getOutsourceWorker");
     try {

@@ -38,6 +38,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 import type { paths } from "./generated/schema";
 import { ownerToken, clearToken } from "./auth";
 import { ApiError } from "./errors";
+import { untilReadMaySend } from "./firstStreamOpen";
 import { checkWorkerAnswer, credentialRoute, whenCredentialMaySend } from "../channel/channelCredential";
 
 // The station's own 401 to a gated call means the owner token is missing/expired. The
@@ -135,10 +136,18 @@ export function apiErrorFromResponse(
 // before this browser joined may be answered after the route turned `worker`.
 const sentThroughWorker = new WeakSet<Request>();
 
+/** Resolves when a GET made now through `client` would leave the page. */
+export async function whenReadMaySend(): Promise<void> {
+  if (!ownerToken()) return;
+  await whenCredentialMaySend();
+  await untilReadMaySend();
+}
+
 const authMiddleware: Middleware = {
   async onRequest({ request }) {
     if (!ownerToken()) return;
-    await whenCredentialMaySend();
+    if (request.method === "GET") await whenReadMaySend();
+    else await whenCredentialMaySend();
     // Read again: the wait may have outlasted a token swap.
     const t = ownerToken();
     if (!t) return;

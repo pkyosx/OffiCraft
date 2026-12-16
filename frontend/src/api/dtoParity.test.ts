@@ -234,7 +234,7 @@ describe("per-item DTO gaps are what the adapter really does (T-8115 follow-up)"
       replyCardId: null,
     });
 
-    const row = (await mockApi.listOutsourceWorkers()).find(
+    const row = (await mockApi.listMembers()).flatMap((m) => m.outsource ?? []).find(
       (w) => w.id === "ow-parity"
     );
     expect(row).toBeDefined();

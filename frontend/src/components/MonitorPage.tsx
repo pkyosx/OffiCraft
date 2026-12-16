@@ -97,13 +97,13 @@ export function MonitorPage() {
   );
   // The roster is the join source for a session's effort badge + the member the
   // detail panel needs. subscribeEvents inside each hook reconciles by refetch.
-  const { members, refetch: refetchMembers } = useMembers();
+  const { members, refetch: refetchMembers } = useMembers({ showsUnread: false });
   // Outsource workers (O-xx) are ALSO live AI sessions — they burn context and
   // cost the same way members do (owner report 2026-07-19). This hook supplies
   // their IDENTITY (codename / avatar / bound task) and the row controls; their
   // TELEMETRY columns come from the monitoring `sessions` array below, which
   // now carries a row per worker under its own `ow-` id.
-  const outsource = useOutsourceWorkers();
+  const outsource = useOutsourceWorkers({ showsUnread: false });
   // The open member-detail rides on the URL hash (#monitor/member/<id>) so a
   // refresh restores it; a stale id self-heals (lookup below misses → list view).
   const [route, setRoute] = useHashRoute();
@@ -371,6 +371,13 @@ export function MonitorPage() {
   const monMachines = monitoring?.machines ?? [];
   const hwByHost = new Map(monMachines.map((mm) => [mm.machine, mm]));
 
+  // Roster rows carry machine and account names.
+  const rereadRosterNames = () => {
+    refetchMembers().catch((e) =>
+      console.warn("MonitorPage: post-rename roster read failed (the rename was saved)", e),
+    );
+  };
+
   // Rename a machine/account display label: PATCH (by stable id) then refetch
   // monitoring for the fresh label (the PATCH returns a narrow alias, not a row —
   // we never merge it in). On failure (server 422 on blank, etc.) show an honest
@@ -379,14 +386,20 @@ export function MonitorPage() {
     setRenameError(null);
     api
       .patchMachine(id, { displayName: next })
-      .then(() => refetchMachines())
+      .then(() => {
+        rereadRosterNames();
+        return refetchMachines();
+      })
       .catch(() => setRenameError(t.monitor.renameError));
   };
   const renameAccount = (id: string, next: string) => {
     setRenameError(null);
     api
       .patchAccount(id, { displayName: next })
-      .then(() => refetch())
+      .then(() => {
+        rereadRosterNames();
+        return refetch();
+      })
       .catch(() => setRenameError(t.monitor.renameError));
   };
 

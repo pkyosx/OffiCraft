@@ -23,6 +23,7 @@ import { useI18n } from "../i18n";
 import type { OutsourceWorkerView, ReplyCard, ReplyCardAnswerInput } from "../api/adapter";
 import type { Member } from "../types";
 import { api } from "../api";
+import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
 import { secretCardMayStillChange } from "../lib/replyCardReceipt";
 import { formatAbsolute } from "../lib/dateFormat";
@@ -132,14 +133,15 @@ export function TaskReplyCard({
   // guard supplies exactly that, and nothing else here changes.
   const readGenRef = useRef(0);
 
+  const watch = useFailedReadWatch(() => void refetch().catch(() => {}));
   const refetch = useCallback(async () => {
     const gen = ++readGenRef.current;
-    const fresh = await api.getReplyCard(replyCardId);
+    const fresh = await watch(api.getReplyCard(replyCardId));
     if (gen !== readGenRef.current) return;
     statusRef.current = fresh.status;
     setCard(fresh);
     setLoadError(false);
-  }, [replyCardId]);
+  }, [replyCardId, watch]);
 
   // Load the card once it should be shown — eager on mount for a waiting/unknown
   // card, deferred to the first expand for an answered one; exactly once.

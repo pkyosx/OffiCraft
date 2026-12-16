@@ -102,17 +102,22 @@ describe("useChat load routing (active vs background)", () => {
     await waitFor(() => expect(h.listChat).toHaveBeenCalledTimes(3));
   });
 
-  it("returning to the foreground re-loads the thread", async () => {
+  it("returning to the foreground re-loads the thread only when the transport resyncs", async () => {
     hasFocusSpy.mockReturnValue(false);
-    renderHook(() => useChat("b"));
+    const { result } = renderHook(() => useChat("b"));
     await waitFor(() => expect(h.listChat).toHaveBeenCalledTimes(1));
 
     hasFocusSpy.mockReturnValue(true);
-    act(() => {
+    await act(async () => {
       window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
     });
-    await waitFor(() => expect(h.listChat).toHaveBeenCalledTimes(2));
-    expect(h.listChat).toHaveBeenCalledWith("b");
+    expect(h.listChat).toHaveBeenCalledTimes(1);
+
+    h.listChat.mockResolvedValue([mkMsg("c1", "b", "owner", 1000)]);
+    act(() => h.sseHandler?.("chat"));
+    await waitFor(() => expect(result.current.messages.map((m) => m.id)).toEqual(["c1"]));
+    expect(h.listChat).toHaveBeenCalledTimes(2);
   });
 
   it("a blur that leaves the window inactive does NOT trigger a load", async () => {

@@ -5,6 +5,7 @@ import { composeSeedFor } from "../lib/composeSeed";
 import type { Member } from "../types";
 import type { OutsourceWorkerView } from "../api/adapter";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { toStatus } from "../api/mappers";
 import { useMembers } from "../hooks/useMembers";
 import { useMonitoring } from "../hooks/useMonitoring";
@@ -276,10 +277,12 @@ export function OfficePage({
   const [taskTypes, setTaskTypes] = useState<TaskTypeView[]>([]);
   useEffect(() => {
     let alive = true;
+    const reads = watchFailedReads(() => void load());
     const load = () =>
-      api
-        .listTaskTypes()
-        .then((list) => alive && setTaskTypes(list))
+      reads
+        .land(api.listTaskTypes(), (list) => {
+          if (alive) setTaskTypes(list);
+        })
         .catch((e) => console.warn("OfficePage: task types load failed", e));
     load();
     // A manual deleted elsewhere must not stay tickable in 自動加入.
@@ -288,6 +291,7 @@ export function OfficePage({
     });
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);

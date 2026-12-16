@@ -49,10 +49,12 @@ vi.mock("../api", () => ({
   api: {
     listMembers: async () => {
       bump("listMembers");
-      return h.members;
+      return [...h.members, ...h.workers.map((w) => outsourceRow(w as never))];
     },
     getMember: async (id: string) => {
       bump("getMember");
+      const worker = h.workers.find((w) => w.id === id);
+      if (worker) return outsourceRow(worker as never);
       const found = h.members.find((m) => m.id === id);
       if (!found) throw new Error(`no member ${id}`);
       // Answered through the gap table, which is what keeps a fake from being
@@ -66,18 +68,6 @@ vi.mock("../api", () => ({
       // moment a member-side gap reappears. The guard that really holds the
       // member badge is the Go parity test.
       return projectSingleItem("member", found);
-    },
-    listOutsourceWorkers: async () => {
-      bump("listOutsourceWorkers");
-      return h.workers;
-    },
-    getOutsourceWorker: async (id: string) => {
-      bump("getOutsourceWorker");
-      const found = h.workers.find((w) => w.id === id);
-      if (!found) throw new Error(`no worker ${id}`);
-      // This one IS a faithful superset of the list row (same projectWorker on
-      // the server), so the projection is a no-op — asserted in dtoParity.test.
-      return projectSingleItem("outsourceWorker", found);
     },
     listTasks: async (opts?: { statuses?: string[]; ids?: string[] }) => {
       bump("listTasks");
@@ -150,6 +140,7 @@ vi.mock("../api", () => ({
 }));
 
 import { projectSingleItem } from "../api/dtoParity";
+import { outsourceRow } from "../test/outsourceRow";
 import { useMembers } from "./useMembers";
 import { useOutsourceWorkers } from "./useOutsourceWorkers";
 import { useChatUnread } from "./useChatUnread";
@@ -198,7 +189,7 @@ function task(id: string, status = "in_progress", over = {}) {
 
 function useCockpit() {
   return {
-    members: useMembers().members,
+    members: useMembers().members.filter((m) => !m.outsource),
     workers: useOutsourceWorkers().workers,
     unread: useChatUnread(),
     taskCount: useTaskCount(),
@@ -245,7 +236,7 @@ function emit(delta: SseDelta) {
 function emitResync() {
   act(() => {
     for (const topic of SSE_RESYNC_TOPICS) {
-      for (const cb of [...h.handlers]) cb(topic, { topic, names: {}, ids: [] });
+      for (const cb of [...h.handlers]) cb(topic, { topic, names: {}, ids: [], resync: true });
     }
   });
 }
@@ -311,8 +302,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     expect(h.counts.listChat ?? 0).toBe(0);
     expect(h.counts.listChatReads ?? 0).toBe(0);
     // A chat line cannot assign or release an 外包, so the rail has nothing to do.
-    expect(h.counts.listOutsourceWorkers ?? 0).toBe(0);
-    expect(h.counts.getOutsourceWorker ?? 0).toBe(0);
+    // (Both kinds share the two counts above.)
     // Nothing about a chat line changes the settings snapshot (T-8115 step 3's
     // shared cache is not re-entered either).
     expect(h.counts.getServerSettings ?? 0).toBe(0);
@@ -386,7 +376,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // 今天照樣各打一次 `GET /api/members/{id}`。
     //
     // ⇒ **所以這裡的正解是 0 個請求,而那已經做了**(owner 2026-08-02 裁定「順手做
-    // 掉,但要走完整驗證」):`useMembers` 的 `couldMoveAnOwnerBadge` 在整陣 delta
+    // 掉,但要走完整驗證」):`burstMovesNoOwnerUnread`(lib/ownerUnread.ts)在整陣 delta
     // 兩端都不是 owner 時直接 return,一個請求都不發。判斷所需資訊本來就在 delta 上
     // (`toSseDelta` 留著 from/to/reader/peer),不必問 server。
     // ⚠️ 兩個 topic 的述詞欄位不同(`chat` = from/to、`chat_read` = reader/peer),
@@ -396,7 +386,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // 「1 次沒必要的清單」(嚴格優於更早之前,但仍在抓一份不會變的東西);這一版才
     // 把它收成 0。⚠️ 但下面那條 `k > 1 → full()` **沒有因此變成死碼或 fail-safe**
     // ——單一 a2a delta 不再走到那裡,**混合陣仍然會**(`narrowToHeld` 吃的是整陣的
-    // ids 聯集,不是一則的)。一陣 ≠ 一則;完整理由寫在 `useMembers.ts` 該分支上方。
+    // ids 聯集,不是一則的)。一陣 ≠ 一則;分支在 `sharedRoster.ts` 的 `onDeltas`。
     //
     // ⚠️ **本測試 fixture 的一個誠實性瑕疵(已知,刻意不修)**:下面讓 m-other 1→6、
     // m-third 0→2,而**真 server 對這則 agent↔agent 訊息兩邊都不會加**(那正是上面
@@ -431,7 +421,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // 🔴 COST — THE JUDGE IS THE REQUEST COUNT, and it must be ZERO on BOTH
     // paths. Measured on this harness (40-member roster, same population before
     // and after): listMembers 1 → 0, and the bytes that GET carried 3,403 → 0.
-    // Mutant: delete the `couldMoveAnOwnerBadge` skip in useMembers.ts and this
+    // Mutant: delete the `burstMovesNoOwnerUnread` skip in sharedRoster.ts and this
     // pair goes red with `listMembers` back at 1.
     expect(h.counts.listMembers ?? 0).toBe(0);
     expect(h.counts.getMember ?? 0).toBe(0);
@@ -469,7 +459,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // 兩個 topic 的欄位名不同(`chat` 是 from/to、`chat_read` 是 reader/peer)。
     // 只抄一半的述詞會對另一個 topic 的每一則 delta 都答「沒有 owner」——方向剛好
     // 相反、會**跳過真的有事做的**那些。這條與下面 CONTROL-READ-OWNER 成對:
-    // mutant(從 `couldMoveAnOwnerBadge` 拿掉 reader/peer 兩項)→ 那條 CONTROL 紅。
+    // mutant(從 `couldMoveOwnerUnread` 拿掉 reader/peer 兩項)→ 那條 CONTROL 紅。
     const view = await mountedCockpit();
     h.members = [member(OPEN_PEER, 3), member("m-other", 6), member("m-third", 2)];
 
@@ -589,7 +579,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // table scan. `m-other → ow-1` names ow-1, so the rail used to re-read that
     // row; but the recipient is ow-1, not the owner, so its badge cannot move.
     // Mutant: delete the `burstMovesNoOwnerUnread` gate in
-    // useOutsourceWorkers.ts → this goes red with getOutsourceWorker at 1.
+    // sharedRoster.ts → this goes red with getMember at 1.
     //
     // ⚠️ Its CONTROL is the `ow-1 → owner` test below, which MUST keep its one
     // read: that badge really does move. Skipping both would also make this
@@ -604,8 +594,8 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     });
     await settle();
 
-    expect(h.counts.getOutsourceWorker ?? 0).toBe(0);
-    expect(h.counts.listOutsourceWorkers ?? 0).toBe(0);
+    expect(h.counts.getMember ?? 0).toBe(0);
+    expect(h.counts.listMembers ?? 0).toBe(0);
     expect(h.counts.getChatUnreadCount ?? 0).toBe(0);
     expect(totalRequests()).toBe(0);
     // Corroboration: the rail did not adopt the fixture's impossible 5.
@@ -667,15 +657,11 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
       "ow-1",
       "ow-2",
     ]);
-    expect(h.counts.getOutsourceWorker).toBe(1);
-    expect(h.counts.listOutsourceWorkers ?? 0).toBe(0);
-    // Zero because of `narrowToHeld`, not because ow- ids are unroster-able:
-    // GET /api/members does carry kind='outsource' rows. useMembers narrows a
-    // badge-only burst to the ids it CURRENTLY HOLDS, and this fixture's roster
-    // has no ow- row — so the burst narrows to the empty set and costs nothing,
-    // neither the list nor the per-item read.
+    // One read of that member for the whole console: staff and outsource are
+    // rows of the same roster.
+    expect(h.counts.getMember).toBe(1);
     expect(h.counts.listMembers ?? 0).toBe(0);
-    expect(h.counts.getMember ?? 0).toBe(0);
+    expect(view.result.current.members.map((m) => m.unreadCount)).toEqual([3, 1, 0]);
     // 🔴 T-b17f CONTROL half: this row's badge REALLY moves (the recipient IS
     // the owner), so the skip must NOT swallow it — neither the row read above
     // nor the nav total, which counts live workers too (api_chat.go:873).
@@ -702,10 +688,9 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // its leaving opened in the paged list.
     expect(h.counts.listTasks).toBe(2);
     expect(h.counts.getTask ?? 0).toBe(0);
-    // Only the 外包 RAIL re-pulls its worker list: a task delta names a TASK id
-    // and the task→worker binding lives on the server. useTasks leaves its
-    // roster to `member` deltas.
-    expect(h.counts.listOutsourceWorkers).toBe(1);
+    // The roster is read for the 外包 RAIL, which draws the bound task: a task
+    // delta names a TASK id and the task→worker binding lives on the server.
+    expect(h.counts.listMembers).toBe(1);
   });
 
   it("🔴 the NAMED row keeps its server-side dep join — a per-task read would lose it", async () => {
@@ -760,7 +745,7 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     await settle();
 
     expect(view.result.current.workers.map((w) => w.id)).toEqual(["ow-2"]);
-    expect(h.counts.listOutsourceWorkers).toBeGreaterThanOrEqual(1);
+    expect(h.counts.listMembers).toBe(1);
     expect(h.counts.listTasks ?? 0).toBe(0);
   });
 });
@@ -777,23 +762,19 @@ describe("one resync costs one refetch per hook (T-8115)", () => {
     // re-pulled — this is not a "do less" assertion in disguise.
     expect(view.result.current.members[0].unreadCount).toBe(8);
 
-    // COST: useMembers listens to 4 of the topics, useOutsourceWorkers to 4,
-    // useChatUnread to 4, useTasks to 3, useChat to 2. One each.
+    // COST: the three roster views (useMembers, useOutsourceWorkers, useTasks)
+    // share one list; every other hook listens to several topics and reads once.
     expect(h.counts.listMembers).toBe(1);
     expect(h.counts.getChatUnreadCount).toBe(1);
     expect(h.counts.listTasks).toBe(1);
     expect(h.counts.listChat).toBe(1);
     expect(h.counts.listChatReads).toBe(1);
     expect(h.counts.listTaskTypes).toBe(1);
-    // Two hooks hold the worker list (useOutsourceWorkers + useTasks) — one each.
-    expect(h.counts.listOutsourceWorkers).toBe(2);
     // A resync names nothing, so NO per-item read may be attempted from it.
     expect(h.counts.getMember ?? 0).toBe(0);
     expect(h.counts.getTask ?? 0).toBe(0);
-    expect(h.counts.getOutsourceWorker ?? 0).toBe(0);
-    // The settings snapshot is shared and generation-guarded — a resync has no
-    // settings topic to ride (T-8115 step 3), and must not invent one.
-    expect(h.counts.getServerSettings ?? 0).toBe(0);
+    // The outsource cap follows the settings.
+    expect(h.counts.getServerSettings).toBe(1);
   });
 });
 

@@ -37,10 +37,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatMessage, ChatAttachmentInput } from "../api/adapter";
 import { api } from "../api";
+import { useFailedReadWatch } from "./useFailedReadWatch";
 import { ApiError } from "../api/errors";
 import { createDeltaSink } from "../lib/deltaSink";
 import { OWNER_ID } from "../lib/ownerUnread";
-import { isWindowActive } from "./useWindowActive";
 import { openLatches } from "../lib/conversationLatches";
 import type { LatchRelease } from "../lib/conversationLatches";
 // 🔴 THE THREAD'S ONLY DOOR (T-48). The raw `useState<Thread>` setter lives in
@@ -635,7 +635,7 @@ export function useChat(
   // What each latch holds off:
   //  • `entryAnchor` — this subscription started at an anchor, so the thread
   //    is deliberately EMPTY until ChatArea's `loadAround` lands. A `load()`
-  //    in that window (SSE burst, focus, visibilitychange) would put the live
+  //    in that window (SSE burst, resync) would put the live
   //    tail on screen — reinstating the very intermediate screen anchor-first
   //    entry exists to remove — and would then be replaced again. IT MUST
   //    NEVER BE LEFT SET: while it is, this conversation does not refresh.
@@ -700,8 +700,8 @@ export function useChat(
   // ⚠️ THE GAP THIS LEAVES OPEN, VERBATIM AND ON PURPOSE:
   // 「下一個事件來就補」意味著:如果那條線之後再也沒有任何事件,就還是不會補。
   // If no further chat/chat_read delta ever arrives on this connection, the
-  // thread stays behind until a focus/visibilitychange, a peer switch, or a
-  // reconnect happens to re-run `load()`. That residual is a KNOWN, ACCEPTED
+  // thread stays behind until a resync or a peer switch happens to re-run
+  // `load()`. That residual is a KNOWN, ACCEPTED
   // trade made by the owner in exchange for a smaller change (2026-08-20). This
   // is not "the stale-thread bug is fixed"; it is "the thread now self-heals on
   // the next event instead of never".
@@ -735,9 +735,12 @@ export function useChat(
   // reader. Commit 8cd4fff9 deleted that side effect on this branch, which
   // means the old lookup now matches NOTHING, forever, with no error anywhere:
   // every 已讀 tick would silently stop lighting up.
+  const watchReceipts = useFailedReadWatch(() => void refetchReads());
+  const watchThread = useFailedReadWatch(() => loadRef.current?.());
+
   const refetchReads = useCallback(async () => {
     try {
-      const reads = await api.listChatReads(OWNER_ID);
+      const reads = await watchReceipts(api.listChatReads(OWNER_ID));
       // 🔴 THIS IS NOT "THE SAME PERSON'S DATA, ONE STEP STALE" (T-48, R8-2).
       // The inventory used to exempt this commit on that reasoning, and the
       // reasoning was wrong: the subscription effect fires `void refetchReads()`
@@ -787,7 +790,7 @@ export function useChat(
     conv.latches.acquire("anchorFetch")?.();
     const seq = view.takeTicket();
     try {
-      const next = await api.listChat(withId);
+      const next = await watchThread(api.listChat(withId));
       // This page is newer than any load that was turned away or failed.
       conv.dropDebt?.();
       conv.dropDebt = null;
@@ -839,7 +842,7 @@ export function useChat(
       return;
     }
     const seq = view.takeTicket();
-    const next = await api.listChat(withId);
+    const next = await watchThread(api.listChat(withId));
     // T-b0bb: close the seam BEFORE merging (see backfillSeam). `view.current()`
     // is the live mirror — reading `thread` here would be a stale closure.
     const cur = view.current();
@@ -942,7 +945,7 @@ export function useChat(
     // A new conversation has not loaded yet, whichever door is about to load it.
     setFirstLoadSettled(false);
 
-    // ONE load path (initial + SSE + refocus), and since T-48 ONE door: the
+    // ONE load path (initial + SSE), and since T-48 ONE door: the
     // load never marks anything read, so a backgrounded window loads exactly
     // like a foreground one and the unread state is left to markRead(). Never
     // swallow a rejection into a phantom-empty thread — log it (a 401 is
@@ -1001,8 +1004,7 @@ export function useChat(
       // later always outranks one that started earlier, however long each of
       // them spends in the backfill. See the generations note above.
       const seq = view.takeTicket();
-      api
-        .listChat(withId)
+      watchThread(api.listChat(withId))
         .then(async (next) => {
           // 🔴 SETTLED BEFORE THE `alive` GUARD, AND BEFORE THE BACKFILL. This
           // says 「the first load of this conversation has come back」, which is
@@ -1070,8 +1072,8 @@ export function useChat(
     // 🔴 ANCHOR-FIRST ENTRY (T-48). This call is unconditional and it is
     // the `entryAnchor` lease inside `load()` that turns it into a no-op when an
     // anchor was named — ONE gate rather than two, because the entry is not the
-    // only load that has to hold off (the SSE sink and the focus listener below
-    // reach the same function) and a second copy of the condition here would be
+    // only load that has to hold off (the SSE sink below reaches the same
+    // function) and a second copy of the condition here would be
     // a copy no test could tell from the original.
     //
     // ⚠️ THE INVARIANT THIS RESTS ON: somebody must actually fetch the anchor.
@@ -1142,21 +1144,10 @@ export function useChat(
       }),
     );
 
-    // Coming BACK to the foreground while this thread is open: refresh, so what
-    // accumulated in the background is on screen when the owner looks. (The
-    // badge is cleared by ChatArea's markRead, not by this load.)
-    const onMaybeActive = () => {
-      if (isWindowActive()) load();
-    };
-    window.addEventListener("focus", onMaybeActive);
-    document.addEventListener("visibilitychange", onMaybeActive);
-
     return () => {
       alive = false;
       loadRef.current = null;
       unsubscribe();
-      window.removeEventListener("focus", onMaybeActive);
-      document.removeEventListener("visibilitychange", onMaybeActive);
     };
   }, [withId, refetchReads, conv, settleFirstLoad]);
 

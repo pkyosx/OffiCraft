@@ -14,8 +14,8 @@
 // the order may have moved — a row not held yet, or one whose sort fields
 // changed — re-asks that list from the top for as many rows as it held,
 // because the order is the server's and is not repeated here. A delta that
-// names nothing re-reads every list. "member" refreshes the worker roster
-// only — it cannot change a task row — and "task_manual" the type options.
+// names nothing re-reads every list. "task_manual" re-reads the type options.
+// The workers come from the shared roster (sharedRoster.ts).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -28,7 +28,19 @@ import type {
   TaskPageCountView,
 } from "../api/adapter";
 import { api } from "../api";
+import { useFailedReads, useFailedReadWatch } from "./useFailedReadWatch";
 import { createDeltaSink } from "../lib/deltaSink";
+import {
+  outsourceWorkersOf,
+  refreshRoster,
+  useRoster,
+  type RosterInterest,
+} from "./sharedRoster";
+
+// The cards draw the workers' names, which a "member" delta keeps current. Their
+// task titles are drawn only in the @ list: current as of opening the page, so
+// that a busy studio's every task step does not re-read the roster here.
+const WORKER_NAMES: RosterInterest = { live: [], onEnter: ["task"] };
 
 /** Rows asked per page, and per scroll to the bottom. */
 export const TASK_PAGE_SIZE = 50;
@@ -163,7 +175,8 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
     count: null,
     countAt: 0,
   });
-  const [workers, setWorkers] = useState<OutsourceWorkerView[]>([]);
+  const { members, error: rosterError } = useRoster(WORKER_NAMES);
+  const workers = outsourceWorkersOf(members);
   const [taskTypes, setTaskTypes] = useState<TaskTypeView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -205,13 +218,11 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
         const lists = new Map<string, TaskList>();
         let count: TaskPageCountView;
         try {
-          const [c, flatList, w] = await Promise.all([
+          const [c, flatList] = await Promise.all([
             api.getTaskPageCount(q),
             grouped ? null : readHead(q, "", rowsFor("")),
-            api.listOutsourceWorkers(),
           ]);
           count = c;
-          setWorkers(w);
           if (flatList !== null) lists.set("", flatList);
           else {
             // Lanes the new count no longer has are not asked: under a changed
@@ -326,9 +337,10 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
     [land]
   );
 
+  const watchList = useFailedReadWatch(() => void refetch().catch(() => {}));
   const askList = useCallback(
-    (what: { full?: boolean; ids?: Iterable<string>; more?: string }): Promise<void> =>
-      new Promise((resolve, reject) => {
+    (what: { full?: boolean; ids?: Iterable<string>; more?: string }): Promise<void> => {
+      const asked = new Promise<void>((resolve, reject) => {
         const l = loaderRef.current;
         const ask = (l.next ??= { full: false, ids: new Set(), more: new Set(), waiters: [] });
         if (what.full) ask.full = true;
@@ -353,8 +365,11 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
             l.busy = false;
           }
         })();
-      }),
-    [runAsk]
+      });
+      // A failed next page is asked again by the next scroll.
+      return what.more === undefined ? watchList(asked) : asked;
+    },
+    [runAsk, watchList]
   );
 
   const refreshTasks = useCallback(
@@ -432,9 +447,19 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
     return () => window.clearTimeout(timer);
   }, [wakeAt, wakeFrom, wakeLanded, fullFailures, refetch]);
 
-  const refetchTypes = useCallback(async () => {
-    setTaskTypes(await api.listTaskTypes());
-  }, []);
+  useEffect(() => {
+    if (!rosterError) return;
+    const timer = window.setInterval(() => {
+      refreshRoster().catch(() => {});
+    }, DUE_RETRY_MS);
+    return () => window.clearInterval(timer);
+  }, [rosterError]);
+
+  const typeReads = useFailedReads(() => void refetchTypes().catch(() => {}));
+  const refetchTypes = useCallback(
+    () => typeReads.land(api.listTaskTypes(), setTaskTypes),
+    [typeReads],
+  );
 
   useEffect(() => {
     refetchTypes().catch((e) => {
@@ -454,12 +479,6 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
           (arrivedWithoutDelta ||
             taskDeltas.length === 0 ||
             taskDeltas.some((d) => d.ids.length === 0));
-        if (batch.topics.has("member") && !full) {
-          api
-            .listOutsourceWorkers()
-            .then(setWorkers)
-            .catch((e) => console.warn("useTasks: SSE workers refetch failed", e));
-        }
         if (!batch.topics.has("task")) return;
         const read = full ? refetch() : refreshTasks(taskDeltas.flatMap((d) => d.ids));
         read.catch((e) => console.warn("useTasks: SSE refetch failed", e));
@@ -545,8 +564,7 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
       await api.reassignTask(id, input);
       // A failed re-read would otherwise invite a second reassign.
       try {
-        const [, w] = await Promise.all([refreshTasks([id]), api.listOutsourceWorkers()]);
-        setWorkers(w);
+        await Promise.all([refreshTasks([id]), refreshRoster()]);
       } catch (e) {
         console.warn("useTasks: post-reassign refetch failed (the task was reassigned)", e);
       }
@@ -585,7 +603,7 @@ export function useTasks(query: TaskPageQuery, listKeys: string[]): UseTasks {
     workers,
     taskTypes,
     loading,
-    error,
+    error: error || rosterError,
     searchTasks,
     terminate,
     forceDone,

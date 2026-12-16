@@ -31,6 +31,7 @@ import { codeForStatus } from "../api/errorCodes";
 // line saying the wrong sentence is a line that passed a non-empty check.
 import { zh } from "../i18n/locales/zh";
 import { formatAbsolute } from "../lib/dateFormat";
+import { outsourceRow } from "../test/outsourceRow";
 import { clearLocale, useEnglishLocale } from "../test/effortOptions";
 import { LORE_DIR_COLLAPSED_KEY, openEveryLoreDirGroup } from "../test/loreDirectory";
 import { openFilters, openFiltersWhenReady } from "../test/tasksFilter";
@@ -2022,7 +2023,6 @@ describe("LorePage — 適用範圍選單", () => {
     vi.spyOn(real.api, "subscribeEvents").mockReturnValue(() => {});
     vi.spyOn(real.api, "getServerSettings").mockReturnValue(new Promise(() => {}));
     vi.spyOn(real.api, "listThemes").mockReturnValue(new Promise(() => {}));
-    vi.spyOn(real.api, "listOutsourceWorkers").mockResolvedValue([]);
     vi.spyOn(real.api, "listTaskManuals").mockResolvedValue([]);
     vi.spyOn(real.api, "listMembers").mockResolvedValue([
       { id: "mira", name: "Mira", role: "assistant", kind: "staff" },
@@ -2077,7 +2077,7 @@ describe("LorePage — 適用範圍選單", () => {
     );
   });
 
-  it("switching sections asks for the roster, workers and manuals once, and the scope tag stays a menu", async () => {
+  it("switching sections asks for the roster and manuals once, and the scope tag stays a menu", async () => {
     const container = await renderAs(jwt({ scope: "agent", sub: "mira" }));
     const real = await import("../api");
     await waitFor(() =>
@@ -2086,7 +2086,7 @@ describe("LorePage — 適用範圍選單", () => {
       ).toBe("menu"),
     );
     const counts = () =>
-      [real.api.listMembers, real.api.listOutsourceWorkers, real.api.listTaskManuals].map(
+      [real.api.listMembers, real.api.listTaskManuals].map(
         (f) => vi.mocked(f).mock.calls.length,
       );
     const before = counts();
@@ -2141,9 +2141,11 @@ function stubTargets() {
   vi.spyOn(api, "listTaskManuals").mockResolvedValue([
     { typeKey: "review-pr", displayName: "PR 審查", purpose: "", fields: [] },
   ] as never);
-  vi.spyOn(api, "listOutsourceWorkers").mockResolvedValue([
-    { id: "ow-7d8ad859dd9b", codename: "O-179" },
-  ] as never);
+  const listMembers = api.listMembers.bind(api);
+  vi.spyOn(api, "listMembers").mockImplementation(async () => [
+    ...(await listMembers()),
+    outsourceRow({ id: "ow-7d8ad859dd9b", codename: "O-179", model: "", effort: "", taskId: "" }),
+  ]);
   return vi.spyOn(api, "listLoreBudgets").mockResolvedValue(TARGETS);
 }
 

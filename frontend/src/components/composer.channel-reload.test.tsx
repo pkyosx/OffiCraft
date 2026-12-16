@@ -127,6 +127,7 @@ beforeEach(async () => {
       onopen: (() => void) | null = null;
       constructor(url: string) {
         sent.push(`EventSource ${url}`);
+        queueMicrotask(() => this.onopen?.());
       }
       addEventListener() {}
       close() {

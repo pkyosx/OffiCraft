@@ -12,6 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { DEFAULT_DUE_SOON_LEAD_MINUTES } from "../lib/dueDate";
 import { loadServerSettings, refreshServerSettings } from "./sharedServerSettings";
 
@@ -20,9 +21,10 @@ export function useDueSoonLeadMinutes(): number {
 
   useEffect(() => {
     let alive = true;
+    const reads = watchFailedReads(() => void land(refreshServerSettings()));
     const land = (read: Promise<{ taskDueSoonLeadMinutes: number }>) =>
-      read
-        .then((s) => {
+      reads
+        .land(read, (s) => {
           if (alive) setMinutes(s.taskDueSoonLeadMinutes);
         })
         .catch((e) => {
@@ -36,6 +38,7 @@ export function useDueSoonLeadMinutes(): number {
     });
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);

@@ -18,9 +18,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { whenReadMaySend } from "../api/client";
+import { watchFailedReads } from "../lib/failedReads";
 import type { TaskCountView } from "../api/adapter";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
+import { createFreshRead } from "../lib/freshRead";
 import { OPEN_TASK_STATUS_FILTER } from "../lib/taskStatus";
+import { createSessionStore } from "./sessionStore";
 
 // A client clock ahead of the server's sees the change moment as already past
 // while the server still answers the same moment; without a floor that is a
@@ -42,10 +46,10 @@ export function useTaskCount(): TaskCountView {
   useEffect(() => {
     let alive = true;
 
+    const reads = watchFailedReads(() => refetch());
     const refetch = () => {
-      api
-        .getTaskCount()
-        .then((c) => {
+      reads
+        .land(api.getTaskCount(), (c) => {
           if (alive) setCounts(c);
         })
         .catch((e) => console.warn("useTaskCount: fetch failed", e));
@@ -59,6 +63,7 @@ export function useTaskCount(): TaskCountView {
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);
@@ -78,55 +83,55 @@ export function useTaskCount(): TaskCountView {
   return counts;
 }
 
-const NO_COUNTS: Readonly<Record<string, number>> = {};
+type ExecutorCounts = Readonly<Record<string, number>>;
+const NO_COUNTS: ExecutorCounts = {};
+const COUNTS = "counts";
+
+let countRequests = 0;
+
+const executorCounts = createSessionStore<ExecutorCounts, typeof COUNTS>({
+  initial: NO_COUNTS,
+  start: () =>
+    api.subscribeEvents((topic, delta) => {
+      if (topic !== "task") return;
+      countsRead.changed(COUNTS);
+      forgetOutdatedCounts();
+      countsRead.ensure(executorCounts.interests(), { interrupted: delta?.resync });
+    }),
+  onEnter: (interest) => countsRead.ensure([interest]),
+  onEmpty: forgetOutdatedCounts,
+  onDrop: () => countsRead.reset(),
+});
+
+const countsRead = createFreshRead<typeof COUNTS, ExecutorCounts>({
+  request: async () =>
+    (await api.getTaskPageCount({ statuses: [...OPEN_TASK_STATUS_FILTER] })).executorCounts,
+  begin: () => ++countRequests,
+  maySend: whenReadMaySend,
+  onAnswer: (counts) => executorCounts.publish(counts),
+  onFailed(e) {
+    console.warn("useOpenTaskCountsByExecutor: fetch failed", e);
+    executorCounts.publish(NO_COUNTS);
+  },
+  needs() {
+    forgetOutdatedCounts();
+    return executorCounts.interests();
+  },
+});
+
+/** With no view mounted nothing re-reads them, so the next page must not start
+ * from counts known to be out of date. */
+function forgetOutdatedCounts(): void {
+  if (executorCounts.interests().length === 0 && !countsRead.isFresh(COUNTS)) {
+    executorCounts.publish(NO_COUNTS);
+  }
+}
 
 /** Each staff member's open-task count, keyed by member id — the chat header's
  * 任務 badge. It is the 任務頁 executor filter's own count asked with the
  * default 未結案 status set, so the badge counts exactly the tasks the button
- * opens. One request for everyone, refetched on "task" deltas; an event that
- * lands while a read is in flight queues one more read, since that read was
- * sent before the change. A failed read shows no counts. */
-export function useOpenTaskCountsByExecutor(): Readonly<Record<string, number>> {
-  const [counts, setCounts] = useState<Readonly<Record<string, number>>>(NO_COUNTS);
-
-  useEffect(() => {
-    let alive = true;
-    let inFlight = false;
-    let again = false;
-
-    const refetch = () => {
-      if (inFlight) {
-        again = true;
-        return;
-      }
-      inFlight = true;
-      api
-        .getTaskPageCount({ statuses: [...OPEN_TASK_STATUS_FILTER] })
-        .then((c) => {
-          if (alive) setCounts(c.executorCounts);
-        })
-        .catch((e) => {
-          console.warn("useOpenTaskCountsByExecutor: fetch failed", e);
-          if (alive) setCounts(NO_COUNTS);
-        })
-        .finally(() => {
-          inFlight = false;
-          if (alive && again) {
-            again = false;
-            refetch();
-          }
-        });
-    };
-
-    refetch();
-    const unsubscribe = api.subscribeEvents((topic) => {
-      if (topic === "task") refetch();
-    });
-    return () => {
-      alive = false;
-      unsubscribe();
-    };
-  }, []);
-
-  return counts;
+ * opens. One request for everyone, kept across page switches and read again only
+ * after a "task" delta. A failed read shows no counts. */
+export function useOpenTaskCountsByExecutor(): ExecutorCounts {
+  return executorCounts.use(COUNTS);
 }

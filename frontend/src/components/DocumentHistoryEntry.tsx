@@ -138,9 +138,7 @@ export function DocumentHistoryWindows({
 
   // 點了才載入 — 這是 owner 裁定的字面意思，不是效能微調。
   const { versions, loading, error, restore } = useDocumentHistory(kind, docKey);
-  // Identity only — this list never shows presence or unread counts, so the
-  // light roster is the right pull (no refetch when anyone speaks in chat).
-  const { members } = useMembers({ light: true });
+  const { members } = useMembers({ showsUnread: false });
   // The cap is a SETTING (T-3aeb), so the un-restorable marking has to follow
   // the LIVE value: judging by the shipped default would grey out revisions the
   // server accepts the moment the owner raises it. `undefined` until it loads,

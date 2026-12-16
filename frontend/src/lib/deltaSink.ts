@@ -4,8 +4,7 @@
 // Why this exists: a resync (api/http.ts `resyncAll`) fans one synthetic delta
 // per closed topic — 13 of them — SYNCHRONOUSLY to every subscriber. A hook that
 // listens to four of those topics therefore ran four identical refetches for one
-// resync, and there is exactly one resync per reconnect AND per return to the
-// foreground. Measured on the six-hook cockpit harness: one resync cost 21
+// resync. Measured on the six-hook cockpit harness: one resync cost 21
 // requests, of which 12 were duplicates of a request already in flight.
 //
 // The coalescing has to happen HERE — at the point that decides to refetch — and
@@ -21,6 +20,11 @@
 // debounce, i.e. a deliberate delay of the screen, which nothing here wants.
 
 import type { SseDelta } from "../api/adapter";
+
+/** `member` events come in rows longer than one burst: a tunnel drop takes every
+ * member offline at once and back over the next seconds. The first is answered at
+ * once; those after it share one read per this long. */
+export const MEMBER_EVENT_SPACING_MS = 2_000;
 
 /** Everything one burst of deltas said, unioned. */
 export interface DeltaBatch {
@@ -38,6 +42,9 @@ export interface DeltaBatch {
    * Such a burst can never be served by a per-item refetch: it is the honest
    * "you may have missed anything". */
   unnamed: boolean;
+  /** True for the transport's "you may have missed anything" fan. A request sent
+   * before it may have died with the connection, so do not wait for one. */
+  resync: boolean;
 }
 
 /**
@@ -60,6 +67,7 @@ export function createDeltaSink(
         ids: new Set(),
         deltas: [],
         unnamed: false,
+        resync: false,
       };
       // Capture the batch and clear the slot BEFORE running, so a delta that
       // arrives while `run` is on the stack starts the next batch instead of
@@ -75,6 +83,7 @@ export function createDeltaSink(
       pending.unnamed = true;
     }
     if (delta !== undefined) {
+      if (delta.resync) pending.resync = true;
       pending.deltas.push(delta);
       for (const id of delta.ids) pending.ids.add(id);
     }

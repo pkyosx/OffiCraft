@@ -278,7 +278,7 @@ describe("mock reassign — outsource target", () => {
     expect(after.reassignedFrom).toBe("ow-old");
     expect(after.reassignedFromKind).toBe("outsource");
 
-    const workers = await mockApi.listOutsourceWorkers();
+    const workers = (await mockApi.listMembers()).flatMap((m) => m.outsource ?? []);
     // BOTH workers are on the task now — the old one is NO LONGER dismissed at
     // reassign time (it stays live through the reassigning hold to hand over
     // with the successor); the real server fires it on the takeover report.
@@ -321,7 +321,7 @@ describe("mock reassign — outsource target", () => {
       target: { kind: "outsource", model: "", effort: "", machine: "mach-a" },
     });
     const after = await mockApi.getTask(task.id);
-    const workers = await mockApi.listOutsourceWorkers();
+    const workers = (await mockApi.listMembers()).flatMap((m) => m.outsource ?? []);
     expect(workers.find((w) => w.id === after.executorId)?.effort).toBe("medium");
     expect(workers.find((w) => w.id === after.executorId)?.codename).toBe("O-1");
 

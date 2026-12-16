@@ -21,7 +21,7 @@ import { render, screen, act, waitFor } from "@testing-library/react";
 const h = vi.hoisted(() => ({
   getServerSettings: vi.fn(),
   patchServerSettings: vi.fn(),
-  listOutsourceWorkers: vi.fn(),
+  listMembers: vi.fn(),
   subscribeEvents: vi.fn(),
   // T-83ef: the i18n reconcile now reads BOTH faces — settings still owns WHICH
   // theme is active, `GET /api/themes` owns what themes there are. This fake
@@ -36,7 +36,7 @@ vi.mock("../api", () => ({
   api: {
     getServerSettings: h.getServerSettings,
     patchServerSettings: h.patchServerSettings,
-    listOutsourceWorkers: h.listOutsourceWorkers,
+    listMembers: h.listMembers,
     subscribeEvents: h.subscribeEvents,
     listThemes: h.listThemes,
     getTheme: h.getTheme,
@@ -102,7 +102,7 @@ beforeEach(() => {
   sessionStorage.clear();
   h.getServerSettings.mockReset().mockResolvedValue(SETTINGS);
   h.patchServerSettings.mockReset();
-  h.listOutsourceWorkers.mockReset().mockResolvedValue([]);
+  h.listMembers.mockReset().mockResolvedValue([]);
   h.subscribeEvents.mockReset().mockReturnValue(() => {});
   h.listThemes.mockReset().mockResolvedValue([]);
   h.getTheme.mockReset().mockRejectedValue(new Error("no such theme"));
@@ -191,6 +191,38 @@ describe("shared /api/settings snapshot", () => {
       await refreshServerSettings();
     });
     expect(h.getServerSettings).toHaveBeenCalledTimes(3);
+  });
+
+  it("refreshes asked for in one burst share one request, sent after the last of them", async () => {
+    let answer = { ...SETTINGS, ownerName: "改之前" };
+    h.getServerSettings.mockImplementation(async () => answer);
+    const first = refreshServerSettings();
+    answer = { ...SETTINGS, ownerName: "改之後" };
+    const second = refreshServerSettings();
+
+    expect((await first).ownerName).toBe("改之後");
+    expect((await second).ownerName).toBe("改之後");
+    expect(h.getServerSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("a load while a refresh is waiting to go out joins it", async () => {
+    const refreshed = refreshServerSettings();
+    const loaded = loadServerSettings();
+    await Promise.all([refreshed, loaded]);
+    expect(h.getServerSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("an answer arriving after that of a later refresh does not bring the old value back", async () => {
+    let releaseOlder: (v: unknown) => void = () => {};
+    h.getServerSettings.mockImplementationOnce(() => new Promise((r) => (releaseOlder = r)));
+    const older = refreshServerSettings();
+    await Promise.resolve();
+    h.getServerSettings.mockResolvedValueOnce({ ...SETTINGS, ownerName: "新的名字" });
+    await refreshServerSettings();
+
+    releaseOlder({ ...SETTINGS, ownerName: "舊的名字" });
+    expect((await older).ownerName).toBe("新的名字");
+    expect((await loadServerSettings()).ownerName).toBe("新的名字");
   });
 
   it("drops the cached snapshot when the session identity changes", async () => {

@@ -15,6 +15,7 @@ import {
   loadServerSettings,
   refreshServerSettings,
 } from "./sharedServerSettings";
+import { useFailedReadWatch } from "./useFailedReadWatch";
 
 export interface UseOwnerAvatar {
   /** "" = no personal avatar, or not loaded yet. */
@@ -30,16 +31,17 @@ export function useOwnerAvatar(): UseOwnerAvatar {
   // read finishing after this tab's own upload must not bring the old image back.
   const generation = useRef(0);
 
+  const watch = useFailedReadWatch(() => land(refreshServerSettings()));
   const land = useCallback((read: Promise<ServerSettingsView>) => {
     const mine = ++generation.current;
-    read
+    watch(read)
       .then((s) => {
         if (generation.current === mine) setUrl(s.ownerAvatarUrl);
       })
       .catch((e) => {
         console.warn("useOwnerAvatar: load failed", e);
       });
-  }, []);
+  }, [watch]);
 
   useEffect(() => {
     land(loadServerSettings());

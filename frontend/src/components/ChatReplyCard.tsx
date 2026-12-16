@@ -31,6 +31,7 @@ import type {
   ReplyCardAnswerInput,
 } from "../api/adapter";
 import { api } from "../api";
+import { useFailedReadWatch } from "../hooks/useFailedReadWatch";
 import { useHashRoute } from "../lib/hashRoute";
 import { useReplyCardSnoozed } from "../hooks/useReplyCards";
 import { mergeReplyCardWrite, secretCardMayStillChange } from "../lib/replyCardReceipt";
@@ -188,16 +189,17 @@ export function ChatReplyCard({
     setLoadError(false);
   }, []);
 
+  const watch = useFailedReadWatch(() => void refetch().catch(() => {}));
   const refetch = useCallback(async () => {
     const gen = ++readGenRef.current;
-    const fresh = await api.getReplyCard(replyCardId);
+    const fresh = await watch(api.getReplyCard(replyCardId));
     // Superseded while we were in flight (a newer read, or our own write's
     // adopted response) → drop this now-stale card rather than un-answer it.
     if (gen !== readGenRef.current) return;
     statusRef.current = fresh.status;
     setCard(fresh);
     setLoadError(false);
-  }, [replyCardId]);
+  }, [replyCardId, watch]);
 
   useEffect(() => {
     // The card is fetched on EXPAND and only on expand — a collapsed row shows

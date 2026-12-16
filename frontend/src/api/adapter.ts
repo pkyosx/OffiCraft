@@ -1072,7 +1072,7 @@ export interface OutsourceWorkerView {
    * verb left on the worker row it answered with. Every worker WRITE now answers
    * a bounded receipt instead — `AgentRelocateReceiptDTO` and
    * `OutsourceRestartReceiptDTO` carry the three flags — so the only builders of
-   * this type are the read faces (`listOutsourceWorkers`, `getOutsourceWorker`),
+   * this type are the read faces (`Member.outsource`, `getOutsourceWorker`),
    * where the server never set them. The worker read DTO stopped declaring them
    * in the same change, so there is nothing left for a mapper to pass through.
    * (T-197 then removed that DTO outright — both kinds read back `MemberDTO`,
@@ -2156,6 +2156,9 @@ export interface SseDelta {
    * seconds). A hook may apply it without a refetch (spec/sse.md §2.2 names it
    * as an exception): a delete cannot be undone, so it cannot go stale. */
   deletedTs?: number;
+  /** Set on the transport's own "you may have missed anything" fan, never on a
+   * server delta: a server delta can also name nothing. */
+  resync?: boolean;
 }
 
 /**
@@ -2165,15 +2168,9 @@ export interface SseDelta {
  * refetch after mutations rather than optimistically colouring the dot green.
  */
 export interface Api {
-  /**
-   * The roster. `opts.light` (T-cf91) requests the server's identity-only
-   * projection (`GET /api/members?fields=light`): only id / name / role are
-   * meaningful — presence, machine, and unread_count come back HONEST-EMPTY
-   * (the server skips the whole-chat unread scan the full view runs). Use it
-   * ONLY from a surface that renders name + role and nothing else (the 請示卡頁),
-   * paired with a hook that does NOT refetch on chat deltas.
-   */
-  listMembers(opts?: { light?: boolean }): Promise<Member[]>;
+  /** The whole roster, staff and outsource alike (`GET /api/members`). Pages read
+   * it through hooks/sharedRoster, never from here. */
+  listMembers(): Promise<Member[]>;
   getMember(id: string): Promise<Member>;
   /** Owner-only personal avatar mutation; raw PNG/JPEG/WEBP/GIF, max 256 KiB.
    * No `state` = the default image; otherwise the image for that activity state. */
@@ -2893,17 +2890,8 @@ export interface Api {
    * disables the box); an empty message is a 400. Both throw ApiError.
    */
   postTaskMessage(id: string, msg: TaskMessageInput): Promise<void>;
-  /**
-   * List LIVE (not-yet-released) outsource workers
-   * (`GET /api/members`, filtered to kind=outsource): name / model / effort + the bound
-   * task id. The task card resolves its 外包 executor display through this;
-   * released workers drop off this list, but their durable identity remains
-   * available through getOutsourceWorker for lazy chat/task/lore attribution.
-   */
-  listOutsourceWorkers(): Promise<OutsourceWorkerView[]>;
-  /** Read ONE worker (`GET /api/members/{member_id}`) — the SAME
-   * projection the list serves, for the detail panel's post-relocate refresh.
-   * The route reads any member id: released workers and dismissed staff remain
+  /** Read ONE member that is off the roster (`GET /api/members/{member_id}`) —
+   * the SAME projection `Member.outsource` carries. The route reads any member id: released workers and dismissed staff remain
    * readable for durable identity attribution; an unknown id or a removed warden
    * → 404 (throws ApiError). (T-f190) */
   getOutsourceWorker(id: string): Promise<OutsourceWorkerView>;

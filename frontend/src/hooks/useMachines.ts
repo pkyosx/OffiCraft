@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MachineView } from "../types";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 interface UseMachines {
   machines: MachineView[];
@@ -51,6 +52,7 @@ export function useMachines(opts?: { refreshSeconds?: number }): UseMachines {
         refresh().catch((e) => console.warn("useMachines: SSE refetch failed", e));
       }, delay);
     };
+    const reads = watchFailedReads(() => void refresh());
     const refresh = () => {
       if (inFlight) return Promise.resolve();
       timer = null;
@@ -58,7 +60,7 @@ export function useMachines(opts?: { refreshSeconds?: number }): UseMachines {
       inFlight = true;
       lastStarted = Date.now();
       const version = ++requestVersion.current;
-      return api.listMachines()
+      return reads.watch(api.listMachines())
       .then((next) => {
         if (alive && version === requestVersion.current) {
           setMachines(next);
@@ -89,7 +91,7 @@ export function useMachines(opts?: { refreshSeconds?: number }): UseMachines {
     // bursty and uses the coalesced trailing path below.
     const unsubscribe = api.subscribeEvents((topic) => {
       if (topic.includes("machine")) {
-        refetch().catch((e) => console.warn("useMachines: registry refetch failed", e));
+        reads.watch(refetch()).catch((e) => console.warn("useMachines: registry refetch failed", e));
       } else if (topic.includes("monitor") || topic.includes("member")) {
         // T-10. This branch used to open with `requestVersion.current += 1`.
         // That bump CANCELLED every request already in flight while issuing
@@ -128,6 +130,7 @@ export function useMachines(opts?: { refreshSeconds?: number }): UseMachines {
 
     return () => {
       alive = false;
+      reads.stop();
       if (timer) clearTimeout(timer);
       unsubscribe();
     };

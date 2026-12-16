@@ -39,11 +39,12 @@
 //     line of a definition, because that line is text. SettingsPage's
 //     `firstBodyLine` preview went with it.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { RoleDefView, RoleSummaryView } from "../types";
 import type { RolePatch } from "../api";
 import type { RoleCreateInput, RoleCreateResult } from "../api/adapter";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 interface UseRoles {
   roles: RoleSummaryView[];
@@ -75,9 +76,8 @@ export function useRoles(): UseRoles {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    setRoles(await api.listRoles());
-  }, []);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   const save = useCallback(
     async (key: string, patch: RolePatch) => {
@@ -141,46 +141,36 @@ export function useRoles(): UseRoles {
   useEffect(() => {
     let alive = true;
 
-    api
-      .listRoles()
-      .then((next) => {
-        if (alive) {
-          setRoles(next);
-          setError(false);
-        }
-      })
-      .catch((e) => {
-        console.warn("useRoles: initial load failed", e);
-        if (alive) setError(true);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
+    const reads = watchFailedReads(() => load("failed-read retry"));
+    // A refetch that REJECTS leaves the roster showing pre-write rows, so it
+    // sets `error` exactly as the initial load does: a list that has silently
+    // stopped reconciling must not look like one that is up to date.
+    const read = () =>
+      reads.land(api.listRoles(), (next) => {
+        if (!alive) return;
+        setRoles(next);
+        setError(false);
       });
+    loadRef.current = read;
+    const load = (why: string) =>
+      void read()
+        .catch((e) => {
+          console.warn(`useRoles: ${why} failed`, e);
+          if (alive) setError(true);
+        })
+        .finally(() => {
+          if (alive) setLoading(false);
+        });
+
+    load("initial load");
 
     const unsubscribe = api.subscribeEvents((topic) => {
-      if (topic.includes("role_def")) {
-        api
-          .listRoles()
-          .then((next) => {
-            if (alive) {
-              setRoles(next);
-              setError(false);
-            }
-          })
-          // A refetch that REJECTS leaves the roster showing pre-write rows,
-          // so it sets `error` exactly as the initial load does. Swallowing it
-          // into a console line made the one visible symptom — a list that has
-          // silently stopped reconciling — indistinguishable from a list that
-          // is up to date.
-          .catch((e) => {
-            console.warn("useRoles: SSE refetch failed", e);
-            if (alive) setError(true);
-          });
-      }
+      if (topic.includes("role_def")) load("SSE refetch");
     });
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);
@@ -221,14 +211,12 @@ export function useRole(key: string): UseRole {
   const [loading, setLoading] = useState(key !== "");
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    if (key === "") return;
-    setRole(await api.getRole(key));
-    setError(false);
-  }, [key]);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   useEffect(() => {
     if (key === "") {
+      loadRef.current = async () => {};
       setRole(null);
       setLoading(false);
       setError(false);
@@ -241,18 +229,16 @@ export function useRole(key: string): UseRole {
     setRole(null);
     setLoading(true);
 
-    const load = (onFail: (e: unknown) => void) =>
-      api
-        .getRole(key)
-        .then((next) => {
-          if (alive) {
-            setRole(next);
-            setError(false);
-          }
-        })
-        .catch(onFail);
+    const reads = watchFailedReads(() => void load().catch(() => {}));
+    const load = () =>
+      reads.land(api.getRole(key), (next) => {
+        if (!alive) return;
+        setRole(next);
+        setError(false);
+      });
+    loadRef.current = load;
 
-    load((e) => {
+    load().catch((e) => {
       console.warn("useRole: initial load failed", e);
       if (alive) setError(true);
     }).finally(() => {
@@ -261,7 +247,7 @@ export function useRole(key: string): UseRole {
 
     const unsubscribe = api.subscribeEvents((topic) => {
       if (topic.includes("role_def")) {
-        void load((e) => {
+        load().catch((e) => {
           console.warn("useRole: SSE refetch failed", e);
           // Same rule as the roster above: a failed reconcile means what is on
           // screen is stale, and stale-but-silent is the state this page has
@@ -273,6 +259,7 @@ export function useRole(key: string): UseRole {
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [key]);

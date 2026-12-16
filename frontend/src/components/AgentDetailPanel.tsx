@@ -13,6 +13,7 @@ import {
   CopyIcon,
   FileTextIcon,
 } from "./icons";
+import { useRosterUsage } from "../hooks/sharedRoster";
 import { localizeLastOpReason } from "../lib/lastOpReason";
 import type { MemberActivity } from "../types";
 import { MemberActivitySection } from "./MemberActivity";
@@ -280,6 +281,7 @@ export function AgentDetailPanel({
   identity,
   slots,
 }: AgentDetailPanelProps) {
+  useRosterUsage();
   const { t, msg } = useI18n();
   const dash = t.mp.dash;
   const p = vm.testIdPrefix;

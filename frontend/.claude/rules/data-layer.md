@@ -5,6 +5,10 @@ paths:
   - "src/lib/deltaSink.ts"
   - "src/lib/ownerUnread.ts"
   - "src/lib/sharedSnapshot.ts"
+  - "src/lib/freshRead*"
+  - "src/lib/failedReads*"
+  - "src/lib/rosterReadOrder.ts"
+  - "src/App.request-budget.test.tsx"
   - "src/components/OnboardingBanner*"
   - "src/components/BuildUpdateBanner*"
   - "src/lib/staleBuild*"
@@ -30,9 +34,21 @@ api/http.ts 的 toSseDelta 只投影事件身分欄：id、from、to、reader、
 
 帶 `requestVersion` 的 hook（useMachines、useMonitoring）：那個版本號**只能由真的送出請求的路徑遞增**。事件幀不得「遞增版本卻不發請求」——那會作廢每一支在飛的請求、卻沒有任何請求負責補回來，畫面只能等下一次 trailing 重抓。事件幀的意思是「可能有更新的答案」，不是「在飛的這個答案是錯的」：讓它照自己的版本落地，另外排程 coalesced 的後續重抓。版本號守的是**送出順序**（後送出的才准 setState，與回應先後無關），那條保證仍在，不要連它一起拆掉。
 
-useMembers、useOutsourceWorkers 與 useChatUnread 同樣依送出順序判斷，但規則是**比已落地的更新就採用**，不是只准最後送出的落地：最新那支若失敗，較舊的答案仍是手上最好的。兩個名冊 hook 的清單與單筆讀取共用 `lib/rosterReadOrder.ts` 的序號，每次讀取都要經過它：已有較晚送出的清單落地時，較舊的清單整份丟棄（包含名單本身）；否則採用這份清單，只有已落地較新單筆讀取的那幾列保留現值。不要整份丟掉較舊的清單，其他列的更新只在它身上。useChatUnread 只有一個數字，序號留在 hook 內；較舊的答案不得清掉較新讀取失敗留下的 staleRef。
+成員名冊與 useChatUnread 同樣依送出順序判斷，但規則是**比已落地的更新就採用**，不是只准最後送出的落地：最新那支若失敗，較舊的答案仍是手上最好的。名冊的清單與單筆讀取共用 `lib/rosterReadOrder.ts` 的序號，每次讀取都要經過它：已有較晚送出的清單落地時，較舊的清單整份丟棄（包含名單本身）；否則採用這份清單，只有已落地較新單筆讀取的那幾列保留現值。不要整份丟掉較舊的清單，其他列的更新只在它身上。useChatUnread 只有一個數字，序號留在 hook 內；較舊的答案不得清掉較新讀取失敗留下的 staleRef。
 
-downlink 只有一條、且是 module-level singleton。瀏覽器只會自己重試「暫時性」的斷線（`readyState` 回到 CONNECTING）；non-200、401、`Content-Type` 不對會讓它**永久 CLOSED 且再也不重試**。那一格是前端自己的責任：偵測到 CLOSED 就把 `sseSource` 清成 null（不清 ⇒ 之後每次 `ensureSseSource()` 都會 early-return 在那具屍體上）、backoff 重建，而**重建出來的那條連線第一次 open 必須 resync**。只重連不 resync 比不重連更糟：串流沒有 replay，斷線期間的 delta 就此永久消失，而畫面看起來完全正常。
+downlink 只有一條、且是 module-level singleton。瀏覽器只會自己重試「暫時性」的斷線（`readyState` 回到 CONNECTING）；non-200、401、`Content-Type` 不對會讓它**永久 CLOSED 且再也不重試**。那一格是前端自己的責任：偵測到 CLOSED 就把 `sseSource` 清成 null（不清 ⇒ 之後每次 `ensureSseSource()` 都會 early-return 在那具屍體上）、backoff 重建，而**斷過之後的每次 open 都必須 resync**。只重連不 resync 比不重連更糟：串流沒有 replay，斷線期間的 delta 就此永久消失，而畫面看起來完全正常。
+
+**什麼時候整站重讀（resync）**（`api/http.ts`）：
+
+- 串流斷過（或還沒開著就有讀取送出去）之後的 open：那段時間的變更沒有任何事件會說。
+- 收到任何資料時，發現距離上一次超過 `SSE_HEALTHY_GAP_MS`。一定要在收到的當下判斷：手機從背景回來時，積壓的心跳可能比 focus 先到，等 focus 才量，間隔看起來是正常的。頁面隱藏時先記著，回來才讀。
+- 回到頁面（focus 或 visibilitychange）時串流沒開著、安靜太久、或時鐘倒退量不出來。一次回來只讀一輪。
+
+**載入頁面時讀取等串流先開**（`api/firstStreamOpen.ts`，由 `api/client.ts` 對每個帶憑證的 GET 套用）：先讀再開的話，中間的變更沒有事件會說，只能整站再讀一遍。等到 open、串流失敗或 `FIRST_OPEN_LIMIT_MS` 為止；後兩種情況讀取照送，之後的 open 會 resync。只擋工作階段的第一條串流，斷線重連期間的讀取不等。不經 `client` 的讀取不會被擋，也不會被記下，新增時要自己處理這段空窗。
+
+除此之外，回到頁面**不重讀**，只補讀失敗過的讀取（`lib/failedReads.ts`）。所以新增任何跟著事件更新的讀取，都要用 `watchFailedReads`（讀取寫在 effect 裡）或 `useFailedReadWatch`（寫在 callback 裡）包住；漏包的話，那支讀取失敗一次之後畫面會停在舊資料，直到下一個相關事件。也要加進 `hooks/useFailedReadWatch.test.tsx` 的表。404 是伺服器的回答，不算失敗。
+
+同一支讀取會重疊，較舊的答案可能最後才到；回到頁面已不會替它更正。所以答案要用同一個物件的 `land(read, onAnswer)` 寫入畫面，它只在沒有更晚送出的讀取已回答時才呼叫 `onAnswer`（404 也算已回答）；事件、存檔後與手動的重讀都要經過同一個 `land`，並加進 `hooks/useFailedReadWatch.test.tsx` 裡「較舊的答案最後才到」的表。直接用 `watch` 的地方要自己比對送出順序。共享設定快照本身會丟掉較舊的答案，只有本分頁存檔（`adoptServerSettings`）之後，存檔前送出的讀取才會原樣交回，所以讀設定的 `land` 要用「存檔前送出、最後才到」的情境測。
 
 401 不走重連：先問 `/api/events` 本身拿到什麼狀態碼（`onerror` 不帶狀態碼，猜就是二選一都會錯——猜過期會被伺服器抖一下就登出，猜抖動會對已經說不的伺服器無限重打），站台自己回的 401／403（帶錯誤 envelope）⇒ `handleUnauthorized()` 停止重試。連不到（fetch reject）、站台前面的代理自己回的 401／403（例如 Cloudflare 的驗證頁），以及憑證還在、只是頁面在等加密通道，都不是登入失效：排下一次重連。一般請求、附件上傳與比較頁的 401 用同一個判斷（`isStationRefusal`），並比對送出時的憑證（`handleUnauthorizedFor`）；會換發憑證的請求包在 `swappingCredential` 裡。
 
@@ -44,8 +60,7 @@ deltaSink 每個 burst 只做一次同步決策；coalesce 留在決策層，不
 
 只有在單筆回應是清單列的真正 superset 時才可 per-item：
 
-- outsource worker 可按單筆更新，但 owner-unread 述詞要判斷是否真的可能改變；移動到 owner 才需要刷新。
-- member 可按單筆更新，且要保留 server unread count；一次事件超過一個 id 就全量。
+- 成員（正職與外包同一份名冊）只有未讀數可按單筆更新，owner-unread 述詞要判斷是否真的可能改變；一次事件超過一個 id 就全量。
 - task 不可用單筆 `GET /api/tasks/{id}` 更新：清單列有 dep_tasks，TaskDTO 沒有；TaskCard 的依賴 chip 以清單列為準。按 id 重讀一律走清單端點的 `?ids=`。
 - useChatUnread 只代表總聊天未讀；只有 chat 與 chat_read 都無持有項目時可跳過，其餘 topic 仍全量。
 
@@ -55,9 +70,24 @@ owner unread 只由共享的 lib/ownerUnread.ts 判定：chat.to 或 chat_read.r
 
 任何 per-item 路徑都先查 `api/dtoParity.ts` 與實際 Go handler，確認單筆 response 是清單列的真正 superset；測試 mock 不得比凍結 wire 慷慨，否則 jsdom 會用 server 不可能回的欄位把壞路徑驗綠。`TaskDTO` 沒有 `dep_tasks` 時，不能把 `narrowToHeld` 順手接回 task；依賴 chip 必須繼續讀有該欄位的清單列。
 
+## 成員名冊只有一份
+
+正職與外包是同一個 `GET /api/members` 的列，全主控台共用 `hooks/sharedRoster.ts` 那一份，換頁不重讀、換登入才丟掉。不要在 hook 或元件裡直接呼叫 `api.listMembers`：同一個變更會因此多讀一次。`useMembers`、`useOutsourceWorkers`、`useWorkerCurrentTasks` 都只是它的投影；外包的欄位在 `Member.outsource`。
+
+- 畫面用 `RosterInterest` 宣告自己顯示什麼（未讀、外包目前任務、用量）。沒人顯示的變更只記下，等會顯示它的畫面掛載才讀。宣告漏了就會停在舊資料：畫了未讀或任務就要宣告；`showsUnread: false` 只給不畫未讀的畫面。只在真的有外包要畫時才宣告任務：請示頁沒有外包開的卡時，`useWorkerCurrentTasks` 不宣告，任務事件不讀名冊。
+- 任務欄位只在外包的列上，而外包進出名冊一定有 `member` 事件，所以名冊上沒有外包、沒有讀取在途中、上一次讀取也沒有失敗時，`task`／`task_manual` 事件不算名冊的變更（`sharedRoster.ts` 的 `onDeltas`）。讀取在途中或上一次失敗時照樣記下，那支答案可能帶著第一位外包。
+- 用量（context、壓縮次數、成本、帳號、上次模型呼叫成功）只跟著 `context` 與 `monitoring` 事件變，而每位成員整天都在送這兩種，所以只有 `AgentDetailPanel` 用 `useRosterUsage` 宣告。在面板以外的地方畫這些欄位，也要宣告。
+- 名冊的列多一個欄位時，先查它的每個來源會發哪個主題，再歸到 `sharedRoster.ts` 檔頭的類別。來源不發任何事件的話，畫面會一直停在舊值。機器與帳號改名就不發事件，而外包的列帶著這兩個名稱：改名的分頁自己重讀名冊（`MonitorPage`）；別的分頁打開面板後，下一次遙測才換成新名稱，這之前 `WorkerDetailPanel` 用機器的 id 對名稱，不會誤報要換機器。
+- `lib/freshRead.ts` 用送出順序判斷答案有沒有涵蓋某個變更：只有在聽到變更**之後**才送出的讀取才算。讀取途中又有變更，結束後再讀一次，途中有幾個都只補一次。讀取途中被擋下的 `ensure` 要的東西也記著、結束後補讀：結束時只看 `needs()`，它只列各畫面的 `live`，進入時才讀的 `onEnter`（例如任務頁的外包任務標題）不在裡面。同樣的原因，讀取失敗時，它要涵蓋而還沒有答案的東西也記著，下一次回到頁面時和 `needs()` 一起補讀；不在失敗當下重送，否則壞掉的伺服器會被一直重打。resync 不等飛行中的那支，它可能已隨斷線死掉。超過 `ANSWER_LIMIT_MS` 沒有回答的讀取不再擋住後面的：自動再送一次，還是沒回答才算失敗；遲到的答案仍會採用。這段時間從請求真的能送出時（`maySend`，經 `client` 的讀取用 `whenReadMaySend`）才開始算，等串流開啟或加密通道的時間不算。還不能送出的讀取（加密通道停在 `pending`）不設任何期限：畫面一直是載入中、不顯示錯誤，能送出時只送這一支。在這段時間加計時器，就會顯示只因通道慢才出現的錯誤，或多送一支。
+- `member` 事件會成串來（tunnel 一斷，所有成員同時離線，幾秒內陸續回來），所以名冊與未讀總數對它保留間隔 `MEMBER_EVENT_SPACING_MS`：第一個立刻讀，間隔內的其餘合併成期滿時的一次。名冊的用量也套用同一個間隔。換頁、自己操作後的重讀與 resync 不等。別的主題不套用；這是事件讀取的上限頻率，不是 deltaSink 的跨 tick debounce。
+- 不在名冊的人（已釋出的外包、離職的正職）由 `hooks/unlistedMembers.ts` 按 id 讀一次。人從清單消失時一定要再讀：手上那份還寫著他當時的任務。
+- 直接改 mock 的名冊而不發 `member` 事件，畫面不會更新；換頁重讀已經不會替它補。
+
+`App.request-budget.test.tsx` 以實際 HTTP 請求為單位寫下每個動作的請求；改動讀取方式時，期望值要手寫，不要從結果貼回去。
+
 ## 共享設定快照
 
-所有 mount 都經 loadServerSettings，不可各自直接呼叫 settings API。共享層負責 single-flight、快取與 generation；同 tab 的 patch echo、登入變更與明確 refresh 要 invalidate。不要加 TTL。別的分頁或裝置存設定時 server 發 `settings` delta（payload null、只給 owner）；目前只有 i18n provider（顯示偏好）、useSuggestedRepliesChat（全成員的聊天室建議回覆）與 useOwnerAvatar（owner 的個人頭像）接它、以 refreshServerSettings 重讀，其他讀設定的地方仍是掛載時那份，不要假定它們跨 tab 即時同步。
+所有 mount 都經 loadServerSettings，不可各自直接呼叫 settings API。共享層負責 single-flight、快取與 generation；同 tab 的 patch echo、登入變更與明確 refresh 要 invalidate。不要加 TTL。別的分頁或裝置存設定時 server 發 `settings` delta（payload null、只給 owner）；目前只有 i18n provider（顯示偏好）、useSuggestedRepliesChat（全成員的聊天室建議回覆）、useOwnerAvatar（owner 的個人頭像）與 useOutsourceWorkers（外包上限）接它、以 refreshServerSettings 重讀，其他讀設定的地方仍是掛載時那份，不要假定它們跨 tab 即時同步。
 
 舊 GET 不得覆寫已採用的 patch。onboarding: null 是正常終態；running 在 activate 回應前要先持久化，輪詢直到 failed/success，讀取錯誤也要繼續輪詢。
 

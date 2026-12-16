@@ -19,6 +19,9 @@ export const TOKEN_KEY = "oc_token";
  * import cycle (client.ts already imports this module). */
 export const AUTH_LOGIN_EVENT = "oc-auth-login";
 
+/** Fired whenever the token is removed, signing out included. */
+export const AUTH_CLEARED_EVENT = "oc-auth-cleared";
+
 /** The owner JWT for gated routes — localStorage `oc_token` (Joey's isolated
  * e2e: POST /api/login → store the minted owner token here; the :8770 prod
  * login flow is §3.5 / wake-e2e step3), falling back to the VITE_OC_TOKEN
@@ -61,6 +64,11 @@ export function clearToken(): void {
     localStorage.removeItem(TOKEN_KEY);
   } catch {
     // best-effort — ignore
+  }
+  try {
+    window.dispatchEvent(new Event(AUTH_CLEARED_EVENT));
+  } catch {
+    // No DOM (SSR/test) — nothing to notify.
   }
 }
 

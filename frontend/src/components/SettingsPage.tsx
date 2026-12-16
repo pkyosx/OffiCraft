@@ -612,7 +612,7 @@ export function SettingsPage({
   // 任務手冊 (SPEC §5) — lifted like the others so list ⇄ detail stay coherent;
   // the roster feeds the manual detail's 負責成員 member picker.
   const manualsH = useTaskManuals();
-  const { members } = useMembers();
+  const { members } = useMembers({ showsUnread: false });
   // T-1170: neither list answer carries its long documents any more, so the
   // pages that RENDER one read it themselves — named, and only while that page
   // is on screen (`""` requests nothing). Called unconditionally here because

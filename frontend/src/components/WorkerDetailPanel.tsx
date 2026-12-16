@@ -206,7 +206,16 @@ export function WorkerDetailPanel({
     machines.find((m) => m.machineId === value || m.displayName === value);
   const machineDisplay = (value: string) =>
     registryEntry(value)?.displayName || value;
-  const shownMachine = machineDisplay(worker.machine ?? "");
+  // A machine renamed in another tab: no event says so, and the row still has the
+  // old name, which the registry no longer knows. The durable landing is an id
+  // and still resolves.
+  const namedMachine = worker.machine ?? "";
+  const landedMachine = worker.actualMachine ?? "";
+  const observedMachine =
+    namedMachine && !registryEntry(namedMachine) && registryEntry(landedMachine)
+      ? landedMachine
+      : namedMachine;
+  const shownMachine = machineDisplay(observedMachine);
   // 機器 says only where it is running now; not running ⇒ the dash (owner
   // `rc-25c5679371c3`, both kinds).
   const machineText = awake || stoppingNow ? shownMachine : "";
@@ -216,7 +225,7 @@ export function WorkerDetailPanel({
   const pendingMachine = machinesLoading ? "" : pendingMachineHint(
     machines,
     desiredMachineId,
-    reportedMachine(worker.machine ?? "", worker.actualMachine ?? ""),
+    reportedMachine(observedMachine, landedMachine),
     msg.workerMachineMovingTo,
     // The destination's name and its 離線 suffix: the shared rule, same as the
     // staff panel (lib/pendingChange).

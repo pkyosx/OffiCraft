@@ -44,9 +44,12 @@ async function renderRealModeRow(token: string): Promise<HTMLElement> {
     "EventSource",
     class {
       readyState = 0;
-      onopen = null;
+      onopen: (() => void) | null = null;
       onerror = null;
       onmessage = null;
+      constructor() {
+        queueMicrotask(() => this.onopen?.());
+      }
       addEventListener() {}
       removeEventListener() {}
       close() {}

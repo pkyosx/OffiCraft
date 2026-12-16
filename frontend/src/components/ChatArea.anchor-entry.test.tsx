@@ -641,7 +641,7 @@ describe("ChatArea 進房錨點優先(useChat 的 anchor 參數)", () => {
         attachments: [],
         replyCardId: null,
       });
-      window.dispatchEvent(new Event("focus"));
+      sse("chat", { from: A, to: OWNER });
       await new Promise((r) => setTimeout(r, 30));
     });
     await waitFor(() => expect(bubbles(container)).toContain("a10"));
@@ -1018,7 +1018,7 @@ describe("ChatArea 進房錨點優先(useChat 的 anchor 參數)", () => {
     // 第一次 setup 之後 `loadAround` 就發車了,收尾放的是它捕捉到的那一份;第二次
     // setup 又把 `anchorPending` 設回 true,而 `jumpFetchedRef` 已經記下這個 id,
     // reactor 直接 early-return —— 沒有第二次 `loadAround` 會來清它。那間房從此
-    // 不刷新(SSE burst / focus / visibilitychange 全被擋),畫面看起來卻完全正常。
+    // 不刷新(SSE burst / resync 全被擋),畫面看起來卻完全正常。
     // 錨點選在靠近活尾巴的一則:`start_id` 那頁回得短 ⇒ `hasNewer === false`,
     // 所以 `load()` 不會被 `hasNewer` 那道閘擋著,量到的就是 `anchorPending` 本身。
     seed(A, "a", 10, 100);
@@ -1033,7 +1033,7 @@ describe("ChatArea 進房錨點優先(useChat 的 anchor 參數)", () => {
 
     plainCalls = [];
     await act(async () => {
-      window.dispatchEvent(new Event("focus"));
+      sse("chat", { from: A, to: OWNER });
       await new Promise((r) => setTimeout(r, 20));
     });
 
@@ -1445,10 +1445,10 @@ describe("ChatArea 帶著未讀進房,停在伺服器說的第一則未讀", () 
     expect(bubbles(container)).toHaveLength(40);
     expect(markReads).toEqual([139]);
 
-    // 落地之後這間房回到一般的刷新:focus 會打一頁最新的。
+    // 落地之後這間房回到一般的刷新:事件會打一頁最新的。
     plainCalls = [];
     await act(async () => {
-      window.dispatchEvent(new Event("focus"));
+      sse("chat", { from: A, to: OWNER });
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(plainCalls).toEqual([A]);
