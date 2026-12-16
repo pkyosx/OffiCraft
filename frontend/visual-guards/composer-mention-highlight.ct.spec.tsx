@@ -10,40 +10,14 @@ import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { ChatMentionStory } from "./stories/ChatMentionStory";
 import { TaskCardMentionStory, ReplyCardMentionStory } from "./stories/ComposerMentionStory";
+import { loadProductionFonts } from "./productionFonts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-async function loadProductionFonts(page: Page) {
-  const html = fs.readFileSync(path.join(here, "../index.html"), "utf8");
-  const href = html.match(/href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/)![1].replace(/&amp;/g, "&");
-  const lang = html.match(/<html lang="([^"]+)"/)![1];
-  await page.evaluate(
-    async ([href, lang]) => {
-      document.documentElement.lang = lang;
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = href;
-      const loaded = new Promise((resolve, reject) => {
-        link.onload = resolve;
-        link.onerror = reject;
-      });
-      document.head.appendChild(link);
-      await loaded;
-      await Promise.all([
-        document.fonts.load('14px "Noto Sans TC"', "請看一下這幾件事"),
-        document.fonts.load('14px "Schibsted Grotesk"', "Family Money Eva"),
-      ]);
-    },
-    [href, lang] as const,
-  );
-  expect(
-    await page.evaluate(() => [
-      document.fonts.check('14px "Noto Sans TC"', "請"),
-      document.fonts.check('14px "Schibsted Grotesk"', "F"),
-    ]),
-    "control: the production fonts loaded (they come from Google Fonts)",
-  ).toEqual([true, true]);
-}
+const FONTS: [string, string][] = [
+  ['14px "Noto Sans TC"', "請看一下這幾件事"],
+  ['14px "Schibsted Grotesk"', "Family Money Eva"],
+];
 
 async function applyHalloweenColors(page: Page) {
   const theme = JSON.parse(fs.readFileSync(path.join(here, "../../themes/halloween-2026.theme.json"), "utf8"));
@@ -131,7 +105,7 @@ for (const c of composers) {
         page,
       }) => {
         await page.setViewportSize({ width, height: 844 });
-        await loadProductionFonts(page);
+        await loadProductionFonts(page, FONTS);
         if (theme === "halloween") await applyHalloweenColors(page);
         const cmp = await mount(c.story(width));
         const input = cmp.locator(c.input);
@@ -152,7 +126,7 @@ for (const c of composers) {
 
     test(`${c.name}, width ${width}: past the height cap the marks scroll with the text`, async ({ mount, page }) => {
       await page.setViewportSize({ width, height: 844 });
-      await loadProductionFonts(page);
+      await loadProductionFonts(page, FONTS);
       const cmp = await mount(c.story(width));
       const input = cmp.locator(c.input);
       const lines = ["一", "二", "三", "四", "五", "六", "七", "八"].map((n) => `第${n}行`);
@@ -176,7 +150,7 @@ for (const c of composers) {
 
 test("chat composer, width 390: a name pushed onto a wrapped line is marked on that line", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await loadProductionFonts(page);
+  await loadProductionFonts(page, FONTS);
   const cmp = await mount(<ChatMentionStory withRoster={false} />);
   const input = cmp.locator(".chat__composer-row textarea.chat__input");
   await input.fill("please take a careful look at these items @Family Money Eva");
@@ -196,7 +170,7 @@ test("reply card answer box, width 1280: when the row around the box narrows, th
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 844 });
-  await loadProductionFonts(page);
+  await loadProductionFonts(page, FONTS);
   const cmp = await mount(<ReplyCardMentionStory />);
   const sel = ".reply-composer textarea.chat__input";
   const input = cmp.locator(sel);

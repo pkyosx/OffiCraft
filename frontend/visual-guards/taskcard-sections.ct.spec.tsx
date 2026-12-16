@@ -5,12 +5,9 @@
 // each title bar folds its body away without folding the card. On a phone a
 // step whose badges cannot share a line with its title moves them to the next
 // line rather than squeezing the title to one character per line.
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/experimental-ct-react";
-import type { Page } from "@playwright/test";
 import { TaskCardSectionsStory, type StoryDescription } from "./stories/TaskCardSectionsStory";
+import { loadProductionFonts } from "./productionFonts";
 
 const card = (cmp: any) => cmp.locator(".task-card");
 
@@ -172,31 +169,10 @@ for (const width of [390, 1280]) {
   });
 }
 
-/** The harness page loads no webfonts; step titles wrap by text width, so
- * measure in the ones index.html ships. */
-async function loadProductionFonts(page: Page) {
-  const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
-  const href = html.match(/href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/)![1].replace(/&amp;/g, "&");
-  await page.evaluate(async (href) => {
-    const link = document.createElement("link");
-    link.rel = "stylesheet";
-    link.href = href;
-    const loaded = new Promise((resolve, reject) => {
-      link.onload = resolve;
-      link.onerror = reject;
-    });
-    document.head.appendChild(link);
-    await loaded;
-    await Promise.all([
-      document.fonts.load('700 13px "Noto Sans TC"', "示意圖任務卡狀態"),
-      document.fonts.load('12px "Schibsted Grotesk"', "4h 59m"),
-    ]);
-  }, href);
-  expect(
-    await page.evaluate(() => document.fonts.check('700 13px "Noto Sans TC"', "示")),
-    "control: the production fonts loaded (they come from Google Fonts)"
-  ).toBe(true);
-}
+const FONTS: [string, string][] = [
+  ['700 13px "Noto Sans TC"', "示意圖任務卡狀態"],
+  ['12px "Schibsted Grotesk"', "4h 59m"],
+];
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number; height: number };
 
@@ -298,7 +274,7 @@ for (const width of [320, 375, 390, 1440]) {
       page,
     }) => {
       await page.setViewportSize({ width, height: 1400 });
-      await loadProductionFonts(page);
+      await loadProductionFonts(page, FONTS);
       const cmp = await mount(<TaskCardSectionsStory description="short" steps="all" language={language} />);
       await cmp.locator(".task-card__head").first().click();
       await expect(cmp.getByTestId("task-step")).toHaveCount(9);

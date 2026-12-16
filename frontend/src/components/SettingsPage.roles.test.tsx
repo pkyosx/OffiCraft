@@ -34,6 +34,7 @@ async function openRolesLog() {
   );
   fireEvent.click(utils.getByText(s.roles));
   await utils.findByText(`+ ${s.addRole}`);
+  await waitFor(() => expect(displayedRoleRowText(utils.container)).not.toEqual([]));
   return utils;
 }
 
@@ -77,8 +78,7 @@ describe("SettingsPage · #settings/roles deep-link (T-f074 正職 ➕👤)", ()
     // renders on mount, ready for the owner to add a role. T-a241: the system
     // block is not on this page any more — 全域情境 holds it.
     await utils.findByText(`+ ${s.addRole}`);
-    expect(utils.getByText(`+ ${s.addRole}`)).toBeTruthy();
-    expect(displayedRoleRowText(utils.container)).toEqual(["特助"]);
+    await waitFor(() => expect(displayedRoleRowText(utils.container)).toEqual(["特助"]));
   });
 
   it("opens the 角色誌 list already in CREATE mode when initialRolesCreate is set (T-25b7 #settings/roles/new)", async () => {
@@ -106,8 +106,8 @@ describe("SettingsPage · #settings/roles deep-link (T-f074 正職 ➕👤)", ()
     const titles = await utils.findAllByText(zh.office.role.assistant);
     expect(titles.length).toBeGreaterThan(0);
     await utils.findAllByRole("button", { name: `${s.edit} ${s.dutyHeading}` });
-    expect(utils.getByTestId("doc-card-status-badge").textContent).toBe(
-      "與預設內容同步"
+    await waitFor(() =>
+      expect(utils.getByTestId("doc-card-status-badge").textContent).toBe("與預設內容同步")
     );
     expect(utils.queryByText(`+ ${s.addRole}`)).toBeNull();
   });
@@ -130,7 +130,7 @@ describe("SettingsPage · #settings/roles deep-link (T-f074 正職 ➕👤)", ()
       </I18nProvider>
     );
     await utils.findByText(`+ ${s.addRole}`);
-    expect(displayedRoleRowText(utils.container)).toEqual(["特助"]);
+    await waitFor(() => expect(displayedRoleRowText(utils.container)).toEqual(["特助"]));
     fireEvent.click(utils.getByText(zh.office.role.assistant));
     expect((await utils.findByTestId("doc-card-status-badge")).textContent).toBe(
       "已修改"
@@ -239,7 +239,7 @@ describe("SettingsPage · 角色誌 新增角色 (inline row)", () => {
 
     // The new role renders in the list with the 自訂 badge; the row collapsed.
     expect(utils.getByText(s.customBadge)).toBeTruthy();
-    expect(utils.queryByTestId("role-create-row")).toBeNull();
+    await waitFor(() => expect(utils.queryByTestId("role-create-row")).toBeNull());
 
     // One founding member landed on the roster — offline, SERVER-named (pool
     // pick, never blank), with the default launch knobs (mock parity with
