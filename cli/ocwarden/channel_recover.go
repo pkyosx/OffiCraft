@@ -48,9 +48,16 @@ func bearerOf(r *http.Request) string {
 	return strings.TrimSpace(tok)
 }
 
-func withBearer(r *http.Request, token string) (*http.Request, error) {
+// withBearer keeps r's own body, so it fits the first send only: that send
+// consumes the body.
+func withBearer(r *http.Request, token string) *http.Request {
 	out := r.Clone(r.Context())
 	out.Header.Set("Authorization", "Bearer "+token)
+	return out
+}
+
+func replayWithBearer(r *http.Request, token string) (*http.Request, error) {
+	out := withBearer(r, token)
 	if r.Body != nil && r.Body != http.NoBody {
 		if r.GetBody == nil {
 			return nil, fmt.Errorf("body not replayable")
@@ -212,11 +219,7 @@ func (t wardenSwapRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	out := req
 	if cur != "" && used == t.s.stale {
-		r, err := withBearer(req, cur)
-		if err != nil {
-			return nil, err
-		}
-		out, used = r, cur
+		out, used = withBearer(req, cur), cur
 	}
 	resp, err := t.next.RoundTrip(out)
 	if err != nil || !tokenRefused(resp) || !replayable(req) {
@@ -226,7 +229,7 @@ func (t wardenSwapRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !ok {
 		return resp, nil
 	}
-	retry, rerr := withBearer(req, fresh)
+	retry, rerr := replayWithBearer(req, fresh)
 	if rerr != nil {
 		return resp, nil
 	}
@@ -344,11 +347,7 @@ func (t memberSwapRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	out, used := req, stale
 	if f := t.s.lookup(stale); f != "" {
-		r, err := withBearer(req, f)
-		if err != nil {
-			return nil, err
-		}
-		out, used = r, f
+		out, used = withBearer(req, f), f
 	}
 	resp, err := t.next.RoundTrip(out)
 	if err != nil || !tokenRefused(resp) {
@@ -360,11 +359,11 @@ func (t memberSwapRT) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	fresh, ok := t.s.obtain(stale, used, sub)
 	if !ok || !replayable(req) {
-		// A stream (the event stream) fails once; the member's client
-		// reconnects and the next attempt carries the fresh credential.
+		// A body too large to keep fails this once; the member's next attempt
+		// carries the fresh credential.
 		return resp, nil
 	}
-	retry, rerr := withBearer(req, fresh)
+	retry, rerr := replayWithBearer(req, fresh)
 	if rerr != nil {
 		return resp, nil
 	}
