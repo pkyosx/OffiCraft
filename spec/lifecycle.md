@@ -231,7 +231,7 @@ ceiling of the warden lifetime setting (§1.6).
   `POST /api/auth/activate`'s claim token, `POST /api/auth/login-link` and
   `POST /api/auth/passkey-login/finish`.
   `POST /api/auth/change-password`, the `/api/auth/mfa/activate` +
-  `/api/auth/mfa/disable` and `/api/auth/passkeys/register/begin` credential checks are NOT braked in any way — no floor, no
+  `/api/auth/mfa/disable`, `/api/auth/passkeys/register/begin` and `/api/channel/enforce` credential checks are NOT braked in any way — no floor, no
   concurrency cap, no call into the throttle at all.
 
   🔑 **The dividing line is whether an UNAUTHENTICATED caller can reach the seam and

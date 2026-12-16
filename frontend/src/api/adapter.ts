@@ -3147,9 +3147,10 @@ export interface Api {
   /** GET /api/channel/status — encrypted channel state for Account security. */
   getChannelStatus(): Promise<ChannelStatusView>;
   /** POST /api/channel/enforce — turn enforce mode ON (owner only; must come
-   * through the channel). Every older credential dies, this session's too: the
-   * implementation stores the fresh owner token it answers. There is no off. */
-  enableChannelEnforce(): Promise<void>;
+   * through the channel). A wrong password rejects with 401. Every older
+   * credential dies, this session's too: the implementation stores the fresh
+   * owner token it answers. There is no off. */
+  enableChannelEnforce(currentPassword: string): Promise<void>;
   /** POST /api/channel/migration/ask-assistant — ask the assistant to help
    * move what is left onto the channel (owner only). Rejects with the 409
    * ApiError when the roster has no assistant. */

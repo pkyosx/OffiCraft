@@ -291,7 +291,7 @@ func (s *apiServer) HandleActivateApiAuthActivatePost(w http.ResponseWriter, r *
 		internalError(w, err)
 		return
 	}
-	s.storeOpaqueRecord(body.Password, phc)
+	s.storeOpaqueRecordOrWarn(body.Password, phc)
 	s.applySettings(func() {
 		s.passwordHash = phc
 		s.displayLanguage = displayLanguage
@@ -351,7 +351,7 @@ func (s *apiServer) HandleChangePasswordApiAuthChangePasswordPost(w http.Respons
 		internalError(w, err)
 		return
 	}
-	s.storeOpaqueRecord(body.NewPassword, phc)
+	s.storeOpaqueRecordOrWarn(body.NewPassword, phc)
 	s.applySettings(func() {
 		s.passwordHash = phc
 		s.passwordChangedAt = now

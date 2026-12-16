@@ -90,6 +90,9 @@ const channelRequiredBody = `{"error":{"code":"channel_required","message":"this
 
 const enforceTestPassword = "enforce test password"
 
+// What the console sends to turn enforce mode on.
+const enforceTestPasswordBody = `{"current_password":"` + enforceTestPassword + `"}`
+
 // joinedStation is a station with the real channel entry, the fixed test
 // identity, an owner password, and one browser joined the way the console
 // joins after a sign-in (POST /api/channel/browser-key).
@@ -115,6 +118,23 @@ func newJoinedStationAtDefaultRecheck(t *testing.T) joinedStation {
 	st.api.channel = newChannelGateway(st.api)
 	st.api.channel.start(context.Background())
 	t.Cleanup(st.api.channel.close)
+	st.withPasswordJoin(t)
+	js := joinedStation{enforceStack: st}
+	js.browserKeyID = js.joinBrowser(t, js.signInDirect(t), 0x21)
+	js.browser = js.channelClientFor(t, 0x21)
+	return js
+}
+
+// withPasswordJoin gives the station its OPAQUE key material where serve
+// keeps it, beside the database, and an owner password signed in with once,
+// so the password-join record exists.
+func (st enforceStack) withPasswordJoin(t *testing.T) {
+	t.Helper()
+	j, err := loadOrCreateChannelJoin(channelOpaqueKeyPathFor(st.dbPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.api.channelJoin = j
 	phc, err := hashPassword(enforceTestPassword)
 	if err != nil {
 		t.Fatal(err)
@@ -123,10 +143,36 @@ func newJoinedStationAtDefaultRecheck(t *testing.T) joinedStation {
 		t.Fatal(err)
 	}
 	st.api.passwordHash = phc
-	js := joinedStation{enforceStack: st}
-	js.browserKeyID = js.joinBrowser(t, js.signInDirect(t), 0x21)
-	js.browser = js.channelClientFor(t, 0x21)
-	return js
+	joinedStation{enforceStack: st}.signInDirect(t)
+	if !st.api.passwordJoinReady() {
+		t.Fatal("the password sign-in did not create the OPAQUE record")
+	}
+}
+
+// resetPasswordOnHostAndRestart runs `ocserverd set-password` and gives the
+// server what its next start loads.
+func (js joinedStation) resetPasswordOnHostAndRestart(t *testing.T, password string) {
+	t.Helper()
+	var out strings.Builder
+	if rc := cmdSetPassword(envOf(map[string]string{
+		envConfigPath: filepath.Join(filepath.Dir(js.dbPath), "absent.toml"), envDatabaseURL: "sqlite:///" + js.dbPath, envNewPassword: password,
+	}), &out); rc != 0 {
+		t.Fatalf("set-password: rc %d %s", rc, out.String())
+	}
+	phc, err := js.dal.GetSetting(settingPasswordHash)
+	if err != nil || phc == nil {
+		t.Fatalf("stored password hash: %v %v", phc, err)
+	}
+	js.api.passwordHash = *phc
+}
+
+// withoutPasswordJoinRecord puts the station where an upgrade leaves it: a
+// password and key material, but no password-join record yet.
+func (js joinedStation) withoutPasswordJoinRecord(t *testing.T) {
+	t.Helper()
+	if err := js.dal.DeleteSetting(settingOpaqueRecord); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (js joinedStation) channelClientFor(t *testing.T, seed byte) *http.Client {
@@ -176,7 +222,7 @@ func (js joinedStation) joinBrowser(t *testing.T, owner string, seed byte) strin
 
 func (js joinedStation) turnOnThroughChannel(t *testing.T, owner string) string {
 	t.Helper()
-	code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, "")
+	code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, enforceTestPasswordBody)
 	if code != http.StatusOK {
 		t.Fatalf("enforce on through the channel: want 200, got %d %s", code, body)
 	}
@@ -264,7 +310,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", oldOwner, "")
+		code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", oldOwner, enforceTestPasswordBody)
 		if code != http.StatusOK {
 			t.Fatalf("enforce on: want 200, got %d %s", code, body)
 		}
@@ -293,7 +339,7 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		tok := js.turnOnThroughChannel(t, js.signInDirect(t))
 		other := js.signInThroughChannel(t)
 		ring := js.api.keys.activeKeyID()
-		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, ""); code != http.StatusOK || body != `{"enforce":true}` {
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, enforceTestPasswordBody); code != http.StatusOK || body != `{"enforce":true}` {
 			t.Fatalf("a second press: want 200 {\"enforce\":true} with no token, got %d %s", code, body)
 		}
 		for name, tk := range map[string]string{"the pressing session's token": tok, "another session's token": other} {
@@ -323,15 +369,178 @@ func TestHandleChannelEnforceApiChannelEnforcePost(t *testing.T) {
 		if mig, err := js.api.channelMigrationState(); err != nil || mig.complete() {
 			t.Fatalf("setup: want a machine that has not joined, got complete=%v err=%v", mig.complete(), err)
 		}
-		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, ""); code != http.StatusOK || body != `{"enforce":true}` {
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, enforceTestPasswordBody); code != http.StatusOK || body != `{"enforce":true}` {
 			t.Fatalf("a press while on: want 200 {\"enforce\":true}, got %d %s", code, body)
+		}
+	})
+
+	t.Run("a wrong or empty password turns nothing on and makes no record", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.withoutPasswordJoinRecord(t)
+		owner := js.ownerToken(t)
+		ring := js.api.keys.activeKeyID()
+		for _, body := range []string{`{"current_password":"not the password"}`, `{"current_password":""}`, `{"current_password":null}`} {
+			code, got := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, body)
+			if want := `{"error":{"code":"unauthorized","message":"invalid password"}}`; code != http.StatusUnauthorized || got != want {
+				t.Errorf("enforce on with %s: want 401 %s, got %d %s", body, want, code, got)
+			}
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Errorf("host status after the refusals: got %q", out)
+		}
+		if got := js.api.keys.activeKeyID(); got != ring {
+			t.Errorf("signing key after the refusals: want %s unchanged, got %s", ring, got)
+		}
+		if raw, err := js.dal.GetSetting(settingOpaqueRecord); err != nil || raw != nil {
+			t.Errorf("password-join record after the refusals: want none, got %v %v", raw, err)
+		}
+		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
+			t.Errorf("the session after the refusals: want 200, got %d %s", code, body)
+		}
+	})
+
+	t.Run("without the password in the body it is refused", func(t *testing.T) {
+		js := newJoinedStation(t)
+		want := `{"error":{"code":"validation_error","message":"field required: current_password"}}`
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", js.signInDirect(t), ""); code != http.StatusUnprocessableEntity || body != want {
+			t.Errorf("enforce on without a body: want 422 %s, got %d %s", want, code, body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Errorf("host status: got %q", out)
+		}
+	})
+
+	for name, leave := range map[string]func(t *testing.T, js joinedStation) string{
+		"no password sign-in has ever made a record": func(t *testing.T, js joinedStation) string {
+			js.withoutPasswordJoinRecord(t)
+			return enforceTestPassword
+		},
+		"the record was made before the password was reset on the host": func(t *testing.T, js joinedStation) string {
+			js.resetPasswordOnHostAndRestart(t, "reset on the host")
+			return "reset on the host"
+		},
+	} {
+		t.Run("with the right password it turns on and a new browser joins with that password, when "+name, func(t *testing.T) {
+			js := newJoinedStation(t)
+			password := leave(t, js)
+			if js.api.passwordJoinReady() {
+				t.Fatal("setup: want no usable password-join record")
+			}
+			code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", js.ownerToken(t), `{"current_password":"`+password+`"}`)
+			var res channelEnforceResultDTO
+			if err := json.Unmarshal([]byte(body), &res); err != nil {
+				t.Fatal(err)
+			}
+			if want := `{"enforce":true,"expires_in":3600,"token":"` + res.Token + `"}`; code != http.StatusOK || res.Token == "" || body != want {
+				t.Fatalf("enforce on: want 200 %s, got %d %s", want, code, body)
+			}
+			if out := js.hostCLI(t); out != cliStatusOn {
+				t.Errorf("host status: got %q", out)
+			}
+			_, spki := newJoinBrowserKey(t)
+			if r := browserJoin(t, js.srv.URL, password, "", spki, relay{}); r.stage != "ok" {
+				t.Errorf("a new browser joining with the password: stopped at %s: %d %s", r.stage, r.status, r.body)
+			}
+		})
+	}
+
+	t.Run("the password cannot change between its check and the switch", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.withoutPasswordJoinRecord(t)
+		owner := js.ownerToken(t)
+		// The press stops here, after its password check and before the switch.
+		js.api.keys.writeMu.Lock()
+		type answer struct {
+			code int
+			body string
+		}
+		pressed := make(chan answer, 1)
+		go func() {
+			defer close(pressed)
+			code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, enforceTestPasswordBody)
+			pressed <- answer{code, body}
+		}()
+		var record *string
+		var err error
+		for deadline := time.Now().Add(30 * time.Second); record == nil && err == nil && time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+			record, err = js.dal.GetSetting(settingOpaqueRecord)
+		}
+		changeable := js.api.settingsWriteMu.TryLock()
+		if changeable {
+			js.api.settingsWriteMu.Unlock()
+		}
+		js.api.keys.writeMu.Unlock()
+		got := <-pressed
+		if err != nil || record == nil {
+			t.Fatalf("the press did not reach the switch: record %v, %v; answered %d %s", record, err, got.code, got.body)
+		}
+		if changeable {
+			t.Error("the lock a password change takes was free while the press was on its way to the switch")
+		}
+		if got.code != http.StatusOK {
+			t.Errorf("enforce on: want 200, got %d %s", got.code, got.body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOn {
+			t.Errorf("host status: got %q", out)
+		}
+	})
+
+	t.Run("when the password-join record cannot be stored it says so and stays off", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.withoutPasswordJoinRecord(t)
+		if _, err := js.dal.wdb.Exec(`CREATE TRIGGER refuse_record BEFORE INSERT ON setting WHEN NEW.key = 'auth.opaque_record' ` +
+			`BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+		owner := js.ownerToken(t)
+		prefix := `{"error":{"code":"internal_error","message":"enforce mode was not turned on: the server could not make or store the record ` +
+			`new browsers need to join with the password: `
+		code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, enforceTestPasswordBody)
+		if code != http.StatusInternalServerError || !strings.HasPrefix(body, prefix) || !strings.Contains(body, "disk full") ||
+			strings.Contains(body, enforceTestPassword) {
+			t.Fatalf("enforce on: want 500 starting %s and naming the cause, got %d %s", prefix, code, body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Errorf("host status after the refusal: got %q", out)
+		}
+		if code, body := channelCall(t, js.browser, "GET", loginProtectionPath, owner, ""); code != http.StatusOK {
+			t.Errorf("the session after the refusal: want 200, got %d %s", code, body)
+		}
+	})
+
+	t.Run("with unusable password-join key material it is refused as the server host's to fix, whatever the password", func(t *testing.T) {
+		js := newJoinedStation(t)
+		js.api.channelJoin = nil
+		want := conflictBody("enforce mode cannot be turned on from the console: the key material new browsers need " +
+			"to join with the password is unusable on this server; fix it on the server host (the server's startup log says why)")
+		for _, password := range []string{enforceTestPasswordBody, `{"current_password":"not the password"}`} {
+			if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", js.signInThroughChannel(t), password); code != http.StatusConflict || body != want {
+				t.Fatalf("enforce on with unusable key material and %s: want 409 %s, got %d %s", password, want, code, body)
+			}
+		}
+		if out := js.hostCLI(t); out != cliStatusOff {
+			t.Errorf("host status after the refusal: got %q", out)
+		}
+	})
+
+	t.Run("a press while it is on answers the same whatever the password, and makes no record", func(t *testing.T) {
+		js := newJoinedStation(t)
+		tok := js.turnOnThroughChannel(t, js.signInDirect(t))
+		js.withoutPasswordJoinRecord(t)
+		for _, sent := range []string{enforceTestPasswordBody, `{"current_password":"not the password"}`, ""} {
+			if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", tok, sent); code != http.StatusOK || body != `{"enforce":true}` {
+				t.Errorf("a press while on with %q: want 200 {\"enforce\":true}, got %d %s", sent, code, body)
+			}
+		}
+		if raw, err := js.dal.GetSetting(settingOpaqueRecord); err != nil || raw != nil {
+			t.Errorf("password-join record: want none, got %v %v", raw, err)
 		}
 	})
 
 	t.Run("an admin agent cannot turn it on", func(t *testing.T) {
 		js := newJoinedStation(t)
 		admin := js.putAdminAgent(t, "a-admin")
-		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", admin, ""); code != http.StatusForbidden || body != ownerOnlyBody {
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", admin, enforceTestPasswordBody); code != http.StatusForbidden || body != ownerOnlyBody {
 			t.Errorf("admin agent: want 403 %s, got %d %s", ownerOnlyBody, code, body)
 		}
 		if out := js.hostCLI(t); out != cliStatusOff {
@@ -458,7 +667,7 @@ func TestChannelEnforceGate(t *testing.T) {
 			}
 		}
 		if code, body := js.call(t, "GET", "/api/auth/status", ""); code != http.StatusOK ||
-			body != `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":"","password_join_disabled":true}` {
+			body != `{"password_set":true,"mfa_required":false,"passkey_login_available":false,"display_language":"","password_join_available":true}` {
 			t.Errorf("direct GET /api/auth/status: got %d %s", code, body)
 		}
 		if code, body := js.call(t, "POST", "/in", ""); code != http.StatusOK {
@@ -546,6 +755,76 @@ func TestCmdChannelEnforce(t *testing.T) {
 		if code, body := js.call(t, "GET", "/api/chat/attachment/att-0000000000000001?sig="+shareSig, ""); code != http.StatusNotFound ||
 			body != `{"error":{"code":"not_found","message":"attachment 'att-0000000000000001' not found"}}` {
 			t.Errorf("old share link after on: want 404 attachment not found, got %d %s", code, body)
+		}
+	})
+
+	for name, leave := range map[string]func(t *testing.T, js joinedStation) string{
+		"before the first password sign-in": func(t *testing.T, js joinedStation) string {
+			js.withoutPasswordJoinRecord(t)
+			return enforceTestPassword
+		},
+		"after the password was reset on the host": func(t *testing.T, js joinedStation) string {
+			js.resetPasswordOnHostAndRestart(t, "reset on the host")
+			return "reset on the host"
+		},
+	} {
+		t.Run("on "+name+": it turns on without a password and warns to sign in with the password once", func(t *testing.T) {
+			js := newJoinedStation(t)
+			password := leave(t, js)
+			want := cliOnOutput + "[ocserverd] WARN: new browsers cannot join with the password yet. If you reset it with `ocserverd set-password` " +
+				"and have not restarted the server since, restart it first: until then the new password does not sign in. Sign out and sign in with the password once " +
+				"in a browser that has already joined. If none has, run `ocserverd channel-enforce off`, sign in with the password, then turn enforce mode on again\n"
+			if out := js.hostCLI(t, "on"); out != want {
+				t.Fatalf("channel-enforce on:\nwant %q\ngot  %q", want, out)
+			}
+			if out := js.hostCLI(t); out != cliStatusOn {
+				t.Errorf("host status: got %q", out)
+			}
+			code, body := channelCall(t, js.browser, "POST", "/api/login", "", `{"password":"`+password+`"}`)
+			tokenFromLogin(t, code, body)
+			_, spki := newJoinBrowserKey(t)
+			if r := browserJoin(t, js.srv.URL, password, "", spki, relay{}); r.stage != "ok" {
+				t.Errorf("a new browser after the advised sign-in: stopped at %s: %d %s", r.stage, r.status, r.body)
+			}
+		})
+	}
+
+	keysWarning := "[ocserverd] WARN: new browsers cannot join with the password: channel-identity.key or channel-opaque.key " +
+		"beside the database is missing or unreadable, and signing in does not fix that. If you have a copy of the file, put it back " +
+		"before you restart the server: restarted without a usable channel-identity.key, it turns the encrypted channel off, and then " +
+		"nothing gets in until you run `ocserverd channel-enforce off` (Troubleshooting and FAQ › Encrypted channel in the user guide " +
+		"says what to do without a copy)\n"
+	for name, pathFor := range map[string]func(string) string{
+		"channel-opaque.key": channelOpaqueKeyPathFor, "channel-identity.key": channelIdentityPathFor,
+	} {
+		t.Run("on with a damaged "+name+": it turns on and warns to put the file back before a restart", func(t *testing.T) {
+			js := newJoinedStation(t)
+			if err := os.WriteFile(pathFor(js.dbPath), []byte("not key material"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if out, want := js.hostCLI(t, "on"), cliOnOutput+keysWarning; out != want {
+				t.Fatalf("channel-enforce on:\nwant %q\ngot  %q", want, out)
+			}
+			if on, err := readChannelEnforce(js.dal); err != nil || !on {
+				t.Errorf("enforce mode: want on, got %v %v", on, err)
+			}
+		})
+	}
+
+	t.Run("on before a password is set with a damaged channel-opaque.key: it warns", func(t *testing.T) {
+		js, _ := newFreshStation(t)
+		if err := os.WriteFile(channelOpaqueKeyPathFor(js.dbPath), []byte("not key material"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, want := js.hostCLI(t, "on"), cliOnOutput+keysWarning; out != want {
+			t.Fatalf("channel-enforce on:\nwant %q\ngot  %q", want, out)
+		}
+	})
+
+	t.Run("on before a password is set: no warning, since setting one is what prepares the password join", func(t *testing.T) {
+		js, _ := newFreshStation(t)
+		if out := js.hostCLI(t, "on"); out != cliOnOutput {
+			t.Fatalf("channel-enforce on: want %q, got %q", cliOnOutput, out)
 		}
 	})
 
@@ -666,8 +945,10 @@ func TestCmdChannelEnforce(t *testing.T) {
                  now stops working and non-channel connections, including open
                  event streams, are refused (share links keep working). Unlike the
                  console, it does not wait until every machine and member has
-                 moved to the channel: it prints what it cuts off. When enforce
-                 mode is already on it changes nothing
+                 moved to the channel, and it asks for no password: it
+                 prints what it cuts off, and what to do when new browsers
+                 cannot join with the password yet. When enforce mode is
+                 already on it changes nothing
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid, and a new station
                  no longer turns enforce mode on by itself when a browser joins
@@ -1014,7 +1295,7 @@ func TestHandleChannelStatusApiChannelStatusGet(t *testing.T) {
 func TestChannelEnforceWaitsForTheMigration(t *testing.T) {
 	t.Run("refused while something has not moved; the message names it and enforce stays off", func(t *testing.T) {
 		ms := newMigrationStation(t)
-		code, body := channelCall(t, ms.browser, "POST", "/api/channel/enforce", ms.signInDirect(t), "")
+		code, body := channelCall(t, ms.browser, "POST", "/api/channel/enforce", ms.signInDirect(t), enforceTestPasswordBody)
 		want := conflictBody("enforce mode can be turned on once everything has moved to the encrypted channel; not yet: " +
 			"machines that have not joined: m-marked (m-marked, key conflict), m-unjoined (m-unjoined, not joined); " +
 			"members still on the old direct connection: Ada (a-ada), Bo (a-bo)")
@@ -1094,7 +1375,7 @@ const migrationAskBody = "[OffiCraft system notice]\n\n" +
 	"(Reinstall while the machine is online), and run the command shown there on that machine. If the Owner no longer uses a machine, ask them to delete it " +
 	"instead (Delete in the machine name's menu). Call list_machines to see when a machine is online again.\n\n" +
 	"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
-	"Account security › Encrypted channel › Enforce encryption."
+	"Account security › Encrypted channel › Enforce encryption. The Owner types their current password there to turn it on."
 
 const migrationAskNotYet = "A machine that has not joined yet joins by itself once its warden runs the current version and " +
 	"reaches the station. Call list_machines: for such a machine that is offline, ask the Owner to switch it on; for one " +
@@ -1172,7 +1453,7 @@ func TestAskTheAssistantToFinishTheMigration(t *testing.T) {
 			"You (mira) are still connected the old way too: once the rest is done, call restart_self, and your new session " +
 			"connects through the encrypted channel.\n\n" +
 			"When everything listed here is done, tell the Owner that encryption can now be enforced: " +
-			"Account security › Encrypted channel › Enforce encryption."
+			"Account security › Encrypted channel › Enforce encryption. The Owner types their current password there to turn it on."
 		got := systemMessagesToAssistant(t, js, owner)
 		if len(got) != 1 || got[0].Body != want {
 			t.Errorf("system message to the assistant:\n got %#v\nwant body %q", got, want)

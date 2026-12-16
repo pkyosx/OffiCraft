@@ -1178,6 +1178,8 @@ export const en: Dict = {
     askFailed: "Not sent: ",
     channelDisabled: "The encrypted channel is disabled on this server (no identity key).",
     notViaChannelCannotEnforce: "Enforce encryption from a browser that uses the encrypted channel.",
+    enforcePasswordPrompt: "Enter your password again to turn on enforced encryption.",
+    passwordJoinDisabled: "New browsers can't join with the password right now, so encryption can't be enforced yet. Fix it on the server host; the server's startup log says why.",
     about: "Your connection may pass through a relay service such as Cloudflare or Tailscale. Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server, so the relay service can't read it. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption.",
     summary: "Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server. Relay services such as Cloudflare and Tailscale can't read it.",
     browserProtected: "This browser uses the encrypted channel",

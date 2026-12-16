@@ -25,7 +25,7 @@ func TestEnforceModeWaitsAfterAStartForMembersThatShouldBeOnline(t *testing.T) {
 		justStarted(t, js)
 		putOnlineMember(t, js, "a-unseen")
 		owner := js.signInDirect(t)
-		code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, "")
+		code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, enforceTestPasswordBody)
 		prefix := `{"error":{"code":"conflict","message":"the server has just started and has not seen these members reconnect yet, ` +
 			`so it cannot tell whether they have moved to the encrypted channel: Gus (a-unseen); try again once they are online, or in `
 		if code != http.StatusConflict || !strings.HasPrefix(body, prefix) {
@@ -52,7 +52,7 @@ func TestEnforceModeWaitsAfterAStartForMembersThatShouldBeOnline(t *testing.T) {
 		awaitOnline(t, js.api, "a-back")
 		want := conflictBody("enforce mode can be turned on once everything has moved to the encrypted channel; not yet: " +
 			"members still on the old direct connection: Gus (a-back)")
-		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, ""); code != http.StatusConflict || body != want {
+		if code, body := channelCall(t, js.browser, "POST", "/api/channel/enforce", owner, enforceTestPasswordBody); code != http.StatusConflict || body != want {
 			t.Fatalf("enforce on with the member on the old connection: want 409 %s, got %d %s", want, code, body)
 		}
 		hangUp()

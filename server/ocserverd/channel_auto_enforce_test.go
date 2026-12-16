@@ -22,6 +22,11 @@ func newFreshStation(t *testing.T) (joinedStation, string) {
 	st.api.channel = newChannelGateway(st.api)
 	st.api.channel.start(context.Background())
 	t.Cleanup(st.api.channel.close)
+	j, err := loadOrCreateChannelJoin(channelOpaqueKeyPathFor(st.dbPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.api.channelJoin = j
 	st.api.channelEnforce.recheck = 0
 	st.api.credentialFailureFloor = time.Millisecond
 	claim, err := ensureFirstRunClaimToken(st.dal, false, func(string) {})
@@ -124,6 +129,24 @@ func TestANewStationTurnsEnforceModeOnWithItsFirstBrowser(t *testing.T) {
 		}
 		if code, body := channelCall(t, browser, "GET", loginProtectionPath, res.Token, ""); code != http.StatusOK {
 			t.Errorf("the first browser's token after the second joined: want 200, got %d %s", code, body)
+		}
+
+		// Setting the password already prepared the password join: no sign-in since.
+		_, spki := newJoinBrowserKey(t)
+		if r := browserJoin(t, js.srv.URL, enforceTestPassword, "", spki, relay{}); r.stage != "ok" {
+			t.Errorf("a new browser joining with the password: stopped at %s: %d %s", r.stage, r.status, r.body)
+		}
+	})
+
+	t.Run("unusable password-join key material does not hold it back", func(t *testing.T) {
+		js, claim := newFreshStation(t)
+		js.api.channelJoin = nil
+		code, body, res, _ := joinThenPresent(t, js, activate(t, js, claim), 0x21)
+		if want := browserKeyTurnedOnBody(res.KeyID, res.Token); code != http.StatusOK || res.Token == "" || body != want {
+			t.Fatalf("the first browser through the channel: want 200 %s, got %d %s", want, code, body)
+		}
+		if out := js.hostCLI(t); out != cliStatusOn {
+			t.Errorf("host status: got %q", out)
 		}
 	})
 

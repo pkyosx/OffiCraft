@@ -1275,6 +1275,8 @@ export const zh = {
     askFailed: "沒有送出：",
     channelDisabled: "這台 server 的加密通道沒有啟用（找不到身分金鑰）。",
     notViaChannelCannotEnforce: "要在走加密通道的瀏覽器上才能強制加密。",
+    enforcePasswordPrompt: "要再次輸入密碼，才能啟動強制加密。",
+    passwordJoinDisabled: "新的瀏覽器現在無法用密碼加入，所以還不能強制加密。要在 server 主機上修復，原因寫在 server 的啟動紀錄。",
     about: "連線可能會經過 Cloudflare、Tailscale 等中繼服務。經加密通道傳送的資料，在你的裝置與 OffiCraft 站台之間全程加密，中繼服務無法讀取內容。機器上線並更新後會自動加入；成員在重新聚焦後加入。全部加入後，按「強制加密」。",
     summary: "經加密通道傳送的資料，在你的裝置與 OffiCraft 站台之間全程加密，Cloudflare、Tailscale 等中繼服務無法讀取內容。",
     browserProtected: "這個瀏覽器走加密通道",

@@ -42,6 +42,11 @@ const (
 	// The header marks the refusal on any status, as X-OC-Auth-Refusal does for
 	// the superseded agent.
 	channelRequiredHeader = "X-OC-Channel-Required"
+
+	channelEnforcePasswordJoinDisabledMsg = "enforce mode cannot be turned on from the console: the key material new browsers need " +
+		"to join with the password is unusable on this server; fix it on the server host (the server's startup log says why)"
+	channelEnforceRecordFailedMsg = "enforce mode was not turned on: the server could not make or store the record new browsers need " +
+		"to join with the password: "
 )
 
 func loadShareRetainedKeys(q sqlRowQuerier) ([]signingKey, error) {
@@ -498,6 +503,10 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 		writeJSON(w, http.StatusOK, channelEnforceResultDTO{Enforce: true})
 		return
 	}
+	var body ChannelEnforceDTO
+	if !decodeJSONBodyRequired(w, r, &body, "current_password") {
+		return
+	}
 	mig, err := s.channelMigrationState()
 	if err != nil {
 		internalError(w, err)
@@ -507,8 +516,26 @@ func (s *apiServer) HandleChannelEnforceApiChannelEnforcePost(w http.ResponseWri
 		writeError(w, http.StatusConflict, channelMigrationIncompleteMsg(mig))
 		return
 	}
+	if s.passwordJoinDisabled() {
+		writeError(w, http.StatusConflict, channelEnforcePasswordJoinDisabledMsg)
+		return
+	}
 	if len(mig.unseenSinceStart) > 0 {
 		writeError(w, http.StatusConflict, channelUnseenSinceStartMsg(mig))
+		return
+	}
+	// Held until enforce mode is on: a password change in between would leave
+	// a record made from the old password.
+	s.settingsWriteMu.Lock()
+	defer s.settingsWriteMu.Unlock()
+	password := strOrEmpty(body.CurrentPassword)
+	if s.passwordHash == "" || !verifyPassword(password, s.passwordHash) {
+		writeError(w, http.StatusUnauthorized, "invalid password")
+		return
+	}
+	if err := s.storeOpaqueRecord(password, s.passwordHash); err != nil {
+		log.Printf("[channel] enforce mode not turned on: could not store the password-join record: %v", err)
+		writeError(w, http.StatusInternalServerError, channelEnforceRecordFailedMsg+err.Error())
 		return
 	}
 	turnedOn, err := s.keys.enableChannelEnforce(s.dal)
@@ -622,6 +649,17 @@ func channelMachineReasonText(reason string) string {
 const channelEnforceAlreadyOnLine = "[ocserverd] channel-enforce: already on — nothing changed: the signing key stays and every credential keeps working " +
 	"(to make every credential issued so far stop working, run `ocserverd channel-enforce off` and then `ocserverd channel-enforce on`)"
 
+const (
+	channelEnforceNoPasswordRecordLine = "[ocserverd] WARN: new browsers cannot join with the password yet. If you reset it with `ocserverd set-password` " +
+		"and have not restarted the server since, restart it first: until then the new password does not sign in. Sign out and sign in with the password once " +
+		"in a browser that has already joined. If none has, run `ocserverd channel-enforce off`, sign in with the password, then turn enforce mode on again"
+	channelEnforceNoPasswordKeysLine = "[ocserverd] WARN: new browsers cannot join with the password: " + channelIdentityFileName + " or " + channelOpaqueKeyFileName +
+		" beside the database is missing or unreadable, and signing in does not fix that. If you have a copy of the file, put it back " +
+		"before you restart the server: restarted without a usable " + channelIdentityFileName + ", it turns the encrypted channel off, and then " +
+		"nothing gets in until you run `ocserverd channel-enforce off` (Troubleshooting and FAQ › Encrypted channel in the user guide " +
+		"says what to do without a copy)"
+)
+
 const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
   (no argument)  show whether enforce mode is on, and the fingerprint of the
                  server's encrypted-channel key (compare it with what a browser
@@ -630,8 +668,10 @@ const channelEnforceHelp = `usage: ocserverd channel-enforce [on | off]
                  now stops working and non-channel connections, including open
                  event streams, are refused (share links keep working). Unlike the
                  console, it does not wait until every machine and member has
-                 moved to the channel: it prints what it cuts off. When enforce
-                 mode is already on it changes nothing
+                 moved to the channel, and it asks for no password: it
+                 prints what it cuts off, and what to do when new browsers
+                 cannot join with the password yet. When enforce mode is
+                 already on it changes nothing
   off            accept old direct connections again; credentials that stopped
                  working when it was turned on stay invalid, and a new station
                  no longer turns enforce mode on by itself when a browser joins
@@ -680,6 +720,7 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 		if err := printChannelCutOff(d, out); err != nil {
 			fmt.Fprintf(out, "[ocserverd] WARN: could not list the machines that are cut off: %v\n", err)
 		}
+		warnPasswordJoinNotReady(d, auth.passwordHash, out)
 		return 0
 	case "off":
 		if err := disableChannelEnforce(d); err != nil {
@@ -701,6 +742,20 @@ func cmdChannelEnforce(args []string, env func(string) string, out io.Writer) in
 	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", state)
 	fmt.Fprintf(out, "[ocserverd] channel-enforce: %s\n", serverKeyFingerprintLine(d))
 	return 0
+}
+
+func warnPasswordJoinNotReady(d *DAL, phc string, out io.Writer) {
+	_, err := opaqueKeyMaterialOnHost(d)
+	switch {
+	case phc == "" && (err == nil || errors.Is(err, fs.ErrNotExist)):
+		// A new station: its first start makes the key files, and the first-run
+		// page, reachable under enforce mode, makes the record as it sets the
+		// password.
+	case err != nil:
+		fmt.Fprintln(out, channelEnforceNoPasswordKeysLine)
+	case !passwordJoinReadyOnHost(d, phc):
+		fmt.Fprintln(out, channelEnforceNoPasswordRecordLine)
+	}
 }
 
 func serverKeyFingerprintLine(d *DAL) string {
