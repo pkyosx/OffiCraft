@@ -50,8 +50,8 @@ beforeEach(() => {
 
 const COMPLETE: ChannelStatusView = { ...STATUS, migrationComplete: true, unmigratedMachines: [], unmigratedMembers: [], legacyMemberIds: [] };
 
-const SUMMARY_ZH = "OffiCraft 自己多加一層加密，tunnel（cloudflared／tailscale）讀不到你的資料。";
-const SUMMARY_EN = "OffiCraft adds its own encryption; tunnels (cloudflared/tailscale) can't read your data.";
+const SUMMARY_ZH = "經加密通道傳送的資料，在你的裝置與 OffiCraft 站台之間全程加密，Cloudflare、Tailscale 等中繼服務無法讀取內容。";
+const SUMMARY_EN = "Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server. Relay services such as Cloudflare and Tailscale can't read it.";
 
 function panel() {
   return render(<I18nProvider><ChannelPanel onBack={() => undefined} /></I18nProvider>);
@@ -94,7 +94,7 @@ describe("ChannelPanel", () => {
     const utils = panel();
     await waitFor(() => utils.getByTestId("channel-panel"));
     expect(hintOf(utils.getByRole("img", { name: "關於 加密通道" }))).toBe(
-      "你的連線會經過 tunnel（cloudflared／tailscale）。OffiCraft 在上面自己再加一層加密，tunnel 讀不到你傳的內容。機器上線並更新後會自動加入；成員在你重新聚焦後加入。全部加入後，按「強制加密」。",
+      "連線可能會經過 Cloudflare、Tailscale 等中繼服務。經加密通道傳送的資料，在你的裝置與 OffiCraft 站台之間全程加密，中繼服務無法讀取內容。機器上線並更新後會自動加入；成員在重新聚焦後加入。全部加入後，按「強制加密」。",
     );
   });
 
@@ -449,7 +449,7 @@ describe("ChannelPanel", () => {
       expect(ready.container.textContent).toBe(`Encrypted channel${SUMMARY_EN}Enforce encryption`);
       expect(shield(ready)).toBe("This browser uses the encrypted channel");
       expect(hintOf(ready.getByRole("img", { name: "About Encrypted channel" }))).toBe(
-        "Your connection passes through a tunnel (cloudflared/tailscale). OffiCraft adds its own encryption on top, so the tunnel can't read what you send. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption.",
+        "Your connection may pass through a relay service such as Cloudflare or Tailscale. Data sent through the encrypted channel is encrypted between your devices and the OffiCraft server, so the relay service can't read it. Machines join by themselves once they're online and up to date; members join when you refocus them. When all have joined, press Enforce encryption.",
       );
       ready.unmount();
 
