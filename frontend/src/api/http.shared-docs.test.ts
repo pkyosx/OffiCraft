@@ -143,6 +143,16 @@ describe("httpApi · shared docs", () => {
       expect(expired).toHaveBeenCalledTimes(1);
       window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
     });
+
+    it("a 401 from a proxy in front of the station rejects, and the session stays signed in", async () => {
+      const expired = vi.fn();
+      window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+      const done = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
+      FakeXHR.last.answer(401, "Authorization Required");
+      await expect(done).rejects.toMatchObject({ status: 401, code: "" });
+      window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+      expect({ expired: expired.mock.calls.length, token: localStorage.getItem("oc_token") }).toEqual({ expired: 0, token: "jwt-1" });
+    });
   });
 
   it("listSharedDocs maps every field", async () => {

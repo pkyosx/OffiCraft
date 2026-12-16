@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { httpApi, sseConnectionState, __resetSseDownlinkForTests } from "./http";
 import { AUTH_EXPIRED_EVENT } from "./client";
 import { TOKEN_KEY } from "./auth";
+import { codeForStatus } from "./errorCodes";
 
 class FakeEventSource {
   static instances: FakeEventSource[] = [];
@@ -56,7 +57,10 @@ beforeEach(() => {
     vi.fn((input: unknown) => {
       if (typeof input === "string" && input.startsWith("/api/events")) {
         probes += 1;
-        return Promise.resolve({ status: probeAnswer() } as Response);
+        const status = probeAnswer();
+        return Promise.resolve(
+          status < 400 ? new Response(": connected\n\n", { status }) : json(status, { error: { code: codeForStatus(status), message: "refused" } }),
+        );
       }
       return new Promise<Response>((r) => (answerKey = r));
     }),

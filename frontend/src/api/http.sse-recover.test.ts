@@ -136,6 +136,8 @@ import {
 } from "./http";
 import { AUTH_EXPIRED_EVENT } from "./client";
 import { TOKEN_KEY } from "./auth";
+import { codeForStatus } from "./errorCodes";
+import { setCredentialRoute } from "../channel/channelCredential";
 import { useMembers } from "../hooks/useMembers";
 import { useChat } from "../hooks/useChat";
 
@@ -222,6 +224,11 @@ class FakeEventSource {
   }
 }
 
+function stationAnswer(status: number): Response {
+  if (status < 400) return new Response(": connected\n\n", { status });
+  return new Response(JSON.stringify({ error: { code: codeForStatus(status), message: "refused" } }), { status });
+}
+
 /** The `/api/events` status the auth probe will read on the next retry. */
 let probeStatus = 200;
 let probeCalls = 0;
@@ -234,6 +241,10 @@ let probeHangs = false;
  * `ensureSseSource`'s decline arm, since the probe itself answers 401 when the
  * token is already gone. See the test that uses it. */
 let probeDropsToken = false;
+/** Set to answer the probe with this body instead of the station's own. */
+let probeBody: string | null = null;
+/** Runs while the probe is in flight. */
+let duringProbe: (() => void) | null = null;
 /** Everything the last probe was called with, so the request's own shape (its
  * abort signal, its headers) can be asserted rather than assumed. */
 let lastProbe: { url: string; init: RequestInit } | null = null;
@@ -245,6 +256,8 @@ beforeEach(() => {
   probeThrows = false;
   probeHangs = false;
   probeDropsToken = false;
+  duringProbe = null;
+  probeBody = null;
   lastProbe = null;
   vi.stubGlobal("EventSource", FakeEventSource);
   vi.stubGlobal("fetch", (url: string, init: RequestInit) => {
@@ -261,7 +274,8 @@ beforeEach(() => {
       });
     }
     if (probeDropsToken) localStorage.removeItem(TOKEN_KEY);
-    return Promise.resolve({ status: probeStatus } as Response);
+    duringProbe?.();
+    return Promise.resolve(probeBody === null ? stationAnswer(probeStatus) : new Response(probeBody, { status: probeStatus }));
   });
   vi.useFakeTimers();
   localStorage.setItem(TOKEN_KEY, "test-owner-jwt");
@@ -275,6 +289,7 @@ afterEach(() => {
   // into a dozen fake ones and a mutant sweep stops naming the guard that
   // actually caught it.
   __resetSseDownlinkForTests();
+  setCredentialRoute("direct");
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.removeItem(TOKEN_KEY);
@@ -511,6 +526,103 @@ describe("httpApi · SSE downlink recovery from a PERMANENT failure", () => {
     ).toHaveBeenCalledTimes(1);
 
     window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+    off();
+  });
+
+  it("the page has to wait for the encrypted channel while the probe is out: the session stays signed in, and the stream reopens once requests may leave again", async () => {
+    const expired = vi.fn();
+    window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+    const topics: string[] = [];
+    const off = httpApi.subscribeEvents((topic) => topics.push(topic));
+    FakeEventSource.instances[0].open();
+    setCredentialRoute("worker");
+    duringProbe = () => setCredentialRoute("pending");
+    FakeEventSource.instances[0].permanentError();
+
+    await runRetry();
+
+    expect({ probes: probeCalls, streams: FakeEventSource.instances.length }).toEqual({ probes: 1, streams: 1 });
+    expect({ expired: expired.mock.calls.length, token: localStorage.getItem(TOKEN_KEY), state: sseConnectionState() }).toEqual({
+      expired: 0,
+      token: "test-owner-jwt",
+      state: "connecting",
+    });
+
+    duringProbe = null;
+    setCredentialRoute("worker");
+    await runRetry();
+    expect(FakeEventSource.instances).toHaveLength(2);
+    expect(topics).toEqual([]);
+    latest().open();
+    expect({ state: sseConnectionState(), topics }).toEqual({ state: "live", topics: [...SSE_RESYNC_TOPICS] });
+
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+    off();
+  });
+
+  it("another tab signs out while this page waits for the encrypted channel: this one signs out too once the wait ends", async () => {
+    const expired = vi.fn();
+    window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+    const off = httpApi.subscribeEvents(() => {});
+    FakeEventSource.instances[0].open();
+    setCredentialRoute("worker");
+    duringProbe = () => setCredentialRoute("pending");
+    FakeEventSource.instances[0].permanentError();
+    await runRetry();
+    localStorage.removeItem(TOKEN_KEY);
+    setCredentialRoute("worker");
+
+    await runRetry();
+
+    expect({ expired: expired.mock.calls.length, state: sseConnectionState() }).toEqual({ expired: 1, state: "unauthorized" });
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+    off();
+  });
+
+  it.each([
+    [401, "<!DOCTYPE html><title>Just a moment...</title>"],
+    [403, "<!DOCTYPE html><title>Just a moment...</title>"],
+    [403, '{"error":"denied"}'],
+    [403, '{"error":{"code":1020}}'],
+  ])("a %i from a proxy in front of the station (%s) is not the station's refusal: it reconnects and the session stays signed in", async (status, body) => {
+    probeStatus = status;
+    probeBody = body;
+    const expired = vi.fn();
+    window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+    const off = httpApi.subscribeEvents(() => {});
+    FakeEventSource.instances[0].open();
+    FakeEventSource.instances[0].permanentError();
+
+    await runRetry();
+
+    expect({
+      streams: FakeEventSource.instances.length,
+      expired: expired.mock.calls.length,
+      token: localStorage.getItem(TOKEN_KEY),
+      state: sseConnectionState(),
+    }).toEqual({ streams: 2, expired: 0, token: "test-owner-jwt", state: "connecting" });
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+    off();
+  });
+
+  it("a 403 whose body never ends is cut off by the deadline: it reconnects and the session stays signed in", async () => {
+    vi.stubGlobal("fetch", (_url: string, init: RequestInit) =>
+      Promise.resolve(
+        new Response(new ReadableStream({ start: (ctl) => init.signal?.addEventListener("abort", () => ctl.error(new Error("aborted"))) }), {
+          status: 403,
+        }),
+      ),
+    );
+    const off = httpApi.subscribeEvents(() => {});
+    FakeEventSource.instances[0].open();
+    FakeEventSource.instances[0].permanentError();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect({ streams: FakeEventSource.instances.length, token: localStorage.getItem(TOKEN_KEY) }).toEqual({
+      streams: 2,
+      token: "test-owner-jwt",
+    });
     off();
   });
 

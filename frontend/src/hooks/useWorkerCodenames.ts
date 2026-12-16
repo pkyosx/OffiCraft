@@ -79,8 +79,10 @@ function readableIds(ids: readonly string[]): string[] {
   return ids.filter((id) => id !== "");
 }
 
+// Distinct: a page passes one id per card, and each id here costs one read per
+// member or task event.
 function idsKey(ids: readonly string[]): string {
-  return readableIds(ids).sort().join("|");
+  return [...new Set(readableIds(ids))].sort().join("|");
 }
 
 export function useWorkerCodenames(ids: readonly string[]): Map<string, string> {

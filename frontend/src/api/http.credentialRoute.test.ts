@@ -220,3 +220,21 @@ describe("the request that turns enforce mode on", () => {
     expect(expired).toBe(1);
   });
 });
+
+describe("changePassword", () => {
+  it("a request refused for the old token while the change is in flight does not sign this browser out", async () => {
+    let answerChange!: (r: Response) => void;
+    fetchMock.mockImplementation((req) =>
+      String(req) === "/api/auth/change-password"
+        ? new Promise<Response>((r) => (answerChange = r))
+        : Promise.resolve(unauthorized()),
+    );
+    const change = httpApi.changePassword("old password", "new password");
+    await flush();
+    await expect(httpApi.getChannelStatus()).rejects.toMatchObject({ status: 401 });
+    answerChange(json(200, { token: "fresh-token", expires_in: 3600 }));
+    await change;
+    await flush();
+    expect({ expired, token: localStorage.getItem("oc_token") }).toEqual({ expired: 0, token: "fresh-token" });
+  });
+});

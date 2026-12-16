@@ -234,6 +234,7 @@ import {
   credentialSwapPending,
   handleUnauthorized,
   handleUnauthorizedFor,
+  isStationRefusal,
   swappingCredential,
   trackWriteInFlight,
 } from "./client";
@@ -669,18 +670,19 @@ function resyncAll(): void {
  * not do: guess "expired" and a server blip logs the owner out; guess "blip"
  * and an expired session becomes an unbounded retry loop against a server that
  * has already said no. So we ask, on the SAME URL — not on a stand-in endpoint
- * that could answer differently — and read the real status. The body is never
- * read and the request is aborted the moment the headers land, so the extra
- * connection lives for one round-trip.
+ * that could answer differently — and read the real status. The body is read
+ * only on a 401/403, to tell whose refusal it is, and the request is aborted as
+ * soon as the answer is known.
  *
- * Returns the HTTP status, or 0 when the request never got an answer at all
- * (offline / DNS / TLS / too slow) — which is emphatically NOT an auth failure.
+ * Returns the HTTP status, or 0 when the station itself gave no answer (offline
+ * / DNS / TLS / too slow, or a proxy's own 401/403) — which is emphatically NOT
+ * an auth failure.
  *
  * 🔴 THE DEADLINE IS LOAD-BEARING, not politeness. This await is the ONLY thing
  * standing between an outage and the recovery loop: by the time it runs the
  * retry timer has already fired and cleared itself, and there is no EventSource
  * alive. A `fetch` that never settles — a server that accepts the connection and
- * then never sends headers, an overloaded proxy holding the socket — therefore
+ * then never sends headers, a proxy whose refusal never ends — therefore
  * does not "delay" recovery, it ENDS it: no timer, no stream, no further
  * attempt, for the rest of the session. The banner would stay up (so the failure
  * is at least visible, not silent) but the only way out would be a reload.
@@ -704,6 +706,7 @@ async function probeEventsEndpoint(): Promise<number> {
       headers: { Accept: "text/event-stream", "X-OC-SSE-Probe": "1" },
       signal: ctrl.signal,
     });
+    if ((res.status === 401 || res.status === 403) && !isStationRefusal(await res.json().catch(() => null))) return 0;
     return res.status;
   } catch {
     // Includes the deadline firing: a probe that timed out tells us nothing
@@ -711,7 +714,7 @@ async function probeEventsEndpoint(): Promise<number> {
     return 0;
   } finally {
     clearTimeout(deadline);
-    // Never consume the stream: we only ever wanted the status line. Without
+    // Never consume the stream: we only ever wanted the answer. Without
     // this the probe would hold a second live SSE connection open for the rest
     // of the session, every time it succeeds.
     try {
@@ -758,7 +761,7 @@ async function attemptSseReconnect(): Promise<void> {
   // the stream has no replay (spec/sse.md §2.1) and everything emitted while we
   // were down is gone.
   ensureSseSource();
-  if (!sseSource) {
+  if (!ownerToken()) {
     // ensureSseSource declined: no token. Same conclusion as a 401, so it must
     // reach the same CONCLUSION — not merely the same local state. Until round
     // 4 this arm only flipped `sseState`, which left the two doors asymmetric:
@@ -773,6 +776,10 @@ async function attemptSseReconnect(): Promise<void> {
     setSseState("unauthorized");
     return;
   }
+  // Declined with the token still here: the page began waiting for the channel
+  // while the probe was out. ensureSseSource opens the stream when that wait
+  // ends, unless the token is gone by then; only another retry notices that.
+  if (!sseSource) scheduleSseReconnect();
   // Open is not yet OPENED — es.onopen flips the state to "live" and resets the
   // backoff; a second failure lands in es.onerror and schedules the next try.
 }
@@ -2933,7 +2940,7 @@ export const httpApi: Api = {
         } catch {
           // Not JSON — an error keeps the honest empties; a 2xx is refused below.
         }
-        if (xhr.status === 401) handleUnauthorizedFor(token);
+        if (xhr.status === 401 && isStationRefusal(body)) handleUnauthorizedFor(token);
         if (xhr.status < 200 || xhr.status >= 300) {
           reject(apiErrorFromResponse(xhr.status, "POST", path, body));
           return;
@@ -3146,12 +3153,14 @@ export const httpApi: Api = {
     // that must stay an inline form error — the client middleware would log
     // the owner out over a typo. The server revokes every pre-change owner
     // session; persisting the fresh token keeps THIS session alive.
-    const data = await credentialPost(
-      "/api/auth/change-password",
-      { current_password: currentPassword, new_password: newPassword },
-      ownerToken(),
-    );
-    setToken(data.token);
+    await swappingCredential(async () => {
+      const data = await credentialPost(
+        "/api/auth/change-password",
+        { current_password: currentPassword, new_password: newPassword },
+        ownerToken(),
+      );
+      setToken(data.token);
+    });
   },
 
   async getServerSettings(): Promise<ServerSettingsView> {
