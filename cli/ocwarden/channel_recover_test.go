@@ -26,6 +26,9 @@ func TestWardenRecoversItsOwnCredentialAfterA401WithBackoff(t *testing.T) {
 	stale := fakeJWT("m-1", 100)
 	fresh := fakeJWT("m-1", 200)
 	member := fakeJWT("a-1", 100)
+	rotated := fakeJWT("m-1", 300) // what the station accepts after a second rotation
+	var accepted atomic.Value
+	accepted.Store(fresh)
 	var issued atomic.Int32
 	var seenBodies []string
 	var mu sync.Mutex
@@ -38,10 +41,12 @@ func TestWardenRecoversItsOwnCredentialAfterA401WithBackoff(t *testing.T) {
 				http.Error(w, `{"error":{"message":"busy"}}`, http.StatusServiceUnavailable)
 				return
 			}
-			fmt.Fprintf(w, `{"token":%q,"expires_in":2592000,"machine_id":"m-1"}`, fresh)
+			fmt.Fprintf(w, `{"token":%q,"expires_in":2592000,"machine_id":"m-1"}`, accepted.Load())
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer "+fresh {
+		if r.Header.Get("Authorization") != "Bearer "+accepted.Load().(string) {
+			// On a fresh connection net/http cannot quietly repeat the retry.
+			w.Header().Set("Connection", "close")
 			http.Error(w, `{"error":{"message":"invalid token"}}`, http.StatusUnauthorized)
 			return
 		}
@@ -102,11 +107,38 @@ func TestWardenRecoversItsOwnCredentialAfterA401WithBackoff(t *testing.T) {
 		t.Errorf("bodies the station saw: %v", seenBodies)
 	}
 	mu.Unlock()
+	once, _ := http.NewRequest("POST", station.URL+"/api/warden/heartbeat", io.NopCloser(strings.NewReader(`{"n":3}`)))
+	once.Header.Set("Authorization", "Bearer "+stale)
+	resp, err := client.Do(once)
+	if err != nil {
+		t.Fatalf("old token with a body that cannot be replayed: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Errorf("old token with a body that cannot be replayed: want 200, got %d", resp.StatusCode)
+	}
+	mu.Lock()
+	if fmt.Sprint(seenBodies) != `[{"n":1} {"n":2} {"n":3}]` {
+		t.Errorf("bodies the station saw after the body that cannot be replayed: %v", seenBodies)
+	}
+	mu.Unlock()
+	accepted.Store(rotated)
+	if code, _ := post(stale, `{"n":4}`); code != 200 {
+		t.Errorf("after a second rotation: want 200 (recovered and replayed), got %d", code)
+	}
+	mu.Lock()
+	if fmt.Sprint(seenBodies) != `[{"n":1} {"n":2} {"n":3} {"n":4}]` {
+		t.Errorf("bodies the station saw after the second rotation: %v", seenBodies)
+	}
+	mu.Unlock()
+	if issued.Load() != 4 {
+		t.Errorf("issue calls after the second rotation: want 4, got %d", issued.Load())
+	}
 	// Someone else's credential is never touched and never triggers recovery.
 	if code, _ := post(member, `{}`); code != http.StatusUnauthorized {
 		t.Errorf("a member token through the warden's transport: want the station's 401, got %d", code)
 	}
-	if issued.Load() != 3 {
+	if issued.Load() != 4 {
 		t.Errorf("a member's 401 must not trigger the warden's recovery, got %d issue calls", issued.Load())
 	}
 }
@@ -167,11 +199,14 @@ func TestWardenRecoveryIsBoundedAndCoolsDown(t *testing.T) {
 func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testing.T) {
 	stale := fakeJWT("a-1", 100)
 	fresh := fakeJWT("a-1", 300)
-	later := fakeJWT("a-1", 400) // a member started after the rotation
+	rotated := fakeJWT("a-1", 500) // what the station accepts after a second rotation
+	later := fakeJWT("a-1", 400)   // a member started after the rotation
 	wardenTok := fakeJWT("m-1", 100)
+	var accepted atomic.Value
+	accepted.Store(fresh)
 	var issued atomic.Int32
 	var mu sync.Mutex
-	var seen []string
+	var seen, uploads []string
 	station := newFakeStation(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == channelMemberCredentialPath {
 			var body map[string]string
@@ -181,17 +216,21 @@ func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testin
 				return
 			}
 			issued.Add(1)
-			fmt.Fprintf(w, `{"token":%q,"expires_in":3600,"member_id":"a-1"}`, fresh)
+			fmt.Fprintf(w, `{"token":%q,"expires_in":3600,"member_id":"a-1"}`, accepted.Load())
 			return
 		}
 		auth := r.Header.Get("Authorization")
-		if auth != "Bearer "+fresh && auth != "Bearer "+later {
+		if auth != "Bearer "+accepted.Load().(string) && auth != "Bearer "+later {
 			http.Error(w, "invalid token", http.StatusUnauthorized)
 			return
 		}
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
-		seen = append(seen, strings.TrimPrefix(auth, "Bearer ")+" "+string(b))
+		if r.URL.Path == "/api/chat/attachments" {
+			uploads = append(uploads, string(b))
+		} else {
+			seen = append(seen, strings.TrimPrefix(auth, "Bearer ")+" "+string(b))
+		}
 		mu.Unlock()
 		w.Write([]byte("ok"))
 	}))
@@ -200,8 +239,8 @@ func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testin
 	e := joinedEntryAt(t, station, station, t.TempDir(), home)
 	e.wardenSub = "m-1"
 
-	call := func(token, body string) int {
-		req, _ := http.NewRequest("POST", e.base()+"/api/mcp", strings.NewReader(body))
+	send := func(path, token, body string) int {
+		req, _ := http.NewRequest("POST", e.base()+path, strings.NewReader(body))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set(localSecretHeader, e.secret)
 		resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
@@ -211,6 +250,7 @@ func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testin
 		resp.Body.Close()
 		return resp.StatusCode
 	}
+	call := func(token, body string) int { return send("/api/mcp", token, body) }
 	if code := call(stale, `{"id":1}`); code != 200 {
 		t.Fatalf("running member's first request after the rotation: want 200 (refreshed and replayed), got %d", code)
 	}
@@ -220,6 +260,15 @@ func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testin
 	if issued.Load() != 1 {
 		t.Errorf("one refresh per refused token, got %d", issued.Load())
 	}
+	upload := strings.Repeat("0123456789abcdef", 5<<16) // 5 MiB
+	if code := send("/api/chat/attachments", stale, upload); code != 200 {
+		t.Errorf("5 MiB upload with the old token: want 200, got %d", code)
+	}
+	mu.Lock()
+	if len(uploads) != 1 || uploads[0] != upload {
+		t.Errorf("uploads the station accepted: want the 5 MiB body once and unchanged, got %d upload(s)", len(uploads))
+	}
+	mu.Unlock()
 	if code := call(later, `{"id":3}`); code != 200 {
 		t.Fatalf("member started later with a good token: want 200, got %d", code)
 	}
@@ -230,8 +279,21 @@ func TestLocalEntryRefreshesARunningMembersCredentialThroughTheChannel(t *testin
 	if issued.Load() != 1 {
 		t.Errorf("good token and warden token must not trigger a refresh, got %d", issued.Load())
 	}
+	accepted.Store(rotated)
+	if code := send("/api/chat/attachments", stale, upload); code != http.StatusUnauthorized {
+		t.Errorf("5 MiB upload as the first request after a second rotation: want the station's 401, got %d", code)
+	}
+	if code := send("/api/chat/attachments", stale, upload); code != 200 {
+		t.Errorf("the same upload sent again: want 200, got %d", code)
+	}
+	if issued.Load() != 2 {
+		t.Errorf("refreshes after the second rotation: want 2, got %d", issued.Load())
+	}
 	mu.Lock()
 	defer mu.Unlock()
+	if len(uploads) != 2 || uploads[1] != upload {
+		t.Errorf("uploads the station accepted after the second rotation: want 2 with the body unchanged, got %d", len(uploads))
+	}
 	want := fmt.Sprint([]string{fresh + ` {"id":1}`, fresh + ` {"id":2}`, later + ` {"id":3}`})
 	if fmt.Sprint(seen) != want {
 		t.Errorf("what the station accepted:\n got %v\nwant %v", seen, want)
