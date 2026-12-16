@@ -324,7 +324,9 @@ describe("RepliesPage", () => {
       ).toBe("reply-card__waited");
     }
     // Initiator identity resolves through the roster (mock Mira), name only.
-    expect(cards[2].querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe("Mira");
+    await waitFor(() =>
+      expect(cards[2].querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe("Mira")
+    );
     // 已等你 {t} computed from createdTs.
     expect(cards[2].querySelector('[data-testid="waited-pill"]')?.getAttribute("title")).toBe(
       "已等你 3 小時"
@@ -395,7 +397,9 @@ describe("RepliesPage", () => {
       cards
         .find((c) => c.textContent?.includes(summary))
         ?.querySelector('[data-testid="reply-card-asker-name"]')?.textContent;
-    expect(nameOf("離職正職的請示")).toBe("阿哲");
+    await waitFor(() =>
+      expect(nameOf("離職正職的請示")).toBe("阿哲")
+    );
     expect(nameOf("查無正職的請示")).toBe("m-unknown");
 
     await openFiltersWhenReady();
@@ -481,7 +485,9 @@ describe("RepliesPage", () => {
           </I18nProvider>
         );
         const card = await findByTestId("expired-card");
-        expect(card.querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe(expected);
+        await waitFor(() =>
+          expect(card.querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe(expected)
+        );
         expect(card.getAttribute("aria-expanded")).toBe("true");
         await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
         unmount();
@@ -1237,7 +1243,9 @@ describe("RepliesPage", () => {
       "傳訊息給開卡人",
     ]);
     expect(block.querySelector('[data-testid="reply-card-asker-name"]')!.className).toBe("person-block__name");
-    expect(block.querySelector('[data-testid="reply-card-asker-name"]')!.textContent).toBe("Mira");
+    await waitFor(() =>
+      expect(block.querySelector('[data-testid="reply-card-asker-name"]')!.textContent).toBe("Mira")
+    );
     expect(block.querySelector(".person-block__sub")!.textContent).not.toBe("");
     expect(card.querySelector(".card-meta")?.textContent ?? "").not.toContain("開卡人");
   });
@@ -1512,7 +1520,9 @@ describe("RepliesPage", () => {
     // (owner:「折疊起來那一列的內容不要另外設計」): the first line with its
     // actions and the ticking counter, who asked, and the task.
     const head = cards[0].querySelector(".reply-card__head")!;
-    expect(cards[0].querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe("Mira");
+    await waitFor(() =>
+      expect(cards[0].querySelector('[data-testid="reply-card-asker-name"]')?.textContent).toBe("Mira")
+    );
     expect(within(head as HTMLElement).getByRole("button", { name: "跳到原訊息" })).toBeTruthy();
     expect(within(head as HTMLElement).getByRole("button", { name: "標為過期" })).toBeTruthy();
     expect(head.querySelector('[data-testid="waited"]')).toBeTruthy();
@@ -1554,7 +1564,9 @@ describe("RepliesPage", () => {
     expect(card.querySelectorAll(".reply-option")).toHaveLength(0);
     expect(card.getAttribute("aria-expanded")).toBe("false");
     // Still the same card, still naming who asked — closing is not removing.
-    expect(card.textContent).toContain("Mira");
+    await waitFor(() =>
+      expect(card.textContent).toContain("Mira")
+    );
 
     serverCard.status = "answered";
     serverCard.answeredTs = staleTs;
@@ -2031,7 +2043,7 @@ describe("RepliesPage", () => {
     expect((await findByTestId("replies-action-error")).textContent).toBe(
       "這張卡已經回覆或標為過期，不能再延後"
     );
-    expect(queryByTestId("snooze-menu-rc-1")).toBeNull();
+    await waitFor(() => expect(queryByTestId("snooze-menu-rc-1")).toBeNull());
     expect(snoozeSpy).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(listSpy.mock.calls.length).toBeGreaterThan(before));
   });
