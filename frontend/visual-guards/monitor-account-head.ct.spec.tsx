@@ -11,12 +11,10 @@
 //   head not wrapping                           → phone tests (figure beside the name)
 //   name left unbreakable (`overflow-wrap` off) → the e-mail name (runs under 詳情)
 //   figure forced onto its own line on the desktop → 1280px test
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { AccountCardHeadStory, type AccountCardHeadWording } from "./stories/AccountCardHeadStory";
+import { loadProductionFonts } from "./productionFonts";
 
 const DETAIL_LABEL: Record<AccountCardHeadWording, string> = {
   default: "帳號詳情",
@@ -29,39 +27,10 @@ const CASES = [
   { displayName: "seth.wang@gofreight.com", cost: 123456, figure: "估計 $123,456" },
 ];
 
-/** The harness page loads no webfonts, so text is measured in the runner's
- * fallback font. This loads the ones index.html ships, with its `lang`. */
-async function loadProductionFonts(page: Page) {
-  const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
-  const href = html.match(/href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/)![1].replace(/&amp;/g, "&");
-  const lang = html.match(/<html lang="([^"]+)"/)![1];
-  await page.evaluate(
-    async ([href, lang]) => {
-      document.documentElement.lang = lang;
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = href;
-      const loaded = new Promise((resolve, reject) => {
-        link.onload = resolve;
-        link.onerror = reject;
-      });
-      document.head.appendChild(link);
-      await loaded;
-      await Promise.all([
-        document.fonts.load('600 15px "Noto Sans TC"', "魔力帳號詳情估計歸零"),
-        document.fonts.load('600 15px "Schibsted Grotesk"', "seth-claude-enterprise $0"),
-      ]);
-    },
-    [href, lang] as const
-  );
-  expect(
-    await page.evaluate(() => [
-      document.fonts.check('600 15px "Noto Sans TC"', "魔"),
-      document.fonts.check('600 15px "Schibsted Grotesk"', "s"),
-    ]),
-    "control: the production fonts loaded (they come from Google Fonts)"
-  ).toEqual([true, true]);
-}
+const FONTS: [string, string][] = [
+  ['600 15px "Noto Sans TC"', "魔力帳號詳情估計歸零"],
+  ['600 15px "Schibsted Grotesk"', "seth-claude-enterprise $0"],
+];
 
 interface Box {
   left: number;
@@ -138,7 +107,7 @@ for (const wording of ["default", "halloween"] as const) {
       page,
     }, testInfo) => {
       await page.setViewportSize({ width: 390, height: 844 });
-      await loadProductionFonts(page);
+      await loadProductionFonts(page, FONTS);
       const cmp = await mount(<AccountCardHeadStory displayName={displayName} cost={cost} wording={wording} />);
       await expect(cmp.locator(".mon-acct__detailbtn")).toHaveText(DETAIL_LABEL[wording]);
 
@@ -171,7 +140,7 @@ for (const wording of ["default", "halloween"] as const) {
 
 test("halloween copy at 1280px: the whole head stays on one line", async ({ mount, page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await loadProductionFonts(page);
+  await loadProductionFonts(page, FONTS);
   const cmp = await mount(
     <AccountCardHeadStory displayName="seth-claude-enterprise" cost={123456} wording="halloween" />
   );

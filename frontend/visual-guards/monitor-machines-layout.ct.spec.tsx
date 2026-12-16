@@ -141,14 +141,12 @@
 //                                           → line test (cell box-shadow at rest)
 //   the line's shade on at rest              → line test (shade opacity at rest)
 //   scrolled, the shade drawn without its 1px line → line test (shade box-shadow)
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Page } from "@playwright/test";
 import { MonitorMachinesLayoutStory, type MachinesLayoutState } from "./stories/MonitorMachinesLayoutStory";
 import { LONG_NAME } from "./stories/monitorMachinesLayoutNames";
 import { expectBuiltinApplied, selectBuiltinTheme } from "./builtinThemes";
+import { loadProductionFonts } from "./productionFonts";
 
 const STATES = ["normal", "old"] as const;
 
@@ -295,7 +293,7 @@ test("the columns run 機器, Claude, Codex, CPU, RAM, 電源, 磁碟 at their o
 for (const fonts of ["harness", "production"] as const) {
 test(`${fonts} fonts: the 磁碟 total with its chevron, and 尚未量測, each sit on one line inside the column`, async ({ mount, page }) => {
   await page.setViewportSize({ width: 1500, height: 900 });
-  if (fonts === "production") await loadProductionFonts(page);
+  if (fonts === "production") await loadProductionFonts(page, FONTS);
   await mount(<MonitorMachinesLayoutStory states={["normal", "chips"]} />);
   const cells = await page.evaluate(() =>
     Array.from(document.querySelectorAll('[data-testid="mon-disk"]')).map((cell) => {
@@ -701,37 +699,10 @@ async function installNameText(page: Page) {
   });
 }
 
-/** The harness page loads no webfonts (see nav-tabs-narrow.ct.spec.tsx), so
- * text is measured in the runner's fallback font. This loads the ones
- * index.html ships, with its `lang`, before the story mounts. */
-async function loadProductionFonts(page: Page) {
-  const html = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
-  const href = html.match(/href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/)![1].replace(/&amp;/g, "&");
-  const lang = html.match(/<html lang="([^"]+)"/)![1];
-  await page.evaluate(
-    async ([href, lang]) => {
-      document.documentElement.lang = lang;
-      const link = document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = href;
-      const loaded = new Promise((resolve, reject) => {
-        link.onload = resolve;
-        link.onerror = reject;
-      });
-      document.head.appendChild(link);
-      await loaded;
-      await Promise.all([
-        document.fonts.load('600 13.5px "Noto Sans TC"', "辦公室三樓靠窗（）"),
-        document.fonts.load('600 13.5px "Schibsted Grotesk"', "Seth"),
-      ]);
-    },
-    [href, lang] as const
-  );
-  expect(
-    await page.evaluate(() => [document.fonts.check('600 13.5px "Noto Sans TC"', "窗）"), document.fonts.check('600 13.5px "Schibsted Grotesk"', "S")]),
-    "control: the production fonts loaded (they come from Google Fonts)"
-  ).toEqual([true, true]);
-}
+const FONTS: [string, string][] = [
+  ['600 13.5px "Noto Sans TC"', "辦公室三樓靠窗（）"],
+  ['600 13.5px "Schibsted Grotesk"', "Seth"],
+];
 
 async function overflow(page: Page) {
   return page.evaluate(() => {
@@ -1188,7 +1159,7 @@ for (const { width, language, squeezed } of LABEL_CASES) {
   }) => {
     await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
     await page.setViewportSize({ width, height: 900 });
-    await loadProductionFonts(page);
+    await loadProductionFonts(page, FONTS);
     await mount(<MonitorMachinesLayoutStory width={Math.min(width, 996)} states={["zerologs"]} />);
     await page.getByTestId("disk-usage-trigger").click();
     if (squeezed) {
@@ -1292,7 +1263,7 @@ for (const width of [320, 375, 390, 414]) for (const DETAIL_LONG_NAME of DETAIL_
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
-    await loadProductionFonts(page);
+    await loadProductionFonts(page, FONTS);
     await mount(<MonitorMachinesLayoutStory states={["named"]} name={DETAIL_LONG_NAME} />);
     await page.getByTestId("disk-usage-trigger").click();
     await expect(page.getByTestId("mon-machine-detail-modal")).toBeVisible();
@@ -1692,7 +1663,7 @@ for (const states of [["normal"], ["named"], ["chips"], ["long"], ["normal", "na
     mount,
     page,
   }) => {
-    await loadProductionFonts(page);
+    await loadProductionFonts(page, FONTS);
     await page.setViewportSize({ width: 1016, height: 900 });
     const narrow = await mount(<MonitorMachinesLayoutStory width={720} states={states} together />);
     await settled(page);
@@ -1756,7 +1727,7 @@ test("production fonts, at 996px (the 1280px desktop) a name longer than 機器'
   mount,
   page,
 }) => {
-  await loadProductionFonts(page);
+  await loadProductionFonts(page, FONTS);
   await page.setViewportSize({ width: 1016, height: 900 });
   await mount(<MonitorMachinesLayoutStory width={996} states={["long"]} />);
   await settled(page);
@@ -1958,7 +1929,7 @@ for (const state of ["named", "normal"] as const) {
     mount,
     page,
   }) => {
-    await loadProductionFonts(page);
+    await loadProductionFonts(page, FONTS);
     await page.setViewportSize({ width: 1016, height: 900 });
     await mount(<MonitorMachinesLayoutStory width={996} states={[state]} />);
     const closed = await settled(page);
@@ -2445,7 +2416,7 @@ for (const fonts of ["harness", "production"] as const) {
       page,
     }) => {
       await page.setViewportSize({ width: SWEEP_WIDTHS[0], height: 900 });
-      if (fonts === "production") await loadProductionFonts(page);
+      if (fonts === "production") await loadProductionFonts(page, FONTS);
       await mount(<MonitorMachinesLayoutStory states={["named"]} name={sweepName} />);
       await installNameText(page);
       await expect(page.getByRole("button", { name: `機器操作（${sweepName}）` })).toBeVisible();
@@ -2460,7 +2431,7 @@ for (const fonts of ["harness", "production"] as const) {
     }) => {
       // Up to five names, each swept over 441 widths: ~15s alone, more on a busy machine.
       test.slow();
-      if (fonts === "production") await loadProductionFonts(page);
+      if (fonts === "production") await loadProductionFonts(page, FONTS);
       const story = await mount(<MonitorMachinesLayoutStory states={["named"]} name={family.name(1)} />);
       await installNameText(page);
       const trigger = page.getByTestId("mon-machine-menu");
