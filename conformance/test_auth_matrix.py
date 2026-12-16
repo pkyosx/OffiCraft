@@ -2660,6 +2660,7 @@ PUBLIC_EXPECT: dict[str, tuple[str, int]] = {
     "GET /health": ("/health", 200),
     "GET /version": ("/version", 200),
     "GET /install.sh": ("/install.sh?token=conf-boot-token", 200),
+    "GET /install-machine.sh": ("/install-machine.sh", 200),
     "GET /api/warden/binary": ("/api/warden/binary", 200),
     "GET /api/agent/binary": ("/api/agent/binary", 200),
     "GET /api/auth/status": ("/api/auth/status", 200),

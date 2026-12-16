@@ -302,6 +302,8 @@ func directAllowedUnderEnforce(r *http.Request) bool {
 	case "GET /api/channel",
 		"GET /health", "GET /version", "GET /api/health", "GET /api/version",
 		"GET /api/warden/binary", "GET /api/agent/binary",
+		// A new machine has no key yet, so it cannot fetch this through the channel.
+		"GET /install-machine.sh",
 		"POST /in",
 		"GET /api/auth/status", "POST /api/auth/activate",
 		// Password join (OPAQUE): they carry OPAQUE messages and a payload sealed
@@ -318,7 +320,8 @@ func directAllowedUnderEnforce(r *http.Request) bool {
 		return extractToken(r) == "" && r.URL.Query().Get("sig") != ""
 	}
 	// The console's static files (index.html, /assets/*, sw.js, wasm). The old
-	// install script is NOT on the list: it has no hash pinning.
+	// install script is NOT on the list: its claim code would cross the relay
+	// readable, and it checks no server key.
 	return !strings.HasPrefix(p, "/api/") && p != "/install.sh"
 }
 

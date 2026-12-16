@@ -1594,8 +1594,13 @@ a retry. The legacy `?token=` variant names no platform, so it gets the server's
 binary routes (`/api/warden/binary`, `/api/agent/binary`) and the MCP catalog serve the
 release-built assets embedded in the server binary, one build per supported platform;
 CWD files never shadow those bytes. This keeps a repo-less single-file
-deploy self-contained. Shapes and status codes are in `spec/openapi.json`; no hidden
-behaviour beyond the string templating.
+deploy self-contained. `GET /install-machine.sh` (PUBLIC, and reachable directly while enforce
+mode is on, unlike `install.sh`) is the script the encrypted-channel install command pipes into `sh`.
+The server templates its own address and namespace into it, and MUST refuse a Host that is not safe
+inside shell source; station key fingerprint and join code are its parameters. It carries the
+SHA-256 of every warden binary it may run, and a truncated copy MUST run nothing. Nothing checks
+the script itself: a relay can replace it during an install. Shapes and status codes are in
+`spec/openapi.json`; no hidden behaviour beyond the string templating.
 
 ## Appendix A — in-memory state covered by this document
 

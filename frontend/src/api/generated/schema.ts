@@ -1725,11 +1725,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Mint a new-machine install command pinning the station key and warden hashes, with a single-use join code (owner only).
+         * Mint a new-machine install command pinning the station key, with a single-use join code (owner only).
          * @description - Owner only, and not an MCP tool: the join code inside the command is the Owner's permission for a machine to join, so no AI member (admin agents included) may mint one.
          *     - While enforce mode is on the request must itself arrive through the encrypted channel (409 otherwise).
          *     - Body: exactly one of `display_name` (creates a new machine, as `POST /api/machines` does) or `machine_id` (reinstall an existing machine; a standing uninstall order is cleared).
-         *     - Answers a one-line shell command that first installs tmux when it is missing (with Homebrew or apt-get, as install.sh does) and stops before downloading anything if tmux or curl is still missing, then downloads the warden binary for the machine's platform from the public binary endpoint, refuses to run it unless its SHA-256 equals the hash embedded in the command, then runs `ocwarden install --base … --server-key … --join-code …`. `server_key_sha256` is the SHA-256 of the station's full channel identity key (DER SubjectPublicKeyInfo); the warden compares it with the key the station presents before it sends the join code. `warden_sha256` maps `os-arch` to the full SHA-256 of the embedded warden binary.
+         *     - Answers a one-line shell command that holds only an address and parameters: it downloads `GET /install-machine.sh` and pipes it into `sh -s -- --server-key … --join-code …`. What runs on the machine is in that script. Nothing in the command checks the script, so a relay that can change what it delivers can replace the script during an install. `server_key_sha256` is the SHA-256 of the station's full channel identity key (DER SubjectPublicKeyInfo); the warden compares it with the key the station presents before it sends the join code. `warden_sha256` maps `os-arch` to the full SHA-256 of the embedded warden binary.
          *     - The join code is single use and expires after `expires_in` seconds (600). It is redeemed only by `POST /api/machines/channel-join` inside the channel; the older `POST /api/machines/claim` does not accept it. Codes live in memory; a restart voids them.
          *     - 503 when the station has no channel identity key loaded or carries no warden binary.
          */
@@ -5038,6 +5038,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/install-machine.sh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Serve the new-machine install script the install command runs.
+         * @description - Public: the shell script the command from `POST /api/machines/install-command` pipes into `sh`.
+         *     - The station writes its own address (from the request's Host, as in `GET /install.sh`) and its namespace into the script; a Host that is not a plain host name or IP address with an optional port is refused (422). No secret is in it: the station key fingerprint and the join code are its parameters (`--server-key`, `--join-code`).
+         *     - A download that is cut short runs nothing.
+         *     - It installs tmux when it is missing (with Homebrew or apt-get, as install.sh does) and stops before downloading anything if tmux or curl is still missing, then downloads the warden binary for the machine's platform from the public binary endpoint, refuses to run it unless its SHA-256 equals the one in the script, then runs `ocwarden install --base … --server-key … --join-code …`.
+         *     - Reachable directly while enforce mode is on.
+         *     - 503 when the station carries no warden binary.
+         */
+        get: operations["handle_install_machine_script_install_machine_sh_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/version": {
         parameters: {
             query?: never;
@@ -6644,7 +6669,7 @@ export interface components {
         };
         /**
          * MachineInstallCommandResultDTO
-         * @description A new-machine install command that pins the station's channel identity key and the warden binary hashes, and carries a single-use join code.
+         * @description A new-machine install command that pins the station's channel identity key and carries a single-use join code.
          */
         MachineInstallCommandResultDTO: {
             /** Command */
@@ -26036,6 +26061,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Client error (unified error envelope). */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+            /** @description Server error (unified error envelope). */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelopeDTO"];
+                };
+            };
+        };
+    };
+    handle_install_machine_script_install_machine_sh_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The install script. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
                 };
             };
             /** @description Client error (unified error envelope). */

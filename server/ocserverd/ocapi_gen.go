@@ -2743,7 +2743,7 @@ type MachineInstallCommandDTO struct {
 	MachineId   *string `json:"machine_id,omitempty"`
 }
 
-// MachineInstallCommandResultDTO A new-machine install command that pins the station's channel identity key and the warden binary hashes, and carries a single-use join code.
+// MachineInstallCommandResultDTO A new-machine install command that pins the station's channel identity key and carries a single-use join code.
 type MachineInstallCommandResultDTO struct {
 	Command         string            `json:"command"`
 	ExpiresIn       int               `json:"expires_in"`
@@ -7293,7 +7293,7 @@ type ServerInterface interface {
 	// Read how long a machine credential is meant to live, in seconds. Names no target and returns the same answer to every caller; a warden polls it to know when to renew its own credential.
 	// (GET /api/machines/credential-policy)
 	HandleMachineCredentialPolicyApiMachinesCredentialPolicyGet(w http.ResponseWriter, r *http.Request)
-	// Mint a new-machine install command pinning the station key and warden hashes, with a single-use join code (owner only).
+	// Mint a new-machine install command pinning the station key, with a single-use join code (owner only).
 	// (POST /api/machines/install-command)
 	HandleMachineInstallCommandApiMachinesInstallCommandPost(w http.ResponseWriter, r *http.Request)
 	// Renew the CALLER's own machine credential. Takes no body and names no target — the machine acted on is the caller's verified sub, so one machine cannot renew another's.
@@ -7817,6 +7817,9 @@ type ServerInterface interface {
 	// Public webhook inlet — token-only (member/endpoint/purpose) delivery.
 	// (POST /in)
 	HandleReceiveWebhookInPost(w http.ResponseWriter, r *http.Request, params HandleReceiveWebhookInPostParams)
+	// Serve the new-machine install script the install command runs.
+	// (GET /install-machine.sh)
+	HandleInstallMachineScriptInstallMachineShGet(w http.ResponseWriter, r *http.Request)
 	// One-line remote warden installer (curl|bash; one-time code or legacy token in URL query).
 	// (GET /install.sh)
 	HandleInstallScriptInstallShGet(w http.ResponseWriter, r *http.Request, params HandleInstallScriptInstallShGetParams)
@@ -14185,6 +14188,20 @@ func (siw *ServerInterfaceWrapper) HandleReceiveWebhookInPost(w http.ResponseWri
 	handler.ServeHTTP(w, r)
 }
 
+// HandleInstallMachineScriptInstallMachineShGet operation middleware
+func (siw *ServerInterfaceWrapper) HandleInstallMachineScriptInstallMachineShGet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.HandleInstallMachineScriptInstallMachineShGet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // HandleInstallScriptInstallShGet operation middleware
 func (siw *ServerInterfaceWrapper) HandleInstallScriptInstallShGet(w http.ResponseWriter, r *http.Request) {
 
@@ -14605,6 +14622,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/warden/binary", wrapper.HandleWardenBinaryApiWardenBinaryGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/health", wrapper.HandleHealthHealthGet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/in", wrapper.HandleReceiveWebhookInPost)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install-machine.sh", wrapper.HandleInstallMachineScriptInstallMachineShGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/install.sh", wrapper.HandleInstallScriptInstallShGet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/version", wrapper.HandleProbeVersionVersionGet)
 

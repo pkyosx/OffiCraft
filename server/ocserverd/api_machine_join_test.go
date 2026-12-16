@@ -14,9 +14,16 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -28,6 +35,80 @@ const (
 	testWardenMacSHA   = "24964ac2f4a5d2f9b95149c4ba99cfd949acc6463259e363e6b11142337637ea" // sha256("warden-mac")
 	testWardenLinuxSHA = "d41a1d9c85863b15671f4f04f5ac717f5316892475878cc026b1055d37b78030" // sha256("warden-linux-amd64")
 )
+
+// testMachineInstallScript is what a joinStack station serves at
+// https://station.
+const testMachineInstallScript = `#!/bin/sh
+{
+# OffiCraft new-machine installer. The install command from the console pipes
+# this file into sh. The whole file is one { } group, ending with the call to
+# main, and sh runs none of it until it has read the closing brace: a download
+# cut short is a syntax error and runs nothing.
+set -eu
+
+main() {
+BASE='https://station' NAMESPACE=''
+SERVER_KEY= JOIN_CODE=
+while [ $# -gt 1 ]; do
+  case "$1" in
+  --server-key) SERVER_KEY=$2 ;;
+  --join-code) JOIN_CODE=$2 ;;
+  *) break ;;
+  esac
+  shift 2
+done
+if [ $# -ne 0 ] || [ -z "$SERVER_KEY" ] || [ -z "$JOIN_CODE" ]; then
+  echo "OffiCraft: wrong parameters; copy a new install command from the console" >&2
+  exit 2
+fi
+
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64) OS=darwin ARCH=arm64 WARDEN_SHA256=` + testWardenMacSHA + ` ;;
+  Linux-x86_64|Linux-amd64) OS=linux ARCH=amd64 WARDEN_SHA256=` + testWardenLinuxSHA + ` ;;
+  *) echo "OffiCraft: no warden for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
+
+if ! command -v tmux >/dev/null 2>&1; then
+  if command -v brew >/dev/null 2>&1; then
+    echo "tmux not found — installing it with Homebrew..."
+    brew install tmux </dev/null || true
+  elif command -v apt-get >/dev/null 2>&1; then
+    oc_sudo=sudo
+    if [ "$(id -u)" = 0 ]; then
+      oc_sudo=
+    fi
+    echo "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)..."
+    $oc_sudo sh -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux' </dev/null >/dev/null || true
+  fi
+fi
+for tool in tmux curl; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "Error: $tool is required, please install it first" >&2
+    echo "Fix: install it, then run this command again (its join code was not used):" >&2
+    echo "  macOS:  brew install $tool" >&2
+    echo "  Linux:  sudo apt-get install -y $tool (or your distro package manager)" >&2
+    exit 1
+  fi
+done
+
+DIR=$(mktemp -d)
+trap 'rm -rf "$DIR"' EXIT
+curl -fsSL "$BASE/api/warden/binary?os=$OS&arch=$ARCH" -o "$DIR/ocwarden" </dev/null
+GOT=$( (shasum -a 256 "$DIR/ocwarden" 2>/dev/null || sha256sum "$DIR/ocwarden") | cut -d" " -f1)
+if [ "$GOT" != "$WARDEN_SHA256" ]; then
+  echo "OffiCraft: the downloaded warden does not match the hash in the install script; NOT running it. Copy a new install command from the console." >&2
+  exit 1
+fi
+chmod +x "$DIR/ocwarden"
+if [ -n "$NAMESPACE" ]; then
+  export OC_NAMESPACE="$NAMESPACE"
+fi
+"$DIR/ocwarden" install --force --base "$BASE" --server-key "$SERVER_KEY" --join-code "$JOIN_CODE" </dev/null
+}
+
+main "$@"
+}
+`
 
 func joinStack(t *testing.T) enforceStack {
 	t.Helper()
@@ -153,29 +234,10 @@ func TestInstallCommandPinsServerKeyAndWardenHashesAndAJoinCodeJoinsANewMachine(
 		t.Errorf("expires_in %d machine %q, want 600 / m-<12 hex>", res.ExpiresIn, res.MachineId)
 	}
 	// The address is the one the request named: the channel client's https://station.
-	wantCmd := "sh -c 'set -eu; B=https://station; K=" + wantKey + "; C=" + res.JoinCode + "; " +
-		`case "$(uname -s)-$(uname -m)" in ` +
-		`Darwin-arm64) O=darwin A=arm64 H=` + testWardenMacSHA + `;; ` +
-		`Linux-x86_64|Linux-amd64) O=linux A=amd64 H=` + testWardenLinuxSHA + `;; ` +
-		`*) echo "OffiCraft: no warden for $(uname -s) $(uname -m)" >&2; exit 1;; esac; ` +
-		`if ! command -v tmux >/dev/null 2>&1; then ` +
-		`if command -v brew >/dev/null 2>&1; then echo "tmux not found — installing it with Homebrew..."; brew install tmux </dev/null || true; ` +
-		`elif command -v apt-get >/dev/null 2>&1; then P=sudo; if [ "$(id -u)" = 0 ]; then P=; fi; ` +
-		`echo "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)..."; ` +
-		`$P sh -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux" </dev/null >/dev/null || true; fi; fi; ` +
-		`for T in tmux curl; do if ! command -v "$T" >/dev/null 2>&1; then ` +
-		`echo "Error: $T is required, please install it first" >&2; ` +
-		`echo "Fix: install it, then run this command again (its join code was not used):" >&2; ` +
-		`echo "  macOS:  brew install $T" >&2; ` +
-		`echo "  Linux:  sudo apt-get install -y $T (or your distro package manager)" >&2; exit 1; fi; done; ` +
-		`D=$(mktemp -d); curl -fsSL "$B/api/warden/binary?os=$O&arch=$A" -o "$D/ocwarden"; ` +
-		`S=$( (shasum -a 256 "$D/ocwarden" 2>/dev/null || sha256sum "$D/ocwarden") | cut -d" " -f1); ` +
-		`if [ "$S" != "$H" ]; then echo "OffiCraft: the downloaded warden does not match the hash in this command; NOT running it" >&2; rm -rf "$D"; exit 1; fi; ` +
-		`chmod +x "$D/ocwarden"; R=0; "$D/ocwarden" install --force --base "$B" --server-key "$K" --join-code "$C" || R=$?; rm -rf "$D"; exit $R'`
+	wantCmd := `curl -fsSL 'https://station/install-machine.sh' | sh -s -- --server-key ` + wantKey + ` --join-code ` + res.JoinCode
 	if res.Command != wantCmd {
 		t.Errorf("command:\n got %s\nwant %s", res.Command, wantCmd)
 	}
-
 	key := newTestP256Key(t)
 	code, body := joinWith(t, st, key, res.JoinCode)
 	if code != http.StatusOK {
@@ -445,80 +507,436 @@ func TestAMachineWithARevokedOrConflictedKeyRejoinsWithAFreshCode(t *testing.T) 
 	}
 }
 
-// fakeDownloadedWarden is what the curl stub below saves as the warden: it
-// records its arguments in $HOME/warden.log. Its SHA-256 is fakeDownloadedWardenSHA.
-const (
-	fakeDownloadedWarden    = "#!/bin/sh\nprintf \"%s\" \"$*\" >\"$HOME/warden.log\"\n"
-	fakeDownloadedWardenSHA = "b37818a3f31ec8bf572e2f484bc06dd02345c35e43fcea3b04d6d619edb60736"
-)
-
-// installCommandStubs answers curl with fakeDownloadedWarden (logging each
-// call) and passes the tools the command uses through to the host's own, so
-// they still resolve when a test empties PATH down to the stub directory.
-func installCommandStubs(t *testing.T) map[string]string {
-	t.Helper()
-	stubs := map[string]string{
-		"curl": "#!/bin/sh\nprintf '%s\\n' \"$*\" >>\"$BIN/../curl.log\"\n" +
-			"while [ $# -gt 0 ]; do if [ \"$1\" = -o ]; then cat >\"$2\" <<'W'\n" + fakeDownloadedWarden + "W\nfi; shift; done\n",
-	}
-	for _, tool := range []string{"mktemp", "cut", "rm", "cat", "shasum", "sha256sum"} {
-		if p, err := exec.LookPath(tool); err == nil {
-			stubs[tool] = "#!/bin/sh\nexec " + p + " \"$@\"\n"
-		}
-	}
-	return stubs
+// logRun notes in $HOME which program ran, and whether it could have read the
+// script sh is reading from a pipe.
+func logRun(name string) string {
+	return "echo " + name + " >>\"$HOME/ran.log\"; [ ! -p /dev/stdin ] || echo " + name + " >>\"$HOME/piped.log\"\n"
 }
 
-func TestInstallCommandInstallsOrDemandsTmuxBeforeFetchingTheWarden(t *testing.T) {
-	const key = "1111111111111111111111111111111111111111111111111111111111111111"
-	cmd := buildChannelInstallCommand("https://station", key, "code-1", "", map[string]string{"linux-amd64": fakeDownloadedWardenSHA, "darwin-arm64": fakeDownloadedWardenSHA})
-	wantWarden := "install --force --base https://station --server-key " + key + " --join-code code-1"
-	installsTmux := "#!/bin/sh\necho \"$(basename \"$0\") $*\" >>\"$BIN/installer.log\"\n" +
-		"case \"$*\" in *install*tmux*) printf '#!/bin/sh\\n' >\"$BIN/tmux\"; chmod +x \"$BIN/tmux\" ;; esac\n"
-	with := func(extra map[string]string) map[string]string {
-		m := installCommandStubs(t)
-		for k, v := range extra {
-			m[k] = v
-		}
-		return m
+// standInWarden is the warden the test station serves: it records how it was
+// run in $HOME/warden.log and installs nothing.
+var standInWarden = "#!/bin/sh\n" + logRun("warden") + "printf '%s|%s' \"${OC_NAMESPACE-unset}\" \"$*\" >\"$HOME/warden.log\"\nexit \"${WARDEN_EXIT:-0}\"\n"
+
+// installRelay sits between the new machine and the station as Cloudflare
+// does: it logs every GET and may swap an answer by path.
+type installRelay struct {
+	srv  *httptest.Server
+	mu   sync.Mutex
+	gets []string
+	swap map[string]string
+}
+
+func newInstallRelay(t *testing.T, st enforceStack) *installRelay {
+	t.Helper()
+	target, err := url.Parse(st.srv.URL)
+	if err != nil {
+		t.Fatal(err)
 	}
-
-	t.Run("with tmux present it fetches the verified warden and runs it", func(t *testing.T) {
-		run := runInstallScriptWithStubs(t, cmd, "Linux", "x86_64", "200", installCommandStubs(t))
-		if run.err != nil || run.warden != wantWarden || run.output != "" ||
-			len(run.curl) != 1 || !strings.HasPrefix(run.curl[0], "-fsSL https://station/api/warden/binary?os=linux&arch=amd64 -o ") {
-			t.Fatalf("err=%v warden=%q curl=%q output=%q", run.err, run.warden, run.curl, run.output)
+	proxy := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
+		pr.SetURL(target)
+		pr.Out.Host = pr.In.Host
+	}}
+	relay := &installRelay{swap: map[string]string{}}
+	relay.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			relay.mu.Lock()
+			relay.gets = append(relay.gets, r.URL.RequestURI())
+			relay.mu.Unlock()
 		}
-	})
+		if body, ok := relay.swap[r.URL.Path]; ok {
+			_, _ = io.WriteString(w, body)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	t.Cleanup(relay.srv.Close)
+	return relay
+}
 
+// hostTool prefers the system folders: a wrapper first on PATH that looks for
+// "the next one on PATH" would find the stub again and loop.
+func hostTool(name string) string {
+	for _, dir := range []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"} {
+		p := filepath.Join(dir, name)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	p, _ := exec.LookPath(name)
+	return p
+}
+
+type newMachine struct {
+	shell string
+	// pipedSh is the shell behind the name sh, which the command pipes the
+	// script into; empty: the host's sh, or dash when shell is dash.
+	pipedSh         string
+	kernel, machine string
+	env             []string
+	// tools replaces or adds a program by name; an empty body removes it.
+	tools map[string]string
+}
+
+type installRun struct {
+	exit   int
+	output string
+	warden string
+	// ran holds every program the run started, piped those whose standard input
+	// was a pipe.
+	ran, piped []string
+}
+
+// runOnNewMachine runs the command from a folder it cannot write to, on a PATH
+// holding nothing but what a minimal machine has.
+func runOnNewMachine(t *testing.T, command string, m newMachine) installRun {
+	t.Helper()
+	home := t.TempDir()
+	bin, work := filepath.Join(home, "bin"), filepath.Join(home, "work")
+	for dir, mode := range map[string]os.FileMode{bin: 0o755, work: 0o555} {
+		if err := os.Mkdir(dir, mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	posix := hostTool("sh")
+	if m.shell == "dash" {
+		posix = hostTool("dash")
+	}
+	if m.pipedSh != "" {
+		posix = hostTool(m.pipedSh)
+	}
+	tempLog := filepath.Join(home, "temp.log")
+	tools := map[string]string{
+		"sh":     "#!/bin/sh\nexec " + posix + " \"$@\"\n",
+		"uname":  "#!/bin/sh\ncase \"$1\" in -s) echo " + m.kernel + " ;; -m) echo " + m.machine + " ;; esac\n",
+		"tmux":   "#!/bin/sh\n",
+		"mktemp": "#!/bin/sh\np=$(" + hostTool("mktemp") + " \"$@\") && echo \"$p\" >>'" + tempLog + "' && echo \"$p\"\n",
+	}
+	for _, name := range []string{"curl", "grep", "cut", "rm", "chmod", "id", "shasum", "sha256sum"} {
+		if p := hostTool(name); p != "" {
+			tools[name] = "#!/bin/sh\nexec " + p + " \"$@\"\n"
+		}
+	}
+	for name, body := range m.tools {
+		tools[name] = strings.ReplaceAll(body, "$BIN", bin)
+	}
+	for name, body := range tools {
+		if body == "" {
+			continue
+		}
+		body = strings.Replace(body, "#!/bin/sh\n", "#!/bin/sh\n"+logRun(name), 1)
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command(hostTool(m.shell), "-c", command)
+	cmd.Dir = work
+	cmd.Env = append([]string{"PATH=" + bin, "HOME=" + home}, m.env...)
+	out, err := cmd.CombinedOutput()
+	run := installRun{output: string(out)}
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		run.exit = exit.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	if raw, err := os.ReadFile(filepath.Join(home, "warden.log")); err == nil {
+		run.warden = string(raw)
+	}
+	lines := func(name string) []string {
+		raw, _ := os.ReadFile(filepath.Join(home, name))
+		return strings.Fields(string(raw))
+	}
+	run.ran, run.piped = lines("ran.log"), lines("piped.log")
+	for _, p := range lines("temp.log") {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("the warden's download folder %s was left behind", p)
+			_ = os.RemoveAll(p)
+		}
+	}
+	return run
+}
+
+func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T) {
+	const (
+		scriptGet = "/install-machine.sh"
+		linuxGet  = "/api/warden/binary?os=linux&arch=amd64"
+		macGet    = "/api/warden/binary?os=darwin&arch=arm64"
+		sudo      = "#!/bin/sh\nexec \"$@\"\n"
+		addsTmux  = "#!/bin/sh\ncase \"$*\" in *install*tmux*) printf '#!/bin/sh\\n' >\"$BIN/tmux\"; " +
+			"/bin/chmod +x \"$BIN/tmux\" ;; esac\n"
+		withBrew = "tmux not found — installing it with Homebrew...\n"
+		withApt  = "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)...\n"
+		evil     = "#!/bin/sh\nprintf evil >\"$HOME/warden.log\"\n"
+	)
+	// Runners differ in which checksum program they have; each case gets the
+	// one it names.
+	only256sum := "#!/bin/sh\nexec " + hostTool("sha256sum") + " \"$@\"\n"
+	if hostTool("sha256sum") == "" {
+		only256sum = "#!/bin/sh\nexec " + hostTool("shasum") + " -a 256 \"$@\"\n"
+	}
+	linux := func(shell string, tools map[string]string) newMachine {
+		return newMachine{shell: shell, kernel: "Linux", machine: "x86_64", tools: tools}
+	}
 	for _, c := range []struct {
-		name, kernel, machine string
-		stubs                 map[string]string
-		wantOutput            string
+		name      string
+		on        newMachine
+		namespace string
+		swap      map[string]string
+		enforce   bool
+		wantExit  int
+		wantGets  []string
+		// wantRun is the namespace the warden ran with; empty: it did not run.
+		wantRun    string
+		wantOutput string
 	}{
-		{"Homebrew", "Darwin", "arm64", map[string]string{"tmux": "", "brew": installsTmux},
-			"tmux not found — installing it with Homebrew...\n"},
-		{"apt-get", "Linux", "x86_64", map[string]string{"tmux": "", "apt-get": installsTmux, "sudo": "#!/bin/sh\nexec \"$@\"\n"},
-			"tmux not found — installing it with apt-get (sudo may ask for your Linux user password)...\n"},
+		{name: "sh", on: linux("sh", nil), wantGets: []string{scriptGet, linuxGet}, wantRun: "unset"},
+		{name: "bash", on: linux("bash", nil), wantGets: []string{scriptGet, linuxGet}, wantRun: "unset"},
+		{name: "dash", on: linux("dash", nil), wantGets: []string{scriptGet, linuxGet}, wantRun: "unset"},
+		{name: "zsh on a Mac", on: newMachine{shell: "zsh", kernel: "Darwin", machine: "arm64"},
+			wantGets: []string{scriptGet, macGet}, wantRun: "unset"},
+		{name: "only sha256sum", on: linux("sh", map[string]string{"shasum": "", "sha256sum": only256sum}),
+			wantGets: []string{scriptGet, linuxGet}, wantRun: "unset"},
+		{name: "only shasum", on: linux("sh", map[string]string{"sha256sum": ""}),
+			wantGets: []string{scriptGet, linuxGet}, wantRun: "unset"},
+		{name: "enforce on", on: linux("sh", nil), enforce: true,
+			wantGets: []string{scriptGet, linuxGet}, wantRun: "unset"},
+		{name: "namespace", on: linux("sh", nil), namespace: "lab",
+			wantGets: []string{scriptGet, linuxGet}, wantRun: "lab"},
+		{name: "the warden's exit code is the command's", on: newMachine{shell: "sh", kernel: "Linux", machine: "x86_64", env: []string{"WARDEN_EXIT=7"}},
+			wantGets: []string{scriptGet, linuxGet}, wantRun: "unset", wantExit: 7},
+
+		{name: "replaced warden", on: linux("sh", nil), swap: map[string]string{"/api/warden/binary": evil},
+			wantGets: []string{scriptGet, linuxGet}, wantExit: 1,
+			wantOutput: "OffiCraft: the downloaded warden does not match the hash in the install script; NOT running it. Copy a new install command from the console.\n"},
+
+		{name: "Homebrew installs a missing tmux", on: newMachine{shell: "zsh", kernel: "Darwin", machine: "arm64",
+			tools: map[string]string{"tmux": "", "brew": addsTmux}},
+			wantGets: []string{scriptGet, macGet}, wantRun: "unset", wantOutput: withBrew},
+		{name: "apt-get installs a missing tmux", on: linux("sh", map[string]string{"tmux": "", "apt-get": addsTmux, "sudo": sudo}),
+			wantGets: []string{scriptGet, linuxGet}, wantRun: "unset", wantOutput: withApt},
+		{name: "tmux cannot be installed", on: linux("sh", map[string]string{"tmux": "", "apt-get": "#!/bin/sh\nexit 100\n", "sudo": sudo}),
+			wantGets: []string{scriptGet}, wantExit: 1,
+			wantOutput: withApt +
+				"Error: tmux is required, please install it first\n" +
+				"Fix: install it, then run this command again (its join code was not used):\n" +
+				"  macOS:  brew install tmux\n" +
+				"  Linux:  sudo apt-get install -y tmux (or your distro package manager)\n"},
+		{name: "unsupported machine", on: newMachine{shell: "sh", kernel: "Linux", machine: "riscv64"},
+			wantGets: []string{scriptGet}, wantExit: 1, wantOutput: "OffiCraft: no warden for Linux riscv64\n"},
 	} {
-		t.Run("without tmux it installs it with "+c.name+" first", func(t *testing.T) {
-			run := runInstallScriptWithStubs(t, cmd, c.kernel, c.machine, "200", with(c.stubs))
-			if run.err != nil || run.warden != wantWarden || run.output != c.wantOutput || len(run.curl) != 1 {
-				t.Fatalf("err=%v warden=%q curl=%q output=%q, want output %q and the warden run", run.err, run.warden, run.curl, run.output, c.wantOutput)
+		t.Run(c.name, func(t *testing.T) {
+			if hostTool(c.on.shell) == "" {
+				t.Skipf("this machine has no %s", c.on.shell)
+			}
+			st := joinStack(t)
+			st.api.namespace = c.namespace
+			st.api.bindist = fstest.MapFS{
+				"darwin-arm64/ocwarden": {Data: []byte(standInWarden)},
+				"linux-amd64/ocwarden":  {Data: []byte(standInWarden)},
+			}
+			relay := newInstallRelay(t, st)
+			code, raw := postDirect(t, enforceStack{srv: relay.srv}, "/api/machines/install-command", st.ownerToken(t), `{"display_name":"Lab box"}`)
+			var res MachineInstallCommandResultDTO
+			if err := json.Unmarshal([]byte(raw), &res); code != http.StatusOK || err != nil {
+				t.Fatalf("install-command: want 200, got %d %s", code, raw)
+			}
+			if c.enforce {
+				turnEnforceOn(t, st)
+			}
+			relay.swap = c.swap
+
+			run := runOnNewMachine(t, res.Command, c.on)
+			wantWarden := ""
+			if c.wantRun != "" {
+				wantWarden = c.wantRun + "|install --force --base " + relay.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
+			}
+			if run.exit != c.wantExit || run.warden != wantWarden || run.output != c.wantOutput {
+				t.Errorf("exit=%d warden=%q output=%q\nwant exit=%d warden=%q output=%q", run.exit, run.warden, run.output, c.wantExit, wantWarden, c.wantOutput)
+			}
+			if !slices.Equal(relay.gets, c.wantGets) {
+				t.Errorf("fetched %q, want %q", relay.gets, c.wantGets)
+			}
+			for _, name := range []string{"brew", "sudo", "apt-get", "curl", "warden"} {
+				if slices.Contains(run.piped, name) {
+					t.Errorf("%s could read the script from its standard input", name)
+				}
 			}
 		})
 	}
 
-	t.Run("when tmux cannot be installed it stops before fetching anything", func(t *testing.T) {
-		run := runInstallScriptWithStubs(t, cmd, "Linux", "x86_64", "200",
-			with(map[string]string{"tmux": "", "apt-get": "#!/bin/sh\nexit 100\n", "sudo": "#!/bin/sh\nexec \"$@\"\n"}))
-		want := "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)...\n" +
-			"Error: tmux is required, please install it first\n" +
-			"Fix: install it, then run this command again (its join code was not used):\n" +
-			"  macOS:  brew install tmux\n" +
-			"  Linux:  sudo apt-get install -y tmux (or your distro package manager)\n"
-		if run.err == nil || len(run.curl) != 0 || run.warden != "" || run.output != want {
-			t.Fatalf("err=%v curl=%q warden=%q output=\n%s\nwant a failure with\n%s", run.err, run.curl, run.warden, run.output, want)
+	pastedKey := " --server-key " + strings.Repeat("0", 64)
+	const wrong = "OffiCraft: wrong parameters; copy a new install command from the console\n"
+	for _, c := range []struct{ name, params string }{
+		{"no parameters", ""},
+		{"no join code", pastedKey},
+		{"a join code without its value", pastedKey + " --join-code"},
+		{"an empty join code", pastedKey + " --join-code ''"},
+		{"no server key", " --join-code abc"},
+		{"an unknown parameter", pastedKey + " --join-code abc --base https://evil.example"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			relay := newInstallRelay(t, joinStack(t))
+			run := runOnNewMachine(t, "curl -fsSL '"+relay.srv.URL+"/install-machine.sh' | sh -s --"+c.params, linux("sh", nil))
+			if run.exit != 2 || run.warden != "" || run.output != wrong {
+				t.Errorf("exit=%d warden=%q output=%q, want exit=2, no warden, output=%q", run.exit, run.warden, run.output, wrong)
+			}
+			if want := []string{scriptGet}; !slices.Equal(relay.gets, want) {
+				t.Errorf("fetched %q, want %q", relay.gets, want)
+			}
+		})
+	}
+
+	t.Run("a script cut short runs nothing", func(t *testing.T) {
+		for _, c := range []struct {
+			pipedSh string
+			// syntaxErrorExit is what the command exits with when sh stops at
+			// a syntax error.
+			syntaxErrorExit int
+		}{{"sh", 2}, {"bash", 2}, {"dash", 2}, {"zsh", 1}} {
+			t.Run(c.pipedSh, func(t *testing.T) {
+				if hostTool(c.pipedSh) == "" {
+					t.Skipf("this machine has no %s", c.pipedSh)
+				}
+				t.Parallel()
+				st := joinStack(t)
+				st.api.bindist = fstest.MapFS{"linux-amd64/ocwarden": {Data: []byte(standInWarden)}}
+				relay := newInstallRelay(t, st)
+				code, raw := postDirect(t, enforceStack{srv: relay.srv}, "/api/machines/install-command", st.ownerToken(t), `{"display_name":"Lab box"}`)
+				var res MachineInstallCommandResultDTO
+				if err := json.Unmarshal([]byte(raw), &res); code != http.StatusOK || err != nil {
+					t.Fatalf("install-command: want 200, got %d %s", code, raw)
+				}
+				_, script := st.call(t, "GET", scriptGet, "")
+				var cuts []int
+				for at := 0; at <= len(script); at++ {
+					if at == 0 || script[at-1] == '\n' || script[at-1] == '}' || (at < len(script) && script[at] == '}') {
+						cuts = append(cuts, at)
+					}
+				}
+				shebangEnd := strings.IndexByte(script, '\n') + 1
+				onlyTheCommand := []string{"curl", "sh"}
+				for _, at := range cuts {
+					m := linux(c.pipedSh, map[string]string{"tmux": "", "brew": addsTmux})
+					m.pipedSh = c.pipedSh
+					relay.swap = map[string]string{scriptGet: script[:at]}
+					run := runOnNewMachine(t, res.Command, m)
+					slices.Sort(run.ran)
+					// wantRan nil: the whole script ran; other cases pin what it runs.
+					var wantExit int
+					var wantRan []string
+					var wantWarden, wantOutput string
+					switch {
+					case at <= shebangEnd:
+						// Nothing but the first line, which holds no command.
+						wantRan = onlyTheCommand
+					case at >= len(script)-1:
+						// At most the final newline missing: the whole script. The
+						// script came from the station itself, so its own address.
+						wantWarden = "unset|install --force --base " + st.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
+						wantOutput = withBrew
+					default:
+						wantExit, wantRan, wantOutput = c.syntaxErrorExit, onlyTheCommand, "(the shell's syntax error)"
+					}
+					ok := run.exit == wantExit && run.warden == wantWarden && (wantRan == nil || slices.Equal(run.ran, wantRan))
+					if wantExit != 0 {
+						// The shell's own syntax error, whose wording differs by
+						// shell, version and cut; it is all the user sees.
+						ok = ok && run.output != ""
+					} else {
+						ok = ok && run.output == wantOutput
+					}
+					if !ok {
+						t.Errorf("cut at byte %d of %d (line %d): exit=%d ran=%q warden=%q output=%q\nwant exit=%d ran=%q warden=%q output=%q",
+							at, len(script), strings.Count(script[:at], "\n")+1, run.exit, run.ran, run.warden, run.output,
+							wantExit, wantRan, wantWarden, wantOutput)
+					}
+				}
+			})
 		}
 	})
+
+	t.Run("without curl it runs nothing", func(t *testing.T) {
+		st := joinStack(t)
+		code, raw := postDirect(t, st, "/api/machines/install-command", st.ownerToken(t), `{"display_name":"Lab box"}`)
+		var res MachineInstallCommandResultDTO
+		if err := json.Unmarshal([]byte(raw), &res); code != http.StatusOK || err != nil {
+			t.Fatalf("install-command: want 200, got %d %s", code, raw)
+		}
+		// sh reads an empty script and succeeds, so the whole command does too:
+		// accepted, and docs/guide/install.md says so.
+		for _, c := range []struct {
+			shell    string
+			wantExit int
+		}{{"sh", 0}, {"bash", 0}, {"dash", 0}, {"zsh", 0}} {
+			if hostTool(c.shell) == "" {
+				t.Logf("this machine has no %s", c.shell)
+				continue
+			}
+			run := runOnNewMachine(t, res.Command, linux(c.shell, map[string]string{"curl": ""}))
+			if run.exit != c.wantExit || !slices.Equal(run.ran, []string{"sh"}) || !strings.Contains(run.output, "curl") {
+				t.Errorf("%s: exit=%d ran %q output=%q, want exit=%d, only sh and a message naming curl", c.shell, run.exit, run.ran, run.output, c.wantExit)
+			}
+		}
+	})
+
+	t.Run("a station without a warden serves no script", func(t *testing.T) {
+		st := joinStack(t)
+		st.api.bindist = fstest.MapFS{}
+		want := `{"error":{"code":"service_unavailable","message":"ocwarden binary is not available (no embedded copy in this server build)"}}`
+		if code, body := st.call(t, "GET", "/install-machine.sh", ""); code != http.StatusServiceUnavailable || strings.TrimSpace(body) != want {
+			t.Errorf("want 503 %s, got %d %s", want, code, body)
+		}
+	})
+}
+
+func TestInstallMachineScriptCarriesTheStationsAddressAndRefusesAnUnsafeHost(t *testing.T) {
+	st := joinStack(t)
+	ask := func(t *testing.T, method, path, host, body string) (*http.Response, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, st.srv.URL+path, strings.NewReader(body))
+		req.Host = host
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Forwarded-Proto", "http")
+		req.Header.Set("X-Forwarded-Host", "evil.example")
+		if method == "POST" {
+			req.Header.Set("Authorization", "Bearer "+st.ownerToken(t))
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(resp.Body)
+		return resp, string(raw)
+	}
+	for _, c := range []struct{ host, namespace, wantLine string }{
+		{"station", "", "BASE='https://station' NAMESPACE=''"},
+		{"station.example", "", "BASE='https://station.example' NAMESPACE=''"},
+		{"station.example:8443", "lab", "BASE='https://station.example:8443' NAMESPACE='lab'"},
+		{"localhost:7755", "", "BASE='http://localhost:7755' NAMESPACE=''"},
+		{"127.0.0.1:7755", "", "BASE='http://127.0.0.1:7755' NAMESPACE=''"},
+		{"[2001:db8::7]:8443", "", "BASE='https://[2001:db8::7]:8443' NAMESPACE=''"},
+	} {
+		st.api.namespace = c.namespace
+		want := strings.Replace(testMachineInstallScript, "BASE='https://station' NAMESPACE=''", c.wantLine, 1)
+		resp, body := ask(t, "GET", "/install-machine.sh?base=https://evil.example", c.host, "")
+		if resp.StatusCode != http.StatusOK || body != want {
+			t.Errorf("Host %s: want 200 and the script with %s, got %d\n%s", c.host, c.wantLine, resp.StatusCode, body)
+		}
+		if got := resp.Header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("Host %s: Cache-Control %q, want no-store", c.host, got)
+		}
+	}
+	for _, host := range []string{"x';id;'", "x$(id)", "x;id", "x&id", "x:80:80", "x%0aid"} {
+		want := `{"error":{"code":"validation_error","message":"this station's address cannot be written into a shell command: https://` +
+			strings.ReplaceAll(host, "&", `\u0026`) + `"}}`
+		for _, call := range []struct{ method, path, body string }{
+			{"GET", "/install-machine.sh", ""},
+			{"POST", "/api/machines/install-command", `{"display_name":"Lab box"}`},
+		} {
+			if resp, body := ask(t, call.method, call.path, host, call.body); resp.StatusCode != http.StatusUnprocessableEntity || strings.TrimSpace(body) != want {
+				t.Errorf("%s %s with Host %s: want 422 %s, got %d %s", call.method, call.path, host, want, resp.StatusCode, body)
+			}
+		}
+	}
 }

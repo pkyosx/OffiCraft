@@ -754,6 +754,12 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 			Handler:    w.HandleInstallScriptInstallShGet,
 			MCPExclude: true,
 		}),
+		Public(routeDef{
+			Method:     "GET",
+			Path:       "/install-machine.sh",
+			Handler:    w.HandleInstallMachineScriptInstallMachineShGet,
+			MCPExclude: true,
+		}),
 		Gated(principalMachine, routeDef{
 			Method:  "GET",
 			Path:    "/api/machines",

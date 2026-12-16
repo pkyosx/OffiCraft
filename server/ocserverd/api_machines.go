@@ -97,7 +97,10 @@ func buildBootCommand(baseURL, code string) string {
 
 const tmuxAutoInstall = `# Each installer reads </dev/null: under curl | bash stdin is the rest of this
 # script, and an installer that reads it would swallow every line after it.
-if ! command -v tmux >/dev/null 2>&1; then
+` + tmuxInstallSteps
+
+// tmuxInstallSteps is also part of GET /install-machine.sh, which runs under sh.
+const tmuxInstallSteps = `if ! command -v tmux >/dev/null 2>&1; then
   if command -v brew >/dev/null 2>&1; then
     echo "tmux not found — installing it with Homebrew..."
     brew install tmux </dev/null || true

@@ -7170,7 +7170,7 @@ const mockApiImpl = {
   async getMachineInstallCommand(_machineId: string): Promise<BootCommandView> {
     const joinCode = `mock-join-code-${Math.random().toString(36).slice(2, 14)}`;
     return {
-      command: `sh -c 'set -eu; B=https://officraft.local; K=0000000000000000000000000000000000000000000000000000000000000000; C=${joinCode}; "$D/ocwarden" install --force --base "$B" --server-key "$K" --join-code "$C"'`,
+      command: `curl -fsSL 'https://officraft.local/install-machine.sh' | sh -s -- --server-key ${"0".repeat(64)} --join-code ${joinCode}`,
       expiresInSecs: 600,
     };
   },
