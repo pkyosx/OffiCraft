@@ -35,12 +35,23 @@
   {
     "id": "christmas-2026-aurora",
     "start": "2026-12-17T00:00",
-    "end": "2026-12-26T00:00",
+    "end": "2026-12-22T00:00",
     "schedule": [
       { "start": "06:00", "theme": "octopus-advent-g-morning.theme.json" },
       { "start": "11:30", "theme": "octopus-advent-g-noon.theme.json" },
       { "start": "16:00", "theme": "octopus-advent-g-dusk.theme.json" },
       { "start": "18:30", "theme": "octopus-advent-g-night.theme.json" }
+    ]
+  },
+  {
+    "id": "christmas-2026-seaside",
+    "start": "2026-12-22T00:00",
+    "end": "2026-12-26T00:00",
+    "schedule": [
+      { "start": "06:00", "theme": "octopus-seaside-xmas-morning.theme.json" },
+      { "start": "11:30", "theme": "octopus-seaside-xmas-noon.theme.json" },
+      { "start": "16:00", "theme": "octopus-seaside-xmas-dusk.theme.json" },
+      { "start": "18:30", "theme": "octopus-seaside-xmas-night.theme.json" }
     ]
   },
   {
