@@ -294,7 +294,7 @@ describe("the shipped themes/ seasonal data", () => {
     expect(seasonalIds).toContain("octopus-advent-g-night");
     expect(seasonalIds).toContain("octopus-seaside-xmas-morning");
     expect(seasonalIds.filter((id) => pickable.has(id) || isBuiltinTheme(id) || isBundledBuiltinTheme(id))).toEqual([]);
-    expect(BUILTIN_THEME_SETS.map((set) => set.id).filter((id) => id.startsWith("octopus-advent"))).toEqual([]);
+    expect(BUILTIN_THEME_SETS.map((set) => set.id).filter((id) => id.startsWith("octopus-"))).toEqual([]);
   });
 
   it("gives every day part of one window the same wording", () => {
