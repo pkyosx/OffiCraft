@@ -30,7 +30,7 @@ import type { DiffParams } from "../lib/diffLink";
 import { diffSearchParams } from "../lib/diffLink";
 import type { components } from "./generated/schema";
 import { ownerToken } from "./auth";
-import { handleUnauthorized } from "./client";
+import { handleUnauthorizedFor, isStationRefusal } from "./client";
 import { ApiError } from "./errors";
 import { whenCredentialMaySend } from "../channel/channelCredential";
 
@@ -85,18 +85,21 @@ export async function fetchDiffPair(params: DiffParams): Promise<DiffPairView> {
   // The other candidate — send it, then retry without it on a 401 — was
   // rejected: it spends a second round trip on every genuinely bad signature,
   // and it makes "which credential was refused" unanswerable, which is exactly
-  // the question the handleUnauthorized() call below has to get right.
+  // the question the handleUnauthorizedFor() call below has to get right.
+  let sent = "";
   if (params.sig === undefined && ownerToken()) {
     await whenCredentialMaySend();
-    headers.Authorization = `Bearer ${ownerToken()}`;
+    sent = ownerToken();
+    headers.Authorization = `Bearer ${sent}`;
   }
 
   const res = await fetch(`/api/diff?${diffQuery(params)}`, { headers });
   if (!res.ok) {
     let code = "";
     let serverMessage = "";
+    let body: unknown = null;
     try {
-      const body: unknown = await res.json();
+      body = await res.json();
       const err = (body as { error?: { code?: unknown; message?: unknown } })?.error;
       if (typeof err?.code === "string") code = err.code;
       if (typeof err?.message === "string") serverMessage = err.message;
@@ -104,7 +107,7 @@ export async function fetchDiffPair(params: DiffParams): Promise<DiffPairView> {
       // Not JSON (a proxy error page) — keep the honest empties.
     }
     // See the header: only a SESSION call's 401 is a dead session.
-    if (res.status === 401 && params.sig === undefined) handleUnauthorized();
+    if (res.status === 401 && params.sig === undefined && isStationRefusal(body)) handleUnauthorizedFor(sent);
     throw new ApiError(
       `http ${res.status} for GET /api/diff`,
       res.status,

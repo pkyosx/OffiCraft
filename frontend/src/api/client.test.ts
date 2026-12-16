@@ -3,7 +3,7 @@
 //   1. auth header — the owner JWT rides every request as `Authorization:
 //      Bearer` (onRequest middleware); with NO token the header is absent
 //      (honest 401, never fabricated auth).
-//   2. 401 — handleUnauthorized(): the dead token is cleared and
+//   2. the station's own 401 — handleUnauthorizedFor(): the dead token is cleared and
 //      `oc-auth-expired` is dispatched (AuthGate bounces to login), and the
 //      call STILL rejects (no fake empty state).
 //   3. error contract — every non-2xx throws an ApiError (api/errors.ts)
@@ -83,6 +83,16 @@ describe("client · auth middleware", () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     expect(onExpired).toHaveBeenCalledTimes(1);
     window.removeEventListener("oc-auth-expired", onExpired);
+  });
+
+  it("a 401 page from a proxy in front of the station rejects, and the session stays signed in", async () => {
+    localStorage.setItem(TOKEN_KEY, "tok-123");
+    const onExpired = vi.fn();
+    window.addEventListener("oc-auth-expired", onExpired);
+    fetchMock.mockImplementation(async () => new Response("<html>401 Authorization Required</html>", { status: 401 }));
+    await expect(client.GET("/api/members")).rejects.toMatchObject({ status: 401, code: "" });
+    window.removeEventListener("oc-auth-expired", onExpired);
+    expect({ expired: onExpired.mock.calls.length, token: localStorage.getItem(TOKEN_KEY) }).toEqual({ expired: 0, token: "tok-123" });
   });
 
   describe("an answer on a page the channel's worker carries", () => {

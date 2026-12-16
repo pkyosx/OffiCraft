@@ -34,7 +34,7 @@ useMembers、useOutsourceWorkers 與 useChatUnread 同樣依送出順序判斷�
 
 downlink 只有一條、且是 module-level singleton。瀏覽器只會自己重試「暫時性」的斷線（`readyState` 回到 CONNECTING）；non-200、401、`Content-Type` 不對會讓它**永久 CLOSED 且再也不重試**。那一格是前端自己的責任：偵測到 CLOSED 就把 `sseSource` 清成 null（不清 ⇒ 之後每次 `ensureSseSource()` 都會 early-return 在那具屍體上）、backoff 重建，而**重建出來的那條連線第一次 open 必須 resync**。只重連不 resync 比不重連更糟：串流沒有 replay，斷線期間的 delta 就此永久消失，而畫面看起來完全正常。
 
-401 不走重連：先問 `/api/events` 本身拿到什麼狀態碼（`onerror` 不帶狀態碼，猜就是二選一都會錯——猜過期會被伺服器抖一下就登出，猜抖動會對已經說不的伺服器無限重打），401／403 ⇒ `handleUnauthorized()` 停止重試。連不到（fetch reject）不是 401。
+401 不走重連：先問 `/api/events` 本身拿到什麼狀態碼（`onerror` 不帶狀態碼，猜就是二選一都會錯——猜過期會被伺服器抖一下就登出，猜抖動會對已經說不的伺服器無限重打），站台自己回的 401／403（帶錯誤 envelope）⇒ `handleUnauthorized()` 停止重試。連不到（fetch reject）、站台前面的代理自己回的 401／403（例如 Cloudflare 的驗證頁），以及憑證還在、只是頁面在等加密通道，都不是登入失效：排下一次重連。一般請求、附件上傳與比較頁的 401 用同一個判斷（`isStationRefusal`），並比對送出時的憑證（`handleUnauthorizedFor`）；會換發憑證的請求包在 `swappingCredential` 裡。
 
 **連線健康度要 publish 給 UI**（`Api.subscribeConnection`）。整個座艙都是 delta 驅動的，所以「連線死掉」跟「今天很安靜」在畫面上長得一模一樣；靜默自癒等於把一個看得見的停頓換成一個看不見的洞。mock 沒有 transport 可以掉，只回一次 `live`。
 

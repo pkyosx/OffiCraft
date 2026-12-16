@@ -189,6 +189,26 @@ describe("getDiff", () => {
   });
 });
 
+describe("getDiff refused with 401 while the session is still valid", () => {
+  it.each([
+    ["another tab replaced the token while the read was out", () => {
+      localStorage.setItem(TOKEN_KEY, "fresh-token");
+      return refused(401);
+    }, "fresh-token"],
+    ["a proxy in front of the station answered", () => new Response("<html>401</html>", { status: 401 }), "owner-token"],
+  ])("%s: it rejects and the session stays signed in", async (_why, answer, token) => {
+    localStorage.setItem(TOKEN_KEY, "owner-token");
+    vi.stubGlobal("fetch", vi.fn(async () => answer()));
+    const expired = vi.fn();
+    window.addEventListener(AUTH_EXPIRED_EVENT, expired);
+
+    await expect(httpApi.getDiff(PARAMS)).rejects.toMatchObject({ status: 401 });
+
+    window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
+    expect({ expired: expired.mock.calls.length, token: localStorage.getItem(TOKEN_KEY) }).toEqual({ expired: 0, token });
+  });
+});
+
 // The MINT (`GET /api/diff/share-link`, T-59) — the external, signed flavour of
 // the same url. Unlike the read above it DOES ride the typed client, so what is
 // pinned here is the query it asks for and the one value it must never forward.

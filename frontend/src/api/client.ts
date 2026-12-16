@@ -11,7 +11,8 @@
 //   onRequest  — attach the owner JWT as `Authorization: Bearer` (gated routes
 //                are deny-by-default; no token → no header → honest 401, we
 //                never fabricate auth).
-//   onResponse — 401 → handleUnauthorized() (clear the dead token + signal the
+//   onResponse — the station's own 401 for the token this session still holds
+//                → handleUnauthorizedFor() (clear the dead token + signal the
 //                auth layer via oc-auth-expired; AuthGate listens and bounces
 //                to login), THEN every non-2xx throws an ApiError carrying the
 //                server's unified error envelope
@@ -39,7 +40,7 @@ import { ownerToken, clearToken } from "./auth";
 import { ApiError } from "./errors";
 import { checkWorkerAnswer, credentialRoute, whenCredentialMaySend } from "../channel/channelCredential";
 
-// A gated call answered with 401 means the owner token is missing/expired. The
+// The station's own 401 to a gated call means the owner token is missing/expired. The
 // honest response is NOT a silent empty office: clear the dead token and signal
 // the auth layer to bounce the user back to login (AuthGate listens for this).
 // The middleware still THROWS afterward so the calling method's promise rejects
@@ -76,6 +77,13 @@ export function swappingCredential<T>(run: () => Promise<T>): Promise<T> {
 
 export function credentialSwapPending(): boolean {
   return credentialSwap !== null;
+}
+
+/** Whether a 401/403 is the station's own: a proxy in front of it can answer
+ * with a page of its own (a Cloudflare challenge is a 403), and only the
+ * station sends the error envelope. */
+export function isStationRefusal(body: unknown): boolean {
+  return typeof (body as { error?: { code?: unknown } } | null)?.error?.code === "string";
 }
 
 /** A 401 for a request sent with `sent`: the session is over only if that is
@@ -139,15 +147,15 @@ const authMiddleware: Middleware = {
   },
   async onResponse({ request, response }) {
     if (sentThroughWorker.has(request)) checkWorkerAnswer(response.headers);
-    if (response.status === 401) {
-      handleUnauthorizedFor((request.headers.get("Authorization") ?? "").replace(/^Bearer /, ""));
-    }
     if (!response.ok) {
       let body: unknown = null;
       try {
         body = await response.clone().json();
       } catch {
         // Not JSON / no body — keep the honest empties.
+      }
+      if (response.status === 401 && isStationRefusal(body)) {
+        handleUnauthorizedFor((request.headers.get("Authorization") ?? "").replace(/^Bearer /, ""));
       }
       const url = new URL(request.url);
       throw apiErrorFromResponse(
