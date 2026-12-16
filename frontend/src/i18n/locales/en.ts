@@ -2287,7 +2287,7 @@ export const en: Dict = {
       installCmdRegenerate: "Regenerate command",
       installCmdOneTime: "The command works once and is valid for 10 minutes.",
       installCmdPinned:
-        "This command joins the encrypted channel: it runs the downloaded warden only if its hash matches, and trusts only this station's key.",
+        "This command joins the encrypted channel and trusts only this station's key. The script and warden it downloads are not protected by the channel during the install: a compromised relay such as Cloudflare could replace them. Once the machine has joined, its connection is protected.",
       copyCmdError: "Copy failed",
       installCmdExpired: "This command has expired. Regenerate it.",
       copyBootCmdError: "Failed to fetch command",

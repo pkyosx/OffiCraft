@@ -488,6 +488,15 @@ def _check_install_sh(_ctx: HCtx, r: httpx.Response) -> None:
     assert "conf-happy-boot-token" in r.text, "token not templated into script"
 
 
+def _check_install_machine_sh(ctx: HCtx, r: httpx.Response) -> None:
+    assert r.headers.get("content-type", "").startswith("text/plain"), r.headers
+    assert r.text.startswith("#!/bin/sh\n"), r.text[:80]
+    other = ctx.client.get("/install-machine.sh", headers={"Host": "other.example"})
+    assert "BASE='https://other.example' " in other.text, "address not templated into script"
+    hostile = ctx.client.get("/install-machine.sh", headers={"Host": "x';id;'"})
+    assert hostile.status_code == 422, f"a Host with shell syntax was served: {hostile.text[:200]}"
+
+
 def _check_binary(_ctx: HCtx, r: httpx.Response) -> None:
     assert len(r.content) > 0, "binary route served an empty body"
 
@@ -2379,6 +2388,11 @@ HAPPY: dict[str, Happy] = {
         path="/install.sh?token=conf-happy-boot-token",
         nonjson="text/plain bootstrap script (lifecycle.md §5), not spec JSON",
         check=_check_install_sh,
+    ),
+    "GET /install-machine.sh": Happy(
+        identity="none",
+        nonjson="text/plain install script, not spec JSON",
+        check=_check_install_machine_sh,
     ),
     "GET /api/warden/binary": Happy(
         identity="none",

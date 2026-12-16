@@ -568,7 +568,7 @@ func TestChannelEnforceGate(t *testing.T) {
 		return minted.Url
 	}()
 	before := map[string]string{}
-	for _, p := range []string{"/api/health", "/api/version", "/health", "/version"} {
+	for _, p := range []string{"/api/health", "/api/version", "/health", "/version", "/install-machine.sh"} {
 		code, body := js.call(t, "GET", p, "")
 		before[p] = fmt.Sprintf("%d %s", code, body)
 	}

@@ -2353,7 +2353,7 @@ export const zh = {
       installCmdLoading: "正在產生安裝指令…",
       installCmdRegenerate: "重新產生指令",
       installCmdOneTime: "指令僅能使用一次，10 分鐘內有效。",
-      installCmdPinned: "這個指令會加入加密通道：下載的 warden 雜湊值相符才會執行，而且只信任這個站台的金鑰。",
+      installCmdPinned: "這個指令會加入加密通道，而且只信任這個站台的金鑰。安裝期間下載的腳本與 warden 不受加密通道保護：如果 Cloudflare 等中繼服務遭入侵，可能會換掉它們。加入後，這台機器的連線就受到保護。",
       copyCmdError: "複製失敗",
       installCmdExpired: "指令已過期，請重新產生。",
       copyBootCmdError: "取得指令失敗",

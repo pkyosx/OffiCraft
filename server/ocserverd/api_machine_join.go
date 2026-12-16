@@ -27,11 +27,12 @@ const (
 
 	installCommandNeedsChannelMsg = "while enforce mode is on, generate the install command from a browser that has joined the encrypted channel"
 	installCommandOneTargetMsg    = "give exactly one of display_name (a new machine) or machine_id (reinstall an existing machine)"
+	noWardenBinaryMsg             = "ocwarden binary is not available (no embedded copy in this server build)"
 	channelJoinDirectMsg          = "a join code is only accepted inside a join connection of the encrypted channel"
 	channelJoinKeyInUseMsg        = "this client key is already registered to another identity; run the install command again so the warden makes a fresh key"
 )
 
-// The platforms the install command supports, in the order the command's case
+// The platforms the install script supports, in the order the script's case
 // statement lists them, with the `uname -s`-`uname -m` spellings of each.
 var installPlatforms = []struct {
 	plat   binPlatform
@@ -42,8 +43,8 @@ var installPlatforms = []struct {
 	{binPlatform{os: "linux", arch: "arm64"}, "Linux-aarch64|Linux-arm64"},
 }
 
-// The command is pasted into a shell; only these characters may come from the
-// request's Host.
+// The address goes into a pasted command and into shell source; only these
+// characters may come from the request's Host.
 var installBaseSafe = regexp.MustCompile(`^https?://[A-Za-z0-9.\-]+(:[0-9]+)?$|^https?://\[[0-9A-Fa-f:]+\](:[0-9]+)?$`)
 
 type channelJoinPeerKey struct{}
@@ -75,46 +76,111 @@ func (s *apiServer) wardenFullHashes() map[string]string {
 	return out
 }
 
-// buildChannelInstallCommand: the only unverified thing it runs is its own
-// text. The binary it downloads (through whatever relay) is executed only
-// after its SHA-256 matched the hash embedded here.
-func buildChannelInstallCommand(base, serverKeySHA, code, namespace string, hashes map[string]string) string {
-	var cases strings.Builder
-	for _, p := range installPlatforms {
-		h, ok := hashes[p.plat.dir()]
-		if !ok {
-			continue
-		}
-		cases.WriteString(p.unames + ") O=" + p.plat.os + " A=" + p.plat.arch + " H=" + h + ";; ")
+// installBaseURL answers 422 itself when the address may not go into shell
+// source; GET /install-machine.sh is public, so anyone can name any Host.
+func installBaseURL(w http.ResponseWriter, r *http.Request) (string, bool) {
+	base := requestBaseURL(r)
+	if !installBaseSafe.MatchString(base) {
+		writeError(w, http.StatusUnprocessableEntity, "this station's address cannot be written into a shell command: "+base)
+		return "", false
 	}
-	ns := ""
-	if namespace != "" {
-		ns = "OC_NAMESPACE=" + namespace + " "
-	}
-	return "sh -c 'set -eu; B=" + base + "; K=" + serverKeySHA + "; C=" + code + "; " +
-		`case "$(uname -s)-$(uname -m)" in ` + cases.String() +
-		`*) echo "OffiCraft: no warden for $(uname -s) $(uname -m)" >&2; exit 1;; esac; ` +
-		installCommandPrereqs +
-		`D=$(mktemp -d); curl -fsSL "$B/api/warden/binary?os=$O&arch=$A" -o "$D/ocwarden"; ` +
-		`S=$( (shasum -a 256 "$D/ocwarden" 2>/dev/null || sha256sum "$D/ocwarden") | cut -d" " -f1); ` +
-		`if [ "$S" != "$H" ]; then echo "OffiCraft: the downloaded warden does not match the hash in this command; NOT running it" >&2; rm -rf "$D"; exit 1; fi; ` +
-		`chmod +x "$D/ocwarden"; R=0; ` + ns + `"$D/ocwarden" install --force --base "$B" --server-key "$K" --join-code "$C" || R=$?; rm -rf "$D"; exit $R'`
+	return base, true
 }
 
-// installCommandPrereqs is install.sh's tmux step (tmuxAutoInstall and the
-// tool loop after it) for a command that runs inside sh -c '…', so it carries
-// no single quote. It runs before the warden is fetched, so a machine without
-// tmux keeps its join code unspent.
-const installCommandPrereqs = `if ! command -v tmux >/dev/null 2>&1; then ` +
-	`if command -v brew >/dev/null 2>&1; then echo "tmux not found — installing it with Homebrew..."; brew install tmux </dev/null || true; ` +
-	`elif command -v apt-get >/dev/null 2>&1; then P=sudo; if [ "$(id -u)" = 0 ]; then P=; fi; ` +
-	`echo "tmux not found — installing it with apt-get (sudo may ask for your Linux user password)..."; ` +
-	`$P sh -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tmux" </dev/null >/dev/null || true; fi; fi; ` +
-	`for T in tmux curl; do if ! command -v "$T" >/dev/null 2>&1; then ` +
-	`echo "Error: $T is required, please install it first" >&2; ` +
-	`echo "Fix: install it, then run this command again (its join code was not used):" >&2; ` +
-	`echo "  macOS:  brew install $T" >&2; ` +
-	`echo "  Linux:  sudo apt-get install -y $T (or your distro package manager)" >&2; exit 1; fi; done; `
+// buildMachineInstallScript is what GET /install-machine.sh serves. Trap: sh
+// reads it from standard input and runs each command as soon as it has parsed
+// it. Keep everything, the call to main included, inside the one { } group: a
+// call left outside it lets a download cut just before the call exit 0 having
+// done nothing. A child's standard input is the pipe the script arrives on:
+// give any child that reads it </dev/null.
+func buildMachineInstallScript(base, namespace string, hashes map[string]string) string {
+	var cases strings.Builder
+	for _, p := range installPlatforms {
+		if h, ok := hashes[p.plat.dir()]; ok {
+			cases.WriteString("  " + p.unames + ") OS=" + p.plat.os + " ARCH=" + p.plat.arch + " WARDEN_SHA256=" + h + " ;;\n")
+		}
+	}
+	return `#!/bin/sh
+{
+# OffiCraft new-machine installer. The install command from the console pipes
+# this file into sh. The whole file is one { } group, ending with the call to
+# main, and sh runs none of it until it has read the closing brace: a download
+# cut short is a syntax error and runs nothing.
+set -eu
+
+main() {
+BASE='` + base + `' NAMESPACE='` + namespace + `'
+SERVER_KEY= JOIN_CODE=
+while [ $# -gt 1 ]; do
+  case "$1" in
+  --server-key) SERVER_KEY=$2 ;;
+  --join-code) JOIN_CODE=$2 ;;
+  *) break ;;
+  esac
+  shift 2
+done
+if [ $# -ne 0 ] || [ -z "$SERVER_KEY" ] || [ -z "$JOIN_CODE" ]; then
+  echo "OffiCraft: wrong parameters; copy a new install command from the console" >&2
+  exit 2
+fi
+
+case "$(uname -s)-$(uname -m)" in
+` + cases.String() + `  *) echo "OffiCraft: no warden for $(uname -s) $(uname -m)" >&2; exit 1 ;;
+esac
+
+` + tmuxInstallSteps + `for tool in tmux curl; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "Error: $tool is required, please install it first" >&2
+    echo "Fix: install it, then run this command again (its join code was not used):" >&2
+    echo "  macOS:  brew install $tool" >&2
+    echo "  Linux:  sudo apt-get install -y $tool (or your distro package manager)" >&2
+    exit 1
+  fi
+done
+
+DIR=$(mktemp -d)
+trap 'rm -rf "$DIR"' EXIT
+curl -fsSL "$BASE/api/warden/binary?os=$OS&arch=$ARCH" -o "$DIR/ocwarden" </dev/null
+GOT=$( (shasum -a 256 "$DIR/ocwarden" 2>/dev/null || sha256sum "$DIR/ocwarden") | cut -d" " -f1)
+if [ "$GOT" != "$WARDEN_SHA256" ]; then
+  echo "OffiCraft: the downloaded warden does not match the hash in the install script; NOT running it. Copy a new install command from the console." >&2
+  exit 1
+fi
+chmod +x "$DIR/ocwarden"
+if [ -n "$NAMESPACE" ]; then
+  export OC_NAMESPACE="$NAMESPACE"
+fi
+"$DIR/ocwarden" install --force --base "$BASE" --server-key "$SERVER_KEY" --join-code "$JOIN_CODE" </dev/null
+}
+
+main "$@"
+}
+`
+}
+
+// buildChannelInstallCommand is pasted into an interactive zsh or bash: the
+// address is quoted because zsh globs an IPv6 "[".
+func buildChannelInstallCommand(base, serverKeySHA, code string) string {
+	return `curl -fsSL '` + base + `/install-machine.sh' | sh -s -- --server-key ` + serverKeySHA + ` --join-code ` + code
+}
+
+func (s *apiServer) HandleInstallMachineScriptInstallMachineShGet(w http.ResponseWriter, r *http.Request) {
+	base, ok := installBaseURL(w, r)
+	if !ok {
+		return
+	}
+	hashes := s.wardenFullHashes()
+	if len(hashes) == 0 {
+		writeError(w, http.StatusServiceUnavailable, noWardenBinaryMsg)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	// A relay that kept a copy would hand out the previous build's warden
+	// hashes, and every install would refuse the warden.
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(buildMachineInstallScript(base, s.namespace, hashes)))
+}
 
 func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w http.ResponseWriter, r *http.Request) {
 	if s.channelEnforceOn() && !requestViaChannel(r) {
@@ -141,14 +207,13 @@ func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w h
 		writeError(w, http.StatusServiceUnavailable, channelUnavailableMsg)
 		return
 	}
-	base := requestBaseURL(r)
-	if !installBaseSafe.MatchString(base) {
-		writeError(w, http.StatusUnprocessableEntity, "this station's address cannot be written into a shell command: "+base)
+	base, ok := installBaseURL(w, r)
+	if !ok {
 		return
 	}
 	hashes := s.wardenFullHashes()
 	if len(hashes) == 0 {
-		writeError(w, http.StatusServiceUnavailable, "ocwarden binary is not available (no embedded copy in this server build)")
+		writeError(w, http.StatusServiceUnavailable, noWardenBinaryMsg)
 		return
 	}
 	var machine Member
@@ -187,7 +252,7 @@ func (s *apiServer) HandleMachineInstallCommandApiMachinesInstallCommandPost(w h
 	keySHA := channelKeyFingerprint(s.channelID.spki)
 	writeJSON(w, http.StatusOK, MachineInstallCommandResultDTO{
 		MachineId:       machine.ID,
-		Command:         buildChannelInstallCommand(base, keySHA, code, s.namespace, hashes),
+		Command:         buildChannelInstallCommand(base, keySHA, code),
 		JoinCode:        code,
 		ExpiresIn:       int(machineClaimTTLSecs),
 		ServerKeySha256: keySHA,

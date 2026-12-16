@@ -22,7 +22,7 @@ const getMachineBootCommand = vi.fn(async (_id: string) => ({
   expiresInSecs: 600,
 }));
 const getMachineInstallCommand = vi.fn(async (_id: string) => ({
-  command: "sh -c '… --join-code …'",
+  command: "curl … --join-code …",
   expiresInSecs: 600,
 }));
 const channelState = vi.fn(async () => ({ state: "not-joined", reason: "unsupported", detail: "" }) as unknown);
@@ -96,12 +96,12 @@ describe("MonitorPage install command and the encrypted channel", () => {
     renderMonitor();
     fireEvent.click(await machineAction("mon-install-btn"));
     await waitFor(() =>
-      expect(screen.getByTestId("mon-boot-cmd").textContent).toBe("sh -c '… --join-code …'")
+      expect(screen.getByTestId("mon-boot-cmd").textContent).toBe("curl … --join-code …")
     );
     expect(getMachineInstallCommand).toHaveBeenCalledWith("m-alpha");
     expect(getMachineBootCommand).not.toHaveBeenCalled();
     expect(screen.getByTestId("mon-install-pinned").textContent).toBe(
-      "這個指令會加入加密通道：下載的 warden 雜湊值相符才會執行，而且只信任這個站台的金鑰。"
+      "這個指令會加入加密通道，而且只信任這個站台的金鑰。安裝期間下載的腳本與 warden 不受加密通道保護：如果 Cloudflare 等中繼服務遭入侵，可能會換掉它們。加入後，這台機器的連線就受到保護。"
     );
   });
 

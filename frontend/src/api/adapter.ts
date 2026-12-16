@@ -3094,9 +3094,9 @@ export interface Api {
   /**
    * The encrypted-channel install command for an existing machine (`POST
    * /api/machines/install-command` with `machine_id`): pins this station's key
-   * and the warden hashes and carries a single-use join code. Owner only; the
-   * only install command offered while enforce mode is on. Same SECURITY rule as
-   * above: render into a copy control only.
+   * and carries a single-use join code. Owner only; the only install command
+   * offered while enforce mode is on. Same SECURITY rule as above: render into a
+   * copy control only.
    */
   getMachineInstallCommand(machineId: string): Promise<BootCommandView>;
   /**
