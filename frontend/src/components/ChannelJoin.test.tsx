@@ -918,7 +918,8 @@ describe("ChannelBlockedPage passkey join", () => {
       sent.push(msg);
       ports?.[0]?.postMessage({ ...JOINED, token: "password-token" });
     };
-    await waitFor(() => utils.getByRole("button", { name: BUTTON }));
+    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    utils.getByRole("button", { name: BUTTON });
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));

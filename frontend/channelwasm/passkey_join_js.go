@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"channelwasm/channelclient"
+	"channelwasm/channelpool"
 	"channelwasm/passkeyjoin"
 )
 
@@ -24,7 +25,7 @@ func joinDialer(origin string) (passkeyjoin.Dial, string, error) {
 	}
 	host := strings.SplitN(strings.SplitN(origin, "://", 2)[1], "/", 2)[0]
 	return func(ctx context.Context, conf *tls.Config) (net.Conn, error) {
-		ctx, cancel := context.WithTimeout(ctx, channelDialTimeout)
+		ctx, cancel := context.WithTimeout(ctx, channelpool.DialTimeout)
 		defer cancel()
 		c, _, err := websocket.Dial(ctx, wsURL, nil)
 		if err != nil {

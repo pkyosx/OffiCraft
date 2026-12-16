@@ -24,6 +24,17 @@ const (
 	channelPingInterval = 20 * time.Second
 	channelPingTimeout  = 15 * time.Second
 	channelTouchEvery   = 60 * time.Second
+
+	// A browser sends all its requests on one HTTP/2 connection. Past
+	// channelMaxStreams at once it opens another WebSocket, which takes it a
+	// second or more through a CDN.
+	channelMaxStreams = 1000
+	// How much of the uploads a connection takes in before its handlers read
+	// them. With net/http's defaults both are 1 MiB, so one upload nobody reads
+	// uses up the connection's window and stops every other request with a body.
+	// channelStreamWindow also caps one upload at this much per round trip.
+	channelStreamWindow = 1 << 20
+	channelConnWindow   = 4<<20 - 1 // net/http documents: less than 4 MiB
 )
 
 // channelGateway turns each accepted WebSocket into one TLS 1.3 server
@@ -51,10 +62,11 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		MaxVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{api.channelID.cert},
 		ClientAuth:   tls.RequireAnyClientCert,
-		// Server preference picks http/1.1 for every ordinary client; only a
-		// client that offers nothing but the join protocol gets a join
-		// connection (see api_machine_join.go).
-		NextProtos:             []string{"http/1.1", channelJoinALPN},
+		// Server preference: h2 for a client that offers it (a browser), http/1.1
+		// for the other ordinary ones (a warden, an older browser); only a client
+		// that offers nothing but the join protocol gets a join connection (see
+		// api_machine_join.go).
+		NextProtos:             []string{"h2", "http/1.1", channelJoinALPN},
 		SessionTicketsDisabled: true,
 		VerifyConnection:       g.verifyConnection,
 	}
@@ -78,7 +90,17 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		TLSNextProto: map[string]func(*http.Server, *tls.Conn, http.Handler){
 			channelJoinALPN: g.serveJoinConn,
 		},
+		// Trap: a TLSNextProto without "h2" turns HTTP/2 off unless Protocols asks
+		// for it.
+		Protocols: new(http.Protocols),
+		HTTP2: &http.HTTP2Config{
+			MaxConcurrentStreams:          channelMaxStreams,
+			MaxReceiveBufferPerConnection: channelConnWindow,
+			MaxReceiveBufferPerStream:     channelStreamWindow,
+		},
 	}
+	g.srv.Protocols.SetHTTP1(true)
+	g.srv.Protocols.SetHTTP2(true)
 	return g
 }
 
@@ -335,7 +357,8 @@ func (s *apiServer) HandleChannelApiChannelGet(w http.ResponseWriter, r *http.Re
 	// anyway: NetConn streams each frame into tls.Conn, which reads one record
 	// at a time and refuses a record over 16 KiB.
 	ctx, cancel := context.WithCancel(context.Background())
-	nc := pipedConn(websocket.NetConn(ctx, c, websocket.MessageBinary), cancel)
+	hangUp := func() { _ = c.Close(websocket.StatusNormalClosure, "") }
+	nc := pipedConn(websocket.NetConn(ctx, c, websocket.MessageBinary), hangUp, cancel)
 	go pingUntilDead(ctx, c, cancel)
 	g.ln.Push(tls.Server(nc, g.conf))
 }
@@ -374,17 +397,28 @@ func pingUntilDead(ctx context.Context, c *websocket.Conn, cancel context.Cancel
 // WebSocket for good, so each channel would serve exactly one request. A pipe
 // has ordinary deadline semantics (the SSE write deadlines rely on them too);
 // the copy goroutines never see deadlines.
-func pipedConn(ws net.Conn, cancel context.CancelFunc) net.Conn {
+//
+// When the station closes its end, hangUp must close ws the polite way: take in
+// what the peer still sends until it answers the close. The station's last record
+// may be the refusal of the peer's key, and closing with unread bytes makes the
+// peer's system throw that record away, so a browser would report a station it
+// cannot reach instead of a refused key.
+func pipedConn(ws net.Conn, hangUp func(), cancel context.CancelFunc) net.Conn {
 	a, b := net.Pipe()
+	sent := make(chan struct{})
 	go func() {
-		_, _ = io.Copy(b, ws)
+		_, err := io.Copy(b, ws)
 		b.Close()
+		if errors.Is(err, io.ErrClosedPipe) {
+			<-sent // the station closed its end: cancel would cut hangUp short
+		}
 		cancel()
 	}()
 	go func() {
+		defer close(sent)
 		buf := make([]byte, 64<<10)
 		_, _ = io.CopyBuffer(ws, b, buf)
-		ws.Close()
+		hangUp()
 		cancel()
 	}()
 	return a
