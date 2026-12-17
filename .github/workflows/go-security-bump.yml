@@ -114,5 +114,5 @@ jobs:
               "" "$links" "" \
               "Opened by the go-security-bump workflow ([run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID))." \
               "" \
-              "The rebuilt dist/officraft anchor is a new TCC identity: each machine sees one macOS authorization prompt after updating.")"
+              "Updating shows no macOS authorization prompt: an installed Mac keeps the dist/officraft anchor it already has. Only a new install gets the rebuilt one.")"
           echo "Opened a PR bumping go $from -> $to." >> "$GITHUB_STEP_SUMMARY"
