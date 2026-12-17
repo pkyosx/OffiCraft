@@ -448,22 +448,45 @@ export function ReplyOptionChips({
   );
 }
 
-/** How many options are ticked, on a MULTI card only. On a single-select card
- * the chips already say it (exactly one can be lit), but on a multi card
- * "nothing ticked" and "everything ticked" differ only by which chips are lit —
- * so the count is written out. */
-function ReplySelectionCount({
+/** How many options are ticked, on a MULTI card only, with 全選 / 全不選 beside
+ * the count. On a single-select card the chips already say it (exactly one can
+ * be lit), but on a multi card "nothing ticked" and "everything ticked" differ
+ * only by which chips are lit — so the count is written out. Both buttons only
+ * restage the ticks; nothing is sent until the composer's send. */
+function ReplySelectionBar({
   card,
   selected,
+  onChange,
 }: {
   card: ReplyCard;
   selected: number[];
+  onChange: (next: number[]) => void;
 }) {
-  const { msg } = useI18n();
+  const { t, msg } = useI18n();
   if (card.selectMode !== "multi") return null;
   return (
-    <div className="reply-card__selcount" data-testid="reply-selected-count">
-      {msg.replySelectedCount(selected.length)}
+    <div className="reply-card__selbar">
+      <span className="reply-card__selcount" data-testid="reply-selected-count">
+        {msg.replySelectedCount(selected.length)}
+      </span>
+      <span className="reply-card__selactions">
+        <button
+          type="button"
+          className="reply-card__selaction"
+          onClick={() => onChange(card.options.map((_, idx) => idx))}
+          data-testid="reply-select-all"
+        >
+          {t.replies.selectAll}
+        </button>
+        <button
+          type="button"
+          className="reply-card__selaction"
+          onClick={() => onChange([])}
+          data-testid="reply-select-none"
+        >
+          {t.replies.selectNone}
+        </button>
+      </span>
     </div>
   );
 }
@@ -917,7 +940,11 @@ export function ReplyCardWaitingBody({
             selectedIdxs={selected}
             onToggle={pick}
           />
-          <ReplySelectionCount card={card} selected={selected} />
+          <ReplySelectionBar
+            card={card}
+            selected={selected}
+            onChange={setSelected}
+          />
         </>
       )}
       <ReplyComposer
@@ -1122,7 +1149,13 @@ function ReplyCardStandingAnswer({
               onToggle={pick}
             />
           )}
-          {editing && <ReplySelectionCount card={card} selected={selected} />}
+          {editing && (
+            <ReplySelectionBar
+              card={card}
+              selected={selected}
+              onChange={setSelected}
+            />
+          )}
           {editing ? (
             <>
               <ReplyComposer

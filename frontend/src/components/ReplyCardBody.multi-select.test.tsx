@@ -88,6 +88,14 @@ function renderWaiting(card: ReplyCard) {
   return { ...u, sent, chips, marks, send };
 }
 
+function queryAllSelectButtons(root: Element) {
+  return [
+    ...root.querySelectorAll(
+      "[data-testid='reply-select-all'], [data-testid='reply-select-none']",
+    ),
+  ];
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
@@ -371,6 +379,73 @@ describe("ReplyCardWaitingBody", () => {
     expect(undone.sent).toEqual([]);
   });
 
+  it("ticks every option with 全選 and none with 全不選, sending nothing until the send button", async () => {
+    const { sent, chips, send, getByTestId, getByPlaceholderText } =
+      renderWaiting(mkCard());
+    fireEvent.change(getByPlaceholderText("輸入回覆…"), {
+      target: { value: "都走" },
+    });
+
+    fireEvent.click(getByTestId("reply-select-all"));
+    expect(chips().map((e) => e.getAttribute("data-selected"))).toEqual([
+      "true",
+      "true",
+      "true",
+    ]);
+    expect(getByTestId("reply-selected-count").textContent).toBe("已選 3 項");
+    expect(sent).toEqual([]);
+
+    fireEvent.click(getByTestId("reply-select-none"));
+    expect(chips().map((e) => e.getAttribute("data-selected"))).toEqual([
+      "false",
+      "false",
+      "false",
+    ]);
+    expect(getByTestId("reply-selected-count").textContent).toBe("已選 0 項");
+    expect(sent).toEqual([]);
+    expect(
+      (getByPlaceholderText("輸入回覆…") as HTMLTextAreaElement).value,
+      "the typed text survives both buttons",
+    ).toBe("都走");
+
+    fireEvent.click(getByTestId("reply-select-all"));
+    fireEvent.click(send());
+    expect(sent).toEqual([
+      { optionIdxs: [0, 1, 2], text: "都走", attachments: [] },
+    ]);
+  });
+
+  it("labels 全選 and 全不選 in the active language", async () => {
+    const zh = renderWaiting(mkCard());
+    expect(zh.getByTestId("reply-select-all").textContent).toBe("全選");
+    expect(zh.getByTestId("reply-select-none").textContent).toBe("全不選");
+    zh.unmount();
+
+    localStorage.setItem("oc.language", "en");
+    try {
+      const en = renderWaiting(mkCard());
+      expect(en.getByTestId("reply-select-all").textContent).toBe("Select all");
+      expect(en.getByTestId("reply-select-none").textContent).toBe(
+        "Select none",
+      );
+    } finally {
+      localStorage.removeItem("oc.language");
+    }
+  });
+
+  it("offers no 全選 or 全不選 on a single card or a secret card", async () => {
+    const single = renderWaiting(mkCard({ selectMode: "single" }));
+    expect(single.queryByTestId("reply-select-all")).toBeNull();
+    expect(single.queryByTestId("reply-select-none")).toBeNull();
+    single.unmount();
+
+    const secret = renderWaiting(
+      mkCard({ kind: "secret", options: [], selectMode: "single" }),
+    );
+    expect(secret.queryByTestId("reply-select-all")).toBeNull();
+    expect(secret.queryByTestId("reply-select-none")).toBeNull();
+  });
+
 });
 
 describe("ReplyCardAnsweredBody", () => {
@@ -481,6 +556,34 @@ describe("ReplyCardAnsweredBody", () => {
         e.className.includes("reply-option__mark--on"),
       ),
     ).toEqual([true, false, true]);
+    expect(queryAllSelectButtons(container)).toEqual([]);
+  });
+
+  it("restages 重新決定 with 全選 and 全不選 and sends only on the send button", async () => {
+    const { sent, container, getByText, getByTestId } =
+      renderAnswered(answered());
+    fireEvent.click(getByText("查看當初選項"));
+    fireEvent.click(getByText("重新決定"));
+    const chips = () => [...container.querySelectorAll(".reply-option")];
+
+    fireEvent.click(getByTestId("reply-select-none"));
+    expect(chips().map((e) => e.getAttribute("data-selected"))).toEqual([
+      "false",
+      "false",
+      "false",
+    ]);
+    fireEvent.click(getByTestId("reply-select-all"));
+    expect(chips().map((e) => e.getAttribute("data-selected"))).toEqual([
+      "true",
+      "true",
+      "true",
+    ]);
+    expect(sent).toEqual([]);
+
+    fireEvent.click(container.querySelector(".chat__send")!);
+    expect(sent).toEqual([
+      { optionIdxs: [0, 1, 2], text: "", attachments: [] },
+    ]);
   });
 });
 
@@ -504,5 +607,15 @@ describe("ReplyCardExpiredBody", () => {
       ),
       "an expired single card still lists its options 1/2/3",
     ).toEqual(["1", "2", "3"]);
+  });
+
+  it("offers no 全選 or 全不選 on an expired multi card", async () => {
+    const { container } = render(
+      <I18nProvider>
+        <ReplyCardExpiredBody card={mkCard({ status: "expired" })} />
+      </I18nProvider>,
+    );
+    expect(container.querySelectorAll(".reply-option")).toHaveLength(3);
+    expect(queryAllSelectButtons(container)).toEqual([]);
   });
 });

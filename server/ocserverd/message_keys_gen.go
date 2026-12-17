@@ -1290,6 +1290,8 @@ var messageKeys = map[string]bool{
 	"replies.secretProvidedTag":                        true,
 	"replies.secretRetrievedTag":                       true,
 	"replies.secretSend":                               true,
+	"replies.selectAll":                                true,
+	"replies.selectNone":                               true,
 	"replies.selectedCountLead":                        true,
 	"replies.selectedCountTailMany":                    true,
 	"replies.selectedCountTailOne":                     true,

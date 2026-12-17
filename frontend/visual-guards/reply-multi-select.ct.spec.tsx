@@ -9,7 +9,7 @@
 //   * `flex: 1` → `flex: none` on `.reply-option__text` (replies.css): the
 //     label reaches x+width 605px against a card whose right edge is 320px →
 //     (1) red at 320, green at 1280. That is the shape this guard exists for.
-//   * move `<ReplySelectionCount>` below the composer in ReplyCardBody: the
+//   * move `<ReplySelectionBar>` below the composer in ReplyCardBody: the
 //     count line lands 74px (1280) / 74px (320) ABOVE where the send row
 //     starts → (2)'s ordering pair red at BOTH widths.
 //   * drop the `background` from `.reply-option--selected`: the ticked chip
@@ -24,6 +24,7 @@
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator } from "@playwright/test";
 import { ReplyMultiSelectStory } from "./stories/ReplyMultiSelectStory";
+import { loadProductionFonts } from "./productionFonts";
 
 // Narrow and wide: the count line is the only new block-level row, and a row
 // that fits a desktop card can still burst a phone one.
@@ -255,4 +256,90 @@ test("on a multi card, ticked and unticked are told apart by shape, not only by 
   // always there: un-ticking takes it away again.
   await chip.click();
   expect(await glyphArea(mark)).toBe(0);
+});
+
+// 全選 / 全不選 share the count line. Whether both buttons and the count fit on
+// a phone card, in both languages, is a width question, so the production fonts
+// are loaded and the 0.5px-per-letter variant stands in for a wider CI font.
+const SELECT_BAR_FONTS: [string, string][] = [
+  ['12px "Noto Sans TC"', "已選項全選全不選0123456789"],
+  ['12px "Schibsted Grotesk"', "Selected options Select all none 0123456789"],
+];
+
+for (const language of ["zh", "en"] as const) {
+  for (const viewport of [320, 390, 1440]) {
+    for (const spacing of [0, 0.5]) {
+      test(`${language} ${viewport}px +${spacing}px/letter: 全選 and 全不選 sit whole inside the card, between the chips and the send row`, async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize({ width: viewport, height: 900 });
+        await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
+        await loadProductionFonts(page, SELECT_BAR_FONTS);
+        if (spacing) {
+          await page.addStyleTag({ content: `* { letter-spacing: ${spacing}px !important; }` });
+        }
+        const cmp = await mount(<ReplyMultiSelectStory />);
+
+        const card = cmp.getByTestId("card-multi");
+        const cardBox = (await card.boundingBox())!;
+        const right = cardBox.x + cardBox.width;
+        const lastChip = (await card.locator(".reply-option").last().boundingBox())!;
+        const send = (await card.locator(".chat__send").boundingBox())!;
+        const count = (await card.getByTestId("reply-selected-count").boundingBox())!;
+
+        const buttons = [card.getByTestId("reply-select-all"), card.getByTestId("reply-select-none")];
+        await expect(buttons[0]).toHaveText(language === "zh" ? "全選" : "Select all");
+        await expect(buttons[1]).toHaveText(language === "zh" ? "全不選" : "Select none");
+        const boxes = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!));
+        for (const [i, b] of boxes.entries()) {
+          expect(b.x, `button ${i} starts inside the card`).toBeGreaterThanOrEqual(cardBox.x - 1);
+          expect(b.x + b.width, `button ${i} ends inside the card`).toBeLessThanOrEqual(right + 1);
+          expect(b.y, `button ${i} sits below the last chip`).toBeGreaterThanOrEqual(lastChip.y + lastChip.height);
+          expect(b.y + b.height, `button ${i} sits above the send row`).toBeLessThanOrEqual(send.y + 1);
+          const clipped = await buttons[i].evaluate((el) => el.scrollWidth - el.clientWidth);
+          expect(clipped, `button ${i} shows its whole label`).toBeLessThanOrEqual(0);
+        }
+        expect(boxes[0].height, "both buttons are one line").toBeCloseTo(boxes[1].height, 0);
+        expect(boxes[0].x + boxes[0].width, "全選 and 全不選 do not overlap").toBeLessThanOrEqual(boxes[1].x);
+        const besideCount = boxes[0].x >= count.x + count.width;
+        const belowCount = boxes[0].y >= count.y + count.height;
+        expect(besideCount || belowCount, "the buttons sit after the count or wrap together below it").toBe(true);
+        expect(
+          Math.abs(boxes[1].x + boxes[1].width - (lastChip.x + lastChip.width)),
+          "the buttons end where the full-width option chips end",
+        ).toBeLessThanOrEqual(1);
+        expect(Math.abs(boxes[0].y - boxes[1].y), "both buttons on one row").toBeLessThanOrEqual(1);
+
+        await expect(cmp.getByTestId("card-single").getByTestId("reply-select-all")).toHaveCount(0);
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow).toBeLessThanOrEqual(0);
+      });
+    }
+  }
+}
+
+test("全選 and 全不選 restage the ticks in a real browser and leave the count line still", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const cmp = await mount(<ReplyMultiSelectStory />);
+  const card = cmp.getByTestId("card-multi");
+  const all = card.getByTestId("reply-select-all");
+  const before = (await all.boundingBox())!;
+
+  await all.click();
+  await expect(card.locator(".reply-option[data-selected='true']")).toHaveCount(3);
+  await expect(card.getByTestId("reply-selected-count")).toHaveText("已選 3 項");
+  await card.getByTestId("reply-select-none").click();
+  await expect(card.locator(".reply-option[data-selected='true']")).toHaveCount(0);
+  await expect(card.getByTestId("reply-selected-count")).toHaveText("已選 0 項");
+
+  const after = (await all.boundingBox())!;
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.y).toBeCloseTo(before.y, 0);
 });

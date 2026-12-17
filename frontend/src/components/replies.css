@@ -490,6 +490,34 @@
   font-size: 12px;
   color: var(--color-text-muted);
 }
+/* 全選 / 全不選 sit at the right end of the count line, styled after the
+   scheduled-message custom picker's 全選 / 清除 (.mp-schedmsg__setaction).
+   The pair wraps as one group, so a narrow card never splits them. */
+.reply-card__selbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.reply-card__selactions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.reply-card__selaction {
+  padding: 3px 9px;
+  border: 1px solid var(--color-border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: color 0.15s, border-color 0.15s;
+}
+.reply-card__selaction:hover {
+  color: var(--color-text);
+  border-color: var(--color-indigo);
+}
 
 /* ── tags (AI 建議 / 你選的 / 目前) ── */
 .reply-tag {

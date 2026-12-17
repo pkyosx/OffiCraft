@@ -752,6 +752,8 @@ export const zh = {
     // split exists for the locales that do (see interAgentExpandOne/Many).
     selectedCountTailOne: "項",
     selectedCountTailMany: "項",
+    selectAll: "全選",
+    selectNone: "全不選",
     yourPick: "你選的",
     jumpToChat: "跳到原訊息",
     inputPlaceholder: "輸入回覆…",

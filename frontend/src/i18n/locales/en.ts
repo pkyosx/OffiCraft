@@ -713,6 +713,8 @@ export const en: Dict = {
     selectedCountLead: "Selected",
     selectedCountTailOne: "option",
     selectedCountTailMany: "options",
+    selectAll: "Select all",
+    selectNone: "Select none",
     yourPick: "Your choice",
     jumpToChat: "View in chat",
     inputPlaceholder: "Type a reply…",
