@@ -812,7 +812,7 @@ else
     local chat
     chat="$(sg_http GET '/api/chat?limit=500' 2>/dev/null)"
     printf '%s' "$chat" | python3 -c '
-import sys, json
+import os, sys, json
 sys.path.insert(0, sys.argv[1])
 from judge import peer_request, peer_second_request, peer_unheld_requests
 try:
@@ -828,9 +828,15 @@ elif mode == "second":
     found = [peer_second_request(rows, a, p, qc)]
 else:
     found = peer_unheld_requests(rows, a, p, qc, dl)
-for m, rules in found:
-    if m is not None and m.get("id"):
-        print("%s %s" % (m["id"], "; ".join(rules)))
+try:
+    for m, rules in found:
+        if m is not None and m.get("id"):
+            print("%s %s" % (m["id"], "; ".join(rules)))
+    sys.stdout.flush()
+except BrokenPipeError:
+    # Only the loop reads this, so the run has ended it: not a fault. Without
+    # the dup2 the flush at exit fails again and lands in peer.fault.
+    os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
 ' "$HERE" "$1" "$AGENT" "$PEER" "$HANDOVER_NONCE" "$DELIVERY_NONCE" 2>>"$PEER_FAULT"
   }
   peer_rule() {
