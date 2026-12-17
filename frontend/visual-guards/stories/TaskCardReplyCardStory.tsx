@@ -41,11 +41,14 @@ export function TaskCardReplyCardStory({
   language = "zh",
   reassignedFrom = "",
   everyMetaRow = false,
+  multi = false,
 }: {
   language?: "zh" | "en";
   reassignedFrom?: string;
   /** Also a due date, a dedupe key and artifacts, so every meta row is drawn. */
   everyMetaRow?: boolean;
+  /** The step's card is multi-select with a third option. */
+  multi?: boolean;
 }) {
   const overrides = everyMetaRow ? EVERY_META_ROW : {};
   const [ready, setReady] = useState(false);
@@ -60,8 +63,9 @@ export function TaskCardReplyCardStory({
       options: [
         { text: "Ship it now, the notification options can follow", aiPick: true },
         { text: "Wait and ship both together next round", aiPick: false },
+        ...(multi ? [{ text: "Ask QA for one more pass", aiPick: false }] : []),
       ],
-      selectMode: "single",
+      selectMode: multi ? "multi" : "single",
       status: "waiting",
       attachments: [],
       createdTs: Date.now() / 1000 - 3600,
@@ -71,7 +75,7 @@ export function TaskCardReplyCardStory({
       task: null,
     });
     setReady(true);
-  }, []);
+  }, [multi]);
   if (!ready) return null;
   return (
     <I18nProvider>

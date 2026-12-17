@@ -9,7 +9,7 @@
 //   * `flex: 1` → `flex: none` on `.reply-option__text` (replies.css): the
 //     label reaches x+width 605px against a card whose right edge is 320px →
 //     (1) red at 320, green at 1280. That is the shape this guard exists for.
-//   * move `<ReplySelectionCount>` below the composer in ReplyCardBody: the
+//   * move `<ReplySelectionBar>` below the composer in ReplyCardBody: the
 //     count line lands 74px (1280) / 74px (320) ABOVE where the send row
 //     starts → (2)'s ordering pair red at BOTH widths.
 //   * drop the `background` from `.reply-option--selected`: the ticked chip
@@ -24,6 +24,9 @@
 import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator } from "@playwright/test";
 import { ReplyMultiSelectStory } from "./stories/ReplyMultiSelectStory";
+import { loadProductionFonts } from "./productionFonts";
+import { ChatCardTimestampStory } from "./stories/ChatCardTimestampStory";
+import { TaskCardReplyCardStory } from "./stories/TaskCardReplyCardStory";
 
 // Narrow and wide: the count line is the only new block-level row, and a row
 // that fits a desktop card can still burst a phone one.
@@ -255,4 +258,207 @@ test("on a multi card, ticked and unticked are told apart by shape, not only by 
   // always there: un-ticking takes it away again.
   await chip.click();
   expect(await glyphArea(mark)).toBe(0);
+});
+
+// 全選 / 清除 share the count line. Whether both buttons and the count fit on
+// a phone card, in both languages, is a width question, so the production fonts
+// are loaded and the 0.5px-per-letter variant stands in for a wider CI font.
+const SELECT_BAR_FONTS: [string, string][] = [
+  ['12px "Noto Sans TC"', "已選項全選清除0123456789"],
+  ['12px "Schibsted Grotesk"', "Selected options Select all Clear 0123456789"],
+];
+
+for (const language of ["zh", "en"] as const) {
+  for (const viewport of [320, 390, 1440]) {
+    for (const spacing of [0, 0.5]) {
+      test(`${language} ${viewport}px +${spacing}px/letter: 全選 and 清除 sit whole inside the card, between the chips and the send row`, async ({
+        mount,
+        page,
+      }) => {
+        await page.setViewportSize({ width: viewport, height: 900 });
+        await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
+        await loadProductionFonts(page, SELECT_BAR_FONTS);
+        if (spacing) {
+          await page.addStyleTag({ content: `* { letter-spacing: ${spacing}px !important; }` });
+        }
+        const cmp = await mount(<ReplyMultiSelectStory />);
+
+        const card = cmp.getByTestId("card-multi");
+        const cardBox = (await card.boundingBox())!;
+        const right = cardBox.x + cardBox.width;
+        const lastChip = (await card.locator(".reply-option").last().boundingBox())!;
+        const send = (await card.locator(".chat__send").boundingBox())!;
+        const count = (await card.getByTestId("reply-selected-count").boundingBox())!;
+
+        const buttons = [card.getByTestId("reply-select-all"), card.getByTestId("reply-select-clear")];
+        await expect(buttons[0]).toHaveText(language === "zh" ? "全選" : "Select all");
+        await expect(buttons[1]).toHaveText(language === "zh" ? "清除" : "Clear");
+        const boxes = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!));
+        for (const [i, b] of boxes.entries()) {
+          expect(b.x, `button ${i} starts inside the card`).toBeGreaterThanOrEqual(cardBox.x - 1);
+          expect(b.x + b.width, `button ${i} ends inside the card`).toBeLessThanOrEqual(right + 1);
+          expect(b.y, `button ${i} sits below the last chip`).toBeGreaterThanOrEqual(lastChip.y + lastChip.height);
+          expect(b.y + b.height, `button ${i} sits above the send row`).toBeLessThanOrEqual(send.y + 1);
+          const clipped = await buttons[i].evaluate((el) => el.scrollWidth - el.clientWidth);
+          expect(clipped, `button ${i} shows its whole label`).toBeLessThanOrEqual(0);
+        }
+        expect(boxes[0].height, "both buttons are one line").toBeCloseTo(boxes[1].height, 0);
+        expect(boxes[0].x + boxes[0].width, "全選 and 清除 do not overlap").toBeLessThanOrEqual(boxes[1].x);
+        const besideCount = boxes[0].x >= count.x + count.width;
+        const belowCount = boxes[0].y >= count.y + count.height;
+        expect(besideCount || belowCount, "the buttons sit after the count or wrap together below it").toBe(true);
+        expect(
+          Math.abs(boxes[1].x + boxes[1].width - (lastChip.x + lastChip.width)),
+          "the buttons end where the full-width option chips end",
+        ).toBeLessThanOrEqual(1);
+        expect(Math.abs(boxes[0].y - boxes[1].y), "both buttons on one row").toBeLessThanOrEqual(1);
+
+        await expect(cmp.getByTestId("card-single").getByTestId("reply-select-all")).toHaveCount(0);
+
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        );
+        expect(overflow).toBeLessThanOrEqual(0);
+      });
+    }
+  }
+}
+
+test("全選 and 清除 restage the ticks in a real browser and leave the count line still", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const cmp = await mount(<ReplyMultiSelectStory />);
+  const card = cmp.getByTestId("card-multi");
+  const all = card.getByTestId("reply-select-all");
+  const before = (await all.boundingBox())!;
+
+  await all.click();
+  await expect(card.locator(".reply-option[data-selected='true']")).toHaveCount(3);
+  await expect(card.getByTestId("reply-selected-count")).toHaveText("已選 3 項");
+  await card.getByTestId("reply-select-clear").click();
+  await expect(card.locator(".reply-option[data-selected='true']")).toHaveCount(0);
+  await expect(card.getByTestId("reply-selected-count")).toHaveText("已選 0 項");
+
+  const after = (await all.boundingBox())!;
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.y).toBeCloseTo(before.y, 0);
+});
+
+// The chat card and the task-step card are far narrower than the replies page
+// (a 320px chat leaves about 194px of card content, a task step about 138px), so
+// the pair wraps below the count there, and on the task step it even stacks.
+// Those rows are only reachable in these real hosts.
+async function measureSelectBar(card: Locator) {
+  return card.evaluate((el) => {
+    const r = (e: Element | null) => {
+      const b = e!.getBoundingClientRect();
+      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, height: b.height };
+    };
+    const btns = [
+      el.querySelector("[data-testid='reply-select-all']")!,
+      el.querySelector("[data-testid='reply-select-clear']")!,
+    ];
+    const options = [...el.querySelectorAll(".reply-option")];
+    const se = document.scrollingElement!;
+    return {
+      options: r(el.querySelector(".reply-card__options")),
+      lastOption: r(options[options.length - 1]),
+      composer: r(el.querySelector(".chat__composer-row")),
+      count: r(el.querySelector("[data-testid='reply-selected-count']")),
+      buttons: btns.map(r),
+      clipped: btns.map((b) => b.scrollWidth - b.clientWidth),
+      pageOver: se.scrollWidth - se.clientWidth,
+    };
+  });
+}
+
+type Rect = { left: number; right: number; top: number; bottom: number };
+const disjoint = (a: Rect, b: Rect) =>
+  a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+
+for (const host of ["chat", "task-step"] as const) {
+  for (const language of ["zh", "en"] as const) {
+    for (const viewport of [320, 390, 1440]) {
+      for (const spacing of [0, 0.5]) {
+        test(`${host} card, ${language} ${viewport}px +${spacing}px/letter: 全選 and 清除 stay whole at the content's right edge, clear of the count`, async ({
+          mount,
+          page,
+        }) => {
+          await page.setViewportSize({ width: viewport, height: 1400 });
+          await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
+          await loadProductionFonts(page, SELECT_BAR_FONTS);
+          if (spacing) {
+            await page.addStyleTag({ content: `* { letter-spacing: ${spacing}px !important; }` });
+          }
+          let card: Locator;
+          if (host === "chat") {
+            const cmp = await mount(<ChatCardTimestampStory multi />);
+            await cmp.getByTestId("chat-reply-card-expand").click();
+            card = cmp.getByTestId("chat-card-row");
+          } else {
+            const cmp = await mount(<TaskCardReplyCardStory language={language} multi />);
+            await cmp.locator(".task-card__title").first().click();
+            card = cmp.locator('[data-testid="task-reply-card"]');
+            await card.locator(".reply-card__summary").click();
+          }
+          await expect(card.getByTestId("reply-select-all")).toHaveText(language === "zh" ? "全選" : "Select all");
+          await expect(card.getByTestId("reply-select-clear")).toHaveText(language === "zh" ? "清除" : "Clear");
+
+          const g = await measureSelectBar(card);
+          const tag = `[${host} ${language} ${viewport}px +${spacing}]`;
+          for (const [name, box] of [["count", g.count], ["全選", g.buttons[0]], ["清除", g.buttons[1]]] as const) {
+            expect.soft(box.left, `${tag} ${name} starts inside the content`).toBeGreaterThanOrEqual(g.options.left - 1);
+            expect.soft(box.right, `${tag} ${name} ends inside the content`).toBeLessThanOrEqual(g.options.right + 1);
+            expect.soft(box.top, `${tag} ${name} below the last option`).toBeGreaterThanOrEqual(g.lastOption.bottom);
+            expect.soft(box.bottom, `${tag} ${name} above the answer box`).toBeLessThanOrEqual(g.composer.top + 1);
+          }
+          expect.soft(g.clipped, `${tag} both labels shown whole`).toEqual([0, 0]);
+          // The pair shares a row unless it is wider than the whole content
+          // column; then it stacks, each button still at the right edge.
+          const pairWidth = g.buttons[0].right - g.buttons[0].left + 8 + (g.buttons[1].right - g.buttons[1].left);
+          if (pairWidth <= g.options.right - g.options.left) {
+            expect.soft(Math.abs(g.buttons[0].top - g.buttons[1].top), `${tag} both buttons in one row`).toBeLessThanOrEqual(1);
+          } else {
+            expect.soft(Math.abs(g.buttons[0].right - g.options.right), `${tag} stacked 全選 at the right edge`).toBeLessThanOrEqual(1);
+          }
+          expect.soft(g.buttons[0].height, `${tag} buttons are one line`).toBeCloseTo(g.buttons[1].height, 0);
+          expect.soft(g.count.height, `${tag} the count is one line`).toBeLessThanOrEqual(g.buttons[0].height);
+          expect.soft(disjoint(g.count, g.buttons[0]), `${tag} count clear of 全選`).toBe(true);
+          expect.soft(disjoint(g.count, g.buttons[1]), `${tag} count clear of 清除`).toBe(true);
+          expect.soft(disjoint(g.buttons[0], g.buttons[1]), `${tag} 全選 clear of 清除`).toBe(true);
+          expect.soft(Math.abs(g.buttons[1].right - g.options.right), `${tag} 清除 ends at the content's right edge`).toBeLessThanOrEqual(1);
+          expect.soft(g.pageOver, `${tag} page scrolls sideways`).toBeLessThanOrEqual(0);
+        });
+      }
+    }
+  }
+}
+
+// A theme's wording can lengthen 全選 / 清除. On the narrowest host, labels
+// widened past the card make the pair stack rather than run out of the card.
+test("task-step card, 320px, labels wider than the card: the pair stacks, each button at the content's right edge", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 1400 });
+  await page.evaluate(() => localStorage.setItem("oc.language", "en"));
+  const cmp = await mount(<TaskCardReplyCardStory language="en" multi />);
+  await page.addStyleTag({ content: ".reply-card__selaction { letter-spacing: 4px !important; }" });
+  await cmp.locator(".task-card__title").first().click();
+  const card = cmp.locator('[data-testid="task-reply-card"]');
+  await card.locator(".reply-card__summary").click();
+
+  const g = await measureSelectBar(card);
+  const contentWidth = g.options.right - g.options.left;
+  const pairWidth = g.buttons[0].right - g.buttons[0].left + 8 + (g.buttons[1].right - g.buttons[1].left);
+  expect(pairWidth, "the widened pair really is wider than the card's content").toBeGreaterThan(contentWidth);
+  expect(g.buttons[1].top, "清除 goes to its own row below 全選").toBeGreaterThanOrEqual(g.buttons[0].bottom);
+  for (const [i, b] of g.buttons.entries()) {
+    expect(Math.abs(b.right - g.options.right), `button ${i} at the content's right edge`).toBeLessThanOrEqual(1);
+    expect(b.left, `button ${i} starts inside the content`).toBeGreaterThanOrEqual(g.options.left - 1);
+  }
+  expect(g.clipped).toEqual([0, 0]);
+  expect(g.pageOver).toBeLessThanOrEqual(0);
 });
