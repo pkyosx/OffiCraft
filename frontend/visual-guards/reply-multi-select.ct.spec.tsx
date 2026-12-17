@@ -25,6 +25,8 @@ import { test, expect } from "@playwright/experimental-ct-react";
 import type { Locator } from "@playwright/test";
 import { ReplyMultiSelectStory } from "./stories/ReplyMultiSelectStory";
 import { loadProductionFonts } from "./productionFonts";
+import { ChatCardTimestampStory } from "./stories/ChatCardTimestampStory";
+import { TaskCardReplyCardStory } from "./stories/TaskCardReplyCardStory";
 
 // Narrow and wide: the count line is the only new block-level row, and a row
 // that fits a desktop card can still burst a phone one.
@@ -343,3 +345,93 @@ test("全選 and 全不選 restage the ticks in a real browser and leave the cou
   expect(after.x).toBeCloseTo(before.x, 0);
   expect(after.y).toBeCloseTo(before.y, 0);
 });
+
+// The chat card and the task-step card are far narrower than the replies page
+// (a 320px chat leaves about 194px of card content, a task step about 138px), so
+// the pair wraps below the count there, and on the task step it even stacks.
+// Those rows are only reachable in these real hosts.
+async function measureSelectBar(card: Locator) {
+  return card.evaluate((el) => {
+    const r = (e: Element | null) => {
+      const b = e!.getBoundingClientRect();
+      return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, height: b.height };
+    };
+    const btns = [
+      el.querySelector("[data-testid='reply-select-all']")!,
+      el.querySelector("[data-testid='reply-select-none']")!,
+    ];
+    const options = [...el.querySelectorAll(".reply-option")];
+    const se = document.scrollingElement!;
+    return {
+      options: r(el.querySelector(".reply-card__options")),
+      lastOption: r(options[options.length - 1]),
+      composer: r(el.querySelector(".chat__composer-row")),
+      count: r(el.querySelector("[data-testid='reply-selected-count']")),
+      buttons: btns.map(r),
+      clipped: btns.map((b) => b.scrollWidth - b.clientWidth),
+      pageOver: se.scrollWidth - se.clientWidth,
+    };
+  });
+}
+
+type Rect = { left: number; right: number; top: number; bottom: number };
+const disjoint = (a: Rect, b: Rect) =>
+  a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5;
+
+for (const host of ["chat", "task-step"] as const) {
+  for (const language of ["zh", "en"] as const) {
+    for (const viewport of [320, 390, 1440]) {
+      for (const spacing of [0, 0.5]) {
+        test(`${host} card, ${language} ${viewport}px +${spacing}px/letter: 全選 and 全不選 stay whole at the content's right edge, clear of the count`, async ({
+          mount,
+          page,
+        }) => {
+          await page.setViewportSize({ width: viewport, height: 1400 });
+          await page.evaluate((l) => localStorage.setItem("oc.language", l), language);
+          await loadProductionFonts(page, SELECT_BAR_FONTS);
+          if (spacing) {
+            await page.addStyleTag({ content: `* { letter-spacing: ${spacing}px !important; }` });
+          }
+          let card: Locator;
+          if (host === "chat") {
+            const cmp = await mount(<ChatCardTimestampStory multi />);
+            await cmp.getByTestId("chat-reply-card-expand").click();
+            card = cmp.getByTestId("chat-card-row");
+          } else {
+            const cmp = await mount(<TaskCardReplyCardStory language={language} multi />);
+            await cmp.locator(".task-card__title").first().click();
+            card = cmp.locator('[data-testid="task-reply-card"]');
+            await card.locator(".reply-card__summary").click();
+          }
+          await expect(card.getByTestId("reply-select-all")).toHaveText(language === "zh" ? "全選" : "Select all");
+          await expect(card.getByTestId("reply-select-none")).toHaveText(language === "zh" ? "全不選" : "Select none");
+
+          const g = await measureSelectBar(card);
+          const tag = `[${host} ${language} ${viewport}px +${spacing}]`;
+          for (const [name, box] of [["count", g.count], ["全選", g.buttons[0]], ["全不選", g.buttons[1]]] as const) {
+            expect.soft(box.left, `${tag} ${name} starts inside the content`).toBeGreaterThanOrEqual(g.options.left - 1);
+            expect.soft(box.right, `${tag} ${name} ends inside the content`).toBeLessThanOrEqual(g.options.right + 1);
+            expect.soft(box.top, `${tag} ${name} below the last option`).toBeGreaterThanOrEqual(g.lastOption.bottom);
+            expect.soft(box.bottom, `${tag} ${name} above the answer box`).toBeLessThanOrEqual(g.composer.top + 1);
+          }
+          expect.soft(g.clipped, `${tag} both labels shown whole`).toEqual([0, 0]);
+          // The pair shares a row unless it is wider than the whole content
+          // column; then it stacks, each button still at the right edge.
+          const pairWidth = g.buttons[0].right - g.buttons[0].left + 8 + (g.buttons[1].right - g.buttons[1].left);
+          if (pairWidth <= g.options.right - g.options.left) {
+            expect.soft(Math.abs(g.buttons[0].top - g.buttons[1].top), `${tag} both buttons in one row`).toBeLessThanOrEqual(1);
+          } else {
+            expect.soft(Math.abs(g.buttons[0].right - g.options.right), `${tag} stacked 全選 at the right edge`).toBeLessThanOrEqual(1);
+          }
+          expect.soft(g.buttons[0].height, `${tag} buttons are one line`).toBeCloseTo(g.buttons[1].height, 0);
+          expect.soft(g.count.height, `${tag} the count is one line`).toBeLessThanOrEqual(g.buttons[0].height);
+          expect.soft(disjoint(g.count, g.buttons[0]), `${tag} count clear of 全選`).toBe(true);
+          expect.soft(disjoint(g.count, g.buttons[1]), `${tag} count clear of 全不選`).toBe(true);
+          expect.soft(disjoint(g.buttons[0], g.buttons[1]), `${tag} 全選 clear of 全不選`).toBe(true);
+          expect.soft(Math.abs(g.buttons[1].right - g.options.right), `${tag} 全不選 ends at the content's right edge`).toBeLessThanOrEqual(1);
+          expect.soft(g.pageOver, `${tag} page scrolls sideways`).toBeLessThanOrEqual(0);
+        });
+      }
+    }
+  }
+}

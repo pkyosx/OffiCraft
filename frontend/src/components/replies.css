@@ -490,9 +490,11 @@
   font-size: 12px;
   color: var(--color-text-muted);
 }
-/* 全選 / 全不選 sit at the right end of the count line, styled after the
-   scheduled-message custom picker's 全選 / 清除 (.mp-schedmsg__setaction).
-   The pair wraps as one group, so a narrow card never splits them. */
+/* 全選 / 全不選 sit at the right end of the count line. The pair wraps below
+   the count as one group; only where the pair alone is wider than the card
+   (English on a task-step card at 320px leaves about 138px) does it stack, still
+   right-aligned. Button look copies .mp-schedmsg__setaction (member-detail.css,
+   the scheduled-message 全選 / 清除): change both together. */
 .reply-card__selbar {
   display: flex;
   flex-wrap: wrap;
@@ -501,7 +503,9 @@
 }
 .reply-card__selactions {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 8px;
   margin-left: auto;
 }
 .reply-card__selaction {

@@ -35,6 +35,18 @@ const CARD: ReplyCard = {
 
 const LONG_SUMMARY_LINE = SUMMARY_LINE.repeat(12);
 
+// The multi-select twin, for the 全選 / 全不選 line on the chat card's narrow
+// content column.
+const MULTI_CARD: ReplyCard = {
+  ...CARD,
+  options: [
+    { text: "核可，同步上去", aiPick: true },
+    { text: "只同步標籤", aiPick: false },
+    { text: "先不要", aiPick: false },
+  ],
+  selectMode: "multi",
+};
+
 function cardInState(state: ReplyCardState): ReplyCard {
   const now = Date.now() / 1000;
   const base = { ...CARD, id: `rc-chat-${state}` };
@@ -92,9 +104,12 @@ function ChatCardMessage({
 export function ChatCardTimestampStory({
   answered = false,
   states,
+  multi = false,
 }: {
   answered?: boolean;
   states?: ReplyCardState[];
+  /** The waiting card is multi-select instead. */
+  multi?: boolean;
 }) {
   const [seeded, setSeeded] = useState(false);
   const messagesRef = useRef<HTMLDivElement>(null);
@@ -114,10 +129,12 @@ export function ChatCardTimestampStory({
             answeredTs: Date.now() / 1000 - 600,
             answer: { optionIdxs: [0], text: "", attachments: [] },
           }
-        : CARD,
+        : multi
+          ? MULTI_CARD
+          : CARD,
     );
     setSeeded(true);
-  }, [answered, states]);
+  }, [answered, states, multi]);
 
   if (!seeded) return null;
 

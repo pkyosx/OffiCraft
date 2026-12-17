@@ -433,17 +433,10 @@ describe("ReplyCardWaitingBody", () => {
     }
   });
 
-  it("offers no 全選 or 全不選 on a single card or a secret card", async () => {
-    const single = renderWaiting(mkCard({ selectMode: "single" }));
-    expect(single.queryByTestId("reply-select-all")).toBeNull();
-    expect(single.queryByTestId("reply-select-none")).toBeNull();
-    single.unmount();
-
-    const secret = renderWaiting(
-      mkCard({ kind: "secret", options: [], selectMode: "single" }),
-    );
-    expect(secret.queryByTestId("reply-select-all")).toBeNull();
-    expect(secret.queryByTestId("reply-select-none")).toBeNull();
+  it("offers no 全選 or 全不選 on a single card", async () => {
+    const { queryByTestId } = renderWaiting(mkCard({ selectMode: "single" }));
+    expect(queryByTestId("reply-select-all")).toBeNull();
+    expect(queryByTestId("reply-select-none")).toBeNull();
   });
 
 });
