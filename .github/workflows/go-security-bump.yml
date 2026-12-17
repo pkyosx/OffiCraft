@@ -1,6 +1,6 @@
 # Daily govulncheck of every Go module. When a newer patch release of the pinned
 # Go minor fixes a reached standard-library vulnerability, opens one PR that does
-# the whole bump (go.mod, ci.yml, install guide, dist/officraft anchor). Dependabot
+# the whole bump (go.mod, ci.yml, dist/officraft anchor). Dependabot
 # cannot do this: GitHub's advisory database files Go stdlib CVEs under no package.
 #
 # ⚠️ This workflow's triggers are pinned by bin/tests/auto-beta-guard.sh (W4c/W4f).
@@ -94,7 +94,7 @@ jobs:
           python3 bin/go-security-bump.py apply "$from" "$to"
           git commit -qam "chore(go): bump Go to $to for $vulns" \
             -m "[why] govulncheck found Go standard-library vulnerabilities reached at go $from that go $to fixes." \
-            -m "[how] bin/go-security-bump.py apply: every go.mod, every setup-go pin in ci.yml, docs/guide/install.md."
+            -m "[how] bin/go-security-bump.py apply: every go.mod, every setup-go pin in ci.yml."
 
           python3 bin/go-security-bump.py anchor "$(git rev-parse HEAD)"
           git add dist/officraft
