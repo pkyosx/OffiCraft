@@ -1,6 +1,6 @@
 # officraft TCC anchor build record
 
-Source commit: `5e634c3` (the source snapshot before this binary/provenance commit)
+Source commit: `3afad18` (the source snapshot before this binary/provenance commit)
 
 Build command:
 
