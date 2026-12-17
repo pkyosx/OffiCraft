@@ -245,6 +245,7 @@ export function RepliesPage({
     loading,
     error,
     loadHandled,
+    releaseHandled,
     refresh,
     answer,
     reanswer,
@@ -557,6 +558,11 @@ export function RepliesPage({
   useEffect(() => {
     if (wantsHandled && !handledLoaded) void loadHandledForPage();
   }, [wantsHandled, handledLoaded, loadHandledForPage]);
+
+  // The provider outlives this page (it sits above every page), so without this
+  // the handled lists would be read again on every reply_card event for the
+  // rest of the session.
+  useEffect(() => releaseHandled, [releaseHandled]);
 
   // Display order = the owner's 排序依據 (`sortWaitingRows`; default 開卡時間
   // newest first). No per-card highlight: the owner ruled the longest-waiting

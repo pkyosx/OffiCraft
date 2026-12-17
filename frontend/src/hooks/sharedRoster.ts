@@ -4,10 +4,11 @@
 // Topics and what they can change (spec/sse.md §3.1):
 //   member / role_def  any row, and who is listed;
 //   task / task_manual the bound-task fields of an outsource row, the task
-//                      type's name among them. The event names the TASK and the
-//                      binding lives on the server, so it cannot be narrowed to
-//                      a row; with no outsource row on the roster it changes
-//                      nothing (assignment and release are `member` events);
+//                      type's name among them. A row's binding (`taskId`) is set
+//                      when the worker is made and changes only with a `member`
+//                      event, so a `task` event that names none of the bound
+//                      tasks changes no row; `task_manual` names a type, not a
+//                      task, and counts whenever an outsource row is listed;
 //   context / monitoring  the usage fields: context, compactions, cost, account
 //                      and the last successful model call. Every member sends
 //                      these all day, so only an open detail panel follows them
@@ -132,12 +133,13 @@ function onDeltas(batch: DeltaBatch): void {
   }
   const rolesChanged = batch.topics.has("role_def");
   const rowsChanged = batch.topics.has("member") || rolesChanged;
-  // Only an outsource row carries task fields, and a row comes or goes only with
-  // a `member` event. With none on the roster, no read on its way that could bring
-  // one, and no failed row read still owed, a task event changes no row.
+  // Only an outsource row carries task fields, and a row comes, goes or is bound
+  // to another task only with a `member` event, which the stream delivers before
+  // any event of the task it binds. So the rows on hand decide it unless a
+  // `member` event or a failed read has left them unread.
   const taskChanged =
     (batch.topics.has("task") || batch.topics.has("task_manual")) &&
-    (list.inFlight() || !list.isFresh("rows") || store.get().members.some((m) => m.outsource));
+    (!list.isFresh("rows") || namesBoundTask(batch));
   const usageChanged = batch.topics.has("context") || batch.topics.has("monitoring");
   const chatTopics = [...batch.topics].filter((t) => UNREAD_ONLY_TOPICS.has(t));
 
@@ -170,6 +172,17 @@ function onDeltas(batch: DeltaBatch): void {
     }
   }
   list.ensure(shown);
+}
+
+function namesBoundTask(batch: DeltaBatch): boolean {
+  const bound = new Set<string>();
+  for (const m of store.get().members) if (m.outsource) bound.add(m.outsource.taskId);
+  if (bound.size === 0) return false;
+  if (batch.topics.has("task_manual")) return true;
+  // The due-soon lead change rides `task` with no payload: it names nothing.
+  const tasks = batch.deltas.filter((d) => d.topic === "task");
+  if (tasks.length === 0 || tasks.some((d) => d.ids.length === 0)) return true;
+  return tasks.some((d) => d.ids.some((id) => bound.has(id)));
 }
 
 /** The roster, read once for the whole console. Declare what the view shows in a

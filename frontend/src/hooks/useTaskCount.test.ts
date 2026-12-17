@@ -5,13 +5,13 @@ import type { TaskCountView, TaskPageCountView, TaskPageQuery } from "../api/ada
 const h = vi.hoisted(() => ({
   getTaskCount: vi.fn<() => Promise<TaskCountView>>(),
   getTaskPageCount: vi.fn<(q: TaskPageQuery) => Promise<TaskPageCountView>>(),
-  listeners: [] as ((topic: string) => void)[],
+  listeners: [] as ((topic: string, delta?: unknown) => void)[],
 }));
 vi.mock("../api", () => ({
   api: {
     getTaskCount: h.getTaskCount,
     getTaskPageCount: h.getTaskPageCount,
-    subscribeEvents: (fn: (topic: string) => void) => {
+    subscribeEvents: (fn: (topic: string, delta?: unknown) => void) => {
       h.listeners.push(fn);
       return () => {
         h.listeners = h.listeners.filter((l) => l !== fn);
@@ -102,6 +102,57 @@ describe("useTaskCount", () => {
     expect(h.getTaskCount).toHaveBeenCalledTimes(1);
     await advance(2_147_483_647);
     expect(h.getTaskCount).toHaveBeenCalledTimes(2);
+  });
+
+  it("a burst of task events costs one read, and events during a read one more read after it, which shows the last answer", async () => {
+    let release: (v: TaskCountView) => void = () => {};
+    h.getTaskCount
+      .mockResolvedValueOnce(counts({ open: 3 }))
+      .mockImplementationOnce(() => new Promise((r) => (release = r)))
+      .mockResolvedValueOnce(counts({ open: 6 }));
+    const { result } = renderHook(() => useTaskCount());
+    await flush();
+    expect(h.getTaskCount).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      for (let i = 0; i < 5; i++) for (const l of h.listeners) l("task");
+    });
+    await flush();
+    expect(h.getTaskCount).toHaveBeenCalledTimes(2);
+
+    for (let i = 0; i < 3; i++) {
+      act(() => {
+        for (const l of h.listeners) l("task");
+      });
+      await flush();
+    }
+    expect(h.getTaskCount).toHaveBeenCalledTimes(2);
+
+    await act(async () => release(counts({ open: 4 })));
+    await flush();
+    expect(h.getTaskCount).toHaveBeenCalledTimes(3);
+    expect(result.current.open).toBe(6);
+  });
+
+  it("a resync while a read is unanswered sends a read at once: the stream that read went out on may be gone", async () => {
+    h.getTaskCount
+      .mockResolvedValueOnce(counts({ open: 3 }))
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(counts({ open: 8 }));
+    const { result } = renderHook(() => useTaskCount());
+    await flush();
+    act(() => {
+      for (const l of h.listeners) l("task");
+    });
+    await flush();
+    expect(h.getTaskCount).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      for (const l of h.listeners) l("task", { topic: "task", names: {}, ids: [], resync: true });
+    });
+    await flush();
+    expect(h.getTaskCount).toHaveBeenCalledTimes(3);
+    expect(result.current.open).toBe(8);
   });
 
   it("stops the timer on unmount", async () => {
