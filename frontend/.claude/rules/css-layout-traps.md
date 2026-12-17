@@ -20,7 +20,7 @@ paths:
 
 ## CT 守衛的字型與期望值
 
-CT 測試頁（`playwright/index.html`）不載正式站 `index.html` 從 Google Fonts 載入的 Schibsted Grotesk／Noto Sans TC，量到的是系統退路字型的寬度。守衛的判斷依賴文字寬度或斷行（折行位置、剛好塞滿一行、某個符號跟在最後一字後面）時，在該測試裡載入正式字型並先斷言已載入（`composer-mention-highlight`、`monitor-account-head` 用 `document.fonts.load`／`document.fonts.check` 的寫法），或把結論交給試用站以真站頁面掃描確認；`document.fonts.load` 只載列出的字面與字集，其他（英文的 Latin 子集、其他字重）在掛載後第一次排版才開始載，量之前先 `await document.fonts.ready`，否則同一支測試的兩次量測可能分落在換字型前後（`taskcard-sections` 的英文案例在 CI 就這樣紅過）；本機 CT 全綠不代表真站不會發生。Chrome 的 text-spacing-trim 會壓縮行尾的全形標點，這類斷行也只有正式字型量得到。
+CT 測試頁（`playwright/index.html`）不載正式站 `index.html` 從 Google Fonts 載入的 Schibsted Grotesk／Noto Sans TC，量到的是系統退路字型的寬度。守衛的判斷依賴文字寬度或斷行（折行位置、剛好塞滿一行、某個符號跟在最後一字後面）時，在該測試裡用 `loadProductionFonts` 載入正式字型（它從 `visual-guards/fonts/` 的副本供應、斷言已載入，呼叫它之後任何對 Google Fonts 的請求都讓測試失敗；畫到副本沒收的字時照該目錄 README 重抓），或把結論交給試用站以真站頁面掃描確認；本機 CT 全綠不代表真站不會發生。陷阱：Chrome 只在某個 unicode-range 子集的字被畫出來時才下載它，`font-display: swap` 換上前後量到的是兩種字型，所以 helper 在 mount 前就把 `fonts.css` 列的每個 face 載完，spec 量測前不必另等 `document.fonts.ready`。副本把同一子集的 400–700 合成一條規則，550 這類非 100 倍數的字重會走可變軸，和 Google（挑最近的一條規則）畫得不同；src 目前沒用到。Chrome 的 text-spacing-trim 會壓縮行尾的全形標點，這類斷行也只有正式字型量得到。
 
 雲端 CI 跑 CT 的 runner 與本機同為 macOS，畫出來的結果仍不同：不要用截圖像素或寫死的量測寬度當期望值。線、陰影這類繪製結果讀 `getComputedStyle`；寬度類期望用相對比較（餘裕 ≥ N、A 不與 B 重疊）或直接以該尺寸掛載的獨立對照；只有 CSS 定死的值（框寬、0、固定欄寬）可以手寫。推上前在本機注入 `letter-spacing: 0.5px` 模擬字型變寬，確認守衛仍綠（本檔其他段落的「每字加寬 0.5px」就是這個）。CDP 的 `synthesizeScrollGesture` 在雲端不會捲動，不要當成守衛的前提。
 
