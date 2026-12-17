@@ -51,6 +51,11 @@ type channelGateway struct {
 	// machineConns: the open connections each machine's key has made a request
 	// on, so a deleted machine's connections can be closed at once.
 	machineConns map[net.Conn]string
+	// closing and handlers let close wait for the handlers still running:
+	// http.Server.Close does not, and an SSE handler's detach still writes
+	// the database, which serve closes right after.
+	closing  bool
+	handlers sync.WaitGroup
 }
 
 type channelConnKey struct{}
@@ -71,7 +76,7 @@ func newChannelGateway(api *apiServer) *channelGateway {
 		VerifyConnection:       g.verifyConnection,
 	}
 	g.srv = &http.Server{
-		Handler:           http.HandlerFunc(g.serveInner),
+		Handler:           g.tracked(g.serveInner),
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       10 * time.Minute,
 		ErrorLog:          log.New(channelLogWriter{}, "", 0),
@@ -109,7 +114,7 @@ func newChannelGateway(api *apiServer) *channelGateway {
 // connection is done: the caller closes the connection when it returns.
 func (g *channelGateway) serveJoinConn(_ *http.Server, c *tls.Conn, _ http.Handler) {
 	srv := &http.Server{
-		Handler:           http.HandlerFunc(g.serveJoin),
+		Handler:           g.tracked(g.serveJoin),
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       time.Minute,
 		ErrorLog:          log.New(channelLogWriter{}, "", 0),
@@ -161,10 +166,43 @@ func (g *channelGateway) start(base context.Context) {
 }
 
 // close ends every channel connection: hijacked WebSockets are invisible to
-// the main http.Server's Shutdown.
+// the main http.Server's Shutdown. It returns once the handlers that were
+// running have returned, or after stationShutdownTimeout, whichever is first.
 func (g *channelGateway) close() {
 	g.ln.Close()
 	_ = g.srv.Close()
+	g.mu.Lock()
+	g.closing = true
+	g.mu.Unlock()
+	drained := make(chan struct{})
+	go func() {
+		g.handlers.Wait()
+		close(drained)
+	}()
+	// Bounded like the main station's Shutdown: one handler that ignores its
+	// cancelled context must not hold serve's exit forever.
+	timer := time.NewTimer(stationShutdownTimeout)
+	defer timer.Stop()
+	select {
+	case <-drained:
+	case <-timer.C:
+		log.Printf("[channel] WARN: gave up waiting for channel handlers after %s", stationShutdownTimeout)
+	}
+}
+
+func (g *channelGateway) tracked(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		g.mu.Lock()
+		if g.closing {
+			g.mu.Unlock()
+			writeError(w, http.StatusServiceUnavailable, "the station is shutting down")
+			return
+		}
+		g.handlers.Add(1)
+		g.mu.Unlock()
+		defer g.handlers.Done()
+		h(w, r)
+	}
 }
 
 const channelKeyLookupFailedMsg = "the station could not check this channel client key just now; try again shortly"

@@ -13,6 +13,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/http/httptrace"
 	"strconv"
 	"strings"
@@ -671,3 +672,150 @@ func (p *sendingPeer) Write(b []byte) (int, error) {
 }
 
 func (p *sendingPeer) Close() error { return nil }
+
+func TestChannelGatewayClose(t *testing.T) {
+	t.Run("a handler that ignores cancellation holds close for stationShutdownTimeout and no longer", func(t *testing.T) {
+		id := testChannelIdentity(t)
+		synctest.Test(t, func(t *testing.T) {
+			g := newChannelGateway(&apiServer{channelID: id})
+			release := make(chan struct{})
+			stuck := g.tracked(func(http.ResponseWriter, *http.Request) { <-release })
+			go stuck(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/channel/status", nil))
+			synctest.Wait()
+
+			start := time.Now()
+			g.close()
+			if waited := time.Since(start); waited != stationShutdownTimeout {
+				t.Errorf("close returned after %s, want %s", waited, stationShutdownTimeout)
+			}
+
+			late := httptest.NewRecorder()
+			g.tracked(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })(late, httptest.NewRequest(http.MethodGet, "/api/channel/status", nil))
+			if late.Code != http.StatusServiceUnavailable {
+				t.Errorf("a request after close got %d, want %d", late.Code, http.StatusServiceUnavailable)
+			}
+
+			close(release)
+			synctest.Wait()
+		})
+	})
+
+	t.Run("close returns as soon as the running handler does, not at the timeout", func(t *testing.T) {
+		id := testChannelIdentity(t)
+		synctest.Test(t, func(t *testing.T) {
+			g := newChannelGateway(&apiServer{channelID: id})
+			release := make(chan struct{})
+			running := g.tracked(func(http.ResponseWriter, *http.Request) { <-release })
+			go running(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/channel/status", nil))
+			synctest.Wait()
+
+			start := time.Now()
+			var waited time.Duration
+			closed := make(chan struct{})
+			go func() {
+				g.close()
+				waited = time.Since(start)
+				close(closed)
+			}()
+			time.Sleep(time.Second)
+			synctest.Wait()
+			select {
+			case <-closed:
+				t.Fatalf("close returned after %s, before the handler did", waited)
+			default:
+			}
+
+			close(release)
+			<-closed
+			if waited != time.Second {
+				t.Errorf("close returned after %s, want 1s (when the handler returned)", waited)
+			}
+		})
+	})
+}
+
+// TestChannelGatewayCloseWaitsForRealRequests drives the requests through a
+// real channel connection, so a handler that is not counted (one of the two
+// http.Servers built without tracked) makes close return while it still runs.
+func TestChannelGatewayCloseWaitsForRealRequests(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		send func(t *testing.T, srv *httptest.Server, api *apiServer)
+	}{
+		{
+			name: "a request from a registered key",
+			send: func(t *testing.T, srv *httptest.Server, api *apiServer) {
+				key := testP256Key(t, 0x44)
+				registerTestChannelKey(t, api, putTestWarden(t, api, "m-chan"), key)
+				c := channelClient(t, srv.URL, key, testChannelServerSPKI(t))
+				go func() { _, _, _ = channelDo(t, c, "GET", "/api/test-blocked", "") }()
+			},
+		},
+		{
+			name: "a request on a join connection",
+			send: func(t *testing.T, srv *httptest.Server, _ *apiServer) {
+				c := joinClient(t, srv.URL, testP256Key(t, 0x45), testChannelServerSPKI(t), channelJoinALPN)
+				go func() {
+					req, err := http.NewRequest("POST", "https://station"+channelJoinPath, strings.NewReader(`{}`))
+					if err != nil {
+						return
+					}
+					if resp, err := c.Do(req); err == nil {
+						resp.Body.Close()
+					}
+				}()
+			},
+		},
+	} {
+		t.Run(tc.name+" holds close until its handler returns", func(t *testing.T) {
+			srv, api := channelGatewayStack(t)
+			entered := make(chan string, 1)
+			release := make(chan struct{})
+			real := api.loopback
+			// Swapped after channelGatewayStack: the outer test server keeps the
+			// real handler, only the gateway reads api.loopback per request.
+			api.loopback = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/api/test-blocked" && r.URL.Path != channelJoinPath {
+					real.ServeHTTP(w, r)
+					return
+				}
+				entered <- r.URL.Path
+				// Ignores its cancelled context on purpose: close must wait for
+				// the handler itself, not for the connection to drop.
+				<-release
+			})
+			tc.send(t, srv, api)
+			select {
+			case <-entered:
+			case <-time.After(10 * time.Second):
+				t.Fatal("the request never reached the handler")
+			}
+
+			start := time.Now()
+			closed := make(chan struct{})
+			go func() {
+				api.channel.close()
+				close(closed)
+			}()
+			// Can only fail spuriously in the safe direction: a counted handler
+			// holds close for stationShutdownTimeout (5 s), far past this window,
+			// while an uncounted one lets close return in microseconds.
+			select {
+			case <-closed:
+				close(release)
+				t.Fatalf("close returned after %s while the handler was still running", time.Since(start))
+			case <-time.After(300 * time.Millisecond):
+			}
+
+			close(release)
+			select {
+			case <-closed:
+			case <-time.After(10 * time.Second):
+				t.Fatal("close did not return after the handler did")
+			}
+			if waited := time.Since(start); waited >= stationShutdownTimeout {
+				t.Errorf("close returned after %s, want it as soon as the handler returned, before %s", waited, stationShutdownTimeout)
+			}
+		})
+	}
+}
