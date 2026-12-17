@@ -448,7 +448,7 @@ export function ReplyOptionChips({
   );
 }
 
-/** How many options are ticked, on a MULTI card only, with 全選 / 全不選 beside
+/** How many options are ticked, on a MULTI card only, with 全選 / 清除 beside
  * the count. On a single-select card the chips already say it (exactly one can
  * be lit), but on a multi card "nothing ticked" and "everything ticked" differ
  * only by which chips are lit — so the count is written out. Both buttons only
@@ -482,9 +482,9 @@ function ReplySelectionBar({
           type="button"
           className="reply-card__selaction"
           onClick={() => onChange([])}
-          data-testid="reply-select-none"
+          data-testid="reply-select-clear"
         >
-          {t.replies.selectNone}
+          {t.replies.clearSelection}
         </button>
       </span>
     </div>

@@ -325,7 +325,7 @@ When a card relates to a task, the Ask tab and chat show it on a "Task" line und
 **Answering in detail**
 
 - **Single-choice card**: options are numbered 1, 2, 3, 4, with at most 4 options. Clicking an option sends it right away, and you cannot take it back; to change your answer, use "Change my decision".
-- **Multiple-choice card**: options have checkboxes, with at most 20 options. You can check several; the screen shows "Selected N", with "Select all" and "Select none" beside it, which only change the checks. Check what you want, then press send. When the card opens, the options tagged "AI pick" are already checked.
+- **Multiple-choice card**: options have checkboxes, with at most 20 options. You can check several; the screen shows "Selected N", with "Select all" and "Clear" beside it, which only change the checks. Check what you want, then press send. When the card opens, the options tagged "AI pick" are already checked.
 - On a single-choice card, if you type text first and then click an option, the text is sent together with the option.
 - **Answering only one part of a card**: when you select text in the card's question, "Reply to this part" appears (with touch, long-press the card first, press "Select text", select the text, then press "Reply" at the bottom). After you press it, "Quoted" and the selected text appear above the reply box, and the option or text you send next is sent together with the quote. The member knows your answer refers to the quoted text. "Remove the quote" removes the quote.
 - **Change my decision**: choose a different option, or type a new reply. The new answer replaces the old one, and the member is notified. "View original options" shows the options as they were.

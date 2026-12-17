@@ -260,18 +260,18 @@ test("on a multi card, ticked and unticked are told apart by shape, not only by 
   expect(await glyphArea(mark)).toBe(0);
 });
 
-// 全選 / 全不選 share the count line. Whether both buttons and the count fit on
+// 全選 / 清除 share the count line. Whether both buttons and the count fit on
 // a phone card, in both languages, is a width question, so the production fonts
 // are loaded and the 0.5px-per-letter variant stands in for a wider CI font.
 const SELECT_BAR_FONTS: [string, string][] = [
-  ['12px "Noto Sans TC"', "已選項全選全不選0123456789"],
-  ['12px "Schibsted Grotesk"', "Selected options Select all none 0123456789"],
+  ['12px "Noto Sans TC"', "已選項全選清除0123456789"],
+  ['12px "Schibsted Grotesk"', "Selected options Select all Clear 0123456789"],
 ];
 
 for (const language of ["zh", "en"] as const) {
   for (const viewport of [320, 390, 1440]) {
     for (const spacing of [0, 0.5]) {
-      test(`${language} ${viewport}px +${spacing}px/letter: 全選 and 全不選 sit whole inside the card, between the chips and the send row`, async ({
+      test(`${language} ${viewport}px +${spacing}px/letter: 全選 and 清除 sit whole inside the card, between the chips and the send row`, async ({
         mount,
         page,
       }) => {
@@ -290,9 +290,9 @@ for (const language of ["zh", "en"] as const) {
         const send = (await card.locator(".chat__send").boundingBox())!;
         const count = (await card.getByTestId("reply-selected-count").boundingBox())!;
 
-        const buttons = [card.getByTestId("reply-select-all"), card.getByTestId("reply-select-none")];
+        const buttons = [card.getByTestId("reply-select-all"), card.getByTestId("reply-select-clear")];
         await expect(buttons[0]).toHaveText(language === "zh" ? "全選" : "Select all");
-        await expect(buttons[1]).toHaveText(language === "zh" ? "全不選" : "Select none");
+        await expect(buttons[1]).toHaveText(language === "zh" ? "清除" : "Clear");
         const boxes = await Promise.all(buttons.map(async (b) => (await b.boundingBox())!));
         for (const [i, b] of boxes.entries()) {
           expect(b.x, `button ${i} starts inside the card`).toBeGreaterThanOrEqual(cardBox.x - 1);
@@ -303,7 +303,7 @@ for (const language of ["zh", "en"] as const) {
           expect(clipped, `button ${i} shows its whole label`).toBeLessThanOrEqual(0);
         }
         expect(boxes[0].height, "both buttons are one line").toBeCloseTo(boxes[1].height, 0);
-        expect(boxes[0].x + boxes[0].width, "全選 and 全不選 do not overlap").toBeLessThanOrEqual(boxes[1].x);
+        expect(boxes[0].x + boxes[0].width, "全選 and 清除 do not overlap").toBeLessThanOrEqual(boxes[1].x);
         const besideCount = boxes[0].x >= count.x + count.width;
         const belowCount = boxes[0].y >= count.y + count.height;
         expect(besideCount || belowCount, "the buttons sit after the count or wrap together below it").toBe(true);
@@ -324,7 +324,7 @@ for (const language of ["zh", "en"] as const) {
   }
 }
 
-test("全選 and 全不選 restage the ticks in a real browser and leave the count line still", async ({
+test("全選 and 清除 restage the ticks in a real browser and leave the count line still", async ({
   mount,
   page,
 }) => {
@@ -337,7 +337,7 @@ test("全選 and 全不選 restage the ticks in a real browser and leave the cou
   await all.click();
   await expect(card.locator(".reply-option[data-selected='true']")).toHaveCount(3);
   await expect(card.getByTestId("reply-selected-count")).toHaveText("已選 3 項");
-  await card.getByTestId("reply-select-none").click();
+  await card.getByTestId("reply-select-clear").click();
   await expect(card.locator(".reply-option[data-selected='true']")).toHaveCount(0);
   await expect(card.getByTestId("reply-selected-count")).toHaveText("已選 0 項");
 
@@ -358,7 +358,7 @@ async function measureSelectBar(card: Locator) {
     };
     const btns = [
       el.querySelector("[data-testid='reply-select-all']")!,
-      el.querySelector("[data-testid='reply-select-none']")!,
+      el.querySelector("[data-testid='reply-select-clear']")!,
     ];
     const options = [...el.querySelectorAll(".reply-option")];
     const se = document.scrollingElement!;
@@ -382,7 +382,7 @@ for (const host of ["chat", "task-step"] as const) {
   for (const language of ["zh", "en"] as const) {
     for (const viewport of [320, 390, 1440]) {
       for (const spacing of [0, 0.5]) {
-        test(`${host} card, ${language} ${viewport}px +${spacing}px/letter: 全選 and 全不選 stay whole at the content's right edge, clear of the count`, async ({
+        test(`${host} card, ${language} ${viewport}px +${spacing}px/letter: 全選 and 清除 stay whole at the content's right edge, clear of the count`, async ({
           mount,
           page,
         }) => {
@@ -404,11 +404,11 @@ for (const host of ["chat", "task-step"] as const) {
             await card.locator(".reply-card__summary").click();
           }
           await expect(card.getByTestId("reply-select-all")).toHaveText(language === "zh" ? "全選" : "Select all");
-          await expect(card.getByTestId("reply-select-none")).toHaveText(language === "zh" ? "全不選" : "Select none");
+          await expect(card.getByTestId("reply-select-clear")).toHaveText(language === "zh" ? "清除" : "Clear");
 
           const g = await measureSelectBar(card);
           const tag = `[${host} ${language} ${viewport}px +${spacing}]`;
-          for (const [name, box] of [["count", g.count], ["全選", g.buttons[0]], ["全不選", g.buttons[1]]] as const) {
+          for (const [name, box] of [["count", g.count], ["全選", g.buttons[0]], ["清除", g.buttons[1]]] as const) {
             expect.soft(box.left, `${tag} ${name} starts inside the content`).toBeGreaterThanOrEqual(g.options.left - 1);
             expect.soft(box.right, `${tag} ${name} ends inside the content`).toBeLessThanOrEqual(g.options.right + 1);
             expect.soft(box.top, `${tag} ${name} below the last option`).toBeGreaterThanOrEqual(g.lastOption.bottom);
@@ -426,12 +426,39 @@ for (const host of ["chat", "task-step"] as const) {
           expect.soft(g.buttons[0].height, `${tag} buttons are one line`).toBeCloseTo(g.buttons[1].height, 0);
           expect.soft(g.count.height, `${tag} the count is one line`).toBeLessThanOrEqual(g.buttons[0].height);
           expect.soft(disjoint(g.count, g.buttons[0]), `${tag} count clear of 全選`).toBe(true);
-          expect.soft(disjoint(g.count, g.buttons[1]), `${tag} count clear of 全不選`).toBe(true);
-          expect.soft(disjoint(g.buttons[0], g.buttons[1]), `${tag} 全選 clear of 全不選`).toBe(true);
-          expect.soft(Math.abs(g.buttons[1].right - g.options.right), `${tag} 全不選 ends at the content's right edge`).toBeLessThanOrEqual(1);
+          expect.soft(disjoint(g.count, g.buttons[1]), `${tag} count clear of 清除`).toBe(true);
+          expect.soft(disjoint(g.buttons[0], g.buttons[1]), `${tag} 全選 clear of 清除`).toBe(true);
+          expect.soft(Math.abs(g.buttons[1].right - g.options.right), `${tag} 清除 ends at the content's right edge`).toBeLessThanOrEqual(1);
           expect.soft(g.pageOver, `${tag} page scrolls sideways`).toBeLessThanOrEqual(0);
         });
       }
     }
   }
 }
+
+// A theme's wording can lengthen 全選 / 清除. On the narrowest host, labels
+// widened past the card make the pair stack rather than run out of the card.
+test("task-step card, 320px, labels wider than the card: the pair stacks, each button at the content's right edge", async ({
+  mount,
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 1400 });
+  await page.evaluate(() => localStorage.setItem("oc.language", "en"));
+  const cmp = await mount(<TaskCardReplyCardStory language="en" multi />);
+  await page.addStyleTag({ content: ".reply-card__selaction { letter-spacing: 4px !important; }" });
+  await cmp.locator(".task-card__title").first().click();
+  const card = cmp.locator('[data-testid="task-reply-card"]');
+  await card.locator(".reply-card__summary").click();
+
+  const g = await measureSelectBar(card);
+  const contentWidth = g.options.right - g.options.left;
+  const pairWidth = g.buttons[0].right - g.buttons[0].left + 8 + (g.buttons[1].right - g.buttons[1].left);
+  expect(pairWidth, "the widened pair really is wider than the card's content").toBeGreaterThan(contentWidth);
+  expect(g.buttons[1].top, "清除 goes to its own row below 全選").toBeGreaterThanOrEqual(g.buttons[0].bottom);
+  for (const [i, b] of g.buttons.entries()) {
+    expect(Math.abs(b.right - g.options.right), `button ${i} at the content's right edge`).toBeLessThanOrEqual(1);
+    expect(b.left, `button ${i} starts inside the content`).toBeGreaterThanOrEqual(g.options.left - 1);
+  }
+  expect(g.clipped).toEqual([0, 0]);
+  expect(g.pageOver).toBeLessThanOrEqual(0);
+});

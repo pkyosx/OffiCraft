@@ -753,7 +753,7 @@ export const zh = {
     selectedCountTailOne: "項",
     selectedCountTailMany: "項",
     selectAll: "全選",
-    selectNone: "全不選",
+    clearSelection: "清除",
     yourPick: "你選的",
     jumpToChat: "跳到原訊息",
     inputPlaceholder: "輸入回覆…",

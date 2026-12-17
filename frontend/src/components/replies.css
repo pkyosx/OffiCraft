@@ -490,11 +490,12 @@
   font-size: 12px;
   color: var(--color-text-muted);
 }
-/* 全選 / 全不選 sit at the right end of the count line. The pair wraps below
+/* 全選 / 清除 sit at the right end of the count line. The pair wraps below
    the count as one group; only where the pair alone is wider than the card
-   (English on a task-step card at 320px leaves about 138px) does it stack, still
-   right-aligned. Button look copies .mp-schedmsg__setaction (member-detail.css,
-   the scheduled-message 全選 / 清除): change both together. */
+   does it stack, still right-aligned: a task-step card at 320px leaves about
+   138px, and a theme's wording can make the labels longer. Button look copies
+   .mp-schedmsg__setaction (member-detail.css, the scheduled-message
+   全選 / 清除): change both together. */
 .reply-card__selbar {
   display: flex;
   flex-wrap: wrap;

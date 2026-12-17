@@ -35,7 +35,7 @@ const CARD: ReplyCard = {
 
 const LONG_SUMMARY_LINE = SUMMARY_LINE.repeat(12);
 
-// The multi-select twin, for the 全選 / 全不選 line on the chat card's narrow
+// The multi-select twin, for the 全選 / 清除 line on the chat card's narrow
 // content column.
 const MULTI_CARD: ReplyCard = {
   ...CARD,
