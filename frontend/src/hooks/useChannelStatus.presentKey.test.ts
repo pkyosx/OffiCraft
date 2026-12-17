@@ -2,7 +2,7 @@
 // status reads are what make this browser present its key again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ChannelStatusView } from "../types";
 import { fakeIndexedDb } from "../test/fakeIndexedDb";
 import { mockApiError } from "../api/errorCodes";
@@ -15,7 +15,7 @@ vi.mock("../api", () => ({ USE_MOCK: false, api: { getChannelStatus, registerBro
 vi.mock("../api/auth", () => ({ AUTH_LOGIN_EVENT: "oc-login", hasToken: () => true, ownerToken: () => "owner-token" }));
 vi.mock("../api/http", () => ({ restartSseDownlink: vi.fn() }));
 
-import { refreshChannelStatus, resetChannelStatusForTest } from "./useChannelStatus";
+import { refreshChannelStatus, resetChannelStatusForTest, useChannelStatus } from "./useChannelStatus";
 
 const SPKI = new Uint8Array([48, 42, 7]);
 const READY: ChannelStatusView = {
@@ -175,5 +175,77 @@ describe("presenting this browser's key again for a new station's enforce mode",
     vi.setSystemTime(new Date("2026-12-14T09:01:01Z"));
     await read();
     expect(registerBrowserChannelKey).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the status poll while the page is hidden", () => {
+  const setHidden = (hidden: boolean) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: hidden ? "hidden" : "visible" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  afterEach(() => setHidden(false));
+
+  it("goes on while a new station's enforce mode still waits on this browser, and stops once it is on", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T09:00:00Z") });
+    // Nothing is presented, so every read here is a poll.
+    workerJoined = false;
+    const { unmount } = renderHook(() => useChannelStatus());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(getChannelStatus).toHaveBeenCalledTimes(1);
+
+    act(() => setHidden(true));
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(3);
+
+    getChannelStatus.mockResolvedValue({ ...READY, enforce: true, autoEnforcePending: false });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(4);
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(4);
+    unmount();
+  });
+
+  it("starts on a page mounted hidden once the first read says enforce mode waits on this browser", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T09:00:00Z") });
+    workerJoined = false;
+    setHidden(true);
+    const { unmount } = renderHook(() => useChannelStatus());
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("goes on when the page is hidden before everything has moved, so the move completing in the background turns enforce mode on", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T09:00:00Z") });
+    getChannelStatus.mockResolvedValue({ ...READY, migrationComplete: false, unmigratedMachines: ["m-1"] });
+    const { unmount } = renderHook(() => useChannelStatus());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => setHidden(true));
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(2);
+    expect(registerBrowserChannelKey).not.toHaveBeenCalled();
+
+    // The move completes while hidden: the next poll sees it and presents the key.
+    getChannelStatus.mockResolvedValue({ ...READY });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(registerBrowserChannelKey).toHaveBeenCalledTimes(1);
+
+    getChannelStatus.mockResolvedValue({ ...READY, enforce: true, autoEnforcePending: false });
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    const settled = getChannelStatus.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(settled);
+    unmount();
+  });
+
+  it("stops when nothing waits on this browser", async () => {
+    vi.useFakeTimers({ now: new Date("2026-12-14T09:00:00Z") });
+    getChannelStatus.mockResolvedValue({ ...READY, autoEnforcePending: false });
+    const { unmount } = renderHook(() => useChannelStatus());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => setHidden(true));
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(getChannelStatus).toHaveBeenCalledTimes(1);
+    unmount();
   });
 });

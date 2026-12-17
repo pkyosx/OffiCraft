@@ -75,7 +75,7 @@ const worker = (over: Partial<Row>): Row => ({
 
 const card = (id: string, from: string, task: { id: string; title: string } | null = null) => ({
   id, from, kind: "decision", status: "waiting", summary: `請示 ${id}`,
-  created_ts: 1_790_000_000, answer: null, answered_ts: null, expired_ts: null, task,
+  created_ts: 1_790_000_000, answer: null, answered_ts: null as number | null, expired_ts: null, task,
 });
 
 /** What the station holds; a test changes it and then sends the event. */
@@ -184,6 +184,7 @@ const TASK_BADGE = "GET /api/tasks/count";
 const OPEN_TASKS_BY_MEMBER = `GET /api/tasks/count?${ALL_OPEN}&group_by=none`;
 const WAITING_CARDS = "GET /api/reply-cards?status=waiting";
 const CARD_BADGE = "GET /api/reply-cards/count";
+const CHANNEL_STATUS = "GET /api/channel/status";
 
 /** The whole console on Office with Mira's chat open, caught up after a gap. */
 const OFFICE_RESYNC = [
@@ -522,18 +523,59 @@ describe("requests per action, whole console", () => {
     ).toEqual([read]);
   });
 
-  it("returning to the page under a healthy stream asks for nothing", async () => {
+  it("returning to the page under a healthy stream, before the channel status poll is due, asks for nothing", async () => {
     await openConsole("#office/chat/mira");
     const cost = await costOf(() => {
       leavePage();
-      clockAhead += 15_000;
+      clockAhead += 14_000;
       FakeEventSource.last.heartbeat();
-      clockAhead += 15_000;
+      clockAhead += 14_000;
       FakeEventSource.last.heartbeat();
       returnToPage();
     });
     expect(cost).toEqual([]);
     expect(memberNames()).toEqual(["Mira", "Kyle"]);
+  });
+
+  it("the channel status is polled only while the page shows: none while hidden, one on return once a poll fell due, none for a short absence", async () => {
+    fakeTimers();
+    await openConsole("#office/chat/mira");
+    const pass = async (ms: number) => {
+      const sent: string[] = [];
+      for (let left = ms; left > 0; left -= 10_000) {
+        clockAhead += 10_000;
+        sent.push(...(await costOverFaked(10_000)));
+        act(() => FakeEventSource.last.heartbeat());
+      }
+      return sent.sort();
+    };
+    expect(await pass(30_000)).toEqual([CHANNEL_STATUS]);
+
+    act(leavePage);
+    expect(await pass(120_000)).toEqual([]);
+    expect(await costOf(returnToPage)).toEqual([CHANNEL_STATUS]);
+
+    act(leavePage);
+    expect(await pass(10_000)).toEqual([]);
+    expect(await costOf(returnToPage)).toEqual([]);
+    expect(await pass(20_000)).toEqual([CHANNEL_STATUS]);
+  });
+
+  it("a thread already marked read → leaving and returning to the page sends no second mark-read; a new message is marked once", async () => {
+    station.chat = [{ id: "c-1", from: "mira", to: "owner", body: "早", ts: 1_790_000_001 }];
+    await openConsole("#office/chat/mira");
+    // Apart, so the chat sees the window go inactive and come back.
+    const leaveAndReturn = async () => {
+      expect(await costOf(leavePage)).toEqual([]);
+      expect(await costOf(returnToPage)).toEqual([]);
+    };
+    await leaveAndReturn();
+
+    station.chat.push({ id: "c-2", from: "mira", to: "owner", body: "午安", ts: 1_790_000_002 });
+    const cost = await costOf(event("chat", { id: "c-2", from: "mira", to: "owner" }));
+    expect(cost.filter((r) => r === "POST /api/chat/mark-read")).toEqual(["POST /api/chat/mark-read"]);
+    expect(bubbles()).toEqual(["早", "午安"]);
+    await leaveAndReturn();
   });
 
   it.each([
@@ -556,8 +598,9 @@ describe("requests per action, whole console", () => {
       wake();
       returnToPage();
     });
-    // Reading the thread on screen marks it read.
-    expect(cost).toEqual([...OFFICE_RESYNC, "POST /api/chat/mark-read"].sort());
+    // Reading the thread on screen marks it read; the channel status poll fell
+    // due while the page was hidden.
+    expect(cost).toEqual([...OFFICE_RESYNC, "POST /api/chat/mark-read", CHANNEL_STATUS].sort());
     expect(memberNames()).toEqual(["Mira", "Kyla"]);
     expect(bubbles()).toEqual(["背景時送來的"]);
     expect(screen.getByTestId("chat-header-tasks-badge").textContent).toBe("5");
@@ -732,15 +775,14 @@ describe("requests per action, whole console", () => {
     expect(cardTitles()).toEqual([true, true, true, true, true]);
   });
 
-  it("five task events at once on Ask with no outsource member → no roster read; the badge five times, the cards once", async () => {
+  it("five task events at once on Ask with no outsource member → no roster read; the badge and the cards once", async () => {
     station.roster = [MIRA, KYLE];
     station.cards = staffCards();
     await openConsole("#replies");
     const ids = ["T-2", "T-3", "T-4", "T-5", "T-6"];
     ids.forEach(retitle);
-    // The badge follows each event; the cards decide once per burst.
     expect(await costOf(() => ids.forEach((id) => event("task", { id, status: "in_progress" })()))).toEqual(
-      [...Array(5).fill(TASK_BADGE), WAITING_CARDS, CARD_BADGE].sort(),
+      [TASK_BADGE, WAITING_CARDS, CARD_BADGE].sort(),
     );
     expect(cardTitles()).toEqual([true, true, true, true, true]);
   });
@@ -834,9 +876,8 @@ describe("requests per action, whole console", () => {
     expect(await costOf(() => fireEvent.click(document.querySelector(".chat__send")!))).toEqual(
       ["POST /api/chat", thread("ow-7"), RECEIPTS, "POST /api/chat/mark-read"].sort(),
     );
-    expect(await costOf(event("chat", { id: "c-1", from: "owner", to: "ow-7" }))).toEqual(
-      [thread("ow-7"), RECEIPTS].sort(),
-    );
+    // The read after the send already went out after the message was stored.
+    expect(await costOf(event("chat", { id: "c-1", from: "owner", to: "ow-7" }))).toEqual([]);
     expect(bubbles()).toEqual(["進度如何？"]);
 
     station.chat.push({ id: "c-2", from: "ow-7", to: "owner", body: "快好了", ts: 1_790_000_009 });
@@ -910,6 +951,16 @@ describe("requests per action, whole console", () => {
     expect(outsourcePanel()).toEqual({ machine: "舊書房", context: "85%", cost: "$1", moving: null });
   });
 
+  it("a task event naming no bound task while the open panel's roster read is unanswered → no second roster read", async () => {
+    await openConsole("#office/worker/ow-7");
+    let release = () => {};
+    held = { request: ROSTER, until: new Promise((r) => (release = r)) };
+    expect(await costOf(event("context", null))).toEqual([ROSTER]);
+    held = null;
+    expect((await costOf(event("task", { id: "T-99", status: "in_progress" }))).filter((r) => r === ROSTER)).toEqual([]);
+    expect(await costOf(release)).toEqual([]);
+  });
+
   it("a staff member's model call succeeds while its panel is open → the panel says so", async () => {
     const lastSuccess = (secondsAgo: number) => {
       station.roster = [MIRA, { ...KYLE, model_call_last_success_ts: Date.now() / 1000 - secondsAgo }, worker({})];
@@ -965,6 +1016,124 @@ describe("requests per action, whole console", () => {
       "O-7T-42改過的標題",
     ]);
     expect(await costOf(leaveAndReturn)).toEqual([]);
+  });
+
+  it("a task event on Office naming a task no outsource member is bound to → no roster read; their own task's event still reads it and shows", async () => {
+    await openConsole("#office/chat/mira");
+    fireEvent.click(screen.getByTestId("office-tab-outsource"));
+    await settle();
+    expect(await costOf(event("task", { id: "T-99", status: "in_progress" }))).toEqual(
+      [TASK_BADGE, OPEN_TASKS_BY_MEMBER].sort(),
+    );
+    expect(workerRow().task).toBe("補上清單");
+    station.roster = [MIRA, KYLE, worker({ task_title: "改過的標題" })];
+    expect(await costOf(event("task", { id: "T-42", status: "in_progress" }))).toEqual(
+      [ROSTER, TASK_BADGE, OPEN_TASKS_BY_MEMBER].sort(),
+    );
+    expect(workerRow().task).toBe("改過的標題");
+    // A task event that names nothing (the due-soon lead) cannot be ruled out,
+    // by the roster or by the cards.
+    station.roster = [MIRA, KYLE, worker({ task_title: "再改" })];
+    expect(await costOf(event("task", null))).toEqual(
+      [ROSTER, TASK_BADGE, OPEN_TASKS_BY_MEMBER, WAITING_CARDS, CARD_BADGE].sort(),
+    );
+    expect(workerRow().task).toBe("再改");
+  });
+
+  it("the event of a sent message arriving before its POST returns → no read of its own; the read after the send shows it", async () => {
+    await openConsole("#office/chat/ow-7");
+    const box = document.querySelector<HTMLTextAreaElement>(".chat__input")!;
+    fireEvent.change(box, { target: { value: "先到的事件" } });
+    let release = () => {};
+    held = { request: "POST /api/chat", until: new Promise((r) => (release = r)) };
+    expect(await costOf(() => fireEvent.click(document.querySelector(".chat__send")!))).toEqual(["POST /api/chat"]);
+    held = null;
+    expect(await costOf(event("chat", { id: "c-1", from: "owner", to: "ow-7" }))).toEqual([]);
+    expect(await costOf(release)).toEqual([thread("ow-7"), RECEIPTS, "POST /api/chat/mark-read"].sort());
+    expect(bubbles()).toEqual(["先到的事件"]);
+  });
+
+  it("近期已回覆 opened on Ask, then another page → reply_card events read no handled list; Ask opens it afresh", async () => {
+    const ANSWERED = "GET /api/reply-cards?status=answered";
+    const EXPIRED = "GET /api/reply-cards?status=expired";
+    await openConsole("#replies");
+    expect(await costOf(() => fireEvent.click(screen.getByTestId("replies-tab-answered")))).toEqual(
+      [ANSWERED, EXPIRED].sort(),
+    );
+    expect(await costOf(event("reply_card", { id: "rc-1" }))).toEqual(
+      [WAITING_CARDS, CARD_BADGE, ANSWERED, EXPIRED].sort(),
+    );
+
+    await costOf(go("#office/chat/mira"));
+    expect(await costOf(event("reply_card", { id: "rc-1" }))).toEqual([WAITING_CARDS, CARD_BADGE].sort());
+
+    station.cards = [
+      ...station.cards,
+      { ...card("rc-3", "m-kyle"), status: "answered", answered_ts: Math.floor(Date.now() / 1000) - 60 },
+    ];
+    await costOf(go("#replies"));
+    expect(await costOf(() => fireEvent.click(screen.getByTestId("replies-tab-answered")))).toEqual(
+      [ANSWERED, EXPIRED].sort(),
+    );
+    expect(document.querySelector('[data-reply-card-id="rc-3"]')).not.toBeNull();
+  });
+
+  it("a handled-list read that failed on Ask, then another page → returning to the page does not bring the handled reads back", async () => {
+    const ANSWERED = "GET /api/reply-cards?status=answered";
+    await openConsole("#replies");
+    await costOf(() => fireEvent.click(screen.getByTestId("replies-tab-answered")));
+    refused = [ANSWERED];
+    await costOf(event("reply_card", { id: "rc-1" }));
+    refused = [];
+
+    await costOf(go("#office/chat/mira"));
+    expect(
+      await costOf(() => {
+        leavePage();
+        returnToPage();
+      }),
+    ).toEqual([]);
+    expect(await costOf(event("reply_card", { id: "rc-1" }))).toEqual([WAITING_CARDS, CARD_BADGE].sort());
+  });
+
+  it("Ask entered again after leaving it, and 近期已回覆's read fails → returning to the page reads it again", async () => {
+    const ANSWERED = "GET /api/reply-cards?status=answered";
+    const EXPIRED = "GET /api/reply-cards?status=expired";
+    await openConsole("#replies");
+    await costOf(() => fireEvent.click(screen.getByTestId("replies-tab-answered")));
+    await costOf(go("#office/chat/mira"));
+
+    station.cards = [
+      ...station.cards,
+      { ...card("rc-3", "m-kyle"), status: "answered", answered_ts: Math.floor(Date.now() / 1000) - 60 },
+    ];
+    await costOf(go("#replies"));
+    refused = [ANSWERED];
+    await costOf(() => fireEvent.click(screen.getByTestId("replies-tab-answered")));
+    refused = [];
+    expect(document.querySelector('[data-reply-card-id="rc-3"]')).toBeNull();
+
+    expect(
+      await costOf(() => {
+        leavePage();
+        returnToPage();
+      }),
+    ).toEqual([ANSWERED, EXPIRED].sort());
+    expect(document.querySelector('[data-reply-card-id="rc-3"]')).not.toBeNull();
+  });
+
+  it("a handled-list read still unanswered when Ask is left → its answer does not bring the handled reads back", async () => {
+    const ANSWERED = "GET /api/reply-cards?status=answered";
+    await openConsole("#replies");
+    await costOf(() => fireEvent.click(screen.getByTestId("replies-tab-answered")));
+    let release = () => {};
+    held = { request: ANSWERED, until: new Promise((r) => (release = r)) };
+    await costOf(event("reply_card", { id: "rc-1" }));
+    held = null;
+
+    await costOf(go("#office/chat/mira"));
+    expect(await costOf(release)).toEqual([]);
+    expect(await costOf(event("reply_card", { id: "rc-1" }))).toEqual([WAITING_CARDS, CARD_BADGE].sort());
   });
 
   it("a task type renamed → the outsource list shows the new name", async () => {
@@ -1048,7 +1217,7 @@ describe("requests per action, whole console", () => {
     expect(outsourcePanel()).toEqual({ machine: "大書房", context: "40%", cost: "$1", moving: null });
   }, 15_000);
 
-  it("two task events whose answers arrive in the wrong order → the badge keeps the newer total", async () => {
+  it("a task event while the badge's read is unanswered → one more read once it is, and the badge shows the newer total", async () => {
     await openConsole("#office/chat/mira");
     const badge = () => document.querySelector('[data-testid="tasks-badge"]')?.textContent;
     expect(badge()).toBe("1");
@@ -1058,10 +1227,9 @@ describe("requests per action, whole console", () => {
     await costOf(event("task", { id: "T-1", status: "in_progress" }));
     held = null;
     station.open = 7;
-    await costOf(event("task", { id: "T-2", status: "in_progress" }));
-    expect(badge()).toBe("7");
-    release();
-    await settle();
+    expect(await costOf(event("task", { id: "T-2", status: "in_progress" }))).toEqual([OPEN_TASKS_BY_MEMBER]);
+    expect(badge()).toBe("1");
+    expect(await costOf(release)).toEqual([TASK_BADGE]);
     expect(badge()).toBe("7");
   });
 

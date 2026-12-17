@@ -257,13 +257,11 @@ it("handled cards: the failed reads are sent again by the next return to the pag
 });
 
 type Shown = string | number | undefined;
-const COUNT = (open: number) => ({ open, total: open, overdue: 0, due_soon: 0, due_next_change_ts: null });
 const WORDS = { old: "舊", new: "新" };
 const NUMBERS = { old: 4, new: 7 };
 
 /** name, topic that makes it read, what it shows, the answer holding one value, the old and new value. */
 const ORDERED: [string, string, () => Shown, (value: never) => unknown, { old: Shown; new: Shown }][] = [
-  ["task badge", "task", () => useTaskCount().open, COUNT, NUMBERS],
   ["global context", "global_context", () => useGlobalContext().ctx?.text, (text: string) => ({ text }), WORDS],
   ["insight", "insight", () => useInsight("dev").insight?.text, (text: string) => ({ text }), WORDS],
   ["roles", "role_def", () => useRoles().roles[0]?.name, (name: string) => [{ key: "dev", name }], WORDS],

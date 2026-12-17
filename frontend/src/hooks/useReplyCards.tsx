@@ -111,7 +111,7 @@ import type {
   ReplyCardAnswerInput,
 } from "../api/adapter";
 import { api } from "../api";
-import { useFailedReadWatch } from "./useFailedReadWatch";
+import { useFailedReadWatch, useFailedReads } from "./useFailedReadWatch";
 import { createDeltaSink, type DeltaBatch } from "../lib/deltaSink";
 import { mergeReplyCardRowWrite } from "../lib/replyCardReceipt";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
@@ -151,6 +151,9 @@ interface UseReplyCards {
   /** Pull the handled lists on demand (the owner expanded the pane). Idempotent
    * and safe to call repeatedly; a repeat just refreshes them. */
   loadHandled: () => Promise<void>;
+  /** Nothing shows the handled lists any more: stop following them and forget
+   * them, so the next `loadHandled()` reads them afresh. */
+  releaseHandled: () => void;
   /** Re-pull the panes on demand — the caller learned the local snapshot is
    * stale (T-4166: a 409 answer means the card is already handled or orphaned,
    * so it must stop rendering as if it still waits). */
@@ -307,7 +310,8 @@ function useReplyCardsState(): UseReplyCards {
 
   // The deferred handled fetch: only ever runs once 近期已回覆 is selected
   // (loadHandled), then re-runs on deltas while it stays loaded.
-  const watchHandled = useFailedReadWatch(() => void refetchHandled().catch(() => {}));
+  const handledReads = useFailedReads(() => void refetchHandled().catch(() => {}));
+  const watchHandled = handledReads.watch;
   const refetchHandled = useCallback(async () => {
     const gen = ++handledGenRef.current;
     const [answered, expired] = await watchHandled(
@@ -317,7 +321,7 @@ function useReplyCardsState(): UseReplyCards {
     if (gen !== handledGenRef.current) return;
     const merged = [...answered, ...expired];
     // ③ The handled half of the same hazard. Once the owner has selected
-    // 近期已回覆, EVERY delta refetches it for the rest of the visit
+    // 近期已回覆, EVERY delta refetches it until the page unmounts
     // (`handledLoadedRef` is not reset when he switches label) — so a read can
     // be in flight when the owner answers, and a pre-write snapshot would take
     // the card they just handled back OUT of 近期已回覆.
@@ -375,7 +379,23 @@ function useReplyCardsState(): UseReplyCards {
     );
   }, []);
 
-  const loadHandled = useCallback(() => refetchHandled(), [refetchHandled]);
+  const loadHandled = useCallback(() => {
+    handledReads.start();
+    return refetchHandled();
+  }, [handledReads, refetchHandled]);
+
+  const releaseHandled = useCallback(() => {
+    // Neither a read still in flight nor the re-read of a failed one may mark
+    // the lists loaded again: either would bring back the reads on every event.
+    handledReads.stop();
+    handledGenRef.current += 1;
+    handledLandedRef.current = handledGenRef.current;
+    handledLoadedRef.current = false;
+    adoptedHandledRef.current.clear();
+    handledRef.current = [];
+    setHandled([]);
+    setHandledLoaded(false);
+  }, [handledReads]);
 
   useEffect(() => {
     let alive = true;
@@ -609,6 +629,7 @@ function useReplyCardsState(): UseReplyCards {
     loading,
     error,
     loadHandled,
+    releaseHandled,
     answer,
     reanswer,
     expire,

@@ -699,16 +699,16 @@ const REGISTRY = [
   {
     file: "hooks/useChannelStatus.tsx",
     kind: "addEventListener",
-    count: 1,
+    count: 2,
     verdict:
-      "this browser's join-finished event, added by the first subscriber and removed with the last; it only re-reads the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+      "this browser's join-finished event and the page's visibilitychange (pauses the poll while hidden, resumes it on return), both added by the first subscriber and removed with the last; they only re-read the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
   },
   {
     file: "hooks/useChannelStatus.tsx",
     kind: "setTimeout/setInterval",
     count: 1,
     verdict:
-      "the 30 s poll of the shared channel status, started by the first subscriber and cleared with the last; the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+      "the 30 s poll of the shared channel status, started by the first subscriber, stopped while the page is hidden and cleared with the last; the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
   },
   {
     file: "hooks/useChannelStatus.tsx",
@@ -1001,6 +1001,12 @@ const MODULE_STATE = [
     name: "subscribers",
     verdict:
       "the station-wide encrypted-channel status (enforce, joined machines, members on the old connection), one read for the whole app; it is no conversation's value, so a room switch cannot land it in the wrong place",
+  },
+  {
+    file: "hooks/useChannelStatus.tsx",
+    name: "lastReadAt",
+    verdict:
+      "when the station-wide encrypted-channel status was last asked for, so a return to the page reads it only if a poll fell due; keyed by the station, not by any conversation, so a room switch cannot land it in the wrong place",
   },
   {
     file: "hooks/useChannelStatus.tsx",

@@ -13,7 +13,7 @@ const POLL_MS = 30_000;
 let current: ChannelStatusView | null = null;
 let failed = false;
 let inflight: Promise<void> | null = null;
-let timer: ReturnType<typeof setInterval> | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
 let subscribers = 0;
 const listeners = new Set<() => void>();
 
@@ -42,8 +42,12 @@ let presentedAt = 0;
 let presentRefused = false;
 let presenting = false;
 
+function waitsForAutoEnforce(st: ChannelStatusView): boolean {
+  return st.autoEnforcePending && !st.enforce && st.channelAvailable && st.migrationComplete;
+}
+
 function maybePresentKeyAgain(st: ChannelStatusView) {
-  if (!(st.autoEnforcePending && !st.enforce && st.channelAvailable && st.migrationComplete)) {
+  if (!waitsForAutoEnforce(st)) {
     presentedAt = 0;
     presentRefused = false;
     return;
@@ -79,6 +83,7 @@ function emit() {
 
 export function refreshChannelStatus(): Promise<void> {
   if (inflight) return inflight;
+  lastReadAt = Date.now();
   // Deferred so an api double without this method fails as a rejected read,
   // not as a throw inside a render effect.
   inflight = Promise.resolve()
@@ -87,6 +92,7 @@ export function refreshChannelStatus(): Promise<void> {
       current = next;
       failed = false;
       maybePresentKeyAgain(next);
+      if (document.visibilityState === "hidden") pollWhileHidden();
     })
     .catch((e) => {
       console.warn("useChannelStatus: load failed", e);
@@ -107,11 +113,59 @@ export function resetChannelStatusForTest() {
   presentedAt = 0;
   presentRefused = false;
   presenting = false;
-  if (timer) clearInterval(timer);
-  timer = null;
+  lastReadAt = 0;
+  stopPolling();
   window.removeEventListener(CHANNEL_STATE_EVENT, refreshAfterJoin);
+  document.removeEventListener("visibilitychange", onVisibilityChange);
   subscribers = 0;
   listeners.clear();
+}
+
+// A hidden page shows no mark, so it is not polled. Coming back reads at once
+// only if a poll fell due meanwhile; otherwise the poll resumes when it would
+// have come, so leaving for a moment costs nothing.
+let lastReadAt = 0;
+
+// Except while a new station's enforce mode still waits on this browser: the
+// poll is what presents the key again, and the only tab may sit in the
+// background for hours. Not gated on the move being complete: it can complete
+// while the tab is hidden, and only a read will notice.
+function pollWhileHidden() {
+  if (subscribers === 0) return;
+  if (current !== null && current.autoEnforcePending && !current.enforce) {
+    if (timer === null) pollAfter(POLL_MS);
+  } else {
+    stopPolling();
+  }
+}
+
+function pollAfter(ms: number) {
+  stopPolling();
+  timer = setTimeout(() => {
+    timer = null;
+    void refreshChannelStatus();
+    pollAfter(POLL_MS);
+  }, ms);
+}
+
+function stopPolling() {
+  if (timer) clearTimeout(timer);
+  timer = null;
+}
+
+function onVisibilityChange() {
+  if (document.visibilityState === "hidden") {
+    pollWhileHidden();
+  } else if (timer === null) {
+    const since = Date.now() - lastReadAt;
+    // A clock that went back cannot say how long it has been.
+    if (since < 0 || since >= POLL_MS) {
+      void refreshChannelStatus();
+      pollAfter(POLL_MS);
+    } else {
+      pollAfter(POLL_MS - since);
+    }
+  }
 }
 
 function subscribe(l: () => void) {
@@ -135,15 +189,16 @@ export function useChannelStatus(): UseChannelStatus {
     subscribers += 1;
     if (subscribers === 1) {
       void refreshChannelStatus();
-      timer = setInterval(() => void refreshChannelStatus(), POLL_MS);
+      if (document.visibilityState !== "hidden") pollAfter(POLL_MS);
       window.addEventListener(CHANNEL_STATE_EVENT, refreshAfterJoin);
+      document.addEventListener("visibilitychange", onVisibilityChange);
     }
     return () => {
       subscribers -= 1;
       if (subscribers === 0) {
         window.removeEventListener(CHANNEL_STATE_EVENT, refreshAfterJoin);
-        if (timer) clearInterval(timer);
-        timer = null;
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+        stopPolling();
       }
     };
   }, []);

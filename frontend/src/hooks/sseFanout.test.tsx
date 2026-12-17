@@ -688,8 +688,11 @@ describe("one delta re-pulls only what it named (T-8115)", () => {
     // its leaving opened in the paged list.
     expect(h.counts.listTasks).toBe(2);
     expect(h.counts.getTask ?? 0).toBe(0);
-    // The roster is read for the 外包 RAIL, which draws the bound task: a task
-    // delta names a TASK id and the task→worker binding lives on the server.
+    // The 外包 rail draws each worker's bound task, and no worker is bound to
+    // t-aaa, so the roster is not read; a delta naming the bound task is.
+    expect(h.counts.listMembers ?? 0).toBe(0);
+    emit({ topic: "task", names: { id: "t-bound" }, ids: ["t-bound"] });
+    await settle();
     expect(h.counts.listMembers).toBe(1);
   });
 

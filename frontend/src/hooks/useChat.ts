@@ -35,7 +35,7 @@
 // the whole array — a replace would silently eat the loaded history.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ChatMessage, ChatAttachmentInput } from "../api/adapter";
+import type { ChatMessage, ChatAttachmentInput, SseDelta } from "../api/adapter";
 import { api } from "../api";
 import { useFailedReadWatch } from "./useFailedReadWatch";
 import { ApiError } from "../api/errors";
@@ -737,6 +737,14 @@ export function useChat(
   // every 已讀 tick would silently stop lighting up.
   const watchReceipts = useFailedReadWatch(() => void refetchReads());
   const watchThread = useFailedReadWatch(() => loadRef.current?.());
+  // A send's own re-read goes out after its POST returns, so it covers every
+  // chat change heard before then, and the message the POST stored even when
+  // its event comes later. The events it covers load nothing; if that re-read
+  // never happens or fails, the load they skipped is sent then.
+  const sendsRef = useRef(new Set<{ id: string | null; skipped: boolean; heard: Set<string> }>());
+  const coveredIdsRef = useRef(new Set<string>());
+  const lastMarkedTsRef = useRef(0);
+  const markFlightRef = useRef<{ again: number } | null>(null);
 
   const refetchReads = useCallback(async () => {
     try {
@@ -942,6 +950,9 @@ export function useChat(
     // owner has just left — the R11-1 frame, put back by hand.
     view.clear();
     setPeerLastReadTs(0);
+    lastMarkedTsRef.current = 0;
+    markFlightRef.current = null;
+    coveredIdsRef.current.clear();
     // A new conversation has not loaded yet, whichever door is about to load it.
     setFirstLoadSettled(false);
 
@@ -1106,6 +1117,19 @@ export function useChat(
         ? true
         : names.from === withId || names.to === withId;
 
+    const coveredBySend = (d: SseDelta): boolean => {
+      // A deletion reuses the message's id but is a change of its own.
+      if (d.ids.length === 0 || d.deletedTs !== undefined) return false;
+      for (const send of sendsRef.current) {
+        if (send.id === null || send.id === d.names.id) {
+          send.skipped = true;
+          if (d.names.id !== undefined) send.heard.add(d.names.id);
+          return true;
+        }
+      }
+      return d.names.id !== undefined && coveredIdsRef.current.delete(d.names.id);
+    };
+
     const unsubscribe = api.subscribeEvents(
       createDeltaSink((batch) => {
         if (![...batch.topics].some((t) => CHAT_TOPICS.has(t))) return;
@@ -1123,11 +1147,12 @@ export function useChat(
         // chat_read topic, already established above) forces the load through
         // exactly when we owe one. It re-fetches the SAME newest page the lost
         // load wanted; it is not a history re-pull.
+        const uncovered = chats
+          .filter((d) => touchesThisThread(d.names))
+          .filter((d) => !coveredBySend(d));
         const ourChat =
           conv.latches.isHeld("loadStale") ||
-          (batch.topics.has("chat") &&
-            (chats.length === 0 ||
-              chats.some((d) => touchesThisThread(d.names))));
+          (batch.topics.has("chat") && (chats.length === 0 || uncovered.length > 0));
         if (ourChat) load();
         // `peerLastReadTs` is the PEER's watermark and nothing else, so only a
         // read whose READER is the peer can move it. Our own read echo names US
@@ -1163,13 +1188,32 @@ export function useChat(
       // Allow sending when EITHER text or attachments are present; reject only a
       // truly empty message (no text AND no attachments) — mirrors the server's 400.
       if (!trimmed && !(attachments && attachments.length > 0)) return;
-      const id = await api.postChat({
-        to: withId,
-        body: trimmed,
-        attachments,
-        replyTo,
-        ...(replyExcerpt ? { replyExcerpt } : {}),
-      });
+      const mine = { id: null as string | null, skipped: false, heard: new Set<string>() };
+      sendsRef.current.add(mine);
+      const settle = (covered: boolean) => {
+        sendsRef.current.delete(mine);
+        if (covered) {
+          // Its own event, already heard, must not swallow a later one.
+          if (mine.id !== null && !mine.heard.has(mine.id)) coveredIdsRef.current.add(mine.id);
+        } else if (mine.skipped) {
+          loadRef.current?.();
+          void refetchReads();
+        }
+      };
+      let id: string;
+      try {
+        id = await api.postChat({
+          to: withId,
+          body: trimmed,
+          attachments,
+          replyTo,
+          ...(replyExcerpt ? { replyExcerpt } : {}),
+        });
+      } catch (e) {
+        settle(false);
+        throw e;
+      }
+      mine.id = id;
       onPosted?.(id);
       // Reconcile by refetch so the sent message appears immediately.
       //
@@ -1187,11 +1231,13 @@ export function useChat(
       // rejected send costs a duplicate message. Log it and let the send stand.
       try {
         await refetch();
+        settle(true);
       } catch (e) {
+        settle(false);
         console.warn("useChat: post-send refetch failed (message was sent)", e);
       }
     },
-    [withId, refetch],
+    [withId, refetch, refetchReads],
   );
 
   const loadOlder = useCallback(async () => {
@@ -1603,11 +1649,31 @@ export function useChat(
 
   const markRead = useCallback(
     async (lastReadTs: number) => {
-      if (lastReadTs <= 0) return;
-      try {
-        await api.markChatRead({ peer: withId, lastReadTs });
-      } catch (e) {
-        console.warn("useChat: markRead failed", e);
+      // The server keeps the larger watermark, so a point already sent changes
+      // nothing; a failed one is forgotten and sent again next time. A call
+      // skipped because its point was still on its way is that next time.
+      let ts = lastReadTs;
+      for (;;) {
+        if (ts <= lastMarkedTsRef.current) {
+          const flight = markFlightRef.current;
+          if (flight && ts > 0) flight.again = Math.max(flight.again, ts);
+          return;
+        }
+        const before = lastMarkedTsRef.current;
+        lastMarkedTsRef.current = ts;
+        const flight = { again: 0 };
+        markFlightRef.current = flight;
+        try {
+          await api.markChatRead({ peer: withId, lastReadTs: ts });
+          return;
+        } catch (e) {
+          if (lastMarkedTsRef.current === ts) lastMarkedTsRef.current = before;
+          console.warn("useChat: markRead failed", e);
+          if (flight.again === 0) return;
+          ts = flight.again;
+        } finally {
+          if (markFlightRef.current === flight) markFlightRef.current = null;
+        }
       }
     },
     [withId],

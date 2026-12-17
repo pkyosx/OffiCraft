@@ -2,8 +2,9 @@
 // the unfiltered task TOTAL (T-a3e4).
 // Mirrors useReplyCardCount one-for-one: the badge mounts app-wide (App's nav
 // bar) and must stay cheap — it rides the dedicated count endpoint
-// (GET /api/tasks/count) and refetches on every "task" SSE delta, without ever
-// pulling the full task list. `open` is the NON-TERMINAL total (尚未執行/進行中/
+// (GET /api/tasks/count) and refetches after "task" SSE deltas (one read per
+// burst; deltas heard while a read is in flight share one read after it),
+// without ever pulling the full task list. `open` is the NON-TERMINAL total (尚未執行/進行中/
 // 等我回覆/等待外部; 已完成/終止 never count — spec §1).
 //
 // `total` (every task, terminal included) exists for the 任務頁's empty state:
@@ -19,7 +20,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { whenReadMaySend } from "../api/client";
-import { watchFailedReads } from "../lib/failedReads";
+import { createDeltaSink } from "../lib/deltaSink";
 import type { TaskCountView } from "../api/adapter";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 import { createFreshRead } from "../lib/freshRead";
@@ -30,6 +31,8 @@ import { createSessionStore } from "./sessionStore";
 // while the server still answers the same moment; without a floor that is a
 // refetch loop.
 const MIN_TIMEOUT_MS = 1_000;
+
+const COUNT = "count";
 
 const EMPTY: TaskCountView = {
   open: 0,
@@ -45,25 +48,35 @@ export function useTaskCount(): TaskCountView {
 
   useEffect(() => {
     let alive = true;
-
-    const reads = watchFailedReads(() => refetch());
-    const refetch = () => {
-      reads
-        .land(api.getTaskCount(), (c) => {
-          if (alive) setCounts(c);
-        })
-        .catch((e) => console.warn("useTaskCount: fetch failed", e));
-    };
-    refetchRef.current = refetch;
-
-    refetch();
-    const unsubscribe = api.subscribeEvents((topic) => {
-      if (topic === "task") refetch();
+    let issued = 0;
+    const read = createFreshRead<typeof COUNT, TaskCountView>({
+      request: () => api.getTaskCount(),
+      begin: () => ++issued,
+      maySend: whenReadMaySend,
+      onAnswer: (c) => {
+        if (alive) setCounts(c);
+      },
+      onFailed: (e) => console.warn("useTaskCount: fetch failed", e),
+      // Unmounted, nothing needs it: a failed read must not be sent again on
+      // the next return to the page.
+      needs: () => (alive ? [COUNT] : []),
     });
+    const changed = (interrupted?: boolean) => {
+      read.changed(COUNT);
+      read.ensure([COUNT], { interrupted });
+    };
+    refetchRef.current = () => changed();
+
+    read.ensure([COUNT]);
+    const unsubscribe = api.subscribeEvents(
+      createDeltaSink((batch) => {
+        if (batch.topics.has("task")) changed(batch.resync);
+      }),
+    );
 
     return () => {
       alive = false;
-      reads.stop();
+      read.reset();
       unsubscribe();
     };
   }, []);
