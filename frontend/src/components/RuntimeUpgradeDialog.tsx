@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { isHttpStatus, serverMessageOf } from "../api/errors";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import type { RuntimeUpgradeView } from "../types";
@@ -58,17 +59,23 @@ export function RuntimeUpgradeDialog({
   }, [machineId, attempt]);
 
   useEffect(() => {
-    const unsubscribe = api.subscribeEvents((topic) => {
+    const reads = watchFailedReads(() => refetch());
+    const refetch = () => {
       const current = upgradeRef.current;
-      if (topic !== "runtime_upgrade" || !current) return;
-      api
-        .getRuntimeUpgrade(machineId, current.upgradeId)
-        .then((next) => {
+      if (!current) return;
+      reads
+        .land(api.getRuntimeUpgrade(machineId, current.upgradeId), (next) => {
           if (upgradeRef.current?.upgradeId === next.upgradeId) setUpgrade(next);
         })
         .catch((e) => console.warn("RuntimeUpgradeDialog: refetch failed", e));
+    };
+    const unsubscribe = api.subscribeEvents((topic) => {
+      if (topic === "runtime_upgrade") refetch();
     });
-    return unsubscribe;
+    return () => {
+      reads.stop();
+      unsubscribe();
+    };
   }, [machineId]);
 
   const stillStarting = failure === null && (upgrade === null || upgrade.state === "starting");

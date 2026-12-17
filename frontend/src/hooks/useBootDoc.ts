@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { BootDocKind, BootDocView } from "../types";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 interface UseBootDoc {
   doc: BootDocView | null;
@@ -44,11 +45,8 @@ export function useBootDoc(kind: BootDocKind, key: string): UseBootDoc {
   const target = useRef({ kind, key });
   target.current = { kind, key };
 
-  const refetch = useCallback(async () => {
-    const { kind: k, key: docKey } = target.current;
-    setDoc(await api.getBootDoc(k, docKey));
-    setError(false);
-  }, []);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   // 🔴 T-91: WRITE THEN RE-READ. Both used to adopt the write's own answer,
   // which was the folded document. The boot-doc receipt keeps size/cap/sha256
@@ -97,18 +95,16 @@ export function useBootDoc(kind: BootDocKind, key: string): UseBootDoc {
     let alive = true;
     setLoading(true);
 
-    const read = (onFail: (e: unknown) => void) =>
-      api
-        .getBootDoc(kind, key)
-        .then((next) => {
-          if (alive) {
-            setDoc(next);
-            setError(false);
-          }
-        })
-        .catch(onFail);
+    const reads = watchFailedReads(() => void load().catch(() => {}));
+    const load = () =>
+      reads.land(api.getBootDoc(kind, key), (next) => {
+        if (!alive) return;
+        setDoc(next);
+        setError(false);
+      });
+    loadRef.current = load;
 
-    read((e) => {
+    load().catch((e) => {
       console.warn("useBootDoc: initial load failed", e);
       if (alive) setError(true);
     }).finally(() => {
@@ -121,12 +117,13 @@ export function useBootDoc(kind: BootDocKind, key: string): UseBootDoc {
       // fan nothing at all. `settings` carries developer mode, which decides
       // developer_mode_required on the read.
       if (topic.includes("global_context") || topic === "settings") {
-        void read((e) => console.warn("useBootDoc: SSE refetch failed", e));
+        load().catch((e) => console.warn("useBootDoc: SSE refetch failed", e));
       }
     });
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [kind, key]);

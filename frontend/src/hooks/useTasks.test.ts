@@ -16,26 +16,29 @@ type ListOpts = TaskPageQuery & { limit?: number; offset?: number };
 const h = vi.hoisted(() => ({
   listTasks: vi.fn<(opts?: ListOpts) => Promise<unknown[]>>(),
   getTaskPageCount: vi.fn<(q: TaskPageQuery) => Promise<unknown>>(),
-  listOutsourceWorkers: vi.fn<() => Promise<unknown[]>>(),
+  listMembers: vi.fn<() => Promise<Member[]>>(),
   listTaskTypes: vi.fn<() => Promise<unknown[]>>(),
-  sseHandler: null as ((topic: string, delta?: SseDelta) => void) | null,
+  subscribers: new Set<(topic: string, delta?: SseDelta) => void>(),
+  sseHandler: (topic: string, delta?: SseDelta) => {
+    for (const cb of [...h.subscribers]) cb(topic, delta);
+  },
 }));
 
 vi.mock("../api", () => ({
   api: {
     listTasks: h.listTasks,
     getTaskPageCount: h.getTaskPageCount,
-    listOutsourceWorkers: h.listOutsourceWorkers,
+    listMembers: h.listMembers,
     listTaskTypes: h.listTaskTypes,
     subscribeEvents: (cb: (topic: string, delta?: SseDelta) => void) => {
-      h.sseHandler = cb;
-      return () => {
-        h.sseHandler = null;
-      };
+      h.subscribers.add(cb);
+      return () => h.subscribers.delete(cb);
     },
   },
 }));
 
+import type { Member } from "../types";
+import { outsourceRow } from "../test/outsourceRow";
 import { useTasks } from "./useTasks";
 
 const OPEN_QUERY: TaskPageQuery = {
@@ -91,9 +94,9 @@ const ids = (list: { tasks: TaskView[] } | undefined) => list?.tasks.map((t) => 
 beforeEach(() => {
   h.listTasks.mockReset().mockResolvedValue([]);
   h.getTaskPageCount.mockReset().mockResolvedValue(count());
-  h.listOutsourceWorkers.mockReset().mockResolvedValue([]);
+  h.listMembers.mockReset().mockResolvedValue([]);
   h.listTaskTypes.mockReset().mockResolvedValue([]);
-  h.sseHandler = null;
+  h.subscribers.clear();
 });
 
 afterEach(() => {
@@ -204,7 +207,7 @@ describe("useTasks", () => {
       row("t-c", { deps: ["t-a"], title: "t-c renamed" }),
     ]);
     h.getTaskPageCount.mockResolvedValueOnce(count({ listTotal: 4 }));
-    act(() => h.sseHandler?.("task", taskDelta("t-a")));
+    act(() => h.sseHandler("task", taskDelta("t-a")));
     await waitFor(() => expect(result.current.count?.listTotal).toBe(4));
 
     expect(listArgs()[1]).toEqual({ ...OPEN_QUERY, ids: ["t-a", "t-c"] });
@@ -215,7 +218,7 @@ describe("useTasks", () => {
       ["t-d", "t-d"],
     ]);
     expect(h.listTasks).toHaveBeenCalledTimes(2);
-    expect(h.listOutsourceWorkers).toHaveBeenCalledTimes(1);
+    expect(h.listMembers).toHaveBeenCalledTimes(1);
   });
 
   it("a held row that left the list while the next page was being read → the list is re-read from the top, so the row at the old page boundary is not lost", async () => {
@@ -227,7 +230,7 @@ describe("useTasks", () => {
     h.listTasks.mockImplementationOnce(() => new Promise((r) => (landPage = r)));
     act(() => result.current.loadMore(""));
     await waitFor(() => expect(h.listTasks).toHaveBeenCalledTimes(2));
-    act(() => h.sseHandler?.("task", taskDelta("t-3")));
+    act(() => h.sseHandler("task", taskDelta("t-3")));
 
     const now = rows(60).filter((t) => t.id !== "t-3");
     h.listTasks.mockResolvedValueOnce([]).mockResolvedValueOnce(now);
@@ -253,7 +256,7 @@ describe("useTasks", () => {
     h.listTasks
       .mockResolvedValueOnce([row("t-3", { priority: "high" })])
       .mockResolvedValueOnce([row("t-3", { priority: "high" }), ...rows(60).filter((t) => t.id !== "t-3")]);
-    act(() => h.sseHandler?.("task", taskDelta("t-3")));
+    act(() => h.sseHandler("task", taskDelta("t-3")));
     await waitFor(() => expect(ids(result.current.lists.get(""))?.[0]).toBe("t-3"));
     expect(listArgs().slice(2)).toEqual([
       { ...OPEN_QUERY, ids: ["t-3"] },
@@ -263,7 +266,7 @@ describe("useTasks", () => {
     h.listTasks
       .mockResolvedValueOnce([row("t-new")])
       .mockResolvedValueOnce([row("t-new"), ...rows(59)]);
-    act(() => h.sseHandler?.("task", taskDelta("t-new")));
+    act(() => h.sseHandler("task", taskDelta("t-new")));
     await waitFor(() => expect(ids(result.current.lists.get(""))?.[0]).toBe("t-new"));
     expect(listArgs().slice(4)).toEqual([
       { ...OPEN_QUERY, ids: ["t-new"] },
@@ -278,7 +281,7 @@ describe("useTasks", () => {
     await waitFor(() => expect(result.current.settled).toBe(true));
 
     h.listTasks.mockResolvedValueOnce([row("t-pin", { title: "renamed" })]);
-    act(() => h.sseHandler?.("task", taskDelta("t-other", "t-pin")));
+    act(() => h.sseHandler("task", taskDelta("t-other", "t-pin")));
     await waitFor(() => expect(result.current.lists.get("")?.tasks[0].title).toBe("renamed"));
     expect(listArgs()[1]).toEqual({ ...OPEN_QUERY, ids: ["t-pin"] });
   });
@@ -290,7 +293,7 @@ describe("useTasks", () => {
     const named = Array.from({ length: 450 }, (_, i) => `t-${i}`);
 
     h.listTasks.mockResolvedValueOnce([row("t-0")]);
-    act(() => h.sseHandler?.("task", taskDelta(...named)));
+    act(() => h.sseHandler("task", taskDelta(...named)));
     await waitFor(() => expect(h.listTasks).toHaveBeenCalledTimes(4));
 
     expect(listArgs().slice(1).map((a) => a?.ids)).toEqual([
@@ -307,11 +310,11 @@ describe("useTasks", () => {
     let land!: (rows: unknown[]) => void;
     h.listTasks.mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
 
-    act(() => h.sseHandler?.("task", taskDelta("t-1")));
+    act(() => h.sseHandler("task", taskDelta("t-1")));
     await waitFor(() => expect(h.listTasks).toHaveBeenCalledTimes(2));
-    act(() => h.sseHandler?.("task", taskDelta("t-2")));
+    act(() => h.sseHandler("task", taskDelta("t-2")));
     await Promise.resolve();
-    act(() => h.sseHandler?.("task", taskDelta("t-3")));
+    act(() => h.sseHandler("task", taskDelta("t-3")));
     await new Promise((r) => setTimeout(r, 0));
     expect(h.listTasks).toHaveBeenCalledTimes(2);
 
@@ -327,7 +330,7 @@ describe("useTasks", () => {
     await waitFor(() => expect(result.current.error).toBe(true));
 
     h.listTasks.mockResolvedValueOnce([row("t-a"), row("t-b")]);
-    act(() => h.sseHandler?.("task", taskDelta("t-b")));
+    act(() => h.sseHandler("task", taskDelta("t-b")));
     await waitFor(() => expect(result.current.error).toBe(false));
 
     expect(listArgs()).toEqual([
@@ -351,7 +354,7 @@ describe("useTasks", () => {
     expect(ids(result.current.lists.get(""))).toEqual(["t-open"]);
 
     h.listTasks.mockResolvedValueOnce([row("t-done", { status: "done" })]);
-    act(() => h.sseHandler?.("task", taskDelta("t-done")));
+    act(() => h.sseHandler("task", taskDelta("t-done")));
     await waitFor(() => expect(result.current.error).toBe(false));
 
     expect(listArgs()).toEqual([
@@ -369,11 +372,11 @@ describe("useTasks", () => {
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
     h.listTasks.mockRejectedValueOnce(new Error("500"));
-    act(() => h.sseHandler?.("task", { topic: "task", names: {}, ids: [] }));
+    act(() => h.sseHandler("task", { topic: "task", names: {}, ids: [] }));
     await waitFor(() => expect(result.current.error).toBe(true));
 
     h.listTasks.mockResolvedValueOnce([row("t-a"), row("t-b")]);
-    act(() => h.sseHandler?.("task", taskDelta("t-b")));
+    act(() => h.sseHandler("task", taskDelta("t-b")));
     await waitFor(() => expect(ids(result.current.lists.get(""))).toEqual(["t-a", "t-b"]));
 
     expect(listArgs()).toEqual([
@@ -386,16 +389,38 @@ describe("useTasks", () => {
 
   it("a member delta refreshes the worker roster and reads no task list", async () => {
     const { result } = renderHook(() => useTasks(OPEN_QUERY, [""]));
-    await waitFor(() => expect(h.listOutsourceWorkers).toHaveBeenCalledTimes(1));
-    h.listOutsourceWorkers.mockResolvedValueOnce([{ id: "ow-9" }]);
+    await waitFor(() => expect(h.listMembers).toHaveBeenCalledTimes(1));
+    const worker = { id: "ow-9", codename: "O-9", model: "", effort: "", taskId: "" };
+    h.listMembers.mockResolvedValueOnce([outsourceRow(worker)]);
 
     act(() =>
-      h.sseHandler?.("member", { topic: "member", names: { id: "ow-9" }, ids: ["ow-9"] })
+      h.sseHandler("member", { topic: "member", names: { id: "ow-9" }, ids: ["ow-9"] })
     );
-    await waitFor(() => expect(result.current.workers).toEqual([{ id: "ow-9" }]));
+    await waitFor(() => expect(result.current.workers).toEqual([worker]));
 
     expect(h.listTasks).toHaveBeenCalledTimes(1);
     expect(h.getTaskPageCount).toHaveBeenCalledTimes(1);
+  });
+
+  it("a roster that could not be read shows the error, and is read every 30 seconds until it can", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    h.listMembers.mockRejectedValue(new Error("offline"));
+    const { result } = renderHook(() => useTasks(OPEN_QUERY, [""]));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(result.current.error).toBe(true);
+    expect(h.listMembers).toHaveBeenCalledTimes(1);
+
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(h.listMembers).toHaveBeenCalledTimes(2);
+    h.listMembers.mockResolvedValue([outsourceRow({ id: "ow-1", codename: "O-1", model: "", effort: "", taskId: "" })]);
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(result.current.error).toBe(false);
+    expect(result.current.workers.map((w) => w.codename)).toEqual(["O-1"]);
+
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(h.listMembers).toHaveBeenCalledTimes(3);
+    vi.mocked(console.warn).mockRestore();
   });
 
   it("re-reads everything when the server's next due boundary passes, timed from the server's now", async () => {
@@ -461,7 +486,7 @@ describe("useTasks", () => {
       await vi.advanceTimersByTimeAsync(60_000);
     });
     h.listTasks.mockRejectedValueOnce(new Error("500"));
-    act(() => h.sseHandler?.("task", { topic: "task", names: {}, ids: [] }));
+    act(() => h.sseHandler("task", { topic: "task", names: {}, ids: [] }));
     await waitFor(() => expect(result.current.error).toBe(true));
     expect(h.listTasks).toHaveBeenCalledTimes(2);
 

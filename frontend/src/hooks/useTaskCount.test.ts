@@ -21,6 +21,7 @@ vi.mock("../api", () => ({
 }));
 
 import { useOpenTaskCountsByExecutor, useTaskCount } from "./useTaskCount";
+import { AUTH_LOGIN_EVENT } from "../api/auth";
 import { OPEN_TASK_STATUS_FILTER } from "../lib/taskStatus";
 
 const NOW = 1792807200;
@@ -161,5 +162,56 @@ describe("useOpenTaskCountsByExecutor", () => {
     emit("task");
     await flush();
     expect(result.current).toEqual({});
+  });
+
+  it("another page's view shows the counts already read, unless a task changed while nobody showed them", async () => {
+    h.getTaskPageCount.mockResolvedValueOnce(pageCount({ mira: 2 }));
+    const first = renderHook(() => useOpenTaskCountsByExecutor());
+    await flush();
+    first.unmount();
+
+    const second = renderHook(() => useOpenTaskCountsByExecutor());
+    expect(second.result.current).toEqual({ mira: 2 });
+    await flush();
+    expect(h.getTaskPageCount).toHaveBeenCalledTimes(1);
+    second.unmount();
+
+    emit("task");
+    await flush();
+    expect(h.getTaskPageCount).toHaveBeenCalledTimes(1);
+    h.getTaskPageCount.mockResolvedValueOnce(pageCount({ mira: 3 }));
+    const third = renderHook(() => useOpenTaskCountsByExecutor());
+    expect(third.result.current).toEqual({});
+    await flush();
+    expect(third.result.current).toEqual({ mira: 3 });
+  });
+
+  it("a view mounted after a failed read reads again", async () => {
+    h.getTaskPageCount
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(pageCount({ mira: 2 }));
+    const first = renderHook(() => useOpenTaskCountsByExecutor());
+    await flush();
+    first.unmount();
+    const second = renderHook(() => useOpenTaskCountsByExecutor());
+    await flush();
+    expect(second.result.current).toEqual({ mira: 2 });
+  });
+
+  it("signing in drops the previous session's counts, an answer still on its way included", async () => {
+    let releaseOld: (v: TaskPageCountView) => void = () => {};
+    h.getTaskPageCount
+      .mockResolvedValueOnce(pageCount({ mira: 2 }))
+      .mockImplementationOnce(() => new Promise((r) => (releaseOld = r)))
+      .mockResolvedValueOnce(pageCount({ nora: 7 }));
+    const { result } = renderHook(() => useOpenTaskCountsByExecutor());
+    await flush();
+    emit("task");
+
+    act(() => void window.dispatchEvent(new Event(AUTH_LOGIN_EVENT)));
+    expect(result.current).toEqual({});
+    await flush();
+    await act(async () => releaseOld(pageCount({ mira: 9 })));
+    expect(result.current).toEqual({ nora: 7 });
   });
 });

@@ -12,9 +12,10 @@
 // not that this hook hears it. If you are editing this file, that is the line
 // not to break.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { InsightView } from "../types";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 interface UseInsight {
   insight: InsightView | null;
@@ -38,9 +39,8 @@ export function useInsight(roleKey: string): UseInsight {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    setInsight(await api.getInsight(roleKey));
-  }, [roleKey]);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   // 🔴 T-91: WRITE THEN RE-READ, both of them. These used to adopt the write's
   // own answer, which was the folded doc; the insight receipt keeps the sizes and
@@ -81,38 +81,31 @@ export function useInsight(roleKey: string): UseInsight {
   useEffect(() => {
     let alive = true;
 
-    api
-      .getInsight(roleKey)
-      .then((next) => {
-        if (alive) {
-          setInsight(next);
-          setError(false);
-        }
-      })
-      .catch((e) => {
-        console.warn("useInsight: initial load failed", e);
-        if (alive) setError(true);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
+    const reads = watchFailedReads(() => void load().catch(() => {}));
+    const load = () =>
+      reads.land(api.getInsight(roleKey), (next) => {
+        if (!alive) return;
+        setInsight(next);
+        setError(false);
       });
+    loadRef.current = load;
+
+    load().catch((e) => {
+      console.warn("useInsight: initial load failed", e);
+      if (alive) setError(true);
+    }).finally(() => {
+      if (alive) setLoading(false);
+    });
 
     const unsubscribe = api.subscribeEvents((topic) => {
       if (topic.includes("insight")) {
-        api
-          .getInsight(roleKey)
-          .then((next) => {
-            if (alive) {
-              setInsight(next);
-              setError(false);
-            }
-          })
-          .catch((e) => console.warn("useInsight: SSE refetch failed", e));
+        load().catch((e) => console.warn("useInsight: SSE refetch failed", e));
       }
     });
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [roleKey]);

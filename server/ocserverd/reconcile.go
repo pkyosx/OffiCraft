@@ -1704,23 +1704,24 @@ func (s *apiServer) consumeUninstallIntentOnOffline(members []Member) {
 
 // consumeUninstallOnDisconnect is the event-driven twin, fired from the SSE disconnect edge
 // (api_infra.go), so a fast re-install cannot reconnect into the standing kill order within a
-// cadence window.
-func (s *apiServer) consumeUninstallOnDisconnect(memberID string) {
+// cadence window. It answers whether it published a member delta.
+func (s *apiServer) consumeUninstallOnDisconnect(memberID string) bool {
 	if s.noReconcile || s.hub.IsOnline(memberID) {
-		return
+		return false
 	}
 	folded, _, err := s.foldUninstallIntentOnRow(memberID)
 	if err != nil {
 		reconcileLog("uninstall: disconnect-edge intent-consume persist failed for %s: %v",
 			memberID, err)
-		return
+		return false
 	}
 	if folded == nil {
-		return
+		return false
 	}
 	s.publishMemberPatch(*folded, triggerServer)
 	reconcileLog("uninstall: consumed one-shot intent on warden %s disconnect "+
 		"(desired_state → offline; record kept)", memberID)
+	return true
 }
 
 // foldUninstallIntentOnRow folds a warden's standing uninstall intent back to offline on the row as
@@ -1826,12 +1827,35 @@ func (s *apiServer) runReconcileTick(now float64) {
 	for i := range members {
 		s.stepMemberRobustStop(members[i], now)
 		s.reconcileTickMemberLocked(members[i], now)
+		s.publishWakeExpiry(members[i], now)
 	}
 	// A dismissed member is never decided again, but the STOP its dismissal sent is still owed until
 	// the session is gone.
 	for _, m := range removed {
 		s.stepMemberRobustStop(m, now)
 	}
+}
+
+// publishWakeExpiry covers the wake that stops projecting as waking
+// (PresenceState) with no row write to say so: a start bounced off a session that
+// is still alive, or a worker stalled for the same reason as last time. Once per
+// wake; asOf is the tick's copy of the row.
+func (s *apiServer) publishWakeExpiry(asOf Member, now float64) {
+	if !WakingTimedOut(asOf, now, s.hub.IsOnline(asOf.ID)) {
+		return
+	}
+	m, err := s.dal.GetMember(asOf.ID)
+	if err != nil || m == nil || m.RosterStatus == RosterStatusRemoved ||
+		!WakingTimedOut(*m, now, s.hub.IsOnline(m.ID)) {
+		return
+	}
+	if last, seen := s.wakeExpiryPublished.Swap(m.ID, m.WakingSince); seen && last == m.WakingSince {
+		return
+	}
+	if m.LastOpAt == now {
+		return // this tick stamped a receipt on the row, and published it
+	}
+	s.publishMemberOwnerOnly(*m, triggerServer)
 }
 
 // Caller holds reconcileMu.

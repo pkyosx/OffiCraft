@@ -113,6 +113,7 @@ describe("SSE downlink · no malformed frame may escape onmessage", () => {
       const off = httpApi.subscribeEvents((t) => seen.push(t));
       const es = FakeEventSource.instances[0];
       es.open();
+      seen.length = 0; // the resync of the open
 
       expect(
         () => es.raw(frame),

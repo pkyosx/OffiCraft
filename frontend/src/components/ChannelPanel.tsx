@@ -201,7 +201,7 @@ export function ChannelPanel({ onBack }: { onBack: () => void }) {
   const c = t.channel;
   const { status, error, refresh } = useChannelStatus();
   const browser = useBrowserShown();
-  const { members, loading: rosterLoading, error: rosterError } = useMembers();
+  const { members, loading: rosterLoading, error: rosterError } = useMembers({ showsUnread: false });
   const assistant = members.find((m) => m.id === ASSISTANT_ID)?.name || ASSISTANT_ID;
   // An id on the button is not a name: no button until the roster has loaded,
   // and none when it has no assistant. A roster that failed to load is not

@@ -39,8 +39,9 @@ export function loadServerSettings(): Promise<ServerSettingsView> {
   return snapshot.load();
 }
 
-/** A real GET, always — for the callers that must observe the server rather
- * than remember it. Its answer becomes the shared copy. */
+/** A GET sent after this call, always — for the callers that must observe the
+ * server rather than remember it. Calls in one burst share it. Its answer
+ * becomes the shared copy. */
 export function refreshServerSettings(): Promise<ServerSettingsView> {
   return snapshot.refresh();
 }

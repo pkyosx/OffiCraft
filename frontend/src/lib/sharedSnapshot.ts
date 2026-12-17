@@ -50,13 +50,13 @@
 //     answer belonged to a different session and must not survive it.
 //   - `refresh()` — a caller that must NOT be answered from memory (the
 //     onboarding poll watching for a state transition; 設定's 存檔測連通
-//     read-back, whose whole job is to prove the server agrees). Always a real
-//     request; its answer is adopted.
+//     read-back, whose whole job is to prove the server agrees). Always a
+//     request sent after the call, shared by everyone who asks in the same
+//     burst; its answer is adopted.
 //
-// ⚠️ KNOWN, ACCEPTED BOUNDARY (owner is aware — do NOT paper over it): the
-// server sends no realtime notification when settings change, so a change made
-// in ANOTHER tab or on another device is invisible here until something calls
-// `refresh()` or the page reloads. Only this tab's own saves invalidate.
+// ⚠️ KNOWN, ACCEPTED BOUNDARY (owner is aware — do NOT paper over it): this
+// module does not listen to the `settings` topic. A change made in ANOTHER tab
+// or on another device shows only in the hooks that call `refresh()` on it.
 //
 // Dependency-free ON PURPOSE: `src/test/setup.ts` imports this module to reset
 // every snapshot between tests (same shape as resetChatDrafts). Importing the
@@ -67,8 +67,10 @@ export interface SharedSnapshot<T> {
   /** The cached answer, the in-flight request, or a new request — in that
    * order of preference. */
   load(): Promise<T>;
-  /** Always a real request (bypasses both the cache and the in-flight merge);
-   * its answer is adopted unless the generation moved on beneath it. */
+  /** Never answered from the cache or by a request already sent: the caller is
+   * looking for a change that request may predate. Calls in one synchronous burst
+   * share one request. The answer is adopted unless the generation moved on
+   * beneath it. */
   refresh(): Promise<T>;
   /** Install a value known to be current (a save echo) and retire every
    * request already in flight. */
@@ -89,19 +91,26 @@ export function resetAllSharedSnapshots(): void {
 export function createSharedSnapshot<T>(fetcher: () => Promise<T>): SharedSnapshot<T> {
   let cached: { value: T } | undefined;
   let inflight: Promise<T> | undefined;
+  let queuedRefresh: Promise<T> | undefined;
   let generation = 0;
+  let lastIssued = 0;
+  let lastLanded = 0;
 
   function issue(): Promise<T> {
     const started = generation;
+    const order = ++lastIssued;
     const p = fetcher().then(
       (value) => {
+        if (inflight === p) inflight = undefined;
         // GENERATION GUARD: a newer truth (adopt/invalidate) landed while this
         // request was in the air — hand the caller what it asked for, but do
         // not let a stale answer overwrite the newer one.
-        if (started === generation) {
-          cached = { value };
-          if (inflight === p) inflight = undefined;
-        }
+        if (started !== generation) return value;
+        // A request sent later has already answered, and its answer is at least
+        // as new as anything this caller was looking for.
+        if (order < lastLanded && cached) return cached.value;
+        lastLanded = order;
+        cached = { value };
         return value;
       },
       (err) => {
@@ -111,19 +120,23 @@ export function createSharedSnapshot<T>(fetcher: () => Promise<T>): SharedSnapsh
         throw err;
       },
     );
+    inflight = p;
     return p;
   }
 
   return {
     load() {
       if (cached) return Promise.resolve(cached.value);
-      if (inflight) return inflight;
-      const p = issue();
-      inflight = p;
-      return p;
+      return inflight ?? queuedRefresh ?? issue();
     },
     refresh() {
-      return issue();
+      // Sent from a microtask, so everything asked for in the same burst is
+      // asked for before the request goes out.
+      queuedRefresh ??= Promise.resolve().then(() => {
+        queuedRefresh = undefined;
+        return issue();
+      });
+      return queuedRefresh;
     },
     adopt(value: T) {
       generation += 1;
@@ -141,6 +154,11 @@ export function createSharedSnapshot<T>(fetcher: () => Promise<T>): SharedSnapsh
 // Registration is separate from creation so `createSharedSnapshot` stays a pure
 // factory (usable in a test without joining the global reset set).
 export function registerSharedSnapshot<T>(snapshot: SharedSnapshot<T>): SharedSnapshot<T> {
-  registry.add({ reset: () => snapshot.invalidate() });
+  registerSharedReset(() => snapshot.invalidate());
   return snapshot;
+}
+
+/** Join the reset between tests without being a snapshot. */
+export function registerSharedReset(reset: () => void): void {
+  registry.add({ reset });
 }

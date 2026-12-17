@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SharedDocDetailView, SharedDocView } from "../types";
 import { api } from "../api";
+import { useFailedReads, useFailedReadWatch } from "./useFailedReadWatch";
 import { isHttpStatus, serverMessageOf } from "../api/errors";
 
 function useSharedDocTopic(reload: () => Promise<void>) {
@@ -41,11 +42,12 @@ export function useSharedDocs(fallbackMessage: string) {
   // and an older answer arriving late would put a stale list back on screen.
   const issued = useRef(0);
 
+  const watch = useFailedReadWatch(() => void reload());
   const reload = useCallback(async () => {
     const read = ++issued.current;
     const current = () => alive.current && read === issued.current;
     try {
-      const list = await api.listSharedDocs();
+      const list = await watch(api.listSharedDocs());
       if (!current()) return;
       setDocs(list);
       setLoadError("");
@@ -55,7 +57,7 @@ export function useSharedDocs(fallbackMessage: string) {
     } finally {
       if (current()) setLoading(false);
     }
-  }, [fallbackMessage]);
+  }, [fallbackMessage, watch]);
 
   useEffect(() => {
     alive.current = true;
@@ -75,13 +77,15 @@ export function useSharedDoc(id: string, fallbackMessage: string) {
   const [loadError, setLoadError] = useState("");
   const alive = useRef(true);
 
+  const reads = useFailedReads(() => void reload());
   const reload = useCallback(async () => {
     try {
-      const next = await api.getSharedDoc(id);
-      if (!alive.current) return;
-      setDoc(next);
-      setNotFound(false);
-      setLoadError("");
+      await reads.land(api.getSharedDoc(id), (next) => {
+        if (!alive.current) return;
+        setDoc(next);
+        setNotFound(false);
+        setLoadError("");
+      });
     } catch (e: unknown) {
       if (!alive.current) return;
       if (isHttpStatus(e, 404)) {
@@ -92,7 +96,7 @@ export function useSharedDoc(id: string, fallbackMessage: string) {
       console.warn("useSharedDoc: load failed", e);
       setLoadError(serverMessageOf(e) || fallbackMessage);
     }
-  }, [id, fallbackMessage]);
+  }, [id, fallbackMessage, reads]);
 
   useEffect(() => {
     alive.current = true;

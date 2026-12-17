@@ -378,6 +378,8 @@ describe("OfficePage — avatars follow each member's activity", () => {
       card: container.querySelector(".member-card__avatar .avatar__img")?.getAttribute("src"),
       header: container.querySelector(".chat__header .avatar__img")?.getAttribute("src"),
     });
+    // Member events after the first share a read every two seconds.
+    const SPACED = { timeout: 3_000 };
     await waitFor(() =>
       expect(shown()).toEqual({
         card: "/api/chat/attachment/mira-busy",
@@ -393,9 +395,9 @@ describe("OfficePage — avatars follow each member's activity", () => {
       }),
     );
     act(() => __updateMockMember("mira", { activity: wireActivity("idle") }));
-    await waitFor(() => expect(shown().card).toBe("/api/chat/attachment/mira-idle"));
+    await waitFor(() => expect(shown().card).toBe("/api/chat/attachment/mira-idle"), SPACED);
     act(() => __updateMockMember("mira", { presence: "stopping" }));
-    await waitFor(() => expect(shown().card).toBe("/api/chat/attachment/mira-default"));
+    await waitFor(() => expect(shown().card).toBe("/api/chat/attachment/mira-default"), SPACED);
 
     fireEvent.click(await findByTestId("office-tab-outsource"));
     const row = () =>
@@ -408,9 +410,9 @@ describe("OfficePage — avatars follow each member's activity", () => {
     await waitFor(() => expect(shown().header).toBe("/api/chat/attachment/ow-waiting"));
     worker.presence = "offline" as never;
     act(() => __updateMockMember("mira", {}));
-    await waitFor(() => expect(row()).toBe("/api/chat/attachment/ow-default"));
+    await waitFor(() => expect(row()).toBe("/api/chat/attachment/ow-default"), SPACED);
     await waitFor(() => expect(shown().header).toBe("/api/chat/attachment/ow-default"));
-  });
+  }, 15_000);
 });
 
 describe("OfficePage — the member detail's avatar editor, opened by clicking its avatar", () => {

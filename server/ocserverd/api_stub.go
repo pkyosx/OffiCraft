@@ -294,6 +294,9 @@ type apiServer struct {
 	// (sessionConfirmedGone). A sync.Map because both ticks and the SSE connect
 	// edge touch it under different locks or none.
 	offlineConfirmSince sync.Map
+	// wakeExpiryPublished: member/worker id → the waking_since whose expiry the
+	// cockpit has been told of (publishWakeExpiry).
+	wakeExpiryPublished sync.Map
 
 	updateMu    txguard.Mutex
 	updateCheck updateCheckState

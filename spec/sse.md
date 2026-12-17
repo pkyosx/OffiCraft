@@ -252,7 +252,7 @@ is the M1 freeze):
 
 | topic | trigger | op |
 |---|---|---|
-| `member` | any roster write, including outsource assignment / claim / release; a telemetry ingest that changes a member's derived warnings (`runtime_login_warnings`, `model_call_warnings`); an activity report that changes a member's derived `activity` (owner-only); a usage-limit reset timer firing at a reported `resets_at` | patch / remove |
+| `member` | any roster write, including outsource assignment / claim / release; a telemetry ingest that changes a member's derived warnings (`runtime_login_warnings`, `model_call_warnings`); an activity report that changes a member's derived `activity` (owner-only); a usage-limit reset timer firing at a reported `resets_at`; a member or machine coming online or going offline (owner-only); a wake that passes its time limit (owner-only) | patch / remove |
 | `chat` | message append; the owner deleting a message (`DELETE /api/chat/{message_id}`) | patch |
 | `chat_read` | read-watermark advance | patch |
 | `chat_group` | group set replaced (`PUT /api/chat/groups`); a new outsource worker auto-joined to a group by its task type | patch |
@@ -321,7 +321,7 @@ server's own deps-fulfill, not by eavesdropping on another member's stream):
 
 | topic | agent audience (owner always receives) |
 |---|---|
-| `member` | the subject member, including an outsource worker (its own delta drives the wind-down / recycle hooks) — **except** while the subject is wanted online and its `refocus_since` is earlier than the `iat` of the credential that opened the stream holding it online (§5.3): the frame is then owner-only, because that hand-off belongs to the generation the connected session replaces |
+| `member` | the subject member, including an outsource worker (its own delta drives the wind-down / recycle hooks) — **except** while the subject is wanted online and its `refocus_since` is earlier than the `iat` of the credential that opened the stream holding it online (§5.3): the frame is then owner-only, because that hand-off belongs to the generation the connected session replaces. The online/offline and wake time-out deltas of §5.2 are owner-only as well. |
 | `chat` | the sender and the recipient |
 | `chat_read` | — (no agent consumes it; owner cockpit only) |
 | `chat_group` | — (owner cockpit only) |
@@ -394,7 +394,7 @@ were dropped).
 
 ### 5.2 Connect/disconnect edge hooks — exactly once per edge
 
-Two side effects are bound to the presence edges. These are
+Three side effects are bound to the presence edges. These are
 **behavioural contract**, the most easily lost part of a rewrite:
 
 - **First-connect (offline→online)**: the instant a member's FIRST listener opens, the
@@ -414,6 +414,7 @@ Two side effects are bound to the presence edges. These are
   MUST NOT re-fire it. No telemetry entry → skip. Best-effort: never raises into teardown.
 - **boot_ts stamp**: opening an agent connection MUST stamp `boot_ts = now` into that
   agent's context-gauge entry, merging (never clobbering) other gauge fields. This anchors the context-high stale-pct guard (§6).
+- **Both edges**: presence is not stored, so no write announces the change. For every member that is not removed (staff, outsource members and machines), the server MUST publish one `member` delta to the owner cockpit only. The member itself does not receive it. When a roster write on the same edge has already sent a `member` delta, that delta serves and no second one is sent; its audience follows §4.1. A wake that passes its time limit sends one owner-only delta in the same way.
 
 ### 5.3 The live stream's credential
 

@@ -415,7 +415,7 @@ describe("RepliesPage", () => {
   });
 
   it("while the roster is still loading no per-id read is issued for a live staff asker, and once it lands a departed one is still named", async () => {
-    const roster = await api.listMembers({ light: true });
+    const roster = await api.listMembers();
     let land: (rows: typeof roster) => void = () => {};
     const listMembers = vi
       .spyOn(api, "listMembers")
@@ -726,22 +726,20 @@ describe("RepliesPage", () => {
     expect(window.location.hash).toBe("#office/member/mira/from/replies/rc-1");
   });
 
-  it("arrival with every card collapsed reads only the light roster, never the outsource list", async () => {
+  it("arrival reads the roster once, and no member by id", async () => {
     __injectMockReplyCard(mkCard({}));
     const membersSpy = vi.spyOn(api, "listMembers");
-    const workersSpy = vi.spyOn(api, "listOutsourceWorkers");
     const workerSpy = vi.spyOn(api, "getOutsourceWorker");
     const { findAllByTestId } = renderPage();
     await findAllByTestId("waiting-card");
     await waitFor(() => expect(membersSpy).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
 
-    expect(membersSpy.mock.calls).toEqual([[{ light: true }]]);
-    expect(workersSpy).not.toHaveBeenCalled();
+    expect(membersSpy).toHaveBeenCalledTimes(1);
     expect(workerSpy).not.toHaveBeenCalled();
   });
 
-  it("opening cards reads the outsource list once for all of them, and a worker mention in an answer opens that worker", async () => {
+  it("opening cards reads the roster no further, and a worker mention in an answer opens that worker", async () => {
     __injectMockTask({
       id: "t-492",
       taskNo: "T-492",
@@ -789,12 +787,11 @@ describe("RepliesPage", () => {
         },
       })
     );
-    const workersSpy = vi.spyOn(api, "listOutsourceWorkers");
+    const membersSpy = vi.spyOn(api, "listMembers");
     const { findAllByTestId, findByTestId, getAllByPlaceholderText } = renderPage();
     await findAllByTestId("waiting-card");
     await openCards();
 
-    await waitFor(() => expect(workersSpy).toHaveBeenCalledTimes(1));
     const input = getAllByPlaceholderText("輸入回覆…")[0];
     await waitFor(() => {
       fireEvent.change(input, { target: { value: "@492" } });
@@ -806,7 +803,7 @@ describe("RepliesPage", () => {
     const final = answeredCard.querySelector('[data-testid="final-answer"]')!;
     fireEvent.click(final.querySelector("button.md-mention")!);
     expect(window.location.hash).toBe("#office/worker/ow-7/from/replies/rc-done");
-    expect(workersSpy).toHaveBeenCalledTimes(1);
+    expect(membersSpy).toHaveBeenCalledTimes(1);
   });
 
   it("opens on 等待回覆 with the selected label's count on the line under the toolbar and no number on any label, lists only that label's cards (handled ones with their status icon and 處理時間 under the title), and fetches the handled lists only once 近期已回覆 is selected", async () => {
@@ -1214,17 +1211,29 @@ describe("RepliesPage", () => {
   });
 
   it("clicking an outsource asker's 開卡人 chip opens the worker's chat, released or not", async () => {
-    __injectMockMember({ id: "ow-rel", kind: "outsource", name: "R-2" });
+    __injectMockMember({
+      id: "ow-live",
+      kind: "outsource",
+      name: "O-7",
+      avatar_url: "/api/chat/attachment/ava-live",
+    });
     __injectMockReplyCard(mkCard({ id: "rc-ow", from: "ow-rel" }));
+    __injectMockReplyCard(mkCard({ id: "rc-live", from: "ow-live" }));
     const { findAllByTestId } = renderPage();
-    const [card] = await findAllByTestId("waiting-card");
+    await findAllByTestId("waiting-card");
     await openCards();
 
-    expect(card.querySelector('[data-testid="reply-card-opener"] img')?.getAttribute("src")).toBe(
-      "/api/chat/attachment/ava-worker",
-    );
-    fireEvent.click(card.querySelector('[data-testid="reply-card-opener"]')!);
-    expect(window.location.hash).toBe("#office/chat/ow-rel");
+    for (const [id, from, avatar] of [
+      ["rc-ow", "ow-rel", "/api/chat/attachment/ava-worker"],
+      ["rc-live", "ow-live", "/api/chat/attachment/ava-live"],
+    ]) {
+      const card = document.querySelector(`[data-reply-card-id="${id}"]`)!;
+      await waitFor(() =>
+        expect(card.querySelector('[data-testid="reply-card-opener"] img')?.getAttribute("src")).toBe(avatar),
+      );
+      fireEvent.click(card.querySelector('[data-testid="reply-card-opener"]')!);
+      expect(window.location.hash).toBe(`#office/chat/${from}`);
+    }
   });
 
   it("the asker block under the first line is the task card's person block: the avatar is a button named 傳訊息給開卡人, then the name in bold and a staff asker's role", async () => {

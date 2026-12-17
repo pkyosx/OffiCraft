@@ -32,7 +32,6 @@ vi.mock("../api", () => ({
     // The AI Sessions table now also lists outsource workers via
     // useOutsourceWorkers — stub its data sources so this member-focused test
     // renders without the hook rejecting.
-    listOutsourceWorkers: () => Promise.resolve([]),
     listTasks: () => Promise.resolve([]),
     listTaskTypes: () => Promise.resolve([]),
     getServerSettings: () => Promise.resolve({ outsourceMaxParallel: 0 }),

@@ -145,6 +145,7 @@ import type {
   BootCommandView,
 } from "./adapter";
 import { CHAT_SEARCH_PAGE_SIZE } from "./adapter";
+import { rereadFailed } from "../lib/failedReads";
 import {
   toMember,
   toChatMessage,
@@ -238,6 +239,13 @@ import {
   swappingCredential,
   trackWriteInFlight,
 } from "./client";
+import {
+  firstStreamOpening,
+  streamAskedFor,
+  streamDropped,
+  streamLost,
+  streamOpened,
+} from "./firstStreamOpen";
 
 // Auth is cross-cutting and lives in ONE place each: owner-JWT sourcing
 // (localStorage `oc_token` + VITE_OC_TOKEN fallback) is api/auth.ts
@@ -368,10 +376,6 @@ async function credentialPost<T = { token: string }>(
 // `es.onerror` / `scheduleSseReconnect` below.
 const sseSubscribers = new Set<(topic: string, delta?: SseDelta) => void>();
 let sseSource: EventSource | null = null;
-// The document/window foreground listener that drives the foreground-restore
-// resync (installed with the connection, torn down with it). Held module-level
-// so the last-unsubscribe teardown can remove exactly the one it added.
-let sseVisibilityHandler: (() => void) | null = null;
 
 // ── the downlink's own health, published to the UI ─────────────────────────
 // A dead downlink is INVISIBLE by construction: a stream that has stopped
@@ -470,29 +474,11 @@ const SSE_RETRY_DELAYS_MS = [1000, 2000, 5000, 10000, 30000] as const;
 let sseRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let sseRetryAttempt = 0;
 
-/** "There is a hole in what this client has seen, and the next stream that
- * opens owes us a full resync."
- *
- * 🔴 THIS IS MODULE STATE ON PURPOSE, AND THE REASON IS A BUG THAT ALREADY
- * HAPPENED HERE. The first version of this fix passed the same fact as an
- * ARGUMENT — `ensureSseSource({ reconnect: true })` — from the retry path. That
- * works right up until somebody rebuilds the connection through a DIFFERENT
- * door, and there is another door: `subscribeEvents` calls `ensureSseSource()`
- * too. During an outage `sseSource` is null, so the next component to mount —
- * a reply card scrolling into view, a popover, a peer switch, any of the ~24
- * independent subscriptions in this app — rebuilt the stream itself, with the
- * flag defaulted to false. The connection came back, the state went "live", the
- * banner disappeared, and the deltas from the outage were gone with nobody told.
- * A recovery that skips the resync is strictly WORSE than not recovering: it
- * converts a stall the owner can see into a hole he cannot.
- *
- * As a parameter, every call site had to REMEMBER. As module state, no call site
- * CAN forget: whoever opens the next stream discharges the debt. That is why it
- * is not a second flag next to `opened` but a replacement for the argument.
- *
- * Cleared only by an open that actually ran the resync. Deliberately NOT cleared
- * on last-unsubscribe: an extra resync costs one round-trip per topic, a missed
- * one costs data nobody knows is missing, so the tie breaks toward resyncing. */
+/** The stream stayed open but was silent for too long while the page was hidden,
+ * which is how a phone resuming from the background looks; the resync waits for
+ * the page to be back. A lost stream needs no flag: the next open resyncs. Not
+ * cleared on last-unsubscribe: a resync too many costs a round of requests, one
+ * too few leaves the screen out of date. */
 let sseGapPending = false;
 
 /** No bytes for this long (3 server heartbeats, spec/sse.md §1) on a stream
@@ -505,6 +491,81 @@ let sseStallTimer: ReturnType<typeof setInterval> | null = null;
 
 function markSseAlive(): void {
   sseLastDataAt = Date.now();
+}
+
+/** A healthy stream is never quiet for longer than its 15 s heartbeat
+ * (spec/sse.md §1); the rest is delivery slack. */
+export const SSE_HEALTHY_GAP_MS = 20_000;
+let sseLastResyncAt = 0;
+
+function sseQuietTooLongSince(at: number): boolean {
+  const quiet = Date.now() - at;
+  return quiet < 0 || quiet > SSE_HEALTHY_GAP_MS;
+}
+
+const sseGapJustEnded = () =>
+  sseQuietTooLongSince(Math.max(sseLastDataAt, sseLastResyncAt));
+
+const pageIsVisible = () =>
+  typeof document === "undefined" || document.visibilityState === "visible";
+
+function settleSseGap(): void {
+  resyncAll();
+  sseGapPending = false;
+}
+
+/** Every received event comes through here, because a resumed phone can deliver
+ * queued heartbeats before it fires focus: by then the last event looks recent. */
+function noteSseData(): void {
+  if (sseGapJustEnded()) sseGapPending = true;
+  markSseAlive();
+  if (sseGapPending && pageIsVisible()) settleSseGap();
+}
+
+// One return to the page can fire visibilitychange and focus; only the first
+// after leaving may resync for the same reason.
+let ssePageLeft = true;
+let sseReturnListening = false;
+
+function onSsePageLeave(): void {
+  ssePageLeft = true;
+}
+
+function onSsePageReturn(): void {
+  if (!pageIsVisible()) {
+    onSsePageLeave();
+    return;
+  }
+  const justReturned = ssePageLeft;
+  ssePageLeft = false;
+  if (firstStreamOpening()) return; // its reads are on their way
+  const live = sseState === "live";
+  if (live && sseGapPending) {
+    settleSseGap();
+    return;
+  }
+  const mayHaveMissed = !live || sseQuietTooLongSince(sseLastDataAt);
+  if (!mayHaveMissed) rereadFailed();
+  else if (justReturned || sseQuietTooLongSince(sseLastResyncAt)) resyncAll();
+}
+
+// visibilitychange AND focus: phones switching between apps do not fire both
+// consistently.
+function listenForPageReturn(): void {
+  if (sseReturnListening || typeof document === "undefined") return;
+  sseReturnListening = true;
+  ssePageLeft = true;
+  document.addEventListener("visibilitychange", onSsePageReturn);
+  window.addEventListener("focus", onSsePageReturn);
+  window.addEventListener("blur", onSsePageLeave);
+}
+
+function stopListeningForPageReturn(): void {
+  if (!sseReturnListening) return;
+  sseReturnListening = false;
+  document.removeEventListener("visibilitychange", onSsePageReturn);
+  window.removeEventListener("focus", onSsePageReturn);
+  window.removeEventListener("blur", onSsePageLeave);
 }
 
 // Elapsed wall time, not tick counts: hidden tabs throttle intervals.
@@ -605,10 +666,11 @@ export function toSseDelta(topic: string, payload: unknown): SseDelta {
 // Fan one synthetic delta per closed topic to EVERY current subscriber — the
 // missed-gap correction. The stream has NO replay (spec §2.1): a delta emitted
 // while the client wasn't receiving is gone, so the client must full-resync
-// whenever it may have missed deltas. Shared by BOTH triggers — a genuine
-// EventSource reconnect (es.onopen) AND a return to the foreground (a mobile
-// tab often PAUSES the connection in the background without a reconnect, so
-// onopen never re-fires) — so every delta-backed view (unread badge, roster,
+// whenever it may have missed deltas: every open that follows a lost stream or a
+// read sent without one (es.onopen; api/firstStreamOpen.ts keeps a loading page's
+// reads out of that), a silence longer than a healthy stream allows (a mobile tab often
+// PAUSES the connection in the background without a reconnect, so onopen never
+// re-fires), and a return to the page with no open stream. Every delta-backed view (unread badge, roster,
 // tasks, reply cards…) re-pulls its truth in ONE place. Snapshot the set: a
 // callback may (un)subscribe during the fan-out.
 // A resync NAMES NOTHING on purpose: the stream has no replay, so what was
@@ -626,8 +688,7 @@ export function toSseDelta(topic: string, payload: unknown): SseDelta {
 // aborted the whole fan on the FIRST topic, so
 //   1. every OTHER subscriber received nothing — a resync silently covering a
 //      fraction of the app;
-//   2. the throw escaped `es.onopen`, so `sseGapPending` was never cleared and
-//      `sseRetryAttempt` never reset;
+//   2. the throw escaped `es.onopen`, so `sseRetryAttempt` was never reset;
 //   3. `setSseState("live")` never ran ⇒ THE BANNER STAYED UP OVER A HEALTHY,
 //      DELIVERING STREAM.
 // (3) is the one that made this worth blocking on. This whole change exists to
@@ -637,10 +698,11 @@ export function toSseDelta(topic: string, payload: unknown): SseDelta {
 // keeps one broken hook from deciding what the other 23 know — and keeps the
 // state machine's bookkeeping, which runs AFTER this returns, always reachable.
 function resyncAll(): void {
+  sseLastResyncAt = Date.now();
   for (const topic of SSE_RESYNC_TOPICS) {
     for (const cb of [...sseSubscribers]) {
       try {
-        cb(topic, toSseDelta(topic, null));
+        cb(topic, { ...toSseDelta(topic, null), resync: true });
       } catch (e) {
         // One subscriber's bug is not the other subscribers' problem, and it is
         // certainly not the connection state's problem. Report and carry on.
@@ -757,9 +819,7 @@ async function attemptSseReconnect(): Promise<void> {
     return;
   }
   // Anything else (200, 5xx, 0/offline) is a transport problem, not an auth
-  // one: reopen. A reopen is by definition a RECONNECT, so it must resync —
-  // the stream has no replay (spec/sse.md §2.1) and everything emitted while we
-  // were down is gone.
+  // one: reopen.
   ensureSseSource();
   if (!ownerToken()) {
     // ensureSseSource declined: no token. Same conclusion as a 401, so it must
@@ -822,20 +882,15 @@ export function __resetSseDownlinkForTests(): void {
     }
   }
   sseSource = null;
-  if (sseVisibilityHandler && typeof document !== "undefined") {
-    document.removeEventListener("visibilitychange", sseVisibilityHandler);
-    if (typeof window !== "undefined") {
-      window.removeEventListener("focus", sseVisibilityHandler);
-    }
-  }
-  sseVisibilityHandler = null;
+  stopListeningForPageReturn();
+  streamDropped();
   sseGapPending = false;
+  sseLastResyncAt = 0;
   sseState = "idle";
   sseStateSubscribers.clear();
 }
 
-/** Give up on `es` for good and hand recovery to the retry path, recording the
- * gap so the rebuilt stream's first open resyncs. Used for a CLOSED stream and
+/** Give up on `es` for good and hand recovery to the retry path. Used for a CLOSED stream and
  * for a stalled one alike. */
 function abandonSseSource(es: EventSource): void {
   stopSseStallWatchdog();
@@ -845,10 +900,7 @@ function abandonSseSource(es: EventSource): void {
     // Already closed — closing twice is defined as a no-op, be defensive anyway.
   }
   sseSource = null; // release the guard that would block every rebuild
-  // Record the hole BEFORE anything can rebuild the stream — including a
-  // component mounting on the very next tick, which does not go through the
-  // retry path at all.
-  sseGapPending = true;
+  streamLost();
   if (sseSubscribers.size === 0) {
     setSseState("idle");
     return;
@@ -896,6 +948,7 @@ function ensureSseSource(): void {
   if (sseSource) return;
   const t = ownerToken();
   if (!t) return; // honest: gated, would 401 (callers already checked too)
+  streamAskedFor();
   if (!credentialMaySendNow()) {
     void whenCredentialMaySend().then(
       () => {
@@ -906,29 +959,10 @@ function ensureSseSource(): void {
     return;
   }
   const es = new EventSource(`/api/events?token=${encodeURIComponent(t)}`);
-  // The browser reconnects the stream transparently, but there is NO replay
-  // (spec/sse.md §2.1): a delta emitted during the drop→reconnect gap is gone.
-  // spec §2.2 makes it the CLIENT's job to full-resync on every reconnect. The
-  // FIRST open needs none — every hook refetched on mount — so only a
-  // SUBSEQUENT open (a genuine reconnect) fans a per-topic resync to all
-  // subscribers, refetching each snapshot. Without this a missed delta lingers
-  // until a manual reload (T-db62: a lone waiting reply-card badge stuck blank
-  // after a reconnect, while chat/task badges self-healed on their next frame).
-  // `opened` is per-CONNECTION: has THIS EventSource opened before? That covers
-  // the browser's own transparent reconnect, where the same object opens twice.
-  let opened = false;
-  es.addEventListener("heartbeat", markSseAlive);
+  es.addEventListener("heartbeat", noteSseData);
   es.onopen = () => {
     markSseAlive();
-    // TWO independent reasons to resync, and the second is the one that is easy
-    // to lose:
-    //   `opened`         — this same connection dropped and came back by itself.
-    //   `sseGapPending`  — a PREVIOUS connection died and this one replaces it,
-    //                      no matter who built it or why. See the flag's comment.
-    // A FIRST open with no pending gap needs neither: every hook fetched on mount.
-    if (opened || sseGapPending) resyncAll();
-    opened = true;
-    sseGapPending = false; // the debt is discharged only by an open that PAID it
+    if (streamOpened() || sseGapPending) settleSseGap();
     sseRetryAttempt = 0; // the connection is good again; next outage starts short
     setSseState("live");
   };
@@ -946,13 +980,14 @@ function ensureSseSource(): void {
     //                bug this whole block exists to fix.
     if (sseSource !== es) return; // a handler from a connection we already replaced
     if (es.readyState !== 2 /* CLOSED */) {
+      streamLost();
       setSseState("connecting");
       return;
     }
     abandonSseSource(es);
   };
   es.onmessage = (e: MessageEvent) => {
-    markSseAlive();
+    noteSseData();
     // The parse and the fan-out get SEPARATE handling on purpose. They used to
     // share one try/catch labelled "non-JSON keepalive/comment frame — ignore",
     // which meant a subscriber throwing mid-fan was silently filed as a malformed
@@ -1012,31 +1047,7 @@ function ensureSseSource(): void {
   // the mechanism has to survive.
   setSseState("connecting");
 
-  // Foreground-restore resync (T-b86c). A mobile browser tab sent to the
-  // background often PAUSES the EventSource without closing it: no reconnect
-  // fires, so es.onopen never re-runs and the reconnect resync above never
-  // happens — deltas emitted while backgrounded are lost (no replay) and every
-  // badge/list stays stale until a manual reload (owner: 手機切走再切回, 未讀
-  // 徽章 stuck). On return to the foreground, run the SAME full resync.
-  // BOTH visibilitychange AND window focus, mirroring useChat's own foreground
-  // hook — owner's case is switching whole APPS on a phone, where the two
-  // events do not fire identically across iOS Safari / Android Chrome; listening
-  // to both maximises the chance the restore is caught. A double fire is
-  // harmless (resyncAll's refetches are idempotent). Guarded for non-DOM
-  // environments (SSR / tests without document/window).
-  //
-  // Installed ONCE per live handler, not once per EventSource: a permanent
-  // failure now rebuilds the connection without an unsubscribe in between, and
-  // re-adding the listener each time would fan one resync per outage survived.
-  if (typeof document !== "undefined" && sseVisibilityHandler === null) {
-    sseVisibilityHandler = () => {
-      if (document.visibilityState === "visible") resyncAll();
-    };
-    document.addEventListener("visibilitychange", sseVisibilityHandler);
-    if (typeof window !== "undefined") {
-      window.addEventListener("focus", sseVisibilityHandler);
-    }
-  }
+  listenForPageReturn();
 }
 
 /** Unwrap an openapi-fetch result. The client middleware (client.ts) throws on
@@ -1106,18 +1117,8 @@ function taskPageQueryParams(q: TaskPageQuery): {
 }
 
 export const httpApi: Api = {
-  async listMembers(opts?: { light?: boolean }): Promise<Member[]> {
-    // GET /api/members -> MemberDTO[]. ?fields=light (T-cf91) is the
-    // identity-only projection — same wire shape, presence/machine/unread
-    // honest-empty, the whole-chat unread scan skipped server-side. Only a
-    // name+role surface (請示卡頁) requests it.
-    const wire = unwrap(
-      await client.GET("/api/members", {
-        params: {
-          query: opts?.light ? { fields: "light" } : {},
-        },
-      }),
-    );
+  async listMembers(): Promise<Member[]> {
+    const wire = unwrap(await client.GET("/api/members", { params: { query: {} } }));
     return wire.map(toMember);
   },
 
@@ -2313,11 +2314,6 @@ export const httpApi: Api = {
           : {}),
       },
     });
-  },
-
-  async listOutsourceWorkers(): Promise<OutsourceWorkerView[]> {
-    const wire = unwrap(await client.GET("/api/members"));
-    return wire.filter((member) => member.kind === "outsource").map(toOutsourceWorker);
   },
 
   async getOutsourceWorker(id: string): Promise<OutsourceWorkerView> {
@@ -3855,19 +3851,10 @@ export const httpApi: Api = {
         // moment that isolation goes.
         if (sseSource) sseSource.close();
         sseSource = null;
-        // Tear down the foreground-restore listeners with the connection so a
-        // visibilitychange/focus never fans a resync onto an empty subscriber
-        // set (and nothing leaks across a close→reopen cycle).
-        if (sseVisibilityHandler && typeof document !== "undefined") {
-          document.removeEventListener(
-            "visibilitychange",
-            sseVisibilityHandler,
-          );
-          if (typeof window !== "undefined") {
-            window.removeEventListener("focus", sseVisibilityHandler);
-          }
-        }
-        sseVisibilityHandler = null;
+        streamDropped();
+        // With the connection, so a later return never fans a resync onto an
+        // empty subscriber set.
+        stopListeningForPageReturn();
         setSseState("idle");
       }
     };

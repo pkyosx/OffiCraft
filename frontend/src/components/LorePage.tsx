@@ -45,13 +45,14 @@ import type {
   LoreListOptions,
   LoreScopeKind,
   LoreType,
+  OutsourceWorkerView,
 } from "../api/adapter";
 import { isHttpStatus, serverMessageOf } from "../api/errors";
 import { LORE_CAP_CHARS_DEFAULTS } from "../api/loreCap";
 import { LORE_TYPES } from "../api/loreType";
 import { loadServerSettings } from "../hooks/sharedServerSettings";
 import { useMembers } from "../hooks/useMembers";
-import { useOutsourceWorkers } from "../hooks/useOutsourceWorkers";
+import { outsourceWorkersOf } from "../hooks/sharedRoster";
 import { useTaskManuals } from "../hooks/useTaskManuals";
 import { useIsMobile } from "../hooks/useIsMobile";
 import { useSuggestedRepliesLoreMessage } from "../hooks/useSuggestedReplies";
@@ -344,14 +345,14 @@ interface LoreShared {
   members: ReturnType<typeof useMembers>["members"];
   membersLoading: boolean;
   membersError: boolean;
-  workers: ReturnType<typeof useOutsourceWorkers>["workers"];
+  workers: OutsourceWorkerView[];
   manuals: ReturnType<typeof useTaskManuals>["manuals"];
   entryCaps: { title: number; body: number };
 }
 
 export function LorePage({ canSetScope }: { canSetScope?: boolean } = {}) {
-  const { members, loading: membersLoading, error: membersError } = useMembers();
-  const { workers } = useOutsourceWorkers();
+  const { members, loading: membersLoading, error: membersError } = useMembers({ showsUnread: false });
+  const workers = outsourceWorkersOf(members);
   const { manuals } = useTaskManuals();
   const [entryCaps, setEntryCaps] = useState({
     title: LORE_CAP_CHARS_DEFAULTS.title,
@@ -714,12 +715,8 @@ function LoreView({
     () => Object.values(data).flatMap((d) => d.entries),
     [data]
   );
-  const workerIds = useMemo(
-    () => allEntries.map((e) => e.authorId).filter((id) => id.startsWith("ow-")),
-    [allEntries]
-  );
   // A writer who has left — released worker or departed staff — is in neither
-  // list; the per-id read still serves the name. A staff id is only judged once
+  // list; the per-id read still serves the name. An id is only judged once
   // the roster has loaded: before that every live colleague looks absent and
   // would cost a read each.
   const rosterLoaded = !membersLoading;
@@ -730,14 +727,13 @@ function LoreView({
           (id) =>
             id !== "" &&
             !isSyntheticSender(id) &&
-            !workers.some((w) => w.id === id) &&
-            (id.startsWith("ow-") ||
-              (rosterLoaded && !members.some((m) => m.id === id)))
+            rosterLoaded &&
+            !members.some((m) => m.id === id)
         ),
-    [allEntries, defs, members, workers, rosterLoaded]
+    [allEntries, defs, members, rosterLoaded]
   );
   const unlistedNames = useWorkerCodenames(unlistedAuthorIds);
-  const releasedAvatarUrls = useWorkerAvatarUrls(workerIds);
+  const releasedAvatarUrls = useWorkerAvatarUrls(unlistedAuthorIds);
 
   const resolveAuthor = useCallback(
     (id: string): AuthorIdentity => {

@@ -18,9 +18,10 @@
 // list is opened. DocumentHistoryEntry meets it by mounting this hook only
 // while its window is open; `enabled: false` requests and subscribes nothing.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { DocumentHistoryEntryView, DocumentKind } from "../types";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 /** The SSE topic each document kind fans on a write. One home for the mapping,
  * so this list can never end up watching a topic the doc does not publish.
@@ -106,9 +107,8 @@ export function useDocumentHistory(
   const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    setVersions(await api.listDocumentHistory(kind, key));
-  }, [kind, key]);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   const restore = useCallback(
     async (id: number) => {
@@ -120,14 +120,13 @@ export function useDocumentHistory(
       // and the natural retry restored a second time — burning one of the three
       // retained slots for nothing.
       try {
-        setVersions(await api.listDocumentHistory(kind, key));
-        setError(false);
+        await refetch();
       } catch (e) {
         console.warn("useDocumentHistory: refresh after restore failed", e);
         setError(true);
       }
     },
-    [kind, key]
+    [kind, key, refetch]
   );
 
   useEffect(() => {
@@ -135,18 +134,16 @@ export function useDocumentHistory(
     let alive = true;
     setLoading(true);
 
-    const load = (onFail: (e: unknown) => void) =>
-      api
-        .listDocumentHistory(kind, key)
-        .then((next) => {
-          if (alive) {
-            setVersions(next);
-            setError(false);
-          }
-        })
-        .catch(onFail);
+    const reads = watchFailedReads(() => void load().catch(() => {}));
+    const load = () =>
+      reads.land(api.listDocumentHistory(kind, key), (next) => {
+        if (!alive) return;
+        setVersions(next);
+        setError(false);
+      });
+    loadRef.current = load;
 
-    load((e) => {
+    load().catch((e) => {
       console.warn("useDocumentHistory: initial load failed", e);
       if (alive) setError(true);
     }).finally(() => {
@@ -155,7 +152,7 @@ export function useDocumentHistory(
 
     const unsubscribe = api.subscribeEvents((topic) => {
       if (topic.includes(TOPIC_OF[kind])) {
-        void load((e) =>
+        load().catch((e) =>
           console.warn("useDocumentHistory: SSE refetch failed", e)
         );
       }
@@ -163,6 +160,7 @@ export function useDocumentHistory(
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [kind, key, enabled]);

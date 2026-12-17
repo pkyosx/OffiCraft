@@ -19,13 +19,15 @@
 // `useTaskManual` below. Everything else (the list page, the hub's 用途/欄位/負責成員 cards, the
 // crumb labels, the delete confirm) is served by the directory unchanged.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   TaskManualSummaryView,
   TaskManualView,
   TaskManualPatch,
 } from "../api/adapter";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
+import { useFailedReads } from "./useFailedReadWatch";
 
 interface UseTaskManuals {
   manuals: TaskManualSummaryView[];
@@ -54,10 +56,15 @@ export function useTaskManuals(): UseTaskManuals {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    setManuals(await api.listTaskManuals());
-    setError(false);
-  }, []);
+  const reads = useFailedReads(() => void refetch().catch(() => {}));
+  const refetch = useCallback(
+    () =>
+      reads.land(api.listTaskManuals(), (next) => {
+        setManuals(next);
+        setError(false);
+      }),
+    [reads],
+  );
 
   useEffect(() => {
     let alive = true;
@@ -182,14 +189,12 @@ export function useTaskManual(typeKey: string): UseTaskManual {
   const [loading, setLoading] = useState(typeKey !== "");
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    if (typeKey === "") return;
-    setManual(await api.getTaskManual(typeKey));
-    setError(false);
-  }, [typeKey]);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   useEffect(() => {
     if (typeKey === "") {
+      loadRef.current = async () => {};
       setManual(null);
       setLoading(false);
       setError(false);
@@ -201,18 +206,16 @@ export function useTaskManual(typeKey: string): UseTaskManual {
     setManual(null);
     setLoading(true);
 
-    const load = (onFail: (e: unknown) => void) =>
-      api
-        .getTaskManual(typeKey)
-        .then((next) => {
-          if (alive) {
-            setManual(next);
-            setError(false);
-          }
-        })
-        .catch(onFail);
+    const reads = watchFailedReads(() => void load().catch(() => {}));
+    const load = () =>
+      reads.land(api.getTaskManual(typeKey), (next) => {
+        if (!alive) return;
+        setManual(next);
+        setError(false);
+      });
+    loadRef.current = load;
 
-    load((e) => {
+    load().catch((e) => {
       console.warn("useTaskManual: initial load failed", e);
       if (alive) setError(true);
     }).finally(() => {
@@ -221,11 +224,12 @@ export function useTaskManual(typeKey: string): UseTaskManual {
 
     const unsubscribe = api.subscribeEvents((topic) => {
       if (topic !== "task_manual") return;
-      void load((e) => console.warn("useTaskManual: SSE refetch failed", e));
+      load().catch((e) => console.warn("useTaskManual: SSE refetch failed", e));
     });
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [typeKey]);

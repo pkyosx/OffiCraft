@@ -111,6 +111,8 @@ import type {
   ReplyCardAnswerInput,
 } from "../api/adapter";
 import { api } from "../api";
+import { useFailedReadWatch } from "./useFailedReadWatch";
+import { createDeltaSink, type DeltaBatch } from "../lib/deltaSink";
 import { mergeReplyCardRowWrite } from "../lib/replyCardReceipt";
 import { MAX_TIMEOUT_MS } from "./useNowSeconds";
 
@@ -206,6 +208,10 @@ function useReplyCardsState(): UseReplyCards {
   // dropped — this is what kills the last-write-wins that dropped cards.
   const waitingGenRef = useRef(0);
   const handledGenRef = useRef(0);
+  // The refetch whose answer each pane holds; behind the one above while a newer
+  // one is in flight, and after it failed.
+  const waitingLandedRef = useRef(0);
+  const handledLandedRef = useRef(0);
   // Live mirror of `waiting`, so adoptWrite below can compute the next array
   // WITHOUT taking `waiting` as a dependency (the action callbacks it feeds are
   // handed to the cards as props; a new identity on every snapshot is churn we
@@ -235,13 +241,13 @@ function useReplyCardsState(): UseReplyCards {
 
   // The always-live cheap fetch: the waiting list + the counts. Runs on mount
   // and on every reply_card delta.
+  const watchWaiting = useFailedReadWatch(() => void refetchWaiting().catch(() => {}));
   const refetchWaiting = useCallback(async () => {
     const gen = ++waitingGenRef.current;
     try {
-      const [w, counts] = await Promise.all([
-        api.listReplyCards("waiting"),
-        api.getReplyCardCount(),
-      ]);
+      const [w, counts] = await watchWaiting(
+        Promise.all([api.listReplyCards("waiting"), api.getReplyCardCount()]),
+      );
       // Superseded by a newer refetch while we were in flight → drop this
       // (possibly stale) snapshot rather than clobber the fresher one.
       if (gen !== waitingGenRef.current) return;
@@ -289,6 +295,7 @@ function useReplyCardsState(): UseReplyCards {
       // A held-back card was read before our write, so this count predates it too.
       setHandledCount(counts.answered + counts.expired + heldBack.length);
       waitingRef.current = next;
+      waitingLandedRef.current = gen;
       setError(false);
     } catch (e) {
       // Only the latest attempt owns the error surface — a stale rejection must
@@ -296,16 +303,16 @@ function useReplyCardsState(): UseReplyCards {
       if (gen === waitingGenRef.current) setError(true);
       throw e;
     }
-  }, []);
+  }, [watchWaiting]);
 
   // The deferred handled fetch: only ever runs once 近期已回覆 is selected
   // (loadHandled), then re-runs on deltas while it stays loaded.
+  const watchHandled = useFailedReadWatch(() => void refetchHandled().catch(() => {}));
   const refetchHandled = useCallback(async () => {
     const gen = ++handledGenRef.current;
-    const [answered, expired] = await Promise.all([
-      api.listReplyCards("answered"),
-      api.listReplyCards("expired"),
-    ]);
+    const [answered, expired] = await watchHandled(
+      Promise.all([api.listReplyCards("answered"), api.listReplyCards("expired")]),
+    );
     // Same generation guard as the waiting list — drop a superseded snapshot.
     if (gen !== handledGenRef.current) return;
     const merged = [...answered, ...expired];
@@ -350,6 +357,22 @@ function useReplyCardsState(): UseReplyCards {
     setHandled(sorted);
     setHandledLoaded(true);
     handledLoadedRef.current = true;
+    handledLandedRef.current = gen;
+  }, [watchHandled]);
+
+  /** A card never changes its task, so an edit of a task no listed card names
+   * changes no row. Only an answer that is complete and current can say so. */
+  const changesNoCard = useCallback((batch: DeltaBatch): boolean => {
+    if (batch.topics.has("reply_card")) return false;
+    if (!batch.topics.has("task")) return true;
+    if (waitingLandedRef.current !== waitingGenRef.current) return false;
+    if (handledLandedRef.current !== handledGenRef.current) return false;
+    const tasks = batch.deltas.filter((d) => d.topic === "task").map((d) => d.ids);
+    if (tasks.length === 0 || tasks.some((ids) => ids.length === 0)) return false;
+    const edited = new Set(tasks.flat());
+    return ![...waitingRef.current, ...handledRef.current].some(
+      (c) => c.task != null && edited.has(c.task.id),
+    );
   }, []);
 
   const loadHandled = useCallback(() => refetchHandled(), [refetchHandled]);
@@ -366,10 +389,11 @@ function useReplyCardsState(): UseReplyCards {
         if (alive) setLoading(false);
       });
 
-    const unsubscribe = api.subscribeEvents((topic) => {
+    const unsubscribe = api.subscribeEvents(createDeltaSink((batch) => {
       // `task`: the rows carry their task's title, status, priority and due date, read
-      // when the list is built, so a task edit has to re-read the panes.
-      if (topic !== "reply_card" && topic !== "task") return;
+      // when the list is built, so an edit of a listed card's task has to re-read the
+      // panes.
+      if (changesNoCard(batch)) return;
       refetchWaiting().catch((e) =>
         console.warn("useReplyCards: SSE refetch failed", e)
       );
@@ -380,13 +404,13 @@ function useReplyCardsState(): UseReplyCards {
           console.warn("useReplyCards: SSE handled refetch failed", e)
         );
       }
-    });
+    }));
 
     return () => {
       alive = false;
       unsubscribe();
     };
-  }, [refetchWaiting, refetchHandled]);
+  }, [refetchWaiting, refetchHandled, changesNoCard]);
 
   // The UNCONDITIONAL re-read, for a caller that learned its snapshot is stale
   // from a write it did not make (the 409 path). NOT used by the actions below

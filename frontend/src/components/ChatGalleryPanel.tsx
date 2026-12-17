@@ -25,6 +25,7 @@ import { useEscapeLayer } from "../lib/useEscapeLayer";
 import type { Member } from "../types";
 import type { GalleryAttachment, SseDelta } from "../api/adapter";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { createDeltaSink } from "../lib/deltaSink";
 import { authedAttachmentUrl } from "../api/http";
 import { ChevronDownIcon, CloseIcon, FileTextIcon } from "./icons";
@@ -285,12 +286,12 @@ export function ChatGalleryPanel({
 
   useEffect(() => {
     let alive = true;
+    const reads = watchFailedReads(() => refetch());
     const refetch = () => {
       // The server-flattened member gallery: every conversation the member is
       // in (owner↔member + inter-agent), sender-labelled, newest→oldest.
-      api
-        .listChatAttachments(member.id)
-        .then((rows) => {
+      reads
+        .land(api.listChatAttachments(member.id), (rows) => {
           if (!alive) return;
           setEntries(rows);
           setLoaded(true);
@@ -342,6 +343,7 @@ export function ChatGalleryPanel({
     );
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, [member.id]);

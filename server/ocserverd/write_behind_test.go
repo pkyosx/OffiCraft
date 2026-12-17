@@ -486,17 +486,18 @@ func TestATickStampsAContextHighWindDownOnALiveWorker(t *testing.T) {
 func TestConnectEdgeWritesDoNotUndoAnOwnerStopThatLandedAfterTheirRead(t *testing.T) {
 	const ownerStop = `UPDATE member SET desired_state = 'offline', stopping_since = 1800000000 WHERE id = 'ow-abc123'`
 	for _, tc := range []struct {
-		name string
-		call func(api *apiServer)
-		want func(t *testing.T, got Member)
+		name  string
+		inGap bool // false: the read is inside the transaction that writes
+		call  func(api *apiServer)
+		want  func(t *testing.T, got Member)
 	}{
-		{"first connect clears waking_since", func(api *apiServer) { api.onFirstConnect("ow-abc123") },
+		{"first connect clears waking_since", false, func(api *apiServer) { api.onFirstConnect("ow-abc123") },
 			func(t *testing.T, got Member) {
 				if got.WakingSince != 0 {
 					t.Fatalf("waking_since %v, want cleared", got.WakingSince)
 				}
 			}},
-		{"the landed machine is stamped", func(api *apiServer) { api.stampLandedMachine("ow-abc123", ServerSelfHost) },
+		{"the landed machine is stamped", true, func(api *apiServer) { api.stampLandedMachine("ow-abc123", ServerSelfHost) },
 			func(t *testing.T, got Member) {
 				if got.LastMachineID != ServerSelfHost {
 					t.Fatalf("last_machine_id %q, want %q", got.LastMachineID, ServerSelfHost)
@@ -512,8 +513,8 @@ func TestConnectEdgeWritesDoNotUndoAnOwnerStopThatLandedAfterTheirRead(t *testin
 			windowWithin(t, tc.name, func() { tc.call(api) })
 
 			hook.wantFiredOnce(t)
-			if !behind.landed(t) {
-				t.Fatalf("premise: the owner's stop did not land inside the gap")
+			if got := behind.landed(t); got != tc.inGap {
+				t.Fatalf("the owner's stop landed between the read and the write: %v, want %v", got, tc.inGap)
 			}
 			got := apiTestMemberRow(t, d, "ow-abc123")
 			if got.DesiredState != DesiredStateOffline || got.StoppingSince != 1800000000 {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import type { ChatGroup } from "../lib/chatGroups";
 
 export type ChatGroupsError = "load" | "save";
@@ -79,6 +80,7 @@ export function useChatGroups(knownIds: ReadonlySet<string> | null): UseChatGrou
 
   useEffect(() => {
     aliveRef.current = true;
+    const reads = watchFailedReads(() => load());
     const load = () => {
       if (inFlightRef.current) {
         rereadRef.current = true;
@@ -86,8 +88,8 @@ export function useChatGroups(knownIds: ReadonlySet<string> | null): UseChatGrou
       }
       const op = ++opRef.current;
       latestReadRef.current = op;
-      api
-        .getChatGroups()
+      reads
+        .watch(api.getChatGroups())
         .then((list) => {
           if (!aliveRef.current) return;
           loadedRef.current = true;
@@ -110,6 +112,7 @@ export function useChatGroups(knownIds: ReadonlySet<string> | null): UseChatGrou
     });
     return () => {
       aliveRef.current = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);

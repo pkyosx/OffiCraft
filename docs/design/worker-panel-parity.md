@@ -330,7 +330,7 @@ server 在 `desired_state=offline` 時只記下，所以步驟 2 是這次唯一
 
 ### 順帶修掉的一個 mock↔http parity 缺口（讀碼發現，未改）
 
-`mock.ts::listOutsourceWorkers` 的註解寫著「LIVE workers only」，但它**沒有濾掉
+`mock.ts::listMembers` 交出的外包列**沒有濾掉
 `status === "released"`** —— 它只是因為 mock 的釋出是「整列刪掉」才看起來對。真 server 是明確
 `continue` 掉。目前沒有測試靠這個差異（我的 released 測試是直接 inject 一列 released 進去，
 那正好是這個缺口讓它到得了面板），**但這是一個 mock 說得比做得多的地方**，列為 follow-up。

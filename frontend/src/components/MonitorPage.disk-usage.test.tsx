@@ -16,7 +16,6 @@ vi.mock("../api", () => ({
     listMembers: () => Promise.resolve([]),
     listMachines: () => listMachines(),
     getMonitoring: () => getMonitoring(),
-    listOutsourceWorkers: () => Promise.resolve([]),
     listTasks: () => Promise.resolve([]),
     listTaskTypes: () => Promise.resolve([]),
     getServerSettings: () => Promise.resolve({ outsourceMaxParallel: 0 }),

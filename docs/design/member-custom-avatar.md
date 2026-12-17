@@ -29,8 +29,8 @@ presence is `online`; any other presence, or no reported activity, is no state:
 An image load failure continues down the same chain. Avatar images never draw a
 presence dot; `PresenceBadge` / `LifecycleDot` remain the only presence signal.
 Each office chat-area point draws the row a live roster hook already holds
-(`useMembers` / `useOutsourceWorkers` / the per-id worker read, all refetched on
-the `member` SSE topic), through `memberAvatar()` in
+(`useMembers` / `useOutsourceWorkers`, both the shared roster, or the per-id read
+for a released worker), through `memberAvatar()` in
 `frontend/src/lib/avatarKind.ts`, so the picture follows the state without a
 reload. Every other point draws the default image: Monitor, task cards, Lore
 and the collection through `memberDefaultAvatar()` from the same file, while
@@ -39,8 +39,8 @@ task step (`TaskReplyCard.tsx`) are the two exceptions that do not call it:
 they compute the kind themselves and take only `avatarUrl` (an outsource asker
 reads the per-id worker URL), so they never pass a state either. The member
 detail panel is also reachable from Monitor and keeps following the state
-there, since it is one component. `GET /api/members?fields=light` (the Replies
-page roster) leaves `avatar_state_urls` out. The device's Animation setting
+there, since it is one component. `GET /api/members?fields=light` (no console
+page asks for it) leaves `avatar_state_urls` out. The device's Animation setting
 also covers avatars: when it asks for stills, an animated image shows its first
 frame (a failed conversion keeps the animation). The editor is not shown on
 the detail panel itself: clicking the identity card's avatar (staff and

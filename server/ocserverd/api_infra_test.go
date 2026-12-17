@@ -331,26 +331,157 @@ func TestHandleEventsApiEventsGet(t *testing.T) {
 			"runtime":     "",
 			"tokens":      nil,
 		})
-		dashboard.wantFrames(map[string]any{
-			"seq":   2,
-			"topic": "member",
-			"op":    "patch",
-			"data": map[string]any{
-				"entity":  "member",
-				"key":     "owner::kip",
-				"epoch":   2,
-				"deleted": false,
-				"payload": map[string]any{
-					"id":            "kip",
-					"name":          "Kip",
-					"owner_id":      "owner",
-					"status":        "active",
-					"desired_state": "",
+		kipDelta := func(seq int, trigger string) map[string]any {
+			return map[string]any{
+				"seq":   seq,
+				"topic": "member",
+				"op":    "patch",
+				"data": map[string]any{
+					"entity":  "member",
+					"key":     "owner::kip",
+					"epoch":   seq,
+					"deleted": false,
+					"payload": map[string]any{
+						"id":            "kip",
+						"name":          "Kip",
+						"owner_id":      "owner",
+						"status":        "active",
+						"desired_state": "",
+					},
 				},
-			},
-			"ts":      apiAnyNumber,
-			"trigger": "kip",
+				"ts":      apiAnyNumber,
+				"trigger": trigger,
+			}
+		}
+		dashboard.wantFrames(kipDelta(2, "server"), kipDelta(3, "kip"))
+	})
+
+	t.Run("every member's connect, drop, reconnect and takeover each tell the owner's cockpit once and the member nothing", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusActive)
+		reconcileTestPut(t, d, Member{ID: "m-box", Name: "Box", Kind: KindWarden})
+		sessionOnline := func(id string) func() bool {
+			return func() bool { return apiTestSession(t, h, owner, id)["presence"] == "online" }
+		}
+		for _, c := range []struct {
+			id, name, desired string
+			online            func() bool
+		}{
+			{"kip", "Kip", "", sessionOnline("kip")},
+			{"ow-abc123", "Contractor", "", sessionOnline("ow-abc123")},
+			{"m-box", "Box", "", func() bool { return apiTestMachineRow(t, h, owner, "m-box")["online"] == true }},
+		} {
+			dashboard := apiTestListen(t, api, "")
+			told := func(step string, online bool) {
+				t.Helper()
+				dashboard.wantFrames(map[string]any{
+					"seq": apiAnyNumber, "topic": "member", "op": "patch",
+					"data": map[string]any{
+						"entity": "member", "key": "owner::" + c.id, "epoch": apiAnyNumber, "deleted": false,
+						"payload": map[string]any{
+							"id": c.id, "name": c.name, "owner_id": "owner", "status": "active", "desired_state": c.desired,
+						},
+					},
+					"ts": apiAnyNumber, "trigger": "server",
+				})
+				if got := c.online(); got != online {
+					t.Fatalf("%s after the %s reads online=%v, want %v", c.id, step, got, online)
+				}
+			}
+			agent := apiTestAgentToken(t, api, c.id, "")
+
+			stream := apiEventsStream(t, h, agent, "")
+			told("connect", true)
+			stream.stop()
+			told("drop", false)
+			again := apiEventsStream(t, h, agent, "")
+			told("reconnect", true)
+			time.Sleep(2 * ssePoll)
+			again.wantWireFrames()
+			successor := apiEventsStream(t, h, agent, "")
+			<-again.done
+			told("takeover", true)
+			successor.stop()
+			told("last drop", false)
+		}
+	})
+
+	for _, c := range []struct {
+		name string
+		stop func(t *testing.T, h http.Handler, owner, agent string)
+	}{
+		{"reported stopped", func(t *testing.T, h http.Handler, owner, agent string) {
+			if status, data := apiJSON(t, h, "POST", "/api/members/kip/deactivate", owner, ""); status != 200 {
+				t.Fatalf("deactivate: want 200, got %d (%v)", status, data)
+			}
+			if status, data := apiJSON(t, h, "POST", "/api/self/stopped", agent, ""); status != 200 {
+				t.Fatalf("report stopped: want 200, got %d (%v)", status, data)
+			}
+		}},
+		{"was force-stopped", func(t *testing.T, h http.Handler, owner, agent string) {
+			if status, data := apiJSON(t, h, "POST", "/api/members/kip/force-stop", owner, ""); status != 200 {
+				t.Fatalf("force-stop: want 200, got %d (%v)", status, data)
+			}
+		}},
+	} {
+		t.Run("the stream of a member that "+c.name+" ending tells the cockpit, which then reads it stopped", func(t *testing.T) {
+			api, h, _, owner := newAPITestServer(t)
+			agent := apiTestAgentToken(t, api, "kip", "")
+			stream := apiEventsStream(t, h, agent, "")
+			infraTestReportCost(t, h, agent, 4)
+			c.stop(t, h, owner, agent)
+			if row := apiTestSession(t, h, owner, "kip"); row["presence"] != "stopping" {
+				t.Fatalf("premise: the member is still on its stream, presence = %v", row["presence"])
+			}
+			dashboard := apiTestListen(t, api, "")
+
+			stream.stop()
+
+			dashboard.wantFrames(map[string]any{
+				"seq": apiAnyNumber, "topic": "member", "op": "patch",
+				"data": map[string]any{
+					"entity": "member", "key": "owner::kip", "epoch": apiAnyNumber, "deleted": false,
+					"payload": map[string]any{
+						"id": "kip", "name": "Kip", "owner_id": "owner", "status": "active", "desired_state": "offline",
+					},
+				},
+				"ts": apiAnyNumber, "trigger": "server",
+			})
+			if row := apiTestSession(t, h, owner, "kip"); row["presence"] != "stopped" {
+				t.Fatalf("want stopped, got %v", row["presence"])
+			}
 		})
+	}
+
+	t.Run("an edge whose own row write already told the cockpit is not told a second time", func(t *testing.T) {
+		api, h, d, _ := newAPITestServer(t)
+		waking := apiTestAgentToken(t, api, "kip", "")
+		if status, data := apiJSON(t, h, "POST", "/api/self/waking", waking, ""); status != 200 {
+			t.Fatalf("report waking: want 200, got %d (%v)", status, data)
+		}
+		reconcileTestPut(t, d, Member{ID: "m-doomed", Name: "Doomed", Kind: KindWarden, DesiredState: DesiredStateUninstall})
+		doomed := apiEventsStream(t, h, apiTestAgentToken(t, api, "m-doomed", ""), "")
+		dashboard := apiTestListen(t, api, "")
+		only := func(id, desired, trigger string) {
+			t.Helper()
+			dashboard.wantFrames(map[string]any{
+				"seq": apiAnyNumber, "topic": "member", "op": "patch",
+				"data": map[string]any{
+					"entity": "member", "key": "owner::" + id, "epoch": apiAnyNumber, "deleted": false,
+					"payload": map[string]any{
+						"id": id, "name": apiAnyString, "owner_id": "owner", "status": "active", "desired_state": desired,
+					},
+				},
+				"ts": apiAnyNumber, "trigger": trigger,
+			})
+		}
+
+		apiEventsStream(t, h, waking, "")
+		only("kip", "", "kip")
+		apiEventsStream(t, h, apiTestAgentToken(t, api, "mira", ServerSelfHost), "")
+		only("mira", "offline", "mira")
+		doomed.stop()
+		only("m-doomed", "offline", "server")
 	})
 
 	t.Run("a request without a credential is refused 401 before any stream opens", func(t *testing.T) {
@@ -442,9 +573,9 @@ func TestHandleEventsApiEventsGet(t *testing.T) {
 		const ownerBeat = "event: heartbeat\ndata: {}\n\n"
 		const agentBeat = ": heartbeat\n\n"
 
+		agentStream := apiEventsStream(t, h, agent, "")
 		opened := time.Now()
 		ownerStream := apiEventsStream(t, h, owner, "")
-		agentStream := apiEventsStream(t, h, agent, "")
 		beats := func(c *apiEventStream, frame string, n int) time.Time {
 			t.Helper()
 			deadline := time.Now().Add(10 * time.Second)
@@ -755,10 +886,9 @@ func TestOnFirstConnect(t *testing.T) {
 		})
 	})
 
-	t.Run("a member with no waking anchor is anchored without a roster write of any kind", func(t *testing.T) {
+	t.Run("a member with no waking anchor is anchored and nothing else on its row moves", func(t *testing.T) {
 		api, _, d, _ := newAPITestServer(t)
 		before := infraTestMember(t, d, "kip")
-		dashboard := apiTestListen(t, api, "")
 
 		api.onFirstConnect("kip")
 
@@ -770,7 +900,6 @@ func TestOnFirstConnect(t *testing.T) {
 		if !reflect.DeepEqual(after, before) {
 			t.Fatalf("nothing else may move:\n got %+v\nwant %+v", after, before)
 		}
-		dashboard.wantFrames()
 	})
 
 	t.Run("a reconnect mid-session leaves the anchor exactly where the first connect put it", func(t *testing.T) {
@@ -788,17 +917,15 @@ func TestOnFirstConnect(t *testing.T) {
 		}
 	})
 
-	t.Run("a worker's connect fans the presence delta the owner's worker list converges on", func(t *testing.T) {
+	t.Run("a worker's session is anchored on the same edge", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusActive)
-		dashboard := apiTestListen(t, api, "")
 
 		api.onFirstConnect("ow-abc123")
 
 		if got := infraTestMember(t, d, "ow-abc123").SessionBootTS; got <= 0 {
 			t.Fatalf("the worker's session must be anchored, got %v", got)
 		}
-		dashboard.wantFrames(apiTestWorkerDelta(2, "active", "server"))
 	})
 }
 
@@ -1335,27 +1462,18 @@ func TestOnLastDisconnect(t *testing.T) {
 	})
 }
 
-func TestPublishOutsourcePresenceEdge(t *testing.T) {
-	t.Run("a live worker's edge fans the canonical worker delta to the owner cockpit alone", func(t *testing.T) {
-		api, h, d, owner := newAPITestServer(t)
-		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusAssigned)
-		dashboard := apiTestListen(t, api, "")
-		bystander := apiTestListen(t, api, "kip")
-
-		api.publishOutsourcePresenceEdge("ow-abc123")
-
-		dashboard.wantFrames(apiTestWorkerDelta(2, "assigned", "server"))
-		bystander.wantFrames()
-	})
-
-	t.Run("a released worker, a staff id and an id nobody carries are all silent", func(t *testing.T) {
+func TestPublishPresenceEdge(t *testing.T) {
+	t.Run("a removed member, a released worker and an id nobody carries are all silent", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		apiTestWorkerFixture(t, h, d, owner, "ow-abc123", WorkerStatusReleased)
+		if status, data := apiJSON(t, h, "DELETE", "/api/members/kip", owner, ""); status != 200 {
+			t.Fatalf("dismiss: want 200, got %d (%v)", status, data)
+		}
 		dashboard := apiTestListen(t, api, "")
 
-		api.publishOutsourcePresenceEdge("ow-abc123")
-		api.publishOutsourcePresenceEdge("kip")
-		api.publishOutsourcePresenceEdge("ghost")
+		api.publishPresenceEdge("ow-abc123")
+		api.publishPresenceEdge("kip")
+		api.publishPresenceEdge("ghost")
 
 		dashboard.wantFrames()
 	})
@@ -1927,26 +2045,26 @@ func TestHandleResetCostApiMembersMemberIdCostResetPost(t *testing.T) {
 			t.Fatalf("kip's banked cost must be 0 after the reset")
 		}
 		dashboard.wantFrames(map[string]any{
-			"seq":   4,
+			"seq":   5,
 			"topic": "member",
 			"op":    "remove",
 			"data": map[string]any{
 				"entity":  "member",
 				"key":     "owner::kip",
-				"epoch":   4,
+				"epoch":   5,
 				"deleted": true,
 				"payload": nil,
 			},
 			"ts":      apiAnyNumber,
 			"trigger": "owner",
 		}, map[string]any{
-			"seq":   5,
+			"seq":   6,
 			"topic": "monitoring",
 			"op":    "signal",
 			"data": map[string]any{
 				"entity":  "monitoring",
 				"key":     "kip",
-				"epoch":   5,
+				"epoch":   6,
 				"deleted": false,
 				"payload": nil,
 			},

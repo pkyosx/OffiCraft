@@ -37,6 +37,7 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { loadServerSettings, refreshServerSettings } from "./sharedServerSettings";
 
 type SuggestedRepliesBox = "replyCard" | "taskMessage" | "loreMessage" | "chat";
@@ -134,9 +135,10 @@ export function useSuggestedRepliesChat(): string[] {
 
   useEffect(() => {
     let alive = true;
+    const reads = watchFailedReads(() => void land(refreshServerSettings()));
     const land = (read: Promise<unknown>) =>
-      read
-        .then((s) => {
+      reads
+        .land(read, (s) => {
           if (alive) setReplies(listFrom(s, "chat"));
         })
         .catch((e) => {
@@ -152,6 +154,7 @@ export function useSuggestedRepliesChat(): string[] {
     });
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);

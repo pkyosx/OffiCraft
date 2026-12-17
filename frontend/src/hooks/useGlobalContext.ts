@@ -15,9 +15,10 @@
 // server's answer that lands on screen, so the UI never fabricates the
 // is_default flip locally.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GlobalContextView } from "../types";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 interface UseGlobalContext {
   ctx: GlobalContextView | null;
@@ -35,9 +36,8 @@ export function useGlobalContext(): UseGlobalContext {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const refetch = useCallback(async () => {
-    setCtx(await api.getGlobalContext());
-  }, []);
+  const loadRef = useRef<() => Promise<void>>(async () => {});
+  const refetch = useCallback(() => loadRef.current(), []);
 
   const save = useCallback(
     async (text: string) => {
@@ -74,38 +74,31 @@ export function useGlobalContext(): UseGlobalContext {
   useEffect(() => {
     let alive = true;
 
-    api
-      .getGlobalContext()
-      .then((next) => {
-        if (alive) {
-          setCtx(next);
-          setError(false);
-        }
-      })
-      .catch((e) => {
-        console.warn("useGlobalContext: initial load failed", e);
-        if (alive) setError(true);
-      })
-      .finally(() => {
-        if (alive) setLoading(false);
+    const reads = watchFailedReads(() => void load().catch(() => {}));
+    const load = () =>
+      reads.land(api.getGlobalContext(), (next) => {
+        if (!alive) return;
+        setCtx(next);
+        setError(false);
       });
+    loadRef.current = load;
+
+    load().catch((e) => {
+      console.warn("useGlobalContext: initial load failed", e);
+      if (alive) setError(true);
+    }).finally(() => {
+      if (alive) setLoading(false);
+    });
 
     const unsubscribe = api.subscribeEvents((topic) => {
       if (topic.includes("global_context")) {
-        api
-          .getGlobalContext()
-          .then((next) => {
-            if (alive) {
-              setCtx(next);
-              setError(false);
-            }
-          })
-          .catch((e) => console.warn("useGlobalContext: SSE refetch failed", e));
+        load().catch((e) => console.warn("useGlobalContext: SSE refetch failed", e));
       }
     });
 
     return () => {
       alive = false;
+      reads.stop();
       unsubscribe();
     };
   }, []);

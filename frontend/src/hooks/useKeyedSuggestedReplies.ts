@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 export interface UseKeyedSuggestedReplies {
   /** key (a member id, a task type) → its sentences. A key with none is absent. */
@@ -63,6 +64,7 @@ export function useKeyedSuggestedReplies(source: KeyedSuggestedRepliesSource): U
 
   useEffect(() => {
     aliveRef.current = true;
+    const reads = watchFailedReads(() => load());
     const load = () => {
       if (inFlightRef.current) {
         rereadRef.current = true;
@@ -70,7 +72,7 @@ export function useKeyedSuggestedReplies(source: KeyedSuggestedRepliesSource): U
       }
       const op = ++opRef.current;
       latestReadRef.current = op;
-      source.get().then(
+      reads.watch(source.get()).then(
         (next) => {
           if (!aliveRef.current || op !== latestReadRef.current || op < lastWriteRef.current) return;
           ackedRef.current = next;
@@ -92,6 +94,7 @@ export function useKeyedSuggestedReplies(source: KeyedSuggestedRepliesSource): U
     });
     return () => {
       aliveRef.current = false;
+      reads.stop();
       unsubscribe();
     };
   }, [source]);

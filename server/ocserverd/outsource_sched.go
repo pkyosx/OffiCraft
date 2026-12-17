@@ -284,6 +284,7 @@ func (s *apiServer) runOutsourceTick(now float64) {
 			// Online; decideDown collects an offline session). A healthy online worker
 			// with no epoch dispatches nothing.
 			s.reconcileWorkerLiveness(w, now)
+			s.publishWakeExpiry(memberFromWorker(w), now)
 		case WorkerStatusReleased:
 			if w.ReleasedTS > 0 && now-w.ReleasedTS >= workerReclaimGraceSecs &&
 				!s.workerReclaimed[w.ID] {

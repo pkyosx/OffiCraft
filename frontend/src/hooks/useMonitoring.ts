@@ -16,6 +16,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MonitoringView } from "../types";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 
 interface UseMonitoring {
   monitoring: MonitoringView | null;
@@ -69,6 +70,7 @@ export function useMonitoring(opts?: { enabled?: boolean; refreshSeconds?: numbe
         refresh().catch((e) => console.warn("useMonitoring: SSE refetch failed", e));
       }, delay);
     };
+    const reads = watchFailedReads(() => void refresh());
     const refresh = () => {
       if (inFlight) return Promise.resolve();
       timer = null;
@@ -76,7 +78,7 @@ export function useMonitoring(opts?: { enabled?: boolean; refreshSeconds?: numbe
       inFlight = true;
       lastStarted = Date.now();
       const version = ++requestVersion.current;
-      return api.getMonitoring()
+      return reads.watch(api.getMonitoring())
       .then((next) => {
         if (alive && version === requestVersion.current) {
           setMonitoring(next);
@@ -129,6 +131,7 @@ export function useMonitoring(opts?: { enabled?: boolean; refreshSeconds?: numbe
 
     return () => {
       alive = false;
+      reads.stop();
       if (timer) clearTimeout(timer);
       unsubscribe();
     };

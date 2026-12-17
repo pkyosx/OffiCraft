@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n";
 import { api } from "../api";
+import { watchFailedReads } from "../lib/failedReads";
 import { isHttpStatus, serverMessageOf } from "../api/errors";
 import { useEscapeLayer } from "../lib/useEscapeLayer";
 import type { RuntimeLoginRuntime, RuntimeLoginState, RuntimeLoginView } from "../types";
@@ -104,17 +105,23 @@ export function RuntimeLoginDialog({
   }, [machineId, runtime, attempt]);
 
   useEffect(() => {
-    const unsubscribe = api.subscribeEvents((topic) => {
+    const reads = watchFailedReads(() => refetch());
+    const refetch = () => {
       const current = loginRef.current;
-      if (topic !== "runtime_login" || !current) return;
-      api
-        .getRuntimeLogin(machineId, current.loginId)
-        .then((next) => {
+      if (!current) return;
+      reads
+        .land(api.getRuntimeLogin(machineId, current.loginId), (next) => {
           if (loginRef.current?.loginId === next.loginId) setLogin(next);
         })
         .catch((e) => console.warn("RuntimeLoginDialog: refetch failed", e));
+    };
+    const unsubscribe = api.subscribeEvents((topic) => {
+      if (topic === "runtime_login") refetch();
     });
-    return unsubscribe;
+    return () => {
+      reads.stop();
+      unsubscribe();
+    };
   }, [machineId]);
 
   const stillStarting = failure === null && (login === null || login.state === "starting");

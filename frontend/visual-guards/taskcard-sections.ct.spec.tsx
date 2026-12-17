@@ -279,6 +279,11 @@ for (const width of [320, 375, 390, 1440]) {
       await cmp.locator(".task-card__head").first().click();
       await expect(cmp.getByTestId("task-step")).toHaveCount(9);
       await expect(cmp.getByTestId("task-reply-card")).toBeVisible();
+      // FONTS waits for two faces only; the rest (the English titles' Latin
+      // subset among them) start loading at first layout. Measure once they
+      // land, or the steps and the bracket below can be read either side of
+      // the swap.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const g = await stepGeometry(cmp);
       const at = `[${width}px ${language}]`;
 

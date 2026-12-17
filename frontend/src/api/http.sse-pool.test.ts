@@ -19,6 +19,7 @@ class FakeEventSource {
   closed = false;
   onmessage: ((e: MessageEvent) => void) | null = null;
   onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   addEventListener(): void {}
   constructor(url: string) {
     this.url = url;
@@ -31,6 +32,10 @@ class FakeEventSource {
   // connect, again on every transparent auto-reconnect.
   open(): void {
     this.onopen?.();
+  }
+  /** The connection dropped; the browser is retrying it. */
+  drop(): void {
+    this.onerror?.();
   }
   emit(data: unknown): void {
     this.onmessage?.({ data: JSON.stringify(data) } as MessageEvent);
@@ -170,23 +175,24 @@ describe("httpApi · shared SSE downlink (subscribeEvents pool)", () => {
   // T-db62: the stream has NO replay (spec §2.1); a delta emitted during the
   // drop→reconnect gap is lost, so the CLIENT must full-resync on every
   // reconnect (spec §2.2). The bug: no resync → a lone reply-card badge stayed
-  // blank until a manual reload. These pin the resync onto the reconnect event.
-  it("RECONNECT (a second open) fans a full resync — one delta per closed topic — to every subscriber", () => {
+  // blank until a manual reload. The first open resyncs only when a read went out
+  // before it (App.request-budget.test.tsx).
+  it("RECONNECT (a second open) fans a full resync — one delta per closed topic", () => {
     const seen: string[] = [];
     const off = httpApi.subscribeEvents((t) => seen.push(t));
     const es = FakeEventSource.instances[0];
 
-    es.open(); // FIRST connect: hooks already refetched on mount → NO resync
+    es.open();
     expect(seen).toEqual([]);
 
-    es.open(); // RECONNECT: the missed-gap correction fires
+    es.open(); // RECONNECT
     expect(seen).toEqual(CLOSED_TOPICS);
     // reply_card is in the replay — the badge hook (refetch on reply_card) heals.
     expect(seen).toContain("reply_card");
     off();
   });
 
-  it("reconnect resync reaches EVERY subscriber, not just one", () => {
+  it("the resync of a reconnect reaches EVERY subscriber, not just one", () => {
     const a: string[] = [];
     const b: string[] = [];
     const offA = httpApi.subscribeEvents((t) => a.push(t));
@@ -201,14 +207,10 @@ describe("httpApi · shared SSE downlink (subscribeEvents pool)", () => {
     offB();
   });
 
-  // T-b86c: a mobile browser tab sent to the background often PAUSES the
-  // EventSource WITHOUT closing it — no reconnect fires, so `onopen` never
-  // re-runs and the reconnect resync above never happens. Any delta emitted
-  // while backgrounded is gone (spec §2.1 NO replay), so on return to the
-  // foreground every delta-backed view (unread badge, roster, tasks, reply
-  // cards…) is stale until a manual reload — exactly owner's report (手機切走
-  // 再切回, 未讀徽章 stuck). The foreground-restore resync closes that gap by
-  // running the SAME full resync — the whole CLASS, not just the badge.
+  // Deltas emitted while the stream is down are gone (spec §2.1 NO
+  // replay), so returning to a page whose stream has not come back runs the same
+  // full resync. A stream that stayed open but was paused is covered in
+  // http.sse-recover.test.ts.
   function goForeground() {
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -234,15 +236,14 @@ describe("httpApi · shared SSE downlink (subscribeEvents pool)", () => {
     window.dispatchEvent(new Event("focus"));
   }
 
-  it("FOREGROUND RESTORE (visibilitychange → visible, NO reconnect) fans a full resync to every subscriber", () => {
+  it("FOREGROUND RESTORE while the stream is down (visibilitychange → visible, not reopened yet) fans a full resync to every subscriber", () => {
     const a: string[] = [];
     const b: string[] = [];
     const offA = httpApi.subscribeEvents((t) => a.push(t));
     const offB = httpApi.subscribeEvents((t) => b.push(t));
 
-    // Connection stayed OPEN the whole time (mobile paused it, no `open` fired).
-    // MUTANT: drop the visibilitychange listener and both stay []. This is the
-    // whole fix for owner's case — a paused-not-dropped connection self-heals.
+    FakeEventSource.instances[0].drop();
+    // MUTANT: drop the visibilitychange listener and both stay [].
     goForeground();
     expect(a).toEqual(CLOSED_TOPICS);
     expect(b).toEqual(CLOSED_TOPICS);
@@ -250,9 +251,10 @@ describe("httpApi · shared SSE downlink (subscribeEvents pool)", () => {
     offB();
   });
 
-  it("window FOCUS (return via focus, not visibilitychange) ALSO fans a full resync", () => {
+  it("window FOCUS while the stream is down (return via focus, not visibilitychange) ALSO fans a full resync", () => {
     const seen: string[] = [];
     const off = httpApi.subscribeEvents((t) => seen.push(t));
+    FakeEventSource.instances[0].drop();
     // MUTANT: drop the window `focus` listener and this stays [] on browsers
     // that surface the app-return as focus without a visibilitychange.
     fireWindowFocus();
@@ -287,6 +289,7 @@ describe("httpApi · shared SSE downlink (subscribeEvents pool)", () => {
 
     const seen: string[] = [];
     const offB = httpApi.subscribeEvents((t) => seen.push(t));
+    FakeEventSource.instances[1].drop();
     goForeground();
     // exactly ONE fan of the closed topics; a leaked handler would make it ×2.
     expect(seen).toEqual(CLOSED_TOPICS);

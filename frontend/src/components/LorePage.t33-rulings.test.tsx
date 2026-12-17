@@ -8,6 +8,7 @@ import { __resetHashRouteForTests } from "../lib/hashRoute";
 import { LorePage } from "./LorePage";
 import { __resetMock } from "../api/mock";
 import { __resetWorkerCodenameCache } from "../hooks/useWorkerCodenames";
+import { outsourceRow } from "../test/outsourceRow";
 import { openEveryLoreDirGroup } from "../test/loreDirectory";
 import { api } from "../api";
 import type {
@@ -133,13 +134,11 @@ describe("LorePage — 已離開的撰寫人只留名牌，沒有訊息框", () 
     } as OutsourceWorkerView;
   }
 
-  /** The roster the page resolves against. `members` deliberately holds NEITHER
-   * worker: the server drops roster_status='removed' rows from /api/members, so
-   * a departed 外包 is exactly an id that list cannot answer for — which is why
-   * the ow- arm has to decide reachability from the LIVE outsource list. */
+  /** The roster the page resolves against: the server drops
+   * roster_status='removed' rows from it, so a departed 外包 is exactly an id the
+   * list cannot answer for. */
   function stubRoster(live: OutsourceWorkerView[]) {
-    vi.spyOn(api, "listMembers").mockResolvedValue([]);
-    vi.spyOn(api, "listOutsourceWorkers").mockResolvedValue(live);
+    vi.spyOn(api, "listMembers").mockResolvedValue(live.map(outsourceRow));
     // The per-id route DOES serve released rows — that is what still resolves a
     // departed writer's codename (useWorkerCodenames).
     vi.spyOn(api, "getOutsourceWorker").mockImplementation(async (id) => {
@@ -275,10 +274,7 @@ describe("LorePage — 外包條目的適用範圍選單", () => {
     vi.spyOn(api, "listTaskManuals").mockResolvedValue([
       { typeKey: "review-pr", displayName: "PR 審查", purpose: "", fields: [] },
     ] as never);
-    vi.spyOn(api, "listMembers").mockResolvedValue([]);
-    vi.spyOn(api, "listOutsourceWorkers").mockResolvedValue([
-      boundWorker(LIVE, "O-1"),
-    ]);
+    vi.spyOn(api, "listMembers").mockResolvedValue([outsourceRow(boundWorker(LIVE, "O-1"))]);
     vi.spyOn(api, "getOutsourceWorker").mockImplementation(async (id) => {
       if (id === RELEASED) return boundWorker(RELEASED, "O-9");
       return boundWorker(LIVE, "O-1");

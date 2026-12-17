@@ -2220,7 +2220,7 @@ describe("WorkerDetailPanel — reported state vs configured launch intent (T-e1
       expect(await findByTestId("worker-detail-change")).toBeTruthy(),
     );
     expect(setModel).not.toHaveBeenCalled();
-    const workers = await api.listOutsourceWorkers();
+    const workers = (await api.listMembers()).flatMap((m) => m.outsource ?? []);
     const saved = workers.find((w) => w.id === "ow-1")!;
     expect(saved.model).toBe("Opus 4.6");
     expect(saved.effort).toBe("high");
@@ -2354,6 +2354,9 @@ describe("WorkerDetailPanel — pending launch changes (T-7f28)", () => {
     ["online", "warden-mbp5", "warden-mbp5", "Warden · mbp5", null],
     ["waking", "warden-mbp5", "m-server-self", "Warden · mbp5", null],
     ["online", "m-server-self", "m-server-self", "This server", "→ 要換到 Warden · mbp5"],
+    ["online", "a name since changed", "warden-mbp5", "Warden · mbp5", null],
+    ["online", "a machine since removed", "m-removed", "a machine since removed", "→ 要換到 Warden · mbp5"],
+    ["waking", "", "warden-mbp5", "—", null],
   ] as const)(
     "a %s worker pinned to warden-mbp5 (no alias), dispatched to %s, last landed on %s: 機器 reads %s, moving-to hint %s",
     async (presence, runningOn, landedOn, cell, movingTo) => {

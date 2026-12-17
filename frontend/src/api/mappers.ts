@@ -432,6 +432,7 @@ export function toMember(w: WireMember): Member {
     // a defaulted-away wire field reads as 0, never a fabricated count.
     unreadCount: w.unread_count ?? 0,
     activity: toMemberActivity(w.activity),
+    ...(w.kind === "outsource" ? { outsource: toOutsourceWorker(w) } : {}),
   };
 }
 

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"reflect"
 	"testing"
 	"time"
 )
@@ -131,4 +132,87 @@ func lifecycleTickTestQueue(t *testing.T, d *DAL, taskID string) {
 	}); err != nil {
 		t.Fatalf("PutTask: %v", err)
 	}
+}
+
+func TestPublishWakeExpiry(t *testing.T) {
+	deltasOf := func(t *testing.T, dashboard *apiTestListener, id string) int {
+		t.Helper()
+		n := 0
+		for raw := dashboard.l.pop(); raw != nil; raw = dashboard.l.pop() {
+			data, _ := apiDecodeSSEFrame(t, raw)["data"].(map[string]any)
+			if data["key"] == "owner::"+id {
+				n++
+			}
+		}
+		return n
+	}
+
+	t.Run("a worker's wake bounced off a session still alive tells the cockpit once, at the first tick after it stops reading as waking", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		api.noReconcile = true
+		apiTestStoppedWorker(t, api, h, d, owner)
+		apiTestWorkerWantedOnline(t, d, "ow-abc123")
+		t0 := nowSecs()
+		api.runLifecycleTick(t0)
+		apiTestIngest(t, h, apiTestAgentToken(t, api, ServerSelfHost, ServerSelfHost),
+			`{"command_result":{"rpc":"start","member_id":"ow-abc123","ok":false,`+
+				`"reason":"session_already_exists: tmux session \"member-ow-abc123\" is already live","at":"`+
+				time.Now().UTC().Format(time.RFC3339)+`"}}`)
+		dashboard := apiTestListen(t, api, "")
+
+		var told []int
+		for at := 30.0; at <= 210; at += 30 {
+			api.runLifecycleTick(t0 + at)
+			told = append(told, deltasOf(t, dashboard, "ow-abc123"))
+		}
+
+		want := []int{0, 0, 0, 0, 1, 0, 0}
+		if !reflect.DeepEqual(told, want) {
+			t.Fatalf("deltas per 30s tick = %v, want %v", told, want)
+		}
+	})
+
+	t.Run("a worker whose wakes keep failing for the same reason tells the cockpit at each start and each expiry", func(t *testing.T) {
+		api, h, d, owner := newAPITestServer(t)
+		api.noReconcile = true
+		apiTestStoppedWorker(t, api, h, d, owner)
+		apiTestWorkerWantedOnline(t, d, "ow-abc123")
+		dashboard := apiTestListen(t, api, "")
+		t0 := nowSecs()
+
+		var told []int
+		for at := 0.0; at <= 420; at += 30 {
+			api.runLifecycleTick(t0 + at)
+			wsDrainWardenFrames(t, api, ServerSelfHost)
+			wsDrainWardenFrames(t, api, "m-box")
+			told = append(told, deltasOf(t, dashboard, "ow-abc123"))
+		}
+
+		want := []int{1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0}
+		if !reflect.DeepEqual(told, want) {
+			t.Fatalf("deltas per 30s tick = %v, want %v", told, want)
+		}
+	})
+	t.Run("a member whose machine is gone when the station restarts mid-wake tells the cockpit when the wake expires", func(t *testing.T) {
+		api, _, d, _ := newAPITestServer(t)
+		api.noOutsource = true
+		apiTestRunner(t, api, d, DesiredStateOnline)
+		t0 := nowSecs()
+		api.runLifecycleTick(t0)
+		restarted, _, _, _ := apiTestStackOn(t, d, true)
+		restarted.noOutsource = true
+		restarted.runLifecycleTick(t0 + 30)
+		dashboard := apiTestListen(t, restarted, "")
+
+		var told []int
+		for at := 60.0; at <= 210; at += 30 {
+			restarted.runLifecycleTick(t0 + at)
+			told = append(told, deltasOf(t, dashboard, "runner"))
+		}
+
+		want := []int{0, 0, 0, 1, 0, 0}
+		if !reflect.DeepEqual(told, want) {
+			t.Fatalf("deltas per 30s tick = %v, want %v", told, want)
+		}
+	})
 }

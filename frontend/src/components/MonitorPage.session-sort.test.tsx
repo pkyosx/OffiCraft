@@ -21,6 +21,7 @@ import { I18nProvider } from "../i18n";
 import { MonitorPage } from "./MonitorPage";
 import type { Member, MonSessionView } from "../types";
 import type { OutsourceWorkerView } from "../api/adapter";
+import { outsourceRow } from "../test/outsourceRow";
 
 const listMembers = vi.fn(async (): Promise<Member[]> => []);
 const getMonitoring = vi.fn(async () => ({
@@ -28,16 +29,18 @@ const getMonitoring = vi.fn(async () => ({
   sessions: [] as MonSessionView[],
   machines: [],
 }));
-const listOutsourceWorkers = vi.fn(
+const outsourceOnRoster = vi.fn(
   async (): Promise<OutsourceWorkerView[]> => []
 );
 
 vi.mock("../api", () => ({
   api: {
-    listMembers: () => listMembers(),
+    listMembers: async () => [
+      ...(await listMembers()),
+      ...(await outsourceOnRoster()).map(outsourceRow),
+    ],
     listMachines: () => Promise.resolve([]),
     getMonitoring: () => getMonitoring(),
-    listOutsourceWorkers: () => listOutsourceWorkers(),
     listTasks: () => Promise.resolve([]),
     listTaskTypes: () => Promise.resolve([]),
     getServerSettings: () => Promise.resolve({ outsourceMaxParallel: 0 }),
@@ -177,7 +180,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
   beforeEach(() => {
     listMembers.mockResolvedValue([]);
     getMonitoring.mockResolvedValue({ accounts: [], sessions: [], machines: [] });
-    listOutsourceWorkers.mockResolvedValue([]);
+    outsourceOnRoster.mockResolvedValue([]);
     window.location.hash = "";
   });
 
@@ -205,7 +208,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "ow-2" }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ id: "ow-1", codename: "O-7", taskCreatedTs: 2000 }),
       worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 1000 }),
     ]);
@@ -238,7 +241,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "mem-ada", name: "Ada" }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ id: "ow-1", codename: "O-7", taskCreatedTs: 2000 }),
       worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 1000 }),
     ]);
@@ -256,7 +259,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
   it("keeps the worker lane's own 任務建立時間新→舊 order by default", async () => {
     // O-9 has the NEWER bound task, so useOutsourceWorkers puts it first. The
     // merge must not quietly re-order the lane back into fetch order.
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({ id: "ow-1", codename: "O-7", taskCreatedTs: 1000 }),
       worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 5000 }),
     ]);
@@ -277,7 +280,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "ow-1", machine: "alpha" }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([worker({ id: "ow-1" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ id: "ow-1" })]);
     renderMonitor();
 
     await screen.findByText("Eva");
@@ -296,7 +299,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "ow-1", machine: "alpha" }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([worker({ id: "ow-1" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ id: "ow-1" })]);
     renderMonitor();
 
     await screen.findByText("Eva");
@@ -321,7 +324,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "ow-1", machine: "alpha", cost: 1, bankedCost: null }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([worker({ id: "ow-1" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ id: "ow-1" })]);
     renderMonitor();
 
     await screen.findByText("Eva");
@@ -464,7 +467,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
       sessions: [session({ id: "mem-eva", name: "Eva", machine: "beta" })],
     });
     // no ow-1 row in `sessions` ⇒ every telemetry column is a dash
-    listOutsourceWorkers.mockResolvedValue([worker({ id: "ow-1" })]);
+    outsourceOnRoster.mockResolvedValue([worker({ id: "ow-1" })]);
     renderMonitor();
 
     await screen.findByText("Eva");
@@ -602,7 +605,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "mem-kai", name: "Kai" }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({
         runtimeLoginWarnings: [
           { machineId: "m-beta", machineName: "beta", runtime: "claude", pending: false },
@@ -650,7 +653,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "mem-kai", name: "Kai" }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker({
         modelCallWarnings: [
           {
@@ -690,7 +693,7 @@ describe("MonitorPage AI Sessions — column sort", () => {
         session({ id: "ow-2", contextPct: 71, autoCompactWindow: 900_000 }),
       ],
     });
-    listOutsourceWorkers.mockResolvedValue([
+    outsourceOnRoster.mockResolvedValue([
       worker(),
       worker({ id: "ow-2", codename: "O-9", taskCreatedTs: 500 }),
     ]);

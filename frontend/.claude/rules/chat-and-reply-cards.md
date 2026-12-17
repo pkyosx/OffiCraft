@@ -24,11 +24,13 @@ paths:
   - "src/hooks/useChat*"
   - "src/hooks/useReplyCard*"
   # 🔴 THE IDENTITY CACHE IS IN SCOPE (T-196). The 請示卡列表 draws an outsource
-  # asker's 代號, avatar AND current task from `useWorkerCodenames`'s per-id
-  # read — the one read that covers RELEASED workers, which the rule below
-  # depends on. Whoever edits that hook is one of the people the rule is
-  # written for, and could not see it.
+  # asker's 代號, avatar AND current task from the shared roster, and from the
+  # per-id read once the worker is RELEASED, which the rule below depends on.
+  # Whoever edits those files is one of the people the rule is written for, and
+  # could not see it.
   - "src/hooks/useWorkerCodenames*"
+  - "src/hooks/sharedRoster*"
+  - "src/hooks/unlistedMembers*"
   - "visual-guards/reply-card-worker-task*"
   - "visual-guards/stories/ReplyCardWorkerTaskStory*"
   - "src/hooks/useScheduledMessages.ts"
@@ -92,7 +94,7 @@ custom 不讀 hour、minute、day_of_week、day_of_month，也不把自己摘要
 
 ## 聊天與 composer
 
-帶著未讀徽章進房與否，在 render 時同步讀 member.unreadCount 決定（進房後的 mark-read 會把它清成 0）。第一則未讀由**伺服器**回答（`getFirstUnreadChat`＝`GET /api/chat?unread=true&with=<id>&limit=1`：對方送給 owner、在水位之上最舊的一則），房間以它為錨點載入（與跳到原訊息同一條 `loadAround`），divider 顯示在它上方並保留於本 session；查不到、查詢失敗或那一段讀不到就退回最新一頁、落在最底，等最新頁的期間維持轉圈（不先畫「這個範圍還沒有訊息」），那一頁也讀失敗時跟一般 load 失敗一樣記 `loadStale`，下一個聊天事件補抓。⚠️ 錨點還在路上時（帶未讀進房或跳到原訊息），SSE／focus 觸發的 `load()` 會被擋下，但要記 `loadStale`，錨點落地放掉 lease 時補一次 `load()`——錨點那一段是在新訊息到之前讀的，不補的話那一則要等下一個事件才出現。⚠️ 不能從已載入的頁面倒數：未讀超過一頁、或該成員與其他成員的往來塞滿那一頁時，第一則未讀根本不在頁裡，徽章數也可能落後伺服器。標已讀（owner 裁定）：帶未讀進房即以最新一則標已讀，不論未讀多少列、最新一則在不在畫面內，不必捲到底；落點仍停在第一則未讀。跳到原訊息進房不在此列，照舊要捲到底、按回到最新或預覽列才標。watermark 只由明確的 mark-read 推進，listChat 不寫。房內新訊息只有在 owner 不在 near-bottom 時顯示 LINE 式預覽列（寄件者＋一行內容），點擊落在**最新那一則**（T-48 前是落在第一則未見，下面還壓著沒看到的訊息）；落點**不做事後校正**（T-48 owner rc-6c27f486ef9d 具名接受「上方晚載入的內容把目標擠走」，`scrollToLatest` 只捲一次），但那句裁定點名的圖片與請示卡今天都在**來源**擋掉了——縮圖有固定框，請示卡則是**一律先收合成一列**（T-48，owner 2026-09-04 `c-6f054c1cb481`：待回覆的卡也跟已回覆一樣先不展開），那一列要顯示的東西訊息本身就帶著（summary＝訊息正文、狀態＝`reply_card_status` 提示），所以它不撈任何東西、第一幀就是最終高度；被接受的是其餘晚到內容的位移；必須真的捲到底才清除。**最新那一則不在視野內**且**沒有**新訊息時顯示回到最新箭頭，兩者不同時出現（箭頭讓位給預覽列，owner rc-72054864ff88）。⚠️ 判準量的是**最新那一列的底邊**（`lib/scrollToLatest` 的 `isLatestRowInView`），不是「容器捲到底了沒」：`.chat__messages` 是 gap 的 flex 欄且最後一列下面還有零高哨兵，所以容器底部永遠在最新那一列底下一個 gap，用容器問會在最新訊息完整可見時答「不在」（T-48：按了箭頭它不會消失，每一次）。任何把它換回 `scrollHeight - scrollTop - clientHeight <= 某個常數` 的寫法都會把那個 bug 帶回來，而且 gap 一改就沒有人會紅。
+帶著未讀徽章進房與否，在 render 時同步讀 member.unreadCount 決定（進房後的 mark-read 會把它清成 0）。第一則未讀由**伺服器**回答（`getFirstUnreadChat`＝`GET /api/chat?unread=true&with=<id>&limit=1`：對方送給 owner、在水位之上最舊的一則），房間以它為錨點載入（與跳到原訊息同一條 `loadAround`），divider 顯示在它上方並保留於本 session；查不到、查詢失敗或那一段讀不到就退回最新一頁、落在最底，等最新頁的期間維持轉圈（不先畫「這個範圍還沒有訊息」），那一頁也讀失敗時跟一般 load 失敗一樣記 `loadStale`，下一個聊天事件補抓。⚠️ 錨點還在路上時（帶未讀進房或跳到原訊息），SSE 觸發的 `load()` 會被擋下，但要記 `loadStale`，錨點落地放掉 lease 時補一次 `load()`——錨點那一段是在新訊息到之前讀的，不補的話那一則要等下一個事件才出現。⚠️ 不能從已載入的頁面倒數：未讀超過一頁、或該成員與其他成員的往來塞滿那一頁時，第一則未讀根本不在頁裡，徽章數也可能落後伺服器。標已讀（owner 裁定）：帶未讀進房即以最新一則標已讀，不論未讀多少列、最新一則在不在畫面內，不必捲到底；落點仍停在第一則未讀。跳到原訊息進房不在此列，照舊要捲到底、按回到最新或預覽列才標。watermark 只由明確的 mark-read 推進，listChat 不寫。房內新訊息只有在 owner 不在 near-bottom 時顯示 LINE 式預覽列（寄件者＋一行內容），點擊落在**最新那一則**（T-48 前是落在第一則未見，下面還壓著沒看到的訊息）；落點**不做事後校正**（T-48 owner rc-6c27f486ef9d 具名接受「上方晚載入的內容把目標擠走」，`scrollToLatest` 只捲一次），但那句裁定點名的圖片與請示卡今天都在**來源**擋掉了——縮圖有固定框，請示卡則是**一律先收合成一列**（T-48，owner 2026-09-04 `c-6f054c1cb481`：待回覆的卡也跟已回覆一樣先不展開），那一列要顯示的東西訊息本身就帶著（summary＝訊息正文、狀態＝`reply_card_status` 提示），所以它不撈任何東西、第一幀就是最終高度；被接受的是其餘晚到內容的位移；必須真的捲到底才清除。**最新那一則不在視野內**且**沒有**新訊息時顯示回到最新箭頭，兩者不同時出現（箭頭讓位給預覽列，owner rc-72054864ff88）。⚠️ 判準量的是**最新那一列的底邊**（`lib/scrollToLatest` 的 `isLatestRowInView`），不是「容器捲到底了沒」：`.chat__messages` 是 gap 的 flex 欄且最後一列下面還有零高哨兵，所以容器底部永遠在最新那一列底下一個 gap，用容器問會在最新訊息完整可見時答「不在」（T-48：按了箭頭它不會消失，每一次）。任何把它換回 `scrollHeight - scrollTop - clientHeight <= 某個常數` 的寫法都會把那個 bug 帶回來，而且 gap 一改就沒有人會紅。
 
 三個框打到一半的內容都存在 `lib/chatDraftStore.ts`（模組層級記憶體，重新整理就不見，刻意不寫 localStorage），收合、切頁、元件卸載都不會丟：聊天以 peer id 為鍵；請示卡以 `replyCardAnswerDraftKey`／`replyCardReanswerDraftKey` 為鍵（作答與重新決定各一份，三個面共用同一張卡的那一份），存文字、附件與引用的段落；任務卡訊息框以 `taskMessageDraftKey` 為鍵。請示卡與任務卡的框，文字直接讀寫 store（`useDraftText`），不另存一份元件 state：送出途中切頁再回來時，新掛上的框跟著 store 變，看不到、也送不出那段正在送的字。送出跟聊天一樣先清空，失敗的留在 outbox（見下段）；重新決定按「取消」清掉，收合不清，有打字或附件時再展開直接回到重新決定（只按過重新決定、帶著原本引用的那份不算）。附件錯誤訊息：聊天的由 OfficePage 的 `openChatAttachErrorScope` 管，只清聊天對象的；請示卡與任務卡的每個鍵由框自己開 `openDraftAttachErrorScope(key)`，最後一個框離開才清那個鍵，兩邊互不清除。
 
@@ -224,15 +226,17 @@ class 名 `.reply-tag--ai` / `.reply-option--ai` **不要改**:`ReplyCardBody` �
 
 🔴 **抬頭上那一行「這個外包正在做哪張任務」是 WORKER 的，不是卡的**（T-196，owner `rc-dce285c5274c`：「我覺得只在 UI 上補上顯示就好 就像在 chat 那邊 使用者列表上 outsource worker 會顯示他在進行的工作是哪一個」）。它畫在發問者區塊（`PersonBlock`）名字下面那一行（`.reply-card__worker-task`，由 `ReplyCardBody` 的 `replyCardAskerTask` 產生，請示頁與任務步驟裡的卡共用），是同一張任務時（外包的任務＝卡的相關任務）只寫類型、不重複編號與標題，跟辦公室左欄外包列一樣是任務編號 chip＋類型、下一行標題（owner `rc-93fbe612094c` 拿掉「目前任務」），用的是辦公室左欄外包列**自己的兩個元件**：`OutsourceTaskLine`（可點的任務編號 chip → `#tasks/<id>`，加任務類型）與 `CurrentTaskTitle`（真實標題、兩行截斷、hover 全文、沒有任務時的灰字空狀態）。**不要為這一面另寫一份**——那兩個元件的檔頭注解逐字寫著它們存在的理由就是「兩個 surface 不能漂移」，再加一份就是這個 repo 那個「同一件事在外包與正職各寫一份」的缺陷族。
 
-⚠️ **它是唯一不來自輕量列的抬頭內容**，所以上面那句「全部來自輕量列」對它不成立：資料來自 `useWorkerCurrentTasks`，也就是 `useWorkerCodenames` 那份 per-id identity cache（`GET /api/members/{id}`）——**同一支讀取**，代號與頭像本來就走它，不是為了任務多打一支。選它而不選 `useOutsourceWorkers` 清單是因為**清單會跳過已釋出的外包**（`api_members.go` 的列表端明確跳過 `roster_status='removed'`），而這一頁滿是已釋出的開卡人；用清單會讓同一列出現「代號有、任務沒有」的兩套說法。
+⚠️ **它是唯一不來自輕量列的抬頭內容**，所以上面那句「全部來自輕量列」對它不成立：資料來自 `useWorkerCurrentTasks`。在名冊上的外包取共用名冊的那一列；已釋出的不在名冊上（`api_members.go` 的列表端跳過 `roster_status='removed'`），改由 `GET /api/members/{id}` 讀一次。兩條路都要留：這一頁滿是已釋出的開卡人，只用名冊會讓同一列出現「代號有、任務沒有」的兩套說法。
 
-⚠️ **只有這個 accessor 訂 SSE（`task` / `member`），另外兩個不訂，這是刻意的**（T-197 起是 `member`：`outsource_worker` 這個 topic 已從 closed set 移除，聽它等於什麼都聽不到，而且不會有任何錯誤）：代號與頭像開著頁面不會變，當前任務會變，不重讀的話那一行是載入當下的舊事實，而畫面上沒有任何東西講得出來。它**不照 batch 的 ids 收窄**——`task` delta 名的是任務、這份 cache 以 worker 為鍵，拿 worker id 去比會對每一次任務事件答「都不是我的」，那一行就永遠不更新。重讀失敗時**保留上一列**：讀失敗不是任務不見了的證據。`kind === "outsource"` 以外的開卡人這一行**什麼都不畫**（`MemberDTO` 根本沒有任務欄位）；worker id 沒解析出來時**也什麼都不畫**——沉默是誠實的，畫空狀態等於用沒有的證據宣稱「它沒有任務」。
+⚠️ **當前任務跟著名冊更新，`task` 與 `member` 事件都不照 id 收窄**：`task` 事件名的是任務、名冊以成員為鍵，拿成員 id 去比會對每一次任務事件答「都不是我的」，那一行就永遠不更新。一個事件讀一次名冊，不論有幾張卡、幾位外包。**人從名冊消失時要單獨再讀一次**（`unlistedMembers.ts` 的 `followRosterList`）：手上那一列還寫著他當時的任務，讀回來之前先不畫任務、名字照留。`kind === "outsource"` 以外的開卡人這一行**什麼都不畫**；worker id 沒解析出來時**也什麼都不畫**——沉默是誠實的，畫空狀態等於用沒有的證據宣稱「它沒有任務」。
 
 🔴 **這一行只在成員 `status` 是 `assigned` 或 `active` 時才畫 —— 白名單，不是把終態列出來。** 列終態是預測：server 之後多一個終態，它就會以「還活著」的樣子出現在這一面。已釋出（released）的外包因此什麼都不畫，而這一格是獨立審查打穿過的。 釋出只翻 status、**`task_id` 原封不動**（`dal_tasks.go` 的 `ReleaseWorkerByID`），而 per-id 讀取又完整服務已釋出的列——也就是這一頁能解析它們的原因。所以那一列是「它做完的那張票」的真實紀錄，同時是「它現在在做什麼」的假話，照畫會配一顆活的可點 chip。左欄不會犯這個錯，因為**清單端點直接跳過已釋出的**；這一面沒有那道過濾，就得自己讀 `status`。**不要改成顯示「已釋出」**：那句話已經有家（聊天室橫幅），i18n 檔自己的註解明令不要複製第二份。
 
 ⚠️ **沒有任務時，整條 `OutsourceTaskLine` 不畫，只留空狀態那一行；判準是 `taskNo` 不是 `taskId`。** server 無條件寫 `task_id`，但 `task_no`／`task_title`／`task_type_*` 只有在它解析得到那張票時才填，所以拿 `taskId` 當判準會讓「票解析不到」那條路原地復活同一個矛盾。 那個元件的 type 欄位是**無條件**渲染的，全空時 fallback 成 `自由代辦`——在左欄為真（列出來的外包一定有票，那句話的意思是「這張票沒有類型」），在這一面是假的，會變成同一列同時說「自由代辦」和「無當前任務」。第一版的測試 fixture 剛好留著 `taskTypeName`（一個 server 產不出來的狀態），把這個洞蓋住了。
 
-⚠️ **SSE 重讀是「合併成一輪補跑」，不是「丟掉」。** 一輪還在飛的時候又來一批 delta，那一輪的請求是在 delta **之前**送出的，帶不回它報的改變；只讓那一輪跑完就等於把新狀態丟掉，要等下一批**不相干的** delta 才會修正 —— 而安靜的工作室裡，螢幕上那個外包被釋出很可能就是那一小時的最後一個事件，「下一批」等於沒有。所以被超車的那一輪結束後再跑一次，就一次。
+⚠️ **名冊重讀是「合併成一輪補跑」，不是「丟掉」**（`lib/freshRead.ts`）。一輪還在飛的時候又來事件，那一輪的請求是在事件**之前**送出的，帶不回它報的改變；只讓那一輪跑完就等於把新狀態丟掉，而安靜的工作室裡，外包被釋出很可能就是那一小時的最後一個事件。所以那一輪結束後再跑一次，就一次。
+
+⚠️ **`task` 事件只在點名了某張持有的卡的任務時才重讀請示卡清單**（`useReplyCards` 的 `changesNoCard`）：卡的任務在開卡時就定了，其他任務的變更動不到任何一列。清單正在讀、上一次讀取失敗、或事件沒點名任務時，手上的清單不能拿來判斷，一律重讀。
 
 釘住的是 `RepliesPage.worker-task.test.tsx`、`useWorkerCodenames.test.ts` 與 `visual-guards/reply-card-worker-task.ct.spec.tsx`（截斷與 hover 全文只有真瀏覽器量得到；那支 spec 的檔頭記了哪兩顆 mutant 會紅、以及哪一顆**不會**）。
 

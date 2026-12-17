@@ -1668,8 +1668,8 @@ const mockDocs: DocView[] = [
 // the page's list hook) that reconcile on the "reply_card" topic — without a
 // local fan-out the badge would go stale the moment the page answers a card
 // in mock mode (the http adapter gets this for free from the server's SSE).
-// Scope: mutations whose mounted hooks reconcile from SSE (reply cards, tasks,
-// outsource workers, and member avatars) emit the matching production topic.
+// Scope: mutations whose mounted hooks reconcile from SSE (reply cards, tasks and
+// the roster) emit the matching production topic.
 // The mock deliberately passes NO SseDelta (the second argument stays absent):
 // it has no wire frame to project, and an absent delta is the honest "something
 // in this topic changed, refetch the lot" — the mock's behaviour is unchanged by
@@ -2669,6 +2669,36 @@ function mapWithExtras(w: WireMember): Member {
   return toMember(w);
 }
 
+/** An outsource row among the wire fixtures is bound to no task here, so it stays
+ * off the 外包 surfaces; those show `outsourceWorkers`. */
+function fixtureRosterRow(w: WireMember): Member {
+  const { outsource: _unbound, ...row } = mapWithExtras({
+    ...w,
+    unread_count: unreadCountOf(w.id),
+  });
+  return row;
+}
+
+/** The server lists an outsource member with the same row as everyone else. */
+function rosterRowOfWorker(w: OutsourceWorkerView): Member {
+  const unreadCount = unreadCountOf(w.id);
+  return {
+    ...toMember({
+      ...structuredClone(MOCK_WIRE_MEMBERS[1]),
+      id: w.id,
+      kind: "outsource",
+      name: w.codename,
+      role_key: "",
+      role_name: "",
+      avatar_url: w.avatarUrl ?? "",
+      avatar_state_urls: { idle: "", waiting: "", busy: "", ...w.avatarStateUrls },
+      presence: w.presence ?? "offline",
+      unread_count: unreadCount,
+    }),
+    outsource: { ...withWorkerTaskJoin(structuredClone(w)), unreadCount },
+  };
+}
+
 /** 加速停止 stamps the SAME two-armed clock on a member and on an outsource
  * worker, so the two mocks must not drift apart either — server-side both DTOs
  * now read the ONE `winddownDeadlineOf` (T-14 item 3), and before that fix the
@@ -3638,24 +3668,22 @@ function revokeBlobUrl(url: string | undefined): void {
 }
 
 const mockApiImpl = {
-  async listMembers(_opts?: { light?: boolean }): Promise<Member[]> {
+  async listMembers(): Promise<Member[]> {
     // Mirror the backend roster: dismissed (status="removed") rows are excluded.
     // `unread_count` is COMPUTED live per member (the same watermark-inverse
     // rule as handle_list_members), overriding the fixture's static 0 — so the
     // mock and http adapters agree by construction.
-    //
-    // The `light` flag (T-cf91) is a SERVER-SIDE payload/CPU optimisation
-    // (honest-empty presence/unread); the mock has no such cost, so it returns
-    // the same full view either way — a light response is a SUBSET of these
-    // fields and the only light consumer (請示卡頁) reads just name/role, so
-    // the extra fields are harmless. The behavioural half of T-cf91 (a light
-    // hook not refetching on chat) lives in the hook, not here.
-    return wireMembers
-      .filter((m) => m.roster_status !== "removed")
-      .map((m) => mapWithExtras({ ...m, unread_count: unreadCountOf(m.id) }));
+    return [
+      ...wireMembers
+        .filter((m) => m.roster_status !== "removed")
+        .map((m) => fixtureRosterRow(m)),
+      ...outsourceWorkers.map(rosterRowOfWorker),
+    ];
   },
 
   async getMember(id: string): Promise<Member> {
+    const worker = outsourceWorkers.find((x) => x.id === id);
+    if (worker) return rosterRowOfWorker(worker);
     const w = findWire(id);
     if (!isReadableByMemberId(w)) {
       throw new Error(`mock: member removed: ${id}`);
@@ -3664,7 +3692,7 @@ const mockApiImpl = {
     // single-member handler runs the same `unreadCountsForRequest` as the list
     // (T-8115 review). Serving the static fixture value instead would make the
     // mock DISAGREE with the server, which is what let a badge regression ship.
-    return mapWithExtras({ ...w, unread_count: unreadCountOf(id) });
+    return fixtureRosterRow(w);
   },
 
   async updateMemberAvatar(
@@ -6089,17 +6117,6 @@ const mockApiImpl = {
       replyCardId: null,
       taskId: t.id,
     });
-  },
-
-  async listOutsourceWorkers(): Promise<OutsourceWorkerView[]> {
-    // LIVE workers only (a terminate releases + drops the bound worker above).
-    // unreadCount is computed LIVE with the same watermark-inverse rule the
-    // roster's unread_count uses (http parity: the server injects it on the
-    // wire DTO) — tests inject a worker→owner message via __injectMockChat.
-    return structuredClone(outsourceWorkers).map((w) => ({
-      ...withWorkerTaskJoin(w),
-      unreadCount: unreadCountOf(w.id),
-    }));
   },
 
   async getOutsourceWorker(id: string): Promise<OutsourceWorkerView> {
@@ -9256,6 +9273,34 @@ const mockApiImpl = {
   },
 };
 
+// The server publishes `member` for every roster write; the pages keep one copy of
+// the roster and re-read it only when told.
+for (const write of [
+  "activateMember",
+  "relocateMember",
+  "deactivateMember",
+  "forceStopMember",
+  "acceleratedStopMember",
+  "dismissMember",
+  "patchMember",
+  "refocusMember",
+  "markTaskDone",
+  "forceTaskDone",
+  "onboardMachine",
+  "deleteMachine",
+  "uninstallMachine",
+  "teardownOnServer",
+  "saveRole",
+  "createRole",
+] as const) {
+  const run = mockApiImpl[write] as (...args: unknown[]) => Promise<unknown>;
+  (mockApiImpl as Record<string, unknown>)[write] = async (...args: unknown[]) => {
+    const receipt = await run(...args);
+    emitTopic("member");
+    return receipt;
+  };
+}
+
 export const mockApi: Api = mockApiImpl;
 
 // Reset hook for tests / hot-reload determinism (not used by the UI).
@@ -9571,6 +9616,7 @@ export function __setMockMemberOnline(id: string, online: boolean): void {
   const w = wireMembers.find((m) => m.id === id);
   if (!w) throw new Error(`mock: no member ${id}`);
   w.presence = online ? "online" : "offline";
+  emitTopic("member");
 }
 
 // Test-only hook: change a mock member the way a member SSE delta would, and

@@ -1,3 +1,5 @@
+import type { OutsourceWorkerView } from "./api/adapter";
+
 export type MemberStatus = "offline" | "waking" | "online";
 
 /**
@@ -246,6 +248,10 @@ export interface Member {
   /** null = presence is neither online nor stopping, or the session has not
    * reported yet. Optional so hand-built fixtures stay valid. */
   activity?: MemberActivity | null;
+
+  /** The same wire row as the 外包 surfaces read it; present only on an
+   * outsource member. */
+  outsource?: OutsourceWorkerView;
 }
 
 /**

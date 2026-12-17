@@ -133,9 +133,6 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		}
 		if memberID != "" && last {
 			s.onLastDisconnect(memberID)
-			// Consume a warden's uninstall intent now, before any re-install could
-			// reconnect into a standing kill order.
-			s.consumeUninstallOnDisconnect(memberID)
 		}
 	}()
 	// After Connect, so a stream that passed the gate just before enforce mode cut
@@ -158,7 +155,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 	if memberID != "" {
 		fmt.Fprintf(os.Stderr, "[sse] attach member=%s gen=%d machine=%s\n",
 			memberID, listener.Gen, machineID)
-		s.onFirstConnect(memberID)
+		published := s.onFirstConnect(memberID)
 		// Token-key observation is recorded HERE, not at the auth gate: a renewing
 		// warden presents its candidate credential to gated routes before writing it
 		// to disk (cli/ocwarden/renewapply.go), so only this stream proves which key
@@ -169,7 +166,10 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 		// Moved above Connect, the renew-summons tests go red (two of them report
 		// PREMISE FAILED, pointing at their setup rather than at this ordering).
 		s.noteTokenKeyObservation(claimsFromContext(r.Context()), verifyingKeyFromContext(r.Context()))
-		s.stampLandedMachine(memberID, machineID)
+		published = s.stampLandedMachine(memberID, machineID) || published
+		if !published {
+			s.publishPresenceEdge(memberID)
+		}
 		// After Connect, so the cross-machine sweep never leaves a zero-live-session
 		// window.
 		s.identitySweepOnConnect(memberID, machineID)
@@ -397,12 +397,12 @@ func (s *apiServer) sseStopGateRefusal(memberID string, credentialIat float64) s
 	return ""
 }
 
-func (s *apiServer) onFirstConnect(memberID string) {
+// onFirstConnect answers whether it published a member delta.
+func (s *apiServer) onFirstConnect(memberID string) (published bool) {
 	// Whatever the desired state: the ticks only sample desired-offline subjects, so
 	// an anchor surviving a 喚醒 + reconnect would make the next stop's first offline
 	// sample read as already past the confirm window, and collect it on the spot.
 	s.offlineConfirmSince.Delete(memberID)
-	s.publishOutsourcePresenceEdge(memberID)
 	var cleared *Member
 	if err := s.dal.inTx(func(tx *writeTx) error {
 		m, err := getMemberOn(tx, memberID)
@@ -417,8 +417,10 @@ func (s *apiServer) onFirstConnect(memberID string) {
 		fmt.Fprintf(os.Stderr, "[sse] first-connect waking clear failed for %q: %v\n", memberID, err)
 	} else if cleared != nil {
 		s.publishMemberPatch(*cleared, memberID)
+		published = true
 	}
 	s.anchorSessionBoot(memberID)
+	return published
 }
 
 // anchorSessionBoot keeps the gauge's boot_ts in agreement with the durable
@@ -494,16 +496,18 @@ func (s *apiServer) anchorSessionBoot(memberID string) {
 // identitySweepOnConnect uses): without it a residual ocagent on an old host
 // would durably overwrite last_machine_id and the next rebirth would follow the
 // ghost.
-func (s *apiServer) stampLandedMachine(memberID, machineID string) {
+//
+// It answers whether it published a member delta.
+func (s *apiServer) stampLandedMachine(memberID, machineID string) bool {
 	if machineID == "" {
-		return
+		return false
 	}
 	m, err := s.dal.GetMember(memberID)
 	if err != nil || m == nil || m.LastMachineID == machineID {
-		return
+		return false
 	}
 	if !s.connectionIsTheGenuineArticle(*m, machineID) {
-		return
+		return false
 	}
 	// The genuine-article check takes outsourceMu, so it runs on the read above;
 	// the stamp lands on the row as it is, and only while the pin it was judged
@@ -521,9 +525,13 @@ func (s *apiServer) stampLandedMachine(memberID, machineID string) {
 		return writeMemberOn(tx, before, *cur)
 	}); err != nil {
 		fmt.Fprintf(os.Stderr, "[sse] landed-machine stamp failed for %q: %v\n", memberID, err)
-	} else if stamped != nil {
-		s.publishMemberPatch(*stamped, memberID)
+		return false
 	}
+	if stamped == nil {
+		return false
+	}
+	s.publishMemberPatch(*stamped, memberID)
+	return true
 }
 
 // clearSessionBootTS drops session-scoped state at a STOP boundary, so the next
@@ -711,19 +719,24 @@ func (s *apiServer) restoreRefusedStartAnchor(id, rpc string, ok *bool, reason s
 }
 
 func (s *apiServer) onLastDisconnect(memberID string) {
-	s.bankLiveCost(memberID)
-	s.publishOutsourcePresenceEdge(memberID)
+	published := s.bankLiveCost(memberID)
+	// Consume a warden's uninstall intent now, before any re-install could
+	// reconnect into a standing kill order.
+	published = s.consumeUninstallOnDisconnect(memberID) || published
+	if !published {
+		s.publishPresenceEdge(memberID)
+	}
 }
 
-// publishOutsourcePresenceEdge: presence lives only in the Hub, so no durable
-// write accompanies a connect/disconnect; the member delta is the owner
-// cockpit's invalidation signal.
-func (s *apiServer) publishOutsourcePresenceEdge(memberID string) {
-	worker, err := s.dal.GetOutsourceWorker(memberID)
-	if err != nil || worker == nil || worker.Status == WorkerStatusReleased {
+// publishPresenceEdge: presence lives only in the Hub, so no durable write
+// accompanies a connect/disconnect. Owner-only: a delta naming the member on its
+// own stream would wake the agent and spend model usage.
+func (s *apiServer) publishPresenceEdge(memberID string) {
+	m, err := s.dal.GetMember(memberID)
+	if err != nil || m == nil || m.RosterStatus == RosterStatusRemoved {
 		return
 	}
-	s.publishOutsourceWorker(*worker, triggerServer)
+	s.publishMemberOwnerOnly(*m, triggerServer)
 }
 
 // costIatKey is the iat of the credential that reported the live "cost". A new
@@ -782,20 +795,21 @@ func (s *apiServer) bankAllLiveCosts() {
 // bankLiveCost folds the part of an actor's live telemetry cost its session has
 // not banked yet into banked_cost. It pops BEFORE the write on purpose:
 // exactly-once banking on an edge that is not retried (a failed write only
-// logs). An id without a readable roster row keeps its live figure.
-func (s *apiServer) bankLiveCost(actorID string) { s.bankLiveCostTo(actorID, false) }
+// logs). An id without a readable roster row keeps its live figure. It answers
+// whether it published a member delta.
+func (s *apiServer) bankLiveCost(actorID string) bool { return s.bankLiveCostTo(actorID, false) }
 
 // bankLiveCostTo with newSession also moves the session baseline to zero in the
 // same write.
-func (s *apiServer) bankLiveCostTo(actorID string, newSession bool) {
+func (s *apiServer) bankLiveCostTo(actorID string, newSession bool) bool {
 	entry := s.telemetry.Get(actorID)
 	cost, live := entry["cost"].(float64)
 	if !live && !newSession {
-		return
+		return false
 	}
 	m, err := s.dal.GetMember(actorID)
 	if err != nil || m == nil {
-		return
+		return false
 	}
 	delta, baseline := 0.0, m.SessionCostBanked
 	if live {
@@ -810,7 +824,7 @@ func (s *apiServer) bankLiveCostTo(actorID string, newSession bool) {
 	if delta != 0 || baseline != m.SessionCostBanked {
 		if err := s.dal.AddMemberBankedCost(actorID, delta, baseline); err != nil {
 			fmt.Fprintf(os.Stderr, "[bank] cost bank failed for %q: %v\n", actorID, err)
-			return
+			return false
 		}
 	}
 	if live && m.Kind != KindOutsource {
@@ -818,7 +832,9 @@ func (s *apiServer) bankLiveCostTo(actorID string, newSession bool) {
 		// self, and this fold runs on the last-disconnect edge.
 		m.BankedCost += delta
 		s.publishMemberPatch(*m, actorID)
+		return true
 	}
+	return false
 }
 
 // dropLiveCost removes the live telemetry cost and reports what it removed.

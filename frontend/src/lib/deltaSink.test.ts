@@ -107,6 +107,7 @@ describe("narrowToHeld", () => {
     ids: new Set(d.flatMap((x) => x.ids)),
     deltas: d,
     unnamed,
+    resync: false,
   });
 
   it("returns null for an unnamed batch — only a full refetch answers it", () => {
