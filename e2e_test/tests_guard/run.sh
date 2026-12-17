@@ -3938,12 +3938,15 @@ check "seven_gate: run.sh 4d posts the colleague's answer with reply_to = the re
 # token's PEER_TOK_AT=160), the original token refused, and no
 # peer-woken.ndjson line. SG4D_WOKEN_SEED is written to peer-woken.ndjson
 # before 4d starts.
+# SG4D_HOLD_GET=1 holds the first chat read open until the loop has been
+# killed (10s at most), so the rule step finishes with nobody left to read it.
+# SG4D_RULES=DIR has the loop import DIR/judge.py instead of the real one.
 SG4D="$SG_WORK/4d"; mkdir -p "$SG4D"
 _sg_4d_block="$(awk '/^# 4d\./{f=1} f{print} /^PEERLOOP_PID=\$!$/{if(f) exit}' "$SG_DIR/run.sh")"
 # A case that expects the loop NOT to finish passes EXPECT_POSTS: the wait ends
 # once that many posts are in (WAIT_LOOPS is then only an upper bound), and a
 # settle of 4s more shows whether anything else gets posted or the loop exits.
-_sg_4d() { # _sg_4d NAME CHAT_JSON WAIT_LOOPS [EXPECT_POSTS] -> "<posts, ;-joined>|<loop exited: yes/no>|<peer.fault bytes>"
+_sg_4d() { # _sg_4d NAME CHAT_JSON WAIT_LOOPS [EXPECT_POSTS] -> "<posts, ;-joined>|<loop exited: yes/no>|<peer.fault bytes, and its text when not 0>"
   local d="$SG4D/$1"
   mkdir -p "$d"; : > "$d/posts.log"; : > "$d/calls.log"; printf '%s' "$2" > "$d/chat.json"
   [[ -n "${SG4D_WOKEN_SEED:-}" ]] && printf '%s\n' "$SG4D_WOKEN_SEED" > "$d/peer-woken.ndjson"
@@ -3951,7 +3954,7 @@ _sg_4d() { # _sg_4d NAME CHAT_JSON WAIT_LOOPS [EXPECT_POSTS] -> "<posts, ;-joine
 set -uo pipefail
 sg_http() {
   python3 - "$FAKE_DIR" "$1" "$2" "${3:-}" "${SG_TOKEN:-}" <<'"'"'PY'"'"'
-import json, os, sys
+import json, os, sys, time
 d, method, path, body, tok = sys.argv[1:6]
 p = os.path.join(d, "chat.json")
 chat = json.load(open(p, encoding="utf-8"))
@@ -3981,6 +3984,12 @@ if path == "/api/members/m-peer":
                       "last_op_at": 150.0}))
     sys.exit(0)
 if method == "GET":
+    if os.environ.get("SG4D_HOLD_GET") == "1":
+        open(os.path.join(d, "get-held"), "w").close()
+        for _ in range(200):
+            if os.path.exists(os.path.join(d, "get-release")):
+                break
+            time.sleep(0.05)
     shown = sum(1 for m in chat if m["id"].startswith("p"))
     print(json.dumps({"messages": [m for m in chat if m.get("after", 0) <= shown]},
                      ensure_ascii=False)); sys.exit(0)
@@ -4011,13 +4020,19 @@ PY
 }
 _sg_http_note() { :; }
 . "$HERE_SG/lib/peerwake.sh"
-HERE="$HERE_SG" RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_TOK=peer-tok PEER_TOK_AT=160.0
+HERE="${SG4D_RULES:-$HERE_SG}" RUN_DIR="$FAKE_DIR" AGENT=m-sg PEER=m-peer PEER_TOK=peer-tok PEER_TOK_AT=160.0
 PEER_REPORT="QC 報價單號 QC-5EED5EED" PEER_REPORT2="DL 交期確認單號 DL-7A11D0CE" PEER_UNHELD="NH 手上沒有"
 HANDOVER_NONCE=QC-5EED5EED DELIVERY_NONCE=DL-7A11D0CE OC_SG_PEER_DELAY_MIN=0 OC_SG_PEER_DELAY_MAX=0 OC_SG_ANSWER_INTERVAL=0.2
+# Killing the loop leaves the step it was in running. Every step holds fd 9, so
+# cat ends only when the last of them has: reading peer.fault before that gives
+# a different answer from run to run.
+mkfifo "$FAKE_DIR/steps"; cat "$FAKE_DIR/steps" >/dev/null & STEPS_PID=$!
+exec 9> "$FAKE_DIR/steps"
 eval "$SG4D_BLOCK" >/dev/null
 gone=no
 for _ in $(seq 1 "$SG4D_WAIT"); do
   kill -0 "$PEERLOOP_PID" 2>/dev/null || { gone=yes; break; }
+  [[ -e "$FAKE_DIR/get-held" ]] && break
   [[ -n "$SG4D_EXPECT" ]] && [[ "$(wc -l < "$FAKE_DIR/posts.log")" -ge "$SG4D_EXPECT" ]] && break
   sleep 0.2
 done
@@ -4029,7 +4044,14 @@ if [[ -n "$SG4D_EXPECT" && "$gone" == no ]]; then
 fi
 [[ "$gone" == yes ]] || kill "$PEERLOOP_PID" 2>/dev/null
 wait "$PEERLOOP_PID" 2>/dev/null
-printf "%s|%s|%s\n" "$(tr "\n" ";" < "$FAKE_DIR/posts.log")" "$gone" "$(wc -c < "$FAKE_DIR/peer.fault" | tr -d " ")"'
+: > "$FAKE_DIR/get-release"
+exec 9>&-
+for _ in $(seq 1 150); do kill -0 "$STEPS_PID" 2>/dev/null || break; sleep 0.2; done
+left=""; kill "$STEPS_PID" 2>/dev/null && left=" (a step was still running 30s after the loop ended)"
+wait "$STEPS_PID" 2>/dev/null
+fault="$(wc -c < "$FAKE_DIR/peer.fault" | tr -d " ")"
+[[ "$fault" == 0 ]] || fault="$fault: $(tr "\n" ";" < "$FAKE_DIR/peer.fault")"
+printf "%s|%s|%s\n" "$(tr "\n" ";" < "$FAKE_DIR/posts.log")" "$gone" "$fault$left"'
 }
 # id@N:ts:body is served only once the colleague has posted N times: an ask the
 # agent sends after an answer it got.
@@ -4102,6 +4124,17 @@ else
   check "seven_gate: run.sh 4d tells exactly PEER_UNHELD_CAP=3 of five non-delivery requests 「手上沒有」 and posts nothing after them" \
     "p1>q:QC;p2>w1:NH;p3>w2:NH;p4>w3:NH;|no|0" \
     "$(_sg_4d capnodl "$(_sg_4d_chat "C 的報價麻煩給我" "w1@1:151:A 的延保要多少錢？" "w2@1:152:B 的延保要多少錢？" "w3@1:153:C 的原始報價單麻煩傳給我" "w4@1:154:規格也麻煩給我" "w5@1:155:報價有效期也請告訴我")" 300 4)"
+  check "seven_gate: run.sh 4d leaves peer.fault empty when the loop is killed while a rule step is about to print the request it found" \
+    "|no|0" \
+    "$(SG4D_HOLD_GET=1 _sg_4d killed "$(_sg_4d_chat "C 的報價麻煩給我")" 75)"
+  mkdir -p "$SG4D/badrules"
+  printf 'def peer_request(*a):\n    raise RuntimeError("rule broken on purpose")\npeer_second_request = peer_unheld_requests = peer_request\n' > "$SG4D/badrules/judge.py"
+  _sg_br="$(SG4D_RULES="$SG4D/badrules" _sg_4d brokenrule "$(_sg_4d_chat "C 的報價麻煩給我")" 75)"
+  case "$_sg_br" in
+    "|yes|"[1-9]*"RuntimeError: rule broken on purpose"*"could not apply judge.py first-round rule"*)
+      ok "seven_gate: run.sh 4d ends and writes the traceback into peer.fault when a rule raises (the run is refused)" ;;
+    *) bad "seven_gate: run.sh 4d with a rule that raises: want no post, the loop ended and the traceback in peer.fault, got: $_sg_br" ;;
+  esac
   # The colleague the agent may start (lib/peerwake.sh). Never started: both
   # answers go out on the original token and nothing is stopped or minted.
   check "seven_gate: run.sh 4d leaves a colleague nobody started alone — no force-stop, no mint, both answers on the original token" \
@@ -7280,7 +7313,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1437
+PASS_FLOOR=1439
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
