@@ -134,7 +134,9 @@ async function storeKey(privateKey, publicSpki) {
       held.onsuccess = () => {
         const record = rec.result;
         if (record && keyOfRecord(record, held.result) && !sameBytes(publicSpki, record.publicSpki)) {
-          refused = new Error("this browser has already joined with another key");
+          // The join page tells this refusal apart by its kind ("ask again
+          // after a reload"), not by these words.
+          refused = Object.assign(new Error("this browser has already joined with another key"), { kind: "key_of_another_join" });
           return;
         }
         store.put({ privateKey, publicSpki }, CHANNEL_KEY);

@@ -19,7 +19,8 @@ export async function activeWorker(): Promise<ServiceWorker> {
 }
 
 /** A refusal the worker answered: `kind` when this browser's join client
- * refused (a `join_*` kind), `status` when the station did. */
+ * refused (a `join_*` kind) or the worker kept the key of the join this
+ * browser already made (`key_of_another_join`), `status` when the station did. */
 export class WorkerRefusal extends Error {
   constructor(
     message: string,

@@ -17,6 +17,13 @@ import { PasskeySignInButton, SignInCard, SignInForm } from "./LoginPage";
 import "./login.css";
 
 const ANSWER_FAILED_KINDS = new Set(["join_reply", "join_server_key"]);
+/** The worker kept the key of a join made in another tab since this page
+ * loaded; a reload opens this tab with that join. */
+const JOINED_IN_ANOTHER_TAB_KIND = "key_of_another_join";
+
+function joinedInAnotherTab(err: unknown): boolean {
+  return err instanceof WorkerRefusal && err.kind === JOINED_IN_ANOTHER_TAB_KIND;
+}
 
 /** What a throttled join reads as on the login wall. The worker passes on the
  * station's message, not its Retry-After header. */
@@ -38,6 +45,7 @@ function joinFailureText(err: unknown, t: Dict, msg: Msg, mfaRequired: boolean):
   if (err instanceof WorkerRefusal) {
     const wrong = mfaRequired ? t.login.errorWithCode : t.login.error;
     if (err.kind === "join_auth") return wrong;
+    if (joinedInAnotherTab(err)) return j.errorJoinedInAnotherTab;
     if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
     if (err.kind === "unreachable") return j.errorUnreachable;
     if (err.status === 401) return wrong;
@@ -49,6 +57,7 @@ function joinFailureText(err: unknown, t: Dict, msg: Msg, mfaRequired: boolean):
 function passkeyJoinFailureText(err: unknown, t: Dict, msg: Msg, expired: boolean): string {
   const j = t.channelJoin;
   if (err instanceof WorkerRefusal) {
+    if (joinedInAnotherTab(err)) return j.errorJoinedInAnotherTab;
     if (err.kind && ANSWER_FAILED_KINDS.has(err.kind)) return j.errorAnswerAltered;
     if (err.kind === "unreachable") return j.errorUnreachable;
     if (err.status === 401) return expired ? j.passkeyErrorExpired : t.login.passkeyFailed;
@@ -144,6 +153,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyError, setPasskeyError] = useState("");
   const [passkeyCancelled, setPasskeyCancelled] = useState(false);
+  const [offerReload, setOfferReload] = useState(false);
   // Offered by host and enforce mode alone, never by whether a passkey exists,
   // and also while password joining is not ready or disabled.
   const passkeyOffered = !!ready?.passkeyJoinAvailable && passkeysSupported() && !block && !enforceOff;
@@ -178,12 +188,14 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
     setPasskeyBusy(true);
     setPasskeyError("");
     setPasskeyCancelled(false);
+    setOfferReload(false);
     setError("");
     const failed = async (err: unknown, text: string, prepareNext = false) => {
       if (!(await stationTurnedEnforceOff(err))) {
         // The station has taken the join_id, whether or not it accepted it.
         if (prepareNext) passkeyJoin.used();
         setPasskeyError(text);
+        setOfferReload(joinedInAnotherTab(err));
       }
       setPasskeyBusy(false);
     };
@@ -237,6 +249,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
     setBusy(true);
     setPasskeyError("");
     setPasskeyCancelled(false);
+    setOfferReload(false);
     setError("");
     try {
       await passwordJoin(password, totp.trim(), labelFromUserAgent());
@@ -259,15 +272,23 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       const conflict = err instanceof WorkerRefusal && err.status === 409;
       const now = conflict ? await joinReadiness().catch(() => null) : null;
       if (now) setReady(now);
-      if (!now || (now.passwordJoinAvailable && !now.passwordJoinDisabled)) setError(joinFailureText(err, t, msg, !!ready?.mfaRequired));
+      if (!now || (now.passwordJoinAvailable && !now.passwordJoinDisabled)) {
+        setError(joinFailureText(err, t, msg, !!ready?.mfaRequired));
+        setOfferReload(joinedInAnotherTab(err));
+      }
       setBusy(false);
     }
   }
 
-  const passkeyNotices = (
+  const joinNotices = (
     <>
       {passkeyCancelled && <div className="login__hint">{t.login.passkeyCancelled}</div>}
       {passkeyError && <div className="login__error">{passkeyError}</div>}
+      {offerReload && (
+        <button type="button" className="login__submit" onClick={() => window.location.reload()}>
+          {j.reload}
+        </button>
+      )}
     </>
   );
   const passkeyButton = passkeyOffered && (
@@ -291,7 +312,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
             that failed (no browser can then join, by sign-in or otherwise),
             and this flag does not say which part failed. */}
         <div className="login__hint">{j.disabled}</div>
-        {passkeyNotices}
+        {joinNotices}
         {passkeyButton}
       </SignInCard>
     );
@@ -308,7 +329,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
       <SignInCard testId="channel-join">
         <div className="login__hint">{j.noRecord}</div>
         <div className="login__hint">{instructions}</div>
-        {passkeyNotices}
+        {joinNotices}
         {passkeyButton}
       </SignInCard>
     );
@@ -342,7 +363,7 @@ export function ChannelJoinFlow({ instructions }: { instructions: ReactNode }) {
             </>
           )}
           {error && <div className="login__error">{error}</div>}
-          {passkeyNotices}
+          {joinNotices}
         </>
       }
     />

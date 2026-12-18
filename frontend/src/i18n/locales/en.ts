@@ -3036,6 +3036,7 @@ export const en: Dict = {
     errorAnswerAltered: "The station's answer failed verification; it may have been altered on the way.",
     errorUnreachable: "Can't reach the station through the encrypted channel; check the connection and try again.",
     errorOther: "The station did not complete the sign-in.",
+    errorJoinedInAnotherTab: "This browser is already signed in from another tab. Reload this page.",
     statusUnreadable: "Couldn't read the station's sign-in status.",
     noRecord: "This station cannot join a new browser by password yet (for example, the Owner has not signed in with the password since the upgrade). Sign in with the password once on a browser that has already joined; after that you can join here by password.",
     enforceOff: "This station does not need a join right now. Reload the page and sign in.",
