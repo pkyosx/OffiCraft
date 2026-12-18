@@ -119,6 +119,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
 
   class FakeXhr {
     static sent: (string | null)[] = [];
+    static writingAtSend: boolean[] = [];
     upload: { onprogress: unknown } = { onprogress: null };
     status = 0;
     responseText = "";
@@ -132,6 +133,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
     }
     send() {
       FakeXhr.sent.push(this.auth);
+      FakeXhr.writingAtSend.push(hasWritesInFlight());
       this.status = 200;
       this.responseText = JSON.stringify({ id: "at-1" });
       queueMicrotask(() => this.onload?.());
@@ -140,6 +142,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
 
   beforeEach(() => {
     FakeXhr.sent = [];
+    FakeXhr.writingAtSend = [];
     vi.stubGlobal("XMLHttpRequest", FakeXhr);
     fetchMock.mockImplementation(async (input: unknown) =>
       String(input instanceof Request ? input.url : input).includes("/api/diff")
@@ -190,7 +193,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
       expect({ sent: FakeXhr.sent, writing: hasWritesInFlight() }).toEqual({ sent: [], writing: false });
       setCredentialRoute("worker");
       await call;
-      expect(FakeXhr.sent).toEqual(["Bearer old-token"]);
+      expect({ sent: FakeXhr.sent, writingAtSend: FakeXhr.writingAtSend }).toEqual({ sent: ["Bearer old-token"], writingAtSend: [true] });
     });
 
     it("is never sent once the console is replaced", async () => {
