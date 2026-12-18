@@ -1,6 +1,7 @@
 // An in-memory IndexedDB with only what the channel code uses: one database,
 // one object store, get/put/delete. Requests complete on a microtask, like the
-// real one completes on a later task.
+// real one completes on a later task; a transaction completes after all of its
+// requests.
 
 type Handler = (() => void) | null | undefined;
 
@@ -26,11 +27,39 @@ export interface FakeIndexedDb {
   failPut: string | null;
   /** A put of a CryptoKey throws DataCloneError, as some private windows. */
   refuseKeys: boolean;
+  /** Which context wrote each key; the initial data was written by "page". */
+  writers: Map<string, string>;
+  /** As Safari in a tab: a value holding a CryptoKey reads as undefined, without
+   * an error, in any context but the one that wrote it. */
+  keysStayWithWriter: boolean;
+  /** The page's view. */
   open: () => FakeRequest;
+  /** The same database as another context (the service worker) sees it. */
+  asContext: (context: string) => { open: () => FakeRequest };
+}
+
+function holdsCryptoKey(v: unknown): boolean {
+  if (v instanceof CryptoKey) return true;
+  return typeof v === "object" && v !== null && Object.values(v).some((x) => x instanceof CryptoKey);
 }
 
 export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexedDb {
   let opens = 0;
+  const openAs = (context: string) => () => {
+    const req: FakeRequest = {};
+    const nth = ++opens;
+    if (fake.hangOpen) return req;
+    queueMicrotask(() => {
+      if (fake.failOpen || fake.failNthOpen === nth) {
+        req.error = new Error("storage unavailable");
+        req.onerror?.();
+        return;
+      }
+      req.result = dbAs(context);
+      req.onsuccess?.();
+    });
+    return req;
+  };
   const fake: FakeIndexedDb = {
     data: new Map(Object.entries(initial)),
     failOpen: false,
@@ -39,41 +68,39 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
     holdPut: null,
     failPut: null,
     refuseKeys: false,
-    open: () => {
-      const req: FakeRequest = {};
-      const nth = ++opens;
-      if (fake.hangOpen) return req;
-      queueMicrotask(() => {
-        if (fake.failOpen || fake.failNthOpen === nth) {
-          req.error = new Error("storage unavailable");
-          req.onerror?.();
-          return;
-        }
-        req.result = db;
-        req.onsuccess?.();
-      });
-      return req;
-    },
+    writers: new Map(Object.keys(initial).map((k) => [k, "page"])),
+    keysStayWithWriter: false,
+    open: openAs("page"),
+    asContext: (context) => ({ open: openAs(context) }),
   };
-  const db = {
+  const dbAs = (context: string) => ({
     close: () => undefined,
     createObjectStore: () => undefined,
     transaction: () => {
       const tx: { error?: unknown; oncomplete?: Handler; onerror?: Handler; onabort?: Handler; objectStore: () => unknown } = {
         objectStore: () => store,
       };
+      let pending = 0;
       const finish = (req: FakeRequest, result: unknown, after: Promise<void> = Promise.resolve()) => {
+        pending++;
         void after.then(() =>
           queueMicrotask(() => {
             req.result = result;
             req.onsuccess?.();
-            tx.oncomplete?.();
+            // After the other requests queued with this one have answered.
+            queueMicrotask(() => {
+              if (--pending === 0) tx.oncomplete?.();
+            });
           }),
         );
         return req;
       };
       const store = {
-        get: (k: string) => finish({}, fake.data.get(k)),
+        get: (k: string) => {
+          const v = fake.data.get(k);
+          const unreadable = fake.keysStayWithWriter && fake.writers.get(k) !== context && holdsCryptoKey(v);
+          return finish({}, unreadable ? undefined : v);
+        },
         put: (v: unknown, k: string) => {
           if (fake.refuseKeys && (v as { privateKey?: unknown } | null)?.privateKey instanceof CryptoKey) {
             throw new DOMException("The object can not be cloned.", "DataCloneError");
@@ -86,15 +113,17 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
             return {};
           }
           fake.data.set(k, v);
+          fake.writers.set(k, context);
           return finish({}, k, fake.holdPut?.key === k ? fake.holdPut.until : undefined);
         },
         delete: (k: string) => {
           fake.data.delete(k);
+          fake.writers.delete(k);
           return finish({}, undefined);
         },
       };
       return tx;
     },
-  };
+  });
   return fake;
 }
