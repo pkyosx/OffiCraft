@@ -28,10 +28,33 @@ const FORGOT_RECORD_FLAG = "oc.channelForgotUnreadableRecord";
 // Firefox stops a service worker about 30 s after its last event, even with a
 // response stream open; a message from the page counts as an event.
 const KEEPALIVE_MS = 10_000;
-// A CDN in front of the station may have cached /sw.js under a long TTL from a
-// build without the channel; a URL it has never seen reaches the server. Every
-// register() call must use this URL or the registration flips back to the old one.
-export const SW_URL = "/sw.js?rev=channel-1";
+// 🔴 The CDN in front of a station turns the server's `no-cache` on /sw.js into
+// a 4 h TTL and caches it, so at a fixed URL the browser's update check keeps
+// getting the previous release's worker for hours, and register() at an
+// unchanged URL runs no update. The revision is a hash of the files the worker
+// runs (serviceWorkerRevision in public-asset-version.ts), so every build that
+// changes them registers at a URL the CDN has never seen; sw.js passes its query
+// on to the scripts it imports. Register only through registerServiceWorker():
+// a register() at another URL flips the registration to that URL.
+export const SW_URL = `/sw.js?rev=${__OC_SW_REV__}`;
+
+const registrations = new WeakMap<ServiceWorkerContainer, Promise<ServiceWorkerRegistration>>();
+
+/** register(SW_URL), at most once per page (per container). A tab left open
+ * from an earlier release registered when it loaded; it must not register its
+ * old URL again later (a remounted bell) and flip the worker back to that
+ * release's. A failed attempt is forgotten so the next caller tries again. */
+export function registerServiceWorker(): Promise<ServiceWorkerRegistration> {
+  const container = navigator.serviceWorker;
+  const known = registrations.get(container);
+  if (known) return known;
+  const pending = container.register(SW_URL, { updateViaCache: "none" });
+  registrations.set(container, pending);
+  pending.catch(() => {
+    if (registrations.get(container) === pending) registrations.delete(container);
+  });
+  return pending;
+}
 
 /** 🔴 The private key is not in here: the worker makes it and keeps it under
  * WORKER_KEY, and the page never holds it. In a Safari tab (not the home-screen
@@ -557,7 +580,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
     return { kind: "ok" };
   }
   try {
-    await navigator.serviceWorker.register(SW_URL, { updateViaCache: "none" });
+    await registerServiceWorker();
   } catch {
     // Without a worker nothing can be sent through the channel; a joined
     // browser falls through to the "no control" refusal below.

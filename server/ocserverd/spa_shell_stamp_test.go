@@ -61,3 +61,28 @@ func TestShellCarriesChannelOnlyMarker(t *testing.T) {
 		}
 	})
 }
+
+// The page registers the worker at /sw.js?rev=<build hash> and the worker
+// imports /channel/*.js with the same query: the query must not change what is
+// served, and those files keep no-cache.
+func TestWorkerFilesServedWhateverTheQuery(t *testing.T) {
+	dist := fstest.MapFS{
+		"index.html":       &fstest.MapFile{Data: []byte("<!doctype html><html><head></head><body></body></html>")},
+		"sw.js":            &fstest.MapFile{Data: []byte("SW")},
+		"channel/build.js": &fstest.MapFile{Data: []byte("BUILD")},
+	}
+	h := newFallbackHandlerWithShell(nil, dist, func() bool { return false })
+	for path, want := range map[string]string{
+		"/sw.js?rev=0123456789abcdef":            "SW",
+		"/channel/build.js?rev=0123456789abcdef": "BUILD",
+	} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK || rec.Body.String() != want {
+			t.Fatalf("%s: status %d body %q, want %q", path, rec.Code, rec.Body.String(), want)
+		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-cache" {
+			t.Fatalf("%s: Cache-Control %q, want no-cache", path, cc)
+		}
+	}
+}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
-import { SW_URL } from "../channel/browserChannel";
+import { registerServiceWorker } from "../channel/browserChannel";
 import {
   loadServerSettings,
   refreshServerSettings,
@@ -44,7 +44,7 @@ export function PushNotifications() {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return;
-    navigator.serviceWorker.register(SW_URL, { updateViaCache: "none" }).then((worker) => {
+    registerServiceWorker().then((worker) => {
       setRegistration(worker);
       // Permission and a server-side delivery target are different things. A
       // database restore can lose the latter while the browser keeps the

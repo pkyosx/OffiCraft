@@ -106,7 +106,7 @@ export function loadWorker({
     get: async (id: string) => pages.find((p) => p.id === id) ?? null,
   };
   const self: Record<string, unknown> = {
-    location: new URL(`${ORIGIN}/sw.js?rev=channel-1`),
+    location: new URL(`${ORIGIN}/sw.js?rev=${__OC_SW_REV__}`),
     addEventListener: (type: string, fn: (event: unknown) => void) => {
       handlers[type] = fn;
     },

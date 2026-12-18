@@ -41,7 +41,8 @@ const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
 let channelBuild = null;
 try {
-  // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts).
+  // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts):
+  // the page's ?rev= is a hash that covers these two files as well.
   importScripts(`/channel/build.js${self.location.search}`, `/channel/wasm_exec.js${self.location.search}`);
   channelBuild = self.OC_CHANNEL_BUILD || null;
 } catch (err) {
