@@ -1,192 +1,9 @@
 // @vitest-environment node
-// public/sw.js is a classic worker script, so it is run here as one: the real
-// file, with the worker globals it touches replaced by in-memory doubles and
-// the Go program replaced by a scripted one.
+// public/sw.js run as one: see test/channelWorker.ts.
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
-
-const SW_SOURCE = readFileSync(fileURLToPath(new URL("../../public/sw.js", import.meta.url)), "utf8");
-const ORIGIN = "https://station.test";
-const JOINED = {
-  browser: {
-    privateKey: { extractable: false },
-    publicSpki: new Uint8Array([1]),
-    serverSpki: new Uint8Array([2]),
-    serverFingerprint: "3f9a1c7e5b2d4a6f",
-    keyId: "ck-self",
-  },
-};
-
-type GoFetch = (method: string, path: string, headers: [string, string][], body: Uint8Array | null) => Promise<unknown>;
-
-interface Program {
-  api: {
-    load: ReturnType<typeof vi.fn>;
-    fetch: ReturnType<typeof vi.fn<GoFetch>>;
-    check: ReturnType<typeof vi.fn>;
-    stats: () => Record<string, unknown>;
-    closeIdle: () => Promise<boolean>;
-    join: ReturnType<typeof vi.fn>;
-    passkeyJoinStart: ReturnType<typeof vi.fn>;
-    passkeyJoinFinish: ReturnType<typeof vi.fn>;
-  };
-  exit: () => void;
-}
-
-function bodyOf(...chunks: string[]) {
-  const queue = chunks.map((c) => new TextEncoder().encode(c));
-  return { read: async () => queue.shift() ?? null, cancel: () => undefined };
-}
-
-function channelAnswer(text: string) {
-  return { status: 200, statusText: "OK", headers: [["Content-Type", "text/plain"]], body: bodyOf(text) };
-}
-
-function failure(message: string, kind?: string) {
-  return Object.assign(new Error(message), kind ? { kind } : {});
-}
-
-/** What only the browser sets on a request: a navigation and the referrer it computed. */
-interface SentAs {
-  mode?: "navigate";
-  referrer?: string;
-}
-
-interface Harness {
-  idb: FakeIndexedDb;
-  programs: Program[];
-  network: ReturnType<typeof vi.fn>;
-  instantiate: ReturnType<typeof vi.fn>;
-  pages: { id: string; postMessage: ReturnType<typeof vi.fn> }[];
-  /** What the worker answered, or "browser" when it left the request to the browser. */
-  request: (url: string, init?: RequestInit, sentAs?: SentAs) => Promise<Response | "browser">;
-  message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
-}
-
-type GoCall = (...args: unknown[]) => Promise<unknown>;
-
-function loadWorker({
-  joined = true,
-  stored,
-  join = async () => ({}),
-  passkeyJoinStart = async () => ({}),
-  passkeyJoinFinish = async () => ({}),
-}: { joined?: boolean; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
-  const idb = stored ?? fakeIndexedDb(joined ? JOINED : {});
-  const programs: Program[] = [];
-  const handlers: Record<string, (event: unknown) => void> = {};
-  const network = vi.fn(async (_request: Request) => new Response("sent directly"));
-  const instantiate = vi.fn(async () => ({ instance: {} }));
-  const pages = ["page-1", "page-2"].map((id) => ({
-    id,
-    postMessage: vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
-      if (msg.type === "credential-request") {
-        ports?.[0]?.postMessage({ credential: `credential-from-${id}` });
-        ports?.[0]?.close();
-      }
-    }),
-  }));
-  const clients = {
-    claim: async () => undefined,
-    matchAll: async () => pages,
-    get: async (id: string) => pages.find((p) => p.id === id) ?? null,
-  };
-  const self: Record<string, unknown> = {
-    location: new URL(`${ORIGIN}/sw.js?rev=channel-1`),
-    addEventListener: (type: string, fn: (event: unknown) => void) => {
-      handlers[type] = fn;
-    },
-    skipWaiting: async () => undefined,
-    clients,
-    registration: {},
-  };
-  const importScripts = () => {
-    self.OC_CHANNEL_BUILD = { hash: "b1", wasm: "/channel/occhannel.wasm?v=b1" };
-  };
-  const caches = {
-    open: async () => ({ match: async () => new Response("wasm"), put: async () => undefined }),
-    keys: async () => [],
-  };
-  class Go {
-    importObject = {};
-    run() {
-      let exit = () => undefined as void;
-      const exited = new Promise<void>((resolve) => {
-        exit = resolve;
-      });
-      let gone = false;
-      const guard =
-        <A extends unknown[], R>(fn: (...a: A) => R) =>
-        (...a: A): R => {
-          if (gone) throw new Error("Go program has already exited");
-          return fn(...a);
-        };
-      const program: Program = {
-        api: {
-          load: vi.fn(guard(async () => true)),
-          fetch: vi.fn<GoFetch>(guard(async (_m: string, path: string) => channelAnswer(`through the channel: ${path}`))),
-          check: vi.fn(guard(async () => true)),
-          stats: () => ({}),
-          closeIdle: async () => true,
-          join: vi.fn(guard(join)),
-          passkeyJoinStart: vi.fn(guard(passkeyJoinStart)),
-          passkeyJoinFinish: vi.fn(guard(passkeyJoinFinish)),
-        },
-        exit: () => {
-          gone = true;
-          exit();
-        },
-      };
-      programs.push(program);
-      self.__occhannel = program.api;
-      queueMicrotask(() => (self.__occhannel_ready as () => void)());
-      return exited;
-    }
-  }
-  new Function("self", "importScripts", "caches", "indexedDB", "fetch", "clients", "Go", "WebAssembly", SW_SOURCE)(
-    self,
-    importScripts,
-    caches,
-    idb.asContext("worker"),
-    network,
-    clients,
-    Go,
-    { instantiate },
-  );
-
-  return {
-    idb,
-    programs,
-    network,
-    instantiate,
-    pages,
-    request: async (url, init, sentAs = {}) => {
-      let answer: Promise<Response> | null = null;
-      const request = new Request(new URL(url, ORIGIN), init);
-      for (const [k, v] of Object.entries(sentAs)) Object.defineProperty(request, k, { value: v });
-      handlers.fetch({
-        request,
-        clientId: "page-1",
-        respondWith: (p: Promise<Response>) => {
-          answer = p;
-        },
-      });
-      return answer ?? "browser";
-    },
-    message: (data, sourceId = "page-1") =>
-      new Promise((resolve) => {
-        const ch = new MessageChannel();
-        ch.port1.onmessage = (e) => {
-          ch.port1.close();
-          resolve(e.data as Record<string, unknown>);
-        };
-        handlers.message({ data, ports: [ch.port2], source: { id: sourceId }, waitUntil: () => undefined });
-      }),
-  };
-}
+import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { bodyOf, failure, loadWorker, ORIGIN, type Harness } from "../test/channelWorker";
 
 async function described(r: Response | "browser") {
   if (r === "browser") return "left to the browser";
@@ -549,6 +366,55 @@ describe("before joining, a refusal that names the channel", () => {
   });
 });
 
+const RECORD = { publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), serverFingerprint: "3f9a1c7e5b2d4a6f", keyId: "ck-self" };
+
+/** As Safari in a tab: a CryptoKey reads back only in the context that stored
+ * it, and a message carrying one never reaches the worker. */
+function safariTab(initial: Record<string, unknown> = {}) {
+  const idb = fakeIndexedDb(initial);
+  idb.keysStayWithWriter = true;
+  return idb;
+}
+
+async function ed25519Pair() {
+  return (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
+}
+
+async function generated(sw: Harness): Promise<Uint8Array> {
+  const r = await sw.message({ type: "generate-key" });
+  if (!(r.publicSpki instanceof Uint8Array)) throw new Error(`the worker made no key: ${JSON.stringify(r)}`);
+  return r.publicSpki;
+}
+
+function pendingKeys(sw: Harness) {
+  return (sw.idb.data.get("browser-keys-pending") ?? []) as { privateKey: CryptoKey; publicSpki: Uint8Array }[];
+}
+
+function pendingKeyOf(sw: Harness, publicSpki: Uint8Array) {
+  return pendingKeys(sw).find((k) => k.publicSpki.join() === publicSpki.join())?.privateKey;
+}
+
+function heldKey(sw: Harness) {
+  return sw.idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array } | undefined;
+}
+
+async function probe(sw: Harness) {
+  const r = await sw.request("/__channel/probe");
+  if (r === "browser") throw new Error("the probe must be answered by the worker");
+  const b = (await r.json()) as Record<string, unknown>;
+  return { joined: b.joined, layer_ready: b.layer_ready, channel: b.channel, record_error: b.record_error };
+}
+
+const NO_KEY_FOR_JOIN = { ok: false, error: "this browser holds no key for this join; start the join again", status: undefined, kind: undefined };
+
+const NOT_STARTED = JSON.stringify({
+  error: {
+    code: "channel_unavailable",
+    message:
+      "the encrypted channel client did not start; nothing was sent: the channel worker found no join record for this browser, although this page has one",
+  },
+});
+
 describe("a password join the page asks for", () => {
   it.each([
     [
@@ -563,44 +429,65 @@ describe("a password join the page asks for", () => {
     ],
   ])("%s: the answer carries the words, the status and the kind", async (_who, refusal, answer) => {
     const sw = loadWorker({ joined: false, join: async () => Promise.reject(refusal) });
-    const got = await sw.message({ type: "password-join", password: "pw", code: "", label: "Safari on macOS", publicSpki: new Uint8Array([1]) });
+    const publicSpki = await generated(sw);
+    const got = await sw.message({ type: "password-join", password: "pw", code: "", label: "Safari on macOS", publicSpki });
     expect(Object.entries(got)).toEqual(Object.entries(answer));
-    expect(sw.programs[0].api.join.mock.calls).toEqual([[ORIGIN, "pw", "", "Safari on macOS", new Uint8Array([1])]]);
+    expect(sw.programs[0].api.join.mock.calls).toEqual([[ORIGIN, "pw", "", "Safari on macOS", publicSpki]]);
+  });
+
+  it("a public key this worker made no key for: refused before the station is asked", async () => {
+    const sw = loadWorker({ joined: false });
+    expect(await sw.message({ type: "password-join", password: "pw", code: "", label: "", publicSpki: new Uint8Array([9]) })).toEqual(NO_KEY_FOR_JOIN);
+    expect(sw.programs).toEqual([]);
   });
 });
 
 describe("a passkey join the page asks for", () => {
-  const KEY = { extractable: false };
-
-  it("the start gets this page's origin and the key, and its answer comes back as the Go client gave it", async () => {
+  it("the start gets this page's origin and the key the worker made for the join, and its answer comes back as the Go client gave it", async () => {
     const options = { challenge: "Y2hhbGxlbmdl", userVerification: "required" };
     const sw = loadWorker({
-      joined: false,
+      stored: safariTab(),
       passkeyJoinStart: async () => ({ join_id: "pj-1", expires_in: 300, options, server_public_key: new Uint8Array([2]) }),
     });
-    const got = await sw.message({ type: "passkey-join-start", privateKey: KEY, publicSpki: new Uint8Array([1]) });
+    const publicSpki = await generated(sw);
+    const got = await sw.message({ type: "passkey-join-start", publicSpki });
     expect(got).toEqual({ ok: true, join_id: "pj-1", expires_in: 300, options, server_public_key: new Uint8Array([2]) });
-    expect(sw.programs[0].api.passkeyJoinStart.mock.calls).toEqual([[ORIGIN, KEY, new Uint8Array([1])]]);
+    const [call] = sw.programs[0].api.passkeyJoinStart.mock.calls;
+    // toBe-style: toEqual takes any two CryptoKeys for equal.
+    expect({ origin: call[0], isTheKey: call[1] === pendingKeyOf(sw, publicSpki), publicSpki: call[2] }).toEqual({
+      origin: ORIGIN,
+      isTheKey: true,
+      publicSpki,
+    });
   });
 
   it("the finish gets the key, the server key the start saw, the join, the credential and the label, in that order", async () => {
     const sw = loadWorker({
-      joined: false,
+      stored: safariTab(),
       passkeyJoinFinish: async () => ({ key_id: "ck-1", status: "active", server_public_key: new Uint8Array([2]), token: "t", expires_in: 7200 }),
     });
+    const publicSpki = await generated(sw);
     const got = await sw.message({
       type: "passkey-join-finish",
-      privateKey: KEY,
-      publicSpki: new Uint8Array([1]),
+      publicSpki,
       serverSpki: new Uint8Array([2]),
       joinId: "pj-1",
       credential: '{"id":"cred-1"}',
       label: "Safari on macOS",
     });
     expect(got).toEqual({ ok: true, key_id: "ck-1", status: "active", server_public_key: new Uint8Array([2]), token: "t", expires_in: 7200 });
-    expect(sw.programs[0].api.passkeyJoinFinish.mock.calls).toEqual([
-      [ORIGIN, KEY, new Uint8Array([1]), new Uint8Array([2]), "pj-1", '{"id":"cred-1"}', "Safari on macOS"],
+    const [call] = sw.programs[0].api.passkeyJoinFinish.mock.calls;
+    expect([call[0], call[1] === pendingKeyOf(sw, publicSpki), ...call.slice(2)]).toEqual([
+      ORIGIN, true, publicSpki, new Uint8Array([2]), "pj-1", '{"id":"cred-1"}', "Safari on macOS",
     ]);
+  });
+
+  it.each(["passkey-join-start", "passkey-join-finish"])("%s for a public key this worker made no key for: refused, the Go client is not asked", async (type) => {
+    const sw = loadWorker({ joined: false });
+    expect(await sw.message({ type, publicSpki: new Uint8Array([9]), serverSpki: new Uint8Array([2]), joinId: "pj-1", credential: "{}", label: "" })).toEqual(
+      NO_KEY_FOR_JOIN,
+    );
+    expect(sw.programs).toEqual([]);
   });
 
   it.each([
@@ -616,71 +503,110 @@ describe("a passkey join the page asks for", () => {
     ],
   ])("%s: the answer carries the words, the status and the kind", async (_who, refusal, answer) => {
     const sw = loadWorker({ joined: false, passkeyJoinFinish: async () => Promise.reject(refusal) });
-    const got = await sw.message({ type: "passkey-join-finish", privateKey: KEY, publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), joinId: "pj-1", credential: "{}", label: "" });
+    const publicSpki = await generated(sw);
+    const got = await sw.message({ type: "passkey-join-finish", publicSpki, serverSpki: new Uint8Array([2]), joinId: "pj-1", credential: "{}", label: "" });
     expect(Object.entries(got)).toEqual(Object.entries(answer));
   });
 });
 
-describe("this browser's private key is kept by the worker", () => {
-  const RECORD = { publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), serverFingerprint: "3f9a1c7e5b2d4a6f", keyId: "ck-self" };
-
-  async function ed25519Key() {
-    return ((await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair).privateKey;
-  }
-
-  /** As Safari in a tab: a CryptoKey reads back only in the context that stored it. */
-  function safariTab(initial: Record<string, unknown>) {
-    const idb = fakeIndexedDb(initial);
-    idb.keysStayWithWriter = true;
-    return idb;
-  }
-
-  async function probe(sw: Harness) {
-    const r = await sw.request("/__channel/probe");
-    if (r === "browser") throw new Error("the probe must be answered by the worker");
-    const b = (await r.json()) as Record<string, unknown>;
-    return { joined: b.joined, layer_ready: b.layer_ready, channel: b.channel, record_error: b.record_error };
-  }
-
-  it("the key the page hands over is stored by the worker and read back", async () => {
-    const key = await ed25519Key();
-    const sw = loadWorker({ stored: safariTab({}) });
-    expect(await sw.message({ type: "store-key", privateKey: key, publicSpki: new Uint8Array([1]) })).toEqual({ ok: true });
-    expect({ value: sw.idb.data.get("browser-key"), writer: sw.idb.writers.get("browser-key") }).toEqual({
-      value: { privateKey: key, publicSpki: new Uint8Array([1]) },
+describe("the worker makes this browser's key and keeps it", () => {
+  it("a new key: non-extractable Ed25519, written by the worker, and the public key it answers is that key's", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    const publicSpki = await generated(sw);
+    const key = pendingKeyOf(sw, publicSpki)!;
+    const probeBytes = new TextEncoder().encode("which key");
+    const publicKey = await crypto.subtle.importKey("spki", publicSpki as BufferSource, { name: "Ed25519" }, true, ["verify"]);
+    expect({
+      type: key.type,
+      algorithm: key.algorithm.name,
+      extractable: key.extractable,
+      writer: sw.idb.writers.get("browser-keys-pending"),
+      signsForThatPublicKey: await crypto.subtle.verify("Ed25519", publicKey, await crypto.subtle.sign("Ed25519", key, probeBytes), probeBytes),
+      stored: [...sw.idb.data.keys()],
+    }).toEqual({
+      type: "private",
+      algorithm: "Ed25519",
+      extractable: false,
       writer: "worker",
+      signsForThatPublicKey: true,
+      stored: ["browser-keys-pending"],
     });
   });
 
-  it("a key that does not read back is refused, so the page registers nothing", async () => {
-    const sw = loadWorker({ stored: safariTab({}) });
-    const key = await ed25519Key();
-    const realGet = sw.idb.data.get.bind(sw.idb.data);
-    vi.spyOn(sw.idb.data, "get").mockImplementation((k) => (k === "browser-key" ? undefined : realGet(k)));
-    expect(await sw.message({ type: "store-key", privateKey: key, publicSpki: new Uint8Array([1]) })).toEqual({
-      ok: false, error: "the stored key could not be read back", status: undefined, kind: undefined,
+  it("in a Safari tab a message carrying a CryptoKey never arrives: no answer at all, while the same message without one is answered", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    const key = (await ed25519Pair()).privateKey;
+    const answered = (msg: Record<string, unknown>) =>
+      Promise.race([sw.message(msg).then((r) => r.ok), new Promise<"no answer">((resolve) => setTimeout(() => resolve("no answer"), 50))]);
+    expect({ withKey: await answered({ type: "ping", key }), without: await answered({ type: "ping" }) }).toEqual({
+      withKey: "no answer",
+      without: true,
     });
   });
 
-  it("a record the page wrote without the key, and the key the worker stored: the channel loads with that key", async () => {
-    const key = await ed25519Key();
-    const sw = loadWorker({ stored: safariTab({ browser: RECORD }) });
-    await sw.message({ type: "store-key", privateKey: key, publicSpki: new Uint8Array([1]) });
+  it.each([
+    ["the browser refuses to store a CryptoKey (DataCloneError)", (sw: Harness) => (sw.idb.refuseKeys = true), "key_not_kept", "DataCloneError: The object can not be cloned."],
+    ["the storage fails", (sw: Harness) => (sw.idb.failPut = "browser-keys-pending"), "key_store_failed", "Error: QuotaExceededError"],
+    [
+      "the key does not read back",
+      (sw: Harness) => {
+        const realGet = sw.idb.data.get.bind(sw.idb.data);
+        vi.spyOn(sw.idb.data, "get").mockImplementation((k) => (k === "browser-keys-pending" ? undefined : realGet(k)));
+      },
+      "key_not_kept",
+      "the stored key could not be read back",
+    ],
+  ])("%s: refused with its kind, so the page registers nothing", async (_what, breakIt, kind, error) => {
+    const sw = loadWorker({ stored: safariTab() });
+    breakIt(sw);
+    expect(await sw.message({ type: "generate-key" })).toEqual({ ok: false, error, status: undefined, kind });
+  });
+
+  it("keeps only the newest four keys made for joins", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    const made: Uint8Array[] = [];
+    for (let i = 0; i < 6; i++) made.push(await generated(sw));
+    expect(pendingKeys(sw).map((k) => k.publicSpki)).toEqual(made.slice(2));
+    expect(await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki: made[0] } })).toEqual(NO_KEY_FOR_JOIN);
+  });
+
+  it("a join committed: the record is written and the channel loads with the key made for it, which no longer waits", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    const other = await generated(sw);
+    const publicSpki = await generated(sw);
+    const key = pendingKeyOf(sw, publicSpki);
+    expect(await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki } })).toEqual({ ok: true });
     await sw.message({ type: "reload-key" });
     expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
-    expect(sw.programs[0].api.load.mock.calls).toEqual([[ORIGIN, new Uint8Array([2]), key, new Uint8Array([1])]]);
+    expect({
+      record: sw.idb.data.get("browser"),
+      held: heldKey(sw)?.privateKey === key,
+      loaded: sw.programs[0].api.load.mock.calls.map((c) => [c[1], c[2] === key, c[3]]),
+      stillWaiting: pendingKeys(sw).map((k) => k.publicSpki),
+    }).toEqual({
+      record: { ...RECORD, publicSpki },
+      held: true,
+      loaded: [[new Uint8Array([2]), true, publicSpki]],
+      stillWaiting: [other],
+    });
     expect(await described(await sw.request("/api/tasks"))).toEqual({ status: 200, channel: "1", body: "through the channel: /api/tasks" });
   });
 
+  it("a join for a public key this worker made no key for: refused, nothing written", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    expect(await sw.message({ type: "commit-join", record: RECORD })).toEqual(NO_KEY_FOR_JOIN);
+    expect([...sw.idb.data.keys()]).toEqual([]);
+  });
+
   it("a record from before, with the key in it, still loads where the worker can read it", async () => {
-    const key = await ed25519Key();
+    const key = (await ed25519Pair()).privateKey;
     const sw = loadWorker({ stored: fakeIndexedDb({ browser: { ...RECORD, privateKey: key } }) });
     expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
-    expect(sw.programs[0].api.load.mock.calls).toEqual([[ORIGIN, new Uint8Array([2]), key, new Uint8Array([1])]]);
+    expect(sw.programs[0].api.load.mock.calls.map((c) => c[2] === key)).toEqual([true]);
   });
 
   it("a record from before, in a Safari tab: the worker finds no record, and no read error", async () => {
-    const sw = loadWorker({ stored: safariTab({ browser: { ...RECORD, privateKey: await ed25519Key() } }) });
+    const sw = loadWorker({ stored: safariTab({ browser: { ...RECORD, privateKey: (await ed25519Pair()).privateKey } }) });
     expect(await probe(sw)).toEqual({ joined: false, layer_ready: false, channel: null, record_error: null });
   });
 
@@ -690,93 +616,82 @@ describe("this browser's private key is kept by the worker", () => {
     expect(await described(await sw.request("/api/tasks", { headers: { Authorization: "Bearer owner-token" } }))).toEqual({
       status: 502,
       channel: "refused",
-      body: JSON.stringify({
-        error: {
-          code: "channel_unavailable",
-          message:
-            "the encrypted channel client did not start; nothing was sent: the channel worker found no join record for this browser, although this page has one",
-        },
-      }),
+      body: NOT_STARTED,
     });
     expect(sw.network).not.toHaveBeenCalled();
   });
-});
 
-describe("the worker keeps one key: only the key of the record this browser joined with", () => {
-  const RECORD = { publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), serverFingerprint: "3f9a1c7e5b2d4a6f", keyId: "ck-self" };
-
-  async function ed25519Pair() {
-    return (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
-  }
-
-  function safariTab(initial: Record<string, unknown>) {
-    const idb = fakeIndexedDb(initial);
-    idb.keysStayWithWriter = true;
-    return idb;
-  }
-
-  async function probe(sw: Harness) {
-    const r = await sw.request("/__channel/probe");
-    if (r === "browser") throw new Error("the probe must be answered by the worker");
-    const b = (await r.json()) as Record<string, unknown>;
-    return { joined: b.joined, layer_ready: b.layer_ready, channel: b.channel, record_error: b.record_error };
-  }
-
-  it("the key held is another join attempt's, not the record's: blocked with the detail, nothing is sent", async () => {
-    const other = (await ed25519Pair()).privateKey;
+  it("the key held is not the record's: blocked with the detail, nothing is sent, nothing loaded", async () => {
     const sw = loadWorker({ stored: safariTab({ browser: RECORD }) });
-    expect(await sw.message({ type: "store-key", privateKey: other, publicSpki: new Uint8Array([7]) })).toEqual({ ok: true });
-    await sw.message({ type: "reload-key" });
+    sw.idb.data.set("browser-key", { privateKey: (await ed25519Pair()).privateKey, publicSpki: new Uint8Array([7]) });
+    sw.idb.writers.set("browser-key", "worker");
     expect(await probe(sw)).toEqual({ joined: false, layer_ready: false, channel: null, record_error: null });
     expect(await described(await sw.request("/api/tasks", { headers: { Authorization: "Bearer owner-token" } }))).toEqual({
       status: 502,
       channel: "refused",
-      body: JSON.stringify({
-        error: {
-          code: "channel_unavailable",
-          message:
-            "the encrypted channel client did not start; nothing was sent: the channel worker found no join record for this browser, although this page has one",
-        },
-      }),
+      body: NOT_STARTED,
     });
     expect({ sentDirect: sw.network.mock.calls.length, loaded: sw.programs.flatMap((p) => p.api.load.mock.calls) }).toEqual({
       sentDirect: 0,
       loaded: [],
     });
   });
+});
 
-  it("a join page left open in another tab cannot replace the key of the record: refused, and the channel keeps working", async () => {
-    const joined = (await ed25519Pair()).privateKey;
-    const stale = (await ed25519Pair()).privateKey;
-    const sw = loadWorker({ stored: safariTab({ browser: RECORD }) });
-    expect(await sw.message({ type: "store-key", privateKey: joined, publicSpki: new Uint8Array([1]) })).toEqual({ ok: true });
-    expect(await sw.message({ type: "store-key", privateKey: stale, publicSpki: new Uint8Array([7]) })).toEqual({
+describe("a join page left open in another tab cannot replace the key of a browser that has joined", () => {
+  it("its join is refused with the kind the page shows, and the record, the key and the channel stay", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    const stale = await generated(sw);
+    const joined = await generated(sw);
+    await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki: joined } });
+    const key = heldKey(sw)?.privateKey;
+    expect(await sw.message({ type: "commit-join", record: { ...RECORD, keyId: "ck-stale", publicSpki: stale } })).toEqual({
       ok: false,
       error: "this browser has already joined with another key",
       status: undefined,
       kind: "key_of_another_join",
     });
-    expect((sw.idb.data.get("browser-key") as { privateKey: CryptoKey }).privateKey === joined).toBe(true);
-    expect(await sw.message({ type: "store-key", privateKey: joined, publicSpki: new Uint8Array([1]) })).toEqual({ ok: true });
     await sw.message({ type: "reload-key" });
     expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
-    // toBe: toEqual takes any two CryptoKeys for equal.
-    expect(sw.programs[0].api.load.mock.calls.map((c) => c[2] === joined)).toEqual([true]);
+    expect({
+      record: sw.idb.data.get("browser"),
+      held: heldKey(sw)?.privateKey === key,
+      loaded: sw.programs[0].api.load.mock.calls.map((c) => c[2] === key),
+    }).toEqual({ record: { ...RECORD, publicSpki: joined }, held: true, loaded: [true] });
   });
 
-  it("after leaving (record and key deleted), a new join stores its key", async () => {
-    const joined = (await ed25519Pair()).privateKey;
-    const next = (await ed25519Pair()).privateKey;
-    const sw = loadWorker({ stored: safariTab({ browser: RECORD }) });
-    await sw.message({ type: "store-key", privateKey: joined, publicSpki: new Uint8Array([1]) });
-    sw.idb.data.delete("browser");
-    sw.idb.data.delete("browser-key");
-    expect(await sw.message({ type: "store-key", privateKey: next, publicSpki: new Uint8Array([7]) })).toEqual({ ok: true });
-    const kept = sw.idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array };
-    expect({ isNext: kept.privateKey === next, publicSpki: kept.publicSpki }).toEqual({ isNext: true, publicSpki: new Uint8Array([7]) });
+  it("also against a record from before with the key in it", async () => {
+    const sw = loadWorker({ stored: fakeIndexedDb() });
+    const stale = await generated(sw);
+    const before = { ...RECORD, privateKey: (await ed25519Pair()).privateKey };
+    sw.idb.data.set("browser", before);
+    expect((await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki: stale } })).kind).toBe("key_of_another_join");
+    expect(sw.idb.data.get("browser") === before).toBe(true);
   });
 
-  it("a record from before with the key in it loads that key, not the one the worker holds for the same public key", async () => {
+  it("a join page started after this browser joined: no key is made, so nothing goes to the station", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki: await generated(sw) } });
+    expect(await sw.message({ type: "generate-key" })).toEqual({
+      ok: false,
+      error: "this browser has already joined with another key",
+      status: undefined,
+      kind: "key_of_another_join",
+    });
+    expect(pendingKeys(sw)).toEqual([]);
+  });
+
+  it("after leaving (the record and every key deleted), a new join is kept", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki: await generated(sw) } });
+    for (const k of ["browser", "browser-key", "browser-keys-pending"]) sw.idb.data.delete(k);
+    const next = await generated(sw);
+    const key = pendingKeyOf(sw, next);
+    expect(await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki: next } })).toEqual({ ok: true });
+    expect({ isNext: heldKey(sw)?.privateKey === key, publicSpki: heldKey(sw)?.publicSpki }).toEqual({ isNext: true, publicSpki: next });
+  });
+
+  it("a record from before with the key in it loads that key, not one the worker holds for the same public key", async () => {
     const inRecord = (await ed25519Pair()).privateKey;
     const held = (await ed25519Pair()).privateKey;
     const sw = loadWorker({
@@ -786,24 +701,5 @@ describe("the worker keeps one key: only the key of the record this browser join
     expect(sw.programs[0].api.load.mock.calls.map((c) => ({ inRecord: c[2] === inRecord, held: c[2] === held }))).toEqual([
       { inRecord: true, held: false },
     ]);
-  });
-
-  it.each([
-    ["not a CryptoKey", async () => ({ privateKey: { extractable: false }, publicSpki: new Uint8Array([1]) }), "the key handed over is not a CryptoKey"],
-    ["the public half", async () => ({ privateKey: (await ed25519Pair()).publicKey, publicSpki: new Uint8Array([1]) }), "the key handed over is not an Ed25519 private key"],
-    [
-      "another algorithm",
-      async () => ({
-        privateKey: ((await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])) as CryptoKeyPair).privateKey,
-        publicSpki: new Uint8Array([1]),
-      }),
-      "the key handed over is not an Ed25519 private key",
-    ],
-    ["no public key", async () => ({ privateKey: (await ed25519Pair()).privateKey }), "the key handed over has no public key"],
-    ["an empty public key", async () => ({ privateKey: (await ed25519Pair()).privateKey, publicSpki: new Uint8Array([]) }), "the key handed over has no public key"],
-  ])("%s: refused, nothing stored", async (_what, handed, error) => {
-    const sw = loadWorker({ stored: safariTab({}) });
-    expect(await sw.message({ type: "store-key", ...(await handed()) })).toEqual({ ok: false, error, status: undefined, kind: undefined });
-    expect(sw.idb.data.has("browser-key")).toBe(false);
   });
 });
