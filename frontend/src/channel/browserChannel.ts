@@ -428,14 +428,16 @@ interface ProbeAnswer {
   channel?: "ok" | "key_refused" | "server_key_mismatch" | "unreachable" | null;
   channel_error?: string | null;
   last_error: string | null;
+  record_error?: string | null;
 }
 
 // Shown on the blocked page, so the owner can read the cause off a phone.
+// last_error is the worker's latest failure of any kind, so it can be older
+// than this probe; it only stands in when nothing more specific is known.
 function layerFailedDetail(probe: ProbeAnswer): string {
-  if (probe.last_error) return probe.last_error;
-  return probe.joined
-    ? "the channel worker did not start and recorded no error"
-    : "the channel worker found no join record for this browser, although this page has one";
+  if (probe.record_error) return probe.record_error;
+  if (!probe.joined) return "the channel worker found no join record for this browser, although this page has one";
+  return probe.last_error || "the channel worker did not start and recorded no error";
 }
 
 async function probeWorker(): Promise<ProbeAnswer | null> {
@@ -560,7 +562,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   sessionStorage.removeItem(RELOAD_FLAG);
   const probe = await probeWorker();
   if (!probe) return { kind: "blocked", reason: "no-control", detail: "" };
-  if (!probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: layerFailedDetail(probe) };
+  if (!probe.joined || !probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: layerFailedDetail(probe) };
   switch (probe.channel) {
     case "ok":
       handOverCredential();

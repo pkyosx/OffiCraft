@@ -494,7 +494,9 @@ describe("the startup probe opens the channel for real", () => {
     const r = await sw.request("/__channel/probe");
     if (r === "browser") throw new Error("the probe must be answered by the worker");
     const b = (await r.json()) as Record<string, unknown>;
-    expect({ joined: b.joined, layer_ready: b.layer_ready, channel: b.channel }).toEqual({ joined: false, layer_ready: false, channel: null });
+    expect({ joined: b.joined, layer_ready: b.layer_ready, channel: b.channel, record_error: b.record_error }).toEqual({
+      joined: false, layer_ready: false, channel: null, record_error: "reading this browser's channel record failed: storage unavailable",
+    });
     expect(b.last_error).toMatch(/^\d{4}-\d\d-\d\dT[\d:.]+Z reading this browser's channel record failed: storage unavailable$/);
   });
 
