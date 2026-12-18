@@ -180,14 +180,14 @@ describe("the requests sent outside the typed client wait for the route too", ()
     }
     afterEach(() => vi.restoreAllMocks());
 
-    it("waits for the worker before sending", async () => {
+    it("waits for the worker before sending, without holding the reload back", async () => {
       setCredentialRoute("worker");
       routeDuringRead("pending");
       const call = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
       await vi.waitFor(() => expect(FileReader.prototype.readAsArrayBuffer).toHaveBeenCalled());
       await flush();
       await flush();
-      expect(FakeXhr.sent).toEqual([]);
+      expect({ sent: FakeXhr.sent, writing: hasWritesInFlight() }).toEqual({ sent: [], writing: false });
       setCredentialRoute("worker");
       await call;
       expect(FakeXhr.sent).toEqual(["Bearer old-token"]);

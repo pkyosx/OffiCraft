@@ -2932,19 +2932,24 @@ export const httpApi: Api = {
     // client middleware handles them.
     const path = `/api/chat/attachments?filename=${encodeURIComponent(filename)}`;
     const start = async () => {
-      const settled = trackWriteInFlight();
+      let settled = trackWriteInFlight();
       // Safari 26.5 and later (WebKit bug 319985) can send a File picked from
       // disk as an EMPTY body, and the encrypted channel's service worker makes
       // that happen on every upload. Bytes already in memory go out intact.
       let bytes: ArrayBuffer;
       try {
         bytes = await readFileBytes(file);
-        // The route can change while the file is read; checking only before
-        // the read would let the Bearer header leave unencrypted.
-        if (ownerToken() && !credentialMaySendNow()) await whenCredentialMaySend();
       } catch (err) {
         settled();
         throw err;
+      }
+      // The route can change while the file is read; checking only before the
+      // read would let the Bearer header leave unencrypted. Wait without the
+      // write mark: the reload that frees a pending route waits for no writes.
+      if (ownerToken() && !credentialMaySendNow()) {
+        settled();
+        await whenCredentialMaySend();
+        settled = trackWriteInFlight();
       }
       return send(bytes, settled);
     };
