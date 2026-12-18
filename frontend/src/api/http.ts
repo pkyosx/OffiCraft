@@ -258,11 +258,11 @@ import {
 // Passing a File object through a generated `string` body type is cross-realm
 // fragile (and can stringify to "[object File]"); ArrayBuffer is an unambiguous
 // BodyInit in browsers and tests alike.
-function readFileBytes(file: File): Promise<ArrayBuffer> {
+function readFileBytes(file: Blob): Promise<ArrayBuffer> {
   return new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
-      reject(reader.error ?? new Error("failed to read avatar file"));
+      reject(reader.error ?? new Error("failed to read the file"));
     reader.onload = () => resolve(reader.result as ArrayBuffer);
     reader.readAsArrayBuffer(file);
   });
@@ -2931,9 +2931,23 @@ export const httpApi: Api = {
     // progress. Auth, 401 and the error envelope are handled the way the
     // client middleware handles them.
     const path = `/api/chat/attachments?filename=${encodeURIComponent(filename)}`;
-    const start = () => new Promise<string>((resolve, reject) => {
-      const xhr = new XMLHttpRequest();
+    const start = async () => {
       const settled = trackWriteInFlight();
+      // Safari on iOS 26.5–27.2 sends a File picked from disk as an EMPTY body
+      // while a service worker controls the page (WebKit bug 319985), and the
+      // encrypted channel always puts one there. Bytes already in memory go
+      // out intact.
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await readFileBytes(file);
+      } catch (err) {
+        settled();
+        throw err;
+      }
+      return send(bytes, settled);
+    };
+    const send = (bytes: ArrayBuffer, settled: () => void) => new Promise<string>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
       xhr.open("POST", path);
       const token = ownerToken();
       if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
@@ -2961,7 +2975,7 @@ export const httpApi: Api = {
         reject(new TypeError(`network error for POST ${path}`));
       };
       xhr.onabort = xhr.onerror;
-      xhr.send(file);
+      xhr.send(bytes);
     });
     if (!ownerToken() || credentialMaySendNow()) return start();
     return whenCredentialMaySend().then(start);

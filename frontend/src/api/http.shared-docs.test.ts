@@ -87,16 +87,33 @@ describe("httpApi · shared docs", () => {
   describe("uploadAttachment", () => {
     beforeEach(() => {
       vi.stubGlobal("XMLHttpRequest", FakeXHR);
+      FakeXHR.last = undefined as unknown as FakeXHR;
       localStorage.setItem("oc_token", "jwt-1");
     });
     afterEach(() => localStorage.clear());
 
-    it("posts the file itself, authorized, named by ?filename=, reports progress and answers the new id", async () => {
+    // The request opens only after the file has been read into memory.
+    async function opened(): Promise<FakeXHR> {
+      await vi.waitFor(() => expect(FakeXHR.last?.method).toBe("POST"));
+      return FakeXHR.last;
+    }
+
+    it("a file that cannot be read fails the upload without sending anything", async () => {
+      vi.spyOn(FileReader.prototype, "readAsArrayBuffer").mockImplementation(function (this: FileReader) {
+        Object.defineProperty(this, "error", { value: new DOMException("The requested file could not be read", "NotReadableError") });
+        queueMicrotask(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
+      });
+      await expect(httpApi.uploadAttachment(new Blob(["x"]), "a.txt")).rejects.toMatchObject({ name: "NotReadableError" });
+      vi.restoreAllMocks();
+      expect({ opened: FakeXHR.last?.method ?? "", writing: hasWritesInFlight() }).toEqual({ opened: "", writing: false });
+    });
+
+    it("posts the file's bytes read into memory, authorized, named by ?filename=, reports progress and answers the new id", async () => {
       const file = new Blob(["# hi"]);
       const sent: number[] = [];
       const done = httpApi.uploadAttachment(file, "錄影 1.mov", (n) => sent.push(n));
-      const xhr = FakeXHR.last;
       expect(hasWritesInFlight()).toBe(true);
+      const xhr = await opened();
       xhr.upload.onprogress!({ loaded: 2 });
       xhr.answer(200, { id: "att-000000000001", mime: "video/quicktime", filename: "錄影 1.mov" });
 
@@ -105,12 +122,12 @@ describe("httpApi · shared docs", () => {
         method: xhr.method,
         url: xhr.url,
         headers: xhr.headers,
-        body: xhr.body,
+        body: xhr.body instanceof ArrayBuffer ? new TextDecoder().decode(xhr.body) : xhr.body,
       }).toEqual({
         method: "POST",
         url: "/api/chat/attachments?filename=%E9%8C%84%E5%BD%B1%201.mov",
         headers: { Authorization: "Bearer jwt-1", "Content-Type": "application/octet-stream" },
-        body: file,
+        body: "# hi",
       });
       expect(sent).toEqual([2]);
       expect(hasWritesInFlight()).toBe(false);
@@ -118,7 +135,7 @@ describe("httpApi · shared docs", () => {
 
     it("a refusal rejects with the server's error envelope as an ApiError", async () => {
       const done = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
-      FakeXHR.last.answer(400, {
+      (await opened()).answer(400, {
         error: { code: "validation_error", message: "attachment exceeds the 100 MB size limit" },
       });
       const err = await done.catch((e: unknown) => e);
@@ -137,7 +154,7 @@ describe("httpApi · shared docs", () => {
       const expired = vi.fn();
       window.addEventListener(AUTH_EXPIRED_EVENT, expired);
       const done = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
-      FakeXHR.last.answer(401, { error: { code: "unauthorized", message: "token expired" } });
+      (await opened()).answer(401, { error: { code: "unauthorized", message: "token expired" } });
       await expect(done).rejects.toMatchObject({ status: 401 });
       expect(localStorage.getItem("oc_token")).toBeNull();
       expect(expired).toHaveBeenCalledTimes(1);
@@ -148,7 +165,7 @@ describe("httpApi · shared docs", () => {
       const expired = vi.fn();
       window.addEventListener(AUTH_EXPIRED_EVENT, expired);
       const done = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
-      FakeXHR.last.answer(401, "Authorization Required");
+      (await opened()).answer(401, "Authorization Required");
       await expect(done).rejects.toMatchObject({ status: 401, code: "" });
       window.removeEventListener(AUTH_EXPIRED_EVENT, expired);
       expect({ expired: expired.mock.calls.length, token: localStorage.getItem("oc_token") }).toEqual({ expired: 0, token: "jwt-1" });
