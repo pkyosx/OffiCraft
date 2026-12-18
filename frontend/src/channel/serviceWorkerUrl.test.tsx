@@ -69,9 +69,11 @@ describe("service worker URL", () => {
   it("a page registers once, however often the bell mounts again", async () => {
     await startChannelGuard();
     for (let i = 0; i < 3; i++) {
+      let view: ReturnType<typeof renderBell> | undefined;
       await act(async () => {
-        renderBell().unmount();
+        view = renderBell();
       });
+      view?.unmount();
     }
     expect(register).toHaveBeenCalledTimes(1);
   });
