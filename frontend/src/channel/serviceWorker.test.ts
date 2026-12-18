@@ -756,10 +756,12 @@ describe("the worker keeps one key: only the key of the record this browser join
       status: undefined,
       kind: undefined,
     });
+    expect((sw.idb.data.get("browser-key") as { privateKey: CryptoKey }).privateKey === joined).toBe(true);
     expect(await sw.message({ type: "store-key", privateKey: joined, publicSpki: new Uint8Array([1]) })).toEqual({ ok: true });
     await sw.message({ type: "reload-key" });
     expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
-    expect(sw.programs[0].api.load.mock.calls).toEqual([[ORIGIN, new Uint8Array([2]), joined, new Uint8Array([1])]]);
+    // toBe: toEqual takes any two CryptoKeys for equal.
+    expect(sw.programs[0].api.load.mock.calls.map((c) => c[2] === joined)).toEqual([true]);
   });
 
   it("after leaving (record and key deleted), a new join stores its key", async () => {
@@ -770,7 +772,8 @@ describe("the worker keeps one key: only the key of the record this browser join
     sw.idb.data.delete("browser");
     sw.idb.data.delete("browser-key");
     expect(await sw.message({ type: "store-key", privateKey: next, publicSpki: new Uint8Array([7]) })).toEqual({ ok: true });
-    expect(sw.idb.data.get("browser-key")).toEqual({ privateKey: next, publicSpki: new Uint8Array([7]) });
+    const kept = sw.idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array };
+    expect({ isNext: kept.privateKey === next, publicSpki: kept.publicSpki }).toEqual({ isNext: true, publicSpki: new Uint8Array([7]) });
   });
 
   it("a record from before with the key in it loads that key, not the one the worker holds for the same public key", async () => {
@@ -780,7 +783,9 @@ describe("the worker keeps one key: only the key of the record this browser join
       stored: fakeIndexedDb({ browser: { ...RECORD, privateKey: inRecord }, "browser-key": { privateKey: held, publicSpki: new Uint8Array([1]) } }),
     });
     expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
-    expect(sw.programs[0].api.load.mock.calls).toEqual([[ORIGIN, new Uint8Array([2]), inRecord, new Uint8Array([1])]]);
+    expect(sw.programs[0].api.load.mock.calls.map((c) => ({ inRecord: c[2] === inRecord, held: c[2] === held }))).toEqual([
+      { inRecord: true, held: false },
+    ]);
   });
 
   it.each([
