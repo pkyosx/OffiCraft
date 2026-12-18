@@ -430,6 +430,14 @@ interface ProbeAnswer {
   last_error: string | null;
 }
 
+// Shown on the blocked page, so the owner can read the cause off a phone.
+function layerFailedDetail(probe: ProbeAnswer): string {
+  if (probe.last_error) return probe.last_error;
+  return probe.joined
+    ? "the channel worker did not start and recorded no error"
+    : "the channel worker found no join record for this browser, although this page has one";
+}
+
 async function probeWorker(): Promise<ProbeAnswer | null> {
   try {
     const r = await fetch(PROBE_PATH, { cache: "no-store" });
@@ -552,7 +560,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   sessionStorage.removeItem(RELOAD_FLAG);
   const probe = await probeWorker();
   if (!probe) return { kind: "blocked", reason: "no-control", detail: "" };
-  if (!probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: probe.last_error ?? "" };
+  if (!probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: layerFailedDetail(probe) };
   switch (probe.channel) {
     case "ok":
       handOverCredential();

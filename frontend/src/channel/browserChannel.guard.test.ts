@@ -404,6 +404,10 @@ describe("what the worker's probe says decides whether a joined browser's consol
       { kind: "blocked", reason: "unreachable", detail: "" }],
     ["the channel client did not start", joined, workerAnswer({ layer_ready: false, last_error: "no wasm" }),
       { kind: "blocked", reason: "layer-failed", detail: "no wasm" }],
+    ["the worker finds no join record while this page has one", joined, workerAnswer({ joined: false, layer_ready: false }),
+      { kind: "blocked", reason: "layer-failed", detail: "the channel worker found no join record for this browser, although this page has one" }],
+    ["the worker did not start and recorded no error", joined, workerAnswer({ layer_ready: false }),
+      { kind: "blocked", reason: "layer-failed", detail: "the channel worker did not start and recorded no error" }],
     ["the network's SPA shell answered instead of a worker", joined, new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
       { kind: "blocked", reason: "no-control", detail: "" }],
   ])("%s", async (_what, record, probe, want) => {

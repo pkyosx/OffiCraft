@@ -421,8 +421,8 @@ async function statusBody(withCheck) {
   let joined = false;
   try {
     joined = !!(await readRecord());
-  } catch {
-    joined = false;
+  } catch (err) {
+    noteError(`reading this browser's channel record failed: ${messageOf(err)}`);
   }
   if (joined) await loadLayer().catch(() => undefined);
   const check = withCheck && joined && layerReady ? await channelCheck() : { channel: null, channel_error: null };
