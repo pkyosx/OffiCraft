@@ -82,6 +82,10 @@ export async function keepJoin(worker: ServiceWorker, key: StoredKey, res: JoinA
     label,
     joinedAt: Date.now(),
   };
+  // Again, right before the record: the worker keeps one key, and every join
+  // attempt since this one stored its own (a refused password, a passkey join
+  // prepared again), so it may hold another than the one the station accepted.
+  await storeKeyInWorker(key, (m) => ask(worker, m, 15_000));
   await writeChannelRecord(rec);
   // The worker caches "not joined"; make it read the new record and pin before
   // anything holds the token.

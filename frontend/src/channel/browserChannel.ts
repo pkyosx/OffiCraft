@@ -601,12 +601,15 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
 
 /** A record written with the key in it, which the worker cannot read in a
  * Safari tab: the key goes to the worker, and the record is written again
- * without it. Nothing goes to the server. Resolves whether it was moved. */
+ * without it. Nothing goes to the server. Resolves whether it was moved, here
+ * or by another tab, so the worker is worth asking again. */
 async function moveKeyToWorker(): Promise<boolean> {
   try {
     return await underJoinLock(async () => {
       const rec = await readChannelRecord();
-      if (!rec?.privateKey) return false;
+      if (!rec) return false;
+      // Another tab loading at the same time moved it while this one waited.
+      if (!rec.privateKey) return true;
       const { privateKey, ...rest } = rec;
       await storeKeyInWorker({ privateKey, publicSpki: rec.publicSpki }, (m) => askWorker(m, 15000));
       await writeChannelRecord(rest);
@@ -750,6 +753,9 @@ export function joinThisBrowser(): Promise<void> {
     await storeKeyInWorker(key, (m) => askWorker(m, 15000));
     const label = labelFromUserAgent();
     const res = await api.registerBrowserChannelKey(base64(key.publicSpki), label);
+    // Again, right before the record: a join page in another tab may have
+    // stored its own key meanwhile (see keepJoin).
+    await storeKeyInWorker(key, (m) => askWorker(m, 15000));
     // From the record on, this browser has joined: until the worker carries this
     // page, a credentialed request would still go direct.
     setCredentialRoute("pending");

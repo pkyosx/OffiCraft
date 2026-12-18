@@ -462,7 +462,9 @@ describe("a record the worker cannot read, as in a Safari tab: the page hands th
         probes++;
         const rec = await workerReads("browser");
         const key = await workerReads("browser-key");
-        const joined = !recordError && !!rec && !!(rec.privateKey ?? key?.privateKey);
+        // As public/sw.js: the held key counts only for the record's public key.
+        const keyOfRecord = !!rec && [...((key?.publicSpki as Uint8Array) ?? [])].join() === [...(rec.publicSpki as Uint8Array)].join();
+        const joined = !recordError && !!rec && !!(rec.privateKey ?? (keyOfRecord ? key?.privateKey : undefined));
         return new Response(
           JSON.stringify({ joined, layer_ready: joined, channel: joined ? "ok" : null, last_error: null, record_error: recordError }),
           { headers: { "X-OC-Channel-Probe": "1" } },
@@ -546,6 +548,52 @@ describe("a record the worker cannot read, as in a Safari tab: the page hands th
       detail: "the channel worker found no join record for this browser, although this page has one",
     });
     expect({ posted, probes }).toEqual({ posted: [], probes: 1 });
+  });
+
+  it("two tabs loading at once both ask the worker before either hands the key over: one hands it over, and both load", async () => {
+    const key = await pageKey();
+    await setUp({ ...RECORD, privateKey: key });
+    const answer = globalThis.fetch;
+    let asked = 0;
+    let bothAsked!: () => void;
+    const both = new Promise<void>((resolve) => (bothAsked = resolve));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (...args: Parameters<typeof fetch>) => {
+        if (++asked <= 2) {
+          if (asked === 2) bothAsked();
+          await both;
+        }
+        return answer(...args);
+      }),
+    );
+    let tail: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, run: () => Promise<unknown>) => {
+          const next = tail.then(run);
+          tail = next.catch(() => undefined);
+          return next;
+        },
+      },
+    });
+    try {
+      vi.resetModules();
+      const tabA = await import("./browserChannel");
+      vi.resetModules();
+      const tabB = await import("./browserChannel");
+      expect(await Promise.all([tabA.startChannelGuard(), tabB.startChannelGuard()])).toEqual([{ kind: "ok" }, { kind: "ok" }]);
+      expect({
+        handedOver: posted.filter((m) => m === "store-key").length,
+        probes,
+        record: idb.data.get("browser"),
+        kept: idb.data.get("browser-key"),
+        reloads: reload.mock.calls.length,
+      }).toEqual({ handedOver: 1, probes: 4, record: RECORD, kept: { privateKey: key, publicSpki: new Uint8Array([1]) }, reloads: 0 });
+    } finally {
+      delete (navigator as unknown as Record<string, unknown>).locks;
+    }
   });
 
   it("a worker that reads the record with the key in it (another browser, or the home-screen app): nothing is moved", async () => {
