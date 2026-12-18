@@ -218,7 +218,7 @@ describe("joining this browser", () => {
     const tab: Tab = await import("./browserChannel");
     const { authedAttachmentUrl } = await vi.importActual<typeof import("../api/http")>("../api/http");
     await tab.joinThisBrowser();
-    expect(workerMessages.filter((m) => m !== "status")).toEqual(["store-key", "reload-key", "ping"]);
+    expect(workerMessages.filter((m) => m !== "status")).toEqual(["store-key", "store-key", "reload-key", "ping"]);
     expect(authedAttachmentUrl("/api/docs/assets/a.png")).toBe("/api/docs/assets/a.png?oc_auth=worker");
   });
 });

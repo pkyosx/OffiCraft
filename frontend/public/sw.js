@@ -79,30 +79,80 @@ function inStore(mode, run) {
   });
 }
 
+function sameBytes(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// The stored key, when it is the key of this record: every join attempt stores
+// its key here before the station answers, so the key held can belong to an
+// attempt that failed. 🔴 A key that is not this record's would sign as another
+// browser; the record then has no key, which refuses requests.
+function keyOfRecord(record, stored) {
+  return stored && sameBytes(stored.publicSpki, record.publicSpki) ? stored.privateKey : null;
+}
+
 // The join record with its private key: from the record where an older join
-// stored it there, otherwise the key this worker stored. A record whose key is
-// in neither comes back with privateKey null.
+// stored it there, otherwise the key this worker stored for that record. A
+// record whose key is in neither comes back with privateKey null.
 function readRecord() {
   return inStore("readonly", (store) => {
     const rec = store.get(CHANNEL_RECORD);
     const key = store.get(CHANNEL_KEY);
     return () => {
       if (!rec.result) return null;
-      return { ...rec.result, privateKey: rec.result.privateKey || (key.result && key.result.privateKey) || null };
+      return { ...rec.result, privateKey: rec.result.privateKey || keyOfRecord(rec.result, key.result) || null };
     };
   });
 }
 
+function storableKey(privateKey, publicSpki) {
+  if (!(typeof CryptoKey === "function" && privateKey instanceof CryptoKey)) return "the key handed over is not a CryptoKey";
+  if (privateKey.type !== "private" || !privateKey.algorithm || privateKey.algorithm.name !== "Ed25519") {
+    return "the key handed over is not an Ed25519 private key";
+  }
+  if (!(publicSpki instanceof Uint8Array) || publicSpki.length === 0) return "the key handed over has no public key";
+  return null;
+}
+
+// 🔴 Refuses to replace the key of the record this browser joined with: a join
+// page left open in another tab prepares a new key now and then, and would
+// otherwise swap out the key of a browser that has joined since. Leaving
+// deletes the record and the key together, so a join after it is not refused.
 async function storeKey(privateKey, publicSpki) {
-  await inStore("readwrite", (store) => {
-    store.put({ privateKey, publicSpki }, CHANNEL_KEY);
-    return () => undefined;
-  });
+  const invalid = storableKey(privateKey, publicSpki);
+  if (invalid) throw new Error(invalid);
+  const db = await openDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CHANNEL_STORE, "readwrite");
+      const store = tx.objectStore(CHANNEL_STORE);
+      const rec = store.get(CHANNEL_RECORD);
+      const held = store.get(CHANNEL_KEY);
+      let refused = null;
+      held.onsuccess = () => {
+        const record = rec.result;
+        if (record && keyOfRecord(record, held.result) && !sameBytes(publicSpki, record.publicSpki)) {
+          refused = new Error("this browser has already joined with another key");
+          return;
+        }
+        store.put({ privateKey, publicSpki }, CHANNEL_KEY);
+      };
+      tx.oncomplete = () => (refused ? reject(refused) : resolve());
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
   const back = await inStore("readonly", (store) => {
     const req = store.get(CHANNEL_KEY);
     return () => req.result;
   });
-  if (!back || !back.privateKey) throw new Error("the stored key could not be read back");
+  if (!back || !back.privateKey || !sameBytes(back.publicSpki, publicSpki)) {
+    throw new Error("the stored key could not be read back");
+  }
 }
 
 // ---- telling the pages ----------------------------------------------------
