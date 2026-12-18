@@ -1298,6 +1298,7 @@ export const zh = {
     machineOfflineNotJoinedHint: "開機後會自動加入加密通道",
     machineNotJoinedEnforceHint: "已強制加密，這台機器無法自己加入，要用新的安裝指令安裝（選單裡的「安裝」，在線時是「重新安裝」）",
     browserCannotUse: "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。",
+    browserCannotUseAddToHomeScreen: "這個瀏覽器不能使用加密通道。請把 OffiCraft 加到主畫面，再從主畫面打開。",
     browserCannotUseKeyStoreHint: "無痕視窗通常存不了金鑰。",
     blockedTitle: "主控台沒有載入",
     blockedNoControl: "這個瀏覽器已加入加密通道，但負責加密的背景程式沒有接管這個頁面。為了不以明文送出任何資料，主控台沒有載入。",

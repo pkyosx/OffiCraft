@@ -232,7 +232,7 @@ If encryption stops being enforced while the sign-in page a browser that has not
 
 Password joining uses `channel-opaque.key` in the same folder as the database, together with a record the server makes from your password. The record is made when you set your password on a new installation, at your first password sign-in after an upgrade, whenever you change the password in the console, and whenever you enter it to enforce encryption there. `ocserverd set-password` on the server host takes effect when the server restarts. Until then the old password still signs in and still joins a browser; after the restart, password joining is unavailable until you sign in once with the new password, in a browser that has already joined or while encryption is not enforced.
 
-A browser that has no background worker or no stored site data, has no Ed25519 keys, or cannot store its key, cannot join, and it cannot sign in either, whether or not encryption is enforced: the sign-in page says "This browser can't use the encrypted channel. Use another browser." (see "A browser's stored data was cleared" in [Troubleshooting and FAQ](troubleshooting.md)).
+A browser that has no background worker or no stored site data, has no Ed25519 keys, or cannot store its key, cannot join, and it cannot sign in either, whether or not encryption is enforced: the sign-in page says "This browser can't use the encrypted channel. Use another browser.", or on an iPhone or iPad "This browser can't use the encrypted channel. Add OffiCraft to your Home Screen and open it from there." (see "A browser's stored data was cleared" in [Troubleshooting and FAQ](troubleshooting.md)).
 
 ### When a device is lost
 

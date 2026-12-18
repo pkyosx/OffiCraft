@@ -1201,6 +1201,7 @@ export const en: Dict = {
     machineOfflineNotJoinedHint: "It joins the encrypted channel automatically once it is switched on",
     machineNotJoinedEnforceHint: "Encryption is enforced, so this machine cannot join by itself; install it with a new install command (Install in its menu, Reinstall while it is online)",
     browserCannotUse: "This browser can't use the encrypted channel. Use another browser.",
+    browserCannotUseAddToHomeScreen: "This browser can't use the encrypted channel. Add OffiCraft to your Home Screen and open it from there.",
     browserCannotUseKeyStoreHint: "Private browsing windows often can't store the key.",
     blockedTitle: "The console did not load",
     blockedNoControl: "This browser has joined the encrypted channel, but the background worker that encrypts its traffic does not control this page. The console did not load, so nothing is sent unencrypted.",

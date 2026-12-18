@@ -9,7 +9,7 @@ import { zh } from "../i18n/locales/zh";
 import { ApiError } from "../api/errors";
 import { codeForStatus } from "../api/errorCodes";
 import { setCredentialRoute } from "../channel/channelCredential";
-import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
+import { stubChannelBrowser, stubDevice, unstubChannelBrowser, unstubDevice, USER_AGENTS } from "../test/channelBrowser";
 import type { FakeIndexedDb } from "../test/fakeIndexedDb";
 
 const api = vi.hoisted(() => ({
@@ -72,6 +72,7 @@ afterEach(() => {
   setCredentialRoute("direct");
   vi.unstubAllGlobals();
   unstubChannelBrowser();
+  unstubDevice();
   localStorage.clear();
 });
 
@@ -289,6 +290,34 @@ describe("a browser that cannot use the encrypted channel", () => {
       fields: 0,
       buttons: [],
     });
+  });
+
+  it("on an iPhone, in English: the sentence says to add OffiCraft to the Home Screen", async () => {
+    stubDevice(USER_AGENTS.iPhone, 5);
+    unstubChannelBrowser();
+    localStorage.setItem("oc.language", "en");
+    station();
+    const utils = renderGate();
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(wallOf(utils)).toEqual({
+      text: ["", "This browser can't use the encrypted channel. Add OffiCraft to your Home Screen and open it from there."],
+      fields: 0,
+      buttons: [],
+    });
+  });
+
+  it("first run on an iPad: the Home Screen sentence and no way to activate", async () => {
+    stubDevice(USER_AGENTS.iPad, 5);
+    unstubChannelBrowser();
+    station({ passwordSet: false });
+    const utils = renderGate();
+    fireEvent.click(await utils.findByRole("button", { name: "繁體中文" }));
+    expect(wallOf(utils)).toEqual({
+      text: ["", "這個瀏覽器不能使用加密通道。請把 OffiCraft 加到主畫面，再從主畫面打開。", "改用其他語言"],
+      fields: 0,
+      buttons: ["改用其他語言"],
+    });
+    expect(api.activate).not.toHaveBeenCalled();
   });
 
   it("first run: after the language choice, the same sentence and no way to activate", async () => {

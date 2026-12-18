@@ -732,6 +732,13 @@ function fromBase64(b64: string): Uint8Array {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
+/** 🔴 Owner's ruling: iPadOS Safari asks for desktop sites by default and then
+ * says "Macintosh"; only its touch points tell it from a Mac. */
+export function isIPhoneOrIPad(): boolean {
+  const ua = navigator.userAgent;
+  return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 export function labelFromUserAgent(): string {
   const ua = navigator.userAgent;
   const browser = /Firefox\//.test(ua)

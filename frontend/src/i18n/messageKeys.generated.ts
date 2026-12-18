@@ -103,6 +103,7 @@ export const MESSAGE_KEYS: readonly string[] = [
   "channel.blockedTitle",
   "channel.blockedUnreachable",
   "channel.browserCannotUse",
+  "channel.browserCannotUseAddToHomeScreen",
   "channel.browserCannotUseKeyStoreHint",
   "channel.browserLabel",
   "channel.browserNeedsReload",

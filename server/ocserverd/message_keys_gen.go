@@ -104,6 +104,7 @@ var messageKeys = map[string]bool{
 	"channel.blockedTitle":                             true,
 	"channel.blockedUnreachable":                       true,
 	"channel.browserCannotUse":                         true,
+	"channel.browserCannotUseAddToHomeScreen":          true,
 	"channel.browserCannotUseKeyStoreHint":             true,
 	"channel.browserLabel":                             true,
 	"channel.browserNeedsReload":                       true,

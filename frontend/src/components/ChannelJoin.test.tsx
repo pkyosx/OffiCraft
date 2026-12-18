@@ -16,7 +16,7 @@ vi.mock("../api", async (importOriginal) => {
 
 import { fakeIndexedDb, holdsCryptoKey, type FakeIndexedDb } from "../test/fakeIndexedDb";
 import { loadWorker, type Harness } from "../test/channelWorker";
-import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
+import { stubChannelBrowser, stubDevice, unstubChannelBrowser, unstubDevice, USER_AGENTS } from "../test/channelBrowser";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
 import { ChannelBlockedPage } from "./ChannelBlockedPage";
@@ -164,6 +164,7 @@ describe("ChannelBlockedPage join for a browser that cannot use the encrypted ch
     mode.mock = true;
     vi.unstubAllGlobals();
     unstubChannelBrowser();
+    unstubDevice();
   });
 
   const shown = (utils: ReturnType<typeof render>) => ({
@@ -194,6 +195,33 @@ describe("ChannelBlockedPage join for a browser that cannot use the encrypted ch
       fields: 0,
       buttons: 0,
     });
+  });
+
+  const OTHER_BROWSER = "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。";
+  const HOME_SCREEN = "這個瀏覽器不能使用加密通道。請把 OffiCraft 加到主畫面，再從主畫面打開。";
+
+  it.each([
+    ["an iPhone", USER_AGENTS.iPhone, 5, HOME_SCREEN],
+    ["an iPad", USER_AGENTS.iPad, 5, HOME_SCREEN],
+    ["an iPad asking for desktop sites (a Mac user agent with touch points)", USER_AGENTS.mac, 5, HOME_SCREEN],
+    ["a Mac", USER_AGENTS.mac, 0, OTHER_BROWSER],
+    ["an Android phone", USER_AGENTS.android, 5, OTHER_BROWSER],
+  ])("on %s: the sentence for that device", async (_device, userAgent, touchPoints, sentence) => {
+    stubDevice(userAgent, touchPoints);
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(shown(utils)).toEqual({ text: ["OffiCraft", sentence], fields: 0, buttons: 0 });
+  });
+
+  it("on an iPhone, a key it cannot store: the Home Screen sentence and the private-window hint", async () => {
+    stubDevice(USER_AGENTS.iPhone, 5);
+    stubChannelBrowser().refuseKeys = true;
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+    const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+    await waitFor(() => utils.getByTestId("channel-unsupported"));
+    expect(shown(utils)).toEqual({ text: ["OffiCraft", HOME_SCREEN, "無痕視窗通常存不了金鑰。"], fields: 0, buttons: 0 });
   });
 
   it("a station that cannot join any browser says so, not that this browser is the problem", async () => {
