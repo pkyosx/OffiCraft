@@ -153,7 +153,7 @@ if [[ "$RUNTIME" == codex ]]; then
     || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools or skills. Nothing has been created or spent."
   say "codex tools under the member's config: $CODEX_APPS"
 fi
-say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config --disallowedTools Artifact) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
+say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --disallowedTools Artifact --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
 command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
 
 REPO_ROOT="$(cd "$SG/../.." && pwd)"

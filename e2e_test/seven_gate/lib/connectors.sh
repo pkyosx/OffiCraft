@@ -15,11 +15,10 @@
 #     on the claude.ai connectors. It is not CLAUDE_*-named, so the warden's
 #     launch-line purge keeps it.
 #     The same launch also gets --disallowedTools Artifact. Artifact is a
-#     built-in tool, not MCP, so neither lock above reaches it, and a member
-#     once published its report to claude.ai with it and posted only links
-#     (Codex has no such tool). Only an interactive session lists Artifact;
-#     `claude -p` never does, so -p cannot show whether it is off. The flag
-#     takes a list of names, so a flag must follow `Artifact` to end that list.
+#     built-in tool, not MCP, so neither lock above reaches it, and it
+#     publishes to claude.ai, outside the isolated station (Codex has no such
+#     tool). Only an interactive session lists Artifact; `claude -p` never
+#     does, so -p cannot show whether it is off.
 #     Other calls through the wrapper (--version, auth, the warden's probes)
 #     start no session with tools, so they pass through untouched.
 #     sg_connectors_claude_check runs the wrapper against a stub claude before
@@ -116,7 +115,8 @@ if len(targets) != 1:
 real = targets.pop()
 member = ["--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion",
           "--mcp-config", "/w/officraft-mcp.json", "--effort", "medium",
-          "--append-system-prompt-file", "/w/system.md", "--model", "m"]
+          "--append-system-prompt-file", "/w/system.md", "--model", "m",
+          "--settings", '{"statusLine":{}}']
 with tempfile.TemporaryDirectory() as d:
     stub, copy = os.path.join(d, "claude"), os.path.join(d, "wrapper")
     with open(stub, "w") as f:
