@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { loadWorker, type Harness } from "../test/channelWorker";
 
 const { registerBrowserChannelKey } = vi.hoisted(() => ({ registerBrowserChannelKey: vi.fn() }));
 vi.mock("../api", () => ({ USE_MOCK: false, api: { registerBrowserChannelKey } }));
@@ -8,63 +10,25 @@ vi.mock("../api/http", () => ({ restartSseDownlink: vi.fn() }));
 import { browserChannelState, ChannelKeyStoreError, joinThisBrowser } from "./browserChannel";
 import { passwordJoin } from "./passwordJoin";
 
-// IndexedDB that opens and reads (no record) but refuses to store a CryptoKey,
-// as WebKit did: put() throws DataCloneError synchronously.
-function indexedDbRefusingKeys() {
-  const db = {
-    transaction: () => {
-      const tx: Record<string, unknown> = {
-        objectStore: () => ({
-          get: () => {
-            queueMicrotask(() => (tx.oncomplete as () => void)());
-            return { result: undefined };
-          },
-          put: () => {
-            throw new DOMException("The object can not be cloned.", "DataCloneError");
-          },
-          delete: () => {
-            queueMicrotask(() => (tx.oncomplete as () => void)());
-            return { result: undefined };
-          },
-        }),
-      };
-      return tx;
-    },
-    close: () => undefined,
-  };
-  return {
-    open: () => {
-      const r: Record<string, unknown> = { result: db };
-      queueMicrotask(() => (r.onsuccess as (() => void) | undefined)?.());
-      return r;
-    },
-  };
-}
-
+// Storage that refuses to store a CryptoKey, as WebKit did: put() throws
+// DataCloneError synchronously. The worker (public/sw.js) makes the key.
 describe("a browser that cannot store its channel key sends nothing to the server", () => {
-  let workerPost: ReturnType<typeof vi.fn>;
+  let sw: Harness;
   let fetchSpy: ReturnType<typeof vi.fn>;
   let consoleError: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     registerBrowserChannelKey.mockReset();
-    vi.stubGlobal("indexedDB", indexedDbRefusingKeys());
-    workerPost = vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
-      if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
-    });
-    const worker = { postMessage: workerPost };
+    const idb = fakeIndexedDb();
+    idb.refuseKeys = true;
+    vi.stubGlobal("indexedDB", idb);
+    sw = loadWorker({ stored: idb });
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
-      value: {
-        controller: worker,
-        ready: Promise.resolve({ active: worker }),
-        addEventListener: vi.fn(),
-      },
+      value: { controller: sw.controller, ready: Promise.resolve({ active: sw.controller }), addEventListener: vi.fn() },
     });
     // Only the worker's own probe answers; any other request would be a call to the server.
-    fetchSpy = vi.fn(async () => new Response(JSON.stringify({ joined: false, layer_ready: false, last_error: null }), {
-      headers: { "X-OC-Channel-Probe": "1" },
-    }));
+    fetchSpy = vi.fn(async (url: RequestInfo | URL) => (await sw.request(String(url))) as Response);
     vi.stubGlobal("fetch", fetchSpy);
     consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
@@ -79,16 +43,22 @@ describe("a browser that cannot store its channel key sends nothing to the serve
     expect(registerBrowserChannelKey).not.toHaveBeenCalled();
     for (const call of fetchSpy.mock.calls) expect(String(call[0])).toBe("/__channel/probe");
     expect(consoleError).toHaveBeenCalled();
-    const st = await browserChannelState();
-    expect(st).toMatchObject({ state: "not-joined", reason: "key-store" });
-    expect(st.state === "not-joined" && st.detail).toContain("DataCloneError");
+    expect(await browserChannelState()).toEqual({
+      state: "not-joined",
+      reason: "key-store",
+      detail: "DataCloneError: The object can not be cloned.",
+    });
   });
 
   it("password join: the worker is never asked to join, so no key is registered for it", async () => {
     const err = await passwordJoin("pw", "", "Safari on macOS").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ChannelKeyStoreError);
-    expect((err as Error).message).toContain("The object can not be cloned.");
-    expect(workerPost.mock.calls.some(([m]) => (m as { type?: string }).type === "password-join")).toBe(false);
+    expect({ message: (err as Error).message, cannotKeepKeys: (err as ChannelKeyStoreError).cannotKeepKeys }).toEqual({
+      message: "DataCloneError: The object can not be cloned.",
+      cannotKeepKeys: true,
+    });
+    expect(sw.posted.map((m) => m.type)).toEqual(["generate-key"]);
+    expect(sw.programs).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(consoleError).toHaveBeenCalled();
   });

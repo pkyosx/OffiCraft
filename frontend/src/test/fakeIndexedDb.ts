@@ -30,7 +30,9 @@ export interface FakeIndexedDb {
   /** Which context wrote each key; the initial data was written by "page". */
   writers: Map<string, string>;
   /** As Safari in a tab: a value holding a CryptoKey reads as undefined, without
-   * an error, in any context but the one that wrote it. */
+   * an error, in any context but the one that wrote it; and (see
+   * test/channelWorker.ts) a message carrying a CryptoKey from a page to the
+   * service worker is never delivered. */
   keysStayWithWriter: boolean;
   /** The page's view. */
   open: () => FakeRequest;
@@ -38,9 +40,11 @@ export interface FakeIndexedDb {
   asContext: (context: string) => { open: () => FakeRequest };
 }
 
-function holdsCryptoKey(v: unknown): boolean {
+/** Whether a value carries a CryptoKey anywhere inside it. */
+export function holdsCryptoKey(v: unknown): boolean {
   if (v instanceof CryptoKey) return true;
-  return typeof v === "object" && v !== null && Object.values(v).some((x) => x instanceof CryptoKey);
+  if (typeof v !== "object" || v === null || ArrayBuffer.isView(v)) return false;
+  return Object.values(v).some(holdsCryptoKey);
 }
 
 export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexedDb {
@@ -102,7 +106,7 @@ export function fakeIndexedDb(initial: Record<string, unknown> = {}): FakeIndexe
           return finish({}, unreadable ? undefined : v);
         },
         put: (v: unknown, k: string) => {
-          if (fake.refuseKeys && (v as { privateKey?: unknown } | null)?.privateKey instanceof CryptoKey) {
+          if (fake.refuseKeys && holdsCryptoKey(v)) {
             throw new DOMException("The object can not be cloned.", "DataCloneError");
           }
           if (fake.failPut === k) {

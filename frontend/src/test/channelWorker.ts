@@ -1,0 +1,202 @@
+// public/sw.js run as the classic worker script it is: the real file, with the
+// worker globals it touches replaced by in-memory doubles and the Go program
+// replaced by a scripted one. Pages in a test reach it through `controller`.
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { vi } from "vitest";
+import { fakeIndexedDb, holdsCryptoKey, type FakeIndexedDb } from "./fakeIndexedDb";
+
+const SW_SOURCE = readFileSync(join(__dirname, "../../public/sw.js"), "utf8");
+export const ORIGIN = "https://station.test";
+export const JOINED = {
+  browser: {
+    privateKey: { extractable: false },
+    publicSpki: new Uint8Array([1]),
+    serverSpki: new Uint8Array([2]),
+    serverFingerprint: "3f9a1c7e5b2d4a6f",
+    keyId: "ck-self",
+  },
+};
+
+export type GoFetch = (method: string, path: string, headers: [string, string][], body: Uint8Array | null) => Promise<unknown>;
+
+export interface Program {
+  api: {
+    load: ReturnType<typeof vi.fn>;
+    fetch: ReturnType<typeof vi.fn<GoFetch>>;
+    check: ReturnType<typeof vi.fn>;
+    stats: () => Record<string, unknown>;
+    closeIdle: () => Promise<boolean>;
+    join: ReturnType<typeof vi.fn>;
+    passkeyJoinStart: ReturnType<typeof vi.fn>;
+    passkeyJoinFinish: ReturnType<typeof vi.fn>;
+  };
+  exit: () => void;
+}
+
+export function bodyOf(...chunks: string[]) {
+  const queue = chunks.map((c) => new TextEncoder().encode(c));
+  return { read: async () => queue.shift() ?? null, cancel: () => undefined };
+}
+
+export function channelAnswer(text: string) {
+  return { status: 200, statusText: "OK", headers: [["Content-Type", "text/plain"]], body: bodyOf(text) };
+}
+
+export function failure(message: string, kind?: string) {
+  return Object.assign(new Error(message), kind ? { kind } : {});
+}
+
+/** What only the browser sets on a request: a navigation and the referrer it computed. */
+export interface SentAs {
+  mode?: "navigate";
+  referrer?: string;
+}
+
+export interface Harness {
+  idb: FakeIndexedDb;
+  programs: Program[];
+  network: ReturnType<typeof vi.fn>;
+  instantiate: ReturnType<typeof vi.fn>;
+  pages: { id: string; postMessage: ReturnType<typeof vi.fn> }[];
+  /** What the worker answered, or "browser" when it left the request to the browser. */
+  request: (url: string, init?: RequestInit, sentAs?: SentAs) => Promise<Response | "browser">;
+  message: (data: Record<string, unknown>, sourceId?: string) => Promise<Record<string, unknown>>;
+  /** What a page sees as navigator.serviceWorker.controller (and `.active`). */
+  controller: { postMessage: (data: Record<string, unknown>, ports?: MessagePort[]) => void };
+  /** Every message a page posted to the worker, delivered or not. */
+  posted: Record<string, unknown>[];
+}
+
+export type GoCall = (...args: unknown[]) => Promise<unknown>;
+
+export function loadWorker({
+  joined = true,
+  stored,
+  join = async () => ({}),
+  passkeyJoinStart = async () => ({}),
+  passkeyJoinFinish = async () => ({}),
+}: { joined?: boolean; stored?: FakeIndexedDb; join?: GoCall; passkeyJoinStart?: GoCall; passkeyJoinFinish?: GoCall } = {}): Harness {
+  const idb = stored ?? fakeIndexedDb(joined ? JOINED : {});
+  const programs: Program[] = [];
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const posted: Record<string, unknown>[] = [];
+  // As Safari in a tab: a message carrying a CryptoKey never arrives, and its
+  // sender gets neither an answer nor an error.
+  const deliver = (data: Record<string, unknown>, ports: MessagePort[], sourceId: string) => {
+    posted.push(data);
+    if (idb.keysStayWithWriter && holdsCryptoKey(data)) return;
+    handlers.message({ data, ports, source: { id: sourceId }, waitUntil: () => undefined });
+  };
+  const network = vi.fn(async (_request: Request) => new Response("sent directly"));
+  const instantiate = vi.fn(async () => ({ instance: {} }));
+  const pages = ["page-1", "page-2"].map((id) => ({
+    id,
+    postMessage: vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
+      if (msg.type === "credential-request") {
+        ports?.[0]?.postMessage({ credential: `credential-from-${id}` });
+        ports?.[0]?.close();
+      }
+    }),
+  }));
+  const clients = {
+    claim: async () => undefined,
+    matchAll: async () => pages,
+    get: async (id: string) => pages.find((p) => p.id === id) ?? null,
+  };
+  const self: Record<string, unknown> = {
+    location: new URL(`${ORIGIN}/sw.js?rev=channel-1`),
+    addEventListener: (type: string, fn: (event: unknown) => void) => {
+      handlers[type] = fn;
+    },
+    skipWaiting: async () => undefined,
+    clients,
+    registration: {},
+  };
+  const importScripts = () => {
+    self.OC_CHANNEL_BUILD = { hash: "b1", wasm: "/channel/occhannel.wasm?v=b1" };
+  };
+  const caches = {
+    open: async () => ({ match: async () => new Response("wasm"), put: async () => undefined }),
+    keys: async () => [],
+  };
+  class Go {
+    importObject = {};
+    run() {
+      let exit = () => undefined as void;
+      const exited = new Promise<void>((resolve) => {
+        exit = resolve;
+      });
+      let gone = false;
+      const guard =
+        <A extends unknown[], R>(fn: (...a: A) => R) =>
+        (...a: A): R => {
+          if (gone) throw new Error("Go program has already exited");
+          return fn(...a);
+        };
+      const program: Program = {
+        api: {
+          load: vi.fn(guard(async () => true)),
+          fetch: vi.fn<GoFetch>(guard(async (_m: string, path: string) => channelAnswer(`through the channel: ${path}`))),
+          check: vi.fn(guard(async () => true)),
+          stats: () => ({}),
+          closeIdle: async () => true,
+          join: vi.fn(guard(join)),
+          passkeyJoinStart: vi.fn(guard(passkeyJoinStart)),
+          passkeyJoinFinish: vi.fn(guard(passkeyJoinFinish)),
+        },
+        exit: () => {
+          gone = true;
+          exit();
+        },
+      };
+      programs.push(program);
+      self.__occhannel = program.api;
+      queueMicrotask(() => (self.__occhannel_ready as () => void)());
+      return exited;
+    }
+  }
+  new Function("self", "importScripts", "caches", "indexedDB", "fetch", "clients", "Go", "WebAssembly", SW_SOURCE)(
+    self,
+    importScripts,
+    caches,
+    idb.asContext("worker"),
+    network,
+    clients,
+    Go,
+    { instantiate },
+  );
+
+  return {
+    idb,
+    programs,
+    network,
+    instantiate,
+    pages,
+    request: async (url, init, sentAs = {}) => {
+      let answer: Promise<Response> | null = null;
+      const request = new Request(new URL(url, ORIGIN), init);
+      for (const [k, v] of Object.entries(sentAs)) Object.defineProperty(request, k, { value: v });
+      handlers.fetch({
+        request,
+        clientId: "page-1",
+        respondWith: (p: Promise<Response>) => {
+          answer = p;
+        },
+      });
+      return answer ?? "browser";
+    },
+    message: (data, sourceId = "page-1") =>
+      new Promise((resolve) => {
+        const ch = new MessageChannel();
+        ch.port1.onmessage = (e) => {
+          ch.port1.close();
+          resolve(e.data as Record<string, unknown>);
+        };
+        deliver(data, [ch.port2], sourceId);
+      }),
+    controller: { postMessage: (data, ports = []) => deliver(data, ports, "page-1") },
+    posted,
+  };
+}
