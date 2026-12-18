@@ -254,10 +254,10 @@ import {
 // left here are the two schema-external `?token=` paths below (SSE downlink +
 // attachment URLs — they cannot carry a header).
 
-// Materialize the bytes before crossing openapi-fetch's schema boundary.
-// Passing a File object through a generated `string` body type is cross-realm
-// fragile (and can stringify to "[object File]"); ArrayBuffer is an unambiguous
-// BodyInit in browsers and tests alike.
+// Materialize the bytes before sending. A File passed through openapi-fetch's
+// generated `string` body type is cross-realm fragile (and can stringify to
+// "[object File]"), and Safari can send a disk-backed File as an empty body
+// (see uploadAttachment); an ArrayBuffer is sent as-is everywhere.
 function readFileBytes(file: Blob): Promise<ArrayBuffer> {
   return new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
@@ -2933,13 +2933,15 @@ export const httpApi: Api = {
     const path = `/api/chat/attachments?filename=${encodeURIComponent(filename)}`;
     const start = async () => {
       const settled = trackWriteInFlight();
-      // Safari on iOS 26.5–27.2 sends a File picked from disk as an EMPTY body
-      // while a service worker controls the page (WebKit bug 319985), and the
-      // encrypted channel always puts one there. Bytes already in memory go
-      // out intact.
+      // Safari 26.5 and later (WebKit bug 319985) can send a File picked from
+      // disk as an EMPTY body, and the encrypted channel's service worker makes
+      // that happen on every upload. Bytes already in memory go out intact.
       let bytes: ArrayBuffer;
       try {
         bytes = await readFileBytes(file);
+        // The route can change while the file is read; checking only before
+        // the read would let the Bearer header leave unencrypted.
+        if (ownerToken() && !credentialMaySendNow()) await whenCredentialMaySend();
       } catch (err) {
         settled();
         throw err;

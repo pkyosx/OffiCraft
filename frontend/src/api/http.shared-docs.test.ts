@@ -103,8 +103,11 @@ describe("httpApi · shared docs", () => {
         Object.defineProperty(this, "error", { value: new DOMException("The requested file could not be read", "NotReadableError") });
         queueMicrotask(() => this.onerror?.(new ProgressEvent("error") as ProgressEvent<FileReader>));
       });
-      await expect(httpApi.uploadAttachment(new Blob(["x"]), "a.txt")).rejects.toMatchObject({ name: "NotReadableError" });
-      vi.restoreAllMocks();
+      try {
+        await expect(httpApi.uploadAttachment(new Blob(["x"]), "a.txt")).rejects.toMatchObject({ name: "NotReadableError" });
+      } finally {
+        vi.restoreAllMocks();
+      }
       expect({ opened: FakeXHR.last?.method ?? "", writing: hasWritesInFlight() }).toEqual({ opened: "", writing: false });
     });
 
