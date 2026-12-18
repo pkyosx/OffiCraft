@@ -21,6 +21,14 @@
 const CHANNEL_DB = "officraft-channel"; // shared with src/channel/browserChannel.ts
 const CHANNEL_STORE = "kv";
 const CHANNEL_RECORD = "browser";
+// 🔴 Written only here: in a Safari tab a CryptoKey in IndexedDB reads as null
+// in any context but the one that stored it (see ChannelRecord in
+// browserChannel.ts). Shared with forgetThisBrowser there, which deletes them.
+const CHANNEL_KEY = "browser-key";
+const CHANNEL_PENDING_KEYS = "browser-keys-pending";
+// Every passkey join page prepares a key now and then; only the newest few can
+// still be committed.
+const PENDING_KEYS_KEPT = 4;
 // Shared with src/api/http.ts: a URL carrying this parameter wants the owner
 // credential added here, so the page never puts the credential in a URL.
 const WORKER_AUTH_PARAM = "oc_auth";
@@ -33,7 +41,8 @@ const SW_INSTANCE = Math.random().toString(16).slice(2, 10);
 
 let channelBuild = null;
 try {
-  // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts).
+  // Same CDN trap as the worker's own URL (see SW_URL in browserChannel.ts):
+  // the page's ?rev= is a hash that covers these two files as well.
   importScripts(`/channel/build.js${self.location.search}`, `/channel/wasm_exec.js${self.location.search}`);
   channelBuild = self.OC_CHANNEL_BUILD || null;
 } catch (err) {
@@ -59,13 +68,174 @@ function openDb() {
     req.onerror = () => reject(req.error);
   });
 }
-async function readRecord() {
+function inStore(mode, run) {
+  return openDb().then(async (db) => {
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(CHANNEL_STORE, mode);
+        const result = run(tx.objectStore(CHANNEL_STORE));
+        tx.oncomplete = () => resolve(result());
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+}
+
+function sameBytes(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+// The committed key, when it is the key of this record. 🔴 A key that is not
+// this record's would sign as another browser; the record then has no key,
+// which refuses requests.
+function keyOfRecord(record, held) {
+  return held && sameBytes(held.publicSpki, record.publicSpki) ? held.privateKey : null;
+}
+
+// The join record with its private key: from the record where an older join
+// stored it there, otherwise the key this worker committed for that record. A
+// record whose key is in neither comes back with privateKey null.
+function readRecord() {
+  return inStore("readonly", (store) => {
+    const rec = store.get(CHANNEL_RECORD);
+    const key = store.get(CHANNEL_KEY);
+    return () => {
+      if (!rec.result) return null;
+      return { ...rec.result, privateKey: rec.result.privateKey || keyOfRecord(rec.result, key.result) || null };
+    };
+  });
+}
+
+function pendingKey(publicSpki) {
+  return inStore("readonly", (store) => {
+    const req = store.get(CHANNEL_PENDING_KEYS);
+    return () => {
+      const hit = (req.result || []).find((k) => sameBytes(k.publicSpki, publicSpki));
+      return hit ? hit.privateKey : null;
+    };
+  });
+}
+
+async function keyForJoin(publicSpki) {
+  const key = await pendingKey(publicSpki);
+  if (!key) throw new Error("this browser holds no key for this join; start the join again");
+  return key;
+}
+
+// The join page tells this refusal apart by its kind ("ask again after a
+// reload"), not by these words.
+function joinedWithAnotherKey() {
+  return Object.assign(new Error("this browser has already joined with another key"), { kind: "key_of_another_join" });
+}
+
+// `kind` tells the page whether the browser itself cannot keep a key
+// ("key_not_kept") or the storage failed, which a retry may get past.
+function keyStoreFailure(detail, cannotKeepKeys) {
+  return Object.assign(new Error(detail), { kind: cannotKeepKeys ? "key_not_kept" : "key_store_failed" });
+}
+
+async function addPendingKey(entry) {
   const db = await openDb();
   try {
-    return await new Promise((resolve, reject) => {
-      const req = db.transaction(CHANNEL_STORE).objectStore(CHANNEL_STORE).get(CHANNEL_RECORD);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CHANNEL_STORE, "readwrite");
+      const store = tx.objectStore(CHANNEL_STORE);
+      const req = store.get(CHANNEL_PENDING_KEYS);
+      let refused = null;
+      req.onsuccess = () => {
+        const kept = (req.result || []).slice(-(PENDING_KEYS_KEPT - 1));
+        try {
+          store.put([...kept, entry], CHANNEL_PENDING_KEYS);
+        } catch (err) {
+          refused = err;
+        }
+      };
+      tx.oncomplete = () => (refused ? reject(refused) : resolve());
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+// A new key for a join, kept here until the join commits it: the page never
+// holds it. Refused once this browser has joined, before anything goes to the
+// server. In a Safari tab a message carrying a CryptoKey never reaches this
+// worker, and a CryptoKey the page stored reads as null here. 🔴 Proven before
+// anything goes to the server: a key registered that this browser then cannot
+// keep is an orphan on the server that nothing can use.
+async function generateKey() {
+  const joined = await readRecord();
+  if (joined && joined.privateKey) throw joinedWithAnotherKey();
+  let pair;
+  try {
+    pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
+  } catch (err) {
+    throw new Error(`Ed25519 keys are not available in this browser: ${messageOf(err)}`);
+  }
+  const publicSpki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
+  try {
+    await addPendingKey({ privateKey: pair.privateKey, publicSpki });
+  } catch (err) {
+    throw keyStoreFailure(`${(err && err.name) || "Error"}: ${messageOf(err)}`, !!err && err.name === "DataCloneError");
+  }
+  const back = await pendingKey(publicSpki);
+  if (!back) throw keyStoreFailure("the stored key could not be read back", true);
+  const probe = new TextEncoder().encode("officraft channel key check");
+  let matches;
+  try {
+    matches = await crypto.subtle.verify("Ed25519", pair.publicKey, await crypto.subtle.sign("Ed25519", back, probe), probe);
+  } catch (err) {
+    throw keyStoreFailure(`the key read back cannot sign: ${messageOf(err)}`, true);
+  }
+  if (!matches) throw keyStoreFailure("the key read back does not match the generated key", true);
+  return publicSpki;
+}
+
+// Writes the join record and makes its pending key this browser's key, in one
+// transaction. 🔴 Refuses to replace a record that has its key: a join page left
+// open in another tab joins now and then, and would otherwise swap out the key
+// of a browser that has joined since. Leaving deletes the record and the keys
+// together, so a join after it is not refused.
+async function commitJoin(record) {
+  if (!record || !ArrayBuffer.isView(record.publicSpki) || record.publicSpki.length === 0) {
+    throw new Error("the join record has no public key");
+  }
+  const db = await openDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(CHANNEL_STORE, "readwrite");
+      const store = tx.objectStore(CHANNEL_STORE);
+      const rec = store.get(CHANNEL_RECORD);
+      const held = store.get(CHANNEL_KEY);
+      const pending = store.get(CHANNEL_PENDING_KEYS);
+      let refused = null;
+      pending.onsuccess = () => {
+        const joined = rec.result;
+        if (joined && !sameBytes(joined.publicSpki, record.publicSpki) && (joined.privateKey || keyOfRecord(joined, held.result))) {
+          refused = joinedWithAnotherKey();
+          return;
+        }
+        const list = pending.result || [];
+        const entry = list.find((k) => sameBytes(k.publicSpki, record.publicSpki));
+        const key = entry ? entry.privateKey : keyOfRecord(record, held.result);
+        if (!key) {
+          refused = new Error("this browser holds no key for this join; start the join again");
+          return;
+        }
+        store.put({ privateKey: key, publicSpki: record.publicSpki }, CHANNEL_KEY);
+        if (entry) store.put(list.filter((k) => k !== entry), CHANNEL_PENDING_KEYS);
+        store.put(record, CHANNEL_RECORD);
+      };
+      tx.oncomplete = () => (refused ? reject(refused) : resolve());
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
   } finally {
     db.close();
@@ -180,6 +350,9 @@ function loadLayer() {
     if (!record) {
       layerReady = false;
       return { rt: null, record: null };
+    }
+    if (!record.privateKey) {
+      throw new Error("the channel worker found no join record for this browser, although this page has one");
     }
     const rt = await ensureGo();
     await goCall(rt, (api) => api.load(ORIGIN, record.serverSpki, record.privateKey, record.publicSpki));
@@ -421,7 +594,9 @@ async function statusBody(withCheck) {
   let joined = false;
   let recordError = null;
   try {
-    joined = !!(await readRecord());
+    const record = await readRecord();
+    // Without its key the record is of no use here.
+    joined = !!(record && record.privateKey);
   } catch (err) {
     recordError = `reading this browser's channel record failed: ${messageOf(err)}`;
     noteError(recordError);
@@ -490,22 +665,30 @@ self.addEventListener("message", (event) => {
         if (layer && layer.rt) await tellWindows({ type: "channel-joined" }, event.source && event.source.id);
         return { ok: true, ...(await statusBody(false)) };
       }
+      case "generate-key":
+        return { ok: true, publicSpki: await generateKey() };
+      case "commit-join":
+        await commitJoin(d.record);
+        return { ok: true };
       case "password-join": {
         // Password join (OPAQUE) runs in the Go client: only OPAQUE messages and
         // blobs sealed under the OPAQUE session key go out; the password stays here.
+        await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
         const r = await goCall(rt, (api) => api.join(ORIGIN, d.password, d.code || "", d.label || "", d.publicSpki));
         return { ok: true, ...r };
       }
       case "passkey-join-start": {
+        const privateKey = await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
-        const r = await goCall(rt, (api) => api.passkeyJoinStart(ORIGIN, d.privateKey, d.publicSpki));
+        const r = await goCall(rt, (api) => api.passkeyJoinStart(ORIGIN, privateKey, d.publicSpki));
         return { ok: true, ...r };
       }
       case "passkey-join-finish": {
+        const privateKey = await keyForJoin(d.publicSpki);
         const rt = await ensureGo();
         const r = await goCall(rt, (api) =>
-          api.passkeyJoinFinish(ORIGIN, d.privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
+          api.passkeyJoinFinish(ORIGIN, privateKey, d.publicSpki, d.serverSpki, d.joinId, d.credential, d.label || ""),
         );
         return { ok: true, ...r };
       }

@@ -20,7 +20,8 @@ import {
 import { credentialRoute, setCredentialRoute } from "./channelCredential";
 import { authedAttachmentUrl } from "../api/http";
 import { client, trackWriteInFlight } from "../api/client";
-import { fakeIndexedDb } from "../test/fakeIndexedDb";
+import { fakeIndexedDb, holdsCryptoKey } from "../test/fakeIndexedDb";
+import { loadWorker, type Harness } from "../test/channelWorker";
 import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
 
 function setMarker(content: string | null) {
@@ -428,6 +429,175 @@ describe("what the worker's probe says decides whether a joined browser's consol
     await startChannelGuard();
     expect(posted).toEqual([{ type: "ping", credential: "owner-token" }]);
     expect(authedAttachmentUrl("/api/chat/attachment/at-1?token=stale#x")).toBe("/api/chat/attachment/at-1?oc_auth=worker");
+  });
+});
+
+describe("an old record with the key in it that the worker cannot read, as in a Safari tab", () => {
+  const realLocation = window.location;
+  const RECORD = { publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), serverFingerprint: "3f9a1c7e5b2d4a6f", keyId: "k1", label: "Safari on iOS", joinedAt: 1 };
+  let idb: ReturnType<typeof fakeIndexedDb>;
+  let sw: Harness;
+  let reload: ReturnType<typeof vi.fn>;
+  let fetched: string[];
+
+  async function pageKey() {
+    return ((await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair).privateKey;
+  }
+
+  /** A page load: the page's record (written by the page) and the real worker. */
+  function setUp(stored: Record<string, unknown>, { safariTab = true } = {}) {
+    idb = fakeIndexedDb(stored);
+    idb.keysStayWithWriter = safariTab;
+    vi.stubGlobal("indexedDB", idb);
+    sw = loadWorker({ stored: idb });
+    fetched = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo | URL) => {
+        fetched.push(String(url));
+        return (await sw.request(String(url))) as Response;
+      }),
+    );
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: sw.controller, ready: Promise.resolve({ active: sw.controller }), register: vi.fn().mockResolvedValue({}), addEventListener: vi.fn() },
+    });
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    localStorage.setItem("oc_token", "owner-token");
+  }
+
+  /** The guard's answer, or "reloaded" when it reloaded the page instead. */
+  async function guardOutcome(): Promise<ChannelGuardResult | "reloaded" | "no answer"> {
+    const result = startChannelGuard();
+    let settled = false;
+    void result.then(() => (settled = true));
+    for (let i = 0; i < 200 && !settled && !reload.mock.calls.length; i++) await new Promise((r) => setTimeout(r, 5));
+    if (settled) return result;
+    return reload.mock.calls.length ? "reloaded" : "no answer";
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    delete (navigator as unknown as Record<string, unknown>).locks;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    localStorage.clear();
+    sessionStorage.clear();
+    setCredentialRoute("direct");
+  });
+
+  it("this browser forgets its join here, without the server, signs out and reloads once, and the next load is the sign-in of a browser that has not joined", async () => {
+    setUp({ browser: { ...RECORD, privateKey: await pageKey() }, "browser-key": { publicSpki: new Uint8Array([1]) } });
+    expect(await guardOutcome()).toBe("reloaded");
+    expect({
+      stored: [...idb.data.keys()],
+      token: localStorage.getItem("oc_token"),
+      reloads: reload.mock.calls.length,
+      fetched,
+      route: credentialRoute(),
+      postedAKey: sw.posted.some(holdsCryptoKey),
+      sentDirect: sw.network.mock.calls.length,
+    }).toEqual({
+      stored: [],
+      token: null,
+      reloads: 1,
+      fetched: ["/__channel/probe"],
+      route: "none",
+      postedAKey: false,
+      sentDirect: 0,
+    });
+    // The page that reload opens.
+    setCredentialRoute("direct");
+    reload.mockClear();
+    expect(await guardOutcome()).toEqual({ kind: "ok" });
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("on a station that only accepts the channel, the next load is the join page", async () => {
+    setUp({ browser: { ...RECORD, privateKey: await pageKey() } });
+    expect(await guardOutcome()).toBe("reloaded");
+    setMarker("1");
+    try {
+      reload.mockClear();
+      expect(await guardOutcome()).toEqual({ kind: "blocked", reason: "enforce-not-joined", detail: "" });
+    } finally {
+      setMarker(null);
+    }
+  });
+
+  it("found again on the page that reload opened: blocked with the reason, nothing forgotten, no second reload", async () => {
+    setUp({ browser: { ...RECORD, privateKey: await pageKey() } });
+    sessionStorage.setItem("oc.channelForgotUnreadableRecord", "1");
+    expect(await guardOutcome()).toEqual({
+      kind: "blocked",
+      reason: "layer-failed",
+      detail: "the channel worker found no join record for this browser, although this page has one",
+    });
+    expect({ stored: [...idb.data.keys()], token: localStorage.getItem("oc_token"), reloads: reload.mock.calls.length }).toEqual({
+      stored: ["browser"],
+      token: "owner-token",
+      reloads: 0,
+    });
+  });
+
+  it("another tab forgot it and has joined again meanwhile: its record and the sign-in stay, and this tab reloads into that join", async () => {
+    setUp({ browser: { ...RECORD, privateKey: await pageKey() } });
+    const rejoined = { ...RECORD, publicSpki: new Uint8Array([9]), keyId: "k2" };
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: async (_name: string, run: () => Promise<unknown>) => {
+          idb.data.set("browser", rejoined);
+          return run();
+        },
+      },
+    });
+    expect(await guardOutcome()).toBe("reloaded");
+    expect({ record: idb.data.get("browser"), token: localStorage.getItem("oc_token") }).toEqual({ record: rejoined, token: "owner-token" });
+  });
+
+  it("a worker that reads the record with the key in it (another browser, or the home-screen app): the console loads, nothing forgotten", async () => {
+    const key = await pageKey();
+    setUp({ browser: { ...RECORD, privateKey: key } }, { safariTab: false });
+    expect(await guardOutcome()).toEqual({ kind: "ok" });
+    expect({ record: idb.data.get("browser"), loaded: sw.programs[0].api.load.mock.calls.map((c) => c[2] === key), reloads: reload.mock.calls.length }).toEqual({
+      record: { ...RECORD, privateKey: key },
+      loaded: [true],
+      reloads: 0,
+    });
+  });
+
+  it("the worker cannot read the record: its read error blocks, and nothing is forgotten", async () => {
+    setUp({ browser: { ...RECORD, privateKey: await pageKey() } });
+    const realGet = idb.data.get.bind(idb.data);
+    let reads = 0;
+    // The page's read is the first; the worker's fails.
+    vi.spyOn(idb.data, "get").mockImplementation((k) => {
+      if (k === "browser" && ++reads > 1) throw new Error("UnknownError");
+      return realGet(k);
+    });
+    const outcome = await guardOutcome();
+    expect({ outcome, stored: [...idb.data.keys()], reloads: reload.mock.calls.length }).toEqual({
+      outcome: { kind: "blocked", reason: "layer-failed", detail: "reading this browser's channel record failed: UnknownError" },
+      stored: ["browser"],
+      reloads: 0,
+    });
+  });
+
+  it("a record without the key whose key the worker does not hold: blocked with the reason, nothing sent, nothing forgotten", async () => {
+    setUp({ browser: RECORD, "browser-key": { privateKey: await pageKey(), publicSpki: new Uint8Array([7]) } });
+    idb.writers.set("browser-key", "worker");
+    expect(await guardOutcome()).toEqual({
+      kind: "blocked",
+      reason: "layer-failed",
+      detail: "the channel worker found no join record for this browser, although this page has one",
+    });
+    expect({ stored: [...idb.data.keys()].sort(), sentDirect: sw.network.mock.calls.length, reloads: reload.mock.calls.length }).toEqual({
+      stored: ["browser", "browser-key"],
+      sentDirect: 0,
+      reloads: 0,
+    });
   });
 });
 

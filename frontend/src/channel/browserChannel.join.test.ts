@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, waitFor } from "@testing-library/react";
-import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
+import { fakeIndexedDb, holdsCryptoKey, type FakeIndexedDb } from "../test/fakeIndexedDb";
+import { loadWorker, type Harness } from "../test/channelWorker";
 
 const { registerBrowserChannelKey, restartSseDownlink } = vi.hoisted(() => ({
   registerBrowserChannelKey: vi.fn(),
@@ -13,11 +14,20 @@ vi.mock("../api/http", () => ({ restartSseDownlink }));
 type Tab = typeof import("./browserChannel");
 
 let idb: FakeIndexedDb;
+let sw: Harness;
 let probeAnswersAsWorker: boolean;
-const workerMessages: string[] = [];
+const workerMessages = () => sw.posted.map((m) => m.type as string);
 
 function serverKeyB64() {
   return btoa(String.fromCharCode(...new Uint8Array([48, 42])));
+}
+
+/** The page is controlled by `controller`, which is the real worker unless a test steps in between. */
+function controlledBy(controller: Harness["controller"]) {
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { controller, ready: Promise.resolve({ active: controller }), addEventListener: vi.fn() },
+  });
 }
 
 beforeEach(() => {
@@ -29,28 +39,20 @@ beforeEach(() => {
     label,
   }));
   restartSseDownlink.mockReset();
-  workerMessages.length = 0;
   probeAnswersAsWorker = true;
+  // As a Safari tab, the strictest: see test/fakeIndexedDb.ts.
   idb = fakeIndexedDb();
+  idb.keysStayWithWriter = true;
   vi.stubGlobal("indexedDB", idb);
-  const worker = {
-    postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
-      workerMessages.push(msg.type ?? "");
-      if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
-      else ports?.[0]?.postMessage({ ok: true });
-    },
-  };
-  Object.defineProperty(navigator, "serviceWorker", {
-    configurable: true,
-    value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
-  });
+  sw = loadWorker({ stored: idb });
+  controlledBy(sw.controller);
   vi.stubGlobal(
     "fetch",
-    vi.fn(async () =>
-      probeAnswersAsWorker
-        ? new Response(JSON.stringify({ joined: false, layer_ready: false }), { headers: { "X-OC-Channel-Probe": "1" } })
-        : new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } }),
-    ),
+    vi.fn(async (url: RequestInfo | URL) => {
+      if (!probeAnswersAsWorker) return new Response("<!doctype html>", { headers: { "Content-Type": "text/html" } });
+      if (String(url) === "/__channel/probe") return (await sw.request("/__channel/probe")) as Response;
+      return new Response("the file");
+    }),
   );
 });
 afterEach(() => {
@@ -61,18 +63,55 @@ afterEach(() => {
 });
 
 describe("joining this browser", () => {
-  it("registers one key the page cannot export, and remembers the server's key", async () => {
+  it("registers the key the worker made and keeps; the page never holds or posts a key, and the record names that key", async () => {
     const tab: Tab = await import("./browserChannel");
     await tab.joinThisBrowser();
     const rec = await tab.readChannelRecord();
+    const kept = idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array };
+    const registered = registerBrowserChannelKey.mock.calls.map(([spki]) => spki);
     expect({
+      record: Object.keys(rec ?? {}).sort(),
       keyId: rec?.keyId,
-      extractable: rec?.privateKey.extractable,
-      algorithm: rec?.privateKey.algorithm.name,
       serverSpki: [...(rec?.serverSpki ?? [])],
       serverFingerprint: rec?.serverFingerprint,
-    }).toEqual({ keyId: "ck-1", extractable: false, algorithm: "Ed25519", serverSpki: [48, 42], serverFingerprint: "3f9a1c7e5b2d4a6f" });
-    expect(registerBrowserChannelKey.mock.calls.length).toBe(1);
+      keptBy: idb.writers.get("browser-key"),
+      extractable: kept.privateKey.extractable,
+      algorithm: kept.privateKey.algorithm.name,
+      keptIsTheRecords: kept.publicSpki.join() === rec?.publicSpki.join(),
+      registeredIsTheRecords: registered.join() === btoa(String.fromCharCode(...(rec?.publicSpki ?? []))),
+      postedAKey: sw.posted.some(holdsCryptoKey),
+      channel: (await tab.browserChannelState()).state,
+    }).toEqual({
+      record: ["joinedAt", "keyId", "label", "publicSpki", "serverFingerprint", "serverSpki"],
+      keyId: "ck-1",
+      serverSpki: [48, 42],
+      serverFingerprint: "3f9a1c7e5b2d4a6f",
+      keptBy: "worker",
+      extractable: false,
+      algorithm: "Ed25519",
+      keptIsTheRecords: true,
+      registeredIsTheRecords: true,
+      postedAKey: false,
+      channel: "active",
+    });
+    // toBe-style: toEqual takes any two CryptoKeys for equal.
+    expect(sw.programs[0].api.load.mock.calls.map((c) => c[2] === kept.privateKey)).toEqual([true]);
+  });
+
+  it("the worker cannot keep a key: nothing is registered, nothing stored, and the state names the storage failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    idb.failPut = "browser-keys-pending";
+    const tab: Tab = await import("./browserChannel");
+    await tab.joinThisBrowser();
+    expect({
+      registered: registerBrowserChannelKey.mock.calls.length,
+      stored: [...idb.data.keys()],
+      state: await tab.browserChannelState(),
+    }).toEqual({
+      registered: 0,
+      stored: [],
+      state: { state: "not-joined", reason: "key-store", detail: "Error: QuotaExceededError" },
+    });
   });
 
   it("waits for the channel's own worker: a page held by another worker registers nothing", async () => {
@@ -110,17 +149,11 @@ describe("joining this browser", () => {
 
   it("from the moment its record is written until the worker carries the page, a credentialed request waits", async () => {
     let releaseReload: (() => void) | undefined;
-    const worker = {
-      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
-        workerMessages.push(msg.type ?? "");
-        if (msg.type === "reload-key") releaseReload = () => ports?.[0]?.postMessage({ ok: true });
-        else if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
-        else ports?.[0]?.postMessage({ ok: true });
+    controlledBy({
+      postMessage: (msg, ports) => {
+        if (msg.type === "reload-key") releaseReload = () => sw.controller.postMessage(msg, ports);
+        else sw.controller.postMessage(msg, ports);
       },
-    };
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
     });
     const tab: Tab = await import("./browserChannel");
     const route = await import("./channelCredential");
@@ -163,13 +196,14 @@ describe("joining this browser", () => {
     await forgetting;
     await expect(route.whenCredentialMaySend()).rejects.toBeInstanceOf(route.CredentialHeldError);
     expect(await tab.readChannelRecord()).toBeNull();
+    expect([...idb.data.keys()]).toEqual([]);
   });
 
   it("hands the worker the credential once joined", async () => {
     const tab: Tab = await import("./browserChannel");
     const { authedAttachmentUrl } = await vi.importActual<typeof import("../api/http")>("../api/http");
     await tab.joinThisBrowser();
-    expect(workerMessages.filter((m) => m !== "status")).toEqual(["reload-key", "ping"]);
+    expect(workerMessages().filter((m) => m !== "status")).toEqual(["generate-key", "commit-join", "reload-key", "ping"]);
     expect(authedAttachmentUrl("/api/docs/assets/a.png")).toBe("/api/docs/assets/a.png?oc_auth=worker");
   });
 });

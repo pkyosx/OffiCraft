@@ -14,7 +14,8 @@ vi.mock("../api", async (importOriginal) => {
   };
 });
 
-import { fakeIndexedDb, type FakeIndexedDb } from "../test/fakeIndexedDb";
+import { fakeIndexedDb, holdsCryptoKey, type FakeIndexedDb } from "../test/fakeIndexedDb";
+import { loadWorker, type Harness } from "../test/channelWorker";
 import { stubChannelBrowser, unstubChannelBrowser } from "../test/channelBrowser";
 import { I18nProvider } from "../i18n";
 import { api } from "../api";
@@ -35,6 +36,39 @@ function cardLines(utils: ReturnType<typeof render>) {
 
 function errorLines(utils: ReturnType<typeof render>) {
   return Array.from(utils.getByTestId("channel-join").querySelectorAll(".login__error"), (el) => el.textContent);
+}
+
+/** The Go client's answer as public/sw.js passes it on: a reply with `ok:
+ * false` is a refusal with its words, status and kind; any other, its fields. */
+function goAnswer(reply: Record<string, unknown>): Promise<unknown> {
+  if (reply.ok === false) {
+    return Promise.reject(Object.assign(new Error(String(reply.error)), { status: reply.status, kind: reply.kind }));
+  }
+  return Promise.resolve(Object.fromEntries(Object.entries(reply).filter(([k]) => k !== "ok")));
+}
+
+type GoScript = Pick<NonNullable<Parameters<typeof loadWorker>[0]>, "join" | "passkeyJoinStart" | "passkeyJoinFinish">;
+
+/** The page is controlled by the real worker (public/sw.js), over storage that
+ * behaves as a Safari tab's (see test/fakeIndexedDb.ts). */
+function realWorker(go: GoScript = {}, idb: FakeIndexedDb = fakeIndexedDb()): Harness {
+  idb.keysStayWithWriter = true;
+  vi.stubGlobal("indexedDB", idb);
+  const sw = loadWorker({ stored: idb, ...go });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: { controller: sw.controller, ready: Promise.resolve({ active: sw.controller }), addEventListener: vi.fn() },
+  });
+  return sw;
+}
+
+/** This browser joined in another tab: a record the worker holds the key for. */
+async function joinedInAnotherTab(sw: Harness) {
+  const made = await sw.message({ type: "generate-key" });
+  const record = { publicSpki: made.publicSpki, serverSpki: new Uint8Array([48, 42]), serverFingerprint: "3f9a1c7e5b2d4a6f", keyId: "ck-other-tab", label: "Safari on iOS", joinedAt: 1 };
+  await sw.message({ type: "commit-join", record });
+  sw.posted.length = 0;
+  return record;
 }
 
 beforeEach(() => vi.restoreAllMocks());
@@ -224,18 +258,7 @@ describe("ChannelBlockedPage password join refused", () => {
   /** Submits the form; the worker answers the join the way public/sw.js does. */
   async function refusedWith(answer: Record<string, unknown>, mfa = false) {
     authStatus({ password_set: true, mfa_required: mfa, password_join_available: true });
-    vi.stubGlobal("indexedDB", fakeIndexedDb());
-    const sent: unknown[] = [];
-    const worker = {
-      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
-        sent.push(msg.type);
-        ports?.[0]?.postMessage(msg.type === "password-join" ? { ok: false, ...answer } : { ok: true });
-      },
-    };
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
-    });
+    const sw = realWorker({ join: () => goAnswer({ ok: false, ...answer }) });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByLabelText("密碼"));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "a guess" } });
@@ -243,7 +266,7 @@ describe("ChannelBlockedPage password join refused", () => {
     await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(errorLines(utils)).toHaveLength(1));
-    expect(sent).toEqual(["password-join"]);
+    expect(sw.posted.map((m) => m.type)).toEqual(["generate-key", "password-join"]);
     return errorLines(utils)[0];
   }
 
@@ -309,18 +332,46 @@ describe("ChannelBlockedPage password join refused", () => {
     expect(await refusedWith(answer, mfa)).toBe(shown);
   });
 
+  it("this browser joined in another tab: the worker makes no key, nothing goes to the station, the page says so in the console's language, and Reload reloads", async () => {
+    const realLocation = window.location;
+    try {
+      for (const [lang, shown, field, join, reloadName] of [
+        ["zh", "這個瀏覽器已經在另一個分頁登入，請重新整理這一頁。", "密碼", "登入", "重新整理"],
+        ["en", "This browser is already signed in from another tab. Reload this page.", "Password", "Sign in", "Reload"],
+      ]) {
+        window.localStorage.setItem("oc.language", lang);
+        authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+        const reload = vi.fn();
+        Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+        const sw = realWorker({ join: () => goAnswer({ ok: true, key_id: "ck-stale", status: "active", server_public_key: new Uint8Array([48, 42]), token: "t" }) });
+        const record = await joinedInAnotherTab(sw);
+        const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+        await waitFor(() => expect(utils.getByLabelText(field)).toHaveProperty("disabled", false));
+        fireEvent.change(utils.getByLabelText(field), { target: { value: "the password" } });
+        await waitFor(() => expect(utils.getByRole("button", { name: join })).toHaveProperty("disabled", false));
+        fireEvent.click(utils.getByRole("button", { name: join }));
+        await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
+        expect({ sent: sw.posted.map((m) => m.type), toStation: sw.programs.flatMap((g) => g.api.join.mock.calls), record: sw.idb.data.get("browser") }).toEqual({
+          sent: ["generate-key"],
+          toStation: [],
+          record,
+        });
+        fireEvent.click(utils.getByRole("button", { name: reloadName }));
+        expect(reload).toHaveBeenCalledTimes(1);
+        utils.unmount();
+      }
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
   it("the key cannot be stored when joining: the sentence and the private-window hint replace the form", async () => {
     authStatus({ password_set: true, mfa_required: false, password_join_available: true });
     const idb = fakeIndexedDb();
     idb.refuseKeys = true;
-    vi.stubGlobal("indexedDB", idb);
+    const sw = realWorker({}, idb);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const sent: unknown[] = [];
-    const worker = { postMessage: (msg: { type?: string }) => sent.push(msg.type) };
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
-    });
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => expect(utils.getByLabelText("密碼")).toHaveProperty("disabled", false));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
@@ -332,7 +383,7 @@ describe("ChannelBlockedPage password join refused", () => {
       "這個瀏覽器不能使用加密通道，請改用其他瀏覽器。",
       "無痕視窗通常存不了金鑰。",
     ]);
-    expect(sent).toEqual([]);
+    expect(sw.posted.map((m) => m.type)).toEqual(["generate-key"]);
   });
 });
 
@@ -350,24 +401,13 @@ describe("ChannelBlockedPage password join accepted", () => {
   it("stores the joined key and the token the join brought back, then reloads into the console without a second sign-in", async () => {
     authStatus({ password_set: true, mfa_required: true, password_join_available: true });
     idb = fakeIndexedDb();
-    vi.stubGlobal("indexedDB", idb);
     reload = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
-    const sent: { type?: string; password?: string; code?: string }[] = [];
-    const worker = {
-      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
-        sent.push(msg);
-        ports?.[0]?.postMessage(
-          msg.type === "password-join"
-            ? { ok: true, key_id: "ck-new", status: "active", server_public_key: new Uint8Array([48, 42]), token: "join-token", expires_in: 7200 }
-            : { ok: true },
-        );
-      },
-    };
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
-    });
+    const sw = realWorker(
+      { join: () => goAnswer({ ok: true, key_id: "ck-new", status: "active", server_public_key: new Uint8Array([48, 42]), token: "join-token", expires_in: 7200 }) },
+      idb,
+    );
+    const sent = sw.posted;
     const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
     await waitFor(() => utils.getByLabelText("6 位數驗證碼"));
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
@@ -375,13 +415,22 @@ describe("ChannelBlockedPage password join accepted", () => {
     await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(sent.map((m) => m.type)).toEqual(["password-join", "reload-key"]);
-    expect(sent[0]).toMatchObject({ password: "the password", code: "123456" });
+    expect(sent.map((m) => m.type)).toEqual(["generate-key", "password-join", "commit-join", "reload-key"]);
+    expect(sent[1]).toMatchObject({ password: "the password", code: "123456" });
     expect(window.localStorage.getItem("oc_token")).toBe("join-token");
     const rec = idb.data.get("browser") as Record<string, unknown>;
     expect(Object.keys(rec).sort()).toEqual(
-      ["joinedAt", "keyId", "label", "privateKey", "publicSpki", "serverFingerprint", "serverSpki"],
+      ["joinedAt", "keyId", "label", "publicSpki", "serverFingerprint", "serverSpki"],
     );
+    const held = idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array };
+    expect({
+      algorithm: held.privateKey.algorithm.name,
+      extractable: held.privateKey.extractable,
+      keptBy: idb.writers.get("browser-key"),
+      heldIsTheRecords: held.publicSpki.join() === (rec.publicSpki as Uint8Array).join(),
+      joinedWithIt: (sent[1].publicSpki as Uint8Array).join() === (rec.publicSpki as Uint8Array).join(),
+      postedAKey: sent.some(holdsCryptoKey),
+    }).toEqual({ algorithm: "Ed25519", extractable: false, keptBy: "worker", heldIsTheRecords: true, joinedWithIt: true, postedAKey: false });
     expect(rec.keyId).toBe("ck-new");
     expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
   });
@@ -401,20 +450,15 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
 
   function setUp(joinAnswer: Record<string, unknown>) {
     idb = fakeIndexedDb();
-    vi.stubGlobal("indexedDB", idb);
     reload = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    const sw = realWorker({ join: () => goAnswer(joinAnswer) }, idb);
     sent = [];
-    const worker = {
-      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
-        sent.push(msg.type ?? "");
-        ports?.[0]?.postMessage(msg.type === "password-join" ? joinAnswer : { ok: true });
-      },
+    const deliver = sw.controller.postMessage;
+    sw.controller.postMessage = (msg, ports) => {
+      sent.push(String(msg.type));
+      deliver(msg, ports);
     };
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
-    });
   }
 
   async function submit(utils: ReturnType<typeof render>) {
@@ -438,7 +482,7 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     expect(errorLines(utils)[0]).toContain("站台沒有完成這次登入。");
     expect(idb.data.has("browser")).toBe(false);
     expect(window.localStorage.getItem("oc_token")).toBeNull();
-    expect(sent).toEqual(["password-join"]);
+    expect(sent).toEqual(["generate-key", "password-join"]);
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -452,10 +496,10 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     await waitFor(() => expect(idb.data.has("browser")).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
     expect(reload).not.toHaveBeenCalled();
-    expect(sent).toEqual(["password-join"]);
+    expect(sent).toEqual(["generate-key", "password-join", "commit-join"]);
     commit();
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(sent).toEqual(["password-join", "reload-key"]);
+    expect(sent).toEqual(["generate-key", "password-join", "commit-join", "reload-key"]);
   });
 
   it("a 409 because the station can no longer join by password: the page reads the status again and says why, in the console's language", async () => {
@@ -554,20 +598,27 @@ describe("ChannelBlockedPage passkey join", () => {
   const CREDENTIAL = { toJSON: () => ({ id: "cred-1", type: "public-key" }) };
   const STATION = { password_set: true, mfa_required: false, password_join_available: true, passkey_join_available: true };
 
-  /** The worker answers each start with `start(n)` (n counts from 1) and each
-   * finish with `finish(n)`, the way public/sw.js passes on the Go client's. */
+  let sw: Harness;
+
+  /** The Go client answers each start with `start(n)` (n counts from 1), each
+   * finish with `finish(n)` and each password join with `join()`. */
   function setUp({
     station = STATION,
     shell = "1",
     webauthn = true,
     start = () => STARTED,
     finish = () => JOINED,
+    join = () => ({ ok: false, error: "no password join in this test" }),
+    show = true,
   }: {
     station?: Record<string, unknown>;
     shell?: "0" | "1";
     webauthn?: boolean;
     start?: (n: number) => Record<string, unknown>;
     finish?: (n: number) => Record<string, unknown>;
+    join?: () => Record<string, unknown>;
+    /** false: the page is shown later, by showPage. */
+    show?: boolean;
   } = {}) {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
       String(input) === "/"
@@ -578,26 +629,20 @@ describe("ChannelBlockedPage passkey join", () => {
         : new Response(JSON.stringify(station), { status: 200 }),
     );
     idb = fakeIndexedDb();
-    vi.stubGlobal("indexedDB", idb);
     reload = vi.fn();
     Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
-    // Per page: a start still on its way when a test ends must not land in the next one's list.
-    const mine: Record<string, unknown>[] = [];
-    sent = mine;
     let starts = 0;
     let finishes = 0;
-    const worker = {
-      postMessage: (msg: Record<string, unknown>, ports?: MessagePort[]) => {
-        mine.push(msg);
-        ports?.[0]?.postMessage(
-          msg.type === "passkey-join-start" ? start(++starts) : msg.type === "passkey-join-finish" ? finish(++finishes) : { ok: true },
-        );
+    // Per page: a start still on its way when a test ends must not land in the next one's list.
+    sw = realWorker(
+      {
+        passkeyJoinStart: () => goAnswer(start(++starts)),
+        passkeyJoinFinish: () => goAnswer(finish(++finishes)),
+        join: () => goAnswer(join()),
       },
-    };
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
-    });
+      idb,
+    );
+    sent = sw.posted;
     if (webauthn) {
       vi.stubGlobal(
         "PublicKeyCredential",
@@ -605,6 +650,10 @@ describe("ChannelBlockedPage passkey join", () => {
       );
       Object.defineProperty(navigator, "credentials", { configurable: true, value: { create: vi.fn(), get: getAssertion } });
     }
+    return show ? showPage() : (undefined as unknown as ReturnType<typeof render>);
+  }
+
+  function showPage() {
     return render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
   }
 
@@ -627,7 +676,7 @@ describe("ChannelBlockedPage passkey join", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(utils.queryByRole("button", { name: BUTTON }) !== null).toBe(shown);
     expect(utils.getByRole("button", { name: "登入" })).not.toBeNull();
-    expect(types()).toEqual(shown ? ["passkey-join-start"] : []);
+    expect(types()).toEqual(shown ? ["generate-key", "passkey-join-start"] : []);
   });
 
   it.each([
@@ -643,13 +692,13 @@ describe("ChannelBlockedPage passkey join", () => {
   it("joins: the join is started before the press, then WebAuthn, the finish, the record and the token, and a reload into the console", async () => {
     getAssertion.mockResolvedValue(CREDENTIAL);
     const utils = setUp();
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
     fireEvent.click(utils.getByRole("button", { name: BUTTON }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start", "passkey-join-finish", "commit-join", "reload-key"]);
     expect(parseRequestOptionsFromJSON).toHaveBeenCalledWith(OPTIONS);
     expect(getAssertion).toHaveBeenCalledWith({ publicKey: { parsed: OPTIONS } });
-    const [start, finish] = sent;
+    const [, start, finish] = sent;
     expect(finish).toMatchObject({
       joinId: "pj-1",
       credential: '{"id":"cred-1","type":"public-key"}',
@@ -657,12 +706,20 @@ describe("ChannelBlockedPage passkey join", () => {
       label: expect.any(String),
     });
     expect(finish.publicSpki).toEqual(start.publicSpki);
-    expect(finish.privateKey).toBe(start.privateKey);
     expect(window.localStorage.getItem("oc_token")).toBe("passkey-token");
     const rec = idb.data.get("browser") as Record<string, unknown>;
     expect(rec.keyId).toBe("ck-pk");
     expect(rec.publicSpki).toEqual(start.publicSpki);
     expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
+    // toBe-style: toEqual takes any two CryptoKeys for equal.
+    const held = (idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array });
+    const go = sw.programs[0].api;
+    expect({
+      heldIsTheRecords: held.publicSpki.join() === (rec.publicSpki as Uint8Array).join(),
+      startSignedWithIt: go.passkeyJoinStart.mock.calls[0][1] === held.privateKey,
+      finishSignedWithIt: go.passkeyJoinFinish.mock.calls[0][1] === held.privateKey,
+      postedAKey: sent.some(holdsCryptoKey),
+    }).toEqual({ heldIsTheRecords: true, startSignedWithIt: true, finishSignedWithIt: true, postedAKey: false });
   });
 
   it("the passkey dialog closed: says it was cancelled as the login wall does, sends no finish, and the same join is used on the next press", async () => {
@@ -672,13 +729,13 @@ describe("ChannelBlockedPage passkey join", () => {
     await waitFor(() => utils.getByText("已取消通行密鑰登入，可以再試一次或改用密碼。"));
     expect(utils.getByText("已取消通行密鑰登入，可以再試一次或改用密碼。").className).toBe("login__hint");
     expect(errorLines(utils)).toEqual([]);
-    expect(types()).toEqual(["passkey-join-start"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start"]);
     expect(reload).not.toHaveBeenCalled();
     getAssertion.mockResolvedValue(CREDENTIAL);
     fireEvent.click(utils.getByRole("button", { name: BUTTON }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
-    expect(sent[1]).toMatchObject({ joinId: "pj-1" });
+    expect(types()).toEqual(["generate-key", "passkey-join-start", "passkey-join-finish", "commit-join", "reload-key"]);
+    expect(sent[2]).toMatchObject({ joinId: "pj-1" });
   });
 
   it.each([
@@ -689,7 +746,7 @@ describe("ChannelBlockedPage passkey join", () => {
     const utils = setUp();
     await pressWhenPrepared(utils);
     await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
-    expect(types()).toEqual(["passkey-join-start"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start"]);
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -771,8 +828,8 @@ describe("ChannelBlockedPage passkey join", () => {
       const utils = setUp({ finish: () => answer });
       await pressWhenPrepared(utils, button);
       await waitFor(() => utils.getByText(shown));
-      expect(types().slice(0, 2)).toEqual(["passkey-join-start", "passkey-join-finish"]);
-      await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "passkey-join-start"]));
+      expect(types().slice(0, 3)).toEqual(["generate-key", "passkey-join-start", "passkey-join-finish"]);
+      await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start", "passkey-join-finish", "generate-key", "passkey-join-start"]));
       expect(idb.data.has("browser")).toBe(false);
       expect(window.localStorage.getItem("oc_token")).toBeNull();
       expect(reload).not.toHaveBeenCalled();
@@ -811,7 +868,7 @@ describe("ChannelBlockedPage passkey join", () => {
       const utils = setUp({ start: () => answer });
       await pressWhenPrepared(utils, button);
       await waitFor(() => utils.getByText(shown));
-      expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]);
+      expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "passkey-join-start"]);
       expect(getAssertion).not.toHaveBeenCalled();
       utils.unmount();
     }
@@ -836,18 +893,18 @@ describe("ChannelBlockedPage passkey join", () => {
     const utils = setUp({ start: (n) => (n === 1 ? { ...STARTED, expires_in: 0 } : { ...STARTED, join_id: "pj-2", options: second }) });
     await pressWhenPrepared(utils);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "passkey-join-start", "passkey-join-finish", "commit-join", "reload-key"]);
     expect(getAssertion).toHaveBeenCalledWith({ publicKey: { parsed: second } });
-    expect(sent[2]).toMatchObject({ joinId: "pj-2" });
+    expect(sent[4]).toMatchObject({ joinId: "pj-2" });
   });
 
   it("a prepared join that went stale while the page was hidden is started again when the page shows", async () => {
     const utils = setUp({ start: () => ({ ...STARTED, expires_in: 0 }) });
     await waitFor(() => utils.getByRole("button", { name: BUTTON }));
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
     await new Promise((r) => setTimeout(r, 20));
     document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "passkey-join-start"]));
   });
 
   it("a page left open is given a new join before the prepared one expires, and the press uses the new one", async () => {
@@ -855,16 +912,16 @@ describe("ChannelBlockedPage passkey join", () => {
     try {
       getAssertion.mockResolvedValue(CREDENTIAL);
       const utils = setUp({ start: (n) => ({ ...STARTED, join_id: `pj-${n}` }) });
-      await vi.waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+      await vi.waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
       await vi.advanceTimersByTimeAsync(200_000);
-      expect(types()).toEqual(["passkey-join-start"]);
+      expect(types()).toEqual(["generate-key", "passkey-join-start"]);
       await vi.advanceTimersByTimeAsync(50_000);
-      await vi.waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
+      await vi.waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "passkey-join-start"]));
 
       fireEvent.click(utils.getByRole("button", { name: BUTTON }));
       await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-      expect(types()).toEqual(["passkey-join-start", "passkey-join-start", "passkey-join-finish", "reload-key"]);
-      expect(sent[2]).toMatchObject({ joinId: "pj-2" });
+      expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "passkey-join-start", "passkey-join-finish", "commit-join", "reload-key"]);
+      expect(sent[4]).toMatchObject({ joinId: "pj-2" });
     } finally {
       vi.useRealTimers();
     }
@@ -888,11 +945,11 @@ describe("ChannelBlockedPage passkey join", () => {
     fireEvent.click(join);
     await new Promise((r) => setTimeout(r, 20));
     expect(getAssertion).toHaveBeenCalledTimes(1);
-    expect(types()).toEqual(["passkey-join-start"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start"]);
 
     answer(CREDENTIAL);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start", "passkey-join-finish", "commit-join", "reload-key"]);
   });
 
   it("a refusal after the join expired says it expired, in the console's language", async () => {
@@ -909,21 +966,61 @@ describe("ChannelBlockedPage passkey join", () => {
     }
   });
 
+  it("a wrong password after the passkey join was prepared, then the passkey: the worker ends with the key of the record written", async () => {
+    getAssertion.mockResolvedValue(CREDENTIAL);
+    const utils = setUp({ join: () => ({ ok: false, error: "the password is wrong, or the station's answer was altered on the way", kind: "join_auth" }) });
+    await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
+    fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "a guess" } });
+    fireEvent.click(utils.getByRole("button", { name: "登入" }));
+    await waitFor(() => expect(errorLines(utils)).toEqual(["密碼錯誤，請再試一次"]));
+    fireEvent.click(utils.getByRole("button", { name: BUTTON }));
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
+    expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "password-join", "passkey-join-finish", "commit-join", "reload-key"]);
+    const prepared = sent[1].publicSpki as Uint8Array;
+    const rec = idb.data.get("browser") as Record<string, unknown>;
+    const held = idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array };
+    expect({
+      heldIsPassKeys: held.privateKey === sw.programs[0].api.passkeyJoinFinish.mock.calls[0][1],
+      heldMatchesRecord: held.publicSpki.join() === (rec.publicSpki as Uint8Array).join(),
+      recordIsPassKeys: (rec.publicSpki as Uint8Array).join() === prepared.join(),
+      passwordKeyWasAnother: (sent[3].publicSpki as Uint8Array).join() !== prepared.join(),
+    }).toEqual({ heldIsPassKeys: true, heldMatchesRecord: true, recordIsPassKeys: true, passwordKeyWasAnother: true });
+  });
+
+  it("this browser joined in another tab: the worker makes no key, nothing goes to the station, the press says so in the console's language, and Reload reloads", async () => {
+    for (const [lang, shown, button, reloadName] of [
+      ["zh", "這個瀏覽器已經在另一個分頁登入，請重新整理這一頁。", BUTTON, "重新整理"],
+      ["en", "This browser is already signed in from another tab. Reload this page.", "Sign in with a passkey", "Reload"],
+    ]) {
+      window.localStorage.setItem("oc.language", lang);
+      setUp({ show: false });
+      const record = await joinedInAnotherTab(sw);
+      const utils = showPage();
+      await waitFor(() => utils.getByRole("button", { name: button }));
+      await waitFor(() => expect(types()).toEqual(["generate-key"]));
+      fireEvent.click(utils.getByRole("button", { name: button }));
+      await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
+      expect(types()).toEqual(["generate-key", "generate-key"]);
+      expect({
+        getAssertion: getAssertion.mock.calls.length,
+        reloads: reload.mock.calls.length,
+        record: idb.data.get("browser"),
+        toStation: sw.programs.flatMap((g) => [...g.api.passkeyJoinStart.mock.calls, ...g.api.passkeyJoinFinish.mock.calls]),
+      }).toEqual({ getAssertion: 0, reloads: 0, record, toStation: [] });
+      fireEvent.click(utils.getByRole("button", { name: reloadName }));
+      expect(reload).toHaveBeenCalledTimes(1);
+      utils.unmount();
+    }
+  });
+
   it("the password join still works next to the passkey button, and its answer is kept", async () => {
-    const utils = setUp();
-    const worker = (navigator.serviceWorker as unknown as { controller: { postMessage: (m: Record<string, unknown>, p?: MessagePort[]) => void } }).controller;
-    const passkeyAnswers = worker.postMessage;
-    worker.postMessage = (msg, ports) => {
-      if (msg.type !== "password-join") return passkeyAnswers(msg, ports);
-      sent.push(msg);
-      ports?.[0]?.postMessage({ ...JOINED, token: "password-token" });
-    };
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    const utils = setUp({ join: () => ({ ...JOINED, token: "password-token" }) });
+    await waitFor(() => expect(types()).toEqual(["generate-key", "passkey-join-start"]));
     utils.getByRole("button", { name: BUTTON });
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "password-join", "reload-key"]);
+    expect(types()).toEqual(["generate-key", "passkey-join-start", "generate-key", "password-join", "commit-join", "reload-key"]);
     expect(getAssertion).not.toHaveBeenCalled();
     expect(window.localStorage.getItem("oc_token")).toBe("password-token");
   });

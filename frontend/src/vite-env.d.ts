@@ -21,3 +21,7 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** The service worker's revision, a hash of the files it runs; defined at build
+ * by serviceWorkerRevisionDefine (public-asset-version.ts). Read it as SW_URL. */
+declare const __OC_SW_REV__: string;

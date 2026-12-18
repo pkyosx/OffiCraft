@@ -18,20 +18,52 @@ import { credentialRoute, setCredentialRoute, subscribeWorkerBypassed } from "./
 const DB_NAME = "officraft-channel";
 const DB_STORE = "kv";
 const RECORD_KEY = "browser";
+const WORKER_KEY = "browser-key";
+const WORKER_PENDING_KEYS = "browser-keys-pending";
 const JOIN_LOCK = "oc-channel-join";
 const PROBE_PATH = "/__channel/probe";
 const RELOAD_FLAG = "oc.channelReloadedForControl";
 const REQUIRED_RELOAD_FLAG = "oc.channelReloadedForRequired";
+const FORGOT_RECORD_FLAG = "oc.channelForgotUnreadableRecord";
 // Firefox stops a service worker about 30 s after its last event, even with a
 // response stream open; a message from the page counts as an event.
 const KEEPALIVE_MS = 10_000;
-// A CDN in front of the station may have cached /sw.js under a long TTL from a
-// build without the channel; a URL it has never seen reaches the server. Every
-// register() call must use this URL or the registration flips back to the old one.
-export const SW_URL = "/sw.js?rev=channel-1";
+// 🔴 The CDN in front of a station turns the server's `no-cache` on /sw.js into
+// a 4 h TTL and caches it, so at a fixed URL the browser's update check keeps
+// getting the previous release's worker for hours, and register() at an
+// unchanged URL runs no update. The revision is a hash of the files the worker
+// runs (serviceWorkerRevision in public-asset-version.ts), so every build that
+// changes them registers at a URL the CDN has never seen; sw.js passes its query
+// on to the scripts it imports. Register only through registerServiceWorker():
+// a register() at another URL flips the registration to that URL.
+export const SW_URL = `/sw.js?rev=${__OC_SW_REV__}`;
 
+const registrations = new WeakMap<ServiceWorkerContainer, Promise<ServiceWorkerRegistration>>();
+
+/** register(SW_URL), at most once per page (per container). A tab left open
+ * from an earlier release registered when it loaded; it must not register its
+ * old URL again later (a remounted bell) and flip the worker back to that
+ * release's. A failed attempt is forgotten so the next caller tries again. */
+export function registerServiceWorker(): Promise<ServiceWorkerRegistration> {
+  const container = navigator.serviceWorker;
+  const known = registrations.get(container);
+  if (known) return known;
+  const pending = container.register(SW_URL, { updateViaCache: "none" });
+  registrations.set(container, pending);
+  pending.catch(() => {
+    if (registrations.get(container) === pending) registrations.delete(container);
+  });
+  return pending;
+}
+
+/** 🔴 The private key is not in here: the worker makes it and keeps it under
+ * WORKER_KEY, and the page never holds it. In a Safari tab (not the home-screen
+ * app) a record holding a CryptoKey reads as null, without an error, in any
+ * context but the one that stored it, and a message carrying a CryptoKey never
+ * reaches the worker. `privateKey` is only in records the page wrote before
+ * that; the worker still loads them where it can read them. */
 export interface ChannelRecord {
-  privateKey: CryptoKey;
+  privateKey?: CryptoKey;
   publicSpki: Uint8Array;
   serverSpki: Uint8Array;
   serverFingerprint: string;
@@ -89,8 +121,30 @@ export async function readChannelRecord(): Promise<ChannelRecord | null> {
   return rec ?? null;
 }
 
-export async function writeChannelRecord(rec: ChannelRecord): Promise<void> {
-  await idb("readwrite", (s) => s.put(rec, RECORD_KEY));
+type SendToWorker = (msg: Record<string, unknown>) => Promise<unknown>;
+
+/** Has the worker make a new key for a join and prove it can keep it; resolves
+ * its public key. 🔴 Call before anything goes to the server: a key registered
+ * (or joined by password or passkey) that the browser then cannot keep is an
+ * orphan on the server that nothing can use. */
+export async function generateKeyInWorker(send: SendToWorker): Promise<Uint8Array> {
+  try {
+    const r = (await send({ type: "generate-key" })) as { publicSpki?: Uint8Array };
+    if (!r.publicSpki?.length) throw new Error("the channel worker returned no public key");
+    return new Uint8Array(r.publicSpki);
+  } catch (err) {
+    const kind = (err as { kind?: unknown } | null)?.kind;
+    if (kind !== "key_not_kept" && kind !== "key_store_failed") throw err;
+    console.error("Encrypted channel: this browser cannot store the channel key, so it cannot join.", err);
+    throw new ChannelKeyStoreError((err as Error).message, kind === "key_not_kept");
+  }
+}
+
+/** Has the worker write the join record and keep the key of `record.publicSpki`
+ * as this browser's key. Refused (kind "key_of_another_join") when this browser
+ * has joined with another key since that key was made. */
+export async function commitJoinInWorker(record: ChannelRecord, send: SendToWorker): Promise<void> {
+  await send({ type: "commit-join", record });
 }
 
 /** Storing this browser's channel key failed. `cannotKeepKeys`: the browser
@@ -108,23 +162,16 @@ export class ChannelKeyStoreError extends Error {
 
 class KeyNotKept extends Error {}
 
-export interface StoredKey {
-  privateKey: CryptoKey;
-  publicSpki: Uint8Array;
-}
-
-/** Generates this browser's channel key and proves the browser can keep it:
- * stored, read back, and the copy read back signs. 🔴 Call before anything
- * goes to the server: a key registered (or joined by password or passkey) that the
- * browser then cannot keep is an orphan on the server that nothing can use. */
-export async function generateStoredKey(): Promise<StoredKey> {
+/** Whether the page can keep a non-extractable key: generated, stored, read
+ * back, and the copy read back signs; the key is deleted again. The join keys
+ * themselves are made and kept by the worker (generateKeyInWorker). */
+async function proveKeyStorage(): Promise<void> {
   let pair: CryptoKeyPair;
   try {
     pair = (await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair;
   } catch (err) {
     throw new Error(`Ed25519 keys are not available in this browser: ${String(err)}`);
   }
-  const publicSpki = new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey));
   // Per call: two tabs checking at once must each read back their own key.
   const checkKey = `key-check-${Math.random().toString(16).slice(2)}`;
   try {
@@ -139,7 +186,6 @@ export async function generateStoredKey(): Promise<StoredKey> {
       },
     );
     if (!matches) throw new KeyNotKept("the key read back does not match the generated key");
-    return { privateKey: back.privateKey, publicSpki };
   } catch (err) {
     console.error("Encrypted channel: this browser cannot store the channel key, so it cannot join.", err);
     const cannotKeepKeys = err instanceof KeyNotKept || (err as { name?: unknown } | null)?.name === "DataCloneError";
@@ -208,7 +254,7 @@ async function browserChannelIncapability(): Promise<ChannelIncapability | null>
 async function keyStoreIncapability(): Promise<ChannelIncapability | null> {
   for (let attempt = 1; ; attempt++) {
     try {
-      await generateStoredKey();
+      await proveKeyStorage();
       return null;
     } catch (err) {
       if (!(err instanceof ChannelKeyStoreError)) return "unsupported";
@@ -242,7 +288,11 @@ async function signOutIfChannelUnusable(): Promise<void> {
  * Nothing credentialed leaves the page until the reload that follows. */
 export async function forgetThisBrowser(): Promise<void> {
   setCredentialRoute("none");
-  await idb("readwrite", (s) => s.delete(RECORD_KEY));
+  await idb("readwrite", (s) => {
+    s.delete(WORKER_KEY);
+    s.delete(WORKER_PENDING_KEYS);
+    return s.delete(RECORD_KEY);
+  });
   await askWorker({ type: "reload-key" }).catch(() => undefined);
 }
 
@@ -264,8 +314,8 @@ export function askWorker<T = Record<string, unknown>>(msg: Record<string, unkno
     const timer = window.setTimeout(() => reject(new Error("service worker did not answer")), timeoutMs);
     ch.port1.onmessage = (e) => {
       window.clearTimeout(timer);
-      const data = e.data as { ok?: boolean; error?: string } & T;
-      if (data && data.ok === false) reject(new Error(data.error || "service worker refused"));
+      const data = e.data as { ok?: boolean; error?: string; kind?: string } & T;
+      if (data && data.ok === false) reject(Object.assign(new Error(data.error || "service worker refused"), { kind: data.kind }));
       else resolve(data);
     };
     target.postMessage(msg, [ch.port2]);
@@ -514,6 +564,13 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   } catch {
     reloadedForRequired = false;
   }
+  try {
+    forgotRecordBefore = sessionStorage.getItem(FORGOT_RECORD_FLAG) === "1";
+    sessionStorage.removeItem(FORGOT_RECORD_FLAG);
+  } catch {
+    // Without the flag the page could not tell it forgot once already.
+    forgotRecordBefore = true;
+  }
   // An unjoined browser on a channel-only station must not reach the login
   // form: its password would go out in plaintext before the server refuses it.
   const channelOnly = pageSaysChannelOnly();
@@ -523,7 +580,7 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
     return { kind: "ok" };
   }
   try {
-    await navigator.serviceWorker.register(SW_URL, { updateViaCache: "none" });
+    await registerServiceWorker();
   } catch {
     // Without a worker nothing can be sent through the channel; a joined
     // browser falls through to the "no control" refusal below.
@@ -561,6 +618,9 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
   }
   sessionStorage.removeItem(RELOAD_FLAG);
   const probe = await probeWorker();
+  if (probe && !probe.joined && !probe.record_error && rec.privateKey && !forgotRecordBefore) {
+    return forgetUnreadableRecord(rec);
+  }
   if (!probe) return { kind: "blocked", reason: "no-control", detail: "" };
   if (!probe.joined || !probe.layer_ready) return { kind: "blocked", reason: "layer-failed", detail: layerFailedDetail(probe) };
   switch (probe.channel) {
@@ -574,6 +634,36 @@ export async function startChannelGuard(): Promise<ChannelGuardResult> {
     default:
       return { kind: "blocked", reason: "unreachable", detail: probe.channel_error ?? "" };
   }
+}
+
+let forgotRecordBefore = false;
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** A record the page wrote with the key in it, which the worker cannot read (a
+ * Safari tab): the key cannot reach the worker either, so this browser forgets
+ * its join here, as leaving does, without asking the server, and the reload
+ * signs it out to the sign-in page, where signing in joins it again. 🔴 Once:
+ * the page this reload opens blocks instead if it finds such a record again. */
+async function forgetUnreadableRecord(rec: ChannelRecord): Promise<ChannelGuardResult> {
+  let forgot: boolean;
+  try {
+    sessionStorage.setItem(FORGOT_RECORD_FLAG, "1");
+    forgot = await underJoinLock(async () => {
+      const now = await readChannelRecord();
+      // Another tab forgot it and has joined again since: its sign-in stays.
+      if (!now?.privateKey || !sameBytes(now.publicSpki, rec.publicSpki)) return false;
+      await forgetThisBrowser();
+      return true;
+    });
+  } catch (err) {
+    return { kind: "blocked", reason: "layer-failed", detail: `forgetting this browser's unusable join record failed: ${String(err)}` };
+  }
+  if (forgot) clearToken();
+  window.location.reload();
+  return new Promise(() => undefined);
 }
 
 /** The worker tells every page when a direct request was refused because the
@@ -703,21 +793,24 @@ export function joinThisBrowser(): Promise<void> {
       lastJoinKeyStore = false;
       return;
     }
-    const { privateKey, publicSpki } = await generateStoredKey();
+    const send = (m: Record<string, unknown>) => askWorker(m, 15000);
+    const publicSpki = await generateKeyInWorker(send);
     const label = labelFromUserAgent();
     const res = await api.registerBrowserChannelKey(base64(publicSpki), label);
     // From the record on, this browser has joined: until the worker carries this
     // page, a credentialed request would still go direct.
     setCredentialRoute("pending");
-    await writeChannelRecord({
-      privateKey,
-      publicSpki,
-      serverSpki: fromBase64(res.serverPublicKey),
-      serverFingerprint: res.serverFingerprint,
-      keyId: res.keyId,
-      label,
-      joinedAt: Date.now(),
-    }).catch((err: unknown) => {
+    await commitJoinInWorker(
+      {
+        publicSpki,
+        serverSpki: fromBase64(res.serverPublicKey),
+        serverFingerprint: res.serverFingerprint,
+        keyId: res.keyId,
+        label,
+        joinedAt: Date.now(),
+      },
+      send,
+    ).catch((err: unknown) => {
       setCredentialRoute("direct");
       throw err;
     });

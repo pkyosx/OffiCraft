@@ -1,8 +1,10 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  serviceWorkerRevision,
+  serviceWorkerRevisionDefine,
   versionHtmlLinks,
   versionManifest,
   versionPublicLinks,
@@ -110,5 +112,51 @@ describe("versionPublicLinks", () => {
       },
     ]);
     expect(html).toBe('<link rel="manifest" href="/manifest.webmanifest?v=4d1f6aca" />');
+  });
+});
+
+describe("serviceWorkerRevision", () => {
+  const files = { "/sw.js": "SW", "/channel/build.js": "BUILD", "/channel/wasm_exec.js": "EXEC" };
+  const rev = (f: Record<string, string>) => serviceWorkerRevision(publicDir(f));
+
+  it("moves when any file the worker runs changes, and only then", () => {
+    const base = rev(files);
+    expect(base).toMatch(/^[0-9a-f]{16}$/);
+    expect(rev({ ...files })).toBe(base);
+    expect(rev({ ...files, "/sw.js": "SW2" })).not.toBe(base);
+    expect(rev({ ...files, "/channel/build.js": "BUILD2" })).not.toBe(base);
+    expect(rev({ ...files, "/channel/wasm_exec.js": "EXEC2" })).not.toBe(base);
+    expect(rev({ ...files, "/logo.svg": "X" })).toBe(base);
+  });
+
+  it("a build without the channel client differs from one with it", () => {
+    expect(rev({ "/sw.js": "SW" })).not.toBe(rev(files));
+  });
+});
+
+describe("serviceWorkerRevisionDefine", () => {
+  let dir = "";
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "oc-sw-rev-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function defined(config: Record<string, unknown>, override?: string): unknown {
+    const hook = serviceWorkerRevisionDefine(override).config as unknown as (c: Record<string, unknown>) => { define: Record<string, string> };
+    return JSON.parse(hook(config).define.__OC_SW_REV__);
+  }
+
+  it("defines __OC_SW_REV__ as the revision of the files in the public dir", () => {
+    mkdirSync(join(dir, "public", "channel"), { recursive: true });
+    writeFileSync(join(dir, "public", "sw.js"), "SW");
+    writeFileSync(join(dir, "public", "channel", "build.js"), "BUILD");
+    writeFileSync(join(dir, "public", "channel", "wasm_exec.js"), "EXEC");
+    const want = serviceWorkerRevision(publicDir({ "/sw.js": "SW", "/channel/build.js": "BUILD", "/channel/wasm_exec.js": "EXEC" }));
+    expect(defined({ root: dir })).toBe(want);
+    expect(defined({ root: "/elsewhere" }, join(dir, "public"))).toBe(want);
+    writeFileSync(join(dir, "public", "channel", "build.js"), "BUILD2");
+    expect(defined({ root: dir })).not.toBe(want);
   });
 });

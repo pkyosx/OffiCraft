@@ -104,7 +104,8 @@ beforeEach(async () => {
   postChatStatus = 200;
   releaseReloadKey = null;
   localStorage.setItem("oc_token", "owner-token");
-  vi.stubGlobal("indexedDB", fakeIndexedDb());
+  const idb = fakeIndexedDb();
+  vi.stubGlobal("indexedDB", idb);
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL) => {
@@ -139,7 +140,12 @@ beforeEach(async () => {
     postMessage: (msg, ports) => {
       const reply = () => ports?.[0]?.postMessage({ ok: true });
       if (msg.type === "reload-key") releaseReloadKey = reply;
-      else reply();
+      else if (msg.type === "generate-key") ports?.[0]?.postMessage({ ok: true, publicSpki: new Uint8Array([1]) });
+      else if (msg.type === "commit-join") {
+        // As public/sw.js: the worker writes the join record.
+        idb.data.set("browser", (msg as { record?: unknown }).record);
+        reply();
+      } else reply();
     },
   };
   const addEventListener = vi.fn();
