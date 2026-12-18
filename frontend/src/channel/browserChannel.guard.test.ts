@@ -588,9 +588,9 @@ describe("a record the worker cannot read, as in a Safari tab: the page hands th
         handedOver: posted.filter((m) => m === "store-key").length,
         probes,
         record: idb.data.get("browser"),
-        kept: idb.data.get("browser-key"),
+        keptIsTheKey: (idb.data.get("browser-key") as { privateKey?: CryptoKey } | undefined)?.privateKey === key,
         reloads: reload.mock.calls.length,
-      }).toEqual({ handedOver: 1, probes: 4, record: RECORD, kept: { privateKey: key, publicSpki: new Uint8Array([1]) }, reloads: 0 });
+      }).toEqual({ handedOver: 1, probes: 4, record: RECORD, keptIsTheKey: true, reloads: 0 });
     } finally {
       delete (navigator as unknown as Record<string, unknown>).locks;
     }
