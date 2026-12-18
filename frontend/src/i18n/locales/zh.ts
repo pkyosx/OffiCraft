@@ -3116,6 +3116,7 @@ export const zh = {
     errorAnswerAltered: "站台的回應沒有通過驗證，可能在途中被改過。",
     errorUnreachable: "無法經加密通道連上站台，請確認連線後再試。",
     errorOther: "站台沒有完成這次登入。",
+    errorJoinedInAnotherTab: "這個瀏覽器已經在另一個分頁登入，請重新整理這一頁。",
     statusUnreadable: "讀不到站台的登入狀態。",
     noRecord: "這個站台還不能用密碼加入新的瀏覽器（例如升級後 Owner 還沒有用密碼登入過）。先在已加入的瀏覽器用密碼登入一次，之後這裡就能用密碼加入。",
     enforceOff: "這個站台目前不需要加入，請重新整理後登入。",

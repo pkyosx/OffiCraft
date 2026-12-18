@@ -309,6 +309,50 @@ describe("ChannelBlockedPage password join refused", () => {
     expect(await refusedWith(answer, mfa)).toBe(shown);
   });
 
+  it("the worker refuses the key because this browser joined in another tab: nothing goes to the station, the page says so in the console's language, and Reload reloads", async () => {
+    const realLocation = window.location;
+    try {
+      for (const [lang, shown, field, join, reloadName] of [
+        ["zh", "這個瀏覽器已經在另一個分頁登入，請重新整理這一頁。", "密碼", "登入", "重新整理"],
+        ["en", "This browser is already signed in from another tab. Reload this page.", "Password", "Sign in", "Reload"],
+      ]) {
+        window.localStorage.setItem("oc.language", lang);
+        authStatus({ password_set: true, mfa_required: false, password_join_available: true });
+        vi.stubGlobal("indexedDB", fakeIndexedDb());
+        const reload = vi.fn();
+        Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+        const sent: unknown[] = [];
+        const worker = {
+          postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+            sent.push(msg.type);
+            ports?.[0]?.postMessage(
+              msg.type === "store-key"
+                ? { ok: false, error: "this browser has already joined with another key", kind: "key_of_another_join" }
+                : { ok: true },
+            );
+          },
+        };
+        Object.defineProperty(navigator, "serviceWorker", {
+          configurable: true,
+          value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+        });
+        const utils = render(<I18nProvider><ChannelBlockedPage reason="enforce-not-joined" detail="" /></I18nProvider>);
+        await waitFor(() => expect(utils.getByLabelText(field)).toHaveProperty("disabled", false));
+        fireEvent.change(utils.getByLabelText(field), { target: { value: "the password" } });
+        await waitFor(() => expect(utils.getByRole("button", { name: join })).toHaveProperty("disabled", false));
+        fireEvent.click(utils.getByRole("button", { name: join }));
+        await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
+        expect(sent).toEqual(["store-key"]);
+        fireEvent.click(utils.getByRole("button", { name: reloadName }));
+        expect(reload).toHaveBeenCalledTimes(1);
+        utils.unmount();
+      }
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+      window.localStorage.removeItem("oc.language");
+    }
+  });
+
   it("the key cannot be stored when joining: the sentence and the private-window hint replace the form", async () => {
     authStatus({ password_set: true, mfa_required: false, password_join_available: true });
     const idb = fakeIndexedDb();
@@ -947,25 +991,36 @@ describe("ChannelBlockedPage passkey join", () => {
     }).toEqual({ heldIsPassKeys: true, heldMatchesRecord: true, passwordKeyWasAnother: true });
   });
 
-  it("the worker refuses the key because this browser joined in another tab: nothing goes to the station, and the press says why in the technical detail", async () => {
-    const utils = setUp();
-    const worker = (navigator.serviceWorker as unknown as { controller: { postMessage: (m: Record<string, unknown>, p?: MessagePort[]) => void } }).controller;
-    worker.postMessage = (msg, ports) => {
-      sent.push(msg);
-      ports?.[0]?.postMessage(
-        msg.type === "store-key" ? { ok: false, error: "this browser has already joined with another key" } : { ok: true },
-      );
-    };
-    await waitFor(() => utils.getByRole("button", { name: BUTTON }));
-    await waitFor(() => expect(types()).toEqual(["store-key"]));
-    fireEvent.click(utils.getByRole("button", { name: BUTTON }));
-    await waitFor(() => expect(errorLines(utils)).toEqual(["站台沒有完成這次登入。技術細節：this browser has already joined with another key"]));
-    expect(types()).toEqual(["store-key", "store-key"]);
-    expect({ getAssertion: getAssertion.mock.calls.length, reloads: reload.mock.calls.length, record: idb.data.has("browser") }).toEqual({
-      getAssertion: 0,
-      reloads: 0,
-      record: false,
-    });
+  it("the worker refuses the key because this browser joined in another tab: nothing goes to the station, the press says so in the console's language, and Reload reloads", async () => {
+    for (const [lang, shown, button, reloadName] of [
+      ["zh", "這個瀏覽器已經在另一個分頁登入，請重新整理這一頁。", BUTTON, "重新整理"],
+      ["en", "This browser is already signed in from another tab. Reload this page.", "Sign in with a passkey", "Reload"],
+    ]) {
+      window.localStorage.setItem("oc.language", lang);
+      const utils = setUp();
+      const worker = (navigator.serviceWorker as unknown as { controller: { postMessage: (m: Record<string, unknown>, p?: MessagePort[]) => void } }).controller;
+      worker.postMessage = (msg, ports) => {
+        sent.push(msg);
+        ports?.[0]?.postMessage(
+          msg.type === "store-key"
+            ? { ok: false, error: "this browser has already joined with another key", kind: "key_of_another_join" }
+            : { ok: true },
+        );
+      };
+      await waitFor(() => utils.getByRole("button", { name: button }));
+      await waitFor(() => expect(types()).toEqual(["store-key"]));
+      fireEvent.click(utils.getByRole("button", { name: button }));
+      await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
+      expect(types()).toEqual(["store-key", "store-key"]);
+      expect({ getAssertion: getAssertion.mock.calls.length, reloads: reload.mock.calls.length, record: idb.data.has("browser") }).toEqual({
+        getAssertion: 0,
+        reloads: 0,
+        record: false,
+      });
+      fireEvent.click(utils.getByRole("button", { name: reloadName }));
+      expect(reload).toHaveBeenCalledTimes(1);
+      utils.unmount();
+    }
   });
 
   it("the password join still works next to the passkey button, and its answer is kept", async () => {

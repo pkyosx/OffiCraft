@@ -754,7 +754,7 @@ describe("the worker keeps one key: only the key of the record this browser join
       ok: false,
       error: "this browser has already joined with another key",
       status: undefined,
-      kind: undefined,
+      kind: "key_of_another_join",
     });
     expect((sw.idb.data.get("browser-key") as { privateKey: CryptoKey }).privateKey === joined).toBe(true);
     expect(await sw.message({ type: "store-key", privateKey: joined, publicSpki: new Uint8Array([1]) })).toEqual({ ok: true });
