@@ -254,15 +254,15 @@ import {
 // left here are the two schema-external `?token=` paths below (SSE downlink +
 // attachment URLs — they cannot carry a header).
 
-// Materialize the bytes before crossing openapi-fetch's schema boundary.
-// Passing a File object through a generated `string` body type is cross-realm
-// fragile (and can stringify to "[object File]"); ArrayBuffer is an unambiguous
-// BodyInit in browsers and tests alike.
-function readFileBytes(file: File): Promise<ArrayBuffer> {
+// Materialize the bytes before sending. A File passed through openapi-fetch's
+// generated `string` body type is cross-realm fragile (and can stringify to
+// "[object File]"), and Safari can send a disk-backed File as an empty body
+// (see uploadAttachment); an ArrayBuffer is sent as-is everywhere.
+function readFileBytes(file: Blob): Promise<ArrayBuffer> {
   return new Promise<ArrayBuffer>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () =>
-      reject(reader.error ?? new Error("failed to read avatar file"));
+      reject(reader.error ?? new Error("failed to read the file"));
     reader.onload = () => resolve(reader.result as ArrayBuffer);
     reader.readAsArrayBuffer(file);
   });
@@ -2931,9 +2931,30 @@ export const httpApi: Api = {
     // progress. Auth, 401 and the error envelope are handled the way the
     // client middleware handles them.
     const path = `/api/chat/attachments?filename=${encodeURIComponent(filename)}`;
-    const start = () => new Promise<string>((resolve, reject) => {
+    const start = async () => {
+      let settled = trackWriteInFlight();
+      // Safari 26.5 and later (WebKit bug 319985) can send a File picked from
+      // disk as an EMPTY body, and the encrypted channel's service worker makes
+      // that happen on every upload. Bytes already in memory go out intact.
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await readFileBytes(file);
+      } catch (err) {
+        settled();
+        throw err;
+      }
+      // The route can change while the file is read; checking only before the
+      // read would let the Bearer header leave unencrypted. Wait without the
+      // write mark: the reload that frees a pending route waits for no writes.
+      if (ownerToken() && !credentialMaySendNow()) {
+        settled();
+        await whenCredentialMaySend();
+        settled = trackWriteInFlight();
+      }
+      return send(bytes, settled);
+    };
+    const send = (bytes: ArrayBuffer, settled: () => void) => new Promise<string>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      const settled = trackWriteInFlight();
       xhr.open("POST", path);
       const token = ownerToken();
       if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
@@ -2961,7 +2982,7 @@ export const httpApi: Api = {
         reject(new TypeError(`network error for POST ${path}`));
       };
       xhr.onabort = xhr.onerror;
-      xhr.send(file);
+      xhr.send(bytes);
     });
     if (!ownerToken() || credentialMaySendNow()) return start();
     return whenCredentialMaySend().then(start);

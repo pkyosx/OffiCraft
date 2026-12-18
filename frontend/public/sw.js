@@ -419,10 +419,12 @@ async function channelCheck() {
 
 async function statusBody(withCheck) {
   let joined = false;
+  let recordError = null;
   try {
     joined = !!(await readRecord());
-  } catch {
-    joined = false;
+  } catch (err) {
+    recordError = `reading this browser's channel record failed: ${messageOf(err)}`;
+    noteError(recordError);
   }
   if (joined) await loadLayer().catch(() => undefined);
   const check = withCheck && joined && layerReady ? await channelCheck() : { channel: null, channel_error: null };
@@ -430,6 +432,7 @@ async function statusBody(withCheck) {
     sw_instance: SW_INSTANCE,
     channel_build: channelBuild ? channelBuild.hash : null,
     joined,
+    record_error: recordError,
     layer_ready: layerReady,
     ...check,
     server_fingerprint: layerFingerprint,

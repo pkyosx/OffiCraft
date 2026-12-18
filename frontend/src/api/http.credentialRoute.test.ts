@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authedAttachmentUrl, httpApi } from "./http";
 import { fetchDiffPair } from "./diff";
-import { AUTH_EXPIRED_EVENT } from "./client";
+import { AUTH_EXPIRED_EVENT, hasWritesInFlight } from "./client";
 import { CredentialHeldError, setCredentialRoute } from "../channel/channelCredential";
 
 const fetchMock = vi.fn<(req: Request, init?: RequestInit) => Promise<Response>>();
@@ -119,6 +119,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
 
   class FakeXhr {
     static sent: (string | null)[] = [];
+    static writingAtSend: boolean[] = [];
     upload: { onprogress: unknown } = { onprogress: null };
     status = 0;
     responseText = "";
@@ -132,6 +133,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
     }
     send() {
       FakeXhr.sent.push(this.auth);
+      FakeXhr.writingAtSend.push(hasWritesInFlight());
       this.status = 200;
       this.responseText = JSON.stringify({ id: "at-1" });
       queueMicrotask(() => this.onload?.());
@@ -140,6 +142,7 @@ describe("the requests sent outside the typed client wait for the route too", ()
 
   beforeEach(() => {
     FakeXhr.sent = [];
+    FakeXhr.writingAtSend = [];
     vi.stubGlobal("XMLHttpRequest", FakeXhr);
     fetchMock.mockImplementation(async (input: unknown) =>
       String(input instanceof Request ? input.url : input).includes("/api/diff")
@@ -168,6 +171,37 @@ describe("the requests sent outside the typed client wait for the route too", ()
     setCredentialRoute("none");
     await expect(run()).rejects.toBeInstanceOf(CredentialHeldError);
     expect(sent()).toEqual([]);
+  });
+
+  describe("an attachment upload whose route changes while the file is read", () => {
+    function routeDuringRead(route: "pending" | "none") {
+      const read = FileReader.prototype.readAsArrayBuffer;
+      vi.spyOn(FileReader.prototype, "readAsArrayBuffer").mockImplementation(function (this: FileReader, blob: Blob) {
+        setCredentialRoute(route);
+        read.call(this, blob);
+      });
+    }
+    afterEach(() => vi.restoreAllMocks());
+
+    it("waits for the worker before sending, without holding the reload back", async () => {
+      setCredentialRoute("worker");
+      routeDuringRead("pending");
+      const call = httpApi.uploadAttachment(new Blob(["x"]), "a.txt");
+      await vi.waitFor(() => expect(FileReader.prototype.readAsArrayBuffer).toHaveBeenCalled());
+      await flush();
+      await flush();
+      expect({ sent: FakeXhr.sent, writing: hasWritesInFlight() }).toEqual({ sent: [], writing: false });
+      setCredentialRoute("worker");
+      await call;
+      expect({ sent: FakeXhr.sent, writingAtSend: FakeXhr.writingAtSend }).toEqual({ sent: ["Bearer old-token"], writingAtSend: [true] });
+    });
+
+    it("is never sent once the console is replaced", async () => {
+      setCredentialRoute("worker");
+      routeDuringRead("none");
+      await expect(httpApi.uploadAttachment(new Blob(["x"]), "a.txt")).rejects.toBeInstanceOf(CredentialHeldError);
+      expect({ sent: FakeXhr.sent, writing: hasWritesInFlight() }).toEqual({ sent: [], writing: false });
+    });
   });
 });
 
