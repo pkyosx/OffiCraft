@@ -21,6 +21,10 @@
 const CHANNEL_DB = "officraft-channel"; // shared with src/channel/browserChannel.ts
 const CHANNEL_STORE = "kv";
 const CHANNEL_RECORD = "browser";
+// 🔴 Written only here: in a Safari tab a CryptoKey in IndexedDB reads as null
+// in any context but the one that stored it (see ChannelRecord in
+// browserChannel.ts).
+const CHANNEL_KEY = "browser-key";
 // Shared with src/api/http.ts: a URL carrying this parameter wants the owner
 // credential added here, so the page never puts the credential in a URL.
 const WORKER_AUTH_PARAM = "oc_auth";
@@ -59,17 +63,46 @@ function openDb() {
     req.onerror = () => reject(req.error);
   });
 }
-async function readRecord() {
-  const db = await openDb();
-  try {
-    return await new Promise((resolve, reject) => {
-      const req = db.transaction(CHANNEL_STORE).objectStore(CHANNEL_STORE).get(CHANNEL_RECORD);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-  } finally {
-    db.close();
-  }
+function inStore(mode, run) {
+  return openDb().then(async (db) => {
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(CHANNEL_STORE, mode);
+        const result = run(tx.objectStore(CHANNEL_STORE));
+        tx.oncomplete = () => resolve(result());
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      db.close();
+    }
+  });
+}
+
+// The join record with its private key: from the record where an older join
+// stored it there, otherwise the key this worker stored. A record whose key is
+// in neither comes back with privateKey null.
+function readRecord() {
+  return inStore("readonly", (store) => {
+    const rec = store.get(CHANNEL_RECORD);
+    const key = store.get(CHANNEL_KEY);
+    return () => {
+      if (!rec.result) return null;
+      return { ...rec.result, privateKey: rec.result.privateKey || (key.result && key.result.privateKey) || null };
+    };
+  });
+}
+
+async function storeKey(privateKey, publicSpki) {
+  await inStore("readwrite", (store) => {
+    store.put({ privateKey, publicSpki }, CHANNEL_KEY);
+    return () => undefined;
+  });
+  const back = await inStore("readonly", (store) => {
+    const req = store.get(CHANNEL_KEY);
+    return () => req.result;
+  });
+  if (!back || !back.privateKey) throw new Error("the stored key could not be read back");
 }
 
 // ---- telling the pages ----------------------------------------------------
@@ -180,6 +213,9 @@ function loadLayer() {
     if (!record) {
       layerReady = false;
       return { rt: null, record: null };
+    }
+    if (!record.privateKey) {
+      throw new Error("the channel worker found no join record for this browser, although this page has one");
     }
     const rt = await ensureGo();
     await goCall(rt, (api) => api.load(ORIGIN, record.serverSpki, record.privateKey, record.publicSpki));
@@ -421,7 +457,10 @@ async function statusBody(withCheck) {
   let joined = false;
   let recordError = null;
   try {
-    joined = !!(await readRecord());
+    const record = await readRecord();
+    // Without its key the record is of no use here; the page then hands the key
+    // over if it still holds it.
+    joined = !!(record && record.privateKey);
   } catch (err) {
     recordError = `reading this browser's channel record failed: ${messageOf(err)}`;
     noteError(recordError);
@@ -490,6 +529,9 @@ self.addEventListener("message", (event) => {
         if (layer && layer.rt) await tellWindows({ type: "channel-joined" }, event.source && event.source.id);
         return { ok: true, ...(await statusBody(false)) };
       }
+      case "store-key":
+        await storeKey(d.privateKey, d.publicSpki);
+        return { ok: true };
       case "password-join": {
         // Password join (OPAQUE) runs in the Go client: only OPAQUE messages and
         // blobs sealed under the OPAQUE session key go out; the password stays here.

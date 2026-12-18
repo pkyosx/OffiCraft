@@ -3,7 +3,7 @@
 // in the service worker, each on its own join connection; the page holds the
 // key between them and runs the WebAuthn ceremony. A join is also a sign-in.
 
-import { generateStoredKey, type StoredKey } from "./browserChannel";
+import { generateStoredKey, storeKeyInWorker, type StoredKey } from "./browserChannel";
 import { activeWorker, ask, keepJoin, type JoinAnswer } from "./passwordJoin";
 
 export interface PasskeyJoinStarted {
@@ -27,6 +27,7 @@ interface StartAnswer {
 export async function startPasskeyJoin(): Promise<PasskeyJoinStarted> {
   const worker = await activeWorker();
   const key = await generateStoredKey();
+  await storeKeyInWorker(key, (m) => ask(worker, m, 15_000));
   const askedAt = Date.now();
   const res = await ask<StartAnswer>(
     worker,

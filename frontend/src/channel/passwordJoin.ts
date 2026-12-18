@@ -5,7 +5,7 @@
 // answer carries an owner token.
 
 import { setToken } from "../api/auth";
-import { generateStoredKey, writeChannelRecord, type ChannelRecord, type StoredKey } from "./browserChannel";
+import { generateStoredKey, storeKeyInWorker, writeChannelRecord, type ChannelRecord, type StoredKey } from "./browserChannel";
 
 export { joinReadiness, type JoinReadiness } from "./browserChannel";
 
@@ -62,6 +62,7 @@ export async function passwordJoin(password: string, code: string, label: string
   const worker = await activeWorker();
   // The join registers the key on the server; only send it once this browser can keep the key.
   const key = await generateStoredKey();
+  await storeKeyInWorker(key, (m) => ask(worker, m, 15_000));
   const res = await ask<JoinAnswer>(worker, { type: "password-join", password, code, label, publicSpki: key.publicSpki }, 60_000);
   await keepJoin(worker, key, res, label);
 }
@@ -74,7 +75,6 @@ export async function keepJoin(worker: ServiceWorker, key: StoredKey, res: JoinA
   if (typeof res.token !== "string" || res.token === "") throw new Error("the station's answer carried no sign-in token");
   const serverSpki = new Uint8Array(res.server_public_key);
   const rec: ChannelRecord = {
-    privateKey: key.privateKey,
     publicSpki: key.publicSpki,
     serverSpki,
     serverFingerprint: await fingerprint(serverSpki),

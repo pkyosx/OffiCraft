@@ -431,6 +431,136 @@ describe("what the worker's probe says decides whether a joined browser's consol
   });
 });
 
+describe("a record the worker cannot read, as in a Safari tab: the page hands the key to the worker", () => {
+  const realLocation = window.location;
+  const RECORD = { publicSpki: new Uint8Array([1]), serverSpki: new Uint8Array([2]), serverFingerprint: "3f9a1c7e5b2d4a6f", keyId: "k1", label: "Safari on iOS", joinedAt: 1 };
+  let idb: ReturnType<typeof fakeIndexedDb>;
+  let posted: string[];
+  let probes: number;
+  let reload: ReturnType<typeof vi.fn>;
+
+  function workerReads(key: string): Promise<Record<string, unknown> | undefined> {
+    return new Promise((resolve) => {
+      const open = idb.asContext("worker").open() as { result?: IDBDatabase; onsuccess?: () => void };
+      open.onsuccess = () => {
+        const tx = open.result!.transaction("kv");
+        const req = tx.objectStore("kv").get(key);
+        tx.oncomplete = () => resolve(req.result as Record<string, unknown> | undefined);
+      };
+    });
+  }
+
+  /** `keeps`: whether the worker stores the key it is handed, as public/sw.js does. */
+  async function setUp(record: Record<string, unknown>, { keeps = true, recordError = null as string | null } = {}) {
+    idb = fakeIndexedDb({ browser: record });
+    idb.keysStayWithWriter = true;
+    vi.stubGlobal("indexedDB", idb);
+    probes = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        probes++;
+        const rec = await workerReads("browser");
+        const key = await workerReads("browser-key");
+        const joined = !recordError && !!rec && !!(rec.privateKey ?? key?.privateKey);
+        return new Response(
+          JSON.stringify({ joined, layer_ready: joined, channel: joined ? "ok" : null, last_error: null, record_error: recordError }),
+          { headers: { "X-OC-Channel-Probe": "1" } },
+        );
+      }),
+    );
+    posted = [];
+    const worker = {
+      postMessage: (m: { type?: string; privateKey?: unknown; publicSpki?: unknown }, ports?: MessagePort[]) => {
+        posted.push(m.type ?? "");
+        if (m.type === "store-key" && keeps) {
+          idb.data.set("browser-key", { privateKey: m.privateKey, publicSpki: m.publicSpki });
+          idb.writers.set("browser-key", "worker");
+        }
+        ports?.[0]?.postMessage({ ok: true });
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), register: vi.fn().mockResolvedValue({}), addEventListener: vi.fn() },
+    });
+    reload = vi.fn();
+    Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, reload } });
+    localStorage.setItem("oc_token", "owner-token");
+  }
+  async function pageKey() {
+    return ((await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"])) as CryptoKeyPair).privateKey;
+  }
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (navigator as unknown as Record<string, unknown>).serviceWorker;
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+    localStorage.clear();
+    setCredentialRoute("direct");
+  });
+
+  it("the worker keeps it: the console loads, and the record is written again without the key", async () => {
+    const key = await pageKey();
+    await setUp({ ...RECORD, privateKey: key });
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect({
+      posted,
+      probes,
+      record: idb.data.get("browser"),
+      kept: idb.data.get("browser-key"),
+      reloads: reload.mock.calls.length,
+    }).toEqual({
+      posted: ["store-key", "reload-key", "ping"],
+      probes: 2,
+      record: RECORD,
+      kept: { privateKey: key, publicSpki: new Uint8Array([1]) },
+      reloads: 0,
+    });
+  });
+
+  it("the worker still finds nothing after that: the blocked page with the reason, handed over once, no reload", async () => {
+    await setUp({ ...RECORD, privateKey: await pageKey() }, { keeps: false });
+    expect(await startChannelGuard()).toEqual({
+      kind: "blocked",
+      reason: "layer-failed",
+      detail: "the channel worker found no join record for this browser, although this page has one",
+    });
+    expect({ posted, probes, reloads: reload.mock.calls.length }).toEqual({ posted: ["store-key", "reload-key"], probes: 2, reloads: 0 });
+  });
+
+  it("the worker cannot read the record: its read error blocks, and nothing is handed over", async () => {
+    await setUp({ ...RECORD, privateKey: await pageKey() }, { recordError: "reading this browser's channel record failed: UnknownError" });
+    expect(await startChannelGuard()).toEqual({
+      kind: "blocked",
+      reason: "layer-failed",
+      detail: "reading this browser's channel record failed: UnknownError",
+    });
+    expect({ posted, probes }).toEqual({ posted: [], probes: 1 });
+  });
+
+  it("the page's record has no key to hand over: the blocked page, nothing handed over", async () => {
+    await setUp(RECORD);
+    expect(await startChannelGuard()).toEqual({
+      kind: "blocked",
+      reason: "layer-failed",
+      detail: "the channel worker found no join record for this browser, although this page has one",
+    });
+    expect({ posted, probes }).toEqual({ posted: [], probes: 1 });
+  });
+
+  it("a worker that reads the record with the key in it (another browser, or the home-screen app): nothing is moved", async () => {
+    const key = await pageKey();
+    await setUp({ ...RECORD, privateKey: key });
+    idb.keysStayWithWriter = false;
+    expect(await startChannelGuard()).toEqual({ kind: "ok" });
+    expect({ posted, record: idb.data.get("browser"), kept: idb.data.has("browser-key") }).toEqual({
+      posted: ["ping"],
+      record: { ...RECORD, privateKey: key },
+      kept: false,
+    });
+  });
+});
+
 describe("a direct request refused because the station only accepts the channel", () => {
   const realLocation = window.location;
   let reload: ReturnType<typeof vi.fn>;

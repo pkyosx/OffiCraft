@@ -20,6 +20,12 @@ function serverKeyB64() {
   return btoa(String.fromCharCode(...new Uint8Array([48, 42])));
 }
 
+/** What the worker does with a "store-key" message (public/sw.js, tested in serviceWorker.test.ts). */
+function keptByWorker(msg: Record<string, unknown>) {
+  idb.data.set("browser-key", { privateKey: msg.privateKey, publicSpki: msg.publicSpki });
+  idb.writers.set("browser-key", "worker");
+}
+
 beforeEach(() => {
   vi.resetModules();
   registerBrowserChannelKey.mockReset().mockImplementation(async (_spki: string, label: string) => ({
@@ -36,6 +42,7 @@ beforeEach(() => {
   const worker = {
     postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
       workerMessages.push(msg.type ?? "");
+      if (msg.type === "store-key") keptByWorker(msg);
       if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
       else ports?.[0]?.postMessage({ ok: true });
     },
@@ -61,18 +68,59 @@ afterEach(() => {
 });
 
 describe("joining this browser", () => {
-  it("registers one key the page cannot export, and remembers the server's key", async () => {
+  it("registers one key the page cannot export, which the worker stores, and remembers the server's key without it", async () => {
     const tab: Tab = await import("./browserChannel");
     await tab.joinThisBrowser();
     const rec = await tab.readChannelRecord();
+    const kept = idb.data.get("browser-key") as { privateKey: CryptoKey; publicSpki: Uint8Array };
     expect({
+      record: Object.keys(rec ?? {}).sort(),
       keyId: rec?.keyId,
-      extractable: rec?.privateKey.extractable,
-      algorithm: rec?.privateKey.algorithm.name,
       serverSpki: [...(rec?.serverSpki ?? [])],
       serverFingerprint: rec?.serverFingerprint,
-    }).toEqual({ keyId: "ck-1", extractable: false, algorithm: "Ed25519", serverSpki: [48, 42], serverFingerprint: "3f9a1c7e5b2d4a6f" });
+      keptBy: idb.writers.get("browser-key"),
+      extractable: kept.privateKey.extractable,
+      algorithm: kept.privateKey.algorithm.name,
+      samePublicKey: [...kept.publicSpki].join() === [...(rec?.publicSpki ?? [])].join(),
+      storedOnlyThose: [...idb.data.keys()].sort(),
+    }).toEqual({
+      record: ["joinedAt", "keyId", "label", "publicSpki", "serverFingerprint", "serverSpki"],
+      keyId: "ck-1",
+      serverSpki: [48, 42],
+      serverFingerprint: "3f9a1c7e5b2d4a6f",
+      keptBy: "worker",
+      extractable: false,
+      algorithm: "Ed25519",
+      samePublicKey: true,
+      storedOnlyThose: ["browser", "browser-key"],
+    });
     expect(registerBrowserChannelKey.mock.calls.length).toBe(1);
+  });
+
+  it("the worker does not keep the key: nothing is registered and the browser has not joined", async () => {
+    const worker = {
+      postMessage: (msg: { type?: string }, ports?: MessagePort[]) => {
+        workerMessages.push(msg.type ?? "");
+        if (msg.type === "store-key") ports?.[0]?.postMessage({ ok: false, error: "the stored key could not be read back" });
+        else if (msg.type === "status") ports?.[0]?.postMessage({ joined: false, layer_ready: false });
+        else ports?.[0]?.postMessage({ ok: true });
+      },
+    };
+    Object.defineProperty(navigator, "serviceWorker", {
+      configurable: true,
+      value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
+    });
+    const tab: Tab = await import("./browserChannel");
+    await tab.joinThisBrowser();
+    expect({
+      registered: registerBrowserChannelKey.mock.calls.length,
+      stored: [...idb.data.keys()],
+      state: await tab.browserChannelState(),
+    }).toEqual({
+      registered: 0,
+      stored: [],
+      state: { state: "not-joined", reason: "failed", detail: "the stored key could not be read back" },
+    });
   });
 
   it("waits for the channel's own worker: a page held by another worker registers nothing", async () => {
@@ -163,13 +211,14 @@ describe("joining this browser", () => {
     await forgetting;
     await expect(route.whenCredentialMaySend()).rejects.toBeInstanceOf(route.CredentialHeldError);
     expect(await tab.readChannelRecord()).toBeNull();
+    expect([...idb.data.keys()]).toEqual([]);
   });
 
   it("hands the worker the credential once joined", async () => {
     const tab: Tab = await import("./browserChannel");
     const { authedAttachmentUrl } = await vi.importActual<typeof import("../api/http")>("../api/http");
     await tab.joinThisBrowser();
-    expect(workerMessages.filter((m) => m !== "status")).toEqual(["reload-key", "ping"]);
+    expect(workerMessages.filter((m) => m !== "status")).toEqual(["store-key", "reload-key", "ping"]);
     expect(authedAttachmentUrl("/api/docs/assets/a.png")).toBe("/api/docs/assets/a.png?oc_auth=worker");
   });
 });

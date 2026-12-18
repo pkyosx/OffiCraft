@@ -243,7 +243,7 @@ describe("ChannelBlockedPage password join refused", () => {
     await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(errorLines(utils)).toHaveLength(1));
-    expect(sent).toEqual(["password-join"]);
+    expect(sent).toEqual(["store-key", "password-join"]);
     return errorLines(utils)[0];
   }
 
@@ -375,13 +375,19 @@ describe("ChannelBlockedPage password join accepted", () => {
     await waitFor(() => expect(utils.getByRole("button", { name: "登入" })).toHaveProperty("disabled", false));
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(sent.map((m) => m.type)).toEqual(["password-join", "reload-key"]);
-    expect(sent[0]).toMatchObject({ password: "the password", code: "123456" });
+    expect(sent.map((m) => m.type)).toEqual(["store-key", "password-join", "reload-key"]);
+    expect(sent[1]).toMatchObject({ password: "the password", code: "123456" });
     expect(window.localStorage.getItem("oc_token")).toBe("join-token");
     const rec = idb.data.get("browser") as Record<string, unknown>;
     expect(Object.keys(rec).sort()).toEqual(
-      ["joinedAt", "keyId", "label", "privateKey", "publicSpki", "serverFingerprint", "serverSpki"],
+      ["joinedAt", "keyId", "label", "publicSpki", "serverFingerprint", "serverSpki"],
     );
+    const handed = sent[0] as { privateKey?: CryptoKey; publicSpki?: Uint8Array };
+    expect({
+      algorithm: handed.privateKey?.algorithm.name,
+      extractable: handed.privateKey?.extractable,
+      samePublicKey: Array.from(handed.publicSpki ?? []).join() === Array.from(rec.publicSpki as Uint8Array).join(),
+    }).toEqual({ algorithm: "Ed25519", extractable: false, samePublicKey: true });
     expect(rec.keyId).toBe("ck-new");
     expect(Array.from(rec.serverSpki as Uint8Array)).toEqual([48, 42]);
   });
@@ -438,7 +444,7 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     expect(errorLines(utils)[0]).toContain("站台沒有完成這次登入。");
     expect(idb.data.has("browser")).toBe(false);
     expect(window.localStorage.getItem("oc_token")).toBeNull();
-    expect(sent).toEqual(["password-join"]);
+    expect(sent).toEqual(["store-key", "password-join"]);
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -452,10 +458,10 @@ describe("ChannelBlockedPage password join: the station's answer and the order o
     await waitFor(() => expect(idb.data.has("browser")).toBe(true));
     await new Promise((r) => setTimeout(r, 50));
     expect(reload).not.toHaveBeenCalled();
-    expect(sent).toEqual(["password-join"]);
+    expect(sent).toEqual(["store-key", "password-join"]);
     commit();
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(sent).toEqual(["password-join", "reload-key"]);
+    expect(sent).toEqual(["store-key", "password-join", "reload-key"]);
   });
 
   it("a 409 because the station can no longer join by password: the page reads the status again and says why, in the console's language", async () => {
@@ -627,7 +633,7 @@ describe("ChannelBlockedPage passkey join", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(utils.queryByRole("button", { name: BUTTON }) !== null).toBe(shown);
     expect(utils.getByRole("button", { name: "登入" })).not.toBeNull();
-    expect(types()).toEqual(shown ? ["passkey-join-start"] : []);
+    expect(types()).toEqual(shown ? ["store-key", "passkey-join-start"] : []);
   });
 
   it.each([
@@ -643,13 +649,16 @@ describe("ChannelBlockedPage passkey join", () => {
   it("joins: the join is started before the press, then WebAuthn, the finish, the record and the token, and a reload into the console", async () => {
     getAssertion.mockResolvedValue(CREDENTIAL);
     const utils = setUp();
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start"]));
     fireEvent.click(utils.getByRole("button", { name: BUTTON }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start", "passkey-join-finish", "reload-key"]);
     expect(parseRequestOptionsFromJSON).toHaveBeenCalledWith(OPTIONS);
     expect(getAssertion).toHaveBeenCalledWith({ publicKey: { parsed: OPTIONS } });
-    const [start, finish] = sent;
+    const [stored, start, finish] = sent;
+    expect(stored.type).toBe("store-key");
+    expect(stored.privateKey).toBe(start.privateKey);
+    expect(stored.publicSpki).toEqual(start.publicSpki);
     expect(finish).toMatchObject({
       joinId: "pj-1",
       credential: '{"id":"cred-1","type":"public-key"}',
@@ -672,13 +681,13 @@ describe("ChannelBlockedPage passkey join", () => {
     await waitFor(() => utils.getByText("已取消通行密鑰登入，可以再試一次或改用密碼。"));
     expect(utils.getByText("已取消通行密鑰登入，可以再試一次或改用密碼。").className).toBe("login__hint");
     expect(errorLines(utils)).toEqual([]);
-    expect(types()).toEqual(["passkey-join-start"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start"]);
     expect(reload).not.toHaveBeenCalled();
     getAssertion.mockResolvedValue(CREDENTIAL);
     fireEvent.click(utils.getByRole("button", { name: BUTTON }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
-    expect(sent[1]).toMatchObject({ joinId: "pj-1" });
+    expect(types()).toEqual(["store-key", "passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(sent[2]).toMatchObject({ joinId: "pj-1" });
   });
 
   it.each([
@@ -689,7 +698,7 @@ describe("ChannelBlockedPage passkey join", () => {
     const utils = setUp();
     await pressWhenPrepared(utils);
     await waitFor(() => expect(errorLines(utils)).toEqual([shown]));
-    expect(types()).toEqual(["passkey-join-start"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start"]);
     expect(reload).not.toHaveBeenCalled();
   });
 
@@ -771,8 +780,8 @@ describe("ChannelBlockedPage passkey join", () => {
       const utils = setUp({ finish: () => answer });
       await pressWhenPrepared(utils, button);
       await waitFor(() => utils.getByText(shown));
-      expect(types().slice(0, 2)).toEqual(["passkey-join-start", "passkey-join-finish"]);
-      await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "passkey-join-start"]));
+      expect(types().slice(0, 3)).toEqual(["store-key", "passkey-join-start", "passkey-join-finish"]);
+      await waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start", "passkey-join-finish", "store-key", "passkey-join-start"]));
       expect(idb.data.has("browser")).toBe(false);
       expect(window.localStorage.getItem("oc_token")).toBeNull();
       expect(reload).not.toHaveBeenCalled();
@@ -811,7 +820,7 @@ describe("ChannelBlockedPage passkey join", () => {
       const utils = setUp({ start: () => answer });
       await pressWhenPrepared(utils, button);
       await waitFor(() => utils.getByText(shown));
-      expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]);
+      expect(types()).toEqual(["store-key", "passkey-join-start", "store-key", "passkey-join-start"]);
       expect(getAssertion).not.toHaveBeenCalled();
       utils.unmount();
     }
@@ -836,18 +845,18 @@ describe("ChannelBlockedPage passkey join", () => {
     const utils = setUp({ start: (n) => (n === 1 ? { ...STARTED, expires_in: 0 } : { ...STARTED, join_id: "pj-2", options: second }) });
     await pressWhenPrepared(utils);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start", "store-key", "passkey-join-start", "passkey-join-finish", "reload-key"]);
     expect(getAssertion).toHaveBeenCalledWith({ publicKey: { parsed: second } });
-    expect(sent[2]).toMatchObject({ joinId: "pj-2" });
+    expect(sent[4]).toMatchObject({ joinId: "pj-2" });
   });
 
   it("a prepared join that went stale while the page was hidden is started again when the page shows", async () => {
     const utils = setUp({ start: () => ({ ...STARTED, expires_in: 0 }) });
     await waitFor(() => utils.getByRole("button", { name: BUTTON }));
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start"]));
     await new Promise((r) => setTimeout(r, 20));
     document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start", "store-key", "passkey-join-start"]));
   });
 
   it("a page left open is given a new join before the prepared one expires, and the press uses the new one", async () => {
@@ -855,16 +864,16 @@ describe("ChannelBlockedPage passkey join", () => {
     try {
       getAssertion.mockResolvedValue(CREDENTIAL);
       const utils = setUp({ start: (n) => ({ ...STARTED, join_id: `pj-${n}` }) });
-      await vi.waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+      await vi.waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start"]));
       await vi.advanceTimersByTimeAsync(200_000);
-      expect(types()).toEqual(["passkey-join-start"]);
+      expect(types()).toEqual(["store-key", "passkey-join-start"]);
       await vi.advanceTimersByTimeAsync(50_000);
-      await vi.waitFor(() => expect(types()).toEqual(["passkey-join-start", "passkey-join-start"]));
+      await vi.waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start", "store-key", "passkey-join-start"]));
 
       fireEvent.click(utils.getByRole("button", { name: BUTTON }));
       await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-      expect(types()).toEqual(["passkey-join-start", "passkey-join-start", "passkey-join-finish", "reload-key"]);
-      expect(sent[2]).toMatchObject({ joinId: "pj-2" });
+      expect(types()).toEqual(["store-key", "passkey-join-start", "store-key", "passkey-join-start", "passkey-join-finish", "reload-key"]);
+      expect(sent[4]).toMatchObject({ joinId: "pj-2" });
     } finally {
       vi.useRealTimers();
     }
@@ -888,11 +897,11 @@ describe("ChannelBlockedPage passkey join", () => {
     fireEvent.click(join);
     await new Promise((r) => setTimeout(r, 20));
     expect(getAssertion).toHaveBeenCalledTimes(1);
-    expect(types()).toEqual(["passkey-join-start"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start"]);
 
     answer(CREDENTIAL);
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "passkey-join-finish", "reload-key"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start", "passkey-join-finish", "reload-key"]);
   });
 
   it("a refusal after the join expired says it expired, in the console's language", async () => {
@@ -918,12 +927,12 @@ describe("ChannelBlockedPage passkey join", () => {
       sent.push(msg);
       ports?.[0]?.postMessage({ ...JOINED, token: "password-token" });
     };
-    await waitFor(() => expect(types()).toEqual(["passkey-join-start"]));
+    await waitFor(() => expect(types()).toEqual(["store-key", "passkey-join-start"]));
     utils.getByRole("button", { name: BUTTON });
     fireEvent.change(utils.getByLabelText("密碼"), { target: { value: "the password" } });
     fireEvent.click(utils.getByRole("button", { name: "登入" }));
     await waitFor(() => expect(reload).toHaveBeenCalledTimes(1));
-    expect(types()).toEqual(["passkey-join-start", "password-join", "reload-key"]);
+    expect(types()).toEqual(["store-key", "passkey-join-start", "store-key", "password-join", "reload-key"]);
     expect(getAssertion).not.toHaveBeenCalled();
     expect(window.localStorage.getItem("oc_token")).toBe("password-token");
   });
