@@ -311,7 +311,7 @@ func TestAtoiStrict(t *testing.T) {
 
 func TestSampleCarrierProbe(t *testing.T) {
 	const (
-		anchor = "/Users/ann/.officraft/warden/officraft"
+		anchor = "/Users/eva/.officraft/warden/officraft"
 		socket = "officraft"
 		ppid   = 4242
 	)
@@ -464,7 +464,7 @@ func TestSampleCarrierProbe(t *testing.T) {
 
 func TestNewCutoverEffectReporter(t *testing.T) {
 	const (
-		anchor = "/Users/ann/.officraft/warden/officraft"
+		anchor = "/Users/eva/.officraft/warden/officraft"
 		socket = "officraft"
 		ppid   = 4242
 	)

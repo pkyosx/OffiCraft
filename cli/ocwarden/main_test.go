@@ -63,7 +63,7 @@ func TestReadTokfile(t *testing.T) {
 	readFile := func(path string) ([]byte, error) {
 		reads = append(reads, path)
 		switch path {
-		case "/Users/ann/.officraft/warden/exec-warden.tok":
+		case "/Users/eva/.officraft/warden/exec-warden.tok":
 			return []byte("  jwt-from-file\n"), nil
 		case "/custom/warden.tok":
 			return []byte("jwt-custom"), nil
@@ -71,15 +71,15 @@ func TestReadTokfile(t *testing.T) {
 		return nil, os.ErrNotExist
 	}
 
-	got := readTokfile(func(k string) string { return map[string]string{"HOME": "/Users/ann"}[k] }, readFile)
+	got := readTokfile(func(k string) string { return map[string]string{"HOME": "/Users/eva"}[k] }, readFile)
 	if got != "jwt-from-file" {
 		t.Errorf("token = %q, want %q (whitespace trimmed)", got, "jwt-from-file")
 	}
-	if want := []string{"/Users/ann/.officraft/warden/exec-warden.tok"}; !reflect.DeepEqual(reads, want) {
+	if want := []string{"/Users/eva/.officraft/warden/exec-warden.tok"}; !reflect.DeepEqual(reads, want) {
 		t.Errorf("reads = %v, want %v", reads, want)
 	}
 
-	env := map[string]string{"HOME": "/Users/ann", "OC_WARDEN_TOKFILE": "/custom/warden.tok"}
+	env := map[string]string{"HOME": "/Users/eva", "OC_WARDEN_TOKFILE": "/custom/warden.tok"}
 	if got := readTokfile(func(k string) string { return env[k] }, readFile); got != "jwt-custom" {
 		t.Errorf("token = %q, want %q", got, "jwt-custom")
 	}
@@ -98,17 +98,17 @@ func TestTokfilePath(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		{"the launcher default", map[string]string{"HOME": "/Users/ann"},
-			"/Users/ann/.officraft/warden/exec-warden.tok"},
+		{"the launcher default", map[string]string{"HOME": "/Users/eva"},
+			"/Users/eva/.officraft/warden/exec-warden.tok"},
 		{"OC_WARDEN_TOKFILE wins", map[string]string{
-			"HOME": "/Users/ann", "OC_WARDEN_TOKFILE": "/custom/warden.tok", "OC_NAMESPACE": "lab",
+			"HOME": "/Users/eva", "OC_WARDEN_TOKFILE": "/custom/warden.tok", "OC_NAMESPACE": "lab",
 		}, "/custom/warden.tok"},
 		{"a namespaced instance has its own file", map[string]string{
-			"HOME": "/Users/ann", "OC_NAMESPACE": "lab",
-		}, "/Users/ann/.officraft-lab/warden/exec-warden.tok"},
+			"HOME": "/Users/eva", "OC_NAMESPACE": "lab",
+		}, "/Users/eva/.officraft-lab/warden/exec-warden.tok"},
 		{"no HOME derives nothing", map[string]string{}, ""},
 		{"a malformed namespace derives nothing", map[string]string{
-			"HOME": "/Users/ann", "OC_NAMESPACE": "LAB",
+			"HOME": "/Users/eva", "OC_NAMESPACE": "LAB",
 		}, ""},
 	}
 	for _, c := range cases {
@@ -119,9 +119,9 @@ func TestTokfilePath(t *testing.T) {
 }
 
 func TestTokfileEnv(t *testing.T) {
-	base := map[string]string{"HOME": "/Users/ann", "OC_BASE": "http://127.0.0.1:7755", "OC_CLAUDE_BIN": "/bin/claude"}
+	base := map[string]string{"HOME": "/Users/eva", "OC_BASE": "http://127.0.0.1:7755", "OC_CLAUDE_BIN": "/bin/claude"}
 	readFile := func(path string) ([]byte, error) {
-		if path == "/Users/ann/.officraft/warden/exec-warden.tok" {
+		if path == "/Users/eva/.officraft/warden/exec-warden.tok" {
 			return []byte("jwt-from-file\n"), nil
 		}
 		return nil, os.ErrNotExist
@@ -137,7 +137,7 @@ func TestTokfileEnv(t *testing.T) {
 		}
 	}
 
-	explicit := map[string]string{"HOME": "/Users/ann", "OC_TOKEN": "jwt-explicit"}
+	explicit := map[string]string{"HOME": "/Users/eva", "OC_TOKEN": "jwt-explicit"}
 	folded = tokfileEnv(func(k string) string { return explicit[k] }, readFile)
 	if got := folded("OC_TOKEN"); got != "jwt-explicit" {
 		t.Errorf("OC_TOKEN = %q, want the explicitly-set token", got)
@@ -1347,7 +1347,7 @@ func TestRealMain(t *testing.T) {
 		// station-address gate and the OC_BASE message wins instead.
 		env := map[string]string{
 			"OC_CLAUDE_JSON": "/tmp/throwaway.json",
-			"HOME":           "/Users/ann",
+			"HOME":           "/Users/eva",
 		}
 		rc := realMain([]string{"run", "--once"}, func(k string) string { return env[k] }, &out)
 		if rc != 1 {
@@ -1373,7 +1373,7 @@ func TestRealMain(t *testing.T) {
 		var out bytes.Buffer
 		env := map[string]string{
 			"OC_CLAUDE_JSON": "/tmp/box/.claude.json",
-			"HOME":           "/Users/ann",
+			"HOME":           "/Users/eva",
 		}
 		rc := realMain([]string{"run", "--once"}, func(k string) string { return env[k] }, &out)
 		if got := out.String(); strings.Contains(got, "OC_CLAUDE_JSON") {

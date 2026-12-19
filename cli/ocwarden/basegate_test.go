@@ -61,8 +61,8 @@ func TestNoBaseMessage(t *testing.T) {
 	if got := noBaseMessage(noBaseSentinelName); got != noBaseGolden {
 		t.Errorf("noBaseMessage(%q) =\n%s\nwant\n%s", noBaseSentinelName, got, noBaseGolden)
 	}
-	where := noBaseMessage("/Users/ann/.officraft/warden/ocwarden.no-base")
-	wantLast := "[ocwarden]   Halting here (staying alive, doing nothing) rather than exiting; see /Users/ann/.officraft/warden/ocwarden.no-base\n"
+	where := noBaseMessage("/Users/eva/.officraft/warden/ocwarden.no-base")
+	wantLast := "[ocwarden]   Halting here (staying alive, doing nothing) rather than exiting; see /Users/eva/.officraft/warden/ocwarden.no-base\n"
 	if !strings.HasSuffix(where, wantLast) {
 		t.Errorf("noBaseMessage last line = %q, want it to end with %q", where, wantLast)
 	}
@@ -75,12 +75,12 @@ func TestNoBaseSentinelPath(t *testing.T) {
 		want    string
 		wantErr string
 	}{
-		{"main instance", map[string]string{"HOME": "/Users/ann"},
-			"/Users/ann/.officraft/warden/ocwarden.no-base", ""},
-		{"namespaced instance", map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "lab"},
-			"/Users/ann/.officraft-lab/warden/ocwarden.no-base", ""},
+		{"main instance", map[string]string{"HOME": "/Users/eva"},
+			"/Users/eva/.officraft/warden/ocwarden.no-base", ""},
+		{"namespaced instance", map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "lab"},
+			"/Users/eva/.officraft-lab/warden/ocwarden.no-base", ""},
 		{"HOME unset", map[string]string{}, "", "HOME is not set"},
-		{"invalid namespace", map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "Lab"},
+		{"invalid namespace", map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "Lab"},
 			"", `OC_NAMESPACE must match [a-z0-9-]{1,16}, got: "Lab"`},
 	}
 	for _, c := range cases {

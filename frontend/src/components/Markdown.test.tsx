@@ -678,8 +678,8 @@ describe("Markdown", () => {
       ],
       [
         "JSON close inside a shell quote \"}'",
-        'when I visit http://sample-macbook-pro.local:7755/#office/chat/m-4a7d19c2e05b"}\' --insecure',
-        "http://sample-macbook-pro.local:7755/#office/chat/m-4a7d19c2e05b",
+        'when I visit http://seths-macbook-pro.local:7755/#office/chat/m-4a7d19c2e05b"}\' --insecure',
+        "http://seths-macbook-pro.local:7755/#office/chat/m-4a7d19c2e05b",
       ],
       [
         "ellipsis ...",

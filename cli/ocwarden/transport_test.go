@@ -732,14 +732,14 @@ func TestIsExecutableFile(t *testing.T) {
 
 func TestResolveRepoRoot(t *testing.T) {
 	if got := resolveRepoRoot(func() (string, error) {
-		return "/Users/ann/open-company/cli/ocwarden/ocwarden", nil
-	}); got != "/Users/ann/open-company" {
-		t.Errorf("resolveRepoRoot = %q, want %q", got, "/Users/ann/open-company")
+		return "/Users/eva/open-company/cli/ocwarden/ocwarden", nil
+	}); got != "/Users/eva/open-company" {
+		t.Errorf("resolveRepoRoot = %q, want %q", got, "/Users/eva/open-company")
 	}
 	if got := resolveRepoRoot(func() (string, error) {
-		return "/Users/ann/.officraft/warden/ocwarden", nil
-	}); got != "/Users/ann" {
-		t.Errorf("a home-installed warden walks the same three hops: %q, want %q", got, "/Users/ann")
+		return "/Users/eva/.officraft/warden/ocwarden", nil
+	}); got != "/Users/eva" {
+		t.Errorf("a home-installed warden walks the same three hops: %q, want %q", got, "/Users/eva")
 	}
 	if got := resolveRepoRoot(func() (string, error) { return "", errors.New("no /proc/self/exe") }); got != "" {
 		t.Errorf("resolveRepoRoot = %q, want \"\"", got)
@@ -782,21 +782,21 @@ func TestResolveOcAgentBin(t *testing.T) {
 		return func(p string) bool { return set[p] }
 	}
 
-	got, ok := resolveOcAgentBin(exe("/Users/ann/.officraft/warden/ocwarden"),
-		present("/Users/ann/.officraft/warden/ocagent"), "/Users/ann/open-company")
-	if got != "/Users/ann/.officraft/warden/ocagent" || !ok {
+	got, ok := resolveOcAgentBin(exe("/Users/eva/.officraft/warden/ocwarden"),
+		present("/Users/eva/.officraft/warden/ocagent"), "/Users/eva/open-company")
+	if got != "/Users/eva/.officraft/warden/ocagent" || !ok {
 		t.Errorf("resolveOcAgentBin = (%q, %v), want the sibling and true", got, ok)
 	}
 
-	got, ok = resolveOcAgentBin(exe("/Users/ann/open-company/cli/ocwarden/ocwarden"),
-		present("/Users/ann/open-company/cli/ocagent/ocagent"), "/Users/ann/open-company")
-	if got != "/Users/ann/open-company/cli/ocagent/ocagent" || !ok {
+	got, ok = resolveOcAgentBin(exe("/Users/eva/open-company/cli/ocwarden/ocwarden"),
+		present("/Users/eva/open-company/cli/ocagent/ocagent"), "/Users/eva/open-company")
+	if got != "/Users/eva/open-company/cli/ocagent/ocagent" || !ok {
 		t.Errorf("resolveOcAgentBin = (%q, %v), want the in-tree fallback and true", got, ok)
 	}
 
-	got, ok = resolveOcAgentBin(exe("/Users/ann/.officraft/warden/ocwarden"),
-		present(), "/Users/ann")
-	if got != "/Users/ann/cli/ocagent/ocagent" || ok {
+	got, ok = resolveOcAgentBin(exe("/Users/eva/.officraft/warden/ocwarden"),
+		present(), "/Users/eva")
+	if got != "/Users/eva/cli/ocagent/ocagent" || ok {
 		t.Errorf("resolveOcAgentBin = (%q, %v), want the guessed path and FALSE", got, ok)
 	}
 
@@ -1538,8 +1538,8 @@ func TestNewCommandReporter(t *testing.T) {
 }
 
 func TestSelfStopFor(t *testing.T) {
-	live := envMap(map[string]string{"HOME": "/home/ann"})
-	dry := envMap(map[string]string{"HOME": "/home/ann", "WARDEN_INSTALL_DRYRUN": "1"})
+	live := envMap(map[string]string{"HOME": "/home/eva"})
+	dry := envMap(map[string]string{"HOME": "/home/eva", "WARDEN_INSTALL_DRYRUN": "1"})
 	cases := []struct {
 		name  string
 		env   func(string) string

@@ -13,8 +13,8 @@ import (
 // teardownFixture is the resolved main-instance teardown target.
 func teardownFixture() teardownPaths {
 	return teardownPaths{
-		tokfile:   "/Users/ann/.officraft/warden/exec-warden.tok",
-		plistPath: "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
+		tokfile:   "/Users/eva/.officraft/warden/exec-warden.tok",
+		plistPath: "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
 		guiDomain: "gui/501",
 		label:     "com.officraft.ocwarden",
 	}
@@ -30,15 +30,15 @@ func TestResolveTeardownPaths(t *testing.T) {
 		env  map[string]string
 		want teardownPaths
 	}{
-		{"main instance", map[string]string{"HOME": "/Users/ann"}, teardownFixture()},
-		{"namespaced instance", map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "lab"}, teardownPaths{
-			tokfile:   "/Users/ann/.officraft-lab/warden/exec-warden.tok",
-			plistPath: "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
+		{"main instance", map[string]string{"HOME": "/Users/eva"}, teardownFixture()},
+		{"namespaced instance", map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "lab"}, teardownPaths{
+			tokfile:   "/Users/eva/.officraft-lab/warden/exec-warden.tok",
+			plistPath: "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
 			guiDomain: "gui/501",
 			label:     "com.officraft.ocwarden.lab",
 		}},
 		{"identity is irrelevant to removal", map[string]string{
-			"HOME": "/Users/ann", "OC_BASE": "https://oc.example.com", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
+			"HOME": "/Users/eva", "OC_BASE": "https://oc.example.com", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
 		}, teardownFixture()},
 	}
 	for _, c := range cases {
@@ -57,17 +57,17 @@ func TestResolveTeardownPaths(t *testing.T) {
 		env  map[string]string
 		want teardownPaths
 	}{
-		{"under linux, the unit in ~/.config and the uid's runtime dir are the target", map[string]string{"HOME": "/home/ann"}, teardownPaths{
-			tokfile:    "/home/ann/.officraft/warden/exec-warden.tok",
+		{"under linux, the unit in ~/.config and the uid's runtime dir are the target", map[string]string{"HOME": "/home/eva"}, teardownPaths{
+			tokfile:    "/home/eva/.officraft/warden/exec-warden.tok",
 			label:      "com.officraft.ocwarden",
 			goos:       "linux",
-			unitPath:   "/home/ann/.config/systemd/user/com.officraft.ocwarden.service",
+			unitPath:   "/home/eva/.config/systemd/user/com.officraft.ocwarden.service",
 			runtimeDir: "/run/user/1000",
 		}},
 		{"under linux with a namespace and XDG dirs, the namespaced unit under XDG_CONFIG_HOME is the target", map[string]string{
-			"HOME": "/home/ann", "OC_NAMESPACE": "lab", "XDG_CONFIG_HOME": "/srv/eva-config", "XDG_RUNTIME_DIR": "/run/user/eva-session",
+			"HOME": "/home/eva", "OC_NAMESPACE": "lab", "XDG_CONFIG_HOME": "/srv/eva-config", "XDG_RUNTIME_DIR": "/run/user/eva-session",
 		}, teardownPaths{
-			tokfile:    "/home/ann/.officraft-lab/warden/exec-warden.tok",
+			tokfile:    "/home/eva/.officraft-lab/warden/exec-warden.tok",
 			label:      "com.officraft.ocwarden.lab",
 			goos:       "linux",
 			unitPath:   "/srv/eva-config/systemd/user/com.officraft.ocwarden.lab.service",
@@ -88,7 +88,7 @@ func TestResolveTeardownPaths(t *testing.T) {
 		want string
 	}{
 		{"HOME unset", map[string]string{}, "HOME must be set"},
-		{"invalid namespace", map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "Lab"},
+		{"invalid namespace", map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "Lab"},
 			`OC_NAMESPACE must match [a-z0-9-]{1,16}, got: "Lab"`},
 	}
 	for _, c := range refused {
@@ -103,7 +103,7 @@ func TestResolveTeardownPaths(t *testing.T) {
 }
 
 func TestRemoveFileTo(t *testing.T) {
-	path := "/Users/ann/.officraft/warden/exec-warden.tok"
+	path := "/Users/eva/.officraft/warden/exec-warden.tok"
 
 	cases := []struct {
 		name        string
@@ -197,8 +197,8 @@ func TestDoTeardown(t *testing.T) {
 
 	t.Run("a namespaced instance acts on its own label only", func(t *testing.T) {
 		ns := teardownPaths{
-			tokfile:   "/Users/ann/.officraft-lab/warden/exec-warden.tok",
-			plistPath: "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
+			tokfile:   "/Users/eva/.officraft-lab/warden/exec-warden.tok",
+			plistPath: "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
 			guiDomain: "gui/501",
 			label:     "com.officraft.ocwarden.lab",
 		}
@@ -483,14 +483,14 @@ func TestDoTeardown(t *testing.T) {
 		sys := newSysRecorder()
 		newFakeUserManager(sys)
 		newFakeWindowsSide(sys)
-		lab := "/mnt/c/Users/ann/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/OffiCraft keep WSL running (Ubuntu-24.04, lab).vbs"
+		lab := "/mnt/c/Users/eva/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/OffiCraft keep WSL running (Ubuntu-24.04, lab).vbs"
 		sys.files[keepAlivePath] = keepAliveScript
 		sys.files[lab] = keepAliveScript
 		nsp := lp
 		nsp.namespace = "lab"
 		nsp.label = "com.officraft.ocwarden.lab"
-		nsp.tokfile = "/home/ann/.officraft-lab/warden/exec-warden.tok"
-		nsp.unitPath = "/home/ann/.config/systemd/user/com.officraft.ocwarden.lab.service"
+		nsp.tokfile = "/home/eva/.officraft-lab/warden/exec-warden.tok"
+		nsp.unitPath = "/home/eva/.config/systemd/user/com.officraft.ocwarden.lab.service"
 		doTeardown(sys.ops(), false, nsp, false)
 		want := map[string]string{"/proc/sys/kernel/osrelease": "5.15.167.4-microsoft-standard-WSL2\n", keepAlivePath: keepAliveScript}
 		if !reflect.DeepEqual(sys.files, want) {

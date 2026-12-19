@@ -55,11 +55,11 @@ func convertibleMachine(p wardenPaths) *cutoverRec {
 }
 
 func TestRunCutover(t *testing.T) {
-	root := "/Users/ann/.officraft"
+	root := "/Users/eva/.officraft"
 	p := cutoverPaths(root)
 	prevPath := p.plistPath + ".prev"
 	sentinel := filepath.Join(root, "warden", "cutover.failed")
-	const exe = "/Users/ann/.officraft/warden/ocwarden"
+	const exe = "/Users/eva/.officraft/warden/ocwarden"
 
 	t.Run("a successful install converts the machine and keeps the backup", func(t *testing.T) {
 		rec := convertibleMachine(p)
@@ -246,7 +246,7 @@ func TestRunCutover(t *testing.T) {
 }
 
 func TestRollback(t *testing.T) {
-	root := "/Users/ann/.officraft"
+	root := "/Users/eva/.officraft"
 	p := cutoverPaths(root)
 	old := []byte("<plist>old shape</plist>")
 
@@ -524,7 +524,7 @@ func TestCutoverPID(t *testing.T) {
 }
 
 func TestWriteCutoverSentinel(t *testing.T) {
-	root := "/Users/ann/.officraft"
+	root := "/Users/eva/.officraft"
 	p := cutoverPaths(root)
 	sentinel := filepath.Join(root, "warden", "cutover.failed")
 
@@ -576,7 +576,7 @@ func TestWriteCutoverSentinel(t *testing.T) {
 }
 
 func TestReleaseCutoverLock(t *testing.T) {
-	const lock = "/Users/ann/.officraft/warden/cutover.lock"
+	const lock = "/Users/eva/.officraft/warden/cutover.lock"
 
 	rec := newCutoverRec()
 	releaseCutoverLock(rec.ops(), envMap(map[string]string{"OC_CUTOVER_LOCK": lock}))
@@ -620,7 +620,7 @@ func TestCutoverCmd(t *testing.T) {
 		bindCutoverOps(t, rec)
 		var out bytes.Buffer
 
-		code := cutoverCmd(envMap(map[string]string{"HOME": "/Users/ann", "OC_TOKEN": jwtWardenOne}), &out, "darwin")
+		code := cutoverCmd(envMap(map[string]string{"HOME": "/Users/eva", "OC_TOKEN": jwtWardenOne}), &out, "darwin")
 
 		if code != 1 {
 			t.Errorf("cutoverCmd = %d, want 1", code)
@@ -637,7 +637,7 @@ func TestCutoverCmd(t *testing.T) {
 		var out bytes.Buffer
 
 		code := cutoverCmd(envMap(map[string]string{
-			"HOME": "/home/ann", "OC_BASE": "https://station.example", "OC_TOKEN": jwtWardenOne,
+			"HOME": "/home/eva", "OC_BASE": "https://station.example", "OC_TOKEN": jwtWardenOne,
 		}), &out, "linux")
 
 		if code != 1 {

@@ -254,7 +254,7 @@ func TestSnapshotMemberPIDs(t *testing.T) {
 
 	r := &wardenRunner{script: map[string]wardenRun{paneCmd: {out: "500"}, psCmd: {out: "600 500\n700 600\n"}}}
 	got := snapshotMemberPIDs(r, "officraft", "member-m1", sweepSeams{
-		workdir:    "/Users/ann/.officraft/agents/m1",
+		workdir:    "/Users/eva/.officraft/agents/m1",
 		listenPIDs: func(string) []int { return []int{900, 600, 1, self} },
 	})
 	if want := []int{500, 600, 700, 900}; !reflect.DeepEqual(got, want) {
@@ -265,13 +265,13 @@ func TestSnapshotMemberPIDs(t *testing.T) {
 	got = snapshotMemberPIDs(
 		&wardenRunner{script: map[string]wardenRun{paneCmd: {out: ""}}},
 		"officraft", "member-m1", sweepSeams{
-			workdir:    "/Users/ann/.officraft/agents/m1",
+			workdir:    "/Users/eva/.officraft/agents/m1",
 			listenPIDs: func(w string) []int { workdirs = append(workdirs, w); return []int{900} },
 		})
 	if want := []int{900}; !reflect.DeepEqual(got, want) {
 		t.Errorf("with no pane pid the snapshot is the listener leg only, got %v want %v", got, want)
 	}
-	if want := []string{"/Users/ann/.officraft/agents/m1"}; !reflect.DeepEqual(workdirs, want) {
+	if want := []string{"/Users/eva/.officraft/agents/m1"}; !reflect.DeepEqual(workdirs, want) {
 		t.Errorf("listenPIDs asked for %v, want %v", workdirs, want)
 	}
 
@@ -457,10 +457,10 @@ func TestSweepPIDs(t *testing.T) {
 
 func TestOcagentPIDsByCwd(t *testing.T) {
 	const lsofCmd = "lsof -a -c ocagent -d cwd -F pn"
-	out := "p101\nfcwd\nn/Users/ann/.officraft/agents/m1\np102\nn/Users/ann/.officraft/agents/m2\np103\nn/Users/ann/.officraft/agents/m1\n"
+	out := "p101\nfcwd\nn/Users/eva/.officraft/agents/m1\np102\nn/Users/eva/.officraft/agents/m2\np103\nn/Users/eva/.officraft/agents/m1\n"
 
 	r := &wardenRunner{script: map[string]wardenRun{lsofCmd: {out: out}}}
-	got := ocagentPIDsByCwd(r, "/Users/ann/.officraft/agents/m1")
+	got := ocagentPIDsByCwd(r, "/Users/eva/.officraft/agents/m1")
 	if want := []int{101, 103}; !reflect.DeepEqual(got, want) {
 		t.Errorf("pids = %v, want %v", got, want)
 	}
@@ -469,24 +469,24 @@ func TestOcagentPIDsByCwd(t *testing.T) {
 	}
 
 	if got := ocagentPIDsByCwd(&wardenRunner{script: map[string]wardenRun{lsofCmd: {out: out}}},
-		"/Users/ann/.officraft/agents/m1/"); !reflect.DeepEqual(got, []int{101, 103}) {
+		"/Users/eva/.officraft/agents/m1/"); !reflect.DeepEqual(got, []int{101, 103}) {
 		t.Errorf("a trailing slash must still match, got %v", got)
 	}
 
 	if got := ocagentPIDsByCwd(&wardenRunner{script: map[string]wardenRun{lsofCmd: {out: out}}},
-		"/Users/ann/.officraft/agents/m9"); got != nil {
+		"/Users/eva/.officraft/agents/m9"); got != nil {
 		t.Errorf("another member's workdir matches nothing, got %v", got)
 	}
 
 	if got := ocagentPIDsByCwd(&wardenRunner{fallback: wardenRun{err: errors.New("exit status 1")}},
-		"/Users/ann/.officraft/agents/m1"); got != nil {
+		"/Users/eva/.officraft/agents/m1"); got != nil {
 		t.Errorf("a failed lsof reads nil, got %v", got)
 	}
 
 	orphan := &wardenRunner{script: map[string]wardenRun{lsofCmd: {
-		out: "pX\nn/Users/ann/.officraft/agents/m1\np0\nn/Users/ann/.officraft/agents/m1\n",
+		out: "pX\nn/Users/eva/.officraft/agents/m1\np0\nn/Users/eva/.officraft/agents/m1\n",
 	}}}
-	if got := ocagentPIDsByCwd(orphan, "/Users/ann/.officraft/agents/m1"); got != nil {
+	if got := ocagentPIDsByCwd(orphan, "/Users/eva/.officraft/agents/m1"); got != nil {
 		t.Errorf("a cwd line with no valid pid before it is dropped, got %v", got)
 	}
 
@@ -524,10 +524,10 @@ func stageProcEntry(t *testing.T, procRoot string, pid, comm, cwd string) {
 }
 
 func TestOcagentPIDsByCwdFromProc(t *testing.T) {
-	const m1 = "/home/ann/.officraft/agents/m1"
+	const m1 = "/home/eva/.officraft/agents/m1"
 	procRoot := t.TempDir()
 	stageProcEntry(t, procRoot, "101", "ocagent", m1)
-	stageProcEntry(t, procRoot, "102", "ocagent", "/home/ann/.officraft/agents/m2")
+	stageProcEntry(t, procRoot, "102", "ocagent", "/home/eva/.officraft/agents/m2")
 	stageProcEntry(t, procRoot, "103", "ocagent", m1+"/")
 	stageProcEntry(t, procRoot, "104", "claude", m1)
 	stageProcEntry(t, procRoot, "105", "ocagent", "")
@@ -555,7 +555,7 @@ func TestOcagentPIDsByCwdFromProc(t *testing.T) {
 	})
 
 	t.Run("a workdir no process sits in matches nothing", func(t *testing.T) {
-		if got := ocagentPIDsByCwdFromProc(procRoot, "/home/ann/.officraft/agents/m9"); got != nil {
+		if got := ocagentPIDsByCwdFromProc(procRoot, "/home/eva/.officraft/agents/m9"); got != nil {
 			t.Errorf("pids = %v, want nil", got)
 		}
 	})
@@ -585,7 +585,7 @@ func TestOcagentPIDsByCwdFromProc(t *testing.T) {
 }
 
 func TestOcagentPIDsByCwdFor(t *testing.T) {
-	const m1 = "/home/ann/.officraft/agents/m1"
+	const m1 = "/home/eva/.officraft/agents/m1"
 	const lsofCmd = "lsof -a -c ocagent -d cwd -F pn"
 	procRoot := t.TempDir()
 	stageProcEntry(t, procRoot, "201", "ocagent", m1)
@@ -617,11 +617,11 @@ func TestMemberWorkdirForSession(t *testing.T) {
 		session string
 		want    string
 	}{
-		{"/Users/ann/.officraft/agents", "member-m1", "/Users/ann/.officraft/agents/m1"},
-		{"/Users/ann/.officraft/agents", "member-OW-78173E", "/Users/ann/.officraft/agents/ow-78173e"},
-		{"/Users/ann/.officraft/agents", "worker-ow-78173e", ""},
-		{"/Users/ann/.officraft/agents", "member-", ""},
-		{"/Users/ann/.officraft/agents", "", ""},
+		{"/Users/eva/.officraft/agents", "member-m1", "/Users/eva/.officraft/agents/m1"},
+		{"/Users/eva/.officraft/agents", "member-OW-78173E", "/Users/eva/.officraft/agents/ow-78173e"},
+		{"/Users/eva/.officraft/agents", "worker-ow-78173e", ""},
+		{"/Users/eva/.officraft/agents", "member-", ""},
+		{"/Users/eva/.officraft/agents", "", ""},
 		{"", "member-m1", ""},
 	}
 	for _, c := range cases {
@@ -773,7 +773,7 @@ func TestStop(t *testing.T) {
 		stopped, noop := stop(r, "officraft", "member-m1", k.kill,
 			func(pid int) (int, error) { return pid, nil },
 			sweepSeams{
-				workdir:    "/Users/ann/.officraft/agents/m1",
+				workdir:    "/Users/eva/.officraft/agents/m1",
 				listenPIDs: func(string) []int { return []int{900} },
 				sleep:      func(time.Duration) {},
 			})

@@ -8,11 +8,11 @@ func TestWorkerWorkdirForSession(t *testing.T) {
 		session string
 		want    string
 	}{
-		{"/Users/ann/.officraft/workers", "worker-ow-78173e", "/Users/ann/.officraft/workers/ow-78173e"},
-		{"/Users/ann/.officraft/workers", "worker-OW-78173E", "/Users/ann/.officraft/workers/ow-78173e"},
-		{"/Users/ann/.officraft/workers", "member-m1", ""},
-		{"/Users/ann/.officraft/workers", "worker-", ""},
-		{"/Users/ann/.officraft/workers", "", ""},
+		{"/Users/eva/.officraft/workers", "worker-ow-78173e", "/Users/eva/.officraft/workers/ow-78173e"},
+		{"/Users/eva/.officraft/workers", "worker-OW-78173E", "/Users/eva/.officraft/workers/ow-78173e"},
+		{"/Users/eva/.officraft/workers", "member-m1", ""},
+		{"/Users/eva/.officraft/workers", "worker-", ""},
+		{"/Users/eva/.officraft/workers", "", ""},
 		{"", "worker-ow-78173e", ""},
 	}
 	for _, c := range cases {
@@ -23,16 +23,16 @@ func TestWorkerWorkdirForSession(t *testing.T) {
 }
 
 func TestDefaultWorkerHome(t *testing.T) {
-	t.Setenv("HOME", "/Users/ann")
+	t.Setenv("HOME", "/Users/eva")
 
 	cases := []struct {
 		name string
 		env  map[string]string
 		want string
 	}{
-		{"no namespace", map[string]string{}, "/Users/ann/.officraft/workers"},
-		{"namespaced", map[string]string{"OC_NAMESPACE": "lab"}, "/Users/ann/.officraft-lab/workers"},
-		{"invalid namespace falls back to the main root", map[string]string{"OC_NAMESPACE": "Lab!"}, "/Users/ann/.officraft/workers"},
+		{"no namespace", map[string]string{}, "/Users/eva/.officraft/workers"},
+		{"namespaced", map[string]string{"OC_NAMESPACE": "lab"}, "/Users/eva/.officraft-lab/workers"},
+		{"invalid namespace falls back to the main root", map[string]string{"OC_NAMESPACE": "Lab!"}, "/Users/eva/.officraft/workers"},
 		{"OC_AGENT_HOME wins as the agents sibling", map[string]string{
 			"OC_AGENT_HOME": "/srv/oc/agents", "OC_NAMESPACE": "lab",
 		}, "/srv/oc/workers"},

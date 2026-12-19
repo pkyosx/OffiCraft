@@ -105,27 +105,27 @@ func TestBuildCodexLaunchCommand(t *testing.T) {
 	build := func(effort string) (string, []string) {
 		var logged []string
 		cmd := buildCodexLaunchCommand(
-			"/usr/local/bin/ocwarden", "/opt/homebrew/bin/codex", "/Users/alex/work/ow-1",
-			"/Users/alex/work/ow-1/PERSONA.md", "/Users/alex/work/ow-1/.token",
+			"/usr/local/bin/ocwarden", "/opt/homebrew/bin/codex", "/Users/seth/work/ow-1",
+			"/Users/seth/work/ow-1/PERSONA.md", "/Users/seth/work/ow-1/.token",
 			"ow-1", "https://officraft.example", "oc-ow-1", "/tmp/oc.sock",
 			"gpt-5-codex", effort,
 			[][2]string{{"OC_ROLE", "builder"}, {"OC_NOTE", "it's fine"}},
-			"/Users/alex/work/ow-1/.env",
+			"/Users/seth/work/ow-1/.env",
 			func(format string, a ...any) { logged = append(logged, fmt.Sprintf(format, a...)) },
 		)
 		return cmd, logged
 	}
 
-	const goldenPrefix = "cd /Users/alex/work/ow-1; " +
-		"[ -f /Users/alex/work/ow-1/.env ] && . /Users/alex/work/ow-1/.env; " +
-		`export OC_TOKEN="$(/bin/cat /Users/alex/work/ow-1/.token)" ` +
+	const goldenPrefix = "cd /Users/seth/work/ow-1; " +
+		"[ -f /Users/seth/work/ow-1/.env ] && . /Users/seth/work/ow-1/.env; " +
+		`export OC_TOKEN="$(/bin/cat /Users/seth/work/ow-1/.token)" ` +
 		"OC_BASE=https://officraft.example OC_ID=ow-1 OC_SESSION=oc-ow-1 " +
 		"OC_TMUX_SOCKET=/tmp/oc.sock OC_ROLE=builder OC_NOTE='it'\"'\"'s fine'; " +
-		`export PATH=/Users/alex/work/ow-1:"$PATH"; ` +
+		`export PATH=/Users/seth/work/ow-1:"$PATH"; ` +
 		"exec /usr/local/bin/ocwarden codex-session " +
 		"--codex-bin /opt/homebrew/bin/codex " +
-		"--workdir /Users/alex/work/ow-1 " +
-		"--persona /Users/alex/work/ow-1/PERSONA.md " +
+		"--workdir /Users/seth/work/ow-1 " +
+		"--persona /Users/seth/work/ow-1/PERSONA.md " +
 		"--agent-id ow-1 --model gpt-5-codex --effort "
 
 	const unknownEffortLog = `codex launch: effort "extreme" is not a level this warden knows; ` +

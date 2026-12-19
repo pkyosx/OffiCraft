@@ -180,19 +180,19 @@ func TestNewRenewalWiring(t *testing.T) {
 	}{
 		{"the default token file follows HOME",
 			Config{Base: "https://station.example", Token: credIssuedAtMillion},
-			map[string]string{"HOME": "/Users/ann"},
-			"/Users/ann/.officraft/warden/exec-warden.tok", credIssuedAtMillion, ""},
+			map[string]string{"HOME": "/Users/eva"},
+			"/Users/eva/.officraft/warden/exec-warden.tok", credIssuedAtMillion, ""},
 		{"an explicit OC_WARDEN_TOKFILE wins",
 			Config{Base: "https://station.example", Token: credIssuedAtMillion},
-			map[string]string{"HOME": "/Users/ann", "OC_WARDEN_TOKFILE": "/custom/warden.tok"},
+			map[string]string{"HOME": "/Users/eva", "OC_WARDEN_TOKFILE": "/custom/warden.tok"},
 			"/custom/warden.tok", credIssuedAtMillion, ""},
 		{"a namespace moves the token file with it",
 			Config{Base: "https://station.example", Token: credIssuedAtMillion},
-			map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "beta"},
-			"/Users/ann/.officraft-beta/warden/exec-warden.tok", credIssuedAtMillion, ""},
+			map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "beta"},
+			"/Users/eva/.officraft-beta/warden/exec-warden.tok", credIssuedAtMillion, ""},
 		{"an invalid namespace resolves to no path at all, rather than a guessed one",
 			Config{Base: "https://station.example", Token: credIssuedAtMillion},
-			map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "NOT VALID"},
+			map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "NOT VALID"},
 			"", credIssuedAtMillion, ""},
 		{"no HOME resolves to no path",
 			Config{Base: "https://station.example", Token: credIssuedAtMillion},
@@ -200,8 +200,8 @@ func TestNewRenewalWiring(t *testing.T) {
 			"", credIssuedAtMillion, ""},
 		{"an OC_TOKEN exported by whoever started this process is carried separately",
 			Config{Base: "https://station.example", Token: credIssuedAtMillion},
-			map[string]string{"HOME": "/Users/ann", "OC_TOKEN": credIssuedAtMillion},
-			"/Users/ann/.officraft/warden/exec-warden.tok", credIssuedAtMillion, credIssuedAtMillion},
+			map[string]string{"HOME": "/Users/eva", "OC_TOKEN": credIssuedAtMillion},
+			"/Users/eva/.officraft/warden/exec-warden.tok", credIssuedAtMillion, credIssuedAtMillion},
 	}
 	for _, c := range cases {
 		w := newRenewalWiring(c.cfg, envMap(c.env))
@@ -243,7 +243,7 @@ func TestApply(t *testing.T) {
 		renew:       func() (int, map[string]any, error) { return 201, map[string]any{"from": "renew"}, nil },
 		verify:      func(string) (int, error) { return 202, nil },
 		writeTok:    func(string, string) error { return errors.New("from writeTok") },
-		tokfilePath: "/Users/ann/.officraft/warden/exec-warden.tok",
+		tokfilePath: "/Users/eva/.officraft/warden/exec-warden.tok",
 		token:       credIssuedAtMillion,
 		envToken:    credNoIatNoExp,
 	}
@@ -348,7 +348,7 @@ func newRenewalFixture(t *testing.T) *renewalFixture {
 	f.u = &updater{
 		agentID:     "warden-1",
 		token:       credIssuedAtMillion,
-		tokfilePath: "/Users/ann/.officraft/warden/exec-warden.tok",
+		tokfilePath: "/Users/eva/.officraft/warden/exec-warden.tok",
 		now:         func() time.Time { return time.Unix(1000000, 0).Add(25 * 24 * time.Hour) },
 		logf:        func(format string, a ...any) { f.log = append(f.log, fmt.Sprintf(format, a...)) },
 		get: func(path string) (int, []byte, error) {
@@ -378,7 +378,7 @@ func TestMaybeRenewCredential(t *testing.T) {
 		if !f.u.maybeRenewCredential() {
 			t.Fatal("maybeRenewCredential = false, want true after a successful replacement")
 		}
-		wantWrites := [][2]string{{"/Users/ann/.officraft/warden/exec-warden.tok", credFreshForWardenOne}}
+		wantWrites := [][2]string{{"/Users/eva/.officraft/warden/exec-warden.tok", credFreshForWardenOne}}
 		if !reflect.DeepEqual(f.writes, wantWrites) {
 			t.Errorf("writes = %#v, want %#v", f.writes, wantWrites)
 		}
@@ -388,7 +388,7 @@ func TestMaybeRenewCredential(t *testing.T) {
 		if f.renews != 1 || f.policies != 1 {
 			t.Errorf("renews=%d policy reads=%d, want 1/1", f.renews, f.policies)
 		}
-		wantLog := []string{"[ocwarden] renew: wrote a fresh credential to /Users/ann/.officraft/warden/exec-warden.tok"}
+		wantLog := []string{"[ocwarden] renew: wrote a fresh credential to /Users/eva/.officraft/warden/exec-warden.tok"}
 		if !reflect.DeepEqual(f.log, wantLog) {
 			t.Errorf("log = %#v, want %#v", f.log, wantLog)
 		}
@@ -429,7 +429,7 @@ func TestMaybeRenewCredential(t *testing.T) {
 		wantLog := []string{
 			"[ocwarden] renew: the station has asked this machine to replace its credential " +
 				"(it is signed by a key that is no longer the signing key) — renewing now.",
-			"[ocwarden] renew: wrote a fresh credential to /Users/ann/.officraft/warden/exec-warden.tok",
+			"[ocwarden] renew: wrote a fresh credential to /Users/eva/.officraft/warden/exec-warden.tok",
 		}
 		if !reflect.DeepEqual(f.log, wantLog) {
 			t.Errorf("log = %#v, want %#v", f.log, wantLog)
@@ -470,7 +470,7 @@ func TestMaybeRenewCredential(t *testing.T) {
 			t.Errorf("policies=%d renews=%d writes=%v, want nothing", f.policies, f.renews, f.writes)
 		}
 		wantLog := []string{"[ocwarden] renew: a fresh credential is ALREADY on disk at " +
-			"/Users/ann/.officraft/warden/exec-warden.tok and this process is still running on the " +
+			"/Users/eva/.officraft/warden/exec-warden.tok and this process is still running on the " +
 			"previous one (the in-place exec did not take) — not renewing again; the new credential " +
 			"takes effect on the next restart of this warden."}
 		if !reflect.DeepEqual(f.log, wantLog) {
@@ -616,7 +616,7 @@ func TestMaybeRenewCredential(t *testing.T) {
 			t.Error("a failed write must not set the already-renewed latch")
 		}
 		wantLog := []string{"[ocwarden] renew: writing the new credential to " +
-			"/Users/ann/.officraft/warden/exec-warden.tok failed (read-only file system) — the previous " +
+			"/Users/eva/.officraft/warden/exec-warden.tok failed (read-only file system) — the previous " +
 			"credential is untouched and still in use; retrying on the next poll"}
 		if !reflect.DeepEqual(f.log, wantLog) {
 			t.Errorf("log = %#v, want %#v", f.log, wantLog)
@@ -633,7 +633,7 @@ func TestMaybeRenewCredential(t *testing.T) {
 		if f.u.maybeRenewCredential() {
 			t.Error("maybeRenewCredential = true, want false — exec'ing on it is the once-per-poll runaway")
 		}
-		wantWrites := [][2]string{{"/Users/ann/.officraft/warden/exec-warden.tok", credIssuedAtMillion}}
+		wantWrites := [][2]string{{"/Users/eva/.officraft/warden/exec-warden.tok", credIssuedAtMillion}}
 		if !reflect.DeepEqual(f.writes, wantWrites) {
 			t.Errorf("writes = %#v, want %#v — the fresh credential still lands", f.writes, wantWrites)
 		}
@@ -641,10 +641,10 @@ func TestMaybeRenewCredential(t *testing.T) {
 			t.Error("the already-renewed latch must be set so the next poll skips the whole attempt")
 		}
 		wantLog := []string{
-			"[ocwarden] renew: wrote a fresh credential to /Users/ann/.officraft/warden/exec-warden.tok",
+			"[ocwarden] renew: wrote a fresh credential to /Users/eva/.officraft/warden/exec-warden.tok",
 			"[ocwarden] renew: the credential just issued is ALREADY due for renewal — not exec'ing, because " +
 				"doing so would replace this process once per poll. The new credential is on disk at " +
-				"/Users/ann/.officraft/warden/exec-warden.tok and takes effect on the next restart; the lifetime " +
+				"/Users/eva/.officraft/warden/exec-warden.tok and takes effect on the next restart; the lifetime " +
 				"the server mints, or this machine's clock, needs looking at.",
 		}
 		if !reflect.DeepEqual(f.log, wantLog) {
@@ -685,7 +685,7 @@ func TestExecAfterRenewal(t *testing.T) {
 	t.Run("an unwired exec seam explains itself once and then stays quiet", func(t *testing.T) {
 		var log []string
 		u := &updater{
-			tokfilePath: "/Users/ann/.officraft/warden/exec-warden.tok",
+			tokfilePath: "/Users/eva/.officraft/warden/exec-warden.tok",
 			logf:        func(format string, a ...any) { log = append(log, fmt.Sprintf(format, a...)) },
 		}
 
@@ -694,7 +694,7 @@ func TestExecAfterRenewal(t *testing.T) {
 		u.execAfterRenewal()
 
 		wantLog := []string{"[ocwarden] renew: no exec seam is wired, so the new credential at " +
-			"/Users/ann/.officraft/warden/exec-warden.tok takes effect on the next restart"}
+			"/Users/eva/.officraft/warden/exec-warden.tok takes effect on the next restart"}
 		if !reflect.DeepEqual(log, wantLog) {
 			t.Errorf("log = %#v, want %#v", log, wantLog)
 		}
@@ -708,7 +708,7 @@ func TestExecAfterRenewal(t *testing.T) {
 		attempts := 0
 		exits := 0
 		u := &updater{
-			tokfilePath: "/Users/ann/.officraft/warden/exec-warden.tok",
+			tokfilePath: "/Users/eva/.officraft/warden/exec-warden.tok",
 			logf:        func(format string, a ...any) { log = append(log, fmt.Sprintf(format, a...)) },
 			exit:        func(int) { exits++ },
 			execSelf: func() error {
@@ -724,7 +724,7 @@ func TestExecAfterRenewal(t *testing.T) {
 		wantLog := []string{
 			"[ocwarden] renew: the in-place exec did NOT happen (exec attempt 1: permission denied) — staying " +
 				"alive on the credential this process already holds, which still works for days. The new credential " +
-				"is on disk at /Users/ann/.officraft/warden/exec-warden.tok and takes effect on the next restart, " +
+				"is on disk at /Users/eva/.officraft/warden/exec-warden.tok and takes effect on the next restart, " +
 				"and the exec is retried on every poll. NOT exiting: launchd does not relaunch an exited warden, " +
 				"and losing the machine to save one restart's delay is the wrong trade.",
 			"[ocwarden] renew: in-place exec still failing (attempt 2: exec attempt 2: permission denied) — " +
