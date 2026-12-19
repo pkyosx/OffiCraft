@@ -15,6 +15,7 @@ vi.mock("../api", () => ({ USE_MOCK: false, api: { getChannelStatus, registerBro
 vi.mock("../api/auth", () => ({ AUTH_LOGIN_EVENT: "oc-login", hasToken: () => true, ownerToken: () => "owner-token" }));
 vi.mock("../api/http", () => ({ restartSseDownlink: vi.fn() }));
 
+import { browserChannelState } from "../channel/browserChannel";
 import { refreshChannelStatus, resetChannelStatusForTest, useChannelStatus } from "./useChannelStatus";
 
 const SPKI = new Uint8Array([48, 42, 7]);
@@ -50,8 +51,11 @@ beforeEach(() => {
     value: { controller: worker, ready: Promise.resolve({ active: worker }), addEventListener: vi.fn() },
   });
 });
-afterEach(() => {
+afterEach(async () => {
   vi.useRealTimers();
+  // A read may have left a question to the worker open; its answer must not
+  // arrive after the simulated browser is gone. This one is answered after it.
+  await browserChannelState();
   vi.unstubAllGlobals();
   delete (navigator as unknown as Record<string, unknown>).serviceWorker;
   resetChannelStatusForTest();
