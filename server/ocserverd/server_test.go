@@ -5,8 +5,10 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -602,6 +604,13 @@ func TestNewAPIServer(t *testing.T) {
 	}
 	if api.suggestedRepliesReplyCard == nil || len(api.suggestedRepliesReplyCard) != 0 || api.suggestedRepliesTaskMessage == nil || len(api.suggestedRepliesTaskMessage) != 0 {
 		t.Fatalf("suggested reply defaults = %#v / %#v", api.suggestedRepliesReplyCard, api.suggestedRepliesTaskMessage)
+	}
+	warden, err := fs.ReadFile(bindistFS(), "linux-amd64/ocwarden")
+	if err != nil {
+		t.Fatalf("no embedded warden, run make build-embed-assets: %v", err)
+	}
+	if got, want := api.binHashes["linux/amd64"]["ocwarden"], fmt.Sprintf("%x", sha256.Sum256(warden))[:12]; got != want {
+		t.Fatalf("hash of the embedded linux/amd64 warden = %q, want %q", got, want)
 	}
 	got := hub.DrainWardenCommands("warden-test")
 	if len(got) != 1 || got[0].Subject != "member-test" || string(got[0].Frame) != string(frame) {

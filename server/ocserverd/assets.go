@@ -22,6 +22,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -522,6 +523,11 @@ func bindistBinaryHashesFrom(root fs.FS) map[string]map[string]string {
 	}
 	return byPlatform
 }
+
+// Shared by every apiServer in the process: replace it, never write into it.
+var bindistBinaryHashes = sync.OnceValue(func() map[string]map[string]string {
+	return bindistBinaryHashesFrom(bindistFS())
+})
 
 func (assetRoot) readMCPCatalogFrom(embedded fs.FS) ([]byte, error) {
 	return fs.ReadFile(embedded, "mcp-catalog.json")

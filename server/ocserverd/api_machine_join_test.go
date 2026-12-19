@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -586,9 +587,28 @@ type installRun struct {
 	ran, piped []string
 }
 
+// toolShelf is a folder holding one file per program body; machines get hard
+// links to it. macOS takes about 90 ms over the first run of every new file,
+// and the cut-short cases start hundreds of machines. The files are read-only
+// because a write through one link changes the program on every other machine.
+type toolShelf string
+
+func (s toolShelf) putAt(t *testing.T, path, body string) {
+	t.Helper()
+	kept := filepath.Join(string(s), fmt.Sprintf("%x", sha256.Sum256([]byte(body))))
+	if _, err := os.Stat(kept); errors.Is(err, os.ErrNotExist) {
+		if err := os.WriteFile(kept, []byte(body), 0o555); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Link(kept, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // runOnNewMachine runs the command from a folder it cannot write to, on a PATH
 // holding nothing but what a minimal machine has.
-func runOnNewMachine(t *testing.T, command string, m newMachine) installRun {
+func runOnNewMachine(t *testing.T, shelf toolShelf, command string, m newMachine) installRun {
 	t.Helper()
 	home := t.TempDir()
 	bin, work := filepath.Join(home, "bin"), filepath.Join(home, "work")
@@ -604,12 +624,11 @@ func runOnNewMachine(t *testing.T, command string, m newMachine) installRun {
 	if m.pipedSh != "" {
 		posix = hostTool(m.pipedSh)
 	}
-	tempLog := filepath.Join(home, "temp.log")
 	tools := map[string]string{
 		"sh":     "#!/bin/sh\nexec " + posix + " \"$@\"\n",
 		"uname":  "#!/bin/sh\ncase \"$1\" in -s) echo " + m.kernel + " ;; -m) echo " + m.machine + " ;; esac\n",
 		"tmux":   "#!/bin/sh\n",
-		"mktemp": "#!/bin/sh\np=$(" + hostTool("mktemp") + " \"$@\") && echo \"$p\" >>'" + tempLog + "' && echo \"$p\"\n",
+		"mktemp": "#!/bin/sh\np=$(" + hostTool("mktemp") + " \"$@\") && echo \"$p\" >>\"$HOME/temp.log\" && echo \"$p\"\n",
 	}
 	for _, name := range []string{"curl", "grep", "cut", "rm", "chmod", "id", "shasum", "sha256sum"} {
 		if p := hostTool(name); p != "" {
@@ -617,16 +636,14 @@ func runOnNewMachine(t *testing.T, command string, m newMachine) installRun {
 		}
 	}
 	for name, body := range m.tools {
-		tools[name] = strings.ReplaceAll(body, "$BIN", bin)
+		tools[name] = strings.ReplaceAll(body, "$BIN", "$HOME/bin")
 	}
 	for name, body := range tools {
 		if body == "" {
 			continue
 		}
 		body = strings.Replace(body, "#!/bin/sh\n", "#!/bin/sh\n"+logRun(name), 1)
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		shelf.putAt(t, filepath.Join(bin, name), body)
 	}
 	cmd := exec.Command(hostTool(m.shell), "-c", command)
 	cmd.Dir = work
@@ -657,6 +674,7 @@ func runOnNewMachine(t *testing.T, command string, m newMachine) installRun {
 }
 
 func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T) {
+	shelf := toolShelf(t.TempDir())
 	const (
 		scriptGet = "/install-machine.sh"
 		linuxGet  = "/api/warden/binary?os=linux&arch=amd64"
@@ -745,7 +763,7 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 			}
 			relay.swap = c.swap
 
-			run := runOnNewMachine(t, res.Command, c.on)
+			run := runOnNewMachine(t, shelf, res.Command, c.on)
 			wantWarden := ""
 			if c.wantRun != "" {
 				wantWarden = c.wantRun + "|install --force --base " + relay.srv.URL + " --server-key " + res.ServerKeySha256 + " --join-code " + res.JoinCode
@@ -776,7 +794,7 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			relay := newInstallRelay(t, joinStack(t))
-			run := runOnNewMachine(t, "curl -fsSL '"+relay.srv.URL+"/install-machine.sh' | sh -s --"+c.params, linux("sh", nil))
+			run := runOnNewMachine(t, shelf, "curl -fsSL '"+relay.srv.URL+"/install-machine.sh' | sh -s --"+c.params, linux("sh", nil))
 			if run.exit != 2 || run.warden != "" || run.output != wrong {
 				t.Errorf("exit=%d warden=%q output=%q, want exit=2, no warden, output=%q", run.exit, run.warden, run.output, wrong)
 			}
@@ -818,7 +836,7 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 					m := linux(c.pipedSh, map[string]string{"tmux": "", "brew": addsTmux})
 					m.pipedSh = c.pipedSh
 					relay.swap = map[string]string{scriptGet: script[:at]}
-					run := runOnNewMachine(t, res.Command, m)
+					run := runOnNewMachine(t, shelf, res.Command, m)
 					slices.Sort(run.ran)
 					// wantRan nil: the whole script ran; other cases pin what it runs.
 					var wantExit int
@@ -871,7 +889,7 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 				t.Logf("this machine has no %s", c.shell)
 				continue
 			}
-			run := runOnNewMachine(t, res.Command, linux(c.shell, map[string]string{"curl": ""}))
+			run := runOnNewMachine(t, shelf, res.Command, linux(c.shell, map[string]string{"curl": ""}))
 			if run.exit != c.wantExit || !slices.Equal(run.ran, []string{"sh"}) || !strings.Contains(run.output, "curl") {
 				t.Errorf("%s: exit=%d ran %q output=%q, want exit=%d, only sh and a message naming curl", c.shell, run.exit, run.ran, run.output, c.wantExit)
 			}
