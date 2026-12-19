@@ -46,7 +46,7 @@ func TestDeletingAMachineRevokesItsChannelKey(t *testing.T) {
 		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusRevoked)
 		wantKeyStatus(t, js.dal, keepKey.ID, channelKeyStatusActive)
 
-		if resp, body, err := channelDo(t, box, "POST", "/api/login", ""); err == nil || err.Error() != `Post "https://station/api/login": remote error: tls: bad certificate` {
+		if resp, body, err := channelDo(t, box, "POST", "/api/login", ""); !refusedWithBadCertificate(err) {
 			t.Errorf("m-box's key at a new handshake: want the bad-certificate alert, got %v %v %s", resp, err, body)
 		}
 		if code, body := channelCall(t, keep, "GET", "/api/auth/status", "", ""); code != http.StatusOK {
@@ -211,7 +211,7 @@ func TestDeletingAMachineEndsItsOpenConnections(t *testing.T) {
 				// not send it again by itself.
 				resp, body, err = channelDo(t, idle, "GET", "/api/machines/credential-policy", tokBox)
 			}
-			if err == nil || (proto == "HTTP/1.1" && err.Error() != `Get "https://station/api/machines/credential-policy": remote error: tls: bad certificate`) {
+			if err == nil || (proto == "HTTP/1.1" && !refusedWithBadCertificate(err)) {
 				t.Errorf("m-box's idle connection after the delete: want it closed and the new handshake refused, got %v %v %s", resp, err, body)
 			}
 			if got := dials.Load(); got != 2 {

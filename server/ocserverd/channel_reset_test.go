@@ -64,8 +64,7 @@ func TestCmdChannelBrowserReset(t *testing.T) {
 		wantKeyStatus(t, js.dal, js.browserKeyID, channelKeyStatusRevoked)
 		wantKeyStatus(t, js.dal, joined.reply.KeyID, channelKeyStatusRevoked)
 		wantKeyStatus(t, js.dal, boxKey.ID, channelKeyStatusActive)
-		if resp, body, err := channelDo(t, js.channelClientFor(t, 0x21), "GET", loginProtectionPath, owner); err == nil ||
-			err.Error() != `Get "https://station`+loginProtectionPath+`": remote error: tls: bad certificate` {
+		if resp, body, err := channelDo(t, js.channelClientFor(t, 0x21), "GET", loginProtectionPath, owner); !refusedWithBadCertificate(err) {
 			t.Errorf("the reset browser on a new connection: want the bad-certificate alert, got %v %v %s", resp, err, body)
 		}
 		if code, body := channelCall(t, channelClient(t, js.srv.URL, testP256Key(t, 0x35), js.api.channelID.spki), "GET", "/api/machines/credential-policy", tok, ""); code != http.StatusOK {
