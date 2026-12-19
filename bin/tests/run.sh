@@ -265,17 +265,16 @@ else
   bad "bin/tests/base-scheme-mirror-guard.sh is missing"
 fi
 
-# ── install instructions mirrored between README.md and docs/guide/install.md ─
-# The same install steps live in both files (owner ruling); nothing
-# else reads both, so an edit to one copy would leave the other giving
-# different steps with every suite green.
+# ── install commands: README.md gives the same ones as docs/guide/install.md ─
+# Nothing else reads both files, so a command changed in one would leave the
+# other giving the old one with every suite green.
 INSTALLDOCMIRROR="$HERE/install-doc-mirror-guard.sh"
 echo
 if [[ -f "$INSTALLDOCMIRROR" ]]; then
   if run_guard "$INSTALLDOCMIRROR"; then
-    ok "install block identical in README.md and docs/guide/install.md"
+    ok "install commands in README.md match docs/guide/install.md"
   else
-    bad "install block MIRROR DRIFT between README.md and docs/guide/install.md (see output above)"
+    bad "install command MIRROR DRIFT between README.md and docs/guide/install.md (see output above)"
   fi
 else
   bad "bin/tests/install-doc-mirror-guard.sh is missing"

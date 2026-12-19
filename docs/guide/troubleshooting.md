@@ -22,9 +22,22 @@ Running `ps -p 1 -o comm=` in the Ubuntu window prints `systemd` when systemd is
 
 Before touching the machine, the install script checks for `tmux` and for at least one of `claude` (Claude Code) or `codex` (Codex). If `tmux` is missing, it installs it automatically first (Homebrew on macOS, `apt-get` on Linux and WSL2). If macOS has no Homebrew, Linux has no `apt-get`, the automatic install fails, or both Claude Code and Codex are missing, the script stops before touching any OffiCraft files and prints the commands to install what is missing in the terminal; by then `tmux` may already have been installed automatically. How to install Claude Code and Codex is in "Step 1: Install and sign in to Claude Code or Codex" in [Install, upgrade, and uninstall](install.md). Once it is installed, run the install command again. Installing only one of the two is fine, but the one you install must already be signed in for members to start. On Windows (WSL2), Claude Code or Codex must be installed inside WSL2's Ubuntu; a copy installed on the Windows side does not count.
 
+### The terminal says `command not found: claude` or `command not found: codex`
+
+1. Open a new terminal window and run the command again.
+2. If the message still appears, run the following command (macOS; on Linux and WSL2, change `~/.zshrc` to `~/.bashrc`), then open a new terminal window:
+
+   ```bash
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+   ```
+
 ### Port 7755 is in use
 
-By default the server uses port 7755 (a port is the number a computer uses to tell different network services apart). If another program is using port 7755, the install script lists that program and stops. At that point the program is installed and the database is ready; only the server has not started. Either close the program using the port, or have the server use a different port, then run the install again.
+By default the server uses port 7755 (a port is the number a computer uses to tell different network services apart). If another program is using port 7755, the install script lists that program and stops. At that point the program is installed and the database is ready; only the server has not started. Either close the program using the port, or have the server use a different port, then run the install again with `--force`, which is needed because the program is already installed:
+
+```bash
+curl -fsSL https://github.com/pkyosx/OffiCraft/releases/latest/download/install.sh | bash -s -- --force
+```
 
 The server's port is set in the `[server]` section of `oc.toml`, for example:
 
