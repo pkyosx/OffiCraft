@@ -797,7 +797,6 @@ func TestInstallCommandRunsTheStationsScriptAndOnlyAMatchingWarden(t *testing.T)
 				if hostTool(c.pipedSh) == "" {
 					t.Skipf("this machine has no %s", c.pipedSh)
 				}
-				t.Parallel()
 				st := joinStack(t)
 				st.api.bindist = fstest.MapFS{"linux-amd64/ocwarden": {Data: []byte(standInWarden)}}
 				relay := newInstallRelay(t, st)
