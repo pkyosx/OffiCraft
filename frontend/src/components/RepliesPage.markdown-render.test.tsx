@@ -135,7 +135,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
   it("renders a fenced code block as <pre> inside the .doc-md body", async () => {
     __injectMockReplyCard(
       mkCard({
-        body: "跑這個：\n```\nkubectl --context arn:aws:eks:us-west-2 -n sit exec pod -- python manage.py cmd\n```",
+        body: "跑這個：\n```\ndocker compose --project-name example-app exec web python manage.py cmd\n```",
       })
     );
     const { findAllByTestId } = renderPage();
@@ -146,7 +146,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
     expect(body.classList.contains("doc-md")).toBe(true);
     const pre = body.querySelector("pre");
     expect(pre).not.toBeNull();
-    expect(pre?.querySelector("code")?.textContent).toContain("kubectl");
+    expect(pre?.querySelector("code")?.textContent).toContain("docker compose");
   });
 
   it("sanitizes a malicious card.body — no raw HTML injected", async () => {
@@ -245,7 +245,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
       mkCard({ id: "rc-owner", from: "owner", body: "[自己的.md](/api/chat/attachment/att-eeeeeeeeeee1)" }),
     );
     __injectMockReplyCard(
-      mkCard({ id: "rc-gone", from: "m-1892d870ded7", body: "[交接.md](/api/chat/attachment/att-eeeeeeeeeee2)" }),
+      mkCard({ id: "rc-gone", from: "m-0a1b2c3d4e5f", body: "[交接.md](/api/chat/attachment/att-eeeeeeeeeee2)" }),
     );
     const overlay = () => document.body.querySelector<HTMLElement>(".md-preview[role=dialog]");
     try {

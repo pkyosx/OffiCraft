@@ -107,7 +107,7 @@ describe("step 等待外部 reason markdown render (T-a20b shapes, T-c514 surfac
 
   it("renders a fenced code block as <pre> inside the .doc-md container", async () => {
     const { findByTestId } = await renderExpanded(
-      "等這個跑完：\n```\nkubectl --context arn:aws:eks:us-west-2 -n sit exec pod -- python manage.py cmd\n```"
+      "等這個跑完：\n```\ndocker compose --project-name example-app exec web python manage.py cmd\n```"
     );
     const waiting = await findByTestId("step-waiting-reason");
 
@@ -118,7 +118,7 @@ describe("step 等待外部 reason markdown render (T-a20b shapes, T-c514 surfac
     expect(md.classList.contains("doc-md")).toBe(true);
     const pre = md.querySelector("pre");
     expect(pre).not.toBeNull();
-    expect(pre?.querySelector("code")?.textContent).toContain("kubectl");
+    expect(pre?.querySelector("code")?.textContent).toContain("docker compose");
   });
 
   it("sanitizes a malicious reason — no raw HTML injected, script text stays literal", async () => {
