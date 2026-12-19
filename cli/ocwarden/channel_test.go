@@ -1885,7 +1885,7 @@ func TestMembersStartedAfterTheJoinUseTheLocalEntry(t *testing.T) {
 		d := h.deps()
 		d.Base = memberBase(cfg)
 		d.CodexBin = "/usr/local/bin/codex"
-		d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+		d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 		p := startParamsM1()
 		p.Runtime = "codex"
 		p.Model = "gpt-5"
@@ -1898,7 +1898,7 @@ func TestMembersStartedAfterTheJoinUseTheLocalEntry(t *testing.T) {
 			`cd /w/m1; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` + secretExport +
 			`OC_BASE=http://127.0.0.1:` + port + ` OC_ID=m1 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft; ` +
 			`export PATH=/w/m1:"$PATH"; ` +
-			`exec /Users/eva/.officraft/warden/ocwarden codex-session ` +
+			`exec /Users/ann/.officraft/warden/ocwarden codex-session ` +
 			`--codex-bin /usr/local/bin/codex --workdir /w/m1 --persona /w/m1/persona.md ` +
 			`--agent-id m1 --model gpt-5 --effort high`
 		if !slices.Contains(h.runner.calls, wantLaunch) {

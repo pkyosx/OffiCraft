@@ -150,21 +150,21 @@ func (s *sysRecorder) ops() sysOps {
 // installFixture is the resolved main-instance install every step test acts on.
 func installFixture() wardenPaths {
 	return wardenPaths{
-		root:       "/Users/eva/.officraft",
-		home:       "/Users/eva",
+		root:       "/Users/ann/.officraft",
+		home:       "/Users/ann",
 		label:      "com.officraft.ocwarden",
 		srcExe:     "/tmp/clone/ocwarden",
 		ocBase:     "https://oc.example.com",
 		ocToken:    jwtWardenOne,
-		tokfile:    "/Users/eva/.officraft/warden/exec-warden.tok",
-		laDir:      "/Users/eva/Library/LaunchAgents",
-		plistPath:  "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
-		logDir:     "/Users/eva/.officraft/warden/log",
-		binPath:    "/Users/eva/.officraft/warden/ocwarden",
+		tokfile:    "/Users/ann/.officraft/warden/exec-warden.tok",
+		laDir:      "/Users/ann/Library/LaunchAgents",
+		plistPath:  "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
+		logDir:     "/Users/ann/.officraft/warden/log",
+		binPath:    "/Users/ann/.officraft/warden/ocwarden",
 		anchorSrc:  "/tmp/clone/officraft",
-		anchorPath: "/Users/eva/.officraft/warden/officraft",
+		anchorPath: "/Users/ann/.officraft/warden/officraft",
 		guiDomain:  "gui/501",
-		ocAgentBin: "/Users/eva/.officraft/warden/ocagent",
+		ocAgentBin: "/Users/ann/.officraft/warden/ocagent",
 
 		minimalPATH: "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
 	}
@@ -179,52 +179,52 @@ func newRecordingInstaller(dryRun bool) (*installer, *sysRecorder, *bytes.Buffer
 
 const minimalPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- RENDERED by ocwarden install for ROOT=/Users/eva/.officraft — do not edit by hand; re-run the installer. -->
+<!-- RENDERED by ocwarden install for ROOT=/Users/ann/.officraft — do not edit by hand; re-run the installer. -->
 <plist version="1.0">
 <dict>
     <key>Label</key><string>com.officraft.ocwarden</string>
     <key>ProgramArguments</key>
-    <array><string>/Users/eva/.officraft/warden/officraft</string></array>
-    <key>WorkingDirectory</key><string>/Users/eva/.officraft</string>
+    <array><string>/Users/ann/.officraft/warden/officraft</string></array>
+    <key>WorkingDirectory</key><string>/Users/ann/.officraft</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
         <key>OC_BASE</key><string>https://oc.example.com</string>
-        <key>HOME</key><string>/Users/eva</string>
-        <key>OC_WARDEN_TOKFILE</key><string>/Users/eva/.officraft/warden/exec-warden.tok</string>
+        <key>HOME</key><string>/Users/ann</string>
+        <key>OC_WARDEN_TOKFILE</key><string>/Users/ann/.officraft/warden/exec-warden.tok</string>
     </dict>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
-    <key>StandardOutPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.out.log</string>
-    <key>StandardErrorPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.err.log</string>
+    <key>StandardOutPath</key><string>/Users/ann/.officraft/warden/log/ocwarden.out.log</string>
+    <key>StandardErrorPath</key><string>/Users/ann/.officraft/warden/log/ocwarden.err.log</string>
 </dict>
 </plist>
 `
 
 const stampedPlist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- RENDERED by ocwarden install for ROOT=/Users/eva/.officraft — do not edit by hand; re-run the installer. -->
+<!-- RENDERED by ocwarden install for ROOT=/Users/ann/.officraft — do not edit by hand; re-run the installer. -->
 <plist version="1.0">
 <dict>
     <key>Label</key><string>com.officraft.ocwarden</string>
     <key>ProgramArguments</key>
-    <array><string>/Users/eva/.officraft/warden/officraft</string></array>
-    <key>WorkingDirectory</key><string>/Users/eva/.officraft</string>
+    <array><string>/Users/ann/.officraft/warden/officraft</string></array>
+    <key>WorkingDirectory</key><string>/Users/ann/.officraft</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key><string>/opt/x&amp;y:/bin</string>
         <key>OC_BASE</key><string>https://oc.example.com</string>
-        <key>HOME</key><string>/Users/eva</string>
-        <key>OC_WARDEN_TOKFILE</key><string>/Users/eva/.officraft/warden/exec-warden.tok</string>
+        <key>HOME</key><string>/Users/ann</string>
+        <key>OC_WARDEN_TOKFILE</key><string>/Users/ann/.officraft/warden/exec-warden.tok</string>
         <key>OC_CLAUDE_BIN</key><string>/opt/claude</string>
         <key>OC_CODEX_BIN</key><string>/opt/codex</string>
     </dict>
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
-    <key>StandardOutPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.out.log</string>
-    <key>StandardErrorPath</key><string>/Users/eva/.officraft/warden/log/ocwarden.err.log</string>
+    <key>StandardOutPath</key><string>/Users/ann/.officraft/warden/log/ocwarden.out.log</string>
+    <key>StandardErrorPath</key><string>/Users/ann/.officraft/warden/log/ocwarden.err.log</string>
 </dict>
 </plist>
 `
@@ -318,15 +318,15 @@ func TestSubcmdTag(t *testing.T) {
 func TestLogf(t *testing.T) {
 	var out bytes.Buffer
 	i := &installer{out: &out}
-	i.logf("resolved: ROOT=%s uid=%d", "/Users/eva/.officraft", 501)
+	i.logf("resolved: ROOT=%s uid=%d", "/Users/ann/.officraft", 501)
 	i.logf("plain")
 
 	teardown := &installer{out: &out, tag: "teardown"}
-	teardown.logf("removed: %s", "/Users/eva/.officraft/warden/exec-warden.tok")
+	teardown.logf("removed: %s", "/Users/ann/.officraft/warden/exec-warden.tok")
 
-	want := "[ocwarden install] resolved: ROOT=/Users/eva/.officraft uid=501\n" +
+	want := "[ocwarden install] resolved: ROOT=/Users/ann/.officraft uid=501\n" +
 		"[ocwarden install] plain\n" +
-		"[ocwarden teardown] removed: /Users/eva/.officraft/warden/exec-warden.tok\n"
+		"[ocwarden teardown] removed: /Users/ann/.officraft/warden/exec-warden.tok\n"
 	if out.String() != want {
 		t.Errorf("out =\n%s\nwant\n%s", out.String(), want)
 	}
@@ -353,80 +353,80 @@ func TestLabelOrDefault(t *testing.T) {
 
 func TestResolvePaths(t *testing.T) {
 	main := wardenPaths{
-		root:       "/Users/eva/.officraft",
-		home:       "/Users/eva",
+		root:       "/Users/ann/.officraft",
+		home:       "/Users/ann",
 		namespace:  "",
 		label:      "com.officraft.ocwarden",
 		srcExe:     "/tmp/clone/bin/ocwarden",
 		ocBase:     "https://oc.example.com",
 		ocToken:    jwtWardenOne,
 		ocID:       "machine-7",
-		tokfile:    "/Users/eva/.officraft/warden/exec-warden.tok",
-		laDir:      "/Users/eva/Library/LaunchAgents",
-		plistPath:  "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
-		logDir:     "/Users/eva/.officraft/warden/log",
-		binPath:    "/Users/eva/.officraft/warden/ocwarden",
+		tokfile:    "/Users/ann/.officraft/warden/exec-warden.tok",
+		laDir:      "/Users/ann/Library/LaunchAgents",
+		plistPath:  "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
+		logDir:     "/Users/ann/.officraft/warden/log",
+		binPath:    "/Users/ann/.officraft/warden/ocwarden",
 		anchorSrc:  "/tmp/clone/bin/officraft",
-		anchorPath: "/Users/eva/.officraft/warden/officraft",
+		anchorPath: "/Users/ann/.officraft/warden/officraft",
 		guiDomain:  "gui/501",
-		ocAgentBin: "/Users/eva/.officraft/warden/ocagent",
+		ocAgentBin: "/Users/ann/.officraft/warden/ocagent",
 
 		minimalPATH: "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
 		goos:        "darwin",
 		uid:         501,
 	}
 	onLinux := wardenPaths{
-		root:       "/home/eva/.officraft",
-		home:       "/home/eva",
+		root:       "/home/ann/.officraft",
+		home:       "/home/ann",
 		label:      "com.officraft.ocwarden",
 		srcExe:     "/tmp/clone/bin/ocwarden",
 		ocBase:     "https://oc.example.com",
 		ocToken:    jwtWardenOne,
 		ocID:       "machine-7",
-		tokfile:    "/home/eva/.officraft/warden/exec-warden.tok",
-		logDir:     "/home/eva/.officraft/warden/log",
-		binPath:    "/home/eva/.officraft/warden/ocwarden",
+		tokfile:    "/home/ann/.officraft/warden/exec-warden.tok",
+		logDir:     "/home/ann/.officraft/warden/log",
+		binPath:    "/home/ann/.officraft/warden/ocwarden",
 		anchorSrc:  "/tmp/clone/bin/officraft",
-		anchorPath: "/home/eva/.officraft/warden/officraft",
-		ocAgentBin: "/home/eva/.officraft/warden/ocagent",
+		anchorPath: "/home/ann/.officraft/warden/officraft",
+		ocAgentBin: "/home/ann/.officraft/warden/ocagent",
 
-		minimalPATH: "/home/eva/.local/bin:/usr/local/bin:/usr/bin:/bin",
+		minimalPATH: "/home/ann/.local/bin:/usr/local/bin:/usr/bin:/bin",
 		goos:        "linux",
 		uid:         501,
-		unitDir:     "/home/eva/.config/systemd/user",
-		unitPath:    "/home/eva/.config/systemd/user/com.officraft.ocwarden.service",
+		unitDir:     "/home/ann/.config/systemd/user",
+		unitPath:    "/home/ann/.config/systemd/user/com.officraft.ocwarden.service",
 		runtimeDir:  "/run/user/501",
 	}
 	onLinuxXDG := onLinux
 	onLinuxXDG.namespace = "lab"
 	onLinuxXDG.label = "com.officraft.ocwarden.lab"
-	onLinuxXDG.root = "/home/eva/.officraft-lab"
-	onLinuxXDG.tokfile = "/home/eva/.officraft-lab/warden/exec-warden.tok"
-	onLinuxXDG.logDir = "/home/eva/.officraft-lab/warden/log"
-	onLinuxXDG.binPath = "/home/eva/.officraft-lab/warden/ocwarden"
-	onLinuxXDG.anchorPath = "/home/eva/.officraft-lab/warden/officraft"
-	onLinuxXDG.ocAgentBin = "/home/eva/.officraft-lab/warden/ocagent"
+	onLinuxXDG.root = "/home/ann/.officraft-lab"
+	onLinuxXDG.tokfile = "/home/ann/.officraft-lab/warden/exec-warden.tok"
+	onLinuxXDG.logDir = "/home/ann/.officraft-lab/warden/log"
+	onLinuxXDG.binPath = "/home/ann/.officraft-lab/warden/ocwarden"
+	onLinuxXDG.anchorPath = "/home/ann/.officraft-lab/warden/officraft"
+	onLinuxXDG.ocAgentBin = "/home/ann/.officraft-lab/warden/ocagent"
 	onLinuxXDG.unitDir = "/srv/eva-config/systemd/user"
 	onLinuxXDG.unitPath = "/srv/eva-config/systemd/user/com.officraft.ocwarden.lab.service"
 	onLinuxXDG.runtimeDir = "/run/user/eva-session"
 	namespaced := wardenPaths{
-		root:       "/Users/eva/.officraft-lab",
-		home:       "/Users/eva",
+		root:       "/Users/ann/.officraft-lab",
+		home:       "/Users/ann",
 		namespace:  "lab",
 		label:      "com.officraft.ocwarden.lab",
 		srcExe:     "/tmp/clone/bin/ocwarden",
 		ocBase:     "http://127.0.0.1:7755",
 		ocToken:    jwtWardenOne,
-		tokfile:    "/Users/eva/.officraft-lab/warden/exec-warden.tok",
-		laDir:      "/Users/eva/Library/LaunchAgents",
-		plistPath:  "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
-		logDir:     "/Users/eva/.officraft-lab/warden/log",
-		binPath:    "/Users/eva/.officraft-lab/warden/ocwarden",
+		tokfile:    "/Users/ann/.officraft-lab/warden/exec-warden.tok",
+		laDir:      "/Users/ann/Library/LaunchAgents",
+		plistPath:  "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
+		logDir:     "/Users/ann/.officraft-lab/warden/log",
+		binPath:    "/Users/ann/.officraft-lab/warden/ocwarden",
 		anchorSrc:  "/tmp/clone/bin/officraft",
-		anchorPath: "/Users/eva/.officraft-lab/warden/officraft",
+		anchorPath: "/Users/ann/.officraft-lab/warden/officraft",
 		guiDomain:  "gui/501",
 		ocAgentSrc: "/opt/ocagent",
-		ocAgentBin: "/Users/eva/.officraft-lab/warden/ocagent",
+		ocAgentBin: "/Users/ann/.officraft-lab/warden/ocagent",
 		credCheck:  "0",
 
 		minimalPATH: "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -441,21 +441,21 @@ func TestResolvePaths(t *testing.T) {
 		want wardenPaths
 	}{
 		{"main instance", "darwin", map[string]string{
-			"HOME": "/Users/eva", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
+			"HOME": "/Users/ann", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
 		}, main},
 		{"namespaced instance with a local ocagent and the cred gate opted out", "darwin", map[string]string{
-			"HOME": "/Users/eva", "OC_BASE": "https://127.0.0.1:7755", "OC_TOKEN": jwtWardenOne,
+			"HOME": "/Users/ann", "OC_BASE": "https://127.0.0.1:7755", "OC_TOKEN": jwtWardenOne,
 			"OC_NAMESPACE": "lab", "OC_AGENT_BIN": "/opt/ocagent", "OC_CLAUDE_CRED_CHECK": "0",
 		}, namespaced},
 		{"under linux, a systemd user unit in ~/.config replaces the LaunchAgent and the runtime dir is derived from the uid", "linux", map[string]string{
-			"HOME": "/home/eva", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
+			"HOME": "/home/ann", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
 		}, onLinux},
 		{"under linux with a relative XDG_CONFIG_HOME and XDG_RUNTIME_DIR, both are ignored", "linux", map[string]string{
-			"HOME": "/home/eva", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
+			"HOME": "/home/ann", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
 			"XDG_CONFIG_HOME": "cfg", "XDG_RUNTIME_DIR": "run",
 		}, onLinux},
 		{"under linux with absolute XDG dirs, the unit lands in XDG_CONFIG_HOME and systemctl uses the given runtime dir", "linux", map[string]string{
-			"HOME": "/home/eva", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
+			"HOME": "/home/ann", "OC_BASE": "http://oc.example.com/", "OC_TOKEN": jwtWardenOne, "OC_ID": "machine-7",
 			"OC_NAMESPACE": "lab", "XDG_CONFIG_HOME": "/srv/eva-config", "XDG_RUNTIME_DIR": "/run/user/eva-session",
 		}, onLinuxXDG},
 	}
@@ -477,30 +477,30 @@ func TestResolvePaths(t *testing.T) {
 	}{
 		{"HOME unset", map[string]string{"OC_BASE": "https://oc.example.com", "OC_TOKEN": jwtWardenOne},
 			"HOME must be set"},
-		{"invalid namespace", map[string]string{"HOME": "/Users/eva", "OC_NAMESPACE": "Lab",
+		{"invalid namespace", map[string]string{"HOME": "/Users/ann", "OC_NAMESPACE": "Lab",
 			"OC_BASE": "https://oc.example.com", "OC_TOKEN": jwtWardenOne},
 			`OC_NAMESPACE must match [a-z0-9-]{1,16}, got: "Lab"`},
-		{"OC_BASE unset", map[string]string{"HOME": "/Users/eva", "OC_TOKEN": jwtWardenOne},
+		{"OC_BASE unset", map[string]string{"HOME": "/Users/ann", "OC_TOKEN": jwtWardenOne},
 			"OC_BASE is not set — refusing to install a warden that does not know which station to talk to. " +
 				"Re-run with OC_BASE set to the station URL (e.g. OC_BASE=https://station.example ocwarden install). " +
 				"Guessing http://127.0.0.1:7755 here would be written into this machine's warden service permanently, " +
 				"and members started from it would join whatever is listening there"},
-		{"OC_BASE is blank", map[string]string{"HOME": "/Users/eva", "OC_BASE": "   ", "OC_TOKEN": jwtWardenOne},
+		{"OC_BASE is blank", map[string]string{"HOME": "/Users/ann", "OC_BASE": "   ", "OC_TOKEN": jwtWardenOne},
 			"OC_BASE is not set — refusing to install a warden that does not know which station to talk to. " +
 				"Re-run with OC_BASE set to the station URL (e.g. OC_BASE=https://station.example ocwarden install). " +
 				"Guessing http://127.0.0.1:7755 here would be written into this machine's warden service permanently, " +
 				"and members started from it would join whatever is listening there"},
-		{"OC_BASE carries a foreign scheme", map[string]string{"HOME": "/Users/eva", "OC_BASE": "ftp://x", "OC_TOKEN": jwtWardenOne},
+		{"OC_BASE carries a foreign scheme", map[string]string{"HOME": "/Users/ann", "OC_BASE": "ftp://x", "OC_TOKEN": jwtWardenOne},
 			"OC_BASE must be http(s)://host[:port] with no whitespace/XML-special chars, got: ftp://x"},
-		{"OC_BASE carries whitespace", map[string]string{"HOME": "/Users/eva", "OC_BASE": "http://a b", "OC_TOKEN": jwtWardenOne},
+		{"OC_BASE carries whitespace", map[string]string{"HOME": "/Users/ann", "OC_BASE": "http://a b", "OC_TOKEN": jwtWardenOne},
 			"OC_BASE must be http(s)://host[:port] with no whitespace/XML-special chars, got: https://a b"},
-		{"OC_TOKEN unset", map[string]string{"HOME": "/Users/eva", "OC_BASE": "https://oc.example.com"},
+		{"OC_TOKEN unset", map[string]string{"HOME": "/Users/ann", "OC_BASE": "https://oc.example.com"},
 			"OC_TOKEN is required (the exec-warden member token; NOT the telemetry warden's). " +
 				"Usage: OC_BASE=<base> OC_TOKEN=<jwt> [OC_ID=<id>] ocwarden install"},
-		{"OC_AGENT_BIN is relative", map[string]string{"HOME": "/Users/eva", "OC_BASE": "https://oc.example.com",
+		{"OC_AGENT_BIN is relative", map[string]string{"HOME": "/Users/ann", "OC_BASE": "https://oc.example.com",
 			"OC_TOKEN": jwtWardenOne, "OC_AGENT_BIN": "dist/ocagent"},
 			"OC_AGENT_BIN must be an absolute path with no whitespace, got: dist/ocagent"},
-		{"OC_AGENT_BIN carries whitespace", map[string]string{"HOME": "/Users/eva", "OC_BASE": "https://oc.example.com",
+		{"OC_AGENT_BIN carries whitespace", map[string]string{"HOME": "/Users/ann", "OC_BASE": "https://oc.example.com",
 			"OC_TOKEN": jwtWardenOne, "OC_AGENT_BIN": "/opt/oc agent"},
 			"OC_AGENT_BIN must be an absolute path with no whitespace, got: /opt/oc agent"},
 	}
@@ -527,10 +527,10 @@ func TestRenderPlist(t *testing.T) {
 	}
 
 	linux := installFixture()
-	linux.minimalPATH = "/home/eva/.local/bin:/usr/local/bin:/usr/bin:/bin"
+	linux.minimalPATH = "/home/ann/.local/bin:/usr/local/bin:/usr/bin:/bin"
 	wantLinux := strings.Replace(minimalPlist,
 		"<key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>",
-		"<key>PATH</key><string>/home/eva/.local/bin:/usr/local/bin:/usr/bin:/bin</string>", 1)
+		"<key>PATH</key><string>/home/ann/.local/bin:/usr/local/bin:/usr/bin:/bin</string>", 1)
 	if wantLinux == minimalPlist {
 		t.Fatal("the PATH line was not found in minimalPlist")
 	}
@@ -539,12 +539,12 @@ func TestRenderPlist(t *testing.T) {
 	}
 
 	full := installFixture()
-	full.root = "/Users/eva/.officraft-a--b"
+	full.root = "/Users/ann/.officraft-a--b"
 	full.namespace = "a--b"
 	full.label = "com.officraft.ocwarden.a--b"
-	full.anchorPath = "/Users/eva/.officraft-a--b/warden/officraft"
-	full.tokfile = "/Users/eva/.officraft-a--b/warden/exec-warden.tok"
-	full.logDir = "/Users/eva/.officraft-a--b/warden/log"
+	full.anchorPath = "/Users/ann/.officraft-a--b/warden/officraft"
+	full.tokfile = "/Users/ann/.officraft-a--b/warden/exec-warden.tok"
+	full.logDir = "/Users/ann/.officraft-a--b/warden/log"
 	full.claudeBin = "/opt/claude"
 	full.codexBin = "/opt/codex"
 	full.credCheck = "0"
@@ -552,19 +552,19 @@ func TestRenderPlist(t *testing.T) {
 
 	wantFull := `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- RENDERED by ocwarden install for ROOT=/Users/eva/.officraft-a- -b — do not edit by hand; re-run the installer. -->
+<!-- RENDERED by ocwarden install for ROOT=/Users/ann/.officraft-a- -b — do not edit by hand; re-run the installer. -->
 <plist version="1.0">
 <dict>
     <key>Label</key><string>com.officraft.ocwarden.a--b</string>
     <key>ProgramArguments</key>
-    <array><string>/Users/eva/.officraft-a--b/warden/officraft</string></array>
-    <key>WorkingDirectory</key><string>/Users/eva/.officraft-a--b</string>
+    <array><string>/Users/ann/.officraft-a--b/warden/officraft</string></array>
+    <key>WorkingDirectory</key><string>/Users/ann/.officraft-a--b</string>
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key><string>/opt/x&amp;y:/bin</string>
         <key>OC_BASE</key><string>https://oc.example.com</string>
-        <key>HOME</key><string>/Users/eva</string>
-        <key>OC_WARDEN_TOKFILE</key><string>/Users/eva/.officraft-a--b/warden/exec-warden.tok</string>
+        <key>HOME</key><string>/Users/ann</string>
+        <key>OC_WARDEN_TOKFILE</key><string>/Users/ann/.officraft-a--b/warden/exec-warden.tok</string>
         <key>OC_NAMESPACE</key><string>a--b</string>
         <key>OC_CLAUDE_BIN</key><string>/opt/claude</string>
         <key>OC_CODEX_BIN</key><string>/opt/codex</string>
@@ -573,8 +573,8 @@ func TestRenderPlist(t *testing.T) {
     <key>RunAtLoad</key><true/>
     <key>KeepAlive</key><true/>
     <key>ThrottleInterval</key><integer>10</integer>
-    <key>StandardOutPath</key><string>/Users/eva/.officraft-a--b/warden/log/ocwarden.out.log</string>
-    <key>StandardErrorPath</key><string>/Users/eva/.officraft-a--b/warden/log/ocwarden.err.log</string>
+    <key>StandardOutPath</key><string>/Users/ann/.officraft-a--b/warden/log/ocwarden.out.log</string>
+    <key>StandardErrorPath</key><string>/Users/ann/.officraft-a--b/warden/log/ocwarden.err.log</string>
 </dict>
 </plist>
 `
@@ -648,7 +648,7 @@ func TestXmlWellFormed(t *testing.T) {
 
 func TestResolveClaudeForInstall(t *testing.T) {
 	const probeMinimalPATH = "/minimal/bin:/usr/bin"
-	env := envMap(map[string]string{"HOME": "/Users/eva", "PATH": "/Users/eva/.asdf/shims:/usr/bin"})
+	env := envMap(map[string]string{"HOME": "/Users/ann", "PATH": "/Users/ann/.asdf/shims:/usr/bin"})
 
 	cases := []struct {
 		name      string
@@ -688,24 +688,24 @@ func TestResolveClaudeForInstall(t *testing.T) {
 			lookup:    func() string { return "/opt/homebrew/bin/claude" },
 			probe:     func(string, string, string) error { return nil },
 			wantBin:   "/opt/homebrew/bin/claude",
-			wantProbe: []string{"/opt/homebrew/bin/claude|" + probeMinimalPATH + "|/Users/eva"},
+			wantProbe: []string{"/opt/homebrew/bin/claude|" + probeMinimalPATH + "|/Users/ann"},
 		},
 		{
 			name: "a shim needs the installer PATH carried into the plist", env: env,
-			lookup: func() string { return "/Users/eva/.asdf/shims/claude" },
+			lookup: func() string { return "/Users/ann/.asdf/shims/claude" },
 			probe: func(_, pathEnv, _ string) error {
 				if pathEnv == probeMinimalPATH {
 					return errors.New("env: node: No such file or directory")
 				}
 				return nil
 			},
-			wantBin:  "/Users/eva/.asdf/shims/claude",
-			wantPATH: "/Users/eva/.asdf/shims:/usr/bin",
-			wantLog: "claude at /Users/eva/.asdf/shims/claude needs the installer's PATH to run " +
+			wantBin:  "/Users/ann/.asdf/shims/claude",
+			wantPATH: "/Users/ann/.asdf/shims:/usr/bin",
+			wantLog: "claude at /Users/ann/.asdf/shims/claude needs the installer's PATH to run " +
 				"(version-manager shim / env-shebang) — stamping the full installer PATH into the warden plist alongside OC_CLAUDE_BIN\n",
 			wantProbe: []string{
-				"/Users/eva/.asdf/shims/claude|" + probeMinimalPATH + "|/Users/eva",
-				"/Users/eva/.asdf/shims/claude|/Users/eva/.asdf/shims:/usr/bin|/Users/eva",
+				"/Users/ann/.asdf/shims/claude|" + probeMinimalPATH + "|/Users/ann",
+				"/Users/ann/.asdf/shims/claude|/Users/ann/.asdf/shims:/usr/bin|/Users/ann",
 			},
 		},
 		{
@@ -716,19 +716,19 @@ func TestResolveClaudeForInstall(t *testing.T) {
 			wantLog: "WARN: claude at /opt/homebrew/bin/claude failed `--version` under both the minimal launchd PATH " +
 				"and the installer PATH — stamping OC_CLAUDE_BIN best-effort; spawns may still fail (check that claude runs headless)\n",
 			wantProbe: []string{
-				"/opt/homebrew/bin/claude|" + probeMinimalPATH + "|/Users/eva",
-				"/opt/homebrew/bin/claude|/Users/eva/.asdf/shims:/usr/bin|/Users/eva",
+				"/opt/homebrew/bin/claude|" + probeMinimalPATH + "|/Users/ann",
+				"/opt/homebrew/bin/claude|/Users/ann/.asdf/shims:/usr/bin|/Users/ann",
 			},
 		},
 		{
 			name:    "an empty installer PATH leaves nothing to fall back on",
-			env:     envMap(map[string]string{"HOME": "/Users/eva"}),
+			env:     envMap(map[string]string{"HOME": "/Users/ann"}),
 			lookup:  func() string { return "/opt/homebrew/bin/claude" },
 			probe:   func(string, string, string) error { return errors.New("exit status 1") },
 			wantBin: "/opt/homebrew/bin/claude",
 			wantLog: "WARN: claude at /opt/homebrew/bin/claude failed `--version` under both the minimal launchd PATH " +
 				"and the installer PATH — stamping OC_CLAUDE_BIN best-effort; spawns may still fail (check that claude runs headless)\n",
-			wantProbe: []string{"/opt/homebrew/bin/claude|" + probeMinimalPATH + "|/Users/eva"},
+			wantProbe: []string{"/opt/homebrew/bin/claude|" + probeMinimalPATH + "|/Users/ann"},
 		},
 	}
 
@@ -758,12 +758,12 @@ func TestResolveClaudeForInstall(t *testing.T) {
 }
 
 func TestBindRuntimeResolvers(t *testing.T) {
-	const minimalPATH, installerPATH = "/home/eva/.local/bin:/usr/bin", "/installer/bin"
+	const minimalPATH, installerPATH = "/home/ann/.local/bin:/usr/bin", "/installer/bin"
 	runsUnderEitherPATH := "#!/bin/sh\ncase \"$PATH\" in " + minimalPATH + "|" + installerPATH + ") exit 0;; esac\nexit 1\n"
 	box := t.TempDir()
 	claude := stageBinary(t, filepath.Join(box, "bin", "claude"), runsUnderEitherPATH)
 	codex := stageBinary(t, filepath.Join(box, "bin", "codex"), runsUnderEitherPATH)
-	env := envMap(map[string]string{"HOME": "/home/eva", "OC_CLAUDE_BIN": claude, "OC_CODEX_BIN": codex,
+	env := envMap(map[string]string{"HOME": "/home/ann", "OC_CLAUDE_BIN": claude, "OC_CODEX_BIN": codex,
 		"PATH": installerPATH})
 	var out bytes.Buffer
 	i := &installer{out: &out}
@@ -848,7 +848,7 @@ func TestGuard(t *testing.T) {
 	}{
 		{
 			name: "no tokfile is a fresh install", paths: p,
-			wantCalls: []string{"read /Users/eva/.officraft/warden/exec-warden.tok"},
+			wantCalls: []string{"read /Users/ann/.officraft/warden/exec-warden.tok"},
 		},
 		{
 			name: "--force never even looks", paths: p, force: true, installed: jwtWardenTwo,
@@ -857,23 +857,23 @@ func TestGuard(t *testing.T) {
 		{
 			name: "the same machine re-provisions", paths: p, installed: jwtWardenOne + "\n",
 			wantLog:   "[ocwarden install] guard: existing warden is the same machine (warden-1) — idempotent re-provision\n",
-			wantCalls: []string{"read /Users/eva/.officraft/warden/exec-warden.tok"},
+			wantCalls: []string{"read /Users/ann/.officraft/warden/exec-warden.tok"},
 		},
 		{
 			name: "an unidentifiable tokfile does not block a re-provision", paths: p, installed: jwtNoSub,
-			wantCalls: []string{"read /Users/eva/.officraft/warden/exec-warden.tok"},
+			wantCalls: []string{"read /Users/ann/.officraft/warden/exec-warden.tok"},
 		},
 		{
 			name: "another machine's warden is refused", paths: p, installed: jwtWardenTwo,
 			wantErr: "refusing: a warden for machine warden-2 is already installed on this box; " +
 				"run 'ocwarden teardown --canonical' first, or pass --force to replace",
-			wantCalls: []string{"read /Users/eva/.officraft/warden/exec-warden.tok"},
+			wantCalls: []string{"read /Users/ann/.officraft/warden/exec-warden.tok"},
 		},
 		{
 			name: "a namespaced install is told its own teardown command", paths: namespaced, installed: jwtWardenTwo,
 			wantErr: "refusing: a warden for machine warden-2 is already installed on this box; " +
 				"run 'OC_NAMESPACE=lab ocwarden teardown' first, or pass --force to replace",
-			wantCalls: []string{"read /Users/eva/.officraft/warden/exec-warden.tok"},
+			wantCalls: []string{"read /Users/ann/.officraft/warden/exec-warden.tok"},
 		},
 	}
 	for _, c := range cases {
@@ -902,13 +902,13 @@ func TestGuard(t *testing.T) {
 	if err := i.guard(p); err == nil {
 		t.Fatal("a foreign warden must be refused")
 	}
-	if !reflect.DeepEqual(sys.calls, []string{"read /Users/eva/.officraft/warden/exec-warden.tok"}) {
+	if !reflect.DeepEqual(sys.calls, []string{"read /Users/ann/.officraft/warden/exec-warden.tok"}) {
 		t.Errorf("the refusal mutated the machine: %v", sys.calls)
 	}
 }
 
 func TestCopyBinary(t *testing.T) {
-	tmp := fmt.Sprintf("/Users/eva/.officraft/warden/.ocwarden.%d", os.Getpid())
+	tmp := fmt.Sprintf("/Users/ann/.officraft/warden/.ocwarden.%d", os.Getpid())
 
 	i, sys, out := newRecordingInstaller(false)
 	sys.files["/tmp/clone/ocwarden"] = "OCWARDEN-BYTES"
@@ -916,22 +916,22 @@ func TestCopyBinary(t *testing.T) {
 		t.Fatalf("copyBinary: %v", err)
 	}
 	wantCalls := []string{
-		"mkdir /Users/eva/.officraft/warden 755",
+		"mkdir /Users/ann/.officraft/warden 755",
 		"read /tmp/clone/ocwarden",
 		"write " + tmp + " 755",
 		"chmod " + tmp + " 755",
-		"rename " + tmp + " -> /Users/eva/.officraft/warden/ocwarden",
+		"rename " + tmp + " -> /Users/ann/.officraft/warden/ocwarden",
 	}
 	if !reflect.DeepEqual(sys.calls, wantCalls) {
 		t.Errorf("calls =\n%v\nwant\n%v", sys.calls, wantCalls)
 	}
-	if sys.files["/Users/eva/.officraft/warden/ocwarden"] != "OCWARDEN-BYTES" {
-		t.Errorf("installed bytes = %q, want %q", sys.files["/Users/eva/.officraft/warden/ocwarden"], "OCWARDEN-BYTES")
+	if sys.files["/Users/ann/.officraft/warden/ocwarden"] != "OCWARDEN-BYTES" {
+		t.Errorf("installed bytes = %q, want %q", sys.files["/Users/ann/.officraft/warden/ocwarden"], "OCWARDEN-BYTES")
 	}
-	if mode := sys.perms["/Users/eva/.officraft/warden/ocwarden"]; mode != 0o755 {
+	if mode := sys.perms["/Users/ann/.officraft/warden/ocwarden"]; mode != 0o755 {
 		t.Errorf("installed mode = %o, want 755", mode)
 	}
-	if out.String() != "[ocwarden install] installed binary (0755): /Users/eva/.officraft/warden/ocwarden\n" {
+	if out.String() != "[ocwarden install] installed binary (0755): /Users/ann/.officraft/warden/ocwarden\n" {
 		t.Errorf("log = %q", out.String())
 	}
 
@@ -944,7 +944,7 @@ func TestCopyBinary(t *testing.T) {
 	if len(sys.calls) != 0 {
 		t.Errorf("a re-run from the installed location copied anyway: %v", sys.calls)
 	}
-	if want := "[ocwarden install] running binary is already the installed home binary (/Users/eva/.officraft/warden/ocwarden); skipping self-copy\n"; out.String() != want {
+	if want := "[ocwarden install] running binary is already the installed home binary (/Users/ann/.officraft/warden/ocwarden); skipping self-copy\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -955,7 +955,7 @@ func TestCopyBinary(t *testing.T) {
 	if len(sys.calls) != 0 {
 		t.Errorf("a dry run touched the machine: %v", sys.calls)
 	}
-	if want := "[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; copy /tmp/clone/ocwarden -> a 0755 temp then atomic rename -> /Users/eva/.officraft/warden/ocwarden\n"; out.String() != want {
+	if want := "[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; copy /tmp/clone/ocwarden -> a 0755 temp then atomic rename -> /Users/ann/.officraft/warden/ocwarden\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -964,7 +964,7 @@ func TestCopyBinary(t *testing.T) {
 	if err == nil || err.Error() != "read own binary /tmp/clone/ocwarden: file does not exist" {
 		t.Errorf("err = %v, want \"read own binary /tmp/clone/ocwarden: file does not exist\"", err)
 	}
-	if _, installed := sys.files["/Users/eva/.officraft/warden/ocwarden"]; installed {
+	if _, installed := sys.files["/Users/ann/.officraft/warden/ocwarden"]; installed {
 		t.Error("an unreadable source still installed a binary")
 	}
 }
@@ -975,18 +975,18 @@ func TestCopyAnchorIfAbsent(t *testing.T) {
 	embeddedAnchor = func() []byte { return []byte("EMBEDDED-ANCHOR") }
 
 	i, sys, out := newRecordingInstaller(false)
-	sys.files["/Users/eva/.officraft/warden/officraft"] = "THE-TCC-IDENTITY"
+	sys.files["/Users/ann/.officraft/warden/officraft"] = "THE-TCC-IDENTITY"
 	sys.files["/tmp/clone/officraft"] = "A-DIFFERENT-ANCHOR"
 	if err := i.copyAnchorIfAbsent(installFixture()); err != nil {
 		t.Fatalf("copyAnchorIfAbsent: %v", err)
 	}
-	if !reflect.DeepEqual(sys.calls, []string{"read /Users/eva/.officraft/warden/officraft"}) {
+	if !reflect.DeepEqual(sys.calls, []string{"read /Users/ann/.officraft/warden/officraft"}) {
 		t.Errorf("an existing anchor was not preserved: %v", sys.calls)
 	}
-	if sys.files["/Users/eva/.officraft/warden/officraft"] != "THE-TCC-IDENTITY" {
-		t.Errorf("the anchor bytes changed: %q", sys.files["/Users/eva/.officraft/warden/officraft"])
+	if sys.files["/Users/ann/.officraft/warden/officraft"] != "THE-TCC-IDENTITY" {
+		t.Errorf("the anchor bytes changed: %q", sys.files["/Users/ann/.officraft/warden/officraft"])
 	}
-	if want := "[ocwarden install] fixed identity anchor already exists; preserving /Users/eva/.officraft/warden/officraft\n"; out.String() != want {
+	if want := "[ocwarden install] fixed identity anchor already exists; preserving /Users/ann/.officraft/warden/officraft\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -996,19 +996,19 @@ func TestCopyAnchorIfAbsent(t *testing.T) {
 		t.Fatalf("copyAnchorIfAbsent: %v", err)
 	}
 	wantCalls := []string{
-		"read /Users/eva/.officraft/warden/officraft",
-		"mkdir /Users/eva/.officraft/warden 755",
+		"read /Users/ann/.officraft/warden/officraft",
+		"mkdir /Users/ann/.officraft/warden 755",
 		"read /tmp/clone/officraft",
-		"write /Users/eva/.officraft/warden/officraft 755",
-		"chmod /Users/eva/.officraft/warden/officraft 755",
+		"write /Users/ann/.officraft/warden/officraft 755",
+		"chmod /Users/ann/.officraft/warden/officraft 755",
 	}
 	if !reflect.DeepEqual(sys.calls, wantCalls) {
 		t.Errorf("calls =\n%v\nwant\n%v", sys.calls, wantCalls)
 	}
-	if sys.files["/Users/eva/.officraft/warden/officraft"] != "SIBLING-ANCHOR" {
-		t.Errorf("installed anchor = %q, want %q", sys.files["/Users/eva/.officraft/warden/officraft"], "SIBLING-ANCHOR")
+	if sys.files["/Users/ann/.officraft/warden/officraft"] != "SIBLING-ANCHOR" {
+		t.Errorf("installed anchor = %q, want %q", sys.files["/Users/ann/.officraft/warden/officraft"], "SIBLING-ANCHOR")
 	}
-	if want := "[ocwarden install] installed fixed identity anchor (0755): /Users/eva/.officraft/warden/officraft\n"; out.String() != want {
+	if want := "[ocwarden install] installed fixed identity anchor (0755): /Users/ann/.officraft/warden/officraft\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -1027,11 +1027,11 @@ func TestCopyAnchorIfAbsent(t *testing.T) {
 		if err := i.copyAnchorIfAbsent(installFixture()); err != nil {
 			t.Fatalf("%s: copyAnchorIfAbsent: %v", sibling.name, err)
 		}
-		if sys.files["/Users/eva/.officraft/warden/officraft"] != "EMBEDDED-ANCHOR" {
-			t.Errorf("%s: installed anchor = %q, want the embedded copy", sibling.name, sys.files["/Users/eva/.officraft/warden/officraft"])
+		if sys.files["/Users/ann/.officraft/warden/officraft"] != "EMBEDDED-ANCHOR" {
+			t.Errorf("%s: installed anchor = %q, want the embedded copy", sibling.name, sys.files["/Users/ann/.officraft/warden/officraft"])
 		}
 		want := "[ocwarden install] no anchor beside ocwarden; using the copy embedded in this binary\n" +
-			"[ocwarden install] installed fixed identity anchor (0755): /Users/eva/.officraft/warden/officraft\n"
+			"[ocwarden install] installed fixed identity anchor (0755): /Users/ann/.officraft/warden/officraft\n"
 		if out.String() != want {
 			t.Errorf("%s: log = %q, want %q", sibling.name, out.String(), want)
 		}
@@ -1044,14 +1044,14 @@ func TestCopyAnchorIfAbsent(t *testing.T) {
 	if err == nil || err.Error() != wantErr {
 		t.Errorf("err = %v, want %q", err, wantErr)
 	}
-	if _, wrote := sys.files["/Users/eva/.officraft/warden/officraft"]; wrote {
+	if _, wrote := sys.files["/Users/ann/.officraft/warden/officraft"]; wrote {
 		t.Error("an anchorless install still wrote an anchor")
 	}
 
 	i, sys, _ = newRecordingInstaller(false)
-	sys.fail["read /Users/eva/.officraft/warden/officraft"] = errors.New("permission denied")
+	sys.fail["read /Users/ann/.officraft/warden/officraft"] = errors.New("permission denied")
 	err = i.copyAnchorIfAbsent(installFixture())
-	wantErr = "check fixed identity anchor /Users/eva/.officraft/warden/officraft: permission denied"
+	wantErr = "check fixed identity anchor /Users/ann/.officraft/warden/officraft: permission denied"
 	if err == nil || err.Error() != wantErr {
 		t.Errorf("err = %v, want %q", err, wantErr)
 	}
@@ -1063,16 +1063,16 @@ func TestCopyAnchorIfAbsent(t *testing.T) {
 	if err := i.copyAnchorIfAbsent(installFixture()); err != nil {
 		t.Fatalf("copyAnchorIfAbsent dry run: %v", err)
 	}
-	if !reflect.DeepEqual(sys.calls, []string{"read /Users/eva/.officraft/warden/officraft"}) {
+	if !reflect.DeepEqual(sys.calls, []string{"read /Users/ann/.officraft/warden/officraft"}) {
 		t.Errorf("a dry run mutated the machine: %v", sys.calls)
 	}
-	if want := "[ocwarden install] DRYRUN would: copy fixed identity anchor /tmp/clone/officraft -> /Users/eva/.officraft/warden/officraft only if absent\n"; out.String() != want {
+	if want := "[ocwarden install] DRYRUN would: copy fixed identity anchor /tmp/clone/officraft -> /Users/ann/.officraft/warden/officraft only if absent\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 }
 
 func TestInstallOcAgent(t *testing.T) {
-	tmp := fmt.Sprintf("/Users/eva/.officraft/warden/.ocagent.%d", os.Getpid())
+	tmp := fmt.Sprintf("/Users/ann/.officraft/warden/.ocagent.%d", os.Getpid())
 	download := installFixture()
 	local := installFixture()
 	local.ocAgentSrc = "/opt/ocagent"
@@ -1091,24 +1091,24 @@ func TestInstallOcAgent(t *testing.T) {
 		}
 		wantCalls := []string{
 			"read /opt/ocagent",
-			"mkdir /Users/eva/.officraft/warden 755",
+			"mkdir /Users/ann/.officraft/warden 755",
 			"write " + tmp + " 755",
 			"chmod " + tmp + " 755",
-			"rename " + tmp + " -> /Users/eva/.officraft/warden/ocagent",
+			"rename " + tmp + " -> /Users/ann/.officraft/warden/ocagent",
 		}
 		if !reflect.DeepEqual(sys.calls, wantCalls) {
 			t.Errorf("calls =\n%v\nwant\n%v", sys.calls, wantCalls)
 		}
-		if sys.files["/Users/eva/.officraft/warden/ocagent"] != "LOCAL-OCAGENT" {
-			t.Errorf("installed bytes = %q", sys.files["/Users/eva/.officraft/warden/ocagent"])
+		if sys.files["/Users/ann/.officraft/warden/ocagent"] != "LOCAL-OCAGENT" {
+			t.Errorf("installed bytes = %q", sys.files["/Users/ann/.officraft/warden/ocagent"])
 		}
-		if mode := sys.perms["/Users/eva/.officraft/warden/ocagent"]; mode != 0o755 {
+		if mode := sys.perms["/Users/ann/.officraft/warden/ocagent"]; mode != 0o755 {
 			t.Errorf("installed mode = %o, want 755", mode)
 		}
 		if probed != 0 {
 			t.Errorf("the local override was probed %d times, want 0", probed)
 		}
-		if want := "[ocwarden install] installed ocagent (0755): /Users/eva/.officraft/warden/ocagent\n"; out.String() != want {
+		if want := "[ocwarden install] installed ocagent (0755): /Users/ann/.officraft/warden/ocagent\n"; out.String() != want {
 			t.Errorf("log = %q, want %q", out.String(), want)
 		}
 	})
@@ -1129,10 +1129,10 @@ func TestInstallOcAgent(t *testing.T) {
 			t.Errorf("requested %v, want ["+installTestAgentBinaryPath+"]", asked)
 		}
 		wantCalls := []string{
-			"mkdir /Users/eva/.officraft/warden 755",
+			"mkdir /Users/ann/.officraft/warden 755",
 			"write " + tmp + " 755",
 			"chmod " + tmp + " 755",
-			"rename " + tmp + " -> /Users/eva/.officraft/warden/ocagent",
+			"rename " + tmp + " -> /Users/ann/.officraft/warden/ocagent",
 		}
 		if !reflect.DeepEqual(sys.calls, wantCalls) {
 			t.Errorf("calls =\n%v\nwant\n%v", sys.calls, wantCalls)
@@ -1140,11 +1140,11 @@ func TestInstallOcAgent(t *testing.T) {
 		if probedPath != tmp {
 			t.Errorf("probed %q, want the temp %q — the verify must happen before the swap", probedPath, tmp)
 		}
-		if sys.files["/Users/eva/.officraft/warden/ocagent"] != "DOWNLOADED-OCAGENT" {
-			t.Errorf("installed bytes = %q", sys.files["/Users/eva/.officraft/warden/ocagent"])
+		if sys.files["/Users/ann/.officraft/warden/ocagent"] != "DOWNLOADED-OCAGENT" {
+			t.Errorf("installed bytes = %q", sys.files["/Users/ann/.officraft/warden/ocagent"])
 		}
 		want := "[ocwarden install] downloading ocagent from https://oc.example.com" + installTestAgentBinaryPath + " ...\n" +
-			"[ocwarden install] installed ocagent (0755): /Users/eva/.officraft/warden/ocagent\n"
+			"[ocwarden install] installed ocagent (0755): /Users/ann/.officraft/warden/ocagent\n"
 		if out.String() != want {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), want)
 		}
@@ -1162,7 +1162,7 @@ func TestInstallOcAgent(t *testing.T) {
 		if last := sys.calls[len(sys.calls)-1]; last != "remove "+tmp {
 			t.Errorf("last call = %q, want the temp to be removed", last)
 		}
-		if _, installed := sys.files["/Users/eva/.officraft/warden/ocagent"]; installed {
+		if _, installed := sys.files["/Users/ann/.officraft/warden/ocagent"]; installed {
 			t.Error("a failed verify still installed an ocagent")
 		}
 	})
@@ -1189,7 +1189,7 @@ func TestInstallOcAgent(t *testing.T) {
 		if len(sys.calls) != 0 {
 			t.Errorf("calls = %v, want none", sys.calls)
 		}
-		if want := "[ocwarden install] ocagent source is already the installed home binary (/Users/eva/.officraft/warden/ocagent); skipping self-copy\n"; out.String() != want {
+		if want := "[ocwarden install] ocagent source is already the installed home binary (/Users/ann/.officraft/warden/ocagent); skipping self-copy\n"; out.String() != want {
 			t.Errorf("log = %q, want %q", out.String(), want)
 		}
 	})
@@ -1206,8 +1206,8 @@ func TestInstallOcAgent(t *testing.T) {
 		if len(sys.calls) != 0 {
 			t.Errorf("calls = %v, want none", sys.calls)
 		}
-		want := "[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; download ocagent from " +
-			"https://oc.example.com" + installTestAgentBinaryPath + " -> verify-exec -> atomic rename -> /Users/eva/.officraft/warden/ocagent\n"
+		want := "[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; download ocagent from " +
+			"https://oc.example.com" + installTestAgentBinaryPath + " -> verify-exec -> atomic rename -> /Users/ann/.officraft/warden/ocagent\n"
 		if out.String() != want {
 			t.Errorf("log = %q, want %q", out.String(), want)
 		}
@@ -1219,8 +1219,8 @@ func TestInstallOcAgent(t *testing.T) {
 		if len(sys.calls) != 0 {
 			t.Errorf("calls = %v, want none", sys.calls)
 		}
-		want = "[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; copy (OC_AGENT_BIN override) " +
-			"/opt/ocagent -> a 0755 temp then atomic rename -> /Users/eva/.officraft/warden/ocagent\n"
+		want = "[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; copy (OC_AGENT_BIN override) " +
+			"/opt/ocagent -> a 0755 temp then atomic rename -> /Users/ann/.officraft/warden/ocagent\n"
 		if out.String() != want {
 			t.Errorf("log = %q, want %q", out.String(), want)
 		}
@@ -1273,15 +1273,15 @@ func TestDownloadOcAgent(t *testing.T) {
 }
 
 func TestTokfileWriter(t *testing.T) {
-	dst := "/Users/eva/.officraft/warden/exec-warden.tok"
-	tmp := fmt.Sprintf("/Users/eva/.officraft/warden/.exec-warden.tok.%d", os.Getpid())
+	dst := "/Users/ann/.officraft/warden/exec-warden.tok"
+	tmp := fmt.Sprintf("/Users/ann/.officraft/warden/.exec-warden.tok.%d", os.Getpid())
 
 	sys := newSysRecorder()
 	if err := sys.ops().tokfileWriter().write(dst, jwtWardenOne); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	wantCalls := []string{
-		"mkdir /Users/eva/.officraft/warden 700",
+		"mkdir /Users/ann/.officraft/warden 700",
 		"write " + tmp + " 600",
 		"chmod " + tmp + " 600",
 		"stat " + tmp,
@@ -1498,7 +1498,7 @@ func TestCleanup(t *testing.T) {
 
 func TestWriteTokfile(t *testing.T) {
 	p := installFixture()
-	tmp := fmt.Sprintf("/Users/eva/.officraft/warden/.exec-warden.tok.%d", os.Getpid())
+	tmp := fmt.Sprintf("/Users/ann/.officraft/warden/.exec-warden.tok.%d", os.Getpid())
 
 	i, sys, out := newRecordingInstaller(false)
 	if err := i.writeTokfile(p); err != nil {
@@ -1510,7 +1510,7 @@ func TestWriteTokfile(t *testing.T) {
 	if mode := sys.perms[p.tokfile]; mode != 0o600 {
 		t.Errorf("tokfile mode = %o, want 600", mode)
 	}
-	if want := "[ocwarden install] wrote tokfile (0600): /Users/eva/.officraft/warden/exec-warden.tok\n"; out.String() != want {
+	if want := "[ocwarden install] wrote tokfile (0600): /Users/ann/.officraft/warden/exec-warden.tok\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -1521,7 +1521,7 @@ func TestWriteTokfile(t *testing.T) {
 	if len(sys.calls) != 0 {
 		t.Errorf("a dry run wrote %v", sys.calls)
 	}
-	want := "[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; write <token> to a 0600 temp then atomic rename -> /Users/eva/.officraft/warden/exec-warden.tok\n"
+	want := "[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; write <token> to a 0600 temp then atomic rename -> /Users/ann/.officraft/warden/exec-warden.tok\n"
 	if out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
@@ -1558,9 +1558,9 @@ func TestWritePlist(t *testing.T) {
 		t.Fatalf("writePlist: %v", err)
 	}
 	wantCalls := []string{
-		"mkdir /Users/eva/Library/LaunchAgents 755",
-		"write /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist 644",
-		"run plutil -lint /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
+		"mkdir /Users/ann/Library/LaunchAgents 755",
+		"write /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist 644",
+		"run plutil -lint /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
 	}
 	if !reflect.DeepEqual(sys.calls, wantCalls) {
 		t.Errorf("calls =\n%v\nwant\n%v", sys.calls, wantCalls)
@@ -1568,7 +1568,7 @@ func TestWritePlist(t *testing.T) {
 	if sys.files[p.plistPath] != minimalPlist {
 		t.Errorf("written plist =\n%s\nwant\n%s", sys.files[p.plistPath], minimalPlist)
 	}
-	if want := "[ocwarden install] plist rendered + lint-clean: /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist\n"; out.String() != want {
+	if want := "[ocwarden install] plist rendered + lint-clean: /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -1579,7 +1579,7 @@ func TestWritePlist(t *testing.T) {
 	if len(sys.calls) != 0 {
 		t.Errorf("a dry run wrote %v", sys.calls)
 	}
-	if want := "[ocwarden install] DRYRUN would: mkdir -p /Users/eva/Library/LaunchAgents; render plist -> /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist (XML-lint clean)\n"; out.String() != want {
+	if want := "[ocwarden install] DRYRUN would: mkdir -p /Users/ann/Library/LaunchAgents; render plist -> /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist (XML-lint clean)\n"; out.String() != want {
 		t.Errorf("log = %q, want %q", out.String(), want)
 	}
 
@@ -1597,17 +1597,17 @@ func TestWritePlist(t *testing.T) {
 	}
 
 	i, sys, _ = newRecordingInstaller(false)
-	sys.fail["run plutil -lint /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist"] = errors.New("exit status 1")
+	sys.fail["run plutil -lint /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist"] = errors.New("exit status 1")
 	err := i.writePlist(p)
-	wantErr := "rendered plist failed plutil -lint /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist: exit status 1"
+	wantErr := "rendered plist failed plutil -lint /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist: exit status 1"
 	if err == nil || err.Error() != wantErr {
 		t.Errorf("err = %v, want %q", err, wantErr)
 	}
 
 	i, sys, _ = newRecordingInstaller(false)
-	sys.fail["mkdir /Users/eva/Library/LaunchAgents 755"] = errors.New("permission denied")
+	sys.fail["mkdir /Users/ann/Library/LaunchAgents 755"] = errors.New("permission denied")
 	err = i.writePlist(p)
-	if err == nil || err.Error() != "mkdir LaunchAgents /Users/eva/Library/LaunchAgents: permission denied" {
+	if err == nil || err.Error() != "mkdir LaunchAgents /Users/ann/Library/LaunchAgents: permission denied" {
 		t.Errorf("err = %v, want the mkdir failure", err)
 	}
 }
@@ -1745,7 +1745,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		want := []string{
 			"run launchctl bootout " + target,
 			"run launchctl print " + target,
-			"run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
+			"run launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
 			"run launchctl print " + target,
 			"run launchctl kickstart -k " + target,
 		}
@@ -1761,7 +1761,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		ns := installFixture()
 		ns.namespace = "lab"
 		ns.label = "com.officraft.ocwarden.lab"
-		ns.plistPath = "/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.lab.plist"
+		ns.plistPath = "/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.lab.plist"
 		nsTarget := "gui/501/com.officraft.ocwarden.lab"
 		i, sys, _ := newRecordingInstaller(false)
 		sys.run = func(argv string, nth int) (string, error) {
@@ -1776,7 +1776,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		want := []string{
 			"run launchctl bootout " + nsTarget,
 			"run launchctl print " + nsTarget,
-			"run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
+			"run launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.lab.plist",
 			"run launchctl print " + nsTarget,
 			"run launchctl kickstart -k " + nsTarget,
 		}
@@ -1796,7 +1796,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		if out.String() != want {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), want)
 		}
-		if n := sys.count("run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist"); n != 1 {
+		if n := sys.count("run launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist"); n != 1 {
 			t.Errorf("%d bootstraps, want 1", n)
 		}
 	})
@@ -1804,10 +1804,10 @@ func TestLaunchctlReinstall(t *testing.T) {
 	t.Run("a failed bootstrap stops before kickstart", func(t *testing.T) {
 		i, sys, _ := newRecordingInstaller(false)
 		sys.run = settling
-		sys.fail["run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist"] =
+		sys.fail["run launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist"] =
 			errors.New("Bootstrap failed: 5: Input/output error")
 		err := i.launchctlReinstall(p)
-		wantErr := "launchctl bootstrap failed for /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist: " +
+		wantErr := "launchctl bootstrap failed for /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist: " +
 			"Bootstrap failed: 5: Input/output error"
 		if err == nil || err.Error() != wantErr {
 			t.Errorf("err = %v, want %q", err, wantErr)
@@ -1839,7 +1839,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		sys.fail["run launchctl kickstart -k "+target] = errors.New("Could not find service \"com.officraft.ocwarden\" in domain")
 		err := i.launchctlReinstall(p)
 		wantErr := "launchctl bootstrap exited 0 but registered nothing — launchd does not know " + target +
-			", so the job was never loaded; the plist to look at is /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist: " +
+			", so the job was never loaded; the plist to look at is /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist: " +
 			"Could not find service in domain (the next verb then reported: Could not find service \"com.officraft.ocwarden\" in domain)"
 		if err == nil || err.Error() != wantErr {
 			t.Errorf("err =\n%v\nwant\n%s", err, wantErr)
@@ -1860,7 +1860,7 @@ func TestLaunchctlReinstall(t *testing.T) {
 		}
 		want := "[ocwarden install] DRYRUN would run: launchctl bootout " + target + "  (tolerate not-loaded)\n" +
 			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~5s)\n" +
-			"[ocwarden install] DRYRUN would run: launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
+			"[ocwarden install] DRYRUN would run: launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
 			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is registered (bootstrap can exit 0 and register nothing; bounded ~5s, non-fatal)\n" +
 			"[ocwarden install] DRYRUN would run: launchctl kickstart -k " + target + "\n"
 		if out.String() != want {
@@ -1888,7 +1888,7 @@ func TestVerify(t *testing.T) {
 			t.Errorf("%d settle sleeps, want 6", n)
 		}
 		want := header + "[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4242 held >=6s). " +
-			"Logs: /Users/eva/.officraft/warden/log/ocwarden.{out,err}.log\n"
+			"Logs: /Users/ann/.officraft/warden/log/ocwarden.{out,err}.log\n"
 		if out.String() != want {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), want)
 		}
@@ -1966,7 +1966,7 @@ func TestVerify(t *testing.T) {
 			t.Fatalf("verify: %v", err)
 		}
 		want := header + "[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). " +
-			"Logs: /home/eva/.officraft/warden/log/ocwarden.{out,err}.log\n"
+			"Logs: /home/ann/.officraft/warden/log/ocwarden.{out,err}.log\n"
 		if out.String() != want {
 			t.Errorf("log =\n%s\nwant\n%s", out.String(), want)
 		}
@@ -2038,25 +2038,25 @@ func TestRunInstall(t *testing.T) {
 			t.Fatalf("runInstall: %v", err)
 		}
 		want := []string{
-			"read /Users/eva/.officraft/warden/exec-warden.tok",
-			"read /Users/eva/.officraft/warden/officraft",
+			"read /Users/ann/.officraft/warden/exec-warden.tok",
+			"read /Users/ann/.officraft/warden/officraft",
 		}
 		if !reflect.DeepEqual(sys.calls, want) {
 			t.Errorf("calls =\n%v\nwant only the two non-mutating probes\n%v", sys.calls, want)
 		}
-		wantLog := "[ocwarden install] resolved: ROOT=/Users/eva/.officraft HOME=/Users/eva OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
-			"[ocwarden install] targets:  TOKFILE=/Users/eva/.officraft/warden/exec-warden.tok PLIST=/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=/Users/eva/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
-			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/Users/eva/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n" +
+		wantLog := "[ocwarden install] resolved: ROOT=/Users/ann/.officraft HOME=/Users/ann OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
+			"[ocwarden install] targets:  TOKFILE=/Users/ann/.officraft/warden/exec-warden.tok PLIST=/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=/Users/ann/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
+			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/Users/ann/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n" +
 			"[ocwarden install] DRY-RUN mode: no file writes / no launchctl / no verification.\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; copy /tmp/clone/ocwarden -> a 0755 temp then atomic rename -> /Users/eva/.officraft/warden/ocwarden\n" +
-			"[ocwarden install] DRYRUN would: copy fixed identity anchor /tmp/clone/officraft -> /Users/eva/.officraft/warden/officraft only if absent\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; download ocagent from https://oc.example.com" + installTestAgentBinaryPath + " -> verify-exec -> atomic rename -> /Users/eva/.officraft/warden/ocagent\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden; write <token> to a 0600 temp then atomic rename -> /Users/eva/.officraft/warden/exec-warden.tok\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/.officraft/warden/log\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /Users/eva/Library/LaunchAgents; render plist -> /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist (XML-lint clean)\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; copy /tmp/clone/ocwarden -> a 0755 temp then atomic rename -> /Users/ann/.officraft/warden/ocwarden\n" +
+			"[ocwarden install] DRYRUN would: copy fixed identity anchor /tmp/clone/officraft -> /Users/ann/.officraft/warden/officraft only if absent\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; download ocagent from https://oc.example.com" + installTestAgentBinaryPath + " -> verify-exec -> atomic rename -> /Users/ann/.officraft/warden/ocagent\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden; write <token> to a 0600 temp then atomic rename -> /Users/ann/.officraft/warden/exec-warden.tok\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /Users/ann/.officraft/warden/log\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /Users/ann/Library/LaunchAgents; render plist -> /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist (XML-lint clean)\n" +
 			"[ocwarden install] DRYRUN would run: launchctl bootout " + target + "  (tolerate not-loaded)\n" +
 			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is gone (bootout is async; bounded ~5s)\n" +
-			"[ocwarden install] DRYRUN would run: launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
+			"[ocwarden install] DRYRUN would run: launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist\n" +
 			"[ocwarden install] DRYRUN would: poll `launchctl print " + target + "` until the label is registered (bootstrap can exit 0 and register nothing; bounded ~5s, non-fatal)\n" +
 			"[ocwarden install] DRYRUN would run: launchctl kickstart -k " + target + "\n" +
 			"[ocwarden install] DRYRUN: skipping live verification (no machine state changed)\n" +
@@ -2088,11 +2088,11 @@ func TestRunInstall(t *testing.T) {
 		wantFiles := map[string]string{
 			"/tmp/clone/ocwarden":                                          "OCWARDEN-BYTES",
 			"/tmp/clone/officraft":                                         "ANCHOR-BYTES",
-			"/Users/eva/.officraft/warden/ocwarden":                        "OCWARDEN-BYTES",
-			"/Users/eva/.officraft/warden/officraft":                       "ANCHOR-BYTES",
-			"/Users/eva/.officraft/warden/ocagent":                         "OCAGENT-BYTES",
-			"/Users/eva/.officraft/warden/exec-warden.tok":                 jwtWardenOne,
-			"/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist": stampedPlist,
+			"/Users/ann/.officraft/warden/ocwarden":                        "OCWARDEN-BYTES",
+			"/Users/ann/.officraft/warden/officraft":                       "ANCHOR-BYTES",
+			"/Users/ann/.officraft/warden/ocagent":                         "OCAGENT-BYTES",
+			"/Users/ann/.officraft/warden/exec-warden.tok":                 jwtWardenOne,
+			"/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist": stampedPlist,
 		}
 		if !reflect.DeepEqual(sys.files, wantFiles) {
 			for path, body := range sys.files {
@@ -2105,20 +2105,20 @@ func TestRunInstall(t *testing.T) {
 			}
 		}
 		wantPerms := map[string]os.FileMode{
-			"/Users/eva/.officraft/warden/ocwarden":                        0o755,
-			"/Users/eva/.officraft/warden/officraft":                       0o755,
-			"/Users/eva/.officraft/warden/ocagent":                         0o755,
-			"/Users/eva/.officraft/warden/exec-warden.tok":                 0o600,
-			"/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist": 0o644,
+			"/Users/ann/.officraft/warden/ocwarden":                        0o755,
+			"/Users/ann/.officraft/warden/officraft":                       0o755,
+			"/Users/ann/.officraft/warden/ocagent":                         0o755,
+			"/Users/ann/.officraft/warden/exec-warden.tok":                 0o600,
+			"/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist": 0o644,
 		}
 		if !reflect.DeepEqual(sys.perms, wantPerms) {
 			t.Errorf("perms = %v, want %v", sys.perms, wantPerms)
 		}
 		wantRuns := []string{
-			"run plutil -lint /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
+			"run plutil -lint /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
 			"run launchctl bootout " + target,
 			"run launchctl print " + target,
-			"run launchctl bootstrap gui/501 /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
+			"run launchctl bootstrap gui/501 /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
 			"run launchctl print " + target,
 			"run launchctl kickstart -k " + target,
 			"run launchctl print " + target,
@@ -2132,9 +2132,9 @@ func TestRunInstall(t *testing.T) {
 		if !reflect.DeepEqual(sys.runCalls(), wantRuns) {
 			t.Errorf("subprocesses =\n%v\nwant\n%v", sys.runCalls(), wantRuns)
 		}
-		wantHead := "[ocwarden install] resolved: ROOT=/Users/eva/.officraft HOME=/Users/eva OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
-			"[ocwarden install] targets:  TOKFILE=/Users/eva/.officraft/warden/exec-warden.tok PLIST=/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=/Users/eva/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
-			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/Users/eva/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n" +
+		wantHead := "[ocwarden install] resolved: ROOT=/Users/ann/.officraft HOME=/Users/ann OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
+			"[ocwarden install] targets:  TOKFILE=/Users/ann/.officraft/warden/exec-warden.tok PLIST=/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist BIN=/Users/ann/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
+			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/Users/ann/.officraft/warden/ocagent (home sibling; runtime-discovered, not in plist)\n" +
 			"[ocwarden install] claude:   /opt/claude (stamped OC_CLAUDE_BIN into the plist)\n" +
 			"[ocwarden install] codex:    /opt/codex (stamped OC_CODEX_BIN into the plist)\n"
 		if !strings.HasPrefix(out.String(), wantHead) {
@@ -2144,12 +2144,12 @@ func TestRunInstall(t *testing.T) {
 
 	t.Run("a claude that needs the installer PATH is announced", func(t *testing.T) {
 		i, sys, out := newRecordingInstaller(true)
-		i.resolveClaude = func() (string, string) { return "/Users/eva/.asdf/shims/claude", "/Users/eva/.asdf/shims:/usr/bin" }
+		i.resolveClaude = func() (string, string) { return "/Users/ann/.asdf/shims/claude", "/Users/ann/.asdf/shims:/usr/bin" }
 		if err := i.runInstall(installFixture()); err != nil {
 			t.Fatalf("runInstall: %v", err)
 		}
 		_ = sys
-		want := "[ocwarden install] claude:   /Users/eva/.asdf/shims/claude (stamped OC_CLAUDE_BIN + installer PATH into the plist — shim needs it)\n"
+		want := "[ocwarden install] claude:   /Users/ann/.asdf/shims/claude (stamped OC_CLAUDE_BIN + installer PATH into the plist — shim needs it)\n"
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("log =\n%s\nwant it to contain\n%s", out.String(), want)
 		}
@@ -2179,12 +2179,12 @@ func TestRunInstall(t *testing.T) {
 
 	t.Run("a foreign warden is refused before anything is written", func(t *testing.T) {
 		i, sys, _ := newRecordingInstaller(false)
-		sys.files["/Users/eva/.officraft/warden/exec-warden.tok"] = jwtWardenTwo
+		sys.files["/Users/ann/.officraft/warden/exec-warden.tok"] = jwtWardenTwo
 		err := i.runInstall(installFixture())
 		if err == nil || !strings.HasPrefix(err.Error(), "refusing: a warden for machine warden-2") {
 			t.Errorf("err = %v, want the one-warden-per-machine refusal", err)
 		}
-		if want := []string{"read /Users/eva/.officraft/warden/exec-warden.tok"}; !reflect.DeepEqual(sys.calls, want) {
+		if want := []string{"read /Users/ann/.officraft/warden/exec-warden.tok"}; !reflect.DeepEqual(sys.calls, want) {
 			t.Errorf("calls = %v, want %v", sys.calls, want)
 		}
 	})
@@ -2195,15 +2195,15 @@ func TestRunInstall(t *testing.T) {
 		sys.files["/tmp/clone/officraft"] = "ANCHOR-BYTES"
 		i.agentGet = func(string) (int, []byte, error) { return 200, []byte("OCAGENT-BYTES"), nil }
 		i.agentProbe = func(string) error { return nil }
-		sys.fail["mkdir /Users/eva/.officraft/warden 700"] = errors.New("read-only file system")
+		sys.fail["mkdir /Users/ann/.officraft/warden 700"] = errors.New("read-only file system")
 		err := i.runInstall(installFixture())
-		if err == nil || err.Error() != "mkdir tokfile dir /Users/eva/.officraft/warden: read-only file system" {
+		if err == nil || err.Error() != "mkdir tokfile dir /Users/ann/.officraft/warden: read-only file system" {
 			t.Errorf("err = %v, want the tokfile mkdir failure", err)
 		}
 		if runs := sys.runCalls(); len(runs) != 0 {
 			t.Errorf("a failed install still ran %v", runs)
 		}
-		if _, wrote := sys.files["/Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist"]; wrote {
+		if _, wrote := sys.files["/Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist"]; wrote {
 			t.Error("a failed install still wrote the plist")
 		}
 	})
@@ -2225,11 +2225,11 @@ func TestRunInstall(t *testing.T) {
 		wantFiles := map[string]string{
 			"/tmp/clone/ocwarden":                                           "OCWARDEN-BYTES",
 			"/tmp/clone/officraft":                                          "ANCHOR-BYTES",
-			"/home/eva/.officraft/warden/ocwarden":                          "OCWARDEN-BYTES",
-			"/home/eva/.officraft/warden/officraft":                         "ANCHOR-BYTES",
-			"/home/eva/.officraft/warden/ocagent":                           "OCAGENT-BYTES",
-			"/home/eva/.officraft/warden/exec-warden.tok":                   jwtWardenOne,
-			"/home/eva/.config/systemd/user/com.officraft.ocwarden.service": stampedUnit,
+			"/home/ann/.officraft/warden/ocwarden":                          "OCWARDEN-BYTES",
+			"/home/ann/.officraft/warden/officraft":                         "ANCHOR-BYTES",
+			"/home/ann/.officraft/warden/ocagent":                           "OCAGENT-BYTES",
+			"/home/ann/.officraft/warden/exec-warden.tok":                   jwtWardenOne,
+			"/home/ann/.config/systemd/user/com.officraft.ocwarden.service": stampedUnit,
 		}
 		if !reflect.DeepEqual(sys.files, wantFiles) {
 			for path, body := range sys.files {
@@ -2247,15 +2247,15 @@ func TestRunInstall(t *testing.T) {
 		if !m.linger {
 			t.Error("linger = off, want on")
 		}
-		wantHead := "[ocwarden install] resolved: ROOT=/home/eva/.officraft HOME=/home/eva OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
-			"[ocwarden install] targets:  TOKFILE=/home/eva/.officraft/warden/exec-warden.tok UNIT=/home/eva/.config/systemd/user/com.officraft.ocwarden.service BIN=/home/eva/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
-			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/home/eva/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n" +
+		wantHead := "[ocwarden install] resolved: ROOT=/home/ann/.officraft HOME=/home/ann OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
+			"[ocwarden install] targets:  TOKFILE=/home/ann/.officraft/warden/exec-warden.tok UNIT=/home/ann/.config/systemd/user/com.officraft.ocwarden.service BIN=/home/ann/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
+			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/home/ann/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n" +
 			"[ocwarden install] claude:   /opt/claude (stamped OC_CLAUDE_BIN into the unit)\n" +
 			"[ocwarden install] codex:    /opt/codex (stamped OC_CODEX_BIN into the unit)\n" +
 			"[ocwarden install] enabled linger for uid 1000\n"
 		wantTail := "[ocwarden install] enabled + restarted com.officraft.ocwarden.service (exact unit)\n" +
 			"[ocwarden install] verifying com.officraft.ocwarden is alive AND STABLE...\n" +
-			"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). Logs: /home/eva/.officraft/warden/log/ocwarden.{out,err}.log\n"
+			"[ocwarden install] SUCCESS: com.officraft.ocwarden is running and STABLE (pid=4001 held >=6s). Logs: /home/ann/.officraft/warden/log/ocwarden.{out,err}.log\n"
 		if !strings.HasPrefix(out.String(), wantHead) || !strings.HasSuffix(out.String(), wantTail) {
 			t.Errorf("log =\n%s\nwant it to open with\n%s\nand end with\n%s", out.String(), wantHead, wantTail)
 		}
@@ -2295,11 +2295,11 @@ func TestRunInstall(t *testing.T) {
 		p := linuxInstallFixture()
 		p.namespace = "lab"
 		p.label = "com.officraft.ocwarden.lab"
-		p.unitPath = "/home/eva/.config/systemd/user/com.officraft.ocwarden.lab.service"
+		p.unitPath = "/home/ann/.config/systemd/user/com.officraft.ocwarden.lab.service"
 		if err := i.runInstall(p); err != nil {
 			t.Fatalf("runInstall: %v\n%s", err, out.String())
 		}
-		labPath := "/mnt/c/Users/eva/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/OffiCraft keep WSL running (Ubuntu-24.04, lab).vbs"
+		labPath := "/mnt/c/Users/ann/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/OffiCraft keep WSL running (Ubuntu-24.04, lab).vbs"
 		labWinPath := `C:\Users\eva\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OffiCraft keep WSL running (Ubuntu-24.04, lab).vbs`
 		if got := sys.files[labPath]; got != keepAliveScript {
 			t.Errorf("namespaced keep-alive script = %q, want %q", got, keepAliveScript)
@@ -2381,17 +2381,17 @@ func TestRunInstall(t *testing.T) {
 		if len(sys.files) != 0 || len(m.units) != 0 || m.linger {
 			t.Errorf("files = %v, units = %d, linger = %v, want an untouched machine", sys.files, len(m.units), m.linger)
 		}
-		wantLog := "[ocwarden install] resolved: ROOT=/home/eva/.officraft HOME=/home/eva OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
-			"[ocwarden install] targets:  TOKFILE=/home/eva/.officraft/warden/exec-warden.tok UNIT=/home/eva/.config/systemd/user/com.officraft.ocwarden.service BIN=/home/eva/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
-			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/home/eva/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n" +
+		wantLog := "[ocwarden install] resolved: ROOT=/home/ann/.officraft HOME=/home/ann OC_BASE=https://oc.example.com OC_ID=<derive-from-token-sub>\n" +
+			"[ocwarden install] targets:  TOKFILE=/home/ann/.officraft/warden/exec-warden.tok UNIT=/home/ann/.config/systemd/user/com.officraft.ocwarden.service BIN=/home/ann/.officraft/warden/ocwarden SRC=/tmp/clone/ocwarden\n" +
+			"[ocwarden install] ocagent:  DOWNLOAD https://oc.example.com" + installTestAgentBinaryPath + " -> BIN=/home/ann/.officraft/warden/ocagent (home sibling; runtime-discovered, not in unit)\n" +
 			"[ocwarden install] DRY-RUN mode: no file writes / no systemctl / no verification.\n" +
 			"[ocwarden install] DRYRUN would: require /run/systemd/system (systemd as PID 1), then `loginctl enable-linger 1000` unless Linger=yes\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /home/eva/.officraft/warden; copy /tmp/clone/ocwarden -> a 0755 temp then atomic rename -> /home/eva/.officraft/warden/ocwarden\n" +
-			"[ocwarden install] DRYRUN would: copy fixed identity anchor /tmp/clone/officraft -> /home/eva/.officraft/warden/officraft only if absent\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /home/eva/.officraft/warden; download ocagent from https://oc.example.com" + installTestAgentBinaryPath + " -> verify-exec -> atomic rename -> /home/eva/.officraft/warden/ocagent\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /home/eva/.officraft/warden; write <token> to a 0600 temp then atomic rename -> /home/eva/.officraft/warden/exec-warden.tok\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /home/eva/.officraft/warden/log\n" +
-			"[ocwarden install] DRYRUN would: mkdir -p /home/eva/.config/systemd/user; render unit -> /home/eva/.config/systemd/user/com.officraft.ocwarden.service\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /home/ann/.officraft/warden; copy /tmp/clone/ocwarden -> a 0755 temp then atomic rename -> /home/ann/.officraft/warden/ocwarden\n" +
+			"[ocwarden install] DRYRUN would: copy fixed identity anchor /tmp/clone/officraft -> /home/ann/.officraft/warden/officraft only if absent\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /home/ann/.officraft/warden; download ocagent from https://oc.example.com" + installTestAgentBinaryPath + " -> verify-exec -> atomic rename -> /home/ann/.officraft/warden/ocagent\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /home/ann/.officraft/warden; write <token> to a 0600 temp then atomic rename -> /home/ann/.officraft/warden/exec-warden.tok\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /home/ann/.officraft/warden/log\n" +
+			"[ocwarden install] DRYRUN would: mkdir -p /home/ann/.config/systemd/user; render unit -> /home/ann/.config/systemd/user/com.officraft.ocwarden.service\n" +
 			"[ocwarden install] DRYRUN would run: systemctl --user daemon-reload, then require LoadState=loaded for com.officraft.ocwarden.service\n" +
 			"[ocwarden install] DRYRUN would run: systemctl --user enable com.officraft.ocwarden.service\n" +
 			"[ocwarden install] DRYRUN would run: systemctl --user restart com.officraft.ocwarden.service\n" +

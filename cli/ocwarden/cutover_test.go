@@ -305,7 +305,7 @@ func TestRunInstallerCombined(t *testing.T) {
 
 func TestPsExePath(t *testing.T) {
 	runner := fakeRunner{out: map[string]string{
-		"ps -p 4242 -o comm=": "/Users/eva/.officraft/warden/officraft\n",
+		"ps -p 4242 -o comm=": "/Users/ann/.officraft/warden/officraft\n",
 		"ps -p 1 -o comm=":    "  /sbin/launchd  ",
 	}}
 	exe := psExePath(runner)
@@ -314,7 +314,7 @@ func TestPsExePath(t *testing.T) {
 		pid  int
 		want string
 	}{
-		{4242, "/Users/eva/.officraft/warden/officraft"},
+		{4242, "/Users/ann/.officraft/warden/officraft"},
 		{1, "/sbin/launchd"},
 	} {
 		got, err := exe(c.pid)
@@ -330,7 +330,7 @@ func TestPsExePath(t *testing.T) {
 }
 
 func TestDetectShape(t *testing.T) {
-	const anchor = "/Users/eva/.officraft/warden/officraft"
+	const anchor = "/Users/ann/.officraft/warden/officraft"
 	cases := []struct {
 		name   string
 		ppid   int
@@ -364,7 +364,7 @@ func TestDetectShape(t *testing.T) {
 }
 
 func TestNewShapeReporter(t *testing.T) {
-	const anchor = "/Users/eva/.officraft/warden/officraft"
+	const anchor = "/Users/ann/.officraft/warden/officraft"
 	rec := newCutoverRec()
 	rec.ppidExe[4242] = "/sbin/launchd"
 	bindCutoverOps(t, rec)
@@ -397,7 +397,7 @@ func TestNewShapeReporter(t *testing.T) {
 }
 
 func TestEnsureAnchorPresent(t *testing.T) {
-	root := "/Users/eva/.officraft"
+	root := "/Users/ann/.officraft"
 	p := cutoverPaths(root)
 	probe := p.anchorPath + ".probe"
 
@@ -576,7 +576,7 @@ func TestEnsureAnchorPresent(t *testing.T) {
 }
 
 func TestAnchorPreflight(t *testing.T) {
-	const anchor = "/Users/eva/.officraft/warden/officraft"
+	const anchor = "/Users/ann/.officraft/warden/officraft"
 	t.Run("exit 2 is the anchor answering, and nothing else happens", func(t *testing.T) {
 		rec := newCutoverRec()
 		rec.runExitCode[argvKey(anchor, "--preflight")] = 2
@@ -667,7 +667,7 @@ func init() {
 `
 
 func TestAcquireCutoverLock(t *testing.T) {
-	const lock = "/Users/eva/.officraft/warden/cutover.lock"
+	const lock = "/Users/ann/.officraft/warden/cutover.lock"
 
 	t.Run("a free lock is taken", func(t *testing.T) {
 		rec := newCutoverRec()
@@ -745,7 +745,7 @@ func TestAcquireCutoverLock(t *testing.T) {
 }
 
 func TestMaybeStartAnchorCutover(t *testing.T) {
-	root := "/Users/eva/.officraft"
+	root := "/Users/ann/.officraft"
 	p := cutoverPaths(root)
 	const ppid = 4242
 	lockPath := filepath.Join(root, "warden", "cutover.lock")

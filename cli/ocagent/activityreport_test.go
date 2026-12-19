@@ -290,19 +290,19 @@ func TestCmdActivityReport(t *testing.T) {
 			step{1002, activityHook("SubagentStart", `"agent_id":"aimpl-937342692ba02f94","agent_type":"impl"`)},
 			step{1003, agentPostToolUse("", "implement phase 1", `{"status":"teammate_spawned","agentId":"aimpl-937342692ba02f94","name":"impl","team_name":"session-43b63d3c"}`)},
 			step{1004, agentPreToolUse("aimpl-937342692ba02f94", "write the tests")},
-			step{1005, activityHook("SubagentStart", `"agent_id":"w1","agent_type":"gf-builder:unit-tester"`)},
+			step{1005, activityHook("SubagentStart", `"agent_id":"w1","agent_type":"my-builder:unit-tester"`)},
 			step{1006, agentPreToolUse("aimpl-937342692ba02f94", "write the code")},
-			step{1007, activityHook("SubagentStart", `"agent_id":"w2","agent_type":"gf-builder:implementer"`)},
+			step{1007, activityHook("SubagentStart", `"agent_id":"w2","agent_type":"my-builder:implementer"`)},
 			step{1010, activityHook("Stop", tasks())},
-			step{1020, activityHook("SubagentStop", `"agent_id":"w1","agent_type":"gf-builder:unit-tester",`+tasks())},
-			step{1021, activityHook("SubagentStop", `"agent_id":"w2","agent_type":"gf-builder:implementer",`+tasks())},
+			step{1020, activityHook("SubagentStop", `"agent_id":"w1","agent_type":"my-builder:unit-tester",`+tasks())},
+			step{1021, activityHook("SubagentStop", `"agent_id":"w2","agent_type":"my-builder:implementer",`+tasks())},
 			step{1022, activityHook("SubagentStop", `"agent_id":"aimpl-937342692ba02f94","agent_type":"impl",`+tasks())},
 			step{1030, activityHook("UserPromptSubmit", `"prompt":"next"`)},
 			step{1031, activityHook("Stop", tasks())},
 			step{1040, activityHook("SubagentStart", `"agent_id":"aimpl-937342692ba02f94","agent_type":"impl"`)},
 			step{1041, activityHook("Stop", tasks())},
 			step{1042, agentPreToolUse("aimpl-937342692ba02f94", "rerun the tests")},
-			step{1043, activityHook("SubagentStart", `"agent_id":"w3","agent_type":"gf-builder:unit-tester"`)},
+			step{1043, activityHook("SubagentStart", `"agent_id":"w3","agent_type":"my-builder:unit-tester"`)},
 			step{1050, activityHook("Stop", `"background_tasks":[{"id":"bzbqsru8v","type":"shell","status":"running","description":"sleep 400"},`+
 				`{"id":"t0","type":"teammate","status":"running","description":"spawned before this session"}],"session_crons":[]`)})
 
@@ -314,8 +314,8 @@ func TestCmdActivityReport(t *testing.T) {
 			return `{"id":"aimpl-937342692ba02f94","parent_id":null,"name":"impl","description":"implement phase 1","started_ts":` +
 				started + `,"kind":"` + kind + `"` + tail + `}`
 		}
-		w1 := `{"id":"w1","parent_id":"aimpl-937342692ba02f94","name":"gf-builder:unit-tester","description":"write the tests","started_ts":1005,"kind":"subagent"}`
-		w2 := `{"id":"w2","parent_id":"aimpl-937342692ba02f94","name":"gf-builder:implementer","description":"write the code","started_ts":1007,"kind":"subagent"}`
+		w1 := `{"id":"w1","parent_id":"aimpl-937342692ba02f94","name":"my-builder:unit-tester","description":"write the tests","started_ts":1005,"kind":"subagent"}`
+		w2 := `{"id":"w2","parent_id":"aimpl-937342692ba02f94","name":"my-builder:implementer","description":"write the code","started_ts":1007,"kind":"subagent"}`
 		shell := `{"kind":"shell","description":"sleep 400","next_ts":null,"recurring":false}`
 		t0 := `{"id":"t0","parent_id":null,"name":"teammate","description":"spawned before this session","started_ts":1010,"kind":"teammate"}`
 		standby := `{"id":"aimpl-937342692ba02f94","parent_id":null,"name":"impl","description":"implement phase 1","started_ts":1022,"kind":"teammate","state":"standing_by"}`
@@ -334,7 +334,7 @@ func TestCmdActivityReport(t *testing.T) {
 			sent(`{"busy":false,"busy_since":null,"subagents":[` + t0 + `,` + impl("1040", "teammate", false) + `],"waits":[` + shell + `]}`),
 			sent(`{"busy":false,"busy_since":null,"subagents":[` + t0 + `,` + impl("1040", "teammate", false) + `],"waits":[` + shell + `]}`),
 			sent(`{"busy":false,"busy_since":null,"subagents":[` + t0 + `,` + impl("1040", "teammate", true) + `,` +
-				`{"id":"w3","parent_id":"aimpl-937342692ba02f94","name":"gf-builder:unit-tester","description":"rerun the tests","started_ts":1043,"kind":"subagent"}],"waits":[` + shell + `]}`),
+				`{"id":"w3","parent_id":"aimpl-937342692ba02f94","name":"my-builder:unit-tester","description":"rerun the tests","started_ts":1043,"kind":"subagent"}],"waits":[` + shell + `]}`),
 			sent(`{"busy":false,"busy_since":null,"subagents":[` + t0 + `],"waits":[` + shell + `]}`),
 		}
 		if !reflect.DeepEqual(*posts, want) {
@@ -360,13 +360,13 @@ func TestCmdActivityReport(t *testing.T) {
 			step{1013, agentPostToolUse("", "review", `{"status":"teammate_spawned","agentId":"new"}`)},
 			step{1014, agentPreToolUse("new", "write tests")},
 			step{1015, activityHook("Stop", review)},
-			step{1016, activityHook("SubagentStart", `"agent_id":"w","agent_type":"gf-builder:unit-tester"`)},
+			step{1016, activityHook("SubagentStart", `"agent_id":"w","agent_type":"my-builder:unit-tester"`)},
 			step{1020, activityHook("Stop", `"background_tasks":[{"id":"t1","type":"teammate","status":"running","description":"review"},`+
 				`{"id":"x","type":"subagent","status":"running","description":"found in the list"}],"session_crons":[]`)},
 			step{1021, activityHook("SubagentStart", `"agent_id":"x","agent_type":"Explore"`)})
 
 		newRow := `{"id":"new","parent_id":null,"name":"reviewer","description":"review","started_ts":1012,"kind":"teammate","state":"waiting_for_subagents"}`
-		w := `{"id":"w","parent_id":"new","name":"gf-builder:unit-tester","description":"write tests","started_ts":1016,"kind":"subagent"}`
+		w := `{"id":"w","parent_id":"new","name":"my-builder:unit-tester","description":"write tests","started_ts":1016,"kind":"subagent"}`
 		got := *posts
 		want := []capturedPost{
 			sent(`{"busy":false,"busy_since":null,"subagents":[` + newRow + `,` + w + `],"waits":[]}`),

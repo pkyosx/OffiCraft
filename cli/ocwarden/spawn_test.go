@@ -136,7 +136,7 @@ func (h *spawnHarness) deps() SpawnDeps {
 		},
 		RepoRoot: "/repo",
 		ResolveOcAgentBin: func() (string, bool) {
-			return "/Users/eva/.officraft/warden/ocagent", true
+			return "/Users/ann/.officraft/warden/ocagent", true
 		},
 		WriteFile: func(path, content string, mode os.FileMode) error {
 			if err := h.writeErr[path]; err != nil {
@@ -323,7 +323,7 @@ func TestShellQuote(t *testing.T) {
 		{"", "''"},
 		{"abc", "abc"},
 		{"a@b%c+d=e:f,g.h/i-j_k", "a@b%c+d=e:f,g.h/i-j_k"},
-		{"/Users/eva/.officraft/agents/m1", "/Users/eva/.officraft/agents/m1"},
+		{"/Users/ann/.officraft/agents/m1", "/Users/ann/.officraft/agents/m1"},
 		{"a b", "'a b'"},
 		{"it's", `'it'"'"'s'`},
 		{"'", `''"'"''`},
@@ -613,7 +613,7 @@ func TestClaudeAcceptsPromptFile(t *testing.T) {
 }
 
 func TestOcAgentSymlinkTarget(t *testing.T) {
-	if got := ocAgentSymlinkTarget("/repo", "/Users/eva/.officraft/warden/ocagent"); got != "/Users/eva/.officraft/warden/ocagent" {
+	if got := ocAgentSymlinkTarget("/repo", "/Users/ann/.officraft/warden/ocagent"); got != "/Users/ann/.officraft/warden/ocagent" {
 		t.Errorf("the resolved binary wins, got %q", got)
 	}
 	if got := ocAgentSymlinkTarget("/repo", ""); got != "/repo/cli/ocagent/ocagent" {
@@ -895,15 +895,15 @@ func TestNudgeClock(t *testing.T) {
 }
 
 func TestDefaultAgentHome(t *testing.T) {
-	t.Setenv("HOME", "/Users/eva")
+	t.Setenv("HOME", "/Users/ann")
 	cases := []struct {
 		name string
 		env  map[string]string
 		want string
 	}{
-		{"main instance", map[string]string{}, "/Users/eva/.officraft/agents"},
-		{"namespaced", map[string]string{"OC_NAMESPACE": "lab"}, "/Users/eva/.officraft-lab/agents"},
-		{"invalid namespace degrades to the main instance", map[string]string{"OC_NAMESPACE": "LAB"}, "/Users/eva/.officraft/agents"},
+		{"main instance", map[string]string{}, "/Users/ann/.officraft/agents"},
+		{"namespaced", map[string]string{"OC_NAMESPACE": "lab"}, "/Users/ann/.officraft-lab/agents"},
+		{"invalid namespace degrades to the main instance", map[string]string{"OC_NAMESPACE": "LAB"}, "/Users/ann/.officraft/agents"},
 		{"OC_AGENT_HOME overrides outright", map[string]string{
 			"OC_AGENT_HOME": "/srv/oc/agents", "OC_NAMESPACE": "lab",
 		}, "/srv/oc/agents"},
@@ -916,18 +916,18 @@ func TestDefaultAgentHome(t *testing.T) {
 }
 
 func TestDefaultAgentEnvFile(t *testing.T) {
-	t.Setenv("HOME", "/Users/eva")
+	t.Setenv("HOME", "/Users/ann")
 	cases := []struct {
 		name string
 		env  map[string]string
 		want string
 	}{
-		{"main instance", map[string]string{}, "/Users/eva/.officraft/env"},
-		{"namespaced instances read their own file", map[string]string{"OC_NAMESPACE": "lab"}, "/Users/eva/.officraft-lab/env"},
+		{"main instance", map[string]string{}, "/Users/ann/.officraft/env"},
+		{"namespaced instances read their own file", map[string]string{"OC_NAMESPACE": "lab"}, "/Users/ann/.officraft-lab/env"},
 		{"OC_AGENT_ENV_FILE overrides outright", map[string]string{
 			"OC_AGENT_ENV_FILE": "/tmp/fixture-env", "OC_NAMESPACE": "lab",
 		}, "/tmp/fixture-env"},
-		{"OC_AGENT_HOME does not move it", map[string]string{"OC_AGENT_HOME": "/srv/oc/agents"}, "/Users/eva/.officraft/env"},
+		{"OC_AGENT_HOME does not move it", map[string]string{"OC_AGENT_HOME": "/srv/oc/agents"}, "/Users/ann/.officraft/env"},
 	}
 	for _, c := range cases {
 		if got := defaultAgentEnvFile(func(k string) string { return c.env[k] }); got != c.want {
@@ -1363,7 +1363,7 @@ func TestStart(t *testing.T) {
 		if !reflect.DeepEqual(h.removes, wantRemoves) {
 			t.Errorf("removes = %v, want %v", h.removes, wantRemoves)
 		}
-		wantLink := [][2]string{{"/Users/eva/.officraft/warden/ocagent", "/w/m1/ocagent"}}
+		wantLink := [][2]string{{"/Users/ann/.officraft/warden/ocagent", "/w/m1/ocagent"}}
 		if !reflect.DeepEqual(h.symlinks, wantLink) {
 			t.Errorf("symlinks = %v, want %v", h.symlinks, wantLink)
 		}
@@ -2342,7 +2342,7 @@ func TestStart(t *testing.T) {
 		d := h.deps()
 		d.ClaudeHome = claudeHome{}
 		d.CodexBin = "/usr/local/bin/codex"
-		d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+		d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 		p := startParamsM1()
 		p.Runtime = "codex"
 
@@ -2367,7 +2367,7 @@ func TestStart(t *testing.T) {
 				h := newSpawnHarness()
 				d := h.deps()
 				d.CodexBin = "/usr/local/bin/codex"
-				d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+				d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 				var asked []string
 				d.LoginCheck = func(rt string) *bool {
 					asked = append(asked, rt)
@@ -2444,14 +2444,14 @@ func TestStart(t *testing.T) {
 			{"a signed-out codex", func(h *spawnHarness, d *SpawnDeps, p *StartParams) {
 				p.Runtime = "codex"
 				d.CodexBin = "/usr/local/bin/codex"
-				d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+				d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 				d.LoginCheck = loginVerdicts(map[string]*bool{"codex": boolRef(false)})
 			}, "codex_not_logged_in: `codex login status` failed on this host"},
 			{"a codex that lists no model of the chosen family", func(h *spawnHarness, d *SpawnDeps, p *StartParams) {
 				p.Runtime = "codex"
 				p.Model = "terra"
 				d.CodexBin = "/usr/local/bin/codex"
-				d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+				d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 				d.CodexModels = func(string) ([]codexModelEntry, error) {
 					return []codexModelEntry{
 						{ID: "gpt-6-astra"}, {ID: "gpt-6-sol"}, {ID: "gpt-6-terra", Hidden: true}, {ID: "gpt-5.5"},
@@ -2464,7 +2464,7 @@ func TestStart(t *testing.T) {
 				p.Runtime = "codex"
 				p.Model = "sol"
 				d.CodexBin = "/usr/local/bin/codex"
-				d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+				d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 				d.CodexModels = func(string) ([]codexModelEntry, error) {
 					return nil, errors.New("model/list timed out after 15s")
 				}
@@ -2475,7 +2475,7 @@ func TestStart(t *testing.T) {
 				p.Runtime = "codex"
 				p.Model = "luna"
 				d.CodexBin = "/usr/local/bin/codex"
-				d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+				d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 			}, "codex_model_family_unavailable: could not read the model list of this machine's Codex " +
 				"(version unknown) to pick the newest luna model"},
 			{"a workdir that cannot be made", func(h *spawnHarness, _ *SpawnDeps, _ *StartParams) {
@@ -2500,8 +2500,8 @@ func TestStart(t *testing.T) {
 				h.removeErr["/w/m1/.mcp.json"] = errors.New("permission denied")
 			}, "remove_failed: stale .mcp.json: permission denied"},
 			{"an ocagent binary that is not there", func(_ *spawnHarness, d *SpawnDeps, _ *StartParams) {
-				d.ResolveOcAgentBin = func() (string, bool) { return "/Users/eva/.officraft/warden/ocagent", false }
-			}, "ocagent_not_found: no ocagent binary at /Users/eva/.officraft/warden/ocagent. " +
+				d.ResolveOcAgentBin = func() (string, bool) { return "/Users/ann/.officraft/warden/ocagent", false }
+			}, "ocagent_not_found: no ocagent binary at /Users/ann/.officraft/warden/ocagent. " +
 				"The agent would start but could never connect. If this machine was just installed, " +
 				"the download may still be running — the next spawn picks it up with no warden restart. " +
 				"Otherwise re-install the warden on this machine."},
@@ -2555,7 +2555,7 @@ func TestStart(t *testing.T) {
 		h := newSpawnHarness()
 		d := h.deps()
 		d.CodexBin = "/usr/local/bin/codex"
-		d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+		d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 		p := startParamsM1()
 		p.Runtime = "codex"
 		p.Model = "gpt-5"
@@ -2573,7 +2573,7 @@ func TestStart(t *testing.T) {
 			`cd /w/m1; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 			`OC_BASE=http://127.0.0.1:7755 OC_ID=m1 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft; ` +
 			`export PATH=/w/m1:"$PATH"; ` +
-			`exec /Users/eva/.officraft/warden/ocwarden codex-session ` +
+			`exec /Users/ann/.officraft/warden/ocwarden codex-session ` +
 			`--codex-bin /usr/local/bin/codex --workdir /w/m1 --persona /w/m1/persona.md ` +
 			`--agent-id m1 --model gpt-5 --effort high`
 		wantCalls := []string{
@@ -2634,7 +2634,7 @@ func TestStart(t *testing.T) {
 				h := newSpawnHarness()
 				d := h.deps()
 				d.CodexBin = "/usr/local/bin/codex"
-				d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+				d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 				var asked []string
 				d.CodexModels = func(bin string) ([]codexModelEntry, error) {
 					asked = append(asked, bin)
@@ -2658,7 +2658,7 @@ func TestStart(t *testing.T) {
 						`cd /w/m1; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 						`OC_BASE=http://127.0.0.1:7755 OC_ID=m1 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft; ` +
 						`export PATH=/w/m1:"$PATH"; ` +
-						`exec /Users/eva/.officraft/warden/ocwarden codex-session ` +
+						`exec /Users/ann/.officraft/warden/ocwarden codex-session ` +
 						`--codex-bin /usr/local/bin/codex --workdir /w/m1 --persona /w/m1/persona.md ` +
 						`--agent-id m1 --model ` + c.wantModel + ` --effort high`,
 					"tmux -L officraft set-option -t member-m1 window-size manual",
@@ -2676,7 +2676,7 @@ func TestStart(t *testing.T) {
 		h := newSpawnHarness()
 		d := h.deps()
 		d.CodexBin = "/usr/local/bin/codex"
-		d.WardenBin = "/Users/eva/.officraft/warden/ocwarden"
+		d.WardenBin = "/Users/ann/.officraft/warden/ocwarden"
 		p := startParamsM1()
 		p.Runtime = "codex"
 		p.Model = "gpt-5"
@@ -2689,7 +2689,7 @@ func TestStart(t *testing.T) {
 			`cd /w/m1; export OC_TOKEN="$(/bin/cat /w/m1/.oc-token)" ` +
 			`OC_BASE=http://127.0.0.1:7755 OC_ID=m1 OC_SESSION=member-m1 OC_TMUX_SOCKET=officraft; ` +
 			`export PATH=/w/m1:"$PATH"; ` +
-			`exec /Users/eva/.officraft/warden/ocwarden codex-session ` +
+			`exec /Users/ann/.officraft/warden/ocwarden codex-session ` +
 			`--codex-bin /usr/local/bin/codex --workdir /w/m1 --persona /w/m1/persona.md ` +
 			`--agent-id m1 --model gpt-5 --effort medium`
 		if h.runner.calls[1] != wantLaunch {

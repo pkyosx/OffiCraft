@@ -39,7 +39,7 @@ func TestParseAgentEnv(t *testing.T) {
 		}, "\n")
 		warn, lines := collectWarnings()
 
-		got := parseAgentEnv(raw, "/Users/eva/.officraft/env", warn)
+		got := parseAgentEnv(raw, "/Users/ann/.officraft/env", warn)
 
 		want := []agentEnvPair{
 			{"EDITOR", "emacs"},
@@ -55,7 +55,7 @@ func TestParseAgentEnv(t *testing.T) {
 			t.Errorf("pairs = %#v, want %#v", got, want)
 		}
 		wantWarn := []string{
-			"agent env: /Users/eva/.officraft/env:12 EDITOR redefined — later value wins",
+			"agent env: /Users/ann/.officraft/env:12 EDITOR redefined — later value wins",
 		}
 		if !reflect.DeepEqual(*lines, wantWarn) {
 			t.Errorf("warnings = %#v, want %#v", *lines, wantWarn)

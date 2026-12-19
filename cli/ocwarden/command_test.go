@@ -571,7 +571,7 @@ func TestDispatchCommand(t *testing.T) {
 
 	t.Run("an incomplete teardown reports, then stays alive for the retry", func(t *testing.T) {
 		s := &dispatchSpy{stopOK: true, teardown: func() (bool, string) {
-			return false, "could not remove /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist"
+			return false, "could not remove /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist"
 		}}
 		err := dispatchCommand(&Command{RPC: "uninstall", Args: map[string]any{"member_id": "m1"}}, s.deps())
 		wantErr := `command: uninstall teardown incomplete for "m1" (receipt delivered); staying alive for retry`
@@ -581,7 +581,7 @@ func TestDispatchCommand(t *testing.T) {
 		want := CommandResult{
 			MemberID: "m1", RPC: "uninstall", OK: false,
 			Reason: "teardown incomplete (a required artifact could not be removed)",
-			Log:    "could not remove /Users/eva/Library/LaunchAgents/com.officraft.ocwarden.plist",
+			Log:    "could not remove /Users/ann/Library/LaunchAgents/com.officraft.ocwarden.plist",
 		}
 		if got := s.receipt(t); got != want {
 			t.Errorf("receipt = %+v, want %+v", got, want)

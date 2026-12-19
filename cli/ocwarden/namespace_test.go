@@ -62,9 +62,9 @@ func TestOfficraftRootFor(t *testing.T) {
 		ns   string
 		want string
 	}{
-		{"/Users/eva", "", "/Users/eva/.officraft"},
-		{"/Users/eva", "lab", "/Users/eva/.officraft-lab"},
-		{"/Users/eva/", "lab", "/Users/eva/.officraft-lab"},
+		{"/Users/ann", "", "/Users/ann/.officraft"},
+		{"/Users/ann", "lab", "/Users/ann/.officraft-lab"},
+		{"/Users/ann/", "lab", "/Users/ann/.officraft-lab"},
 		{"", "lab", ".officraft-lab"},
 	}
 	for _, c := range cases {
@@ -95,8 +95,8 @@ func TestTokfileFor(t *testing.T) {
 		ns   string
 		want string
 	}{
-		{"/Users/eva", "", "/Users/eva/.officraft/warden/exec-warden.tok"},
-		{"/Users/eva", "lab", "/Users/eva/.officraft-lab/warden/exec-warden.tok"},
+		{"/Users/ann", "", "/Users/ann/.officraft/warden/exec-warden.tok"},
+		{"/Users/ann", "lab", "/Users/ann/.officraft-lab/warden/exec-warden.tok"},
 	}
 	for _, c := range cases {
 		if got := tokfileFor(c.home, c.ns); got != c.want {

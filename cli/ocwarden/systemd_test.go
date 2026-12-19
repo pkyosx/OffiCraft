@@ -40,7 +40,7 @@ type fakeUserManager struct {
 func newFakeUserManager(sys *sysRecorder) *fakeUserManager {
 	m := &fakeUserManager{
 		sys:        sys,
-		unitDir:    "/home/eva/.config/systemd/user",
+		unitDir:    "/home/ann/.config/systemd/user",
 		runtimeDir: "/run/user/1000",
 		uid:        "1000",
 		units:      map[string]*fakeUnit{},
@@ -205,79 +205,79 @@ func (m *fakeUserManager) show(u *fakeUnit, prop string) string {
 
 func linuxInstallFixture() wardenPaths {
 	return wardenPaths{
-		root:       "/home/eva/.officraft",
-		home:       "/home/eva",
+		root:       "/home/ann/.officraft",
+		home:       "/home/ann",
 		label:      "com.officraft.ocwarden",
 		srcExe:     "/tmp/clone/ocwarden",
 		ocBase:     "https://oc.example.com",
 		ocToken:    jwtWardenOne,
-		tokfile:    "/home/eva/.officraft/warden/exec-warden.tok",
-		logDir:     "/home/eva/.officraft/warden/log",
-		binPath:    "/home/eva/.officraft/warden/ocwarden",
+		tokfile:    "/home/ann/.officraft/warden/exec-warden.tok",
+		logDir:     "/home/ann/.officraft/warden/log",
+		binPath:    "/home/ann/.officraft/warden/ocwarden",
 		anchorSrc:  "/tmp/clone/officraft",
-		anchorPath: "/home/eva/.officraft/warden/officraft",
-		ocAgentBin: "/home/eva/.officraft/warden/ocagent",
+		anchorPath: "/home/ann/.officraft/warden/officraft",
+		ocAgentBin: "/home/ann/.officraft/warden/ocagent",
 
-		minimalPATH: "/home/eva/.local/bin:/usr/local/bin:/usr/bin:/bin",
+		minimalPATH: "/home/ann/.local/bin:/usr/local/bin:/usr/bin:/bin",
 		goos:        "linux",
 		uid:         1000,
-		unitDir:     "/home/eva/.config/systemd/user",
-		unitPath:    "/home/eva/.config/systemd/user/com.officraft.ocwarden.service",
+		unitDir:     "/home/ann/.config/systemd/user",
+		unitPath:    "/home/ann/.config/systemd/user/com.officraft.ocwarden.service",
 		runtimeDir:  "/run/user/1000",
 	}
 }
 
 func linuxTeardownFixture() teardownPaths {
 	return teardownPaths{
-		tokfile:    "/home/eva/.officraft/warden/exec-warden.tok",
+		tokfile:    "/home/ann/.officraft/warden/exec-warden.tok",
 		label:      "com.officraft.ocwarden",
 		goos:       "linux",
-		unitPath:   "/home/eva/.config/systemd/user/com.officraft.ocwarden.service",
+		unitPath:   "/home/ann/.config/systemd/user/com.officraft.ocwarden.service",
 		runtimeDir: "/run/user/1000",
 	}
 }
 
-const minimalUnit = `# RENDERED by ocwarden install for ROOT=/home/eva/.officraft — do not edit by hand; re-run the installer.
+const minimalUnit = `# RENDERED by ocwarden install for ROOT=/home/ann/.officraft — do not edit by hand; re-run the installer.
 [Unit]
 Description=OffiCraft warden (com.officraft.ocwarden)
 
 [Service]
 Type=simple
-ExecStart="/home/eva/.officraft/warden/officraft"
-WorkingDirectory=/home/eva/.officraft
-Environment="PATH=/home/eva/.local/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart="/home/ann/.officraft/warden/officraft"
+WorkingDirectory=/home/ann/.officraft
+Environment="PATH=/home/ann/.local/bin:/usr/local/bin:/usr/bin:/bin"
 Environment="OC_BASE=https://oc.example.com"
-Environment="HOME=/home/eva"
-Environment="OC_WARDEN_TOKFILE=/home/eva/.officraft/warden/exec-warden.tok"
+Environment="HOME=/home/ann"
+Environment="OC_WARDEN_TOKFILE=/home/ann/.officraft/warden/exec-warden.tok"
 Restart=always
 RestartSec=10
 KillMode=process
-StandardOutput=append:/home/eva/.officraft/warden/log/ocwarden.out.log
-StandardError=append:/home/eva/.officraft/warden/log/ocwarden.err.log
+StandardOutput=append:/home/ann/.officraft/warden/log/ocwarden.out.log
+StandardError=append:/home/ann/.officraft/warden/log/ocwarden.err.log
 
 [Install]
 WantedBy=default.target
 `
 
-const stampedUnit = `# RENDERED by ocwarden install for ROOT=/home/eva/.officraft — do not edit by hand; re-run the installer.
+const stampedUnit = `# RENDERED by ocwarden install for ROOT=/home/ann/.officraft — do not edit by hand; re-run the installer.
 [Unit]
 Description=OffiCraft warden (com.officraft.ocwarden)
 
 [Service]
 Type=simple
-ExecStart="/home/eva/.officraft/warden/officraft"
-WorkingDirectory=/home/eva/.officraft
+ExecStart="/home/ann/.officraft/warden/officraft"
+WorkingDirectory=/home/ann/.officraft
 Environment="PATH=/opt/x&y:/bin"
 Environment="OC_BASE=https://oc.example.com"
-Environment="HOME=/home/eva"
-Environment="OC_WARDEN_TOKFILE=/home/eva/.officraft/warden/exec-warden.tok"
+Environment="HOME=/home/ann"
+Environment="OC_WARDEN_TOKFILE=/home/ann/.officraft/warden/exec-warden.tok"
 Environment="OC_CLAUDE_BIN=/opt/claude"
 Environment="OC_CODEX_BIN=/opt/codex"
 Restart=always
 RestartSec=10
 KillMode=process
-StandardOutput=append:/home/eva/.officraft/warden/log/ocwarden.out.log
-StandardError=append:/home/eva/.officraft/warden/log/ocwarden.err.log
+StandardOutput=append:/home/ann/.officraft/warden/log/ocwarden.out.log
+StandardError=append:/home/ann/.officraft/warden/log/ocwarden.err.log
 
 [Install]
 WantedBy=default.target
@@ -451,7 +451,7 @@ func TestWriteUnit(t *testing.T) {
 		if sys.files[p.unitPath] != minimalUnit || sys.perms[p.unitPath] != 0o644 {
 			t.Errorf("unit = %o\n%s\nwant 644\n%s", sys.perms[p.unitPath], sys.files[p.unitPath], minimalUnit)
 		}
-		if want := "[ocwarden install] unit rendered: /home/eva/.config/systemd/user/com.officraft.ocwarden.service\n"; out.String() != want {
+		if want := "[ocwarden install] unit rendered: /home/ann/.config/systemd/user/com.officraft.ocwarden.service\n"; out.String() != want {
 			t.Errorf("log = %q, want %q", out.String(), want)
 		}
 	})
@@ -464,7 +464,7 @@ func TestWriteUnit(t *testing.T) {
 		if len(sys.files) != 0 {
 			t.Errorf("a dry run wrote %v", sys.files)
 		}
-		want := "[ocwarden install] DRYRUN would: mkdir -p /home/eva/.config/systemd/user; render unit -> /home/eva/.config/systemd/user/com.officraft.ocwarden.service\n"
+		want := "[ocwarden install] DRYRUN would: mkdir -p /home/ann/.config/systemd/user; render unit -> /home/ann/.config/systemd/user/com.officraft.ocwarden.service\n"
 		if out.String() != want {
 			t.Errorf("log = %q, want %q", out.String(), want)
 		}
@@ -485,9 +485,9 @@ func TestWriteUnit(t *testing.T) {
 
 	t.Run("under an unwritable config dir, the mkdir failure is returned", func(t *testing.T) {
 		i, sys, _ := newRecordingInstaller(false)
-		sys.fail["mkdir /home/eva/.config/systemd/user 755"] = errors.New("permission denied")
+		sys.fail["mkdir /home/ann/.config/systemd/user 755"] = errors.New("permission denied")
 		err := i.writeUnit(p)
-		if err == nil || err.Error() != "mkdir systemd user unit dir /home/eva/.config/systemd/user: permission denied" {
+		if err == nil || err.Error() != "mkdir systemd user unit dir /home/ann/.config/systemd/user: permission denied" {
 			t.Errorf("err = %v, want the mkdir failure", err)
 		}
 	})
@@ -554,7 +554,7 @@ func TestSystemdReinstall(t *testing.T) {
 		sys.files[p.unitPath] = minimalUnit
 		err := i.systemdReinstall(p)
 		want := "the systemd user manager did not load com.officraft.ocwarden.service after daemon-reload (LoadState=not-found); " +
-			"the unit file to look at is /home/eva/.config/systemd/user/com.officraft.ocwarden.service"
+			"the unit file to look at is /home/ann/.config/systemd/user/com.officraft.ocwarden.service"
 		if err == nil || err.Error() != want {
 			t.Errorf("err = %v, want %q", err, want)
 		}
@@ -689,7 +689,7 @@ func newFakeWindowsSide(sys *sysRecorder) *fakeWindowsSide {
 		case argv == "env -C /mnt/c /mnt/c/Windows/System32/cmd.exe /c echo %APPDATA%":
 			return `C:\Users\eva\AppData\Roaming` + "\r\n", nil
 		case argv == `/usr/bin/wslpath -u C:\Users\eva\AppData\Roaming`:
-			return "/mnt/c/Users/eva/AppData/Roaming\n", nil
+			return "/mnt/c/Users/ann/AppData/Roaming\n", nil
 		case strings.HasPrefix(argv, "env -C /mnt/c /mnt/c/Windows/System32/wscript.exe "):
 			w.started = append(w.started, strings.TrimPrefix(argv, "env -C /mnt/c /mnt/c/Windows/System32/wscript.exe "))
 			return "", nil
@@ -705,7 +705,7 @@ func newFakeWindowsSide(sys *sysRecorder) *fakeWindowsSide {
 }
 
 const (
-	keepAlivePath    = "/mnt/c/Users/eva/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/OffiCraft keep WSL running (Ubuntu-24.04).vbs"
+	keepAlivePath    = "/mnt/c/Users/ann/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/OffiCraft keep WSL running (Ubuntu-24.04).vbs"
 	keepAliveWinPath = `C:\Users\eva\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\OffiCraft keep WSL running (Ubuntu-24.04).vbs`
 	keepAliveScript  = `CreateObject("WScript.Shell").Run "wsl.exe -d Ubuntu-24.04 --exec sleep infinity", 0, False` + "\r\n"
 )

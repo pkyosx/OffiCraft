@@ -131,7 +131,7 @@ func TestParseNulEnv(t *testing.T) {
 	t.Run("records arrive in shell order, session-local and OC_* names dropped", func(t *testing.T) {
 		raw := strings.Join([]string{
 			"EDITOR=vim",
-			"PWD=/Users/eva",
+			"PWD=/Users/ann",
 			"GREETING=hello world",
 			"SHLVL=2",
 			"_=/usr/bin/env",
@@ -308,7 +308,7 @@ func TestInteractiveEnvShellFor(t *testing.T) {
 
 func TestLoginShellFromPasswd(t *testing.T) {
 	passwd := "root:x:0:1000:root:/root:/bin/bash\n" +
-		"eva:x:1000:100:Eva,,,:/home/eva:/usr/bin/zsh\r\n" +
+		"eva:x:1000:100:Eva,,,:/home/ann:/usr/bin/zsh\r\n" +
 		"svc:x:1001:1001::/srv:\n" +
 		"odd:x:1002:1002::/srv:nologin\n" +
 		"# a comment:with:colons\n"

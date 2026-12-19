@@ -114,17 +114,17 @@ func TestClaudeProberCollect(t *testing.T) {
 	}{
 		{
 			name: "darwin, logged in through the credentials file",
-			home: "/Users/seth",
+			home: "/Users/alex",
 			goos: "darwin",
 			files: map[string]string{
 				"/usr/local/bin/claude":                 "binary",
-				"/Users/seth/.claude/.credentials.json": credJSON,
+				"/Users/alex/.claude/.credentials.json": credJSON,
 			},
 			want: map[string]any{
 				"version": "2.1.211", "cred_file": true, "sub_readable": true, "keychain": true,
 			},
-			wantStats: []string{"/usr/local/bin/claude", "/Users/seth/.claude/.credentials.json"},
-			wantReads: []string{"/Users/seth/.claude/.credentials.json"},
+			wantStats: []string{"/usr/local/bin/claude", "/Users/alex/.claude/.credentials.json"},
+			wantReads: []string{"/Users/alex/.claude/.credentials.json"},
 			wantRuns: [][]string{
 				{"/usr/local/bin/claude", "--version"},
 				{"security", "find-generic-password", "-s", "Claude Code-credentials"},
@@ -132,14 +132,14 @@ func TestClaudeProberCollect(t *testing.T) {
 		},
 		{
 			name:     "darwin, credentials live in the keychain instead of the file",
-			home:     "/Users/seth",
+			home:     "/Users/alex",
 			goos:     "darwin",
 			files:    map[string]string{"/usr/local/bin/claude": "binary"},
 			keychain: nil,
 			want: map[string]any{
 				"version": "2.1.211", "cred_file": false, "sub_readable": false, "keychain": true,
 			},
-			wantStats: []string{"/usr/local/bin/claude", "/Users/seth/.claude/.credentials.json"},
+			wantStats: []string{"/usr/local/bin/claude", "/Users/alex/.claude/.credentials.json"},
 			wantRuns: [][]string{
 				{"/usr/local/bin/claude", "--version"},
 				{"security", "find-generic-password", "-s", "Claude Code-credentials"},
@@ -147,14 +147,14 @@ func TestClaudeProberCollect(t *testing.T) {
 		},
 		{
 			name:     "darwin with no keychain item",
-			home:     "/Users/seth",
+			home:     "/Users/alex",
 			goos:     "darwin",
 			files:    map[string]string{"/usr/local/bin/claude": "binary"},
 			keychain: errors.New("exit status 44"),
 			want: map[string]any{
 				"version": "2.1.211", "cred_file": false, "sub_readable": false, "keychain": false,
 			},
-			wantStats: []string{"/usr/local/bin/claude", "/Users/seth/.claude/.credentials.json"},
+			wantStats: []string{"/usr/local/bin/claude", "/Users/alex/.claude/.credentials.json"},
 			wantRuns: [][]string{
 				{"/usr/local/bin/claude", "--version"},
 				{"security", "find-generic-password", "-s", "Claude Code-credentials"},
@@ -162,28 +162,28 @@ func TestClaudeProberCollect(t *testing.T) {
 		},
 		{
 			name: "linux never reports a keychain key at all",
-			home: "/home/seth",
+			home: "/home/alex",
 			goos: "linux",
 			files: map[string]string{
 				"/usr/local/bin/claude":                "binary",
-				"/home/seth/.claude/.credentials.json": credJSON,
+				"/home/alex/.claude/.credentials.json": credJSON,
 			},
 			want:      map[string]any{"version": "2.1.211", "cred_file": true, "sub_readable": true},
-			wantStats: []string{"/usr/local/bin/claude", "/home/seth/.claude/.credentials.json"},
-			wantReads: []string{"/home/seth/.claude/.credentials.json"},
+			wantStats: []string{"/usr/local/bin/claude", "/home/alex/.claude/.credentials.json"},
+			wantReads: []string{"/home/alex/.claude/.credentials.json"},
 			wantRuns:  [][]string{{"/usr/local/bin/claude", "--version"}},
 		},
 		{
 			name: "an unreadable subscriptionType leaves the file key true",
-			home: "/home/seth",
+			home: "/home/alex",
 			goos: "linux",
 			files: map[string]string{
 				"/usr/local/bin/claude":                "binary",
-				"/home/seth/.claude/.credentials.json": `{"claudeAiOauth":{}}`,
+				"/home/alex/.claude/.credentials.json": `{"claudeAiOauth":{}}`,
 			},
 			want:      map[string]any{"version": "2.1.211", "cred_file": true, "sub_readable": false},
-			wantStats: []string{"/usr/local/bin/claude", "/home/seth/.claude/.credentials.json"},
-			wantReads: []string{"/home/seth/.claude/.credentials.json"},
+			wantStats: []string{"/usr/local/bin/claude", "/home/alex/.claude/.credentials.json"},
+			wantReads: []string{"/home/alex/.claude/.credentials.json"},
 			wantRuns:  [][]string{{"/usr/local/bin/claude", "--version"}},
 		},
 		{
@@ -197,11 +197,11 @@ func TestClaudeProberCollect(t *testing.T) {
 		},
 		{
 			name:      "an unstattable binary omits the version rather than guessing",
-			home:      "/home/seth",
+			home:      "/home/alex",
 			goos:      "linux",
 			files:     map[string]string{},
 			want:      map[string]any{"cred_file": false, "sub_readable": false},
-			wantStats: []string{"/usr/local/bin/claude", "/home/seth/.claude/.credentials.json"},
+			wantStats: []string{"/usr/local/bin/claude", "/home/alex/.claude/.credentials.json"},
 		},
 	}
 
@@ -231,14 +231,14 @@ func TestClaudeProberCollect(t *testing.T) {
 		seams := &probeSeams{}
 		files := map[string]string{
 			"/usr/local/bin/claude":                "binary",
-			"/home/seth/.claude/.credentials.json": credJSON,
+			"/home/alex/.claude/.credentials.json": credJSON,
 		}
-		prober := newProber(seams, "/home/seth", "linux", files, nil)
+		prober := newProber(seams, "/home/alex", "linux", files, nil)
 		clock := fixed
 		prober.now = func() time.Time { return clock }
 
 		first := prober.collect()
-		delete(files, "/home/seth/.claude/.credentials.json")
+		delete(files, "/home/alex/.claude/.credentials.json")
 		clock = fixed.Add(claudeProbeTTL - time.Nanosecond)
 		second := prober.collect()
 
@@ -246,7 +246,7 @@ func TestClaudeProberCollect(t *testing.T) {
 		if !reflect.DeepEqual(first, want) || !reflect.DeepEqual(second, want) {
 			t.Errorf("collect() = %v then %v, want %v both times", first, second, want)
 		}
-		wantStats := []string{"/usr/local/bin/claude", "/home/seth/.claude/.credentials.json"}
+		wantStats := []string{"/usr/local/bin/claude", "/home/alex/.claude/.credentials.json"}
 		if !reflect.DeepEqual(seams.statPaths, wantStats) {
 			t.Errorf("the cached call re-probed: stat saw %v, want %v", seams.statPaths, wantStats)
 		}
@@ -477,12 +477,12 @@ func TestClaudeCredSubscriptionType(t *testing.T) {
 				return []byte(tc.body), tc.err
 			}
 
-			got := claudeCredSubscriptionType(read, "/home/seth/.claude/.credentials.json")
+			got := claudeCredSubscriptionType(read, "/home/alex/.claude/.credentials.json")
 
 			if got != tc.want {
 				t.Errorf("claudeCredSubscriptionType = %q, want %q", got, tc.want)
 			}
-			if want := []string{"/home/seth/.claude/.credentials.json"}; !reflect.DeepEqual(asked, want) {
+			if want := []string{"/home/alex/.claude/.credentials.json"}; !reflect.DeepEqual(asked, want) {
 				t.Errorf("readFile opened %v, want %v", asked, want)
 			}
 		})
