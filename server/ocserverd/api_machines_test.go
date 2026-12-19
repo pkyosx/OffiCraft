@@ -1575,7 +1575,7 @@ func TestOcwardenChildEnv(t *testing.T) {
 	t.Run("the allowlisted five survive in the order the parent carried them and everything else is dropped", func(t *testing.T) {
 		got := ocwardenChildEnv([]string{
 			"OC_ID=m-impostor",
-			"HOME=/Users/eva",
+			"HOME=/Users/ann",
 			"OC_NAMESPACE=stray",
 			"PATH=/usr/bin:/bin",
 			"OC_BASE=https://stray.example",
@@ -1589,7 +1589,7 @@ func TestOcwardenChildEnv(t *testing.T) {
 		})
 
 		apiTestWantEqual(t, "child env", got, []string{
-			"HOME=/Users/eva",
+			"HOME=/Users/ann",
 			"PATH=/usr/bin:/bin",
 			"OC_CLAUDE_BIN=/opt/claude",
 			"OC_CODEX_BIN=/opt/codex",

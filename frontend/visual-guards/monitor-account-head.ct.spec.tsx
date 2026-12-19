@@ -24,7 +24,7 @@ const DETAIL_LABEL: Record<AccountCardHeadWording, string> = {
 const CASES = [
   { displayName: "eva-claude-max", cost: 66481, figure: "估計 $66,481" },
   { displayName: "seth-claude-enterprise", cost: 123456, figure: "估計 $123,456" },
-  { displayName: "seth.wang@gofreight.com", cost: 123456, figure: "估計 $123,456" },
+  { displayName: "sample.user@example.com", cost: 123456, figure: "估計 $123,456" },
 ];
 
 const FONTS: [string, string][] = [

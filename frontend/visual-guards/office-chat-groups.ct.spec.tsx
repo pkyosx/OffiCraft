@@ -244,14 +244,14 @@ test("1280px mouse: a press that moves 8px lifts an ungrouped member at once; ov
   await page.mouse.up();
   await page.waitForTimeout(400);
   expect(await sectionNames(cmp, "g-eng")).toEqual(["Beto", "Dora"]);
-  expect(await sectionNames(cmp, "ungrouped")).toEqual(["Evan", "EvaRhapsodyInboxForwarderStandbyRelay"]);
+  expect(await sectionNames(cmp, "ungrouped")).toEqual(["Evan", "EvaSymphonyInboxForwarderStandbyRelay"]);
   expect(await writes(cmp)).toBe("0");
 
   await lift();
   await page.mouse.up();
   await page.waitForTimeout(400);
   expect(await sectionNames(cmp, "g-eng")).toEqual(["Beto", "Evan", "Dora"]);
-  expect(await sectionNames(cmp, "ungrouped")).toEqual(["EvaRhapsodyInboxForwarderStandbyRelay"]);
+  expect(await sectionNames(cmp, "ungrouped")).toEqual(["EvaSymphonyInboxForwarderStandbyRelay"]);
   expect(await writes(cmp)).toBe("1");
   await expect(cmp.locator("aside.office__members")).toHaveAttribute("data-chat", "");
 
@@ -272,19 +272,19 @@ test("a member dragged into 未分組 is shown at its default-order place there,
   await page.setViewportSize({ width: 1280, height: 900 });
   const cmp = await mount(<OfficeChatGroupsStory initialGroups={sampleGroups} />);
   const from = await grip(row(cmp, "Clara"));
-  const relay = await grip(row(cmp, "EvaRhapsody"));
+  const relay = await grip(row(cmp, "EvaSymphony"));
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x, relay.y, { steps: 16 });
   await page.waitForTimeout(300);
   const placeholder = (await cmp.locator(".chat-groups__row--placeholder").boundingBox())!;
-  expect(await sectionNames(cmp, "ungrouped")).toEqual(["Clara", "Evan", "EvaRhapsodyInboxForwarderStandbyRelay"]);
+  expect(await sectionNames(cmp, "ungrouped")).toEqual(["Clara", "Evan", "EvaSymphonyInboxForwarderStandbyRelay"]);
   const evanNow = (await row(cmp, "Evan").boundingBox())!.y;
   expect(Math.round(placeholder.y - evanNow)).toBe(-77);
   await page.mouse.up();
   await page.waitForTimeout(400);
   expect(await sectionNames(cmp, "g-lead")).toEqual(["Mira"]);
-  expect(await sectionNames(cmp, "ungrouped")).toEqual(["Clara", "Evan", "EvaRhapsodyInboxForwarderStandbyRelay"]);
+  expect(await sectionNames(cmp, "ungrouped")).toEqual(["Clara", "Evan", "EvaSymphonyInboxForwarderStandbyRelay"]);
   expect(await writes(cmp)).toBe("1");
 });
 
@@ -375,7 +375,7 @@ test("390px touch: a 250ms hold lifts a heading or a row and lifting the finger 
     headings: ["核心 · 2", "工程 · 2", "未分組 · 2"],
     expanded: ["true", "true", "true"],
     eng: ["Beto", "Dora"],
-    ungrouped: ["Evan", "EvaRhapsodyInboxForwarderStandbyRelay"],
+    ungrouped: ["Evan", "EvaSymphonyInboxForwarderStandbyRelay"],
     menus: 0,
   };
 
@@ -421,7 +421,7 @@ test("390px touch: a 250ms hold lifts a heading or a row and lifting the finger 
     ...untouched,
     headings: ["核心 · 2", "工程 · 3", "未分組 · 1"],
     eng: ["Beto", "Evan", "Dora"],
-    ungrouped: ["EvaRhapsodyInboxForwarderStandbyRelay"],
+    ungrouped: ["EvaSymphonyInboxForwarderStandbyRelay"],
   });
 });
 
@@ -724,7 +724,7 @@ async function autoJoinDialog(page: Page) {
 const AUTO_JOIN_ROWS = [
   ["OffiCraft · 前端 UI", "", "true"],
   ["OffiCraft · PR 審查（含外部 PR 接待）", "", "false"],
-  ["Eva GF VE Tickets", "目前在「營運」", "false"],
+  ["Eva QA VE Tickets", "目前在「營運」", "false"],
   ["Long-term Context · Lessons Refine", "", "false"],
 ];
 
@@ -930,7 +930,7 @@ for (const [width, reach] of [
       { name: "Beto", body, slot: "13–47", pill: null },
       { name: "Dora", body, slot: "13–47", pill: null },
       { name: "Evan", body, slot: "13–47", pill: null },
-      { name: "EvaRhapsodyInboxForwarderStandbyRelay", body, slot: "13–47", pill: "99+" },
+      { name: "EvaSymphonyInboxForwarderStandbyRelay", body, slot: "13–47", pill: "99+" },
     ]);
   });
 }

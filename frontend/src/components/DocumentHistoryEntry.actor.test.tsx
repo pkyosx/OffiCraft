@@ -24,7 +24,7 @@ import { stubDocumentHistory } from "../test/documentHistory";
 
 const s = zh.settings;
 
-const KYLE = "m-f663f3c5de9a";
+const KYLE = "m-4a7d19c2e05b";
 const RELEASED_WORKER = "ow-c975fff254f7";
 
 function revision(actorId: string, id: number): DocumentHistoryView {

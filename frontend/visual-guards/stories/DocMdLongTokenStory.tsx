@@ -23,7 +23,7 @@ export const LONG_WORD =
   "supercalifragilisticexpialidociousantidisestablishmentarianismpneumonoultramicroscopicsi";
 /** A real-shaped long URL with no spaces. */
 export const LONG_URL =
-  "https://github.com/hardcoretech/officraft/blob/1eb0c9bfeedfacecafebabe0123456789abcdef0/frontend/src/components/settings.css#L346-L412";
+  "https://github.com/example-org/officraft/blob/1eb0c9bfeedfacecafebabe0123456789abcdef0/frontend/src/components/settings.css#L346-L412";
 /** A full 40-hex sha plus a twin(...) blob — the T-4974 shape, unchanged. */
 export const LONG_SHA =
   "897a00853ca287deb861dccba228cc033c1386a8/twin(desired_state/desired_machine_id/refocus_since/bank_balance)";
@@ -37,7 +37,7 @@ const DOC = `# 判準
 一個沒有斷點的長字:${LONG_WORD}
 
 \`\`\`
-$ curl -s https://officraft.hardcoretech.link/api/version | jq -r '.git_sha + " " + .version'
+$ curl -s https://officraft.example.com/api/version | jq -r '.git_sha + " " + .version'
 \`\`\`
 
 | surface | class | overflow-wrap |

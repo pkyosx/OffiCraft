@@ -2,7 +2,7 @@
 //
 // waitingReason is agent-authored free text, rendered per STEP (.task-step__waiting-*)
 // through the shared, XSS-safe `Markdown` component (owner's screenshot showed
-// `**fms #20054**` and `` `919fe961` `` as literal asterisks/backticks). The
+// `**app #20054**` and `` `919fe961` `` as literal asterisks/backticks). The
 // label is an i18n TEMPLATE, so feeding `等待中 · ${reason}` into <Markdown>
 // whole would hand the prefix to the parser — the label must stay OUTSIDE the
 // markdown container.
@@ -72,7 +72,7 @@ async function renderExpanded(reason: string) {
 describe("step 等待外部 reason markdown render (T-a20b shapes, T-c514 surface)", () => {
   it("renders the reason's bold + inline code as elements — the exact shapes from owner's screenshot", async () => {
     const { findByTestId } = await renderExpanded(
-      "等 **fms #20054** 合併，commit `919fe961`"
+      "等 **app #20054** 合併，commit `919fe961`"
     );
     const waiting = await findByTestId("step-waiting-reason");
     expect((await findByTestId("step-marker")).getAttribute("aria-label")).toBe("等待外部");
@@ -85,10 +85,10 @@ describe("step 等待外部 reason markdown render (T-a20b shapes, T-c514 surfac
       .toContain("等待中");
 
     const md = waiting.querySelector(".task-step__waiting-md")!;
-    expect(md.querySelector("strong")?.textContent).toBe("fms #20054");
+    expect(md.querySelector("strong")?.textContent).toBe("app #20054");
     expect(md.querySelector("code")?.textContent).toBe("919fe961");
     // the literal syntax owner saw on screen must be gone
-    expect(md.textContent).not.toContain("**fms #20054**");
+    expect(md.textContent).not.toContain("**app #20054**");
     expect(md.textContent).not.toContain("`919fe961`");
   });
 
@@ -182,7 +182,7 @@ describe("waiting label carries no orphan separator (T-a20b)", () => {
   ])("renders the %s label with no trailing separator", async (_name, ls, expected) => {
     for (const [k, v] of Object.entries(ls)) localStorage.setItem(k, v);
 
-    const { findByTestId } = await renderExpanded("等 **fms #20054** 合併");
+    const { findByTestId } = await renderExpanded("等 **app #20054** 合併");
     const waiting = await findByTestId("step-waiting-reason");
     const label = waiting.querySelector(".task-step__waiting-label");
 
@@ -192,7 +192,7 @@ describe("waiting label carries no orphan separator (T-a20b)", () => {
     // positive control #2 — the reason still renders as markdown beside it, so
     // a step that stopped rendering the waiting row entirely fails here.
     expect(waiting.querySelector(".task-step__waiting-md strong")?.textContent)
-      .toBe("fms #20054");
+      .toBe("app #20054");
 
     // the assertion that matters: the label is EXACTLY the bare word. Re-adding
     // the "·" (in JSX or via the dict) makes this "等待中 ·" and reddens.
@@ -213,13 +213,13 @@ describe("waiting_external task: reason lives in the step (T-c514)", () => {
 
   it("waiting_external task: reason present inside the step", async () => {
     const { findByTestId, container } = await renderExpanded(
-      "等 **fms #20054** 合併"
+      "等 **app #20054** 合併"
     );
 
     // ① the step carries the reason, rendered as markdown.
     const stepRow = await findByTestId("step-waiting-reason");
     expect(stepRow.querySelector(".task-step__waiting-md strong")?.textContent)
-      .toBe("fms #20054");
+      .toBe("app #20054");
 
     // ② the task-level STATUS pill stays on the card.
     expect(

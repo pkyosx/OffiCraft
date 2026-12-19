@@ -39,8 +39,7 @@
 //
 // MUTANT (§5): delete the `overflow-y: auto; overflow-x: hidden` pair from
 // `.chat__body` in office.css → assertion (1) goes red at every squeezed height.
-// See ~/ai_workspace/dev/T-7fa1-overlap-fix.md for the recorded red/green runs,
-// including the positive control that deleting ONLY `overflow-y: auto` is a
+// Positive control: deleting ONLY `overflow-y: auto` is a
 // NO-OP (the surviving `overflow-x: hidden` coerces y back to `auto`).
 import { test, expect } from "@playwright/experimental-ct-react";
 import { ChatOfflineNoticeStory } from "./stories/ChatOfflineNoticeStory";

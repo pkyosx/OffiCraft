@@ -8,7 +8,7 @@ import type { Locator } from "@playwright/test";
 import { ChatMentionStory } from "./stories/ChatMentionStory";
 import { TaskCardMentionStory, ReplyCardMentionStory } from "./stories/ComposerMentionStory";
 
-const LONG_NAME = "GF Seth Builder Extraordinarily Long Recipient 名字很長的收件人";
+const LONG_NAME = "QA Seth Builder Extraordinarily Long Recipient 名字很長的收件人";
 const PLACEHOLDER_PX = 13;
 
 const composers = [

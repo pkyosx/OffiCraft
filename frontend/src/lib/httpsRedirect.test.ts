@@ -26,8 +26,8 @@ describe("httpsRedirectTarget", () => {
   it.each([
     {
       name: "a remote http page moves to https with path, query and hash intact",
-      url: "http://officraft-x.hardcoretech.link/?login=abc#tasks/T-1",
-      want: "https://officraft-x.hardcoretech.link/?login=abc#tasks/T-1",
+      url: "http://officraft-x.example.com/?login=abc#tasks/T-1",
+      want: "https://officraft-x.example.com/?login=abc#tasks/T-1",
     },
     {
       name: "a remote http deep path keeps its port and every part",
@@ -36,7 +36,7 @@ describe("httpsRedirectTarget", () => {
     },
     {
       name: "a remote https page stays",
-      url: "https://officraft-x.hardcoretech.link/?login=abc#tasks/T-1",
+      url: "https://officraft-x.example.com/?login=abc#tasks/T-1",
       want: null,
     },
     { name: "a local 127.0.0.1 http page stays", url: "http://127.0.0.1:7755/?code=xyz", want: null },

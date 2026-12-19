@@ -23,7 +23,7 @@ import type { Member } from "../types";
 import type { ChatMessage } from "../api/adapter";
 
 const OWNER = "owner";
-const KYLE = "m-f663f3c5de9a";
+const KYLE = "m-4a7d19c2e05b";
 const WORKER = "ow-c2ca1a3358c4";
 
 const log: ChatMessage[] = [];

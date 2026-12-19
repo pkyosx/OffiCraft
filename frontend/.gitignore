@@ -20,10 +20,8 @@ dist-paint-guard/
 # sweeps dozens of them into a commit — 48 of them were sitting in one worktree
 # when this was written, caught only by a human manifest review.
 #
-# Scoped to *.png ON PURPOSE, not the whole directory: recon-out/ already holds
-# TRACKED hand-written notes (T-e4ae-*.md), and ignoring the directory wholesale
-# would make every future note there need `git add -f` while its neighbours stay
-# tracked — a trap for the next person. Only the generated images are ignored.
+# Scoped to *.png ON PURPOSE, not the whole directory: a hand-written note put
+# there must show up in `git status`. Only the generated images are ignored.
 recon-out/*.png
 
 # Screenshots written by scripts/shots.mjs (shots-out/<name>.png, rewritten from

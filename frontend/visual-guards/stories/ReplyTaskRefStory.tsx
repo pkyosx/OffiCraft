@@ -28,11 +28,11 @@ import type { ReplyCard } from "../../src/api/adapter";
 
 // Long enough to overflow at DESKTOP width too, not just on a phone. A title
 // that only bursts the row at 390px would leave the 1040px case asserting
-// nothing — and real ticket titles do run this long (this one is a real one,
+// nothing — and ticket titles do run this long.
 // with its own tail restored).
 const LONG_TITLE =
-  "[ACE-7580] SOC2 年度風險評估：review Google Drive 上的 ISMS 文件 + 產出風險評鑑清冊與處理計畫" +
-  "，並對照去年度的缺失追蹤表逐項確認關閉狀態、補齊佐證，最後彙整成給稽核方的單一交付包";
+  "[DEMO-101] 2026 年度植栽評估：review Google Drive 上的 PLAN 文件 + 產出植物照護清冊與採購計畫" +
+  "，並對照去年度的澆水紀錄表逐項確認更換狀態、補齊照片，最後彙整成給管理員的單一交付包";
 const SHORT_TITLE = "補一把字數尺";
 
 export function ReplyTaskRefStory() {

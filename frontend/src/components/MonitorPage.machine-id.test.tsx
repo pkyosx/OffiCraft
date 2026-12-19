@@ -61,7 +61,7 @@ describe("MonitorPage machine id", () => {
   beforeEach(() => {
     listMembers.mockResolvedValue([]);
     listMachines.mockResolvedValue([
-      machine("m-0e7034bd5140", "Eva"),
+      machine("m-5c82af16d93e", "Eva"),
       machine("m-6e332737fc31", "Seth-M1"),
     ]);
   });
@@ -72,7 +72,7 @@ describe("MonitorPage machine id", () => {
     expect(names.map((n) => n.closest("td")!.textContent)).toEqual(["Eva", "Seth-M1"]);
     expect(screen.queryByTestId("mon-machine-id")).toBeNull();
     expect(document.querySelector(".mon-machine-id")).toBeNull();
-    expect(screen.queryByText("m-0e7034bd5140")).toBeNull();
+    expect(screen.queryByText("m-5c82af16d93e")).toBeNull();
   });
 
   it("the full id is in the machine's 詳情 dialog", async () => {
@@ -107,7 +107,7 @@ describe("MonitorPage machine online dot", () => {
   beforeEach(() => {
     listMembers.mockResolvedValue([]);
     listMachines.mockResolvedValue([
-      machine("m-0e7034bd5140", "Eva", true),
+      machine("m-5c82af16d93e", "Eva", true),
       machine("m-6e332737fc31", "Seth-M1", false),
     ]);
   });

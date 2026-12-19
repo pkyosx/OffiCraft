@@ -1875,9 +1875,9 @@ func TestDedupeKeyValue(t *testing.T) {
 
 	t.Run("the value keeps its case even though the field name matching does not", func(t *testing.T) {
 		got := DedupeKeyValue([]ManualField{{Name: "Path", IsKey: true}},
-			map[string]any{"  PATH  ": "/Users/Eva/Repo"})
-		if got != "/Users/Eva/Repo" {
-			t.Fatalf("DedupeKeyValue(case-sensitive value) = %q, want %q", got, "/Users/Eva/Repo")
+			map[string]any{"  PATH  ": "/Users/Ann/Repo"})
+		if got != "/Users/Ann/Repo" {
+			t.Fatalf("DedupeKeyValue(case-sensitive value) = %q, want %q", got, "/Users/Ann/Repo")
 		}
 	})
 }

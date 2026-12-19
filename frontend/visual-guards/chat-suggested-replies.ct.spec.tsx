@@ -161,7 +161,7 @@ for (const width of [320, 375, 390, 1440]) {
       }, without growing the header`, async ({ mount, page }) => {
         await page.setViewportSize({ width, height: 800 });
         await page.evaluate((lang) => localStorage.setItem("oc.language", lang), language);
-        const name = "GF Eva Slack Inbox";
+        const name = "QA Eva Slack Inbox";
         const bare = await mount(<ChatSuggestedRepliesStory name={name} outsource={outsource} />);
         const bareHeight = (await bare.locator(".chat__header").boundingBox())!.height;
         await bare.unmount();
@@ -224,7 +224,7 @@ for (const width of [320, 375, 390, 1440]) {
 
 test("390px: with no jump button, files and search sit in one row at the header's right edge", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  const cmp = await mount(<ChatSuggestedRepliesStory replies={["繼續"]} name="GF Eva Slack Inbox" />);
+  const cmp = await mount(<ChatSuggestedRepliesStory replies={["繼續"]} name="QA Eva Slack Inbox" />);
   const header = (await cmp.locator(".chat__header").boundingBox())!;
   const text = (await cmp.locator(".chat__header-name").boundingBox())!;
   const row = [
@@ -252,7 +252,7 @@ for (const width of [390, 430, 1440]) {
           outsource={outsource}
           waitingReplies={120}
           openTasks={150}
-          name="GF Eva Slack Inbox"
+          name="QA Eva Slack Inbox"
         />
       );
       await expect(cmp.getByTestId("chat-header-replies-badge")).toHaveText("99+");

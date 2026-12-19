@@ -32,7 +32,7 @@ export const LONG_BODY =
 /** 一個長到在 1280 也塞不下的寄件者名稱。display name 是 owner 自由輸入的文字，
  * 沒有上限 —— 而且這裡必須真的塞不下：名字塞得下的話，「兩行各自被裁、高度不變」
  * 就只是因為 fixture 剛好夠短，量不到任何東西。實測 36 字的
- * 「Eva Rhapsody Inbox (ow-8808ccf51794)」在 390 與 1280 都沒被裁。 */
+ * 「Eva Symphony Inbox (ow-8808ccf51794)」在 390 與 1280 都沒被裁。 */
 export const LONG_WHO =
-  "Eva Rhapsody Inbox (ow-8808ccf51794) 兼北境轉運站夜班聯絡人與週末待命窗口，" +
+  "Eva Symphony Inbox (ow-8808ccf51794) 兼北境轉運站夜班聯絡人與週末待命窗口，" +
   "訊息請先看標題再決定要不要點進來";

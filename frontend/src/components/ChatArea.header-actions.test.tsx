@@ -562,18 +562,18 @@ describe("ChatArea header jump buttons", () => {
 
   it("a LONG member name never wraps the header into a second line", () => {
     // The 390px squeeze (see office.css .chat__header-name > span). The text
-    // column drops to ~142px once the two buttons land; 「Eva Rhapsody Inbox」
+    // column drops to ~142px once the two buttons land; 「Eva Symphony Inbox」
     // overflows it. Ellipsis keeps that overflow HORIZONTAL — a wrapped header
     // would grow past .chat__gallery's hardcoded top:64px and tear the panel
     // off. jsdom computes no layout, so this asserts the RULE is applied to the
     // name span, which is the thing layout depends on.
     const { container } = renderChat({
-      member: mkMember({ name: "Eva Rhapsody Inbox" }),
+      member: mkMember({ name: "Eva Symphony Inbox" }),
       onOpenTasks: vi.fn(),
       onOpenReplies: vi.fn(),
     });
     const nameSpan = container.querySelector(".chat__header-name > span:last-child")!;
-    expect(nameSpan.textContent).toBe("Eva Rhapsody Inbox");
+    expect(nameSpan.textContent).toBe("Eva Symphony Inbox");
     // The real geometric proof is the Playwright measurement (header height +
     // gallery top at 390px) — this only pins the DOM shape the CSS rule
     // selects, so a refactor that drops the <span> wrapper reddens here.

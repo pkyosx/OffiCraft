@@ -77,10 +77,10 @@ func TestWardenAlreadyInstalledHere(t *testing.T) {
 }
 
 func TestOfficraftRootPath(t *testing.T) {
-	if got := officraftRootPath("/Users/eva", ""); got != "/Users/eva/.officraft" {
+	if got := officraftRootPath("/Users/ann", ""); got != "/Users/ann/.officraft" {
 		t.Fatalf("default root = %q", got)
 	}
-	if got := officraftRootPath("/Users/eva", "blue"); got != "/Users/eva/.officraft-blue" {
+	if got := officraftRootPath("/Users/ann", "blue"); got != "/Users/ann/.officraft-blue" {
 		t.Fatalf("namespaced root = %q", got)
 	}
 }

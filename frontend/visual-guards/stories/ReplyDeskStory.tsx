@@ -56,9 +56,9 @@ function seed(questions: boolean, longAskers: boolean, waits: readonly number[],
     __injectMockReplyCard(card({ id: `rc-desk-wait-${i}`, createdTs: NOW - ago, task: null }));
   }
   if (longAskers) {
-    __injectMockMember({ id: "gf-eva", kind: "staff", name: "GF Eva Rhapsody Inbox" });
+    __injectMockMember({ id: "qa-eva", kind: "staff", name: "QA Eva Symphony Inbox" });
     __injectMockReplyCard(
-      card({ id: "rc-desk-long-name", from: "gf-eva", createdTs: NOW - 40 * 60, task: null })
+      card({ id: "rc-desk-long-name", from: "qa-eva", createdTs: NOW - 40 * 60, task: null })
     );
     __injectMockReplyCard(
       card({
