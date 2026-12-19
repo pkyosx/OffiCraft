@@ -114,9 +114,9 @@
 #   OC_CROSS_MACHINE_YES=1 REQUIRE_ISOLATION_CONFIRMED=1 \
 #     bash e2e_test/cross_machine.sh
 #
-#   PUBLIC_HOST has no default, and BOTH acks are required BEFORE anything is destroyed, so this line is the
-#   whole invocation: pasting it runs the preflight, and the preflight either
-#   proceeds on a host that qualifies or refuses one that does not — it never
+#   PUBLIC_HOST has no default, and BOTH acks are required BEFORE anything is
+#   destroyed, so this line is the whole invocation: pasting it runs the
+#   preflight, and the preflight either proceeds on a host that qualifies or refuses one that does not — it never
 #   half-runs. It used to list OC_CROSS_MACHINE_YES alone, which passed the one
 #   gate that stood before STAGE 1 and got refused at STAGE 3, AFTER the server
 #   root had already been deleted (T-e1dd).
@@ -161,7 +161,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/oc_lifecycle.sh"
 # ---------------------------------------------------------------------------
 # 0. params + constants
 # ---------------------------------------------------------------------------
-PUBLIC_HOST="${PUBLIC_HOST:?set PUBLIC_HOST to the public host name that reaches this machine's server}"
+PUBLIC_HOST="${PUBLIC_HOST:?set PUBLIC_HOST to the public host name that reaches the server on this machine}"
 SECOND_MACHINE="${SECOND_MACHINE:-eva-m5}"
 TEST_AGENT="${TEST_AGENT:-mira}"
 # LOCAL_BASE default — T-191d(E). This was a hardcoded `http://127.0.0.1:8770`,

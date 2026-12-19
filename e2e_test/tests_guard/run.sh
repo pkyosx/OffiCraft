@@ -6084,6 +6084,7 @@ fi
 SG_STOCK_BASH="/bin/bash"
 if [[ ! -x "$SG_STOCK_BASH" ]]; then
   bad "seven_gate: there is no executable $SG_STOCK_BASH on this host, so the stock-interpreter parse check cannot run (23e is testing nothing)"
+  bad "e2e_test: (23e e2e_test parse check skipped — no stock bash)"
   bad "seven_gate: (23e mutant skipped — no stock bash)"
   bad "seven_gate: (23e control skipped — no stock bash)"
 else
@@ -6094,6 +6095,14 @@ else
   done
   check "seven_gate: every .sh under seven_gate/ parses under the STOCK $SG_STOCK_BASH ($_sg_stockver), not just this shell's bash ($BASH_VERSION) — nothing here is green because of what is early on somebody's PATH" \
     "" "$_sg_synbad"
+  # The cases above extract functions and lines from these scripts and never
+  # load a whole file, so an unparsable script would otherwise stay green.
+  _e2e_synbad=""
+  for _e2e_synf in "$HERE"/../*.sh "$HERE"/../lib/*.sh; do
+    "$SG_STOCK_BASH" -n "$_e2e_synf" 2>/dev/null || _e2e_synbad="$_e2e_synbad ${_e2e_synf#$HERE/../}"
+  done
+  check "e2e_test: every .sh in e2e_test/ and e2e_test/lib/ parses under the stock $SG_STOCK_BASH" \
+    "" "$_e2e_synbad"
   # THE MUTANT, and it is the whole point of pinning the interpreter: a shape
   # that the developer's bash accepts and the stock one rejects. `|&` is bash 4.
   SG_SYNMUT="$SHIMDIR/sg-syntax-mut.sh"
