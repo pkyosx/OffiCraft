@@ -342,7 +342,7 @@ describe("a click on a download link while the worker carries this page", () => 
   const FILE = "/api/chat/attachment/at-1?oc_auth=worker";
   let saved: { href: string | null; download: string }[];
   let leftToBrowser: boolean[];
-  let tab: Tab;
+  let tab: Tab | undefined;
   const noteDefault = (e: Event) => {
     leftToBrowser.push(!e.defaultPrevented);
     e.preventDefault(); // jsdom cannot navigate
@@ -360,7 +360,7 @@ describe("a click on a download link while the worker carries this page", () => 
   afterEach(async () => {
     // installAutoJoin starts a join nobody awaits; its answer must not arrive
     // after the simulated browser is gone.
-    await tab.joinThisBrowser();
+    await tab?.joinThisBrowser();
     document.removeEventListener("click", noteDefault);
     document.body.replaceChildren();
     vi.restoreAllMocks();
