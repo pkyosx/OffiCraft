@@ -103,7 +103,7 @@ describe("辦公室 記住最後的對話", () => {
     history.replaceState(
       null,
       "",
-      window.location.pathname + "#office/chat/m-aaaaaaaaaaaa",
+      window.location.pathname + "#office/chat/m-1892d870ded7",
     );
     renderApp();
 
@@ -111,27 +111,27 @@ describe("辦公室 記住最後的對話", () => {
     expect(window.location.hash).toBe("#tasks");
 
     await clickTab(zh.nav.office);
-    expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa");
+    expect(window.location.hash).toBe("#office/chat/m-1892d870ded7");
   });
 
   it("restores the peer only — not msgId / composeSeed one-shots", async () => {
     history.replaceState(
       null,
       "",
-      window.location.pathname + "#office/chat/m-aaaaaaaaaaaa/msg/c-abc123",
+      window.location.pathname + "#office/chat/m-1892d870ded7/msg/c-abc123",
     );
     renderApp();
 
     await clickTab(zh.nav.monitor);
     await clickTab(zh.nav.office);
-    expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa");
+    expect(window.location.hash).toBe("#office/chat/m-1892d870ded7");
   });
 
   it("also restores when returning from the Settings overlay", async () => {
     history.replaceState(
       null,
       "",
-      window.location.pathname + "#office/chat/m-aaaaaaaaaaaa",
+      window.location.pathname + "#office/chat/m-1892d870ded7",
     );
     renderApp();
 
@@ -139,14 +139,14 @@ describe("辦公室 記住最後的對話", () => {
     expect(window.location.hash).toBe("#settings");
 
     await clickTab(zh.nav.office);
-    expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa");
+    expect(window.location.hash).toBe("#office/chat/m-1892d870ded7");
   });
 
   it("clicking 辦公室 while already there still resets to the roster", async () => {
     history.replaceState(
       null,
       "",
-      window.location.pathname + "#office/chat/m-aaaaaaaaaaaa",
+      window.location.pathname + "#office/chat/m-1892d870ded7",
     );
     renderApp();
 
@@ -171,7 +171,7 @@ describe("辦公室 記住最後的對話", () => {
     history.replaceState(
       null,
       "",
-      window.location.pathname + "#office/chat/m-aaaaaaaaaaaa",
+      window.location.pathname + "#office/chat/m-1892d870ded7",
     );
     const first = renderApp();
     await screen.findByText(zh.nav.office);
@@ -181,12 +181,12 @@ describe("辦公室 記住最後的對話", () => {
     history.replaceState(null, "", window.location.pathname);
     renderApp();
     await waitFor(() =>
-      expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa"),
+      expect(window.location.hash).toBe("#office/chat/m-1892d870ded7"),
     );
   });
 
   it("does NOT hijack an explicit #office on a cold load", async () => {
-    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-aaaaaaaaaaaa");
+    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-1892d870ded7");
     history.replaceState(null, "", window.location.pathname + "#office");
     renderApp();
     await screen.findByText(zh.nav.office);
@@ -194,7 +194,7 @@ describe("辦公室 記住最後的對話", () => {
   });
 
   it("does NOT hijack a deep link into another tab on a cold load", async () => {
-    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-aaaaaaaaaaaa");
+    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-1892d870ded7");
     history.replaceState(null, "", window.location.pathname + "#tasks");
     renderApp();
     await screen.findByText(zh.nav.tasks);
@@ -244,7 +244,7 @@ describe("辦公室 記住最後的對話", () => {
       history.replaceState(
         null,
         "",
-        window.location.pathname + "#office/chat/m-aaaaaaaaaaaa",
+        window.location.pathname + "#office/chat/m-1892d870ded7",
       );
       // The recorder effect writes on mount — a throw that escapes it would
       // tear the tree down here, so simply rendering is half the assertion.
@@ -252,16 +252,16 @@ describe("辦公室 記住最後的對話", () => {
       await screen.findByText(zh.nav.office);
       expect(setItem).toHaveBeenCalledWith(
         LAST_OFFICE_CHAT_KEY,
-        "m-aaaaaaaaaaaa",
+        "m-1892d870ded7",
       );
-      expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa");
+      expect(window.location.hash).toBe("#office/chat/m-1892d870ded7");
 
       // Persistence is gone, but the in-memory ref still carries the session:
       // leaving for another tab and coming back re-opens the same peer.
       await clickTab(zh.nav.tasks);
       expect(window.location.hash).toBe("#tasks");
       await clickTab(zh.nav.office);
-      expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa");
+      expect(window.location.hash).toBe("#office/chat/m-1892d870ded7");
     } finally {
       setItem.mockRestore();
       removeItem.mockRestore();
@@ -274,7 +274,7 @@ describe("辦公室 記住最後的對話", () => {
   // console — a synchronous storage read per render for a value that can only
   // change through this component's own writer.
   it("reads the remembered chat from localStorage once, not on every render", async () => {
-    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-aaaaaaaaaaaa");
+    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-1892d870ded7");
     const getItem = vi.spyOn(globalThis.localStorage, "getItem");
     try {
       renderApp();
@@ -299,19 +299,19 @@ describe("辦公室 記住最後的對話", () => {
   // OfficePage.restored-chat-gone.test.tsx for the load-gating that makes that
   // verdict safe to act on.
   it("hands a restored chat to OfficePage so a vanished peer can be reported", async () => {
-    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-aaaaaaaaaaaa");
+    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-1892d870ded7");
     renderApp();
     await waitFor(() =>
-      expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa"),
+      expect(window.location.hash).toBe("#office/chat/m-1892d870ded7"),
     );
-    expect(officeStub.props?.restoredChatId).toBe("m-aaaaaaaaaaaa");
+    expect(officeStub.props?.restoredChatId).toBe("m-1892d870ded7");
   });
 
   it("falls back to the roster and forgets the chat once OfficePage reports it gone", async () => {
-    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-aaaaaaaaaaaa");
+    localStorage.setItem(LAST_OFFICE_CHAT_KEY, "m-1892d870ded7");
     renderApp();
     await waitFor(() =>
-      expect(window.location.hash).toBe("#office/chat/m-aaaaaaaaaaaa"),
+      expect(window.location.hash).toBe("#office/chat/m-1892d870ded7"),
     );
 
     await act(async () => {
@@ -341,7 +341,7 @@ describe("辦公室 記住最後的對話", () => {
     history.replaceState(
       null,
       "",
-      window.location.pathname + "#office/chat/m-aaaaaaaaaaaa",
+      window.location.pathname + "#office/chat/m-1892d870ded7",
     );
     renderApp();
 

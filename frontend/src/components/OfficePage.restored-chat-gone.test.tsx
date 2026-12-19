@@ -41,7 +41,7 @@ beforeEach(() => {
 
 describe("OfficePage — a RESTORED chat whose peer is gone", () => {
   it("reports the restored chat as gone once both lists have settled", async () => {
-    const goneId = "m-aaaaaaaaaaaa"; // never on the roster, never a live worker
+    const goneId = "m-1892d870ded7"; // never on the roster, never a live worker
     __injectMockChat({
       id: "m-old",
       from: goneId,

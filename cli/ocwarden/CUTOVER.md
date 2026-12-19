@@ -46,8 +46,8 @@ gate. No second Seth card is required.
   a reconcile cadence tick fire (mint + enqueue).
 - [ ] **Execution-plane warden token provisioned.** Under Option A the golang warden
   REUSES the existing single warden identity for this host — member id
-  `m-5e4d3c2b1a0f` (kind=="warden"), the same identity the telemetry warden used. Its
-  token (scope=agent, sub=`m-5e4d3c2b1a0f`) is written to
+  `m-1a079734d735` (kind=="warden"), the same identity the telemetry warden used. Its
+  token (scope=agent, sub=`m-1a079734d735`) is written to
   `~/.officraft/warden/exec-warden.tok` (mode `0600`). The server's `/api/events` handler
   authenticates the warden connection SOLELY by the token's verified `sub` — see
   `service/handlers.py:334-345`. `OC_ID` is server-side inert and the binary derives it
@@ -79,7 +79,7 @@ python jobs until the golang path is verified live, so a golang failure leaves z
 2. **Install + start the golang job via the one-key installer** — this is the
    go-forward warden install primitive; the flip dogfoods it (do NOT hand-`cp` the
    template plist — it carries `__ROOT__` placeholders and is un-installable as-is).
-   avo mints the exec-warden token (`mint(member_id=m-5e4d3c2b1a0f, ttl_days=N)`) and
+   avo mints the exec-warden token (`mint(member_id=m-1a079734d735, ttl_days=N)`) and
    writes it to `~/.officraft/warden/exec-warden.tok` (0600); then run, from the live repo:
    `OC_BASE=http://127.0.0.1:8770 OC_TOKEN="$(cat ~/.officraft/warden/exec-warden.tok)" bash bin/warden-install`
    (historical flip-time incantation — that bash installer has since been RETIRED/
@@ -94,13 +94,13 @@ python jobs until the golang path is verified live, so a golang failure leaves z
    StandardOutPath); `ocwarden.err.log` carries only the `[ocwarden spawn]` env
    diagnostics and has never held a `command reader:` line — and the server sees
    the warden SSE connection on
-   sub=`m-5e4d3c2b1a0f` (the SOLE drainer — verified: no other connection holds
+   sub=`m-1a079734d735` (the SOLE drainer — verified: no other connection holds
    /api/events on that sub).
 3. **Verify the golang path spawns for real** (this is the acceptance test, not
    optional). The producer only enqueues a `start` when mira is observed-offline. With
    mira online-stable the queue stays empty — that proves connection, NOT spawn. So:
    **momentarily kill mira's tmux session once** → next producer tick (≤30s) sees mira
-   offline → enqueues `start` to the `m-5e4d3c2b1a0f` queue → golang drains it and
+   offline → enqueues `start` to the `m-1a079734d735` queue → golang drains it and
    spawns `member-<id>` from the frame's member_token → agent boots and projects online
    (SSE presence). The python pull warden is STILL running through this window; the tmux
    clobber-guard makes the pull+push overlap idempotent (no double-spawn) and backs mira

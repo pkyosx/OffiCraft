@@ -123,7 +123,7 @@ function readDialog(d: HTMLElement) {
 
 const MEASURED = {
   name: "Seth 的 Mac Studio",
-  id: "m-7be3f0518ac4",
+  id: "m-c9479bc2d696",
   total: "40.0 GB",
   segments: [
     ["database", "10%"],
@@ -151,13 +151,13 @@ describe("MonitorPage 機器詳情 dialog", () => {
     listMachines.mockReset();
     getMonitoring.mockReset();
     listMachines.mockResolvedValue([
-      machine("m-5c82af16d93e", "Eva"),
-      machine("m-7be3f0518ac4", "Seth 的 Mac Studio"),
+      machine("m-0e7034bd5140", "Eva"),
+      machine("m-c9479bc2d696", "Seth 的 Mac Studio"),
     ]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       sessions: [],
-      machines: [card("m-7be3f0518ac4", usage()), card("m-5c82af16d93e", null)],
+      machines: [card("m-c9479bc2d696", usage()), card("m-0e7034bd5140", null)],
     });
   });
 
@@ -192,7 +192,7 @@ describe("MonitorPage 機器詳情 dialog", () => {
     fireEvent.click(await machineAction("mon-detail-btn", 0));
     expect(readDialog(dialog()!)).toEqual({
       name: "Eva",
-      id: "m-5c82af16d93e",
+      id: "m-0e7034bd5140",
       total: "尚未量測",
       segments: [],
       rows: [],
