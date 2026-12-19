@@ -6954,8 +6954,9 @@ fi
 # ── 31) seven_gate: the live member is not handed the owner's connectors ────
 #
 # lib/connectors.sh is what keeps a live member off the owner's Gmail / Google
-# Drive / Slack: a claude wrapper that adds --strict-mcp-config and
-# --disallowedTools Artifact to the member launch, and a per-run CODEX_HOME
+# Drive / Slack and personal Claude Code settings: a claude wrapper that adds
+# --strict-mcp-config, --disallowedTools Artifact and an empty
+# --setting-sources to the member launch, and a per-run CODEX_HOME
 # whose config.toml turns Codex's apps off.
 # Hermetic: a fake claude echoes its argv, a fake codex answers the app-server
 # list calls, a fake $HOME holds the "owner's" auth.json. The real member view
@@ -6979,8 +6980,8 @@ sg_connectors_setup "$2" "$3" "$4"; printf "%s|%s|%s\n" "$?" "$SG_AGENT_CLAUDE_B
 }
 IFS='|' read -r _rc31 _cl31 _ch31 <<<"$(_sg31_setup "$SG31/run" "$SG31/real bin/claude" /usr/bin/true)"
 check "seven_gate: connectors: setup succeeds under the stock bash" "0" "$_rc31"
-check "seven_gate: connectors: the member launch (it carries --mcp-config) gets --disallowedTools Artifact then --strict-mcp-config, argv otherwise intact" \
-  "--mcp-config|/w/officraft-mcp.json|--model|m|--disallowedTools|Artifact|--strict-mcp-config" \
+check "seven_gate: connectors: the member launch (it carries --mcp-config) gets --disallowedTools Artifact, an empty --setting-sources and --strict-mcp-config, argv otherwise intact" \
+  "--mcp-config|/w/officraft-mcp.json|--model|m|--disallowedTools|Artifact|--setting-sources||--strict-mcp-config" \
   "$("$_cl31" --mcp-config /w/officraft-mcp.json --model m 2>/dev/null | paste -sd'|' -)"
 check "seven_gate: connectors: other claude calls (--version, auth) pass through untouched" "--version" \
   "$("$_cl31" --version 2>/dev/null | paste -sd'|' -)"
@@ -7001,7 +7002,7 @@ IFS='|' read -r _ _cl31n _ch31n <<<"$(_sg31_setup "$SG31/run-none" "" "")"
 check "seven_gate: connectors: no runtime binary → no wrapper and no codex home" "|" "$_cl31n|$_ch31n"
 
 # 31a) live.sh's pre-spend check of the claude wrapper (sg_connectors_claude_check):
-# green on the wrapper setup writes, red on a wrapper that drops either flag,
+# green on the wrapper setup writes, red on a wrapper that drops any flag,
 # and it never runs the claude the wrapper points at.
 _sg31_cc() { # _sg31_cc WRAPPER -> "<rc>|<line>"
   local out rc
@@ -7022,10 +7023,18 @@ check "seven_gate: connectors: claude check — MUT no --disallowedTools Artifac
   "1|no --disallowedTools Artifact" "$(_sg31_ccmut noartifact 's/ --disallowedTools Artifact//')"
 check "seven_gate: connectors: claude check — MUT no --strict-mcp-config → rc 1, says so" \
   "1|no --strict-mcp-config" "$(_sg31_ccmut nostrict 's/ --strict-mcp-config//')"
-check "seven_gate: connectors: claude check — MUT the member launch not rewritten at all → rc 1, names both" \
-  "1|no --strict-mcp-config; no --disallowedTools Artifact" "$(_sg31_ccmut plain 's/ --disallowedTools Artifact --strict-mcp-config//')"
+check "seven_gate: connectors: claude check — MUT no --setting-sources → rc 1, says so" \
+  "1|no empty --setting-sources" "$(_sg31_ccmut nosources "s/ --setting-sources ''//")"
+check "seven_gate: connectors: claude check — MUT --setting-sources project,local → rc 1, says so" \
+  "1|no empty --setting-sources" "$(_sg31_ccmut projectsources "s/--setting-sources ''/--setting-sources project,local/")"
+check "seven_gate: connectors: claude check — --setting-sources= (empty, = form) → ok" \
+  "0|ok" "$(_sg31_ccmut eqsources "s/--setting-sources ''/--setting-sources=/")"
+check "seven_gate: connectors: claude check — MUT a second --setting-sources=user after the empty one → rc 1, says so" \
+  "1|no empty --setting-sources" "$(_sg31_ccmut twosources "s/--setting-sources ''/--setting-sources '' --setting-sources=user/")"
+check "seven_gate: connectors: claude check — MUT the member launch not rewritten at all → rc 1, names all" \
+  "1|no --strict-mcp-config; no --disallowedTools Artifact; no empty --setting-sources" "$(_sg31_ccmut plain "s/ --disallowedTools Artifact --setting-sources '' --strict-mcp-config//")"
 check "seven_gate: connectors: claude check — MUT a wrapper that drops the caller's argv → rc 1, names it" \
-  "1|the member argv is not forwarded intact; no --strict-mcp-config; no --disallowedTools Artifact" "$(_sg31_ccmut dropargv '/--mcp-config/s/ "\$@"//')"
+  "1|the member argv is not forwarded intact; no --strict-mcp-config; no --disallowedTools Artifact; no empty --setting-sources" "$(_sg31_ccmut dropargv '/--mcp-config/s/ "\$@"//')"
 check "seven_gate: connectors: claude check — a wrapper that is not there → rc 1" \
   "1" "$(_sg31_cc "$SG31/no-such-wrapper" | cut -d'|' -f1)"
 # live.sh must run it, die on red, and do so before its first server call.

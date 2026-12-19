@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # e2e_test/seven_gate/lib/connectors.sh — keep the live member off the owner's
-# external connectors.
+# external connectors and personal Claude Code settings.
 #
 # A member the warden spawns reads the owner's own runtime config, so it is
 # handed every connector that account has: claude.ai connectors (Gmail, Google
@@ -19,6 +19,13 @@
 #     publishes to claude.ai, outside the isolated station (Codex has no such
 #     tool). Only an interactive session lists Artifact; `claude -p` never
 #     does, so -p cannot show whether it is off.
+#     It also gets --setting-sources '' (no user, project or local settings):
+#     the owner's CLAUDE.md, language, plugins and skills would steer the
+#     member, and another user's member has none of this owner's. The warden's
+#     own --settings still load.
+#     🔴 NOT `--setting-sources project,local`: the member works below $HOME, so
+#     ~/.claude/CLAUDE.md then comes back as a project file of a parent folder.
+#     A probe run outside $HOME does not show that.
 #     Other calls through the wrapper (--version, auth, the warden's probes)
 #     start no session with tools, so they pass through untouched.
 #     sg_connectors_claude_check runs the wrapper against a stub claude before
@@ -57,7 +64,7 @@ sg_connectors_setup() {
     cat > "$wrap" <<EOF || return 1
 #!/bin/sh
 for a in "\$@"; do
-  case "\$a" in --mcp-config|--mcp-config=*) exec '$claude_bin' "\$@" --disallowedTools Artifact --strict-mcp-config ;; esac
+  case "\$a" in --mcp-config|--mcp-config=*) exec '$claude_bin' "\$@" --disallowedTools Artifact --setting-sources '' --strict-mcp-config ;; esac
 done
 exec '$claude_bin' "\$@"
 EOF
@@ -98,8 +105,9 @@ PY
 #   Runs a copy of WRAPPER whose claude is a stub that prints its argv, with a
 #   member argv shaped like the warden's launch (cli/ocwarden/spawn.go
 #   buildLaunchCommandWithEnv). Prints "ok" or what is missing; rc 1 unless
-#   the stub gets that argv intact plus --strict-mcp-config and a
-#   --disallowedTools list naming Artifact. The real claude is never run.
+#   the stub gets that argv intact plus --strict-mcp-config, an empty
+#   --setting-sources and a --disallowedTools list naming Artifact. The real
+#   claude is never run.
 sg_connectors_claude_check() {
   local wrap="${1:?}"
   python3 - "$wrap" <<'PY'
@@ -144,6 +152,10 @@ for i, a in enumerate(added):
             denied.append(b)
 if "Artifact" not in denied:
     bad.append("no --disallowedTools Artifact")
+sources = [b for a, b in zip(added, added[1:]) if a == "--setting-sources"]
+sources += [a.split("=", 1)[1] for a in added if a.startswith("--setting-sources=")]
+if sources != [""]:
+    bad.append("no empty --setting-sources")
 print("; ".join(bad) or "ok")
 sys.exit(1 if bad else 0)
 PY
