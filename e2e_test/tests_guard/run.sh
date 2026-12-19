@@ -100,6 +100,48 @@ cat > "$SHIMDIR/ioreg" <<'SH'
 printf '    "IOPlatformUUID" = "%s"\n' "${SHIM_HW_UUID-00000000-0000-0000-0000-FEEDFACE0000}"
 SH
 
+# Stand-ins for the real pinned machines. The tree carries only the SHA-256 of their
+# identities, so a test cannot present the real UUID; instead the shasum stub
+# answers the pinned digest for a stand-in input. The digests are deliberately a
+# SECOND copy of the pins: a typo in a digest is invisible to a reader and would
+# silently unlock a destructive run on that machine.
+export SHIM_PROD_UUID="AAAAAAAA-0000-0000-0000-00000000C0DE"
+export SHIM_PROD_SHA256="579535131bad0cc2caab547e64bb7e8d97ab9ff9da6e3c318406a5c44f1b2ed9"
+export SHIM_M1_UUID="BBBBBBBB-0000-0000-0000-00000000C0DE"
+export SHIM_M1_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
+export SHIM_M1_NAME="stand-in-host"
+export SHIM_M1_NAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"
+SHIM_REAL_SHASUM="$(command -v shasum || true)"
+SHIM_REAL_SHA256SUM="$(command -v sha256sum || true)"
+export SHIM_REAL_SHASUM SHIM_REAL_SHA256SUM
+cat > "$SHIMDIR/shasum" <<'SH'
+#!/usr/bin/env bash
+# SHIM_SHA_MODE=fail → the hasher errors; empty → it exits 0 printing nothing.
+real() {
+  if [[ -n "$SHIM_REAL_SHASUM" ]]; then "$SHIM_REAL_SHASUM" "$@"; else "$SHIM_REAL_SHA256SUM" "${@:3}"; fi
+}
+[[ "$*" == "-a 256" ]] || { real "$@"; exit; }
+case "${SHIM_SHA_MODE:-}" in
+  fail) exit 1 ;;
+  empty) exit 0 ;;
+esac
+# The trailing x keeps a trailing newline, which $() would strip: hashing
+# "UUID\n" instead of "UUID" must not match a stand-in.
+in="$(cat; printf x)"; in="${in%x}"
+case "$in" in
+  "$SHIM_PROD_UUID") echo "$SHIM_PROD_SHA256  -" ;;
+  "$SHIM_M1_UUID") echo "$SHIM_M1_SHA256  -" ;;
+  "$SHIM_M1_NAME") echo "$SHIM_M1_NAME_SHA256  -" ;;
+  *) printf '%s' "$in" | real -a 256 ;;
+esac
+SH
+cat > "$SHIMDIR/scutil" <<'SH'
+#!/usr/bin/env bash
+[[ "$*" == "--get LocalHostName" ]] || exit 1
+printf '%s\n' "${SHIM_LOCALHOSTNAME-some-other-host}"
+SH
+chmod +x "$SHIMDIR"/shasum "$SHIMDIR"/scutil
+
 cat > "$SHIMDIR/ssh" <<'SH'
 #!/usr/bin/env bash
 # Stands in for the second machine. It EXECUTES the probe command the guard sent,
@@ -1027,11 +1069,7 @@ unset SHIM_ALLOW_TEARDOWN SHIM_TEARDOWN_LOG TEST_HOME
 E1DD_LOG="$SHIMDIR/.teardown-log-e1dd"
 export SHIM_ALLOW_TEARDOWN=1 SHIM_TEARDOWN_LOG="$E1DD_LOG"
 
-# The known production hardware UUID, read from the lib rather than duplicated —
-# a second copy of this constant would be a drift site of exactly the kind the
-# port literal already taught us about (T-b76b).
-PROD_UUID="$(run_snippet 'printf "UUID=%s\n" "${OC_PROD_HOST_HW_UUIDS[0]}"' >/dev/null; grep '^UUID=' "$GLOG" | cut -d= -f2)"
-[[ -n "$PROD_UUID" ]] || bad "could not read OC_PROD_HOST_HW_UUIDS from the lib — the prod-host identity guard has no pinned station"
+PROD_UUID="$SHIM_PROD_UUID"
 DISPOSABLE_UUID="11111111-2222-3333-4444-555555555555"
 
 # e1dd_home KIND — build a throwaway $HOME. KIND: clean | residue
@@ -1074,6 +1112,14 @@ e1dd_pre() {
 }
 
 H_CLEAN="$(e1dd_home clean)"; H_RESIDUE="$(e1dd_home residue)"
+
+# 19a0) THE DIGESTS. The stand-ins above bypass real hashing, so pin separately
+# that oc_sha256 hashes exactly its argument, and that every pinned entry is one
+# this file knows about.
+run_snippet 'printf "ABC=%s\n" "$(oc_sha256 abc)"; printf "PINS=%s\n" "${OC_PROD_HOST_HW_UUID_SHA256S[*]}"' >/dev/null
+check "oc_sha256 is a plain SHA-256 of its argument (FIPS 180 vector)" \
+  "ABC=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" "$(grep '^ABC=' "$GLOG")"
+check "the production-station digests are the ones pinned here" "PINS=$SHIM_PROD_SHA256" "$(grep '^PINS=' "$GLOG")"
 
 # 19a) DETECTION — the two questions, asked separately.
 rc="$(TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$PROD_UUID" \
@@ -1120,6 +1166,17 @@ E1DD_ISO=0 e1dd_gate "missing isolation ack" "$H_CLEAN" "REQUIRE_ISOLATION_CONFI
 E1DD_YES=0 e1dd_gate "missing destructiveness ack" "$H_CLEAN" "DESTRUCTIVE"
 E1DD_UUID="$PROD_UUID" e1dd_gate "a known production station" "$H_CLEAN" "PROD-HOST GUARD (identity)"
 e1dd_gate "a host carrying a server tree" "$H_RESIDUE" "PROD-HOST GUARD (residue)"
+
+# A UUID that was read but could not be hashed was never compared with anything, so
+# it must refuse — on a clean disk, where no other check would.
+for _m in fail empty; do
+  SHIM_SHA_MODE="$_m" e1dd_gate "a hasher that answers '$_m'" "$H_CLEAN" "PROD-HOST GUARD (unverified)"
+  # The local guard refuses first in the full preflight; ask the remote one alone.
+  rc="$(SHIM_SHA_MODE="$_m" e1dd_pre "$H_CLEAN" 'oc_prod_host_remote_guard "$SECOND_MACHINE"')"
+  [[ "$rc" != "0" ]] && grep -q 'could not establish what machine' "$GLOG" \
+    && ok "a hasher that answers '$_m' → the remote guard refuses too" \
+    || bad "a hasher that answers '$_m' → the remote guard accepted an uncompared machine (rc=$rc)"
+done
 
 # Both acks set is the maximum an operator can assert. It must not be enough on a
 # production station — otherwise the guard is advisory and this ticket's failure
@@ -1357,6 +1414,9 @@ e1dd_mutant() {
 # `for u in ...` loop, and deleting it leaves an empty loop body — a syntax error,
 # which makes the lib fail to load and the mutant "refuse" for the wrong reason.
 e1dd_mutant identity 's/.*identity: this machine.*/      : ;/' "$H_CLEAN" "$PROD_UUID"
+# 1b. the same comparison for the second machine, and a corrupted pinned digest.
+e1dd_mutant remote-identity 's/.*identity: the second machine.*/      : ;/' "$H_CLEAN" "$DISPOSABLE_UUID" 1 "$PROD_UUID"
+e1dd_mutant digest "s/$SHIM_PROD_SHA256/${SHIM_PROD_SHA256%?}0/" "$H_CLEAN" "$PROD_UUID"
 # 2. residue: drop the server-tree check → the residue case must go green-lit.
 e1dd_mutant residue 's|^  \[\[ -d "$server_root" \]\] .*$|  : ;|' "$H_RESIDUE" "$DISPOSABLE_UUID"
 # 3. the isolation ack — run UNACKED (iso=0), so the control refuses and the
@@ -1374,6 +1434,35 @@ _e1dd_direct="$(grep -cE '^[[:space:]]*(/bin/rm|/usr/bin/killall|killall|pkill)[
 check "this test file makes no direct call to a real destructive command" "0" "${_e1dd_direct:-0}"
 
 unset SHIM_ALLOW_TEARDOWN SHIM_TEARDOWN_LOG TEST_HOME E1DD_ISO E1DD_YES
+
+# 19f) CANONICAL-MODE WHITELIST — the other half of the hashed pins: the three
+# full-reset suites may only run canonical on one machine. The pins are read from
+# each script, and the guard function is run alone; the scripts never are.
+m1_preflight() { # m1_preflight SCRIPT UUID HOSTNAME
+  local pins; pins="$(grep -E '^SETH_M1_[A-Z_0-9]+_SHA256=' "$HERE/../$1.sh")"
+  TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$2" SHIM_LOCALHOSTNAME="$3" \
+    SHIM_WARDEN=0 SHIM_LISTEN_PORTS="" SHIM_SESSIONS="" OC_CLAUDE_BIN="$H_CLEAN/bin/ocserver" run_snippet "$pins"'
+    OC_NS=""; HOME_DIR="$HOME"; JOEY_INFRA_DIR="$HOME"
+    OC_ROOT="$HOME/.officraft"; SERVER_ROOT="$OC_ROOT/server"
+    SINGLE_PROD_PORTS=("$OC_CANONICAL_SERVE_PORT"); LOCAL_BASE="http://127.0.0.1:$OC_CANONICAL_SERVE_PORT"
+    oc_preflight_guards'
+}
+for _s in a1_zombie_e2e single_machine_e2e task_system_e2e; do
+  rc="$(m1_preflight "$_s" "$SHIM_M1_UUID" "$SHIM_M1_NAME")"
+  check "$_s: the pinned machine passes the canonical whitelist" "0" "$rc"
+  for _c in "another machine|$DISPOSABLE_UUID|$SHIM_M1_NAME|primary anchor): hardware UUID sha256" \
+            "an unreadable UUID||$SHIM_M1_NAME|could not read a hardware UUID" \
+            "another LocalHostName|$SHIM_M1_UUID|some-other-host|LocalHostName 'some-other-host'"; do
+    IFS='|' read -r _d _u _h _want <<<"$_c"
+    rc="$(m1_preflight "$_s" "$_u" "$_h")"
+    [[ "$rc" != "0" ]] && grep -qF "$_want" "$GLOG" && ok "$_s: $_d is refused" \
+      || bad "$_s: $_d was not refused by the whitelist (rc=$rc, got: $(tr '\n' '|' < "$GLOG" | tail -c 200))"
+  done
+  rc="$(SHIM_SHA_MODE=fail m1_preflight "$_s" "$SHIM_M1_UUID" "$SHIM_M1_NAME")"
+  [[ "$rc" != "0" ]] && grep -q 'could not hash the hardware UUID' "$GLOG" && ok "$_s: an unhashable UUID is refused" \
+    || bad "$_s: an unhashable UUID was not refused (rc=$rc)"
+done
+unset _s _c _d _u _h _want _m
 
 # ── 20) T-ff8a: a setup that REFUSED must not be torn down ────────────────────
 #
@@ -7362,7 +7451,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1439
+PASS_FLOOR=1466
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2
