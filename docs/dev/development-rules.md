@@ -18,7 +18,7 @@ Rules for writing, testing and submitting a change to OffiCraft, for people and 
 | edit `.github/workflows/` | [Workflow files](#workflow-files) |
 | write or change a test | [What to test](#what-to-test), [Where tests go](#where-tests-go), [Running tests](#running-tests), [Proving a test works](#proving-a-test-works) |
 | finish a change | [Updating documents](#updating-documents) |
-| edit `seeds/`, a migration or frontend class syntax | [Traps in this repo](#traps-in-this-repo) |
+| edit `seeds/`, a call in `cli/` that sends data, a migration or frontend class syntax | [Traps in this repo](#traps-in-this-repo) |
 | design a layout or background image | [Screen sizes](#screen-sizes) |
 
 ## Splitting pull requests
@@ -132,7 +132,7 @@ It happens only when the output is larger than the pipe buffer (about 64 KiB) or
 
 Run only the tests related to your change locally; the cloud checks on the pull request run everything.
 
-- To find the related tests, search the whole tree for the names of the files you changed, and run everything that search finds. Do not pick by hand. Run a new test together with the affected tests of the same suite.
+- To find the related tests, search the whole tree for the names of the files you changed, and run everything that search finds. Do not pick by hand. Run a new test together with the affected tests of the same suite. Leave tests that need a running station, such as those in `conformance/` and `e2e_test/`, to the cloud checks.
 - Report the denominator: how many tests ran, how many failed, how many the suite has. Confirm that the tests covering your change are in the list. A mistyped test name is reported as a pass.
 - Run from the suite's own folder with the tool versions it locks.
 - Do not write or run tests that use up the CPU or memory on purpose. The local core limit is described in [README.md](README.md), 〈本機測試的核心上限〉.
@@ -160,7 +160,13 @@ Run only the tests related to your change locally; the cloud checks on the pull 
 2. In `server/ocserverd`, run `go test -run TestDocumentSeedContent`.
 3. In the repo root, run `bash bin/run-checks.sh test-system-interaction-examples`.
 
-For `seeds/task_manual_*.md`, the character count is also written in tests. Take the old count from `TestDocumentSeedContent` (`wc -m` on the file can give a different number), search for it with `git grep -n <old count> -- server/`, update every hit at once, then run the tests whose names contain `TaskManual`, `DocSizes` or `DocumentSeed`. The content hash in the tests changes too; see "seed" in [server/AGENTS.md](../../server/AGENTS.md).
+Other tests pin the length and content hash of seed files too; those for `system_interaction.md` are in `api_bootdocs_test.go`. To find them, see "seed" in [server/AGENTS.md](../../server/AGENTS.md) §4.
+
+For `seeds/task_manual_*.md`, the character count is also written in tests. Take the old count from `TestDocumentSeedContent` (`wc -m` on the file can give a different number), search for it with `git grep -n <old count> -- server/`, update every hit at once, then run the tests whose names contain `TaskManual`, `DocSizes` or `DocumentSeed`.
+
+### Calls in `cli/` that send data
+
+`cli/uplinks.json` records the exact code line of every call that sends data to the server. When you add, remove or edit such a line, update its entry and run `bash bin/run-checks.sh lint-uplink-contract` in the repo root.
 
 ### Unmerged migrations
 
