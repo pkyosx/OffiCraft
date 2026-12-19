@@ -130,9 +130,9 @@ It happens only when the output is larger than the pipe buffer (about 64 KiB) or
 
 ## Running tests
 
-Run only the tests related to your change locally; the cloud checks on the pull request run the rest. The exception is the live-agent end-to-end specs (`*.live-agent.spec.js`) and `e2e_test/seven_gate/`: the cloud does not run them, because they can start real agents that use paid quota. If your change affects them, say so in the pull request.
+Run only the tests related to your change locally; the cloud checks on the pull request run the rest. The cloud does not run these parts of `e2e_test/`: the live-agent specs (`*.live-agent.spec.js`), the `seven_gate/` gate itself, and the scripts marked `DESTRUCTIVE` at the top. They can use paid quota or wipe the OffiCraft installation on the machine, so do not run them without the owner's approval. If your change affects them, say so in the pull request.
 
-- To find the related tests, search the whole tree for the names of the files you changed, and run everything that search finds. Do not pick by hand. Run a new test together with the affected tests of the same suite. Leave `conformance/` and `e2e_test/` to the cloud checks, unless you change a test there.
+- To find the related tests, search the whole tree for the names of the files you changed, and run everything that search finds. Do not pick by hand. Run a new test together with the affected tests of the same suite. Leave `conformance/` and `e2e_test/` to the cloud checks. If you change a test in `conformance/`, run `conformance/run.sh --target go`.
 - Report the denominator: how many tests ran, how many failed, how many the suite has. Confirm that the tests covering your change are in the list. `go test -run` with a mistyped test name is reported as a pass.
 - Run from the suite's own folder with the tool versions it locks.
 - Do not write or run tests that use up the CPU or memory on purpose. The local core limit is described in [README.md](README.md), 〈本機測試的核心上限〉.
@@ -162,7 +162,7 @@ Run only the tests related to your change locally; the cloud checks on the pull 
 
 Other tests pin the length and content hash of seed files too; those for `system_interaction.md` are in `api_bootdocs_test.go`. To find them, see "seed" in [server/AGENTS.md](../../server/AGENTS.md) §4.
 
-For `seeds/task_manual_*.md`, the character count is also written in tests. Take the old count from `TestDocumentSeedContent` (`wc -m` on the file can give a different number), search for it with `git grep -nw <old count> -- server/ conformance/`, update every hit and the content hash beside it at once, then run the tests whose names contain `TaskManual`, `DocSizes` or `DocumentSeed`.
+For `seeds/task_manual_*.md`, the character count is also written in tests. Take the old count from `TestDocumentSeedContent` (`wc -m` on the file can give a different number), search for it with `git grep -nw <old count> -- server/ conformance/`, do the same for the old content hash, update every hit at once, then run the tests whose names contain `TaskManual`, `DocSizes` or `DocumentSeed`.
 
 ### Calls in `cli/` that send data
 
