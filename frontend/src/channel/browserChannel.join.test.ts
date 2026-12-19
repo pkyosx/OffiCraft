@@ -342,6 +342,7 @@ describe("a click on a download link while the worker carries this page", () => 
   const FILE = "/api/chat/attachment/at-1?oc_auth=worker";
   let saved: { href: string | null; download: string }[];
   let leftToBrowser: boolean[];
+  let tab: Tab;
   const noteDefault = (e: Event) => {
     leftToBrowser.push(!e.defaultPrevented);
     e.preventDefault(); // jsdom cannot navigate
@@ -356,14 +357,17 @@ describe("a click on a download link while the worker carries this page", () => 
     });
     document.addEventListener("click", noteDefault);
   });
-  afterEach(() => {
+  afterEach(async () => {
+    // installAutoJoin starts a join nobody awaits; its answer must not arrive
+    // after the simulated browser is gone.
+    await tab.joinThisBrowser();
     document.removeEventListener("click", noteDefault);
     document.body.replaceChildren();
     vi.restoreAllMocks();
   });
 
   async function clickDownload(modifiers: Record<string, boolean>) {
-    const tab: Tab = await import("./browserChannel");
+    tab = await import("./browserChannel");
     tab.installAutoJoin();
     const a = document.createElement("a");
     a.href = FILE;
