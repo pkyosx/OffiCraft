@@ -14,6 +14,15 @@
 #     officraft server loads; ENABLE_CLAUDEAI_MCP_SERVERS=false is a second lock
 #     on the claude.ai connectors. It is not CLAUDE_*-named, so the warden's
 #     launch-line purge keeps it.
+#     The same launch also gets --disallowedTools Artifact. Artifact is a
+#     built-in tool, not MCP, so neither lock above reaches it, and it
+#     publishes to claude.ai, outside the isolated station (Codex has no such
+#     tool). Only an interactive session lists Artifact; `claude -p` never
+#     does, so -p cannot show whether it is off.
+#     Other calls through the wrapper (--version, auth, the warden's probes)
+#     start no session with tools, so they pass through untouched.
+#     sg_connectors_claude_check runs the wrapper against a stub claude before
+#     anything is spent.
 #   * codex: CODEX_HOME is a per-run home whose config.toml says
 #     features.apps=false, and turns off what reaches the model as skills:
 #     plugins (features.plugins / remote_plugin — logged in, Codex syncs the
@@ -48,7 +57,7 @@ sg_connectors_setup() {
     cat > "$wrap" <<EOF || return 1
 #!/bin/sh
 for a in "\$@"; do
-  case "\$a" in --mcp-config|--mcp-config=*) exec '$claude_bin' "\$@" --strict-mcp-config ;; esac
+  case "\$a" in --mcp-config|--mcp-config=*) exec '$claude_bin' "\$@" --disallowedTools Artifact --strict-mcp-config ;; esac
 done
 exec '$claude_bin' "\$@"
 EOF
@@ -83,6 +92,61 @@ PY
     SG_AGENT_CODEX_HOME="$home"
   fi
   return 0
+}
+
+# sg_connectors_claude_check WRAPPER
+#   Runs a copy of WRAPPER whose claude is a stub that prints its argv, with a
+#   member argv shaped like the warden's launch (cli/ocwarden/spawn.go
+#   buildLaunchCommandWithEnv). Prints "ok" or what is missing; rc 1 unless
+#   the stub gets that argv intact plus --strict-mcp-config and a
+#   --disallowedTools list naming Artifact. The real claude is never run.
+sg_connectors_claude_check() {
+  local wrap="${1:?}"
+  python3 - "$wrap" <<'PY'
+import os, re, subprocess, sys, tempfile
+wrap = sys.argv[1]
+try:
+    text = open(wrap).read()
+except OSError as e:
+    print("cannot read %s: %s" % (wrap, e)); sys.exit(1)
+targets = set(re.findall(r"exec '([^']*)'", text))
+if len(targets) != 1:
+    print("the wrapper does not exec exactly one claude (%s)" % (sorted(targets) or "none")); sys.exit(1)
+real = targets.pop()
+member = ["--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion",
+          "--mcp-config", "/w/officraft-mcp.json", "--effort", "medium",
+          "--append-system-prompt-file", "/w/system.md", "--model", "m",
+          "--settings", '{"statusLine":{}}']
+with tempfile.TemporaryDirectory() as d:
+    stub, copy = os.path.join(d, "claude"), os.path.join(d, "wrapper")
+    with open(stub, "w") as f:
+        f.write('#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done\n')
+    with open(copy, "w") as f:
+        f.write(text.replace("'%s'" % real, "'%s'" % stub))
+    os.chmod(stub, 0o755); os.chmod(copy, 0o755)
+    try:
+        got = subprocess.run([copy] + member, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.DEVNULL, text=True, timeout=15).stdout.splitlines()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print("could not run the wrapper: %s" % e); sys.exit(1)
+bad = []
+if got[:len(member)] != member:
+    bad.append("the member argv is not forwarded intact")
+added = got[len(member):]
+if "--strict-mcp-config" not in added:
+    bad.append("no --strict-mcp-config")
+denied = []
+for i, a in enumerate(added):
+    if a == "--disallowedTools":
+        for b in added[i + 1:]:
+            if b.startswith("-"):
+                break
+            denied.append(b)
+if "Artifact" not in denied:
+    bad.append("no --disallowedTools Artifact")
+print("; ".join(bad) or "ok")
+sys.exit(1 if bad else 0)
+PY
 }
 
 sg_connectors_auth_sum() { # FILE -> sha256 of it, or "absent"

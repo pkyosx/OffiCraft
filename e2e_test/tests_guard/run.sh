@@ -6954,11 +6954,13 @@ fi
 # ── 31) seven_gate: the live member is not handed the owner's connectors ────
 #
 # lib/connectors.sh is what keeps a live member off the owner's Gmail / Google
-# Drive / Slack: a claude wrapper that adds --strict-mcp-config to the member
-# launch, and a per-run CODEX_HOME whose config.toml turns Codex's apps off.
+# Drive / Slack: a claude wrapper that adds --strict-mcp-config and
+# --disallowedTools Artifact to the member launch, and a per-run CODEX_HOME
+# whose config.toml turns Codex's apps off.
 # Hermetic: a fake claude echoes its argv, a fake codex answers the app-server
 # list calls, a fake $HOME holds the "owner's" auth.json. The real member view
-# was measured by hand; live.sh re-proves the codex half before every run.
+# was measured by hand; before every run live.sh re-proves the codex half and
+# runs the claude wrapper against a stub (31a).
 SG31="$SHIMDIR/sg-connectors"; mkdir -p "$SG31/run" "$SG31/home/.codex" "$SG31/real bin"
 SG31_BASH="$SG_STOCK_BASH"; [[ -x "$SG31_BASH" ]] || SG31_BASH=bash
 printf '#!/bin/sh\nfor a in "$@"; do printf "%%s\\n" "$a"; done\n' > "$SG31/real bin/claude"
@@ -6977,8 +6979,8 @@ sg_connectors_setup "$2" "$3" "$4"; printf "%s|%s|%s\n" "$?" "$SG_AGENT_CLAUDE_B
 }
 IFS='|' read -r _rc31 _cl31 _ch31 <<<"$(_sg31_setup "$SG31/run" "$SG31/real bin/claude" /usr/bin/true)"
 check "seven_gate: connectors: setup succeeds under the stock bash" "0" "$_rc31"
-check "seven_gate: connectors: the member launch (it carries --mcp-config) gets --strict-mcp-config, argv otherwise intact" \
-  "--mcp-config|/w/officraft-mcp.json|--model|m|--strict-mcp-config" \
+check "seven_gate: connectors: the member launch (it carries --mcp-config) gets --disallowedTools Artifact then --strict-mcp-config, argv otherwise intact" \
+  "--mcp-config|/w/officraft-mcp.json|--model|m|--disallowedTools|Artifact|--strict-mcp-config" \
   "$("$_cl31" --mcp-config /w/officraft-mcp.json --model m 2>/dev/null | paste -sd'|' -)"
 check "seven_gate: connectors: other claude calls (--version, auth) pass through untouched" "--version" \
   "$("$_cl31" --version 2>/dev/null | paste -sd'|' -)"
@@ -6997,6 +6999,44 @@ check "seven_gate: connectors: the codex home's auth.json is a symlink to the ow
 check "seven_gate: connectors: the codex home is private (0700)" "drwx------" "$(ls -ld "$_ch31" | cut -c1-10)"
 IFS='|' read -r _ _cl31n _ch31n <<<"$(_sg31_setup "$SG31/run-none" "" "")"
 check "seven_gate: connectors: no runtime binary → no wrapper and no codex home" "|" "$_cl31n|$_ch31n"
+
+# 31a) live.sh's pre-spend check of the claude wrapper (sg_connectors_claude_check):
+# green on the wrapper setup writes, red on a wrapper that drops either flag,
+# and it never runs the claude the wrapper points at.
+_sg31_cc() { # _sg31_cc WRAPPER -> "<rc>|<line>"
+  local out rc
+  out="$(env -i PATH=/usr/bin:/bin HOME="$SG31/home" "$SG31_BASH" -c '. "$1" || exit 9
+sg_connectors_claude_check "$2"' _ "$SG_DIR/lib/connectors.sh" "$1" 2>&1)"; rc=$?
+  printf '%s|%s\n' "$rc" "$out"
+}
+printf '#!/bin/sh\n: > "%s"\n' "$SG31/tripwire" > "$SG31/real bin/claude-trip"; chmod +x "$SG31/real bin/claude-trip"
+IFS='|' read -r _ _cl31t _ <<<"$(_sg31_setup "$SG31/run-trip" "$SG31/real bin/claude-trip" "")"
+check "seven_gate: connectors: claude check — the wrapper setup writes passes, and the real claude is never run" \
+  "0|ok|no-tripwire" "$(_sg31_cc "$_cl31t")|$([[ -e "$SG31/tripwire" ]] && echo TRIPPED || echo no-tripwire)"
+_sg31_ccmut() { # _sg31_ccmut NAME SED -> "<rc>|<line>" for a copy of the wrapper with SED applied
+  sed "$2" "$_cl31" > "$SG31/ccmut-$1"; chmod +x "$SG31/ccmut-$1"
+  if cmp -s "$_cl31" "$SG31/ccmut-$1"; then echo "unchanged"; return; fi
+  _sg31_cc "$SG31/ccmut-$1"
+}
+check "seven_gate: connectors: claude check — MUT no --disallowedTools Artifact → rc 1, says so" \
+  "1|no --disallowedTools Artifact" "$(_sg31_ccmut noartifact 's/ --disallowedTools Artifact//')"
+check "seven_gate: connectors: claude check — MUT no --strict-mcp-config → rc 1, says so" \
+  "1|no --strict-mcp-config" "$(_sg31_ccmut nostrict 's/ --strict-mcp-config//')"
+check "seven_gate: connectors: claude check — MUT the member launch not rewritten at all → rc 1, names both" \
+  "1|no --strict-mcp-config; no --disallowedTools Artifact" "$(_sg31_ccmut plain 's/ --disallowedTools Artifact --strict-mcp-config//')"
+check "seven_gate: connectors: claude check — MUT a wrapper that drops the caller's argv → rc 1, names it" \
+  "1|the member argv is not forwarded intact; no --strict-mcp-config; no --disallowedTools Artifact" "$(_sg31_ccmut dropargv '/--mcp-config/s/ "\$@"//')"
+check "seven_gate: connectors: claude check — a wrapper that is not there → rc 1" \
+  "1" "$(_sg31_cc "$SG31/no-such-wrapper" | cut -d'|' -f1)"
+# live.sh must run it, die on red, and do so before its first server call.
+_sg31_live_cc="$(grep -n 'sg_connectors_claude_check "\$SG_AGENT_CLAUDE_BIN"' "$SG_DIR/actors/live.sh" | head -1 | cut -d: -f1)"
+_sg31_live_http="$(grep -n 'sg_http ' "$SG_DIR/actors/live.sh" | grep -v '^[0-9]*:[[:space:]]*#' | head -1 | cut -d: -f1)"
+if [[ -n "$_sg31_live_cc" && -n "$_sg31_live_http" && "$_sg31_live_cc" -lt "$_sg31_live_http" ]] \
+   && sed -n "$((_sg31_live_cc + 1))p" "$SG_DIR/actors/live.sh" | grep -cE '^[[:space:]]*\|\| die ' >/dev/null; then
+  ok "seven_gate: connectors: actors/live.sh runs the claude check and dies on red, before its first server call"
+else
+  bad "seven_gate: connectors: actors/live.sh no longer runs sg_connectors_claude_check with || die before its first sg_http (check line '${_sg31_live_cc:-none}', first sg_http line '${_sg31_live_http:-none}') — a wrapper that lets Artifact through would reach a paid run"
+fi
 
 # 31b) The warden is started with both levers (a fake warden records its env).
 cp "$SG_DIR/lib/scrub.sh" "$SG31/scrub.sh"; cp "$SG_DIR/lib/warden.sh" "$SG31/warden.sh"

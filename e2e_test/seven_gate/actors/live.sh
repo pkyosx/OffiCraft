@@ -132,6 +132,10 @@ SESSION="member-$(printf '%s' "$AGENT" | tr '[:upper:]' '[:lower:]')"
 #    anything is created. ────────────────────────────────────────────────────
 sg_connectors_setup "$RUN_DIR" "$CLAUDE_BIN" "$CODEX_BIN" \
   || die "could not build the connector switch-off under $RUN_DIR — the member would be handed the owner's Gmail / Google Drive / Slack connectors."
+if [[ -n "$SG_AGENT_CLAUDE_BIN" ]]; then
+  CLAUDE_WRAP_SAYS="$(sg_connectors_claude_check "$SG_AGENT_CLAUDE_BIN")" \
+    || die "the claude wrapper $SG_AGENT_CLAUDE_BIN does not switch the member launch off ($CLAUDE_WRAP_SAYS): the member would keep the owner's MCP servers or the built-in Artifact tool, which publishes to claude.ai. Nothing has been created or spent."
+fi
 case "$(uname -s)" in Darwin) ENV_SHELL=/bin/zsh ;; *) ENV_SHELL="${SHELL:-/bin/bash}" ;; esac
 ENV_SHELL="${OC_AGENT_ENV_SHELL:-$ENV_SHELL}"
 SHELL_SAYS="$(sg_connectors_shell_check "$ENV_SHELL" "$SG_AGENT_CODEX_HOME")" \
@@ -149,7 +153,7 @@ if [[ "$RUNTIME" == codex ]]; then
     || die "codex under this run's CODEX_HOME is not clean ($CODEX_APPS): the member would be handed external tools or skills. Nothing has been created or spent."
   say "codex tools under the member's config: $CODEX_APPS"
 fi
-say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
+say "connectors off: claude=${SG_AGENT_CLAUDE_BIN:-<none>} (adds --disallowedTools Artifact --strict-mcp-config) + ENABLE_CLAUDEAI_MCP_SERVERS=false; CODEX_HOME=${SG_AGENT_CODEX_HOME:-<none>} (apps, plugins and skills off)"
 command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH — the warden spawns agents into tmux sessions."
 
 REPO_ROOT="$(cd "$SG/../.." && pwd)"
