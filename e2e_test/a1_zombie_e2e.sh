@@ -116,8 +116,8 @@ TAKEOVER_TIMEOUT="${TAKEOVER_TIMEOUT:-200}"
 # ── PINNED isolation values (PHASE 0 triple whitelist — seth-m1, kyle route A) ──
 # Primary anchor: immutable hardware UUID. Literal value captured on seth-m1;
 # do NOT parameterize — it IS the lock. (Identical to single_machine_e2e.sh.)
-SETH_M1_HW_UUID="E193559B-56B8-56E4-B84D-B624B6EB5956"
-SETH_M1_LOCALHOSTNAME="MacBook-Pro-4"                       # soft anchor (防呆)
+SETH_M1_HW_UUID_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
+SETH_M1_LOCALHOSTNAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"   # soft anchor (防呆)
 JOEY_INFRA_DIR="$HOME/.vibe-clicking/agents/joey"          # soft anchor (fleet infra present)
 
 # EXACT launchd labels (server + warden). EXACT-label kill only.

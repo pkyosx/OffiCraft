@@ -20,10 +20,10 @@ func TestValidatePushContactEmail(t *testing.T) {
 		address string
 		want    string
 	}{
-		{name: "simple public address", address: "eva@hardcoretech.link"},
-		{name: "plus tag and subdomain", address: "owner+push@alerts.hardcoretech.link"},
-		{name: "missing at sign", address: "eva.hardcoretech.link", want: "push_contact_email must be an email address like name@example.com"},
-		{name: "display name", address: "Eva <eva@hardcoretech.link>", want: "push_contact_email must be a single plain address, without a mailto: prefix or display name"},
+		{name: "simple public address", address: "eva@example.com"},
+		{name: "plus tag and subdomain", address: "owner+push@alerts.example.com"},
+		{name: "missing at sign", address: "eva.example.com", want: "push_contact_email must be an email address like name@example.com"},
+		{name: "display name", address: "Eva <eva@example.com>", want: "push_contact_email must be a single plain address, without a mailto: prefix or display name"},
 		{name: "private domain", address: "eva@studio.local", want: `push_contact_email cannot use the reserved domain "studio.local" — push gateways reject it`},
 		{name: "not a public domain", address: "eva@localhost", want: "push_contact_email must use a real public domain"},
 		{name: "too long", address: strings.Repeat("a", maxPushContactEmailLen+1), want: "push_contact_email must be at most 254 characters"},

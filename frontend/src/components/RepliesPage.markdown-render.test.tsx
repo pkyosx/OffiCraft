@@ -135,7 +135,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
   it("renders a fenced code block as <pre> inside the .doc-md body", async () => {
     __injectMockReplyCard(
       mkCard({
-        body: "跑這個：\n```\nkubectl --context arn:aws:eks:us-west-2 -n sit exec pod -- python manage.py cmd\n```",
+        body: "跑這個：\n```\ndocker compose --project-name example-app exec web python manage.py cmd\n```",
       })
     );
     const { findAllByTestId } = renderPage();
@@ -146,7 +146,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
     expect(body.classList.contains("doc-md")).toBe(true);
     const pre = body.querySelector("pre");
     expect(pre).not.toBeNull();
-    expect(pre?.querySelector("code")?.textContent).toContain("kubectl");
+    expect(pre?.querySelector("code")?.textContent).toContain("docker compose");
   });
 
   it("sanitizes a malicious card.body — no raw HTML injected", async () => {
@@ -165,7 +165,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
   // reached neither.
   it("renders card.summary markdown (bold/inline code) on a WAITING card", async () => {
     __injectMockReplyCard(
-      mkCard({ summary: "要不要合 **fms #20054**（`919fe961`）？" })
+      mkCard({ summary: "要不要合 **app #20054**（`919fe961`）？" })
     );
     const { findAllByTestId } = renderPage();
     const [card] = await findAllByTestId("waiting-card");
@@ -174,16 +174,16 @@ describe("RepliesPage markdown render (T-13af)", () => {
     const summary = card.querySelector(".reply-card__summary")!;
     // positive control — the scope really holds the summary's text
     expect(summary.textContent).toContain("要不要合");
-    expect(summary.querySelector("strong")?.textContent).toBe("fms #20054");
+    expect(summary.querySelector("strong")?.textContent).toBe("app #20054");
     expect(summary.querySelector("code")?.textContent).toBe("919fe961");
-    expect(summary.textContent).not.toContain("**fms #20054**");
+    expect(summary.textContent).not.toContain("**app #20054**");
     expect(summary.textContent).not.toContain("`919fe961`");
   });
 
   it("renders card.summary markdown (bold/inline code) on a HANDLED card", async () => {
     __injectMockReplyCard(
       mkCard({
-        summary: "要不要合 **fms #20054**（`919fe961`）？",
+        summary: "要不要合 **app #20054**（`919fe961`）？",
         status: "answered",
         answeredTs: Date.now() / 1000 - 60,
         answer: { optionIdxs: [0], text: "", attachments: [] },
@@ -197,9 +197,9 @@ describe("RepliesPage markdown render (T-13af)", () => {
     const summary = card.querySelector(".reply-card__summary")!;
     // positive control — the scope really holds the summary's text
     expect(summary.textContent).toContain("要不要合");
-    expect(summary.querySelector("strong")?.textContent).toBe("fms #20054");
+    expect(summary.querySelector("strong")?.textContent).toBe("app #20054");
     expect(summary.querySelector("code")?.textContent).toBe("919fe961");
-    expect(summary.textContent).not.toContain("**fms #20054**");
+    expect(summary.textContent).not.toContain("**app #20054**");
     expect(summary.textContent).not.toContain("`919fe961`");
   });
 

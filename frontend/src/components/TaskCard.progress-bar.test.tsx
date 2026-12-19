@@ -3,7 +3,7 @@
 // WHY THIS FILE EXISTS
 // --------------------
 // owner reported 2026-07-17「進度 2/5 原本的進度條怎麼不見了？」. The recon
-// (~/ai_workspace/dev/kyle-ad21-recon.md) REFUTED the r-55 regression
+// REFUTED the r-55 regression
 // hypothesis: the bar's JSX and its CSS have each been touched exactly once —
 // at creation (5bad214) — and r-54/r-55 render it pixel-identically. There was
 // no regression to fix.
