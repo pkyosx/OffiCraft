@@ -595,7 +595,7 @@ func TestChannelEnforceGate(t *testing.T) {
 		if code != http.StatusForbidden || body != channelRequiredBody {
 			t.Errorf("direct POST %s: want 403 %s, got %d %s", browserKeyPath, channelRequiredBody, code, body)
 		}
-		if resp, body, err := channelDo(t, js.channelClientFor(t, 0x23), "GET", loginProtectionPath, fresh); err == nil || err.Error() != `Get "https://station`+loginProtectionPath+`": remote error: tls: bad certificate` {
+		if resp, body, err := channelDo(t, js.channelClientFor(t, 0x23), "GET", loginProtectionPath, fresh); !refusedWithBadCertificate(err) {
 			t.Errorf("the key offered directly: want the channel to refuse it at the handshake, got %v %v %s", resp, err, body)
 		}
 	})

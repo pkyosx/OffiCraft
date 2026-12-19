@@ -200,6 +200,14 @@ func channelDo(t *testing.T, c *http.Client, method, path, token string) (*http.
 	return resp, string(b), nil
 }
 
+// refusedWithBadCertificate tells whether the station refused the client's key
+// with a bad-certificate alert. It reads the alert itself: net/http sometimes
+// puts words of its own in front of it, depending on where it meets the alert.
+func refusedWithBadCertificate(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Error() == "remote error: tls: bad certificate"
+}
+
 // channelCall sends one request through the channel and fails the test when
 // the channel itself cannot carry it.
 func channelCall(t *testing.T, c *http.Client, method, path, token, body string) (int, string) {
