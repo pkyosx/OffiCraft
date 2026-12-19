@@ -132,7 +132,7 @@ It happens only when the output is larger than the pipe buffer (about 64 KiB) or
 
 Run only the tests related to your change locally; the cloud checks on the pull request run the rest. The cloud does not run these parts of `e2e_test/`: the live-agent specs (`*.live-agent.spec.js`), the `seven_gate/` gate itself, and the scripts marked `DESTRUCTIVE` at the top. They can use paid quota or wipe the OffiCraft installation on the machine, so do not run them without the owner's approval. If your change affects them, say so in the pull request.
 
-- To find the related tests, search the whole tree for the names of the files you changed, and run everything that search finds. Do not pick by hand. Run a new test together with the affected tests of the same suite. Leave `conformance/` and `e2e_test/` to the cloud checks. If you change a test in `conformance/`, run `conformance/run.sh --target go`.
+- To find the related tests, search the whole tree for the names of the files you changed, and run everything that search finds. Do not pick by hand. Run a new test together with the affected tests of the same suite. Leave `conformance/` and `e2e_test/` to the cloud checks. If you change a test in `conformance/`, run `bash bin/run-checks.sh test-conformance`, which rebuilds the embedded files first.
 - Report the denominator: how many tests ran, how many failed, how many the suite has. Confirm that the tests covering your change are in the list. `go test -run` with a mistyped test name is reported as a pass.
 - Run from the suite's own folder with the tool versions it locks.
 - Do not write or run tests that use up the CPU or memory on purpose. The local core limit is described in [README.md](README.md), 〈本機測試的核心上限〉.
