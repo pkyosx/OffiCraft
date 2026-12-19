@@ -245,7 +245,7 @@ describe("RepliesPage markdown render (T-13af)", () => {
       mkCard({ id: "rc-owner", from: "owner", body: "[自己的.md](/api/chat/attachment/att-eeeeeeeeeee1)" }),
     );
     __injectMockReplyCard(
-      mkCard({ id: "rc-gone", from: "m-0a1b2c3d4e5f", body: "[交接.md](/api/chat/attachment/att-eeeeeeeeeee2)" }),
+      mkCard({ id: "rc-gone", from: "m-aaaaaaaaaaaa", body: "[交接.md](/api/chat/attachment/att-eeeeeeeeeee2)" }),
     );
     const overlay = () => document.body.querySelector<HTMLElement>(".md-preview[role=dialog]");
     try {

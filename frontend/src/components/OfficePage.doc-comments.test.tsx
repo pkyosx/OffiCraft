@@ -52,7 +52,7 @@ describe("OfficePage — comments on a chat attachment", () => {
   });
 
   it("names the reason once the roster has loaded without the sender", async () => {
-    const goneId = "m-0a1b2c3d4e5f";
+    const goneId = "m-aaaaaaaaaaaa";
     __injectMockChat({
       id: "m-gone-doc",
       from: goneId,
