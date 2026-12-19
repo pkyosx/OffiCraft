@@ -82,8 +82,7 @@ export async function keepJoin(worker: ServiceWorker, publicSpki: Uint8Array, re
     joinedAt: Date.now(),
   };
   await commitJoinInWorker(rec, (m) => ask(worker, m, 15_000));
-  // The worker caches "not joined"; make it read the new record and pin before
-  // anything holds the token.
+  // Have the worker load the new record and pin before anything holds the token.
   await ask(worker, { type: "reload-key" }, 15_000).catch(() => undefined);
   setToken(res.token);
 }
