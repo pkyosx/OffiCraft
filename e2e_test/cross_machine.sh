@@ -116,8 +116,8 @@
 #
 #   PUBLIC_HOST has no default, and BOTH acks are required BEFORE anything is
 #   destroyed, so this line is the whole invocation: pasting it runs the
-#   preflight, and the preflight either proceeds on a host that qualifies or refuses one that does not — it never
-#   half-runs. It used to list OC_CROSS_MACHINE_YES alone, which passed the one
+#   preflight, and the preflight either proceeds on a host that qualifies or
+#   refuses one that does not — it never half-runs. It used to list OC_CROSS_MACHINE_YES alone, which passed the one
 #   gate that stood before STAGE 1 and got refused at STAGE 3, AFTER the server
 #   root had already been deleted (T-e1dd).
 #

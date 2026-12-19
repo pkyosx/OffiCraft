@@ -29,7 +29,6 @@ import type { ReplyCard } from "../../src/api/adapter";
 // Long enough to overflow at DESKTOP width too, not just on a phone. A title
 // that only bursts the row at 390px would leave the 1040px case asserting
 // nothing — and ticket titles do run this long.
-// with its own tail restored).
 const LONG_TITLE =
   "[DEMO-101] 2026 年度植栽評估：review Google Drive 上的 PLAN 文件 + 產出植物照護清冊與採購計畫" +
   "，並對照去年度的澆水紀錄表逐項確認更換狀態、補齊照片，最後彙整成給管理員的單一交付包";
