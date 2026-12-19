@@ -592,6 +592,28 @@ describe("the worker makes this browser's key and keeps it", () => {
     expect(await described(await sw.request("/api/tasks"))).toEqual({ status: 200, channel: "1", body: "through the channel: /api/tasks" });
   });
 
+  it("a page reloaded right after its join was committed, before it asked for the key reload: its requests go through the channel", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    expect(await described(await sw.request("/api/tasks"))).toEqual({ status: 200, channel: null, body: "sent directly" });
+    const publicSpki = await generated(sw);
+    expect(await sw.message({ type: "commit-join", record: { ...RECORD, publicSpki } })).toEqual({ ok: true });
+
+    expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
+    expect(await described(await sw.request("/api/tasks"))).toEqual({ status: 200, channel: "1", body: "through the channel: /api/tasks" });
+  });
+
+  it("a request arriving while the join is being committed does not leave the worker at not joined", async () => {
+    const sw = loadWorker({ stored: safariTab() });
+    const publicSpki = await generated(sw);
+    const committed = sw.message({ type: "commit-join", record: { ...RECORD, publicSpki } });
+    const during = sw.request("/api/tasks");
+    expect(await committed).toEqual({ ok: true });
+    await during;
+
+    expect(await probe(sw)).toEqual({ joined: true, layer_ready: true, channel: "ok", record_error: null });
+    expect(await described(await sw.request("/api/tasks"))).toEqual({ status: 200, channel: "1", body: "through the channel: /api/tasks" });
+  });
+
   it("a join for a public key this worker made no key for: refused, nothing written", async () => {
     const sw = loadWorker({ stored: safariTab() });
     expect(await sw.message({ type: "commit-join", record: RECORD })).toEqual(NO_KEY_FOR_JOIN);

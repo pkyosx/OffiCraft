@@ -669,6 +669,10 @@ self.addEventListener("message", (event) => {
         return { ok: true, publicSpki: await generateKey() };
       case "commit-join":
         await commitJoin(d.record);
+        // The page may be gone before it sends reload-key; a "not joined" kept
+        // from before would then block the console on every later load.
+        layerPromise = null;
+        layerReady = false;
         return { ok: true };
       case "password-join": {
         // Password join (OPAQUE) runs in the Go client: only OPAQUE messages and
