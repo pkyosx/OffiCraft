@@ -18,6 +18,13 @@ More videos on YouTube:
 
 ---
 
+## Before you install
+
+- **Members act without asking you each time.** Members run commands, change files, and use the network with the same access as your user account on that computer. Claude Code and Codex do not ask you to confirm each action. Members are told to open a reply card before important decisions, but they can make mistakes, and a web page, email, or message they read may contain text written to mislead them. Install OffiCraft on a computer or user account that holds only what you are willing to let members reach.
+- **Members use your own Claude or ChatGPT account.** Members can keep working while you are away, and their usage counts toward your plan's limits. If you use an API key, you pay for what they use.
+- **You are responsible for following your AI provider's terms.** Read the terms from [Anthropic](https://code.claude.com/docs/en/legal-and-compliance) and [OpenAI](https://openai.com/policies/). Those terms can change, and a provider can limit or suspend an account.
+- **OffiCraft is an independent project.** It is not made by, endorsed by, or affiliated with Anthropic or OpenAI.
+
 ## Installing
 
 ### System requirements
