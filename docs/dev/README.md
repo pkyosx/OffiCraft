@@ -1,6 +1,6 @@
 # 開發指南
 
-一般使用者請看 [docs/guide/](../guide/)（產品說明，也是控制台「設定 › 使用說明」的來源）；這裡是給改 code 的人。repo-wide 憲章與 land 紀律的權威在根目錄 [AGENTS.md](../../AGENTS.md)，各域（`server/` `cli/` `frontend/` `conformance/` `e2e_test/`）另有自己的 `AGENTS.md`，本文不重複，只給地圖與跑法。
+一般使用者請看 [docs/guide/](../guide/)（產品說明，也是控制台「設定 › 使用說明」的來源）；這裡是給改 code 的人。repo-wide 憲章與 land 紀律的權威在根目錄 [AGENTS.md](../../AGENTS.md)，各域（`server/` `cli/` `frontend/` `conformance/` `e2e_test/`）另有自己的 `AGENTS.md`，本文不重複，只給地圖與跑法。拆 PR、寫程式、寫測試與 repo 專屬陷阱的規則在 [development-rules.md](development-rules.md)（英文）。
 
 ## 技術棧
 
