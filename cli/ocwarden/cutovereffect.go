@@ -15,6 +15,7 @@ package main
 
 import (
 	"errors"
+	"shared"
 	"strconv"
 	"strings"
 	"time"
@@ -118,7 +119,7 @@ func tmuxMemberSessionCount(run func(string, ...string) (string, error), socket 
 	}
 	n := 0
 	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(line), memberSessionPrefix) {
+		if strings.HasPrefix(strings.TrimSpace(line), shared.MemberSessionPrefix) {
 			n++
 		}
 	}

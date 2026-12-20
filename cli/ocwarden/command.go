@@ -8,30 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"shared"
 	"strings"
 	"time"
 )
 
 const (
 	commandTopic = "warden-command"
-	rpcStart     = "start"
-	rpcStop      = "stop"
-	rpcUninstall = "uninstall"
-	// Older wardens refuse a newer verb as unknown-rpc (logged + skipped, reader
-	// loop unharmed), so new verbs are safe to send fleet-wide.
-	rpcUpdate = "update"
-	// renew CARRIES NO CREDENTIAL (owner ruling rc-0572eaeb0f4d, option A): the
-	// station only says GO; the existing renewal path in renewapply.go does the rest.
-	// Not redundant with credential exp: a credential signed by a retired key is
-	// worthless at any age, and no clock can see that.
-	rpcRenew = "renew"
-	// Legacy alias only. worker_start is retired outright: a spawn
-	// can wait for the fleet to converge, a kill must not.
-	rpcWorkerStop = "worker_stop"
 
-	// The server's fold (api_monitoring.go stopNoopReasonPrefix) matches the
-	// "no_such_session" prefix — cross-module contract, do NOT drift the prefix.
-	stopNoopReason = "no_such_session: stop was a no-op (no session, no member process on this warden)"
+	stopNoopReason = shared.StopNoopReasonPrefix + ": stop was a no-op (no session, no member process on this warden)"
 
 	// The server re-clamps to the same cap.
 	commandResultLogMax = 4096
@@ -67,7 +52,7 @@ func parseCommandFrame(payload []byte) (*Command, error) {
 		return nil, fmt.Errorf("command: malformed data body: %w", err)
 	}
 	switch body.RPC {
-	case rpcStart, rpcStop, rpcUninstall, rpcUpdate, rpcRenew, rpcWorkerStop,
+	case shared.WardenVerbStart, shared.WardenVerbStop, shared.WardenVerbUninstall, shared.WardenVerbUpdate, shared.WardenVerbRenew, shared.WardenVerbWorkerStop,
 		rpcLoginStart, rpcLoginCode, rpcLoginCancel, rpcRuntimeUpgrade:
 	default:
 		return nil, fmt.Errorf("command: unknown or missing rpc %q", body.RPC)
@@ -150,7 +135,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 		return nil
 	}
 	switch cmd.RPC {
-	case rpcStart:
+	case shared.WardenVerbStart:
 		params, err := startParamsFromArgs(cmd.Args)
 		if err != nil {
 			return err
@@ -165,7 +150,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 			}
 			receiptErr := deps.report(CommandResult{
 				MemberID: params.MemberID,
-				RPC:      rpcStart,
+				RPC:      shared.WardenVerbStart,
 				OK:       out.OK,
 				Reason:   text,
 				Log:      text,
@@ -184,7 +169,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 			}
 		}
 		return nil
-	case rpcWorkerStop:
+	case shared.WardenVerbWorkerStop:
 		session, err := workerStopSessionFromArgs(cmd.Args)
 		if err != nil {
 			return err
@@ -208,7 +193,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 		// Keyed on worker_id so an old server's fold keeps working.
 		receiptErr := deps.report(CommandResult{
 			WorkerID: workerID,
-			RPC:      rpcWorkerStop,
+			RPC:      shared.WardenVerbWorkerStop,
 			OK:       ok,
 			Reason:   receiptReason,
 			Log:      fmt.Sprintf("session=%s: %s", session, stopReason),
@@ -221,13 +206,13 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 				session, errReceiptUndelivered, receiptErr)
 		}
 		return nil
-	case rpcUpdate:
+	case shared.WardenVerbUpdate:
 		if deps.Update == nil {
 			return fmt.Errorf("command: update refused: self-update kick seam not wired")
 		}
 		deps.Update()
 		return nil
-	case rpcRenew:
+	case shared.WardenVerbRenew:
 		if deps.Renew == nil {
 			return fmt.Errorf("command: renew refused: credential-renewal seam not wired")
 		}
@@ -237,7 +222,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 		return dispatchLogin(cmd, deps.Login)
 	case rpcRuntimeUpgrade:
 		return dispatchUpgrade(cmd, deps.Upgrade)
-	case rpcStop:
+	case shared.WardenVerbStop:
 		session, err := stopSessionFromArgs(cmd.Args)
 		if err != nil {
 			return err
@@ -261,7 +246,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 			}
 			receiptErr := deps.report(CommandResult{
 				MemberID: memberID,
-				RPC:      rpcStop,
+				RPC:      shared.WardenVerbStop,
 				OK:       ok,
 				Reason:   receiptReason,
 				Log:      fmt.Sprintf("session=%s: %s", session, reason),
@@ -272,7 +257,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 			}
 		}
 		return nil
-	case rpcUninstall:
+	case shared.WardenVerbUninstall:
 		memberID, _ := argString(cmd.Args, "member_id")
 		// Stop the agent first: a doomed machine must not leave a live agent orphaned.
 		if deps.Stop != nil {
@@ -295,7 +280,7 @@ func dispatchCommand(cmd *Command, deps CommandDeps) error {
 		// undelivered → stay alive so the server's reconcile can re-issue the uninstall.
 		reportErr := deps.report(CommandResult{
 			MemberID: memberID,
-			RPC:      rpcUninstall,
+			RPC:      shared.WardenVerbUninstall,
 			OK:       ok,
 			Reason:   reason,
 			Log:      log,
@@ -380,7 +365,7 @@ func stopSessionFromArgs(args map[string]any) (string, error) {
 		return s, nil
 	}
 	if id, ok := argString(args, "member_id"); ok && id != "" {
-		return memberSessionName(id), nil
+		return shared.MemberSessionName(id), nil
 	}
 	return "", fmt.Errorf("command: stop missing target (need session_name/session_id/member_id)")
 }

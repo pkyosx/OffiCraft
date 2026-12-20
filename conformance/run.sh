@@ -17,6 +17,10 @@
 # self-contained because the lifecycles differ (temp config/db here vs repo
 # oc.toml + var/data there).
 set -euo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/.." && pwd)"

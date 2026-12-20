@@ -7,6 +7,10 @@
 # OC_CHANNEL_WASM=skip builds the console without it (push still works; a joined
 # browser then gets the "channel client did not start" page).
 set -euo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="$HERE/public/channel"
 if [[ "${OC_CHANNEL_WASM:-}" == "skip" ]]; then

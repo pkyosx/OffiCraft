@@ -26,6 +26,10 @@
 # nothing about any spec having run, because none did. Spec-level acceptance for
 # a change here is the `macos-e2e` job on the PR and its log.
 set -uo pipefail
+# Build each Go module from its own go.mod, never through the root go.work:
+# in workspace mode Go picks dependency versions across all listed modules,
+# which can differ from what this module's go.mod names (go.work is for editors).
+export GOWORK=off
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # T-45/B: member e2e uses the Playwright path, not cmux browser discovery.  The

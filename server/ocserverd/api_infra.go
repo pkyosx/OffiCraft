@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"shared"
 	"strings"
 	"time"
 )
@@ -32,11 +33,6 @@ const (
 	sseDetachReasonPeerClosed      = "peer-closed"
 	sseDetachReasonWriteFailed     = "write-failed"
 	sseDetachReasonStationShutdown = "station-shutdown"
-
-	// Must equal stationSHAHeader in cli/ocagent/listen.go (the modules cannot
-	// import each other). A mismatch fails silently: the client's Header.Get
-	// returns "" and its connection line just omits the sha.
-	sseStationSHAHeader = "X-Officraft-Station-Sha"
 )
 
 // markStationShutdown must run before the server cancels request contexts or
@@ -193,7 +189,7 @@ func (s *apiServer) HandleEventsApiEventsGet(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("X-Accel-Buffering", "no")
 	// Sent on the stream rather than via a separate probe: a changeover reconnects
 	// the whole fleet within seconds. Same value /api/version reports as git_sha.
-	w.Header().Set(sseStationSHAHeader, s.processSHA)
+	w.Header().Set(shared.StationSHAHeader, s.processSHA)
 	w.WriteHeader(http.StatusOK)
 	armWriteDeadline()
 	if _, err := w.Write([]byte(": connected\n\n")); err != nil {

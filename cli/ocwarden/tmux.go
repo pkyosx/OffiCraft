@@ -2,18 +2,6 @@ package main
 
 import "strings"
 
-const (
-	// Must match defaultTmuxSocket in cli/ocagent/listen.go;
-	// bin/listen-notice-mirror-guard.py holds the two copies equal.
-	tmuxSocket = "officraft"
-	// kill.go's isMemberSession guard matches this prefix.
-	memberSessionPrefix = "member-"
-)
-
-func memberSessionName(memberID string) string {
-	return memberSessionPrefix + strings.ToLower(memberID)
-}
-
 func tmuxClassifyAbsent(errText string) bool {
 	s := strings.ToLower(errText)
 	return strings.Contains(s, "no server running") ||

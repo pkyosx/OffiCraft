@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"shared"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,16 +70,16 @@ func defaultReconcileConfig() reconcileConfig {
 // Warden command verbs. STOP is the single ROBUST stop — the warden self-escalates the kill.
 const (
 	reconcileCmdNone      = "none"
-	reconcileCmdStart     = "start"
-	reconcileCmdStop      = "stop"
-	reconcileCmdUninstall = "uninstall"
+	reconcileCmdStart     = shared.WardenVerbStart
+	reconcileCmdStop      = shared.WardenVerbStop
+	reconcileCmdUninstall = shared.WardenVerbUninstall
 	// reconcileCmdUpdate is NOT a reconcile decision: the owner's one-shot self-update verb,
 	// dispatched from POST /api/machines/{id}/upgrade (spec/sse.md §7).
-	reconcileCmdUpdate = "update"
+	reconcileCmdUpdate = shared.WardenVerbUpdate
 	// reconcileCmdRenew is NOT a reconcile decision: it tells ONE machine to renew its credential.
 	// 🔴 Its args are member_id-only (wardenTargetArgs) by owner ruling A — never put a credential
 	// in them.
-	reconcileCmdRenew = "renew"
+	reconcileCmdRenew = shared.WardenVerbRenew
 )
 
 const (

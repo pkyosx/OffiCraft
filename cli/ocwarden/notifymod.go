@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"shared"
 	"strconv"
 	"strings"
 	"time"
@@ -35,10 +36,6 @@ const (
 	notifyModDisabledMarker = ".officraft-mod-disabled"
 	notifyModBootedMarker   = ".officraft-mod-booted"
 	notifyModAckFile        = ".officraft-listen-ack"
-
-	// Read by the listener from its environment (cli/ocagent/listen.go's
-	// listenAckFileEnv); bin/listen-notice-mirror-guard.py holds the two equal.
-	listenAckFileEnv = "OC_LISTEN_ACK_FILE"
 
 	notifyModMinClaudeVersion = "2.1.287"
 )
@@ -83,7 +80,7 @@ func buildNotifyModConfig(workdir, bootPrompt string) string {
 		Listener: notifyModListener{
 			Argv: []string{filepath.Join(workdir, "ocagent"), "listen", "--deliver-mod"},
 			Cwd:  workdir,
-			Env:  map[string]string{listenAckEnv: "1", listenAckFileEnv: ackFile},
+			Env:  map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: ackFile},
 		},
 	})
 	return string(b) + "\n"

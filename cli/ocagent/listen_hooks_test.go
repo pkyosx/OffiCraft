@@ -630,7 +630,7 @@ func TestMaybeRecycle(t *testing.T) {
 }
 
 // TestSay is deliberately not written. Both hooks' `say` is a single
-// fmt.Fprintf that prefixes agentLinePrefix; the only assertion the rules
+// fmt.Fprintf that prefixes shared.AgentLinePrefix; the only assertion the rules
 // permit restates that one line, and the prefix it guards is already pinned
 // verbatim by every wake/maybeWindDown/maybeRecycle expectation above.
 func TestSay(t *testing.T) {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"shared"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -15,8 +16,6 @@ import (
 // a child of the member's own Claude Code notification mod (cli/ocwarden/mod),
 // which submits each payload as a prompt and answers the ack gate
 // (--deliver-mod, listen_mod.go).
-
-const listenCodexFlag = "deliver-codex"
 
 // Owner ruling rc-62ede5d63772: anything bigger reaches the member as an id-only
 // notice. It counts the bytes actually delivered, header included.
@@ -34,14 +33,14 @@ func cmdListen(argv []string, cfg Config, env func(string) string, out, errOut i
 	once := fs.Bool("once", false, "do a single connect then return (test/diagnostic hook)")
 	deliverMod := fs.Bool("deliver-mod", false,
 		"run under the member's notification mod: print one JSON frame per line on stdout "+
-			"(submit payloads and batch markers), diagnostics on stderr, acks read from "+listenAckFileEnv)
-	deliverCodex := fs.Bool(listenCodexFlag, false, "print each complete notice as one JSON frame for the Codex sidecar")
+			"(submit payloads and batch markers), diagnostics on stderr, acks read from "+shared.ListenAckFileEnv)
+	deliverCodex := fs.Bool(shared.ListenCodexFlag, false, "print each complete notice as one JSON frame for the Codex sidecar")
 	if err := fs.Parse(argv); err != nil {
 		return 2
 	}
 	if *deliverCodex {
-		if *deliverMod || env(listenAckEnv) != "1" {
-			fmt.Fprint(errOut, agentLinePrefix+"listen: --deliver-codex requires OC_LISTEN_ACK=1 and cannot be combined with other delivery routes\n")
+		if *deliverMod || env(shared.ListenAckEnv) != "1" {
+			fmt.Fprint(errOut, shared.AgentLinePrefix+"listen: --deliver-codex requires OC_LISTEN_ACK=1 and cannot be combined with other delivery routes\n")
 			return 2
 		}
 		return start(cfg, env, *once, &codexFrameWriter{out: out})
@@ -53,16 +52,16 @@ func cmdListen(argv []string, cfg Config, env func(string) string, out, errOut i
 		// 🔴 Refuse, do not degrade: without OC_SESSION makeSessionProbe returns
 		// nil, so this listener could never self-exit and would hold the SSE —
 		// i.e. keep a vanished member "online" — forever, saying nothing.
-		fmt.Fprint(errOut, agentLinePrefix+"listen: --deliver-mod needs OC_SESSION "+
+		fmt.Fprint(errOut, shared.AgentLinePrefix+"listen: --deliver-mod needs OC_SESSION "+
 			"(the session to deliver into, and the session this listener must die with); "+
 			"refusing to start.\n")
 		return 2
 	}
 	// Without the ack channel a submit the session refused would still be
 	// marked read on the station.
-	if env(listenAckEnv) != "1" || strings.TrimSpace(env(listenAckFileEnv)) == "" {
-		fmt.Fprint(errOut, agentLinePrefix+"listen: --deliver-mod needs "+listenAckEnv+"=1 and "+
-			listenAckFileEnv+" (the file the mod answers each batch in); refusing to start.\n")
+	if env(shared.ListenAckEnv) != "1" || strings.TrimSpace(env(shared.ListenAckFileEnv)) == "" {
+		fmt.Fprint(errOut, shared.AgentLinePrefix+"listen: --deliver-mod needs "+shared.ListenAckEnv+"=1 and "+
+			shared.ListenAckFileEnv+" (the file the mod answers each batch in); refusing to start.\n")
 		return 2
 	}
 	w := newModWriter(out, errOut)
@@ -130,9 +129,9 @@ func oversizedEventNotice(event string) string {
 
 func fullReadToolFor(header string) string {
 	switch {
-	case strings.HasPrefix(header, agentLinePrefix+"reply-card "):
+	case strings.HasPrefix(header, shared.AgentLinePrefix+"reply-card "):
 		return replyCardFullReadTool
-	case strings.HasPrefix(header, agentLinePrefix+"task "):
+	case strings.HasPrefix(header, shared.AgentLinePrefix+"task "):
 		return "get_task"
 	default:
 		return chatFullReadTool
@@ -204,7 +203,7 @@ func (q *deliveryQueue) Write(p []byte) (int, error) {
 			q.queued = append(q.queued, deliveryItem{batch: token})
 		} else if q.filter.shouldForward(line) {
 			q.queued = append(q.queued, deliveryItem{line: line})
-			if strings.HasPrefix(line, agentLinePrefix+"listen:") {
+			if strings.HasPrefix(line, shared.AgentLinePrefix+shared.ListenNoticeHead) {
 				diagLines = append(diagLines, line)
 			}
 		} else {
@@ -231,7 +230,7 @@ func (q *deliveryQueue) Write(p []byte) (int, error) {
 // The listener stamps the line with a trailing `[ts=…]`, so the token is the
 // first field after the head (same parse as codex_session.go's).
 func batchMarkerToken(line string) (string, bool) {
-	rest, ok := strings.CutPrefix(line, agentLinePrefix+noticeBatch+" ")
+	rest, ok := strings.CutPrefix(line, shared.AgentLinePrefix+shared.NoticeBatch+" ")
 	if !ok {
 		return "", false
 	}
@@ -275,7 +274,7 @@ func (q *deliveryQueue) drain(payload func(string), batch func(string)) {
 func (q *deliveryQueue) note(format string, args ...any) {
 	q.diagMu.Lock()
 	defer q.diagMu.Unlock()
-	fmt.Fprintf(q.diag, agentLinePrefix+format, args...)
+	fmt.Fprintf(q.diag, shared.AgentLinePrefix+format, args...)
 }
 
 func takeLine(buf *bytes.Buffer) (string, bool) {
@@ -309,12 +308,12 @@ func (f *bootConnectFilter) shouldForward(line string) bool {
 	if !forwardToMember(line) {
 		return false
 	}
-	if strings.HasPrefix(line, agentLinePrefix+noticeConnected) && !f.firstConnectSettled {
+	if strings.HasPrefix(line, shared.AgentLinePrefix+shared.NoticeConnected) && !f.firstConnectSettled {
 		f.firstConnectSettled = true
 		return false
 	}
-	if strings.HasPrefix(line, agentLinePrefix+noticeDisconnected) ||
-		strings.HasPrefix(line, agentLinePrefix+noticeGivingUp) {
+	if strings.HasPrefix(line, shared.AgentLinePrefix+shared.NoticeDisconnected) ||
+		strings.HasPrefix(line, shared.AgentLinePrefix+shared.NoticeGivingUp) {
 		f.firstConnectSettled = true
 	}
 	return true
@@ -330,11 +329,11 @@ func forwardToMember(line string) bool {
 	if strings.TrimSpace(line) == "" {
 		return false
 	}
-	rest, isOurs := strings.CutPrefix(line, agentLinePrefix)
-	if !isOurs || !strings.HasPrefix(rest, "listen:") {
+	rest, isOurs := strings.CutPrefix(line, shared.AgentLinePrefix)
+	if !isOurs || !strings.HasPrefix(rest, shared.ListenNoticeHead) {
 		return true
 	}
-	for _, notice := range []string{noticeDisconnected, noticeConnected, noticeGivingUp} {
+	for _, notice := range []string{shared.NoticeDisconnected, shared.NoticeConnected, shared.NoticeGivingUp} {
 		if strings.HasPrefix(rest, notice) {
 			return true
 		}

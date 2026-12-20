@@ -27,6 +27,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"shared"
 	"strconv"
 	"strings"
 	"sync"
@@ -923,7 +924,7 @@ type localSecretRT struct {
 }
 
 func (t localSecretRT) RoundTrip(r *http.Request) (*http.Response, error) {
-	if isLoopbackHost(r.URL.Host) {
+	if shared.IsLoopbackHost(r.URL.Host) {
 		r = r.Clone(r.Context())
 		r.Header.Set(localSecretHeader, t.secret)
 	}

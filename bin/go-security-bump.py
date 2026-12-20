@@ -4,7 +4,7 @@ release of the same Go minor fixes them, apply the version bump that PR #650 did
 by hand. Driven by .github/workflows/go-security-bump.yml; run from the repo root.
 
   scan              govulncheck every module; prints the bump target (or nothing)
-  apply OLD NEW     rewrite the Go version in go.mod and ci.yml
+  apply OLD NEW     rewrite the Go version in every go.mod, go.work and ci.yml
   anchor SRC_SHA    rebuild dist/officraft per dist/officraft/BUILD.md
 
 GOVULNCHECK and GO_RELEASES_URL override the scanner binary and the release list.
@@ -19,7 +19,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path.cwd()
-MODULE_DIRS = ["server/ocserverd", "cli/ocagent", "cli/ocwarden", "cli/officraft", "frontend/channelwasm"]
+MODULE_DIRS = ["server/ocserverd", "cli/ocagent", "cli/ocwarden", "cli/officraft", "frontend/channelwasm", "shared"]
+# The workspace's go line must not lag the modules: go refuses a workspace whose
+# go version is older than a module it uses.
+GO_WORK = "go.work"
 CI_WORKFLOW = ".github/workflows/ci.yml"
 GO_RELEASES_URL = os.environ.get("GO_RELEASES_URL", "https://go.dev/dl/?mode=json")
 # "toolchain" findings are vulnerabilities in the go command itself; they are fixed
@@ -63,7 +66,9 @@ def json_stream(text):
 
 
 def scan_module(module_dir, current):
-    env = dict(os.environ, GOOS="darwin", GOARCH="arm64", GOTOOLCHAIN="local")
+    # GOWORK=off: scan each module as its own go.mod resolves it (what ships), not
+    # with the versions the root go.work would pick across modules.
+    env = dict(os.environ, GOOS="darwin", GOARCH="arm64", GOTOOLCHAIN="local", GOWORK="off")
     proc = subprocess.run(
         [os.environ.get("GOVULNCHECK", "govulncheck"), "-format", "json", "./..."],
         cwd=ROOT / module_dir, env=env, capture_output=True, text=True,
@@ -150,6 +155,7 @@ def cmd_apply(old, new):
     o = re.escape(old)
     for d in MODULE_DIRS:
         rewrite(f"{d}/go.mod", [(rf"^go {o}$", f"go {new}"), (rf"^toolchain go{o}$", f"toolchain go{new}")])
+    rewrite(GO_WORK, [(rf"^go {o}$", f"go {new}"), (rf"^toolchain go{o}$", f"toolchain go{new}")])
     rewrite(CI_WORKFLOW, [(rf"go-version: '{o}'", f"go-version: '{new}'"),
                           (rf"go\.mod says {o}\b", f"go.mod says {new}")])
     # The rewrite above is pattern-by-pattern; a spelling it does not know would
@@ -158,7 +164,7 @@ def cmd_apply(old, new):
     old_version = re.compile(rf"(?<![\d.]){o}(?![\d])")
     leftovers = [
         f"{path}:{n}:{line}"
-        for path in [*[f"{d}/go.mod" for d in MODULE_DIRS], CI_WORKFLOW]
+        for path in [*[f"{d}/go.mod" for d in MODULE_DIRS], GO_WORK, CI_WORKFLOW]
         for n, line in enumerate((ROOT / path).read_text().splitlines(), 1)
         if old_version.search(line)
     ]
@@ -171,7 +177,7 @@ def cmd_anchor(source_sha):
     subprocess.run(
         ["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w",
          "-o", "../../dist/officraft/officraft", "./..."],
-        cwd=module, check=True,
+        cwd=module, check=True, env=dict(os.environ, GOWORK="off"),
     )
     files = sorted(
         str(p.relative_to(ROOT)) for p in module.rglob("*")

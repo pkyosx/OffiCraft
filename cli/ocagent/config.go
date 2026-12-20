@@ -7,8 +7,7 @@ import (
 	"io"
 	"net/url"
 	"os"
-	"path/filepath"
-	"regexp"
+	"shared"
 	"strings"
 )
 
@@ -19,7 +18,7 @@ type Config struct {
 	// Not derivable as "Base == defaultBase": an agent on the station's own host
 	// legitimately sets OC_BASE to that loopback address.
 	BaseConfigured bool
-	// Set but not http(s)://host. normalizeBase does not check shape, and plain
+	// Set but not http(s)://host. shared.NormalizeBase does not check shape, and plain
 	// `diff` would turn such a value into a dead link with exit 0.
 	BaseMalformed bool
 	Token         string
@@ -41,8 +40,8 @@ func warnMissingBase(cfg Config, subcommand string, errOut io.Writer) bool {
 	return false
 }
 
-// The shape check lives here, not in normalizeBase: that function is mirrored
-// verbatim across three modules and deliberately returns what it cannot re-scheme.
+// The shape check lives here, not in shared.NormalizeBase: that function
+// deliberately returns what it cannot re-scheme.
 func baseShapeOK(base string) bool {
 	u, err := url.Parse(base)
 	if err != nil {
@@ -56,7 +55,7 @@ func baseShapeOK(base string) bool {
 }
 
 func loadConfig(env func(string) string) Config {
-	base := normalizeBase(env(baseEnv))
+	base := shared.NormalizeBase(env(shared.BaseEnv))
 	baseConfigured := base != ""
 	if base == "" {
 		base = defaultBase
@@ -64,13 +63,13 @@ func loadConfig(env func(string) string) Config {
 	base = strings.TrimRight(base, "/")
 	baseMalformed := baseConfigured && !baseShapeOK(base)
 
-	token := env(tokenEnv)
-	id := env(idEnv)
+	token := env(shared.TokenEnv)
+	id := env(shared.IDEnv)
 	if id == "" && token != "" {
 		id = jwtSub(token)
 	}
 
-	home := env(agentHomeEnv)
+	home := env(shared.AgentHomeEnv)
 	if home == "" {
 		home = fallbackAgentsHome(env, os.UserHomeDir)
 	}
@@ -85,37 +84,25 @@ func loadConfig(env func(string) string) Config {
 	}
 }
 
-// envNamespaceKey / namespaceShape / fallbackAgentsHome are a HAND-TRANSCRIBED
-// MIRROR of cli/ocwarden/namespace.go's envNamespaceKey / namespaceShape /
-// officraftRootFor. ⚠️ Nothing compares this copy with ocwarden's or with
-// bin/tests/fixtures/namespace-axes.tsv: bin/tests/namespace-mirror-guard.sh does
-// not grep cli/ocagent, and config_test.go pins literal cases only.
-//
 // The namespace must be in the fallback: spawn exports OC_AGENT_HOME only for a
 // non-empty namespace, so a namespaced ocagent that loses it (hand-started or
 // re-exec'd) would otherwise land in the MAIN instance's ~/.officraft/agents and
 // collide with the main instance's agent of the same id.
-const envNamespaceKey = "OC_NAMESPACE"
-
-var namespaceShape = regexp.MustCompile(`^[a-z0-9-]{1,16}$`)
-
+//
 // A malformed OC_NAMESPACE yields "" and deliberately does NOT fold back to the
-// main instance (namespace.go: silent fold-back is far worse than a hard error);
-// the loud refusal lives in ocwarden's namespaceFromEnv. "" does not disable
-// state: callers filepath.Join it, so state files land relative to the cwd.
+// main instance (silent fold-back is far worse than a hard error); the loud
+// refusal lives in ocwarden's namespaceFromEnv. "" does not disable state:
+// callers filepath.Join it, so state files land relative to the cwd.
 func fallbackAgentsHome(env func(string) string, userHomeDir func() (string, error)) string {
 	h, err := userHomeDir()
 	if err != nil {
 		return ""
 	}
-	ns := env(envNamespaceKey)
-	if ns == "" {
-		return filepath.Join(h, ".officraft", "agents")
-	}
-	if !namespaceShape.MatchString(ns) {
+	ns := env(shared.NamespaceEnv)
+	if ns != "" && !shared.ValidNamespace(ns) {
 		return ""
 	}
-	return filepath.Join(h, ".officraft-"+ns, "agents")
+	return shared.AgentsHomeFor(h, ns)
 }
 
 func jwtSub(token string) string {

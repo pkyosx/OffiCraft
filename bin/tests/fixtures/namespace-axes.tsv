@@ -2,16 +2,10 @@
 #
 # WHY THIS FILE EXISTS
 # --------------------
-# The same namespace→(root, launchd label, tmux socket, tokfile) derivation is
-# implemented across SIX FILES / ELEVEN CODE SITES, in three languages, across
-# three Go modules that cannot import each other. Count SITES, not files:
-# bin/install.sh carries five sites on its own, including the ocwarden label.
+# The namespace→(root, launchd label, tmux socket, tokfile) derivation is
+# written once in Go (shared/namespace.go, imported by ocserverd, ocwarden and
+# ocagent) and again in shell, which cannot import it:
 #
-#   cli/ocagent/config.go         fallbackAgentsHome (agents-home fallback root)
-#   cli/ocwarden/namespace.go     wardenLabelFor / officraftRootFor /
-#                                 tmuxSocketFor / tokfileFor
-#   server/ocserverd/onboarding.go  wardenLaunchdLabel / officraftRootPath /
-#                                 wardenTokfilePath
 #   bin/install.sh                NS_DOT / NS_DASH on the install path, and
 #                                 ns_dot / ns_dash on the uninstall path — the
 #                                 latter for BOTH the serve label AND the
@@ -24,22 +18,20 @@
 # lives in bin/tests/namespace-mirror-guard.sh's header. Do not treat this comment
 # as the coverage claim.
 #
-# Those copies are HAND-TRANSCRIBED MIRRORS. The server derives a label to decide
-# "does this host already carry a warden?"; the warden derives a label to decide
-# which job to bootstrap and boot out. If the two ever disagree by one character,
-# the server concludes there is no warden here and installs a second one over the
-# live job.
+# The server derives a label to decide "does this host already carry a warden?";
+# the install scripts derive one to decide which job to bootstrap and boot out.
+# If the two ever disagree by one character, the server concludes there is no
+# warden here and installs a second one over the live job.
 #
 # WHAT READS IT
 # -------------
 # Only bin/tests/namespace-mirror-guard.sh, and only two things: the `# charset`
-# line below (text-matched against four of the five charset copies), and that the
-# <empty> row is present exactly as written plus at least one other row. ⚠️ The
-# namespaced rows' VALUES are read by nothing: the guard's derivation checks are
-# hard-coded regexes, and the Go copies are pinned by literal expectations in
-# their own module tests (cli/ocagent/config_test.go,
-# cli/ocwarden/namespace_test.go, server/ocserverd/onboarding_test.go). Editing
-# or adding a namespaced row changes no check's outcome.
+# line below (text-matched against shared/namespace.go, bin/install.sh and
+# bin/ocserver), and that the <empty> row is present exactly as written plus at
+# least one other row. ⚠️ The namespaced rows' VALUES are read by nothing: the
+# guard's derivation checks are hard-coded regexes, and the Go derivation is
+# pinned by literal expectations in shared/namespace_test.go. Editing or adding a
+# namespaced row changes no check's outcome.
 #
 # FORMAT (tab-separated; '#' comments and blank lines ignored)
 #   namespace <TAB> root_suffix <TAB> label <TAB> tmux_socket
@@ -52,8 +44,8 @@
 # historical literal. The tokfile is always <root>/warden/exec-warden.tok and is
 # derived, not listed, so it cannot disagree with root.
 #
-# CHARSET (all FIVE copies must carry this exact regex source — cli/ocwarden,
-# cli/ocagent, server/ocserverd/config.go, bin/install.sh, bin/ocserver):
+# CHARSET (all THREE copies must carry this exact regex source —
+# shared/namespace.go, bin/install.sh, bin/ocserver):
 # charset	^[a-z0-9-]{1,16}$
 
 <empty>	<empty>	com.officraft.ocwarden	officraft

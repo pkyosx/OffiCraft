@@ -40,6 +40,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"shared"
 	"strings"
 	"syscall"
 	"time"
@@ -51,7 +52,7 @@ const noBaseSentinelName = "ocwarden.no-base"
 
 // Judges the ENV, not the value: a station host legitimately sets OC_BASE to a
 // loopback address, so comparing against defaultBase would refuse it.
-// ⚠️ Emptiness is judged here, not by normalizeBase: normalizeBase returns
+// ⚠️ Emptiness is judged here, not by shared.NormalizeBase, which returns
 // unparseable input unchanged, so a whitespace-only OC_BASE (a blank plist line,
 // an unexpanded shell variable) would read as "set".
 func baseFromEnv(env func(string) string) (base string, configured bool) {
@@ -59,7 +60,7 @@ func baseFromEnv(env func(string) string) (base string, configured bool) {
 	if strings.TrimSpace(raw) == "" {
 		return "", false
 	}
-	return normalizeBase(raw), true
+	return shared.NormalizeBase(raw), true
 }
 
 func noBaseMessage(where string) string {
@@ -88,7 +89,7 @@ func noBaseSentinelPath(env func(string) string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(officraftRootFor(home, ns), "warden", noBaseSentinelName), nil
+	return filepath.Join(shared.OfficraftRootFor(home, ns), "warden", noBaseSentinelName), nil
 }
 
 func writeNoBaseSentinel(env func(string) string, body string,

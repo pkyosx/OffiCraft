@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"shared"
 	"sort"
 	"strings"
 	"time"
@@ -76,7 +77,7 @@ func (st *machineClaimStore) take(code string, now time.Time) (string, bool) {
 	return "", false
 }
 
-// The scheme comes from the Host (the T-78 rule, base_scheme_t78.go), NOT from
+// The scheme comes from the Host (the T-78 rule, shared/base_scheme.go), NOT from
 // r.TLS: TLS terminates at Cloudflare, so r.TLS is nil for 100% of production
 // traffic. X-Forwarded-Proto is deliberately not used either (attacker-
 // suppliable). The result is baked into the installed machine for good.
@@ -85,7 +86,7 @@ func requestBaseURL(r *http.Request) string {
 }
 
 func baseURLForHost(host string) string {
-	return schemeForHost(host) + "://" + host
+	return shared.SchemeForHost(host) + "://" + host
 }
 
 const bootCommandUnderEnforceMsg = "enforce mode is on: the old install command is no longer offered; " +

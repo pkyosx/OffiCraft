@@ -5,12 +5,16 @@ Source commit: `3afad18` (the source snapshot before this binary/provenance comm
 Build command:
 
 ```sh
-(cd cli/officraft && go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../../dist/officraft/officraft ./...)
+(cd cli/officraft && GOWORK=off go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../../dist/officraft/officraft ./...)
 find cli/officraft \( -type f -o -type l \) \
   \( -name '*.go' -o -name '*.s' -o -name 'go.mod' -o -name 'go.sum' \) \
   ! -name '*_test.go' | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256   # -> source.sha256
 (cd dist/officraft && shasum -a 256 officraft > binary.sha256)
 ```
+
+`GOWORK=off` builds the module from its own `go.mod`. `cli/officraft` is not in
+the root `go.work` (an editor convenience), so without it `go` refuses to build
+here.
 
 Both flags are load-bearing, and neither is cosmetic:
 

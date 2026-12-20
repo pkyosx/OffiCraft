@@ -2,7 +2,7 @@
 # e2e_test/seven_gate/lib/ochome.sh — remove this run's member home at teardown.
 #
 # The warden's per-run namespace (OC_SG_NAMESPACE, minted by run.sh) keys its
-# data root: cli/ocwarden/namespace.go officraftRootFor → $HOME/.officraft-<ns>.
+# data root: shared/namespace.go OfficraftRootFor → $HOME/.officraft-<ns>.
 # Under it sit agents/<member>/.oc-env (a copy of secret env vars), .oc-token and
 # an ocagent copy, so a run that leaves it behind leaves credentials behind.
 #
@@ -12,7 +12,7 @@
 # directory removed under a live warden is neither.
 
 SG_OCHOME_PREFIX_NAME=".officraft-sg-"
-# cli/ocwarden/install.go wardenLabel + namespace.go wardenLabelFor.
+# shared/namespace.go WardenLabel + WardenLabelFor.
 SG_OCHOME_WARDEN_LABEL="com.officraft.ocwarden"
 
 sg_ochome_warn() { echo "[teardown] WARN: OC_HOME NOT removed — $*" >&2; }

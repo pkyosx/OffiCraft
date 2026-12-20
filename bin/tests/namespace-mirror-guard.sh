@@ -4,25 +4,14 @@
 #
 # WHAT IS BEING GUARDED — AND WHAT IS NOT
 # ---------------------------------------
-# The namespace→(root, launchd label) derivation is hand-transcribed at ELEVEN
-# CODE SITES in SIX FILES. Count sites, not files: bin/install.sh alone carries
-# five, and a site hides most easily inside a file that is already listed.
+# The Go side derives namespace→(root, launchd label, tmux socket, tokfile) in
+# ONE place, shared/namespace.go, which ocserverd, ocwarden and ocagent all
+# import; its behaviour is pinned by literal values in shared/namespace_test.go.
+# What remains hand-transcribed is the shell, which cannot import Go — EIGHT
+# CODE SITES in THREE FILES. Count sites, not files: bin/install.sh alone
+# carries five, and a site hides most easily inside a file that is already
+# listed.
 #
-#   cli/ocagent/config.go           ← 1 site (agents-home fallback root, as a
-#                                     function: fallbackAgentsHome). By literal
-#                                     value in cli/ocagent/config_test.go
-#                                     (TestFallbackAgentsHome).
-#   cli/ocwarden/namespace.go       ← 1 site (root + label + tmux socket +
-#                                     tokfile, as functions). By literal value in
-#                                     cli/ocwarden/namespace_test.go
-#                                     (TestOfficraftRootFor, TestWardenLabelFor,
-#                                     TestTmuxSocketFor, TestTokfileFor).
-#   server/ocserverd/onboarding.go  ← 1 site (label + root + tokfile, as
-#                                     functions). By literal value in
-#                                     server/ocserverd/onboarding_test.go
-#                                     (TestOfficraftRootPath, TestWardenLaunchdLabel,
-#                                     and the tokfile paths in
-#                                     TestWardenAlreadyInstalledHere).
 #   bin/install.sh                  ← 5 sites: install root ($NS_DASH), install
 #                                     serve label ($NS_DOT), uninstall root
 #                                     ($ns_dash), uninstall serve label
@@ -39,7 +28,12 @@
 #                                     find anything and say so loudly. Listed
 #                                     because an unlisted copy is an unknown one.
 #
-# That is 10 of the 11 sites checked: 7 by this file, 3 by the Go module tests.
+# WHY install.sh DOES NOT ASK A BINARY INSTEAD. On the install path the binaries
+# sit next to the script before the namespace is derived, but the uninstall path
+# runs before anything is downloaded and may find no binary at all — and it is
+# the path that must find the right instance to remove. A script that derives the
+# label itself on one path and asks a program on the other would be two rules
+# again, so both shell copies stay and this check stays.
 #
 # STILL NOT GUARDED, NAMED RATHER THAN IMPLIED (do not read the green as more):
 #   - e2e_test/lib/oc_lifecycle.sh, per the reasoning above.
@@ -53,27 +47,16 @@
 # NOT compare anything against the values in fixtures/namespace-axes.tsv. From
 # that table this file reads only the `# charset` line, and checks that the
 # empty-namespace row is present verbatim and at least one other row exists. The
-# namespaced rows' values are read by nothing, here or in Go: editing them
-# changes no check's outcome.
+# namespaced rows' values are read by nothing: editing them changes no check's
+# outcome.
 #
-# WHAT THIS GUARD CANNOT SEE (stated so nobody reads its green as more than it is)
-#   - The Go derivations' VALUES. Those are checked by the three module tests
-#     above, which call the functions; this file only greps text.
-#   - Whether bin/ocserver's namespacing actually WORKS end to end. install.sh
-#     has install-guard.sh §10 / uninstall-guard.sh for that; bin/ocserver has
-#     no equivalent hermetic suite, so its coverage here is structure only.
-#   - The tmux-socket axis and the agents-home fallback, which exist only in the
-#     Go copies — checked by value in cli/ocwarden/namespace_test.go and
-#     cli/ocagent/config_test.go respectively, just not by this file.
-#
-# WHY THE SHELL COPIES GET A DIFFERENT TREATMENT
-# ----------------------------------------------
-# The Go copies are FUNCTIONS, so their tests call them and compare results. The
-# shell copies are variable assignments in the middle of a long installer.
+# WHY THE CHARSET IS TEXT-MATCHED
+# -------------------------------
 # What no behavioural suite can see is the CHARSET: it is a regex literal, not a
-# derivation, and a copy looser than the others admits a namespace the rest will
-# refuse — one component then builds a path or label the others do not
-# recognise: a split-brain install.
+# derivation, and a shell copy looser than the Go one admits a namespace the
+# binaries refuse — one component then builds a path or label the others do not
+# recognise: a split-brain install. So the regex source is matched in the three
+# files that spell it: shared/namespace.go, bin/install.sh and bin/ocserver.
 #
 # EVERY MATCH BELOW IS TAKEN FROM CODE LINES ONLY (see code_only). These files
 # discuss the derivation and the charset at length in prose; a guard that greps
@@ -91,18 +74,9 @@ PASS=0; FAIL=0
 ok()   { PASS=$((PASS+1)); printf '  ok   — %s\n' "$1"; }
 bad()  { FAIL=$((FAIL+1)); printf '  FAIL — %s\n' "$1"; }
 
-echo "namespace mirror — 11 hand-transcribed derivation sites in 6 files; 10 checked (7 here, 3 by Go module tests; e2e harness copy deliberately unguarded), + the charset in its 5 copies (4 grepped here; cli/ocagent's only exercised by accept/reject cases in its module test)"
+echo "namespace mirror — 8 hand-transcribed shell derivation sites in 3 files; 7 checked here (e2e harness copy deliberately unguarded), + the charset in shared/namespace.go and the two shell scripts"
 
-# ── the charset, in the FOUR copies this file can grep ──────────────────────
-# The charset literal lives in FIVE product files: cli/ocwarden/namespace.go,
-# cli/ocagent/config.go, server/ocserverd/config.go, bin/install.sh and
-# bin/ocserver. FIVE is the charset's own count and is not the derivation-site
-# count above (server's charset is in config.go while its label/root derivation is
-# in onboarding.go — which is why the two lists differ). Only four are grepped
-# here. cli/ocagent's literal is compared against nothing: its only cover is
-# the literal cases in cli/ocagent/config_test.go (TestFallbackAgentsHome and
-# TestLoadConfig), which would catch a loosened or tightened charset only where
-# a case happens to sit on the changed boundary.
+# ── the charset, in the Go source and the two shell copies ────────────────
 CHARSET="$(sed -n 's/^# charset	//p' "$TABLE" | head -1)"
 if [[ -z "$CHARSET" ]]; then
   echo "FATAL: $TABLE carries no '# charset<TAB><regex>' line — the charset is unpinned" >&2
@@ -120,12 +94,10 @@ code_only() {
   sed -e 's://.*::' -e 's:[[:space:]]#.*::' -e 's:^[[:space:]]*#.*::' "$1"
 }
 
-# The Go copies' module tests only feed literal accept/reject cases through the
-# compiled regex (TestNamespaceFromEnv in cli/ocwarden/namespace_test.go, the
-# "invalid namespace" case in server/ocserverd/config_test.go); none compares the
-# regex source. The text match below is the only check that the source is
-# byte-identical to the table's charset line.
-for f in cli/ocwarden/namespace.go server/ocserverd/config.go bin/install.sh bin/ocserver; do
+# shared/namespace_test.go only feeds literal accept/reject cases through the
+# compiled regex; none compares the regex source. The text match below is the
+# only check that the shell copies carry the same source as the Go one.
+for f in shared/namespace.go bin/install.sh bin/ocserver; do
   n="$(code_only "$ROOT/$f" | grep -cF -- "$CHARSET")"
   if [[ "$n" -ge 1 ]]; then
     ok "$f carries the shared charset in CODE ($n site(s), comments excluded)"

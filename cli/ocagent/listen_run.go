@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"shared"
 	"strings"
 	"syscall"
 	"time"
@@ -75,28 +76,8 @@ func newSSEStreamClient() *http.Client {
 	}
 }
 
-const agentLinePrefix = "[ocagent] "
-
-// Heads of the three transport notices the disconnect-notice ruling (below)
-// sends to the agent. 🔴 They are the contract with the codex sidecar
-// (cli/ocwarden/codex_session.go notice*Prefix, another Go module), which
-// matches agentLinePrefix+head with HasPrefix at column 0 — review once shifted a
-// head right and both modules stayed green (tests used strings.Contains). The only
-// cross-check is bin/listen-notice-mirror-guard.py, which catches the two sides
-// drifting apart, not both being wrong together.
-const (
-	noticeDisconnected = "listen: disconnected"
-	noticeConnected    = "listen: connected"
-	noticeGivingUp     = "listen: giving up"
-
-	// End-of-batch marker of the ack protocol. Same `listen:` head for the
-	// opposite reason: the sidecar DROPS any `[ocagent] listen:` line it does not
-	// recognise, so this marker can never become a turn on the model.
-	noticeBatch = "listen: batch"
-)
-
 func (l *listener) logf(format string, args ...any) {
-	fmt.Fprintf(l.out, agentLinePrefix+format+"\n", args...)
+	fmt.Fprintf(l.out, shared.AgentLinePrefix+format+"\n", args...)
 }
 
 // GONE trips fast (sessionMissLimit misses); UNKNOWN (cannot probe) never
@@ -173,7 +154,7 @@ func (l *listener) noteDisconnect(format string, args ...any) {
 	// station host dials the invented loopback, never connects, and this is the
 	// only transport line it ever prints. ⚠️ It is an ARGUMENT, not format text:
 	// a `%` in its wording would print `%!(NOVERB)` into agent transcripts.
-	l.logf(noticeDisconnected+" — "+format+"%s"+
+	l.logf(shared.NoticeDisconnected+" — "+format+"%s"+
 		" (retrying on the same schedule, quietly; the next transport line you see "+
 		"is either the reconnect or a give-up)",
 		append(append([]any{}, args...), baseAddressOrigin(l.cfg))...)
@@ -182,7 +163,7 @@ func (l *listener) noteDisconnect(format string, args ...any) {
 func (l *listener) stopRetrying(reason string) int {
 	if l.inOutage {
 		l.inOutage = false
-		l.logf(noticeGivingUp+" — %s. No further reconnect attempts from THIS "+
+		l.logf(shared.NoticeGivingUp+" — %s. No further reconnect attempts from THIS "+
 			"listener; I am NOT still retrying.", reason)
 	}
 	return 0
@@ -334,8 +315,11 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 	//
 	// ⚠️ These segments are not the very end of the line: runListen's stampWriter
 	// inserts " [ts=… local]" before the newline, to their right.
+	// The sha rides the SSE response so learning it costs no request: a version
+	// change reconnects the whole fleet at once, and a separate version request
+	// would hit the station N times at the worst moment.
 	station, stationSHA := "", ""
-	if sha := strings.TrimSpace(resp.Header.Get(stationSHAHeader)); sha != "" {
+	if sha := strings.TrimSpace(resp.Header.Get(shared.StationSHAHeader)); sha != "" {
 		stationSHA = sha
 		station = " [station " + sha + "]"
 	}
@@ -351,7 +335,7 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 		l.lastStation = stationSHA
 	}
 	l.inOutage = false
-	l.logf(noticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
+	l.logf(shared.NoticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
 		l.cfg.Base, eventsPath, baseAddressOrigin(l.cfg), verdict, station, agent)
 
 	if l.activityHooks {

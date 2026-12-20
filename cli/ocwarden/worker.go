@@ -7,7 +7,7 @@
 //
 //   - the kill ladder's outer gate still admits worker-* (kill.go stop());
 //   - a member `stop` additionally sweeps the derived legacy worker-<id> session
-//     (command.go rpcStop — exact name, never a pattern);
+//     (command.go, the shared.WardenVerbStop case — exact name, never a pattern);
 //   - the legacy `worker_stop` verb stays accepted as an alias (an old server
 //     reclaiming through a new warden);
 //   - workerWorkdirForSession / defaultWorkerHome keep resolving the legacy
@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"shared"
 	"strings"
 )
 
@@ -47,7 +48,7 @@ func defaultWorkerHome(env func(string) string) string {
 	}
 	ns, _ := namespaceFromEnv(env)
 	home, _ := os.UserHomeDir()
-	return filepath.Join(officraftRootFor(home, ns), "workers")
+	return filepath.Join(shared.OfficraftRootFor(home, ns), "workers")
 }
 
 // Derived from worker_id ONLY, never a raw session name: the EXACT-kill contract

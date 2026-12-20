@@ -336,9 +336,8 @@ def derived_sink_patterns(sources):
 def module_of(source):
     """The go.mod directory this file belongs to.
 
-    Sink names are derived PER MODULE because this repo has four Go modules that
-    cannot import each other — so a name defined in one says nothing about the same
-    name in another. Derived globally, `u.get` (ocwarden's authenticated HTTP getter)
+    Sink names are derived PER MODULE because each Go module is its own package
+    main — so a name defined in one says nothing about the same name in another. Derived globally, `u.get` (ocwarden's authenticated HTTP getter)
     made ocagent's local `get := func(key string) string {…}` — a lookup in a map that
     is already in memory — read as eleven uplinks. Rows for those would have been
     committed lies: eleven sends that do not exist, in a file whose real sends are

@@ -14,8 +14,8 @@
 # TWO INDEPENDENT LAYERS, because either alone is one bug away from the fleet:
 #
 #   1. PHYSICAL. The run gets its OWN tmux socket, via the warden's existing
-#      instance namespace (OC_NAMESPACE → tmuxSocketFor → "officraft-<ns>", see
-#      cli/ocwarden/namespace.go + tmux.go). A kill issued against
+#      instance namespace (OC_NAMESPACE → TmuxSocketFor → "officraft-<ns>", see
+#      shared/tmux.go). A kill issued against
 #      `officraft-<ns>` CANNOT REACH a session on `officraft` — not because we
 #      are careful, but because they are different sockets.
 #   2. OWNERSHIP. Even on our own socket, we kill only names this run WROTE DOWN
@@ -49,7 +49,7 @@
 # is trivially achieved by killing nothing — so the positive control that made
 # the difference visible is exactly what is gone.
 
-# The live fleet's socket name — cli/ocwarden/tmux.go `tmuxSocket`. Named here
+# The live fleet's socket name — shared/tmux.go `TmuxSocket`. Named here
 # ONLY so it can be refused; nothing in this harness may ever target it.
 SG_FLEET_SOCKET="officraft"
 

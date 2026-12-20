@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"shared"
 	"strconv"
 	"strings"
 	"time"
@@ -28,16 +29,6 @@ const (
 
 	paneCols = 160
 	paneRows = 50
-
-	// Read by the member's ocagent (cli/ocagent/listen.go). Rename one side only
-	// and both modules stay green;
-	// bin/listen-notice-mirror-guard.py holds the two copies equal.
-	baseEnv       = "OC_BASE"
-	idEnv         = "OC_ID"
-	tokenEnv      = "OC_TOKEN"
-	sessionEnv    = "OC_SESSION"
-	tmuxSocketEnv = "OC_TMUX_SOCKET"
-	agentHomeEnv  = "OC_AGENT_HOME"
 )
 
 type StartParams struct {
@@ -407,9 +398,9 @@ func claudeHomeExportPairs(ch claudeHome) [][2]string {
 func buildLaunchCommandWithEnv(claudeBin, workdir, mcpConfigPath string, sys claudeSystemPrompt, tokenFile, agentID, base, session, socket, model, effort, settingsJSON string, extraEnv [][2]string, envRendered string, ch claudeHome, pluginDir string) string {
 	cd := claudeChildEnvPrologue(workdir, envRendered, ch)
 	pairs := [][2]string{
-		{baseEnv, base},
-		{sessionEnv, session},
-		{tmuxSocketEnv, socket},
+		{shared.BaseEnv, base},
+		{shared.SessionEnv, session},
+		{shared.TmuxSocketEnv, socket},
 	}
 	pairs = append(pairs, extraEnv...)
 	// LAST in the export list, so a same-named pair from extraEnv cannot win.
@@ -420,7 +411,7 @@ func buildLaunchCommandWithEnv(claudeBin, workdir, mcpConfigPath string, sys cla
 	// visible machine-wide via `ps`. ABSOLUTE /bin/cat (measured): the env file sourced
 	// earlier may leave PATH without /bin, and a bare `cat` then makes OC_TOKEN silently
 	// EMPTY.
-	kvs = append(kvs, tokenEnv+`="$(/bin/cat `+shellQuote(tokenFile)+`)"`)
+	kvs = append(kvs, shared.TokenEnv+`="$(/bin/cat `+shellQuote(tokenFile)+`)"`)
 	kvs = append(kvs, localSecretExport(base)...)
 	for _, p := range pairs {
 		kvs = append(kvs, p[0]+"="+shellQuote(p[1]))
@@ -487,12 +478,12 @@ func agentWorkdir(home, id string) string {
 // The namespace is validated upstream (realMain), so an error here degrades to
 // the main-instance default.
 func defaultAgentHome(env func(string) string) string {
-	if h := env("OC_AGENT_HOME"); h != "" {
+	if h := env(shared.AgentHomeEnv); h != "" {
 		return h
 	}
 	ns, _ := namespaceFromEnv(env)
 	home, _ := os.UserHomeDir()
-	return filepath.Join(officraftRootFor(home, ns), "agents")
+	return shared.AgentsHomeFor(home, ns)
 }
 
 func defaultAgentEnvFile(env func(string) string) string {
@@ -501,7 +492,7 @@ func defaultAgentEnvFile(env func(string) string) string {
 	}
 	ns, _ := namespaceFromEnv(env)
 	home, _ := os.UserHomeDir()
-	return filepath.Join(officraftRootFor(home, ns), "env")
+	return filepath.Join(shared.OfficraftRootFor(home, ns), "env")
 }
 
 func defaultCaptureEnv(env func(string) string) func() (string, error) {
@@ -730,11 +721,11 @@ func (d SpawnDeps) start(p StartParams) SpawnOutcome {
 	base := strings.TrimRight(d.Base, "/")
 	socket := d.Socket
 	if socket == "" {
-		socket = tmuxSocket
+		socket = shared.TmuxSocket
 	}
 	session := p.SessionName
 	if session == "" {
-		session = memberSessionName(p.MemberID)
+		session = shared.MemberSessionName(p.MemberID)
 	}
 	role := p.Role
 	if role == "" {
@@ -885,7 +876,7 @@ func (d SpawnDeps) start(p StartParams) SpawnOutcome {
 	// agents share one sse-cursor / context_report.stamp dir.
 	var extraEnv [][2]string
 	if d.Namespace != "" {
-		extraEnv = append(extraEnv, [2]string{agentHomeEnv, d.Home})
+		extraEnv = append(extraEnv, [2]string{shared.AgentHomeEnv, d.Home})
 	}
 
 	// The stale render is removed FIRST: a credential the owner deleted from the env

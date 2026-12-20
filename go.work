@@ -1,0 +1,14 @@
+go 1.26.12
+
+// Editor convenience only (gopls sees shared/ and its importers as one tree).
+// Every build, vet and test runs with GOWORK=off: in workspace mode Go picks one
+// version of each dependency across all modules listed here, which can differ
+// from what a module's own go.mod names. List only the modules that use shared/;
+// a go command run in a module not listed here (cli/officraft,
+// frontend/channelwasm) fails unless GOWORK=off.
+use (
+	./cli/ocagent
+	./cli/ocwarden
+	./server/ocserverd
+	./shared
+)

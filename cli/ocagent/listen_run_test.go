@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"shared"
 	"strings"
 	"sync"
 	"syscall"
@@ -904,7 +905,7 @@ func TestConnectOnce(t *testing.T) {
 	t.Run("the connection line names the build the station self-reports", func(t *testing.T) {
 		var out strings.Builder
 		h := http.Header{}
-		h.Set(stationSHAHeader, "da11eae8")
+		h.Set("X-Officraft-Station-Sha", "da11eae8")
 		tr := &stubTransport{reply: func(int, *http.Request) (*http.Response, error) {
 			return sseReply(200, h, ""), nil
 		}}
@@ -924,7 +925,7 @@ func TestConnectOnce(t *testing.T) {
 	t.Run("a reconnect to the same build says so before naming it", func(t *testing.T) {
 		var out strings.Builder
 		h := http.Header{}
-		h.Set(stationSHAHeader, "da11eae8")
+		h.Set("X-Officraft-Station-Sha", "da11eae8")
 		tr := &stubTransport{reply: func(int, *http.Request) (*http.Response, error) {
 			return sseReply(200, h, ""), nil
 		}}
@@ -945,7 +946,7 @@ func TestConnectOnce(t *testing.T) {
 		shas := []string{"da11eae8", "bb22cc33"}
 		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
 			h := http.Header{}
-			h.Set(stationSHAHeader, shas[n])
+			h.Set("X-Officraft-Station-Sha", shas[n])
 			return sseReply(200, h, ""), nil
 		}}
 		l := newRunListener(t, runCfg(t), &out, quietAPI(), tr)
@@ -965,7 +966,7 @@ func TestConnectOnce(t *testing.T) {
 		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
 			h := http.Header{}
 			if n == 0 {
-				h.Set(stationSHAHeader, "da11eae8")
+				h.Set("X-Officraft-Station-Sha", "da11eae8")
 			}
 			return sseReply(200, h, ""), nil
 		}}
@@ -1095,7 +1096,7 @@ func TestConnectOnce(t *testing.T) {
 		stop := w.start()
 		l := newRunListener(t, runCfg(t), w, api, tr)
 		l.clock = func() time.Time { return time.Unix(1787148090, 0) }
-		l.ack = newAckGate(testEnv(map[string]string{listenAckEnv: "1", listenAckFileEnv: ackFile}), nil, &diag)
+		l.ack = newAckGate(testEnv(map[string]string{shared.ListenAckEnv: "1", shared.ListenAckFileEnv: ackFile}), nil, &diag)
 
 		l.connectOnce(context.Background())
 		stop()
@@ -1965,7 +1966,7 @@ func TestRootCtx(t *testing.T) {
 }
 
 // TestLogf is deliberately not written. logf is a single fmt.Fprintf that
-// prefixes agentLinePrefix; the only assertion the rules permit restates that
+// prefixes shared.AgentLinePrefix; the only assertion the rules permit restates that
 // line, and the prefix it guards is pinned verbatim by every expectation in
 // TestFoldProbe, TestNoteDisconnect, TestStopRetrying and TestConnectOnce.
 func TestLogf(t *testing.T) {

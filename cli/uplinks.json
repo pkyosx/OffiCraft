@@ -884,7 +884,7 @@
       "path": "/api/monitoring/telemetry",
       "request_schema": "#/components/schemas/AgentTelemetryIngestDTO",
       "wire_test": "cli/ocwarden/telemetry_wire_test.go",
-      "wire_needle": "\"command_result-start\":       receipts[rpcStart],",
+      "wire_needle": "\"command_result-start\":       receipts[shared.WardenVerbStart],",
       "wire_case": "command_result-start"
     },
     {
@@ -896,7 +896,7 @@
       "path": "/api/monitoring/telemetry",
       "request_schema": "#/components/schemas/AgentTelemetryIngestDTO",
       "wire_test": "cli/ocwarden/telemetry_wire_test.go",
-      "wire_needle": "\"command_result-worker_stop\": receipts[rpcWorkerStop],",
+      "wire_needle": "\"command_result-worker_stop\": receipts[shared.WardenVerbWorkerStop],",
       "wire_case": "command_result-worker_stop"
     },
     {
@@ -908,7 +908,7 @@
       "path": "/api/monitoring/telemetry",
       "request_schema": "#/components/schemas/AgentTelemetryIngestDTO",
       "wire_test": "cli/ocwarden/telemetry_wire_test.go",
-      "wire_needle": "\"command_result-stop\":        receipts[rpcStop],",
+      "wire_needle": "\"command_result-stop\":        receipts[shared.WardenVerbStop],",
       "wire_case": "command_result-stop"
     },
     {
@@ -920,7 +920,7 @@
       "path": "/api/monitoring/telemetry",
       "request_schema": "#/components/schemas/AgentTelemetryIngestDTO",
       "wire_test": "cli/ocwarden/telemetry_wire_test.go",
-      "wire_needle": "\"command_result-uninstall\":   receipts[rpcUninstall],",
+      "wire_needle": "\"command_result-uninstall\":   receipts[shared.WardenVerbUninstall],",
       "wire_case": "command_result-uninstall"
     },
     {

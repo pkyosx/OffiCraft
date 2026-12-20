@@ -63,3 +63,7 @@ cli/ocwarden/ocagent.prev
 # seven_gate run artifacts (e2e_test/seven_gate/run.sh) — one directory per run,
 # kept on disk on purpose (log + journal + verdict) and never committed.
 e2e_test/seven_gate/runs/
+
+# Written by `go list -m all` (and similar) in workspace mode; go.work is an
+# editor convenience and its checksum file is never committed.
+go.work.sum

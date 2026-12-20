@@ -105,15 +105,15 @@ esac
 say "runtime=$RUNTIME  claude=${CLAUDE_BIN:-<none>}  codex=${CODEX_BIN:-<none>}"
 
 # ── THIS RUN GETS ITS OWN TMUX SOCKET ───────────────────────────────────────
-# The warden's instance namespace (cli/ocwarden/namespace.go) keys BOTH the tmux
-# socket (tmuxSocketFor → "officraft-<ns>") and the data root
-# (officraftRootFor → ~/.officraft-<ns>). Handing it a per-run namespace means a
+# The warden's instance namespace (shared/namespace.go) keys BOTH the tmux
+# socket (shared/tmux.go TmuxSocketFor → "officraft-<ns>") and the data root
+# (OfficraftRootFor → ~/.officraft-<ns>). Handing it a per-run namespace means a
 # kill issued here CANNOT REACH the live fleet's `officraft` socket — where
 # serving members' sessions live — because it is a different socket. That is the
 # difference between "we only kill exact names" (a discipline, one typo from an
 # irreversible mistake) and "it physically cannot touch them".
-# Shape is locked by the warden: [a-z0-9-]{1,16} (namespaceShape). Note the
-# minimum of ONE character is the part that matters here: tmuxSocketFor("")
+# Shape is locked by the warden: [a-z0-9-]{1,16} (shared.ValidNamespace). Note the
+# minimum of ONE character is the part that matters here: TmuxSocketFor("")
 # returns the bare `officraft` — the EMPTY namespace IS the fleet. A malformed
 # non-empty one is a different failure: realMain validates it before any
 # derivation and exits 1 with `[ocwarden] FATAL: OC_NAMESPACE must match …`, so

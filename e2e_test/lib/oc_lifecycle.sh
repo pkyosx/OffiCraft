@@ -474,7 +474,7 @@ assert_no_self_repair() {
 # ============================================================================
 
 # oc_mint_namespace — a fresh run-scoped namespace matching the product charset
-# [a-z0-9-]{1,16} (cli/ocwarden namespace.go / server config.go). Starts with a
+# [a-z0-9-]{1,16} (shared/namespace.go). Starts with a
 # letter ('e2e') so it is a legal launchd-label component too.
 oc_mint_namespace() {
   local raw
