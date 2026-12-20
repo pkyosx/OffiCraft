@@ -1299,7 +1299,14 @@ func (st *codexListenerState) handleListenerLine(
 		return nil
 	}
 	wake, forward := codexListenerActions(line, st.wakeSent)
-	if strings.HasPrefix(strings.TrimSpace(line), noticeConnectedPrefix) {
+	trimmed := strings.TrimSpace(line)
+	if strings.HasPrefix(trimmed, noticeResumedPrefix) {
+		// A reconnect the listener kept from the agent: telemetry only. It is
+		// never the boot connect (the listener prints it only after one).
+		onConnect()
+		return nil
+	}
+	if strings.HasPrefix(trimmed, noticeConnectedPrefix) {
 		onConnect()
 	}
 	// ONCE per session, not on reconnects: the wake continues an unfinished
@@ -1367,6 +1374,8 @@ const (
 	// never may be; it wears the transport head so the blanket filter swallows it.
 	// The trailing space separates the batch token the listener prints.
 	noticeBatchPrefix = shared.AgentLinePrefix + shared.NoticeBatch + " "
+	// Same rule as the batch marker: not on listenerNoticePrefixes.
+	noticeResumedPrefix = shared.AgentLinePrefix + shared.NoticeResumed
 
 	// The blanket filter's head: every notice above starts with it, so a
 	// listener line it does not recognise is dropped rather than becoming a turn.

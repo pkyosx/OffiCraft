@@ -230,7 +230,10 @@ agent re-read authoritative state through MCP.
   says whether the station changed) and the give-up line, and drops the rest of the
   chatter. The FIRST connected line of a session is the one exception: it opens the
   sidecar-authored post-boot wake turn described above INSTEAD of being forwarded, so one
-  line never produces two turns. Both runtimes are held to this same policy; ocagent
+  line never produces two turns. A reconnect kept quiet prints `[ocagent] listen: resumed`
+  instead; the sidecar re-reads rate limits and re-announces identity on it (a restarted
+  station has lost both), and like the batch marker it never becomes a turn. ocagent
+  prints it only after a connect, so it never stands in for the post-boot wake. Both runtimes are held to this same policy; ocagent
   decides what is printed, and this filter decides what a codex member is shown.
 - Listener or App Server exit: terminate the sidecar. The listener child is killed/reaped,
   SSE presence drops honestly, and existing OffiCraft reconciliation restarts the selected

@@ -19,6 +19,11 @@ const (
 	// End-of-batch marker of the ack protocol; the listener prints the batch
 	// token after one space.
 	NoticeBatch = ListenNoticeHead + " batch"
+	// Printed in place of both notices when the stream came back before the
+	// held disconnect was due. Like the batch marker it is for the codex
+	// sidecar only, never for the member: the sidecar re-reads its telemetry on
+	// it, because a station restart loses that and nobody else asks again.
+	NoticeResumed = ListenNoticeHead + " resumed"
 
 	// "1" turns on the ack gate. Without it the listener falls back to "printed
 	// means delivered" and marks read messages that never reached the model.

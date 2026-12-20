@@ -1610,9 +1610,12 @@ func TestRun(t *testing.T) {
 		// Ends at 0 s, fails at 60 s, back at 120 s.
 		scriptedRun(t, &out, quietAPI(), []dial{{200, ""}, {502, ""}, {200, ""}}, time.Minute, nil)
 
-		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n"
+		// The marker is the codex sidecar's cue to re-read telemetry; the
+		// member-facing routes drop it.
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: resumed\n"
 		if out.String() != want {
-			t.Errorf("printed %q, want only the first connect %q", out.String(), want)
+			t.Errorf("printed %q, want only the first connect and the marker %q", out.String(), want)
 		}
 	})
 
@@ -1628,6 +1631,7 @@ func TestRun(t *testing.T) {
 
 		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
 			"[ocagent] chat from boss (#c1): 你在嗎\n" +
+			"[ocagent] listen: resumed\n" +
 			"[ocagent] chat from boss (#c1): 你在嗎\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
@@ -1675,7 +1679,8 @@ func TestRun(t *testing.T) {
 		var out strings.Builder
 		scriptedRun(t, &out, quietAPI(), []dial{{200, ""}, {200, ""}}, 179*time.Second, nil)
 
-		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n"
+		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)\n" +
+			"[ocagent] listen: resumed\n"
 		if out.String() != want {
 			t.Errorf("printed %q, want %q", out.String(), want)
 		}
@@ -1702,6 +1707,7 @@ func TestRun(t *testing.T) {
 
 		want := "[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)" +
 			" [station da11eae8]\n" +
+			"[ocagent] listen: resumed\n" +
 			"[ocagent] listen: disconnected — stream ended: <nil>" + disconnectedTail +
 			"[ocagent] listen: connected — streaming http://station/api/events (⇒ online while held)" +
 			" [new station — was da11eae8] [station bb22cc33]\n"
@@ -1773,6 +1779,8 @@ func TestRun(t *testing.T) {
 	})
 
 	t.Run("a failed first dial is announced at once and the first connect after it is printed", func(t *testing.T) {
+		// Also pins that the resumed marker never stands in for the first
+		// connect: the codex sidecar opens its one post-boot wake on that line.
 		var out strings.Builder
 		scriptedRun(t, &out, quietAPI(), []dial{{502, ""}, {200, ""}}, time.Second, nil)
 

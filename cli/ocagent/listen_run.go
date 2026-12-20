@@ -365,8 +365,6 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 		agent = " [agent " + sha + "]"
 	}
 	l.announceHeldDisconnectIfDue()
-	// ⚠️ A quiet reconnect also skips the codex sidecar's onConnect re-announce
-	// (cli/ocwarden/codex_session.go); its identity heartbeat catches up later.
 	quiet := l.heldDisconnect != ""
 	// ⚠️ The verdict goes BEFORE the sha segments: the station-sha tests compare
 	// the whole line and expect the sha segments last.
@@ -379,7 +377,13 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 	}
 	l.inOutage = false
 	l.heldDisconnect = ""
-	if !quiet {
+	if quiet {
+		// The codex sidecar re-reads the telemetry a restarted station lost
+		// (rate limits above all) only when it sees a transport line; with
+		// nothing printed that waits for the next outage long enough to show.
+		// The claude route drops this line (forwardToMember).
+		l.logf("%s", shared.NoticeResumed)
+	} else {
 		l.logf(shared.NoticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
 			l.cfg.Base, eventsPath, baseAddressOrigin(l.cfg), verdict, station, agent)
 	}
