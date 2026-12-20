@@ -25,7 +25,8 @@ themes/       內建主題的顏色來源與應景主題（*.theme.json、season
 conformance/  語言無關黑箱套件：server wire 行為的可執行定義（HTTP-only 回歸權威）
 e2e_test/     Playwright 端到端（隔離 port，絕不碰 prod）
 bin/          維運指令：ocserver / ocwarden / serve / migrate / build / ci.sh / local-ci.sh …
-docs/         設計文件
+docs/         設計文件；docs/brand/logo-listen-appicon.svg 是 frontend/public 的
+              icon-*.png 與 apple-touch-icon.png 的原始檔
 oc.toml.example  server 設定範本
 ```
 
