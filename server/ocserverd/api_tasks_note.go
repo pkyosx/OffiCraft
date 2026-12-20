@@ -10,7 +10,7 @@ import (
 // needs a place to land; the owner ruled (rc-15cf8df7cb7f, option 2) that the
 // STEP layer gets its own note rather than folding it into the task
 // description. Its own endpoint and MCP tool, not a parameter on
-// update_step_status (charter §14: intent-per-tool).
+// update_step_status.
 func (s *apiServer) HandleUpdateTaskStepNoteApiTasksTaskIdStepsStepIdNotePost(w http.ResponseWriter, r *http.Request, taskId string, stepId string) {
 	var body TaskStepNoteUpdateDTO
 	if !decodeJSONBodyRequired(w, r, &body, "note") {
