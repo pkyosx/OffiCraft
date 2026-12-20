@@ -5,48 +5,24 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"shared"
 )
 
 // Owner ruling 2026-09-03: diff never uploads — do not make it accept file paths.
 
-// COPY of server/ocserverd/diffaddr.go, which owns the side spelling (agreed
-// wording: bin/tests/fixtures/diff-side-addresses.tsv). Nothing in Go is checked
-// against that table, so drift between this copy and the server's is silent.
-const docSidePrefix = "doc:"
-
-const (
-	docAtCurrent = "current"
-	docAtSeed    = "seed"
-)
-
-var (
-	docAddrSegment      = regexp.MustCompile(`^[A-Za-z0-9._:@+-]+$`)
-	docAtVersionID      = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
-	attachmentIDPattern = regexp.MustCompile(`^att-[0-9a-f]{12}$`)
-)
-
-// COPY of server/ocserverd/api_diff.go's diffPagePath / diffParam*. The server
-// owns these literals; nothing checks this Go copy against it.
-const (
-	diffPagePath         = "/diff"
-	diffParamBefore      = "before"
-	diffParamAfter       = "after"
-	diffParamLabelBefore = "label_before"
-	diffParamLabelAfter  = "label_after"
-)
-
 // A padded address is refused rather than trimmed: the server cannot resolve
 // it either, and the plain link would carry it unchecked.
 func sideRefusal(arg, which string) string {
-	if !strings.HasPrefix(arg, docSidePrefix) {
-		if attachmentIDPattern.MatchString(arg) {
-			return ""
-		}
+	_, refusal := shared.ParseDiffSide(arg)
+	if refusal == nil {
+		return ""
+	}
+	switch refusal.Fault {
+	case shared.DiffSideBlank, shared.DiffSideNotAddress:
 		if looksLikeAPath(arg) {
 			return fmt.Sprintf("the %s side %q is a file path, and diff does not upload files.\n"+
 				"  Put the file in the store first, then pass the id it prints:\n"+
@@ -60,29 +36,17 @@ func sideRefusal(arg, which string) string {
 		return fmt.Sprintf("the %s side %q is neither a stored attachment id "+
 			"(att- plus 12 hex digits, what `ocagent upload` prints) nor a document address "+
 			"(doc:<kind>/<key>/<at>/<field>).", which, arg)
-	}
-	parts := strings.Split(strings.TrimPrefix(arg, docSidePrefix), "/")
-	if len(parts) != 4 {
+	case shared.DiffSideSegmentCount:
 		return fmt.Sprintf("%q is not a document address — it is "+
 			"doc:<kind>/<key>/<at>/<field>, where <at> is current, seed or a version id.", arg)
-	}
-	for i, what := range []string{"kind", "key", "", "field"} {
-		if what == "" {
-			continue
-		}
-		part := parts[i]
-		if part == "" {
-			return fmt.Sprintf("%q leaves its %s empty.", arg, what)
-		}
-		if part == "." || part == ".." || !docAddrSegment.MatchString(part) {
-			return fmt.Sprintf("%q has a %s that is not a usable address segment: %q", arg, what, part)
-		}
-	}
-	if at := parts[2]; at != docAtCurrent && at != docAtSeed && !docAtVersionID.MatchString(at) {
+	case shared.DiffSidePartEmpty:
+		return fmt.Sprintf("%q leaves its %s empty.", arg, refusal.Part)
+	case shared.DiffSidePartUnusable:
+		return fmt.Sprintf("%q has a %s that is not a usable address segment: %q", arg, refusal.Part, refusal.Value)
+	default:
 		return fmt.Sprintf("%q has an <at> of %q — it must be %s, %s, "+
-			"or a version id from list_document_history.", arg, at, docAtCurrent, docAtSeed)
+			"or a version id from list_document_history.", arg, refusal.Value, shared.DiffAtCurrent, shared.DiffAtSeed)
 	}
-	return ""
 }
 
 func looksLikeAPath(arg string) bool {
@@ -94,18 +58,6 @@ func looksLikeAPath(arg string) bool {
 	}
 	_, err := os.Stat(arg)
 	return err == nil
-}
-
-// Mirrors server/ocserverd's diffPageQuery, which builds the external link.
-func diffQuery(before, after, labelBefore, labelAfter string) string {
-	q := url.Values{diffParamBefore: {before}, diffParamAfter: {after}}
-	if labelBefore != "" {
-		q.Set(diffParamLabelBefore, labelBefore)
-	}
-	if labelAfter != "" {
-		q.Set(diffParamLabelAfter, labelAfter)
-	}
-	return q.Encode()
 }
 
 func cmdDiff(
@@ -124,8 +76,8 @@ func cmdDiff(
 	// member's OC_BASE is loopback, so a link built on it opens only for that
 	// member — do not prefix it with cfg.Base.
 	if !external {
-		fmt.Fprintln(out, diffPagePath+"?"+
-			diffQuery(before, after, strings.TrimSpace(labelBefore), strings.TrimSpace(labelAfter)))
+		fmt.Fprintln(out, shared.DiffPagePath+"?"+
+			shared.DiffPageQuery(before, after, strings.TrimSpace(labelBefore), strings.TrimSpace(labelAfter), ""))
 		return 0
 	}
 	if warnMissingBase(cfg, "diff", errOut) {
@@ -143,16 +95,9 @@ func mintExternalDiffLink(
 		fmt.Fprint(errOut, "[ocagent] diff: no OC_TOKEN configured — minting an external link is an authed call.\n")
 		return 3
 	}
-	query := url.Values{diffParamBefore: {before}, diffParamAfter: {after}}
-	if labelBefore != "" {
-		query.Set(diffParamLabelBefore, labelBefore)
-	}
-	if labelAfter != "" {
-		query.Set(diffParamLabelAfter, labelAfter)
-	}
 	// bin/uplink-guard.py classifies callsites by shape: the route stays in a
 	// variable so this reads as a bodyless GET, not a send.
-	reqURL := cfg.Base + "/api/diff/share-link?" + query.Encode()
+	reqURL := cfg.Base + "/api/diff/share-link?" + shared.DiffPageQuery(before, after, labelBefore, labelAfter, "")
 	req, err := http.NewRequest(http.MethodGet, reqURL, nil)
 	if err != nil {
 		fmt.Fprintf(errOut, "[ocagent] diff: bad request: %v\n", err)

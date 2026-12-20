@@ -1,20 +1,19 @@
 // The cockpit's comparison-address mirror confrontation.
 //
-// `server/ocserverd/diffaddr.go` is THE AUTHORITY on how one side of a
-// comparison is spelled. `cli/ocagent/diff.go` carries a pre-flight copy, and
-// `lib/diffLink.ts` carries a reader's copy — three transcriptions of one rule,
-// in three languages, with no import path between any two of them.
+// `shared/diffaddr.go` judges how one side of a comparison is spelled, for the
+// station and for `ocagent` alike; `lib/diffLink.ts` is the cockpit's reader of
+// the same rule in TypeScript, with no import path between the two.
 //
 // This file drives the cockpit's copy from
-// bin/tests/fixtures/diff-side-addresses.tsv, so a drift reddens BY NAME.
-// Nothing in Go reads that table.
+// bin/tests/fixtures/diff-side-addresses.tsv, so a drift reddens BY NAME. The
+// Go judgement is tested against the same table (shared/diffaddr_test.go).
 //
 // THE SECOND CONFRONTATION below is the URL GRAMMAR — the page path and the
 // five parameter names. Those are not in the fixture and cannot be: they are
-// the server's own constants, and the cockpit both builds a url from them
-// (lib/diffLink.ts) and asks the data route with them (api/diff.ts). So they
-// are checked against `server/ocserverd/api_diff.go`'s SOURCE — a language
-// boundary is precisely what these tests exist to reach across.
+// Go constants, and the cockpit both builds a url from them (lib/diffLink.ts)
+// and asks the data route with them (api/diff.ts). So they are checked against
+// `shared/diffaddr.go`'s SOURCE — a language boundary is precisely what these
+// tests exist to reach across.
 //
 // 🔴 A MISSING OR UNREADABLE FIXTURE OR SOURCE IS A FAILURE, NEVER A SKIP. A
 // mirror guard that quietly passes when it cannot find its own table means
@@ -83,31 +82,30 @@ describe("parseDiffSideAddress", () => {
   );
 });
 
-// The page path and the five parameter names, confronted against the server's
-// own declarations. `cli/ocagent` runs the identical check from Go; without
-// this one, renaming `label_before` in the spec and the server would redden the
-// CLI's mirror while the cockpit went on asking for the old name — and the test
-// that pins the query would stay green, because it asserted the same
-// hand-written string.
+// The page path and the five parameter names, confronted against the Go
+// declarations the station and `ocagent` both build the url from. Without this,
+// renaming `label_before` in Go would leave the cockpit asking for the old name
+// — and the test that pins the query would stay green, because it asserted the
+// same hand-written string.
 describe("the compare url's spelling", () => {
-  const SERVER_SOURCE = resolve(process.cwd(), "../server/ocserverd/api_diff.go");
+  const GO_SOURCE = resolve(process.cwd(), "../shared/diffaddr.go");
 
   const source = (): string => {
-    const text = readFileSync(SERVER_SOURCE, "utf8");
+    const text = readFileSync(GO_SOURCE, "utf8");
     // gofmt pads a const block into columns, so the comparison is made on a
     // whitespace-normalised copy rather than on the bytes.
     return text.split(/\s+/).join(" ");
   };
 
   it.each([
-    ["diffPagePath", DIFF_PATH],
-    ["diffParamBefore", DIFF_PARAM_BEFORE],
-    ["diffParamAfter", DIFF_PARAM_AFTER],
-    ["diffParamLabelBefor", DIFF_PARAM_LABEL_BEFORE],
-    ["diffParamLabelAfter", DIFF_PARAM_LABEL_AFTER],
-    ["diffParamSig", DIFF_PARAM_SIG],
-  ])("is the server's own %s", (name, value) => {
-    expect(source(), `${SERVER_SOURCE} must declare ${name} = "${value}"`).toContain(
+    ["DiffPagePath", DIFF_PATH],
+    ["DiffParamBefore", DIFF_PARAM_BEFORE],
+    ["DiffParamAfter", DIFF_PARAM_AFTER],
+    ["DiffParamLabelBefore", DIFF_PARAM_LABEL_BEFORE],
+    ["DiffParamLabelAfter", DIFF_PARAM_LABEL_AFTER],
+    ["DiffParamSig", DIFF_PARAM_SIG],
+  ])("is Go's own %s", (name, value) => {
+    expect(source(), `${GO_SOURCE} must declare ${name} = "${value}"`).toContain(
       `${name} = "${value}"`,
     );
   });

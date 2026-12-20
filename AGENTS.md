@@ -74,7 +74,7 @@ These facts are written in more than one place because one source is impossible.
 - **README install commands.** `README.md` shows them to GitHub readers, `docs/guide/install.md` to readers in the cockpit and through `get_doc`.
 - **Namespace derivation in shell.** Shell cannot import Go, and uninstall must find the namespace before any binary is downloaded, so `bin/install.sh` and `bin/ocserver` keep their own copy of `shared/namespace.go`.
 - **The password join.** `frontend/channelwasm/joinproto` (browser) and `server/ocserverd/channel_join_proto.go` (station) each write the join's transcript, key derivation and sealing, as the two ends of one protocol; the names they use come from `shared/channel.go`. Committed vectors in `frontend/channelwasm/joinproto/testdata/` show each end still works with the other.
-- **Comparison side addresses in the cockpit.** `server/ocserverd/diffaddr.go` owns how one side of a comparison is spelled; the cockpit parses the same address out of the page URL in TypeScript (`frontend/src/lib/diffLink.ts`).
+- **Comparison side addresses in the cockpit.** `shared/diffaddr.go` owns how one side of a comparison is spelled and the compare URL's names, for the server and `ocagent` alike; the cockpit parses the same address out of the page URL in TypeScript (`frontend/src/lib/diffLink.ts`). Both are tested against `bin/tests/fixtures/diff-side-addresses.tsv`, and the cockpit's URL names against the Go source.
 
 ## Comments
 

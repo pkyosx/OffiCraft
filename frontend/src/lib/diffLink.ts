@@ -33,9 +33,9 @@
  * SPA shell is served for (server/ocserverd/spa.go's catch-all does that
  * already — no extension, not under /api/).
  *
- * 🔴 THESE SIX SPELLINGS ARE THE SERVER'S, NOT OURS. `server/ocserverd/
- * api_diff.go` declares them; the mint answers a url built from them and the
- * data route reads a query built from them. This module is the cockpit's ONE
+ * 🔴 THESE SIX SPELLINGS ARE GO'S, NOT OURS. `shared/diffaddr.go` declares
+ * them; the mint answers a url built from them and the data route reads a
+ * query built from them. This module is the cockpit's ONE
  * copy — the compare page's parser, its formatter and `api/diff.ts`'s query all
  * read these constants rather than spelling the words again — and
  * diffLink.mirror.test.ts confronts the copy against that file's SOURCE.
@@ -82,11 +82,11 @@ export interface DiffParams {
 }
 
 // 🔴 THE RULES BELOW ARE A TRANSCRIPTION, NOT A DESIGN. The authority is
-// server/ocserverd/diffaddr.go; this is the cockpit's reader of the same
-// contract, and when the two disagree the server wins. This copy is confronted
-// against bin/tests/fixtures/diff-side-addresses.tsv in diffLink.mirror.test.ts
-// (nothing in Go reads that table), so a drift here reddens by name rather than
-// showing up as a link that "just does nothing".
+// shared/diffaddr.go; this is the cockpit's reader of the same contract, and
+// when the two disagree Go wins. Both are confronted against
+// bin/tests/fixtures/diff-side-addresses.tsv (here in diffLink.mirror.test.ts),
+// so a drift reddens by name rather than showing up as a link that "just does
+// nothing".
 const ATTACHMENT_RE = /^att-[0-9a-f]{12}$/;
 // Each part of a document address is spliced into a URL by its readers, so the
 // character set excludes "/", "%", "?" and "#" outright — that removes the
@@ -159,7 +159,7 @@ export function parseDiffParams(search: string): DiffParams | null {
  * the compare read's query (api/diff.ts) — the two used to spell the same five
  * words twice, which is one rename away from a link the reader can open and a
  * request the server cannot answer. An EMPTY optional is LEFT OUT rather than
- * sent blank, matching the server's own diffPageQuery. */
+ * sent blank, matching shared.DiffPageQuery in Go. */
 export function diffSearchParams(params: DiffParams): URLSearchParams {
   const q = new URLSearchParams();
   q.set(DIFF_PARAM_BEFORE, params.before);

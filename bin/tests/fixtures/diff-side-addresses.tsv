@@ -5,30 +5,24 @@
 # --------------------
 # A comparison is a URL naming two SIDES, and a side is either a stored blob id
 # (att- + 12 lowercase hex) or a document address
-# (doc:<kind>/<key>/<at>/<field>). THREE places judge that spelling:
+# (doc:<kind>/<key>/<at>/<field>). TWO pieces of code judge that spelling:
 #
-#   server/ocserverd/diffaddr.go   THE AUTHORITY. GET /api/diff and
-#                                  GET /api/diff/share-link refuse an unsayable
-#                                  address; everything else reads what it says.
-#   cli/ocagent/diff.go            a PRE-FLIGHT copy, so a mistyped side costs
-#                                  one local sentence naming WHICH argument is
-#                                  wrong instead of a round trip that cannot.
-#                                  The plain (unsigned) flavour makes no request
-#                                  at all, so without this copy that flavour
-#                                  would be judged by nobody.
+#   shared/diffaddr.go             THE AUTHORITY, one function both Go callers
+#                                  use: server/ocserverd refuses an unsayable
+#                                  address on GET /api/diff and
+#                                  GET /api/diff/share-link, and cli/ocagent
+#                                  judges both sides before it prints a link,
+#                                  so a mistyped side costs one local sentence
+#                                  naming WHICH argument is wrong.
 #   frontend/                      a READER of the contract: it parses the same
 #                                  address out of the page URL to draw each
-#                                  column. When it disagrees, the server wins.
+#                                  column. When it disagrees, Go wins.
 #
-# NONE of the three can be derived from another: the two Go copies live in
-# separate modules with no import path between them, and the cockpit is a
-# different language entirely. Only the cockpit's copy is driven from this
-# table:
+# The cockpit is a different language, so it cannot call the Go function. Both
+# are driven from this table:
 #
+#   shared/diffaddr_test.go                    (go test in shared/)
 #   frontend/src/lib/diffLink.mirror.test.ts   (the cockpit's test runner)
-#
-# Nothing in Go reads it, so a row either Go copy disagrees with reddens
-# nothing.
 #
 # WHAT "SAYABLE" MEANS, AND WHAT IT DOES NOT
 # ------------------------------------------

@@ -1,6 +1,10 @@
 package main
 
-import "net/http"
+import (
+	"net/http"
+
+	"shared"
+)
 
 const (
 	authPublic = "public"
@@ -49,8 +53,8 @@ func verifyAttachmentShareSig(keys *keyring, r *http.Request, sig string) bool {
 func verifyDiffShareSig(keys *keyring, r *http.Request, sig string) bool {
 	q := r.URL.Query()
 	return verifyDiffSigAnyKey(keys,
-		q.Get(diffParamBefore), q.Get(diffParamAfter),
-		q.Get(diffParamLabelBefor), q.Get(diffParamLabelAfter), sig)
+		q.Get(shared.DiffParamBefore), q.Get(shared.DiffParamAfter),
+		q.Get(shared.DiffParamLabelBefore), q.Get(shared.DiffParamLabelAfter), sig)
 }
 
 // routeOp is what spec/openapi.json says about a route; routes_gen.go fills it.

@@ -116,33 +116,6 @@ func TestLooksLikeAPath(t *testing.T) {
 	}
 }
 
-func TestDiffQuery(t *testing.T) {
-	cases := []struct {
-		name                                   string
-		before, after, labelBefore, labelAfter string
-		want                                   string
-	}{
-		{"no labels sends only the two sides", "att-0123456789ab", "att-ba9876543210", "", "",
-			"after=att-ba9876543210&before=att-0123456789ab"},
-		{"both labels ride along", "att-0123456789ab", "att-ba9876543210", "Old", "New",
-			"after=att-ba9876543210&before=att-0123456789ab&label_after=New&label_before=Old"},
-		{"an empty label is left out rather than sent blank", "att-0123456789ab", "att-ba9876543210",
-			"Old", "", "after=att-ba9876543210&before=att-0123456789ab&label_before=Old"},
-		{"a document address is percent-encoded", "doc:task/T-1/seed/body", "doc:task/T-1/current/body",
-			"", "", "after=doc%3Atask%2FT-1%2Fcurrent%2Fbody&before=doc%3Atask%2FT-1%2Fseed%2Fbody"},
-		{"a label with a space and an ampersand is escaped", "att-0123456789ab", "att-ba9876543210",
-			"a b&c", "", "after=att-ba9876543210&before=att-0123456789ab&label_before=a+b%26c"},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got := diffQuery(tc.before, tc.after, tc.labelBefore, tc.labelAfter)
-			if got != tc.want {
-				t.Fatalf("diffQuery = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
-
 func TestCmdDiff(t *testing.T) {
 	configured := Config{Base: "https://station.example.com", BaseConfigured: true, Token: "tok-1"}
 

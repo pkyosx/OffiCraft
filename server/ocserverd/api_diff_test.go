@@ -6,40 +6,9 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
+
+	"shared"
 )
-
-func TestDiffPageQuery(t *testing.T) {
-	tests := []struct {
-		name                                        string
-		before, after, labelBefore, labelAfter, sig string
-		want                                        string
-	}{
-		{
-			name:        "addresses labels and signature are URL encoded",
-			before:      "att-0123456789ab",
-			after:       "doc:global_context/global/current/text",
-			labelBefore: "初始 版本",
-			labelAfter:  "現在",
-			sig:         "sig/+=",
-			want:        "after=doc%3Aglobal_context%2Fglobal%2Fcurrent%2Ftext&before=att-0123456789ab&label_after=%E7%8F%BE%E5%9C%A8&label_before=%E5%88%9D%E5%A7%8B+%E7%89%88%E6%9C%AC&sig=sig%2F%2B%3D",
-		},
-		{
-			name:   "empty optional values are left out",
-			before: "left",
-			after:  "right",
-			want:   "after=right&before=left",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := diffPageQuery(tc.before, tc.after, tc.labelBefore, tc.labelAfter, tc.sig)
-			if got != tc.want {
-				t.Fatalf("diffPageQuery() = %q, want %q", got, tc.want)
-			}
-		})
-	}
-}
 
 func TestOptString(t *testing.T) {
 	empty := ""
@@ -650,8 +619,8 @@ func TestDiffGone(t *testing.T) {
 func TestDiffDocContent(t *testing.T) {
 	t.Run("the global context seed is an empty tombstone document", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
-		got, ok, err := api.diffDocContent(diffDocAddress{
-			Kind: "global_context", Key: "global", At: diffAtSeed, Field: "text",
+		got, ok, err := api.diffDocContent(shared.DiffDocAddress{
+			Kind: "global_context", Key: "global", At: shared.DiffAtSeed, Field: "text",
 		})
 		if err != nil {
 			t.Fatalf("diffDocContent: %v", err)
@@ -668,8 +637,8 @@ func TestDiffDocContent(t *testing.T) {
 			t.Fatalf("write global context: %d %v", status, data)
 		}
 
-		got, ok, err := api.diffDocContent(diffDocAddress{
-			Kind: "global_context", Key: "global", At: diffAtCurrent, Field: "text",
+		got, ok, err := api.diffDocContent(shared.DiffDocAddress{
+			Kind: "global_context", Key: "global", At: shared.DiffAtCurrent, Field: "text",
 		})
 		if err != nil {
 			t.Fatalf("diffDocContent: %v", err)
@@ -688,7 +657,7 @@ func TestDiffDocContent(t *testing.T) {
 			}
 		}
 
-		got, ok, err := api.diffDocContent(diffDocAddress{
+		got, ok, err := api.diffDocContent(shared.DiffDocAddress{
 			Kind: "global_context", Key: "global", At: "1", Field: "text",
 		})
 		if err != nil {
@@ -702,7 +671,7 @@ func TestDiffDocContent(t *testing.T) {
 
 	t.Run("a revision that is not retained is absent without an error", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
-		got, ok, err := api.diffDocContent(diffDocAddress{
+		got, ok, err := api.diffDocContent(shared.DiffDocAddress{
 			Kind: "global_context", Key: "global", At: "99", Field: "text",
 		})
 		if err != nil {
@@ -715,8 +684,8 @@ func TestDiffDocContent(t *testing.T) {
 
 	t.Run("an unknown document kind is absent without an error", func(t *testing.T) {
 		api, _, _, _ := newAPITestServer(t)
-		got, ok, err := api.diffDocContent(diffDocAddress{
-			Kind: "not_a_document", Key: "global", At: diffAtCurrent, Field: "text",
+		got, ok, err := api.diffDocContent(shared.DiffDocAddress{
+			Kind: "not_a_document", Key: "global", At: shared.DiffAtCurrent, Field: "text",
 		})
 		if err != nil {
 			t.Fatalf("diffDocContent: %v", err)

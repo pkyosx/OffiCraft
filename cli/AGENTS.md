@@ -4,7 +4,7 @@
 
 ## 1. 身分、命名與 namespace
 
-- `cli/ocagent/` 是 agent-side SSE listener 與 context/telemetry reporter；`cli/ocwarden/` 是 per-machine warden executor。各自是獨立 Go module，folder = module = binary；binary fresh build，不能 commit。兩者與 `server/ocserverd` 之間共用的值與小規則（base URL scheme、namespace 推導、listener 通知文字與環境變數名、warden 指令動詞、SSE station-sha header、加密通道與 join 的協定名稱）只寫在根目錄的 `shared/` module，用 `require shared v0.0.0` + `replace shared => ../../shared` 引入；不要在任一 module 再抄一份。release 依根檔，這裡不重抄退役 release daemon 或命令。
+- `cli/ocagent/` 是 agent-side SSE listener 與 context/telemetry reporter；`cli/ocwarden/` 是 per-machine warden executor。各自是獨立 Go module，folder = module = binary；binary fresh build，不能 commit。兩者與 `server/ocserverd` 之間共用的值與小規則（base URL scheme、namespace 推導、listener 通知文字與環境變數名、warden 指令動詞、SSE station-sha header、加密通道與 join 的協定名稱、比對兩側位址的寫法與 `/diff` 連結參數名）只寫在根目錄的 `shared/` module，用 `require shared v0.0.0` + `replace shared => ../../shared` 引入；不要在任一 module 再抄一份。release 依根檔，這裡不重抄退役 release daemon 或命令。
 - bare `ocagent` 是 spawn/boot prompt 的 shim 呼叫名，`com.officraft.ocwarden` 是 launchd 介面名；兩者不是可任意改名的 folder/module，改動要連 host 端的 shim、plist、bootout/relaunch 一起對齊。
 - `OC_NAMESPACE` 是所有 per-instance host 資源的單一輸入：OffiCraft root、launchd label、tmux socket、agent home。空值是 canonical instance，輸出必須 byte-for-byte 維持舊行為；非空值只准 `[a-z0-9-]{1,16}`。非法 namespace 必須拒絕／derive 空結果，不能折回 canonical agent home。
 - namespace 推導（root、launchd label、tmux socket、tokfile、agent home）與 charset 在 Go 只有 `shared/namespace.go` 一份，由 `shared/namespace_test.go` 以字面值釘住。shell 無法 import Go，所以 `bin/install.sh`、`bin/ocserver` 各有自己的副本：`bin/tests/namespace-mirror-guard.sh` 用寫死的 pattern 檢查 shell 副本的推導，並比對 `shared/namespace.go`、`bin/install.sh`、`bin/ocserver` 三份 charset 字面。改 shell 副本要手動改齊。不要自己新增第二套 join、charset 或 fallback。
