@@ -759,6 +759,7 @@ DB 四個 key（`suggested_replies.reply_card` / `suggested_replies.task_message
 - 個人頭像契約 → [member-custom-avatar.md](member-custom-avatar.md)
 - 喚醒流程 → [wake-flow.md](wake-flow.md)
 - 收尾流程 → [offboard-flow.md](offboard-flow.md)
+- 定期訊息 → [scheduled-message.md](scheduled-message.md)
 - 外包面板與正職的對等關係 → [worker-panel-parity.md](worker-panel-parity.md)
 - Codex 執行環境 → [codex-runtime.md](codex-runtime.md)
 - 面向 owner 的介面說明 → [../guide/interface.md](../guide/interface.md)
