@@ -32,3 +32,10 @@ import "../src/components/chrome.css";
 // this import it would measure browser-default block layout, in which the body
 // already sits at the left edge — a false GREEN on exactly the bug it is for.
 import "../src/components/member-detail.css";
+
+// The page's language picks the glyphs CJK text falls back to, and so its
+// width. index.html ships it on <html>; without it here every mount's first
+// layout is measured in other glyphs, and the I18nProvider's effect then
+// changes them a frame before a size observer measures them again.
+import indexHtml from "../index.html?raw";
+document.documentElement.lang = /<html lang="([^"]+)"/.exec(indexHtml)![1];
