@@ -44,7 +44,7 @@
 // can only pin the DOM (same parent, 更改 first) — flipping the CSS back to
 // `column` leaves every vitest assertion green. This spec measures real boxes.
 //
-// Mutants (all MEASURED, see docs/design/worker-panel-parity-mutants.md):
+// Mutants (all MEASURED):
 //   R0  put the ladder back to rungs standing side by side (RUNG_BY_STAGE
 //       returning an array again) → red at EVERY width, on BOTH panels, on
 //       `the ladder is ONE button, whatever rung it is on`.
