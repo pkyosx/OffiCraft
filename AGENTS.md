@@ -31,8 +31,9 @@ This file holds only repo-wide invariants and working limits that the code does 
 5. **The server owns tokens.** The server decides which member to start, mints its token and hands it to the warden with the work. Wardens and agents never mint, self-bootstrap or decide auth. The remaining pull-bootstrap code is not the design goal; read the related spec before changing it.
 
 6. **Documents change with the code.** Update documents that describe design intent together with the code, and handle the related documents when you delete legacy code.
-   - When a document and the code disagree, do not assume the document is outdated and do not pick the winner yourself. Check the authoritative source first. If that does not settle it, ask the owner, and state the expected behaviour, the current behaviour and the gap.
+   - When a document and the code disagree, do not assume the document is outdated, and do not settle it by preference: check the authoritative source first. Beyond that, follow "When sources conflict" in [When to open a card](seeds/system_interaction.md#221-when-to-open-a-card); in this repo you ask the owner in an issue or the pull request, not with a card.
    - Before you change a statement or contract, find every other representation of the same fact (generated files, schema, DTOs, tests, seeds, public documents). Point them at one canonical source where possible. Update copies that must stay in the **same commit**, and check them from each reader's entry point.
+   - One source, by how far apart the readers are. In one language, share a library (Go: the root `shared/` module); do not generate copies. Across languages, one source generates each language's file; generated files are committed, say in their first lines that they are generated and must not be edited, and have a `make drift-*` target that fails when they are stale. Use a comparison check only when one source is impossible, and write down why ([Where tests go](docs/dev/development-rules.md#where-tests-go)); the ones that exist are under [Copies with no single source](#copies-with-no-single-source).
    - ⚠️ **Do not write quantities that drift into prose** (counts, numbering, lists, versions). Point at the source that produces them.
 
 7. **Review the full manifest.** Before every push, check each added, deleted and moved file in `git diff --stat` / `git show --stat`. Stop and investigate any file whose purpose you cannot explain. This catches secrets, temporary files and scratch files. The path denylist and the secret scan are hard defences; this human check still comes first.
@@ -62,6 +63,19 @@ This file holds only repo-wide invariants and working limits that the code does 
 - With `set -o pipefail`, a pipeline whose last command exits early (`grep -q`, `grep -m`, `head`, `awk '…exit'`) can return 141 and read as "not found", only sometimes. Test presence with `grep -c … >/dev/null` or without a pipeline. Read [Pipelines under pipefail](docs/dev/development-rules.md#pipelines-under-pipefail) before you use `$(… | head -1)`.
 - In commit messages, `[why]` gives the motive and `[how]` the key change. `Co-Authored-By` names the model that really did the work; never use a false name.
 
+## Copies with no single source
+
+These facts are written in more than one place because one source is impossible. Change every copy in the same commit. Anything not listed here gets one source (rule 6).
+
+- **Workflow `needs` lists** in `.github/workflows/ci.yml`. GitHub Actions has no wildcard for "every other job", so the notify-on-red job and `auto-beta` name the jobs they wait for one by one. `auto-beta` must not need the notify job: the two would form a `needs` cycle and GitHub would start no job.
+- **The ocagent build stamp.** `bin/build-bindist` names `main.buildSHA` as text in a `-ldflags -X` flag, which the compiler never checks, and an unstamped ocagent looks like any dev build.
+- **Theme name validation.** The server and the cockpit judge names with their own runtime's Unicode category tables (Go's `unicode`, the JS engine's `\p{…}`), which can differ after a Unicode version change. The server is the authority.
+- **Conformance's frozen wire files.** `conformance/routes_manifest.json` and `spec/openapi.json` are both hand-written and change only spec-first through the owner. The manifest carries each route's `requires`, which the spec does not, and conformance may not read server code. The error-code table is not such a copy: conformance reads the file generated from the server.
+- **README install commands.** `README.md` shows them to GitHub readers, `docs/guide/install.md` to readers in the cockpit and through `get_doc`.
+- **Namespace derivation in shell.** Shell cannot import Go, and uninstall must find the namespace before any binary is downloaded, so `bin/install.sh` and `bin/ocserver` keep their own copy of `shared/namespace.go`.
+- **The password join.** `frontend/channelwasm/joinproto` (browser) and `server/ocserverd/channel_join_proto.go` (station) are the two ends of one protocol, not copies of one rule; committed vectors in `frontend/channelwasm/joinproto/testdata/` show each end still works with the other.
+- **Comparison side addresses in the cockpit.** `server/ocserverd/diffaddr.go` owns how one side of a comparison is spelled; the cockpit parses the same address out of the page URL in TypeScript (`frontend/src/lib/diffLink.ts`).
+
 ## Comments
 
 Let the code speak first; do not restate what code and names already say. Keep only three kinds: a **reason** the code cannot show; a **trap warning** (what breaks if this changes, when nobody would notice soon, including "this is an owner ruling, do not change it"); and an **outside effect** (screen, API spec, bill). Do not write ticket numbers, history or long design discussion; those go in the commit or pull request. Comments that programs read (guard markers, `//go:` directives, `//nolint`) are not prose; do not delete them. Do not copy the style of existing long comments.
@@ -83,6 +97,7 @@ Let the code speak first; do not restate what code and names already say. Keep o
 
 - `server/`: Go production server (REST, SSE, MCP, reconcile, migrations, embedded SPA). Read `server/AGENTS.md` first.
 - `cli/`: `ocagent` and `ocwarden`, with self-update. Read `cli/AGENTS.md` first.
+- `shared/`: Go library module with no binary, for what `server/ocserverd`, `cli/ocwarden` and `cli/ocagent` share. The root `go.work` is for editors only; builds and tests run with `GOWORK=off` (set in `Makefile`), because workspace mode picks one dependency version across all modules instead of each module's own `go.mod`.
 - `frontend/`: React/Vite/TypeScript SPA. Shared rules are in `frontend/AGENTS.md`, narrow ones in `frontend/.claude/rules/`.
 - `conformance/`: HTTP-only, language-independent authority for wire behaviour. `e2e_test/`: Playwright flows in an isolated environment; never touch production.
 - `spec/`: frozen wire contract. `seeds/`: runtime seed assets. `themes/`: built-in and seasonal theme files and the seasonal schedule, which CT guards and frontend tests read; before you edit one, read 〈內建主題的來源〉 in `frontend/.claude/rules/theming-and-i18n.md`.

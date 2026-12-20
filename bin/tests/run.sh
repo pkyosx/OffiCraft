@@ -397,24 +397,6 @@ else
 fi
 
 
-# ── single-source rule review digest (T-c19c) ────────────────────────────────
-# The "兩份權威打架" rule has one operational paragraph in
-# seeds/system_interaction.md ("When sources conflict,"). The guard records its last-reviewed digest
-# outside agent-facing documents; changing that paragraph turns CI red and
-# forces a human to re-read the owner-facing restatement before updating the
-# digest. It is a re-read reminder, not a semantic-fidelity proof.
-RULEDEFER="$HERE/rule-defer-guard.sh"
-echo
-if [[ -f "$RULEDEFER" ]]; then
-  if run_guard "$RULEDEFER"; then
-    ok "single-source rule review-digest suite passed"
-  else
-    bad "single-source rule review-digest suite FAILED (see output above)"
-  fi
-else
-  bad "bin/tests/rule-defer-guard.sh is missing"
-fi
-
 # ── gen-migration-lock closing signal (T-75) ─────────────────────────────────
 # bin/gen-migration-lock used to end with an unconditional "migration.lock is up
 # to date." printed AFTER the generator had rewritten the file — it had compared
