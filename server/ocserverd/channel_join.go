@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"shared"
 	"strings"
 	"sync"
 	"time"
@@ -83,7 +84,7 @@ func loadOrCreateChannelJoin(path string) (*channelJoinState, error) {
 	}
 	sk, pk := conf.KeyGen()
 	fresh := &opaque.ServerKeyMaterial{
-		Identity: []byte(joinOpaqueServerID), PrivateKey: sk,
+		Identity: []byte(shared.ChannelServerName), PrivateKey: sk,
 		PublicKeyBytes: pk.Encode(), OPRFGlobalSeed: conf.GenerateOPRFSeed(),
 	}
 	raw, created, err := createOwnerOnlyFile(path, fresh.Encode())
@@ -169,7 +170,7 @@ func (j *channelJoinState) buildOpaqueRecord(password, phc string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	rec, _, err := cli.RegistrationFinalize(resp, []byte(joinOpaqueClientID), []byte(joinOpaqueServerID))
+	rec, _, err := cli.RegistrationFinalize(resp, []byte(shared.ChannelOpaqueClientID), []byte(shared.ChannelServerName))
 	if err != nil {
 		return "", err
 	}
@@ -202,7 +203,7 @@ func (s *apiServer) currentOpaqueRecord() (*opaque.ClientRecord, error) {
 	if err != nil {
 		return nil, nil
 	}
-	return &opaque.ClientRecord{RegistrationRecord: rec, CredentialIdentifier: st.CredID, ClientIdentity: []byte(joinOpaqueClientID)}, nil
+	return &opaque.ClientRecord{RegistrationRecord: rec, CredentialIdentifier: st.CredID, ClientIdentity: []byte(shared.ChannelOpaqueClientID)}, nil
 }
 
 func opaqueRecordMatches(st storedOpaqueRecord, skmFP, phc string) bool {
@@ -484,7 +485,7 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 	s.uncountUnfinishedJoin(sess.alert)
 	session := sess.out.SessionSecret
 	var p joinClientPayload
-	if joinOpen(session, sess.transcript, "c2s", sealed, &p) != nil {
+	if joinOpen(session, sess.transcript, shared.ChannelJoinToStation, sealed, &p) != nil {
 		refuse()
 		return
 	}
@@ -524,7 +525,7 @@ func (s *apiServer) HandleChannelJoinFinishApiChannelJoinFinishPost(w http.Respo
 		return
 	}
 	log.Printf("[channel] browser key %s (%s…) %q joined by password", key.ID, channelKeyFingerprint(spki)[:16], label)
-	out, err := joinSeal(session, sess.transcript, "s2c", joinServerPayload{
+	out, err := joinSeal(session, sess.transcript, shared.ChannelJoinToBrowser, joinServerPayload{
 		KeyID: key.ID, Status: key.Status, ServerPublicKey: sess.serverSPKI, Token: token, ExpiresIn: ttl,
 	})
 	if err != nil {

@@ -23,6 +23,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"shared"
 	"strings"
 	"time"
 
@@ -31,7 +32,6 @@ import (
 )
 
 const (
-	passkeyJoinProtoLabel = "officraft-passkey-join-v1"
 	passkeyJoinNonceBytes = 32
 
 	channelPasskeyJoinDirectMsg     = "a passkey join is only accepted inside a join connection of the encrypted channel"
@@ -44,7 +44,7 @@ const (
 // testdata/passkey_join.json there.
 func passkeyJoinChallenge(nonce, serverSPKI, browserSPKI []byte) []byte {
 	h := sha256.New()
-	h.Write([]byte(passkeyJoinProtoLabel))
+	h.Write([]byte(shared.ChannelPasskeyJoinLabel))
 	for _, b := range [][]byte{nonce, serverSPKI, browserSPKI} {
 		h.Write(joinLP(b))
 	}

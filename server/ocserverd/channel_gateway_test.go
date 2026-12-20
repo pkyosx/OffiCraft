@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httptrace"
+	"shared"
 	"strconv"
 	"strings"
 	"sync"
@@ -120,7 +121,7 @@ func TestChannelEntry(t *testing.T) {
 			t.Fatal(err)
 		}
 		key := testP256Key(t, 0x45)
-		if status, body := channelCall(t, joinClient(t, srv.URL, key, testChannelServerSPKI(t), channelJoinALPN), "POST", channelJoinPath, "",
+		if status, body := channelCall(t, joinClient(t, srv.URL, key, testChannelServerSPKI(t), shared.ChannelJoinALPN), "POST", channelJoinPath, "",
 			`{"join_code":"`+code+`"}`); status != http.StatusOK {
 			t.Fatalf("rejoin with a join code: want 200, got %d %s", status, body)
 		}
@@ -258,7 +259,7 @@ func TestChannelEntry(t *testing.T) {
 	})
 
 	t.Run("an unregistered key fails the handshake while another key of its curve is active, is logged, and the server closes the WebSocket", func(t *testing.T) {
-		for _, alpn := range [][]string{{"http/1.1"}, {"h2", "http/1.1"}, {"officraft-join/1", "h2"}, {"officraft-join/1", "http/1.1"}} {
+		for _, alpn := range [][]string{{"http/1.1"}, {"h2", "http/1.1"}, {shared.ChannelJoinALPN, "h2"}, {shared.ChannelJoinALPN, "http/1.1"}} {
 			t.Run(strings.Join(alpn, ","), func(t *testing.T) {
 				srv, api := channelGatewayStack(t)
 				registerTestChannelKey(t, api, putTestWarden(t, api, "m-chan"), testP256Key(t, 0x44))
@@ -754,7 +755,7 @@ func TestChannelGatewayCloseWaitsForRealRequests(t *testing.T) {
 		{
 			name: "a request on a join connection",
 			send: func(t *testing.T, srv *httptest.Server, _ *apiServer) {
-				c := joinClient(t, srv.URL, testP256Key(t, 0x45), testChannelServerSPKI(t), channelJoinALPN)
+				c := joinClient(t, srv.URL, testP256Key(t, 0x45), testChannelServerSPKI(t), shared.ChannelJoinALPN)
 				go func() {
 					req, err := http.NewRequest("POST", "https://station"+channelJoinPath, strings.NewReader(`{}`))
 					if err != nil {

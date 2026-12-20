@@ -20,6 +20,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"shared"
 	"strings"
 	"sync"
 	"time"
@@ -140,7 +141,7 @@ func ClientConfig(serverSPKI []byte, cert tls.Certificate) (*tls.Config, error) 
 		MaxVersion:         tls.VersionTLS13,
 		InsecureSkipVerify: true, // replaced by the full-key comparison below
 		NextProtos:         []string{"h2", "http/1.1"},
-		ServerName:         "officraft-station",
+		ServerName:         shared.ChannelServerName,
 		Certificates:       []tls.Certificate{cert},
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, pin) {
@@ -150,11 +151,6 @@ func ClientConfig(serverSPKI []byte, cert tls.Certificate) (*tls.Config, error) 
 		},
 	}, nil
 }
-
-// JoinALPN is the only protocol a join connection offers; the station lets a
-// key it does not know through such a handshake and confines the connection
-// to the join routes.
-const JoinALPN = "officraft-join/1"
 
 // SeenKey is the server key a join connection's handshake presented.
 type SeenKey struct {
@@ -184,8 +180,8 @@ func JoinConfig(pin []byte, cert tls.Certificate) (*tls.Config, *SeenKey, error)
 		MinVersion:         tls.VersionTLS13,
 		MaxVersion:         tls.VersionTLS13,
 		InsecureSkipVerify: true, // replaced by VerifyConnection below
-		NextProtos:         []string{JoinALPN},
-		ServerName:         "officraft-station",
+		NextProtos:         []string{shared.ChannelJoinALPN},
+		ServerName:         shared.ChannelServerName,
 		Certificates:       []tls.Certificate{cert},
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 {

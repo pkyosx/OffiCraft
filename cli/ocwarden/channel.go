@@ -306,7 +306,7 @@ func (st *channelState) tlsConfig() *tls.Config {
 		MaxVersion:         tls.VersionTLS13,
 		InsecureSkipVerify: true, // replaced by the full-key comparison below; no CA is involved
 		NextProtos:         []string{"http/1.1"},
-		ServerName:         "officraft-station",
+		ServerName:         shared.ChannelServerName,
 		Certificates:       []tls.Certificate{st.cert},
 		VerifyConnection: func(cs tls.ConnectionState) error {
 			if len(cs.PeerCertificates) == 0 || !bytes.Equal(cs.PeerCertificates[0].RawSubjectPublicKeyInfo, pinned) {

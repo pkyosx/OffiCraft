@@ -22,6 +22,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"shared"
 	"slices"
 	"strings"
 	"sync"
@@ -163,7 +164,7 @@ func joinClient(t *testing.T, stationURL string, key crypto.Signer, pinnedSPKI [
 
 func joinWith(t *testing.T, st enforceStack, key *ecdsa.PrivateKey, code string) (int, string) {
 	t.Helper()
-	c := joinClient(t, st.srv.URL, key, st.api.channelID.spki, channelJoinALPN)
+	c := joinClient(t, st.srv.URL, key, st.api.channelID.spki, shared.ChannelJoinALPN)
 	return channelCall(t, c, "POST", channelJoinPath, "", `{"join_code":"`+code+`","label":"new-box"}`)
 }
 
@@ -340,7 +341,7 @@ func TestAnUnknownKeyReachesNothingButTheJoinRoute(t *testing.T) {
 		t.Fatalf("unknown key on an ordinary connection: want handshake failure, got HTTP %d", resp.StatusCode)
 	}
 	// Join protocol: in, but confined to the join route, whatever it carries.
-	jc := joinClient(t, st.srv.URL, key, st.api.channelID.spki, channelJoinALPN)
+	jc := joinClient(t, st.srv.URL, key, st.api.channelID.spki, shared.ChannelJoinALPN)
 	want := `{"error":{"code":"forbidden","message":"a join connection can only join: POST /api/machines/channel-join, /api/channel/join/passkey/start or /api/channel/join/passkey/finish"}}`
 	for _, probe := range []struct{ method, path, body string }{
 		{"GET", "/api/machines", ""},
@@ -373,7 +374,7 @@ func TestAnUnknownKeyReachesNothingButTheJoinRoute(t *testing.T) {
 	// A wrong pinned server key never gets as far as sending the code.
 	wrong := newTestP256Key(t)
 	wrongSPKI, _ := x509.MarshalPKIXPublicKey(&wrong.PublicKey)
-	bad := joinClient(t, st.srv.URL, key, wrongSPKI, channelJoinALPN)
+	bad := joinClient(t, st.srv.URL, key, wrongSPKI, shared.ChannelJoinALPN)
 	req, _ = http.NewRequest("POST", "https://station"+channelJoinPath, strings.NewReader(`{"join_code":"x"}`))
 	if resp, err := bad.Do(req); err == nil || !strings.Contains(err.Error(), "server identity mismatch") {
 		if resp != nil {

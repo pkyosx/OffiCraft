@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"shared"
 	"slices"
 	"strconv"
 	"strings"
@@ -64,7 +65,7 @@ func newFakeJoinStationWithKey(t *testing.T, answer string, k *ecdsa.PrivateKey)
 			MinVersion:   tls.VersionTLS13,
 			Certificates: []tls.Certificate{cert},
 			ClientAuth:   tls.RequireAnyClientCert,
-			NextProtos:   []string{"http/1.1", channelJoinALPN},
+			NextProtos:   []string{"http/1.1", shared.ChannelJoinALPN},
 		},
 		gotBody: make(chan string, 1), gotClient: make(chan []byte, 1), done: make(chan struct{}),
 	}
@@ -207,10 +208,10 @@ func TestJoinTLSConfigComparesTheWholeKeyDigestAndWantsTheJoinProtocol(t *testin
 
 	var got []byte
 	conf := joinTLSConfig(cert, good, &got)
-	if err := conf.VerifyConnection(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}, NegotiatedProtocol: channelJoinALPN}); err != nil || string(got) != string(leaf.RawSubjectPublicKeyInfo) {
+	if err := conf.VerifyConnection(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}, NegotiatedProtocol: shared.ChannelJoinALPN}); err != nil || string(got) != string(leaf.RawSubjectPublicKeyInfo) {
 		t.Errorf("matching key: err %v", err)
 	}
-	if err := joinTLSConfig(cert, flipped, &got).VerifyConnection(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}, NegotiatedProtocol: channelJoinALPN}); !errors.Is(err, errJoinServerKeyMismatch) {
+	if err := joinTLSConfig(cert, flipped, &got).VerifyConnection(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}, NegotiatedProtocol: shared.ChannelJoinALPN}); !errors.Is(err, errJoinServerKeyMismatch) {
 		t.Errorf("one bit off: want mismatch, got %v", err)
 	}
 	if err := conf.VerifyConnection(tls.ConnectionState{}); !errors.Is(err, errJoinServerKeyMismatch) {
@@ -220,7 +221,7 @@ func TestJoinTLSConfigComparesTheWholeKeyDigestAndWantsTheJoinProtocol(t *testin
 	if err == nil || err.Error() != "the station does not accept joining with an install command (upgrade the station)" {
 		t.Errorf("station that did not take the join protocol: got %v", err)
 	}
-	if len(conf.NextProtos) != 1 || conf.NextProtos[0] != "officraft-join/1" {
+	if len(conf.NextProtos) != 1 || conf.NextProtos[0] != shared.ChannelJoinALPN {
 		t.Errorf("NextProtos = %v, want only officraft-join/1", conf.NextProtos)
 	}
 }

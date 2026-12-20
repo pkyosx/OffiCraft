@@ -73,7 +73,7 @@ These facts are written in more than one place because one source is impossible.
 - **Conformance's frozen wire files.** `conformance/routes_manifest.json` and `spec/openapi.json` are both hand-written and change only spec-first through the owner. The manifest carries each route's `requires`, which the spec does not, and conformance may not read server code. The error-code table is not such a copy: conformance reads the file generated from the server.
 - **README install commands.** `README.md` shows them to GitHub readers, `docs/guide/install.md` to readers in the cockpit and through `get_doc`.
 - **Namespace derivation in shell.** Shell cannot import Go, and uninstall must find the namespace before any binary is downloaded, so `bin/install.sh` and `bin/ocserver` keep their own copy of `shared/namespace.go`.
-- **The password join.** `frontend/channelwasm/joinproto` (browser) and `server/ocserverd/channel_join_proto.go` (station) are the two ends of one protocol, not copies of one rule; committed vectors in `frontend/channelwasm/joinproto/testdata/` show each end still works with the other.
+- **The password join.** `frontend/channelwasm/joinproto` (browser) and `server/ocserverd/channel_join_proto.go` (station) each write the join's transcript, key derivation and sealing, as the two ends of one protocol; the names they use come from `shared/channel.go`. Committed vectors in `frontend/channelwasm/joinproto/testdata/` show each end still works with the other.
 - **Comparison side addresses in the cockpit.** `server/ocserverd/diffaddr.go` owns how one side of a comparison is spelled; the cockpit parses the same address out of the page URL in TypeScript (`frontend/src/lib/diffLink.ts`).
 
 ## Comments
@@ -97,7 +97,7 @@ Let the code speak first; do not restate what code and names already say. Keep o
 
 - `server/`: Go production server (REST, SSE, MCP, reconcile, migrations, embedded SPA). Read `server/AGENTS.md` first.
 - `cli/`: `ocagent` and `ocwarden`, with self-update. Read `cli/AGENTS.md` first.
-- `shared/`: Go library module with no binary, for what `server/ocserverd`, `cli/ocwarden` and `cli/ocagent` share. The root `go.work` is for editors only; builds and tests run with `GOWORK=off` (set in `Makefile`), because workspace mode picks one dependency version across all modules instead of each module's own `go.mod`.
+- `shared/`: Go library module with no binary, for what `server/ocserverd`, `cli/ocwarden`, `cli/ocagent` and `frontend/channelwasm` share. The root `go.work` is for editors only; builds and tests run with `GOWORK=off` (set in `Makefile`), because workspace mode picks one dependency version across all modules instead of each module's own `go.mod`.
 - `frontend/`: React/Vite/TypeScript SPA. Shared rules are in `frontend/AGENTS.md`, narrow ones in `frontend/.claude/rules/`.
 - `conformance/`: HTTP-only, language-independent authority for wire behaviour. `e2e_test/`: Playwright flows in an isolated environment; never touch production.
 - `spec/`: frozen wire contract. `seeds/`: runtime seed assets. `themes/`: built-in and seasonal theme files and the seasonal schedule, which CT guards and frontend tests read; before you edit one, read 〈內建主題的來源〉 in `frontend/.claude/rules/theming-and-i18n.md`.

@@ -16,14 +16,9 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"shared"
 
 	"github.com/bytemare/opaque"
-)
-
-const (
-	label    = "officraft-join-v1"
-	clientID = "owner"
-	serverID = "officraft-station"
 )
 
 // Error is a join failure this browser detected itself. Kind travels to the
@@ -49,7 +44,7 @@ func lp(b []byte) []byte {
 
 func Transcript(ke1, ke2, serverSPKI []byte) []byte {
 	h := sha256.New()
-	h.Write([]byte(label))
+	h.Write([]byte(shared.ChannelJoinLabel))
 	for _, b := range [][]byte{ke1, ke2, serverSPKI} {
 		h.Write(lp(b))
 	}
@@ -57,7 +52,7 @@ func Transcript(ke1, ke2, serverSPKI []byte) []byte {
 }
 
 func aead(session, transcript []byte, dir string) (cipher.AEAD, error) {
-	k, err := hkdf.Key(sha256.New, session, transcript, label+" "+dir, 32)
+	k, err := hkdf.Key(sha256.New, session, transcript, shared.ChannelJoinLabel+" "+dir, 32)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +76,7 @@ func Seal(session, transcript []byte, dir string, v any) ([]byte, error) {
 	if _, err := rand.Read(nonce); err != nil {
 		return nil, err
 	}
-	return g.Seal(nonce, nonce, pt, []byte(label+" "+dir)), nil
+	return g.Seal(nonce, nonce, pt, []byte(shared.ChannelJoinLabel+" "+dir)), nil
 }
 
 func Open(session, transcript []byte, dir string, ct []byte, v any) error {
@@ -92,7 +87,7 @@ func Open(session, transcript []byte, dir string, ct []byte, v any) error {
 	if len(ct) < g.NonceSize() {
 		return ErrReply
 	}
-	pt, err := g.Open(nil, ct[:g.NonceSize()], ct[g.NonceSize():], []byte(label+" "+dir))
+	pt, err := g.Open(nil, ct[:g.NonceSize()], ct[g.NonceSize():], []byte(shared.ChannelJoinLabel+" "+dir))
 	if err != nil {
 		return ErrReply
 	}
@@ -138,12 +133,9 @@ func Start(password string, browserSPKI []byte) (j *Joiner, ke1 []byte, err erro
 	return j, j.ke1, nil
 }
 
-// opaqueContext must equal joinOpaqueContext in the station.
-const opaqueContext = "officraft-join-v1"
-
 func conf() *opaque.Configuration {
 	c := opaque.DefaultConfiguration()
-	c.Context = []byte(opaqueContext)
+	c.Context = []byte(shared.ChannelJoinLabel)
 	return c
 }
 
@@ -159,13 +151,13 @@ func (j *Joiner) Finish(ke2Raw, serverSPKI []byte, code, deviceLabel string) (ke
 	if err != nil {
 		return nil, nil, ErrAuth
 	}
-	k3, session, _, err := j.cli.GenerateKE3(ke2, []byte(clientID), []byte(serverID))
+	k3, session, _, err := j.cli.GenerateKE3(ke2, []byte(shared.ChannelOpaqueClientID), []byte(shared.ChannelServerName))
 	if err != nil {
 		return nil, nil, ErrAuth
 	}
 	j.server, j.session = serverSPKI, session
 	j.transcript = Transcript(j.ke1, ke2Raw, serverSPKI)
-	sealed, err = Seal(session, j.transcript, "c2s", clientPayload{Code: code, Label: deviceLabel, PublicKey: j.browser})
+	sealed, err = Seal(session, j.transcript, shared.ChannelJoinToStation, clientPayload{Code: code, Label: deviceLabel, PublicKey: j.browser})
 	if err != nil {
 		return nil, nil, err
 	}
@@ -176,7 +168,7 @@ func (j *Joiner) Finish(ke2Raw, serverSPKI []byte, code, deviceLabel string) (ke
 // with KE2, so a reply naming another is refused.
 func (j *Joiner) OpenReply(sealed []byte) (Reply, error) {
 	var r Reply
-	if err := Open(j.session, j.transcript, "s2c", sealed, &r); err != nil {
+	if err := Open(j.session, j.transcript, shared.ChannelJoinToBrowser, sealed, &r); err != nil {
 		return r, err
 	}
 	if !bytes.Equal(r.ServerPublicKey, j.server) {

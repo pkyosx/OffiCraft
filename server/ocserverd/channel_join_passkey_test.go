@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"shared"
 	"strings"
 	"sync"
 	"testing"
@@ -74,7 +75,7 @@ func passkeyJoinerWith(t *testing.T, st enforceStack, key crypto.Signer) passkey
 	if err != nil {
 		t.Fatal(err)
 	}
-	return passkeyJoiner{key: key, spki: spki, c: joinClient(t, st.srv.URL, key, st.api.channelID.spki, channelJoinALPN)}
+	return passkeyJoiner{key: key, spki: spki, c: joinClient(t, st.srv.URL, key, st.api.channelID.spki, shared.ChannelJoinALPN)}
 }
 
 // callAt sends one request on c naming host, the way the page's host reaches

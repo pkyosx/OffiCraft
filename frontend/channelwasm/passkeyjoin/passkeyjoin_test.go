@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"reflect"
+	"shared"
 	"sync"
 	"testing"
 	"time"
@@ -59,7 +60,7 @@ func newStationIdentity(t *testing.T) identity {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "officraft-station"},
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: shared.ChannelServerName},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, priv.Public(), priv)
 	if err != nil {
@@ -176,9 +177,9 @@ func (f *fakeStation) dial() Dial {
 			}
 			srv := tls.Server(c, &tls.Config{
 				MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{id.cert},
-				ClientAuth: tls.RequireAnyClientCert, NextProtos: []string{"http/1.1", channelclient.JoinALPN},
+				ClientAuth: tls.RequireAnyClientCert, NextProtos: []string{"http/1.1", shared.ChannelJoinALPN},
 			})
-			if srv.Handshake() != nil || srv.ConnectionState().NegotiatedProtocol != channelclient.JoinALPN {
+			if srv.Handshake() != nil || srv.ConnectionState().NegotiatedProtocol != shared.ChannelJoinALPN {
 				srv.Close()
 				return
 			}

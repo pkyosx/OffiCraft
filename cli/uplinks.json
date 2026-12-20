@@ -1507,7 +1507,7 @@
     {
       "id": "ocwarden-channel-join-code",
       "source": "cli/ocwarden/channel_join.go",
-      "callsite": "req, err := http.NewRequest(http.MethodPost, \"https://officraft-station\"+channelJoinPath, bytes.NewReader(body))",
+      "callsite": "req, err := http.NewRequest(http.MethodPost, \"https://\"+shared.ChannelServerName+channelJoinPath, bytes.NewReader(body))",
       "kind": "skip",
       "skip_reason": "The join-code redemption (POST /api/machines/channel-join, ChannelJoinDTO), written straight into the join connection's TLS stream. Not yet in the schema-comparing wire harness: its body is pinned in cli/ocwarden/channel_join_test.go, the server side in server/ocserverd/api_machine_join_test.go."
     },
