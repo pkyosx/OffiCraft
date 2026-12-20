@@ -148,21 +148,21 @@ const rows: Record<MachinesLayoutState, { machine: MachineView; hw: MonMachineVi
   // A remote machine named the way machines are actually named: a short host
   // name and a full-length 12-hex id.
   named: {
-    machine: { ...machine, machineId: "m-11b2e651011e", displayName: "lab-m5", isSelf: false },
-    hw: { ...hardware, machine: "m-11b2e651011e", displayName: "lab-m5" },
+    machine: { ...machine, machineId: "m-00000000a002", displayName: "lab-m5", isSelf: false },
+    hw: { ...hardware, machine: "m-00000000a002", displayName: "lab-m5" },
   },
   // A name longer than 機器's cap: it wraps inside the column.
   long: {
-    machine: { ...machine, machineId: "m-c9479bc2d696", displayName: LONG_NAME, isSelf: false },
-    hw: { ...hardware, machine: "m-c9479bc2d696", displayName: LONG_NAME },
+    machine: { ...machine, machineId: "m-00000000a001", displayName: LONG_NAME, isSelf: false },
+    hw: { ...hardware, machine: "m-00000000a001", displayName: LONG_NAME },
   },
   // The same name with two marks in Claude and in Codex: the row that still
   // scrolls at 1280px.
   longmarks: {
-    machine: { ...machine, machineId: "m-c9479bc2d696", displayName: LONG_NAME, isSelf: false, claudeVersion: "2.1.286" },
+    machine: { ...machine, machineId: "m-00000000a001", displayName: LONG_NAME, isSelf: false, claudeVersion: "2.1.286" },
     hw: {
       ...hardware,
-      machine: "m-c9479bc2d696",
+      machine: "m-00000000a001",
       displayName: LONG_NAME,
       runtimeCapabilities: {
         claude: { installed: true, loggedIn: false, version: "2.1.286", belowNotifyMinimum: true },
