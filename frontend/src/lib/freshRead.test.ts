@@ -344,6 +344,34 @@ describe("createFreshRead", () => {
     expect(landed).toEqual(["a", "b"]);
   });
 
+  it("a spaced change heard after the spacing is over but before its timer ran (a busy page) → read at once, and the next spaced change still waits the whole spacing", async () => {
+    vi.useFakeTimers();
+    const { read, sent } = setup(["rows"], 2_000);
+    const hear = () => {
+      read.changed("rows", { spaced: true });
+      read.ensure(["rows"]);
+    };
+    hear();
+    sent[0].resolve("a");
+    await flush();
+    await vi.advanceTimersByTimeAsync(1_000);
+    hear();
+    expect(sent).toHaveLength(1);
+
+    // Moves the clock without running the timer that is due by then.
+    vi.setSystemTime(Date.now() + 1_000);
+    hear();
+    expect(sent).toHaveLength(2);
+    sent[1].resolve("b");
+    await flush();
+
+    hear();
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(sent).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sent).toHaveLength(3);
+  });
+
   it.each<[string, (read: ReturnType<typeof setup>["read"]) => void]>([
     ["another kind of change", (read) => (read.changed("unread"), read.ensure(["rows"]))],
     ["a refresh", (read) => void read.refresh("rows")],

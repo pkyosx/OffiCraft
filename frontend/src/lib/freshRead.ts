@@ -73,6 +73,11 @@ export function createFreshRead<Aspect extends string, Answer>(source: {
     const order = source.begin();
     const mine = epoch;
     lastIssued = order;
+    // This request covers what the spacing timer was waiting to read. Left
+    // armed, it would fire early, clear spacedReadAt and let the next spaced
+    // change read without waiting.
+    if (spacing !== null) clearTimeout(spacing);
+    spacing = null;
     if (onlySpaced) spacedReadAt = Date.now();
     onlySpaced = false;
     pending = order;
