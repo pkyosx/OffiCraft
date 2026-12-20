@@ -1,6 +1,6 @@
 # 開發指南
 
-一般使用者請看 [docs/guide/](../guide/)（產品說明，也是控制台「設定 › 使用說明」的來源）；這裡是給改 code 的人。repo-wide 憲章與 land 紀律的權威在根目錄 [AGENTS.md](../../AGENTS.md)，各域（`server/` `cli/` `frontend/` `conformance/` `e2e_test/`）另有自己的 `AGENTS.md`，本文不重複，只給地圖與跑法。
+一般使用者請看 [docs/guide/](../guide/)（產品說明，也是控制台「設定 › 使用說明」的來源）；這裡是給改 code 的人。repo-wide 憲章與 land 紀律的權威在根目錄 [AGENTS.md](../../AGENTS.md)，各域（`server/` `cli/` `frontend/` `conformance/` `e2e_test/`）另有自己的 `AGENTS.md`，本文不重複，只給地圖與跑法。拆 PR、寫程式、寫測試與 repo 專屬陷阱的規則在 [development-rules.md](development-rules.md)（英文）。
 
 ## 技術棧
 
@@ -247,7 +247,7 @@ wire（HTTP OpenAPI 面、MCP tool 面）已凍結：**動 wire 一律 spec 先�
 
 ⚠️ **MCP tool 面的入口也是 `spec/openapi.json`，不是 `spec/mcp-catalog.json`（T-2590 起）**：目錄是 committed 生成物，由 `bin/gen-mcp-catalog` 從每個 operation 的 `x-mcp` 區塊渲染。動工具面 = 改該 operation 的 `x-mcp` → 跑 `bin/gen-mcp-catalog`（預設就地寫 `spec/mcp-catalog.json`）→ 兩個檔同批 commit。`make drift-mcp-catalog` 會把 committed 目錄跟重新渲染的結果逐位元比對，忘了重生就會紅。
 
-CI 的 wire-freeze gate 擋任何未過 spec 的漂移；行為面由 `conformance/run.sh --target go` 收官。完整紀律見 [AGENTS.md](../../AGENTS.md) §13、產生器與兩道守衛的分工見 [spec/mcp.md](../../spec/mcp.md) §5。
+CI 的 wire-freeze gate 擋任何未過 spec 的漂移；行為面由 `conformance/run.sh --target go` 收官。完整紀律見 [AGENTS.md](../../AGENTS.md) 的〈Verification, CI and release〉、產生器與兩道守衛的分工見 [spec/mcp.md](../../spec/mcp.md) §5。
 
 ## 發版指令(T-588c)
 

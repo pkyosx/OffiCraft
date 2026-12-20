@@ -23,6 +23,10 @@ Also, before you start:
 
 - Read the [README](README.md) and the developer notes under
   [`docs/dev/`](docs/dev/README.md).
+- Read [AGENTS.md](AGENTS.md), the rules every change must follow, and the
+  matching section of the [development rules](docs/dev/development-rules.md)
+  for how to split a change, write code and write tests. Both apply to people
+  and to AI coding agents.
 - Keep one pull request to one topic. A change bundled with an unrelated
   refactor is much harder to accept, and usually gets sent back rather than
   reviewed.
