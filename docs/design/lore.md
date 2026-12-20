@@ -1,28 +1,14 @@
-# 傳承（lore）實作規格 — T-33
+# 傳承（lore）規格
 
-**這份是實作的唯一規格。** owner 於 2026-09-07 `rc-8ad66d9c91f6` 圈 [0] 核可。
+**這份是傳承功能的唯一規格。** owner 於 2026-09-07 `rc-8ad66d9c91f6` 圈 [0] 核可。
 設計背景與取捨在任務產物 `ta-4e133e49a6be`。
 清單頁的版面（依對象分段、讀不到的條目縮成一列、狀態／類型／範圍先暫存再一次儲存）、修改路徑與版本紀錄是 T-725 的 owner 裁定：畫面 `rc-3c054c990f29`、API `rc-bb0adff66ff5`、AI 修改與版本紀錄 `rc-db2d8053f174`、開機文件不改 `rc-68f4e6736dcc`、先暫存再一次儲存 `rc-70bf7b6fd17a`、儲存前逐筆還原 `rc-115158068bfc`、拿掉上限線只用變灰 `rc-137c4afab14d`、段落頁首改成字數與各來源筆數並把讀不到的條目縮成一列 `rc-45866eb6d867`（A3／B3；縮成的那一列不加刪除線也不加色條 `c-1301314e3efa`）、撰寫人與生效期改成兩列標籤 `rc-d91812ed89b2`（M1）；段落標題改成小字標題、底部工具列、改過的卡片虛線外框與標籤右上角的 ↺ 是 owner 在 T-725 定的（「右上角，並且外匡是虛線」）。
 
 ---
 
-## 0. 紅線（違反要當阻擋項回報，不要自己放行）
-
-- **不准在本機跑整包測試**（`bash bin/ci.sh` 之類）。只跑改動範圍的點名測試：`cd server/ocserverd && go test -run '<Name>' ./...`；前端 `npx vitest run <檔>`。
-- **這台機器是 seth-m5，正式站主機**：不准跑端到端、不准起測試站。
-- **不自己合併、不自己上站、不自己調 cap 旋鈕。**
-- **檔名不要帶 `_token`**（`.gitignore` 會靜默吞掉，`git status` 也看不到）。
-- **產生檔只能用產生器**：`ocapi_gen.go` ← `bin/gen-ocapi`；`schema.ts` ← `npm run gen:api`；`mcp-catalog.json` ← `python3 bin/gen-mcp-catalog`（🔴 是 python，用 bash 會語法錯）；`migration.lock` ← `bin/gen-migration-lock`，**不准手改**。
-- **`server/ocserverd` 是獨立 go module** ⇒ `cd server/ocserverd && go test ./...`。新工作樹首跑前先在 repo 根目錄執行 `make build-embed-assets`，否則會有假紅。
-- **退出碼一律落檔再讀**（`cmd > out.txt 2>&1; echo $? > rc.txt`）。`cmd; echo "rc=$?"` 回報的是 `echo` 的退出碼。
-- **零命中的預設解讀是「查法寫錯了」**，每次配陽性對照。
-- `wc -m` 在 `LC_CTYPE=C` 下數位元組 ⇒ 先 `export LC_ALL=en_US.UTF-8`。
-
----
-
 ## 1. 資料模型
 
-**Migration 版號 `00093`。** 🔴 遠端分支已佔到 00092（掃過全部 454 個 `refs/remotes/origin/*`，配過陽性對照）；用「主線最大 +1」＝00089 會撞號。
+建表的 migration 是 `00093_lore_entry.sql`。
 
 表 `lore_entry`（單數）：
 
