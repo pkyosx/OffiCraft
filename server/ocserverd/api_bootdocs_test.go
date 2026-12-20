@@ -694,8 +694,8 @@ func TestBootSequenceText(t *testing.T) {
 		if err != nil {
 			t.Fatalf("bootSequenceText(codex): %v", err)
 		}
-		if n := utf8.RuneCountInString(codex); n != 4816 {
-			t.Fatalf("the codex sequence is %d runes, want the shipped 4816", n)
+		if n := utf8.RuneCountInString(codex); n != 4894 {
+			t.Fatalf("the codex sequence is %d runes, want the shipped 4894", n)
 		}
 	})
 
@@ -726,8 +726,8 @@ func TestBootSequenceText(t *testing.T) {
 		if got != data["text"] {
 			t.Fatalf("the boot fold and the read face disagree (%d runes)", utf8.RuneCountInString(got))
 		}
-		if n := utf8.RuneCountInString(got); n != 4532 {
-			t.Fatalf("the shipped claude sequence is %d runes, want 4532", n)
+		if n := utf8.RuneCountInString(got); n != 4610 {
+			t.Fatalf("the shipped claude sequence is %d runes, want 4610", n)
 		}
 	})
 }
@@ -1938,7 +1938,7 @@ func TestHandleGetBootSequenceApiBootSequenceRuntimeKeyGet(t *testing.T) {
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantValue(t, "size_chars", data["size_chars"], 4532)
+		apiWantValue(t, "size_chars", data["size_chars"], 4610)
 		apiWantValue(t, "cap_chars", data["cap_chars"], 37500)
 		apiWantValue(t, "kind", data["kind"], "boot_sequence")
 		apiWantValue(t, "key", data["key"], "claude")
@@ -1948,8 +1948,8 @@ func TestHandleGetBootSequenceApiBootSequenceRuntimeKeyGet(t *testing.T) {
 		apiWantValue(t, "has_seed", data["has_seed"], true)
 		apiWantValue(t, "schema_version", data["schema_version"], 3)
 		text, ok := data["text"].(string)
-		if !ok || utf8.RuneCountInString(text) != 4532 {
-			t.Fatalf("the shipped claude sequence has %d runes, want 4532", utf8.RuneCountInString(text))
+		if !ok || utf8.RuneCountInString(text) != 4610 {
+			t.Fatalf("the shipped claude sequence has %d runes, want 4610", utf8.RuneCountInString(text))
 		}
 	})
 
@@ -2037,9 +2037,9 @@ func TestHandleResetBootSequenceApiBootSequenceRuntimeKeyResetPost(t *testing.T)
 			"kind":       "boot_sequence",
 			"key":        "claude",
 			"is_default": true,
-			"size_chars": 4532,
+			"size_chars": 4610,
 			"cap_chars":  37500,
-			"sha256":     "96c8a929782bd16036a9810da6f7ecec7aa092f86ee8d8c2f52987f7435a8467",
+			"sha256":     "fd8023ef59f74b16a8fddc00ba7fadb7ad650fcaeb9a28dea84004a36b54325d",
 		})
 		dashboard.wantFrames(map[string]any{
 			"seq":   2,
