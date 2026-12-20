@@ -70,4 +70,5 @@
 
 - 先讀 source、spec、manifest、seed 與相關測試，再改本檔；改 namespace 要跑 mirror guard，改 host effect 要確認 seam/process guard，改 telemetry 要檢查 wire 與 server projection，改 lifecycle 要同步檢查 frontend/mock/E2E parity。
 - 測試比對「N 秒前」這類相對時間字串時，注入固定時鐘（例如 `drainChat` 的 clock 參數）或斷言區間；用真實時鐘現算，準備與斷言之間跨過整秒就會差一，偶發變紅，形狀跟真缺陷一樣。
+- 通知模組（`cli/ocwarden/mod/`）的 `*.test.ts` 不在 `go test` 也不在 frontend vitest 裡，CI 不跑；改 `mod/hooks/` 時在 repo 根目錄用本機的 Claude Code 跑 `claude plugin test cli/ocwarden/mod`。
 - 乾淨 worktree 手跑 Go tests 前，依 root/server 的 staging 規則準備 embed assets；不要用缺 staging 造成的紅結果判定 regression。文件不列 ticket/date、mutant 數字、事故日記、現行檔案清單或可變命令清單。
