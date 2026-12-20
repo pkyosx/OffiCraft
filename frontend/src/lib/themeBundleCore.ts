@@ -10,6 +10,15 @@
 // and constrain the token NAME to the generated theme.css whitelist.
 
 import { THEME_COLOR_TOKENS } from "../styles/themeTokens.generated";
+import {
+  NAV_ICON_KEYS,
+  MAX_AVATAR_BYTES,
+  MAX_AVATAR_VALUE_LEN,
+  MAX_NAV_ICON_BYTES,
+  MAX_NAV_ICON_VALUE_LEN,
+  MAX_BACKGROUND_BYTES,
+  MAX_BACKGROUND_VALUE_LEN,
+} from "./sharedValues.generated";
 import { SEASONAL_SCHEDULE, seasonalThemeIds } from "./seasonalSchedule";
 import {
   THEME_FONT_TOKENS,
@@ -75,20 +84,11 @@ export type AvatarStateKind = (typeof AVATAR_STATE_KINDS)[number];
 export const AVATAR_STATES = ["idle", "waiting", "busy"] as const;
 export type AvatarState = (typeof AVATAR_STATES)[number];
 
-/** The nav tabs a navIcons overlay may key on. The Go allowlist is covered by
- * the frontend parity test. ⚠️ "guide" has no tab any more (the guide lives in
- * Settings) but must stay accepted on both sides: packs that carry a guide icon
- * would otherwise fail to import. */
-export const NAV_ICON_KEYS = [
-  "office",
-  "replies",
-  "tasks",
-  "secrets",
-  "shared_docs",
-  "lore",
-  "monitor",
-  "guide",
-] as const;
+/** The nav tabs a navIcons overlay may key on, generated from the server's
+ * allowlist. ⚠️ "guide" has no tab any more (the guide lives in Settings) but
+ * stays accepted: packs that carry a guide icon would otherwise fail to
+ * import. */
+export { NAV_ICON_KEYS };
 export type NavIconKey = (typeof NAV_ICON_KEYS)[number];
 /** The navIcons keys that still have a nav tab to draw on. */
 export type NavTabKey = Exclude<NavIconKey, "guide">;
@@ -139,28 +139,19 @@ export const MAX_WORDING_VALUE_LEN = 200;
 // cap is a cheap pre-filter mirrored on the server.
 export const MAX_FONT_VALUE_LEN = 128;
 
-// Image bounds — the twins of the Go constants in
-// server/ocserverd/avatar_bundle.go. Each purpose gets a PAIR: the DECODED byte
-// cap, and a raw data-URI string cap above base64's ~4/3 inflation (x 1.5 for
-// avatars and nav icons) applied BEFORE decoding as a cheap pre-filter.
-//
-// The three pairs are deliberately different and must not be tidied back into
-// one: a nav icon is a 30–40 px glyph, where 64 KiB is already generous; an
-// avatar may be animated, so it gets 256 KiB; a canvas background is stretched
-// or tiled across the WHOLE viewport, where 64 KiB reads as visibly blurry
-// (owner ruling 2026-08-03). Relaxing one purpose must NOT relax another.
-//
-// bin/tests/fixtures/image-cap-cases.tsv is read by imageCap.test.ts here;
-// nothing in Go reads it, so drift against the Go side is not caught.
-export const MAX_AVATAR_BYTES = 256 * 1024;
-export const MAX_AVATAR_VALUE_LEN = 384 * 1024;
-export const MAX_NAV_ICON_BYTES = 64 * 1024;
-export const MAX_NAV_ICON_VALUE_LEN = 96 * 1024;
-export const MAX_BACKGROUND_BYTES = 1024 * 1024;
-// It MUST move with MAX_BACKGROUND_BYTES: it is checked before the decode, so
-// leaving it at a smaller value cap would reject every large background and
-// the decoded cap would never be reached.
-export const MAX_BACKGROUND_VALUE_LEN = 1400 * 1024;
+// Image bounds, generated from server/ocserverd/avatar_bundle.go. Each purpose
+// gets a PAIR: the DECODED byte cap, and a raw data-URI string cap applied
+// BEFORE decoding as a cheap pre-filter. The three pairs are deliberately
+// different (owner ruling 2026-08-03): relaxing one purpose must NOT relax
+// another.
+export {
+  MAX_AVATAR_BYTES,
+  MAX_AVATAR_VALUE_LEN,
+  MAX_NAV_ICON_BYTES,
+  MAX_NAV_ICON_VALUE_LEN,
+  MAX_BACKGROUND_BYTES,
+  MAX_BACKGROUND_VALUE_LEN,
+};
 
 /** The closed RASTER mime whitelist an avatar image may declare (theme avatars,
  * their state images, and a member's personal avatars). SVG (image/svg+xml) is

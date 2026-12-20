@@ -1,9 +1,6 @@
-# doc-cap-cases.tsv — THE truth table for the document size cap, and the only copy.
+# doc-cap-cases.tsv — behaviour cases for the document size cap.
 #
-# WHY THIS FILE EXISTS
-# --------------------
-# The cap rule is implemented TWICE, in two languages, with no compiler between
-# them:
+# The cap rule is implemented TWICE, in two languages:
 #
 #   server/ocserverd/domain.go      DocCapBlocked      — the AUTHORITY. It is
 #                                   what actually refuses a write (HTTP 400).
@@ -13,17 +10,16 @@
 #
 # The frontend copy is temporary: once DocumentHistoryDTO carries a per-revision
 # `restorable` + `reason` (a frozen-wire change, blocked on owner approval) it is
-# deleted and this table loses its only reader. Until then a drift does not
-# produce an error anywhere — it produces a cockpit that LIES: a row shown as
-# restorable that the server refuses, or worse, a perfectly good revision greyed
-# out with a reason that is not true. Neither side would notice.
+# deleted and this table loses its only reader. Until then a wrong verdict does
+# not produce an error anywhere — it produces a cockpit that LIES: a row shown
+# as restorable that the server refuses, or worse, a perfectly good revision
+# greyed out with a reason that is not true.
 #
-# Only the TS side is checked against THIS table:
-#
-#   frontend/src/api/docCap.test.ts
-#
-# Nothing in Go reads it. DocCapBlocked is tested against its own literal cases,
-# not against these rows, so nothing checks that the two sides agree.
+# Read by frontend/src/api/docCap.test.ts, which runs every row against the
+# insight cap's shipped default (contextDocMaxCharsDefault in domain.go,
+# 37500, reaching the cockpit through bin/gen-shared-values). The row lengths
+# below are hand-written around that number. DocCapBlocked has its own
+# literal cases in Go.
 #
 # THE RULE (both sides, boundaries included)
 # ------------------------------------------
@@ -38,10 +34,6 @@
 # observable: they are engineered so that a byte count or a UTF-16 count gives
 # the OPPOSITE verdict to the rune count. If a test only carries ASCII rows,
 # swapping the unit passes silently — which is the whole reason those rows exist.
-#
-# cap<TAB><n> below is read by docCap.test.ts, so the threshold is not a third
-# copy on the TS side.
-# cap	37500
 #
 # COLUMNS  case<TAB>before_runes<TAB>after_runes<TAB>blocked<TAB>fill
 #

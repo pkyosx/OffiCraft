@@ -11,7 +11,7 @@
 //
 // The structural fix is that the mock can no longer write a code at all: it
 // imports `mockApiError` instead of `ApiError`, and the code is DERIVED from
-// the status through the shared spec table.
+// the status through the table generated from the server's.
 //
 // 🔴 The narrowing stops at the mock. `ApiError`'s own `code` stays a free
 // string because http.ts fills it from a LIVE server response — a code the
@@ -31,10 +31,10 @@ export const ERROR_CODE_VOCABULARY: ReadonlySet<string> = new Set([
   ...Object.keys(errorCodeSpec.beyond_status),
 ]);
 
-/** The status → envelope code map, read from `docs/design/api-error-envelope.codes.json` — the same
- * table `errorCodeForStatus` is pinned against on the Go side and
- * `CODE_BY_STATUS` is pinned against in conformance. Unmapped statuses fall
- * into the same two honest buckets the server uses. */
+/** The status → envelope code map, read from `docs/design/api-error-envelope.codes.json` —
+ * generated from the table `errorCodeForStatus` reads on the Go side, and the
+ * one `CODE_BY_STATUS` reads in conformance. Unmapped statuses fall into the
+ * same two honest buckets the server uses. */
 export function codeForStatus(status: number): string {
   const mapped = BY_STATUS[String(status)];
   if (mapped !== undefined) return mapped;

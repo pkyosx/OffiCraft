@@ -1,10 +1,12 @@
 // The browser half of `ChatPostDTO.reply_excerpt` and
 // `ReplyCardAnswerPostDTO.reply_excerpt`: the same trim and the same rune cap
-// the server applies to both (server/ocserverd/api_chat.go
-// chatReplyExcerptMaxChars). The server refuses an over-long excerpt rather
+// the server applies to both (the cap is generated from
+// server/ocserverd/api_chat.go). The server refuses an over-long excerpt rather
 // than cutting it, so no composer may offer to send one.
 
-export const REPLY_EXCERPT_MAX_CHARS = 1000;
+import { REPLY_EXCERPT_MAX_CHARS } from "./sharedValues.generated";
+
+export { REPLY_EXCERPT_MAX_CHARS };
 
 export function normalizeReplyExcerpt(raw: string): string {
   return raw.trim();

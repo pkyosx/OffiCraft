@@ -121,7 +121,7 @@ REGEN_PAIR_GATE = $(P) \
   scan-tracked-paths scan-secrets scan-tcc-anchor \
   drift-ocapi drift-schema-ts drift-builtin-themes drift-theme-tokens drift-message-keys drift-term-aliases drift-fonts \
   drift-mcp-catalog \
-  drift-sse-topics \
+  drift-sse-topics drift-shared-values \
   drift-migration-lock check-released-migrations
 
 # ===========================================================================
@@ -909,6 +909,29 @@ drift-sse-topics:
 	  exit 1; \
 	fi; \
 	rm -f "$$fresh"; \
+	$(DONE)
+
+# The values the frontend shares with ocserverd are written once, in Go, and
+# rendered by bin/gen-shared-values into three committed files. Stale, the
+# cockpit and the conformance suite enforce numbers and lists the server no
+# longer has, and nothing else notices. Regenerate to a temp dir and diff; the
+# committed files are never touched.
+drift-shared-values:
+	@$(P) \
+	GO="$$(oc_go)"; \
+	echo "[drift-shared-values] regenerate the shared values from server/ocserverd + diff committed"; \
+	fresh="$$(mktemp -d -t oc-fresh-shared-values.XXXXXX)"; \
+	PATH="$$(dirname "$$GO"):$$PATH" bin/gen-shared-values "$$fresh" >/dev/null; \
+	stale=0; \
+	for rel in spec/shared-values.json frontend/src/lib/sharedValues.generated.ts docs/design/api-error-envelope.codes.json; do \
+	  diff -u "$$rel" "$$fresh/$$(basename "$$rel")" || stale=1; \
+	done; \
+	rm -rf "$$fresh"; \
+	if [ "$$stale" -ne 0 ]; then \
+	  echo "FAIL — gen-shared-values drift: a committed output is STALE vs server/ocserverd."; \
+	  echo "regenerate + commit: bin/gen-shared-values && git add spec/shared-values.json frontend/src/lib/sharedValues.generated.ts docs/design/api-error-envelope.codes.json"; \
+	  exit 1; \
+	fi; \
 	$(DONE)
 
 # The wire-freeze gate on the CLIENT surface: feed the FROZEN spec through the

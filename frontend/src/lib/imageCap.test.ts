@@ -1,15 +1,11 @@
-// Checks the cockpit's theme-bundle image caps against
+// Drives the cockpit's theme-bundle image gate through the cases in
 // bin/tests/fixtures/image-cap-cases.tsv; the reasoning lives in its header.
-// Nothing in Go reads that table.
 //
-// The short version: validImageValue (Go) is the authority that refuses a theme
-// bundle with a 422; isValidImageValue (TS) is the cockpit's copy, so a picked
-// file is refused at the file picker instead of after a round trip. A drift
-// between them raises no error anywhere — it just makes the cockpit lie, in one
-// direction (refusing an image the server would take) or the other (taking one
-// the server will refuse). So this side is asserted against the committed
-// table, not against a mock of the server (a mock would only prove the mock
-// agrees with itself).
+// validImageValue (Go) is the authority that refuses a theme bundle with a 422;
+// isValidImageValue (TS) is the cockpit's own gate, so a picked file is refused
+// at the file picker instead of after a round trip. The caps it applies are
+// generated from the Go constants, and the rows pin them: each row's size and
+// verdict is a hand-written literal.
 //
 // The rows are driven through the real validateAvatars / validateNavIcons /
 // validateBackgrounds entry points rather than the bare gate,
@@ -21,11 +17,8 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import {
   MAX_AVATAR_BYTES,
-  MAX_AVATAR_VALUE_LEN,
   MAX_NAV_ICON_BYTES,
-  MAX_NAV_ICON_VALUE_LEN,
   MAX_BACKGROUND_BYTES,
-  MAX_BACKGROUND_VALUE_LEN,
   validateNavIcons,
   validateBackgrounds,
 } from "./themeBundleCore";
@@ -42,16 +35,6 @@ const CASES_PATH = join(
   "image-cap-cases.tsv"
 );
 
-const DECL_NAMES = [
-  "avatar_bytes",
-  "avatar_value_len",
-  "navicon_bytes",
-  "navicon_value_len",
-  "background_bytes",
-  "background_value_len",
-] as const;
-type DeclName = (typeof DECL_NAMES)[number];
-
 interface CapRow {
   line: number;
   name: string;
@@ -62,20 +45,11 @@ interface CapRow {
 
 /** Parse the shared table. An unreadable/short fixture THROWS — a guard that
  * goes green when it could not read its fixture is a lie. */
-function loadCases(): { rows: CapRow[]; decls: Record<DeclName, number> } {
+function loadCases(): CapRow[] {
   const raw = readFileSync(CASES_PATH, "utf8");
   const rows: CapRow[] = [];
-  const decls = {} as Record<DeclName, number>;
   raw.split("\n").forEach((line, i) => {
     const n = i + 1;
-    const tab = line.indexOf("\t");
-    if (line.startsWith("# ") && tab >= 0) {
-      const name = line.slice(2, tab).trim() as DeclName;
-      if ((DECL_NAMES as readonly string[]).includes(name)) {
-        decls[name] = Number(line.slice(tab + 1).trim());
-        return;
-      }
-    }
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("#")) return;
     const cols = line.split("\t");
@@ -93,18 +67,13 @@ function loadCases(): { rows: CapRow[]; decls: Record<DeclName, number> } {
       accepted: cols[3] === "true",
     });
   });
-  for (const name of DECL_NAMES) {
-    if (!Number.isInteger(decls[name]) || !decls[name]) {
-      throw new Error(`${CASES_PATH} carries no \`# ${name}<TAB><n>\` line`);
-    }
-  }
   if (rows.length < 8) {
     throw new Error(`${CASES_PATH} carries ${rows.length} rows — too few`);
   }
-  return { rows, decls };
+  return rows;
 }
 
-const { rows, decls } = loadCases();
+const rows = loadCases();
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -142,45 +111,22 @@ function feedPurpose(purpose: string, value: string): string | null {
   }
 }
 
-describe("theme-bundle image caps · the shared cap table", () => {
-  // The four thresholds are ON the table, so these constants are not a third
-  // copy of themselves. Each names ITSELF, so a drift says which of the four
-  // moved and on which side.
-  it.each([
-    ["MAX_AVATAR_BYTES", MAX_AVATAR_BYTES, "avatar_bytes"],
-    ["MAX_AVATAR_VALUE_LEN", MAX_AVATAR_VALUE_LEN, "avatar_value_len"],
-    ["MAX_NAV_ICON_BYTES", MAX_NAV_ICON_BYTES, "navicon_bytes"],
-    ["MAX_NAV_ICON_VALUE_LEN", MAX_NAV_ICON_VALUE_LEN, "navicon_value_len"],
-    ["MAX_BACKGROUND_BYTES", MAX_BACKGROUND_BYTES, "background_bytes"],
-    [
-      "MAX_BACKGROUND_VALUE_LEN",
-      MAX_BACKGROUND_VALUE_LEN,
-      "background_value_len",
-    ],
-  ] as const)("%s is the size the shared table names", (name, got, key) => {
-    // A failure here means: COCKPIT SIDE DRIFTED —
-    // frontend/src/lib/themeBundleCore.ts's ${name} no longer matches the shared
-    // table. Nothing checks server/ocserverd/avatar_bundle.go against that
-    // table, so the two may now disagree about which images are accepted.
-    expect(got, `COCKPIT SIDE DRIFTED: themeBundleCore.ts ${name}`).toBe(
-      decls[key]
-    );
-  });
-
+describe("theme-bundle image caps · the cap case table", () => {
   it("keeps the two purposes apart, or these rows prove nothing", () => {
     // The whole point of T-72da is that the two purposes DIFFER. If a later
     // tidy-up collapses them back into one number, every row below still passes
     // for one of the two purposes — so the table's own premise must fail loudly.
-    expect(new Set([decls.navicon_bytes, decls.avatar_bytes, decls.background_bytes]).size).toBe(3);
+    expect(new Set([MAX_NAV_ICON_BYTES, MAX_AVATAR_BYTES, MAX_BACKGROUND_BYTES]).size).toBe(3);
   });
 
   it.each(rows.map((r) => [r.name, r] as const))(
-    "%s agrees with the shared table",
+    "%s gets the verdict the case table names",
     (_name, r) => {
       const err = feedPurpose(r.purpose, pngURIOfSize(r.decoded));
-      // A drift here means the cockpit and the server's image gate now disagree
-      // about which images are accepted — the cockpit would refuse a background
-      // the server takes, or offer one the server refuses with a 422.
+      // A failure here means a cap moved (in server/ocserverd/avatar_bundle.go,
+      // reaching here through the generated values) or the cockpit's gate is
+      // wired to the wrong cap. Either way the owner sees a different set of
+      // accepted images than before.
       expect(
         err === null,
         `${CASES_PATH}:${r.line} ${r.name}: ${r.purpose} field ${
@@ -191,13 +137,13 @@ describe("theme-bundle image caps · the shared cap table", () => {
   );
 
   it.each([
-    ["navicon_bytes", "nav-icon"],
-    ["avatar_bytes", "avatar"],
-  ] as const)("carries rows proving the split past the %s cap in BOTH directions", (key, what) => {
+    ["MAX_NAV_ICON_BYTES", MAX_NAV_ICON_BYTES, "nav-icon"],
+    ["MAX_AVATAR_BYTES", MAX_AVATAR_BYTES, "avatar"],
+  ] as const)("carries rows proving the split past %s in BOTH directions", (_name, cap, what) => {
     // Without both, the table could not tell a split gate from a single one:
     // only-relaxed rows pass with every cap raised to the background cap, and
     // only-refused rows pass with nothing relaxed at all.
-    const pastCap = rows.filter((r) => r.decoded > decls[key]);
+    const pastCap = rows.filter((r) => r.decoded > cap);
     expect(
       pastCap.some((r) => r.accepted),
       `no row proves a cap above the ${what} cap was actually RAISED`

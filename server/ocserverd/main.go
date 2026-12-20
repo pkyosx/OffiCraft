@@ -21,8 +21,8 @@ var subcommands = []struct{ name, help string }{
 	{"channel-browser-reset", "[--all]: revoke every browser's encrypted-channel key (lost device); --all revokes every machine's too"},
 	{"migration-lock", "--write / --check server/ocserverd/migration.lock (run from that directory)"},
 	{"theme-name-verdicts", "<cases.json> <verdicts.json>: this side of the Go/TS theme-name parity check"},
-	{"nav-icon-keys", "prints the Go nav-icon allowlist for the frontend parity test"},
 	{"sse-topics", "<out.json>: render hub.go's closed SSE topic vocabulary (spec/sse-topics.json)"},
+	{"shared-values", "<values.json> <values.ts> <codes.json>: render the values the frontend shares with this server"},
 }
 
 const noSubcommand = "\x00no-subcommand"
@@ -120,19 +120,20 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 	// Development subcommands: they touch no database or config, and live
 	// here because they need package-main-only code (the go:embed migration
 	// FS and this package's AST; the theme-bundle validator; the sseTopics
-	// map). Callers: bin/gen-migration-lock, bin/check-migration-lock,
-	// frontend parity tests, bin/gen-sse-topics.
+	// map; the shared values). Callers: bin/gen-migration-lock,
+	// bin/check-migration-lock, frontend parity tests, bin/gen-sse-topics,
+	// bin/gen-shared-values.
 	case "migration-lock":
 		return cmdMigrationLock(rest, out)
 
 	case "theme-name-verdicts":
 		return cmdThemeNameVerdicts(rest, out)
 
-	case "nav-icon-keys":
-		return cmdNavIconKeys(rest, out)
-
 	case "sse-topics":
 		return cmdSSETopics(rest, out)
+
+	case "shared-values":
+		return cmdSharedValues(rest, out)
 
 	case "-h", "--help", "help":
 		usage(out)

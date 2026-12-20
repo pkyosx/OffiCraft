@@ -20,7 +20,6 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { mockApi, __resetMock } from "./mock";
 import type { ChatMessage } from "./adapter";
-import { REPLY_EXCERPT_MAX_CHARS } from "../lib/replyExcerpt";
 
 /** Post a message and hand back the row the mock STORED for it.
  *
@@ -221,13 +220,6 @@ describe("mock 回覆這則 — server parity", () => {
     expect(fits.replyToChat?.replyExcerpt).toBe("字".repeat(1000));
     const thread = await mockApi.listChat("mira");
     expect(thread.map((m) => m.body)).toEqual(["原文", "剛好"]);
-  });
-
-  it("caps the excerpt at the same length the server does — read out of api_chat.go, not copied", () => {
-    const src = readFileSync(join(dirname(WIRE_GO), "api_chat.go"), "utf8");
-    const m = src.match(/^\s*chatReplyExcerptMaxChars\s*=\s*(\d+)$/m);
-    expect(m, "chatReplyExcerptMaxChars is no longer a plain const line in api_chat.go").toBeTruthy();
-    expect(REPLY_EXCERPT_MAX_CHARS).toBe(Number(m![1]));
   });
 
   it("carries the quote on the WAKE SNAPSHOT too, and it is the read that fills its names", async () => {

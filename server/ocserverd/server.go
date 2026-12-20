@@ -105,27 +105,43 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	_, _ = w.Write(raw)
 }
 
+// The closed error-envelope code vocabulary. bin/gen-shared-values renders it
+// to docs/design/api-error-envelope.codes.json, which the frontend's mock seam
+// and the conformance suite read; a code no table here names must not be
+// written by any handler.
+var errorCodeByStatus = map[int]string{
+	400: "validation_error",
+	401: "unauthorized",
+	403: "forbidden",
+	404: "not_found",
+	405: "method_not_allowed",
+	409: "conflict",
+	422: "validation_error",
+	503: "service_unavailable",
+}
+
+const (
+	errorCodeFallback5xx   = "internal_error"
+	errorCodeFallbackOther = "client_error"
+
+	channelRequiredCode = "channel_required"
+)
+
+// Codes a refusal carries INSTEAD of its status's code, each with the statuses
+// and the condition it appears under (the description is published as-is).
+var errorCodesBeyondStatus = map[string]string{
+	channelRequiredCode: "403, or 409 on GET /api/events: a request that did not come through the " +
+		"encrypted channel while enforce mode is on; the response also carries " + channelRequiredHeader + ": 1",
+}
+
 func errorCodeForStatus(status int) string {
-	switch status {
-	case 400, 422:
-		return "validation_error"
-	case 401:
-		return "unauthorized"
-	case 403:
-		return "forbidden"
-	case 404:
-		return "not_found"
-	case 405:
-		return "method_not_allowed"
-	case 409:
-		return "conflict"
-	case 503:
-		return "service_unavailable"
+	if code, ok := errorCodeByStatus[status]; ok {
+		return code
 	}
 	if status >= 500 {
-		return "internal_error"
+		return errorCodeFallback5xx
 	}
-	return "client_error"
+	return errorCodeFallbackOther
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {

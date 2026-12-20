@@ -49,7 +49,8 @@ import { BootDocPage } from "./BootDocPage";
 import { DocCard } from "./DocCard";
 import { InsightCard } from "./InsightCard";
 import { navigateHash, useHashRoute } from "../lib/hashRoute";
-import { DOC_CAP_CHARS_MIN } from "../api/docCap";
+import { DOC_CAP_CHARS_MIN, DOC_CAP_CHARS_MAX } from "../api/docCap";
+import { BOOT_DOCS } from "../lib/sharedValues.generated";
 import {
   CHAT_BUDGET_CHARS_MAX,
   CHAT_BUDGET_CHARS_MIN,
@@ -91,8 +92,8 @@ import { SuggestedRepliesEditor } from "./SuggestedRepliesEditor";
  * its own shipped default, on the reasoning that lowering a cap stranded
  * existing legal documents; it does not — a lowered cap binds the next write,
  * nothing stored is truncated, and an over-cap document still saves while it is
- * getting shorter. The number comes from docCap.ts (mirroring
- * server/ocserverd/domain.go's `minDocCapChars`) and is never restated here. */
+ * getting shorter. The floor and the shared ceiling come from docCap.ts
+ * (generated from server/ocserverd/domain.go) and are never restated here. */
 type DocCapField =
   | "docCapCharsDuty"
   | "docCapCharsInsight"
@@ -121,7 +122,7 @@ const DOC_CAP_ORDER: DocCapField[] = [
  *
  * 🔴 A SEPARATE TABLE FROM `DOC_CAP_FIELDS`, AND THE RANGES ARE WHY — the same
  * ruling that gave the chat budget and the step-note cap their own rows. That
- * table carries one shared floor of `DOC_CAP_CHARS_MIN` and a ceiling of 250000;
+ * table carries one shared floor of `DOC_CAP_CHARS_MIN` and `DOC_CAP_CHARS_MAX`;
  * these four sit in two ranges of their own, neither of them that one. Both
  * tables go DOWN as well as up: a doc cap binds the next write against a STORED
  * document (owner 2026-09-07), and an over-cap 傳承 field stays as stored and
@@ -256,65 +257,53 @@ interface BootDocRowIcon {
   tone: "violet" | "blue" | "purple" | "neutral";
 }
 
+/** The cockpit's own half of a boot-document row: where it is printed and in
+ * what words. Which documents exist, under which keys, and whether they may be
+ * edited is the server's registry, generated into `BOOT_DOCS`. */
+type BootDocRowUi = BootDocRowIcon & {
+  group: BootDocGroup;
+  nameKey: SettingsTextKey;
+  subKey?: SettingsTextKey;
+  /** Absent only on a kind that serves more than one key (its row opens an
+   * index, not a document). */
+  historyKey?: SettingsTextKey;
+  confirmKey?: SettingsTextKey;
+};
+
+type BootDocRow = BootDocRowUi &
+  (
+    | {
+        /** 啟動步驟 is TWO documents (claude / codex), so its row opens an
+         * INDEX rather than a document. Only the codex one hands control back
+         * to the sidecar, so their steps are numbered one apart and nothing may
+         * address "the" boot sequence. */
+        index: true;
+      }
+    | {
+        index: false;
+        /** The server's `read_only`, so the list row does not offer an edit;
+         * the document page still acts on the server's answer. */
+        readOnly: boolean;
+        docKey: string;
+      }
+  );
+
 /**
- * 🔴 THE ONE LIST OF THESE DOCUMENTS IN THE COCKPIT, and it is a
- * `Record<BootDocKind, …>` on purpose: a kind added to the union without a row
- * here does not compile — and since T-3201 the union itself cannot drift from
- * the wire either, because `toBootDoc` assigns the frozen spec's `BootDocKind`
- * enum straight into it.
- *
- * The other half of the guard runs the other way and no longer goes through a
- * listing ENDPOINT: `api/mock.boot-doc-registry.test.ts` pins this table AND the
- * mock's served set to `bin/tests/fixtures/boot-doc-registry.tsv`. The server
- * is checked against that table only for has_head, by
- * conformance/test_rest_happy.py. (It used to read `GET /api/boot-docs`; that
- * endpoint went with the ruling that added the enum.)
- *
- * Between them, "a document shipped and the cockpit never showed it" — the
- * silent failure every prose list of these kinds has produced at least once —
- * is a red test rather than something an owner discovers by not finding a page.
+ * The words and icon of each boot/lifecycle document's row. It is a
+ * `Record<BootDocKind, …>` on purpose: a kind added to the wire enum without a
+ * row here does not compile, and docCap.ts fails to compile when the server's
+ * registry and that enum name different kinds.
  *
  * Declaration order IS display order within a group; the groups themselves are
  * ordered by BOOT_DOC_GROUP_ORDER.
  */
-export const BOOT_DOC_ROWS: Record<
-  BootDocKind,
-  BootDocRowIcon & {
-    group: BootDocGroup;
-    nameKey: SettingsTextKey;
-    subKey?: SettingsTextKey;
-  } & (
-      | {
-          /** 啟動步驟 is TWO documents (claude / codex), so its row opens an
-           * INDEX rather than a document. Only the codex one hands control back
-           * to the sidecar, so their steps are numbered one apart and nothing may
-           * address "the" boot sequence. */
-          index: true;
-        }
-      | {
-          index?: false;
-          readOnly?: false;
-          docKey: string;
-          historyKey: SettingsTextKey;
-          confirmKey: SettingsTextKey;
-        }
-      | {
-          /** Mirrors the server's `read_only` (pinned to the shared table by
-           * mock.boot-doc-registry.test.ts) so the list row does not offer an
-           * edit; the document page still acts on the server's answer. */
-          index?: false;
-          readOnly: true;
-          docKey: string;
-        }
-    )
-> = {
+const BOOT_DOC_UI: Record<BootDocKind, BootDocRowUi> = {
   user_language: {
     group: "user",
     nameKey: "userLanguageName",
     subKey: "userLanguageSub",
     Icon: ChatBubbleIcon,
     tone: "violet",
-    docKey: "global",
     historyKey: "historyUserLanguageTitle",
     confirmKey: "bootDocSaveConfirmUserLanguage",
   },
@@ -324,7 +313,6 @@ export const BOOT_DOC_ROWS: Record<
     subKey: "systemSub",
     Icon: GlobeIcon,
     tone: "violet",
-    docKey: "global",
     historyKey: "historyBootSystemTitle",
     confirmKey: "bootDocSaveConfirmSystem",
   },
@@ -333,7 +321,6 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "termGlossaryName",
     Icon: BookIcon,
     tone: "blue",
-    docKey: "global",
     historyKey: "historyTermGlossaryTitle",
     confirmKey: "bootDocSaveConfirmTermGlossary",
   },
@@ -342,14 +329,12 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "bootName",
     Icon: BoltIcon,
     tone: "violet",
-    index: true,
   },
   offboard: {
     group: "stop",
     nameKey: "offboardName",
     Icon: LogOutIcon,
     tone: "blue",
-    docKey: "global",
     historyKey: "historyBootOffboardTitle",
     confirmKey: "bootDocSaveConfirmOffboard",
   },
@@ -358,7 +343,6 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "acceleratedStopName",
     Icon: ClockIcon,
     tone: "blue",
-    docKey: "global",
     historyKey: "historyAcceleratedStopTitle",
     confirmKey: "bootDocSaveConfirmAcceleratedStop",
   },
@@ -367,7 +351,6 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "taskCloseoutName",
     Icon: CheckIcon,
     tone: "purple",
-    docKey: "global",
     historyKey: "historyTaskCloseoutTitle",
     confirmKey: "bootDocSaveConfirmTaskEvent",
   },
@@ -376,7 +359,6 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "taskReassignPredecessorName",
     Icon: SwapIcon,
     tone: "purple",
-    docKey: "global",
     historyKey: "historyTaskReassignPredecessorTitle",
     confirmKey: "bootDocSaveConfirmTaskEvent",
   },
@@ -386,7 +368,6 @@ export const BOOT_DOC_ROWS: Record<
     subKey: "taskTakeoverWithPredecessorSub",
     Icon: PersonPlusIcon,
     tone: "purple",
-    docKey: "global",
     historyKey: "historyTaskTakeoverWithPredecessorTitle",
     confirmKey: "bootDocSaveConfirmTaskEvent",
   },
@@ -395,7 +376,6 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "taskUnblockedName",
     Icon: BellIcon,
     tone: "neutral",
-    docKey: "global",
     historyKey: "historyTaskUnblockedTitle",
     confirmKey: "bootDocSaveConfirmTaskEvent",
   },
@@ -404,11 +384,28 @@ export const BOOT_DOC_ROWS: Record<
     nameKey: "taskReadyForDoneName",
     Icon: CheckIcon,
     tone: "neutral",
-    docKey: "global",
     historyKey: "historyTaskReadyForDoneTitle",
     confirmKey: "bootDocSaveConfirmTaskEvent",
   },
 };
+
+/** The settings rows: the cockpit's words over the server's registry, in
+ * BOOT_DOC_UI's order. */
+export const BOOT_DOC_ROWS = Object.fromEntries(
+  (Object.entries(BOOT_DOC_UI) as [BootDocKind, BootDocRowUi][]).map(
+    ([kind, ui]): [BootDocKind, BootDocRow] => {
+      const doc = BOOT_DOCS.find((d) => d.kind === kind);
+      if (!doc) throw new Error(`boot document kind ${kind} is not in the generated registry`);
+      const keys: readonly string[] = doc.keys;
+      return [
+        kind,
+        keys.length > 1
+          ? { ...ui, index: true }
+          : { ...ui, index: false, readOnly: doc.readOnly, docKey: keys[0] },
+      ];
+    }
+  )
+) as Record<BootDocKind, BootDocRow>;
 
 /** ONE settings-list row for a boot/lifecycle document. The row takes its
  * accessible name from its own visible title — do NOT give it a shared
@@ -911,8 +908,8 @@ export function SettingsPage({
         kind={view.docKind}
         docKey={view.docKey}
         title={t.settings[row.nameKey]}
-        historyTitle={row.readOnly ? "" : t.settings[row.historyKey]}
-        confirmSaveBody={row.readOnly ? "" : t.settings[row.confirmKey]}
+        historyTitle={row.readOnly || !row.historyKey ? "" : t.settings[row.historyKey]}
+        confirmSaveBody={row.readOnly || !row.confirmKey ? "" : t.settings[row.confirmKey]}
         crumbs={[
           crumbRoot,
           crumbGlobalContext,
@@ -1624,11 +1621,11 @@ function ServerParams({
 
   // One shared floor since owner 2026-09-07 (card rc-5b66ba099e28, option [1]),
   // so each of these knobs goes DOWN as well as up — the local guard mirrors the
-  // server's 422 range exactly, which is now DOC_CAP_CHARS_MIN..250000 for all
+  // server's 422 range exactly, which is now DOC_CAP_CHARS_MIN..MAX for all
   // of them. It was each segment's own shipped default until that ruling.
   // T-c9b4: the wake snapshot's chat budget. Deliberately its OWN row and its
   // own commit rather than a sixth entry in DOC_CAP_FIELDS — that table's range
-  // is DOC_CAP_CHARS_MIN..250000 and neither bound is true here. Both tables now
+  // is DOC_CAP_CHARS_MIN..MAX and neither bound is true here. Both tables now
   // go DOWN as well as up (owner 2026-09-07), but for different reasons: a doc
   // cap binds the next write against a STORED document, while this block is
   // repacked on every read, so a smaller budget just returns fewer messages. Its
@@ -1651,7 +1648,7 @@ function ServerParams({
 
   // T-119: the step-note cap. Its own row and its own commit for the same
   // reason as the chat budget — its range is its own (STEP_NOTE_CAP_CHARS_MIN..
-  // MAX), not DOC_CAP_FIELDS' DOC_CAP_CHARS_MIN..250000. Lowering it costs
+  // MAX), not DOC_CAP_FIELDS' DOC_CAP_CHARS_MIN..MAX. Lowering it costs
   // nothing already stored: the cap is checked only on write.
   function commitStepNoteCap() {
     if (!settings || stepNoteCapDraft === null) return;
@@ -1705,7 +1702,7 @@ function ServerParams({
 
   // T-33: the four 傳承 caps. One commit for all four because the row that is
   // being committed carries its own range — unlike commitDocCap, whose ceiling
-  // is a literal 250000 shared by every row it serves.
+  // is DOC_CAP_CHARS_MAX, shared by every row it serves.
   function commitLoreCap(field: LoreCapField) {
     const draft = loreCapDrafts[field];
     if (!settings || draft === undefined) return;
@@ -1766,7 +1763,7 @@ function ServerParams({
         delete next[field];
         return next;
       });
-    if (!Number.isInteger(n) || n < DOC_CAP_FIELDS[field].min || n > 250000) {
+    if (!Number.isInteger(n) || n < DOC_CAP_FIELDS[field].min || n > DOC_CAP_CHARS_MAX) {
       setRangeError(true);
       clear();
       return;
@@ -2095,7 +2092,7 @@ function ServerParams({
                     </div>
                   </div>
                   <div className="param-pct">
-                    <input id={spec.inputId} className="param-input" type="number" min={spec.min} max={250000}
+                    <input id={spec.inputId} className="param-input" type="number" min={spec.min} max={DOC_CAP_CHARS_MAX}
                       aria-label={label}
                       value={docCapDrafts[field] ?? String(settings[field])}
                       onChange={(e) => { setRangeError(false); onClearSaveError(); setDocCapDrafts((d) => ({ ...d, [field]: e.target.value })); }}

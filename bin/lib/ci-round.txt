@@ -70,6 +70,7 @@ contract-guards     lint-chat-pushdown
 drift-checks        drift-ocapi
 drift-checks        drift-mcp-catalog
 drift-checks        drift-sse-topics
+drift-checks        drift-shared-values
 drift-checks        drift-migration-lock
 conformance         lint-conformance-blackbox
 tcc-anchor          scan-tcc-anchor

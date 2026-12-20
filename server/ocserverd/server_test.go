@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -164,24 +165,30 @@ func TestWriteJSON(t *testing.T) {
 }
 
 func TestErrorCodeForStatus(t *testing.T) {
-	cases := []struct {
+	for _, tc := range []struct {
 		status int
 		want   string
 	}{
-		{status: 400, want: "validation_error"},
-		{status: 422, want: "validation_error"},
-		{status: 401, want: "unauthorized"},
-		{status: 403, want: "forbidden"},
-		{status: 404, want: "not_found"},
-		{status: 405, want: "method_not_allowed"},
-		{status: 409, want: "conflict"},
-		{status: 503, want: "service_unavailable"},
-		{status: 500, want: "internal_error"},
-		{status: 418, want: "client_error"},
-		{status: 600, want: "internal_error"},
-	}
-	for _, tc := range cases {
-		t.Run(fmt.Sprintf("status_%d", tc.status), func(t *testing.T) {
+		{400, "validation_error"},
+		{401, "unauthorized"},
+		{403, "forbidden"},
+		{404, "not_found"},
+		{405, "method_not_allowed"},
+		{409, "conflict"},
+		{422, "validation_error"},
+		{503, "service_unavailable"},
+		{500, "internal_error"},
+		{502, "internal_error"},
+		{599, "internal_error"},
+		{402, "client_error"},
+		{410, "client_error"},
+		{429, "client_error"},
+		{499, "client_error"},
+		{302, "client_error"},
+		{418, "client_error"},
+		{600, "internal_error"},
+	} {
+		t.Run(strconv.Itoa(tc.status), func(t *testing.T) {
 			if got := errorCodeForStatus(tc.status); got != tc.want {
 				t.Fatalf("errorCodeForStatus(%d) = %q, want %q", tc.status, got, tc.want)
 			}
