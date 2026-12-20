@@ -18,10 +18,10 @@ fails the run when a manifest row is neither in ``HAPPY`` nor in the explicit
 ``SKIPPED_HAPPY`` table (reason required), and
 ``test_openapi_covers_manifest`` pins the manifest row set to the frozen
 ``spec/openapi.json`` operations. Both of those compare the manifest to another
-hand-written list; what carries them back to the server is the Go test
-``TestRouteTableCoversSpecSurface``, which pins that same frozen spec against
-the route table the mux is built from — so a served route the manifest never
-learned about reddens there.
+hand-written list; what carries them back to the server is that the route
+table the mux is built from is generated from that same frozen spec
+(``bin/gen-routes`` → ``server/ocserverd/routes_gen.go``) — so a served route
+the manifest never learned about reddens here.
 
 Rows that serve non-JSON bytes (binaries, install.sh, chat attachment blob) or
 a non-OpenAPI protocol (MCP JSON-RPC) carry ``nonjson`` with a reason: status
@@ -5977,10 +5977,10 @@ def test_openapi_covers_manifest(routes_manifest: list[dict[str, str]]) -> None:
 
     Both sides of THIS comparison are hand-written, so it cannot tell you the
     server serves either set: two lists agreeing prove they were typed the same
-    day. The leg that reaches the server is TestRouteTableCoversSpecSurface
-    (server/ocserverd/server_test.go), which pins the same frozen spec against
-    the route table the mux is built from — chained with this test, the
-    manifest and the served routes are held equal."""
+    day. The leg that reaches the server is that the route table the mux is
+    built from is generated from the same frozen spec (bin/gen-routes →
+    server/ocserverd/routes_gen.go) — chained with this test, the manifest and
+    the served routes are held equal."""
     manifest_ops = {f"{r['method']} {r['path']}" for r in routes_manifest}
     spec_ops = {
         f"{m.upper()} {p}"

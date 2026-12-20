@@ -53,7 +53,7 @@ This file holds only repo-wide invariants and working limits that the code does 
 ## Repo-wide conventions
 
 - The folder, Go module or package, and binary of an executable or importable unit share one name. The `ocagent` command shim and the `com.officraft.ocwarden` launchd label are two separate interface contracts; changing one means updating the host side too.
-- New server endpoints use the table-driven `RouteSpec` routes, with a handler and a test. Wire changes follow the spec-first rule below.
+- A new server endpoint starts in `spec/openapi.json` (spec-first rule below). Run `bin/gen-ocapi` and `bin/gen-routes`, which generate the handler interface and the route table; then add the route's one auth entry in `server/ocserverd/routes.go` (the build fails until you do), the handler and a test.
 - New fields on public DTOs are optional by default. Ask the owner before you break compatibility. For categories that will grow, read [Growing categories in DTOs](docs/dev/development-rules.md#growing-categories-in-dtos).
 - A state or action name must show where the state goes and who causes it: name an action after the state it causes (`mark_task_done`), and an intermediate state after its next stop (`ready_for_done`). Do not use one word for different things at two levels. On a rename, remove the old name; never keep both.
 - `github.com/bytemare/opaque` and the crypto packages it brings in are pinned. Never upgrade them, automatically or along with another dependency, until the owner has seen the source diff and agreed. **Before you change any Go dependency, read [Pinned crypto packages](docs/dev/development-rules.md#pinned-crypto-packages)**: Go can raise them without telling you.

@@ -3,8 +3,9 @@ package main
 // mcp.go — the tools/call loopback (spec/mcp.md §3): re-enter the app's OWN mux
 // in-process with the caller's Authorization, so gate, RBAC, param binding and
 // handler run exactly as for a direct REST call — that equivalence is the
-// contract. Tool NAMES derive from the route table; tools/list DESCRIPTORS stay
-// served from the frozen spec/mcp-catalog.json (api_infra.go).
+// contract. Tool NAMES are each operation's x-mcp.name, carried into the route
+// table by bin/gen-routes; tools/list DESCRIPTORS stay served from the frozen
+// spec/mcp-catalog.json (api_infra.go).
 
 import (
 	"bytes"
@@ -33,27 +34,13 @@ func unsafePathParam(value string) bool {
 	return strings.Contains(value, "/") || value == "." || value == ".."
 }
 
-// toolName applies the frozen tool_name rule verbatim.
-func (s RouteSpec) toolName() string {
-	if s.MCPTool != "" {
-		return s.MCPTool
-	}
-	tail := strings.TrimPrefix(s.Path, "/api/")
-	tail = strings.Trim(tail, "/")
-	tail = strings.ReplaceAll(tail, "/", "_")
-	if tail != "" {
-		return strings.ToLower(s.Method) + "_" + tail
-	}
-	return strings.ToLower(s.Method)
-}
-
 func mcpToolIndex(specs []RouteSpec) map[string]RouteSpec {
 	index := make(map[string]RouteSpec)
 	for _, spec := range specs {
 		if spec.MCPExclude {
 			continue
 		}
-		index[spec.toolName()] = spec
+		index[spec.MCPTool] = spec
 	}
 	return index
 }

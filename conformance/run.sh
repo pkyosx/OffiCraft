@@ -135,11 +135,11 @@ fi
 # and test_catalog_hash_algorithm locks the mcp_tool rows to the digest the
 # server serves. test_openapi_covers_manifest is NOT that: both sides of it are
 # hand-written, so it catches a spec/manifest disagreement and nothing else.
-# The row set itself reaches the route table in TWO hops: the Go test
-# TestRouteTableCoversSpecSurface pins the route table against
-# spec/openapi.json in both directions, and test_openapi_covers_manifest is a
-# symmetric equality against that same spec — so an unregistered route reddens
-# one of those two. An unregistered route that IS on the MCP surface also
+# The row set itself reaches the route table in TWO hops: the route table
+# (server/ocserverd/routes_gen.go) is generated from spec/openapi.json by
+# bin/gen-routes, and test_openapi_covers_manifest is a symmetric equality
+# against that same spec — so a route the manifest never learned about reddens
+# there. An unregistered route that IS on the MCP surface also
 # reddens from in here directly —
 # catalog_hash moves and test_catalog_hash_algorithm catches it. The ones this
 # suite cannot see are the MCPExclude rows (mcp_tool: null): they are outside

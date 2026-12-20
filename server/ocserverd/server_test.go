@@ -440,22 +440,22 @@ func TestBuildHandler(t *testing.T) {
 	agent := apiTestAgentToken(t, api, apiTestPlainAgentID, "")
 	publicCalls, adminCalls := 0, 0
 	specs := []RouteSpec{
-		Public(routeDef{
+		Public().route(routeOp{
 			Method: http.MethodGet,
 			Path:   "/server-test-public",
 			Handler: func(w http.ResponseWriter, r *http.Request) {
 				publicCalls++
 				writeJSON(w, http.StatusOK, map[string]string{"route": "public"})
 			},
-		}).RouteSpec,
-		Gated(principalAdminAgent, routeDef{
+		}),
+		Gated(principalAdminAgent).route(routeOp{
 			Method: http.MethodGet,
 			Path:   "/server-test-admin",
 			Handler: func(w http.ResponseWriter, r *http.Request) {
 				adminCalls++
 				writeJSON(w, http.StatusOK, map[string]string{"route": "admin"})
 			},
-		}).RouteSpec,
+		}),
 	}
 	h, err := buildHandler(specs, api.keys, d.GetMember, api.authPasswordChangedAt)
 	if err != nil {
