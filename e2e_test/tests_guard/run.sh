@@ -100,17 +100,17 @@ cat > "$SHIMDIR/ioreg" <<'SH'
 printf '    "IOPlatformUUID" = "%s"\n' "${SHIM_HW_UUID-00000000-0000-0000-0000-FEEDFACE0000}"
 SH
 
-# Stand-ins for the real pinned machines. The tree carries only the SHA-256 of their
-# identities, so a test cannot present the real UUID; instead the shasum stub
-# answers the pinned digest for a stand-in input. The digests are deliberately a
-# SECOND copy of the pins: a typo in a digest is invisible to a reader and would
-# silently unlock a destructive run on that machine.
+# Stand-in machines. The real pins live only in the operator's pins file, never
+# in the repo, so the digests here are the SHA-256 of stand-in strings
+# ("stand-in-prod-station", "stand-in-test-machine", "stand-in-host"); the shasum
+# stub answers them for the stand-in UUIDs and name, and e1dd_home writes them
+# into each throwaway $HOME's pins file. Do not put a real machine's digest here.
 export SHIM_PROD_UUID="AAAAAAAA-0000-0000-0000-00000000C0DE"
-export SHIM_PROD_SHA256="579535131bad0cc2caab547e64bb7e8d97ab9ff9da6e3c318406a5c44f1b2ed9"
-export SHIM_M1_UUID="BBBBBBBB-0000-0000-0000-00000000C0DE"
-export SHIM_M1_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
-export SHIM_M1_NAME="stand-in-host"
-export SHIM_M1_NAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"
+export SHIM_PROD_SHA256="83a96ec36b52abb45bfdd326079929ed06f298e625db14cd255cc3ee9e2111b5"
+export SHIM_TEST_UUID="BBBBBBBB-0000-0000-0000-00000000C0DE"
+export SHIM_TEST_SHA256="1d64316035a2f0ade84d4c0f75313eed2cab0236973ca41fec0913de295de6de"
+export SHIM_TEST_NAME="stand-in-host"
+export SHIM_TEST_NAME_SHA256="22e4d6ac62c6990b9b7d3c71d58fc99d1611fab342804534b52895fbe85fdec0"
 SHIM_REAL_SHASUM="$(command -v shasum || true)"
 SHIM_REAL_SHA256SUM="$(command -v sha256sum || true)"
 export SHIM_REAL_SHASUM SHIM_REAL_SHA256SUM
@@ -130,8 +130,8 @@ esac
 in="$(cat; printf x)"; in="${in%x}"
 case "$in" in
   "$SHIM_PROD_UUID") echo "$SHIM_PROD_SHA256  -" ;;
-  "$SHIM_M1_UUID") echo "$SHIM_M1_SHA256  -" ;;
-  "$SHIM_M1_NAME") echo "$SHIM_M1_NAME_SHA256  -" ;;
+  "$SHIM_TEST_UUID") echo "$SHIM_TEST_SHA256  -" ;;
+  "$SHIM_TEST_NAME") echo "$SHIM_TEST_NAME_SHA256  -" ;;
   *) printf '%s' "$in" | real -a 256 ;;
 esac
 SH
@@ -322,7 +322,7 @@ run_snippet() {
   local snippet="$1"; shift
   ( set +e
     # clean the isolation env so each case is deterministic.
-    unset OC_NS OC_E2E_ALLOW_CANONICAL OC_E2E_NS OC_E2E_NS_PORT 2>/dev/null || true
+    unset OC_NS OC_E2E_ALLOW_CANONICAL OC_E2E_NS OC_E2E_NS_PORT OC_E2E_PINS_FILE 2>/dev/null || true
     export HOME="${TEST_HOME:-/tmp/oc-guard-home}"
     # SNIPPET_LIB lets a NEGATIVE CONTROL source a deliberately mutated copy of
     # the lib (see 18c/18d) so the tripwires' discriminating power is pinned.
@@ -1072,13 +1072,19 @@ export SHIM_ALLOW_TEARDOWN=1 SHIM_TEARDOWN_LOG="$E1DD_LOG"
 PROD_UUID="$SHIM_PROD_UUID"
 DISPOSABLE_UUID="11111111-2222-3333-4444-555555555555"
 
-# e1dd_home KIND — build a throwaway $HOME. KIND: clean | residue
+# e1dd_home KIND — build a throwaway $HOME. KIND: clean | residue | nopins.
+# All but nopins carry a pins file naming the stand-in machines.
 e1dd_home() {
   local kind="$1" h="$SHIMDIR/e1dd-home-$1"
   rm -rf "$h" 2>/dev/null || true          # shim rm: recorded, never touches the host
   mkdir -p "$h/Library/LaunchAgents" "$h/backups" "$h/bin"
   printf '#!/bin/sh\nexit 0\n' > "$h/bin/ocserver"; chmod +x "$h/bin/ocserver"
   [[ "$kind" == "residue" ]] && mkdir -p "$h/.officraft/server/data"
+  [[ "$kind" != "nopins" ]] && printf '%s\n' \
+    "# stand-in pins written by tests_guard" \
+    "OC_E2E_HOST_HW_UUID_SHA256=$SHIM_TEST_SHA256" \
+    "OC_E2E_HOST_LOCALHOSTNAME_SHA256=$SHIM_TEST_NAME_SHA256" \
+    "OC_PROD_HOST_HW_UUID_SHA256S=$SHIM_PROD_SHA256" > "$h/.officraft-e2e-pins"
   printf '%s' "$h"
 }
 
@@ -1111,15 +1117,39 @@ e1dd_pre() {
     '"$body"
 }
 
-H_CLEAN="$(e1dd_home clean)"; H_RESIDUE="$(e1dd_home residue)"
+H_CLEAN="$(e1dd_home clean)"; H_RESIDUE="$(e1dd_home residue)"; H_NOPINS="$(e1dd_home nopins)"
 
 # 19a0) THE DIGESTS. The stand-ins above bypass real hashing, so pin separately
-# that oc_sha256 hashes exactly its argument, and that every pinned entry is one
-# this file knows about.
-run_snippet 'printf "ABC=%s\n" "$(oc_sha256 abc)"; printf "PINS=%s\n" "${OC_PROD_HOST_HW_UUID_SHA256S[*]}"' >/dev/null
+# that oc_sha256 hashes exactly its argument, and that the pins file is read back
+# exactly as written.
+run_snippet 'printf "ABC=%s\n" "$(oc_sha256 abc)"' >/dev/null
 check "oc_sha256 is a plain SHA-256 of its argument (FIPS 180 vector)" \
   "ABC=ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" "$(grep '^ABC=' "$GLOG")"
-check "the production-station digests are the ones pinned here" "PINS=$SHIM_PROD_SHA256" "$(grep '^PINS=' "$GLOG")"
+TEST_HOME="$H_CLEAN" run_snippet 'printf "PINS=%s\n" "$(oc_e2e_pin OC_PROD_HOST_HW_UUID_SHA256S)"' >/dev/null
+check "the production-station digests come from the pins file in \$HOME" "PINS=$SHIM_PROD_SHA256" "$(grep '^PINS=' "$GLOG")"
+# Each case writes its own file: rm is the recording shim in this section.
+_pins_n=0
+pins_case_file() { # pins_case_file BODY|- — a fresh pins file path; "-" leaves it absent
+  _pins_n=$((_pins_n+1)); PINS_CASE="$SHIMDIR/pins-case-$_pins_n"
+  [[ "$1" == "-" ]] || printf "$1\n" > "$PINS_CASE"
+}
+pins_case_file "OC_PROD_HOST_HW_UUID_SHA256S=\"$SHIM_PROD_SHA256 $SHIM_TEST_SHA256\""
+TEST_HOME="$H_NOPINS" run_snippet 'OC_E2E_PINS_FILE="'"$PINS_CASE"'"; oc_e2e_pin OC_PROD_HOST_HW_UUID_SHA256S | tr "\n" " "' >/dev/null
+check "OC_E2E_PINS_FILE names another pins file, and a quoted list yields every digest" \
+  "$SHIM_PROD_SHA256 $SHIM_TEST_SHA256 " "$(cat "$GLOG")"
+for _c in "a missing file|-|does not exist" \
+          "an absent key|OC_E2E_HOST_HW_UUID_SHA256=$SHIM_TEST_SHA256|set exactly once" \
+          "a repeated key|OC_PROD_HOST_HW_UUID_SHA256S=$SHIM_PROD_SHA256\nOC_PROD_HOST_HW_UUID_SHA256S=$SHIM_PROD_SHA256|set exactly once" \
+          "an empty value|OC_PROD_HOST_HW_UUID_SHA256S=|is empty" \
+          "an uppercase digest|OC_PROD_HOST_HW_UUID_SHA256S=$(printf '%s' "$SHIM_PROD_SHA256" | tr 'a-f' 'A-F')|not a lowercase SHA-256" \
+          "a truncated digest|OC_PROD_HOST_HW_UUID_SHA256S=${SHIM_PROD_SHA256%?}|not a lowercase SHA-256"; do
+  IFS='|' read -r _d _body _want <<<"$_c"
+  pins_case_file "$_body"
+  rc="$(TEST_HOME="$H_NOPINS" run_snippet 'OC_E2E_PINS_FILE="'"$PINS_CASE"'"; oc_e2e_pin OC_PROD_HOST_HW_UUID_SHA256S')"
+  [[ "$rc" != "0" ]] && grep -qF "$_want" "$GLOG" && ok "pins file: $_d is rejected" \
+    || bad "pins file: $_d was not rejected (rc=$rc, got: $(tr '\n' '|' < "$GLOG" | tail -c 200))"
+done
+unset _c _d _body _want
 
 # 19a) DETECTION — the two questions, asked separately.
 rc="$(TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$PROD_UUID" \
@@ -1166,6 +1196,13 @@ E1DD_ISO=0 e1dd_gate "missing isolation ack" "$H_CLEAN" "REQUIRE_ISOLATION_CONFI
 E1DD_YES=0 e1dd_gate "missing destructiveness ack" "$H_CLEAN" "DESTRUCTIVE"
 E1DD_UUID="$PROD_UUID" e1dd_gate "a known production station" "$H_CLEAN" "PROD-HOST GUARD (identity)"
 e1dd_gate "a host carrying a server tree" "$H_RESIDUE" "PROD-HOST GUARD (residue)"
+# No pins file: the identity list is unknown, so the run refuses instead of
+# treating every machine as disposable — locally, and for the second machine.
+e1dd_gate "a host with no pins file" "$H_NOPINS" "PROD-HOST GUARD (unconfigured)"
+rc="$(e1dd_pre "$H_NOPINS" 'oc_prod_host_remote_guard "$SECOND_MACHINE"')"
+[[ "$rc" != "0" ]] && grep -q 'PROD-HOST GUARD (unconfigured)' "$GLOG" \
+  && ok "the remote prod-host guard refuses when the pins file is missing" \
+  || bad "the remote prod-host guard did not refuse a missing pins file (rc=$rc, got: $(tr '\n' '|' < "$GLOG" | tail -c 200))"
 
 # A UUID that was read but could not be hashed was never compared with anything, so
 # it must refuse — on a clean disk, where no other check would.
@@ -1416,7 +1453,9 @@ e1dd_mutant() {
 e1dd_mutant identity 's/.*identity: this machine.*/      : ;/' "$H_CLEAN" "$PROD_UUID"
 # 1b. the same comparison for the second machine, and a corrupted pinned digest.
 e1dd_mutant remote-identity 's/.*identity: the second machine.*/      : ;/' "$H_CLEAN" "$DISPOSABLE_UUID" 1 "$PROD_UUID"
-e1dd_mutant digest "s/$SHIM_PROD_SHA256/${SHIM_PROD_SHA256%?}0/" "$H_CLEAN" "$PROD_UUID"
+# 1c. an unset identity list: drop both "unconfigured" refusals → a host with no
+#     pins file must go green-lit, so the live refusal is pinned to them.
+e1dd_mutant unconfigured 's/.*printf .*"unconfigured: .*/    : ;/' "$H_NOPINS" "$DISPOSABLE_UUID"
 # 2. residue: drop the server-tree check → the residue case must go green-lit.
 e1dd_mutant residue 's|^  \[\[ -d "$server_root" \]\] .*$|  : ;|' "$H_RESIDUE" "$DISPOSABLE_UUID"
 # 3. the isolation ack — run UNACKED (iso=0), so the control refuses and the
@@ -1435,34 +1474,49 @@ check "this test file makes no direct call to a real destructive command" "0" "$
 
 unset SHIM_ALLOW_TEARDOWN SHIM_TEARDOWN_LOG TEST_HOME E1DD_ISO E1DD_YES
 
-# 19f) CANONICAL-MODE WHITELIST — the other half of the hashed pins: the three
-# full-reset suites may only run canonical on one machine. The pins are read from
-# each script, and the guard function is run alone; the scripts never are.
-m1_preflight() { # m1_preflight SCRIPT UUID HOSTNAME
-  local pins; pins="$(grep -E '^HOST_M1_[A-Z_0-9]+_SHA256=' "$HERE/../$1.sh")"
-  TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$2" SHIM_LOCALHOSTNAME="$3" \
-    SHIM_WARDEN=0 SHIM_LISTEN_PORTS="" SHIM_SESSIONS="" OC_CLAUDE_BIN="$H_CLEAN/bin/ocserver" run_snippet "$pins"'
+# 19f) CANONICAL-MODE WHITELIST — the other half of the machine pins: the three
+# full-reset suites may only run canonical on the one machine the operator's pins
+# file names. The guard function is run alone; the scripts never are.
+pinned_preflight() { # pinned_preflight HOME UUID HOSTNAME
+  TEST_HOME="$1" SHIM_HW_UUID="$2" SHIM_LOCALHOSTNAME="$3" \
+    SHIM_WARDEN=0 SHIM_LISTEN_PORTS="" SHIM_SESSIONS="" OC_CLAUDE_BIN="$H_CLEAN/bin/ocserver" run_snippet '
     OC_NS=""; HOME_DIR="$HOME"; JOEY_INFRA_DIR="$HOME"
     OC_ROOT="$HOME/.officraft"; SERVER_ROOT="$OC_ROOT/server"
     SINGLE_PROD_PORTS=("$OC_CANONICAL_SERVE_PORT"); LOCAL_BASE="http://127.0.0.1:$OC_CANONICAL_SERVE_PORT"
     oc_preflight_guards'
 }
-for _s in a1_zombie_e2e single_machine_e2e task_system_e2e; do
-  rc="$(m1_preflight "$_s" "$SHIM_M1_UUID" "$SHIM_M1_NAME")"
-  check "$_s: the pinned machine passes the canonical whitelist" "0" "$rc"
-  for _c in "another machine|$DISPOSABLE_UUID|$SHIM_M1_NAME|primary anchor): hardware UUID sha256" \
-            "an unreadable UUID||$SHIM_M1_NAME|could not read a hardware UUID" \
-            "another LocalHostName|$SHIM_M1_UUID|some-other-host|LocalHostName 'some-other-host'"; do
-    IFS='|' read -r _d _u _h _want <<<"$_c"
-    rc="$(m1_preflight "$_s" "$_u" "$_h")"
-    [[ "$rc" != "0" ]] && grep -qF "$_want" "$GLOG" && ok "$_s: $_d is refused" \
-      || bad "$_s: $_d was not refused by the whitelist (rc=$rc, got: $(tr '\n' '|' < "$GLOG" | tail -c 200))"
-  done
-  rc="$(SHIM_SHA_MODE=fail m1_preflight "$_s" "$SHIM_M1_UUID" "$SHIM_M1_NAME")"
-  [[ "$rc" != "0" ]] && grep -q 'could not hash the hardware UUID' "$GLOG" && ok "$_s: an unhashable UUID is refused" \
-    || bad "$_s: an unhashable UUID was not refused (rc=$rc)"
+rc="$(pinned_preflight "$H_CLEAN" "$SHIM_TEST_UUID" "$SHIM_TEST_NAME")"
+check "the pinned test machine passes the canonical whitelist" "0" "$rc"
+for _c in "another machine|$DISPOSABLE_UUID|$SHIM_TEST_NAME|primary anchor): hardware UUID sha256" \
+          "an unreadable UUID||$SHIM_TEST_NAME|could not read a hardware UUID" \
+          "another LocalHostName|$SHIM_TEST_UUID|some-other-host|LocalHostName 'some-other-host'"; do
+  IFS='|' read -r _d _u _h _want <<<"$_c"
+  rc="$(pinned_preflight "$H_CLEAN" "$_u" "$_h")"
+  [[ "$rc" != "0" ]] && grep -qF "$_want" "$GLOG" && ok "$_d is refused by the canonical whitelist" \
+    || bad "$_d was not refused by the whitelist (rc=$rc, got: $(tr '\n' '|' < "$GLOG" | tail -c 200))"
 done
-unset _s _c _d _u _h _want _m
+rc="$(SHIM_SHA_MODE=fail pinned_preflight "$H_CLEAN" "$SHIM_TEST_UUID" "$SHIM_TEST_NAME")"
+[[ "$rc" != "0" ]] && grep -q 'could not hash the hardware UUID' "$GLOG" && ok "an unhashable UUID is refused" \
+  || bad "an unhashable UUID was not refused (rc=$rc)"
+# Unset pins refuse even on the machine they would have named.
+rc="$(pinned_preflight "$H_NOPINS" "$SHIM_TEST_UUID" "$SHIM_TEST_NAME")"
+[[ "$rc" != "0" ]] && grep -q 'MACHINE WHITELIST FAIL (unconfigured)' "$GLOG" && ok "a canonical run with no pins file is refused" \
+  || bad "a canonical run with no pins file was not refused (rc=$rc, got: $(tr '\n' '|' < "$GLOG" | tail -c 200))"
+_h2="$SHIMDIR/pinned-home-twohw"; mkdir -p "$_h2/bin"
+cp "$H_CLEAN/bin/ocserver" "$_h2/bin/ocserver"
+sed "s/^OC_E2E_HOST_HW_UUID_SHA256=.*/OC_E2E_HOST_HW_UUID_SHA256=$SHIM_TEST_SHA256 $SHIM_PROD_SHA256/" "$H_CLEAN/.officraft-e2e-pins" > "$_h2/.officraft-e2e-pins"
+rc="$(pinned_preflight "$_h2" "$SHIM_TEST_UUID" "$SHIM_TEST_NAME")"
+[[ "$rc" != "0" ]] && grep -q 'MACHINE WHITELIST FAIL (unconfigured)' "$GLOG" && ok "a whitelist key naming two machines is refused" \
+  || bad "a whitelist key naming two machines was not refused (rc=$rc)"
+# The scripts keep calling the guard, and no machine digest is back in the repo copy.
+for _s in a1_zombie_e2e single_machine_e2e task_system_e2e; do
+  check "$_s: still runs oc_preflight_guards" "1" "$(grep -cx 'oc_preflight_guards' "$HERE/../$_s.sh")"
+  check "$_s: carries no SHA-256 literal (machine pins belong in the pins file)" "0" \
+    "$(grep -cE '[0-9a-f]{64}' "$HERE/../$_s.sh" || true)"
+done
+check "oc_lifecycle.sh carries no SHA-256 literal (machine pins belong in the pins file)" "0" \
+  "$(grep -cE '[0-9a-f]{64}' "$LIB" || true)"
+unset _s _c _d _u _h _want _h2
 
 # ── 20) T-ff8a: a setup that REFUSED must not be torn down ────────────────────
 #
@@ -7471,7 +7525,7 @@ echo "[tests_guard] PASS=$PASS FAIL=$FAIL"
 # printed the marker with no floor evaluated at all: MEASURED, floor block
 # deleted and the trailing echo kept → PASS=153 FAIL=0 rc=0, last line
 # `[tests_guard] all green`, `bin/ci.sh` all green. Keep it in the branch.
-PASS_FLOOR=1466
+PASS_FLOOR=1476
 if [[ "$PASS" -lt "$PASS_FLOOR" ]]; then
   echo "[tests_guard] FATAL: only $PASS assertion(s) ran, floor is $PASS_FLOOR." >&2
   echo "[tests_guard] FAIL=0 with a collapsed PASS count means cases went missing, not that they passed." >&2

@@ -12,7 +12,7 @@ officraft lifecycle:
 
 They `launchctl bootout` the real launchd labels, `rm -rf` `~/.officraft`, and
 kill agent tmux sessions. Their only pre-T-8aa1 protection against running on a
-**live agent-fleet host** was *coincidental*: a host-m1 hardware whitelist plus an
+**live agent-fleet host** was *coincidental*: a test-machine hardware whitelist plus an
 "`~/.officraft` must be empty" check (`oc_preflight_guards`). If the directory
 happened to be empty and the machine happened to match, the suite would — **by
 design** — bootout the live `com.officraft.ocwarden`, wipe `~/.officraft`,
@@ -89,7 +89,7 @@ The whole lifecycle then operates only on the namespaced siblings:
   it can never hit a canonical live agent that happens to share an id (e.g. `mira`).
 
 A namespaced run is safe on **any** host, so `oc_preflight_guards` skips the
-host-m1 hardware whitelist (0a) in namespace mode (the empty-state check now runs
+test-machine hardware whitelist (0a) in namespace mode (the empty-state check now runs
 against the namespaced `OC_ROOT`, still protecting against a colliding prior run).
 
 ### Escape hatch — `OC_E2E_ALLOW_CANONICAL=1`
@@ -97,7 +97,7 @@ against the namespaced `OC_ROOT`, still protecting against a colliding prior run
 Setting it makes `oc_resolve_instance` keep the canonical instance
 (`OC_NS=""`, port 7755, `com.officraft.*`, `~/.officraft`, socket
 `officraft`). Canonical is then still gated by **all** of: the live-fleet guard
-(dies if a live fleet is present), the host-m1 triple hardware whitelist, the
+(dies if a live fleet is present), the test-machine triple hardware whitelist, the
 empty-`~/.officraft` state whitelist, and the prod-port refusal. So canonical
 is reachable only on a provably clean, whitelisted host with no live fleet.
 
@@ -129,7 +129,7 @@ reset script.
 production stations?"** — and answers it twice, on purpose:
 
 - **identity**: the SHA-256 of the immutable hardware UUID (`ioreg IOPlatformUUID`)
-  against `OC_PROD_HOST_HW_UUID_SHA256S`. A UUID that cannot be hashed is refused. A *blacklist*, unlike the host-m1 whitelist in
+  against `OC_PROD_HOST_HW_UUID_SHA256S` from the operator's pins file (README, "Machine pins"). An unset list or a UUID that cannot be hashed is refused. A *blacklist*, unlike the test-machine whitelist in
   `oc_preflight_guards` 0a — this suite is specified to run on a throwaway VM, so
   it cannot demand one specific machine, and 0a's third anchor requires a
   vibe-clicking fleet to be *present*, the opposite of this suite's precondition.

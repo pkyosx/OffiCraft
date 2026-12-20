@@ -152,6 +152,44 @@ namespace isolation, prod-host guard): [docs/isolation-design.md](docs/isolation
 - `teardown.sh` stops the exact recorded tmux session and **only the pids it
   captured** at setup — never `pkill` / `killall`.
 
+### Machine pins (destructive full-reset scripts)
+
+`single_machine_e2e.sh`, `task_system_e2e.sh` and `a1_zombie_e2e.sh` (in
+canonical mode) and `cross_machine.sh` check machine identities that are kept
+out of the repo, because they identify the operator's own machines. The scripts
+read them from an operator-local pins file: `~/.officraft-e2e-pins`, or the path
+in `OC_E2E_PINS_FILE`. The file is parsed as `KEY=value` lines, never sourced;
+other lines are ignored. Every value is a lowercase SHA-256 hex digest.
+
+| Key | Read by | Value |
+|---|---|---|
+| `OC_E2E_HOST_HW_UUID_SHA256` | canonical-mode machine whitelist (`oc_preflight_guards`) | exactly one digest: the test machine's hardware UUID |
+| `OC_E2E_HOST_LOCALHOSTNAME_SHA256` | the same whitelist | exactly one digest: the test machine's LocalHostName |
+| `OC_PROD_HOST_HW_UUID_SHA256S` | prod-host guard (`oc_prod_host_guard`, `oc_prod_host_remote_guard`) | one or more space-separated digests: the hardware UUID of every machine that runs a production station |
+
+A missing file, a missing, repeated or empty key, or a value that is not a
+digest refuses the run before anything is touched. There is no flag to skip
+this. A namespace-isolated run does not read the whitelist keys.
+
+To set it up, compute each digest on the machine it describes (the commands hash
+the value without a trailing newline, as the scripts do):
+
+```
+ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}' | tr -d '\n' | shasum -a 256 | cut -d' ' -f1
+scutil --get LocalHostName | tr -d '\n' | shasum -a 256 | cut -d' ' -f1
+```
+
+then write the file on the test machine and keep it private:
+
+```
+OC_E2E_HOST_HW_UUID_SHA256=<test machine hardware-UUID digest>
+OC_E2E_HOST_LOCALHOSTNAME_SHA256=<test machine LocalHostName digest>
+OC_PROD_HOST_HW_UUID_SHA256S=<production station digest> [<another> ...]
+```
+
+`chmod 600 ~/.officraft-e2e-pins`. `tests_guard` never reads this file; it
+writes its own stand-in digests into a throwaway `$HOME`.
+
 ### ⚠️ Responder-identity checks are NOT applied everywhere yet (T-a3ba, known gap)
 
 A health-check 200 only proves that **something** answers on the port. Binding
@@ -251,7 +289,8 @@ afterwards.
 
 ⚠️ **One run per host — both hosts.** The preflight (`oc_prod_host_guard` /
 `oc_prod_host_remote_guard`) refuses BOTH this host and `SECOND_MACHINE` if
-either is a known production station (hardware UUID) or carries a
+either is a known production station (hardware UUID, from the pins file — see
+"Machine pins"; an unset list refuses) or carries a
 `~/.officraft/server` tree; `SECOND_MACHINE` is additionally refused if anything
 officraft is **running** there (a registered warden, or live `member-*`/`worker-*`
 sessions on tmux socket `officraft`) — STAGE 5b boots out that warden and kills
