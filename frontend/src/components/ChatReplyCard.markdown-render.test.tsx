@@ -80,7 +80,7 @@ describe("ChatReplyCard markdown render (T-13af)", () => {
   // went through Markdown.
   it("renders card.summary markdown (bold/inline code) as elements", async () => {
     __injectMockReplyCard(
-      mkCard({ summary: "要不要合 **fms #20054**（`919fe961`）？", body: "內文" })
+      mkCard({ summary: "要不要合 **app #20054**（`919fe961`）？", body: "內文" })
     );
     const { container, findByTestId } = await renderCard();
     await findByTestId("chat-reply-card");
@@ -88,9 +88,9 @@ describe("ChatReplyCard markdown render (T-13af)", () => {
     const summary = container.querySelector(".reply-card__summary")!;
     // positive control — the scope really holds the summary's text
     expect(summary.textContent).toContain("要不要合");
-    expect(summary.querySelector("strong")?.textContent).toBe("fms #20054");
+    expect(summary.querySelector("strong")?.textContent).toBe("app #20054");
     expect(summary.querySelector("code")?.textContent).toBe("919fe961");
-    expect(summary.textContent).not.toContain("**fms #20054**");
+    expect(summary.textContent).not.toContain("**app #20054**");
     expect(summary.textContent).not.toContain("`919fe961`");
   });
 

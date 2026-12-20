@@ -128,8 +128,8 @@ reset script.
 `oc_prod_host_guard` asks the other question — **"is this machine one of the
 production stations?"** — and answers it twice, on purpose:
 
-- **identity**: the immutable hardware UUID (`ioreg IOPlatformUUID`) against
-  `OC_PROD_HOST_HW_UUIDS`. A *blacklist*, unlike the seth-m1 whitelist in
+- **identity**: the SHA-256 of the immutable hardware UUID (`ioreg IOPlatformUUID`)
+  against `OC_PROD_HOST_HW_UUID_SHA256S`. A UUID that cannot be hashed is refused. A *blacklist*, unlike the seth-m1 whitelist in
   `oc_preflight_guards` 0a — this suite is specified to run on a throwaway VM, so
   it cannot demand one specific machine, and 0a's third anchor requires a
   vibe-clicking fleet to be *present*, the opposite of this suite's precondition.

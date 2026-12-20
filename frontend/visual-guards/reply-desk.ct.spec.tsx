@@ -390,8 +390,8 @@ for (const { width, mode } of HEAD_SCENES) {
       if (width <= 720) expect(longTaskCut, "control: the long task title is cut").toContain(LONG_TASK_TITLE);
       if (width <= 720) expect(longTaskCut.filter((t) => LONG_TASK_LINE.includes(t) && t.length > 20), "control: the long task line is cut").not.toEqual([]);
       if (width === 390 && mode === "touch") {
-        expect(cutByCard.get("rc-desk-long-name"), "the long name whole beside the pill").not.toContain("GF Eva Rhapsody Inbox");
-        await expect(cardOf(page, "rc-desk-long-name").getByText("GF Eva Rhapsody Inbox", { exact: true })).toBeVisible();
+        expect(cutByCard.get("rc-desk-long-name"), "the long name whole beside the pill").not.toContain("QA Eva Symphony Inbox");
+        await expect(cardOf(page, "rc-desk-long-name").getByText("QA Eva Symphony Inbox", { exact: true })).toBeVisible();
       }
       await noPageOverflow(page);
 

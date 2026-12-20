@@ -260,7 +260,7 @@ const REPLY_CARDS = [
     from: "mira",
     kind: "decision",
     summary: "要現在把這批更新同步到 Jira 嗎？",
-    body: "同步會覆蓋 ACE-17658 的描述欄位。",
+    body: "同步會覆蓋 DEMO-1765 的描述欄位。",
     options: [
       { text: "核可，直接同步上去", aiPick: true },
       { text: "先不要，我要再看一次", aiPick: false },

@@ -236,7 +236,7 @@ the owner password to a fresh uuid, so it is run BY HAND by an operator who
 knows exactly that:
 
 ```
-OC_CROSS_MACHINE_YES=1 REQUIRE_ISOLATION_CONFIRMED=1 bash e2e_test/cross_machine.sh
+PUBLIC_HOST=officraft.example.com OC_CROSS_MACHINE_YES=1 REQUIRE_ISOLATION_CONFIRMED=1 bash e2e_test/cross_machine.sh
 ```
 
 Both env acks are REQUIRED (destructive ack + warden-isolation ack — read the

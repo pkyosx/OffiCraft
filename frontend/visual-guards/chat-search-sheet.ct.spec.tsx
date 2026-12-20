@@ -41,7 +41,7 @@ async function openResults(page: Page) {
 
 test("390px: the search text is 16px so iOS does not zoom on focus; the results rise from the bottom edge, full width, at most 70% tall, and the list scrolls inside with every result whole", async ({ mount, page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mount(<ChatSuggestedRepliesStory name="GF Eva Slack Inbox" thread={thread} />);
+  await mount(<ChatSuggestedRepliesStory name="QA Eva Slack Inbox" thread={thread} />);
   await openResults(page);
   await expect(page.locator(".chat-search__input")).toHaveCSS("font-size", "16px");
 
@@ -62,7 +62,7 @@ test("390px: the search text is 16px so iOS does not zoom on focus; the results 
 
 test("1280px: the search text stays 14px and the results stay a side panel that leaves the search box uncovered, every result whole", async ({ mount, page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  const cmp = await mount(<ChatSuggestedRepliesStory name="GF Eva Slack Inbox" thread={thread} />);
+  const cmp = await mount(<ChatSuggestedRepliesStory name="QA Eva Slack Inbox" thread={thread} />);
   await openResults(page);
   await expect(page.locator(".chat-search__input")).toHaveCSS("font-size", "14px");
 

@@ -316,7 +316,7 @@ export const RAGGED_ARTIFACTS: MockTaskRow = serveArtifacts(mkTask({
     {
       id: "ta-link-long",
       kind: "link",
-      url: "https://github.com/hardcoretech/officraft/pull/12345",
+      url: "https://github.com/example-org/officraft/pull/12345",
       name: "PR #12345 — 一個標籤也很長的連結產物用來驗證截斷與對齊",
       description: "",
       mime: "text/uri-list",

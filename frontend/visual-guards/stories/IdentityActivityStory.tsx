@@ -22,7 +22,7 @@ import type { Member, MemberActivity, MemberLifecycle } from "../../src/types";
 import "../../src/components/office.css";
 import "../../src/components/member-detail.css";
 
-const LONG_NAME = "Eva Rhapsody Inbox Supervisor";
+const LONG_NAME = "Eva Symphony Inbox Supervisor";
 const LONG_WAITS: MemberActivity["waits"] = [
   {
     kind: "shell",
@@ -53,7 +53,7 @@ function activityOf(state: MemberActivity["state"], now: number): MemberActivity
     state,
     busySince: now - 180,
     subagents: [
-      { id: "a1", parentId: null, name: "Explore", description: "盤點 ACE-16005 的 Backlog 票，順便把重複的合併", startedTs: now - 120 },
+      { id: "a1", parentId: null, name: "Explore", description: "盤點 DEMO-1605 的 Backlog 票，順便把重複的合併", startedTs: now - 120 },
       { id: "a2", parentId: "a1", name: "general-purpose", description: "讀取試用站錯誤紀錄", startedTs: now - 40 },
     ],
     waits: [

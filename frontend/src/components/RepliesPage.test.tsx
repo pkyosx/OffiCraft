@@ -1330,7 +1330,7 @@ describe("RepliesPage", () => {
         task: {
           id: "t-1",
           typeKey: "review-pr",
-          title: "[ACE-7580] SOC2 年度風險評估：review Google Drive 上的 ISMS 文件",
+          title: "[DEMO-101] 2026 年度植栽評估：review Google Drive 上的 PLAN 文件",
         },
       }),
     );
@@ -1341,7 +1341,7 @@ describe("RepliesPage", () => {
     // Verbatim — a shortened or reworded title is a different claim about
     // which task this is.
     expect(ref.textContent).toContain(
-      "[ACE-7580] SOC2 年度風險評估：review Google Drive 上的 ISMS 文件",
+      "[DEMO-101] 2026 年度植栽評估：review Google Drive 上的 PLAN 文件",
     );
     // The initiator is still named: the row answers WHO and WHICH, not one
     // instead of the other.

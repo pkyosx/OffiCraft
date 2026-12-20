@@ -596,13 +596,28 @@ oc_resolve_instance() {
   log "  (never touches canonical $OC_CANONICAL_SERVE_PORT / $OC_CANONICAL_WARDEN_LABEL / socket $OC_CANONICAL_TMUX_SOCKET / ~/.officraft)"
 }
 
+# oc_sha256 TEXT — lowercase hex SHA-256 of TEXT. Prints nothing and returns
+# non-zero unless it got a well-formed digest: the callers are safety locks, and an
+# empty or garbled digest would read as "not a production machine".
+oc_sha256() {
+  local out
+  if command -v shasum >/dev/null 2>&1; then
+    out="$(printf '%s' "$1" | shasum -a 256)" || return 1
+  else
+    out="$(printf '%s' "$1" | sha256sum)" || return 1
+  fi
+  out="${out%% *}"
+  [[ "$out" =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$out"
+}
+
 # oc_preflight_guards — PHASE 0 isolation guards (die on any failure, BEFORE any
 # teardown). Triple hardware whitelist + existing-state whitelist + server-root
 # containment + prod-port refusal + ambient OC_* strip + claude-resolvability
 # detect/warn. Runs the exact guard sequence; the caller wraps it with
 # stage/pass_stage.
-#   reads: SETH_M1_HW_UUID, SETH_M1_LOCALHOSTNAME, JOEY_INFRA_DIR, OC_ROOT,
-#          SERVER_ROOT, SINGLE_PROD_PORTS, HOME_DIR, OC_CLAUDE_BIN(env).
+#   reads: SETH_M1_HW_UUID_SHA256, SETH_M1_LOCALHOSTNAME_SHA256,
+#          JOEY_INFRA_DIR, OC_ROOT, SERVER_ROOT, SINGLE_PROD_PORTS, HOME_DIR, OC_CLAUDE_BIN(env).
 #   mutates env: unsets ambient OC_ID/OC_TOKEN/OC_BASE/OC_SESSION; sets CLAUDE_BIN.
 oc_preflight_guards() {
   # 0·. LIVE-FLEET GUARD (T-8aa1) — the FIRST, cheapest line. Dies BEFORE any
@@ -619,11 +634,17 @@ oc_preflight_guards() {
   #     clean). Primary anchor = immutable hardware UUID.
   if [[ -z "${OC_NS:-}" ]]; then
     HW_UUID="$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
-    [[ "$HW_UUID" == "$SETH_M1_HW_UUID" ]] \
-      || die "MACHINE WHITELIST FAIL (primary anchor): hardware UUID '$HW_UUID' != pinned seth-m1 '$SETH_M1_HW_UUID' — refusing to full-reset a non-whitelisted machine (canonical mode). Drop OC_E2E_ALLOW_CANONICAL to run namespace-isolated on any host."
+    [[ -n "$HW_UUID" ]] \
+      || die "MACHINE WHITELIST FAIL (primary anchor): could not read a hardware UUID — refusing to full-reset an unidentified machine (canonical mode)."
+    HW_UUID_SHA256="$(oc_sha256 "$HW_UUID")" \
+      || die "MACHINE WHITELIST FAIL (primary anchor): could not hash the hardware UUID — refusing to full-reset an unidentified machine (canonical mode)."
+    [[ "$HW_UUID_SHA256" == "$SETH_M1_HW_UUID_SHA256" ]] \
+      || die "MACHINE WHITELIST FAIL (primary anchor): hardware UUID sha256 '$HW_UUID_SHA256' != pinned seth-m1 '$SETH_M1_HW_UUID_SHA256' — refusing to full-reset a non-whitelisted machine (canonical mode). Drop OC_E2E_ALLOW_CANONICAL to run namespace-isolated on any host."
     LOCAL_HOSTNAME="$(scutil --get LocalHostName 2>/dev/null || echo '')"
-    [[ "$LOCAL_HOSTNAME" == "$SETH_M1_LOCALHOSTNAME" ]] \
-      || die "MACHINE WHITELIST FAIL: LocalHostName '$LOCAL_HOSTNAME' != pinned '$SETH_M1_LOCALHOSTNAME'."
+    LOCAL_HOSTNAME_SHA256="$(oc_sha256 "$LOCAL_HOSTNAME")" \
+      || die "MACHINE WHITELIST FAIL: could not hash LocalHostName '$LOCAL_HOSTNAME'."
+    [[ "$LOCAL_HOSTNAME_SHA256" == "$SETH_M1_LOCALHOSTNAME_SHA256" ]] \
+      || die "MACHINE WHITELIST FAIL: LocalHostName '$LOCAL_HOSTNAME' (sha256 '$LOCAL_HOSTNAME_SHA256') != pinned '$SETH_M1_LOCALHOSTNAME_SHA256'."
     [[ -d "$JOEY_INFRA_DIR" ]] \
       || die "MACHINE WHITELIST FAIL: joey fleet-infra dir absent ($JOEY_INFRA_DIR) — not seth-m1."
     log "machine whitelist OK (canonical mode): HW_UUID + LocalHostName + joey-infra all match seth-m1"
@@ -728,12 +749,15 @@ oc_preflight_guards() {
 # would let the very override this guard exists to catch aim the guard at an empty
 # directory while the deletion still lands on the real tree.
 
-# Hardware UUIDs of the machines that RUN A PRODUCTION OFFICRAFT STATION. Same
+# SHA-256 of the hardware UUIDs of the machines that RUN A PRODUCTION OFFICRAFT STATION. Same
 # anchor the existing suites pin on (ioreg IOPlatformUUID — immutable, survives
 # renames, reinstalls and hostname changes; a name or a path prefix is not an
-# identity). Append here when a station moves or a new one is stood up.
-OC_PROD_HOST_HW_UUIDS=(
-  "8523F496-3E4E-5CD3-B94D-54D1EB6BD137"   # seth-m5 — officraft.hardcoretech.link
+# identity). Append here when a station moves or a new one is stood up; on that
+# machine, with this lib sourced:
+#   oc_sha256 "$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
+# and add the same digest to tests_guard, which pins every entry.
+OC_PROD_HOST_HW_UUID_SHA256S=(
+  "579535131bad0cc2caab547e64bb7e8d97ab9ff9da6e3c318406a5c44f1b2ed9"   # seth-m5
 )
 
 # An ssh non-login shell does not get Homebrew's bin dir, so `tmux` (and `curl`)
@@ -748,13 +772,15 @@ OC_REMOTE_PATH_PREFIX='export PATH=/opt/homebrew/bin:$PATH;'
 # oc_detect_prod_host — read-only. One line per piece of evidence, prefixed with
 # which guard found it; empty output = this host looks disposable.
 oc_detect_prod_host() {
-  local home="${HOME:?HOME must be set}" reasons=() hw u server_root
+  local home="${HOME:?HOME must be set}" reasons=() hw hw_sha u server_root
   server_root="$home/.officraft/server"
   hw="$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/{print $4}')"
-  if [[ -n "$hw" ]]; then
-    for u in ${OC_PROD_HOST_HW_UUIDS[@]+"${OC_PROD_HOST_HW_UUIDS[@]}"}; do
-      [[ "$hw" == "$u" ]] && reasons+=("identity: this machine's hardware UUID $hw is a known production station")
+  if [[ -n "$hw" ]] && hw_sha="$(oc_sha256 "$hw")"; then
+    for u in ${OC_PROD_HOST_HW_UUID_SHA256S[@]+"${OC_PROD_HOST_HW_UUID_SHA256S[@]}"}; do
+      [[ "$hw_sha" == "$u" ]] && reasons+=("identity: this machine's hardware UUID (sha256 $hw_sha) is a known production station")
     done
+  elif [[ -n "$hw" ]]; then
+    reasons+=("unhashable: this machine's hardware UUID was read but could not be hashed, so it cannot be compared with the known production stations")
   else
     # Say so. Silence here is the identity check going dark while the "guard OK"
     # line below still prints — a guard that stopped working must not look like a
@@ -791,7 +817,7 @@ oc_detect_prod_host() {
 # unreachable-host case recorded 11 mutations after "refusing". Detectors report;
 # only oc_prod_host_remote_guard decides.
 oc_detect_prod_host_remote() {
-  local target="$1" reasons=() hw u probe
+  local target="$1" reasons=() hw hw_sha u probe
   # One round trip, three facts. `ioreg` may be absent (non-mac) — that is handled
   # below, not here. ServerAlive* bounds a session that stalls AFTER connecting;
   # ConnectTimeout alone only bounds the TCP connect.
@@ -838,10 +864,12 @@ oc_detect_prod_host_remote() {
   fi
 
   hw="$(printf '%s\n' "$probe" | sed -n 's/^hw=//p')"
-  if [[ -n "$hw" ]]; then
-    for u in ${OC_PROD_HOST_HW_UUIDS[@]+"${OC_PROD_HOST_HW_UUIDS[@]}"}; do
-      [[ "$hw" == "$u" ]] && reasons+=("identity: the second machine '$target' has hardware UUID $hw, a known production station")
+  if [[ -n "$hw" ]] && hw_sha="$(oc_sha256 "$hw")"; then
+    for u in ${OC_PROD_HOST_HW_UUID_SHA256S[@]+"${OC_PROD_HOST_HW_UUID_SHA256S[@]}"}; do
+      [[ "$hw_sha" == "$u" ]] && reasons+=("identity: the second machine '$target' has a hardware UUID (sha256 $hw_sha) of a known production station")
     done
+  elif [[ -n "$hw" ]]; then
+    reasons+=("unhashable: the hardware UUID of '$target' was read but could not be hashed, so it cannot be compared with the known production stations")
   else
     warn "prod-host guard: could not read a hardware UUID from '$target' — the remote IDENTITY check is INACTIVE, only the remote residue and liveness checks apply"
   fi
@@ -879,8 +907,8 @@ oc_prod_host_remote_guard() {
   # other way round, a machine we know by hardware UUID to be a production station
   # would be handed "retire that install and retry" merely because it also happens
   # to be running its warden — the instruction that IS the disaster.
-  if printf '%s\n' "$reasons" | grep -cE '^(unreachable|unparseable):' >/dev/null; then
-    die "PROD-HOST GUARD (remote): could not establish what machine '$target' is (see prod-host(remote)| lines for what ssh reported). This run boots out its warden and deletes its entire ~/.officraft, so it must not start while that host's identity is unknown — a probe that did not run is not the same answer as a host that came back clean. Fix ssh access to it, or point SECOND_MACHINE at the host you actually mean."
+  if printf '%s\n' "$reasons" | grep -cE '^(unreachable|unparseable|unhashable):' >/dev/null; then
+    die "PROD-HOST GUARD (remote): could not establish what machine '$target' is (see prod-host(remote)| lines). This run boots out its warden and deletes its entire ~/.officraft, so it must not start while that host's identity is unknown — a probe that did not run is not the same answer as a host that came back clean. Fix ssh access to it, or point SECOND_MACHINE at the host you actually mean."
   fi
   if printf '%s\n' "$reasons" | grep -c '^identity:' >/dev/null; then
     die "PROD-HOST GUARD (remote): the second machine '$target' is a known production officraft station (see prod-host(remote)| lines). STAGE 5b boots out its warden and deletes its ENTIRE ~/.officraft — more than this suite deletes locally. Point SECOND_MACHINE at a disposable relocate target instead."
@@ -898,7 +926,7 @@ oc_prod_host_remote_guard() {
     # residue as the last line.
     die "PROD-HOST GUARD (remote): the second machine '$target' is running officraft right now (a registered warden and/or live agent sessions), so it is a live fleet node — STAGE 5b would boot out that warden, kill those sessions and delete its entire ~/.officraft, taking live agents and their credentials with it. Point SECOND_MACHINE at a quiet, disposable relocate target. ONLY IF YOU ARE CERTAIN this is leftover from your own previous run and nothing else is using that host: ssh there and retire it yourself — \`launchctl bootout gui/\$(id -u)/com.officraft.ocwarden\`, end any member-*/worker-* sessions on tmux socket 'officraft', then clear ~/.officraft. If you are not certain, you are pointing at the wrong host."
   fi
-  # Unreachable in practice — the detector emits only the five kinds branched on
+  # Unreachable in practice — the detector emits only the kinds branched on
   # above and `reasons` is non-empty here by construction — but a new reason kind
   # must refuse rather than fall out of the function having printed nothing.
   die "PROD-HOST GUARD (remote): '$target' was refused for a reason this guard does not have a specific message for (see prod-host(remote)| lines)."
@@ -921,6 +949,9 @@ oc_prod_host_guard() {
   printf '%s\n' "$reasons" | sed 's/^/[oc-lifecycle] prod-host| /' >&2
   if printf '%s\n' "$reasons" | grep -c '^identity:' >/dev/null; then
     die "PROD-HOST GUARD (identity): this machine is a known production officraft station (see prod-host| lines). This suite deletes the server root, its database and the agent workdirs of whatever host it runs on. Run it on a dedicated throwaway VM instead. Whether the server is currently running makes no difference to what the deletion costs."
+  fi
+  if printf '%s\n' "$reasons" | grep -c '^unhashable:' >/dev/null; then
+    die "PROD-HOST GUARD (unverified): this machine could not be compared with the known production stations (see prod-host| lines: neither shasum nor sha256sum produced a digest). This suite deletes the server root, its database and the agent workdirs of whatever host it runs on, so it must not start on a machine it cannot identify."
   fi
   die "PROD-HOST GUARD (residue): this host already carries an officraft server tree (see prod-host| lines), so it is not a clean throwaway host. THIS IS EXPECTED IF YOU ALREADY RAN THIS SUITE HERE: the run installs a server, and from then on the host looks indistinguishable from a production one to this guard — which is intended, because telling those two apart from the outside is exactly what this guard cannot do safely. To run again: rebuild the throwaway VM, or, ONLY IF YOU ARE CERTAIN this tree is leftover from your own previous run and nothing else, delete \$HOME/.officraft/server yourself first. If you are not certain, you are on the wrong host."
 }

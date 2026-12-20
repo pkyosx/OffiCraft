@@ -55,13 +55,13 @@ func TestPushVAPIDSubscriber(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 
 		status, data := apiJSON(t, h, "PATCH", "/api/settings", owner,
-			`{"push_contact_email":"  owner@gofreight.com  "}`)
+			`{"push_contact_email":"  owner@example.com  "}`)
 		if status != 200 {
 			t.Fatalf("want 200, got %d (%v)", status, data)
 		}
-		apiWantValue(t, "push_contact_email", data["push_contact_email"], "owner@gofreight.com")
-		if got := api.pushContactAddress(); got != "owner@gofreight.com" {
-			t.Fatalf("pushVAPIDSubscriber() = %q, want %q", got, "owner@gofreight.com")
+		apiWantValue(t, "push_contact_email", data["push_contact_email"], "owner@example.com")
+		if got := api.pushContactAddress(); got != "owner@example.com" {
+			t.Fatalf("pushVAPIDSubscriber() = %q, want %q", got, "owner@example.com")
 		}
 	})
 
@@ -330,7 +330,7 @@ func TestEnqueueWebPush(t *testing.T) {
 	t.Run("expired delivery targets are pruned while an accepted target remains", func(t *testing.T) {
 		api, h, d, owner := newAPITestServer(t)
 		status, data := apiJSON(t, h, http.MethodPatch, "/api/settings", owner,
-			`{"push_contact_email":"owner@gofreight.com"}`)
+			`{"push_contact_email":"owner@example.com"}`)
 		if status != http.StatusOK {
 			t.Fatalf("configure push contact: %d (%v)", status, data)
 		}

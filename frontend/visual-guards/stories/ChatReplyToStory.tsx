@@ -42,7 +42,7 @@ export function ChatReplyToStory({
   //
   // It is NOT the only row that matters: a short name is the everyday case and
   // it broke in the opposite direction, so row 3 below pins that half.
-  const unresolvedSender = "Eva Rhapsody Inbox (ow-8808ccf51794)";
+  const unresolvedSender = "Eva Symphony Inbox (ow-8808ccf51794)";
   // 🔴 THE QUOTE ROW DRAWS 「寄件者 → 收件者」 (T-4e95 fix, 2026-08-22), so the
   // `who` fixtures below carry BOTH halves — that is the string production puts
   // in that span, and a story still holding the sender alone would be measuring

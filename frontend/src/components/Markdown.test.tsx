@@ -22,7 +22,7 @@ describe("Markdown", () => {
     "1. **接手** — 看 PR 狀態:",
     "   - PR 已 merged → 結案",
     "   - PR 是 draft → 請作者 ready",
-    "2. 確認 rhapsody 是否 review 過:",
+    "2. 確認 symphony 是否 review 過:",
     "   - 已經有 → 跳步驟 5",
     "   - 還沒有 → 往下",
     "3. 觸發 review — 加 `8thEdition` 為 reviewer:",
@@ -596,8 +596,8 @@ describe("Markdown", () => {
       ],
       [
         "wrapping shell quote '",
-        "curl 'https://gf-external-api.hardcoretech.link/api/v1/task-assignments?page=1' --insecure",
-        "https://gf-external-api.hardcoretech.link/api/v1/task-assignments?page=1",
+        "curl 'https://external-api.example.com/api/v1/task-assignments?page=1' --insecure",
+        "https://external-api.example.com/api/v1/task-assignments?page=1",
       ],
       [
         "pasted JSON \",",
@@ -606,23 +606,23 @@ describe("Markdown", () => {
       ],
       [
         "closing JSON string \"",
-        'dedupe_key: "https://github.com/hardcoretech/gf-external-api/pull/849" t-8cf58dc',
-        "https://github.com/hardcoretech/gf-external-api/pull/849",
+        'dedupe_key: "https://github.com/example-org/external-api/pull/849" t-8cf58dc',
+        "https://github.com/example-org/external-api/pull/849",
       ],
       [
         "fullwidth paren ）",
-        "（https://github.com/hardcoretech/fms/pull/20187） - 端點完整做完",
-        "https://github.com/hardcoretech/fms/pull/20187",
+        "（https://github.com/example-org/app/pull/20187） - 端點完整做完",
+        "https://github.com/example-org/app/pull/20187",
       ],
       [
         "ascii paren )",
-        "(必填):PR 連結(例如 https://github.com/hardcoretech/xxx/pull/123) - ",
-        "https://github.com/hardcoretech/xxx/pull/123",
+        "(必填):PR 連結(例如 https://github.com/example-org/xxx/pull/123) - ",
+        "https://github.com/example-org/xxx/pull/123",
       ],
       [
         "fullwidth period 。",
-        "updater = https://open-company-updater.hardcoretech.link/。 【已完成】A1",
-        "https://open-company-updater.hardcoretech.link/",
+        "updater = https://sample-app-updater.example.com/。 【已完成】A1",
+        "https://sample-app-updater.example.com/",
       ],
       [
         "ascii paren then fullwidth period )。",
@@ -641,25 +641,25 @@ describe("Markdown", () => {
       ],
       [
         "corner bracket 」",
-        "Seth 說:「幫我review https://github.com/hardcoretech/gf-external-api/pull/849」 PR link:",
-        "https://github.com/hardcoretech/gf-external-api/pull/849",
+        "Seth 說:「幫我review https://github.com/example-org/external-api/pull/849」 PR link:",
+        "https://github.com/example-org/external-api/pull/849",
       ],
       [
         "ascii comma ,",
-        "with eva's name https://github.com/hardcoretech/svc-spider-man/pull/159, can you check",
-        "https://github.com/hardcoretech/svc-spider-man/pull/159",
+        "with eva's name https://github.com/example-org/svc-sample-one/pull/159, can you check",
+        "https://github.com/example-org/svc-sample-one/pull/159",
       ],
       [
         "fullwidth question ？ after a CJK particle",
-        "你有收到https://gofreight.slack.com/archives/D0718RYH3KJ/p1784624784590119嗎？",
+        "你有收到https://example.slack.com/archives/D0123456789/p1700000000000001嗎？",
         // 嗎 is an ordinary CJK character, not punctuation, and CJK is legal in
         // a URL path (zh.wikipedia links). The scan's answer keeps it too.
-        "https://gofreight.slack.com/archives/D0718RYH3KJ/p1784624784590119嗎",
+        "https://example.slack.com/archives/D0123456789/p1700000000000001嗎",
       ],
       [
         "JSON object close \"}",
-        '輸出結果如下： {"url":"https://api.github.com/repos/hardcoretech/data-pensieve/pulls/comments/3819001572","pull_request_review_id":123}',
-        "https://api.github.com/repos/hardcoretech/data-pensieve/pulls/comments/3819001572",
+        '輸出結果如下： {"url":"https://api.github.com/repos/example-org/data-samples/pulls/comments/1234567890","pull_request_review_id":123}',
+        "https://api.github.com/repos/example-org/data-samples/pulls/comments/1234567890",
       ],
       [
         "fullwidth paren then colon ）：",
@@ -668,13 +668,13 @@ describe("Markdown", () => {
       ],
       [
         "code paste \");",
-        'sers.getForUrl("https://officraft.hardcoretech.link/"); nodeRep',
-        "https://officraft.hardcoretech.link/",
+        'sers.getForUrl("https://officraft.example.com/"); nodeRep',
+        "https://officraft.example.com/",
       ],
       [
         "corner bracket then period 」。",
-        "create a task for https://hardcoretech.atlassian.net/browse/ACE-10268」。 ## 票面",
-        "https://hardcoretech.atlassian.net/browse/ACE-10268",
+        "create a task for https://example.atlassian.net/browse/DEMO-1026」。 ## 票面",
+        "https://example.atlassian.net/browse/DEMO-1026",
       ],
       [
         "JSON close inside a shell quote \"}'",
@@ -688,13 +688,13 @@ describe("Markdown", () => {
       ],
       [
         "code paste then fullwidth period \")。",
-        '行同一段 getForUrl("https://officraft.hardcoretech.link/")。 3. 回傳原文仍是',
-        "https://officraft.hardcoretech.link/",
+        '行同一段 getForUrl("https://officraft.example.com/")。 3. 回傳原文仍是',
+        "https://officraft.example.com/",
       ],
       [
         "shell quote then comma ',",
-        "GoNEXUS Hub 'https://go-nexus-hub.core.gofreight.co', ]",
-        "https://go-nexus-hub.core.gofreight.co",
+        "Sample Hub 'https://sample-app-hub.core.example.org', ]",
+        "https://sample-app-hub.core.example.org",
       ],
       [
         "fullwidth colon ：",

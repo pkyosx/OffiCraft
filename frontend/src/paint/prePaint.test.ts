@@ -117,11 +117,11 @@ describe("prePaint", () => {
     }
 
     it("a remote http address is replaced by its https twin, query and hash intact", async () => {
-      const replace = at("http://officraft-x.hardcoretech.link/?login=abc#tasks/T-1");
+      const replace = at("http://officraft-x.example.com/?login=abc#tasks/T-1");
 
       await runPrePaint();
 
-      expect(replace.mock.calls).toEqual([["https://officraft-x.hardcoretech.link/?login=abc#tasks/T-1"]]);
+      expect(replace.mock.calls).toEqual([["https://officraft-x.example.com/?login=abc#tasks/T-1"]]);
     });
 
     it("a remote http address without a query is replaced by its https twin too", async () => {

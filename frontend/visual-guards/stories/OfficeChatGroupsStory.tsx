@@ -69,7 +69,7 @@ export const roster: Member[] = [
   mkMember({ id: "evan", name: "Evan", role: "pm", roleName: "產品經理", lifecycle: "waking", status: "waking" }),
   mkMember({
     id: "relay",
-    name: "EvaRhapsodyInboxForwarderStandbyRelay",
+    name: "EvaSymphonyInboxForwarderStandbyRelay",
     role: "ops",
     roleName: "信件轉送",
     lifecycle: "offline",
@@ -81,7 +81,7 @@ export const roster: Member[] = [
 export const taskTypes: TaskTypeView[] = [
   { typeKey: "tm-fe", displayName: "OffiCraft · 前端 UI", purpose: "" },
   { typeKey: "tm-review", displayName: "OffiCraft · PR 審查（含外部 PR 接待）", purpose: "" },
-  { typeKey: "tm-eva", displayName: "Eva GF VE Tickets", purpose: "" },
+  { typeKey: "tm-eva", displayName: "Eva QA VE Tickets", purpose: "" },
   { typeKey: "tm-lessons", displayName: "Long-term Context · Lessons Refine", purpose: "" },
 ];
 
@@ -111,8 +111,8 @@ export const workers: OutsourceWorkerView[] = [
     taskId: "t-ee95",
     taskNo: "t-ee95",
     taskTypeKey: "tm-eva",
-    taskTypeName: "Eva GF VE Tickets",
-    taskTitle: "ACE-13048 W/H Receiving",
+    taskTypeName: "Eva QA VE Tickets",
+    taskTitle: "DEMO-1348 Q/A Rehearsal",
     presence: "waking",
   }),
   mkWorker({

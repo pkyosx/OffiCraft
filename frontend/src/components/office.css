@@ -546,7 +546,7 @@
  * line pushes its own bottom edge past the gallery panel's top and tears a gap
  * open. Before T-dfae the text column was ~234px at 390px wide and no roster
  * name reached it; the header's new 任務/角色 buttons cut it to ~142px, which a
- * long name (e.g. 「Eva Rhapsody Inbox」) DOES overflow. Ellipsis keeps the
+ * long name (e.g. 「Eva Symphony Inbox」) DOES overflow. Ellipsis keeps the
  * overflow horizontal, where `min-width:0` on the column already absorbs it,
  * instead of vertical, where it would break the gallery. */
 .chat__header-name {

@@ -54,7 +54,7 @@ const ACTIVITY = {
   state: "busy" as const,
   busySince: Date.now() / 1000 - 180,
   subagents: [
-    { id: "a1", parentId: null, name: "Explore", description: "盤點 ACE-16005 的 Backlog 票，順便把重複的合併", startedTs: Date.now() / 1000 - 120 },
+    { id: "a1", parentId: null, name: "Explore", description: "盤點 DEMO-1605 的 Backlog 票，順便把重複的合併", startedTs: Date.now() / 1000 - 120 },
   ],
   waits: [],
 };

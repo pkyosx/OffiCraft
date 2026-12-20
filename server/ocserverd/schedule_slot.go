@@ -237,8 +237,7 @@ func monthlySlot(year int, month time.Month, s ScheduledMessage, loc *time.Locat
 // America/Nuuk's 23:00 → 00:00 jump as a missing date and silently skipped.
 // The read-back test is slightly stricter than "deleted" (Africa/Casablanca cases
 // cost an hour's delay, not a delivery). The wall-clock question is the +1-minute
-// walk, which matches svc-automation's _first_existing_instant and may cross
-// midnight onto the next date.
+// walk, which may cross midnight onto the next date.
 
 func firstReadingOn(year int, month time.Month, day int, loc *time.Location) (time.Time, bool) {
 	start := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
