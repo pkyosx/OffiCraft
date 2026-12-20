@@ -63,11 +63,11 @@
 #       W1 exists to stop.
 #   W1x THE EXEMPTION ROLL-CALL. W1r stops a job being mislabelled; it does not
 #       stop one being honestly labelled a non-gate and thereby leaving the set
-#       auto-beta waits for. AGENTS.md's land criteria answer that with a ruling —
-#       the exemption list is a hardcoded roll-call and a third member needs its
-#       own owner ruling — and this is what makes that sentence a mechanism rather
-#       than prose. The enumeration is the point here, not a smell: it cannot go
-#       stale in silence, because the only way past it is to edit it.
+#       auto-beta waits for. The owner answered that with a ruling: the jobs ruled
+#       exempt are exactly those in RULED_EXEMPT in this guard (there is no other
+#       list), and a new one needs its own owner ruling before it is added here.
+#       The enumeration is the point here, not a smell: it cannot go stale in
+#       silence, because the only way past it is to edit it.
 #       ⚠️ Corroboration on the GATE side is an ALLOWLIST, not a ref spelling: a
 #       gate may carry no job-level `if`, or one that is exactly on a roll-call in
 #       this file. Matching one literal spelling was a hole — `github.ref_name ==
@@ -781,8 +781,8 @@ for job in sorted(parsed):
 # declaring it a not-a-gate, because it would then also have to stop running on
 # pull requests — which reddens here, and is a change nobody makes by accident.
 # ⚠️ This is corroboration, NOT the definition. A main-pinned job is not thereby a
-# non-gate; the marker is what says so, and a human review of that marker is what
-# AGENTS.md's exemption rule is about.
+# non-gate; the marker is what says so, and a human review of that marker (and of
+# any edit to RULED_EXEMPT below) is what the exemption ruling is about.
 #
 # ⚠️ THE GATE SIDE USED TO BE SPELLING-DEPENDENT, AND THAT WAS A HOLE. It asked
 # only whether the ONE literal `github.ref == 'refs/heads/main'` appeared, so
@@ -1074,9 +1074,10 @@ for job in sorted(parsed):
 # required set — declare a new job not-a-gate, pin it to main, and both rules
 # above are satisfied while the trunk quietly stops waiting for it.
 #
-# AGENTS.md answers that with a ruling, not a rule of thumb: the exemption list is
-# a hardcoded roll-call, and a third member needs its OWN owner ruling. Until now
-# that sentence was prose with nothing behind it. This is the mechanism. Yes, it is
+# The owner answered that with a ruling, not a rule of thumb: the jobs ruled exempt
+# are exactly those in RULED_EXEMPT below, and a new one needs its OWN owner ruling
+# before it is added there. RULED_EXEMPT is the list; no document keeps another
+# copy. Yes, it is
 # an enumeration, and yes, this file argues against those everywhere else — the
 # difference is what an enumeration COSTS. W1's list would go stale silently and
 # be wrong for free; this one cannot go stale in silence, because the only way to
@@ -1089,10 +1090,9 @@ for job in sorted(j for j, r in roles.items() if r == NOTGATE):
         continue
     print("EXEMPTFAIL:job '%s' (declared on line %s, marker on line %s) declares itself "
           "%s, which takes it out of the set auto-beta waits for. The jobs ruled exempt "
-          "are exactly: %s. A third one needs its OWN owner ruling (AGENTS.md land "
-          "criteria) — the analogy to the existing two is explicitly not enough. If you "
-          "have that ruling, add the name to RULED_EXEMPT in this guard and to the "
-          "exemption list in AGENTS.md in the SAME commit."
+          "are exactly those in RULED_EXEMPT in this guard: %s. A new one needs its OWN "
+          "owner ruling — the analogy to the existing ones is explicitly not enough. If "
+          "you have that ruling, add the name to RULED_EXEMPT in this guard."
           % (job, declared_at.get(job, "?"), marked_at.get(job, "?"), NOTGATE,
              ", ".join(RULED_EXEMPT)))
 
