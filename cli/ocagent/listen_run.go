@@ -59,7 +59,10 @@ type listener struct {
 	ack       *ackGate
 	replySeen *replyCardSeen
 	taskSnaps map[string]taskSnap
-	once      bool
+	// True once taskSnaps holds the member's open tasks from a list, so a quiet
+	// re-check can tell a new task from one it simply never had an event for.
+	taskBaseline bool
+	once         bool
 	// False under the Codex sidecar, which reports activity itself.
 	activityHooks      bool
 	activityAPI        httpClient
@@ -178,8 +181,8 @@ func (l *listener) noteDisconnect(format string, args ...any) {
 	l.outageSince = l.clock()
 }
 
-// A station changeover drops every stream at once and took 54 s when measured
-// on 2026-12-20; waking the whole fleet twice for it tells nobody anything.
+// A station changeover drops every stream at once for about a minute; waking
+// the whole fleet twice for it tells nobody anything.
 const quietReconnectWindow = 3 * time.Minute
 
 func (l *listener) announceHeldDisconnectIfDue() {
@@ -393,6 +396,11 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 	}
 	drainReplyCards(l.api, l.cfg, l.replySeen, l.out)
 	l.drainChatNow()
+	if quiet {
+		l.recheckTasks()
+	} else {
+		l.seedTaskSnaps()
+	}
 
 	onAct := func() { activity = true }
 	if l.idleReadTimeout > 0 {
