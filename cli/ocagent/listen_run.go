@@ -44,6 +44,9 @@ type listener struct {
 	inOutage    bool
 	sawConnect  bool
 	lastStation string
+	// Non-empty while a disconnect notice is held back (see quietReconnectWindow).
+	heldDisconnect string
+	outageSince    time.Time
 
 	sseCursorPath string
 	winddown      *windDownHook
@@ -145,8 +148,17 @@ func (l *listener) resetRefusals() {
 // disconnect and at the reconnect, stay silent in between, and do NOT slow the
 // retries — it is a transcript rule, never a backoff change. Every exit from the
 // retry loop prints (stopRetrying), so the silence can only mean 「還在重試」.
+//
+// Once the stream has been up, the disconnect notice is held for
+// quietReconnectWindow and dropped, together with the reconnect line, if the
+// stream comes back in time (owner ruling rc-843ff079e1dc).
+//
+// ⚠️ Before the first connect nothing is held: the notify mod marks itself
+// loaded on the first connected/disconnected line, and the warden gives up on a
+// member that shows neither within its 30 s wait.
 func (l *listener) noteDisconnect(format string, args ...any) {
 	if l.inOutage {
+		l.announceHeldDisconnectIfDue()
 		return
 	}
 	l.inOutage = true
@@ -154,15 +166,40 @@ func (l *listener) noteDisconnect(format string, args ...any) {
 	// station host dials the invented loopback, never connects, and this is the
 	// only transport line it ever prints. ⚠️ It is an ARGUMENT, not format text:
 	// a `%` in its wording would print `%!(NOVERB)` into agent transcripts.
-	l.logf(shared.NoticeDisconnected+" — "+format+"%s"+
+	notice := fmt.Sprintf(shared.NoticeDisconnected+" — "+format+"%s"+
 		" (retrying on the same schedule, quietly; the next transport line you see "+
 		"is either the reconnect or a give-up)",
 		append(append([]any{}, args...), baseAddressOrigin(l.cfg))...)
+	if !l.sawConnect {
+		l.logf("%s", notice)
+		return
+	}
+	l.heldDisconnect = notice
+	l.outageSince = l.clock()
+}
+
+// A station changeover drops every stream at once and took 54 s when measured
+// on 2026-12-20; waking the whole fleet twice for it tells nobody anything.
+const quietReconnectWindow = 3 * time.Minute
+
+func (l *listener) announceHeldDisconnectIfDue() {
+	if l.heldDisconnect != "" && l.clock().Sub(l.outageSince) >= quietReconnectWindow {
+		l.announceHeldDisconnect()
+	}
+}
+
+func (l *listener) announceHeldDisconnect() {
+	if l.heldDisconnect == "" {
+		return
+	}
+	l.logf("%s", l.heldDisconnect)
+	l.heldDisconnect = ""
 }
 
 func (l *listener) stopRetrying(reason string) int {
 	if l.inOutage {
 		l.inOutage = false
+		l.announceHeldDisconnect()
 		l.logf(shared.NoticeGivingUp+" — %s. No further reconnect attempts from THIS "+
 			"listener; I am NOT still retrying.", reason)
 	}
@@ -327,16 +364,25 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 	if sha := strings.TrimSpace(buildSHA); sha != "" {
 		agent = " [agent " + sha + "]"
 	}
+	l.announceHeldDisconnectIfDue()
+	// ⚠️ A quiet reconnect also skips the codex sidecar's onConnect re-announce
+	// (cli/ocwarden/codex_session.go); its identity heartbeat catches up later.
+	quiet := l.heldDisconnect != ""
 	// ⚠️ The verdict goes BEFORE the sha segments: the station-sha tests compare
 	// the whole line and expect the sha segments last.
 	verdict := stationVerdict(l.lastStation, stationSHA, !l.sawConnect)
 	l.sawConnect = true
-	if stationSHA != "" {
+	// Only a printed sha moves the baseline: the verdict answers "changed since
+	// the last line you saw", and a quiet reconnect showed the agent nothing.
+	if stationSHA != "" && !quiet {
 		l.lastStation = stationSHA
 	}
 	l.inOutage = false
-	l.logf(shared.NoticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
-		l.cfg.Base, eventsPath, baseAddressOrigin(l.cfg), verdict, station, agent)
+	l.heldDisconnect = ""
+	if !quiet {
+		l.logf(shared.NoticeConnected+" — streaming %s%s%s (⇒ online while held)%s%s%s",
+			l.cfg.Base, eventsPath, baseAddressOrigin(l.cfg), verdict, station, agent)
+	}
 
 	if l.activityHooks {
 		reannounceActivity(l.activityAPI, l.cfg, float64(l.clock().UnixNano())/1e9)
@@ -412,6 +458,7 @@ func (l *listener) run(ctx context.Context) int {
 		} else if errors.Is(err, errSSERefused) {
 			l.noteDisconnect("connect refused: %v", err)
 			if l.foldRefusal() {
+				l.announceHeldDisconnect()
 				l.logf("listen: server refused the SSE %d consecutive times over %s — "+
 					"fail-closed: self-terminating instead of retrying forever "+
 					"(a refused listener is a zombie, not a client with bad luck).",

@@ -220,8 +220,10 @@ agent re-read authoritative state through MCP.
   A batch is acknowledged only after every queued or in-flight delivery is accepted.
 - Active thread: steer the active turn, matching Claude's Monitor delivery semantics.
 - Listener transport, per the owner's disconnect-notice policy: an outage interrupts the
-  agent exactly twice — once when it starts and once when it ends — and every retry in
-  between is swallowed. The retry cadence itself is untouched; only the narration is. A
+  agent at most twice — once when it starts and once when it ends — and every retry in
+  between is swallowed. Once the stream has been up, ocagent holds the disconnect line for
+  a few minutes and prints neither line if the stream is back by then, so a station
+  version change (about a minute) interrupts nobody. The retry cadence itself is untouched; only the narration is. A
   third line is owed when the retry loop actually STOPS, because otherwise "still
   retrying" and "given up" are the same silence and the agent cannot tell which one it is
   sitting in. So the sidecar forwards exactly the disconnect, the reconnect (which also
