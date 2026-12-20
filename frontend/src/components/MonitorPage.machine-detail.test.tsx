@@ -151,13 +151,13 @@ describe("MonitorPage 機器詳情 dialog", () => {
     listMachines.mockReset();
     getMonitoring.mockReset();
     listMachines.mockResolvedValue([
-      machine("m-0e7034bd5140", "Eva"),
+      machine("m-00000000a003", "Eva"),
       machine("m-00000000a001", "Seth 的 Mac Studio"),
     ]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       sessions: [],
-      machines: [card("m-00000000a001", usage()), card("m-0e7034bd5140", null)],
+      machines: [card("m-00000000a001", usage()), card("m-00000000a003", null)],
     });
   });
 
@@ -192,7 +192,7 @@ describe("MonitorPage 機器詳情 dialog", () => {
     fireEvent.click(await machineAction("mon-detail-btn", 0));
     expect(readDialog(dialog()!)).toEqual({
       name: "Eva",
-      id: "m-0e7034bd5140",
+      id: "m-00000000a003",
       total: "尚未量測",
       segments: [],
       rows: [],
