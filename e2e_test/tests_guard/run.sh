@@ -5655,13 +5655,24 @@ def fake_urlopen(req, timeout=None, context=None):
         return Resp(BLOBS[att], "application/octet-stream")
     return Resp(json.dumps(JSON.get(path, {})).encode(), "application/json")
 urllib.request.urlopen = fake_urlopen
+# The poll count must not depend on how fast this host runs a sample: on a
+# wall clock, a sample slower than the window minus one interval leaves a
+# single poll, and "fetched once across polls" then tests nothing. This clock
+# moves only when collect sleeps, so --seconds 3 at --interval 1 is three polls.
+class Clock:
+    now = 1000.0
+    def time(self):
+        return self.now
+    def sleep(self, s):
+        self.now += s
+collect.time = Clock()
 collect.PDFTOTEXT = None
 collect.RAW_DOC_CAP = 12
 tok = os.path.join(run, "tok")
 open(tok, "w").write("t")
 sys.stdout = open(os.devnull, "w")
 collect.main(["--base", BASE, "--token-file", tok, "--agent", AG, "--run-dir", run,
-              "--interval", "0.05", "--seconds", "0.4"])
+              "--interval", "1", "--seconds", "3"])
 sys.stdout = sys.__stdout__
 polled = list(fetched)
 blob_dir = os.path.join(run, "blobs")
@@ -5674,7 +5685,7 @@ BLOBS["att-chat"] = b"PK\x03\x04CHANGED"
 collect.get_blob(BASE, "t", "att-chat", blob_dir)
 read = lambda a: open(os.path.join(blob_dir, a), "rb").read()
 print(" ".join([
-    "polls>1=%s" % (n > 1),
+    "polls=%d" % n,
     "files=" + ",".join(sorted(os.listdir(blob_dir))),
     "fetched-once=%s" % (sorted(polled) == sorted(set(polled)) and "att-owner" not in polled),
     "chat-bytes=%s" % (read("att-chat") == b"PK\x03\x04chat"),
@@ -5686,7 +5697,7 @@ print(" ".join([
 PY
 )"
 check "seven_gate: collect.py keeps the agent's delivered files (chat, card, deliverable — not the owner's) as fetched in <run-dir>/blobs/<id>, once per id and never overwritten, cuts a file at RAW_DOC_CAP and marks it in the journal, and refuses (on stderr too) an id that is not a plain file name" \
-  "[collect] 🔴 could not keep the original bytes of attachment '../escape': attachment id is not a safe file name"$'\n'"polls>1=True files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
+  "[collect] 🔴 could not keep the original bytes of attachment '../escape': attachment id is not a safe file name"$'\n'"polls=3 files=att-art,att-big,att-card,att-chat fetched-once=True chat-bytes=True big=12/True/12 chat-mark=blobs/att-chat/False escape=False/True" "$_sg_raw"
 
 # _save_raw on a path already taken: a directory there is an error (no raw_path
 # claiming bytes were kept), and a kept older file reports its own size.

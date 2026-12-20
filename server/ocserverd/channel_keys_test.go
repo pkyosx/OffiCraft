@@ -421,6 +421,9 @@ func TestMachineChannelKeyRegistration(t *testing.T) {
 
 func TestChannelIdentityFile(t *testing.T) {
 	t.Run("serve creates it on a fresh data folder and loads it", func(t *testing.T) {
+		if serveTestRanInChild(t) {
+			return
+		}
 		w := newServeWorld(t)
 		var out strings.Builder
 		if rc := cmdServe(w.env, true, true, &out); rc != 1 {
@@ -439,6 +442,9 @@ func TestChannelIdentityFile(t *testing.T) {
 	})
 
 	t.Run("serve keeps a damaged file, disables the channel and says what to do", func(t *testing.T) {
+		if serveTestRanInChild(t) {
+			return
+		}
 		w := newServeWorld(t)
 		path := filepath.Join(w.dataDir, "channel-identity.key")
 		if err := os.MkdirAll(w.dataDir, 0o700); err != nil {

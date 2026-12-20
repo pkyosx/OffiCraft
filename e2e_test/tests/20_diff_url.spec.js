@@ -23,6 +23,7 @@ const {
   hireMember,
   postChatAs,
   bootAuthedSpa,
+  blockWebFonts,
   uniqueName,
 } = require('../lib/fixtures');
 
@@ -97,6 +98,11 @@ test.describe('T-59 · a comparison is a URL', () => {
     const stranger = await browser.newContext();
     try {
       const strangerPage = await stranger.newPage();
+      // A fresh context is outside bootAuthedSpa, so the web-font block must be
+      // repeated here: otherwise a slow font host holds goto's `load` open until
+      // the test timeout, and the report then names stranger.close() in the
+      // finally below rather than the goto that was waiting.
+      await blockWebFonts(strangerPage);
       await strangerPage.goto(`${BASE}${signedPath}`);
 
       await expect(

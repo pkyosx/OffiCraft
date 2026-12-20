@@ -31,6 +31,12 @@ func backupTestOpenDB(t *testing.T) (*sql.DB, string) {
 func backupTestSeedDB(t *testing.T, rows int) (*sql.DB, string) {
 	t.Helper()
 	db, path := backupTestOpenDB(t)
+	backupTestSeedRows(t, db, rows)
+	return db, path
+}
+
+func backupTestSeedRows(t *testing.T, db *sql.DB, rows int) {
+	t.Helper()
 	if _, err := db.Exec(`CREATE TABLE backup_test_rows (id TEXT PRIMARY KEY, title TEXT NOT NULL)`); err != nil {
 		t.Fatalf("create table: %v", err)
 	}
@@ -42,7 +48,6 @@ func backupTestSeedDB(t *testing.T, rows int) (*sql.DB, string) {
 	if _, err := db.Exec(`INSERT INTO backup_test_rows (id, title) VALUES ('sentinel', '備份哨兵')`); err != nil {
 		t.Fatalf("insert sentinel: %v", err)
 	}
-	return db, path
 }
 
 func backupTestReadSnapshot(t *testing.T, path string) (string, int) {
@@ -1084,8 +1089,18 @@ func TestLogBackupOutcome(t *testing.T) {
 }
 
 func TestStartBackupCadence(t *testing.T) {
-	if os.Getenv("OFFICRAFT_BACKUP_CADENCE_CHILD") == "1" {
-		db, dbPath := backupTestSeedDB(t, 1)
+	const dirEnv = "OFFICRAFT_BACKUP_CADENCE_DIR"
+	if dir := os.Getenv(dirEnv); dir != "" {
+		// The cadence cannot be stopped and keeps ticking until this process
+		// exits, so the database stays open and the folder belongs to the parent:
+		// a cleanup here would close or delete them under a tick, which then
+		// fails on the closed database and recreates the backup folder mid-delete.
+		dbPath := filepath.Join(dir, "officraft.db")
+		db, err := openSQLite(dbPath)
+		if err != nil {
+			t.Fatalf("open database: %v", err)
+		}
+		backupTestSeedRows(t, db, 1)
 		startBackupCadence(db, dbPath, 10*time.Millisecond, nil, "cadence-test-sha")
 		deadline := time.Now().Add(3 * time.Second)
 		for time.Now().Before(deadline) {
@@ -1108,7 +1123,7 @@ func TestStartBackupCadence(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := osexec.CommandContext(ctx, os.Args[0], "-test.run", "^TestStartBackupCadence$")
-	cmd.Env = append(os.Environ(), "OFFICRAFT_BACKUP_CADENCE_CHILD=1")
+	cmd.Env = append(os.Environ(), dirEnv+"="+t.TempDir())
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("cadence child failed: %v\n%s", err, output)
