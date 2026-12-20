@@ -22,8 +22,9 @@ framework-raised sources) and pins the envelope:
     non-object there is refused before any handler runs.
 
 The vocabulary is read from ``docs/design/api-error-envelope.codes.json`` — the product's own
-machine-readable table — NOT from any server module (black-box iron rule
-intact: this is a frozen spec asset, the same posture as ``test_sse``'s
+machine-readable table, generated from server/ocserverd/server.go by
+bin/gen-shared-values — NOT from any server module (black-box iron rule
+intact: this is a committed asset, the same posture as ``test_sse``'s
 ``_closed_topic_set`` reading ``spec/sse-topics.json``). Deliberately not re-typed here:
 a hand-copy would only ever confront one hand-copy with another, which is
 exactly how the frontend's mock came to answer 400 with ``bad_request`` — a
@@ -47,9 +48,11 @@ HERE = pathlib.Path(__file__).resolve().parent
 
 def _code_by_status() -> dict[int, str]:
     """The closed status→code vocabulary, READ FROM THE PRODUCT'S OWN SPEC ASSET
-    at run time — ``docs/design/api-error-envelope.codes.json``, the same file ocserverd's
-    ``TestErrorCodeForStatusMatchesSpec`` pins ``errorCodeForStatus`` against and
-    the frontend's ``codeForStatus`` derives every mock refusal's code from.
+    at run time — ``docs/design/api-error-envelope.codes.json``, generated from the
+    table ocserverd's ``errorCodeForStatus`` reads (``make drift-shared-values``
+    fails while it is stale), and the file the frontend's ``codeForStatus``
+    derives every mock refusal's code from. What this suite adds is the live
+    half: the running server really answers each case with that code.
 
     A missing/unparsable file is a HARD FAIL, never a silently narrower table:
     a guard that quietly checks nothing is worse than no guard.

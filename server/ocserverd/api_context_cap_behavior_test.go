@@ -196,8 +196,9 @@ func TestUpdateSettingsDocCapCharsRange(t *testing.T) {
 				t.Fatalf("GET must serve %s's default: %d %v", k.field, status, data[k.field])
 			}
 
-			// Below the shared floor is refused.
-			below := strconv.Itoa(minDocCapChars - 1)
+			// Below the shared floor is refused. 99 / 100 are written out rather
+			// than computed from minDocCapChars, so moving the floor fails here.
+			below := "99"
 			for _, body := range []string{
 				`{"` + k.field + `":` + below + `}`,
 				`{"` + k.field + `":0}`,
@@ -230,7 +231,7 @@ func TestUpdateSettingsDocCapCharsRange(t *testing.T) {
 			}
 
 			// Both ends of the range are accepted, durable, and live.
-			for _, n := range []string{strconv.Itoa(minDocCapChars), "250000", "42000"} {
+			for _, n := range []string{"100", "250000", "42000"} {
 				status, data := patchSettings(t, srv.URL, owner, `{"`+k.field+`":`+n+`}`)
 				if status != 200 {
 					t.Fatalf("PATCH %s=%s: want 200, got %d: %v", k.field, n, status, data)
@@ -283,7 +284,7 @@ func TestLoadAuthSettingsRejectsAnOutOfRangeDocCap(t *testing.T) {
 		settingDocCapCharsOffboard:          offboardCapCharsDefault,
 	}
 	for key, def := range shipped {
-		for _, bad := range []string{strconv.Itoa(minDocCapChars - 1), "250001", "0", "-5", "lots"} {
+		for _, bad := range []string{"99", "250001", "0", "-5", "lots"} {
 			d := newTestDAL(t)
 			if err := d.PutSetting(key, bad); err != nil {
 				t.Fatalf("PutSetting: %v", err)
@@ -301,7 +302,7 @@ func TestLoadAuthSettingsRejectsAnOutOfRangeDocCap(t *testing.T) {
 		// lowered by hand must survive a restart. Put the shipped default back
 		// as this face's floor and this second case goes red while the first
 		// stays green, which is what tells the two rules apart.
-		for _, good := range []string{strconv.Itoa(minDocCapChars), strconv.Itoa(def - 1)} {
+		for _, good := range []string{"100", strconv.Itoa(def - 1)} {
 			d := newTestDAL(t)
 			if err := d.PutSetting(key, good); err != nil {
 				t.Fatalf("PutSetting: %v", err)

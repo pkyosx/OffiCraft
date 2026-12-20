@@ -33,10 +33,9 @@ var strictBase64Re = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
 // must not be merged back into one: a full-viewport background at 64 KiB is
 // visibly blurry (owner ruling 2026-08-03), avatars carry animation frames, and
 // the nav-icon glyph cap is not to be relaxed. Each value-length cap sits above
-// its decoded cap x 4/3 (base64 inflation); the avatar and nav-icon ones are x 1.5. Twinned with the MAX_* caps
-// in frontend/src/lib/themeBundleCore.ts. Only the client is checked against
-// bin/tests/fixtures/image-cap-cases.tsv (frontend/src/lib/imageCap.test.ts);
-// nothing in Go reads it.
+// its decoded cap x 4/3 (base64 inflation); the avatar and nav-icon ones are x 1.5.
+// The cockpit's file picker enforces the same caps from the values
+// bin/gen-shared-values publishes.
 const (
 	maxAvatarBytes    = 256 * 1024
 	maxAvatarValueLen = 384 * 1024
@@ -211,8 +210,8 @@ func validateAvatars(avatars *map[string]string, where string) error {
 	return nil
 }
 
-// The frontend parity test compares this order with NAV_ICON_KEYS.
-// "guide" has no nav tab any more but stays allowed: dropping it would 422
+// Published to the cockpit by bin/gen-shared-values; the order is the nav tab
+// order there. "guide" has no nav tab any more but stays allowed: dropping it would 422
 // every existing theme pack that carries a guide icon.
 var navIconKeys = []string{
 	"office", "replies", "tasks", "secrets", "shared_docs", "lore", "monitor", "guide",
@@ -225,10 +224,6 @@ var navIconKeyAllowed = func() map[string]bool {
 	}
 	return allowed
 }()
-
-func navIconAllowedKeys() []string {
-	return append([]string(nil), navIconKeys...)
-}
 
 // Only the outer `canvas` zone: topbar / nav / main sit under text, and text
 // over a busy tiled pattern has no readability guarantee.
@@ -287,7 +282,7 @@ func validateNavIcons(navIcons *map[string]string, where string) error {
 	for key, value := range *navIcons {
 		if !navIconKeyAllowed[key] {
 			return fmt.Errorf(
-				"%s: nav icon key %q is not allowed (only %s)", where, key, strings.Join(navIconAllowedKeys(), ", "))
+				"%s: nav icon key %q is not allowed (only %s)", where, key, strings.Join(navIconKeys, ", "))
 		}
 		if err := validNavIconValue(value); err != nil {
 			return fmt.Errorf("%s: navIcons[%s] %v", where, key, err)

@@ -35,12 +35,10 @@ const (
 	// updates the cache at once.
 	channelEnforceRecheck = 2 * time.Second
 
-	channelRequiredCode = "channel_required"
-	channelRequiredMsg  = "this station only accepts requests through the encrypted channel"
-	// channelRequiredCode is registered under beyond_status in
-	// docs/design/api-error-envelope.codes.json, the closed code vocabulary.
+	channelRequiredMsg = "this station only accepts requests through the encrypted channel"
 	// The header marks the refusal on any status, as X-OC-Auth-Refusal does for
-	// the superseded agent.
+	// the superseded agent. Its code, channelRequiredCode, lives with the rest
+	// of the closed code vocabulary in server.go.
 	channelRequiredHeader = "X-OC-Channel-Required"
 
 	channelEnforcePasswordJoinDisabledMsg = "enforce mode cannot be turned on from the console: the key material new browsers need " +

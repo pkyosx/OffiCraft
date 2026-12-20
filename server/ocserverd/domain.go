@@ -646,6 +646,10 @@ func LessonsShrinkBlocked(before, after string) bool {
 // not bytes, deliberately: the owner picked the numbers from SQLite length()
 // character counts, and len() on mostly-Chinese text would be more than twice
 // as strict.
+//
+// These, the boot-context defaults and minDocCapChars / maxDocCapChars below
+// are published to the cockpit by bin/gen-shared-values: regenerate after
+// changing one.
 const (
 	contextDocMaxCharsDefault = 37500
 	manualSopCapCharsDefault  = 37500

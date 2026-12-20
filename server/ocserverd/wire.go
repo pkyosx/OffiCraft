@@ -623,9 +623,9 @@ type chatReplyQuoteDTO struct {
 
 // chatReplyQuoteMaxChars is the quote-line length in runes; the browser cuts
 // nothing of its own. 60 is what the deleted browser copy used.
-// 🔴 frontend/src/api/mock.ts MOCK_REPLY_QUOTE_MAX_CHARS is a second copy
-// (offline preview): change both. mock.reply-to.test.ts reads THIS LINE, so
-// keep `chatReplyQuoteMaxChars = <n>` on one line.
+// The offline-preview mock reads it as REPLY_QUOTE_MAX_CHARS from
+// frontend/src/lib/sharedValues.generated.ts: run bin/gen-shared-values after
+// changing it.
 const chatReplyQuoteMaxChars = 60
 
 func replyCardAnswerDTOOf(c ReplyCard) *replyCardAnswerDTO {

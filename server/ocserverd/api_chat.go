@@ -578,7 +578,9 @@ const (
 	chatReplyToUnknownMsg = "reply_to names no message (%s) — you can only reply to a message " +
 		"that exists; re-read the conversation and use the id it carries"
 
-	chatReplyExcerptMetaKey  = "reply_excerpt"
+	chatReplyExcerptMetaKey = "reply_excerpt"
+	// The composer refuses to offer a longer excerpt; it reads this value
+	// through bin/gen-shared-values.
 	chatReplyExcerptMaxChars = 1000
 
 	chatReplyExcerptWithoutReplyToMsg = "reply_excerpt needs reply_to — an excerpt is a piece of " +

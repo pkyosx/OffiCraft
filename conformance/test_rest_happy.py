@@ -1602,49 +1602,36 @@ _BOOT_DOC_EDIT = "# conformance edit — 系統互動 / 啟動步驟\n\nnot the 
 # longer asks it to know.
 
 
-# 🔴 WHICH DOCUMENTS CARRY A READ-ONLY HEAD IS READ FROM THE SHARED TABLE, NOT
-# ASSERTED AS A UNIVERSAL (T-6f44). Both checks below used to say
-# ``assert d["read_only_head"]`` — every boot document has a non-empty head —
-# and that was true right up until the owner ruled that four of them should not
-# have one. The rule was written down in FOUR places (the server's registry
-# mirror, the cockpit's, the seeds themselves, and here); three were updated and
-# this one, in Python, in a suite the person editing the seeds said out loud
-# they had not run, went red on documents that were entirely correct.
+# 🔴 Which documents carry a read-only head is read from
+# docs/design/shared-values.json (``boot_docs[].has_head``), not asserted as a
+# universal: some boot documents have no head at all, and an "every document
+# has a head" check goes red on documents that are entirely correct.
 #
-# bin/tests/fixtures/boot-doc-registry.tsv is the one copy the cockpit's guard
-# (frontend/src/api/mock.boot-doc-registry.test.ts) is pinned to; reading it
-# here pins the live server's has_head to the same table. Nothing in Go reads
-# it. Reading a
-# repo file is not a black-box violation — the iron rule is about importing
-# server IMPLEMENTATION modules, and this suite already reads spec/openapi.json
-# and spec/mcp-catalog.json the same way. The table is a spec, not an
-# implementation: it says which documents exist and what shape they ship in.
-_BOOT_DOC_TABLE_PATH = HERE.parent / "bin" / "tests" / "fixtures" / "boot-doc-registry.tsv"
+# That file is rendered from the server's boot-document registry by
+# bin/gen-shared-values (``make drift-shared-values`` fails while it is stale).
+# What this suite adds is the live half: the server really cuts a head out of
+# exactly the documents its registry says carry one. Reading a repo file is not
+# a black-box violation — the iron rule is about importing server
+# IMPLEMENTATION modules, and this suite already reads spec/openapi.json and
+# spec/sse-topics.json the same way.
+_SHARED_VALUES_PATH = HERE.parent / "docs" / "design" / "shared-values.json"
 
 
 def _load_boot_doc_table() -> dict[tuple[str, str], bool]:
     """address -> has_head. Missing, malformed or EMPTY is a hard failure at
-    import: a guard that goes green because it could not read its fixture is a
-    lie, and an empty table would go green by agreeing that nothing exists."""
+    import: a guard that goes green because it could not read its file is a
+    lie, and an empty list would go green by agreeing that nothing exists."""
     out: dict[tuple[str, str], bool] = {}
-    text = _BOOT_DOC_TABLE_PATH.read_text(encoding="utf-8")
-    for i, line in enumerate(text.split("\n"), start=1):
-        if line.startswith("#") or line.strip() == "":
-            continue
-        cols = line.split("\t")
-        if len(cols) != 4:
+    docs = json.loads(_SHARED_VALUES_PATH.read_text(encoding="utf-8"))["boot_docs"]
+    for doc in docs:
+        if not isinstance(doc.get("has_head"), bool):
             raise AssertionError(
-                f"{_BOOT_DOC_TABLE_PATH}:{i}: want 4 tab-separated columns, got {len(cols)}"
+                f"{_SHARED_VALUES_PATH}: {doc.get('kind')!r} has_head is {doc.get('has_head')!r}, want a bool"
             )
-        if cols[0] == "kind":
-            continue  # the header row
-        if cols[3] not in ("true", "false"):
-            raise AssertionError(
-                f"{_BOOT_DOC_TABLE_PATH}:{i}: has_head is {cols[3]!r}, want true or false"
-            )
-        out[(cols[0], cols[1])] = cols[3] == "true"
+        for key in doc["keys"]:
+            out[(doc["kind"], key)] = doc["has_head"]
     if not out:
-        raise AssertionError(f"{_BOOT_DOC_TABLE_PATH} parsed to zero rows")
+        raise AssertionError(f"{_SHARED_VALUES_PATH} lists no boot documents")
     return out
 
 
@@ -1658,12 +1645,12 @@ def _check_head(d: dict, kind: str, key: str) -> None:
     sentence nobody decided to send it."""
     addr = (kind, key)
     assert addr in _BOOT_DOC_HAS_HEAD, (
-        f"{kind}/{key} is served but {_BOOT_DOC_TABLE_PATH} does not list it"
+        f"{kind}/{key} is served but {_SHARED_VALUES_PATH} does not list it"
     )
     want = _BOOT_DOC_HAS_HEAD[addr]
     got = bool(d["read_only_head"])
     assert got == want, (
-        f"{kind}/{key}: the shared table says has_head={want}, this server serves "
+        f"{kind}/{key}: the server's registry says has_head={want}, this server serves "
         f"read_only_head={d['read_only_head']!r}"
     )
     if want:
@@ -1683,8 +1670,8 @@ def _boot_doc_written(kind: str, key: str, path: str):
     sends is what a client reads back, with no half of the document it has to
     carry along and no rule about carrying it correctly. ``text`` is the whole
     stored document and is checked only for the properties the halves must have
-    inside it — including whether there is a head at all, which is now per
-    document and read from the shared table.
+    inside it — including whether there is a head at all, which is per
+    document and read from ``has_head`` in docs/design/shared-values.json.
 
     🔴 T-91 moved where that comparison happens. The write answers
     bootDocumentReceiptDTO — an address, two sizes and a digest — so the

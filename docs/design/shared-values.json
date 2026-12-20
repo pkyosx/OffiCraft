@@ -1,0 +1,133 @@
+{
+  "generated_by": "bin/gen-shared-values",
+  "boot_docs": [
+    {
+      "kind": "system_interaction",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 150000
+    },
+    {
+      "kind": "user_language",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "term_glossary",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "boot_sequence",
+      "keys": [
+        "claude",
+        "codex"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "offboard",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": false,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "accelerated_stop",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": true,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "task_closeout",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": true,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "task_reassign_predecessor",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": true,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "task_takeover_with_predecessor",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": true,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "task_unblocked",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": true,
+      "cap_chars_default": 37500
+    },
+    {
+      "kind": "task_ready_for_done",
+      "keys": [
+        "global"
+      ],
+      "read_only": false,
+      "has_head": true,
+      "cap_chars_default": 37500
+    }
+  ],
+  "doc_cap_chars": {
+    "duty_default": 2500,
+    "insight_default": 37500,
+    "manual_sop_default": 37500,
+    "task_event_default": 37500,
+    "min": 100,
+    "max": 250000
+  },
+  "image_caps": {
+    "avatar_bytes": 262144,
+    "avatar_value_len": 393216,
+    "nav_icon_bytes": 65536,
+    "nav_icon_value_len": 98304,
+    "background_bytes": 1048576,
+    "background_value_len": 1433600
+  },
+  "nav_icon_keys": [
+    "office",
+    "replies",
+    "tasks",
+    "secrets",
+    "shared_docs",
+    "lore",
+    "monitor",
+    "guide"
+  ],
+  "reply_excerpt_max_chars": 1000,
+  "reply_quote_max_chars": 60
+}

@@ -355,11 +355,10 @@ scrollback → 瞄準一則舊訊息 → 切到別的成員再切回來（草稿
 ＋收斂空白都在 server 做完才上線（原本的 `QUOTE_EXCERPT_CHARS` 已刪）。畫面上每一行的
 長度限制交給 CSS `text-overflow: ellipsis`（引用列有兩行，各自裁各自的）。
 
-⚠️ **但那個數字有第二份副本**：`frontend/src/api/mock.ts` 的
-`MOCK_REPLY_QUOTE_MAX_CHARS`，離線預覽用（mock 沒有 server 可以問）。這一行以前
-寫「截短長度只有 server 有」，那是假的，而且兩邊的測試各自寫死 60，所以改 server
-不會弄紅前端。現在 `mock.reply-to.test.ts` 會去讀 `server/ocserverd/wire.go` 那一
-行，兩個數字不一致就紅 —— 要改長度，兩份一起改。
+⚠️ **離線預覽的 mock 也要切**：`frontend/src/api/mock.ts` 用的是
+`sharedValues.generated.ts` 的 `REPLY_QUOTE_MAX_CHARS`，由 `bin/gen-shared-values`
+從 Go 的 `chatReplyQuoteMaxChars` 產生 —— 改長度只改 Go，再跑產生器；
+`make drift-shared-values` 會抓沒重產的檔案。兩邊測試都寫死 60/61，所以改了值兩邊都會紅。
 
 **引用內容只從 wire 來，「看原訊息」是點下去才撈 —— 兩者都不准在 render 或
 effect 裡發請求。** 引用列畫的是 server 這次隨訊息一起送來的 `reply_to_chat`，
@@ -429,7 +428,7 @@ disabled 而 blur，所以那條測試裡真正有牙的是那句 `jump.disabled
 `messageById` 還活著，但它只回答**一個**問題：composer 上方的橫幅認不認得回覆
 對象。它**不**回答「能不能看原訊息」。
 
-**「回覆這段」＝回覆對象＋一段選取原文（`reply_excerpt`）。** 選取完全落在同一個可回覆文字區塊時才浮出按鈕：一般聊天訊息的氣泡正文（`.chat__msg-text`），或等待中請示卡的摘要／內文（`.reply-card__summary`／`.reply-card__body`，見下一段，那條路不送聊天訊息）。跨兩個文字區塊（包含跨訊息、跨卡片或請示卡摘要與內文），或選到按鈕、選項、回答框等互動區域時，不浮出按鈕（正文裡的提及與連結雖然畫成按鈕／連結，算正文，可以選過去）（`ChatSelectionReply`，portal 到 body、fixed 座標夾在視窗內）。超過 1000 字時按鈕停用並顯示上限（`lib/replyExcerpt.ts`，與 server 的 `chatReplyExcerptMaxChars` 同一個數，`mock.reply-to.test.ts` 會讀 Go 原始碼對帳）：server 是**拒絕不截斷**，所以前端也不截。excerpt 跟回覆對象**同生共死**：存在草稿、x 一起清、整則回覆會把它清掉；送出時兩者一起交給那則訊息，失敗的那則重送時照帶。有 excerpt 時，橫幅與每一個引用面（訊息列、`ResumeSummaryCard`）畫 `replyToChat.replyExcerpt`，否則照舊畫 `content`；「已不存在」那一態不變。⚠️ server **不檢查**它是不是原文的子字串（畫面上選到的字不等於原始 markdown），不要在前端或 mock 補這個檢查。
+**「回覆這段」＝回覆對象＋一段選取原文（`reply_excerpt`）。** 選取完全落在同一個可回覆文字區塊時才浮出按鈕：一般聊天訊息的氣泡正文（`.chat__msg-text`），或等待中請示卡的摘要／內文（`.reply-card__summary`／`.reply-card__body`，見下一段，那條路不送聊天訊息）。跨兩個文字區塊（包含跨訊息、跨卡片或請示卡摘要與內文），或選到按鈕、選項、回答框等互動區域時，不浮出按鈕（正文裡的提及與連結雖然畫成按鈕／連結，算正文，可以選過去）（`ChatSelectionReply`，portal 到 body、fixed 座標夾在視窗內）。超過 1000 字時按鈕停用並顯示上限（`lib/replyExcerpt.ts`，數字由 `bin/gen-shared-values` 從 server 的 `chatReplyExcerptMaxChars` 產生）：server 是**拒絕不截斷**，所以前端也不截。excerpt 跟回覆對象**同生共死**：存在草稿、x 一起清、整則回覆會把它清掉；送出時兩者一起交給那則訊息，失敗的那則重送時照帶。有 excerpt 時，橫幅與每一個引用面（訊息列、`ResumeSummaryCard`）畫 `replyToChat.replyExcerpt`，否則照舊畫 `content`；「已不存在」那一態不變。⚠️ server **不檢查**它是不是原文的子字串（畫面上選到的字不等於原始 markdown），不要在前端或 mock 補這個檢查。
 
 **請示卡的「回覆這段」是回答那張卡，不是送聊天訊息**（owner `rc-cf02eac19977` 圈 A：請示頁與聊天視窗都改，同一張卡兩處行為一致）。選段落在等待中卡片的摘要／內文時，按鈕把那段放進**這張卡自己的回答框上方**（`ReplyComposer` 的 `quote`，有 x），游標移進回答框；送出回答帶 `ReplyCardAnswerPostDTO.reply_excerpt`，跟聊天 excerpt 同一套 trim 與 1000 rune 上限、超過就拒絕（server 共用 `chatReplyExcerptMaxChars`）。引用不是回答：單有引用仍是「空答覆」400。路由靠 `ReplyCardQuoteProvider`：等待中卡的 `ReplyCardWaitingBody` 用 `useReplyCardQuoteTarget(card.id, …)` 登記自己，`ChatSelectionReply` 只在 `[data-reply-card-id]` 有登記時才浮出按鈕——所以已回覆／已過期的卡（沒有回答框）不浮出，宿主沒包 provider 的面（任務卡內嵌的回覆卡）也不浮出。provider 要同時包住 `ChatSelectionReply` 與選取根（ChatArea 的訊息串、RepliesPage 整頁）；`ChatSelectionReply` 要放在卡片 article **外面**，portal 的 click 會沿 React 樹冒泡，放在卡裡會翻卡。⚠️ 重新決定（PUT）是**整份換掉**答案，沒帶 `reply_excerpt` 就等於拿掉引用；所以編輯模式預設帶著原本的引用（`ReplyCardAnsweredBody` 的 `startEditing`），按 x 才拿掉。顯示引用的面從資料欄位找：`grep -rn "replyExcerpt\|answerReplyExcerpt" frontend/src`（最終答案列由 `ReplyCardBody` 給三個 wrapper 共用，另有 `ResumeSummaryCard`）；`TaskReplyCard` 收合的那一行只印選項或文字摘要，不印引用。agent 端讀得到的地方是 `get_reply_card` 的 `answer.reply_excerpt`、請示卡清單的 `answer.reply_excerpt` 預覽、喚醒快照的 `card.answer_reply_excerpt`，以及 `ocagent` 的 `reply-card … answered:` 那一行的 `quoting "…"`。
 

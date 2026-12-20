@@ -1,13 +1,12 @@
-// The frontend edge of the ONE status→code table (docs/design/api-error-envelope.codes.json).
+// The frontend edge of the ONE status→code table
+// (docs/design/api-error-envelope.codes.json, generated from
+// server/ocserverd/server.go by bin/gen-shared-values; `make drift-shared-values`
+// fails while the committed JSON is stale).
 //
-// Two guards, and neither is about a single wrong string:
+// Two guards:
 //
-//   1. `codeForStatus` answers what the spec table says, cell by cell, in both
-//      fallback buckets — the same rows server/ocserverd's
-//      TestErrorCodeForStatusMatchesSpec pins `errorCodeForStatus` against and
-//      conformance/test_error_envelope.py pins CODE_BY_STATUS against. Edit the
-//      JSON on its own and the Go side reddens; edit the Go map on its own and
-//      it reddens too. Nobody can move one side quietly.
+//   1. `codeForStatus` answers the codes the server writes, including both
+//      fallback buckets, with hand-written expectations.
 //
 //   2. No hand-written source file under frontend/ (src/, visual-guards/,
 //      paint-guards/, scripts/ — .ts/.tsx/.js/.mjs/.cjs, build output and
@@ -46,7 +45,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { codeForStatus, ERROR_CODE_VOCABULARY } from "./errorCodes";
 import { CHANNEL_WORKER_CODES } from "../channel/channelErrorText";
-import spec from "../../../docs/design/api-error-envelope.codes.json";
 
 const SRC = join(__dirname, "..");
 const FRONTEND = join(__dirname, "..", "..");
@@ -104,31 +102,21 @@ function codeLiterals(source: string): Array<{ code: string; status: number | nu
 }
 
 describe("codeForStatus", () => {
-  it("answers the spec table for every mapped status", () => {
-    const rows = Object.entries(spec.by_status);
-    expect(rows.length).toBeGreaterThan(5);
-    for (const [status, code] of rows) {
-      expect(codeForStatus(Number(status))).toBe(code);
-    }
-  });
-
-  it("falls into the spec's two honest buckets for unmapped statuses", () => {
-    const mapped = new Set(Object.keys(spec.by_status).map(Number));
-    let unmapped5xx = 0;
-    let unmapped4xx = 0;
-    for (let status = 100; status < 600; status++) {
-      if (mapped.has(status)) continue;
-      if (status >= 500) {
-        expect(codeForStatus(status)).toBe(spec.fallback_5xx);
-        unmapped5xx++;
-      } else {
-        expect(codeForStatus(status)).toBe(spec.fallback_other);
-        unmapped4xx++;
-      }
-    }
-    // A mis-rooted loop would pass this vacuously.
-    expect(unmapped5xx).toBeGreaterThan(50);
-    expect(unmapped4xx).toBeGreaterThan(50);
+  it.each([
+    [400, "validation_error"],
+    [401, "unauthorized"],
+    [403, "forbidden"],
+    [404, "not_found"],
+    [405, "method_not_allowed"],
+    [409, "conflict"],
+    [422, "validation_error"],
+    [503, "service_unavailable"],
+    [500, "internal_error"],
+    [502, "internal_error"],
+    [402, "client_error"],
+    [429, "client_error"],
+  ])("answers %i with %s", (status, code) => {
+    expect(codeForStatus(status)).toBe(code);
   });
 });
 

@@ -113,7 +113,7 @@ epoch 再當場砍，**沒有重生**，所以存下的新值要等之後某一�
 
 讀寫走一組泛型端點 `/api/boot-docs/{kind}/{key}`（**動詞是 POST，打 PUT 會拿到 405**）；三個較早的具名端點仍在，服務同一批文件。**讀取與寫入的形狀刻意不對稱**（owner 2026-08-23）：讀回來有 `text`（整份）、`read_only_head`、`body`；寫入**只收 `body`**。授權下限：讀＝機器層，寫與還原出廠＝owner 或 admin 特助，**逐份相同**；另外開發者模式關著時，寫入、還原出廠與版本還原對任何人都回 409（使用者自訂不在此列）。
 
-⚠️ **這一段以前接著寫「有兩份是唯讀的，任何人的寫入都回 405」，以及「唯讀區由伺服器接回去」—— 兩句今天都不成立**（T-6f44 的決定 2 把最後兩份開放編輯；而系統互動、兩份啟動步驟、〈停止〉這四份**根本沒有唯讀區**，整份就是本體）。兩條機制都還在、也都還走得到：`read_only` 由 server 回答，有唯讀區的那幾份寫入時伺服器仍會把它接回去。**也不是每一份都有唯讀區** —— 所以這裡描述的是機制，不是清單。要知道哪一份現在長什麼樣，看 `bin/tests/fixtures/boot-doc-registry.tsv`（`read_only` 與 `has_head` 兩欄，server／座艙／conformance 三側都釘在它上面）。
+⚠️ **這一段以前接著寫「有兩份是唯讀的，任何人的寫入都回 405」，以及「唯讀區由伺服器接回去」—— 兩句今天都不成立**（T-6f44 的決定 2 把最後兩份開放編輯；而系統互動、兩份啟動步驟、〈停止〉這四份**根本沒有唯讀區**，整份就是本體）。兩條機制都還在、也都還走得到：`read_only` 由 server 回答，有唯讀區的那幾份寫入時伺服器仍會把它接回去。**也不是每一份都有唯讀區** —— 所以這裡描述的是機制，不是清單。要知道哪一份現在長什麼樣，看 server 的 `bootDocRegistry`（`api_bootdocs.go`），或它產生出來的 `docs/design/shared-values.json`（`boot_docs` 的 `read_only` 與 `has_head`；座艙與 conformance 都讀這份產生檔）。
 
 全部由同一個 `BootDocPage` 呈現，共用同一套編輯與版本歷史；**同步預設內容不是頁面上的並列按鈕**，它在版本清單的「預設內容」那一列（owner 2026-08-14 裁定）。出廠 seed 永遠不被覆蓋，還原拿得回原文。UI 一律**不顯示 .md 檔名**（那些是內容、不是檔案）。可編輯的 .md 文件（全域情境、角色定義）一律共用同一套入口：標題列的鉛筆圖示進編輯模式（**取消／完成編輯**），鉛筆後面的版本紀錄圖示不用進編輯就能打開版本清單；文件沒讀到時不顯示版本紀錄圖示。機制細節（唯讀區與本體怎麼切、變數怎麼跑、寫入面擋什麼）見 [事件程序文件](boot-documents.md)。
 
@@ -746,7 +746,7 @@ DB 四個 key（`suggested_replies.reply_card` / `suggested_replies.task_message
 - 換 model 的收尾窗：`api_outsource_test.go` 的 `TestHandleSetOutsourceWorkerModelApiOutsourceWorkersIdModelPost`、
   `verb_population_behavior_test.go` 的 `TestVerbPopulationParityMatrix`
 - 全域情境的份數：`spec/openapi.json` 的 `BootDocKind` enum（前端 `Record<BootDocKind, …>` 少一列編譯不過）
-- 出貨文件的 read_only / has_head：`bin/tests/fixtures/boot-doc-registry.tsv`
+- 出貨文件的 read_only / has_head：server 的 `bootDocRegistry`（`api_bootdocs.go`），由 `bin/gen-shared-values` 產生到 `docs/design/shared-values.json`；`TestBootDocRegFor` 與 conformance 的 `_check_head` 釘行為
 - 使用說明的出貨範圍：`api_docs_test.go` 的 embed guard
 - 成員 effort 的五級用詞：`bin/tests/effort-vocab-guard-selftest.py`
 

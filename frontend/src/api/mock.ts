@@ -200,6 +200,7 @@ import {
 import {
   DOC_CAP_CHARS_DEFAULTS,
   DOC_CAP_CHARS_MIN,
+  DOC_CAP_CHARS_MAX,
   BOOT_DOC_CAP_CHARS_DEFAULTS,
   BOOT_DOC_HISTORY_KEPT,
   TASK_EVENT_CAP_CHARS_DEFAULT,
@@ -208,6 +209,12 @@ import {
   wholeDocWipeBlocked,
 } from "./docCap";
 import { docJoinHeadBody, docSplitHeadBody } from "./docSplit";
+import {
+  BOOT_DOCS,
+  // How much of a quoted message a quote line carries: the server's
+  // chatReplyQuoteMaxChars, generated from server/ocserverd/wire.go.
+  REPLY_QUOTE_MAX_CHARS,
+} from "../lib/sharedValues.generated";
 import {
   CHAT_BUDGET_CHARS_DEFAULT,
   CHAT_BUDGET_CHARS_MAX,
@@ -852,12 +859,7 @@ const BOOT_DOC_SEEDS: Record<string, string> = {
   // T-c9c0 — a singleton keyed "global", like system_interaction.
   "offboard/global": SEED_OFFBOARD_MD.trim(),
   // T-3201 — the six lifecycle procedures, every one a singleton keyed
-  // "global". The ORDER of this map mirrors bootDocRegistry
-  // (server/ocserverd/api_bootdocs.go), which is the order these documents are
-  // declared and listed in everywhere else; a mock that invented an order of
-  // its own would make every ordered comparison against it meaningless.
-  // (It used to be described as "the order GET /api/boot-docs answers in" —
-  // that endpoint is gone; see __mockBootDocAddresses below.)
+  // "global".
   "accelerated_stop/global": SEED_ACCELERATED_STOP_MD.trim(),
   "task_closeout/global": SEED_TASK_CLOSEOUT_MD.trim(),
   "task_reassign_predecessor/global": SEED_TASK_REASSIGN_PREDECESSOR_MD.trim(),
@@ -867,10 +869,20 @@ const BOOT_DOC_SEEDS: Record<string, string> = {
   "task_ready_for_done/global": SEED_TASK_READY_FOR_DONE_MD.trim(),
 };
 
-/** The documents the server SHOWS but refuses every write to — mirrors
- * bootDocRegistry's ReadOnly, so demo mode cannot validate a screen the real
- * server refuses. */
-const SHIPPED_BOOT_DOC_READ_ONLY: ReadonlySet<string> = new Set<string>();
+/** The documents the server serves, as "<kind>/<key>", in its registry order
+ * (generated from bootDocRegistry). The seed table above only supplies text:
+ * an address it has no seed for would 404 here as it would nowhere else. */
+const SERVED_BOOT_DOCS: readonly string[] = BOOT_DOCS.flatMap((doc) =>
+  doc.keys.map((key) => `${doc.kind}/${key}`)
+);
+
+/** The documents the server SHOWS but refuses every write to — its registry's
+ * ReadOnly, so demo mode cannot validate a screen the real server refuses. */
+const SHIPPED_BOOT_DOC_READ_ONLY: ReadonlySet<string> = new Set(
+  BOOT_DOCS.filter((doc) => doc.readOnly).flatMap((doc) =>
+    doc.keys.map((key) => `${doc.kind}/${key}`)
+  )
+);
 let BOOT_DOC_READ_ONLY: ReadonlySet<string> = SHIPPED_BOOT_DOC_READ_ONLY;
 
 /** Writable with developer mode off, like 使用者自訂 (bootDocRegistry's
@@ -924,6 +936,7 @@ function bootDocSeed(kind: BootDocKind, key: string): string | null {
   ) {
     return SEED_USER_LANGUAGE_ZH_MD.trim();
   }
+  if (!SERVED_BOOT_DOCS.includes(`${kind}/${key}`)) return null;
   return BOOT_DOC_SEEDS[`${kind}/${key}`] ?? null;
 }
 
@@ -1028,7 +1041,7 @@ function refuseReadOnlyBootDoc(
 /** The 409 every boot-document write face answers while developer mode is off. */
 function refuseLockedBootDoc(kind: string, key: string, call: string): void {
   if (mockServerSettings.developer_mode) return;
-  if (BOOT_DOC_SEEDS[`${kind}/${key}`] === undefined) return;
+  if (!SERVED_BOOT_DOCS.includes(`${kind}/${key}`)) return;
   if (BOOT_DOC_UNLOCKED.has(`${kind}/${key}`)) return;
   throw mockApiError(
     `http 409 for ${call}`,
@@ -1038,18 +1051,14 @@ function refuseLockedBootDoc(kind: string, key: string, call: string): void {
   );
 }
 
-/** The (kind, key) pairs this mock serves — parsed back out of BOOT_DOC_SEEDS
- * rather than restated, so it cannot name a document it would then 404.
+/** The (kind, key) pairs this mock serves — the server's registry.
  *
  * 🔴 EXPORTED FOR ONE TEST, not for the cockpit (T-3201). `GET /api/boot-docs`
- * is gone: which documents exist is the frozen spec's `BootDocKind` enum, and
- * the cockpit's row table is indexed by it, so a missing row is a compile error
- * rather than a listing to compare against. What still needs measuring is that
- * this MOCK serves the same set — it stands in for the server in every other
- * frontend test, and a document missing here makes those tests pass on a fleet
- * that does not exist. api/mock.boot-doc-registry.test.ts is the only caller. */
+ * is gone: which documents exist is the frozen spec's `BootDocKind` enum and
+ * the server's registry, and the cockpit's row table is indexed by them.
+ * api/mock.boot-doc-registry.test.ts is the only caller. */
 export function __mockBootDocAddresses(): { kind: BootDocKind; key: string }[] {
-  return Object.keys(BOOT_DOC_SEEDS).map((slot) => {
+  return SERVED_BOOT_DOCS.map((slot) => {
     const cut = slot.lastIndexOf("/");
     return {
       kind: slot.slice(0, cut) as BootDocKind,
@@ -1872,18 +1881,6 @@ function mockReplyCardStatusOf(
   return card ? card.status : null;
 }
 
-/** How much of a quoted message a quote line carries. A MIRROR of the server's
- * `chatReplyQuoteMaxChars` (server/ocserverd/wire.go) — the mock has no server to
- * ask, so the number has to be written twice.
- *
- * 🔴 TWO COPIES, ONE GUARD. Both sides used to assert 60 against their own
- * hard-coded literal (Go: `wantQuoteRunes`; here: the 61-rune expectation in
- * mock.reply-to.test.ts), so moving the server's constant and updating only the
- * Go test left this side green and cutting at the old length — offline preview
- * disagreeing with the live product, which is the one failure the mock exists to
- * prevent. `mock.reply-to.test.ts` now READS wire.go and fails when the two
- * numbers differ; it is the reason a comment is enough here. */
-const MOCK_REPLY_QUOTE_MAX_CHARS = 60;
 
 /** Read-time join mirroring the server's `reply_to_chat`: the message a reply
  * quotes, snapshotted as the read happens.
@@ -1932,8 +1929,8 @@ function mockReplyToChatOf(
     to: quoted.to,
     toName: "",
     content:
-      runes.length > MOCK_REPLY_QUOTE_MAX_CHARS
-        ? runes.slice(0, MOCK_REPLY_QUOTE_MAX_CHARS).join("") + "\u2026"
+      runes.length > REPLY_QUOTE_MAX_CHARS
+        ? runes.slice(0, REPLY_QUOTE_MAX_CHARS).join("") + "\u2026"
         : oneLine,
     ...(replyExcerpt ? { replyExcerpt } : {}),
     deleted: false,
@@ -8141,12 +8138,12 @@ const mockApiImpl = {
     ] as const) {
       if (
         field !== undefined &&
-        (field < DOC_CAP_CHARS_MIN || field > 250000)
+        (field < DOC_CAP_CHARS_MIN || field > DOC_CAP_CHARS_MAX)
       ) {
         throw mockApiError(
           "http 422 for PATCH /api/settings",
           422,
-          `${wire} must be between ${DOC_CAP_CHARS_MIN} and 250000 characters — a lowered cap binds the next write only; stored content over it is never truncated and still reads back`
+          `${wire} must be between ${DOC_CAP_CHARS_MIN} and ${DOC_CAP_CHARS_MAX} characters — a lowered cap binds the next write only; stored content over it is never truncated and still reads back`
         );
       }
     }

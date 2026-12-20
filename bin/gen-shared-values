@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# officraft — regenerate the values the frontend shares with ocserverd:
+#   docs/design/shared-values.json
+#   frontend/src/lib/sharedValues.generated.ts
+#   docs/design/api-error-envelope.codes.json
+#
+# The values are identifiers in server/ocserverd's package main, which nothing
+# outside the package can read, so the generator is `ocserverd shared-values`
+# and this script is the human-facing handle that knows the committed paths
+# (same posture as bin/gen-sse-topics).
+#
+# It greps for the generator's write marker instead of trusting rc: a body cut
+# short by an early return exits 0 just the same.
+#
+# Usage: bin/gen-shared-values [<out-dir>]
+#   no arg    — rewrite the three committed files in place.
+#   <out-dir> — write the three files there under their own basenames, leaving
+#               the committed ones untouched (the drift-shared-values gate).
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MARKER='[gen-shared-values] wrote'
+OUT_RELS=(
+  "docs/design/shared-values.json"
+  "frontend/src/lib/sharedValues.generated.ts"
+  "docs/design/api-error-envelope.codes.json"
+)
+
+outs=()
+if [[ $# -eq 0 ]]; then
+  for rel in "${OUT_RELS[@]}"; do outs+=("$ROOT/$rel"); done
+else
+  dir="$1"
+  case "$dir" in
+    /*) ;;
+    *) dir="$PWD/$dir" ;;
+  esac
+  mkdir -p "$dir"
+  for rel in "${OUT_RELS[@]}"; do outs+=("$dir/$(basename "$rel")"); done
+fi
+
+# The package embeds seedsdist/docsdist/webdist/bindist; without them it does not
+# compile, and a fresh clone has none of them (they are gitignored).
+make -C "$ROOT" build-embed-assets >/dev/null
+
+log="$(mktemp -t oc-gen-shared-values.XXXXXX)"
+trap 'rm -f "$log"' EXIT
+
+(cd "$ROOT/server/ocserverd" && go run . shared-values "${outs[@]}") | tee "$log"
+
+if ! grep -qF "$MARKER" "$log"; then
+  echo "[gen-shared-values] FAIL — the generator exited 0 without printing its write marker"
+  echo "  ($MARKER). Look at the output above."
+  exit 1
+fi
+
+if [[ $# -ne 0 ]]; then
+  echo "[gen-shared-values] wrote to $1 (committed files untouched)"
+  exit 0
+fi
+if ! command -v git >/dev/null 2>&1 || ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  echo "[gen-shared-values] could NOT check whether the outputs differ from the committed copies"
+  echo "  (no usable git here). Diff them yourself before concluding there is nothing to commit."
+  exit 0
+fi
+if status="$(git -C "$ROOT" status --porcelain -- "${OUT_RELS[@]}")"; then
+  if [[ -n "$status" ]]; then
+    echo "[gen-shared-values] outputs DIFFER from the committed copies — review and commit them:"
+    echo "  git add ${OUT_RELS[*]}"
+  else
+    echo "[gen-shared-values] outputs match the committed copies — nothing to commit."
+  fi
+else
+  echo "[gen-shared-values] could NOT check whether the outputs differ (git errored). Diff them yourself."
+fi

@@ -3,7 +3,7 @@
 **Status**: 定案(owner Seth 已裁:換掉原框架隱性 `{"detail": …}`)。
 **實作**:Go server `server/ocserverd/`(`server.go` 統一錯誤寫出 + `api_helpers.go` 422/400 分流)· wire 宣告在凍結 `spec/openapi.json`(每 route `422`/`4XX`/`5XX` → ErrorEnvelope)· FE 消費 `frontend/src/api/errors.ts::ApiError`(由 `client.ts` middleware 與 `http.ts` 手寫路徑丟出) · 黑箱回歸 `conformance/test_error_envelope.py`。(原 Python 實作已退役、其歷史不在本 repo;本文描述的 wire 契約不變。)
 
-**機器可讀的那一份**：`docs/design/api-error-envelope.codes.json`（本檔的同名 JSON 孿生）。狀態碼 → 錯誤碼那張表**只有那一份**，三個消費者各自讀它、都不重新宣告：前端 `api/errorCodes.ts` 的 `codeForStatus`、server 的 `TestErrorCodeForStatusMatchesSpec`、conformance 的 `CODE_BY_STATUS`。⚠️ 它**刻意不放 `spec/`** —— owner 於 `rc-fcbb77b32b64` 裁定：`spec/` 是凍結 wire 契約，往裡面加資產是他的決定，即使 wire 本身沒動。
+**手寫的那一份**在 server：`server/ocserverd/server.go` 的 `errorCodeByStatus`、`errorCodeFallback5xx`／`errorCodeFallbackOther` 與 `errorCodesBeyondStatus`，`errorCodeForStatus` 就讀它們。`bin/gen-shared-values` 把它產生成機器可讀的 `docs/design/api-error-envelope.codes.json`（`make drift-shared-values` 擋它過期），前端 `api/errorCodes.ts` 的 `codeForStatus` 與 conformance 的 `CODE_BY_STATUS` 都讀那份 JSON、都不重新宣告；這張表不動 wire，只是讓各元件不各自重寫同一張對照。server 端的 `TestErrorCodeForStatus` 用手寫的期望值釘 `errorCodeForStatus` 的行為。⚠️ 它**刻意不放 `spec/`** —— owner 於 `rc-fcbb77b32b64` 裁定：`spec/` 是凍結 wire 契約，往裡面加資產是他的決定，即使 wire 本身沒動。
 
 ## WHY
 
@@ -43,7 +43,7 @@ FE 只好放棄讀 body、退化成從 thrown message 字串 regex 出 status。
 | 503 | `service_unavailable` |
 | 其他 5xx | `internal_error`;其他未映射 4xx | `client_error` |
 
-**不跟 status 的 code**(codes.json 的 `beyond_status`):少數拒絕帶自己的 code、不帶它 status 對應的那個;它們同屬閉集,新增一個要先登記在 `beyond_status`,server 才可以寫出。每一個的 status 與出現條件寫在 codes.json 那一列,本檔不另抄。
+**不跟 status 的 code**(codes.json 的 `beyond_status`):少數拒絕帶自己的 code、不帶它 status 對應的那個;它們同屬閉集,新增一個要先登記在 `errorCodesBeyondStatus`(server.go;產生到 codes.json 的 `beyond_status`),server 才可以寫出。每一個的 status 與出現條件寫在那一列,本檔不另抄。
 
 ## 覆蓋面(no escape)
 

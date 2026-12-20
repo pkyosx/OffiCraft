@@ -1255,6 +1255,9 @@ var identityGateLedger = map[string]string{
 		"NOT an identity gate — the same document-kind vocabulary, at the write path.",
 	"api_bootdocs.go :: resetBootDoc :: Kind: spec.Kind": "" +
 		"NOT an identity gate — the same document-kind vocabulary, at the reset path.",
+	"shared_values.go :: sharedBootDocs :: Kind: reg.Kind": "" +
+		"NOT an identity gate — the same document-kind vocabulary, copied from the " +
+		"boot-document registry into the generated shared-values table.",
 	"model_call.go :: mergeModelCall :: Kind: string(f.Kind)": "" +
 		"NOT an identity gate — MODEL-CALL FAILURE kind (auth / rate_limit / server / " +
 		"other), copied from the report onto the stored failure.",

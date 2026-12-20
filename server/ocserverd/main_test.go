@@ -24,8 +24,8 @@ subcommands:
   channel-browser-reset [--all]: revoke every browser's encrypted-channel key (lost device); --all revokes every machine's too
   migration-lock       --write / --check server/ocserverd/migration.lock (run from that directory)
   theme-name-verdicts  <cases.json> <verdicts.json>: this side of the Go/TS theme-name parity check
-  nav-icon-keys        prints the Go nav-icon allowlist for the frontend parity test
   sse-topics           <out.json>: render hub.go's closed SSE topic vocabulary (spec/sse-topics.json)
+  shared-values        <values.json> <values.ts> <codes.json>: render the values the frontend shares with this server
 
 flags (serve):
   --no-reconcile   do not run the reconcile producer (its half of the

@@ -1,13 +1,11 @@
-// Checks the cockpit's document cap against
+// Drives the cockpit's document cap predicate through
 // bin/tests/fixtures/doc-cap-cases.tsv; the reasoning lives in its header.
-// Nothing in Go reads that table.
 //
-// The short version: DocCapBlocked (Go) is the authority that refuses a write;
-// docCapBlocked (TS) is a temporary copy that lets the cockpit grey out a
-// revision BEFORE the owner clicks it. A drift between them raises no error
-// anywhere — it just makes the cockpit lie. So this side is asserted against
-// the committed table, not against a mock of the server (a mock would only
-// prove the mock agrees with itself).
+// DocCapBlocked (Go) is the authority that refuses a write; docCapBlocked (TS)
+// is a temporary second implementation that lets the cockpit grey out a
+// revision BEFORE the owner clicks it. The cap is the generated insight
+// default, and the rows' lengths and verdicts are hand-written around 37500,
+// so moving that default in Go reddens the boundary rows here.
 
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
@@ -40,18 +38,13 @@ interface CapRow {
   fill: string;
 }
 
-/** Parse the shared table. An unreadable/short fixture THROWS — a guard that
+/** Parse the case table (bin/tests/fixtures/doc-cap-cases.tsv). An unreadable/short fixture THROWS — a guard that
  * goes green when it could not read its fixture is a lie. */
-function loadCases(): { rows: CapRow[]; cap: number } {
+function loadCases(): CapRow[] {
   const raw = readFileSync(CASES_PATH, "utf8");
   const rows: CapRow[] = [];
-  let cap = 0;
   raw.split("\n").forEach((line, i) => {
     const n = i + 1;
-    if (line.startsWith("# cap\t")) {
-      cap = Number(line.slice("# cap\t".length).trim());
-      return;
-    }
     const trimmed = line.trim();
     if (trimmed === "" || trimmed.startsWith("#")) return;
     const cols = line.split("\t");
@@ -78,26 +71,18 @@ function loadCases(): { rows: CapRow[]; cap: number } {
       fill: cols[4],
     });
   });
-  if (!Number.isInteger(cap) || cap === 0) {
-    throw new Error(`${CASES_PATH} carries no \`# cap<TAB><n>\` line`);
-  }
   if (rows.length < 5) {
     throw new Error(`${CASES_PATH} carries ${rows.length} rows — too few`);
   }
-  return { rows, cap };
+  return rows;
 }
 
-const { rows, cap } = loadCases();
+const rows = loadCases();
+const cap = DOC_CAP_CHARS_DEFAULT;
 
-describe("docCapBlocked · the shared cap table", () => {
-  it("caps at the size the shared table names", () => {
-    // The threshold is ON the table, so the number is not a third copy of
-    // itself — the table moves when the shipped default moves.
-    expect(DOC_CAP_CHARS_DEFAULT).toBe(cap);
-  });
-
+describe("docCapBlocked · the cap case table", () => {
   it.each(rows.map((r) => [r.name, r] as const))(
-    "%s agrees with the shared table",
+    "%s gets the verdict the case table names",
     (_name, r) => {
       const before = r.fill.repeat(r.before);
       const after = r.fill.repeat(r.after);

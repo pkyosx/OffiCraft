@@ -64,9 +64,9 @@ type bootDocReg struct {
 // only the marker makes every write a 500 and every notice ""; dropping only
 // Split hands the owner an editable body that contains the read-only head.
 //
-// ⚠️ read_only is mirrored in bin/tests/fixtures/boot-doc-registry.tsv, which
-// only the cockpit's mock.boot-doc-registry.test.ts compares. On this side
-// TestBootDocRegFor pins each entry's ReadOnly without reading that table.
+// Kind, Keys, ReadOnly, Split (as has_head) and each row's default Cap are
+// published by bin/gen-shared-values: the cockpit's settings rows and mock, and
+// the conformance suite's head check, read them from there.
 //
 // Join is a blank line where the body opens on a list or paragraph, so the
 // head's statement of fact does not fold into the first instruction.

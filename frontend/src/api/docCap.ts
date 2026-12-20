@@ -2,22 +2,21 @@
 //
 // ⚠️ THE AUTHORITY FOR THIS RULE IS THE SERVER, NOT THIS FILE.
 // `DocCapBlocked` in server/ocserverd/domain.go decides whether a write is
-// refused, against the live `doc.cap_chars.*` setting for that document
-// (T-3aeb made it a setting, T-ae38 split it four ways — the cap is no
-// longer a constant on either side, so this module takes it as a parameter); this module exists only so the cockpit can MARK a
-// revision as un-restorable BEFORE the owner clicks, instead of letting them
-// click and collect an HTTP 400 that reads like a broken system.
+// refused, against the live `doc.cap_chars.*` setting for that document. The
+// cap is a setting, not a constant, so this module takes it as a parameter. It
+// exists only so the cockpit can MARK a revision as un-restorable BEFORE the
+// owner clicks, instead of letting them click and collect an HTTP 400 that
+// reads like a broken system.
 //
 // It is a TEMPORARY STAND-IN. The right shape is the server returning a
 // per-revision `restorable` + `reason` on DocumentHistoryDTO, at which point
 // this whole module is deleted and the card reads the flag. That is a wire
 // change (spec-first — see root AGENTS.md, "Wire changes are spec-first") and is
 // currently blocked on owner approval, so until then two implementations of one
-// rule exist. Only this one is pinned against a fixture:
-//   bin/tests/fixtures/doc-cap-cases.tsv   — the table
-//   src/api/docCap.test.ts                 — reads it
-// Nothing in Go reads that table. DocCapBlocked has its own literal cases in
-// Go, but nothing checks that the two implementations agree.
+// rule exist. This one is driven through bin/tests/fixtures/doc-cap-cases.tsv
+// by src/api/docCap.test.ts; DocCapBlocked has its own literal cases in Go.
+// The NUMBERS are not copied here: they are generated from
+// server/ocserverd/domain.go and api_bootdocs.go (lib/sharedValues.generated.ts).
 //
 // Guessing was not an option for WHICH FIELD each kind caps, so it is
 // transcribed from restoreDocumentHistory (api_document_history.go), not from
@@ -33,14 +32,21 @@
 // restorable when the server refuses it at 1,000.
 
 import type { BootDocKind, DocumentKind } from "../types";
+import {
+  BOOT_DOCS,
+  DOC_CAP_CHARS_DUTY_DEFAULT,
+  DOC_CAP_CHARS_INSIGHT_DEFAULT,
+  DOC_CAP_CHARS_MANUAL_SOP_DEFAULT,
+  DOC_CAP_CHARS_MIN,
+  DOC_CAP_CHARS_MAX,
+  TASK_EVENT_CAP_CHARS_DEFAULT,
+} from "../lib/sharedValues.generated";
 
 /** One live number per CAPPED SEGMENT — the set `capForKind` routes a kind to.
- * Total over every segment the server caps: the role/manual ones
- * (server/ocserverd/domain.go: dutyCapCharsDefault + contextDocMaxCharsDefault)
- * and, since T-791e, the two boot-context blocks. Since T-3aeb the live values
- * are the `doc.cap_chars.*` settings, so callers pass them in; the constants
- * below are only the fallback for a caller with no server value yet, and the
- * shared fixture's anchor. Do not inline these numbers anywhere else. */
+ * Total over every segment the server caps: the role/manual ones and the
+ * boot-context blocks. The live values are the `doc.cap_chars.*` settings, so
+ * callers pass them in; the constants below are only the fallback for a caller
+ * with no server value yet. Do not inline these numbers anywhere else. */
 export interface DocCaps {
   duty: number;
   insight: number;
@@ -56,77 +62,60 @@ export interface DocCaps {
   taskEvent: number;
 }
 
+/** `taskEventCapCharsDefault` (server/ocserverd/domain.go). It is the ceiling
+ * on EACH of the four task-event procedures, and unlike the `doc.cap_chars.*`
+ * blocks it is a constant on the server too — there is no setting for it, so
+ * this is the live value rather than a fallback. */
+export { TASK_EVENT_CAP_CHARS_DEFAULT };
+
 /**
- * The SHIPPED DEFAULT cap of each boot-context block, in the same rune unit
- * (T-791e). Sized off the seeds actually in the tree, measured rather than
- * guessed: the system-interaction seed is the largest block, while the two
- * boot sequences are much smaller — so 150000 leaves the system block real room
- * to grow while a boot SOP has always been far below its 37500 (raised 2.5x
- * from 15000 with every other document cap).
+ * The SHIPPED DEFAULT cap of each boot-context block, in the same rune unit,
+ * as each bootDocRegistry row's Cap answers on a fresh station (generated).
+ * 加速停止 shares 〈停止〉's setting and the task events share
+ * `taskEventCapCharsDefault`, both decided by the server's registry.
  *
  * 🔴 A DEFAULT, not the cap: the number in force arrives on the document's own
  * read (`BootDocView.capChars`), and every enforcement point reads THAT. This
- * constant exists for the mock adapter (which has to answer with something) and
- * as the anchor these numbers are stated once. Do not inline them elsewhere.
+ * table exists for the mock adapter (which has to answer with something).
  *
  * Keyed by `BootDocKind` rather than folded into `DOC_CAP_CHARS_DEFAULTS`
  * because the page and the mock address these by WIRE kind, not by the
  * view-model field name.
  */
-/** `taskEventCapCharsDefault` (server/ocserverd/domain.go), transcribed. It is
- * the ceiling on EACH of the four task-event procedures, and unlike the four
- * `doc.cap_chars.*` blocks it is a constant on the server too — there is no
- * setting for it, so this is the live value rather than a fallback. */
-export const TASK_EVENT_CAP_CHARS_DEFAULT = 37500;
+export const BOOT_DOC_CAP_CHARS_DEFAULTS = Object.fromEntries(
+  BOOT_DOCS.map((doc) => [doc.kind, doc.capCharsDefault])
+) as Record<BootDocKind, number>;
 
-export const BOOT_DOC_CAP_CHARS_DEFAULTS: Record<BootDocKind, number> = {
-  system_interaction: 150000,
-  // Constants on the server too (userLanguageCapCharsDefault,
-  // termGlossaryCapCharsDefault).
-  user_language: 37500,
-  term_glossary: 37500,
-  boot_sequence: 37500,
-  // T-c9c0. Sized with the boot sequences rather than the handbook: the
-  // 〈停止〉 seed is a short ordered checklist an agent works under time
-  // pressure (a recycle gives it a bounded window; an offboard gives it none
-  // but the owner is waiting), not a reference text.
-  offboard: 37500,
-  // T-3201. 加速停止 SHARES the offboard cap on purpose (the server's registry
-  // row calls `offboardCap()` for it): it is the same procedure under a shorter
-  // clock, and a second ceiling would be a second number to keep in step
-  // without a second thing to say about it.
-  accelerated_stop: 37500,
-  // The four task-event procedures answer to `taskEventCapCharsDefault`
-  // (server/ocserverd/domain.go), one number for all four. Read from the server
-  // rather than chosen here.
-  task_closeout: TASK_EVENT_CAP_CHARS_DEFAULT,
-  task_reassign_predecessor: TASK_EVENT_CAP_CHARS_DEFAULT,
-  task_takeover_with_predecessor: TASK_EVENT_CAP_CHARS_DEFAULT,
-  task_unblocked: TASK_EVENT_CAP_CHARS_DEFAULT,
-  task_ready_for_done: TASK_EVENT_CAP_CHARS_DEFAULT,
-};
+// The server's registry and the wire's BootDocKind enum must name the same
+// kinds: a kind on one side only fails to COMPILE here, instead of leaving a
+// hole in the Record cast above.
+type GeneratedBootDocKind = (typeof BOOT_DOCS)[number]["kind"];
+const bootDocKindsMatch: [GeneratedBootDocKind] extends [BootDocKind]
+  ? [BootDocKind] extends [GeneratedBootDocKind]
+    ? true
+    : false
+  : false = true;
+void bootDocKindsMatch;
 
 export const DOC_CAP_CHARS_DEFAULTS: DocCaps = {
-  duty: 2500,
-  insight: 37500,
-  manualSop: 37500,
-  // Not restated: the boot blocks' numbers are stated once, above.
+  duty: DOC_CAP_CHARS_DUTY_DEFAULT,
+  insight: DOC_CAP_CHARS_INSIGHT_DEFAULT,
+  manualSop: DOC_CAP_CHARS_MANUAL_SOP_DEFAULT,
   systemInteraction: BOOT_DOC_CAP_CHARS_DEFAULTS.system_interaction,
   bootSequence: BOOT_DOC_CAP_CHARS_DEFAULTS.boot_sequence,
   offboard: BOOT_DOC_CAP_CHARS_DEFAULTS.offboard,
   taskEvent: TASK_EVENT_CAP_CHARS_DEFAULT,
 };
 
-/** The floor every adjustable `doc.cap_chars.*` knob shares, mirroring
- * `minDocCapChars` in server/ocserverd/domain.go (owner 2026-09-07, card
- * rc-5b66ba099e28 option [1]). Until then each knob's floor was its OWN shipped
- * default, which made all eight raise-only; they now move in both directions,
- * because a lowered cap binds only the write in front of it — stored content is
- * never truncated and still reads back, and an over-cap document can still be
- * saved while it is getting shorter. It is 100 rather than 0 because a cap of
- * zero switches a document off entirely, a state the settings page cannot
+/** The floor and ceiling every adjustable `doc.cap_chars.*` knob shares
+ * (`minDocCapChars` / `maxDocCapChars` in server/ocserverd/domain.go; owner
+ * ruling rc-5b66ba099e28). A knob may move below its shipped default because a
+ * lowered cap binds only the write in front of it — stored content is never
+ * truncated and still reads back, and an over-cap document can still be saved
+ * while it is getting shorter. The floor is above zero because a cap of zero
+ * switches a document off entirely, a state the settings page cannot
  * explain. */
-export const DOC_CAP_CHARS_MIN = 100;
+export { DOC_CAP_CHARS_MIN, DOC_CAP_CHARS_MAX };
 
 /**
  * How many retained revisions a boot-context block keeps (T-791e). TEN, where
@@ -143,9 +132,9 @@ export const DOC_CAP_CHARS_MIN = 100;
  */
 export const BOOT_DOC_HISTORY_KEPT = 10;
 
-/** The single number the shared fixture (bin/tests/fixtures/doc-cap-cases.tsv)
- * anchors its rows to. That table tests the PREDICATE, which takes the cap as a
- * parameter and is unchanged by any of the splits, so it keeps one anchor. */
+/** The cap bin/tests/fixtures/doc-cap-cases.tsv drives the predicate with.
+ * That table tests the PREDICATE, which takes the cap as a parameter and is
+ * unchanged by any of the splits, so it keeps one anchor. */
 export const DOC_CAP_CHARS_DEFAULT = DOC_CAP_CHARS_DEFAULTS.insight;
 
 /** Length in UNICODE CODE POINTS — the unit the server measures in
@@ -226,9 +215,9 @@ export function docCapBlocked(
 }
 
 /** The same predicate over SIZES rather than texts — the shape the version
- * list has since T-1170 (the directory carries each field's char count, never
- * its text). `docCapBlocked` is the text-taking face and is what the shared
- * fixture (bin/tests/fixtures/doc-cap-cases.tsv) drives, so the rule stays
+ * list has (the directory carries each field's char count, never
+ * its text). `docCapBlocked` is the text-taking face and is what the case
+ * table (bin/tests/fixtures/doc-cap-cases.tsv) drives, so the rule stays
  * measured against that table in exactly one place; this is the same three
  * branches with the measuring already done. */
 export function docCapBlockedBySize(

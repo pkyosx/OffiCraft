@@ -1,36 +1,15 @@
-# image-cap-cases.tsv — THE truth table for the theme-bundle image size caps,
-# and the only copy of those numbers.
+# image-cap-cases.tsv — behaviour cases for the theme-bundle image size caps.
 #
-# WHY THIS FILE EXISTS
-# --------------------
-# The image gate is implemented TWICE, in two languages, with no compiler
-# between them:
+# The caps are constants in server/ocserverd/avatar_bundle.go, the AUTHORITY
+# (validImageValue refuses a theme bundle with a 422). bin/gen-shared-values
+# publishes them to the cockpit, whose own gate (isValidImageValue in
+# frontend/src/lib/themeBundleCore.ts) refuses a picked file at the file picker
+# instead of after a round trip.
 #
-#   server/ocserverd/avatar_bundle.go    validImageValue    — the AUTHORITY. It
-#                                        is what actually refuses a write (422).
-#   frontend/src/lib/themeBundleCore.ts  isValidImageValue  — the cockpit's copy,
-#                                        so a picked file is refused at the file
-#                                        picker instead of after a round trip.
-#
-# Before T-72da there was ONE pair of caps and the only thing tying the two
-# implementations together was two hand-written comments saying "the twin of"
-# each other. A comment is not a gate. T-72da then split the caps per purpose,
-# which doubled the number of loose numbers from two to four.
-#
-# A drift produces no error anywhere. It produces one of two silent lies:
-#   - cockpit cap LOWER than the server's  → the owner picks a perfectly good
-#     background and the cockpit says "invalid image"; the server would have
-#     taken it. The failure is invisible from the server side.
-#   - cockpit cap HIGHER than the server's → the cockpit accepts the file, puts
-#     it in the bundle, and the save 422s later with a message about a file the
-#     owner already believed was fine.
-#
-# Only the TS side is checked against THIS table:
-#
-#   frontend/src/lib/imageCap.test.ts
-#
-# Nothing in Go reads it, so a drift in avatar_bundle.go's caps reddens nothing
-# here. This is the same shape as bin/tests/fixtures/doc-cap-cases.tsv.
+# Each row is a hand-written size and verdict, read by
+# frontend/src/lib/imageCap.test.ts, which drives the cockpit's real
+# validate* entry points. Moving a cap in Go therefore reddens the rows at its
+# boundary once the values are regenerated.
 #
 # THE RULE
 # --------
@@ -55,26 +34,13 @@
 #                     background must share the glyph cap.
 #                     The 1 MiB background cap is an owner ruling; do not lower it.
 #
-# The caps are read from the six `# <name><TAB><n>` lines below, so neither
-# implementation's constant is a third copy of itself.
-#
-# 🔴 THE VALUE-LEN CAPS ARE NOT INDEPENDENTLY OBSERVABLE FROM THE OUTSIDE, and
-# that is why they are on the table as declared numbers rather than as rows. A
-# data URI long enough to trip the value-len cap while carrying a VALID image
-# would decode to more than the decoded cap, so the decoded cap would refuse it
-# anyway; the pre-filter only ever changes WHICH error you get, never whether
-# you get one. It is defence in depth (refuse a pathological string before
-# allocating its decode), not a separate behaviour. What the rows below DO prove
-# about it is the direction that actually broke things: an `-at-cap` row can
-# only pass if that purpose's value-len cap moved with its decoded cap.
-#
-# cap declarations, read by imageCap.test.ts:
-# avatar_bytes	262144
-# avatar_value_len	393216
-# navicon_bytes	65536
-# navicon_value_len	98304
-# background_bytes	1048576
-# background_value_len	1433600
+# 🔴 THE VALUE-LEN CAPS ARE NOT INDEPENDENTLY OBSERVABLE FROM THE OUTSIDE, so
+# no row targets them. A data URI long enough to trip the value-len cap while
+# carrying a VALID image would decode to more than the decoded cap, so the
+# decoded cap would refuse it anyway; the pre-filter only ever changes WHICH
+# error you get, never whether you get one. What the rows below DO prove about
+# it is the direction that actually broke things: an `-at-cap` row can only
+# pass if that purpose's value-len cap moved with its decoded cap.
 #
 # COLUMNS  case<TAB>purpose<TAB>decoded_bytes<TAB>accepted
 #
