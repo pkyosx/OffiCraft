@@ -17,6 +17,10 @@ export const NAV_ICON_KEYS = [
 /** chatReplyExcerptMaxChars (server/ocserverd/api_chat.go), in code points. */
 export const REPLY_EXCERPT_MAX_CHARS = 1000;
 
+/** chatReplyQuoteMaxChars (server/ocserverd/wire.go): the quote line's length
+ * in code points, before the ellipsis. */
+export const REPLY_QUOTE_MAX_CHARS = 60;
+
 // Theme-bundle image caps (server/ocserverd/avatar_bundle.go): the decoded
 // byte cap, and the raw data-URI length checked before decoding.
 export const MAX_AVATAR_BYTES = 262144;

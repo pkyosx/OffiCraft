@@ -209,7 +209,12 @@ import {
   wholeDocWipeBlocked,
 } from "./docCap";
 import { docJoinHeadBody, docSplitHeadBody } from "./docSplit";
-import { BOOT_DOCS } from "../lib/sharedValues.generated";
+import {
+  BOOT_DOCS,
+  // How much of a quoted message a quote line carries: the server's
+  // chatReplyQuoteMaxChars, generated from server/ocserverd/wire.go.
+  REPLY_QUOTE_MAX_CHARS,
+} from "../lib/sharedValues.generated";
 import {
   CHAT_BUDGET_CHARS_DEFAULT,
   CHAT_BUDGET_CHARS_MAX,
@@ -1876,18 +1881,6 @@ function mockReplyCardStatusOf(
   return card ? card.status : null;
 }
 
-/** How much of a quoted message a quote line carries. A MIRROR of the server's
- * `chatReplyQuoteMaxChars` (server/ocserverd/wire.go) — the mock has no server to
- * ask, so the number has to be written twice.
- *
- * 🔴 TWO COPIES, ONE GUARD. Both sides used to assert 60 against their own
- * hard-coded literal (Go: `wantQuoteRunes`; here: the 61-rune expectation in
- * mock.reply-to.test.ts), so moving the server's constant and updating only the
- * Go test left this side green and cutting at the old length — offline preview
- * disagreeing with the live product, which is the one failure the mock exists to
- * prevent. `mock.reply-to.test.ts` now READS wire.go and fails when the two
- * numbers differ; it is the reason a comment is enough here. */
-const MOCK_REPLY_QUOTE_MAX_CHARS = 60;
 
 /** Read-time join mirroring the server's `reply_to_chat`: the message a reply
  * quotes, snapshotted as the read happens.
@@ -1936,8 +1929,8 @@ function mockReplyToChatOf(
     to: quoted.to,
     toName: "",
     content:
-      runes.length > MOCK_REPLY_QUOTE_MAX_CHARS
-        ? runes.slice(0, MOCK_REPLY_QUOTE_MAX_CHARS).join("") + "\u2026"
+      runes.length > REPLY_QUOTE_MAX_CHARS
+        ? runes.slice(0, REPLY_QUOTE_MAX_CHARS).join("") + "\u2026"
         : oneLine,
     ...(replyExcerpt ? { replyExcerpt } : {}),
     deleted: false,

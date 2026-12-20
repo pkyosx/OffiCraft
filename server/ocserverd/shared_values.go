@@ -58,6 +58,7 @@ type sharedValuesDocument struct {
 	ImageCaps            sharedImageCaps   `json:"image_caps"`
 	NavIconKeys          []string          `json:"nav_icon_keys"`
 	ReplyExcerptMaxChars int               `json:"reply_excerpt_max_chars"`
+	ReplyQuoteMaxChars   int               `json:"reply_quote_max_chars"`
 }
 
 type errorCodesDocument struct {
@@ -118,6 +119,7 @@ func liveSharedValues() sharedValuesDocument {
 		},
 		NavIconKeys:          append([]string(nil), navIconKeys...),
 		ReplyExcerptMaxChars: chatReplyExcerptMaxChars,
+		ReplyQuoteMaxChars:   chatReplyQuoteMaxChars,
 	}
 }
 
@@ -176,6 +178,10 @@ func renderSharedValuesTS(doc sharedValuesDocument) []byte {
 
 	w("/** chatReplyExcerptMaxChars (server/ocserverd/api_chat.go), in code points. */\n")
 	w("export const REPLY_EXCERPT_MAX_CHARS = %d;\n\n", doc.ReplyExcerptMaxChars)
+
+	w("/** chatReplyQuoteMaxChars (server/ocserverd/wire.go): the quote line's length\n")
+	w(" * in code points, before the ellipsis. */\n")
+	w("export const REPLY_QUOTE_MAX_CHARS = %d;\n\n", doc.ReplyQuoteMaxChars)
 
 	w("// Theme-bundle image caps (server/ocserverd/avatar_bundle.go): the decoded\n")
 	w("// byte cap, and the raw data-URI length checked before decoding.\n")

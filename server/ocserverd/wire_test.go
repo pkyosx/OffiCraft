@@ -22,12 +22,13 @@ func TestChatReplyQuoteContent(t *testing.T) {
 	})
 
 	t.Run("a body at the rune limit is carried whole and one rune past it is cut with an ellipsis", func(t *testing.T) {
-		exact := strings.Repeat("a", chatReplyQuoteMaxChars)
+		// 60 is written out, not read from chatReplyQuoteMaxChars, so moving the
+		// cap fails here as well as in the cockpit's mock test.
+		exact := strings.Repeat("a", 60)
 		if got := chatReplyQuoteContent(exact); got != exact {
-			t.Fatalf("chatReplyQuoteContent(exactly %d runes) = %q, want it whole",
-				chatReplyQuoteMaxChars, got)
+			t.Fatalf("chatReplyQuoteContent(exactly 60 runes) = %q, want it whole", got)
 		}
-		over := strings.Repeat("a", chatReplyQuoteMaxChars+1)
+		over := strings.Repeat("a", 61)
 		want := exact + "…"
 		if got := chatReplyQuoteContent(over); got != want {
 			t.Fatalf("chatReplyQuoteContent(one rune over):\n got %q\nwant %q", got, want)
@@ -37,13 +38,12 @@ func TestChatReplyQuoteContent(t *testing.T) {
 	t.Run("the cut is by runes, so a CJK body is never sliced mid-codepoint", func(t *testing.T) {
 		body := strings.Repeat("字", 100)
 		got := chatReplyQuoteContent(body)
-		want := strings.Repeat("字", chatReplyQuoteMaxChars) + "…"
+		want := strings.Repeat("字", 60) + "…"
 		if got != want {
 			t.Fatalf("chatReplyQuoteContent(CJK) = %q, want %q", got, want)
 		}
-		if len([]rune(got)) != chatReplyQuoteMaxChars+1 {
-			t.Fatalf("chatReplyQuoteContent(CJK) kept %d runes, want %d",
-				len([]rune(got)), chatReplyQuoteMaxChars+1)
+		if len([]rune(got)) != 61 {
+			t.Fatalf("chatReplyQuoteContent(CJK) kept %d runes, want 61", len([]rune(got)))
 		}
 	})
 
@@ -100,9 +100,9 @@ func TestNewChatReplyQuoteDTO(t *testing.T) {
 
 	t.Run("the quoted body is shortened by the same rule the quote line uses", func(t *testing.T) {
 		long := ChatMessage{ID: "c-3", Sender: "ann", Recipient: "bob",
-			Body: strings.Repeat("b", chatReplyQuoteMaxChars+5)}
+			Body: strings.Repeat("b", 65)}
 		got := newChatReplyQuoteDTO(long, nil)
-		want := strings.Repeat("b", chatReplyQuoteMaxChars) + "…"
+		want := strings.Repeat("b", 60) + "…"
 		if got.Content != want {
 			t.Fatalf("newChatReplyQuoteDTO(long body).Content = %q, want %q", got.Content, want)
 		}

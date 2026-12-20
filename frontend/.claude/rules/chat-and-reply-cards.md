@@ -355,11 +355,10 @@ scrollback → 瞄準一則舊訊息 → 切到別的成員再切回來（草稿
 ＋收斂空白都在 server 做完才上線（原本的 `QUOTE_EXCERPT_CHARS` 已刪）。畫面上每一行的
 長度限制交給 CSS `text-overflow: ellipsis`（引用列有兩行，各自裁各自的）。
 
-⚠️ **但那個數字有第二份副本**：`frontend/src/api/mock.ts` 的
-`MOCK_REPLY_QUOTE_MAX_CHARS`，離線預覽用（mock 沒有 server 可以問）。這一行以前
-寫「截短長度只有 server 有」，那是假的，而且兩邊的測試各自寫死 60，所以改 server
-不會弄紅前端。現在 `mock.reply-to.test.ts` 會去讀 `server/ocserverd/wire.go` 那一
-行，兩個數字不一致就紅 —— 要改長度，兩份一起改。
+⚠️ **離線預覽的 mock 也要切**：`frontend/src/api/mock.ts` 用的是
+`sharedValues.generated.ts` 的 `REPLY_QUOTE_MAX_CHARS`，由 `bin/gen-shared-values`
+從 Go 的 `chatReplyQuoteMaxChars` 產生 —— 改長度只改 Go，再跑產生器；
+`make drift-shared-values` 會抓沒重產的檔案。兩邊測試都寫死 60/61，所以改了值兩邊都會紅。
 
 **引用內容只從 wire 來，「看原訊息」是點下去才撈 —— 兩者都不准在 render 或
 effect 裡發請求。** 引用列畫的是 server 這次隨訊息一起送來的 `reply_to_chat`，

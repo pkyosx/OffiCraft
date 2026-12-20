@@ -57,6 +57,7 @@ func sampleSharedValues() sharedValuesDocument {
 		ImageCaps:            sharedImageCaps{AvatarBytes: 11, AvatarValueLen: 12, NavIconBytes: 13, NavIconValueLen: 14, BackgroundBytes: 15, BackgroundValueLen: 16},
 		NavIconKeys:          []string{"office", "guide"},
 		ReplyExcerptMaxChars: 7,
+		ReplyQuoteMaxChars:   8,
 	}
 }
 
@@ -65,6 +66,7 @@ func TestRenderSharedValuesTS(t *testing.T) {
 	for _, want := range []string{
 		"export const NAV_ICON_KEYS = [\n  \"office\",\n  \"guide\",\n] as const;\n",
 		"export const REPLY_EXCERPT_MAX_CHARS = 7;\n",
+		"export const REPLY_QUOTE_MAX_CHARS = 8;\n",
 		"export const MAX_AVATAR_BYTES = 11;\n",
 		"export const MAX_AVATAR_VALUE_LEN = 12;\n",
 		"export const MAX_NAV_ICON_BYTES = 13;\n",
@@ -119,6 +121,9 @@ func TestRenderSharedValues(t *testing.T) {
 		}
 		if !strings.Contains(string(out.JSON), "\"reply_excerpt_max_chars\": 7") {
 			t.Fatalf("shared-values JSON lacks the reply excerpt cap:\n%s", out.JSON)
+		}
+		if !strings.Contains(string(out.JSON), "\"reply_quote_max_chars\": 8") {
+			t.Fatalf("shared-values JSON lacks the reply quote cap:\n%s", out.JSON)
 		}
 	})
 

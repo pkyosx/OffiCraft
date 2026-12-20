@@ -28,7 +28,6 @@ import { SettingsPage } from "./SettingsPage";
 import { __resetMock, mockApi } from "../api/mock";
 import {
   DOC_CAP_CHARS_DEFAULTS,
-  DOC_CAP_CHARS_MIN,
   capForKind,
 } from "../api/docCap";
 
@@ -208,9 +207,26 @@ describe("T-ae38 / T-30f1 — one knob per capped document, each writing its own
 
     // CONTROL, so the pass above is not just "this row never validates":
     // under the SHARED floor is still refused locally and writes nothing.
-    fireEvent.change(input, { target: { value: String(DOC_CAP_CHARS_MIN - 1) } });
+    fireEvent.change(input, { target: { value: "99" } });
     fireEvent.blur(input);
     expect((await mockApi.getServerSettings()).docCapCharsDuty).toBe(999);
+  });
+
+  it("the range is 100..250000 inclusive — both ends written out, not read from the generated bounds", async () => {
+    // 99/100 and 250000/250001 are literals on purpose: a test that computed
+    // them from DOC_CAP_CHARS_MIN / DOC_CAP_CHARS_MAX would move with the
+    // generated value and could never notice the server's range changing.
+    const utils = await openParamsPage();
+    const input = utils.getByLabelText(s.docCapDuty);
+    const set = async (value: string) => {
+      fireEvent.change(input, { target: { value } });
+      fireEvent.blur(input);
+      return (await mockApi.getServerSettings()).docCapCharsDuty;
+    };
+    expect(await set("100")).toBe(100);
+    expect(await set("99")).toBe(100);
+    expect(await set("250000")).toBe(250000);
+    expect(await set("250001")).toBe(250000);
   });
 
   it("the Insight row takes 1200 too — the floor is shared, not per-row", async () => {
@@ -226,7 +242,7 @@ describe("T-ae38 / T-30f1 — one knob per capped document, each writing its own
     expect((await mockApi.getServerSettings()).docCapCharsInsight).toBe(1200);
 
     // CONTROL: the shared floor is a real floor, not an absent one.
-    fireEvent.change(input, { target: { value: String(DOC_CAP_CHARS_MIN - 1) } });
+    fireEvent.change(input, { target: { value: "99" } });
     fireEvent.blur(input);
     expect((await mockApi.getServerSettings()).docCapCharsInsight).toBe(1200);
   });

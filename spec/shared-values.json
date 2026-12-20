@@ -128,5 +128,6 @@
     "monitor",
     "guide"
   ],
-  "reply_excerpt_max_chars": 1000
+  "reply_excerpt_max_chars": 1000,
+  "reply_quote_max_chars": 60
 }
