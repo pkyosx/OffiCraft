@@ -6169,7 +6169,7 @@ fi
 # above does NOT catch it, because a pid has no socket. There is also no longer
 # any mechanical ban on `pkill` in run.sh / lib/carrier.sh / actors/live.sh — the
 # shape that took the live ocserverd down on 2026-08-11 — only root AGENTS.md
-# §13 in prose.
+# "Process safety" in prose.
 SG_OWNED="$SG_DIR/lib/ownedkill.sh"
 SG_LIVE="$SG_DIR/actors/live.sh"
 SG24="$SHIMDIR/sg24"; rm -rf "$SG24"; mkdir -p "$SG24/bin"

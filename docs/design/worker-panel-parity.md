@@ -258,7 +258,7 @@ CT 護欄因此改成量**四種形狀**，五顆那個最寬的 case 原封不�
 `t.lifecycle.action.spawn`＝「喚醒」。**兩個面板同一個葉子**，主題包換詞只換一次。
 
 🔴 **當時 REST 路徑一個字都沒動**：是 `POST /api/outsource-workers/{id}/restart`
-（凍結 wire，§13），`api.restartWorker` 也維持原名。只有 panel 的 prop 從
+（凍結 wire，根目錄 `AGENTS.md` 的 spec-first 規則），`api.restartWorker` 也維持原名。只有 panel 的 prop 從
 `onRestart` 改成 `onWake`——那是顯示層的名字，不是契約。
 ⚠️ **T-197 之後那句話不再成立**：worker 專屬的那條路由連同其他六條一起收掉了，喚醒打的是
 `POST /api/members/{member_id}/activate`（member handler 看 `kind == outsource` 分流進

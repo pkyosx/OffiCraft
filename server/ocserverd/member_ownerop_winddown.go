@@ -82,7 +82,7 @@ func memberHasStateToFlushGiven(m Member, live liveSession) bool {
 	return ownerOpHandoverPlanFor(m, live) == ownerOpPlanWindDown
 }
 
-// Server half of a CROSS-LAYER contract (root AGENTS.md §9c): maybeRecycle in
+// Server half of a CROSS-LAYER contract: maybeRecycle in
 // cli/ocagent/listen_hooks.go first checks `desired_state == online`. A refocus
 // stamp on a desired-offline member reaches nobody and is stranded — activate does
 // not clear it, so the next wake can be robust-stopped on an expired epoch. Every

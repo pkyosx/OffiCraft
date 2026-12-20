@@ -1,7 +1,7 @@
 package main
 
-// Hand-rolled on the standard library ON PURPOSE (root AGENTS.md, Lazy ladder
-// rung 5/6).
+// Hand-rolled on the standard library ON PURPOSE (docs/dev/development-rules.md,
+// "Dependencies").
 //
 // HMAC-SHA1, 6 digits, 30-second step is an interop constraint, not a choice:
 // mainstream authenticators default to exactly that triple and several ignore

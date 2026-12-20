@@ -440,7 +440,7 @@ def test_list_is_light_detail_is_full(client, owner_token, executor):
 
 def test_creator_id_is_caller_sub_and_rides_list_and_get(
         client, owner_token, executor):
-    """creator_id is stamped from the verified token sub (§14 — never a request
+    """creator_id is stamped from the verified token sub (root AGENTS.md rule 4 — never a request
     parameter) and rides both the light list (list_tasks) and the full DTO
     (get_task)."""
     task = _create_task(client, executor, title="who made me")["task"]

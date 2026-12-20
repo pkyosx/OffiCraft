@@ -488,7 +488,7 @@ var authzOutsideRouteTable = map[string]string{
 		"one caller that runs login checks, disk measurements and log rotation (spec AgentTelemetryReceiptDTO). A reply " +
 		"field, not access: the route's floor still admits every caller it admitted.",
 
-	// ── self-ops: identity from the token, never a parameter (AGENTS.md §14) ──
+	// ── self-ops: identity from the token, never a parameter (AGENTS.md rule 4) ─
 	"api_members.go :: HandleGetMemberApiMembersMemberIdGet :: memberId == currentActor(r)": "" +
 		"self-read fold: an outsource worker's recycle/wind-down hook refetches ITS OWN " +
 		"row and must see desired_state/refocus_since. Strictly self-scoped — any OTHER " +
@@ -563,7 +563,7 @@ var authzOutsideRouteTable = map[string]string{
 
 	// ── chat ─────────────────────────────────────────────────────────────────
 	"api_chat.go :: HandlePostChatApiChatPost :: currentActor(r) != wireOwnerID": "" +
-		"the sender is taken from the verified token, never from the body (§14); this " +
+		"the sender is taken from the verified token, never from the body (root AGENTS.md rule 4); this " +
 		"compares the resolved actor to the owner's wire id to pick the sender label.",
 	"api_webhooks.go :: judgeWebhookGate :: e.MemberID == wireOwnerID": "" +
 		"the unauthenticated /in seam explicitly refuses an endpoint addressed to the " +
@@ -1032,13 +1032,13 @@ var machineFloorWriteRulings = map[string]machineFloorRuling{
 	"POST /api/self/stopped":  selfOpRuling,
 	"POST /api/self/refocus":  selfOpRuling,
 	"POST /api/chat": {
-		Ruling: "M1 wire freeze · root AGENTS.md §14",
+		Ruling: "M1 wire freeze · root AGENTS.md rule 4",
 		Why: "talking is what every principal in the office does; the SENDER is taken " +
 			"from the verified token and can never be forged via the body, so the floor " +
 			"grants 'speak as yourself', not 'speak as anyone'.",
 	},
 	"POST /api/chat/mark-read": {
-		Ruling: "M1 wire freeze · root AGENTS.md §14",
+		Ruling: "M1 wire freeze · root AGENTS.md rule 4",
 		Why: "a read receipt for the CALLER's own reader id (from the token). Floor-level " +
 			"by the same argument as POST /api/chat.",
 	},
@@ -1048,7 +1048,7 @@ var machineFloorWriteRulings = map[string]machineFloorRuling{
 			"referenced by a chat/reply-card the caller is entitled to post.",
 	},
 	"POST /api/reply-cards": {
-		Ruling: "M1 wire freeze · root AGENTS.md §14",
+		Ruling: "M1 wire freeze · root AGENTS.md rule 4",
 		Why: "agents OPEN cards, the owner answers them (the answer faces are " +
 			"admin_agent since T-6020). Opening is the low-privilege half by design.",
 	},
@@ -1076,7 +1076,7 @@ var machineFloorWriteRulings = map[string]machineFloorRuling{
 }
 
 var selfOpRuling = machineFloorRuling{
-	Ruling: "root AGENTS.md §14 · owner 2026-07-10",
+	Ruling: "root AGENTS.md rule 4 · owner 2026-07-10",
 	Why: "self-ops carry NO identity parameter — the server reads the caller from the " +
 		"token, so the route can only ever affect the caller itself. Wardens rank at " +
 		"the machine floor and must be able to report their own presence.",
