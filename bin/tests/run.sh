@@ -323,7 +323,7 @@ fi
 # ── harness process hygiene (T-1a54) ────────────────────────────────────────
 # Pins run_bounded.py: the ceiling that stops a busy-loop mutant from running
 # forever, and the group-reap that stops anything a guard spawned from leaking
-# as an orphan (the seth-m5 46h core-burn).
+# as an orphan (the host-m5 46h core-burn).
 PROCHYGIENE="$HERE/proc-hygiene-guard.sh"
 echo
 if [[ -f "$PROCHYGIENE" ]]; then

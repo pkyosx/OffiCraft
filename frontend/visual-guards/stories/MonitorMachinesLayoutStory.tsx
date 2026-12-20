@@ -148,8 +148,8 @@ const rows: Record<MachinesLayoutState, { machine: MachineView; hw: MonMachineVi
   // A remote machine named the way machines are actually named: a short host
   // name and a full-length 12-hex id.
   named: {
-    machine: { ...machine, machineId: "m-11b2e651011e", displayName: "eva-m5", isSelf: false },
-    hw: { ...hardware, machine: "m-11b2e651011e", displayName: "eva-m5" },
+    machine: { ...machine, machineId: "m-11b2e651011e", displayName: "lab-m5", isSelf: false },
+    hw: { ...hardware, machine: "m-11b2e651011e", displayName: "lab-m5" },
   },
   // A name longer than 機器's cap: it wraps inside the column.
   long: {

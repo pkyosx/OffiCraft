@@ -1439,7 +1439,7 @@ unset SHIM_ALLOW_TEARDOWN SHIM_TEARDOWN_LOG TEST_HOME E1DD_ISO E1DD_YES
 # full-reset suites may only run canonical on one machine. The pins are read from
 # each script, and the guard function is run alone; the scripts never are.
 m1_preflight() { # m1_preflight SCRIPT UUID HOSTNAME
-  local pins; pins="$(grep -E '^SETH_M1_[A-Z_0-9]+_SHA256=' "$HERE/../$1.sh")"
+  local pins; pins="$(grep -E '^HOST_M1_[A-Z_0-9]+_SHA256=' "$HERE/../$1.sh")"
   TEST_HOME="$H_CLEAN" SHIM_HW_UUID="$2" SHIM_LOCALHOSTNAME="$3" \
     SHIM_WARDEN=0 SHIM_LISTEN_PORTS="" SHIM_SESSIONS="" OC_CLAUDE_BIN="$H_CLEAN/bin/ocserver" run_snippet "$pins"'
     OC_NS=""; HOME_DIR="$HOME"; JOEY_INFRA_DIR="$HOME"

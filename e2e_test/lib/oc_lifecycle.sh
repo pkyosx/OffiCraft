@@ -616,7 +616,7 @@ oc_sha256() {
 # containment + prod-port refusal + ambient OC_* strip + claude-resolvability
 # detect/warn. Runs the exact guard sequence; the caller wraps it with
 # stage/pass_stage.
-#   reads: SETH_M1_HW_UUID_SHA256, SETH_M1_LOCALHOSTNAME_SHA256,
+#   reads: HOST_M1_HW_UUID_SHA256, HOST_M1_LOCALHOSTNAME_SHA256,
 #          JOEY_INFRA_DIR, OC_ROOT, SERVER_ROOT, SINGLE_PROD_PORTS, HOME_DIR, OC_CLAUDE_BIN(env).
 #   mutates env: unsets ambient OC_ID/OC_TOKEN/OC_BASE/OC_SESSION; sets CLAUDE_BIN.
 oc_preflight_guards() {
@@ -628,9 +628,9 @@ oc_preflight_guards() {
   # 0a. TRIPLE machine whitelist — CANONICAL MODE ONLY. A namespace-isolated run
   #     (OC_NS set) installs under ~/.officraft-<ns> with suffixed labels/port/
   #     socket and touches nothing canonical, so it is safe on ANY host and the
-  #     seth-m1 hardware pin does not apply. In CANONICAL mode the whitelist still
+  #     host-m1 hardware pin does not apply. In CANONICAL mode the whitelist still
   #     stands: ALL three must pass, else die. Whitelist (not blacklist): a generic
-  #     "not seth-m5" would wrongly admit eva-m5 (a live warden-fleet node, not
+  #     "not host-m5" would wrongly admit lab-m5 (a live warden-fleet node, not
   #     clean). Primary anchor = immutable hardware UUID.
   if [[ -z "${OC_NS:-}" ]]; then
     HW_UUID="$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
@@ -638,16 +638,16 @@ oc_preflight_guards() {
       || die "MACHINE WHITELIST FAIL (primary anchor): could not read a hardware UUID — refusing to full-reset an unidentified machine (canonical mode)."
     HW_UUID_SHA256="$(oc_sha256 "$HW_UUID")" \
       || die "MACHINE WHITELIST FAIL (primary anchor): could not hash the hardware UUID — refusing to full-reset an unidentified machine (canonical mode)."
-    [[ "$HW_UUID_SHA256" == "$SETH_M1_HW_UUID_SHA256" ]] \
-      || die "MACHINE WHITELIST FAIL (primary anchor): hardware UUID sha256 '$HW_UUID_SHA256' != pinned seth-m1 '$SETH_M1_HW_UUID_SHA256' — refusing to full-reset a non-whitelisted machine (canonical mode). Drop OC_E2E_ALLOW_CANONICAL to run namespace-isolated on any host."
+    [[ "$HW_UUID_SHA256" == "$HOST_M1_HW_UUID_SHA256" ]] \
+      || die "MACHINE WHITELIST FAIL (primary anchor): hardware UUID sha256 '$HW_UUID_SHA256' != pinned host-m1 '$HOST_M1_HW_UUID_SHA256' — refusing to full-reset a non-whitelisted machine (canonical mode). Drop OC_E2E_ALLOW_CANONICAL to run namespace-isolated on any host."
     LOCAL_HOSTNAME="$(scutil --get LocalHostName 2>/dev/null || echo '')"
     LOCAL_HOSTNAME_SHA256="$(oc_sha256 "$LOCAL_HOSTNAME")" \
       || die "MACHINE WHITELIST FAIL: could not hash LocalHostName '$LOCAL_HOSTNAME'."
-    [[ "$LOCAL_HOSTNAME_SHA256" == "$SETH_M1_LOCALHOSTNAME_SHA256" ]] \
-      || die "MACHINE WHITELIST FAIL: LocalHostName '$LOCAL_HOSTNAME' (sha256 '$LOCAL_HOSTNAME_SHA256') != pinned '$SETH_M1_LOCALHOSTNAME_SHA256'."
+    [[ "$LOCAL_HOSTNAME_SHA256" == "$HOST_M1_LOCALHOSTNAME_SHA256" ]] \
+      || die "MACHINE WHITELIST FAIL: LocalHostName '$LOCAL_HOSTNAME' (sha256 '$LOCAL_HOSTNAME_SHA256') != pinned '$HOST_M1_LOCALHOSTNAME_SHA256'."
     [[ -d "$JOEY_INFRA_DIR" ]] \
-      || die "MACHINE WHITELIST FAIL: joey fleet-infra dir absent ($JOEY_INFRA_DIR) — not seth-m1."
-    log "machine whitelist OK (canonical mode): HW_UUID + LocalHostName + joey-infra all match seth-m1"
+      || die "MACHINE WHITELIST FAIL: joey fleet-infra dir absent ($JOEY_INFRA_DIR) — not host-m1."
+    log "machine whitelist OK (canonical mode): HW_UUID + LocalHostName + joey-infra all match host-m1"
   else
     log "machine whitelist SKIPPED: namespace-isolated run (ns=$OC_NS) is host-agnostic (installs under $OC_ROOT, never touches canonical)"
   fi
@@ -731,7 +731,7 @@ oc_preflight_guards() {
 # symmetric, which is the whole argument for the redundancy:
 #
 #   • IDENTITY (below): "is this machine one of the known production boxes?"
-#     Anchored on the immutable hardware UUID. A BLACKLIST, unlike the seth-m1
+#     Anchored on the immutable hardware UUID. A BLACKLIST, unlike the host-m1
 #     whitelist in oc_preflight_guards 0a — this suite is specified to run on a
 #     throwaway VM, so it cannot demand one specific machine. Known weakness of
 #     any blacklist: a production host nobody added to the list is NOT covered.
@@ -757,7 +757,7 @@ oc_preflight_guards() {
 #   oc_sha256 "$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
 # and add the same digest to tests_guard, which pins every entry.
 OC_PROD_HOST_HW_UUID_SHA256S=(
-  "579535131bad0cc2caab547e64bb7e8d97ab9ff9da6e3c318406a5c44f1b2ed9"   # seth-m5
+  "579535131bad0cc2caab547e64bb7e8d97ab9ff9da6e3c318406a5c44f1b2ed9"   # host-m5
 )
 
 # An ssh non-login shell does not get Homebrew's bin dir, so `tmux` (and `curl`)
@@ -970,7 +970,7 @@ oc_prod_host_guard() {
 #
 # Deliberately NOT reused: oc_preflight_guards(). Three of its clauses transplant
 # cleanly and are inlined below; two cannot and are excluded on purpose —
-#   • 0a TRIPLE MACHINE WHITELIST pins the run to seth-m1 via hardware UUID. This
+#   • 0a TRIPLE MACHINE WHITELIST pins the run to host-m1 via hardware UUID. This
 #     suite is specified to run on a throwaway VM, and the whitelist's third
 #     anchor requires a vibe-clicking fleet to be PRESENT — the exact opposite of
 #     this script's stated precondition. (The pinned variables are also undefined

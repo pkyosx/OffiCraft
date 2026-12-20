@@ -19,7 +19,7 @@ import "../../src/components/monitor.css";
 
 /** A realistic warden machine id — no whitespace, no break opportunity. The
  * machine row no longer prints it; the sessions table's member cell does. */
-export const LONG_MACHINE_ID = "m-eva-m5-warden-c20ccd2eaed4f663f3c5de9a41625ab02770";
+export const LONG_MACHINE_ID = "m-lab-m5-warden-c20ccd2eaed4f663f3c5de9a41625ab02770";
 /** A model name of the kind the sessions table prints verbatim. */
 export const LONG_MODEL = "claude-opus-4-8-20260715-preview-extended-thinking-256k";
 /** A session/transcript id — printed as BARE TEXT in a cell, no wrapper span. */
@@ -43,7 +43,7 @@ export function MonitorTableLongTokenStory() {
             <tr>
               <td className="mon-table__left" data-label="機器">
                 <div className="mon-machine-name">
-                  <span className="mon-table__strong">eva-m5</span>
+                  <span className="mon-table__strong">lab-m5</span>
                 </div>
               </td>
               <td className="mon-table__left" data-label="狀態">

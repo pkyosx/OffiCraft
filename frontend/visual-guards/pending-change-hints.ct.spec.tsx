@@ -144,12 +144,12 @@ async function expectNoOverflow(page: Page, width: number, prefix: string) {
  * said the wrong thing」 both impossible to pass as success. */
 async function expectLit(cmp: Locator, prefix: string) {
   // the values themselves really are on screen…
-  await expect(cmp.getByTestId(`${prefix}-machine`)).toContainText("eva-m5");
+  await expect(cmp.getByTestId(`${prefix}-machine`)).toContainText("lab-m5");
   await expect(cmp.getByTestId(`${prefix}-model-value`)).toContainText("claude-sonnet-4-7");
   // …and each hint carries the wording its cell is supposed to use: a machine
   // is a PLACE (要換到), the other three are VALUES (要換成).
   await expect(cmp.getByTestId(`${prefix}-machine-pending`)).toContainText("要換到");
-  await expect(cmp.getByTestId(`${prefix}-machine-pending`)).toContainText("seth-m1");
+  await expect(cmp.getByTestId(`${prefix}-machine-pending`)).toContainText("host-m1");
   await expect(cmp.getByTestId(`${prefix}-model-pending`)).toContainText("要換成");
   await expect(cmp.getByTestId(`${prefix}-model-pending`)).toContainText("claude-opus-4-8");
   await expect(cmp.getByTestId(`${prefix}-runtime-pending`)).toContainText("要換成");
@@ -240,7 +240,7 @@ test("nothing pending ⇒ not one hint node is rendered", async ({ mount, page }
   const cmp = await mount(<PendingChangeNoneStory />);
   // Positive control for THIS arm: the panel really did render — otherwise
   // "zero hints" would be satisfied by an empty page.
-  await expect(cmp.getByTestId("mp-machine")).toContainText("eva-m5");
+  await expect(cmp.getByTestId("mp-machine")).toContainText("lab-m5");
   await expect(cmp.locator("div.mp-field__hint")).toHaveCount(0);
   for (const { cell } of CELLS) {
     await expect(cmp.getByTestId(`mp-${cell}-pending`)).toHaveCount(0);

@@ -141,7 +141,7 @@ export function IdentityActivityStory({
   const activity = longWaits ? { ...base, waits: [...base.waits, ...LONG_WAITS] } : base;
   const warned = (m: Member): Member =>
     warning
-      ? { ...m, runtimeLoginWarnings: [{ machineId: "mc-1", machineName: "eva-mbp", runtime: "claude", pending: false }] }
+      ? { ...m, runtimeLoginWarnings: [{ machineId: "mc-1", machineName: "lab-mbp", runtime: "claude", pending: false }] }
       : m;
   const member = warned(mkMember("m-long", LONG_NAME, activity, 120));
   const variants = [

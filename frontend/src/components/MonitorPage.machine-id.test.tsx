@@ -62,14 +62,14 @@ describe("MonitorPage machine id", () => {
     listMembers.mockResolvedValue([]);
     listMachines.mockResolvedValue([
       machine("m-0e7034bd5140", "Eva"),
-      machine("m-6e332737fc31", "Seth-M1"),
+      machine("m-6e332737fc31", "Host-M1"),
     ]);
   });
 
   it("the row carries no id pill: the 機器 cell is the online dot and the name", async () => {
     renderMonitor();
     const names = await screen.findAllByTestId("mon-machine-menu");
-    expect(names.map((n) => n.closest("td")!.textContent)).toEqual(["Eva", "Seth-M1"]);
+    expect(names.map((n) => n.closest("td")!.textContent)).toEqual(["Eva", "Host-M1"]);
     expect(screen.queryByTestId("mon-machine-id")).toBeNull();
     expect(document.querySelector(".mon-machine-id")).toBeNull();
     expect(screen.queryByText("m-0e7034bd5140")).toBeNull();
@@ -79,7 +79,7 @@ describe("MonitorPage machine id", () => {
     renderMonitor();
     fireEvent.click(await machineAction("mon-detail-btn", 1));
     const dialog = screen.getByRole("dialog", { name: "機器詳情" });
-    expect(within(dialog).getByTestId("mon-machine-detail-name").textContent).toBe("Seth-M1");
+    expect(within(dialog).getByTestId("mon-machine-detail-name").textContent).toBe("Host-M1");
     expect(within(dialog).getByTestId("mon-machine-detail-id").textContent).toBe("m-6e332737fc31");
   });
 
@@ -108,16 +108,16 @@ describe("MonitorPage machine online dot", () => {
     listMembers.mockResolvedValue([]);
     listMachines.mockResolvedValue([
       machine("m-0e7034bd5140", "Eva", true),
-      machine("m-6e332737fc31", "Seth-M1", false),
+      machine("m-6e332737fc31", "Host-M1", false),
     ]);
   });
 
   it("shows the dot alone in the 機器 cell, with its state as the dot's accessible name", async () => {
     renderMonitor();
     const cells = await machineCells();
-    expect(Object.keys(cells)).toEqual(["Eva", "Seth-M1"]);
+    expect(Object.keys(cells)).toEqual(["Eva", "Host-M1"]);
     // The cell's visible text is the name alone; the state word is gone.
-    expect(Object.values(cells).map((td) => td.textContent)).toEqual(["Eva", "Seth-M1"]);
+    expect(Object.values(cells).map((td) => td.textContent)).toEqual(["Eva", "Host-M1"]);
     expect(screen.getAllByRole("img", { name: /^(線上|離線)$/ }).map((el) => el.getAttribute("aria-label"))).toEqual([
       "線上",
       "離線",

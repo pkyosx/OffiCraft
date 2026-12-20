@@ -4,7 +4,7 @@
 #
 # The mutation-testing guards spawn scripts-under-test; a mutant that busy-loops
 # must be bounded and its WHOLE subtree reaped, or it leaks as an orphan — the
-# seth-m5 core-burn (a mutant busy-loop ran ~46h after its worker died). These
+# host-m5 core-burn (a mutant busy-loop ran ~46h after its worker died). These
 # tests pin run_bounded's four load-bearing properties WITHOUT letting a
 # busy-loop outlive the test: every busy-loop below is spawned under run_bounded
 # (or explicitly killed), and the suite reaps any straggler it recorded on exit.

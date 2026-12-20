@@ -2530,7 +2530,7 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		warden := apiTestAgentToken(t, api, "m-server-self", "m-server-self")
 		apiJSON(t, h, "POST", "/api/monitoring/telemetry", warden,
-			`{"runtime":"claude","account":"eva-m5-claude","account_label":"eva@example.com","cost":3.5,`+
+			`{"runtime":"claude","account":"lab-m5-claude","account_label":"eva@example.com","cost":3.5,`+
 				`"rate_limits":{"five_hour":{"used_pct":10,"resets_at":`+strconv.FormatInt(time.Now().Unix()+3600, 10)+`}}}`)
 
 		status, data := apiJSON(t, h, "GET", "/api/monitoring", owner, "")
@@ -2547,7 +2547,7 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 			t.Fatalf("accounts[0].five_hour: want the reported window, got %v", account["five_hour"])
 		}
 		apiWantBody(t, account, map[string]any{
-			"account":       "eva-m5-claude",
+			"account":       "lab-m5-claude",
 			"account_label": "eva@example.com",
 			"display_name":  "eva@example.com",
 			"machine":       "m-server-self",
@@ -2569,7 +2569,7 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 		api, h, _, owner := newAPITestServer(t)
 		warden := apiTestAgentToken(t, api, "m-server-self", "m-server-self")
 		apiJSON(t, h, "POST", "/api/monitoring/telemetry", warden,
-			`{"runtime":"claude","account":"eva-m5-claude","tokens":{"input":1}}`)
+			`{"runtime":"claude","account":"lab-m5-claude","tokens":{"input":1}}`)
 
 		status, data := apiJSON(t, h, "GET", "/api/monitoring", owner, "")
 		if status != 200 {
@@ -2579,8 +2579,8 @@ func TestHandleGetMonitoringApiMonitoringGet(t *testing.T) {
 			"sessions": data["sessions"],
 			"machines": data["machines"],
 			"accounts": []any{map[string]any{
-				"account":       "eva-m5-claude",
-				"display_name":  "eva-m5-claude",
+				"account":       "lab-m5-claude",
+				"display_name":  "lab-m5-claude",
 				"machine":       "m-server-self",
 				"cost":          nil,
 				"five_hour":     nil,

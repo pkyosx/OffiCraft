@@ -40,8 +40,8 @@ function mkMember(over: Partial<Member> = {}): Member {
     model: "opus",
     effort: "medium",
     kind: "staff",
-    desiredMachineId: "seth-m5",
-    machine: "seth-m5",
+    desiredMachineId: "host-m5",
+    machine: "host-m5",
     account: "eva-claude",
     contextPct: null,
     estimatedCost: null,
@@ -98,7 +98,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
 
     // No stale residual leaks: neither the desired/observed machine id nor the
     // banked session account is rendered.
-    expect(within(cell).queryByText("seth-m5")).toBeNull();
+    expect(within(cell).queryByText("host-m5")).toBeNull();
     expect(within(cell).queryByText("eva-claude")).toBeNull();
     // Both values read the honest dash.
     expect(machineAndAccount(cell)).toEqual([dash, dash]);
@@ -110,7 +110,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     );
     const cell = await waitFor(() => runtimeIdentityCell(container));
 
-    expect(within(cell).queryByText("seth-m5")).toBeNull();
+    expect(within(cell).queryByText("host-m5")).toBeNull();
     expect(within(cell).queryByText("eva-claude")).toBeNull();
     expect(machineAndAccount(cell)).toEqual([dash, dash]);
   });
@@ -121,9 +121,9 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     );
     const cell = await waitFor(() => runtimeIdentityCell(container));
 
-    expect(within(cell).getByText("seth-m5")).toBeTruthy();
+    expect(within(cell).getByText("host-m5")).toBeTruthy();
     expect(within(cell).queryByText("eva-claude")).toBeNull();
-    expect(machineAndAccount(cell)).toEqual(["seth-m5", dash]);
+    expect(machineAndAccount(cell)).toEqual(["host-m5", dash]);
   });
 
   it("under runtime login warnings, the presence line carries one exclamation whose hover hint lists each pair on its own line", async () => {
@@ -132,7 +132,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
         status: "online",
         lifecycle: "online",
         runtimeLoginWarnings: [
-          { machineId: "seth-m5", machineName: "seth-m5", runtime: "claude", pending: false },
+          { machineId: "host-m5", machineName: "host-m5", runtime: "claude", pending: false },
           { machineId: "m-b", machineName: "Studio B", runtime: "codex", pending: true },
         ],
       })
@@ -148,7 +148,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     expect(
       Array.from(screen.getByRole("tooltip").children).map((line) => line.textContent),
     ).toEqual([
-      "seth-m5 未登入 Claude",
+      "host-m5 未登入 Claude",
       "Studio B 未登入 Codex",
       "可到「監控」頁的機器資訊，在 Claude 欄按版本號 →「登入」",
       "可到「監控」頁的機器資訊，在 Codex 欄按版本號 →「登入」",
@@ -448,7 +448,7 @@ describe("MemberDetailPanel · presence-gated machine + account", () => {
     );
     const cell = await waitFor(() => runtimeIdentityCell(container));
 
-    expect(within(cell).getByText("seth-m5")).toBeTruthy();
+    expect(within(cell).getByText("host-m5")).toBeTruthy();
     expect(within(cell).getByText("eva-claude")).toBeTruthy();
   });
 

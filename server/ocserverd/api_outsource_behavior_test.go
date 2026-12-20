@@ -782,7 +782,7 @@ func TestRelocateAssignedWorker_X46(t *testing.T) {
 	}
 
 	// NOTHING ever drains that machine's command FIFO — which is what the field
-	// evidence on eva-m5 showed: the warden logs a receipt line for every frame it
+	// evidence on lab-m5 showed: the warden logs a receipt line for every frame it
 	// reads (cli/ocwarden/transport.go, logged BEFORE dispatch precisely so
 	// delivery is provable from the warden log alone), and X-46's id appears zero
 	// times there while other workers on the same machine appear repeatedly. So the

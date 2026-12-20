@@ -108,7 +108,7 @@ for (const width of WIDTHS) {
     await expect(transition).toBeVisible({ timeout: 10_000 });
     // Positive control: the block really is carrying BOTH values, so a layout that
     // passes by rendering nothing cannot pass this guard.
-    await expect(cmp.getByTestId("mp-machine")).toContainText("eva-m5");
+    await expect(cmp.getByTestId("mp-machine")).toContainText("lab-m5");
     await expect(transition).toContainText("要換到");
 
     const block = page

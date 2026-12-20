@@ -978,7 +978,7 @@ export const en: Dict = {
       resumeReport: "Resume report · what's next and what's in hand",
       degraded: "Degraded · circuit breaker tripped",
     },
-    // Follows the machine name: "seth-m1 signed out of Claude".
+    // Follows the machine name: "host-m1 signed out of Claude".
     loginWarning: {
       claude: "signed out of Claude",
       codex: "signed out of Codex",

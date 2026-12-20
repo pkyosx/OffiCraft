@@ -42,7 +42,7 @@ const acct = (account: string, limitReached: MonAccountView["limitReached"]): Mo
   account,
   accountLabel: null,
   displayName: account,
-  machine: "seth-m5",
+  machine: "host-m5",
   cost: null,
   fiveHour: null,
   sevenDay: null,

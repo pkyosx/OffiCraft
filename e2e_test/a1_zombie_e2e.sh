@@ -40,12 +40,12 @@
 #     server on THIS machine and reinstalls it from zero. It is NOT the isolated
 #     Playwright suite (:8791). It refuses to run without OC_A1_ZOMBIE_YES=1.
 #
-# ⚠️  seth-m1 ONLY (kyle route A). Hard-pinned via the PHASE 0 TRIPLE hardware
+# ⚠️  host-m1 ONLY (kyle route A). Hard-pinned via the PHASE 0 TRIPLE hardware
 #     whitelist in oc_preflight_guards (hardware UUID primary anchor AND
 #     LocalHostName AND joey fleet-infra dir). On any other machine it dies in
 #     PHASE 0, before a single destructive action.
 #
-# ⚠️  CANONICAL serve port, NO --namespace. Isolation from prod = "seth-m1 (no
+# ⚠️  CANONICAL serve port, NO --namespace. Isolation from prod = "host-m1 (no
 #     prod) + canonical serve port + machine/state whitelist", NOT a namespace.
 #
 # TEARDOWN + KILL SAFETY (fleet zero-touch — the A1 guardrail bedrock):
@@ -113,11 +113,11 @@ ZOMBIE_REKILL_LEFT=0                             # runtime counter (set in PHASE
 # clean START (tick N+2). ~30s/tick → 3-4 ticks of headroom.
 TAKEOVER_TIMEOUT="${TAKEOVER_TIMEOUT:-200}"
 
-# ── PINNED isolation values (PHASE 0 triple whitelist — seth-m1, kyle route A) ──
-# Primary anchor: immutable hardware UUID. Literal value captured on seth-m1;
+# ── PINNED isolation values (PHASE 0 triple whitelist — host-m1, kyle route A) ──
+# Primary anchor: immutable hardware UUID. Literal value captured on host-m1;
 # do NOT parameterize — it IS the lock. (Identical to single_machine_e2e.sh.)
-SETH_M1_HW_UUID_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
-SETH_M1_LOCALHOSTNAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"   # soft anchor (防呆)
+HOST_M1_HW_UUID_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
+HOST_M1_LOCALHOSTNAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"   # soft anchor (防呆)
 JOEY_INFRA_DIR="$HOME/.vibe-clicking/agents/joey"          # soft anchor (fleet infra present)
 
 # EXACT launchd labels (server + warden). EXACT-label kill only.
@@ -317,7 +317,7 @@ poll_presence_offline_stable() {
 # ===========================================================================
 # PHASE 0 — PREFLIGHT ISOLATION GUARDS (die on any failure, BEFORE any teardown)
 # ===========================================================================
-stage "0. preflight isolation guards (seth-m1 triple whitelist + state + prod ports + env strip)"
+stage "0. preflight isolation guards (host-m1 triple whitelist + state + prod ports + env strip)"
 # Reuses the shared bring-up guard block (triple hardware whitelist + existing-
 # state whitelist + SERVER_ROOT containment + prod-port hard refusal + ambient
 # OC_* strip + claude-resolvability). Dies before any destructive action.

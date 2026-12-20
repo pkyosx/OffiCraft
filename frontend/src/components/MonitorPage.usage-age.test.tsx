@@ -62,8 +62,8 @@ const nowSecs = () => Date.now() / 1000;
 const staleAcct = (ageSecs: number, overheated: boolean): MonAccountView => ({
   account: "codex:seth",
   accountLabel: null,
-  displayName: "seth-m5-codex",
-  machine: "seth-m5",
+  displayName: "host-m5-codex",
+  machine: "host-m5",
   cost: null,
   limitReached: null,
   fiveHour: null,

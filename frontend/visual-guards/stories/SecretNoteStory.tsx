@@ -19,7 +19,7 @@ export function SecretNoteStory() {
       const { mockApi, __resetMock } = await import("../../src/api/mock");
       __resetMock();
       await mockApi.createSecret({ name: "Staging DB", value: "fake", note: LONG_NOTE });
-      await mockApi.createSecret({ name: "SETH_M5_SSH_PASSPHRASE_FOR_THE_STAGING_BASTION_HOST", value: "fake", note: "" });
+      await mockApi.createSecret({ name: "HOST_M5_SSH_PASSPHRASE_FOR_THE_STAGING_BASTION_HOST", value: "fake", note: "" });
       setReady(true);
     })();
   }, []);

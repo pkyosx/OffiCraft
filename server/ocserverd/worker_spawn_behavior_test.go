@@ -1414,7 +1414,7 @@ func TestReconcileWorkerLiveness_WakeTimeoutLeavesDurableReceipt(t *testing.T) {
 // true on exactly that — so neither its bool nor a frame count can tell these
 // apart. The hub's own FIFO depth can.
 //
-// The two subtests are a matched pair, the shape of the eva-m5 investigation that
+// The two subtests are a matched pair, the shape of the lab-m5 investigation that
 // found this: the SAME worker, the SAME dispatch, differing ONLY in whether
 // anything ever drained the queue.
 func TestReconcileWorkerLiveness_NeverCollectedIsNotAFailedBoot(t *testing.T) {

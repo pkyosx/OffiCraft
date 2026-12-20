@@ -232,14 +232,14 @@ watches. It used to hard-code the retired :8770, which meant the run bound one
 port while the guard cleared another (T-191d; guarded by `tests_guard` case
 (14)). An explicit `LOCAL_BASE=` still overrides. It tears down and
 re-installs the local server + wardens from zero, spawns the seed agent,
-onboards a REAL second machine over ssh (default `eva-m5`), relocates the agent
+onboards a REAL second machine over ssh (`SECOND_MACHINE`, required), relocates the agent
 there, and asserts zero self-repair before AND after the move. It wipes the
 local `~/.officraft` server state (DB backed up to /tmp first) and rotates
 the owner password to a fresh uuid, so it is run BY HAND by an operator who
 knows exactly that:
 
 ```
-PUBLIC_HOST=officraft.example.com OC_CROSS_MACHINE_YES=1 REQUIRE_ISOLATION_CONFIRMED=1 bash e2e_test/cross_machine.sh
+PUBLIC_HOST=officraft.example.com SECOND_MACHINE=relocate-target.example OC_CROSS_MACHINE_YES=1 REQUIRE_ISOLATION_CONFIRMED=1 bash e2e_test/cross_machine.sh
 ```
 
 Both env acks are REQUIRED (destructive ack + warden-isolation ack — read the

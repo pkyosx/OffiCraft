@@ -51,7 +51,7 @@ vi.mock("../api", () => ({
 
 const registryRow = (id: string): MachineView => ({
   machineId: id,
-  displayName: "seth-m5",
+  displayName: "host-m5",
   online: true,
   isSelf: false,
   binStatus: null,
@@ -73,7 +73,7 @@ const card = (
   > = { cpuPct: null, ramPct: null, batteryPct: null, acPower: null }
 ): MonMachineView => ({
   machine: "m-server-self",
-  displayName: "seth-m5",
+  displayName: "host-m5",
   agents: 0,
   accounts: [],
   ...values,

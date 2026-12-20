@@ -1,6 +1,6 @@
 # Codex runtime — provider adapter design
 
-> Status: implemented and validated end-to-end on isolated `seth-m1`. Claude remains
+> Status: implemented and validated end-to-end on isolated `host-m1`. Claude remains
 > the backward-compatible default.
 
 ## Goal and compatibility boundary
