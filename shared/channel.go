@@ -12,7 +12,9 @@ const (
 	// 🔴 The OPAQUE identities (this and ChannelOpaqueClientID) are sealed into
 	// the station's OPAQUE key material file and the stored record, and
 	// joinOpaqueConfID does not cover them: a changed value makes every
-	// password join on an existing station fail as a wrong password.
+	// password join on an existing station fail as a wrong password, and
+	// setting the password again does not fix it, because the key material
+	// file keeps the old identity.
 	ChannelServerName     = "officraft-station"
 	ChannelOpaqueClientID = "owner"
 
