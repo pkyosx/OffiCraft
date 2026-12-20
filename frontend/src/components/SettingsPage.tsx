@@ -260,33 +260,52 @@ interface BootDocRowIcon {
 /** The cockpit's own half of a boot-document row: where it is printed and in
  * what words. Which documents exist, under which keys, and whether they may be
  * edited is the server's registry, generated into `BOOT_DOCS`. */
-type BootDocRowUi = BootDocRowIcon & {
+type IndexRowWords = BootDocRowIcon & {
   group: BootDocGroup;
   nameKey: SettingsTextKey;
   subKey?: SettingsTextKey;
-  /** Absent only on a kind that serves more than one key (its row opens an
-   * index, not a document). */
-  historyKey?: SettingsTextKey;
-  confirmKey?: SettingsTextKey;
 };
 
-type BootDocRow = BootDocRowUi &
-  (
-    | {
-        /** 啟動步驟 is TWO documents (claude / codex), so its row opens an
-         * INDEX rather than a document. Only the codex one hands control back
-         * to the sidecar, so their steps are numbered one apart and nothing may
-         * address "the" boot sequence. */
-        index: true;
-      }
-    | {
-        index: false;
-        /** The server's `read_only`, so the list row does not offer an edit;
-         * the document page still acts on the server's answer. */
-        readOnly: boolean;
-        docKey: string;
-      }
-  );
+/** A row that opens one document also titles its history and its save
+ * confirmation. */
+type DocumentRowWords = IndexRowWords & {
+  historyKey: SettingsTextKey;
+  confirmKey: SettingsTextKey;
+};
+
+/** The kinds the generated registry serves under more than one key. Their row
+ * opens an index, so only they may leave out the document-page words; a
+ * single-key row without them does not compile. */
+type IndexBootDocKind = Extract<
+  (typeof BOOT_DOCS)[number],
+  { keys: readonly [string, string, ...string[]] }
+>["kind"];
+
+type BootDocRowUi<K extends BootDocKind> = K extends IndexBootDocKind
+  ? IndexRowWords
+  : DocumentRowWords;
+
+function isDocumentRowWords(
+  ui: IndexRowWords | DocumentRowWords
+): ui is DocumentRowWords {
+  return "historyKey" in ui && "confirmKey" in ui;
+}
+
+type BootDocRow =
+  | (IndexRowWords & {
+      /** 啟動步驟 is TWO documents (claude / codex), so its row opens an
+       * INDEX rather than a document. Only the codex one hands control back
+       * to the sidecar, so their steps are numbered one apart and nothing may
+       * address "the" boot sequence. */
+      index: true;
+    })
+  | (DocumentRowWords & {
+      index: false;
+      /** The server's `read_only`, so the list row does not offer an edit;
+       * the document page still acts on the server's answer. */
+      readOnly: boolean;
+      docKey: string;
+    });
 
 /**
  * The words and icon of each boot/lifecycle document's row. It is a
@@ -297,7 +316,7 @@ type BootDocRow = BootDocRowUi &
  * Declaration order IS display order within a group; the groups themselves are
  * ordered by BOOT_DOC_GROUP_ORDER.
  */
-const BOOT_DOC_UI: Record<BootDocKind, BootDocRowUi> = {
+const BOOT_DOC_UI: { [K in BootDocKind]: BootDocRowUi<K> } = {
   user_language: {
     group: "user",
     nameKey: "userLanguageName",
@@ -392,19 +411,21 @@ const BOOT_DOC_UI: Record<BootDocKind, BootDocRowUi> = {
 /** The settings rows: the cockpit's words over the server's registry, in
  * BOOT_DOC_UI's order. */
 export const BOOT_DOC_ROWS = Object.fromEntries(
-  (Object.entries(BOOT_DOC_UI) as [BootDocKind, BootDocRowUi][]).map(
-    ([kind, ui]): [BootDocKind, BootDocRow] => {
-      const doc = BOOT_DOCS.find((d) => d.kind === kind);
-      if (!doc) throw new Error(`boot document kind ${kind} is not in the generated registry`);
-      const keys: readonly string[] = doc.keys;
-      return [
-        kind,
-        keys.length > 1
-          ? { ...ui, index: true }
-          : { ...ui, index: false, readOnly: doc.readOnly, docKey: keys[0] },
-      ];
+  (
+    Object.entries(BOOT_DOC_UI) as [
+      BootDocKind,
+      IndexRowWords | DocumentRowWords,
+    ][]
+  ).map(([kind, ui]): [BootDocKind, BootDocRow] => {
+    const doc = BOOT_DOCS.find((d) => d.kind === kind);
+    if (!doc) throw new Error(`boot document kind ${kind} is not in the generated registry`);
+    const keys: readonly string[] = doc.keys;
+    if (keys.length > 1) return [kind, { ...ui, index: true }];
+    if (!isDocumentRowWords(ui)) {
+      throw new Error(`boot document row ${kind} lacks its history/confirm wording`);
     }
-  )
+    return [kind, { ...ui, index: false, readOnly: doc.readOnly, docKey: keys[0] }];
+  })
 ) as Record<BootDocKind, BootDocRow>;
 
 /** ONE settings-list row for a boot/lifecycle document. The row takes its
@@ -908,8 +929,8 @@ export function SettingsPage({
         kind={view.docKind}
         docKey={view.docKey}
         title={t.settings[row.nameKey]}
-        historyTitle={row.readOnly || !row.historyKey ? "" : t.settings[row.historyKey]}
-        confirmSaveBody={row.readOnly || !row.confirmKey ? "" : t.settings[row.confirmKey]}
+        historyTitle={row.readOnly ? "" : t.settings[row.historyKey]}
+        confirmSaveBody={row.readOnly ? "" : t.settings[row.confirmKey]}
         crumbs={[
           crumbRoot,
           crumbGlobalContext,

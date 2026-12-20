@@ -1602,20 +1602,19 @@ _BOOT_DOC_EDIT = "# conformance edit — 系統互動 / 啟動步驟\n\nnot the 
 # longer asks it to know.
 
 
-# 🔴 WHICH DOCUMENTS CARRY A READ-ONLY HEAD IS READ FROM spec/shared-values.json,
-# NOT ASSERTED AS A UNIVERSAL (T-6f44). Both checks below used to say
-# ``assert d["read_only_head"]`` — every boot document has a non-empty head —
-# and that went red on documents that were entirely correct the day the owner
-# ruled that four of them should not have one.
+# 🔴 Which documents carry a read-only head is read from
+# docs/design/shared-values.json (``boot_docs[].has_head``), not asserted as a
+# universal: some boot documents have no head at all, and an "every document
+# has a head" check goes red on documents that are entirely correct.
 #
-# spec/shared-values.json is rendered from the server's boot-document registry
-# by bin/gen-shared-values (``make drift-shared-values`` fails while it is
-# stale). What this suite adds is the live half: the server really cuts a head
-# out of exactly the documents its registry says carry one. Reading a repo file
-# is not a black-box violation — the iron rule is about importing server
+# That file is rendered from the server's boot-document registry by
+# bin/gen-shared-values (``make drift-shared-values`` fails while it is stale).
+# What this suite adds is the live half: the server really cuts a head out of
+# exactly the documents its registry says carry one. Reading a repo file is not
+# a black-box violation — the iron rule is about importing server
 # IMPLEMENTATION modules, and this suite already reads spec/openapi.json and
 # spec/sse-topics.json the same way.
-_SHARED_VALUES_PATH = HERE.parent / "spec" / "shared-values.json"
+_SHARED_VALUES_PATH = HERE.parent / "docs" / "design" / "shared-values.json"
 
 
 def _load_boot_doc_table() -> dict[tuple[str, str], bool]:
@@ -1671,8 +1670,8 @@ def _boot_doc_written(kind: str, key: str, path: str):
     sends is what a client reads back, with no half of the document it has to
     carry along and no rule about carrying it correctly. ``text`` is the whole
     stored document and is checked only for the properties the halves must have
-    inside it — including whether there is a head at all, which is now per
-    document and read from the shared table.
+    inside it — including whether there is a head at all, which is per
+    document and read from ``has_head`` in docs/design/shared-values.json.
 
     🔴 T-91 moved where that comparison happens. The write answers
     bootDocumentReceiptDTO — an address, two sizes and a digest — so the

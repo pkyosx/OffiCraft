@@ -43,7 +43,7 @@ interface CapRow {
   accepted: boolean;
 }
 
-/** Parse the shared table. An unreadable/short fixture THROWS — a guard that
+/** Parse the case table (bin/tests/fixtures/image-cap-cases.tsv). An unreadable/short fixture THROWS — a guard that
  * goes green when it could not read its fixture is a lie. */
 function loadCases(): CapRow[] {
   const raw = readFileSync(CASES_PATH, "utf8");

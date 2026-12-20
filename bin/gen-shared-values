@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # officraft — regenerate the values the frontend shares with ocserverd:
-#   spec/shared-values.json
+#   docs/design/shared-values.json
 #   frontend/src/lib/sharedValues.generated.ts
 #   docs/design/api-error-envelope.codes.json
 #
@@ -21,7 +21,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MARKER='[gen-shared-values] wrote'
 OUT_RELS=(
-  "spec/shared-values.json"
+  "docs/design/shared-values.json"
   "frontend/src/lib/sharedValues.generated.ts"
   "docs/design/api-error-envelope.codes.json"
 )

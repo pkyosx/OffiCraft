@@ -2,11 +2,11 @@
 //
 // ⚠️ THE AUTHORITY FOR THIS RULE IS THE SERVER, NOT THIS FILE.
 // `DocCapBlocked` in server/ocserverd/domain.go decides whether a write is
-// refused, against the live `doc.cap_chars.*` setting for that document
-// (T-3aeb made it a setting, T-ae38 split it four ways — the cap is no
-// longer a constant on either side, so this module takes it as a parameter); this module exists only so the cockpit can MARK a
-// revision as un-restorable BEFORE the owner clicks, instead of letting them
-// click and collect an HTTP 400 that reads like a broken system.
+// refused, against the live `doc.cap_chars.*` setting for that document. The
+// cap is a setting, not a constant, so this module takes it as a parameter. It
+// exists only so the cockpit can MARK a revision as un-restorable BEFORE the
+// owner clicks, instead of letting them click and collect an HTTP 400 that
+// reads like a broken system.
 //
 // It is a TEMPORARY STAND-IN. The right shape is the server returning a
 // per-revision `restorable` + `reason` on DocumentHistoryDTO, at which point
@@ -43,12 +43,10 @@ import {
 } from "../lib/sharedValues.generated";
 
 /** One live number per CAPPED SEGMENT — the set `capForKind` routes a kind to.
- * Total over every segment the server caps: the role/manual ones
- * (server/ocserverd/domain.go: dutyCapCharsDefault + contextDocMaxCharsDefault)
- * and, since T-791e, the two boot-context blocks. Since T-3aeb the live values
- * are the `doc.cap_chars.*` settings, so callers pass them in; the constants
- * below are only the fallback for a caller with no server value yet. Do not
- * inline these numbers anywhere else. */
+ * Total over every segment the server caps: the role/manual ones and the
+ * boot-context blocks. The live values are the `doc.cap_chars.*` settings, so
+ * callers pass them in; the constants below are only the fallback for a caller
+ * with no server value yet. Do not inline these numbers anywhere else. */
 export interface DocCaps {
   duty: number;
   insight: number;
@@ -110,14 +108,13 @@ export const DOC_CAP_CHARS_DEFAULTS: DocCaps = {
 };
 
 /** The floor and ceiling every adjustable `doc.cap_chars.*` knob shares
- * (`minDocCapChars` / `maxDocCapChars` in server/ocserverd/domain.go, owner
- * 2026-09-07, card rc-5b66ba099e28 option [1]). Until then each knob's floor
- * was its OWN shipped default, which made all eight raise-only; they now move
- * in both directions, because a lowered cap binds only the write in front of
- * it — stored content is never truncated and still reads back, and an over-cap
- * document can still be saved while it is getting shorter. The floor is above
- * zero because a cap of zero switches a document off entirely, a state the
- * settings page cannot explain. */
+ * (`minDocCapChars` / `maxDocCapChars` in server/ocserverd/domain.go; owner
+ * ruling rc-5b66ba099e28). A knob may move below its shipped default because a
+ * lowered cap binds only the write in front of it — stored content is never
+ * truncated and still reads back, and an over-cap document can still be saved
+ * while it is getting shorter. The floor is above zero because a cap of zero
+ * switches a document off entirely, a state the settings page cannot
+ * explain. */
 export { DOC_CAP_CHARS_MIN, DOC_CAP_CHARS_MAX };
 
 /**
@@ -218,7 +215,7 @@ export function docCapBlocked(
 }
 
 /** The same predicate over SIZES rather than texts — the shape the version
- * list has since T-1170 (the directory carries each field's char count, never
+ * list has (the directory carries each field's char count, never
  * its text). `docCapBlocked` is the text-taking face and is what the case
  * table (bin/tests/fixtures/doc-cap-cases.tsv) drives, so the rule stays
  * measured against that table in exactly one place; this is the same three

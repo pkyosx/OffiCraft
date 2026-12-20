@@ -923,13 +923,13 @@ drift-shared-values:
 	fresh="$$(mktemp -d -t oc-fresh-shared-values.XXXXXX)"; \
 	PATH="$$(dirname "$$GO"):$$PATH" bin/gen-shared-values "$$fresh" >/dev/null; \
 	stale=0; \
-	for rel in spec/shared-values.json frontend/src/lib/sharedValues.generated.ts docs/design/api-error-envelope.codes.json; do \
+	for rel in docs/design/shared-values.json frontend/src/lib/sharedValues.generated.ts docs/design/api-error-envelope.codes.json; do \
 	  diff -u "$$rel" "$$fresh/$$(basename "$$rel")" || stale=1; \
 	done; \
 	rm -rf "$$fresh"; \
 	if [ "$$stale" -ne 0 ]; then \
 	  echo "FAIL — gen-shared-values drift: a committed output is STALE vs server/ocserverd."; \
-	  echo "regenerate + commit: bin/gen-shared-values && git add spec/shared-values.json frontend/src/lib/sharedValues.generated.ts docs/design/api-error-envelope.codes.json"; \
+	  echo "regenerate + commit: bin/gen-shared-values && git add docs/design/shared-values.json frontend/src/lib/sharedValues.generated.ts docs/design/api-error-envelope.codes.json"; \
 	  exit 1; \
 	fi; \
 	$(DONE)

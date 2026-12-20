@@ -1,7 +1,7 @@
 package main
 
 // Which documents split is declared per kind in bootDocRegistry (`Split`) and
-// published as `has_head` in spec/shared-values.json by bin/gen-shared-values,
+// published as `has_head` in docs/design/shared-values.json by bin/gen-shared-values,
 // which conformance/test_rest_happy.py checks against the live server.
 // A marker line inside the stored text (not a second field) because the owner
 // must SEE the half he cannot edit. By owner ruling (2026-08-23) the head cannot
