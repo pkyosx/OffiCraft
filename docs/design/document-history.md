@@ -14,8 +14,8 @@ owner 的出發點：長文欄位要能在編輯時挑一個舊版本，點開�
 
 ### 儲存
 
-- 單一 append-only 的 `document_history` 表。唯一寫入入口是 `DAL.SaveWithDocumentHistory`：在同一個交易內重讀
-  「寫入前」的活文件留成一版，並修剪到 `documentHistoryKeepFor(kind)` 的版數（`dal.go`）。快照為空時不留版，
+- 單一 append-only 的 `document_history` 表。寫入時由 `DAL.SaveWithDocumentHistories`（單一欄位的呼叫者經 `SaveWithDocumentHistory` 包一層）在同一個交易內重讀
+  「寫入前」的活文件，交給 `retainDocumentVersion` 留成一版，並修剪到 `documentHistoryKeepFor(kind)` 的版數（`dal.go`）。快照為空時不留版，
   所以第一次寫入沒有歷史。
 - 有哪些 kind 以 `api_document_history.go` 的 `documentHistoryAllowed` 為準，本檔不列。
 - **退場的 kind 用名字拒絕，回 400 並說明**，不回空清單：空清單會讓「沒有歷史」與「你用錯 kind」長得一模一樣。
@@ -29,7 +29,7 @@ owner 的出發點：長文欄位要能在編輯時挑一個舊版本，點開�
 - **角色名稱不留版本**（owner：「角色名稱跟角色誌本身應該要是無關的」「名稱不用留版本」）。快照不帶 `name`；純改名不留版本
   （`roleDefHistoryStreams`，與手冊的 `taskManualHistoryStreams` 同一形狀）；還原不改名，舊資料列上殘留的 `name` 一律忽略
   （前端 `lib/docHistoryFields.ts` 的 `IGNORED_FIELDS` 也擋掉，否則「未知欄位照原樣附加」會把它端回畫面）。
-  測試：`TestRoleNameIsNotVersionedAndRestoreLeavesItAlone`。
+  測試：`api_document_history_test.go` 的 `TestRoleDefHistorySnapshot`、`TestRoleDefHistoryStreams`。
 - 字數上限照舊**逐欄獨立**計；還原時只檢查被還原的那一欄。超過上限、還原會被拒的版本，在清單與閱讀面上看得到但按不下去，並寫明原因。
 
 ### 差異

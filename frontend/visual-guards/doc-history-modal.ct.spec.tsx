@@ -12,7 +12,7 @@
 //      inside .diff-view__scroll — with the PAGE left unscrollable in both
 //      directions (the long-token rule, T-d451). All layout; jsdom is blind.
 //
-// MUTANTS (each RUN and verified red — see docs/design/T-1f39-…md):
+// MUTANTS (each RUN and verified red):
 //   drop `position: fixed` from .doc-hist-modal            → ① red (page shows through)
 //   drop `overflow-y: auto` from .doc-hist-modal__body     → ② red (page grows)
 //   drop `min-height: 0` from .doc-hist-modal__panel       → ② red (body never scrolls)

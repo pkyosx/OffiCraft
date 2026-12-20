@@ -13,9 +13,9 @@
 //
 // Screenshots go through testInfo.outputPath(), NOT a bare filename: a bare path
 // resolves against the cwd and drops PNGs into the working tree unignored, where
-// a routine `git add -A` sweeps them into a commit. That is not hypothetical —
-// frontend/.gitignore carries a `recon-out/*.png` rule written after 48 such
-// strays, and the sibling cost-reset guard reproduced the same defect once.
+// a routine `git add -A` sweeps them into a commit. That is not hypothetical:
+// 48 such strays were once found in one worktree, and the sibling cost-reset
+// guard reproduced the same defect once.
 import { test, expect } from "@playwright/experimental-ct-react";
 import {
   AccountCostResetButtonStory,
