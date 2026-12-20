@@ -122,23 +122,6 @@ else
   bad "bin/tests/go-security-bump-guard.sh is missing"
 fi
 
-# ── SSE station-sha header: one contract spelled in two modules (T-5b83) ─────
-# server/ocserverd and cli/ocagent cannot import each other, so the header name
-# exists twice. A mismatch is SILENT — Header.Get returns "" and the connection
-# line just omits the sha, which is byte-identical to the honest "this station
-# sent none". Nothing else in the tree can tell those two apart.
-STATIONSHA="$HERE/station-sha-header-guard.sh"
-echo
-if [[ -f "$STATIONSHA" ]]; then
-  if run_guard "$STATIONSHA"; then
-    ok "station-sha header contract suite passed"
-  else
-    bad "station-sha header contract suite FAILED (see output above)"
-  fi
-else
-  bad "bin/tests/station-sha-header-guard.sh is missing"
-fi
-
 # ── the ocagent build stamp: which OCAGENT a listener is running (T-8f7d) ─────
 # A listener holds the image it started with, so a fixed bug is unfixed for its
 # whole life and "watch the fleet get better" returns a false negative — measured:
@@ -218,17 +201,12 @@ else
   bad "bin/tests/uninstall-guard.sh is missing"
 fi
 
-# ── namespace mirror across the hand-transcribed copies ─────────────────────
-# The namespace→(root, launchd label) derivation is hand-copied across shell and
-# three Go modules that cannot import each other. The maintained list of copies,
-# and of which check covers each, is the header of namespace-mirror-guard.sh — do
-# not restate a count here. This guard greps the two shell copies with
-# hard-coded patterns and text-matches the charset regex against the shared
-# table's charset line; the Go copies are covered only by literal expectations
-# in their own module tests. The consequence of a one-character drift is not a
-# wrong string — the server asks launchd about a label the warden never
-# registered, concludes "no warden here", and installs a second one over the
-# live job.
+# ── namespace derivation: shell copies vs the Go source ────────────────────
+# bin/install.sh and bin/ocserver cannot import shared/namespace.go, so they
+# carry their own charset and root/label derivation. The list of copies and what
+# covers each is the header of namespace-mirror-guard.sh. A one-character drift
+# makes the server ask launchd about a label the warden never registered,
+# conclude "no warden here", and install a second one over the live job.
 NSMIRROR="$HERE/namespace-mirror-guard.sh"
 echo
 if [[ -f "$NSMIRROR" ]]; then
@@ -239,30 +217,6 @@ if [[ -f "$NSMIRROR" ]]; then
   fi
 else
   bad "bin/tests/namespace-mirror-guard.sh is missing"
-fi
-
-# ── http/https rule mirrored across three Go modules (T-78) ────────────────
-# The rule that decides http vs https lives in THREE copies — server/ocserverd,
-# cli/ocwarden, cli/ocagent — because those are three separate Go modules with
-# no module in common. Each copy is exercised only by its own module's suite, so
-# a rule changed in two places out of three leaves every suite green: MEASURED
-# 2026-09-04, a one-word drift inside the block left both `go test` runs at ok
-# while the copies had diverged. The maintained file list and the three planted
-# mutants are in the header of base-scheme-mirror-guard.sh.
-#
-# The consequence of drift is not a cosmetic mismatch: the server hands a new
-# machine one base, the agent on that machine believes another, and the machine
-# cannot call home — discovered hours later, on someone else's computer.
-SCHEMEMIRROR="$HERE/base-scheme-mirror-guard.sh"
-echo
-if [[ -f "$SCHEMEMIRROR" ]]; then
-  if run_guard "$SCHEMEMIRROR"; then
-    ok "http/https rule identical across the three Go modules"
-  else
-    bad "http/https rule MIRROR DRIFT (see output above)"
-  fi
-else
-  bad "bin/tests/base-scheme-mirror-guard.sh is missing"
 fi
 
 # ── install commands: README.md gives the same ones as docs/guide/install.md ─

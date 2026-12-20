@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"shared"
 	"strconv"
 	"strings"
 	"sync"
@@ -465,14 +466,14 @@ func (w *screenWatcher) observe(withOrg bool) (screens []map[string]any, events 
 	if err == nil {
 		for _, line := range strings.Split(out, "\n") {
 			session := strings.TrimSpace(line)
-			if !strings.HasPrefix(session, memberSessionPrefix) {
+			if !strings.HasPrefix(session, shared.MemberSessionPrefix) {
 				continue
 			}
 			workdir := memberWorkdirForSession(w.agentHome, session)
 			if workdir == "" || w.isClaude == nil || !w.isClaude(workdir) {
 				continue
 			}
-			memberID := strings.TrimPrefix(session, memberSessionPrefix)
+			memberID := strings.TrimPrefix(session, shared.MemberSessionPrefix)
 			listed[memberID] = true
 			s, pane, seen := w.observeOne(memberID, session)
 			if w.change != nil && !w.change.settled[memberID] {

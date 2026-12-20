@@ -3,7 +3,7 @@ package main
 import "testing"
 
 // The expected strings below are LITERALS on purpose, spelled out character by
-// character. Computing them from tmuxSocketForNamespace / memberTmuxSessionName
+// character. Computing them from shared.TmuxSocketFor / shared.MemberSessionName
 // would run the seed down the very path under test, and every mutation of that
 // path would move the expectation with it — a guard blind to its own mutant.
 
@@ -28,7 +28,7 @@ func TestTerminalAttachCommand(t *testing.T) {
 	}
 
 	// The warden lowercases the session name it spawns under
-	// (cli/ocwarden/tmux.go memberSessionName); a mixed-case row must attach to
+	// (shared.MemberSessionName); a mixed-case row must attach to
 	// the session that actually exists, not to a name tmux never opened.
 	if got, want := terminalAttachCommand("", "M-1A2B"), "tmux -L officraft attach -t member-m-1a2b"; got != want {
 		t.Fatalf("mixed-case id:\n got %q\nwant %q", got, want)

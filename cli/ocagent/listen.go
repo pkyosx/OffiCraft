@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"shared"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,13 +40,6 @@ import (
 const (
 	eventsPath = "/api/events"
 
-	// stationSHAHeader rides the SSE response so learning the station's sha costs
-	// no request: a version change restarts the station and reconnects the whole
-	// fleet at once, so a separate version request would hit it N times at the
-	// worst moment. Must equal sseStationSHAHeader in server/ocserverd/api_infra.go;
-	// a typo fails silently (Header.Get returns "", same as "no sha sent").
-	// bin/tests/station-sha-header-guard.sh compares the two.
-	stationSHAHeader   = "X-Officraft-Station-Sha"
 	membersPath        = "/api/members/"
 	listenBackoffStart = 1 * time.Second
 	listenBackoffCap   = 15 * time.Second
@@ -78,20 +72,16 @@ const (
 	listenIdleReadTimeout = 45 * time.Second
 	maxSSELine            = 8 << 20
 
-	// defaultTmuxSocket must match cli/ocwarden/tmux.go tmuxSocket (the socket
-	// agent sessions are spawned on in the default namespace);
-	// bin/listen-notice-mirror-guard.py holds the two copies equal.
-	defaultTmuxSocket = "officraft"
+	// The socket agent sessions are spawned on in the default namespace.
+	defaultTmuxSocket = shared.TmuxSocket
 
-	// Set by the spawner (cli/ocwarden/spawn.go). Rename one side only and both
-	// modules stay green;
-	// bin/listen-notice-mirror-guard.py holds the two copies equal.
-	baseEnv       = "OC_BASE"
-	idEnv         = "OC_ID"
-	tokenEnv      = "OC_TOKEN"
-	sessionEnv    = "OC_SESSION"
-	tmuxSocketEnv = "OC_TMUX_SOCKET"
-	agentHomeEnv  = "OC_AGENT_HOME"
+	// Set by the spawner (cli/ocwarden/spawn.go).
+	baseEnv       = shared.BaseEnv
+	idEnv         = shared.IDEnv
+	tokenEnv      = shared.TokenEnv
+	sessionEnv    = shared.SessionEnv
+	tmuxSocketEnv = shared.TmuxSocketEnv
+	agentHomeEnv  = shared.AgentHomeEnv
 
 	chatTopic      = "chat"
 	memberTopic    = "member"
@@ -599,14 +589,12 @@ func attachmentSummary(m map[string]any) string {
 // where each payload is a prompt submit; both can be refused. Only the parent
 // knows — never infer it from a tty, the parent process or the member id: a wrong
 // guess (ack mode with nobody answering) hangs the drain.
-// bin/listen-notice-mirror-guard.py holds the name equal to ocwarden's copy.
-const listenAckEnv = "OC_LISTEN_ACK"
+const listenAckEnv = shared.ListenAckEnv
 
 // listenAckFileEnv moves the answers from stdin to a file: a mod's child gets
 // its stdin once, at spawn. The mod overwrites the whole file with `ack N` or
-// `nack N`. ocwarden's copy (notifymod.go) is what the mod is handed;
-// bin/listen-notice-mirror-guard.py holds the two equal.
-const listenAckFileEnv = "OC_LISTEN_ACK_FILE"
+// `nack N`.
+const listenAckFileEnv = shared.ListenAckFileEnv
 
 const ackFilePoll = 200 * time.Millisecond
 

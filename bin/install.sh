@@ -1036,9 +1036,9 @@ DEFAULT_PORT=7755
 # Isolation used to mean OC_LAUNCHD_LABEL + a redirected HOME: two knobs the
 # CALLER must remember, and label-without-HOME writes into the FIRST instance's
 # root. THE EMPTY NAMESPACE CHANGES NOTHING (pinned by install-guard.sh §10).
-# Charset mirrors cli/ocwarden/namespace.go, server/ocserverd/config.go and
-# bin/ocserver; bin/tests/namespace-mirror-guard.sh text-matches all four against
-# the charset line in bin/tests/fixtures/namespace-axes.tsv.
+# Charset mirrors shared/namespace.go and bin/ocserver;
+# bin/tests/namespace-mirror-guard.sh text-matches all three against the charset
+# line in bin/tests/fixtures/namespace-axes.tsv.
 NS_DOT=""
 NS_DASH=""
 if [[ -n "$NS" ]]; then

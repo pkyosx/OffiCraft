@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"os"
+	"shared"
 )
 
 // A member spawned by a warden that has joined the encrypted channel talks to
@@ -21,7 +22,7 @@ type localSecretRT struct {
 // Only loopback hosts get it: a secret for the local entry must never be sent
 // to the station's public address.
 func (t localSecretRT) RoundTrip(r *http.Request) (*http.Response, error) {
-	if isLoopbackHost(r.URL.Host) {
+	if shared.IsLoopbackHost(r.URL.Host) {
 		r = r.Clone(r.Context())
 		r.Header.Set(localSecretHeader, t.secret)
 	}

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"shared"
 	"strconv"
 	"strings"
 	"time"
@@ -36,9 +37,7 @@ const (
 	notifyModBootedMarker   = ".officraft-mod-booted"
 	notifyModAckFile        = ".officraft-listen-ack"
 
-	// Read by the listener from its environment (cli/ocagent/listen.go's
-	// listenAckFileEnv); bin/listen-notice-mirror-guard.py holds the two equal.
-	listenAckFileEnv = "OC_LISTEN_ACK_FILE"
+	listenAckFileEnv = shared.ListenAckFileEnv
 
 	notifyModMinClaudeVersion = "2.1.287"
 )

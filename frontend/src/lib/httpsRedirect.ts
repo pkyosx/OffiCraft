@@ -1,6 +1,6 @@
 // Bundled into the inline pre-paint script: no Vite-only syntax here.
 
-// Same rule as isLoopbackHost in server/ocserverd/base_scheme_t78.go: only
+// Same rule as IsLoopbackHost in shared/base_scheme.go: only
 // localhost and 127.0.0.1, optional port, any case. Keep the two in step.
 const LOOPBACK_HOST =
   /^(?:localhost|127\.0\.0\.1)(?::[^:[\]]*)?$|^\[(?:localhost|127\.0\.0\.1)\]:[^:[\]]*$/i;

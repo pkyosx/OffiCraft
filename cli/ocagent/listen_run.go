@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"shared"
 	"strings"
 	"syscall"
 	"time"
@@ -75,24 +76,18 @@ func newSSEStreamClient() *http.Client {
 	}
 }
 
-const agentLinePrefix = "[ocagent] "
+const agentLinePrefix = shared.AgentLinePrefix
 
 // Heads of the three transport notices the disconnect-notice ruling (below)
-// sends to the agent. 🔴 They are the contract with the codex sidecar
-// (cli/ocwarden/codex_session.go notice*Prefix, another Go module), which
-// matches agentLinePrefix+head with HasPrefix at column 0 — review once shifted a
-// head right and both modules stayed green (tests used strings.Contains). The only
-// cross-check is bin/listen-notice-mirror-guard.py, which catches the two sides
-// drifting apart, not both being wrong together.
+// sends to the agent, and the end-of-batch marker of the ack protocol. The codex
+// sidecar (cli/ocwarden/codex_session.go) matches agentLinePrefix+head with
+// HasPrefix at column 0, so a test that only checks strings.Contains cannot see
+// a head shifted rightward.
 const (
-	noticeDisconnected = "listen: disconnected"
-	noticeConnected    = "listen: connected"
-	noticeGivingUp     = "listen: giving up"
-
-	// End-of-batch marker of the ack protocol. Same `listen:` head for the
-	// opposite reason: the sidecar DROPS any `[ocagent] listen:` line it does not
-	// recognise, so this marker can never become a turn on the model.
-	noticeBatch = "listen: batch"
+	noticeDisconnected = shared.NoticeDisconnected
+	noticeConnected    = shared.NoticeConnected
+	noticeGivingUp     = shared.NoticeGivingUp
+	noticeBatch        = shared.NoticeBatch
 )
 
 func (l *listener) logf(format string, args ...any) {
@@ -334,8 +329,11 @@ func (l *listener) connectOnce(ctx context.Context) (opened, activity, selfExit 
 	//
 	// ⚠️ These segments are not the very end of the line: runListen's stampWriter
 	// inserts " [ts=… local]" before the newline, to their right.
+	// The sha rides the SSE response so learning it costs no request: a version
+	// change reconnects the whole fleet at once, and a separate version request
+	// would hit the station N times at the worst moment.
 	station, stationSHA := "", ""
-	if sha := strings.TrimSpace(resp.Header.Get(stationSHAHeader)); sha != "" {
+	if sha := strings.TrimSpace(resp.Header.Get(shared.StationSHAHeader)); sha != "" {
 		stationSHA = sha
 		station = " [station " + sha + "]"
 	}

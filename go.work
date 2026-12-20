@@ -1,0 +1,10 @@
+go 1.26.12
+
+use (
+	./cli/ocagent
+	./cli/ocwarden
+	./cli/officraft
+	./frontend/channelwasm
+	./server/ocserverd
+	./shared
+)

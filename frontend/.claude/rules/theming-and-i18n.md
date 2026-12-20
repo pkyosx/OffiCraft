@@ -85,7 +85,7 @@ theme.css 內建主題（office、office-light）的顏色以 repo 根目錄 `th
 
 ## pre-paint
 
-pre-paint 最先做的事是把遠端（localhost／127.0.0.1 以外）的 http 頁面以 `location.replace` 換成同一網址的 https；這時 main.tsx 也呼叫同一個 replace 並且不 render，所以 `?login=` 的碼不會在遠端 http 上兌換。判斷本機的規則在 `lib/httpsRedirect.ts`，必須與 server/ocserverd/base_scheme_t78.go 的 `isLoopbackHost` 完全一致（JS 的測試表抄 Go 的案例），改一邊要改另一邊。
+pre-paint 最先做的事是把遠端（localhost／127.0.0.1 以外）的 http 頁面以 `location.replace` 換成同一網址的 https；這時 main.tsx 也呼叫同一個 replace 並且不 render，所以 `?login=` 的碼不會在遠端 http 上兌換。判斷本機的規則在 `lib/httpsRedirect.ts`，必須與 shared/base_scheme.go 的 `IsLoopbackHost` 完全一致（JS 的測試表抄 Go 的案例），改一邊要改另一邊。
 
 pre-React 上色的三道守衛分工固定：記錄驗證、build artifact 形狀、真實瀏覽器逐幀載入。fixtures 由 paintFixtures.ts 統一，stub server 使用的 JSON twin 要由測試 deep-compare。
 

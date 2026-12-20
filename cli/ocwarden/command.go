@@ -8,30 +8,29 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"shared"
 	"strings"
 	"time"
 )
 
 const (
 	commandTopic = "warden-command"
-	rpcStart     = "start"
-	rpcStop      = "stop"
-	rpcUninstall = "uninstall"
+	rpcStart     = shared.WardenVerbStart
+	rpcStop      = shared.WardenVerbStop
+	rpcUninstall = shared.WardenVerbUninstall
 	// Older wardens refuse a newer verb as unknown-rpc (logged + skipped, reader
 	// loop unharmed), so new verbs are safe to send fleet-wide.
-	rpcUpdate = "update"
+	rpcUpdate = shared.WardenVerbUpdate
 	// renew CARRIES NO CREDENTIAL (owner ruling rc-0572eaeb0f4d, option A): the
 	// station only says GO; the existing renewal path in renewapply.go does the rest.
 	// Not redundant with credential exp: a credential signed by a retired key is
 	// worthless at any age, and no clock can see that.
-	rpcRenew = "renew"
+	rpcRenew = shared.WardenVerbRenew
 	// Legacy alias only. worker_start is retired outright: a spawn
 	// can wait for the fleet to converge, a kill must not.
-	rpcWorkerStop = "worker_stop"
+	rpcWorkerStop = shared.WardenVerbWorkerStop
 
-	// The server's fold (api_monitoring.go stopNoopReasonPrefix) matches the
-	// "no_such_session" prefix — cross-module contract, do NOT drift the prefix.
-	stopNoopReason = "no_such_session: stop was a no-op (no session, no member process on this warden)"
+	stopNoopReason = shared.StopNoopReasonPrefix + ": stop was a no-op (no session, no member process on this warden)"
 
 	// The server re-clamps to the same cap.
 	commandResultLogMax = 4096
@@ -380,7 +379,7 @@ func stopSessionFromArgs(args map[string]any) (string, error) {
 		return s, nil
 	}
 	if id, ok := argString(args, "member_id"); ok && id != "" {
-		return memberSessionName(id), nil
+		return shared.MemberSessionName(id), nil
 	}
 	return "", fmt.Errorf("command: stop missing target (need session_name/session_id/member_id)")
 }

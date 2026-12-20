@@ -25,13 +25,14 @@ func TestWardenAlreadyInstalledHere(t *testing.T) {
 		file       bool
 		want       bool
 		wantPath   string
+		wantLabel  string
 		wantLabels int
 	}{
-		{name: "a loaded launchd label blocks installation", home: "/tmp/home", label: true, want: true, wantLabels: 1},
-		{name: "an existing token file blocks installation", home: "/tmp/home", file: true, want: true, wantPath: "/tmp/home/.officraft/warden/exec-warden.tok", wantLabels: 1},
-		{name: "an absent token file permits installation", home: "/tmp/home", want: false, wantPath: "/tmp/home/.officraft/warden/exec-warden.tok", wantLabels: 1},
-		{name: "a namespaced token file uses the namespace root", namespace: "blue", home: "/tmp/home", file: true, want: true, wantPath: "/tmp/home/.officraft-blue/warden/exec-warden.tok", wantLabels: 1},
-		{name: "an unknown home refuses installation", label: false, want: true, wantLabels: 1},
+		{name: "a loaded launchd label blocks installation", home: "/tmp/home", label: true, want: true, wantLabel: "com.officraft.ocwarden", wantLabels: 1},
+		{name: "an existing token file blocks installation", home: "/tmp/home", file: true, want: true, wantPath: "/tmp/home/.officraft/warden/exec-warden.tok", wantLabel: "com.officraft.ocwarden", wantLabels: 1},
+		{name: "an absent token file permits installation", home: "/tmp/home", want: false, wantPath: "/tmp/home/.officraft/warden/exec-warden.tok", wantLabel: "com.officraft.ocwarden", wantLabels: 1},
+		{name: "a namespaced token file uses the namespace root", namespace: "blue", home: "/tmp/home", file: true, want: true, wantPath: "/tmp/home/.officraft-blue/warden/exec-warden.tok", wantLabel: "com.officraft.ocwarden.blue", wantLabels: 1},
+		{name: "an unknown home refuses installation", label: false, want: true, wantLabel: "com.officraft.ocwarden", wantLabels: 1},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -52,9 +53,8 @@ func TestWardenAlreadyInstalledHere(t *testing.T) {
 				},
 				func(label string) bool {
 					labelCalls++
-					want := wardenLaunchdLabel(tc.namespace)
-					if label != want {
-						t.Errorf("label = %q, want %q", label, want)
+					if label != tc.wantLabel {
+						t.Errorf("label = %q, want %q", label, tc.wantLabel)
 					}
 					return tc.label
 				},
@@ -73,24 +73,6 @@ func TestWardenAlreadyInstalledHere(t *testing.T) {
 				t.Fatalf("stat calls = %d, want %d", statCalls, wantStats)
 			}
 		})
-	}
-}
-
-func TestOfficraftRootPath(t *testing.T) {
-	if got := officraftRootPath("/Users/eva", ""); got != "/Users/eva/.officraft" {
-		t.Fatalf("default root = %q", got)
-	}
-	if got := officraftRootPath("/Users/eva", "blue"); got != "/Users/eva/.officraft-blue" {
-		t.Fatalf("namespaced root = %q", got)
-	}
-}
-
-func TestWardenLaunchdLabel(t *testing.T) {
-	if got := wardenLaunchdLabel(""); got != "com.officraft.ocwarden" {
-		t.Fatalf("default label = %q", got)
-	}
-	if got := wardenLaunchdLabel("blue"); got != "com.officraft.ocwarden.blue" {
-		t.Fatalf("namespaced label = %q", got)
 	}
 }
 

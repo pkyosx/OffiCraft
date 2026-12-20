@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"shared"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -16,7 +17,7 @@ import (
 // which submits each payload as a prompt and answers the ack gate
 // (--deliver-mod, listen_mod.go).
 
-const listenCodexFlag = "deliver-codex"
+const listenCodexFlag = shared.ListenCodexFlag
 
 // Owner ruling rc-62ede5d63772: anything bigger reaches the member as an id-only
 // notice. It counts the bytes actually delivered, header included.

@@ -40,9 +40,10 @@ new_repo() { # new_repo DIR GOVERSION
   local d="$1" v="$2"
   mkdir -p "$d/bin" "$d/.github/workflows" "$d/docs/guide" "$d/dist/officraft"
   cp "$SCRIPT" "$ROOT/bin/check-officraft-dist" "$d/bin/"
-  for m in server/ocserverd cli/ocagent cli/ocwarden cli/officraft frontend/channelwasm; do
+  for m in server/ocserverd cli/ocagent cli/ocwarden cli/officraft frontend/channelwasm shared; do
     mkdir -p "$d/$m"; printf 'module %s\n\ngo %s\n' "$(basename "$m")" "$v" > "$d/$m/go.mod"
   done
+  printf 'go %s\n\nuse ./shared\n' "$v" > "$d/go.work"
   echo 'package main' > "$d/cli/officraft/main.go"
   cat > "$d/.github/workflows/ci.yml" <<YML
       # Pinned to what the repo develops against (go.mod says $v).
@@ -132,8 +133,9 @@ has "scan run on a toolchain other than the pinned go names both versions" \
 (cd "$REPO" && python3 bin/go-security-bump.py apply 1.26.4 1.26.10 2>"$WORK/err"); RC=$?
 check "apply 1.26.4 -> 1.26.10 exits 0" "0" "$RC"
 check "apply rewrites every go.mod" \
-  "go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10" \
-  "$(cd "$REPO" && for m in server/ocserverd cli/ocagent cli/ocwarden cli/officraft frontend/channelwasm; do sed -n 3p "$m/go.mod"; done | paste -sd'|' -)"
+  "go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10|go 1.26.10" \
+  "$(cd "$REPO" && for m in server/ocserverd cli/ocagent cli/ocwarden cli/officraft frontend/channelwasm shared; do sed -n 3p "$m/go.mod"; done | paste -sd'|' -)"
+check "apply rewrites the go line of go.work" "go 1.26.10" "$(sed -n 1p "$REPO/go.work")"
 check "apply rewrites every setup-go pin and the go.mod comment in ci.yml" \
   "      # Pinned to what the repo develops against (go.mod says 1.26.10).
       - uses: actions/setup-go@v6

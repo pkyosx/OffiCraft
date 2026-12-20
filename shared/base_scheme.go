@@ -1,24 +1,11 @@
-package main
+package shared
 
 import (
 	"net"
 	"strings"
 )
 
-// ── T-78 CANONICAL BLOCK — DO NOT EDIT ONE COPY ─────────────────────────────
-// This block is duplicated VERBATIM in three modules and bin/tests/base-scheme-
-// mirror-guard.sh fails the build if the copies ever diverge:
-//
-//	server/ocserverd/base_scheme_t78.go   — what the server HANDS OUT
-//	cli/ocwarden/base_scheme_t78.go       — what the warden CALLS and what it
-//	                                        writes into each agent's officraft-mcp.json
-//	cli/ocagent/base_scheme_t78.go        — what the agent CALLS
-//
-// It is copied rather than shared because these are four separate Go modules
-// with no common one; a shared package is the right fix and is deliberately NOT
-// being done under an incident clock.
-//
-// THE RULE (owner 2026-09-04): the scheme is decided by the HOST.
+// The scheme of a station base URL is decided by the HOST (owner 2026-09-04):
 //
 //	localhost / 127.0.0.1 (optional port, any case)  →  http
 //	everything else                                   →  https
@@ -37,7 +24,7 @@ import (
 //
 // A host this cannot parse is NOT loopback: the safe default is the encrypted
 // one.
-func isLoopbackHost(host string) bool {
+func IsLoopbackHost(host string) bool {
 	h := host
 	if hostOnly, _, err := net.SplitHostPort(host); err == nil {
 		h = hostOnly
@@ -49,21 +36,21 @@ func isLoopbackHost(host string) bool {
 	return false
 }
 
-// schemeForHost is the whole of the rule.
-func schemeForHost(host string) string {
-	if isLoopbackHost(host) {
+func SchemeForHost(host string) string {
+	if IsLoopbackHost(host) {
 		return "http"
 	}
 	return "https"
 }
 
-// normalizeBase keeps the HOST of a stored base URL and re-decides its scheme.
+// NormalizeBase keeps the HOST of a stored base URL and re-decides its scheme.
 //
 // This is the half that reaches machines already installed: their OC_BASE says
 // http:// and nothing will ever rewrite it, so every reader normalises on the
 // way in instead. A base it cannot make sense of is handed back UNCHANGED —
-// refusing to guess beats inventing a URL that reaches nothing.
-func normalizeBase(raw string) string {
+// refusing to guess beats inventing a URL that reaches nothing. It does not
+// check shape: callers that must reject a malformed base do so themselves.
+func NormalizeBase(raw string) string {
 	s := strings.TrimSpace(raw)
 	// ONLY a base that already declares http or https is re-schemed. Everything
 	// else is handed back UNTOUCHED so the caller's own validation still sees
@@ -81,18 +68,13 @@ func normalizeBase(raw string) string {
 	}
 	host := s[strings.Index(s, "://")+3:]
 	// Anything after the authority is a path, query or fragment the caller
-	// appended, not the base. ⚠️ ALL THREE delimiters matter: the reviewer
-	// showed that dropping "#" here is a change every module's own suite still
-	// passes, because not one test input carried a fragment. The cases below
-	// now do.
+	// appended, not the base. ⚠️ ALL THREE delimiters matter.
 	if i := strings.IndexAny(host, "/?#"); i >= 0 {
 		host = host[:i]
 	}
 	// userinfo is not part of the host. Without this, "user:pass@127.0.0.1:7755"
 	// splits on the LAST colon, leaves "user:pass@127.0.0.1", and is judged NOT
 	// loopback — so a local base would be upgraded to https and stop working.
-	// (Reviewer finding; it fails toward the encrypted answer, which is why it
-	// is a wrong answer rather than an unsafe one.)
 	if i := strings.LastIndex(host, "@"); i >= 0 {
 		host = host[i+1:]
 	}
@@ -101,7 +83,5 @@ func normalizeBase(raw string) string {
 	if host == "" || strings.HasPrefix(host, ":") {
 		return raw
 	}
-	return schemeForHost(host) + "://" + host
+	return SchemeForHost(host) + "://" + host
 }
-
-// ── END T-78 CANONICAL BLOCK ────────────────────────────────────────────────

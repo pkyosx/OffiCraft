@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"shared"
 	"strings"
 	"sync"
 	"time"
@@ -472,7 +473,7 @@ func buildCommandDeps(cfg Config, env func(string) string, runner CmdRunner, lau
 	// Error ignored: realMain refuses an invalid OC_NAMESPACE before any transport
 	// is built.
 	ns, _ := namespaceFromEnv(env)
-	socket := tmuxSocketFor(ns)
+	socket := shared.TmuxSocketFor(ns)
 	spawnDeps := buildSpawnDeps(cfg, env, runner, socket, ns)
 	spawnDeps.LaunchEnv = launchEnv
 	spawnDeps.LoginCheck = buildLoginGate(env, login)

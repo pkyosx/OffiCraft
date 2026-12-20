@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"shared"
 	"strconv"
 	"strings"
 	"time"
@@ -29,15 +30,13 @@ const (
 	paneCols = 160
 	paneRows = 50
 
-	// Read by the member's ocagent (cli/ocagent/listen.go). Rename one side only
-	// and both modules stay green;
-	// bin/listen-notice-mirror-guard.py holds the two copies equal.
-	baseEnv       = "OC_BASE"
-	idEnv         = "OC_ID"
-	tokenEnv      = "OC_TOKEN"
-	sessionEnv    = "OC_SESSION"
-	tmuxSocketEnv = "OC_TMUX_SOCKET"
-	agentHomeEnv  = "OC_AGENT_HOME"
+	// Read by the member's ocagent.
+	baseEnv       = shared.BaseEnv
+	idEnv         = shared.IDEnv
+	tokenEnv      = shared.TokenEnv
+	sessionEnv    = shared.SessionEnv
+	tmuxSocketEnv = shared.TmuxSocketEnv
+	agentHomeEnv  = shared.AgentHomeEnv
 )
 
 type StartParams struct {
@@ -487,12 +486,12 @@ func agentWorkdir(home, id string) string {
 // The namespace is validated upstream (realMain), so an error here degrades to
 // the main-instance default.
 func defaultAgentHome(env func(string) string) string {
-	if h := env("OC_AGENT_HOME"); h != "" {
+	if h := env(agentHomeEnv); h != "" {
 		return h
 	}
 	ns, _ := namespaceFromEnv(env)
 	home, _ := os.UserHomeDir()
-	return filepath.Join(officraftRootFor(home, ns), "agents")
+	return shared.AgentsHomeFor(home, ns)
 }
 
 func defaultAgentEnvFile(env func(string) string) string {
@@ -501,7 +500,7 @@ func defaultAgentEnvFile(env func(string) string) string {
 	}
 	ns, _ := namespaceFromEnv(env)
 	home, _ := os.UserHomeDir()
-	return filepath.Join(officraftRootFor(home, ns), "env")
+	return filepath.Join(shared.OfficraftRootFor(home, ns), "env")
 }
 
 func defaultCaptureEnv(env func(string) string) func() (string, error) {
@@ -730,11 +729,11 @@ func (d SpawnDeps) start(p StartParams) SpawnOutcome {
 	base := strings.TrimRight(d.Base, "/")
 	socket := d.Socket
 	if socket == "" {
-		socket = tmuxSocket
+		socket = shared.TmuxSocket
 	}
 	session := p.SessionName
 	if session == "" {
-		session = memberSessionName(p.MemberID)
+		session = shared.MemberSessionName(p.MemberID)
 	}
 	role := p.Role
 	if role == "" {

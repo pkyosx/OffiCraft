@@ -904,7 +904,7 @@ func TestConnectOnce(t *testing.T) {
 	t.Run("the connection line names the build the station self-reports", func(t *testing.T) {
 		var out strings.Builder
 		h := http.Header{}
-		h.Set(stationSHAHeader, "da11eae8")
+		h.Set("X-Officraft-Station-Sha", "da11eae8")
 		tr := &stubTransport{reply: func(int, *http.Request) (*http.Response, error) {
 			return sseReply(200, h, ""), nil
 		}}
@@ -924,7 +924,7 @@ func TestConnectOnce(t *testing.T) {
 	t.Run("a reconnect to the same build says so before naming it", func(t *testing.T) {
 		var out strings.Builder
 		h := http.Header{}
-		h.Set(stationSHAHeader, "da11eae8")
+		h.Set("X-Officraft-Station-Sha", "da11eae8")
 		tr := &stubTransport{reply: func(int, *http.Request) (*http.Response, error) {
 			return sseReply(200, h, ""), nil
 		}}
@@ -945,7 +945,7 @@ func TestConnectOnce(t *testing.T) {
 		shas := []string{"da11eae8", "bb22cc33"}
 		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
 			h := http.Header{}
-			h.Set(stationSHAHeader, shas[n])
+			h.Set("X-Officraft-Station-Sha", shas[n])
 			return sseReply(200, h, ""), nil
 		}}
 		l := newRunListener(t, runCfg(t), &out, quietAPI(), tr)
@@ -965,7 +965,7 @@ func TestConnectOnce(t *testing.T) {
 		tr := &stubTransport{reply: func(n int, _ *http.Request) (*http.Response, error) {
 			h := http.Header{}
 			if n == 0 {
-				h.Set(stationSHAHeader, "da11eae8")
+				h.Set("X-Officraft-Station-Sha", "da11eae8")
 			}
 			return sseReply(200, h, ""), nil
 		}}

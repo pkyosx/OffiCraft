@@ -14,8 +14,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
+	"shared"
 	"strconv"
 	"strings"
 	"time"
@@ -73,7 +73,7 @@ func (s *apiServer) wardenAlreadyInstalledHere(
 	// (1) The label is the authoritative axis (uid, namespace). The tokfile is
 	// keyed on (HOME, namespace), so alone it lets `HOME=/tmp/x ocserverd serve`
 	// pass and boot out gui/<uid>/com.officraft.ocwarden.
-	if labelLoaded != nil && labelLoaded(wardenLaunchdLabel(s.namespace)) {
+	if labelLoaded != nil && labelLoaded(shared.WardenLabelFor(s.namespace)) {
 		return true
 	}
 	// (2) The file axis is what `ocwarden install` itself treats as "a warden
@@ -85,32 +85,8 @@ func (s *apiServer) wardenAlreadyInstalledHere(
 	if stat == nil {
 		stat = os.Stat
 	}
-	_, err := stat(wardenTokfilePath(home, s.namespace))
+	_, err := stat(shared.WardenTokfileFor(home, s.namespace))
 	return err == nil
-}
-
-// wardenTokfilePath / wardenLaunchdLabel MIRROR cli/ocwarden/namespace.go's
-// tokfileFor + wardenLabelFor (separate go modules, cannot import). Nothing
-// compares these copies with ocwarden's or with bin/tests/fixtures/namespace-axes.tsv;
-// only the literal expectations in onboarding_test.go pin them. If they drift, the
-// guard stats a path nobody writes, answers "no warden here", and onboarding
-// installs a second warden on top of a live launchd job.
-func wardenTokfilePath(home, namespace string) string {
-	return filepath.Join(officraftRootPath(home, namespace), "warden", "exec-warden.tok")
-}
-
-func officraftRootPath(home, namespace string) string {
-	if namespace == "" {
-		return filepath.Join(home, ".officraft")
-	}
-	return filepath.Join(home, ".officraft-"+namespace)
-}
-
-func wardenLaunchdLabel(namespace string) string {
-	if namespace == "" {
-		return "com.officraft.ocwarden"
-	}
-	return "com.officraft.ocwarden." + namespace
 }
 
 // The systemd user manager is keyed on the uid like launchd's gui domain, so

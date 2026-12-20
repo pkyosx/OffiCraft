@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"regexp"
 	"runtime"
+	"shared"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,7 +91,7 @@ func tokfilePath(env func(string) string) string {
 	if err != nil {
 		return ""
 	}
-	return tokfileFor(home, ns)
+	return shared.WardenTokfileFor(home, ns)
 }
 
 func tokfileEnv(env func(string) string, readFile func(string) ([]byte, error)) func(string) string {
@@ -716,7 +717,7 @@ func realMain(argv []string, env func(string) string, out io.Writer) int {
 		if p, perr := resolvePaths(renv, exe, os.Getuid(), runtime.GOOS); perr == nil {
 			wardenPathsOrNil = &p
 			anchorPath = p.anchorPath
-			agentSocket = tmuxSocketFor(p.namespace)
+			agentSocket = shared.TmuxSocketFor(p.namespace)
 		}
 	}
 	fingerprints := newBinFingerprinter(os.Executable, anchorPath)

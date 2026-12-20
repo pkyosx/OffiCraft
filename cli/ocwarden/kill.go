@@ -16,6 +16,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"shared"
 	"strconv"
 	"strings"
 	"syscall"
@@ -31,7 +32,7 @@ type pgidFunc func(pid int) (int, error)
 func realGetpgid(pid int) (int, error) { return syscall.Getpgid(pid) }
 
 func isMemberSession(session string) bool {
-	return strings.HasPrefix(session, memberSessionPrefix) && len(session) > len(memberSessionPrefix)
+	return strings.HasPrefix(session, shared.MemberSessionPrefix) && len(session) > len(shared.MemberSessionPrefix)
 }
 
 // pid 0 or a negative pid would signal a whole process group.
@@ -275,7 +276,7 @@ func memberWorkdirForSession(home, session string) string {
 	if home == "" || !isMemberSession(session) {
 		return ""
 	}
-	return agentWorkdir(home, strings.TrimPrefix(session, memberSessionPrefix))
+	return agentWorkdir(home, strings.TrimPrefix(session, shared.MemberSessionPrefix))
 }
 
 // noop: the session was positively absent before the kill and the snapshot was

@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"shared"
 	"sort"
 	"strings"
 	"syscall"
@@ -238,7 +239,7 @@ func stationRootFor(namespace string) string {
 	if err != nil || home == "" {
 		return ""
 	}
-	return officraftRootPath(home, namespace)
+	return shared.OfficraftRootFor(home, namespace)
 }
 
 // diskByteCount accepts only a whole, non-negative JSON number: the warden's

@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"shared"
 	"sort"
 	"strings"
 	"time"
@@ -304,9 +305,8 @@ func commandResultAtEpoch(value any) float64 {
 	return 0.0
 }
 
-// Cross-module contract with cli/ocwarden/command.go (rpcStop/rpcWorkerStop):
-// the reason prefix of an idempotent NO-OP stop — nothing was killed.
-const stopNoopReasonPrefix = "no_such_session"
+// The reason prefix of an idempotent NO-OP stop — nothing was killed.
+const stopNoopReasonPrefix = shared.StopNoopReasonPrefix
 
 // A no-op stop proves only that ONE warden held no session (identity sweeps
 // broadcast stop to every warden), so folding it over last_op would forge a
@@ -322,7 +322,7 @@ func isStopNoopReceipt(rpc string, ok *bool, reason string) bool {
 }
 
 func isStopRPC(rpc string) bool {
-	return rpc == "stop" || rpc == "worker_stop"
+	return rpc == shared.WardenVerbStop || rpc == shared.WardenVerbWorkerStop
 }
 
 // Written by stampWakeObservability (reconcile.go) when a START lapsed its start

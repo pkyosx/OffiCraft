@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"shared"
 	"strings"
 	"syscall"
 	"time"
@@ -324,7 +325,7 @@ const hstsMaxAgeSecs = 86400
 func strictTransportSecurity(next http.Handler) http.Handler {
 	value := fmt.Sprintf("max-age=%d", hstsMaxAgeSecs)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isLoopbackHost(r.Host) {
+		if !shared.IsLoopbackHost(r.Host) {
 			w.Header().Set("Strict-Transport-Security", value)
 		}
 		next.ServeHTTP(w, r)
@@ -675,7 +676,7 @@ func cmdServe(env func(string) string, noReconcile, noOutsource bool, out io.Wri
 		return 1
 	}
 	boundAddr := ln.Addr().String()
-	api.selfBase = schemeForHost(boundAddr) + "://" + boundAddr
+	api.selfBase = shared.SchemeForHost(boundAddr) + "://" + boundAddr
 	_, api.listenPort, _ = net.SplitHostPort(boundAddr)
 	fmt.Fprintf(out, "ocserverd serving on http://%s\n", boundAddr)
 	if claimToken != "" {

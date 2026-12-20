@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"shared"
 	"strconv"
 	"strings"
 	"sync"
@@ -87,7 +88,7 @@ func newDiskUsageProbe(env func(string) string, runner CmdRunner, goos string) (
 		return diskUsageProbe{}, false
 	}
 	return diskUsageProbe{
-		root:    officraftRootFor(home, ns),
+		root:    shared.OfficraftRootFor(home, ns),
 		goos:    goos,
 		run:     keep,
 		lstat:   os.Lstat,

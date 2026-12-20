@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"shared"
 	"strings"
 )
 
@@ -47,7 +48,7 @@ func defaultWorkerHome(env func(string) string) string {
 	}
 	ns, _ := namespaceFromEnv(env)
 	home, _ := os.UserHomeDir()
-	return filepath.Join(officraftRootFor(home, ns), "workers")
+	return filepath.Join(shared.OfficraftRootFor(home, ns), "workers")
 }
 
 // Derived from worker_id ONLY, never a raw session name: the EXACT-kill contract

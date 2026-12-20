@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"shared"
 	"strings"
 	"time"
 )
@@ -33,7 +34,7 @@ func (p teardownPaths) resolvedLabel() string {
 	if p.label != "" {
 		return p.label
 	}
-	return wardenLabel
+	return shared.WardenLabel
 }
 
 func resolveTeardownPaths(env func(string) string, uid int, goos string) (teardownPaths, error) {
@@ -45,10 +46,10 @@ func resolveTeardownPaths(env func(string) string, uid int, goos string) (teardo
 	if err != nil {
 		return teardownPaths{}, err
 	}
-	label := wardenLabelFor(ns)
+	label := shared.WardenLabelFor(ns)
 	if goos == "linux" {
 		return teardownPaths{
-			tokfile:    tokfileFor(home, ns),
+			tokfile:    shared.WardenTokfileFor(home, ns),
 			label:      label,
 			goos:       goos,
 			unitPath:   filepath.Join(systemdUnitDir(env, home), unitNameFor(label)),
@@ -58,7 +59,7 @@ func resolveTeardownPaths(env func(string) string, uid int, goos string) (teardo
 		}, nil
 	}
 	return teardownPaths{
-		tokfile:   tokfileFor(home, ns),
+		tokfile:   shared.WardenTokfileFor(home, ns),
 		plistPath: filepath.Join(home, "Library", "LaunchAgents", label+".plist"),
 		guiDomain: fmt.Sprintf("gui/%d", uid),
 		label:     label,

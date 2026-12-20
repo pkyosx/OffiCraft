@@ -106,7 +106,6 @@ REGEN_PAIR_GATE = $(P) \
   lint-go-naming lint-go-fmt lint-go-vet lint-uplink-contract lint-effort-vocab \
   lint-kind-vocab \
   lint-shadow-claim lint-user-operation-contract \
-  lint-listen-notice-mirror \
   lint-conformance-blackbox lint-ts lint-css-tokens lint-css-token-roles \
   lint-async-landing lint-chat-area-key lint-chat-pushdown \
   lint-ci-round \
@@ -153,6 +152,8 @@ build-go:
 	  echo "[build-go] go build $$dir"; \
 	  (cd "$$dir" && "$$GO" build -o "$$binary" .); \
 	done; \
+	echo "[build-go] go build shared (library, no binary)"; \
+	(cd shared && "$$GO" build ./...); \
 	echo "[build-go] go build frontend/channelwasm (js/wasm)"; \
 	(cd frontend/channelwasm && GOOS=js GOARCH=wasm "$$GO" build -o /dev/null .); \
 	$(DONE)
@@ -170,7 +171,7 @@ build-go-cross:
 	GO="$$(oc_go)"; \
 	out="$$(mktemp -d "$${TMPDIR:-/tmp}/oc-go-cross.XXXXXX")"; \
 	trap 'rm -rf "$$out"' EXIT; \
-	for gomod in cli/*/go.mod server/*/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod shared/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  for platform in $(GO_CROSS_PLATFORMS); do \
@@ -300,7 +301,7 @@ lint-go-naming:
 lint-go-fmt:
 	@$(P) \
 	GOFMT="$$(oc_gofmt)"; \
-	for gomod in cli/*/go.mod server/*/go.mod frontend/channelwasm/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod shared/go.mod frontend/channelwasm/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  echo "[lint-go-fmt] $$dir"; \
@@ -319,7 +320,7 @@ lint-go-fmt:
 lint-go-vet:
 	@$(P) \
 	GO="$$(oc_go)"; \
-	for gomod in cli/*/go.mod server/*/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod shared/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  echo "[lint-go-vet] $$dir"; \
@@ -371,19 +372,6 @@ lint-shadow-claim:
 	echo "[lint-shadow-claim] no sentence may promise a coverage the flag does not have"; \
 	python3 bin/shadow-claim-guard.py; \
 	python3 bin/tests/shadow-claim-guard-selftest.py; \
-	$(DONE)
-
-# The listener↔sidecar wire is spelled twice, in two Go modules that cannot
-# import each other, and until T-265 nothing read both spellings — the contract
-# test that once did was deleted by T-125's test-surface rewrite and nothing
-# replaced it. One head moved rightward under review and every codex member went
-# silent about its transport with both suites green. Lives outside both modules
-# on purpose, so no rewrite of either test surface can take it along.
-lint-listen-notice-mirror:
-	@$(P) \
-	echo "[lint-listen-notice-mirror] ocagent and ocwarden spell the same contract (sidecar notices, spawn env names, default tmux socket)"; \
-	python3 bin/listen-notice-mirror-guard.py; \
-	python3 bin/tests/listen-notice-mirror-guard-selftest.py; \
 	$(DONE)
 
 # User-operation contract gate (T-46) plus its positive controls. The guard
@@ -702,7 +690,7 @@ test-go: build-embed-assets
 	limit_s="$$(dur_s "$(GO_TEST_TIMEOUT)" GO_TEST_TIMEOUT)"; \
 	warn_s="$$(dur_s "$(GO_TEST_TOTAL_WARN)" GO_TEST_TOTAL_WARN)"; \
 	total=0; \
-	for gomod in cli/*/go.mod server/*/go.mod frontend/channelwasm/go.mod; do \
+	for gomod in cli/*/go.mod server/*/go.mod shared/go.mod frontend/channelwasm/go.mod; do \
 	  [[ -f "$$gomod" ]] || continue; \
 	  dir="$$(dirname "$$gomod")"; \
 	  echo "[test-go] go test -count=1 -timeout $(GO_TEST_TIMEOUT) $$dir"; \

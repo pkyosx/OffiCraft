@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"shared"
 	"strings"
 	"testing"
 	"time"
@@ -434,7 +435,7 @@ func TestTokfilePath_MatchesWhatReadTokfileReads(t *testing.T) {
 		{"canonical", map[string]string{"HOME": home},
 			filepath.Join(home, ".officraft", "warden", "exec-warden.tok")},
 		{"namespaced", map[string]string{"HOME": home, "OC_NAMESPACE": "beta"},
-			tokfileFor(home, "beta")},
+			shared.WardenTokfileFor(home, "beta")},
 		{"explicit override wins", map[string]string{
 			"HOME": home, "OC_WARDEN_TOKFILE": filepath.Join(home, "elsewhere.tok")},
 			filepath.Join(home, "elsewhere.tok")},
@@ -707,7 +708,7 @@ func TestNewRenewalWiring_ReadsTheRawEnvironmentAndTheRunningCredential(t *testi
 	if w.token != cfg.Token {
 		t.Errorf("token = %q, want the credential this process runs on (%q)", w.token, cfg.Token)
 	}
-	if want := tokfileFor(home, ""); w.tokfilePath != want {
+	if want := shared.WardenTokfileFor(home, ""); w.tokfilePath != want {
 		t.Errorf("tokfilePath = %q, want the file readTokfile reads (%q)", w.tokfilePath, want)
 	}
 	if w.renew == nil {
@@ -730,7 +731,7 @@ func TestNewRenewalWiring_ReadsTheRawEnvironmentAndTheRunningCredential(t *testi
 	if w.envToken != "" {
 		t.Errorf("envToken = %q, want empty: nothing set OC_TOKEN in this environment", w.envToken)
 	}
-	tokfile := tokfileFor(home, "")
+	tokfile := shared.WardenTokfileFor(home, "")
 	if err := os.MkdirAll(filepath.Dir(tokfile), 0o700); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}

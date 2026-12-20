@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"shared"
 	"time"
 )
 
@@ -14,10 +15,9 @@ const firstRunBrowserDelay = 500 * time.Millisecond
 
 // firstRunSetupURL: the SPA's FirstRunPage reads ?code= (hash routing keeps the
 // query free); claim tokens are base64url, so query-safe verbatim. The scheme
-// goes through schemeForHost (base_scheme_t78.go), not a literal, so it stays
-// inside the mirror-guarded canonical block.
+// goes through shared.SchemeForHost, not a literal, so it follows the one rule.
 func firstRunSetupURL(addr, claimToken string) string {
-	return fmt.Sprintf("%s://%s/?code=%s", schemeForHost(addr), addr, claimToken)
+	return fmt.Sprintf("%s://%s/?code=%s", shared.SchemeForHost(addr), addr, claimToken)
 }
 
 type browserOpener struct {

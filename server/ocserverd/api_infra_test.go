@@ -255,8 +255,9 @@ func TestHandleEventsApiEventsGet(t *testing.T) {
 				t.Fatalf("%s = %q, want %q", header, got, want)
 			}
 		}
-		if got := stream.header.Get(sseStationSHAHeader); got != api.processSHA {
-			t.Fatalf("%s = %q, want the running build %q", sseStationSHAHeader, got, api.processSHA)
+		// The name is spelled out: installed ocagents read this exact header.
+		if got := stream.header.Get("X-Officraft-Station-Sha"); got != api.processSHA {
+			t.Fatalf("X-Officraft-Station-Sha = %q, want the running build %q", got, api.processSHA)
 		}
 		if got := stream.text(); got != ": connected\n\n" {
 			t.Fatalf("the stream must open with the connected greeting, got %q", got)

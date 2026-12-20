@@ -13,7 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
+	"shared"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -44,10 +44,6 @@ type ServerConfig struct {
 	Port      int
 	Namespace string
 }
-
-// namespaceShape: the same charset lock as cli/ocwarden and bin/ocserver
-// (launchd label / path component / tmux socket) — keep the three in sync.
-var namespaceShape = regexp.MustCompile(`^[a-z0-9-]{1,16}$`)
 
 type AuthConfig struct {
 	Password    string
@@ -177,7 +173,7 @@ func loadConfig(path string) (Config, []string, error) {
 	}
 	// Fail LOUD: folding a malformed namespace back to the main instance
 	// would cross-wire two instances' wardens/paths.
-	if f.Server.Namespace != "" && !namespaceShape.MatchString(f.Server.Namespace) {
+	if f.Server.Namespace != "" && !shared.ValidNamespace(f.Server.Namespace) {
 		return cfg, nil, fmt.Errorf("parse %s: [server].namespace must match [a-z0-9-]{1,16}, got %q", path, f.Server.Namespace)
 	}
 	var warnings []string

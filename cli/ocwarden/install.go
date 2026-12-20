@@ -19,15 +19,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"shared"
 	"strings"
 	// Imported by production code on purpose: testing.Testing() is how the real
 	// seam constructors know they are about to hand the LIVE machine to `go test`.
 	"testing"
 	"time"
 )
-
-// Byte-identical to the committed plist template's <Label>.
-const wardenLabel = "com.officraft.ocwarden"
 
 const dryRunEnv = "WARDEN_INSTALL_DRYRUN"
 
@@ -210,7 +208,7 @@ func (p wardenPaths) labelOrDefault() string {
 	if p.label != "" {
 		return p.label
 	}
-	return wardenLabel
+	return shared.WardenLabel
 }
 
 // The env contract (OC_BASE / OC_TOKEN / OC_ID) is defined to align with the
@@ -230,8 +228,8 @@ func resolveInstallPaths(env func(string) string, exe string, uid int, goos stri
 	if err != nil {
 		return wardenPaths{}, err
 	}
-	label := wardenLabelFor(ns)
-	root := officraftRootFor(home, ns)
+	label := shared.WardenLabelFor(ns)
+	root := shared.OfficraftRootFor(home, ns)
 
 	// OC_BASE gets baked into the plist, so an unset value is refused rather
 	// than defaulted. The check is on the ENV, not the value: a station host
@@ -271,7 +269,7 @@ func resolveInstallPaths(env func(string) string, exe string, uid int, goos stri
 		ocBase:     ocBase,
 		ocToken:    ocToken,
 		ocID:       env("OC_ID"),
-		tokfile:    tokfileFor(home, ns),
+		tokfile:    shared.WardenTokfileFor(home, ns),
 		logDir:     filepath.Join(root, "warden", "log"),
 		binPath:    filepath.Join(root, "warden", "ocwarden"),
 		anchorSrc:  filepath.Join(filepath.Dir(exe), "officraft"),

@@ -20,13 +20,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"shared"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
-const listenCodexFlag = "deliver-codex"
+const listenCodexFlag = shared.ListenCodexFlag
 
 func (s *codexSession) reportRejectedCodexPost(path string, status int) {
 	if status >= http.StatusBadRequest {
@@ -604,7 +605,7 @@ func (s *codexSession) post(path string, payload map[string]any) bool {
 	}
 	req.Header.Set("Authorization", "Bearer "+s.token)
 	req.Header.Set("Content-Type", "application/json")
-	if s.localSecret != "" && isLoopbackHost(req.URL.Host) {
+	if s.localSecret != "" && shared.IsLoopbackHost(req.URL.Host) {
 		req.Header.Set(localSecretHeader, s.localSecret)
 	}
 	resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
@@ -1358,28 +1359,22 @@ func codexListenerActions(line string, wakeAlreadySent bool) (wake, forward bool
 // disconnect and when the stream is back, not on every retry. The give-up line
 // is included so the agent can tell 還在重試 from 已經放棄.
 //
-// 🔴 These bytes are printed by a DIFFERENT Go module (cli/ocagent's notice*
-// constants) that this one cannot import; bin/listen-notice-mirror-guard.py
-// holds the two copies together. It catches the sides walking apart, not a
-// wrong spelling renamed consistently on both.
+// The lines are printed by ocagent's listener; both sides build them from shared.
 const (
-	noticeDisconnectedPrefix = "[ocagent] listen: disconnected"
-	noticeConnectedPrefix    = "[ocagent] listen: connected"
-	noticeGivingUpPrefix     = "[ocagent] listen: giving up"
+	noticeDisconnectedPrefix = shared.AgentLinePrefix + shared.NoticeDisconnected
+	noticeConnectedPrefix    = shared.AgentLinePrefix + shared.NoticeConnected
+	noticeGivingUpPrefix     = shared.AgentLinePrefix + shared.NoticeGivingUp
 
 	// Protocol between the two processes — NOT on listenerNoticePrefixes and
 	// never may be; it wears the transport head so the blanket filter swallows it.
-	noticeBatchPrefix = "[ocagent] listen: batch "
+	// The trailing space separates the batch token the listener prints.
+	noticeBatchPrefix = shared.AgentLinePrefix + shared.NoticeBatch + " "
 
-	// Read by the listener from its environment (cli/ocagent/listen.go's
-	// listenAckEnv). Rename it on one side only and the listener silently goes
-	// back to "printed means delivered"; only the mirror guard pins it.
-	listenAckEnv = "OC_LISTEN_ACK"
+	listenAckEnv = shared.ListenAckEnv
 
-	// The blanket filter's head: move it rightward while the producer keeps
-	// printing "[ocagent] listen: …" and every retry diagnostic becomes a turn.
-	// The mirror guard holds it to being a prefix of every producer notice.
-	noticeTransportHead = "[ocagent] listen:"
+	// The blanket filter's head: every notice above starts with it, so a
+	// listener line it does not recognise is dropped rather than becoming a turn.
+	noticeTransportHead = shared.AgentLinePrefix + shared.ListenNoticeHead
 )
 
 var listenerNoticePrefixes = []string{
@@ -1456,7 +1451,7 @@ func runCodexSession(argv []string, env func(string) string, out io.Writer) int 
 	sessionEffort, recognisedEffort := normalizeCodexEffort(*effort)
 	s := &codexSession{
 		in: stdin, messages: codexAppReader(stdout), nextID: 0,
-		base: normalizeBase(env(baseEnv)), token: env(tokenEnv), localSecret: env(localSecretEnv), workdir: *workdir,
+		base: shared.NormalizeBase(env(baseEnv)), token: env(tokenEnv), localSecret: env(localSecretEnv), workdir: *workdir,
 		model: *model, effort: sessionEffort, account: codexAccountKey(), out: out,
 	}
 	if !recognisedEffort {
