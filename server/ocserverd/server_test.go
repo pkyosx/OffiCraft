@@ -681,6 +681,9 @@ func TestAccept(t *testing.T) {
 }
 
 func TestCmdServe(t *testing.T) {
+	if serveTestRanInChild(t) {
+		return
+	}
 	w := newServeWorld(t)
 	if got := w.entries(t); len(got) != 0 {
 		t.Fatalf("fresh serve world is not empty: %v", got)

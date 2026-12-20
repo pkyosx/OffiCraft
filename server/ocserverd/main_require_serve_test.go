@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -91,6 +93,35 @@ func (w serveWorld) entries(t *testing.T) []string {
 	return names
 }
 
+const serveTestChildEnv = "OFFICRAFT_SERVE_TEST_CHILD"
+
+// serveTestRanInChild reruns the calling test alone in a child process and
+// answers true once it passed there; the caller then returns. A serve that gets
+// past its boot starts cadences that nothing stops and closes their database on
+// return, so in this process they would print a "database is closed" failure
+// to os.Stderr every minute, into whichever later test is capturing it.
+func serveTestRanInChild(t *testing.T) bool {
+	t.Helper()
+	if os.Getenv(serveTestChildEnv) == "1" {
+		return false
+	}
+	levels := strings.Split(t.Name(), "/")
+	for i, level := range levels {
+		levels[i] = "^" + regexp.QuoteMeta(level) + "$"
+	}
+	cmd := exec.Command(os.Args[0], "-test.run", strings.Join(levels, "/"), "-test.v")
+	cmd.Env = append(os.Environ(), serveTestChildEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("serve test child: %v\n%s", err, out)
+	}
+	// A pattern that matched nothing also exits 0.
+	if !strings.Contains(string(out), "--- PASS: "+t.Name()+" (") {
+		t.Fatalf("serve test child did not run %s:\n%s", t.Name(), out)
+	}
+	return true
+}
+
 // run calls realMain off the test goroutine so a regression that really starts
 // serving fails the test instead of hanging it forever.
 func (w serveWorld) run(t *testing.T, argv ...string) (int, string) {
@@ -148,6 +179,9 @@ func TestRealMainWithoutServeTouchesNoDatabase(t *testing.T) {
 // port this test is holding, which no non-serving path could reach), and the
 // help flags still print usage and exit 0.
 func TestRealMainServeAndHelpUnchanged(t *testing.T) {
+	if serveTestRanInChild(t) {
+		return
+	}
 	w := newServeWorld(t)
 	rc, out := w.run(t, "serve", "--no-reconcile", "--no-outsource")
 	if rc == 0 {
