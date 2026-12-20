@@ -4,9 +4,13 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"sort"
+	"strings"
 	"testing"
 )
 
@@ -50,6 +54,77 @@ func TestVerifyDiffShareSig(t *testing.T) {
 				t.Fatalf("changed comparison field was accepted: %#v", tc)
 			}
 		})
+	}
+}
+
+func TestRouteTableCoversSpecSurface(t *testing.T) {
+	raw, err := os.ReadFile("../../spec/openapi.json")
+	if err != nil {
+		t.Fatalf("read spec/openapi.json: %v", err)
+	}
+	var doc struct {
+		Paths map[string]map[string]json.RawMessage `json:"paths"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatalf("parse spec/openapi.json: %v", err)
+	}
+	type mcpFacet struct {
+		Include *bool  `json:"include"`
+		Name    string `json:"name"`
+	}
+	specOps := map[string]mcpFacet{}
+	for path, item := range doc.Paths {
+		for method, rawOp := range item {
+			switch method {
+			case "get", "post", "put", "patch", "delete":
+			default:
+				continue
+			}
+			var op struct {
+				XMCP *mcpFacet `json:"x-mcp"`
+			}
+			if err := json.Unmarshal(rawOp, &op); err != nil {
+				t.Fatalf("parse %s %s: %v", method, path, err)
+			}
+			key := strings.ToUpper(method) + " " + path
+			if op.XMCP == nil || op.XMCP.Include == nil {
+				t.Fatalf("spec operation %s has no x-mcp.include", key)
+			}
+			specOps[key] = *op.XMCP
+		}
+	}
+
+	api, _, _, _ := newAPITestServer(t)
+	specs := routeSpecs(&ServerInterfaceWrapper{Handler: api})
+	tableOps := map[string]bool{}
+	for _, spec := range specs {
+		key := spec.Method + " " + spec.Path
+		tableOps[key] = true
+		facet, ok := specOps[key]
+		if !ok {
+			t.Errorf("route table has %s, spec/openapi.json does not", key)
+			continue
+		}
+		if *facet.Include == spec.MCPExclude {
+			t.Errorf("%s: x-mcp.include = %v, route table MCPExclude = %v", key, *facet.Include, spec.MCPExclude)
+			continue
+		}
+		if spec.MCPExclude {
+			continue
+		}
+		if facet.Name != spec.toolName() {
+			t.Errorf("%s: x-mcp.name = %q, route table tool name = %q", key, facet.Name, spec.toolName())
+		}
+	}
+	var missing []string
+	for key := range specOps {
+		if !tableOps[key] {
+			missing = append(missing, key)
+		}
+	}
+	sort.Strings(missing)
+	for _, key := range missing {
+		t.Errorf("spec/openapi.json has %s, route table does not", key)
 	}
 }
 

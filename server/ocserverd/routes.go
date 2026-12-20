@@ -85,11 +85,11 @@ func Public(d routeDef) routeRow { return d.row(authPublic, requiresPublic) }
 
 func Gated(c principalClass, d routeDef) routeRow { return d.row(authGated, c) }
 
-// Row ORDER is a wire fact: the MCP tools/list order mirrors this table,
-// spec/openapi.json's x-mcp.order and conformance/routes_manifest.json, and
-// conformance asserts all three agree element-wise. x-mcp.order must be the
-// consecutive range 0..N-1, so a new tool is APPENDED at the end — inserting
-// one mid-table renumbers every tool after it.
+// Row order here is not served anywhere: tools/list is served in
+// spec/openapi.json's x-mcp.order (through the generated catalog), and
+// conformance pins conformance/routes_manifest.json to that order. A new
+// tool takes the next x-mcp.order — gen-mcp-catalog refuses anything but
+// the consecutive range 0..N-1.
 func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 	rows := []routeRow{
 		Public(routeDef{

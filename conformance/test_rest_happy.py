@@ -5991,7 +5991,7 @@ def test_openapi_covers_manifest(routes_manifest: list[dict[str, str]]) -> None:
     Both sides of THIS comparison are hand-written, so it cannot tell you the
     server serves either set: two lists agreeing prove they were typed the same
     day. The leg that reaches the server is TestRouteTableCoversSpecSurface
-    (server/ocserverd/server_test.go), which pins the same frozen spec against
+    (server/ocserverd/routes_test.go), which pins the same frozen spec against
     the route table the mux is built from — chained with this test, the
     manifest and the served routes are held equal."""
     manifest_ops = {f"{r['method']} {r['path']}" for r in routes_manifest}

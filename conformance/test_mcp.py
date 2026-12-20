@@ -160,7 +160,7 @@ def test_tools_list_equals_frozen_snapshot_elementwise(
         )
         assert [t["name"] for t in tools] == [
             r["mcp_tool"] for r in MCP_ROWS if _reachable(principal, r["requires"])
-        ], f"{principal}: tools/list order is not the route-table order"
+        ], f"{principal}: tools/list order is not the routes_manifest.json order"
 
 
 def test_an_unlisted_tool_is_refused_not_unknown(client, agent_a) -> None:

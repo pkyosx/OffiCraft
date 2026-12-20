@@ -6,12 +6,15 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -163,29 +166,39 @@ func TestWriteJSON(t *testing.T) {
 	})
 }
 
-func TestErrorCodeForStatus(t *testing.T) {
-	cases := []struct {
-		status int
-		want   string
-	}{
-		{status: 400, want: "validation_error"},
-		{status: 422, want: "validation_error"},
-		{status: 401, want: "unauthorized"},
-		{status: 403, want: "forbidden"},
-		{status: 404, want: "not_found"},
-		{status: 405, want: "method_not_allowed"},
-		{status: 409, want: "conflict"},
-		{status: 503, want: "service_unavailable"},
-		{status: 500, want: "internal_error"},
-		{status: 418, want: "client_error"},
-		{status: 600, want: "internal_error"},
+func TestErrorCodeForStatusMatchesSpec(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/design/api-error-envelope.codes.json")
+	if err != nil {
+		t.Fatalf("read the error code table: %v", err)
 	}
-	for _, tc := range cases {
-		t.Run(fmt.Sprintf("status_%d", tc.status), func(t *testing.T) {
-			if got := errorCodeForStatus(tc.status); got != tc.want {
-				t.Fatalf("errorCodeForStatus(%d) = %q, want %q", tc.status, got, tc.want)
+	var table struct {
+		ByStatus      map[string]string `json:"by_status"`
+		Fallback5xx   string            `json:"fallback_5xx"`
+		FallbackOther string            `json:"fallback_other"`
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatalf("parse the error code table: %v", err)
+	}
+	if len(table.ByStatus) == 0 || table.Fallback5xx == "" || table.FallbackOther == "" {
+		t.Fatalf("the error code table is missing by_status or a fallback: %+v", table)
+	}
+
+	for status := 100; status <= 999; status++ {
+		want, listed := table.ByStatus[strconv.Itoa(status)]
+		if !listed {
+			want = table.FallbackOther
+			if status >= 500 {
+				want = table.Fallback5xx
 			}
-		})
+		}
+		if got := errorCodeForStatus(status); got != want {
+			t.Errorf("errorCodeForStatus(%d) = %q, the table says %q", status, got, want)
+		}
+	}
+	for key := range table.ByStatus {
+		if status, err := strconv.Atoi(key); err != nil || status < 100 || status > 999 {
+			t.Errorf("by_status key %q is not an HTTP status", key)
+		}
 	}
 }
 
