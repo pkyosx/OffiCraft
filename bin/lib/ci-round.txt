@@ -69,6 +69,7 @@ contract-guards     check-released-migrations
 contract-guards     lint-chat-pushdown
 drift-checks        drift-ocapi
 drift-checks        drift-mcp-catalog
+drift-checks        drift-routes
 drift-checks        drift-sse-topics
 drift-checks        drift-shared-values
 drift-checks        drift-migration-lock

@@ -121,6 +121,7 @@ REGEN_PAIR_GATE = $(P) \
   scan-tracked-paths scan-secrets scan-tcc-anchor \
   drift-ocapi drift-schema-ts drift-builtin-themes drift-theme-tokens drift-message-keys drift-term-aliases drift-fonts \
   drift-mcp-catalog \
+  drift-routes \
   drift-sse-topics drift-shared-values \
   drift-migration-lock check-released-migrations
 
@@ -879,6 +880,26 @@ drift-mcp-catalog:
 	  echo "FAIL — gen-mcp-catalog drift: spec/mcp-catalog.json is STALE vs spec/openapi.json."; \
 	  echo "wire 已凍結 (M1): the MCP tool surface is spec-first — if the spec change IS approved, regenerate + commit:"; \
 	  echo "  bin/gen-mcp-catalog && git add spec/mcp-catalog.json"; \
+	  rm -f "$$fresh"; \
+	  exit 1; \
+	fi; \
+	rm -f "$$fresh"; \
+	$(DONE)
+
+# routes_gen.go is the route table rendered from spec/openapi.json. A stale one
+# can still compile and serve a route set, or MCP names, the spec no longer has.
+# The generator also fails on an auth entry in routes.go whose operation left
+# the spec, which the Go compiler cannot catch.
+# Regenerate to a temp file — the committed file is never touched.
+drift-routes:
+	@$(P) \
+	echo "[drift-routes] regenerate server/ocserverd/routes_gen.go from spec/openapi.json + diff committed"; \
+	fresh="$$(mktemp -t oc-fresh-routes.XXXXXX.go)"; \
+	if ! bin/gen-routes "$$fresh" >/dev/null; then rm -f "$$fresh"; exit 1; fi; \
+	if ! diff -u server/ocserverd/routes_gen.go "$$fresh"; then \
+	  echo "FAIL — gen-routes drift: server/ocserverd/routes_gen.go is STALE vs spec/openapi.json."; \
+	  echo "regenerate + commit:"; \
+	  echo "  bin/gen-routes && git add server/ocserverd/routes_gen.go"; \
 	  rm -f "$$fresh"; \
 	  exit 1; \
 	fi; \

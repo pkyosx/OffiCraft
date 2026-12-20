@@ -33,52 +33,10 @@ func TestEmptyPathParam(t *testing.T) {
 	}
 }
 
-func TestToolName(t *testing.T) {
-	tests := []struct {
-		name string
-		spec RouteSpec
-		want string
-	}{
-		{
-			name: "explicit name wins",
-			spec: RouteSpec{Method: http.MethodGet, Path: "/api/members", MCPTool: "list_people"},
-			want: "list_people",
-		},
-		{
-			name: "method and api path are derived",
-			spec: RouteSpec{Method: http.MethodGet, Path: "/api/members"},
-			want: "get_members",
-		},
-		{
-			name: "nested path separators become underscores",
-			spec: RouteSpec{Method: http.MethodPost, Path: "/api/tasks/notes"},
-			want: "post_tasks_notes",
-		},
-		{
-			name: "trailing slash does not add an empty component",
-			spec: RouteSpec{Method: http.MethodPatch, Path: "/api/settings/"},
-			want: "patch_settings",
-		},
-		{
-			name: "a path without an api tail uses only the method",
-			spec: RouteSpec{Method: http.MethodDelete, Path: "/api/"},
-			want: "delete",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := tt.spec.toolName(); got != tt.want {
-				t.Fatalf("toolName() = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestMcpToolIndex(t *testing.T) {
 	rows := []RouteSpec{
 		{Method: http.MethodGet, Path: "/api/health", MCPExclude: true},
-		{Method: http.MethodGet, Path: "/api/members"},
+		{Method: http.MethodGet, Path: "/api/members", MCPTool: "get_members"},
 		{Method: http.MethodPost, Path: "/api/members", MCPTool: "hire_member"},
 	}
 

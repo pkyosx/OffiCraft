@@ -244,7 +244,7 @@ cd /path/to/another-copy && bash bin/ci.sh   # 與別份副本並跑是支援的
 
 ## wire freeze
 
-wire（HTTP OpenAPI 面、MCP tool 面）已凍結：**動 wire 一律 spec 先行**——先改 `spec/openapi.json`（+ owner 過目），再 `bash bin/gen-ocapi` 重生、動碼。
+wire（HTTP OpenAPI 面、MCP tool 面）已凍結：**動 wire 一律 spec 先行**——先改 `spec/openapi.json`（+ owner 過目），再 `bash bin/gen-ocapi` 與 `bin/gen-routes` 重生、動碼。route table（`server/ocserverd/routes_gen.go`）由 `bin/gen-routes` 從 spec 產生，`make drift-routes` 逐位元比對；新 operation 在 `routes.go` 補一個權限方法之前編譯不過。
 
 ⚠️ **MCP tool 面的入口也是 `spec/openapi.json`，不是 `spec/mcp-catalog.json`（T-2590 起）**：目錄是 committed 生成物，由 `bin/gen-mcp-catalog` 從每個 operation 的 `x-mcp` 區塊渲染。動工具面 = 改該 operation 的 `x-mcp` → 跑 `bin/gen-mcp-catalog`（預設就地寫 `spec/mcp-catalog.json`）→ 兩個檔同批 commit。`make drift-mcp-catalog` 會把 committed 目錄跟重新渲染的結果逐位元比對，忘了重生就會紅。
 
