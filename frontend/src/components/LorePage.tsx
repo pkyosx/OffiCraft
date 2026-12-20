@@ -674,6 +674,8 @@ function LoreView({
   );
 
   const budgetsReady = budgets !== null;
+  const budgetsReadyRef = useRef(budgetsReady);
+  budgetsReadyRef.current = budgetsReady;
   // The section page loads its one section, again on every filter change.
   // defs are read through a ref: a budgets refresh after a mutation must not
   // re-ask the section from page one.
@@ -1187,7 +1189,12 @@ function LoreView({
       }
       const key = e.scopeKind === "everyone" ? "" : e.scopeKey;
       // A removed member or a deleted manual has no section page to open.
-      if (e.scopeKind === "unknown" || !defsRef.current.some((d) => d.key === sectionKeyOf(e.scopeKind, key))) {
+      // Before the targets have loaded every section looks gone: open the page
+      // anyway, and it says 找不到這一段 itself once they arrive.
+      if (
+        e.scopeKind === "unknown" ||
+        (budgetsReadyRef.current && !defsRef.current.some((d) => d.key === sectionKeyOf(e.scopeKind, key)))
+      ) {
         setDirNote(msg.loreDirectorySectionGone(id));
         return;
       }

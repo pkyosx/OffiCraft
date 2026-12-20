@@ -2707,6 +2707,42 @@ describe("LorePage — 目錄與段落頁", () => {
     expect(window.location.hash).toBe("");
   });
 
+  it("an id entered before the directory's targets have loaded opens its section page once they arrive, not a section-gone note", async () => {
+    stubTargets();
+    const targets = held<LoreBudgetTargetView[]>();
+    vi.mocked(api.listLoreBudgets).mockReturnValue(targets.promise);
+    const lookup = held<LoreEntryPageView>();
+    vi.spyOn(api, "listLoreEntries").mockImplementation(async (o) =>
+      o?.scopeKeys === undefined ? lookup.promise : miraPage([mkEntry({ id: "L-212" })]),
+    );
+    const { container } = renderPage();
+    searchFor("lore-directory-id", "L-212");
+    lookup.resolve(page([mkEntry({ id: "L-212", scopeKind: "agent", scopeKey: "mira" })]));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(container.querySelector('[data-testid="lore-directory-note"]')).toBeNull();
+
+    targets.resolve(TARGETS);
+    await waitFor(() => expect(renderedIds(container)).toEqual(["L-212"]));
+    expect(window.location.hash).toBe("#lore/agent/mira/entry/L-212");
+    expect(rowById(container, "L-212").classList.contains("lore-row--highlight")).toBe(true);
+  });
+
+  it("an id entered before the targets have loaded whose section is gone opens a section page that says it was not found", async () => {
+    stubTargets();
+    const targets = held<LoreBudgetTargetView[]>();
+    vi.mocked(api.listLoreBudgets).mockReturnValue(targets.promise);
+    stubList(page([mkEntry({ id: "L-5", scopeKind: "agent", scopeKey: "m-left" })]));
+    const { container } = renderPage();
+    searchFor("lore-directory-id", "L-5");
+    await waitFor(() => expect(window.location.hash).toBe("#lore/agent/m-left/entry/L-5"));
+    expect(container.querySelector('[data-testid="lore-section-missing"]')).toBeNull();
+
+    targets.resolve(TARGETS);
+    await waitFor(() =>
+      expect(container.querySelector('[data-testid="lore-section-missing"]')?.textContent).toBe("找不到這一段"),
+    );
+  });
+
   it("paging for a highlight stops at the cap and says the entry is not there", async () => {
     stubTargets();
     let n = 0;
