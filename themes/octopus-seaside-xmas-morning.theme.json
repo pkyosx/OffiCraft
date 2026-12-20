@@ -87,14 +87,7 @@
       "secrets.empty": "還沒有任何密鑰，小章魚的鑰匙圈空空的",
       "lore.empty": "還沒有任何傳承，故事書等你寫下第一頁",
       "chat.galleryEmptyImages": "還沒有圖片，小章魚還沒開始畫畫",
-      "chat.historyStart": "已到最早訊息，這是故事的第一頁",
-      "nav.office": "聖誕辦公室",
-      "nav.replies": "北極請示箱",
-      "nav.tasks": "聖誕任務",
-      "nav.secrets": "密鑰禮盒",
-      "nav.sharedDocs": "海星收藏",
-      "nav.lore": "傳承繪本",
-      "nav.monitor": "星夜監控"
+      "chat.historyStart": "已到最早訊息，這是故事的第一頁"
     },
     "en": {
       "tasks.emptyNone": "No tasks yet — the little octopus is hanging Christmas stockings by the sea",
