@@ -80,7 +80,7 @@ FOLLOWUP_PID=""
 PEERLOOP_PID=""
 # EXACT PIDs only, never a name pattern: this harness's serve is the same binary
 # with the same argv as the live one, so `pkill -f` here would take the fleet
-# down with it (root AGENTS.md §13).
+# down with it (root AGENTS.md, "Process safety").
 cleanup() {
   local rc=$?
   [[ -n "$RESPONDER_PID" ]] && kill "$RESPONDER_PID" 2>/dev/null

@@ -72,7 +72,7 @@ const (
 	selfUpdateBackoffStart = 1 * time.Minute
 	selfUpdateBackoffCap   = 30 * time.Minute
 	// Not for the binary downloads: a wall-clock ceiling cut a slow but
-	// progressing ocagent download mid-body (seth-m5, 2026-08-03 and 08-04).
+	// progressing ocagent download mid-body (host-m5, 2026-08-03 and 08-04).
 	selfUpdateRequestBudget = 60 * time.Second
 
 	selfUpdateDialTimeout         = 10 * time.Second

@@ -1,4 +1,4 @@
-# 定期訊息（scheduled message）— T-f059
+# 定期訊息（scheduled message）
 
 一條排程到期時，server 把一則**預先寫好的訊息**送給一位成員（正職或外包），
 走的是**現有聊天訊息那一條路**：在線即時收到、離線進持久信箱等下次上線、
@@ -455,7 +455,7 @@ owner 的裁定逐字：「助理應該能夠代替我設定這些東西 在我�
 ### DTO 欄位
 
 ⚠️ **這一節刻意不再逐欄列舉兩份 DTO。** 原本這裡有兩串手抄的欄位名，而 T-49e7 加三個欄位時
-兩串同時過期、沒有任何東西會叫——那正是〈文件鐵律〉講的形狀。逐欄的權威是凍結契約本身：
+兩串同時過期、沒有任何東西會叫——那正是根目錄 `AGENTS.md` 規則 6 講的形狀（不要把會漂的清單寫進文字）。逐欄的權威是凍結契約本身：
 
 ```
 jq '.components.schemas.ScheduledMessageDTO.properties        | keys' spec/openapi.json
@@ -499,7 +499,7 @@ jq '.components.schemas.ScheduledMessageCreateDTO             | {properties: (.p
 `label` 省略＝沒有標籤；`day_of_week` 省略＝0（週日），只有 `weekly` 會讀它；
 `day_of_month` 省略＝1，只有 `monthly` 會讀它。
 
-`ScheduledMessageUpdateDTO`（PATCH body）：以上每一欄都是 **optional**（照憲章 §12「對外 DTO 加欄一律 optional」），
+`ScheduledMessageUpdateDTO`（PATCH body）：以上每一欄都是 **optional**（照根目錄 `AGENTS.md`〈Repo-wide conventions〉「對外 DTO 新欄位預設 optional」），
 只送要改的那幾欄；`status` 也在這裡，用來啟用／停用。
 
 ## 座艙：一張卡，長在兩個面板上

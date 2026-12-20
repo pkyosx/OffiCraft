@@ -4,7 +4,7 @@ package main
 //
 // WHY THE AXIS EXISTS AT ALL. Owner 2026-09-08: 「還有傳承編號的搜尋功能」「跟
 // task 一樣」. 任務頁 has had a 任務編號 field since T-118; the 傳承 page's own
-// design (LORE_SPEC.md §6) puts one in the first cell of its filter row, and the
+// design (docs/design/lore.md §6) puts one in the first cell of its filter row, and the
 // sentence that once explained its absence was written to justify the code, not
 // to decide the design — that is recorded in the spec as a mistake, not a rule.
 //

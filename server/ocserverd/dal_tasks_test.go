@@ -116,27 +116,27 @@ func TestFindOpenTaskByDedupe(t *testing.T) {
 	d := newAPITestDAL(t)
 
 	open := dalTestTask("T-2")
-	open.TypeKey = "sync-jira"
-	open.DedupeKey = "ACE-1"
+	open.TypeKey = "sync-tracker"
+	open.DedupeKey = "DEMO-1"
 	open.CreatedTS = 200
 	open.Status = TaskStatusInProgress
 	dalPutTask(t, d, open)
 
 	older := dalTestTask("T-1")
-	older.TypeKey = "sync-jira"
-	older.DedupeKey = "ACE-1"
+	older.TypeKey = "sync-tracker"
+	older.DedupeKey = "DEMO-1"
 	older.CreatedTS = 100
 	older.Status = TaskStatusDone
 	dalPutTask(t, d, older)
 
 	otherType := dalTestTask("T-3")
 	otherType.TypeKey = "ship-order"
-	otherType.DedupeKey = "ACE-1"
+	otherType.DedupeKey = "DEMO-1"
 	otherType.Status = TaskStatusInProgress
 	dalPutTask(t, d, otherType)
 
 	t.Run("the non-terminal task under that pair is the one that blocks a create", func(t *testing.T) {
-		got, err := d.FindOpenTaskByDedupe("sync-jira", "ACE-1")
+		got, err := d.FindOpenTaskByDedupe("sync-tracker", "DEMO-1")
 		if err != nil {
 			t.Fatalf("FindOpenTaskByDedupe: %v", err)
 		}
@@ -146,7 +146,7 @@ func TestFindOpenTaskByDedupe(t *testing.T) {
 	})
 
 	t.Run("the type key is part of the pair, so another type's task does not answer", func(t *testing.T) {
-		got, err := d.FindOpenTaskByDedupe("never-a-type", "ACE-1")
+		got, err := d.FindOpenTaskByDedupe("never-a-type", "DEMO-1")
 		if err != nil {
 			t.Fatalf("FindOpenTaskByDedupe: %v", err)
 		}
@@ -159,12 +159,12 @@ func TestFindOpenTaskByDedupe(t *testing.T) {
 		t.Run("a "+terminal+" task never blocks a reopen", func(t *testing.T) {
 			d := newAPITestDAL(t)
 			task := dalTestTask("T-1")
-			task.TypeKey = "sync-jira"
-			task.DedupeKey = "ACE-1"
+			task.TypeKey = "sync-tracker"
+			task.DedupeKey = "DEMO-1"
 			task.Status = terminal
 			dalPutTask(t, d, task)
 
-			got, err := d.FindOpenTaskByDedupe("sync-jira", "ACE-1")
+			got, err := d.FindOpenTaskByDedupe("sync-tracker", "DEMO-1")
 			if err != nil {
 				t.Fatalf("FindOpenTaskByDedupe: %v", err)
 			}
@@ -175,7 +175,7 @@ func TestFindOpenTaskByDedupe(t *testing.T) {
 			task.ID = "T-2"
 			task.Status = TaskStatusNotStarted
 			dalPutTask(t, d, task)
-			got, err = d.FindOpenTaskByDedupe("sync-jira", "ACE-1")
+			got, err = d.FindOpenTaskByDedupe("sync-tracker", "DEMO-1")
 			if err != nil {
 				t.Fatalf("FindOpenTaskByDedupe: %v", err)
 			}
@@ -188,8 +188,8 @@ func TestFindOpenTaskByDedupe(t *testing.T) {
 	t.Run("two open tasks under one pair answer with the older", func(t *testing.T) {
 		d := newAPITestDAL(t)
 		first := dalTestTask("T-9")
-		first.TypeKey = "sync-jira"
-		first.DedupeKey = "ACE-1"
+		first.TypeKey = "sync-tracker"
+		first.DedupeKey = "DEMO-1"
 		first.CreatedTS = 100
 		dalPutTask(t, d, first)
 		second := first
@@ -197,7 +197,7 @@ func TestFindOpenTaskByDedupe(t *testing.T) {
 		second.CreatedTS = 200
 		dalPutTask(t, d, second)
 
-		got, err := d.FindOpenTaskByDedupe("sync-jira", "ACE-1")
+		got, err := d.FindOpenTaskByDedupe("sync-tracker", "DEMO-1")
 		if err != nil {
 			t.Fatalf("FindOpenTaskByDedupe: %v", err)
 		}
@@ -346,7 +346,7 @@ func TestCountOpenTasksByExecutor(t *testing.T) {
 
 func TestCountOpenTasksOfType(t *testing.T) {
 	d := newAPITestDAL(t)
-	got, err := d.CountOpenTasksOfType("sync-jira")
+	got, err := d.CountOpenTasksOfType("sync-tracker")
 	if err != nil {
 		t.Fatalf("CountOpenTasksOfType before any task: %v", err)
 	}
@@ -356,7 +356,7 @@ func TestCountOpenTasksOfType(t *testing.T) {
 
 	for i, status := range []string{TaskStatusInProgress, TaskStatusWaitingOwner, TaskStatusDone, TaskStatusDuplicated} {
 		task := dalTestTask("T-" + string(rune('1'+i)))
-		task.TypeKey = "sync-jira"
+		task.TypeKey = "sync-tracker"
 		task.Status = status
 		dalPutTask(t, d, task)
 	}
@@ -365,12 +365,12 @@ func TestCountOpenTasksOfType(t *testing.T) {
 	dalPutTask(t, d, other)
 
 	t.Run("only this type's non-terminal tasks hold the manual open", func(t *testing.T) {
-		got, err := d.CountOpenTasksOfType("sync-jira")
+		got, err := d.CountOpenTasksOfType("sync-tracker")
 		if err != nil {
 			t.Fatalf("CountOpenTasksOfType: %v", err)
 		}
 		if got != 2 {
-			t.Fatalf("CountOpenTasksOfType(sync-jira): want 2, got %d", got)
+			t.Fatalf("CountOpenTasksOfType(sync-tracker): want 2, got %d", got)
 		}
 		if got, err = d.CountOpenTasksOfType("ship-order"); err != nil || got != 1 {
 			t.Fatalf("CountOpenTasksOfType(ship-order): want 1, got %d (%v)", got, err)
@@ -1781,17 +1781,17 @@ func TestReleaseWorkerByID(t *testing.T) {
 
 func TestScanTaskManual(t *testing.T) {
 	d := newAPITestDAL(t)
-	full := dalPutManual(t, d, dalTestManual("sync-jira"))
+	full := dalPutManual(t, d, dalTestManual("sync-tracker"))
 	bare := dalPutManual(t, d, TaskManual{TypeKey: "ship-order"})
 
 	query := `SELECT ` + taskManualColumns + ` FROM task_manual WHERE type_key = ?`
 
-	got, err := scanTaskManual(d.rdb.QueryRow(query, "sync-jira"))
+	got, err := scanTaskManual(d.rdb.QueryRow(query, "sync-tracker"))
 	if err != nil {
-		t.Fatalf("scanTaskManual(sync-jira): %v", err)
+		t.Fatalf("scanTaskManual(sync-tracker): %v", err)
 	}
 	if !reflect.DeepEqual(got, full) {
-		t.Fatalf("scanTaskManual(sync-jira):\n got %+v\nwant %+v", got, full)
+		t.Fatalf("scanTaskManual(sync-tracker):\n got %+v\nwant %+v", got, full)
 	}
 
 	got, err = scanTaskManual(d.rdb.QueryRow(query, "ship-order"))
@@ -1864,15 +1864,15 @@ func TestListTaskManuals(t *testing.T) {
 
 func TestGetTaskManualOn(t *testing.T) {
 	d := newAPITestDAL(t)
-	stored := dalPutManual(t, d, dalTestManual("sync-jira"))
+	stored := dalPutManual(t, d, dalTestManual("sync-tracker"))
 
 	t.Run("a stored manual reads back whole and an unknown type key is nil", func(t *testing.T) {
-		got, err := getTaskManualOn(d.rdb, "sync-jira")
+		got, err := getTaskManualOn(d.rdb, "sync-tracker")
 		if err != nil {
 			t.Fatalf("getTaskManualOn: %v", err)
 		}
 		if got == nil || !reflect.DeepEqual(*got, stored) {
-			t.Fatalf("getTaskManualOn(sync-jira):\n got %+v\nwant %+v", got, stored)
+			t.Fatalf("getTaskManualOn(sync-tracker):\n got %+v\nwant %+v", got, stored)
 		}
 		missing, err := getTaskManualOn(d.rdb, "never-a-type")
 		if err != nil {
@@ -1893,14 +1893,14 @@ func TestGetTaskManualOn(t *testing.T) {
 		if err := putTaskManualOn(tx, edited); err != nil {
 			t.Fatalf("putTaskManualOn: %v", err)
 		}
-		got, err := getTaskManualOn(tx, "sync-jira")
+		got, err := getTaskManualOn(tx, "sync-tracker")
 		if err != nil {
 			t.Fatalf("getTaskManualOn(tx): %v", err)
 		}
 		if got == nil || !reflect.DeepEqual(*got, edited) {
 			t.Fatalf("getTaskManualOn(tx):\n got %+v\nwant %+v", got, edited)
 		}
-		onPool, err := dalTestOffTheHolder(t, func() (*TaskManual, error) { return getTaskManualOn(d.rdb, "sync-jira") })
+		onPool, err := dalTestOffTheHolder(t, func() (*TaskManual, error) { return getTaskManualOn(d.rdb, "sync-tracker") })
 		if err != nil {
 			t.Fatalf("getTaskManualOn(pool): %v", err)
 		}
@@ -1917,7 +1917,7 @@ func TestGetTaskManualOn(t *testing.T) {
 func TestPutTaskManualOn(t *testing.T) {
 	t.Run("a new manual lands whole", func(t *testing.T) {
 		d := newAPITestDAL(t)
-		m := dalTestManual("sync-jira")
+		m := dalTestManual("sync-tracker")
 		if err := putTaskManualOn(d.wdb, m); err != nil {
 			t.Fatalf("putTaskManualOn: %v", err)
 		}
@@ -1926,11 +1926,11 @@ func TestPutTaskManualOn(t *testing.T) {
 
 	t.Run("writing the same type key again carries every column onto the stored row", func(t *testing.T) {
 		d := newAPITestDAL(t)
-		dalPutManual(t, d, dalTestManual("sync-jira"))
+		dalPutManual(t, d, dalTestManual("sync-tracker"))
 		bystander := dalPutManual(t, d, dalTestManual("ship-order"))
 
 		edited := TaskManual{
-			TypeKey: "sync-jira", DisplayName: "Sync Jira, edited", Purpose: "a new purpose",
+			TypeKey: "sync-tracker", DisplayName: "Sync tracker, edited", Purpose: "a new purpose",
 			Fields: `[{"name":"ticket","required":true,"is_key":true}]`, SopMD: "# new sop",
 			Assignee: `{"kind":"outsource"}`, UpdatedTS: 1800000000,
 		}
@@ -1947,20 +1947,20 @@ func TestPutTaskManualOn(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Begin: %v", err)
 		}
-		if err := putTaskManualOn(tx, dalTestManual("sync-jira")); err != nil {
+		if err := putTaskManualOn(tx, dalTestManual("sync-tracker")); err != nil {
 			t.Fatalf("putTaskManualOn on a transaction: %v", err)
 		}
 		if err := tx.Rollback(); err != nil {
 			t.Fatalf("Rollback: %v", err)
 		}
-		got, err := d.GetTaskManual("sync-jira")
+		got, err := d.GetTaskManual("sync-tracker")
 		if err != nil {
 			t.Fatalf("GetTaskManual: %v", err)
 		}
 		if got != nil {
 			t.Fatalf("GetTaskManual after the rollback: want nil, got %+v", *got)
 		}
-		if err := putTaskManualOn(d.wdb, dalTestManual("sync-jira")); err != nil {
+		if err := putTaskManualOn(d.wdb, dalTestManual("sync-tracker")); err != nil {
 			t.Fatalf("the write pool is wedged after the rollback: %v", err)
 		}
 	})
@@ -1969,26 +1969,26 @@ func TestPutTaskManualOn(t *testing.T) {
 func TestDeleteTaskManual(t *testing.T) {
 	t.Run("the manual goes, its retained document history and suggested replies go with it, and its neighbour stays", func(t *testing.T) {
 		d := newAPITestDAL(t)
-		dalPutManual(t, d, dalTestManual("sync-jira"))
+		dalPutManual(t, d, dalTestManual("sync-tracker"))
 		bystander := dalPutManual(t, d, dalTestManual("ship-order"))
-		dalSeedManualHistory(t, d, "sync-jira", docKindTaskManualSop)
+		dalSeedManualHistory(t, d, "sync-tracker", docKindTaskManualSop)
 		dalSeedManualHistory(t, d, "ship-order", docKindTaskManualSop)
-		dalSeedTaskManualSuggestedReplies(t, d, "sync-jira", "已同步")
+		dalSeedTaskManualSuggestedReplies(t, d, "sync-tracker", "已同步")
 		dalSeedTaskManualSuggestedReplies(t, d, "ship-order", "已出貨")
 
-		deleted, repliesDeleted, err := d.DeleteTaskManual("sync-jira")
+		deleted, repliesDeleted, err := d.DeleteTaskManual("sync-tracker")
 		if err != nil {
 			t.Fatalf("DeleteTaskManual: %v", err)
 		}
 		if !deleted || !repliesDeleted {
 			t.Fatalf("DeleteTaskManual: want true, true, got %v, %v", deleted, repliesDeleted)
 		}
-		got, err := d.GetTaskManual("sync-jira")
+		got, err := d.GetTaskManual("sync-tracker")
 		if err != nil || got != nil {
 			t.Fatalf("GetTaskManual after the delete: want nil, got %+v (%v)", got, err)
 		}
 		dalWantManual(t, d, bystander)
-		if n := dalManualHistoryCount(t, d, "sync-jira"); n != 0 {
+		if n := dalManualHistoryCount(t, d, "sync-tracker"); n != 0 {
 			t.Fatalf("the deleted manual's retained revisions: want 0, got %d", n)
 		}
 		if n := dalManualHistoryCount(t, d, "ship-order"); n != 1 {
@@ -1999,9 +1999,9 @@ func TestDeleteTaskManual(t *testing.T) {
 
 	t.Run("a manual without suggested replies reports that none were removed", func(t *testing.T) {
 		d := newAPITestDAL(t)
-		dalPutManual(t, d, dalTestManual("sync-jira"))
+		dalPutManual(t, d, dalTestManual("sync-tracker"))
 
-		deleted, repliesDeleted, err := d.DeleteTaskManual("sync-jira")
+		deleted, repliesDeleted, err := d.DeleteTaskManual("sync-tracker")
 		if err != nil {
 			t.Fatalf("DeleteTaskManual: %v", err)
 		}
@@ -2012,8 +2012,8 @@ func TestDeleteTaskManual(t *testing.T) {
 
 	t.Run("a type key naming no manual reports false and removes nothing", func(t *testing.T) {
 		d := newAPITestDAL(t)
-		stored := dalPutManual(t, d, dalTestManual("sync-jira"))
-		dalSeedManualHistory(t, d, "sync-jira", docKindTaskManualSop)
+		stored := dalPutManual(t, d, dalTestManual("sync-tracker"))
+		dalSeedManualHistory(t, d, "sync-tracker", docKindTaskManualSop)
 
 		deleted, repliesDeleted, err := d.DeleteTaskManual("never-a-type")
 		if err != nil {
@@ -2023,7 +2023,7 @@ func TestDeleteTaskManual(t *testing.T) {
 			t.Fatalf("DeleteTaskManual(never-a-type): want false, false, got %v, %v", deleted, repliesDeleted)
 		}
 		dalWantManual(t, d, stored)
-		if n := dalManualHistoryCount(t, d, "sync-jira"); n != 1 {
+		if n := dalManualHistoryCount(t, d, "sync-tracker"); n != 1 {
 			t.Fatalf("the surviving manual's retained revisions: want 1, got %d", n)
 		}
 	})

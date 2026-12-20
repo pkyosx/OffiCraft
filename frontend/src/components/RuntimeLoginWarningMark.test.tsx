@@ -51,11 +51,11 @@ describe("RuntimeLoginWarningMark", () => {
 
   it("under a pending pair alone, the hint names its machine exactly like a current pair", () => {
     expect(
-      hoverLines([{ machineId: "m1", machineName: "seth-m1", runtime: "claude", pending: true }]),
+      hoverLines([{ machineId: "m1", machineName: "host-m1", runtime: "claude", pending: true }]),
     ).toEqual({
       marks: 1,
-      lines: ["seth-m1 未登入 Claude", SIGN_IN_CLAUDE],
-      label: `seth-m1 未登入 Claude\n${SIGN_IN_CLAUDE}`,
+      lines: ["host-m1 未登入 Claude", SIGN_IN_CLAUDE],
+      label: `host-m1 未登入 Claude\n${SIGN_IN_CLAUDE}`,
       className: "runtime-login-warning runtime-login-warning--danger",
     });
   });
@@ -63,13 +63,13 @@ describe("RuntimeLoginWarningMark", () => {
   it("under a current and a pending pair on different machines, each line names its own machine and each runtime gets its own sign-in line", () => {
     expect(
       hoverLines([
-        { machineId: "m5", machineName: "seth-m5", runtime: "claude", pending: false },
+        { machineId: "m5", machineName: "host-m5", runtime: "claude", pending: false },
         { machineId: "mb", machineName: "Studio B", runtime: "codex", pending: true },
       ]),
     ).toEqual({
       marks: 1,
-      lines: ["seth-m5 未登入 Claude", "Studio B 未登入 Codex", SIGN_IN_CLAUDE, SIGN_IN_CODEX],
-      label: `seth-m5 未登入 Claude\nStudio B 未登入 Codex\n${SIGN_IN_CLAUDE}\n${SIGN_IN_CODEX}`,
+      lines: ["host-m5 未登入 Claude", "Studio B 未登入 Codex", SIGN_IN_CLAUDE, SIGN_IN_CODEX],
+      label: `host-m5 未登入 Claude\nStudio B 未登入 Codex\n${SIGN_IN_CLAUDE}\n${SIGN_IN_CODEX}`,
       className: "runtime-login-warning runtime-login-warning--danger",
     });
   });
@@ -77,13 +77,13 @@ describe("RuntimeLoginWarningMark", () => {
   it("under the same machine and runtime as both current and pending, the hint shows it once", () => {
     expect(
       hoverLines([
-        { machineId: "m1", machineName: "seth-m1", runtime: "codex", pending: false },
-        { machineId: "m1", machineName: "seth-m1", runtime: "codex", pending: true },
+        { machineId: "m1", machineName: "host-m1", runtime: "codex", pending: false },
+        { machineId: "m1", machineName: "host-m1", runtime: "codex", pending: true },
       ]),
     ).toEqual({
       marks: 1,
-      lines: ["seth-m1 未登入 Codex", SIGN_IN_CODEX],
-      label: `seth-m1 未登入 Codex\n${SIGN_IN_CODEX}`,
+      lines: ["host-m1 未登入 Codex", SIGN_IN_CODEX],
+      label: `host-m1 未登入 Codex\n${SIGN_IN_CODEX}`,
       className: "runtime-login-warning runtime-login-warning--danger",
     });
   });
@@ -92,11 +92,11 @@ describe("RuntimeLoginWarningMark", () => {
     window.localStorage.setItem("oc.language", "en");
     try {
       expect(
-        hoverLines([{ machineId: "m1", machineName: "seth-m1", runtime: "codex", pending: true }]),
+        hoverLines([{ machineId: "m1", machineName: "host-m1", runtime: "codex", pending: true }]),
       ).toEqual({
         marks: 1,
-        lines: ["seth-m1 signed out of Codex", "To sign in: Monitor → Machines, click the version in the Codex column → Sign in"],
-        label: "seth-m1 signed out of Codex\nTo sign in: Monitor → Machines, click the version in the Codex column → Sign in",
+        lines: ["host-m1 signed out of Codex", "To sign in: Monitor → Machines, click the version in the Codex column → Sign in"],
+        label: "host-m1 signed out of Codex\nTo sign in: Monitor → Machines, click the version in the Codex column → Sign in",
         className: "runtime-login-warning runtime-login-warning--danger",
       });
     } finally {
@@ -107,7 +107,7 @@ describe("RuntimeLoginWarningMark", () => {
   it("under every reason at once, one icon lists logged out, then auth, other, rate limit and server, one line each, then where to sign in", () => {
     expect(
       hoverLines(
-        [{ machineId: "m1", machineName: "seth-m1", runtime: "codex", pending: false }],
+        [{ machineId: "m1", machineName: "host-m1", runtime: "codex", pending: false }],
         [
           call({ kind: "server", code: "overloaded" }),
           call({ kind: "rate_limit", code: "rate_limit", resetsAt: localTs(14, 5) }),
@@ -118,7 +118,7 @@ describe("RuntimeLoginWarningMark", () => {
     ).toEqual({
       marks: 1,
       lines: [
-        "seth-m1 未登入 Codex",
+        "host-m1 未登入 Codex",
         "Claude 登入失效",
         "Claude 模型呼叫失敗（invalid_request）",
         "Claude 已達用量上限 · 今天 14:05 重置",
@@ -126,7 +126,7 @@ describe("RuntimeLoginWarningMark", () => {
         SIGN_IN_CODEX,
         SIGN_IN_CLAUDE,
       ],
-      label: `seth-m1 未登入 Codex\nClaude 登入失效\nClaude 模型呼叫失敗（invalid_request）\nClaude 已達用量上限 · 今天 14:05 重置\nClaude 伺服器異常\n${SIGN_IN_CODEX}\n${SIGN_IN_CLAUDE}`,
+      label: `host-m1 未登入 Codex\nClaude 登入失效\nClaude 模型呼叫失敗（invalid_request）\nClaude 已達用量上限 · 今天 14:05 重置\nClaude 伺服器異常\n${SIGN_IN_CODEX}\n${SIGN_IN_CLAUDE}`,
       className: "runtime-login-warning runtime-login-warning--danger",
     });
   });
@@ -232,10 +232,10 @@ describe("RuntimeLoginWarningMark", () => {
   it("under a logged-out machine and an expired sign-in on the same runtime, the sign-in line appears once", () => {
     expect(
       hoverLines(
-        [{ machineId: "m1", machineName: "seth-m1", runtime: "claude", pending: false }],
+        [{ machineId: "m1", machineName: "host-m1", runtime: "claude", pending: false }],
         [call({ kind: "auth", code: "authentication_failed" })],
       ).lines,
-    ).toEqual(["seth-m1 未登入 Claude", "Claude 登入失效", SIGN_IN_CLAUDE]);
+    ).toEqual(["host-m1 未登入 Claude", "Claude 登入失效", SIGN_IN_CLAUDE]);
   });
 
   it("under no warnings of either kind, nothing renders, while one model-call warning alone renders the icon", () => {
@@ -299,7 +299,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
       <I18nProvider>
         <div data-testid="row" onClick={onRowClick}>
           <RuntimeLoginWarningMark
-            warnings={[{ machineId: "m1", machineName: "seth-m1", runtime: "claude", pending: false }]}
+            warnings={[{ machineId: "m1", machineName: "host-m1", runtime: "claude", pending: false }]}
             modelCallWarnings={[]}
           />
         </div>
@@ -311,7 +311,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
   it("under a click on the mark, the hint opens and the enclosing row's click handler is not called", () => {
     const { mark, onRowClick } = renderInRow();
     fireEvent.click(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     expect(onRowClick).not.toHaveBeenCalled();
   });
 
@@ -326,7 +326,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
   it("under a click outside after the mark was clicked open, the hint closes", () => {
     const { mark } = renderInRow();
     fireEvent.click(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.click(document.body);
     expect(tooltipLines()).toBeNull();
   });
@@ -337,7 +337,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
     const hint = screen.getByRole("tooltip");
     expect(hint.className).toBe("instant-hint instant-hint--pinned");
     fireEvent.click(hint);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     expect(onRowClick).not.toHaveBeenCalled();
   });
 
@@ -346,10 +346,10 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
     fireEvent.mouseEnter(mark);
     fireEvent.focus(mark);
     fireEvent.click(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.mouseLeave(mark);
     fireEvent.blur(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.click(mark);
     expect(tooltipLines()).toBeNull();
     expect(onRowClick).not.toHaveBeenCalled();
@@ -366,11 +366,11 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
   it("under repeated hover with no click, each mouseenter shows the hint and each mouseleave closes it", () => {
     const { mark } = renderInRow();
     fireEvent.mouseEnter(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.mouseLeave(mark);
     expect(tooltipLines()).toBeNull();
     fireEvent.mouseEnter(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.mouseLeave(mark);
     expect(tooltipLines()).toBeNull();
   });
@@ -383,7 +383,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
     fireEvent.mouseLeave(mark);
     const hint = screen.getByRole("tooltip");
     expect(hint.className).toBe("instant-hint instant-hint--pinned");
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.click(mark);
     expect(tooltipLines()).toBeNull();
   });
@@ -391,11 +391,11 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
   it("under Escape, a pinned hint closes, and so does one shown by hover", () => {
     const { mark } = renderInRow();
     fireEvent.click(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(tooltipLines()).toBeNull();
     fireEvent.mouseEnter(mark);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(tooltipLines()).toBeNull();
   });
@@ -405,7 +405,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
       <I18nProvider>
         <div onClick={() => {}}>
           <RuntimeLoginWarningMark
-            warnings={[{ machineId: "m1", machineName: "seth-m1", runtime: "claude", pending: false }]}
+            warnings={[{ machineId: "m1", machineName: "host-m1", runtime: "claude", pending: false }]}
             modelCallWarnings={[]}
           />
         </div>
@@ -419,7 +419,7 @@ describe("RuntimeLoginWarningMark under a click or tap", () => {
     );
     const [a, b] = screen.getAllByTestId("runtime-login-warning");
     fireEvent.click(a);
-    expect(tooltipLines()).toEqual(["seth-m1 未登入 Claude", SIGN_IN_CLAUDE]);
+    expect(tooltipLines()).toEqual(["host-m1 未登入 Claude", SIGN_IN_CLAUDE]);
     fireEvent.click(b);
     const hints = screen.getAllByRole("tooltip");
     expect(hints.map((h) => Array.from(h.children).map((l) => l.textContent))).toEqual([

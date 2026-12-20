@@ -15,7 +15,7 @@ const SUMMARY_LINE = "要現在把這份設定同步到 Jira 嗎？";
 // A summary is agent-written markdown, and a fenced block in it is common; this
 // line has no break opportunity, so it is wider than the card at every width.
 const UNBREAKABLE_CODE =
-  "officraft-sync--target=jira--project=OPS--fields=summary,description,labels,assignee,priority,components,fixVersions,duedate,reporter,watchers,attachments,subtasks,issuelinks,worklog--transition=in-review--notify=reporter,watchers--dry-run=false";
+  "officraft-sync--target=jira--project=DEMO--fields=summary,description,labels,assignee,priority,components,fixVersions,duedate,reporter,watchers,attachments,subtasks,issuelinks,worklog--transition=in-review--notify=reporter,watchers--dry-run=false";
 
 const CARD: ReplyCard = {
   id: "rc-chat-timestamp",

@@ -195,7 +195,7 @@ oc_e2e_destroy_record_only() { :; }
 # install these as lazy-load SHELL FUNCTIONS that shadow the real binary, which
 # is why callers historically bypassed PATH with a hardcoded /opt/homebrew/bin
 # abspath — but that hardcode breaks on Intel brew (/usr/local), asdf/volta, or a
-# ~/.local/bin layout (the eva-m5 case: `which npm` = ~/.local/bin/npm, not in any
+# ~/.local/bin layout (the lab-m5 case: `which npm` = ~/.local/bin/npm, not in any
 # fixed list). Drop the shadowing function in THIS command-substitution subshell,
 # prefer PATH resolution, then fall back to the common install locations. Mirrors
 # bin/ci.sh's npm probe (command -v first, abspath fallback). Echoes the abspath;

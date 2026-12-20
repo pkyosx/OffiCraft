@@ -1132,7 +1132,7 @@ func TestBuildCommandDeps(t *testing.T) {
 		envFile := filepath.Join(box, "env")
 		// The pair that walked through the predicting shape: the owner's file moves
 		// HOME, and the interactive-shell capture can carry CLAUDE_CONFIG_DIR the
-		// same way (seth-m1's ~/.zshrc exports one). Neither decides anything now —
+		// same way (host-m1's ~/.zshrc exports one). Neither decides anything now —
 		// the launch line states both AFTER sourcing this render.
 		if err := os.WriteFile(envFile, []byte("HOME=/Volumes/scratch/home\nCLAUDE_CONFIG_DIR=/Volumes/scratch/cfg\n"), 0o600); err != nil {
 			t.Fatalf("seed env file: %v", err)

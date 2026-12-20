@@ -11,9 +11,8 @@
 // Screenshots go through testInfo.outputPath(), NOT a bare filename: a bare path
 // is resolved against the cwd, so every CI run drops PNGs into the working tree
 // UNIGNORED, where a routine `git add -A` sweeps them into a commit. That is not
-// hypothetical here — frontend/.gitignore carries a `recon-out/*.png` rule
-// written after 48 such strays were found in one worktree by a human manifest
-// review, and this file reproduced the same defect until a clean-tree CI run
+// hypothetical here — 48 such strays were once found in one worktree by a human
+// manifest review, and this file reproduced the same defect until a clean-tree CI run
 // left four of them behind. outputPath lands them under the already-ignored
 // per-run results dir instead.
 import { test, expect } from "@playwright/experimental-ct-react";

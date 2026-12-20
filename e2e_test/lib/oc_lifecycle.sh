@@ -611,12 +611,55 @@ oc_sha256() {
   printf '%s\n' "$out"
 }
 
+# The machine digests the destructive suites check against live in an
+# operator-local file, never in the repo: they identify the operator's own
+# machines. Setup is in e2e_test/README.md, "Machine pins".
+oc_e2e_pins_file() { printf '%s\n' "${OC_E2E_PINS_FILE:-$HOME/.officraft-e2e-pins}"; }
+
+oc_e2e_pins_help() {
+  printf '%s\n' "Configure the machine pins in $(oc_e2e_pins_file) (outside the repo, never commit it): see \"Machine pins\" in e2e_test/README.md."
+}
+
+# oc_e2e_pin KEY — print the digests KEY holds in the pins file, one per line.
+# Fails, with the reason on stderr, when the file is missing, KEY is absent,
+# repeated or empty, or a value is not a lowercase SHA-256 hex digest. The file
+# is parsed, not sourced: a destructive script must not execute it.
+oc_e2e_pin() {
+  local key="$1" file line val="" n=0 d count=0 digests="" parts=()
+  file="$(oc_e2e_pins_file)"
+  if [[ ! -f "$file" || ! -r "$file" ]]; then
+    printf '%s\n' "pins file $file does not exist or cannot be read" >&2
+    return 1
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    [[ "$line" == "$key="* ]] || continue
+    n=$((n+1)); val="${line#"$key="}"
+  done < "$file"
+  if [[ "$n" != "1" ]]; then
+    printf '%s\n' "$key must be set exactly once in $file (found $n)" >&2
+    return 1
+  fi
+  read -r -a parts <<<"${val//\"/}"
+  for d in ${parts[@]+"${parts[@]}"}; do
+    if [[ ! "$d" =~ ^[0-9a-f]{64}$ ]]; then
+      printf '%s\n' "$key in $file holds $(printf '%q' "$d"), which is not a lowercase SHA-256 hex digest (a \$'…\\r' value means the file has Windows line endings)" >&2
+      return 1
+    fi
+    digests+="$d"$'\n'; count=$((count+1))
+  done
+  if [[ "$count" == "0" ]]; then
+    printf '%s\n' "$key in $file is empty" >&2
+    return 1
+  fi
+  printf '%s' "$digests"
+}
+
 # oc_preflight_guards — PHASE 0 isolation guards (die on any failure, BEFORE any
 # teardown). Triple hardware whitelist + existing-state whitelist + server-root
 # containment + prod-port refusal + ambient OC_* strip + claude-resolvability
 # detect/warn. Runs the exact guard sequence; the caller wraps it with
 # stage/pass_stage.
-#   reads: SETH_M1_HW_UUID_SHA256, SETH_M1_LOCALHOSTNAME_SHA256,
+#   reads: the pins file (OC_E2E_HOST_HW_UUID_SHA256, OC_E2E_HOST_LOCALHOSTNAME_SHA256),
 #          JOEY_INFRA_DIR, OC_ROOT, SERVER_ROOT, SINGLE_PROD_PORTS, HOME_DIR, OC_CLAUDE_BIN(env).
 #   mutates env: unsets ambient OC_ID/OC_TOKEN/OC_BASE/OC_SESSION; sets CLAUDE_BIN.
 oc_preflight_guards() {
@@ -628,26 +671,31 @@ oc_preflight_guards() {
   # 0a. TRIPLE machine whitelist — CANONICAL MODE ONLY. A namespace-isolated run
   #     (OC_NS set) installs under ~/.officraft-<ns> with suffixed labels/port/
   #     socket and touches nothing canonical, so it is safe on ANY host and the
-  #     seth-m1 hardware pin does not apply. In CANONICAL mode the whitelist still
+  #     test-machine pin does not apply. In CANONICAL mode the whitelist still
   #     stands: ALL three must pass, else die. Whitelist (not blacklist): a generic
-  #     "not seth-m5" would wrongly admit eva-m5 (a live warden-fleet node, not
-  #     clean). Primary anchor = immutable hardware UUID.
+  #     "not the production station" would wrongly admit a live warden-fleet node.
+  #     Primary anchor = immutable hardware UUID. Missing pins refuse the run.
   if [[ -z "${OC_NS:-}" ]]; then
+    local pin_hw pin_name
+    pin_hw="$(oc_e2e_pin OC_E2E_HOST_HW_UUID_SHA256)" && [[ "$pin_hw" =~ ^[0-9a-f]{64}$ ]] \
+      || die "MACHINE WHITELIST FAIL (unconfigured): OC_E2E_HOST_HW_UUID_SHA256 must name exactly one test-machine hardware-UUID digest — refusing to full-reset without a pinned machine (canonical mode). $(oc_e2e_pins_help)"
+    pin_name="$(oc_e2e_pin OC_E2E_HOST_LOCALHOSTNAME_SHA256)" && [[ "$pin_name" =~ ^[0-9a-f]{64}$ ]] \
+      || die "MACHINE WHITELIST FAIL (unconfigured): OC_E2E_HOST_LOCALHOSTNAME_SHA256 must name exactly one LocalHostName digest — refusing to full-reset without a pinned machine (canonical mode). $(oc_e2e_pins_help)"
     HW_UUID="$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
     [[ -n "$HW_UUID" ]] \
       || die "MACHINE WHITELIST FAIL (primary anchor): could not read a hardware UUID — refusing to full-reset an unidentified machine (canonical mode)."
     HW_UUID_SHA256="$(oc_sha256 "$HW_UUID")" \
       || die "MACHINE WHITELIST FAIL (primary anchor): could not hash the hardware UUID — refusing to full-reset an unidentified machine (canonical mode)."
-    [[ "$HW_UUID_SHA256" == "$SETH_M1_HW_UUID_SHA256" ]] \
-      || die "MACHINE WHITELIST FAIL (primary anchor): hardware UUID sha256 '$HW_UUID_SHA256' != pinned seth-m1 '$SETH_M1_HW_UUID_SHA256' — refusing to full-reset a non-whitelisted machine (canonical mode). Drop OC_E2E_ALLOW_CANONICAL to run namespace-isolated on any host."
+    [[ "$HW_UUID_SHA256" == "$pin_hw" ]] \
+      || die "MACHINE WHITELIST FAIL (primary anchor): hardware UUID sha256 '$HW_UUID_SHA256' != pinned test machine '$pin_hw' — refusing to full-reset a non-whitelisted machine (canonical mode). Drop OC_E2E_ALLOW_CANONICAL to run namespace-isolated on any host."
     LOCAL_HOSTNAME="$(scutil --get LocalHostName 2>/dev/null || echo '')"
     LOCAL_HOSTNAME_SHA256="$(oc_sha256 "$LOCAL_HOSTNAME")" \
       || die "MACHINE WHITELIST FAIL: could not hash LocalHostName '$LOCAL_HOSTNAME'."
-    [[ "$LOCAL_HOSTNAME_SHA256" == "$SETH_M1_LOCALHOSTNAME_SHA256" ]] \
-      || die "MACHINE WHITELIST FAIL: LocalHostName '$LOCAL_HOSTNAME' (sha256 '$LOCAL_HOSTNAME_SHA256') != pinned '$SETH_M1_LOCALHOSTNAME_SHA256'."
+    [[ "$LOCAL_HOSTNAME_SHA256" == "$pin_name" ]] \
+      || die "MACHINE WHITELIST FAIL: LocalHostName '$LOCAL_HOSTNAME' (sha256 '$LOCAL_HOSTNAME_SHA256') != pinned '$pin_name'."
     [[ -d "$JOEY_INFRA_DIR" ]] \
-      || die "MACHINE WHITELIST FAIL: joey fleet-infra dir absent ($JOEY_INFRA_DIR) — not seth-m1."
-    log "machine whitelist OK (canonical mode): HW_UUID + LocalHostName + joey-infra all match seth-m1"
+      || die "MACHINE WHITELIST FAIL: joey fleet-infra dir absent ($JOEY_INFRA_DIR) — not the pinned test machine."
+    log "machine whitelist OK (canonical mode): HW_UUID + LocalHostName + joey-infra all match the pinned test machine"
   else
     log "machine whitelist SKIPPED: namespace-isolated run (ns=$OC_NS) is host-agnostic (installs under $OC_ROOT, never touches canonical)"
   fi
@@ -731,7 +779,7 @@ oc_preflight_guards() {
 # symmetric, which is the whole argument for the redundancy:
 #
 #   • IDENTITY (below): "is this machine one of the known production boxes?"
-#     Anchored on the immutable hardware UUID. A BLACKLIST, unlike the seth-m1
+#     Anchored on the immutable hardware UUID. A BLACKLIST, unlike the test-machine
 #     whitelist in oc_preflight_guards 0a — this suite is specified to run on a
 #     throwaway VM, so it cannot demand one specific machine. Known weakness of
 #     any blacklist: a production host nobody added to the list is NOT covered.
@@ -749,16 +797,11 @@ oc_preflight_guards() {
 # would let the very override this guard exists to catch aim the guard at an empty
 # directory while the deletion still lands on the real tree.
 
-# SHA-256 of the hardware UUIDs of the machines that RUN A PRODUCTION OFFICRAFT STATION. Same
-# anchor the existing suites pin on (ioreg IOPlatformUUID — immutable, survives
-# renames, reinstalls and hostname changes; a name or a path prefix is not an
-# identity). Append here when a station moves or a new one is stood up; on that
-# machine, with this lib sourced:
-#   oc_sha256 "$(ioreg -rd1 -c IOPlatformExpertDevice | awk -F'"' '/IOPlatformUUID/{print $4}')"
-# and add the same digest to tests_guard, which pins every entry.
-OC_PROD_HOST_HW_UUID_SHA256S=(
-  "579535131bad0cc2caab547e64bb7e8d97ab9ff9da6e3c318406a5c44f1b2ed9"   # seth-m5
-)
+# The identity list is OC_PROD_HOST_HW_UUID_SHA256S in the pins file: the SHA-256
+# of the hardware UUID (ioreg IOPlatformUUID — immutable, survives renames,
+# reinstalls and hostname changes) of every machine that runs a production
+# station. An unset list REFUSES rather than skipping the identity check: an
+# empty blacklist would read every production station as disposable.
 
 # An ssh non-login shell does not get Homebrew's bin dir, so `tmux` (and `curl`)
 # are simply NOT FOUND on an Apple-Silicon Mac unless PATH is exported first —
@@ -772,11 +815,15 @@ OC_REMOTE_PATH_PREFIX='export PATH=/opt/homebrew/bin:$PATH;'
 # oc_detect_prod_host — read-only. One line per piece of evidence, prefixed with
 # which guard found it; empty output = this host looks disposable.
 oc_detect_prod_host() {
-  local home="${HOME:?HOME must be set}" reasons=() hw hw_sha u server_root
+  local home="${HOME:?HOME must be set}" reasons=() hw hw_sha u server_root prod
+  if ! prod="$(oc_e2e_pin OC_PROD_HOST_HW_UUID_SHA256S 2>&1)"; then
+    printf '%s\n' "unconfigured: the production-station digests are not configured, so this host cannot be compared with them — $prod"
+    return 0
+  fi
   server_root="$home/.officraft/server"
   hw="$(ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F'"' '/IOPlatformUUID/{print $4}')"
   if [[ -n "$hw" ]] && hw_sha="$(oc_sha256 "$hw")"; then
-    for u in ${OC_PROD_HOST_HW_UUID_SHA256S[@]+"${OC_PROD_HOST_HW_UUID_SHA256S[@]}"}; do
+    for u in $prod; do
       [[ "$hw_sha" == "$u" ]] && reasons+=("identity: this machine's hardware UUID (sha256 $hw_sha) is a known production station")
     done
   elif [[ -n "$hw" ]]; then
@@ -817,7 +864,11 @@ oc_detect_prod_host() {
 # unreachable-host case recorded 11 mutations after "refusing". Detectors report;
 # only oc_prod_host_remote_guard decides.
 oc_detect_prod_host_remote() {
-  local target="$1" reasons=() hw hw_sha u probe
+  local target="$1" reasons=() hw hw_sha u probe prod
+  if ! prod="$(oc_e2e_pin OC_PROD_HOST_HW_UUID_SHA256S 2>&1)"; then
+    printf '%s\n' "unconfigured: the production-station digests are not configured, so the second machine '$target' cannot be compared with them — $prod"
+    return 0
+  fi
   # One round trip, three facts. `ioreg` may be absent (non-mac) — that is handled
   # below, not here. ServerAlive* bounds a session that stalls AFTER connecting;
   # ConnectTimeout alone only bounds the TCP connect.
@@ -865,7 +916,7 @@ oc_detect_prod_host_remote() {
 
   hw="$(printf '%s\n' "$probe" | sed -n 's/^hw=//p')"
   if [[ -n "$hw" ]] && hw_sha="$(oc_sha256 "$hw")"; then
-    for u in ${OC_PROD_HOST_HW_UUID_SHA256S[@]+"${OC_PROD_HOST_HW_UUID_SHA256S[@]}"}; do
+    for u in $prod; do
       [[ "$hw_sha" == "$u" ]] && reasons+=("identity: the second machine '$target' has a hardware UUID (sha256 $hw_sha) of a known production station")
     done
   elif [[ -n "$hw" ]]; then
@@ -902,6 +953,9 @@ oc_prod_host_remote_guard() {
     return 0
   fi
   printf '%s\n' "$reasons" | sed 's/^/[oc-lifecycle] prod-host(remote)| /' >&2
+  if printf '%s\n' "$reasons" | grep -c '^unconfigured:' >/dev/null; then
+    die "PROD-HOST GUARD (unconfigured): the production-station digests are not configured (see prod-host(remote)| lines), so '$target' cannot be checked against them. STAGE 5b deletes that host's entire ~/.officraft, so this run refuses rather than skipping the check. $(oc_e2e_pins_help)"
+  fi
   # BRANCH ORDER IS THE MESSAGE'S SAFETY. Same rule as the local guard: identity
   # wins, because only the identity branch may not name a way forward. Ordered the
   # other way round, a machine we know by hardware UUID to be a production station
@@ -947,6 +1001,9 @@ oc_prod_host_guard() {
     return 0
   fi
   printf '%s\n' "$reasons" | sed 's/^/[oc-lifecycle] prod-host| /' >&2
+  if printf '%s\n' "$reasons" | grep -c '^unconfigured:' >/dev/null; then
+    die "PROD-HOST GUARD (unconfigured): the production-station digests are not configured (see prod-host| lines), so this host cannot be checked against them. This suite deletes the server root of whatever host it runs on, so it refuses rather than skipping the check. $(oc_e2e_pins_help)"
+  fi
   if printf '%s\n' "$reasons" | grep -c '^identity:' >/dev/null; then
     die "PROD-HOST GUARD (identity): this machine is a known production officraft station (see prod-host| lines). This suite deletes the server root, its database and the agent workdirs of whatever host it runs on. Run it on a dedicated throwaway VM instead. Whether the server is currently running makes no difference to what the deletion costs."
   fi
@@ -970,12 +1027,10 @@ oc_prod_host_guard() {
 #
 # Deliberately NOT reused: oc_preflight_guards(). Three of its clauses transplant
 # cleanly and are inlined below; two cannot and are excluded on purpose —
-#   • 0a TRIPLE MACHINE WHITELIST pins the run to seth-m1 via hardware UUID. This
+#   • 0a TRIPLE MACHINE WHITELIST pins the run to one test machine via hardware UUID. This
 #     suite is specified to run on a throwaway VM, and the whitelist's third
 #     anchor requires a vibe-clicking fleet to be PRESENT — the exact opposite of
-#     this script's stated precondition. (The pinned variables are also undefined
-#     here, so under `set -u` it would abort with `unbound variable` rather than a
-#     guard message.)
+#     this script's stated precondition.
 #   • 0b EXISTING-STATE WHITELIST demands ~/.officraft be absent or empty. This
 #     suite's STAGE 3 necessarily creates ~/.officraft/warden, so importing 0b
 #     would refuse every run after the first. The prod-host guard above covers the

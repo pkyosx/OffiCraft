@@ -218,7 +218,7 @@ func TestGuardBash_FailsOpenOnInputItCannotRead(t *testing.T) {
 }
 
 func TestGuardBash_RefusalIsAStatementAboutTheEnvironmentNotARequest(t *testing.T) {
-	// MEASURED, seth-m5, 2026-09-10: worded as a request the member refused to
+	// MEASURED, host-m5, 2026-09-10: worded as a request the member refused to
 	// comply, reasoning that text arriving in a tool result must not be allowed to
 	// rewrite the command it runs — a correct instinct. Worded as a statement
 	// about the environment the same member rewrote the path and finished. This

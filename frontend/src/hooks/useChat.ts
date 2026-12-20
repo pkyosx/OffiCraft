@@ -1305,8 +1305,7 @@ export function useChat(
   // this hook into the viewport. None of those questions exist once nobody is
   // asking for pages.
   //
-  // 📏 MEASURED (fix11, real Chromium, visual-guards/chat-render-cost.ct.spec.tsx,
-  // zero network latency): rendering the finished thread costs 79ms at 1,000
+  // 📏 MEASURED (real Chromium, zero network latency): rendering the finished thread costs 79ms at 1,000
   // rows, 236ms at 3,000, 581ms at 8,000 (heap 49 MB, 156k DOM nodes at 8,000).
   // Committing page-by-page instead cost 0.23s / 1.79s / 12.4s for the same
   // three — quadratic, because `ChatArea` has no virtualization and re-renders

@@ -142,7 +142,7 @@ describe("account detail modal", () => {
     // (api_monitoring.go: Machine: strings.Join(hostLabels, ", ")) — the modal
     // must render it VERBATIM, not truncated to the first host.
     getMonitoring.mockResolvedValue({
-      accounts: [acct({ machine: "jason-m5, jason-mbp" })],
+      accounts: [acct({ machine: "guest-m5, guest-mbp" })],
       sessions: [],
       machines: [],
     });
@@ -155,7 +155,7 @@ describe("account detail modal", () => {
       .closest(".mon-detailrow") as HTMLElement;
     expect(row).toBeTruthy();
     // ... and carries the whole joined value, both hosts included
-    expect(within(row).getByText("jason-m5, jason-mbp")).toBeTruthy();
+    expect(within(row).getByText("guest-m5, guest-mbp")).toBeTruthy();
   });
 
   // The chip must stay gone in BOTH shapes MonAccountView.machine can take.
@@ -181,16 +181,16 @@ describe("account detail modal", () => {
   }
 
   it("does NOT render the machine name on the 帳號卡 itself — single host (chip removed)", async () => {
-    // the shape owner circled in the screenshot: "· jason-m5", one machine.
-    const card = await cardOf("jason-m5");
+    // the shape owner circled in the screenshot: "· guest-m5", one machine.
+    const card = await cardOf("guest-m5");
     // modal still closed, so the card is the only render site in play
-    expect(card.textContent).not.toContain("jason-m5");
+    expect(card.textContent).not.toContain("guest-m5");
   });
 
   it("does NOT render the machine name on the 帳號卡 itself — multi host (chip removed)", async () => {
-    const card = await cardOf("jason-m5, jason-mbp");
-    expect(card.textContent).not.toContain("jason-m5");
-    expect(card.textContent).not.toContain("jason-mbp");
+    const card = await cardOf("guest-m5, guest-mbp");
+    expect(card.textContent).not.toContain("guest-m5");
+    expect(card.textContent).not.toContain("guest-mbp");
   });
 
   it("closes via ✕, Esc, and the backdrop", async () => {

@@ -60,7 +60,7 @@ const machine = (id: string, displayName: string): MachineView => ({
 
 const card = (machineId: string): MonMachineView => ({
   machine: machineId,
-  displayName: "seth-m5",
+  displayName: "host-m5",
   agents: 0,
   accounts: [],
   cpuPct: 17.2,
@@ -102,7 +102,7 @@ describe("MonitorPage hardware telemetry join", () => {
         desiredMachineId: "",
       } as unknown as Member,
     ]);
-    listMachines.mockResolvedValue([machine("m-server-self", "seth-m5")]);
+    listMachines.mockResolvedValue([machine("m-server-self", "host-m5")]);
     getMonitoring.mockResolvedValue({
       accounts: [],
       sessions: [],
@@ -113,7 +113,7 @@ describe("MonitorPage hardware telemetry join", () => {
   it("renders the machine's cpu/ram/power from the matching telemetry card, not a dash", async () => {
     renderMonitor();
     // Wait for the row to mount by its name.
-    await screen.findByRole("button", { name: "機器操作（seth-m5）" });
+    await screen.findByRole("button", { name: "機器操作（host-m5）" });
     // The hardware cells carry the real numbers keyed by machine-id.
     // MonitorPage intentionally renders percentages as whole numbers.
     expect(await screen.findByText("17%")).toBeTruthy();

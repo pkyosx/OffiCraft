@@ -1180,7 +1180,7 @@ func routeSpecs(w *ServerInterfaceWrapper) []RouteSpec {
 		}),
 		// Task agent-write rows: the floor is only a floor — the real gate is
 		// the handler's executor guard (caller == executor, admin capability
-		// excepted, §14).
+		// excepted; root AGENTS.md rule 4).
 		Gated(principalMachine, routeDef{
 			Method:  "GET",
 			Path:    "/api/tasks",

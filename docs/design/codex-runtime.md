@@ -1,6 +1,6 @@
 # Codex runtime — provider adapter design
 
-> Status: implemented and validated end-to-end on isolated `seth-m1`. Claude remains
+> Status: implemented and validated end-to-end on isolated `host-m1`. Claude remains
 > the backward-compatible default.
 
 ## Goal and compatibility boundary
@@ -472,7 +472,7 @@ claim (verified on a live machine). Its comment claimed only the half it got rig
 ("equal ChatGPT accounts on separate machines map to the same monitoring account") and
 was silent on the half it broke: two *different* people in one workspace also mapped to
 one key. Measured consequence: two machines logged in as different humans produced the
-identical key `codex:89064106…`, so their spend summed into one row and their separate
+identical key `codex:12345678…`, so their spend summed into one row and their separate
 5h/7d windows overwrote each other — the "latest report wins" rule for usage windows
 assumes one key means one quota, and for Codex that assumption did not hold.
 

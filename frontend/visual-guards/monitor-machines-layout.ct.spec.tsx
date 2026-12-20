@@ -1254,7 +1254,7 @@ for (const { width, language, squeezed } of LABEL_CASES) {
 // under the fonts production loads.
 // One name with places to break, one with none at all.
 const DETAIL_LONG_NAMES = [
-  "Seth 的 Mac Studio（辦公室三樓靠窗）eva-m5-warden-build-farm-node-0001-us-west",
+  "Seth 的 Mac Studio（辦公室三樓靠窗）lab-m5-warden-build-farm-node-0001-us-west",
   "evam5wardenbuildfarmnode0001uswestrackseven",
 ];
 for (const width of [320, 375, 390, 414]) for (const DETAIL_LONG_NAME of DETAIL_LONG_NAMES) {
@@ -2287,7 +2287,7 @@ test.describe("phone card mode on a touch screen: the name's menu", () => {
 // its trigger, as it did before it became one; desktop keeps it on one line.
 const PHONE_LONG_NAMES = [
   "Seth's MacBook Pro M5 Max office desk by the window",
-  "eva-m5-warden-build-farm-node-0001-us-west",
+  "lab-m5-warden-build-farm-node-0001-us-west",
 ];
 // "stale" adds the not-in-effect exclamation after the id chip.
 const PHONE_LONG_CASES: { width: number; name: string; state: MachinesLayoutState }[] = [
@@ -2369,7 +2369,7 @@ for (const { width, name: longName, state } of PHONE_LONG_CASES) {
 // font has no such trimming, which is why the sweep runs under both.
 const SWEEP_NAMES = [
   "Seth 的 Mac Studio（辦公室三樓靠窗）",
-  "eva-m5-warden-build-farm-node-0001-us-west",
+  "lab-m5-warden-build-farm-node-0001-us-west",
   "Seth's MacBook Pro M5 Max office desk by the window",
   "build-farm-node-07 west rack",
 ];

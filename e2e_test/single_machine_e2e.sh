@@ -21,14 +21,14 @@
 #     test. It is run BY HAND, by an operator who knows it wipes the local
 #     server. It refuses to run without OC_SINGLE_MACHINE_YES=1.
 #
-# ⚠️  seth-m1 ONLY. Unlike cross_machine.sh (which uses a generic isolation ack),
-#     this script is HARD-PINNED to seth-m1 (kyle route A) via a TRIPLE hardware
+# ⚠️  PINNED TEST MACHINE ONLY. Unlike cross_machine.sh (which uses a generic isolation
+#     ack), this script is HARD-PINNED to one machine (kyle route A) via a TRIPLE hardware
 #     whitelist in PHASE 0 — hardware UUID (primary anchor) AND LocalHostName AND
 #     the joey fleet-infra dir. On any other machine it dies in PHASE 0, before a
 #     single destructive action. There is no second-machine / relocate leg.
 #
 # ⚠️  CANONICAL serve port, NO --namespace (kyle route A). Isolation from prod
-#     comes from "seth-m1 (no prod) + canonical serve port + machine/state whitelist",
+#     comes from "pinned test machine (no prod) + canonical serve port + machine/state whitelist",
 #     NOT from a namespace.
 #
 # TEARDOWN SAFETY (fleet zero-touch): teardown boots-out ONLY the four EXACT
@@ -70,11 +70,10 @@ OWNER_PASSWORD="${OWNER_PASSWORD:-$(uuidgen | tr '[:upper:]' '[:lower:]')}"
 # (bounded). Hub projection can also lag warden SSE connect a few seconds.
 PRESENCE_TIMEOUT="${PRESENCE_TIMEOUT:-210}"
 
-# ── PINNED isolation values (PHASE 0 triple whitelist — seth-m1, kyle route A) ──
-# Primary anchor: immutable hardware UUID (survives rename / re-image). Literal
-# value captured on seth-m1 by joey; do NOT parameterize — it IS the lock.
-SETH_M1_HW_UUID_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
-SETH_M1_LOCALHOSTNAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"   # soft anchor (readability/防呆)
+# ── isolation anchors (PHASE 0 triple whitelist) ──
+# The test machine's hardware-UUID and LocalHostName digests are not in the repo:
+# oc_preflight_guards reads them from the operator's pins file and refuses a
+# canonical run without them (e2e_test/README.md, "Machine pins").
 JOEY_INFRA_DIR="$HOME/.vibe-clicking/agents/joey"          # soft anchor (fleet infra present)
 
 # EXACT launchd labels (server + warden). EXACT-label kill only.
@@ -114,7 +113,7 @@ SERVER_SELF_ID="m-server-self"
 # axis (port, launchd labels, ~/.officraft-<ns> root, tmux socket) so this
 # DESTRUCTIVE suite is isolated by construction and touches NOTHING canonical on
 # a live fleet host. Canonical is the explicit OC_E2E_ALLOW_CANONICAL=1 escape
-# hatch (still gated by the live-fleet guard + seth-m1 whitelist in PHASE 0).
+# hatch (still gated by the live-fleet guard + test-machine whitelist in PHASE 0).
 # Sets LOCAL_BASE / PUBLIC_HOST / SINGLE_PROD_PORTS in BOTH modes; in namespace mode
 # also *_LABEL / OC_ROOT / SERVER_ROOT / OC_TOML / DB_PATH / TMUX_SOCKET_LOCAL /
 # TMUX_SOCKET (their canonical values stay as set above).
@@ -151,7 +150,7 @@ log "layout: SERVER_ROOT=$SERVER_ROOT DB=$DB_PATH  backups→$BACKUP_DIR"
 # ===========================================================================
 # PHASE 0 — PREFLIGHT ISOLATION GUARDS (die on any failure, BEFORE any teardown)
 # ===========================================================================
-stage "0. preflight isolation guards (seth-m1 triple whitelist + state + prod ports + env strip)"
+stage "0. preflight isolation guards (test-machine triple whitelist + state + prod ports + env strip)"
 
 # PHASE 0 guard sequence (triple hardware whitelist + state/containment + prod
 # ports + ambient OC_* strip + claude-resolvability detect/warn) is a PURE-MOVE

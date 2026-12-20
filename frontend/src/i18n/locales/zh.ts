@@ -1059,7 +1059,7 @@ export const zh = {
       // degraded / 熔斷告警
       degraded: "服務降級 · 已觸發熔斷保護",
     },
-    // 接在機器名後:「seth-m1 未登入 Claude」。
+    // 接在機器名後:「host-m1 未登入 Claude」。
     loginWarning: {
       claude: "未登入 Claude",
       codex: "未登入 Codex",

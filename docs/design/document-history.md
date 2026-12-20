@@ -1,9 +1,66 @@
-# T-40f0 —「初始版本」也能先比較，且差異改成 GitHub Files-changed 樣式
+# 文件版本歷史（document history）
 
-狀態：**已實作**（owner 2026-07-31 兩張卡上逐項拍板；本檔是碼的 context doc，憲章 §8）
-前身：`docs/design/T-1f39-document-history-ux.md`（版本歷史本體的設計定案，v0.5.60 上線）
+狀態：**已實作**。本檔是碼的 context doc（根目錄 `AGENTS.md` 規則 6：描述設計意圖的文件跟碼一起改）。
+逐欄、逐條的權威是碼與 `spec/openapi.json`；這裡只寫碼讀不出來的規則與理由。
 
-owner 用完 T-1f39 提了兩件事，各在一張卡上拍板：
+⚠️ 本檔寫的「初始版本」那一列，畫面上今天的名字是「預設內容」（`settings.historySeedTitle`），按鈕是「同步預設內容」。
+
+---
+
+## 0. 版本歷史本體（owner 2026-07-31 逐題裁定）
+
+owner 的出發點：長文欄位要能在編輯時挑一個舊版本，點開先看內容，再切到「與現在的差異」，像 git 一樣看出改了哪些行；
+而且只有真正需要版控的欄位才留版本。
+
+### 儲存
+
+- 單一 append-only 的 `document_history` 表。寫入時由 `DAL.SaveWithDocumentHistories`（單一欄位的呼叫者經 `SaveWithDocumentHistory` 包一層）在同一個交易內重讀
+  「寫入前」的活文件，交給 `retainDocumentVersion` 留成一版，並修剪到 `documentHistoryKeepFor(kind)` 的版數（`dal.go`）。快照為空時不留版，
+  所以第一次寫入沒有歷史。
+- 有哪些 kind 以 `api_document_history.go` 的 `documentHistoryAllowed` 為準，本檔不列。
+- **退場的 kind 用名字拒絕，回 400 並說明**，不回空清單：空清單會讓「沒有歷史」與「你用錯 kind」長得一模一樣。
+  舊的整包 `task_manual` 歷史在 owner 知情下直接刪除、沒有備份（migration `00045`，Down 救不回資料）。
+- 列出版本只回每一版的欄位大小，不帶全文；內容在點進某一版之後才取。
+
+### 只有需要版控的欄位留版本
+
+- **任務手冊只版控 SOP**。用途、識別鍵、顯示名稱、負責人改了不留版本，也不可還原（owner：「purpose 跟識別鍵都不需要版本控制」）。
+  這是刻意移除的能力：以前還原一版會把用途一起帶回來，現在不會。
+- **角色名稱不留版本**（owner：「角色名稱跟角色誌本身應該要是無關的」「名稱不用留版本」）。快照不帶 `name`；純改名不留版本
+  （`roleDefHistoryStreams`，與手冊的 `taskManualHistoryStreams` 同一形狀）；還原不改名，舊資料列上殘留的 `name` 一律忽略
+  （前端 `lib/docHistoryFields.ts` 的 `IGNORED_FIELDS` 也擋掉，否則「未知欄位照原樣附加」會把它端回畫面）。
+  測試：`api_document_history_test.go` 的 `TestRoleDefHistorySnapshot`、`TestRoleDefHistoryStreams`。
+- 字數上限照舊**逐欄獨立**計；還原時只檢查被還原的那一欄。超過上限、還原會被拒的版本，在清單與閱讀面上看得到但按不下去，並寫明原因。
+
+### 差異
+
+- **該版本 vs 伺服器上目前存的內容**（owner 原話「與現在的 diff」），不是 vs 下一版，也不是編輯框裡尚未存檔的草稿；
+  畫面上標明這一點（`historyDiffNote`），因為兩者正好在 owner 編輯到一半、最需要看差異時不同。
+- **在前端算**：目前內容本來就在前端手上；後端算要多一條路由與整套 wire 同步，只為了算字串不值得。
+  任一側超過行數上限（`DiffView` 的 `maxLines`）就不比對，明講「太長無法逐行比對」（見 B）。
+- 不引入 diff 套件，行級 diff 自寫在 `lib/lineDiff.ts`（現在的演算法讀它的檔頭）。
+
+### 座艙
+
+- **版本入口在編輯列上，取代了原本的 重置 鈕**；按下去才 `GET`、才渲染清單（owner：「有點選的時候再打 API 就可以」）。
+  每個受版控的編輯面各自掛一顆，所以不會分不清版本是對哪一段。
+- **清單只用來挑版本**：每列只有時間、修改者、徽章；內容一律在點進去之後的閱讀面（owner：「先挑選要看哪個版本就好」）。
+  修改者是 owner 時顯示 owner 的名稱，不顯示裸代號。
+- **閱讀面預設顯示渲染後的 markdown，切到差異才用原始文字逐行比**（owner 裁定；渲染後沒有「行」，標不出哪幾行變了）。
+- **還原只在閱讀面裡**，走一個破壞性確認框；清單列上沒有還原鈕。有出廠預設（`onReset`）的文件，清單**最後**多一列
+  「初始版本」，它就是重置的唯一入口，走同一個確認框；沒有預設的文件不長這一列。
+- **還原成功就是成功**：還原後重新載入清單失敗，只讓清單顯示「無法載入」，不能讓整次還原回報失敗。
+  寫入已經發生，一個唯讀請求不能推翻它；否則 owner 會再按一次，多燒掉一個保留名額。
+- **「初始版本」不做別人的人質**：清單的 `GET` 失敗時「初始版本」那一列照樣在，因為重置不需要任何伺服器資料；
+  載入失敗時也不說「還沒有保留任何版本」。
+- mock adapter 與伺服器一樣拒絕舊的 `task_manual` kind，訊息字面相同。⚠️ 兩邊各寫一份，沒有測試把它們對起來。
+- **任務手冊定義頁的三塊各自編輯、各自草稿，可以同時打開**（owner 裁定拿掉「一次只能編一塊」）。
+  `完成編輯` 只送當下這一塊的 key：其他塊可能正開著、有沒存的字，整張卡一起送會把它們蓋掉。
+  版本入口只掛在 SOP 那一塊，因為這一頁只有 SOP 受版控。
+
+---
+
+版本歷史上線後，owner 又提了兩件事，各在一張卡上拍板（2026-07-31）：
 
 - `rc-28885813e065` ①：**「初始版本」那一列要能跟現況比較**。
 - `rc-b69722f81136` ①：差異畫面照 **GitHub PR 的 Files changed** 做（他先看過兩欄版草圖，明確挑了單欄當預設）。
@@ -27,10 +84,9 @@ owner 用完 T-1f39 提了兩件事，各在一張卡上拍板：
 | 404 的位置 | **恰好等於「重置也會 404」的那一組**：自訂角色、任務手冊（兩條序列）、per-role lessons。座艙的 初始版本 那一列本來就只在有 `onReset` 時渲染，所以「比得了」與「還原得了」永遠同進同退 |
 | 有 seed 的兩個文件 | `global_context` → `{text: "", tombstoned: "true"}`（**空文件就是它的預設**，不是「沒有答案」——對 diff 而言缺鍵與空字串是兩份不同的文件）；`role_definition` 的 seed 角色 → 檔案 seed 的 `definition_md` |
 
-**wire-freeze 流程照走**（憲章 §13）：先改 `spec/openapi.json` → `bash bin/gen-ocapi` 重生 `ocapi_gen.go`
-→ `npx openapi-typescript` 重生 `frontend/src/api/generated/schema.ts`；`conformance/routes_manifest.json`
-（127 列）、`test_auth_matrix.py`、`test_rest_happy.py` 同批。**`spec/mcp-catalog.json` 也同批**（**當時為手維護** —— 這份設計稿寫下時是真的；`df52648d`（2026-08-12, T-2590）之後它是 `bin/gen-mcp-catalog` 的生成物，改法變成重跑產生器而不是手插描述子；
-新工具 `get_document_seed` 的描述子插在 `list_document_history` 之後，89 → 90 個工具），
+**wire-freeze 流程照走**（根目錄 `AGENTS.md`〈Verification, CI and release〉的 spec-first 規則）：先改 `spec/openapi.json` → `bash bin/gen-ocapi` 重生 `ocapi_gen.go`
+→ `npx openapi-typescript` 重生 `frontend/src/api/generated/schema.ts`；`conformance/routes_manifest.json`、`test_auth_matrix.py`、`test_rest_happy.py` 同批。**`spec/mcp-catalog.json` 也同批**（**當時為手維護** —— 這份設計稿寫下時是真的；`df52648d`（2026-08-12, T-2590）之後它是 `bin/gen-mcp-catalog` 的生成物，改法變成重跑產生器而不是手插描述子；
+新工具 `get_document_seed` 的描述子插在 `list_document_history` 之後），
 `conformance/routes_manifest.json` 的 `mcp_tool` 欄一併從 `null` 改成工具名。
 `catalog_hash` 由 route 表的**工具名集合**推導（`catalogHashOf`），所以這次會變 —— 那就是它的用途，
 agent 的目錄變了就該收到重啟訊號。
@@ -46,7 +102,7 @@ agent 的目錄變了就該收到重啟訊號。
     而不是渲染一行捏造的「修改者」；按鈕標示「同步預設內容」，確認框仍使用重置文案。
   - `seedUnavailable`：seed 那個 GET 失敗了。此時兩個 pane 都說「讀不到」，**絕不說「這個版本沒有內容」**
     （那是另一個、而且是錯的主張），而**還原照樣按得下去**——把文件退回預設不需要這個 client 手上有任何內容。
-    這一條是刻意的：T-1f39 已經為「初始版本不做別人的人質」修過一次（見該檔 L2），T-40f0 新增了第二個
+    這一條是刻意的：清單的 GET 失敗時「初始版本」照樣在（見 §0〈座艙〉），seed 的 GET 是第二個
     可能失敗的請求，所以同一條護欄要再守一次。
 - 列表層那個 `doc-history-seed-confirm` ConfirmModal **整塊刪除**（連 `resetting`/`resetBusy`/`resetError` 狀態）：
   還原與重置現在共用 modal 裡那**一個**破壞性確認路徑，不可能再各說各話。
@@ -68,7 +124,7 @@ owner 逐項拍板，實作對應如下（碼在 `frontend/src/components/DiffVi
 | ① 預設**單欄**上下對照；**兩欄對照**保留為可切換 | `mode` state（預設 `"unified"`）＋ head 上的 `.diff-view__modes` | `renders unified by default…` ＋ `switches to the two-column view and back…` |
 | ② **整列上色**，辨認靠顏色不靠行首符號 | 列本身上 `--added`/`--removed` 底色，**行號格另上更深的同色**（否則 sunken 背景會在整列顏色上打兩個灰洞） | `tints the entire row — the number gutter included…`；顏色本身由真引擎守（`visual-guards/diff-view.ct.spec.tsx`，jsdom 不解 `color-mix`） |
 | ③ **兩排行號**（舊／現況；只存在一邊的行另一邊留空） | `numberCell()` 兩格 | 單欄那條逐格斷言 `["2","","-","bravo"]` |
-| ④ 同列只改幾個字時**把改到的字標亮** | 新模組 `frontend/src/lib/wordDiff.ts` | `marks only the characters that changed…` ＋ `wordDiff.test.ts` 15 條 |
+| ④ 同列只改幾個字時**把改到的字標亮** | 新模組 `frontend/src/lib/wordDiff.ts` | `marks only the characters that changed…` ＋ `wordDiff.test.ts` |
 | ⑤ 行首 `−`／`+` 那一欄**保留**（輔助） | `markerCell()`，並帶 `aria-label` | `labels the marker cell so added/removed is not carried by colour alone` |
 | ⑥ **不做摺疊／展開**，整份顯示 | `DiffView` 固定送 `collapseUnchanged: false`，並移除 `@@` 分隔列與其樣式 | `renders every unchanged line, with no collapse separator anywhere` |
 
@@ -99,7 +155,7 @@ owner 逐項拍板，實作對應如下（碼在 `frontend/src/components/DiffVi
 
 ### 🔴 兩種「看起來空白」的狀態不得混為一談
 
-這條在 T-1f39 就有，T-40f0 **加測試、不放寬**：
+這條從版本歷史一開始就有，後來**加測試、不放寬**：
 
 - 兩版完全相同 → `diff-view-empty`，明講「內容完全相同」。
 - 差異過大、拒絕比對 → `diff-view-too-large`，明講「太長無法逐行比對」**並報出行數**。
@@ -122,13 +178,10 @@ owner 逐項拍板，實作對應如下（碼在 `frontend/src/components/DiffVi
 
 ---
 
-## 沒有動到的東西（審查時可以直接跳過）
+## seeds 為什麼沒有教這兩個讀取工具
 
-- `lib/lineDiff.ts` 與 `lib/lineDiff.test.ts`：**一個字未改**，18 條全綠。
-- 還原／重置的授權門檻、確認框的破壞性、over-cap 版本的「看得到按不下去」。
-- `seeds/`：**有新工具，但沒有新的 agent 流程**，所以 §9c 這一次落在「不需要同批改」那邊 —— 判準不是
-  「有沒有加工具」而是「agent 要不要學新做法」。附錄 A 明文叫 agent **別背固定清單、一律以 `tools/list`
-  為權威**，而 seeds 從來沒有列舉過 `list_document_history`（`get_document_seed` 與它同形、同地板、
-  同一種用法），所以沒有任何一句 seed 因為這次改動變成假話。對照組是 `get_chat_attachment_share_link`：
-  那次**必須**改 seeds，因為它教的是一條 agent 原本不會做的新動作（簽連結、自己前綴 origin）。
-  ⚠️ **`spec/mcp-catalog.json` 不在這一節了**，它這次有改（見上）。
+`get_document_seed` 有新工具，但沒有新的 agent 流程，所以根目錄 `AGENTS.md` 規則 9(c)（改到 agent 會用的東西要同批改 `seeds/`）
+這一次落在「不需要同批改」那邊 —— 判準不是「有沒有加工具」而是「agent 要不要學新做法」。附錄 A 明文叫 agent
+**別背固定清單、一律以 `tools/list` 為權威**，而 seeds 從來沒有列舉過 `list_document_history`（`get_document_seed`
+與它同形、同地板、同一種用法），所以沒有任何一句 seed 因為這個工具變成假話。對照組是 `get_chat_attachment_share_link`：
+那次**必須**改 seeds，因為它教的是一條 agent 原本不會做的新動作（簽連結、自己前綴 origin）。

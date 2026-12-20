@@ -53,8 +53,8 @@ const NOOP_LABEL = (s: string) => s;
  * one of these four lines. */
 const REPORTED_MODEL = "claude-sonnet-4-7-20260514-legacy-long-identifier";
 const CONFIGURED_MODEL = "claude-opus-4-8-thinking-20260901-preview-extended";
-const REPORTED_MACHINE = "eva-m5-mac-studio-primary-worker-node-long-owner-label";
-const CONFIGURED_MACHINE = "seth-m1-mac-mini-spare-runner-node-equally-long-label";
+const REPORTED_MACHINE = "lab-m5-mac-studio-primary-worker-node-long-owner-label";
+const CONFIGURED_MACHINE = "host-m1-mac-mini-spare-runner-node-equally-long-label";
 
 /** The steady, nothing-outstanding half of the view model — identical in both
  * arms, so the ONLY difference between the lit story and the dark one is the

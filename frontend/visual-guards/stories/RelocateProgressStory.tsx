@@ -72,9 +72,9 @@ const member: Member = {
  * (MemberDetailPanel's own resolution), which is how this stages the long-label
  * worst case without inventing a mock machine. */
 const OBSERVED_MACHINE =
-  "eva-m5-mac-studio-primary-worker-node-with-a-very-long-owner-set-label";
+  "lab-m5-mac-studio-primary-worker-node-with-a-very-long-owner-set-label";
 const PENDING_MACHINE =
-  "seth-m1-mac-mini-spare-runner-node-with-an-equally-long-owner-set-label";
+  "host-m1-mac-mini-spare-runner-node-with-an-equally-long-owner-set-label";
 
 const movingMember: Member = {
   ...member,

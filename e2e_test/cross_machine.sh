@@ -62,7 +62,7 @@
 #          (OC_CANONICAL_SERVE_PORT, read from server/ocserverd/config.go's
 #          defaultPort — :7755 today; prod-ish local layout),
 #        • tears down and re-installs the server + wardens from zero every run,
-#        • REQUIRES a real reachable second machine (default eva-m5),
+#        • REQUIRES a real reachable second machine (SECOND_MACHINE, no default),
 #        • is run by hand, by an operator who KNOWS it wipes the local server.
 #      Because it is destructive it is NOT wired into run_all.sh and must be
 #      invoked explicitly. It refuses to run without OC_CROSS_MACHINE_YES=1.
@@ -110,11 +110,11 @@
 #
 # ----------------------------------------------------------------------------
 # USAGE (on a dedicated throwaway host — see the banner above):
-#   PUBLIC_HOST=officraft.example.com \
+#   PUBLIC_HOST=officraft.example.com SECOND_MACHINE=relocate-target.example \
 #   OC_CROSS_MACHINE_YES=1 REQUIRE_ISOLATION_CONFIRMED=1 \
 #     bash e2e_test/cross_machine.sh
 #
-#   PUBLIC_HOST has no default, and BOTH acks are required BEFORE anything is
+#   PUBLIC_HOST and SECOND_MACHINE have no default, and BOTH acks are required BEFORE anything is
 #   destroyed, so this line is the whole invocation: pasting it runs the
 #   preflight, and the preflight either proceeds on a host that qualifies or
 #   refuses one that does not — it never half-runs. It used to list OC_CROSS_MACHINE_YES alone, which passed the one
@@ -124,7 +124,7 @@
 # PARAMS (env, all overridable — defaults in the block below):
 #   PUBLIC_HOST      REQUIRED — public server host (install.sh host-derived base +
 #                    remote reach)
-#   SECOND_MACHINE   ssh target for the second machine. Checked by the preflight
+#   SECOND_MACHINE   REQUIRED — ssh target for the second machine. Checked by the preflight
 #                    with the prod-host rules that apply here, PLUS a liveness
 #                    check this host does not need from it: it must carry no
 #                    registered warden and no live member-*/worker-* sessions, so
@@ -162,7 +162,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib/oc_lifecycle.sh"
 # 0. params + constants
 # ---------------------------------------------------------------------------
 PUBLIC_HOST="${PUBLIC_HOST:?set PUBLIC_HOST to the public host name that reaches the server on this machine}"
-SECOND_MACHINE="${SECOND_MACHINE:-eva-m5}"
+SECOND_MACHINE="${SECOND_MACHINE:?set SECOND_MACHINE to the ssh target of a disposable relocate host}"
 TEST_AGENT="${TEST_AGENT:-mira}"
 # LOCAL_BASE default — T-191d(E). This was a hardcoded `http://127.0.0.1:8770`,
 # and 8770 is a RETIRED former officraft default (config.go's own migration
@@ -199,7 +199,7 @@ PRESENCE_TIMEOUT="${PRESENCE_TIMEOUT:-150}"
 #                          spawn cd's here — see testdata/golden_launch.txt).
 #   • tmux session name  = member-<agent>  (OC_SESSION), on socket `officraft`
 #                          (OC_TMUX_SOCKET) → `tmux -L officraft`.
-#   • lsof               = present on eva-m5 (the default SECOND_MACHINE); the
+#   • lsof               = must be present on SECOND_MACHINE; the
 #                          ESTABLISHED-socket check in STAGE 7 relies on it there.
 
 # EXACT launchd labels (server + wardens). EXACT-label kill only (gotcha #5).

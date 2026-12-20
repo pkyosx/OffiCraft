@@ -6,7 +6,7 @@ every other exit path.
 Why this exists (T-1a54): the mutation-testing guards under bin/tests/ spawn
 scripts-under-test — some deliberately broken "mutants". A mutant that turns
 into a busy-loop must not run forever, and nothing it (or the guard) forked may
-survive as an orphan. A seth-m5 orphan burned a whole core for ~46h because a
+survive as an orphan. A host-m5 orphan burned a whole core for ~46h because a
 mutant leaked. `timeout(1)` is not present on macOS, so this is the portable
 primitive the harness dispatches every guard through.
 

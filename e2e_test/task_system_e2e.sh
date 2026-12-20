@@ -30,13 +30,13 @@
 #     HAND, by an operator who knows it wipes the local server. It refuses to run
 #     without OC_TASK_SYSTEM_YES=1.
 #
-# ⚠️  seth-m1 ONLY. HARD-PINNED to seth-m1 (kyle route A) via the SAME triple
+# ⚠️  PINNED TEST MACHINE ONLY. HARD-PINNED (kyle route A) via the SAME triple
 #     hardware whitelist as single (oc_preflight_guards): hardware UUID (primary
 #     anchor) AND LocalHostName AND the joey fleet-infra dir. On any other machine
 #     it dies in PHASE 0, before a single destructive action.
 #
 # ⚠️  CANONICAL serve port, NO --namespace (kyle route A). Isolation from prod
-#     comes from "seth-m1 (no prod) + canonical serve port + machine/state whitelist",
+#     comes from "pinned test machine (no prod) + canonical serve port + machine/state whitelist",
 #     NOT from a namespace.
 #
 # ⚠️  TOKEN COST. STAGE A and STAGE D each spawn a REAL claude worker session
@@ -110,11 +110,10 @@ TASK_WORKER_TIMEOUT="${TASK_WORKER_TIMEOUT:-300}"
 #   plan-shape negatives/roundtrip ALWAYS run regardless of this knob.
 RUN_FORK="${RUN_FORK:-1}"
 
-# ── PINNED isolation values (PHASE 0 triple whitelist — seth-m1, kyle route A) ──
-# Primary anchor: immutable hardware UUID (survives rename / re-image). Literal
-# value captured on seth-m1 by joey; do NOT parameterize — it IS the lock.
-SETH_M1_HW_UUID_SHA256="d76bbbce9c3632e12e60f623af99c44d9bd0d0b3e4f7c9e3589d3200ce5ffa3a"
-SETH_M1_LOCALHOSTNAME_SHA256="c4ad3d58dd0eae6da89ad77d48064b167a963c3a2caf5db756010fe6b8284fd9"   # soft anchor (readability/防呆)
+# ── isolation anchors (PHASE 0 triple whitelist) ──
+# The test machine's hardware-UUID and LocalHostName digests are not in the repo:
+# oc_preflight_guards reads them from the operator's pins file and refuses a
+# canonical run without them (e2e_test/README.md, "Machine pins").
 JOEY_INFRA_DIR="$HOME/.vibe-clicking/agents/joey"          # soft anchor (fleet infra present)
 
 # EXACT launchd labels (server + warden). EXACT-label kill only.
@@ -408,7 +407,7 @@ poll_tmux_worker_gone() {
 # ===========================================================================
 # PHASE 0 — PREFLIGHT ISOLATION GUARDS (die on any failure, BEFORE any teardown)
 # ===========================================================================
-stage "0. preflight isolation guards (seth-m1 triple whitelist + state + prod ports + env strip)"
+stage "0. preflight isolation guards (test-machine triple whitelist + state + prod ports + env strip)"
 # SAME guard sequence as single_machine_e2e.sh — reads the PINNED globals above.
 oc_preflight_guards
 pass_stage
