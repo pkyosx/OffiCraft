@@ -76,7 +76,7 @@ func TestRouteTableCoversSpecSurface(t *testing.T) {
 	for path, item := range doc.Paths {
 		for method, rawOp := range item {
 			switch method {
-			case "get", "post", "put", "patch", "delete":
+			case "get", "post", "put", "patch", "delete", "head", "options", "trace":
 			default:
 				continue
 			}
