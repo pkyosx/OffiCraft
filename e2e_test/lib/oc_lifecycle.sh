@@ -642,7 +642,7 @@ oc_e2e_pin() {
   read -r -a parts <<<"${val//\"/}"
   for d in ${parts[@]+"${parts[@]}"}; do
     if [[ ! "$d" =~ ^[0-9a-f]{64}$ ]]; then
-      printf '%s\n' "$key in $file holds '$d', which is not a lowercase SHA-256 hex digest" >&2
+      printf '%s\n' "$key in $file holds $(printf '%q' "$d"), which is not a lowercase SHA-256 hex digest (a \$'…\\r' value means the file has Windows line endings)" >&2
       return 1
     fi
     digests+="$d"$'\n'; count=$((count+1))

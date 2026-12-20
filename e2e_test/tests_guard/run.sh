@@ -1514,6 +1514,8 @@ for _s in a1_zombie_e2e single_machine_e2e task_system_e2e; do
   check "$_s: carries no SHA-256 literal (machine pins belong in the pins file)" "0" \
     "$(grep -cE '[0-9a-f]{64}' "$HERE/../$_s.sh" || true)"
 done
+check "cross_machine.sh carries no SHA-256 literal (machine pins belong in the pins file)" "0" \
+  "$(grep -cE '[0-9a-f]{64}' "$HERE/../cross_machine.sh" || true)"
 check "oc_lifecycle.sh carries no SHA-256 literal (machine pins belong in the pins file)" "0" \
   "$(grep -cE '[0-9a-f]{64}' "$LIB" || true)"
 unset _s _c _d _u _h _want _h2
